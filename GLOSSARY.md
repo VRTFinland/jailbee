@@ -39,12 +39,45 @@ outbox but not the inbox.
 _Avoid_: ordinary container, normal container
 
 **Orchestrator**:
-A container holding an orchestration grant that may create and direct child
-containers.
+A container holding a live grant of a permit with an orchestration concession;
+it may create and direct child containers.
 
 **Child**:
 A container created by an orchestrator; it may not stage outbox proposals.
 _Avoid_: worker, sub-container
+
+## Permits
+
+**Baseline**:
+What the repository's configuration gives every container of the repo without
+anyone giving anything: its egress allow list, always-on mounts, strict
+network.
+_Avoid_: default rights
+
+**Concession**:
+One widening of what a container may do beyond its baseline, of one type:
+egress entries, loose network, an optional mount, a port forward, a secret,
+publish rights, orchestration.
+_Avoid_: right, privilege, permission
+
+**Permit**:
+A named, configured bundle of concessions that can be given to a container.
+_Avoid_: profile, permission profile, orchestration profile
+
+**Grant**:
+One giving of one permit to one container, with its giver and validity. A
+container may hold several grants at once; what it may do is its baseline plus
+every concession of its live grants.
+_Avoid_: grant (for the permit itself), child rights
+
+**Grantable permit**:
+A permit an orchestration concession lets its holder give, whole, to the
+children it creates.
+_Avoid_: grantable (for loose mounts or egress)
+
+**Repo cap**:
+The repository's ceiling on each concession type, whichever permit carries it;
+a permit above the cap is refused when given, never silently narrowed.
 
 ## Dashboards
 
