@@ -56,8 +56,9 @@ _Avoid_: default rights
 
 **Concession**:
 One widening of what a container may do beyond its baseline, of one type:
-egress entries, loose network, an optional mount, a port forward, a secret,
-publish rights, orchestration.
+egress entries, loose network, an optional mount, a port forward to the host,
+a secret, publish rights, orchestration. Forwarding a container port to the host
+is not one: it widens what the host reaches, not what the container may do.
 _Avoid_: right, privilege, permission
 
 **Permit**:
@@ -76,8 +77,9 @@ children it creates.
 _Avoid_: grantable (for loose mounts or egress)
 
 **Repo cap**:
-The repository's ceiling on each concession type, whichever permit carries it;
-a permit above the cap is refused when given, never silently narrowed.
+The repository's ceiling on each concession type, whichever permit carries it,
+for permits an orchestrator gives on; such a permit above the cap is refused,
+never silently narrowed. The host user is not bound by it.
 
 ## Dashboards
 
