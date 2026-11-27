@@ -116,6 +116,42 @@ def test_discard_confirms_and_dismisses_the_whole_merged_sequence(
     expect(panel).to_have_count(0)
 
 
+def test_reused_question_numbers_keep_source_order_and_qualified_send_after_reload(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    server, transcript, incus = open_questions(
+        page, make_server, tmp_path, monkeypatch, latest="❓ **Q1** - **First owner**: Who?"
+    )
+    panel = page.get_by_role("complementary", name="Answer questions")
+    panel.get_by_role("button", name="Expand answers", exact=True).click()
+    panel.get_by_role("textbox", name="Answer", exact=True).fill("First team")
+    with transcript.open("a") as stream:
+        stream.write(record(3, "assistant", "❓ **Q1** - **Second owner**: Who?"))
+    server.watches.open[-1].fire()
+    earlier = panel.get_by_role("button", name="Question 1, earlier message 1", exact=True)
+    latest = panel.get_by_role("button", name="Question 1, latest message", exact=True)
+    expect(earlier).to_have_attribute("aria-current", "step")
+    latest.click()
+    panel.get_by_role("textbox", name="Answer", exact=True).fill("Second team")
+    earlier.click()
+    panel.get_by_role("textbox", name="Optional note").fill("Revised last")
+    page.reload()
+    panel.get_by_role("button", name="Expand answers", exact=True).click()
+    expect(panel.get_by_role("textbox", name="Answer", exact=True)).to_have_value("First team")
+    panel.get_by_role("button", name="Summary", exact=True).click()
+    message = (
+        "Q1 (earlier message 1): First team – Revised last\n"  # noqa: RUF001 - Spec separator.
+        "Q1 (latest message): Second team"
+    )
+    expect(panel.locator("pre")).to_have_text(message)
+    panel.get_by_role("button", name="Send answers").click()
+    expect(panel).to_have_count(0)
+    assert incus.exec_with_input.call_args.args[2] == message
+
+
 def test_eink_long_question_and_summary_turn_pages_without_swipe_scrolling(
     page: Page,
     make_server: Callable[..., E2EServer],
