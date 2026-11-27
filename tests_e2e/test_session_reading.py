@@ -180,7 +180,8 @@ def test_latest_answer_and_sticky_title_follow_the_readable_area(
         const end = document.querySelector('.transcript').getBoundingClientRect().bottom;
         const composer = document.querySelector('.agent-composer');
         const top = composer.getBoundingClientRect().top;
-        const floating = composer.getBoundingClientRect().height ? 0 : composer.querySelector('button').getBoundingClientRect().height;
+        const button = composer.querySelector('button').getBoundingClientRect();
+        const floating = composer.getBoundingClientRect().height ? 0 : button.height;
         return top - end <= floating + 26;
     }""")
 

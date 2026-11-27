@@ -183,7 +183,8 @@ def test_composer_delivery_and_refusal(
 
 @pytest.mark.parametrize("width", [390, 1280])
 @pytest.mark.parametrize(
-    "profile,controls", [("normal", "indicator"), ("eink", "bar"), ("eink", "side"), ("eink", "indicator")]
+    "profile,controls",
+    [("normal", "indicator"), ("eink", "bar"), ("eink", "side"), ("eink", "indicator")],
 )
 def test_composer_choice_and_focus(
     page: Page,
@@ -248,31 +249,41 @@ def test_composer_choice_and_focus(
             border: parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth)};
     }""")
     one_row = geometry["height"]
-    assert one_row == pytest.approx(max(44, geometry["line"] + geometry["padding"] + geometry["border"]))
+    assert one_row == pytest.approx(
+        max(44, geometry["line"] + geometry["padding"] + geometry["border"])
+    )
     six_rows = 6 * geometry["line"] + geometry["padding"] + geometry["border"]
     for rows in range(2, 9):
         field.fill("\n".join(["line"] * rows))
         expect(field).to_have_value("\n".join(["line"] * rows))
         height = field.evaluate("el => el.getBoundingClientRect().height")
-        assert height == pytest.approx(min(rows, 6) * geometry["line"] + geometry["padding"] + geometry["border"])
+        assert height == pytest.approx(
+            min(rows, 6) * geometry["line"] + geometry["padding"] + geometry["border"]
+        )
     assert field.evaluate("el => el.scrollHeight > el.clientHeight")
     page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
     page.wait_for_function("""() => {
         const end = document.querySelector('.transcript').getBoundingClientRect().bottom;
         const top = document.querySelector('.agent-composer').getBoundingClientRect().top;
-        const margin = parseFloat(getComputedStyle(document.querySelector('.entry:last-child')).marginBottom);
+        const last = document.querySelector('.entry:last-child');
+        const margin = parseFloat(getComputedStyle(last).marginBottom);
         return end <= top + 2 && top - end <= margin + 2;
     }""")
     field.fill("word " * 150)
     assert field.evaluate("el => el.getBoundingClientRect().height") == pytest.approx(six_rows)
     field.fill("first\nsecond")
-    assert field.evaluate("el => el.getBoundingClientRect().height") == pytest.approx(2 * geometry["line"] + geometry["padding"] + geometry["border"])
+    assert field.evaluate("el => el.getBoundingClientRect().height") == pytest.approx(
+        2 * geometry["line"] + geometry["padding"] + geometry["border"]
+    )
     field.fill("")
     assert field.evaluate("el => el.getBoundingClientRect().height") == pytest.approx(one_row)
     assert composer.evaluate("el => parseFloat(getComputedStyle(el).paddingBottom)") == 0
-    boundary = '.page-nav' if profile == 'eink' and controls == 'bar' else '.bottom-guard'
-    assert composer.evaluate("""(el, boundary) => Math.abs(el.getBoundingClientRect().bottom -
-        document.querySelector(boundary).getBoundingClientRect().top) < 1""", boundary)
+    boundary = ".page-nav" if profile == "eink" and controls == "bar" else ".bottom-guard"
+    assert composer.evaluate(
+        """(el, boundary) => Math.abs(el.getBoundingClientRect().bottom -
+        document.querySelector(boundary).getBoundingClientRect().top) < 1""",
+        boundary,
+    )
     field.fill("Retained draft")
     page.get_by_role("button", name="Hide composer").click()
     expect(field).to_have_count(0)
