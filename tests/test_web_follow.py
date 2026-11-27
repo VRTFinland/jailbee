@@ -483,7 +483,11 @@ def test_chat_disabled_follow_sends_current_state_before_next_snapshot(started, 
             sessions=(SessionMark("busy", session_id=SESSION),),
         )
         factory.only.push(
-            snapshot_of(repo_group("alpha", container("alpha-one", agent_status=(summary,) if state else ())))
+            snapshot_of(
+                repo_group(
+                    "alpha", container("alpha-one", agent_status=(summary,) if state else ())
+                )
+            )
         )
         while ws.receive_json()["type"] != "front_page":
             pass
