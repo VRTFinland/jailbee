@@ -160,8 +160,6 @@ def test_gallery_snapshot(
         slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
         reference = references / f"{stem}-{slug}.png"
         expected.add(reference)
-        if title == "Answer summary variants":
-            groups.nth(index).get_by_role("button", name="Summary", exact=True).click()
         if title == "Answer discard confirmation":
             groups.nth(index).get_by_role("button", name="Discard answers", exact=True).click()
         image = capture_group(page, groups.nth(index))
