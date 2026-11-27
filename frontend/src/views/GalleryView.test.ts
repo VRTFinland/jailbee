@@ -1,5 +1,6 @@
-import {describe, expect, it} from "vitest"
-import {enableAutoUnmount, mount} from "@vue/test-utils"
+import {describe, expect, it, vi} from "vitest"
+import {enableAutoUnmount, flushPromises, mount} from "@vue/test-utils"
+import {DASHBOARD, Dashboard} from "../dashboard"
 import {afterEach} from "vitest"
 enableAutoUnmount(afterEach)
 import {createMemoryHistory} from "vue-router"
@@ -17,6 +18,41 @@ const THEMES = ["Light", "Dark", "E-ink"]
 const PROFILES = ["normal", "e-ink"]
 
 describe("GalleryView", () => {
+    it("opens sample card details without querying the live dashboard", async () => {
+        const send = vi.fn()
+        const dashboard = new Dashboard(handlers => {
+            handlers.onConnectionChange?.(true)
+            return {start() {}, stop() {}, send}
+        })
+        dashboard.start()
+        const wrapper = mount(GalleryView, {global: {
+            plugins: [createAppRouter(createMemoryHistory())],
+            provide: {[DASHBOARD as symbol]: dashboard},
+        }, attachTo: document.body})
+        try {
+            for (const panel of wrapper.findAll('section[aria-label]')) {
+                for (const ring of panel.findAll('button[aria-label^="Show details for"]')) {
+                    await ring.trigger('click')
+                    await flushPromises()
+                    expect(send).not.toHaveBeenCalled()
+                    const dialog = document.querySelector('[role="dialog"]')!
+                    expect(dialog.textContent).not.toContain('Loading details')
+                    expect(dialog.textContent).toContain('CPU')
+                    expect(dialog.textContent).toContain('MEM')
+                    const card = ring.element.closest('li')!
+                    const state = card.getAttribute('data-agent') ?? 'stopped'
+                    expect(dialog.textContent).toContain(state === 'busy' ? 'working' : state === 'waiting' ? 'waiting for you' : state)
+                    await ring.trigger('keydown', {key: 'Escape'})
+                    await flushPromises()
+                    expect(document.querySelector('[role="dialog"]')).toBeNull()
+                }
+            }
+        } finally {
+            wrapper.unmount()
+            dashboard.stop()
+        }
+    })
+
     it("shows one panel per theme and display profile", () => {
         const wrapper = mountGallery()
         const names = wrapper.findAll("section[aria-label]").map((s) => s.attributes("aria-label"))
