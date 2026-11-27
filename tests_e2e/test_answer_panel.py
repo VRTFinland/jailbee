@@ -319,9 +319,11 @@ def test_question_jump_reserves_readable_space(
     expect(highlighted).not_to_contain_text("Example only")
     expect(highlighted).not_to_contain_text("This paragraph mentions")
     assert highlighted.evaluate("el => el.closest('.entry').id") == "entry-entry-2:0"
-    for action in [None, "Fold answers", "Expand answers"]:
-        if action:
-            panel.get_by_role("button", name=action, exact=True).click()
+    for folded in [False, True]:
+        if folded:
+            panel.get_by_role("button", name="Fold answers", exact=True).click()
+            expect(panel.get_by_role("button", name="Show in conversation")).to_have_count(0)
+            panel.get_by_role("button", name="Expand answers", exact=True).click()
         panel.get_by_role("button", name="Show in conversation").click()
         page.wait_for_function("""() => {
             const panel = document.querySelector('.answer-panel').getBoundingClientRect();
