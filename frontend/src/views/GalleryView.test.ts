@@ -43,7 +43,7 @@ describe("GalleryView", () => {
     })
 
     it("shows the bundled dashboard icon inventory in every theme and profile", () => {
-        const names = ["collapse-content", "expand-content", "edit-square", "lock", "globe", "active", "all", "chat", "question", "menu", "back", "forward", "close", "expand", "collapse", "page-up", "page-down",
+        const names = ["cpu", "memory", "collapse-content", "expand-content", "edit-square", "lock", "globe", "active", "all", "chat", "question", "menu", "back", "forward", "close", "expand", "collapse", "page-up", "page-down",
             "jump", "start", "end", "settings", "add", "remove", "waiting", "working", "idle", "error",
             "running", "stopped", "booting", "autostart", "job", "success", "failure"]
         const wrapper = mountGallery()
