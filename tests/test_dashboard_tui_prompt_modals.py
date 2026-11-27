@@ -50,6 +50,59 @@ def test_entry_question_shows_command_context_and_controls(kind):
 
 
 @pytest.mark.parametrize("kind", ["confirm", "choose_one", "choose_many", "text", "secret"])
+def test_entry_question_action_buttons_share_one_compact_row(kind):
+    from jailbee.dashboard.notifications import QueueEntry
+
+    host = Host()
+
+    async def script():
+        async with host.run_test(size=(80, 24)) as pilot:
+            host.push_screen(
+                pm.modal_for(
+                    Prompt(1, kind, "Question?", options=opts("one")),
+                    entry=QueueEntry(1, "jailbee start alpha-a", "alpha-a"),
+                )
+            )
+            await pilot.pause()
+            later = host.screen.query_one("#later", Button)
+            abort = host.screen.query_one("#abort-command", Button)
+            assert later.region.height == abort.region.height == 1
+            assert later.region.y == abort.region.y
+            assert later.region.right <= abort.region.x
+            assert abort.variant == "error"
+
+    asyncio.run(script())
+
+
+@pytest.mark.parametrize("key", ["enter", "escape"])
+def test_read_only_question_has_a_compact_close_button_and_dismisses(key):
+    from jailbee.dashboard.notifications import QueueEntry
+
+    host = Host()
+
+    async def script():
+        async with host.run_test(size=(80, 24)) as pilot:
+            underlying = host.screen
+            host.push_screen(
+                pm.ReadOnlyQuestion(
+                    Prompt(1, "confirm", "Question?"),
+                    QueueEntry(1, "jailbee start alpha-a", "alpha-a"),
+                    "This dashboard cannot answer this question.",
+                ),
+                host.answers.append,
+            )
+            await pilot.pause()
+            close = host.screen.query_one("#close", Button)
+            assert close.region.height == 1
+            assert close.region.width == len("Close") + 2
+            await pilot.press(key)
+            assert host.answers == [None]
+            assert host.screen is underlying
+
+    asyncio.run(script())
+
+
+@pytest.mark.parametrize("kind", ["confirm", "choose_one", "choose_many", "text", "secret"])
 @pytest.mark.parametrize(
     "buttons, expected",
     [(["later", "abort-command"], pm.LATER), (["abort-command", "later"], None)],
