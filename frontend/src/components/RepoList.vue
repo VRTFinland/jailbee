@@ -22,6 +22,14 @@ const listed = computed(() => new Set(props.listedContainers ?? props.view.repos
 const selection = computed(() => settings.containerFilter === "all" ? null
     : props.view.filters?.[settings.containerFilter] ?? {visible: [], context: []})
 const context = computed(() => new Set(selection.value?.context ?? []))
+const expanded = ref<Record<string, boolean>>({})
+const quiet = computed(() => {
+    const visible = new Set(selection.value?.visible ?? [])
+    return Object.fromEntries(ordered.value.map(repo => {
+        const hidden = selection.value ? repo.containers.filter(row => !visible.has(row.name)) : []
+        return [repo.prefix, {count: hidden.length, stopped: hidden.filter(row => row.state.toLowerCase() === 'stopped').length}]
+    }))
+})
 const order = ref<Record<string, string[]>>({})
 watch(() => props.view.repos, repos => {
     const next: Record<string, string[]> = {}
@@ -68,10 +76,10 @@ const repos = computed(() => {
     if (!selection.value) return ordered.value
     const visible = new Set(selection.value.visible)
     return ordered.value.map(repo => ({...repo,
-        containers: repo.containers.filter(row => visible.has(row.name)).map(row => ({...row,
-            indent: selection.value?.indents?.[row.name] ?? row.indent,
+        containers: repo.containers.filter(row => (!props.showHeadings && expanded.value[repo.prefix]) || visible.has(row.name)).map(row => ({...row,
+            indent: !props.showHeadings && expanded.value[repo.prefix] ? row.indent : selection.value?.indents?.[row.name] ?? row.indent,
         })),
-    })).filter(repo => repo.containers.length > 0)
+    })).filter(repo => repo.containers.length > 0 || (!props.showHeadings && quiet.value[repo.prefix].count > 0))
 })
 const waitingRows = computed(() => ordered.value.flatMap(repo => repo.containers.filter(row => cardStatus(row).status === 'waiting')))
 function counts(rows: ContainerRow[]) {
@@ -91,7 +99,7 @@ function counts(rows: ContainerRow[]) {
             <router-link :to="{name: 'repo', params: {prefix: repo.prefix}}">{{ repo.prefix }}</router-link>
             <RepoCounts v-bind="counts(repo.containers)" />
         </h2>
-        <p v-if="repo.containers.length === 0" class="muted empty">No containers.</p>
+        <p v-if="repo.containers.length === 0 && !quiet[repo.prefix]?.count" class="muted empty">No containers.</p>
         <ul v-else class="rows">
             <ContainerCard v-for="c in repo.containers" :key="c.name" :row="c" :context="context.has(c.name)">
                 <p v-if="c.orchestrator || c.child_count" class="orchestration">
@@ -104,6 +112,9 @@ function counts(rows: ContainerRow[]) {
                 </p>
             </ContainerCard>
         </ul>
+        <Button v-if="!showHeadings && selection && quiet[repo.prefix]?.count" variant="text" :aria-expanded="!!expanded[repo.prefix]" @click="expanded[repo.prefix] = !expanded[repo.prefix]">
+            {{ quiet[repo.prefix].count }} quiet {{ quiet[repo.prefix].count === 1 ? 'container' : 'containers' }}<template v-if="quiet[repo.prefix].stopped"> · {{ quiet[repo.prefix].stopped }} stopped</template>
+        </Button>
     </section>
     <footer v-if="showHeadings && selection?.aggregate && (selection.aggregate.hidden_repositories || selection.aggregate.quiet_containers)" class="muted">
         {{ selection.aggregate.hidden_repositories }} {{ selection.aggregate.hidden_repositories === 1 ? 'repository' : 'repositories' }} hidden · {{ selection.aggregate.quiet_containers }} quiet {{ selection.aggregate.quiet_containers === 1 ? 'container' : 'containers' }}<template v-if="selection.aggregate.stopped"> · {{ selection.aggregate.stopped }} stopped</template> · <Button variant="text" @click="updateSettings({containerFilter: 'all'})">show all</Button>

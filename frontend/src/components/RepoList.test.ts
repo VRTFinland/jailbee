@@ -126,6 +126,21 @@ describe("RepoList", () => {
         expect(wrapper.find('footer').exists()).toBe(false)
     })
 
+    it("expands quiet containers locally on the repository page", async () => {
+        updateSettings({containerFilter: "active"})
+        const local = {...view, repos: [view.repos[0]], filters: {active: {visible: [], context: []}}}
+        const wrapper = mount(RepoList, {props: {view: local, showHeadings: false}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
+        const button = wrapper.findAll('button').find(item => item.text().includes('2 quiet containers'))!
+        expect(button.text()).toContain('1 stopped')
+        expect(wrapper.findAll('li.row')).toHaveLength(0)
+        await button.trigger('click')
+        expect(wrapper.findAll('li.row')).toHaveLength(2)
+        expect(button.attributes('aria-expanded')).toBe('true')
+        await button.trigger('click')
+        expect(wrapper.findAll('li.row')).toHaveLength(0)
+        expect(localStorage.getItem('jailbee.containerFilter')).toBe('active')
+    })
+
     it("shows structured card metrics and retains container navigation", async () => {
         const wrapper = mountList()
         const row = {...view.repos[0].containers[0], card: {
