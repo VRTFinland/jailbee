@@ -345,3 +345,147 @@ def test_the_real_thread_path_records_a_raising_fetch_and_frees_the_slot():
         threading.Event().wait(0.01)
     assert state.in_flight is False
     assert state.error == "net down" and state.error_at == 42.0
+
+
+def test_metadata_disabled_then_cached():
+    calls = []
+    rig = _Rig(enabled=False, interval=30)
+    rig.fetcher = PrHeadAutofetcher(
+        policy=lambda root: rig.policy,
+        fetch=rig._fetch,
+        metadata=lambda *args: calls.append(args) or "draft",
+        clock=rig.mono,
+        submit=lambda job: job(),
+    )
+    c = _container()
+    rig.annotate(c)
+    assert not calls
+    rig.policy = AutofetchPolicy(ROOT, "origin", True, 30)
+    rig.mono.t += 31
+    rig.annotate(c)
+    rig.annotate(c)
+    assert calls == [(ROOT, 7, "origin")]
+    assert c.pr_state == "draft"
+
+
+def test_submit_failure_allows_retry():
+    rig = _Rig(interval=30)
+    calls = []
+
+    def submit(job):
+        if not calls:
+            calls.append(1)
+            raise RuntimeError("executor stopped")
+        job()
+
+    rig.fetcher = PrHeadAutofetcher(
+        policy=lambda root: rig.policy,
+        fetch=rig._fetch,
+        metadata=lambda *args: "open",
+        clock=rig.mono,
+        submit=submit,
+    )
+    c = _container()
+    rig.annotate(c)
+    rig.mono.t += 30
+    rig.annotate(c)
+    assert c.pr_state == "open"
+    assert len(rig.fetches) == 1
+
+
+def test_metadata_timeout_retries_after_interval():
+    import subprocess
+
+    rig = _Rig(interval=30)
+    calls = []
+
+    def metadata(*args):
+        calls.append(args)
+        if len(calls) == 1:
+            raise subprocess.TimeoutExpired("gh", 10)
+        return "merged"
+
+    rig.fetcher = PrHeadAutofetcher(
+        policy=lambda root: rig.policy,
+        fetch=rig._fetch,
+        metadata=metadata,
+        clock=rig.mono,
+        submit=lambda job: job(),
+    )
+    c = _container()
+    rig.annotate(c)
+    rig.annotate(c)
+    assert len(calls) == 1
+    rig.mono.t += 30
+    rig.annotate(c)
+    assert c.pr_state == "merged"
+
+
+def test_read_pr_state_bounds_commands_and_requests_draft(mocker):
+    import json
+    import subprocess
+
+    from jailbee.pr_autofetch import read_pr_state
+
+    responses = [
+        subprocess.CompletedProcess([], 0, "https://github.com/a/b", ""),
+        subprocess.CompletedProcess(
+            [],
+            0,
+            json.dumps(
+                {
+                    "number": 7,
+                    "headRefName": "a",
+                    "headRefOid": "abc",
+                    "baseRefName": "main",
+                    "state": "OPEN",
+                    "isDraft": True,
+                }
+            ),
+            "",
+        ),
+    ]
+    run = mocker.patch("jailbee.pr.subprocess.run", side_effect=responses)
+    assert read_pr_state(ROOT, 7, "origin") == "draft"
+    assert all(call.kwargs.get("timeout", 0) > 0 for call in run.call_args_list)
+    assert "isDraft" in run.call_args_list[1].args[0][-1].split(",")
+
+
+def test_read_pr_state_mapping(mocker):
+    from jailbee.pr import PrInfo
+    from jailbee.pr_autofetch import read_pr_state
+
+    resolve = mocker.patch("jailbee.pr.resolve_pr")
+    for state, draft, expected in [
+        ("OPEN", False, "open"),
+        ("OPEN", True, "draft"),
+        ("MERGED", False, "merged"),
+        ("CLOSED", False, "closed"),
+    ]:
+        resolve.return_value = PrInfo(7, "a", "abc", state, "main", is_draft=draft)
+        assert read_pr_state(ROOT, 7, "origin") == expected
+
+
+def test_metadata_submit_failure_retries():
+    rig = _Rig(interval=30)
+    count = []
+
+    def submit(job):
+        count.append(1)
+        if len(count) == 2:
+            raise RuntimeError("executor stopped")
+        job()
+
+    rig.fetcher = PrHeadAutofetcher(
+        policy=lambda root: rig.policy,
+        fetch=rig._fetch,
+        metadata=lambda *args: "open",
+        clock=rig.mono,
+        submit=submit,
+    )
+    c = _container()
+    rig.annotate(c)
+    assert c.pr_state is None
+    rig.mono.t += 30
+    rig.annotate(c)
+    assert c.pr_state == "open"

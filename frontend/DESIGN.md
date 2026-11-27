@@ -32,7 +32,7 @@ All live in `src/components/ui/`.
 | A command shown only as an icon | `IconButton` | `label` is required and becomes the accessible name. The hit target is `--md-target-min`. `variant="text"` is transparent; `variant="tonal"` gives floating controls an opaque surface and an e-ink hairline. |
 | An on/off setting | `Switch` | `v-model` boolean, `label` required. Not for a one-off action: use a `Button`. |
 | A container, phase or agent state | `StatusChip` | Never map wire values by hand: `containerStatus`, `agentStatus`, `sessionStatus` and `rowStatuses` in `components/ui/status.ts` turn wire values into chips. Use `listStatuses(row)` for list policy: phase first, otherwise stopped only (no Running/Frozen chip), then agent and emphasized recent-idle age. Use the mapper's label casing everywhere. `emphasis` owns strong weight. An unknown value becomes a neutral chip with its raw text. |
-| A compact container card | `ContainerCard` | Structured `row.card` facts, state ring and words, live-session dots, age pill, CPU/memory load, git counts, conditional PR/inbox badges, warning chips and network icon; built on `ListRow`. The Container cards gallery group covers agent/container states. CPU uses top-style percent, neutral/booting/error tokens map `ok`/`mid`/`hi`. Waiting emphasis belongs to the primitive, never a view override. |
+| A compact container card | `ContainerCard` | Structured `row.card` facts, state ring and words, live-session state icons (same vocabulary as the ring), age pill, CPU/memory load, git counts, conditional PR/inbox badges, warning chips and network icon; built on `ListRow`. The Container cards gallery group covers agent/container states. CPU uses top-style percent, neutral/booting/error tokens map `ok`/`mid`/`hi`. Waiting emphasis belongs to the primitive, never a view override. |
 | Non-modal container details | `DetailsPopover` | Anchors to the card containing `anchor`, opens without stealing focus or trapping it, and closes on Escape/outside press. `enter`/`leave` let the card preserve hover across the gap; ring click pins the controller's open state. Keyboard Tab enters its controls. |
 | Full container status | `ContainerDetails` | `details` from the query-only WebSocket response, not display cells. `fields` applies Popup selections equally to both surfaces; payloads remain complete. Session rows retain their own state/age/task; separate CPU/MEM history, git/PR and inbox share the body on desktop and touch. Metadata groups mode/uptime/base image; network is independent. |
 | A resource's recent history | `ResourceSparkline` | `label`, timestamped nullable `samples`, current `value`, `limit` and `unit`. Separate plots avoid dual axes; timestamp gaps stay gaps. Pointer/arrow-key inspection and a sample table expose the values without colour or motion. |
@@ -184,7 +184,7 @@ alone use the shared level-2 elevation in light/dark. Under
   (`--md-layout-content-max`; media queries repeat its value because `var()` is
   unavailable there), independent cards use two columns. Tree rows remain
   full-width so connectors do not cross columns.
-- **Container cards** preferences are server-shared, unlike the browser-local
+- **Container cards** preferences are shared by every web user and device on the server, unlike the browser-local
   display settings. The server supplies field names, labels, defaults and fixed
   order; keep Card and Popup selections independent. A null list uses defaults,
   while an empty list deliberately hides all selectable fields. Network is on

@@ -546,13 +546,16 @@ page); explicit message anchors take precedence. Reading positions are not
 remembered. Show title bar hides the bar while leaving a floating
 ⋮ and parent navigation available.
 Front-page and repository container cards show an agent-state ring with words,
-one dot per live session, activity age when known, CPU (top-style percent), memory
+one state icon per live session (also in e-ink), activity age when known, CPU (top-style percent), memory
 in use and git ahead/behind counts. CPU and memory use neutral below 50%, orange
 at 50-90% and red above 90% of the container limit (host capacity when unset).
 Unknown readings/counts show `?`, never an invented zero. Cards do not repeat the
 terminal dashboard's columns; the terminal dashboard is unchanged. PR and inbox
 badges appear only when valued; labelled warning chips, a strict/loose network icon
-and waiting-card emphasis expose actionable state. The front page adds a waiting
+and waiting-card emphasis expose actionable state. PR state refreshes require
+`pr.autofetch: true` and follow `pr.autofetch_interval`; when disabled, an uncached
+state is unknown. Ring, highlight and counts use waiting > error > working > shell
+> idle precedence across sessions. The front page adds a waiting
 banner, per-repository waiting/working/error counts and two columns on wide screens.
 Hover a card (~400 ms) or focus its status ring for desktop details; click the ring
 to pin, Escape/outside click to dismiss. On touch the ring opens a bottom sheet;
@@ -561,7 +564,8 @@ CPU/memory sparklines with limits, git/PR, inbox, uptime, base image and mode.
 History is requested only while open and kept for ~10 minutes in state-service
 memory, never in the database. Restarting the service clears it.
 Settings > Container cards stores independent Card and Popup field toggles on the
-server, shared across devices; Reset to defaults restores the fixed-order defaults.
+server, shared by every signed-in web user and device; Reset to defaults restores
+the fixed-order defaults.
 These choices never change terminal columns.
 The front page and repository menus have three container filters: All,
 Running (Incus state Running), and Active (the terminal dashboard's non-grey

@@ -23,6 +23,27 @@ function render(value: ContainerRow) {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); document.body.innerHTML = "" })
 
 describe("ContainerCard details", () => {
+    it('does not request details while tabbing to the navigation link, but opens from the ring', async () => {
+        vi.stubGlobal('matchMedia', vi.fn((query: string) => ({matches: query === '(pointer: fine)'})))
+        const send = vi.fn()
+        let handlers!: SocketHandlers
+        const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send} })
+        dashboard.start()
+        handlers.onConnectionChange?.(true)
+        const card = mount(ContainerCard, {props: {row}, attachTo: document.body, global: {
+            plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD as symbol]: dashboard},
+        }})
+        ;(card.get('a').element as HTMLAnchorElement).focus()
+        await flushPromises()
+        expect(send).not.toHaveBeenCalled()
+        expect(document.querySelector('[role="dialog"]')).toBeNull()
+        ;(card.get('button[aria-label="Show details for alpha"]').element as HTMLButtonElement).focus()
+        await flushPromises()
+        expect(send).toHaveBeenCalledWith(expect.objectContaining({type: 'container_details', name: 'alpha'}))
+        expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+        card.unmount()
+        dashboard.stop()
+    })
     it("opens only a modal sheet on coarse pointer activation and restores focus without reopening", async () => {
         vi.stubGlobal('matchMedia', vi.fn((query: string) => ({matches: query === '(pointer: coarse)'})))
         const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}, {path: '/containers/:name', name: 'container', component: {template: '<div />'}}]})
@@ -201,13 +222,20 @@ describe("ContainerCard details", () => {
 })
 
 describe("ContainerCard", () => {
+    it.each(['normal', 'eink'])('distinguishes live session states by accessible glyphs in the %s profile', profile => {
+        const sessions = ['waiting', 'busy', 'idle', 'shell', 'error:quota'].map(state => ({agent: state, state, activity_age_seconds: 1}))
+        const card = mount(ContainerCard, {props: {row: {...row, card: {...row.card!, sessions}}}, attrs: {'data-profile': profile}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
+        const dots = card.findAll('[data-session]')
+        expect(dots.every(dot => dot.attributes('role') === 'img' && !!dot.attributes('aria-label'))).toBe(true)
+        expect(new Set(dots.map(dot => dot.get('svg path').attributes('d'))).size).toBe(5)
+    })
     it.each([["waiting", "waiting for you"], ["busy", "working"], ["idle", "idle"], ["shell", "shell"], ["error:quota", "API error: quota"], ["mystery", "mystery"]])("words and illustrates %s", (agent, label) => {
-        const card = render({...row, agent})
+        const card = render({...row, agent, card: {...row.card!, sessions: [{agent: 'one', state: agent, activity_age_seconds: 1}]}})
         expect(card.get(".state-word").text()).toBe(label)
         expect(card.find(".ring svg").exists()).toBe(true)
     })
     it.each(["Running", "Frozen", "Stopped"])("words container state %s without an agent", state => {
-        expect(render({...row, agent: null, state}).get(".state-word").text()).toBe(state.toLowerCase())
+        expect(render({...row, agent: null, state, card: {...row.card!, sessions: []}}).get(".state-word").text()).toBe(state.toLowerCase())
     })
     it("labels sessions and uses the selected state's age, not a newer unrelated session", () => {
         const card = render(row)
@@ -236,6 +264,11 @@ describe("ContainerCard", () => {
         expect(full.find('[aria-label="3 unread inbox messages"]').exists()).toBe(true)
         expect(full.find('[aria-label="Conflict"]').exists()).toBe(true)
         expect(full.find('[aria-label="Network: loose"]').exists()).toBe(true)
+    })
+    it('uses resource-specific bundled symbols for CPU and memory', () => {
+        const card = render(row)
+        expect(card.get('[aria-label^="CPU "]').findComponent({name: 'Icon'}).props('name')).toBe('cpu')
+        expect(card.get('[aria-label^="Memory "]').findComponent({name: 'Icon'}).props('name')).toBe('memory')
     })
     it("reports unavailable metrics and git counts without inventing zeroes", () => {
         const card = render(row)
@@ -271,7 +304,7 @@ it("hides failed-job warnings on Card while retaining status, details and naviga
     handlers.onMessage({type: "card_settings", v: 10, fields, card: null, popup: null})
     const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}, {path: '/containers/:name', name: 'container', component: {template: '<div />'}}]})
     const card = mount(ContainerCard, {props: {row: {...row, agent: "idle", phase: "failed", card: {
-        ...row.card!, warnings: [{kind: "failed_job", label: "Failed job"}],
+        ...row.card!, sessions: [{agent: 'one', state: 'idle', activity_age_seconds: 1}], warnings: [{kind: "failed_job", label: "Failed job"}],
     }}}, global: {plugins: [router], provide: {[DASHBOARD as symbol]: dashboard}}})
     const panel = mount(SettingsPanel, {global: {provide: {[DASHBOARD as symbol]: dashboard}}})
     expect(card.text()).toContain("Failed job")
@@ -297,6 +330,39 @@ it("hides failed-job warnings on Card while retaining status, details and naviga
     expect(router.currentRoute.value.name).toBe('container')
     card.unmount()
     panel.unmount()
+    dashboard.stop()
+})
+
+it('renders several server defaults and explicit selections independently of Popup fields', async () => {
+    let handlers!: SocketHandlers
+    const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send() {}} })
+    dashboard.start()
+    const fields = [
+        {name: 'agent', label: 'Agent', card_default: true},
+        {name: 'cpu', label: 'CPU', card_default: true},
+        {name: 'memory', label: 'Memory', card_default: false},
+        {name: 'git', label: 'Git', card_default: true},
+    ]
+    const card = mount(ContainerCard, {props: {row}, global: {
+        plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD as symbol]: dashboard},
+    }})
+    handlers.onMessage({type: 'card_settings', v: 10, fields, card: null, popup: ['memory']})
+    await flushPromises()
+    expect(card.findAll('[data-session]')).toHaveLength(2)
+    expect(card.find('[aria-label^="CPU "]').exists()).toBe(true)
+    expect(card.find('[aria-label^="Memory "]').exists()).toBe(false)
+    expect(card.find('[aria-label^="Git: "]').exists()).toBe(true)
+    handlers.onMessage({type: 'card_settings', v: 10, fields, card: ['memory', 'git'], popup: ['cpu']})
+    await flushPromises()
+    expect(card.findAll('[data-session]')).toHaveLength(0)
+    expect(card.find('[aria-label^="CPU "]').exists()).toBe(false)
+    expect(card.find('[aria-label^="Memory "]').exists()).toBe(true)
+    expect(card.find('[aria-label^="Git: "]').exists()).toBe(true)
+    handlers.onMessage({type: 'card_settings', v: 10, fields, card: null, popup: []})
+    await flushPromises()
+    expect(card.find('[aria-label^="CPU "]').exists()).toBe(true)
+    expect(card.find('[aria-label^="Memory "]').exists()).toBe(false)
+    card.unmount()
     dashboard.stop()
 })
 

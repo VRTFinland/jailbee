@@ -84,14 +84,17 @@ the directory name cannot tell `/home/dev/app-api` from a directory `api` below
 and a repository `app` does not list `app-api`'s sessions.
 
 Front-page and repository container cards show an agent-state ring with an icon
-and words, an activity-age pill when known, and one dot per live agent session.
+and words, an activity-age pill when known, and one state icon per live agent session.
+Session icons reuse the ring's state vocabulary, including in the e-ink profile.
 CPU is a top-style percentage (380% means 3.8 cores); memory shows bytes in use.
 Both values are neutral below 50% of their container limit, orange from 50%
 through 90%, and red above 90%. Without a limit, the host capacity from the
 shared snapshot is used; unavailable readings remain neutral. Git arrows show
 commits ahead of and behind the sync target; `?` means unavailable, not zero.
 A PR pill appears only when a pull request exists, and an inbox badge only for
-unread messages. Conflict and failed-job warnings have labelled error chips;
+unread messages. PR state refreshes require `pr.autofetch: true` and follow
+`pr.autofetch_interval`; with autofetch off, the state is unknown until cached
+metadata is available. Conflict and failed-job warnings have labelled error chips;
 the network icon distinguishes strict from loose egress. Waiting cards have an
 accented border and fill. Cards no longer repeat the terminal dashboard's column
 headers and cells. Container phases retain their labelled chips, and e-ink
@@ -101,6 +104,8 @@ dashboard is unchanged.
 An **N waiting for you** banner links to the first waiting container and disappears
 when nobody waits. Repository headings count waiting, working and error containers;
 wide layouts use two card columns. These summaries count containers, not sessions.
+The ring, highlight and summaries share waiting-first precedence: waiting for the
+user, error, working, shell, then idle.
 
 Hover a card for about 400 ms or focus its status ring to inspect its full status
 without leaving the list. Click the ring to pin the desktop popover; Escape or
@@ -113,8 +118,8 @@ minutes, is fetched only while details are open, and lives only in the state
 service's memory: restarting that service clears it.
 
 **Settings > Container cards** has separate **Card** and **Popup** switches for each
-field, in a fixed order. The choices are shared across your devices on the server,
-independently of terminal dashboard columns. **Reset to defaults** restores the
+field, in a fixed order. The choices are server-wide: every signed-in web user
+and device shares the same selections, independently of terminal dashboard columns. **Reset to defaults** restores the
 compact card fields and all details fields; PR and inbox stay conditional on a
 value.
 

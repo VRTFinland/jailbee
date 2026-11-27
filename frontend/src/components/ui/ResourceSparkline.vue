@@ -2,6 +2,7 @@
 import {computed, ref} from "vue"
 const props = defineProps<{label: string; samples: {at: string; value: number | null}[]; value: number | null; limit: number | null; unit: string}>()
 const active = ref<number | null>(null)
+const detailsOpen = ref(false)
 const points = computed(() => props.samples.map(s => ({...s, time: Date.parse(s.at)})))
 const start = computed(() => points.value[0]?.time ?? 0)
 const end = computed(() => points.value.at(-1)?.time ?? start.value)
@@ -22,6 +23,7 @@ const segments = computed(() => {
     return paths
 })
 const chosen = computed(() => active.value === null ? null : points.value[active.value])
+const marker = computed(() => active.value === null ? points.value.at(-1) : chosen.value)
 function inspect(event: PointerEvent) {
     const box = (event.currentTarget as SVGElement).getBoundingClientRect()
     const time = start.value + (event.clientX - box.left) / box.width * (end.value - start.value)
@@ -43,11 +45,11 @@ function format(value: number | null) { return value === null ? 'unknown' : `${N
             @pointermove="inspect" @pointerleave="active = null" @focus="active = points.length ? 0 : null" @keydown="step">
             <path v-for="(path, i) in segments" :key="i" :d="path" />
             <line v-if="chosen" :x1="x(chosen.time)" :x2="x(chosen.time)" y1="0" y2="40" />
-            <circle v-for="(p, i) in points.filter(p => p.value !== null)" :key="i" :cx="x(p.time)" :cy="y(p.value!)" r="0.8" />
+            <circle v-if="marker && marker.value !== null && Number.isFinite(marker.time)" :cx="x(marker.time)" :cy="y(marker.value)" r="0.8" />
         </svg>
         <output v-if="chosen" aria-live="polite">{{ chosen.at }}: {{ format(chosen.value) }}</output>
         <p v-if="!samples.length">No history yet</p>
-        <details><summary>{{ label }} samples</summary><table><caption>{{ label }} history</caption><thead><tr><th>Time</th><th>{{ label }}</th></tr></thead><tbody><tr v-for="(sample, i) in samples" :key="i"><td>{{ sample.at }}</td><td>{{ format(sample.value) }}</td></tr></tbody></table></details>
+        <details @toggle="detailsOpen = ($event.target as HTMLDetailsElement).open"><summary>{{ label }} samples</summary><table v-if="detailsOpen"><caption>{{ label }} history</caption><thead><tr><th>Time</th><th>{{ label }}</th></tr></thead><tbody><tr v-for="(sample, i) in samples" :key="i"><td>{{ sample.at }}</td><td>{{ format(sample.value) }}</td></tr></tbody></table></details>
     </figure>
 </template>
 <style scoped>
