@@ -174,12 +174,13 @@ function bytes(value: number | null): string {
 .network { color: var(--md-indicator-network); }
 .load-word { display: none; margin-left: var(--md-space-4); }
 @scope ([data-theme="eink"]) to ([data-theme]) {
-    .load-word { display: inline; }
+    .load-word { display: inline-block; }
 }
 @scope ([data-profile="eink"]) to ([data-profile]) {
-    .load-word { display: inline; }
+    .load-word { display: inline-block; }
 }
 .fact-pill, .warning { padding: 0 var(--md-space-8); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-full); background: var(--md-surface-container-high); }
+.fact-pill.pr { background: var(--md-indicator-surface); }
 .warning { color: var(--md-on-error-container); background: var(--md-error-container); border-color: var(--md-error); }
 .session-dot { display: inline-flex; color: var(--md-on-surface-variant); }
 .session-dot[data-session-status="waiting"] { color: var(--md-primary); }

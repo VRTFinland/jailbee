@@ -119,9 +119,11 @@ def test_dark_eink_gallery_indicators_have_accessible_background(
 ) -> None:
     logged_in.goto(f"{server.url}/#/ui")
     panel = logged_in.get_by_role("region", name="Dark theme, e-ink profile", exact=True)
-    indicator = panel.locator('[data-load="hi"]').first
-    expect(indicator).to_be_visible()
-    assert indicator.evaluate("""el => {
+    for selector in ('[data-load="ok"]', '[data-load="mid"]', '[data-load="hi"]',
+                     '.git-ahead', '.git-behind', '.fact-pill.pr', '.metric.network'):
+        indicator = panel.locator(selector).first
+        expect(indicator).to_be_visible()
+        assert indicator.evaluate("""el => {
         const c = getComputedStyle(el); const parse = s => s.match(/\\d+/g).slice(0, 3).map(Number);
         const lum = s => {
             const x = parse(s).map(v => {
