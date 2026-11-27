@@ -13,6 +13,16 @@ it('leaves the message field on Escape without hiding the card', async () => {
     w.unmount()
 })
 
+it('focuses the visible hide control on Escape with answers retained', async () => {
+    const user = userEvent.setup()
+    const set = {questions: [{number: 1, title: 'Choose', body: 'Pick', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
+    const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set}})
+    await user.click(w.get('[aria-label="Write message"]').element)
+    await user.keyboard('{Escape}')
+    expect(document.activeElement).toBe(w.get('.composer-controls [aria-label="Hide composer"]').element)
+    w.unmount()
+})
+
 it('focuses the recommended option when answers open', async () => {
     const user = userEvent.setup()
     const set = {questions: [{number: 1, title: 'Choose', body: 'Pick one', options: [{letter: 'a', text: 'Alpha'}, {letter: 'b', text: 'Beta'}], recommendation: 'b', start: 0, end: 1}]}

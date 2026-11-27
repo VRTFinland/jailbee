@@ -197,7 +197,10 @@ async function sendAnswers(text: string) {
     const built = builtAnswers
     if (built && await sendMessage(text) && built.session === answerSessionKey.value) {
         answerSets.complete(built.sequence)
-        if (builtAnswers === built) builtAnswers = null
+        if (builtAnswers === built) {
+            builtAnswers = null
+            composerEl.value?.clearPendingAnswer()
+        }
         await nextTick()
         await jump("end")
         await composerEl.value?.focusMessage()

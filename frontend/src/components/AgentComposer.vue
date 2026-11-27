@@ -49,7 +49,8 @@ async function openAnswers() {
     await nextTick()
     await answerPanel.value?.openAnswers()
 }
-defineExpose({focusMessage, openAnswers})
+function clearPendingAnswer() { pendingAnswer.value = false }
+defineExpose({focusMessage, openAnswers, clearPendingAnswer})
 async function toggle(value: boolean) {
     if (!value && !freshResult.value) resultDismissed.value = true
     expanded.value = value
@@ -68,7 +69,7 @@ function keydown(event: KeyboardEvent) {
     if (event.isComposing || event.keyCode === 229) return
     if (event.key === "Escape") {
         event.preventDefault()
-        root.value?.querySelector<HTMLButtonElement>('[aria-label="Hide composer"]')?.focus()
+        root.value?.querySelector<HTMLButtonElement>('.composer-controls [aria-label="Hide composer"]')?.focus()
         return
     }
     if (event.key !== "Enter" || event.shiftKey) return

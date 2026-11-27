@@ -194,6 +194,16 @@ describe("SessionView", () => {
         expect(scroll).toHaveBeenCalled()
         expect(document.activeElement).toBe(getByRole(wrapper.element, 'textbox', {name: 'Message agent'}))
         expect(fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')?.[1]?.body).toBe(JSON.stringify({text: 'Q1: Edited team'}))
+        view = {...view, entries: [...view.entries, {kind: 'user', id: 'sent', timestamp: null, html: '', text: 'Q1: Edited team', meta: false, label: null, expandable: false}]}
+        updateSettings({agentContext: 'hidden'})
+        await flushPromises()
+        await wrapper.get('.composer-controls textarea').setValue('Ordinary message')
+        await wrapper.get('[aria-label="Send message"]').trigger('click')
+        await flushPromises()
+        const posts = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')
+        expect(posts).toHaveLength(2)
+        expect(posts[1][1]?.body).toBe(JSON.stringify({text: 'Ordinary message'}))
+        expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
     })
 
     it.each(["reconnect", "context reload", "new questions"])("dismisses delivered answers even after %s during the POST", async reset => {
