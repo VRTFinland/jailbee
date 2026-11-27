@@ -31,7 +31,7 @@ from typing import IO, Any, Protocol
 
 from jailbee.config.models_remote import RemotePolicy
 from jailbee.dashboard import actions as dact
-from jailbee.dashboard.commands import Transport, check_dashboard_command
+from jailbee.dashboard.commands import Transport, check_dashboard_command, requests_help
 from jailbee.dashboard.menus import APPS_RUN_PREFIX, ATTACH_VERBS
 from jailbee.prompt_channel import PROMPT_FD_ENV, Prompt, UiEnd
 from jailbee.remote_ssh import router
@@ -145,6 +145,8 @@ _ORPHAN_ATTACH_VERBS: frozenset[str] = frozenset({"orphan tmux", "orphan shell"}
 
 def is_attach_style(argv: Sequence[str]) -> bool:
     """True for actions that must own the client's terminal or display."""
+    if requests_help(argv):
+        return False
     label = _command_path(argv)
     return (
         label in ATTACH_VERBS
