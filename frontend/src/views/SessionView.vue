@@ -248,7 +248,10 @@ const unseenCount = ref(0)
 const autoFollow = computed(() => eink.value ? settings.einkFollow : settings.followNewMessages)
 const SCROLL_STABLE_FRAMES = 3
 const SCROLL_MAX_FRAMES = 120
-const followCount = computed(() => Math.max(unseenCount.value, pendingVisible.value.length))
+function messageCount(entries: RenderedEntry[]) {
+    return entries.filter(entry => entry.kind === 'user' || entry.kind === 'assistant').length
+}
+const followCount = computed(() => Math.max(unseenCount.value, messageCount(pendingVisible.value)))
 const followLabel = computed(() => `Jump to end${!following.value ? ', following paused' : ''}${followCount.value ? `, ${followCount.value} new ${followCount.value === 1 ? 'message' : 'messages'}` : ''}`)
 
 function measureVisibility() {
@@ -387,7 +390,7 @@ async function onLiveAppend(entries: RenderedEntry[]) {
     const calls = new Set([...transcript.value.entries, ...pending.value, ...entries]
         .filter((e) => e.kind === "tool_call").map((e) => e.call_id))
     const visible = visibleEntries(entries, calls)
-    if (!follow) unseenCount.value += visible.length
+    if (!follow) unseenCount.value += messageCount(visible)
     if (eink.value && !follow && (pending.value.length > 0 || visible.length > 0)) {
         pending.value.push(...entries)
         return

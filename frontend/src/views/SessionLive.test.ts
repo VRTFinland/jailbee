@@ -329,6 +329,23 @@ describe("SessionView live follow", () => {
         expect(wrapper.find('button[aria-label*="new message"]').exists()).toBe(false)
     })
 
+    it.each(['normal', 'eink'] as const)('counts only user and assistant messages, not activity entries (%s)', async displayProfile => {
+        updateSettings({displayProfile, showThinking: true})
+        setPageGeometry(5000, 100)
+        vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+        const {wrapper, append} = await mountLive('/repos/alpha/sessions/claude/s-1')
+        await append(sessionKey, [
+            {kind: 'thinking', id: 'thinking', timestamp: null, html: '<p>Thinking</p>', model: null},
+            {kind: 'tool_call', id: 'call', timestamp: null, call_id: 'call', name: 'Bash', summary: 'Bash', input_html: '', model: null},
+            {kind: 'tool_result', id: 'result', timestamp: null, call_id: 'call', html: '', truncated: false, full_length: 0, is_error: false},
+        ])
+        expect(wrapper.find('.follow-count').exists()).toBe(false)
+        await append(sessionKey, [answer, {...transcript.entries[0], id: 'new-user'}])
+        expect(wrapper.get('.follow-count').text()).toBe('2')
+        expect(wrapper.get('header button[aria-label$="2 new messages"]').attributes('data-variant')).toBe('tonal')
+        updateSettings({showThinking: false})
+    })
+
     it("ignores hidden thinking and folded results when choosing unseen entries", async () => {
         setPageGeometry(5000, 100)
         const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {})
