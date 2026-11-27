@@ -86,7 +86,7 @@ def test_container_rows_search_and_paging_match_the_gallery(
     )
     search = page.get_by_role("searchbox", name="Search earlier sessions")
     expect(search).to_be_visible()
-    previous = page.get_by_role("button", name="Previous earlier sessions")
+    previous = page.get_by_role("button", name="Previous earlier sessions", include_hidden=True)
     expect(previous).to_be_disabled()
     pager = page.get_by_role("navigation", name="Earlier sessions", exact=True)
     assert pager.evaluate("""el => {
@@ -95,9 +95,12 @@ def test_container_rows_search_and_paging_match_the_gallery(
         return Math.abs((children[0].left - row.left)
             - (row.right - children.at(-1).right)) <= 1;
     }""")
-    for button in pager.get_by_role("button").all():
+    for button in pager.get_by_role("button", include_hidden=True).all():
         expect(button).to_have_text("")
-        expect(button.locator("svg")).to_be_visible()
+        if theme == "eink" and button.is_disabled():
+            expect(button.locator("svg")).to_be_hidden()
+        else:
+            expect(button.locator("svg")).to_be_visible()
     css = (
         "el => { const s = getComputedStyle(el); return [s.backgroundColor, s.color, "
         "s.borderRadius, s.borderColor, s.minHeight] }"
@@ -125,7 +128,7 @@ def test_container_rows_search_and_paging_match_the_gallery(
         css
     )
     assert button_look == panel.get_by_role(
-        "button", name="Previous earlier sessions", exact=True
+        "button", name="Previous earlier sessions", exact=True, include_hidden=True
     ).evaluate(css)
     panel.screenshot(path=tmp_path / f"gallery-{theme}.png")
 
