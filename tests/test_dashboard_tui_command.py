@@ -27,6 +27,19 @@ def test_inline_command_on_repo_header_leaves_merge_source_for_cli(mocker, tmp_p
     assert run.app.outputs == []  # merge output stays in the queue
 
 
+@pytest.mark.parametrize("command", ["--help", "--version", "unknown-command"])
+def test_inline_command_leaves_root_options_and_unknown_commands_to_cli(mocker, tmp_path, command):
+    group = dmodel.RepoGroup("alpha", str(tmp_path), None, [ci("alpha-x", "alpha")])
+    child = mocker.patch.object(tsession.subprocess, "run")
+    child.return_value.returncode = 0
+
+    run = drive(mocker, ["!", *keys(command), "enter"], groups=[group])
+
+    assert run.rc == 0
+    child.assert_called_once_with(["jailbee", command], cwd=tmp_path, check=False)
+    assert [o[0] for o in run.app.outputs] == [f"jailbee {command}"]
+
+
 def test_inline_command_on_container_uses_selected_source(mocker, tmp_path):
     group = dmodel.RepoGroup("alpha", str(tmp_path), None, [ci("alpha-x", "alpha")])
     child = mocker.patch.object(tsession.subprocess, "run")

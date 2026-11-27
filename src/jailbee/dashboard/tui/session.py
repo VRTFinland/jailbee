@@ -3783,7 +3783,10 @@ class DashboardSession:
             self.set_notice(str(exc))
             return
         if not is_attach_style(argv):
-            path = ssh_router.command_path(argv)
+            try:
+                path = ssh_router.command_path(argv)
+            except RouteError:
+                path = ""  # Let the CLI handle root options and unknown commands.
             style = command_line_style(path, argv)
             self.run_action(repo, argv, style=style, label=" ".join(argv))
             return
