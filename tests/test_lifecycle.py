@@ -11200,6 +11200,114 @@ def test_annotate_agent_status_never_gives_one_containers_session_to_another(moc
     assert [s.state for s in b.agent_status] == ["busy"]
 
 
+def _shell_session_rig(mocker, extra_procs=None, extra_argv=None):
+    """A `shell` Claude session (pid 1010) whose follower runs as a background task."""
+    from jailbee.accounts.models import AgentSession
+    from jailbee.config import CONTAINER_USERNAME
+    from jailbee.procstat import ProcSample
+
+    home = f"/home/{CONTAINER_USERNAME}"
+    procs = {
+        1010: ProcSample("claude", 0, 500),
+        1020: ProcSample("bash", 0, 600, ppid=1010),
+        1021: ProcSample("python", 0, 601, ppid=1020),
+        **(extra_procs or {}),
+    }
+    argv = {
+        1020: (
+            "/bin/bash",
+            "-c",
+            f"source {home}/.claude/shell-snapshots/snapshot-bash-1795608887404-tu2zt6.sh"
+            " 2>/dev/null || true && \\builtin shopt -u extglob 2>/dev/null || true"
+            " && eval 'jailbee inbox follow' < /dev/null && pwd -P >| /tmp/claude-1ec8-cwd",
+        ),
+        1021: ("/opt/jailbee/venv/bin/python", "-P", "-m", "jailbee.container_main", "inbox", "follow"),
+        **(extra_argv or {}),
+    }
+    c = _running(name="myrepo-a")
+    sampler = mocker.Mock()
+    sampler.processes.side_effect = {"myrepo-a": procs}.__getitem__
+    sampler.nspid.side_effect = {1010: 10}.get
+    sampler.cmdline.side_effect = argv.get
+    session = AgentSession("claude", 10, 500, "shell", None, _AGENT_NOW, None)
+    return c, sampler, {"myrepo-a": [session]}, home
+
+
+def test_a_shell_session_with_only_the_follower_reads_idle(mocker):
+    from jailbee.lifecycle import annotate_agent_status
+
+    c, sampler, sessions, _ = _shell_session_rig(mocker)
+
+    annotate_agent_status([c], sessions, sampler)
+
+    assert [s.state for s in c.agent_status] == ["idle"]
+
+
+def test_the_status_line_command_is_not_a_background_task(mocker):
+    """Claude runs its status line every few seconds as an `sh -c` child; a tick
+    that samples it must not turn an untouched idle session into `shell`."""
+    from jailbee.lifecycle import annotate_agent_status
+    from jailbee.procstat import ProcSample
+
+    c, sampler, sessions, _ = _shell_session_rig(
+        mocker,
+        extra_procs={
+            1030: ProcSample("sh", 0, 700, ppid=1010),
+            1031: ProcSample("python3", 0, 701, ppid=1030),
+        },
+        extra_argv={
+            1030: ("/bin/sh", "-c", "python3 ~/.claude/statusline-command.py"),
+            1031: ("python3", "/home/dev/.claude/statusline-command.py"),
+        },
+    )
+
+    annotate_agent_status([c], sessions, sampler)
+
+    assert [s.state for s in c.agent_status] == ["idle"]
+
+
+def test_a_process_gone_before_its_argv_is_read_does_not_force_shell(mocker):
+    from jailbee.lifecycle import annotate_agent_status
+    from jailbee.procstat import ProcSample
+
+    c, sampler, sessions, _ = _shell_session_rig(
+        mocker, extra_procs={1030: ProcSample("sh", 0, 700, ppid=1010)}
+    )
+
+    annotate_agent_status([c], sessions, sampler)
+
+    assert [s.state for s in c.agent_status] == ["idle"]
+
+
+def test_a_real_background_task_beside_the_follower_stays_shell(mocker):
+    from jailbee.lifecycle import annotate_agent_status
+    from jailbee.procstat import ProcSample
+
+    from jailbee.config import CONTAINER_USERNAME
+
+    home = f"/home/{CONTAINER_USERNAME}"
+    c, sampler, sessions, _ = _shell_session_rig(
+        mocker,
+        extra_procs={
+            1040: ProcSample("bash", 0, 800, ppid=1010),
+            1041: ProcSample("node", 0, 801, ppid=1040),
+        },
+        extra_argv={
+            1040: (
+                "/bin/bash",
+                "-c",
+                f"source {home}/.claude/shell-snapshots/snapshot-bash-1-x.sh 2>/dev/null"
+                " || true && eval 'npm run dev' < /dev/null && pwd -P >| /tmp/claude-77aa-cwd",
+            ),
+            1041: ("node", "dev-server.js"),
+        },
+    )
+
+    annotate_agent_status([c], sessions, sampler)
+
+    assert [s.state for s in c.agent_status] == ["shell"]
+
+
 def test_annotate_agent_status_hands_the_lookup_to_the_match(mocker):
     from jailbee.accounts.models import AgentActivity, AgentSession
     from jailbee.lifecycle import annotate_agent_status
