@@ -5,8 +5,8 @@ import Icon from "./ui/Icon.vue"
 import {settings} from "../settings"
 import type {RouteLocationRaw} from "vue-router"
 
-const props = defineProps<{title: string; crumbs?: {label: string; to: RouteLocationRaw}[]; context?: "containers" | "session" | null; session?: {agent: string; models: string[]; id: string} | null}>()
-const emit = defineEmits<{"readable-top": [bottom: number]}>()
+const props = defineProps<{title: string; crumbs?: {label: string; to: RouteLocationRaw}[]; context?: "containers" | "session" | null; session?: {agent: string; models: string[]; id: string} | null; followCount?: number; followAttention?: boolean; canJumpToEnd?: boolean}>()
+const emit = defineEmits<{"readable-top": [bottom: number]; "jump-to-end": []}>()
 const bar = ref<HTMLElement | null>(null)
 let observer: ResizeObserver | null = null
 defineExpose({element: () => bar.value})
@@ -48,7 +48,7 @@ onBeforeUnmount(() => {
         <slot />
         <QuickSettings class="title-menu" :context="context" :session="session" />
     </header>
-    <QuickSettings v-else :context="context" :session="session" :parent="crumbs?.at(-1)" />
+    <QuickSettings v-else :context="context" :session="session" :parent="crumbs?.at(-1)" :follow-count="followCount" :follow-attention="followAttention" :can-jump-to-end="canJumpToEnd" @jump-to-end="emit('jump-to-end')" />
 </template>
 
 <style scoped>

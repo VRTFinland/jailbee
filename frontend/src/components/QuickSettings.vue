@@ -11,7 +11,11 @@ import Dialog from "./ui/Dialog.vue"
 import Select from "./ui/Select.vue"
 import Switch from "./ui/Switch.vue"
 
-const props = defineProps<{context?: "containers" | "session" | null; session?: {agent: string; models: string[]; id: string} | null; parent?: {label: string; to: RouteLocationRaw}}>()
+const props = defineProps<{context?: "containers" | "session" | null; session?: {agent: string; models: string[]; id: string} | null; parent?: {label: string; to: RouteLocationRaw}; followCount?: number; followAttention?: boolean; canJumpToEnd?: boolean}>()
+const emit = defineEmits<{"jump-to-end": []}>()
+const countLabel = computed(() => `${props.followCount} new ${props.followCount === 1 ? "message" : "messages"}`)
+const triggerLabel = computed(() => props.followCount ? `Quick settings, ${countLabel.value}` : "Quick settings")
+const jumpEndLabel = computed(() => props.followCount ? `Jump to end, ${countLabel.value}` : "Jump to end")
 const route = useRoute()
 const router = useRouter()
 const dashboard = useDashboard()
@@ -143,7 +147,7 @@ onBeforeUnmount(() => {
     <div class="quick-settings">
         <Dialog v-model:open="open" title="Quick settings" placement="popover" preserve-scroll hide-header
             :id="panelId" class="quick-panel" aria-label="Quick settings" @close-auto-focus="returnFocus" @positioned="paginate">
-        <template #trigger><IconButton ref="triggerButton" icon="menu" label="Quick settings" class="quick-trigger"
+        <template #trigger><IconButton ref="triggerButton" icon="menu" :label="triggerLabel" class="quick-trigger"
             :variant="settings.showTitleBar ? 'text' : 'tonal'" aria-haspopup="dialog" :aria-expanded="open" /></template>
 
             <MenuRow v-if="device" class="menu-row device" aria-label="This device">{{ device }}</MenuRow>
@@ -169,6 +173,7 @@ onBeforeUnmount(() => {
                         @click="updateSettings({containerFilter: filter.value})">{{ filter.label }}</MenuRow>
                 </div>
                 <template v-else>
+                    <MenuRow v-if="!settings.showTitleBar && canJumpToEnd" action type="button" class="menu-row" :aria-label="jumpEndLabel" @click="close(); emit('jump-to-end')">{{ jumpEndLabel }}</MenuRow>
                     <MenuRow action type="button" class="menu-row" data-action="jump" @click="showJump">Jump to…</MenuRow>
                     <MenuRow action type="button" class="menu-row" @click="showShortcuts">Keyboard shortcuts</MenuRow>
                     <MenuRow as="label" class="menu-row toggle-row"><span>Follow new messages</span><Switch label="Follow new messages" :model-value="follow" @update:model-value="setFollow" /></MenuRow>
@@ -186,13 +191,15 @@ onBeforeUnmount(() => {
                 <IconButton label="Next settings page" :disabled="page === pageCount - 1" @click="turn(1)" icon="page-down" />
             </nav>
         </Dialog>
-
+        <span v-if="!settings.showTitleBar && followCount" class="follow-count" :class="{attention: followAttention}" aria-hidden="true">{{ followCount }}</span>
     </div>
 </template>
 
 <style scoped>
 .quick-settings { position: relative; flex: none; z-index: var(--md-layer-sticky); margin-left: auto; }
 .quick-settings:not(.title-menu) { position: fixed; top: calc(var(--app-banner-height, 0) + var(--quick-trigger-top)); right: var(--md-space-12); }
+.follow-count { position: absolute; top: 0; right: 0; pointer-events: none; min-width: var(--md-space-16); text-align: center; border-radius: var(--md-shape-full); background: var(--md-surface-container-highest); color: var(--md-on-surface); font-size: var(--md-type-label-small-size); }
+.follow-count.attention { background: var(--md-primary); color: var(--md-on-primary); }
 .device { overflow-wrap: anywhere; user-select: text; }
 .session-info { flex-direction: column; align-items: flex-start; overflow-wrap: anywhere; user-select: text; }
 .menu-row[hidden], .menu-pages[hidden] { display: none; }
