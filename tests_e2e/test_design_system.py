@@ -106,7 +106,9 @@ def test_gallery_shows_every_theme_and_profile_after_login(logged_in: Page) -> N
 
 # Every icon's painted fill and the text colour of the element it sits in.
 _ICON_INK = """
-(panel) => [...panel.querySelectorAll("svg.icon")].map((svg) => [
+(panel) => [...panel.querySelectorAll("svg.icon")]
+.filter((svg) => getComputedStyle(svg).visibility !== "hidden")
+.map((svg) => [
     getComputedStyle(svg.querySelector("path")).fill,
     getComputedStyle(svg.parentElement).color,
 ])
