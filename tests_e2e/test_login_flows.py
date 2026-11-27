@@ -165,7 +165,7 @@ def test_renaming_the_session_in_settings_updates_quick_settings_and_the_listing
     log_in_with_pin(page, server.url, server.pin.current)
 
     open_settings(page)
-    name = page.get_by_label("Name shown in the header")
+    name = page.get_by_label("Name shown in quick settings")
     expect(name).to_have_value(re.compile(r"^Chrome on "))
     name.fill("reading room tablet")
     page.get_by_role("button", name="Save name").click()

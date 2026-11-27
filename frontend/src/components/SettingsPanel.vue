@@ -73,7 +73,7 @@ function number(event: Event): number {
         <fieldset>
             <legend>This session</legend>
             <form class="rename" @submit.prevent="saveDeviceName">
-                <Field v-model="deviceName" label="Name shown in the header and in jailbee remote web auth"
+                <Field v-model="deviceName" label="Name shown in quick settings and in jailbee remote web auth"
                     name="device" autocomplete="off" :maxlength="100" :error="deviceError" />
                 <Button type="submit" variant="primary">Save name</Button>
             </form>

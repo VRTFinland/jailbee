@@ -11,7 +11,7 @@ from playwright.sync_api import Page, expect
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.flows import DERIVED_DEVICE, open_quick_settings, open_settings_overlay, reveal_setting
 from tests_e2e.server import E2EServer
-from tests_e2e.test_session_reading import open_transcript, record, wait_for_scroll_settled
+from tests_e2e.test_session_reading import TITLE, open_transcript, record, wait_for_scroll_settled
 
 
 @pytest.mark.parametrize("show_title_bar", [True, False])
@@ -245,12 +245,13 @@ def test_small_viewport_pages_show_every_context_row_in_order(
     if profile == "eink":
         page.evaluate("localStorage.setItem('jailbee.displayProfile', 'eink')")
         page.reload()
+        if page_context == "session":
+            expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
     open_quick_settings(page)
     panel = page.get_by_role("dialog", name="Quick settings")
     assert panel.evaluate("el => el.getBoundingClientRect().bottom <= innerHeight - 32")
 
-    if page_context == "session":
-        expect(panel.get_by_label("Session", exact=True)).to_be_visible()
+    expect(panel.get_by_label("This device")).to_be_visible()
     expected_rows = ["Body: 16px", "Code: 14px", "Theme: Auto", "View"]
     expected_rows += (
         ["All", "Running", "Active"]
@@ -301,7 +302,7 @@ def test_resizing_menu_clamps_pages_and_keeps_all_rows_reachable(
     next_page = panel.get_by_role("button", name="Next settings page")
     while next_page.is_visible() and next_page.is_enabled():
         next_page.click()
-    page.set_viewport_size({"width": 600, "height": 600})
+    page.set_viewport_size({"width": 600, "height": 900})
     page.wait_for_function("""() => {
         const status = document.querySelector('.menu-pages [role=status]');
         return status && status.textContent === '1 / 1';
