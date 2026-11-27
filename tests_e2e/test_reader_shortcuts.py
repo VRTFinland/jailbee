@@ -41,7 +41,14 @@ def test_keyboard_answer_round_and_shortcut_help(
     menu = page.get_by_role("button", name="Quick settings")
     menu.click()
     quick = page.get_by_role("dialog", name="Quick settings")
-    expect(quick.get_by_role("button", name="Log out")).to_be_visible()
+    expect(quick.get_by_label("This device")).to_be_visible()
+    next_page = quick.get_by_role("button", name="Next settings page")
+    if next_page.is_visible():
+        next_page.click()
+        expect(quick.get_by_role("button", name="Log out")).to_be_visible()
+        quick.get_by_role("button", name="Previous settings page").click()
+    else:
+        expect(quick.get_by_role("button", name="Log out")).to_be_visible()
     quick.get_by_role("button", name="Keyboard shortcuts").click()
     expect(dialog).to_be_visible()
     page.keyboard.press("Escape")
