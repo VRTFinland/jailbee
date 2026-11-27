@@ -178,7 +178,6 @@ def test_composer_delivery_and_refusal(
     assert guard is not None and box["y"] + box["height"] <= guard["y"] + 1
 
 
-
 @pytest.mark.parametrize("width", [390, 1280])
 @pytest.mark.parametrize(
     "profile,controls",

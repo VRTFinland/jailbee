@@ -242,7 +242,8 @@ def test_transitions_stay_brief_and_stop_under_reduced_motion_and_eink(logged_in
     pulse = [(where, ms) for where, ms in declared if 'data-pulse="true"' in where and ms == 2100]
     assert pulse, "the working-state pulse is missing"
     too_long = [
-        (where, ms) for where, ms in declared
+        (where, ms)
+        for where, ms in declared
         if "drawer" not in where and not ('data-pulse="true"' in where and ms == 2100) and ms > 150
     ]
     assert too_long == []

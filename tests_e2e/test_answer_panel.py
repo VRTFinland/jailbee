@@ -181,7 +181,9 @@ def test_free_text_enter_advances_to_summary_without_sending(
     expect(field).to_have_value("Owner team\n")
     field.press("Enter")
     panel.get_by_role("button", name="Next (Enter)").click()
-    expect(page.get_by_role("textbox", name="Message agent")).to_have_value("Q1: Owner team \nQ12: a")
+    expect(page.get_by_role("textbox", name="Message agent")).to_have_value(
+        "Q1: Owner team \nQ12: a"
+    )
     assert incus.exec_with_input.call_count == 0
     page.get_by_role("button", name="Send message", exact=True).click()
     expect(page.locator(".agent-composer").get_by_role("status")).to_have_text(
@@ -428,7 +430,9 @@ def test_panel_refusal_keeps_answers_and_latest_message_controls_scope(
     page.route("**/messages", refuse)
     page.get_by_role("button", name="Send message").click()
     expect(page.locator(".agent-composer").get_by_role("status")).to_contain_text("No pane")
-    expect(page.get_by_role("textbox", name="Message agent")).to_have_value(re.compile("Q1: Keep this answer"))
+    expect(page.get_by_role("textbox", name="Message agent")).to_have_value(
+        re.compile("Q1: Keep this answer")
+    )
     assert incus.exec_with_input.call_count == 0
     with transcript.open("a") as stream:
         stream.write(record(3, "assistant", "A newer plain answer; no question set."))
@@ -437,7 +441,9 @@ def test_panel_refusal_keeps_answers_and_latest_message_controls_scope(
         expect(
             page.get_by_text("A newer plain answer; no question set.", exact=True)
         ).to_be_attached()
-    expect(page.get_by_role("textbox", name="Message agent")).to_have_value(re.compile("Q1: Keep this answer"))
+    expect(page.get_by_role("textbox", name="Message agent")).to_have_value(
+        re.compile("Q1: Keep this answer")
+    )
     page.reload()
     expect(panel.get_by_role("textbox", name="Answer")).to_have_value("Keep this answer")
     panel.get_by_role("button", name="Discard answers", exact=True).click()

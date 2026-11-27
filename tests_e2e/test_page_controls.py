@@ -13,10 +13,13 @@ from tests_e2e.test_session_reading import TITLE, open_transcript, wait_for_scro
 
 
 def use_eink(page: Page, old_mode: str = "bar") -> None:
-    page.evaluate("""mode => {
+    page.evaluate(
+        """mode => {
         localStorage.setItem('jailbee.displayProfile', 'eink');
         localStorage.setItem('jailbee.pageControls', mode);
-    }""", old_mode)
+    }""",
+        old_mode,
+    )
     page.reload()
     expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
 

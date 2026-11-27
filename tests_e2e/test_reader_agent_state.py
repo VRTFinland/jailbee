@@ -28,22 +28,28 @@ def test_reader_state_changes_without_new_transcript_entries(
 
     def push_state(state: str, session: str = SESSION) -> None:
         summary = AgentSummary(
-            "claude", state, None, None, 1,
-            session_ids=(session,), sessions=(SessionMark(state, session_id=session),),
+            "claude",
+            state,
+            None,
+            None,
+            1,
+            session_ids=(session,),
+            sessions=(SessionMark(state, session_id=session),),
         )
         server.push(snapshot_of(repo_group("work", container("work-1", agent_status=(summary,)))))
 
     push_state("busy")
     chip = header.get_by_text("working", exact=True)
     expect(chip).to_be_visible()
-    animation = chip.locator("..").locator("svg").evaluate(
-        "el => getComputedStyle(el).animationName"
+    animation = (
+        chip.locator("..").locator("svg").evaluate("el => getComputedStyle(el).animationName")
     )
     assert (animation == "none") == (profile == "eink")
     page.emulate_media(reduced_motion="reduce")
-    assert chip.locator("..").locator("svg").evaluate(
-        "el => getComputedStyle(el).animationName"
-    ) == "none"
+    assert (
+        chip.locator("..").locator("svg").evaluate("el => getComputedStyle(el).animationName")
+        == "none"
+    )
 
     push_state("waiting")
     expect(header.get_by_text("waiting for you", exact=True)).to_be_visible()

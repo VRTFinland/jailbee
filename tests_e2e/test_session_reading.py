@@ -322,9 +322,7 @@ def test_partial_keyboard_scroll_keeps_the_current_eink_page(
     page.set_viewport_size({"width": 800, "height": 800})
     page.add_init_script("localStorage.removeItem('jailbee.readingPositions')")
     open_transcript(page, make_server, tmp_path)
-    page.evaluate(
-        "localStorage.setItem('jailbee.displayProfile', 'eink')"
-    )
+    page.evaluate("localStorage.setItem('jailbee.displayProfile', 'eink')")
     page.reload()
     expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
     # Position memory may resume a later entry; this test starts a fresh grid.
@@ -361,9 +359,7 @@ def test_short_landscape_page_turns_do_not_skip_text(
 ) -> None:
     page.set_viewport_size({"width": 640, "height": 320})
     open_transcript(page, make_server, tmp_path)
-    page.evaluate(
-        "localStorage.setItem('jailbee.displayProfile', 'eink')"
-    )
+    page.evaluate("localStorage.setItem('jailbee.displayProfile', 'eink')")
     page.reload()
     expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
     page.evaluate("window.scrollTo(0, 0)")
@@ -394,9 +390,7 @@ def test_out_of_date_banner_leaves_the_session_title_bar_visible(
     open_transcript(page, make_server, tmp_path)
     if profile == "eink":
         # Applied by the reload below.
-        page.evaluate(
-            "localStorage.setItem('jailbee.displayProfile', 'eink')"
-        )
+        page.evaluate("localStorage.setItem('jailbee.displayProfile', 'eink')")
     stale = False
     links: list[tuple[WebSocketRoute, WebSocketRoute]] = []
     hellos: list[str] = []

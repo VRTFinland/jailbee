@@ -78,7 +78,9 @@ def test_tool_only_assistant_record_keeps_edited_source_current(
         stream.write(json.dumps(tool) + "\n")
     server.watches.open[-1].fire()
     expect(panel.get_by_text("A newer message arrived", exact=False)).to_have_count(0)
-    expect(panel.get_by_role("textbox", name="Optional note")).to_have_value("Keep this edited draft")
+    expect(panel.get_by_role("textbox", name="Optional note")).to_have_value(
+        "Keep this edited draft"
+    )
     expect(panel.get_by_role("button", name="Question 1, latest message")).to_be_visible()
 
 
@@ -90,7 +92,9 @@ def test_questionless_followup_keeps_untouched_questions(
     monkeypatch: pytest.MonkeyPatch,
     profile: str,
 ) -> None:
-    server, transcript, _ = open_questions(page, make_server, tmp_path, monkeypatch, profile=profile)
+    server, transcript, _ = open_questions(
+        page, make_server, tmp_path, monkeypatch, profile=profile
+    )
     panel = page.get_by_role("complementary", name="Answer questions")
     with transcript.open("a") as stream:
         stream.write(record(3, "assistant", "Still working on this."))
