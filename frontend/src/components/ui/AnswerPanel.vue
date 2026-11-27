@@ -12,7 +12,7 @@ function stepLabel(item: PanelQuestion) {
     return `Question ${item.number}${item.sourceId ? `, ${item.sourceLabel ?? (item.older ? 'earlier message' : 'latest message')}` : ''}`
 }
 
-const props = withDefaults(defineProps<{set: {questions: PanelQuestion[]}; available: boolean; busy?: boolean; answers?: Answer[]; initialOpen?: boolean}>(), {initialOpen: false})
+const props = withDefaults(defineProps<{set: {questions: PanelQuestion[]}; available: boolean; busy?: boolean; answers?: Answer[]; initialOpen?: boolean; visible?: boolean}>(), {initialOpen: false, visible: true})
 const emit = defineEmits<{send: [text: string]; show: [index: number]; discard: []; "write-message": []; "update:answers": [value: Answer[]]}>()
 const localAnswers = ref(initialAnswers(props.set))
 const answers = computed(() => props.answers ?? localAnswers.value)
@@ -36,6 +36,9 @@ watch(() => props.set.questions.map(questionKey), (keys, previous) => {
     if (!merging) open.value = props.initialOpen
 })
 const question = computed(() => props.set.questions[step.value])
+watch([open, () => props.visible, () => question.value && questionKey(question.value)], ([isOpen, visible, key], previous) => {
+    if (isOpen && visible && key && (!previous || !previous[0] || !previous[1] || previous[2] !== key)) emit('show', step.value)
+}, {immediate: true, flush: 'post'})
 const noteOpen = ref(false)
 const yesOnly = computed(() => !!question.value && !question.value.options.length && question.value.recommendation === 'yes')
 const isOther = computed(() => answers.value[step.value]?.other ?? (answers.value[step.value]?.value !== 'yes'))

@@ -5,6 +5,19 @@ beforeEach(() => localStorage.setItem("jailbee.composerExpanded", "1"))
 import AgentComposer from "./AgentComposer.vue"
 
 describe("agent composer", () => {
+    it("shows the current question on opening and navigating answers", async () => {
+        const question = {title: 'Choose', body: 'Pick', options: [], recommendation: null, start: 0, end: 1}
+        const w = mount(AgentComposer, {props: {available: true, set: {questions: [{...question, number: 1}, {...question, number: 2}]}}})
+        await w.vm.$nextTick()
+        expect(w.emitted('show')?.at(-1)).toEqual([0])
+        await w.get('[aria-label="Next (Enter)"]').trigger('click')
+        expect(w.emitted('show')?.at(-1)).toEqual([1])
+        await w.get('[aria-label="Previous (Shift+Enter)"]').trigger('click')
+        expect(w.emitted('show')?.at(-1)).toEqual([0])
+        await w.get('[aria-label="Write message"]').trigger('click')
+        await w.get('[aria-label="2 questions"]').trigger('click')
+        expect(w.emitted('show')?.at(-1)).toEqual([0])
+    })
     it("switches between answers and message while preserving a draft", async () => {
         const set = {questions: [{number: 1, title: "Deploy", body: "Choose", options: [], recommendation: null, start: 0, end: 1}]}
         const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, set}})

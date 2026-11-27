@@ -187,7 +187,11 @@ function captureAnswers() {
 async function sendFreeMessage(text: string) {
     const sent = answerSequence.value
     const sourceSession = answerSessionKey.value
-    if (await sendMessage(text) && sent && sourceSession === answerSessionKey.value) answerSets.dismiss(sent.sourceIds)
+    if (await sendMessage(text) && sourceSession === answerSessionKey.value) {
+        if (sent) answerSets.dismiss(sent.sourceIds)
+        await nextTick()
+        await jump("end")
+    }
 }
 async function sendAnswers(text: string) {
     const built = builtAnswers
@@ -199,12 +203,14 @@ async function sendAnswers(text: string) {
         await composerEl.value?.focusMessage()
     }
 }
+let queuedQuestion: number | null = null
 let highlighted: HTMLElement[] = []
 function clearQuestionHighlight() {
     highlighted.forEach(el => el.classList.remove("question-highlight"))
     highlighted = []
 }
 async function showQuestion(index: number) {
+    if (!positionReady) { queuedQuestion = index; return }
     const question = answerSet.value?.questions[index]
     if (!question) return
     if (pending.value.some(entry => (entry.message_id ?? entry.id) === question.sourceId)) await applyPending()
@@ -541,6 +547,11 @@ async function load() {
         measureVisibility()
         following.value = atTranscriptEnd.value
         lastScrollY = window.scrollY
+        if (queuedQuestion !== null) {
+            const index = queuedQuestion
+            queuedQuestion = null
+            await showQuestion(index)
+        }
     } catch (e) {
         if (e instanceof Unauthorized) {
             await router.push({name: "login"})
@@ -563,7 +574,7 @@ onMounted(() => {
 watch(() => dashboard?.state.connected, (connected, previous) => {
     if (connected !== previous) chat.reset()
 })
-watch([prefix, agent, sessionId, agentId], () => { positionReady = false; answerJumpSpace.value = false; chat.reset({sessionChanged: true}); void load() })
+watch([prefix, agent, sessionId, agentId], () => { positionReady = false; queuedQuestion = null; answerJumpSpace.value = false; chat.reset({sessionChanged: true}); void load() })
 // Changing Agent context re-reads the transcript and resubscribes with the new mode.
 watch(
     () => settings.agentContext,
