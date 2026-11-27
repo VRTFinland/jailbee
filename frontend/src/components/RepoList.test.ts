@@ -41,6 +41,21 @@ function mountList() {
 describe("RepoList", () => {
     beforeEach(() => reloadSettings())
 
+    it("keeps surviving cards in reading order across snapshots and quiet expansion", async () => {
+        updateSettings({containerFilter: "active"})
+        const wrapper = mountList()
+        const [a, b] = view.repos[0].containers
+        const c = {...b, name: "alpha-3"}
+        const snapshot = (rows: FrontPageView["repos"][number]["containers"], visible: string[]) => ({...view, repos: [{prefix: "alpha", containers: rows}], filters: {active: {visible, context: [], quiet: {alpha: {count: 1, stopped: 1}}}}})
+        await wrapper.setProps({view: snapshot([a, b], [a.name])})
+        await wrapper.setProps({view: snapshot([b, a, c], [a.name, c.name])})
+        expect(wrapper.findAll("li.row").map(r => r.attributes("data-container"))).toEqual([a.name, c.name])
+        await wrapper.get('[data-repo="alpha"] button').trigger("click")
+        expect(wrapper.findAll("li.row").map(r => r.attributes("data-container"))).toEqual([a.name, b.name, c.name])
+        await wrapper.setProps({view: snapshot([c, b, a], [a.name, c.name])})
+        expect(wrapper.findAll("li.row").map(r => r.attributes("data-container"))).toEqual([a.name, b.name, c.name])
+    })
+
     it("expands and collapses quiet containers even in a fully quiet repository", async () => {
         updateSettings({containerFilter: "active"})
         const wrapper = mountList()

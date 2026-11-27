@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, ref} from "vue"
+import {computed, ref, watch} from "vue"
 import type {FrontPageView} from "../protocol"
 import {settings, updateSettings} from "../settings"
 import Button from "./ui/Button.vue"
@@ -19,10 +19,29 @@ const selection = computed(() => settings.containerFilter === "all" ? null
     : props.view.filters?.[settings.containerFilter] ?? {visible: [], context: []})
 const context = computed(() => new Set(selection.value?.context ?? []))
 const expanded = ref<Record<string, boolean>>({})
+const order = ref<Record<string, string[]>>({})
+watch(() => props.view.repos, repos => {
+    const next: Record<string, string[]> = {}
+    for (const repo of repos) {
+        const names = repo.containers.map(row => row.name)
+        const present = new Set(names)
+        const kept = (order.value[repo.prefix] ?? []).filter(name => present.has(name))
+        const known = new Set(kept)
+        next[repo.prefix] = [...kept, ...names.filter(name => !known.has(name))]
+    }
+    order.value = next
+}, {immediate: true, flush: "sync"})
+const ordered = computed(() => props.view.repos.map(repo => {
+    const rows = new Map(repo.containers.map(row => [row.name, row]))
+    return {...repo, containers: (order.value[repo.prefix] ?? []).flatMap(name => {
+        const row = rows.get(name)
+        return row ? [row] : []
+    })}
+}))
 const repos = computed(() => {
-    if (!selection.value) return props.view.repos
+    if (!selection.value) return ordered.value
     const visible = new Set(selection.value.visible)
-    return props.view.repos.map(repo => ({...repo,
+    return ordered.value.map(repo => ({...repo,
         containers: repo.containers.filter(row => expanded.value[repo.prefix] || visible.has(row.name)).map(row => ({...row,
             indent: expanded.value[repo.prefix] ? row.indent : selection.value?.indents?.[row.name] ?? row.indent,
         })),

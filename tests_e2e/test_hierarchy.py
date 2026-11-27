@@ -40,6 +40,11 @@ def test_hierarchy_links_counts_and_live_renesting(
     child_box = rows.nth(1).bounding_box()
     assert parent_box is not None and child_box is not None
     assert child_box["x"] > parent_box["x"]
+    connector = rows.nth(1).locator(".tree-connector")
+    expect(connector).to_be_visible()
+    line = connector.bounding_box()
+    assert line is not None and line["width"] > 0 and line["height"] > 0
+    assert line["x"] < child_box["x"] and line["x"] + line["width"] >= child_box["x"]
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
 
     rows.nth(1).locator(".name").click()

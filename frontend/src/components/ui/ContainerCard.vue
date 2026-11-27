@@ -48,6 +48,7 @@ function bytes(value: number | null): string {
             <span v-for="warning in row.card.warnings" :key="warning.kind" class="warning" :aria-label="warning.label">{{ warning.label }}</span>
             <span v-if="row.card.network" class="metric" :aria-label="`Network: ${row.card.network}`"><Icon :name="row.card.network === 'strict' ? 'lock' : 'globe'" size="small" />{{ row.card.network }}</span>
         </div>
+        <span v-if="row.depth > 0" class="tree-connector" aria-hidden="true"></span>
         <slot />
     </ListRow>
 </template>
@@ -57,6 +58,7 @@ function bytes(value: number | null): string {
 .heading, .statuses, .metrics { flex-wrap: wrap; }
 .name, .indent, .metrics { font-family: var(--md-font-mono); }
 .indent { white-space: pre; color: var(--md-on-surface-variant); }
+.tree-connector { position: absolute; left: calc(var(--md-space-4) - var(--md-space-4) - var(--md-space-16)); top: calc(var(--md-space-4) - var(--md-space-4) - var(--md-space-8)); width: var(--md-space-16); height: calc(var(--md-target-row) / 2 + var(--md-space-8)); border-left: 1px solid var(--md-outline); border-bottom: 1px solid var(--md-outline); pointer-events: none; }
 @scope ([data-profile="eink"]) to ([data-profile]) {
     .row[data-context] { border-style: dashed; }
 }
