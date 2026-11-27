@@ -59,10 +59,10 @@ the URL. Scheme checks inspect only the preceding token, never rescan all earlie
 The browser renders that HTML without a second linkification pass.
 
 `Button` and `IconButton` also accept `compact` for the transcript reader's
-26px bar / 28px indicator. Drawn chrome is compact, but a pseudo-element extends
+compact gallery controls. Drawn chrome is compact, but a pseudo-element extends
 the hit area upwards to `--md-target-min`, never into the bottom guard. Leave
 that area clear of other targets; do not use this density for ordinary forms.
-`Button`'s `narrow` option removes wide pill insets for side page counters
+`Button`'s `narrow` option removes wide pill insets for compact labels
 without shrinking the hit target. `Button`'s `truncate` option keeps prompt excerpts to one line with an ellipsis
 while preserving their full accessible names. The Reader gallery group shows
 these controls and the transcript primitives.
