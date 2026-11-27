@@ -54,36 +54,44 @@ def test_portalled_overlays_keep_the_panel_theme_and_profile(
     expect(panel.get_by_role("button", name="Open centred dialog", exact=True)).to_be_focused()
 
 
-@pytest.mark.parametrize("theme,profile", [("Dark", "normal"), ("Light", "e-ink"), ("E-ink", "normal")])
+@pytest.mark.parametrize(
+    "theme,profile", [("Dark", "normal"), ("Light", "e-ink"), ("E-ink", "normal")]
+)
 def test_gallery_details_sheet_keeps_scoped_theme_profile_and_bottom_edge(
     logged_in: Page, theme: str, profile: str
 ) -> None:
     page = logged_in
     page.set_viewport_size({"width": 1280, "height": 844})
     page.goto(f"{page.url.split('#')[0]}#/ui")
-    page.locator('html').evaluate("el => { el.dataset.theme = 'light'; el.dataset.profile = 'eink' }")
-    panel = page.get_by_role('region', name=f'{theme} theme, {profile} profile', exact=True)
-    opener = panel.get_by_role('button', name='Open details sheet', exact=True)
+    page.locator("html").evaluate(
+        "el => { el.dataset.theme = 'light'; el.dataset.profile = 'eink' }"
+    )
+    panel = page.get_by_role("region", name=f"{theme} theme, {profile} profile", exact=True)
+    opener = panel.get_by_role("button", name="Open details sheet", exact=True)
     opener.click()
-    sheet = page.get_by_role('dialog', name='Container sheet details', exact=True)
-    expect(sheet).to_have_attribute('aria-modal', 'true')
-    scope = sheet.locator('..')
-    expect(scope).to_have_attribute('data-theme', {'Dark': 'dark', 'Light': 'light', 'E-ink': 'eink'}[theme])
-    expect(scope).to_have_attribute('data-profile', 'eink' if profile == 'e-ink' else 'normal')
-    expect(sheet).to_have_css('transform', 'none')
-    expect(sheet).to_have_css('box-shadow', 'none')
+    sheet = page.get_by_role("dialog", name="Container sheet details", exact=True)
+    expect(sheet).to_have_attribute("aria-modal", "true")
+    scope = sheet.locator("..")
+    expect(scope).to_have_attribute(
+        "data-theme", {"Dark": "dark", "Light": "light", "E-ink": "eink"}[theme]
+    )
+    expect(scope).to_have_attribute("data-profile", "eink" if profile == "e-ink" else "normal")
+    expect(sheet).to_have_css("transform", "none")
+    expect(sheet).to_have_css("box-shadow", "none")
     box = sheet.bounding_box()
-    assert box and box['width'] == 1280 and abs(box['y'] + box['height'] - 844) < 2
-    if profile == 'e-ink':
-        expect(sheet).to_have_css('animation-duration', '0s')
-        expect(scope.locator('.ui-dialog-scrim')).to_have_css('background-color', 'rgba(0, 0, 0, 0)')
-    elif theme == 'E-ink':
-        expect(sheet).to_have_css('background-color', 'rgb(255, 255, 255)')
-        expect(sheet).to_have_css('border-top-color', 'rgb(0, 0, 0)')
+    assert box and box["width"] == 1280 and abs(box["y"] + box["height"] - 844) < 2
+    if profile == "e-ink":
+        expect(sheet).to_have_css("animation-duration", "0s")
+        expect(scope.locator(".ui-dialog-scrim")).to_have_css(
+            "background-color", "rgba(0, 0, 0, 0)"
+        )
+    elif theme == "E-ink":
+        expect(sheet).to_have_css("background-color", "rgb(255, 255, 255)")
+        expect(sheet).to_have_css("border-top-color", "rgb(0, 0, 0)")
     else:
-        expect(sheet).to_have_css('animation-duration', '0.28s')
-        expect(sheet).to_have_css('background-color', 'rgb(40, 42, 47)')
-    page.keyboard.press('Escape')
+        expect(sheet).to_have_css("animation-duration", "0.28s")
+        expect(sheet).to_have_css("background-color", "rgb(40, 42, 47)")
+    page.keyboard.press("Escape")
     expect(sheet).to_have_count(0)
     expect(opener).to_be_focused()
 
