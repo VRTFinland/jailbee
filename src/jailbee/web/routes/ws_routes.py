@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from starlette.concurrency import run_in_threadpool
 
+from jailbee.web import card_settings
 from jailbee.web.auth import SessionInfo
 from jailbee.web.context import WebContext
 from jailbee.web.deps import anonymous_session, get_context
@@ -25,16 +26,25 @@ from jailbee.web.protocol import (
     CLOSE_PROTOCOL_MISMATCH,
     CLOSE_UNAUTHORIZED,
     PROTOCOL_VERSION,
+    CardSettings,
+    CardSettingsError,
     ClientAuth,
+    ContainerDetails,
+    ContainerDetailsError,
+    ContainerDetailsRequest,
+    ContainerDetailsView,
     FrontPage,
+    GetCardSettings,
+    HistorySample,
     ProtocolError,
     ServerHello,
+    SetCardSettings,
     Status,
     decode_client,
     encode,
 )
 from jailbee.web.state import Subscriber
-from jailbee.web.view import front_page_view
+from jailbee.web.view import _card, front_page_view
 from jailbee.web.ws_follow import ConnectionFollows
 
 if TYPE_CHECKING:
@@ -131,21 +141,139 @@ async def _push(
                 await outbox.send(page)
 
 
-async def _receive(ws: WebSocket, follows: ConnectionFollows) -> None:
+async def _details(ctx: WebContext, request: ContainerDetailsRequest, outbox: _Outbox) -> None:
+    from datetime import datetime
+
+    from jailbee.state_service import StateServiceUnavailable
+
+    snapshot = ctx.hub.latest()
+    visible = snapshot and any(
+        c.name == request.name
+        for g in snapshot.groups
+        if ctx.scope.allows(g.prefix)
+        for c in g.containers
+    )
+    if not visible:
+        await outbox.send(
+            ContainerDetailsError(request_id=request.request_id, message="Container not found")
+        )
+        return
+    try:
+        reply = await ctx.hub.container_details(request.name)
+    except (StateServiceUnavailable, OSError):
+        await outbox.send(
+            ContainerDetailsError(request_id=request.request_id, message="Details unavailable")
+        )
+        return
+    info = reply.container
+    if info is None or reply.snapshot is None or not ctx.scope.allows(info.repo):
+        await outbox.send(
+            ContainerDetailsError(request_id=request.request_id, message="Container not found")
+        )
+        return
+    uptime = None
+    if info.state.lower() == "running" and info.start_identity:
+        try:
+            uptime = max(
+                0.0,
+                (ctx.deps.clock() - datetime.fromisoformat(info.start_identity)).total_seconds(),
+            )
+        except (ValueError, TypeError):
+            pass
+    await outbox.send(
+        ContainerDetails(
+            request_id=request.request_id,
+            details=ContainerDetailsView(
+                name=info.name,
+                card=_card(info, reply.snapshot, ctx.deps.clock()),
+                history=[
+                    HistorySample(at=s.at, cpu_percent=s.cpu_percent, memory_bytes=s.memory_bytes)
+                    for s in reply.samples
+                ],
+                uptime_seconds=uptime,
+                base_image=info.base_image,
+                mode=info.mode,
+            ),
+        )
+    )
+
+
+async def _receive(
+    ws: WebSocket,
+    follows: ConnectionFollows,
+    ctx: WebContext,
+    authorized: Authorized,
+    outbox: _Outbox,
+) -> None:
     """Dispatch client messages until the browser disconnects.
 
     A message that does not parse closes the socket; a repeated auth is ignored.
     """
-    with contextlib.suppress(WebSocketDisconnect):
-        while True:
-            text = await ws.receive_text()
-            try:
-                message = decode_client(text)
-            except ProtocolError:
-                await ws.close(code=CLOSE_BAD_MESSAGE, reason="Bad message")
-                return
-            if not isinstance(message, ClientAuth):
-                await follows.handle(message)
+    pending: asyncio.Task[None] | None = None
+    try:
+        with contextlib.suppress(WebSocketDisconnect):
+            while True:
+                text = await ws.receive_text()
+                try:
+                    message = decode_client(text)
+                except ProtocolError:
+                    await ws.close(code=CLOSE_BAD_MESSAGE, reason="Bad message")
+                    return
+                if isinstance(message, (GetCardSettings, SetCardSettings)):
+                    if not await authorized():
+                        return
+                    async with ctx.card_settings_lock:
+                        try:
+                            if isinstance(message, SetCardSettings):
+                                card = card_settings.normalize(message.card)
+                                popup = card_settings.normalize(message.popup)
+                                card_settings.save(ctx.deps.engine, card, popup)
+                            card, popup = card_settings.load(ctx.deps.engine)
+                            result = CardSettings(
+                                request_id=message.request_id
+                                if isinstance(message, SetCardSettings)
+                                else None,
+                                fields=[
+                                    {
+                                        "name": n,
+                                        "label": label,
+                                        "card_default": default,
+                                        "card_available": n != "metadata",
+                                    }
+                                    for n, label, default in card_settings.FIELDS
+                                ],
+                                card=card,
+                                popup=popup,
+                            )
+                            if isinstance(message, SetCardSettings):
+                                for listener, check in tuple(ctx.card_listeners.items()):
+                                    if await check():
+                                        await listener.send_quietly(result)
+                            else:
+                                await outbox.send(result)
+                        except ValueError as exc:
+                            await outbox.send(CardSettingsError(message=str(exc)))
+                        except Exception:
+                            await outbox.send(
+                                CardSettingsError(message="Card settings unavailable")
+                            )
+                elif isinstance(message, ContainerDetailsRequest):
+                    if not await authorized():
+                        return
+                    # Only one details panel per connection; a newer query supersedes
+                    # the old one without delaying transcript subscribe/unsubscribe.
+                    if pending is not None:
+                        pending.cancel()
+                        with contextlib.suppress(asyncio.CancelledError):
+                            await pending
+                    pending = asyncio.create_task(_details(ctx, message, outbox))
+                elif not isinstance(message, ClientAuth):
+                    await follows.handle(message)
+    finally:
+        if pending is not None:
+            pending.cancel()
+            with contextlib.suppress(asyncio.CancelledError, WebSocketDisconnect, RuntimeError):
+                await pending
 
 
 @router.websocket("/api/ws")
@@ -160,10 +288,11 @@ async def websocket_endpoint(ws: WebSocket) -> None:
     subscriber = ctx.hub.attach()
     outbox = _Outbox(ws)
     authorized = _session_check(ws, ctx, token)
+    ctx.card_listeners[outbox] = authorized
     follows = ConnectionFollows(ctx, outbox.send_quietly, authorized)
     tasks = [
         asyncio.create_task(_push(ctx, subscriber, authorized, outbox)),
-        asyncio.create_task(_receive(ws, follows)),
+        asyncio.create_task(_receive(ws, follows, ctx, authorized, outbox)),
     ]
     try:
         done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
@@ -176,5 +305,6 @@ async def websocket_endpoint(ws: WebSocket) -> None:
             with contextlib.suppress(WebSocketDisconnect, RuntimeError):
                 task.result()  # a send to a closed socket ends the push loop
     finally:
+        ctx.card_listeners.pop(outbox, None)
         follows.close()
         ctx.hub.detach(subscriber)

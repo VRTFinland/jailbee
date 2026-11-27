@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 9
+export const PROTOCOL_VERSION = 10
 
 export const CLOSE_UNAUTHORIZED = 4001
 export const CLOSE_PROTOCOL_MISMATCH = 4002
@@ -40,7 +40,20 @@ export interface Unsubscribe {
     key: FollowKey
 }
 
-export type ClientMessage = ClientAuth | Subscribe | Unsubscribe
+export interface ContainerDetailsRequest {type: "container_details"; v: number; request_id: string; name: string}
+export interface HistorySample {at: string; cpu_percent: number | null; memory_bytes: number | null}
+export interface ContainerDetailsView {
+    name: string; card: ContainerCardData; history: HistorySample[]
+    uptime_seconds: number | null; base_image: string | null; mode: string
+}
+export interface ContainerDetails {type: "container_details"; v: number; request_id: string; details: ContainerDetailsView}
+export interface ContainerDetailsError {type: "container_details_error"; v: number; request_id: string; message: string}
+export interface CardField {name: string; label: string; card_default: boolean; card_available?: boolean}
+export interface CardSettings {type: "card_settings"; v: number; request_id?: string | null; fields: CardField[]; card: string[] | null; popup: string[] | null}
+export interface CardSettingsError {type: "card_settings_error"; v: number; message: string}
+export interface GetCardSettings {type: "get_card_settings"; v: number}
+export interface SetCardSettings {type: "set_card_settings"; v: number; request_id?: string; card: string[] | null; popup: string[] | null}
+export type ClientMessage = ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | GetCardSettings | SetCardSettings
 
 export interface ColumnHead {
     name: string
@@ -50,10 +63,14 @@ export interface ColumnHead {
 export type LoadLevel = "ok" | "mid" | "hi"
 
 export interface ContainerCardData {
-    sessions: {agent: string; state: string; activity_age_seconds: number | null}[]
+    sessions: {agent: string; state: string; activity_age_seconds: number | null; session_id?: string | null; latest_task?: string | null}[]
     cpu: {percent: number | null; limit_cores: number | null; load_level: LoadLevel}
     memory: {used_bytes: number | null; limit_bytes: number | null; load_level: LoadLevel}
     git: {ahead: number | null; behind: number | null}
+    pr?: {number: number; state: "open" | "draft" | "merged" | "closed" | null} | null
+    inbox_unread?: number | null
+    warnings?: {kind: "conflict" | "failed_job"; label: string}[]
+    network?: "strict" | "loose" | null
 }
 
 export interface ContainerRow {
@@ -90,6 +107,7 @@ export interface ContainerFilterRows {
     visible: string[]
     context: string[]
     indents?: Record<string, string>
+    quiet?: Record<string, {count: number; stopped: number}>
 }
 
 export interface FrontPageView {
@@ -147,7 +165,7 @@ export interface SubscribeError {
     message: string
 }
 
-export type ServerMessage = ServerHello | FrontPage | Status | TranscriptAppend | SubscribeError
+export type ServerMessage = ServerHello | FrontPage | Status | TranscriptAppend | SubscribeError | ContainerDetails | ContainerDetailsError | CardSettings | CardSettingsError
 
 /** One row of `GET /api/repos/{prefix}/sessions` (REST, not the WebSocket). */
 export interface SessionSummary {

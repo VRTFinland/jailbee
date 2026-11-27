@@ -28,7 +28,7 @@ from jailbee.db.models import SchemaMeta
 
 log = logging.getLogger(__name__)
 
-CURRENT_SCHEMA_VERSION = 31
+CURRENT_SCHEMA_VERSION = 32
 
 
 def state_dir() -> Path:
@@ -377,6 +377,14 @@ def _migrate_to_v31(conn: Connection) -> None:
     return None
 
 
+def _migrate_to_v32(conn: Connection) -> None:
+    """Add web card preferences without altering older frontends."""
+    cols = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(view_prefs)")}
+    for name in ("card_fields", "popup_fields"):
+        if name not in cols:
+            conn.exec_driver_sql(f"ALTER TABLE view_prefs ADD COLUMN {name} VARCHAR")
+
+
 # target_version -> non-destructive migration step
 _MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     2: _migrate_to_v2,
@@ -409,6 +417,7 @@ _MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     29: _migrate_to_v29,
     30: _migrate_to_v30,
     31: _migrate_to_v31,
+    32: _migrate_to_v32,
 }
 
 

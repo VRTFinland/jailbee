@@ -7,7 +7,7 @@ import re
 from typing import TYPE_CHECKING
 
 import pytest
-from playwright.sync_api import Locator, Page, WebSocketRoute, expect
+from playwright.sync_api import Browser, Locator, Page, WebSocketRoute, expect
 
 from tests.follower_fixture import CLAUDE, FOLLOWER, WRAPPER, gather
 from tests.web_fakes import container, repo_group, snapshot_of
@@ -52,6 +52,323 @@ def test_front_page_rows_match_gallery_primitives(
     )
 
 
+def test_front_page_card_columns_and_phone_overflow(server: E2EServer, logged_in: Page) -> None:
+    server.push(
+        snapshot_of(
+            repo_group("work", *(container(f"work-{n}", "work") for n in ("one", "two", "three")))
+        )
+    )
+    rows = logged_in.get_by_role("listitem")
+    expect(rows).to_have_count(3)
+    logged_in.set_viewport_size({"width": 1280, "height": 844})
+    first, second = rows.nth(0).bounding_box(), rows.nth(1).bounding_box()
+    assert first and second
+    assert second["x"] > first["x"] and second["y"] == first["y"]
+    logged_in.set_viewport_size({"width": 390, "height": 844})
+    first, second = rows.nth(0).bounding_box(), rows.nth(1).bounding_box()
+    assert first and second
+    assert second["y"] > first["y"]
+    assert logged_in.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_quiet_repository_expands_without_changing_filter(
+    server: E2EServer, logged_in: Page
+) -> None:
+    server.push(snapshot_of(repo_group("work", container("work-sleep", "work", state="Stopped"))))
+    logged_in.evaluate("localStorage.setItem('jailbee.containerFilter', 'active')")
+    logged_in.reload()
+    button = logged_in.get_by_role("button", name="1 quiet container · 1 stopped")
+    expect(button).to_be_visible()
+    expect(logged_in.get_by_role("link", name="sleep", exact=True)).to_have_count(0)
+    button.click()
+    expect(logged_in.get_by_role("link", name="sleep", exact=True)).to_be_visible()
+    button.click()
+    expect(logged_in.get_by_role("link", name="sleep", exact=True)).to_have_count(0)
+
+
+def test_desktop_details_hover_focus_pin_and_dismiss(server: E2EServer, logged_in: Page) -> None:
+    from jailbee.agent_status import AgentSummary, SessionMark
+    from tests.web_fakes import START
+
+    page = logged_in
+    page.set_viewport_size({"width": 1280, "height": 844})
+    info = container(
+        "work-main",
+        "work",
+        cpu_percent=380,
+        cpu_limit="4",
+        memory_usage=1048576,
+        memory_limit="2GiB",
+        base_image="Ubuntu test image",
+        mode="clone",
+        agent_status=(
+            AgentSummary(
+                "agent",
+                "waiting",
+                START,
+                None,
+                2,
+                sessions=(
+                    SessionMark("waiting", START, "one", "Review migration"),
+                    SessionMark("busy", START, "two", "Run focused tests"),
+                ),
+            ),
+        ),
+    )
+    server.push(snapshot_of(repo_group("work", info)))
+    ring = page.get_by_role("button", name="Show details for main", exact=True)
+    expect(ring).to_be_visible()
+    page.keyboard.press("Tab")
+    ring.focus()
+    expect(ring).to_have_css("outline-style", "solid")
+    page.keyboard.press("Escape")
+    assert ring.evaluate("el => el.closest('a') === null")
+    row = page.locator('[data-container="work-main"]')
+    row.hover()
+    panel = page.get_by_role("dialog", name="main", exact=True)
+    expect(panel).to_be_visible()
+    expect(panel.get_by_text("Review migration", exact=True)).to_be_visible()
+    expect(panel.get_by_text("Run focused tests", exact=True)).to_be_visible()
+    expect(panel.get_by_text("CPU: 380 % · limit 400 %", exact=True)).to_be_visible()
+    expect(
+        panel.get_by_text("Uptime: unknown age · Base image: Ubuntu test image", exact=True)
+    ).to_be_visible()
+    panel.hover()
+    page.wait_for_timeout(450)
+    expect(panel).to_be_visible()
+    ring.click()
+    page.mouse.move(1200, 800)
+    page.wait_for_timeout(450)
+    expect(panel).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(panel).to_have_count(0)
+    page.keyboard.press("Tab")
+    page.keyboard.press("Shift+Tab")
+    expect(panel).to_be_visible()
+    page.keyboard.press("Tab")
+    expect(panel.get_by_role("button", name="Close container details")).to_be_focused()
+    # Reopening issues a fresh query: wait for its keyboard target, not only
+    # the popover shell (which is visible while details are still loading).
+    cpu_history = panel.get_by_role("img", name=re.compile("CPU history"))
+    expect(cpu_history).to_be_visible()
+    page.keyboard.press("Tab")
+    expect(cpu_history).to_be_focused()
+    page.wait_for_timeout(450)
+    expect(panel).to_be_visible()
+    page.get_by_role("heading", name="work 1 waiting", exact=True).click()
+    expect(panel).to_have_count(0)
+    ring.focus()
+    expect(panel).to_be_visible()
+    expect(panel.get_by_role("link", name="Open container")).to_have_attribute(
+        "href", "#/containers/work-main"
+    )
+    page.keyboard.press("Escape")
+
+
+@pytest.mark.parametrize("width", [390, 1024])
+def test_touch_ring_opens_a_bottom_sheet_even_on_wide_tablets(
+    server: E2EServer, browser: Browser, width: int
+) -> None:
+    server.push(
+        snapshot_of(repo_group("work", container("work-main", "work", base_image="Touch image")))
+    )
+    context = browser.new_context(has_touch=True, viewport={"width": width, "height": 844})
+    try:
+        page = context.new_page()
+        log_in_with_pin(page, server.url, server.pin.current)
+        assert page.evaluate("matchMedia('(pointer: coarse)').matches")
+        ring = page.get_by_role("button", name="Show details for main", exact=True)
+        box = ring.bounding_box()
+        assert box and box["width"] >= 48 and box["height"] >= 48
+        assert ring.evaluate("el => !el.closest('a')")
+        ring.tap()
+        panel = page.get_by_role("dialog", name="main", exact=True)
+        expect(panel).to_have_attribute("aria-modal", "true")
+        expect(
+            panel.get_by_text("Uptime: unknown age · Base image: Touch image", exact=True)
+        ).to_be_visible()
+        # Wait for the actual primitive's entry motion before checking its edge.
+        expect(panel).to_have_css("transform", "none")
+        bounds = panel.bounding_box()
+        assert bounds and abs(bounds["y"] + bounds["height"] - 844) < 2
+        assert bounds["width"] == width and bounds["y"] > 0
+        expect(page.get_by_role("dialog")).to_have_count(1)
+        page.keyboard.press("Tab")
+        assert panel.evaluate("el => el.contains(document.activeElement)")
+        page.keyboard.press("Escape")
+        expect(panel).to_have_count(0)
+        expect(ring).to_be_focused()
+        page.wait_for_timeout(450)
+        expect(panel).to_have_count(0)
+        ring.tap()
+        expect(panel).to_be_visible()
+        panel.get_by_role("button", name="Close container details").tap()
+        expect(panel).to_have_count(0)
+        expect(ring).to_be_focused()
+        expect(page.locator("body")).not_to_have_css("pointer-events", "none")
+        expect(page.locator("body")).not_to_have_css("overflow", "hidden")
+        row = page.locator('[data-container="work-main"]')
+        metrics, card = row.locator(".metrics").bounding_box(), row.bounding_box()
+        assert metrics and card
+        row.tap(position={"x": metrics["x"] - card["x"] + 4, "y": metrics["y"] - card["y"] + 4})
+        expect(page).to_have_url(re.compile(r"#/containers/work-main$"))
+    finally:
+        context.close()
+
+
+def test_card_fields_persist_across_reload_and_devices_and_update_open_details(
+    server: E2EServer, logged_in: Page, browser: Browser
+) -> None:
+    from jailbee.agent_status import AgentSummary, SessionMark
+    from tests.web_fakes import START
+
+    server.push(
+        snapshot_of(
+            repo_group(
+                "work",
+                container(
+                    "work-main",
+                    "work",
+                    cpu_percent=380,
+                    cpu_limit="4",
+                    base_image="Shared image",
+                    agent_status=(
+                        AgentSummary(
+                            "agent",
+                            "waiting",
+                            START,
+                            None,
+                            1,
+                            sessions=(SessionMark("waiting", START, "one", "Full task payload"),),
+                        ),
+                    ),
+                ),
+            )
+        )
+    )
+    desktop = logged_in
+    desktop.set_viewport_size({"width": 1280, "height": 844})
+    context = browser.new_context(has_touch=True, viewport={"width": 390, "height": 844})
+    try:
+        phone = context.new_page()
+        details_frames: list[dict[str, object]] = []
+
+        def observe_details(route: WebSocketRoute) -> None:
+            upstream = route.connect_to_server()
+
+            def receive(message: str | bytes) -> None:
+                payload = json.loads(message)
+                if payload.get("type") == "container_details":
+                    details_frames.append(payload)
+                route.send(message)
+
+            upstream.on_message(receive)
+
+        phone.route_web_socket("**/api/ws", observe_details)
+        log_in_with_pin(phone, server.url, server.pin.current)
+        phone.get_by_role("button", name="Show details for main", exact=True).tap()
+        sheet = phone.get_by_role("dialog", name="main", exact=True)
+        expect(sheet.get_by_text("Full task payload", exact=True)).to_be_visible()
+        open_settings(desktop)
+        desktop.get_by_role("switch", name="CPU on Card", exact=True).click()
+        for field in ("Agent activity", "CPU", "Metadata"):
+            control = desktop.get_by_role("switch", name=f"{field} in Popup", exact=True)
+            expect(control).to_be_enabled()
+            control.click()
+            expect(control).to_have_attribute("aria-checked", "false")
+        expect(sheet.get_by_text("Full task payload", exact=True)).to_have_count(0)
+        expect(sheet.get_by_role("img", name=re.compile("CPU history"))).to_have_count(0)
+        expect(sheet.get_by_text(re.compile("Base image:"))).to_have_count(0)
+        expect(sheet.get_by_role("img", name=re.compile("MEM history"))).to_be_visible()
+        desktop.reload()
+        expect(desktop.get_by_role("switch", name="CPU on Card", exact=True)).to_have_attribute(
+            "aria-checked", "false"
+        )
+        expect(
+            desktop.get_by_role("switch", name="Metadata in Popup", exact=True)
+        ).to_have_attribute("aria-checked", "false")
+        desktop.goto(f"{server.url}/#/")
+        row = desktop.locator('[data-container="work-main"]')
+        expect(row.get_by_label(re.compile("^CPU "))).to_have_count(0)
+        desktop.get_by_role("button", name="Show details for main", exact=True).click()
+        popup = desktop.get_by_role("dialog", name="main", exact=True)
+        expect(popup).to_have_attribute("aria-modal", "false")
+        expect(popup.get_by_role("img", name=re.compile("MEM history"))).to_be_visible()
+        expect(popup.get_by_role("img", name=re.compile("CPU history"))).to_have_count(0)
+        expect(popup.get_by_text("Full task payload", exact=True)).to_have_count(0)
+        expect(popup.get_by_text(re.compile("Base image:"))).to_have_count(0)
+        # A new document in the second browser reads server preferences, not localStorage.
+        phone.reload()
+        expect(
+            phone.locator('[data-container="work-main"]').get_by_label(re.compile("^CPU "))
+        ).to_have_count(0)
+        phone.get_by_role("button", name="Show details for main", exact=True).tap()
+        expect(sheet.get_by_text("Full task payload", exact=True)).to_have_count(0)
+        expect(sheet.get_by_role("img", name=re.compile("CPU history"))).to_have_count(0)
+        expect(sheet.get_by_text(re.compile("Base image:"))).to_have_count(0)
+        # Inspect the real response: hidden fields still arrive, and settings
+        # changes below cannot be satisfied by a stale details response.
+        expect(sheet.get_by_role("img", name=re.compile("MEM history"))).to_be_visible()
+        assert details_frames
+        assert "Full task payload" in json.dumps(details_frames[-1])
+        assert "Shared image" in json.dumps(details_frames[-1])
+        before_reset = len(details_frames)
+        # Reset in the first device updates the already-open sheet without a details refetch.
+        open_settings(desktop)
+        desktop.get_by_role("button", name="Reset to defaults", exact=True).click()
+        expect(sheet.get_by_text("Full task payload", exact=True)).to_be_visible()
+        expect(sheet.get_by_role("img", name=re.compile("CPU history"))).to_be_visible()
+        expect(
+            sheet.get_by_text("Uptime: unknown age · Base image: Shared image", exact=True)
+        ).to_be_visible()
+        assert len(details_frames) == before_reset
+        sheet.get_by_role("button", name="Close container details").tap()
+        expect(
+            phone.locator('[data-container="work-main"]').get_by_label(re.compile("^CPU "))
+        ).to_be_visible()
+        desktop.goto(f"{server.url}/#/")
+        desktop.get_by_role("button", name="Show details for main", exact=True).click()
+        expect(popup.get_by_text("Full task payload", exact=True)).to_be_visible()
+        expect(popup.get_by_role("img", name=re.compile("CPU history"))).to_be_visible()
+    finally:
+        context.close()
+
+
+def test_card_renders_waiting_and_optional_facts(server: E2EServer, logged_in: Page) -> None:
+    from datetime import timedelta
+
+    from jailbee.agent_status import AgentSummary
+    from jailbee.git_status import GitStatus
+    from tests.web_fakes import START
+
+    info = container(
+        "work-main",
+        "work",
+        network="loose",
+        pr_number=42,
+        pr_state="draft",
+        git_status=GitStatus("clean", "clean", "0", "conflict", unread_inbox=2),
+        agent_status=(
+            AgentSummary(
+                agent="claude",
+                state="waiting",
+                since=START - timedelta(minutes=1),
+                waiting_for=None,
+                count=1,
+            ),
+        ),
+    )
+    server.push(snapshot_of(repo_group("work", info)))
+    row = logged_in.get_by_role("listitem").filter(
+        has=logged_in.get_by_role("link", name="main", exact=True)
+    )
+    expect(row.get_by_label("Pull request 42: draft")).to_be_visible()
+    expect(row.get_by_label("2 unread inbox messages")).to_be_visible()
+    expect(row.get_by_label("Conflict")).to_be_visible()
+    expect(row.get_by_label("Network: loose")).to_be_visible()
+    assert row.evaluate("el => getComputedStyle(el).borderColor") != "rgba(0, 0, 0, 0)"
+
+
 def test_row_header_stays_above_cells_and_long_names_remain_readable(
     server: E2EServer, logged_in: Page
 ) -> None:
@@ -65,7 +382,10 @@ def test_row_header_stays_above_cells_and_long_names_remain_readable(
         title = row.locator(".list-row-title")
         assert title.evaluate("el => el.scrollWidth <= el.clientWidth")
         assert title.evaluate("el => getComputedStyle(el).whiteSpace") != "nowrap"
-        heading, cells = row.locator(".heading").bounding_box(), row.locator(".metrics").bounding_box()
+        heading, cells = (
+            row.locator(".heading").bounding_box(),
+            row.locator(".metrics").bounding_box(),
+        )
         assert heading and cells
         assert heading["y"] + heading["height"] <= cells["y"]
         assert logged_in.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -108,7 +428,7 @@ def test_snapshots_add_change_and_remove_containers_without_reloading(
             )
         )
     )
-    expect(main.locator('.state-word')).to_have_text("stopped")
+    expect(main.locator(".state-word")).to_have_text("stopped")
     expect(logged_in.get_by_role("link", name="next", exact=True)).to_be_visible()
 
     server.push(snapshot_of(repo_group("work", container("work-next", "work"))))
@@ -161,7 +481,7 @@ def test_row_phases_have_distinct_icons_and_labels_in_the_eink_theme(
             has=logged_in.get_by_role("link", name=name, exact=True)
         )
         expect(row).to_be_visible()
-        expect(row.locator('.state-word')).to_have_text(label)
+        expect(row.locator(".state-word")).to_have_text(label)
         ring = row.locator(".ring")
         expect(ring).to_be_visible()
         expect(ring).to_have_css("color", "rgb(0, 0, 0)")
@@ -308,7 +628,7 @@ def test_an_idle_agent_with_only_the_inbox_follower_reads_idle(
             has=logged_in.get_by_role("link", name=name, exact=True)
         )
 
-    expect(row("quiet").locator('.state-word')).to_have_text("idle")
+    expect(row("quiet").locator(".state-word")).to_have_text("idle")
     expect(row("quiet")).not_to_contain_text("shell")
     expect(row("quiet")).not_to_contain_text("working")
-    expect(row("dev").locator('.state-word')).to_have_text("shell")
+    expect(row("dev").locator(".state-word")).to_have_text("shell")

@@ -39,6 +39,8 @@ from jailbee.state_service.protocol import (
     Active,
     ActivityQuery,
     AnswerActionQuestion,
+    ContainerDetailsQuery,
+    ContainerDetailsReply,
     DismissAction,
     Drain,
     Hello,
@@ -138,6 +140,9 @@ class StateServer:
         # Every open connection, registered or not: a client of another
         # version is never in `_clients` but must still be closed on exit.
         self._writers: set[asyncio.StreamWriter] = set()
+        from jailbee.state_service.history import ResourceHistory
+
+        self._history = ResourceHistory()
         self._latest: Snapshot | None = None
         self._refresh = False
         self._fast_until = 0.0
@@ -207,6 +212,7 @@ class StateServer:
             )
             if result is not None:
                 if isinstance(result, Snapshot):
+                    self._history.record(result)
                     self._latest = result
                 await self._broadcast(encode(result))
             with contextlib.suppress(TimeoutError):
@@ -300,6 +306,40 @@ class StateServer:
                     await writer.drain()
                 elif client is None:
                     continue
+                elif isinstance(message, ContainerDetailsQuery):
+                    snapshot = self._latest
+                    info = (
+                        next(
+                            (
+                                c
+                                for g in snapshot.groups
+                                if g.prefix not in client.excluded_prefixes
+                                and (
+                                    client.cwd_root is None
+                                    or (
+                                        g.repo_root is not None
+                                        and Path(g.repo_root).is_relative_to(client.cwd_root)
+                                    )
+                                )
+                                for c in g.containers
+                                if c.name == message.name
+                            ),
+                            None,
+                        )
+                        if snapshot
+                        else None
+                    )
+                    writer.write(
+                        encode(
+                            ContainerDetailsReply(
+                                message.request_id,
+                                info,
+                                self._history.samples(info.name, info.uuid) if info else [],
+                                replace(snapshot, groups=[]) if info and snapshot else None,
+                            )
+                        )
+                    )
+                    await writer.drain()
                 elif isinstance(message, RunActionBatch):
                     self._start_batch(client, message)
                 elif isinstance(message, RunAction):
@@ -848,7 +888,7 @@ def run_service(incus: Incus) -> int:
         cadence = Cadence.from_config(global_config_or_defaults().dashboard.refresh)
         log.info("state service %s starting (%s)", __version__, cadence)
         from jailbee.db import get_engine
-        from jailbee.pr_autofetch import PrHeadAutofetcher
+        from jailbee.pr_autofetch import PrHeadAutofetcher, read_pr_state
         from jailbee.state_service.service_probe import ServiceProbe, live_fetch
         from jailbee.state_service.session_log import SessionRecorder
 
@@ -861,7 +901,7 @@ def run_service(incus: Incus) -> int:
                     incus,
                     cadence,
                     recorder=recorder,
-                    pr_heads=PrHeadAutofetcher(),
+                    pr_heads=PrHeadAutofetcher(metadata=read_pr_state),
                     services=probe,
                 ),
                 engine=engine,

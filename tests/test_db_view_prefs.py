@@ -244,3 +244,43 @@ def test_details_rows_default_to_unset_and_round_trip() -> None:
     assert load_view_state(engine, FRONTEND_TUI).details_rows == 14
     save_view_state(engine, FRONTEND_TUI, ViewState(details_rows=None))
     assert load_view_state(engine, FRONTEND_TUI).details_rows is None
+
+
+def test_web_preferences_migrate_additively_and_old_writes_preserve_them() -> None:
+    from jailbee.db import _ensure_schema
+    from jailbee.db.view_prefs import ViewState, load_view_state, save_view_state
+    from jailbee.web.card_settings import load, save
+
+    engine = _engine()
+    with engine.begin() as conn:
+        conn.exec_driver_sql("INSERT INTO schema_meta (id, version) VALUES (1, 31)")
+        conn.exec_driver_sql(
+            "INSERT INTO view_prefs (frontend, columns) VALUES (?, ?)", ("tui", '["name"]')
+        )
+        conn.exec_driver_sql("ALTER TABLE view_prefs DROP COLUMN card_fields")
+        conn.exec_driver_sql("ALTER TABLE view_prefs DROP COLUMN popup_fields")
+        columns = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(view_prefs)")}
+        assert "card_fields" not in columns and "popup_fields" not in columns
+    _ensure_schema(engine)
+    with engine.begin() as conn:
+        columns = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(view_prefs)")}
+        assert {"card_fields", "popup_fields"} <= columns
+        assert conn.exec_driver_sql(
+            "SELECT card_fields, popup_fields FROM view_prefs WHERE frontend = 'tui'"
+        ).one() == (None, None)
+    save(engine, [], ["cpu"])
+    assert load_view_state(engine, "tui").columns == ("name",)
+    save_view_state(engine, "web", ViewState(columns=("name",)))
+    assert load(engine) == ([], ["cpu"])
+    with engine.begin() as conn:
+        # An older consumer updates only columns it knows about.
+        conn.exec_driver_sql(
+            "UPDATE view_prefs SET columns = ? WHERE frontend = 'web'", ('["state"]',)
+        )
+    assert load(engine) == ([], ["cpu"])
+    assert load_view_state(engine, "web").columns == ("state",)
+    with engine.begin() as conn:
+        assert (
+            conn.exec_driver_sql("SELECT columns FROM view_prefs WHERE frontend = 'tui'").scalar()
+            == '["name"]'
+        )

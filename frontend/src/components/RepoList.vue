@@ -1,9 +1,13 @@
 <script setup lang="ts">
-import {computed} from "vue"
+import {computed, ref, watch} from "vue"
 import type {FrontPageView} from "../protocol"
 import {settings, updateSettings} from "../settings"
 import Button from "./ui/Button.vue"
 import ContainerCard from "./ui/ContainerCard.vue"
+import AttentionBanner from "./ui/AttentionBanner.vue"
+import RepoCounts from "./ui/RepoCounts.vue"
+import {agentStatus} from "./ui/status"
+import type {ContainerRow} from "../protocol"
 
 const props = withDefaults(defineProps<{
     view: FrontPageView
@@ -18,25 +22,79 @@ const listed = computed(() => new Set(props.listedContainers ?? props.view.repos
 const selection = computed(() => settings.containerFilter === "all" ? null
     : props.view.filters?.[settings.containerFilter] ?? {visible: [], context: []})
 const context = computed(() => new Set(selection.value?.context ?? []))
+const expanded = ref<Record<string, boolean>>({})
+const order = ref<Record<string, string[]>>({})
+watch(() => props.view.repos, repos => {
+    const next: Record<string, string[]> = {}
+    for (const repo of repos) {
+        // Stabilize roots and siblings, not the flattened tree: a new descendant
+        // must stay inside its parent's subtree rather than follow unrelated roots.
+        const parents = new Map<string, string | undefined>()
+        const ancestors: ContainerRow[] = []
+        for (const row of repo.containers) {
+            while (ancestors.length && ancestors[ancestors.length - 1].depth >= row.depth) ancestors.pop()
+            parents.set(row.name, ancestors.at(-1)?.name)
+            ancestors.push(row)
+        }
+        const names = repo.containers.map(row => row.name)
+        const present = new Set(names)
+        const kept = (order.value[repo.prefix] ?? []).filter(name => present.has(name))
+        const known = new Set(kept)
+        const siblings = new Map<string | undefined, string[]>()
+        for (const name of [...kept, ...names.filter(name => !known.has(name))]) {
+            const parent = parents.get(name)
+            const group = siblings.get(parent) ?? []
+            group.push(name)
+            siblings.set(parent, group)
+        }
+        const flattened: string[] = []
+        const pending = [...(siblings.get(undefined) ?? [])].reverse()
+        while (pending.length) {
+            const name = pending.pop()!
+            flattened.push(name)
+            pending.push(...[...(siblings.get(name) ?? [])].reverse())
+        }
+        next[repo.prefix] = flattened
+    }
+    order.value = next
+}, {immediate: true, flush: "sync"})
+const ordered = computed(() => props.view.repos.map(repo => {
+    const rows = new Map(repo.containers.map(row => [row.name, row]))
+    return {...repo, containers: (order.value[repo.prefix] ?? []).flatMap(name => {
+        const row = rows.get(name)
+        return row ? [row] : []
+    })}
+}))
 const repos = computed(() => {
-    if (!selection.value) return props.view.repos
+    if (!selection.value) return ordered.value
     const visible = new Set(selection.value.visible)
-    return props.view.repos.map(repo => ({...repo,
-        containers: repo.containers.filter(row => visible.has(row.name)).map(row => ({...row,
-            indent: selection.value?.indents?.[row.name] ?? row.indent,
+    return ordered.value.map(repo => ({...repo,
+        containers: repo.containers.filter(row => expanded.value[repo.prefix] || visible.has(row.name)).map(row => ({...row,
+            indent: expanded.value[repo.prefix] ? row.indent : selection.value?.indents?.[row.name] ?? row.indent,
         })),
-    })).filter(repo => repo.containers.length > 0)
+    })).filter(repo => repo.containers.length > 0 || (selection.value?.quiet?.[repo.prefix]?.count ?? 0) > 0)
 })
+function waiting(row: ContainerRow): boolean {
+    return row.agent === "waiting" || (row.card?.sessions.some(session => session.state === "waiting") ?? false)
+}
+const waitingRows = computed(() => ordered.value.flatMap(repo => repo.containers.filter(waiting)))
+function counts(rows: ContainerRow[]) {
+    return {waiting: rows.filter(row => agentStatus(row.agent)?.status === "waiting").length,
+        working: rows.filter(row => agentStatus(row.agent)?.status === "busy").length,
+        error: rows.filter(row => agentStatus(row.agent)?.status === "error").length}
+}
 </script>
 
 <template>
+    <AttentionBanner v-if="showHeadings && waitingRows.length" :count="waitingRows.length" :name="waitingRows[0].name" />
     <p v-if="showFilterNotice && settings.containerFilter !== 'all'" class="filter-notice muted" role="status">Showing: {{ settings.containerFilter === 'active' ? 'Active' : 'Running' }} · <Button variant="text" @click="updateSettings({containerFilter: 'all'})">show all</Button></p>
     <p v-if="repos.length === 0" class="muted">{{ settings.containerFilter === 'all' ? 'No repositories.' : 'No matching containers.' }}</p>
     <section v-for="repo in repos" :key="repo.prefix" class="repo" :data-repo="repo.prefix">
         <h2 v-if="showHeadings" class="repo-heading">
             <router-link :to="{name: 'repo', params: {prefix: repo.prefix}}">{{ repo.prefix }}</router-link>
+            <RepoCounts v-bind="counts(repo.containers)" />
         </h2>
-        <p v-if="repo.containers.length === 0" class="muted empty">No containers.</p>
+        <p v-if="repo.containers.length === 0 && !selection?.quiet?.[repo.prefix]" class="muted empty">No containers.</p>
         <ul v-else class="rows">
             <ContainerCard v-for="c in repo.containers" :key="c.name" :row="c" :context="context.has(c.name)">
                 <p v-if="c.orchestrator || c.child_count" class="orchestration">
@@ -49,6 +107,9 @@ const repos = computed(() => {
                 </p>
             </ContainerCard>
         </ul>
+        <Button v-if="selection?.quiet?.[repo.prefix]" variant="text" :aria-expanded="!!expanded[repo.prefix]" @click="expanded[repo.prefix] = !expanded[repo.prefix]">
+            {{ selection.quiet[repo.prefix].count }} quiet {{ selection.quiet[repo.prefix].count === 1 ? 'container' : 'containers' }}<template v-if="selection.quiet[repo.prefix].stopped"> · {{ selection.quiet[repo.prefix].stopped }} stopped</template>
+        </Button>
     </section>
 </template>
 
@@ -62,11 +123,17 @@ const repos = computed(() => {
     margin: 0 0 var(--md-space-8);
     color: var(--md-on-surface-variant);
 }
+.repo-heading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--md-space-12); }
 .repo-heading a { color: inherit; text-decoration: none; }
 .repo-heading a:hover { text-decoration: underline; }
 .muted { color: var(--md-on-surface-variant); }
 .rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--md-space-8); }
-.row.nested { margin-left: var(--md-space-16); }
+/* The 48rem breakpoint matches --md-layout-content-max; media queries cannot use var(). */
+@media (min-width: 48rem) {
+    .rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .rows :deep([data-tree]) { grid-column: 1 / -1; }
+}
+.rows :deep(.row.nested) { margin-left: var(--md-space-16); }
 .statuses { display: flex; flex-wrap: wrap; gap: var(--md-space-8); }
 .orchestration { margin: var(--md-space-8) 0 0; overflow-wrap: anywhere; }
 .orchestration a { color: inherit; }

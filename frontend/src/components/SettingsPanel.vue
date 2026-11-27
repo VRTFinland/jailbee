@@ -61,6 +61,19 @@ async function saveDeviceName() {
     }
 }
 
+function selected(where: "card" | "popup", name: string): boolean {
+    const prefs = dashboard?.state.cardSettings
+    if (!prefs) return false
+    const chosen = prefs[where]
+    return chosen === null ? (where === "popup" || !!prefs.fields.find(f => f.name === name)?.card_default) : chosen.includes(name)
+}
+function toggleField(where: "card" | "popup", name: string, checked: boolean) {
+    const prefs = dashboard?.state.cardSettings
+    if (!prefs) return
+    const next = prefs.fields.filter(f => f.name === name ? checked : selected(where, f.name)).map(f => f.name)
+    dashboard?.saveCardSettings(where === "card" ? next : prefs.card, where === "popup" ? next : prefs.popup)
+}
+
 function number(event: Event): number {
     return Number((event.target as HTMLInputElement).value)
 }
@@ -68,7 +81,7 @@ function number(event: Event): number {
 
 <template>
     <div class="settings-panel" :class="{'settings-panel-drawer': props.inDrawer}">
-        <p class="muted">Display choices are kept on this device only.</p>
+        <p class="muted">Display choices below are kept on this device unless noted.</p>
 
         <fieldset>
             <legend>This session</legend>
@@ -78,6 +91,23 @@ function number(event: Event): number {
                 <Button type="submit" variant="primary">Save name</Button>
             </form>
             <p v-if="deviceSaved" class="muted" role="status">Saved.</p>
+        </fieldset>
+
+        <fieldset>
+            <legend>Container cards</legend>
+            <p class="muted">These choices are shared across devices. Popup choices apply to the details view.</p>
+            <p v-if="dashboard?.state.cardSettingsError" role="alert">{{ dashboard.state.cardSettingsError }}</p>
+            <p v-if="!dashboard?.state.cardSettings" role="status">Card settings unavailable until connected.</p>
+            <template v-else>
+                <div class="card-fields"><strong>Field</strong><strong>Card</strong><strong>Popup</strong>
+                    <template v-for="field in dashboard.state.cardSettings.fields" :key="field.name">
+                        <span>{{ field.label }}</span>
+                        <Switch :label="`${field.label} on Card`" :model-value="selected('card', field.name)" :disabled="field.card_available === false || !dashboard.state.connected || dashboard.state.cardSettingsPending" @update:model-value="toggleField('card', field.name, $event)" />
+                        <Switch :label="`${field.label} in Popup`" :model-value="selected('popup', field.name)" :disabled="!dashboard.state.connected || dashboard.state.cardSettingsPending" @update:model-value="toggleField('popup', field.name, $event)" />
+                    </template>
+                </div>
+                <Button data-reset-card-settings :disabled="!dashboard.state.connected || dashboard.state.cardSettingsPending" @click="dashboard.saveCardSettings(null, null)">Reset to defaults</Button>
+            </template>
         </fieldset>
 
         <fieldset>
@@ -212,6 +242,12 @@ fieldset {
 legend {
     padding: 0 var(--md-space-4);
     color: var(--md-on-surface-variant);
+}
+.card-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: var(--md-space-8);
 }
 .choice,
 .switch-row {

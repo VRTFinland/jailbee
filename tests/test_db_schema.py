@@ -1552,4 +1552,4 @@ def test_v30_database_preserves_existing_data_and_adds_action_entries() -> None:
         assert conn.exec_driver_sql("SELECT value FROM preserved").scalar_one() == "kept"
         assert conn.exec_driver_sql("SELECT count(*) FROM action_entry").scalar_one() == 0
     with Session(engine) as session:
-        assert session.get(SchemaMeta, 1).version == 31
+        assert session.get(SchemaMeta, 1).version == CURRENT_SCHEMA_VERSION

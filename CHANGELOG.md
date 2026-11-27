@@ -10,15 +10,17 @@ before editing `## Unreleased`.
 
 ### Added
 
-- The web dashboard front page shows its container filter as an icon and word in
-  the title bar, with All / Running / Active one tap away. The separate device
-  bar, filter notice and menu dot are removed. Quick settings retains the
-  filters (also with a hidden title bar or e-ink profile), shows the signed-in
-  device name first and moves Log out to its last action
-  ([#175](https://github.com/VRTFinland/jailbee/issues/175)).
-- Compact web dashboard container cards show an agent-state ring, live-session
-  dots, activity age, CPU and memory coloured against the container limit (or
-  host capacity), and git ahead/behind counts instead of terminal column cells
+- The web dashboard front page has compact container cards with agent-state
+  rings, session dots, activity age, CPU/memory load, git counts, conditional PR
+  and inbox badges, warnings and network mode. Waiting cards stand out with an
+  attention banner and repository counts; quiet-container rows account for
+  filtered cards, orchestrators stay visible in a connected tree, and wide
+  screens use two columns. Hover or focus opens desktop details, clicking the
+  ring pins them, and touch opens a bottom sheet, with per-session tasks and
+  ten-minute in-memory CPU/memory history. Settings stores separate Card/Popup
+  field choices across devices. The title-bar filter offers All / Running /
+  Active; the old device bar, filter notice and menu dot are gone, while Quick
+  settings keeps the filters, device name and Log out
   ([#175](https://github.com/VRTFinland/jailbee/issues/175)).
 - Message a live Claude session with `jailbee agent say` or from the web
   dashboard's transcript reader. Messages arrive as ordinary user turns through

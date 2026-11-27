@@ -147,7 +147,7 @@ describe("SessionView live follow", () => {
 
     it("subscribes from the offset the transcript was read to", async () => {
         const {sent} = await mountLive("/repos/alpha/sessions/claude/s-1")
-        expect(sent).toEqual([
+        expect(sent.filter(message => message.type === "subscribe" || message.type === "unsubscribe")).toEqual([
             {type: "subscribe", v: PROTOCOL_VERSION, key: sessionKey, offset: 420, meta: "hidden"},
         ])
     })
@@ -156,7 +156,7 @@ describe("SessionView live follow", () => {
         updateSettings({agentContext: "collapsed"})
         try {
             const {sent} = await mountLive("/repos/alpha/sessions/claude/s-1")
-            expect(sent).toEqual([
+            expect(sent.filter(message => message.type === "subscribe" || message.type === "unsubscribe")).toEqual([
                 {type: "subscribe", v: PROTOCOL_VERSION, key: sessionKey, offset: 420, meta: "collapsed"},
             ])
         } finally {
@@ -170,7 +170,7 @@ describe("SessionView live follow", () => {
         updateSettings({agentContext: "collapsed"})
         try {
             await flushPromises()
-            expect(sent).toEqual([
+            expect(sent.filter(message => message.type === "subscribe" || message.type === "unsubscribe")).toEqual([
                 {type: "unsubscribe", v: PROTOCOL_VERSION, key: sessionKey},
                 {type: "subscribe", v: PROTOCOL_VERSION, key: sessionKey, offset: 420, meta: "collapsed"},
             ])
@@ -189,7 +189,7 @@ describe("SessionView live follow", () => {
         connection(false)
         connection(true)
         hello()
-        expect(sent).toEqual([
+        expect(sent.filter(message => message.type === "subscribe" || message.type === "unsubscribe")).toEqual([
             {type: "subscribe", v: PROTOCOL_VERSION, key: sessionKey, offset: 999, meta: "hidden"},
         ])
     })
@@ -469,7 +469,7 @@ describe("SessionView live follow", () => {
 
     it("follows a subagent's own transcript on the subagent route", async () => {
         const {sent} = await mountLive("/repos/alpha/sessions/claude/s-1/subagents/a1b2c3")
-        expect(sent).toEqual([
+        expect(sent.filter(message => message.type === "subscribe" || message.type === "unsubscribe")).toEqual([
             {
                 type: "subscribe",
                 v: PROTOCOL_VERSION,

@@ -18,7 +18,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
-    from jailbee.state_service.protocol import Snapshot
+    from jailbee.state_service.protocol import ContainerDetailsReply, Snapshot
 
 log = logging.getLogger(__name__)
 
@@ -34,6 +34,8 @@ class SnapshotSource(Protocol):
     def latest(self) -> Snapshot | None: ...
 
     def status(self) -> str | None: ...
+
+    def container_details(self, name: str, timeout: float = 5.0) -> ContainerDetailsReply: ...
 
     def close(self) -> None: ...
 
@@ -87,6 +89,13 @@ class StateHub:
 
     def status(self) -> str | None:
         return self._source.status() if self._source is not None else None
+
+    async def container_details(self, name: str) -> ContainerDetailsReply:
+        if self._source is None:
+            from jailbee.state_service import StateServiceUnavailable
+
+            raise StateServiceUnavailable("state service disconnected")
+        return await asyncio.to_thread(self._source.container_details, name)
 
     def attach(self) -> Subscriber:
         if self._closer is not None:

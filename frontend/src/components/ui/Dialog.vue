@@ -8,7 +8,7 @@ defineOptions({inheritAttrs: false})
 const props = withDefaults(defineProps<{
     title: string
     description?: string
-    placement?: "dialog" | "drawer" | "popover"
+    placement?: "dialog" | "drawer" | "sheet" | "popover"
     closeLabel?: string
     /** Live readers keep following the document while preferences are open. */
     preserveScroll?: boolean
@@ -133,11 +133,11 @@ onBeforeUnmount(() => window.removeEventListener("resize", place))
     gap: var(--md-space-8);
     margin-top: var(--md-space-16);
 }
-.ui-dialog[data-placement="drawer"] {
+.ui-dialog[data-placement="drawer"], .ui-dialog[data-placement="sheet"] {
     border-radius: var(--md-shape-large) var(--md-shape-large) 0 0;
     animation: ui-sheet-up var(--md-motion-sheet-duration) var(--md-motion-easing);
 }
-[data-dialog-placement="drawer"] .ui-dialog-scrim {
+[data-dialog-placement="drawer"] .ui-dialog-scrim, [data-dialog-placement="sheet"] .ui-dialog-scrim {
     animation: ui-overlay-appear var(--md-motion-sheet-duration) var(--md-motion-easing);
 }
 @keyframes ui-sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }

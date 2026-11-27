@@ -1068,6 +1068,9 @@ The reader opens at the bottom (last page on e-ink), unless a message anchor is
 specified, and preserves the usual follow behaviour afterwards.
 For disabled reasons, delivery status and auditing,
 see [web messaging](references/commands.md#web-dashboard).
+For the web front page's quiet-container expansion, card details (desktop popover
+or touch sheet), load history and server-shared Card/Popup field settings, read the
+[web dashboard reference](references/commands.md#web-dashboard).
 
 ## Port forwarding — `jailbee port`
 

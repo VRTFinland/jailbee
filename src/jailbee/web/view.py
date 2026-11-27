@@ -33,7 +33,9 @@ from jailbee.web.protocol import (
     CardCPU,
     CardGit,
     CardMemory,
+    CardPr,
     CardSession,
+    CardWarning,
     ChildRelation,
     ColumnHead,
     ContainerCard,
@@ -81,6 +83,16 @@ def front_page_view(snapshot: Snapshot, scope: RemoteRepoScope, now: datetime) -
             mode: ContainerFilterRows(
                 visible=[c.name for g in filtered.groups for c in g.containers],
                 context=sorted(filtered.context),
+                quiet={
+                    group.prefix: {
+                        "count": len(hidden),
+                        "stopped": sum(c.state.lower() == "stopped" for c in hidden),
+                    }
+                    for group in groups
+                    for visible in [{c.name for g in filtered.groups for c in g.containers}]
+                    for hidden in [[c for c in group.containers if c.name not in visible]]
+                    if hidden
+                },
                 indents={
                     c.name: name_prefix(layout, c.name)
                     for group in filtered.groups
@@ -141,6 +153,43 @@ def _load_level(value: float | None, capacity: float | None) -> LoadLevel:
     return "mid" if value >= capacity * 0.5 else "ok"
 
 
+def _sessions(info: ContainerInfo, now: datetime) -> list[CardSession]:
+    result = []
+    for summary in info.agent_status:
+        if summary.sessions:
+            for source in summary.sessions:
+                stamp = source.last_event_at or source.since
+                if (
+                    not source.session_id
+                    and summary.activity
+                    and summary.activity.state == source.state
+                ):
+                    stamp = summary.activity.last_event_at or stamp
+                result.append(
+                    CardSession(
+                        agent=summary.agent,
+                        state=source.state,
+                        session_id=source.session_id,
+                        latest_task=source.latest_task,
+                        activity_age_seconds=max(0.0, (now - stamp).total_seconds())
+                        if stamp
+                        else None,
+                    )
+                )
+        else:
+            for mark in agent_compact_marks((summary,), now, activity_age=True):
+                result.append(
+                    CardSession(
+                        agent=summary.agent,
+                        state=mark.state,
+                        activity_age_seconds=max(0.0, (now - mark.stamp).total_seconds())
+                        if mark.stamp
+                        else None,
+                    )
+                )
+    return result
+
+
 def _card(info: ContainerInfo, snapshot: Snapshot, now: datetime) -> ContainerCard:
     system = snapshot.system
     host_cpus = system.load.cpus if system and system.load else None
@@ -154,17 +203,7 @@ def _card(info: ContainerInfo, snapshot: Snapshot, now: datetime) -> ContainerCa
             memory = host_memory * percentage // 100
     capacity = cores or host_cpus
     return ContainerCard(
-        sessions=[
-            CardSession(
-                agent=summary.agent,
-                state=mark.state,
-                activity_age_seconds=max(0.0, (now - mark.stamp).total_seconds())
-                if mark.stamp is not None
-                else None,
-            )
-            for summary in info.agent_status
-            for mark in agent_compact_marks((summary,), now, activity_age=True)
-        ],
+        sessions=_sessions(info, now),
         cpu=CardCPU(
             percent=info.cpu_percent,
             limit_cores=cores,
@@ -175,6 +214,26 @@ def _card(info: ContainerInfo, snapshot: Snapshot, now: datetime) -> ContainerCa
             limit_bytes=memory,
             load_level=_load_level(info.memory_usage, memory or host_memory),
         ),
+        pr=CardPr(number=info.pr_number, state=info.pr_state)
+        if info.pr_number is not None
+        else None,
+        inbox_unread=info.git_status.unread_inbox if info.git_status else None,
+        warnings=(
+            [CardWarning(kind="conflict", label="Conflict")]
+            if info.git_status
+            and (info.git_status.conflict == "conflict" or info.git_status.unmerged)
+            else []
+        )
+        + (
+            [CardWarning(kind="failed_job", label="Failed job")]
+            if row_phase(info) == "failed"
+            else []
+        ),
+        network="strict"
+        if info.network == "strict"
+        else "loose"
+        if info.network == "loose"
+        else None,
         git=CardGit(
             ahead=int(info.git_status.ahead_count)
             if info.git_status and info.git_status.ahead_count.isdigit()

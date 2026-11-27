@@ -41,6 +41,78 @@ function mountList() {
 describe("RepoList", () => {
     beforeEach(() => reloadSettings())
 
+    it("summarizes waiting containers and links to the first waiting session", async () => {
+        const wrapper = mountList()
+        const [first, second] = view.repos[0].containers
+        const card = {sessions: [{agent: "codex", state: "waiting", activity_age_seconds: 1}, {agent: "claude", state: "waiting", activity_age_seconds: 2}], cpu: {percent: null, limit_cores: null, load_level: "ok" as const}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok" as const}, git: {ahead: null, behind: null}}
+        await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [{...first, agent: "busy", card}, {...second, agent: "error:quota"}]}]}})
+        expect(wrapper.get('a[href="/containers/alpha-1"]').text()).toContain("1 waiting for you")
+        expect(wrapper.get("h2").text()).toContain("1 working")
+        expect(wrapper.get("h2").text()).toContain("1 error")
+    })
+
+    it("updates the banner when waiting sessions appear or disappear", async () => {
+        const wrapper = mountList()
+        const [first, second] = view.repos[0].containers
+        await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [{...first, agent: null}, second]}]}})
+        expect(wrapper.text()).not.toContain("waiting for you")
+        const sessions = [{agent: "codex", state: "waiting", activity_age_seconds: 1}]
+        const card = {sessions, cpu: {percent: null, limit_cores: null, load_level: "ok" as const}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok" as const}, git: {ahead: null, behind: null}}
+        await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [{...first, agent: null, card}, {...second, agent: "waiting", card}]}]}})
+        const banner = wrapper.findAll('a[href="/containers/alpha-1"]').find(link => link.text().includes("waiting for you"))!
+        expect(banner.text()).toContain("2 waiting for you")
+        expect(wrapper.get("h2").text()).toContain("1 waiting")
+    })
+
+    it("keeps surviving cards in reading order across snapshots and quiet expansion", async () => {
+        updateSettings({containerFilter: "active"})
+        const wrapper = mountList()
+        const [a, b] = view.repos[0].containers
+        const c = {...b, name: "alpha-3"}
+        const snapshot = (rows: FrontPageView["repos"][number]["containers"], visible: string[]) => ({...view, repos: [{prefix: "alpha", containers: rows}], filters: {active: {visible, context: [], quiet: {alpha: {count: 1, stopped: 1}}}}})
+        await wrapper.setProps({view: snapshot([a, b], [a.name])})
+        await wrapper.setProps({view: snapshot([b, a, c], [a.name, c.name])})
+        expect(wrapper.findAll("li.row").map(r => r.attributes("data-container"))).toEqual([a.name, c.name])
+        await wrapper.findAll('[data-repo="alpha"] button').find(button => button.text().includes("quiet container"))!.trigger("click")
+        expect(wrapper.findAll("li.row").map(r => r.attributes("data-container"))).toEqual([a.name, b.name, c.name])
+        await wrapper.setProps({view: snapshot([c, b, a], [a.name, c.name])})
+        expect(wrapper.findAll("li.row").map(r => r.attributes("data-container"))).toEqual([a.name, b.name, c.name])
+    })
+
+    it("keeps arriving descendants contiguous while preserving root and sibling reading order", async () => {
+        const wrapper = mountList()
+        const base = view.repos[0].containers[0]
+        const parent = {...base, name: "parent", depth: 0, indent: ""}
+        const unrelated = {...base, name: "unrelated", depth: 0, indent: ""}
+        const child = {...base, name: "child", depth: 1, indent: "└ "}
+        const sibling = {...child, name: "sibling"}
+        const grandchild = {...child, name: "grandchild", depth: 2, indent: "  └ "}
+        const snapshot = (containers: typeof base[]) => ({...view, repos: [{prefix: "alpha", containers}]})
+        const names = () => wrapper.findAll("li.row").map(row => row.attributes("data-container"))
+        await wrapper.setProps({view: snapshot([parent, unrelated])})
+        await wrapper.setProps({view: snapshot([parent, child, unrelated])})
+        expect(names()).toEqual(["parent", "child", "unrelated"])
+        // Depth is the tree protocol, including rows without orchestration metadata.
+        await wrapper.setProps({view: snapshot([unrelated, parent, sibling, child, grandchild])})
+        expect(names()).toEqual(["parent", "child", "grandchild", "sibling", "unrelated"])
+        await wrapper.setProps({view: snapshot([unrelated, parent, sibling, child, grandchild])})
+        expect(names()).toEqual(["parent", "child", "grandchild", "sibling", "unrelated"])
+        wrapper.unmount()
+    })
+
+    it("expands and collapses quiet containers even in a fully quiet repository", async () => {
+        updateSettings({containerFilter: "active"})
+        const wrapper = mountList()
+        await wrapper.setProps({view: {...view, filters: {active: {visible: ["alpha-1"], context: [], quiet: {alpha: {count: 1, stopped: 1}, beta: {count: 1, stopped: 1}}}}, repos: [view.repos[0], {prefix: "beta", containers: [{...view.repos[0].containers[1], name: "beta-1"}]}]}})
+        expect(wrapper.text()).toContain("1 quiet container · 1 stopped")
+        expect(wrapper.find('[data-container="beta-1"]').exists()).toBe(false)
+        const button = wrapper.get('[data-repo="beta"] button')
+        await button.trigger("click")
+        expect(wrapper.find('[data-container="beta-1"]').exists()).toBe(true)
+        await button.trigger("click")
+        expect(wrapper.find('[data-container="beta-1"]').exists()).toBe(false)
+    })
+
     it("shows structured card metrics and retains container navigation", async () => {
         const wrapper = mountList()
         const row = {...view.repos[0].containers[0], card: {
@@ -81,11 +153,12 @@ describe("RepoList", () => {
                 {...view.repos[0].containers[0], state, phase: null, agent: null},
             ]}]}})
             expect(wrapper.find(".status-chip").exists()).toBe(false)
-            expect(wrapper.get(".ring").attributes("aria-label")).toBe(state.toLowerCase())
+            expect(wrapper.get(".ring").attributes("aria-label")).toBe("Show details for 1")
+            expect(wrapper.get(".state-word").text()).toBe(state.toLowerCase())
         }
     })
 
-    it("switches persisted filters, dims context, hides empty repos and follows live membership", async () => {
+    it("switches persisted filters, retains context, hides empty repos and follows live membership", async () => {
         const wrapper = mountList()
         const parent = {...view.repos[0].containers[0], agent: null, state: "Stopped"}
         const child = {...view.repos[0].containers[1], depth: 1, state: "Running", agent: "busy"}
@@ -97,7 +170,8 @@ describe("RepoList", () => {
         await wrapper.get('button[aria-label="Active"]').trigger("click")
         expect(wrapper.get('button[aria-label="Active"]').attributes("aria-pressed")).toBe("true")
         expect(wrapper.findAll("section.repo")).toHaveLength(1)
-        expect(wrapper.findAll("li.row")[0].classes()).toContain("filter-context")
+        expect(wrapper.findAll("li.row")[0].attributes("data-context")).toBe("true")
+        expect(wrapper.findAll("li.row")[0].classes()).not.toContain("filter-context")
         expect(wrapper.findAll("li.row")[1].classes()).toContain("nested")
         expect(localStorage.getItem("jailbee.containerFilter")).toBe("active")
         await wrapper.setProps({view: {...filteredView, filters: {...filteredView.filters,
@@ -207,7 +281,7 @@ describe("RepoList", () => {
     it("groups containers under a heading per repository", () => {
         const wrapper = mountList()
         const repos = wrapper.findAll("section.repo")
-        expect(repos.map((r) => r.get("h2").text())).toEqual(["alpha", "empty"])
+        expect(repos.map((r) => r.get("h2 a").text())).toEqual(["alpha", "empty"])
         expect(repos[0].findAll("li").map((li) => li.attributes("data-container"))).toEqual([
             "alpha-1",
             "alpha-2",

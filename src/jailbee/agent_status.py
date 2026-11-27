@@ -69,6 +69,9 @@ class SessionMark:
 
     state: str
     since: datetime | None = None
+    session_id: str | None = None
+    latest_task: str | None = None
+    last_event_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -125,9 +128,25 @@ def _updated(session: AgentSession) -> int:
     return -1 if session.updated_at is None else session.updated_at
 
 
+def _latest_task(activity: AgentActivity) -> str | None:
+    timed = [event for event in activity.recent if event.at is not None]
+    if timed:
+        # Reverse keeps the last transcript event when timestamps tie.
+        latest = max(reversed(timed), key=lambda event: event.at.timestamp() if event.at else 0)
+        return latest.text
+    if activity.recent:
+        return activity.recent[-1].text
+    # Without event ordering, one known label is usable; two are ambiguous.
+    if activity.last_tool and activity.last_message:
+        return None
+    return activity.last_tool or activity.last_message
+
+
 def summarize(
     live: Iterable[AgentSession],
     activity_for: Callable[[Sequence[AgentSession]], AgentActivity | None] | None = None,
+    *,
+    session_activity: Mapping[tuple[int, int], AgentActivity] | None = None,
 ) -> tuple[AgentSummary, ...]:
     """One summary per agent, most urgent first, agent name as the tiebreak.
 
@@ -143,14 +162,35 @@ def summarize(
         ordered = sorted(items, key=_rank)
         top = ordered[0]
         activity = None if activity_for is None else activity_for(ordered)
-        marks = [SessionMark(s.state, s.since) for s in ordered]
+        marks = []
+        for session in ordered:
+            found = (session_activity or {}).get((session.pid, session.proc_start))
+            task = _latest_task(found) if found else None
+            marks.append(
+                SessionMark(
+                    session.state,
+                    session.since,
+                    session.session_id,
+                    " ".join(task.split())[:240] if task else None,
+                    found.last_event_at if found else None,
+                )
+            )
         state, since, waiting_for = top.state, top.since, top.waiting_for
         if activity is not None and activity.api_error is not None:
             error = activity.api_error
             state, since, waiting_for = error_state(error.kind), error.at, None
             # The activity carries the state of the session it was read from.
-            failed = next((i for i, m in enumerate(marks) if m.state == activity.state), 0)
-            marks[failed] = SessionMark(state, since)
+            failed = next(
+                (
+                    i
+                    for i, session in enumerate(ordered)
+                    if (session_activity or {}).get((session.pid, session.proc_start)) is not None
+                    and (session_activity or {})[(session.pid, session.proc_start)].api_error
+                    == error
+                ),
+                next((i for i, m in enumerate(marks) if m.state == activity.state), 0),
+            )
+            marks[failed] = replace(marks[failed], state=state, since=since)
             marks.sort(key=lambda m: rank_key(m.state, m.since))
         summary = AgentSummary(
             agent=agent,
@@ -243,7 +283,24 @@ def match_sessions(
                             session = replace(session, state=shown)
                     live[(session.pid, session.proc_start)] = session
                     host_pids[(session.pid, session.proc_start)] = host_pid
-        out[name] = summarize(live.values(), _lookup_for(name, host_pids, activity))
+        found_activity: dict[tuple[int, int], AgentActivity] = {}
+
+        def retain(
+            container: str,
+            session: AgentSession,
+            host_pid: int,
+            held: dict[tuple[int, int], AgentActivity] = found_activity,
+        ) -> AgentActivity | None:
+            found = activity(container, session, host_pid) if activity else None
+            if found is not None:
+                held[(session.pid, session.proc_start)] = found
+            return found
+
+        out[name] = summarize(
+            live.values(),
+            _lookup_for(name, host_pids, retain if activity else None),
+            session_activity=found_activity,
+        )
     return out
 
 

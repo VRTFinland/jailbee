@@ -25,12 +25,14 @@ defineProps<{
     wrap?: boolean
     /** Supporting ancestor retained for orientation, not a primary result. */
     context?: boolean
+    attention?: boolean
 }>()
 </script>
 
 <template>
-    <li class="list-row" :class="{selected, wrap, 'filter-context': context, linked: to !== undefined, 'ui-state-layer': to !== undefined}"
+    <li class="list-row" :class="{selected, wrap, 'filter-context': context, attention, linked: to !== undefined, 'ui-state-layer': to !== undefined}"
         :aria-current="selected && to === undefined ? 'true' : undefined">
+        <span v-if="$slots.leading" class="list-row-leading"><slot name="leading" /></span>
         <span class="list-row-title">
             <router-link v-if="to !== undefined" :to="to" class="list-row-link"
                 :aria-label="linkLabel" :aria-describedby="linkDescription" :aria-current="selected ? 'true' : undefined"><slot name="title">{{ title }}</slot></router-link>
@@ -58,11 +60,22 @@ defineProps<{
     background: var(--md-surface-container-lowest);
     color: var(--md-on-surface);
 }
+.list-row.attention {
+    border-color: var(--md-primary);
+    background: var(--md-primary-container);
+}
+@scope ([data-profile="eink"]) to ([data-profile]) {
+    .list-row.attention { background: var(--md-surface-container-lowest); }
+}
 .list-row.filter-context {
     opacity: var(--md-context-opacity);
 }
-[data-theme="eink"] .list-row.filter-context {
-    border-style: dashed;
+[data-theme="eink"] .list-row.attention {
+    border-color: var(--md-primary);
+    background: var(--md-primary-container);
+}
+@scope ([data-theme="eink"]) to ([data-theme]) {
+    .list-row.filter-context { border-style: dashed; }
 }
 .list-row.wrap {
     display: flex;
@@ -83,6 +96,7 @@ defineProps<{
     outline: 2px solid var(--md-hairline);
     outline-offset: calc(-1 * var(--md-space-4) / 2);
 }
+.list-row-leading { position: relative; z-index: var(--md-layer-raised); display: inline-flex; }
 .list-row-title {
     grid-column: 1;
     min-width: 0;

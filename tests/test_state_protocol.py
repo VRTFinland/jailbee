@@ -98,6 +98,8 @@ def _full_snapshot() -> Snapshot:
             repo_dir="/home/u/alpha",
             branch="feat/x",
             pr_number=7,
+            pr_state="draft",
+            base_image="Ubuntu 24.04",
             pr_author=True,
             credential_group="team",
             autostart_profile="light",
@@ -459,7 +461,7 @@ def test_wire_schema_leaves_out_docstrings_and_titles():
 # PROTOCOL fails below: a client of another version would misread it. A pydantic
 # upgrade that only reshapes its schema output trips this too; a bump is then
 # harmless (a protocol mismatch makes the dashboard replace the state service).
-WIRE_SCHEMA = (54, "ab716024718e83a49b0fecdd07905258783a2bcf5526a10b78932ac5c7427bbb")
+WIRE_SCHEMA = (55, "19f5906139ab379794a6be20bead6970d1137c190ff018a04e2f8fd0a9a54958")
 
 
 def test_a_wire_schema_change_bumps_the_protocol():

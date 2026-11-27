@@ -101,6 +101,7 @@ class ContainerInfo:
     # agent sessions by it.
     branch: str | None = None
     pr_number: int | None = None
+    pr_state: Literal["open", "draft", "merged", "closed"] | None = None
     pr_author: bool = False
     # `owner/name` of the repo's GitHub upstream, set by the dashboard gather
     # (never parsed from container text); the PR hyperlink is built from it.
@@ -118,6 +119,7 @@ class ContainerInfo:
     # Incus last_used_at changes on every start, including daemon autostart.
     # Preserve RFC3339Nano verbatim: sub-microsecond starts must stay distinct.
     start_identity: str | None = None
+    base_image: str | None = None
     memory_usage: int | None = None
     memory_override: bool = False
     # Raw inputs for the CPU/DOING columns, from the same `incus list`
@@ -820,6 +822,9 @@ def list_containers(
                 autostart_profile=config.get("user.jailbee.autostart_profile") or None,
                 created_at=_parse_incus_timestamp(raw.get("created_at")),
                 start_identity=start_identity(raw.get("last_used_at")),
+                base_image=config.get("image.description")
+                or config.get("volatile.base_image")
+                or None,
                 uuid=config.get("volatile.uuid") or None,
                 memory_usage=memory_usage,
                 init_pid=init_pid,

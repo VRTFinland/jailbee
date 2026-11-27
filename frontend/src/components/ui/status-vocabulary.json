@@ -1,5 +1,9 @@
 {
-    "load_levels": ["ok", "mid", "hi"],
+    "load_levels": [
+        "ok",
+        "mid",
+        "hi"
+    ],
     "states": [
         "Running",
         "Frozen",
@@ -17,5 +21,19 @@
         "busy",
         "shell",
         "idle"
+    ],
+    "pr_states": [
+        "open",
+        "draft",
+        "merged",
+        "closed"
+    ],
+    "warning_kinds": [
+        "conflict",
+        "failed_job"
+    ],
+    "network_modes": [
+        "strict",
+        "loose"
     ]
 }

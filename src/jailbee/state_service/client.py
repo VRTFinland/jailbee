@@ -40,6 +40,8 @@ from jailbee.state_service.protocol import (
     Active,
     ActivityQuery,
     AnswerActionQuestion,
+    ContainerDetailsQuery,
+    ContainerDetailsReply,
     DismissAction,
     Drain,
     GatherError,
@@ -142,6 +144,8 @@ class StateClient:
         self._version = version
         self._connect_timeout = connect_timeout
         self._backoff = backoff
+        self._details: dict[str, tuple[threading.Event, list[ContainerDetailsReply]]] = {}
+        self._details_serial = 0
         self._lock = threading.Lock()
         self._sock: socket.socket | None = None
         self._latest: Snapshot | None = None
@@ -216,6 +220,29 @@ class StateClient:
     def latest(self) -> Snapshot | None:
         with self._lock:
             return self._latest
+
+    def container_details(self, name: str, timeout: float = 5.0) -> ContainerDetailsReply:
+        """One correlated query, never retained as client state after return."""
+        event = threading.Event()
+        replies: list[ContainerDetailsReply] = []
+        with self._lock:
+            if self._sock is None:
+                raise StateServiceUnavailable("state service disconnected")
+            self._details_serial += 1
+            request_id = str(self._details_serial)
+            self._details[request_id] = (event, replies)
+            try:
+                self._sock.sendall(encode(ContainerDetailsQuery(request_id, name)))
+            except OSError:
+                self._details.pop(request_id, None)
+                raise
+        try:
+            if not event.wait(timeout):
+                raise StateServiceUnavailable("container details timed out")
+            return replies[0]
+        finally:
+            with self._lock:
+                self._details.pop(request_id, None)
 
     def status(self) -> str | None:
         """None while healthy; otherwise what is wrong, ready to show."""
@@ -383,6 +410,13 @@ class StateClient:
 
     def _dispatch(self, message: Message) -> bool:
         """Apply ``message``; True when it was a snapshot."""
+        if isinstance(message, ContainerDetailsReply):
+            with self._lock:
+                pending = self._details.get(message.request_id)
+                if pending:
+                    pending[1].append(message)
+                    pending[0].set()
+            return False
         if isinstance(message, ActionSyncStart):
             with self._lock:
                 self._replay_entries = {}

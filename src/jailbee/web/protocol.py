@@ -25,7 +25,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
-PROTOCOL_VERSION = 9
+PROTOCOL_VERSION = 10
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -90,13 +90,67 @@ class Unsubscribe(_Message):
     key: FollowKey
 
 
-ClientMessage = Annotated[ClientAuth | Subscribe | Unsubscribe, Field(discriminator="type")]
+class ContainerDetailsRequest(_Message):
+    type: Literal["container_details"] = "container_details"
+    request_id: str = Field(min_length=1, max_length=128)
+    name: str = Field(min_length=1, max_length=256)
+
+
+class GetCardSettings(_Message):
+    type: Literal["get_card_settings"] = "get_card_settings"
+
+
+class SetCardSettings(_Message):
+    request_id: str | None = Field(default=None, max_length=128)
+    type: Literal["set_card_settings"] = "set_card_settings"
+    card: list[str] | None
+    popup: list[str] | None
+
+
+class CardSettings(_Message):
+    request_id: str | None = None
+    type: Literal["card_settings"] = "card_settings"
+    fields: list[dict[str, str | bool]]
+    card: list[str] | None
+    popup: list[str] | None
+
+
+class CardSettingsError(_Message):
+    type: Literal["card_settings_error"] = "card_settings_error"
+    message: str
+
+
+ClientMessage = Annotated[
+    ClientAuth
+    | Subscribe
+    | Unsubscribe
+    | ContainerDetailsRequest
+    | GetCardSettings
+    | SetCardSettings,
+    Field(discriminator="type"),
+]
 """Every client message type."""
 
-_CLIENT: TypeAdapter[ClientAuth | Subscribe | Unsubscribe] = TypeAdapter(ClientMessage)
+_CLIENT: TypeAdapter[
+    ClientAuth
+    | Subscribe
+    | Unsubscribe
+    | ContainerDetailsRequest
+    | GetCardSettings
+    | SetCardSettings
+] = TypeAdapter(ClientMessage)
 
 
-def decode_client(text: str) -> ClientAuth | Subscribe | Unsubscribe:
+def decode_client(
+    text: str,
+) -> (
+    ClientAuth
+    | Subscribe
+    | Unsubscribe
+    | ContainerDetailsRequest
+    | GetCardSettings
+    | SetCardSettings
+):
     try:
         return _CLIENT.validate_json(text)
     except ValidationError as exc:
@@ -125,6 +179,9 @@ class ChildRelation(BaseModel):
 
 
 LoadLevel = Literal["ok", "mid", "hi"]
+PrState = Literal["open", "draft", "merged", "closed"]
+WarningKind = Literal["conflict", "failed_job"]
+NetworkMode = Literal["strict", "loose"]
 
 
 class CardSession(BaseModel):
@@ -132,6 +189,8 @@ class CardSession(BaseModel):
     agent: str
     state: str
     activity_age_seconds: float | None
+    session_id: str | None = None
+    latest_task: str | None = None
 
 
 class CardCPU(BaseModel):
@@ -154,6 +213,18 @@ class CardGit(BaseModel):
     behind: int | None
 
 
+class CardPr(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    number: int
+    state: PrState | None
+
+
+class CardWarning(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    kind: WarningKind
+    label: str
+
+
 class ContainerCard(BaseModel):
     """Structured browser facts, independent of the terminal column selection."""
 
@@ -162,6 +233,37 @@ class ContainerCard(BaseModel):
     cpu: CardCPU
     memory: CardMemory
     git: CardGit
+    pr: CardPr | None
+    inbox_unread: int | None
+    warnings: list[CardWarning]
+    network: NetworkMode | None
+
+
+class HistorySample(BaseModel):
+    at: datetime
+    cpu_percent: float | None
+    memory_bytes: int | None
+
+
+class ContainerDetailsView(BaseModel):
+    name: str
+    card: ContainerCard
+    history: list[HistorySample]
+    uptime_seconds: float | None
+    base_image: str | None
+    mode: str
+
+
+class ContainerDetails(_Message):
+    type: Literal["container_details"] = "container_details"
+    request_id: str
+    details: ContainerDetailsView
+
+
+class ContainerDetailsError(_Message):
+    type: Literal["container_details_error"] = "container_details_error"
+    request_id: str
+    message: str
 
 
 class ContainerRow(BaseModel):
@@ -350,6 +452,7 @@ class ContainerFilterRows(BaseModel):
     visible: list[str]
     context: list[str]
     indents: dict[str, str] = Field(default_factory=dict)
+    quiet: dict[str, dict[str, int]] = Field(default_factory=dict)
 
 
 class FrontPageView(BaseModel):
@@ -401,7 +504,17 @@ class SubscribeError(_Message):
     message: str
 
 
-ServerMessageType = ServerHello | FrontPage | Status | TranscriptAppend | SubscribeError
+ServerMessageType = (
+    ServerHello
+    | FrontPage
+    | Status
+    | TranscriptAppend
+    | SubscribeError
+    | ContainerDetails
+    | ContainerDetailsError
+    | CardSettings
+    | CardSettingsError
+)
 
 ServerMessage = Annotated[ServerMessageType, Field(discriminator="type")]
 

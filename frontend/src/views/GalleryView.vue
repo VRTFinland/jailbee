@@ -19,6 +19,11 @@ import Icon from "../components/ui/Icon.vue"
 import IconButton from "../components/ui/IconButton.vue"
 import ListRow from "../components/ui/ListRow.vue"
 import ContainerCard from "../components/ui/ContainerCard.vue"
+import ContainerDetails from "../components/ui/ContainerDetails.vue"
+import DetailsPopover from "../components/ui/DetailsPopover.vue"
+import type {ContainerDetailsView} from "../protocol"
+import AttentionBanner from "../components/ui/AttentionBanner.vue"
+import RepoCounts from "../components/ui/RepoCounts.vue"
 import type {ContainerRow} from "../protocol"
 import StatusChip, {STATUS_NAMES} from "../components/ui/StatusChip.vue"
 import Switch from "../components/ui/Switch.vue"
@@ -92,8 +97,22 @@ const CARD_SAMPLES: ContainerRow[] = ["waiting", "busy", "idle", "shell", "error
     cells: [agent ?? "stopped"], depth: 0, orchestrator: false, child_count: 0, child: null,
     card: {sessions: agent ? [{agent: "agent", state: agent, activity_age_seconds: 120}] : [],
         cpu: {percent: 42, limit_cores: null, load_level: "ok"},
-        memory: {used_bytes: 1073741824, limit_bytes: null, load_level: "mid"}, git: {ahead: 1, behind: null}},
+        memory: {used_bytes: 1073741824, limit_bytes: null, load_level: "mid"}, git: {ahead: 1, behind: null}, pr: agent === "waiting" ? {number: 42, state: "draft"} : null, inbox_unread: agent === "waiting" ? 3 : 0, warnings: agent === "waiting" ? [{kind: "conflict", label: "Conflict"}, {kind: "failed_job", label: "Failed job"}] : [], network: agent === "waiting" ? "loose" : "strict"},
 }))
+
+const detailOpen = reactive<Record<string, boolean>>({})
+const detailAnchors: Record<string, HTMLElement | null> = {}
+const DETAILS_SAMPLE: ContainerDetailsView = {
+    name: 'sample-waiting', mode: 'clone', base_image: 'Ubuntu 24.04', uptime_seconds: 7200,
+    card: {...CARD_SAMPLES[0].card!, cpu: {percent: 380, limit_cores: 4, load_level: 'hi'},
+        memory: {used_bytes: 1073741824, limit_bytes: 2147483648, load_level: 'mid'},
+        sessions: [{agent: 'agent', state: 'waiting', activity_age_seconds: 120, latest_task: 'Review the migration'},
+            {agent: 'agent', state: 'busy', activity_age_seconds: 10, latest_task: 'Run targeted tests'}]},
+    history: [0, 20, 40, 60, 80].map((second, i) => ({at: new Date(Date.UTC(2026, 10, 27, 12, 0, second)).toISOString(), cpu_percent: [80, 160, null, 320, 380][i], memory_bytes: [536870912, 805306368, null, 1073741824, 1073741824][i]})),
+}
+const EMPTY_DETAILS: ContainerDetailsView = {...DETAILS_SAMPLE, name: 'sample-stopped', base_image: null, uptime_seconds: null,
+    card: {...DETAILS_SAMPLE.card, sessions: [], cpu: {percent: null, limit_cores: null, load_level: 'ok'},
+        memory: {used_bytes: null, limit_bytes: null, load_level: 'ok'}, git: {ahead: null, behind: null}, pr: null, inbox_unread: null, warnings: [], network: null}, history: []}
 
 const SHAPES = ["extra-small", "small", "medium", "large", "extra-large", "full"]
 
@@ -204,8 +223,26 @@ function typeStyle(token: string): Record<string, string> {
                     </div>
 
                     <div class="group">
+                        <h3 class="group-title">Page summary</h3>
+                        <AttentionBanner :count="2" name="sample-waiting" />
+                        <RepoCounts :waiting="2" :working="3" :error="1" />
+                    </div>
+
+                    <div class="group">
                         <h3 class="group-title">Container cards</h3>
                         <ul class="rows"><ContainerCard v-for="sample in CARD_SAMPLES" :key="sample.name" :row="sample" /></ul>
+                    </div>
+
+                    <div class="group">
+                        <h3 class="group-title">Container details</h3>
+                        <span :ref="el => detailAnchors[`${theme.id}-${profile.id}`] = el as HTMLElement"><Button variant="tonal" @click="detailOpen[`${theme.id}-${profile.id}`] = true">Show pinned details</Button></span>
+                        <DetailsPopover v-model:open="detailOpen[`${theme.id}-${profile.id}`]" :anchor="detailAnchors[`${theme.id}-${profile.id}`] ?? null" title="Pinned container details"><ContainerDetails :details="DETAILS_SAMPLE" /></DetailsPopover>
+                        <Dialog title="Container sheet details" placement="sheet" close-label="Close container details">
+                            <template #trigger><Button variant="tonal">Open details sheet</Button></template>
+                            <ContainerDetails :details="DETAILS_SAMPLE" />
+                        </Dialog>
+                        <ContainerDetails :details="DETAILS_SAMPLE" />
+                        <ContainerDetails :details="EMPTY_DETAILS" />
                     </div>
 
                     <div class="group">

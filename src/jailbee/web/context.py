@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from jailbee.web.auth import Clock, PinHolder, RateLimiter, SessionStore, utcnow
 from jailbee.web.auth_admin import TotpVerifier
@@ -91,6 +92,8 @@ class WebContext:
     """Per-app state, reachable from a route as ``request.app.state.web``."""
 
     deps: WebDeps
+    card_listeners: dict[Any, Any] = field(default_factory=dict)
+    card_settings_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     sessions: SessionStore = field(init=False)
     limiter: RateLimiter = field(init=False)
     totp: TotpVerifier = field(init=False)
