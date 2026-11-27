@@ -60,8 +60,9 @@ def test_details_history_retains_ten_minutes_at_half_second_gather_cadence(tmp_p
                     ),
                     gathered_at=START + timedelta(seconds=second),
                 )
-                while ws.receive_json()["type"] != "front_page":
+                while (page := ws.receive_json())["type"] != "front_page":
                     pass
+                return page["view"]["repos"][0]["containers"][0]["card"]["history"]
 
             def history():
                 ws.send_json(
@@ -77,7 +78,9 @@ def test_details_history_retains_ten_minutes_at_half_second_gather_cadence(tmp_p
                 return reply["details"]["history"]
 
             for index in range(1201):
-                gather(index + 1, index / 2)
+                card_history = gather(index + 1, index / 2)
+            assert len(card_history) == 32
+            assert card_history[-1]["cpu_percent"] == 1201
             samples = history()
             assert len(samples) == 1201
             assert samples[0]["cpu_percent"] == 1
@@ -158,7 +161,10 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
                 ticks.pending = current
                 while (message := ws.receive_json())["type"] != "front_page":
                     pass
-                assert "history" not in json.dumps(message)
+                card = message["view"]["repos"][0]["containers"][0]["card"]
+                assert [s["cpu_percent"] for s in card["history"]] == (
+                    [100] if seq == 1 else [100, 200] if seq == 2 else [200, 300]
+                )
                 assert "secret-one" not in json.dumps(message)
             ws.send_json(
                 {
@@ -201,8 +207,9 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
                 ),
                 gathered_at=START + timedelta(seconds=602),
             )
-            while ws.receive_json()["type"] != "front_page":
+            while (page := ws.receive_json())["type"] != "front_page":
                 pass
+            assert [s["cpu_percent"] for s in page["view"]["repos"][0]["containers"][0]["card"]["history"]] == [None]
             ws.send_json(
                 {
                     "type": "container_details",

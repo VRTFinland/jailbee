@@ -12,6 +12,7 @@ WINDOW_SECONDS = 600
 # window endpoints; the hard bound also limits extra user-triggered refreshes.
 MIN_GATHER_SECONDS = 0.5
 MAX_SAMPLES = int(WINDOW_SECONDS / MIN_GATHER_SECONDS) + 1
+CARD_MAX_SAMPLES = 32
 
 
 class ResourceHistory:
@@ -38,3 +39,21 @@ class ResourceHistory:
 
     def samples(self, name: str, uuid: str | None) -> list[ResourceSample]:
         return list(self._samples.get((name, uuid), ()))
+
+    def card_samples(self, name: str, uuid: str | None) -> list[ResourceSample]:
+        samples = self.samples(name, uuid)
+        if len(samples) <= CARD_MAX_SAMPLES:
+            return samples
+        result = []
+        for i in range(CARD_MAX_SAMPLES):
+            bucket = samples[i * len(samples) // CARD_MAX_SAMPLES : (i + 1) * len(samples) // CARD_MAX_SAMPLES]
+            last = bucket[-1]
+            start = i * len(samples) // CARD_MAX_SAMPLES
+            preceding = samples[max(0, start - 1) : (i + 1) * len(samples) // CARD_MAX_SAMPLES]
+            gap = any((b.at - a.at).total_seconds() > 60 for a, b in zip(preceding, preceding[1:]))
+            result.append(ResourceSample(
+                last.at,
+                last.cpu_percent if not gap and all(s.cpu_percent is not None for s in bucket) else None,
+                last.memory_bytes if not gap and all(s.memory_bytes is not None for s in bucket) else None,
+            ))
+        return result

@@ -96,7 +96,8 @@ const CHILD_CHIPS = rowStatuses({state: "Running", phase: "job", agent: "waiting
 const CARD_SAMPLES: ContainerRow[] = ["waiting", "busy", "idle", "shell", "error:quota", null].map(agent => ({
     name: `sample-${agent ?? 'stopped'}`, indent: "", agent, state: agent ? "Running" : "Stopped", phase: null,
     cells: [agent ?? "stopped"], depth: 0, orchestrator: false, child_count: 0, child: null,
-    card: {sessions: agent ? [{agent: "agent", state: agent, activity_age_seconds: 120}] : [],
+    card: {history: agent ? [0, 20, 40, 60, 80].map((second, i) => ({at: new Date(Date.UTC(2026, 10, 27, 12, 0, second)).toISOString(), cpu_percent: [10, 30, null, 50, 42][i], memory_bytes: [536870912, 805306368, null, 1073741824, 1073741824][i]})) : [],
+        sessions: agent ? [{agent: "agent", state: agent, activity_age_seconds: 120}] : [],
         cpu: {percent: agent === "busy" ? 90 : 42, limit_cores: null, load_level: agent === "busy" ? "hi" : "ok"},
         memory: {used_bytes: 1073741824, limit_bytes: null, load_level: "mid"}, git: {ahead: 1, behind: null}, pr: agent === "waiting" ? {number: 42, state: "draft"} : null, inbox_unread: agent === "waiting" ? 3 : 0, warnings: agent === "waiting" ? [{kind: "conflict", label: "Conflict"}, {kind: "failed_job", label: "Failed job"}] : [], network: agent === "waiting" ? "loose" : "strict"},
 }))

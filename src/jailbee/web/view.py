@@ -31,6 +31,7 @@ from jailbee.lifecycle import (
 )
 from jailbee.web.protocol import (
     CardCPU,
+    HistorySample,
     CardGit,
     CardMemory,
     CardPr,
@@ -204,6 +205,10 @@ def _card(info: ContainerInfo, snapshot: Snapshot, now: datetime) -> ContainerCa
     capacity = cores or host_cpus
     return ContainerCard(
         sessions=_sessions(info, now),
+        history=[
+            HistorySample(at=sample.at, cpu_percent=sample.cpu_percent, memory_bytes=sample.memory_bytes)
+            for sample in snapshot.resource_history.get(info.name, [])
+        ],
         cpu=CardCPU(
             percent=info.cpu_percent,
             limit_cores=cores,

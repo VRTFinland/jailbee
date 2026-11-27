@@ -63,6 +63,7 @@ export interface ColumnHead {
 export type LoadLevel = "ok" | "mid" | "hi"
 
 export interface ContainerCardData {
+    history?: HistorySample[]
     sessions: {agent: string; state: string; activity_age_seconds: number | null; session_id?: string | null; latest_task?: string | null}[]
     cpu: {percent: number | null; limit_cores: number | null; load_level: LoadLevel}
     memory: {used_bytes: number | null; limit_bytes: number | null; load_level: LoadLevel}

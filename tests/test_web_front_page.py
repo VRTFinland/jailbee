@@ -159,6 +159,7 @@ def test_card_resource_values_are_independent_of_terminal_cells() -> None:
     )
     card = view.model_dump()["repos"][0]["containers"][0]["card"]
     assert card == {
+        "history": [],
         "sessions": [],
         "cpu": {"percent": 380.0, "limit_cores": 4, "load_level": "hi"},
         "memory": {"used_bytes": 4 * 1024**3, "limit_bytes": 8 * 1024**3, "load_level": "mid"},

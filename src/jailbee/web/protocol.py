@@ -237,6 +237,7 @@ class ContainerCard(BaseModel):
     inbox_unread: int | None
     warnings: list[CardWarning]
     network: NetworkMode | None
+    history: list[HistorySample] = []
 
 
 class HistorySample(BaseModel):

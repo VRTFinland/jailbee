@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, ref} from "vue"
-const props = defineProps<{label: string; samples: {at: string; value: number | null}[]; value: number | null; limit: number | null; unit: string}>()
+const props = defineProps<{label: string; samples: {at: string; value: number | null}[]; value: number | null; limit: number | null; unit: string; compact?: boolean}>()
 const active = ref<number | null>(null)
 const detailsOpen = ref(false)
 const points = computed(() => props.samples.map(s => ({...s, time: Date.parse(s.at)})))
@@ -39,21 +39,27 @@ function step(event: KeyboardEvent) {
 function format(value: number | null) { return value === null ? 'unknown' : `${Number(value.toFixed(1))} ${props.unit}` }
 </script>
 <template>
-    <figure>
-        <figcaption>{{ label }}: {{ format(value) }} · limit {{ limit === null ? 'host / not set' : format(limit) }}</figcaption>
-        <svg viewBox="0 0 100 40" preserveAspectRatio="none" tabindex="0" role="img" :aria-label="`${label} history, ${samples.length} samples. Use arrow keys to inspect.`"
-            @pointermove="inspect" @pointerleave="active = null" @focus="active = points.length ? 0 : null" @keydown="step">
+    <figure :class="{compact}" @click.stop>
+        <figcaption v-if="!compact">{{ label }}: {{ format(value) }} · limit {{ limit === null ? 'host / not set' : format(limit) }}</figcaption>
+        <svg viewBox="0 0 100 40" preserveAspectRatio="none" tabindex="0" :role="compact ? 'button' : 'img'" :aria-expanded="compact ? detailsOpen : undefined" :aria-label="`${label} history, ${samples.length} samples. Use arrow keys to inspect.${compact ? ' Press Enter to show samples.' : ''}`"
+            @pointermove="inspect" @pointerleave="active = null" @focus="active = points.length ? 0 : null" @keydown="step" @click.stop="compact && (detailsOpen = !detailsOpen)" @keydown.enter.prevent="compact && (detailsOpen = !detailsOpen)" @keydown.space.prevent="compact && (detailsOpen = !detailsOpen)">
             <path v-for="(path, i) in segments" :key="i" :d="path" />
             <line v-if="chosen" :x1="x(chosen.time)" :x2="x(chosen.time)" y1="0" y2="40" />
             <circle v-if="marker && marker.value !== null && Number.isFinite(marker.time)" :cx="x(marker.time)" :cy="y(marker.value)" r="0.8" />
         </svg>
         <output v-if="chosen" aria-live="polite">{{ chosen.at }}: {{ format(chosen.value) }}</output>
         <p v-if="!samples.length">No history yet</p>
-        <details @toggle="detailsOpen = ($event.target as HTMLDetailsElement).open"><summary>{{ label }} samples</summary><table v-if="detailsOpen"><caption>{{ label }} history</caption><thead><tr><th>Time</th><th>{{ label }}</th></tr></thead><tbody><tr v-for="(sample, i) in samples" :key="i"><td>{{ sample.at }}</td><td>{{ format(sample.value) }}</td></tr></tbody></table></details>
+        <details v-if="!compact" @toggle="detailsOpen = ($event.target as HTMLDetailsElement).open"><summary>{{ label }} samples</summary><table v-if="detailsOpen"><caption>{{ label }} history</caption><thead><tr><th>Time</th><th>{{ label }}</th></tr></thead><tbody><tr v-for="(sample, i) in samples" :key="i"><td>{{ sample.at }}</td><td>{{ format(sample.value) }}</td></tr></tbody></table></details>
+        <div v-else-if="detailsOpen" class="sample-table"><table><caption>{{ label }} history</caption><thead><tr><th>Time</th><th>{{ label }}</th></tr></thead><tbody><tr v-for="(sample, i) in samples" :key="i"><td>{{ sample.at }}</td><td>{{ format(sample.value) }}</td></tr></tbody></table></div>
     </figure>
 </template>
 <style scoped>
 figure { margin: var(--md-space-12) 0; }
+figure.compact { margin: 0; width: var(--md-target-row); }
+.compact svg { height: var(--md-space-24); color: inherit; }
+.compact { position: relative; }
+.compact output, .compact .sample-table { position: absolute; z-index: var(--md-layer-raised); background: var(--md-surface-container); color: var(--md-on-surface); }
+.compact .sample-table { width: var(--md-layout-details-width); max-width: calc(var(--md-layout-content-max) / 2); max-height: var(--md-layout-details-width); overflow: auto; }
 svg { display: block; width: 100%; height: var(--md-chart-height); overflow: visible; color: var(--md-on-surface); }
 path, line { fill: none; stroke: currentColor; stroke-width: var(--md-chart-stroke); vector-effect: non-scaling-stroke; }
 line { stroke: var(--md-outline); }
