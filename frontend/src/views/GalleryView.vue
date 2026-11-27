@@ -164,6 +164,7 @@ function typeStyle(token: string): Record<string, string> {
                             <IconButton icon="menu" label="Menu (tonal)" variant="tonal" />
                             <IconButton icon="settings" label="Settings (tonal, disabled)" variant="tonal" disabled />
                             <IconButton icon="settings" label="Settings (disabled)" disabled />
+                            <IconButton icon="chat" label="Message agent (row target)" variant="tonal" target="row" />
                         </div>
                     </div>
 
@@ -302,8 +303,10 @@ function typeStyle(token: string): Record<string, string> {
                     <div class="group">
                         <h3 class="group-title">Reader</h3>
                         <AgentComposer :available="true" :initial-expanded="true" status="Delivered" />
-                        <AgentComposer :available="true" :initial-expanded="false" status="Delivered" />
-                        <AgentComposer :available="true" :panel-open="true" status="Sending…" />
+                        <div class="composer-floating-sample">
+                            <AgentComposer :available="true" :initial-expanded="false" status="Delivered" />
+                        </div>
+                        <AgentComposer :available="true" :panel-open="true" :sending="true" />
                         <TranscriptEntry kind="user">Make the title bar one row.</TranscriptEntry>
                         <TranscriptEntry>I'll update the reader and run the suite.</TranscriptEntry>
                         <TranscriptEntry kind="user" meta>Agent context</TranscriptEntry>
@@ -487,6 +490,7 @@ function typeStyle(token: string): Record<string, string> {
     font-weight: var(--md-type-label-medium-weight);
     transition: background-color var(--md-motion-duration) var(--md-motion-easing);
 }
+.composer-floating-sample { position: relative; height: var(--md-target-row); }
 .pagination-sample { display: flex; align-items: center; justify-content: center; gap: var(--md-space-16); }
 .shape:hover {
     background: var(--md-surface-container-highest);

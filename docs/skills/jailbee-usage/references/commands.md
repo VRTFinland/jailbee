@@ -456,8 +456,10 @@ adds a line and the keyboard Enter key is labelled Send. In answer-panel free te
 Enter advances to the next question and then the summary; only the summary's Send
 action sends. Enter does not send during IME composition. When chat is opted out, send controls
 are hidden. The composer disables with a reason when temporarily unavailable; a
-refused send keeps its text. A reserved status row shows delivery and errors even
-when the composer is collapsed. The composer starts collapsed on mobile and
+refused send keeps its text. The expanded composer reserves a stable status row.
+Collapsed, it leaves only a floating chat icon with no bar or status row; expand
+to see unavailability reasons or a still-fresh send result (five seconds).
+The composer starts collapsed on mobile and
 expanded on desktop, remembers explicit show/hide choices on the device, and
 preserves its draft when hidden. It hides while the answer panel is open and
 returns in its remembered state when the panel is hidden or answered.

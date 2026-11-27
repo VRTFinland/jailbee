@@ -72,6 +72,12 @@ describe("Button", () => {
 })
 
 describe("IconButton", () => {
+    it("offers a row-sized target for floating touch controls", () => {
+        const wrapper = mount(IconButton, {props: {icon: 'chat', label: 'Message agent', target: 'row'}})
+        expect(wrapper.get('button').attributes('data-target')).toBe('row')
+        expect(wrapper.get('button').attributes('aria-label')).toBe('Message agent')
+        wrapper.unmount()
+    })
     it("toggles compact density without losing its accessible name or click event", async () => {
         const wrapper = mount(IconButton, {props: {icon: "back", label: "Previous page", compact: true}})
         const button = wrapper.get("button")

@@ -28,7 +28,10 @@ before editing `## Unreleased`.
   result takes precedence over an availability reason for five seconds. Disabling
   web chat hides its send controls. The composer starts collapsed on mobile and
   expanded on desktop, remembers explicit visibility choices on the device, and
-  hides while the answer panel is open without losing its draft or send status.
+  hides while the answer panel is open without losing its draft. Collapsed, it
+  leaves only a floating chat icon clear of Jump to latest and e-ink page controls,
+  with no bar or reserved status row. Expanding shows unavailability reasons or
+  a send result still within its five-second freshness window.
   The compact answer panel uses directional expand controls, a distinct minimize
   icon, and the shared status row. **Discard answers** requires inline confirmation
   (**Keep answers** / **Confirm discard answers**). The reader opens at the latest

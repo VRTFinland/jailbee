@@ -168,8 +168,12 @@ The composer starts collapsed on mobile widths and expanded on desktop. Use
 **Message agent** to expand it and focus the field, or hide it without losing its
 draft. An explicit show/hide choice is remembered on this device when browser
 storage is available. The composer is hidden while the answer panel is open and
-returns in its remembered state when the panel is hidden or answered. Send status
-remains visible when the composer is collapsed.
+returns in its remembered state when the panel is hidden or answered. When
+collapsed, only a floating chat icon remains at the reader's bottom-right; there
+is no bar or reserved status row. It stays clear of Jump to latest and e-ink page
+controls. Unavailability reasons appear on expansion. If you hide the composer
+during a send, expanding again shows its result only while it is still fresh
+(within five seconds); no toast is shown.
 
 **Waiting for transcript** means the text was pasted; **Delivered** appears only
 when a matching ordinary user entry arrives in the live transcript. The field

@@ -83,7 +83,11 @@ def test_page_controls_preserve_readable_height_keys_taps_and_jump_clearance(
     top = page.locator(".title-bar").evaluate("el => el.getBoundingClientRect().bottom")
     composer = page.locator(".agent-composer").bounding_box()
     assert composer is not None
-    readable = composer["y"] - top
+    # A collapsed floating composer does not shorten the readable page.
+    boundary = (
+        composer["y"] if composer["height"] else controls["y"] if mode == "bar" else guard["y"]
+    )
+    readable = boundary - top
     assert readable > 0
     for key in ["m", "PageDown", "m", "PageDown"]:
         before = page.evaluate("window.scrollY")

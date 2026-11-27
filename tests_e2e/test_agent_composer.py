@@ -103,7 +103,7 @@ def test_composer_delivery_and_refusal(
     expect(page.get_by_role("status")).to_have_text("Delivered")
     expect(field).to_have_value("")
 
-    # Collapsed controls retain the same reserved geometry for every status.
+    # Collapsed controls reserve no status geometry, even after a refusal.
     page.get_by_role("button", name="Hide composer").click()
     collapsed_box = page.locator(".agent-composer").bounding_box()
     assert collapsed_box is not None
@@ -236,6 +236,70 @@ def test_composer_choice_and_focus(
     expect(field).to_have_count(0)
     page.get_by_role("button", name="Message agent", exact=True).click()
     expect(field).to_be_focused()
+
+
+@pytest.mark.parametrize(
+    "profile,mode",
+    [("normal", "indicator"), ("eink", "bar"), ("eink", "side"), ("eink", "indicator")],
+)
+def test_collapsed_composer_floats_without_reserving_reader_height(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    profile: str,
+    mode: str,
+) -> None:
+    page.set_viewport_size({"width": 390, "height": 800})
+    open_transcript(page, make_server, tmp_path)
+    page.evaluate(
+        """([profile, mode]) => {
+        localStorage.setItem('jailbee.displayProfile', profile);
+        localStorage.setItem('jailbee.pageControls', mode);
+        localStorage.setItem('jailbee.composerExpanded', '0');
+    }""",
+        [profile, mode],
+    )
+    cdp = page.context.new_cdp_session(page)
+    cdp.send(
+        "Emulation.setSafeAreaInsetsOverride",
+        {"insets": {"right": 60, "left": 0, "top": 0, "bottom": 0}},
+    )
+    page.reload()
+    button = page.get_by_role("button", name="Message agent", exact=True)
+    expect(button).to_be_visible()
+    expect(page.locator(".agent-composer").get_by_role("status")).to_have_count(0)
+    assert page.locator(".agent-composer").evaluate("el => el.getBoundingClientRect().height") == 0
+    box = button.bounding_box()
+    assert box is not None and box["width"] >= 48 and box["height"] >= 48
+    assert box["x"] + box["width"] <= 390 - 60
+    # Initial end uses only the guard/bar boundary, not an invisible full-width composer.
+    page.wait_for_function("""() => {
+        const end = document.querySelector('.transcript').getBoundingClientRect().bottom;
+        const boundary = document.querySelector('.page-nav[data-mode="bar"]') ??
+            document.querySelector('.bottom-guard');
+        return Math.abs(end - boundary.getBoundingClientRect().top) <= 2;
+    }""")
+    page.evaluate("document.documentElement.style.setProperty('--guard-bottom', '60px')")
+    page.evaluate("window.scrollTo(0, 0)")
+    jump = page.locator(".jump-latest")
+    expect(jump).to_be_visible()
+    assert button.evaluate("""el => {
+        const a = el.getBoundingClientRect();
+        const separate = b => a.right <= b.left || a.left >= b.right ||
+            a.bottom <= b.top || a.top >= b.bottom;
+        const nav = document.querySelector('.page-nav');
+        return separate(document.querySelector('.jump-latest').getBoundingClientRect()) &&
+            (!nav || separate(nav.getBoundingClientRect())) &&
+            a.bottom <= document.querySelector('.bottom-guard').getBoundingClientRect().top &&
+            el.contains(document.elementFromPoint(a.x + a.width / 2, a.y + a.height / 2));
+    }""")
+    page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+    page.wait_for_function("""() => {
+        const line = document.querySelector('.entry.assistant:last-child').getBoundingClientRect();
+        const button = document.querySelector('[aria-label="Message agent"]')
+            .getBoundingClientRect();
+        return line.bottom <= button.top;
+    }""")
 
 
 @pytest.mark.parametrize("width", [390, 1280])
