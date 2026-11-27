@@ -83,7 +83,7 @@ def test_gallery_snapshot(
         }""", group.element_handle())
         try:
             assert_image_matches(
-                page.screenshot(clip=clip, animations="disabled", caret="hide", scale="css"),
+                page.screenshot(clip=clip, full_page=True, animations="disabled", caret="hide", scale="css"),
                 reference=reference,
                 output=Path(output_path) / slug,
                 update=update,
