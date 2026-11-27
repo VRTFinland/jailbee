@@ -7,6 +7,10 @@ export interface AnswerMessage extends AnswerSource {entries: string[]}
 export function answerMessages(entries: RenderedEntry[]): AnswerMessage[] {
     const messages = new Map<string, AnswerMessage>()
     for (const entry of entries) {
+        if (entry.kind === 'user' && !entry.meta) {
+            messages.set(entry.id, {id: entry.id, text: entry.text ?? '', kind: 'user', entries: [entry.id]})
+            continue
+        }
         if (!["assistant", "thinking", "tool_call"].includes(entry.kind)) continue
         const id = entry.message_id ?? entry.id
         let message = messages.get(id)

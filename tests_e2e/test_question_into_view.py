@@ -48,6 +48,34 @@ def test_arriving_questions_preserve_reading_position(
 
 
 @pytest.mark.parametrize("profile", ["normal", "eink"])
+def test_terminal_reply_ends_offered_questions(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    profile: str,
+) -> None:
+    server, transcript, _ = open_questions(page, make_server, tmp_path, monkeypatch, profile=profile)
+    panel = page.get_by_role("complementary", name="Answer questions")
+    page.evaluate("window.scrollTo(0, 200)")
+    wait_for_scroll_settled(page)
+    with transcript.open("a") as stream:
+        stream.write(record(3, "assistant", "Status without questions"))
+    server.watches.open[-1].fire()
+    expect(page.locator(".follow-count")).to_have_text("1")
+    expect(panel).to_be_visible()
+    with transcript.open("a") as stream:
+        stream.write(record(4, "user", "Reply sent from terminal"))
+        stream.write(record(5, "assistant", "Continuing without questions"))
+    server.watches.open[-1].fire()
+    expect(panel).to_have_count(0)
+    expect(page.get_by_role("textbox", name="Message agent")).to_be_visible()
+    page.reload()
+    expect(page.get_by_role("textbox", name="Message agent")).to_be_visible()
+    expect(panel).to_have_count(0)
+
+
+@pytest.mark.parametrize("profile", ["normal", "eink"])
 def test_reload_with_questions_keeps_initial_end_position(
     page: Page,
     make_server: Callable[..., E2EServer],
