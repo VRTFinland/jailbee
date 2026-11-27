@@ -6,6 +6,7 @@ import {inject, reactive, type InjectionKey} from "vue"
 import {
     PROTOCOL_VERSION,
     type ChatAvailability,
+    type ContainerDetailsView,
     type ClientMessage,
     type FollowKey,
     type MetaMode,
@@ -59,6 +60,8 @@ export class Dashboard {
     })
     private socket: SocketLike | null = null
     private readonly follows = new Map<string, Follow>()
+    private detailsSerial = 0
+    private readonly details = new Map<string, (details: ContainerDetailsView | null, error?: string) => void>()
     private unauthorized: () => void = () => {}
     private setupMode: () => void = () => {}
 
@@ -109,6 +112,23 @@ export class Dashboard {
         }
     }
 
+    /** Cancel removes the callback: late responses cannot resurrect a closed panel. */
+    containerDetails(name: string, receive: (details: ContainerDetailsView | null, error?: string) => void): () => void {
+        if (!this.socket || !this.state.connected) {
+            receive(null, "Details unavailable while disconnected")
+            return () => {}
+        }
+        const request_id = `details-${++this.detailsSerial}`
+        const timeout = setTimeout(() => {
+            const pending = this.details.get(request_id)
+            this.details.delete(request_id)
+            pending?.(null, "Details request timed out")
+        }, 6000)
+        this.details.set(request_id, (details, error) => { clearTimeout(timeout); receive(details, error) })
+        this.socket.send({type: "container_details", v: PROTOCOL_VERSION, request_id, name})
+        return () => { clearTimeout(timeout); this.details.delete(request_id) }
+    }
+
     private subscribe(entry: Follow): void {
         this.socket?.send({
             type: "subscribe",
@@ -121,6 +141,14 @@ export class Dashboard {
 
     private handle(message: ServerMessage): void {
         switch (message.type) {
+            case "container_details":
+            case "container_details_error": {
+                const receive = this.details.get(message.request_id)
+                this.details.delete(message.request_id)
+                receive?.(message.type === "container_details" ? message.details : null,
+                    message.type === "container_details_error" ? message.message : undefined)
+                break
+            }
             case "hello":
                 this.state.device = message.device_name
                 for (const entry of this.follows.values()) this.subscribe(entry)

@@ -32,6 +32,7 @@ defineProps<{
 <template>
     <li class="list-row" :class="{selected, wrap, 'filter-context': context, attention, linked: to !== undefined, 'ui-state-layer': to !== undefined}"
         :aria-current="selected && to === undefined ? 'true' : undefined">
+        <span v-if="$slots.leading" class="list-row-leading"><slot name="leading" /></span>
         <span class="list-row-title">
             <router-link v-if="to !== undefined" :to="to" class="list-row-link"
                 :aria-label="linkLabel" :aria-describedby="linkDescription" :aria-current="selected ? 'true' : undefined"><slot name="title">{{ title }}</slot></router-link>
@@ -95,6 +96,7 @@ defineProps<{
     outline: 2px solid var(--md-hairline);
     outline-offset: calc(-1 * var(--md-space-4) / 2);
 }
+.list-row-leading { position: relative; z-index: var(--md-layer-raised); display: inline-flex; }
 .list-row-title {
     grid-column: 1;
     min-width: 0;

@@ -334,6 +334,36 @@ def _two_sessions(lookup):
     )
 
 
+def test_live_sessions_retain_their_own_task_and_identity():
+    from dataclasses import replace
+
+    sessions = [replace(_s(10, 500, "waiting"), session_id="first"),
+                replace(_s(11, 600, "idle"), session_id="second")]
+    (summary,) = agent_status.match_sessions(
+        {"a": sessions}, {"a": {1010: 500, 1111: 600}},
+        {1010: 10, 1111: 11}.get,
+        lambda container, session, pid: AgentActivity(f"task-{session.pid}", None, last_event_at=T0),
+    )["a"]
+    assert [(mark.session_id, mark.latest_task) for mark in summary.sessions] == [
+        ("first", "task-10"), ("second", "task-11")]
+
+
+def test_same_state_sessions_attribute_an_api_error_to_its_own_session():
+    from dataclasses import replace
+    from jailbee.accounts.models import AgentApiError
+
+    (summary,) = agent_status.match_sessions(
+        {"a": [replace(_s(10, 500, "busy"), session_id="healthy"),
+               replace(_s(11, 600, "busy"), session_id="failed")]},
+        {"a": {1010: 500, 1111: 600}}, {1010: 10, 1111: 11}.get,
+        lambda container, session, pid: AgentActivity(
+            f"task-{session.pid}", None, last_event_at=T0,
+            api_error=AgentApiError("quota", T0, 429, "limit") if session.pid == 11 else None),
+    )["a"]
+    assert [(m.session_id, m.state, m.latest_task) for m in summary.sessions] == [
+        ("failed", "error:quota", "task-11"), ("healthy", "busy", "task-10")]
+
+
 def test_a_session_without_a_transcript_does_not_hide_the_one_with():
     """The bug: the session that wins `_rank` has nothing to show."""
     found = AgentActivity("Bash  ls", "hi", modified=100.0)

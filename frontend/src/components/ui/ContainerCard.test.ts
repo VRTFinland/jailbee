@@ -1,5 +1,7 @@
 import {mount} from "@vue/test-utils"
-import {describe, expect, it} from "vitest"
+import {describe, expect, it, vi, afterEach} from "vitest"
+import {Dashboard, DASHBOARD} from "../../dashboard"
+import type {SocketHandlers} from "../../socket"
 import {createMemoryHistory} from "vue-router"
 import {createAppRouter} from "../../router"
 import type {ContainerRow} from "../../protocol"
@@ -16,6 +18,68 @@ const row: ContainerRow = {
 function render(value: ContainerRow) {
     return mount(ContainerCard, {props: {row: value}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
 }
+
+afterEach(() => { vi.useRealTimers(); document.body.innerHTML = "" })
+
+describe("ContainerCard details", () => {
+    it("delays hover, requests only while open, pins and dismisses without stale resurrection", async () => {
+        vi.useFakeTimers()
+        Object.defineProperty(window, "matchMedia", {writable: true, value: vi.fn(() => ({matches: true}))})
+        let handlers!: SocketHandlers
+        const send = vi.fn()
+        const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send} })
+        dashboard.start()
+        handlers.onConnectionChange?.(true)
+        const card = mount(ContainerCard, {props: {row}, attachTo: document.body, global: {
+            plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD as symbol]: dashboard},
+        }})
+        const ring = card.get('button[aria-label="Show details for alpha"]')
+        expect(ring.element.closest('a')).toBeNull()
+        await card.trigger('pointerenter', {pointerType: 'mouse'})
+        await vi.advanceTimersByTimeAsync(399)
+        expect(send).not.toHaveBeenCalled()
+        await vi.advanceTimersByTimeAsync(1)
+        expect(send).toHaveBeenCalledTimes(1)
+        const request = send.mock.calls[0][0]
+        handlers.onMessage({type: 'container_details', v: 10, request_id: request.request_id,
+            details: {name: 'alpha', card: {...row.card!, sessions: [{agent: 'one', state: 'waiting', activity_age_seconds: 300, latest_task: 'Review migrations'}]}, history: [], uptime_seconds: 90, base_image: 'Ubuntu', mode: 'clone'}})
+        await vi.advanceTimersByTimeAsync(0)
+        expect(document.body.textContent).toContain('Review migrations')
+        expect(document.body.textContent).toContain('Ubuntu')
+        handlers.onMessage({type: 'front_page', v: 10, view: {seq: 2, gathered_at: '', columns: [], repos: []}})
+        await vi.advanceTimersByTimeAsync(0)
+        expect(send).toHaveBeenCalledTimes(2)
+        await ring.trigger('click')
+        await card.trigger('pointerleave')
+        await vi.advanceTimersByTimeAsync(500)
+        expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+        document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))
+        await vi.advanceTimersByTimeAsync(0)
+        expect(document.querySelector('[role="dialog"]')).toBeNull()
+        handlers.onMessage({type: 'front_page', v: 10, view: {seq: 3, gathered_at: '', columns: [], repos: []}})
+        await vi.advanceTimersByTimeAsync(0)
+        expect(send).toHaveBeenCalledTimes(2)
+        handlers.onMessage({type: 'container_details', v: 10, request_id: request.request_id, details: {name: 'alpha', card: row.card!, history: [], uptime_seconds: null, base_image: null, mode: 'clone'}})
+        await vi.advanceTimersByTimeAsync(0)
+        expect(document.querySelector('[role="dialog"]')).toBeNull()
+        await ring.trigger('focus')
+        await vi.advanceTimersByTimeAsync(0)
+        expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+        document.body.dispatchEvent(new Event('pointerdown', {bubbles: true}))
+        await vi.advanceTimersByTimeAsync(0)
+        expect(document.querySelector('[role="dialog"]')).toBeNull()
+        card.unmount()
+    })
+    it('reports a disconnected query instead of waiting forever', async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        const card = mount(ContainerCard, {props: {row}, attachTo: document.body, global: {
+            plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD as symbol]: dashboard},
+        }})
+        await card.get('button[aria-label="Show details for alpha"]').trigger('focus')
+        expect(document.body.textContent).toContain('Details unavailable while disconnected')
+        card.unmount()
+    })
+})
 
 describe("ContainerCard", () => {
     it.each([["waiting", "waiting for you"], ["busy", "working"], ["idle", "idle"], ["shell", "shell"], ["error:quota", "API error: quota"], ["mystery", "mystery"]])("words and illustrates %s", (agent, label) => {

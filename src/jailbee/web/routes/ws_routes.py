@@ -26,6 +26,11 @@ from jailbee.web.protocol import (
     CLOSE_UNAUTHORIZED,
     PROTOCOL_VERSION,
     ClientAuth,
+    ContainerDetailsRequest,
+    ContainerDetails,
+    ContainerDetailsError,
+    ContainerDetailsView,
+    HistorySample,
     FrontPage,
     ProtocolError,
     ServerHello,
@@ -34,7 +39,7 @@ from jailbee.web.protocol import (
     encode,
 )
 from jailbee.web.state import Subscriber
-from jailbee.web.view import front_page_view
+from jailbee.web.view import _card, front_page_view
 from jailbee.web.ws_follow import ConnectionFollows
 
 if TYPE_CHECKING:
@@ -131,21 +136,73 @@ async def _push(
                 await outbox.send(page)
 
 
-async def _receive(ws: WebSocket, follows: ConnectionFollows) -> None:
+async def _details(ctx: WebContext, request: ContainerDetailsRequest, outbox: _Outbox) -> None:
+    from datetime import datetime
+
+    from jailbee.state_service import StateServiceUnavailable
+
+    snapshot = ctx.hub.latest()
+    visible = snapshot and any(
+        c.name == request.name for g in snapshot.groups if ctx.scope.allows(g.prefix)
+        for c in g.containers
+    )
+    if not visible:
+        await outbox.send(ContainerDetailsError(request_id=request.request_id, message="Container not found"))
+        return
+    try:
+        reply = await ctx.hub.container_details(request.name)
+    except (StateServiceUnavailable, OSError):
+        await outbox.send(ContainerDetailsError(request_id=request.request_id, message="Details unavailable"))
+        return
+    info = reply.container
+    if info is None or reply.snapshot is None or not ctx.scope.allows(info.repo):
+        await outbox.send(ContainerDetailsError(request_id=request.request_id, message="Container not found"))
+        return
+    uptime = None
+    if info.state.lower() == "running" and info.start_identity:
+        try:
+            uptime = max(0.0, (ctx.deps.clock() - datetime.fromisoformat(info.start_identity)).total_seconds())
+        except (ValueError, TypeError):
+            pass
+    await outbox.send(ContainerDetails(request_id=request.request_id, details=ContainerDetailsView(
+        name=info.name, card=_card(info, reply.snapshot, ctx.deps.clock()),
+        history=[HistorySample(at=s.at, cpu_percent=s.cpu_percent, memory_bytes=s.memory_bytes) for s in reply.samples],
+        uptime_seconds=uptime, base_image=info.base_image, mode=info.mode,
+    )))
+
+
+async def _receive(ws: WebSocket, follows: ConnectionFollows, ctx: WebContext, authorized: Authorized, outbox: _Outbox) -> None:
     """Dispatch client messages until the browser disconnects.
 
     A message that does not parse closes the socket; a repeated auth is ignored.
     """
-    with contextlib.suppress(WebSocketDisconnect):
-        while True:
-            text = await ws.receive_text()
-            try:
-                message = decode_client(text)
-            except ProtocolError:
-                await ws.close(code=CLOSE_BAD_MESSAGE, reason="Bad message")
-                return
-            if not isinstance(message, ClientAuth):
-                await follows.handle(message)
+    pending: asyncio.Task[None] | None = None
+    try:
+        with contextlib.suppress(WebSocketDisconnect):
+            while True:
+                text = await ws.receive_text()
+                try:
+                    message = decode_client(text)
+                except ProtocolError:
+                    await ws.close(code=CLOSE_BAD_MESSAGE, reason="Bad message")
+                    return
+                if isinstance(message, ContainerDetailsRequest):
+                    if not await authorized():
+                        return
+                    # Only one details panel per connection; a newer query supersedes
+                    # the old one without delaying transcript subscribe/unsubscribe.
+                    if pending is not None:
+                        pending.cancel()
+                        with contextlib.suppress(asyncio.CancelledError):
+                            await pending
+                    pending = asyncio.create_task(_details(ctx, message, outbox))
+                elif not isinstance(message, ClientAuth):
+                    await follows.handle(message)
+    finally:
+        if pending is not None:
+            pending.cancel()
+            with contextlib.suppress(asyncio.CancelledError, WebSocketDisconnect, RuntimeError):
+                await pending
 
 
 @router.websocket("/api/ws")
@@ -163,7 +220,7 @@ async def websocket_endpoint(ws: WebSocket) -> None:
     follows = ConnectionFollows(ctx, outbox.send_quietly, authorized)
     tasks = [
         asyncio.create_task(_push(ctx, subscriber, authorized, outbox)),
-        asyncio.create_task(_receive(ws, follows)),
+        asyncio.create_task(_receive(ws, follows, ctx, authorized, outbox)),
     ]
     try:
         done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)

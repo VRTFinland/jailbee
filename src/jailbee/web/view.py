@@ -153,6 +153,26 @@ def _load_level(value: float | None, capacity: float | None) -> LoadLevel:
     return "mid" if value >= capacity * 0.5 else "ok"
 
 
+def _sessions(info: ContainerInfo, now: datetime) -> list[CardSession]:
+    result = []
+    for summary in info.agent_status:
+        if summary.sessions:
+            for source in summary.sessions:
+                stamp = source.last_event_at or source.since
+                if not source.session_id and summary.activity and summary.activity.state == source.state:
+                    stamp = summary.activity.last_event_at or stamp
+                result.append(CardSession(
+                    agent=summary.agent, state=source.state, session_id=source.session_id,
+                    latest_task=source.latest_task,
+                    activity_age_seconds=max(0.0, (now - stamp).total_seconds()) if stamp else None,
+                ))
+        else:
+            for mark in agent_compact_marks((summary,), now, activity_age=True):
+                result.append(CardSession(agent=summary.agent, state=mark.state,
+                    activity_age_seconds=max(0.0, (now - mark.stamp).total_seconds()) if mark.stamp else None))
+    return result
+
+
 def _card(info: ContainerInfo, snapshot: Snapshot, now: datetime) -> ContainerCard:
     system = snapshot.system
     host_cpus = system.load.cpus if system and system.load else None
@@ -166,17 +186,7 @@ def _card(info: ContainerInfo, snapshot: Snapshot, now: datetime) -> ContainerCa
             memory = host_memory * percentage // 100
     capacity = cores or host_cpus
     return ContainerCard(
-        sessions=[
-            CardSession(
-                agent=summary.agent,
-                state=mark.state,
-                activity_age_seconds=max(0.0, (now - mark.stamp).total_seconds())
-                if mark.stamp is not None
-                else None,
-            )
-            for summary in info.agent_status
-            for mark in agent_compact_marks((summary,), now, activity_age=True)
-        ],
+        sessions=_sessions(info, now),
         cpu=CardCPU(
             percent=info.cpu_percent,
             limit_cores=cores,

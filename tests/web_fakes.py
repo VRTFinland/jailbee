@@ -12,7 +12,8 @@ from typing import Any
 
 from jailbee.dashboard.model import RepoGroup
 from jailbee.lifecycle import ContainerInfo
-from jailbee.state_service.protocol import Snapshot
+from jailbee.state_service.history import ResourceHistory
+from jailbee.state_service.protocol import ContainerDetailsReply, Snapshot
 
 START = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)
 
@@ -48,6 +49,15 @@ class FakeSnapshotSource:
     closed: bool = False
     _latest: Snapshot | None = None
     _status: str | None = None
+    history: ResourceHistory = field(default_factory=ResourceHistory)
+
+    def __post_init__(self) -> None:
+        if self._latest:
+            self.history.record(self._latest)
+
+    def container_details(self, name: str, timeout: float = 5.0) -> ContainerDetailsReply:
+        info = next((c for g in self._latest.groups for c in g.containers if c.name == name), None) if self._latest else None
+        return ContainerDetailsReply("fake", info, self.history.samples(name, info.uuid) if info else [], self._latest)
 
     def start(self) -> None:
         self.started = True
@@ -63,6 +73,7 @@ class FakeSnapshotSource:
 
     def push(self, snapshot: Snapshot) -> None:
         """Deliver from another thread, as `StateClient`'s reader thread does."""
+        self.history.record(snapshot)
         self._latest = snapshot
         worker = threading.Thread(target=self.on_update)
         worker.start()

@@ -76,7 +76,8 @@ from jailbee.update_check import UpdateNotice
 # transport fields. 50 adds action completion timestamps. 51 adds connection
 # transport identity. 52 adds cross-version activity and drain messages.
 # 53 adds atomic action batches.
-# 55 adds ContainerInfo.pr_state for front-page cards.
+# 55 adds front-page card PR/image facts, per-session task labels, and query-only
+# resource history (volatile in the state service, never snapshot/DB state).
 PROTOCOL = 55
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
@@ -156,6 +157,27 @@ class Snapshot:
     # Shared host-wide snapshot: consumers MUST filter excluded prefixes by
     # their caller's repo scope. None means local-only config/journal error recovery.
     resumable_repos: list[str | None] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class ResourceSample:
+    at: datetime
+    cpu_percent: float | None
+    memory_bytes: int | None
+
+
+@dataclass(frozen=True)
+class ContainerDetailsQuery:
+    request_id: str
+    name: str
+
+
+@dataclass(frozen=True)
+class ContainerDetailsReply:
+    request_id: str
+    container: ContainerInfo | None
+    samples: list[ResourceSample] = field(default_factory=list)
+    snapshot: Snapshot | None = None
 
 
 @dataclass(frozen=True)
@@ -284,6 +306,8 @@ Message = (
     | ServiceActivity
     | Snapshot
     | GatherError
+    | ContainerDetailsQuery
+    | ContainerDetailsReply
     | RunAction
     | RunActionBatch
     | ActionEntry
@@ -322,6 +346,8 @@ _NAMES: dict[type[Any], str] = {
     ServiceActivity: "service_activity",
     Snapshot: "snapshot",
     GatherError: "error",
+    ContainerDetailsQuery: "container_details_query",
+    ContainerDetailsReply: "container_details_reply",
 }
 _TYPES: dict[str, type[Any]] = {name: cls for cls, name in _NAMES.items()}
 

@@ -90,13 +90,19 @@ class Unsubscribe(_Message):
     key: FollowKey
 
 
-ClientMessage = Annotated[ClientAuth | Subscribe | Unsubscribe, Field(discriminator="type")]
+class ContainerDetailsRequest(_Message):
+    type: Literal["container_details"] = "container_details"
+    request_id: str = Field(min_length=1, max_length=128)
+    name: str = Field(min_length=1, max_length=256)
+
+
+ClientMessage = Annotated[ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest, Field(discriminator="type")]
 """Every client message type."""
 
-_CLIENT: TypeAdapter[ClientAuth | Subscribe | Unsubscribe] = TypeAdapter(ClientMessage)
+_CLIENT: TypeAdapter[ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest] = TypeAdapter(ClientMessage)
 
 
-def decode_client(text: str) -> ClientAuth | Subscribe | Unsubscribe:
+def decode_client(text: str) -> ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest:
     try:
         return _CLIENT.validate_json(text)
     except ValidationError as exc:
@@ -135,6 +141,8 @@ class CardSession(BaseModel):
     agent: str
     state: str
     activity_age_seconds: float | None
+    session_id: str | None = None
+    latest_task: str | None = None
 
 
 class CardCPU(BaseModel):
@@ -181,6 +189,33 @@ class ContainerCard(BaseModel):
     inbox_unread: int | None
     warnings: list[CardWarning]
     network: NetworkMode | None
+
+
+class HistorySample(BaseModel):
+    at: datetime
+    cpu_percent: float | None
+    memory_bytes: int | None
+
+
+class ContainerDetailsView(BaseModel):
+    name: str
+    card: ContainerCard
+    history: list[HistorySample]
+    uptime_seconds: float | None
+    base_image: str | None
+    mode: str
+
+
+class ContainerDetails(_Message):
+    type: Literal["container_details"] = "container_details"
+    request_id: str
+    details: ContainerDetailsView
+
+
+class ContainerDetailsError(_Message):
+    type: Literal["container_details_error"] = "container_details_error"
+    request_id: str
+    message: str
 
 
 class ContainerRow(BaseModel):

@@ -82,6 +82,55 @@ def test_quiet_repository_expands_without_changing_filter(
     expect(logged_in.get_by_role("link", name="sleep", exact=True)).to_have_count(0)
 
 
+def test_desktop_details_hover_focus_pin_and_dismiss(server: E2EServer, logged_in: Page) -> None:
+    from jailbee.agent_status import AgentSummary, SessionMark
+    from tests.web_fakes import START
+
+    page = logged_in
+    page.set_viewport_size({"width": 1280, "height": 844})
+    info = container("work-main", "work", cpu_percent=380, cpu_limit="4", memory_usage=1048576,
+                     memory_limit="2GiB", base_image="Ubuntu test image", mode="clone",
+                     agent_status=(AgentSummary("agent", "waiting", START, None, 2,
+                         sessions=(SessionMark("waiting", START, "one", "Review migration"),
+                                   SessionMark("busy", START, "two", "Run focused tests"))),))
+    server.push(snapshot_of(repo_group("work", info)))
+    ring = page.get_by_role("button", name="Show details for main", exact=True)
+    expect(ring).to_be_visible()
+    assert ring.evaluate("el => el.closest('a') === null")
+    row = page.locator('[data-container="work-main"]')
+    row.hover()
+    panel = page.get_by_role("dialog", name="main", exact=True)
+    expect(panel).to_be_visible()
+    expect(panel.get_by_text("Review migration", exact=True)).to_be_visible()
+    expect(panel.get_by_text("Run focused tests", exact=True)).to_be_visible()
+    expect(panel.get_by_text("CPU: 380 % · limit 400 %", exact=True)).to_be_visible()
+    expect(panel.get_by_text("Uptime: unknown age · Base image: Ubuntu test image", exact=True)).to_be_visible()
+    panel.hover()
+    page.wait_for_timeout(450)
+    expect(panel).to_be_visible()
+    ring.click()
+    page.mouse.move(1200, 800)
+    page.wait_for_timeout(450)
+    expect(panel).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(panel).to_have_count(0)
+    page.keyboard.press("Tab")
+    page.keyboard.press("Shift+Tab")
+    expect(panel).to_be_visible()
+    page.keyboard.press("Tab")
+    expect(panel.get_by_role("button", name="Close container details")).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(panel.get_by_role("img", name=re.compile("CPU history"))).to_be_focused()
+    page.wait_for_timeout(450)
+    expect(panel).to_be_visible()
+    page.get_by_role("heading", name="work 1 waiting", exact=True).click()
+    expect(panel).to_have_count(0)
+    ring.focus()
+    expect(panel).to_be_visible()
+    expect(panel.get_by_role("link", name="Open container")).to_have_attribute("href", "#/containers/work-main")
+    page.keyboard.press("Escape")
+
+
 def test_card_renders_waiting_and_optional_facts(server: E2EServer, logged_in: Page) -> None:
     from datetime import timedelta
 

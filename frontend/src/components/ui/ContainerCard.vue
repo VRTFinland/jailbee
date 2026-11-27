@@ -1,6 +1,9 @@
 <script setup lang="ts">
-import {computed, useId} from "vue"
-import type {ContainerRow} from "../../protocol"
+import {computed, onBeforeUnmount, ref, useId, watch} from "vue"
+import type {ContainerRow, ContainerDetailsView} from "../../protocol"
+import {useDashboard} from "../../dashboard"
+import DetailsPopover from "./DetailsPopover.vue"
+import ContainerDetails from "./ContainerDetails.vue"
 import ListRow from "./ListRow.vue"
 import Icon from "./Icon.vue"
 import StatusChip from "./StatusChip.vue"
@@ -9,6 +12,45 @@ import type {IconName} from "./material-symbols/paths"
 
 const props = defineProps<{row: ContainerRow; context?: boolean}>()
 const descriptionId = useId()
+const dashboard = useDashboard()
+const ring = ref<HTMLElement | null>(null)
+const open = ref(false)
+const pinned = ref(false)
+const inContent = ref(false)
+const details = ref<ContainerDetailsView | null>(null)
+const error = ref<string | null>(null)
+let timer: ReturnType<typeof setTimeout> | undefined
+let cancel: (() => void) | undefined
+function clearTimer() { if (timer) clearTimeout(timer); timer = undefined }
+function request() {
+    cancel?.()
+    cancel = dashboard?.containerDetails(props.row.name, (value, message) => {
+        if (!open.value) return
+        details.value = value
+        error.value = message ?? null
+    })
+}
+function show() { clearTimer(); open.value = true }
+function enter(event?: PointerEvent) {
+    clearTimer()
+    if (event?.pointerType === 'touch' || (typeof matchMedia !== 'undefined' && !matchMedia('(pointer: fine)').matches)) return
+    if (!open.value) timer = setTimeout(show, 400)
+}
+function leave() {
+    clearTimer()
+    if (!pinned.value) timer = setTimeout(() => {
+        if (!inContent.value && !ring.value?.closest('li')?.contains(document.activeElement)) open.value = false
+    }, 250)
+}
+function pin() { pinned.value = true; show() }
+watch(open, value => {
+    clearTimer()
+    if (value) { error.value = null; request() }
+    else { pinned.value = false; inContent.value = false; cancel?.(); cancel = undefined; details.value = null; error.value = null }
+})
+watch(() => dashboard?.state.view, () => { if (open.value) request() })
+watch(() => dashboard?.state.connected, () => { if (open.value) request() })
+onBeforeUnmount(() => { clearTimer(); cancel?.() })
 const loadWords = {ok: "normal load", mid: "moderate load", hi: "high load"} as const
 const cpuLoad = computed(() => props.row.card?.cpu.percent === null ? "load unavailable" : loadWords[props.row.card?.cpu.load_level ?? "ok"])
 const memoryLoad = computed(() => props.row.card?.memory.used_bytes === null ? "load unavailable" : loadWords[props.row.card?.memory.load_level ?? "ok"])
@@ -35,8 +77,10 @@ function bytes(value: number | null): string {
 <template>
     <ListRow wrap :to="{name: 'container', params: {name: row.name}}" :link-label="row.cells[0]" :link-description="descriptionId" :context="false" :attention="row.agent === 'waiting' || row.card?.sessions.some(s => s.state === 'waiting')"
         class="row" :class="{nested: row.depth > 0}" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
-        :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined">
-        <template #title><span class="heading"><span class="ring" :data-ring-status="state.status" :aria-label="state.label"><Icon :name="icons[state.status] ?? 'question'" size="small" /></span><span class="name"><span class="indent">{{ row.indent }}</span>{{ row.cells[0] }}</span><span :id="descriptionId" class="age"><span class="state-word">{{ state.label }}</span><span v-if="age" :aria-label="`Latest activity ${age} ago`"> · {{ age }}</span></span></span></template>
+        :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
+        @pointerenter="enter" @pointerleave="leave" @focusin="show" @focusout="leave">
+        <template #leading><button ref="ring" type="button" class="ring ui-focus-ring" :data-ring-status="state.status" :aria-label="`Show details for ${row.cells[0]}`" :aria-expanded="open" aria-haspopup="dialog" @focus="show" @click.stop="pin"><Icon :name="icons[state.status] ?? 'question'" size="small" /></button></template>
+        <template #title><span class="heading"><span class="name"><span class="indent">{{ row.indent }}</span>{{ row.cells[0] }}</span><span :id="descriptionId" class="age"><span class="state-word">{{ state.label }}</span><span v-if="age" :aria-label="`Latest activity ${age} ago`"> · {{ age }}</span></span></span></template>
         <template v-if="chips.length" #trailing><div class="statuses"><StatusChip v-for="(chip, index) in chips" :key="index" v-bind="chip" /></div></template>
         <div v-if="row.card" class="metrics">
             <span v-for="(session, index) in row.card.sessions" :key="index" class="session-dot" data-session :data-session-status="agentStatus(session.state)?.status" :aria-label="`${session.agent}: ${agentStatus(session.state)?.label ?? session.state}`" :title="`${session.agent}: ${agentStatus(session.state)?.label ?? session.state}`">●</span>
@@ -49,6 +93,10 @@ function bytes(value: number | null): string {
             <span v-if="row.card.network" class="metric" :aria-label="`Network: ${row.card.network}`"><Icon :name="row.card.network === 'strict' ? 'lock' : 'globe'" size="small" />{{ row.card.network }}</span>
         </div>
         <span v-if="row.depth > 0" class="tree-connector" aria-hidden="true"></span>
+        <DetailsPopover v-model:open="open" :anchor="ring" :title="row.cells[0]" @enter="inContent = true; clearTimer()" @leave="inContent = false; leave()">
+            <ContainerDetails v-if="details" :details="details" />
+            <p v-else role="status">{{ error ?? 'Loading details…' }}</p>
+        </DetailsPopover>
         <slot />
     </ListRow>
 </template>
@@ -65,7 +113,7 @@ function bytes(value: number | null): string {
 @scope ([data-theme="eink"]) to ([data-theme]) {
     .row[data-context] { border-style: dashed; }
 }
-.ring { display: inline-flex; align-items: center; flex: none; width: var(--md-target-row); height: var(--md-target-row); justify-content: center; border: 1px solid currentColor; border-radius: var(--md-shape-full); color: var(--md-on-surface-variant); }
+.ring { cursor: pointer; background: var(--md-surface-container-lowest); padding: 0; display: inline-flex; align-items: center; flex: none; width: var(--md-target-row); height: var(--md-target-row); justify-content: center; border: 1px solid currentColor; border-radius: var(--md-shape-full); color: var(--md-on-surface-variant); }
 .ring[data-ring-status="waiting"] { color: var(--md-primary); }
 .ring[data-ring-status="busy"] { color: var(--md-phase-job); }
 .ring[data-ring-status="error"], .ring[data-ring-status="failed"] { color: var(--md-error); }

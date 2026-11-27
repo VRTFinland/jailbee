@@ -1,0 +1,63 @@
+<script setup lang="ts">
+import {computed, ref} from "vue"
+const props = defineProps<{label: string; samples: {at: string; value: number | null}[]; value: number | null; limit: number | null; unit: string}>()
+const active = ref<number | null>(null)
+const points = computed(() => props.samples.map(s => ({...s, time: Date.parse(s.at)})))
+const start = computed(() => points.value[0]?.time ?? 0)
+const end = computed(() => points.value.at(-1)?.time ?? start.value)
+const ceiling = computed(() => Math.max(1, props.limit ?? 0, ...points.value.map(s => s.value ?? 0)))
+const x = (time: number) => end.value === start.value ? 50 : (time - start.value) / (end.value - start.value) * 100
+const y = (value: number) => 38 - value / ceiling.value * 36
+const segments = computed(() => {
+    const paths: string[] = []
+    let path = ""
+    let previous: number | null = null
+    for (const p of points.value) {
+        if (p.value === null || !Number.isFinite(p.time)) { if (path) paths.push(path); path = ""; previous = null; continue }
+        if (previous !== null && p.time - previous > 60_000) { if (path) paths.push(path); path = "" }
+        path += `${path ? ' L' : 'M'}${x(p.time)},${y(p.value)}`
+        previous = p.time
+    }
+    if (path) paths.push(path)
+    return paths
+})
+const chosen = computed(() => active.value === null ? null : points.value[active.value])
+function inspect(event: PointerEvent) {
+    const box = (event.currentTarget as SVGElement).getBoundingClientRect()
+    const time = start.value + (event.clientX - box.left) / box.width * (end.value - start.value)
+    let index = 0
+    for (let i = 1; i < points.value.length; i++) if (Math.abs(points.value[i].time - time) < Math.abs(points.value[index].time - time)) index = i
+    active.value = points.value.length ? index : null
+}
+function step(event: KeyboardEvent) {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+    event.preventDefault()
+    active.value = Math.max(0, Math.min(points.value.length - 1, (active.value ?? 0) + (event.key === 'ArrowRight' ? 1 : -1)))
+}
+function format(value: number | null) { return value === null ? 'unknown' : `${Number(value.toFixed(1))} ${props.unit}` }
+</script>
+<template>
+    <figure>
+        <figcaption>{{ label }}: {{ format(value) }} · limit {{ limit === null ? 'host / not set' : format(limit) }}</figcaption>
+        <svg viewBox="0 0 100 40" preserveAspectRatio="none" tabindex="0" role="img" :aria-label="`${label} history, ${samples.length} samples. Use arrow keys to inspect.`"
+            @pointermove="inspect" @pointerleave="active = null" @focus="active = points.length ? 0 : null" @keydown="step">
+            <path v-for="(path, i) in segments" :key="i" :d="path" />
+            <line v-if="chosen" :x1="x(chosen.time)" :x2="x(chosen.time)" y1="0" y2="40" />
+            <circle v-for="(p, i) in points.filter(p => p.value !== null)" :key="i" :cx="x(p.time)" :cy="y(p.value!)" r="0.8" />
+        </svg>
+        <output v-if="chosen" aria-live="polite">{{ chosen.at }}: {{ format(chosen.value) }}</output>
+        <p v-if="!samples.length">No history yet</p>
+        <details><summary>{{ label }} samples</summary><table><caption>{{ label }} history</caption><thead><tr><th>Time</th><th>{{ label }}</th></tr></thead><tbody><tr v-for="(sample, i) in samples" :key="i"><td>{{ sample.at }}</td><td>{{ format(sample.value) }}</td></tr></tbody></table></details>
+    </figure>
+</template>
+<style scoped>
+figure { margin: var(--md-space-12) 0; }
+svg { display: block; width: 100%; height: var(--md-chart-height); overflow: visible; color: var(--md-on-surface); }
+path, line { fill: none; stroke: currentColor; stroke-width: var(--md-chart-stroke); vector-effect: non-scaling-stroke; }
+line { stroke: var(--md-outline); }
+circle { fill: currentColor; }
+figcaption, output, details { font-size: var(--md-type-body-small-size); }
+summary { cursor: pointer; }
+table { width: 100%; text-align: left; }
+td { overflow-wrap: anywhere; }
+</style>

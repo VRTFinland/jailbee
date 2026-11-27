@@ -40,7 +40,15 @@ export interface Unsubscribe {
     key: FollowKey
 }
 
-export type ClientMessage = ClientAuth | Subscribe | Unsubscribe
+export interface ContainerDetailsRequest {type: "container_details"; v: number; request_id: string; name: string}
+export interface HistorySample {at: string; cpu_percent: number | null; memory_bytes: number | null}
+export interface ContainerDetailsView {
+    name: string; card: ContainerCardData; history: HistorySample[]
+    uptime_seconds: number | null; base_image: string | null; mode: string
+}
+export interface ContainerDetails {type: "container_details"; v: number; request_id: string; details: ContainerDetailsView}
+export interface ContainerDetailsError {type: "container_details_error"; v: number; request_id: string; message: string}
+export type ClientMessage = ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest
 
 export interface ColumnHead {
     name: string
@@ -50,7 +58,7 @@ export interface ColumnHead {
 export type LoadLevel = "ok" | "mid" | "hi"
 
 export interface ContainerCardData {
-    sessions: {agent: string; state: string; activity_age_seconds: number | null}[]
+    sessions: {agent: string; state: string; activity_age_seconds: number | null; session_id?: string | null; latest_task?: string | null}[]
     cpu: {percent: number | null; limit_cores: number | null; load_level: LoadLevel}
     memory: {used_bytes: number | null; limit_bytes: number | null; load_level: LoadLevel}
     git: {ahead: number | null; behind: number | null}
@@ -152,7 +160,7 @@ export interface SubscribeError {
     message: string
 }
 
-export type ServerMessage = ServerHello | FrontPage | Status | TranscriptAppend | SubscribeError
+export type ServerMessage = ServerHello | FrontPage | Status | TranscriptAppend | SubscribeError | ContainerDetails | ContainerDetailsError
 
 /** One row of `GET /api/repos/{prefix}/sessions` (REST, not the WebSocket). */
 export interface SessionSummary {
