@@ -3,9 +3,7 @@ import {computed} from "vue"
 import type {FrontPageView} from "../protocol"
 import {settings, updateSettings} from "../settings"
 import Button from "./ui/Button.vue"
-import ListRow from "./ui/ListRow.vue"
-import StatusChip from "./ui/StatusChip.vue"
-import {agentStatus, listStatuses} from "./ui/status"
+import ContainerCard from "./ui/ContainerCard.vue"
 
 const props = withDefaults(defineProps<{
     view: FrontPageView
@@ -40,17 +38,7 @@ const repos = computed(() => {
         </h2>
         <p v-if="repo.containers.length === 0" class="muted empty">No containers.</p>
         <ul v-else class="rows">
-            <ListRow v-for="c in repo.containers" :key="c.name" wrap
-                :to="{name: 'container', params: {name: c.name}}"
-                :context="context.has(c.name)" class="row" :class="{nested: c.depth > 0}"
-                :data-container="c.name" :data-state="c.state" :data-phase="c.phase ?? undefined"
-                :data-agent="c.agent ? agentStatus(c.agent)!.status : undefined">
-                <template #title><span class="name"><span class="indent">{{ c.indent }}</span>{{ c.cells[0] }}</span></template>
-                <template #trailing>
-                    <div class="statuses">
-                        <StatusChip v-for="(chip, index) in listStatuses(c)" :key="index" v-bind="chip" />
-                    </div>
-                </template>
+            <ContainerCard v-for="c in repo.containers" :key="c.name" :row="c" :context="context.has(c.name)">
                 <p v-if="c.orchestrator || c.child_count" class="orchestration">
                     Orchestrator · {{ c.child_count }} {{ c.child_count === 1 ? 'child' : 'children' }}
                 </p>
@@ -59,15 +47,7 @@ const repos = computed(() => {
                     · {{ c.child.state }}<template v-if="c.child.runner"> · {{ c.child.runner }}</template>
                     <template v-if="!listed.has(c.child.orchestrator ?? '')"> · orchestrator not listed</template>
                 </p>
-                <dl class="cells">
-                    <template v-for="(col, i) in view.columns" :key="col.name">
-                        <div v-if="i > 0 && c.cells[i] !== ''" class="cell">
-                            <dt>{{ col.header }}</dt>
-                            <dd><pre v-if="col.name === 'sync'">{{ c.cells[i] }}</pre><template v-else>{{ c.cells[i] }}</template></dd>
-                        </div>
-                    </template>
-                </dl>
-            </ListRow>
+            </ContainerCard>
         </ul>
     </section>
 </template>

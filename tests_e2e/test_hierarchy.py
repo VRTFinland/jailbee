@@ -141,14 +141,14 @@ def test_nested_eink_rows_keep_phase_chips_distinct(server: E2EServer, logged_in
     job = page.locator('[data-container="work-job"]')
     boot = page.locator('[data-container="work-boot"]')
     expect(rest.locator(".status-chip")).to_have_count(0)
-    expect(job.locator(".status-chip")).to_have_text("job")
-    expect(boot.locator(".status-chip")).to_have_text("booting")
-    assert job.locator(".status-chip svg path").get_attribute("d") != boot.locator(
-        ".status-chip svg path"
+    expect(job.locator(".state-word")).to_have_text("job")
+    expect(boot.locator(".state-word")).to_have_text("booting")
+    assert job.locator(".ring svg path").get_attribute("d") != boot.locator(
+        ".ring svg path"
     ).get_attribute("d")
-    for chip in (job.locator(".status-chip"), boot.locator(".status-chip")):
-        expect(chip).to_have_css("color", "rgb(0, 0, 0)")
-        expect(chip).to_have_css("border-top-color", "rgb(0, 0, 0)")
+    for ring in (job.locator(".ring"), boot.locator(".ring")):
+        expect(ring).to_have_css("color", "rgb(0, 0, 0)")
+        expect(ring).to_have_css("border-top-color", "rgb(0, 0, 0)")
     for row in (rest, job, boot):
         expect(row).to_have_class(re.compile(r"\bnested\b"))
         expect(row).to_contain_text("Child of orch")

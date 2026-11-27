@@ -18,8 +18,12 @@ the desktop has a fine pointer. Only the gallery is compared, not variable
 live dashboard data or the surrounding app chrome.
 
 Capture settings are fixed: device scale factor 1, CSS-pixel screenshots,
-844px viewport height, en-US locale, light OS colour preference, reduced
-motion, disabled screenshot animations and hidden carets. The test waits for
+844px baseline viewport height, en-US locale, light OS colour preference, reduced
+motion, disabled screenshot animations and hidden carets. Before capturing each
+group, the harness explicitly grows the viewport if necessary, scrolls that
+group to the top, moves the pointer away and waits two frames. This avoids
+Playwright's implicit mobile viewport resize shifting a tall group's clip into
+the next group. Overlay checks restore the 844px baseline. The test waits for
 the bundled Inter font. Token labels use DejaVu Sans Mono explicitly because
 the app's platform monospace stack otherwise differs across Linux installs;
 install `fonts-dejavu-core` locally if missing (the web workflow installs it).

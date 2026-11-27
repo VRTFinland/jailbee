@@ -41,6 +41,25 @@ function mountList() {
 describe("RepoList", () => {
     beforeEach(() => reloadSettings())
 
+    it("shows structured card metrics and retains container navigation", async () => {
+        const wrapper = mountList()
+        const row = {...view.repos[0].containers[0], card: {
+            sessions: [{agent: "claude", state: "waiting", activity_age_seconds: 300}, {agent: "codex", state: "busy", activity_age_seconds: 60}],
+            cpu: {percent: 125, limit_cores: 2, load_level: "mid" as const},
+            memory: {used_bytes: 1073741824, limit_bytes: 2147483648, load_level: "hi" as const},
+            git: {ahead: 3, behind: 2},
+        }}
+        await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [row]}]}})
+        const card = wrapper.get('[data-container="alpha-1"]')
+        expect(card.text()).toContain("125%")
+        expect(card.text()).toContain("1 GiB")
+        expect(card.text()).toContain("↑3")
+        expect(card.text()).toContain("↓2")
+        expect(card.findAll('[data-session]').length).toBe(2)
+        expect(card.get("a").attributes("href")).toBe("/containers/alpha-1")
+        expect(card.find("dl").exists()).toBe(false)
+    })
+
     it("keeps a row phase over a stopped state and renders its words with a vector icon", async () => {
         const wrapper = mountList()
         const stopped = {...view.repos[0].containers[0], state: "Stopped", phase: "booting"}
@@ -50,7 +69,8 @@ describe("RepoList", () => {
         expect(phase.text()).toBe("booting")
         expect(phase.find('svg[aria-hidden="true"]').exists()).toBe(true)
         expect(row.find('[data-status="stopped"]').exists()).toBe(false)
-        expect(row.get('[data-status="waiting"]').text()).toBe("waiting for you")
+        expect(row.get('.state-word').text()).toBe("waiting for you")
+        expect(row.find('[data-status="waiting"]').exists()).toBe(false)
         expect(row.get("a").attributes("href")).toBe("/containers/alpha-1")
     })
 
@@ -61,7 +81,7 @@ describe("RepoList", () => {
                 {...view.repos[0].containers[0], state, phase: null, agent: null},
             ]}]}})
             expect(wrapper.find(".status-chip").exists()).toBe(false)
-            expect(wrapper.get(".cell").text()).toBe("ST▶")
+            expect(wrapper.get(".ring").attributes("aria-label")).toBe(state.toLowerCase())
         }
     })
 
@@ -131,7 +151,8 @@ describe("RepoList", () => {
         const wrapper = mountList()
         const waiting = {...view.repos[0].containers[0], agent_recent_idle: "5m"}
         await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [waiting]}]}})
-        expect(wrapper.findAll('[data-status="waiting"], [data-status="idle"]').map(badge => badge.text())).toEqual(["waiting for you", "idle 5m"])
+        expect(wrapper.get('.state-word').text()).toBe("waiting for you")
+        expect(wrapper.find('[data-status="waiting"]').exists()).toBe(false)
         expect(wrapper.get('[data-status="idle"]').text()).toBe("idle 5m")
     })
 
@@ -211,7 +232,8 @@ describe("RepoList", () => {
         const wrapper = mountList()
         const rows = wrapper.findAll("li.row")
         expect(rows[0].attributes("data-agent")).toBe("waiting")
-        expect(rows[0].get('[data-status="waiting"]').text()).toBe("waiting for you")
+        expect(rows[0].get('.state-word').text()).toBe("waiting for you")
+        expect(rows[0].find('[data-status="waiting"]').exists()).toBe(false)
         expect(rows[1].attributes("data-agent")).toBeUndefined()
         expect(rows[1].find('.status-chip:not([data-status="stopped"])').exists()).toBe(false)
     })
@@ -222,8 +244,8 @@ describe("RepoList", () => {
         await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [stuck]}]}})
         const row = wrapper.get("li.row")
         expect(row.attributes("data-agent")).toBe("error")
-        expect(row.get('[data-status="error"]').text()).toBe("API error: quota")
-        expect(row.get('[data-status="error"]').attributes("data-status")).toBe("error")
+        expect(row.get('.state-word').text()).toBe("API error: quota")
+        expect(row.find('[data-status="error"]').exists()).toBe(false)
     })
 
     it("marks each row with its row phase and state for the theme to style", () => {
@@ -237,29 +259,8 @@ describe("RepoList", () => {
     it("names the phase and stopped state in text so neither relies on colour (e-ink)", () => {
         const rows = mountList().findAll("li.row")
         expect(rows[0].get('[data-status="booting"]').text()).toBe("booting")
-        expect(rows[1].get('[data-status="stopped"]').text()).toBe("stopped")
+        expect(rows[1].get('.state-word').text()).toBe("stopped")
+        expect(rows[1].find('[data-status="stopped"]').exists()).toBe(false)
     })
 
-    it("preserves sync padding in a preformatted value", () => {
-        const syncView: FrontPageView = {
-            ...view,
-            columns: [{name: "name", header: "NAME"}, {name: "sync", header: "SYNC"}],
-            repos: [{prefix: "alpha", containers: [
-                {...view.repos[0].containers[0], cells: ["1", "    ↑  1 ↓123 +1 -0"]},
-                {...view.repos[0].containers[1], cells: ["2", "pr  ↑123 ↓  2 +42 -7"]},
-            ]}],
-        }
-        const wrapper = mount(RepoList, {props: {view: syncView}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
-        expect(wrapper.findAll("dd pre").map((value) => value.element.textContent)).toEqual([
-            "    ↑  1 ↓123 +1 -0", "pr  ↑123 ↓  2 +42 -7",
-        ])
-    })
-
-    it("shows the core's cells under their headers and skips empty ones", () => {
-        const wrapper = mountList()
-        const rows = wrapper.findAll("li.row")
-        expect(rows[0].get(".name").text()).toBe("1")
-        expect(rows[0].findAll(".cell").map((c) => c.text())).toEqual(["ST▶", "AI◆ 5m"])
-        expect(rows[1].findAll(".cell").map((c) => c.text())).toEqual(["ST■", "AI—", "PR#7"])
-    })
 })

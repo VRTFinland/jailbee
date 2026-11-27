@@ -1,4 +1,4 @@
-"""SYNC's terminal-cell padding survives the real browser's text layout."""
+"""Structured card git counts stay readable without terminal-cell padding."""
 
 from dataclasses import replace
 
@@ -10,9 +10,7 @@ from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.server import E2EServer
 
 
-def test_phone_sync_wide_diff_does_not_scroll_horizontally(
-    server: E2EServer, logged_in: Page
-) -> None:
+def test_phone_git_card_does_not_scroll_horizontally(server: E2EServer, logged_in: Page) -> None:
     logged_in.set_viewport_size({"width": 375, "height": 812})
     c = replace(
         container("work-host", "work"),
@@ -26,18 +24,19 @@ def test_phone_sync_wide_diff_does_not_scroll_horizontally(
         ),
     )
     server.push(snapshot_of(repo_group("work", c)))
-    cell = logged_in.locator(".cell", has=logged_in.get_by_text("SYNC", exact=True))
-    expect(cell).to_contain_text("↑1 ↓2")
+    fact = logged_in.get_by_label("Git: ahead 1, behind 2", exact=True)
+    expect(fact).to_contain_text("↑1 ↓2")
+    expect(logged_in.locator("dl")).to_have_count(0)
     assert logged_in.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-    assert cell.evaluate("el => el.scrollWidth <= el.clientWidth")
+    assert fact.evaluate("el => el.scrollWidth <= el.clientWidth")
 
 
-def test_sync_preserves_marker_slots_and_right_aligned_counts(
+def test_git_cards_use_each_containers_sync_target_counts(
     server: E2EServer, logged_in: Page
 ) -> None:
     host = replace(
         container("work-host", "work"),
-        git_status=GitStatus("clean", "clean", "1", "ok", behind_count="123", target_diff="+1 -0"),
+        git_status=GitStatus("clean", "clean", "1", "ok", behind_count="123"),
     )
     pr = replace(
         container("work-pr", "work"),
@@ -47,32 +46,9 @@ def test_sync_preserves_marker_slots_and_right_aligned_counts(
             "123",
             "ok",
             behind_count="2",
-            target_diff="+42 -7",
             sync_target=SyncTarget("pr", "PR #7", "p", "pr"),
         ),
     )
     server.push(snapshot_of(repo_group("work", host, pr)))
-    cells = logged_in.locator(".cell", has=logged_in.get_by_text("SYNC", exact=True)).locator("pre")
-    expect(cells).to_have_count(2)
-    assert cells.all_text_contents() == ["    ↑  1 ↓123 +1 -0", "pr  ↑123 ↓  2 +42 -7"]
-    positions = cells.evaluate_all(
-        """elements => elements.map(element => {
-            const text = element.firstChild;
-            const left = element.getBoundingClientRect().left;
-            const offset = index => {
-                const range = document.createRange();
-                range.setStart(text, index);
-                range.setEnd(text, index + 1);
-                return range.getBoundingClientRect().left - left;
-            };
-            return {
-                whitespace: getComputedStyle(element).whiteSpace,
-                ahead: offset(text.textContent.indexOf('↑')),
-                behind: offset(text.textContent.indexOf('↓')),
-                aheadUnits: offset(7),
-                behindUnits: offset(12),
-            };
-        })"""
-    )
-    assert positions[0] == positions[1]
-    assert positions[0]["whitespace"] == "pre"
+    expect(logged_in.get_by_label("Git: ahead 1, behind 123", exact=True)).to_have_text("↑1 ↓123")
+    expect(logged_in.get_by_label("Git: ahead 123, behind 2", exact=True)).to_have_text("↑123 ↓2")

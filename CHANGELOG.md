@@ -16,6 +16,10 @@ before editing `## Unreleased`.
   filters (also with a hidden title bar or e-ink profile), shows the signed-in
   device name first and moves Log out to its last action
   ([#175](https://github.com/VRTFinland/jailbee/issues/175)).
+- Compact web dashboard container cards show an agent-state ring, live-session
+  dots, activity age, CPU and memory coloured against the container limit (or
+  host capacity), and git ahead/behind counts instead of terminal column cells
+  ([#175](https://github.com/VRTFinland/jailbee/issues/175)).
 - Message a live Claude session with `jailbee agent say` or from the web
   dashboard's transcript reader. Messages arrive as ordinary user turns through
   tmux bracketed paste, including multi-line text and messages sent mid-turn.

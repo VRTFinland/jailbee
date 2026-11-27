@@ -536,6 +536,12 @@ indicator also opens it. Opening a transcript starts at its end (last e-ink
 page); explicit message anchors take precedence. Reading positions are not
 remembered. Show title bar hides the bar while leaving a floating
 ⋮ and parent navigation available.
+Front-page and repository container cards show an agent-state ring with words,
+one dot per live session, activity age when known, CPU (top-style percent), memory
+in use and git ahead/behind counts. CPU and memory use neutral below 50%, orange
+at 50-90% and red above 90% of the container limit (host capacity when unset).
+Unknown readings/counts show `?`, never an invented zero. Cards do not repeat the
+terminal dashboard's columns; the terminal dashboard is unchanged.
 The front page and repository menus have three container filters: All,
 Running (Incus state Running), and Active (the terminal dashboard's non-grey
 agent marks, including idle sessions with an event less than 30 minutes old,

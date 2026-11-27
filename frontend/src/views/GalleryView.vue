@@ -17,6 +17,8 @@ import Select from "../components/ui/Select.vue"
 import Icon from "../components/ui/Icon.vue"
 import IconButton from "../components/ui/IconButton.vue"
 import ListRow from "../components/ui/ListRow.vue"
+import ContainerCard from "../components/ui/ContainerCard.vue"
+import type {ContainerRow} from "../protocol"
 import StatusChip, {STATUS_NAMES} from "../components/ui/StatusChip.vue"
 import Switch from "../components/ui/Switch.vue"
 import {rowStatuses} from "../components/ui/status"
@@ -83,6 +85,14 @@ const selectedTheme = reactive<Record<string, string>>(Object.fromEntries(
 /** The linked sample rows' chips, through the same mapping the views use. */
 const ORCHESTRATOR_CHIPS = rowStatuses({state: "Running", phase: null, agent: "busy"})
 const CHILD_CHIPS = rowStatuses({state: "Running", phase: "job", agent: "waiting"})
+
+const CARD_SAMPLES: ContainerRow[] = ["waiting", "busy", "idle", "shell", "error:quota", null].map(agent => ({
+    name: `sample-${agent ?? 'stopped'}`, indent: "", agent, state: agent ? "Running" : "Stopped", phase: null,
+    cells: [agent ?? "stopped"], depth: 0, orchestrator: false, child_count: 0, child: null,
+    card: {sessions: agent ? [{agent: "agent", state: agent, activity_age_seconds: 120}] : [],
+        cpu: {percent: 42, limit_cores: null, load_level: "ok"},
+        memory: {used_bytes: 1073741824, limit_bytes: null, load_level: "mid"}, git: {ahead: 1, behind: null}},
+}))
 
 const SHAPES = ["extra-small", "small", "medium", "large", "extra-large", "full"]
 
@@ -190,6 +200,11 @@ function typeStyle(token: string): Record<string, string> {
                             <StatusChip status="unknown" label="Error" />
                             <StatusChip status="idle" label="idle 5m" emphasis />
                         </div>
+                    </div>
+
+                    <div class="group">
+                        <h3 class="group-title">Container cards</h3>
+                        <ul class="rows"><ContainerCard v-for="sample in CARD_SAMPLES" :key="sample.name" :row="sample" /></ul>
                     </div>
 
                     <div class="group">
