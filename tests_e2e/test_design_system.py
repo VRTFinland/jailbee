@@ -114,7 +114,7 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
     for name in PANELS:
         panel = page.get_by_role("region", name=name, exact=True)
         icons = panel.get_by_role("img")
-        expect(icons).to_have_count(27)
+        expect(icons).to_have_count(29)
         for icon in icons.all():
             expect(icon).to_be_visible()
             # A real vector with painted geometry, not a missing font glyph or external image.
@@ -163,7 +163,8 @@ def test_inter_is_served_by_the_app_and_no_other_host_is_contacted(
     page.goto(server.url)
     page.get_by_label("PIN").fill(server.pin.current)
     page.get_by_role("button", name="Log in").click()
-    expect(page.get_by_role("button", name="Log out")).to_be_visible()
+    expect(page).to_have_url(f"{server.url}/#/")
+    expect(page.get_by_role("heading", name="JailBee", exact=True)).to_be_visible()
     _open_gallery(page)
     page.evaluate("document.fonts.ready")
     assert page.evaluate("document.fonts.check('16px Inter')")
@@ -234,7 +235,7 @@ def test_transitions_stay_brief_and_stop_under_reduced_motion_and_eink(logged_in
     # The app's own page: the gallery's normal-profile panels keep their motion
     # on an e-ink page by design (see the panel test above).
     page.goto(f"{page.url.split('#')[0]}#/")
-    expect(page.get_by_role("button", name="Log out")).to_be_visible()
+    expect(page.get_by_role("heading", name="JailBee", exact=True)).to_be_visible()
     assert page.evaluate(_MAX_TRANSITION_MS) == 0
     _open_gallery(page)
     eink_panels = page.locator('section[data-profile="eink"] .shape')  # 3 panels x 6 shapes

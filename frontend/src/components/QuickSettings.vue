@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import {computed, inject, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from "vue"
-import {useRoute, type RouteLocationRaw} from "vue-router"
+import {useRoute, useRouter, type RouteLocationRaw} from "vue-router"
+import {logout} from "../api"
+import {useDashboard} from "../dashboard"
+import {CONTAINER_FILTERS as filters} from "../containerFilters"
 import {FONT_SIZE_RANGE, settings, THEMES, THEME_LABELS, updateSettings} from "../settings"
 import IconButton from "./ui/IconButton.vue"
 import MenuRow from "./ui/MenuRow.vue"
@@ -10,6 +13,16 @@ import Switch from "./ui/Switch.vue"
 
 const props = defineProps<{context?: "containers" | "session" | null; session?: {agent: string; models: string[]; id: string} | null; parent?: {label: string; to: RouteLocationRaw}}>()
 const route = useRoute()
+const router = useRouter()
+const dashboard = useDashboard()
+const signedIn = computed(() => route.matched.length > 0 && route.meta.public !== true)
+const device = computed(() => signedIn.value ? dashboard?.state.device ?? "" : "")
+async function signOut() {
+    void close(false)
+    dashboard?.stop()
+    await logout()
+    await router.push({name: "login"})
+}
 const openSettings = inject<(trigger: HTMLElement | null) => void>("open-settings", () => {})
 const openJump = inject<(origin: HTMLElement | null) => void>("open-jump", () => {})
 function showJump() {
@@ -21,8 +34,6 @@ function showSettings() {
     openSettings(trigger.value)
 }
 const fonts = [{field: "bodyFontSize", label: "Body", name: "body"}, {field: "codeFontSize", label: "Code", name: "code"}] as const
-const filters = [{mode: "all", label: "All"}, {mode: "running", label: "Running"}, {mode: "active", label: "Active"}] as const
-const filtered = computed(() => props.context === "containers" && settings.containerFilter !== "all")
 const follow = computed(() => settings.displayProfile === "eink" ? settings.einkFollow : settings.followNewMessages)
 function setFollow(enabled: boolean) {
     updateSettings(settings.displayProfile === "eink" ? {einkFollow: enabled} : {followNewMessages: enabled})
@@ -73,7 +84,7 @@ function turn(delta: number) {
     showPage()
     panel()?.focus({preventScroll: true})
 }
-watch(() => [props.context, props.session, props.parent, settings.bodyFontSize, settings.codeFontSize, settings.displayProfile], () => {
+watch(() => [props.context, props.session, props.parent, device.value, signedIn.value, settings.bodyFontSize, settings.codeFontSize, settings.displayProfile], () => {
     page.value = 0
     void nextTick(paginate)
 })
@@ -128,8 +139,9 @@ onBeforeUnmount(() => {
         <Dialog v-model:open="open" title="Quick settings" placement="popover" preserve-scroll hide-header
             :id="panelId" class="quick-panel" aria-label="Quick settings" @close-auto-focus="returnFocus" @positioned="paginate">
         <template #trigger><IconButton ref="triggerButton" icon="menu" label="Quick settings" class="quick-trigger"
-            :variant="settings.showTitleBar ? 'text' : 'tonal'" aria-haspopup="dialog" :aria-expanded="open" :aria-describedby="filtered ? 'filter-description' : undefined" /></template>
+            :variant="settings.showTitleBar ? 'text' : 'tonal'" aria-haspopup="dialog" :aria-expanded="open" /></template>
 
+            <MenuRow v-if="device" class="menu-row device" aria-label="This device">{{ device }}</MenuRow>
             <MenuRow v-if="!settings.showTitleBar && parent" class="menu-row" :to="parent.to" @click="close(false)">Back to {{ parent.label }}</MenuRow>
             <MenuRow v-if="session" class="menu-row session-info" aria-label="Session">
                 <strong>Session</strong><span>Agent: {{ session.agent }}</span><span>Models: {{ session.models.join(", ") || "—" }}</span><span>Session ID: {{ session.id }}</span>
@@ -147,9 +159,9 @@ onBeforeUnmount(() => {
             <template v-if="context">
                 <MenuRow section-start class="menu-row view-heading">View</MenuRow>
                 <div v-if="context === 'containers'" role="group" aria-label="Container filter">
-                    <MenuRow action v-for="filter in filters" :key="filter.mode" type="button" class="menu-row" :selected="settings.containerFilter === filter.mode"
-                        :aria-label="filter.label" :title="filter.label" :aria-pressed="settings.containerFilter === filter.mode"
-                        @click="updateSettings({containerFilter: filter.mode})">{{ filter.label }}</MenuRow>
+                    <MenuRow action v-for="filter in filters" :key="filter.value" type="button" class="menu-row" :selected="settings.containerFilter === filter.value"
+                        :aria-label="filter.label" :title="filter.label" :aria-pressed="settings.containerFilter === filter.value"
+                        @click="updateSettings({containerFilter: filter.value})">{{ filter.label }}</MenuRow>
                 </div>
                 <template v-else>
                     <MenuRow action type="button" class="menu-row" data-action="jump" @click="showJump">Jump to…</MenuRow>
@@ -161,13 +173,13 @@ onBeforeUnmount(() => {
                 </template>
             </template>
             <MenuRow action type="button" section-start class="menu-row settings-action" @click="showSettings">Settings</MenuRow>
+            <MenuRow v-if="signedIn" action type="button" section-start class="menu-row" @click="signOut">Log out</MenuRow>
             <nav class="menu-pages" hidden aria-label="Settings pages">
                 <IconButton label="Previous settings page" :disabled="page === 0" @click="turn(-1)" icon="page-up" />
                 <span role="status">{{ page + 1 }} / {{ pageCount }}</span>
                 <IconButton label="Next settings page" :disabled="page === pageCount - 1" @click="turn(1)" icon="page-down" />
             </nav>
         </Dialog>
-        <span v-if="filtered" id="filter-description" class="filter-marker"><span class="visually-hidden">Container filter enabled</span></span>
 
     </div>
 </template>
@@ -175,6 +187,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .quick-settings { position: relative; flex: none; z-index: var(--md-layer-sticky); margin-left: auto; }
 .quick-settings:not(.title-menu) { position: fixed; top: calc(var(--app-banner-height, 0) + var(--quick-trigger-top)); right: var(--md-space-12); }
+.device { overflow-wrap: anywhere; user-select: text; }
 .session-info { flex-direction: column; align-items: flex-start; overflow-wrap: anywhere; user-select: text; }
 .menu-row[hidden], .menu-pages[hidden] { display: none; }
 .font-row { flex-wrap: wrap; }
@@ -183,6 +196,4 @@ onBeforeUnmount(() => {
 .toggle-row { justify-content: space-between; }
 .context-row > * { flex: 1; min-width: 0; }
 .menu-pages { display: flex; align-items: center; justify-content: space-between; padding-top: var(--md-space-8); }
-.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.filter-marker { pointer-events: none; position: absolute; top: var(--md-space-4); right: var(--md-space-4); width: var(--md-space-8); height: var(--md-space-8); border-radius: var(--md-shape-full); background: var(--md-primary); border: 1px solid var(--md-on-surface); }
 </style>

@@ -14,6 +14,8 @@ external sprite or runtime request to Google is used.
 
 | Dashboard name | Material Symbol |
 | --- | --- |
+| active | bolt |
+| all | view_list |
 | chat | chat_bubble |
 | question | question_mark |
 | menu | more_vert |

@@ -10,8 +10,9 @@ import {agentStatus, listStatuses} from "./ui/status"
 const props = withDefaults(defineProps<{
     view: FrontPageView
     showHeadings?: boolean
+    showFilterNotice?: boolean
     listedContainers?: string[]
-}>(), {showHeadings: true})
+}>(), {showHeadings: true, showFilterNotice: true})
 const listed = computed(() => new Set(props.listedContainers ?? props.view.repos.flatMap(
     repo => repo.containers.map(row => row.name),
 )))
@@ -31,7 +32,7 @@ const repos = computed(() => {
 </script>
 
 <template>
-    <p v-if="settings.containerFilter !== 'all'" class="filter-notice muted" role="status">Showing: {{ settings.containerFilter === 'active' ? 'Active' : 'Running' }} · <Button variant="text" @click="updateSettings({containerFilter: 'all'})">show all</Button></p>
+    <p v-if="showFilterNotice && settings.containerFilter !== 'all'" class="filter-notice muted" role="status">Showing: {{ settings.containerFilter === 'active' ? 'Active' : 'Running' }} · <Button variant="text" @click="updateSettings({containerFilter: 'all'})">show all</Button></p>
     <p v-if="repos.length === 0" class="muted">{{ settings.containerFilter === 'all' ? 'No repositories.' : 'No matching containers.' }}</p>
     <section v-for="repo in repos" :key="repo.prefix" class="repo" :data-repo="repo.prefix">
         <h2 v-if="showHeadings" class="repo-heading">

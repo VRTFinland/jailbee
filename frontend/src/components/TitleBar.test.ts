@@ -4,7 +4,9 @@ import {flushPromises, mount} from "@vue/test-utils"
 import {afterEach, describe, expect, it} from "vitest"
 import {createMemoryHistory, createRouter} from "vue-router"
 import TitleBar from "./TitleBar.vue"
-import {reloadSettings, updateSettings} from "../settings"
+import {reloadSettings, settings, updateSettings} from "../settings"
+import {getByRole} from "@testing-library/dom"
+import userEvent from "@testing-library/user-event"
 
 const mounted: {unmount(): void}[] = []
 afterEach(() => { for (const wrapper of mounted.splice(0)) wrapper.unmount() })
@@ -25,6 +27,30 @@ async function titleBar() {
 }
 
 describe("TitleBar breadcrumbs", () => {
+    it("shows an icon and current filter only in the front-page slot and persists a menu choice", async () => {
+        reloadSettings()
+        updateSettings({containerFilter: "active"})
+        const {wrapper} = await titleBar()
+        expect(wrapper.find('[aria-label="Container filter: Active"]').exists()).toBe(false)
+        await wrapper.setProps({context: "containers"})
+        // Container pages also use this context; only the front page supplies the slot.
+        expect(wrapper.find('[aria-label="Container filter: Active"]').exists()).toBe(false)
+        wrapper.unmount()
+        const {default: ContainerFilter} = await import("./ContainerFilter.vue")
+        const front = mount(TitleBar, {props: {title: "JailBee", context: "containers"},
+            slots: {default: ContainerFilter}, attachTo: document.body,
+            global: {plugins: [createRouter({history: createMemoryHistory(), routes: [{path: "/", component: {template: "<div />"}}]})]}})
+        mounted.push(front)
+        const user = userEvent.setup()
+        const trigger = getByRole(front.element, "button", {name: "Container filter: Active"})
+        expect(trigger.textContent).toContain("Active")
+        expect(trigger.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+        await user.click(trigger)
+        await user.click(getByRole(document.body, "menuitem", {name: "Running"}))
+        expect(settings.containerFilter).toBe("running")
+        expect(localStorage.getItem("jailbee.containerFilter")).toBe("running")
+        expect(getByRole(front.element, "button", {name: "Container filter: Running"})).toBeTruthy()
+    })
     it("uses bundled decorative vectors for the menu and breadcrumb separators", async () => {
         const {wrapper} = await titleBar()
         expect(wrapper.get('[aria-label="Quick settings"]').find('svg[aria-hidden="true"]').exists()).toBe(true)

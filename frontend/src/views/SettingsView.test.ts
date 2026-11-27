@@ -110,11 +110,12 @@ describe("SettingsView", () => {
             const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}})
             await flushPromises()
             const input = wrapper.get("input[name=device]")
+            expect(wrapper.text()).toContain("Name shown in quick settings and in jailbee remote web auth")
             expect((input.element as HTMLInputElement).value).toBe("Firefox on Linux")
             expect(input.attributes("placeholder")).toBeUndefined()
         })
 
-        it("renames the session and updates the header's device live", async () => {
+        it("renames the session and updates the quick-settings device live", async () => {
             const fetchMock = stubSessionFetch("Firefox on Linux")
             const dashboard = new Dashboard((): SocketLike => ({start() {}, stop() {}, send() {}}))
             dashboard.state.device = "Firefox on Linux"

@@ -12,7 +12,7 @@ from playwright.sync_api import Locator, Page, WebSocketRoute, expect
 from tests.follower_fixture import CLAUDE, FOLLOWER, WRAPPER, gather
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.browser_errors import BrowserErrors
-from tests_e2e.flows import DERIVED_DEVICE, log_in_with_pin, open_settings
+from tests_e2e.flows import DERIVED_DEVICE, log_in_with_pin, open_quick_settings, open_settings
 from tests_e2e.server import E2EServer
 
 if TYPE_CHECKING:
@@ -29,7 +29,7 @@ def expect_refused_reconnect(server: E2EServer, errors: BrowserErrors) -> re.Pat
 
 
 @pytest.mark.parametrize("theme", ["light", "dark", "eink"])
-def test_front_page_actions_and_rows_match_gallery_primitives(
+def test_front_page_rows_match_gallery_primitives(
     server: E2EServer, logged_in: Page, theme: str
 ) -> None:
     page = logged_in
@@ -38,10 +38,6 @@ def test_front_page_actions_and_rows_match_gallery_primitives(
     page.reload()
     row = page.get_by_role("listitem").filter(has=page.get_by_role("link", name="main", exact=True))
     expect(row).to_be_visible()
-    action = page.get_by_role("button", name="Log out", exact=True)
-    actual = action.evaluate(
-        "el => { const s = getComputedStyle(el); return [s.borderRadius, s.color, s.minHeight] }"
-    )
     row_look = row.evaluate(
         "el => { const s = getComputedStyle(el); return [s.borderRadius, "
         "s.backgroundColor, s.borderColor] }"
@@ -49,10 +45,6 @@ def test_front_page_actions_and_rows_match_gallery_primitives(
     page.goto(f"{server.url}/#/ui")
     label = {"light": "Light", "dark": "Dark", "eink": "E-ink"}[theme]
     panel = page.get_by_role("region", name=f"{label} theme, normal profile", exact=True)
-    reference = panel.get_by_role("button", name="text", exact=True)
-    assert actual == reference.evaluate(
-        "el => { const s = getComputedStyle(el); return [s.borderRadius, s.color, s.minHeight] }"
-    )
     reference_row = panel.get_by_role("listitem").filter(has_text="fix-issue-165").first
     assert row_look == reference_row.evaluate(
         "el => { const s = getComputedStyle(el); return [s.borderRadius, "
@@ -277,7 +269,9 @@ def test_protocol_mismatch_on_reconnect_reloads_the_page(server: E2EServer, page
 
     expect(page.get_by_role("link", name="before", exact=True)).to_be_visible()
     expect(page.get_by_text("Connecting…", exact=True)).to_have_count(0)
-    expect(page.locator(".bar")).to_contain_text(DERIVED_DEVICE)
+    open_quick_settings(page)
+    expect(page.get_by_label("This device")).to_contain_text(DERIVED_DEVICE)
+    page.keyboard.press("Escape")
     server.push(snapshot_of(repo_group("work", container("work-live-after-reload", "work"))))
     expect(page.get_by_role("link", name="live-after-reload", exact=True)).to_be_visible()
     expect(page.get_by_role("link", name="before", exact=True)).to_have_count(0)

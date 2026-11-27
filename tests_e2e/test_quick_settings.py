@@ -9,9 +9,52 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from tests.web_fakes import container, repo_group, snapshot_of
-from tests_e2e.flows import open_quick_settings, open_settings_overlay, reveal_setting
+from tests_e2e.flows import (
+    DERIVED_DEVICE,
+    open_quick_settings,
+    open_settings_overlay,
+    reveal_setting,
+)
 from tests_e2e.server import E2EServer
-from tests_e2e.test_session_reading import open_transcript, record, wait_for_scroll_settled
+from tests_e2e.test_session_reading import TITLE, open_transcript, record, wait_for_scroll_settled
+
+
+@pytest.mark.parametrize("show_title_bar", [True, False])
+@pytest.mark.parametrize("profile", ["normal", "eink"])
+def test_filter_and_logout_remain_reachable_without_page_chrome(
+    server: E2EServer, logged_in: Page, show_title_bar: bool, profile: str
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 390, "height": 440})
+    page.evaluate(
+        """prefs => {
+            localStorage.setItem('jailbee.showTitleBar', prefs.title ? '1' : '0');
+            localStorage.setItem('jailbee.displayProfile', prefs.profile);
+        }""",
+        {"title": show_title_bar, "profile": profile},
+    )
+    page.reload()
+    expect(page.locator(".bar")).to_have_count(0)
+    expect(page.get_by_role("button", name="Log out")).to_have_count(0)
+    if show_title_bar:
+        trigger = page.get_by_role("button", name="Container filter: All")
+        trigger.focus()
+        page.keyboard.press("Enter")
+        page.get_by_role("menuitem", name="Active", exact=True).click()
+        expect(page.get_by_role("button", name="Container filter: Active")).to_be_visible()
+    else:
+        expect(page.get_by_role("button", name="Container filter:")).to_have_count(0)
+        reveal_setting(page, "button", "Active")
+        page.get_by_role("button", name="Active", exact=True).click()
+        page.keyboard.press("Escape")
+    assert page.evaluate("localStorage.getItem('jailbee.containerFilter')") == "active"
+    expect(page.locator(".filter-marker, .filter-notice")).to_have_count(0)
+    open_quick_settings(page)
+    expect(page.get_by_label("This device")).to_contain_text(DERIVED_DEVICE)
+    reveal_setting(page, "button", "Log out")
+    page.get_by_role("button", name="Log out", exact=True).click()
+    expect(page.get_by_role("button", name="Log in", exact=True)).to_be_visible()
+    expect(page).to_have_url(f"{server.url}/#/login")
 
 
 @pytest.mark.parametrize("theme", ["light", "dark", "eink"])
@@ -157,9 +200,9 @@ def test_menu_context_paging_and_live_preferences(
     reveal_setting(page, "button", "Running")
     panel.get_by_role("button", name="Running", exact=True).click()
     page.keyboard.press("Escape")
-    expect(page.locator(".filter-marker")).to_be_visible()
-    expect(page.locator(".filter-notice")).to_have_text("Showing: Running · show all")
-    page.get_by_role("button", name="show all").click()
+    expect(page.get_by_role("button", name="Container filter: Running")).to_be_visible()
+    page.get_by_role("button", name="Container filter: Running").click()
+    page.get_by_role("menuitem", name="All", exact=True).click()
     expect(page.locator(".filter-marker")).to_have_count(0)
     expect(page.locator(".filter-notice")).to_have_count(0)
 
@@ -207,19 +250,20 @@ def test_small_viewport_pages_show_every_context_row_in_order(
     if profile == "eink":
         page.evaluate("localStorage.setItem('jailbee.displayProfile', 'eink')")
         page.reload()
+        if page_context == "session":
+            expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
     open_quick_settings(page)
     panel = page.get_by_role("dialog", name="Quick settings")
     assert panel.evaluate("el => el.getBoundingClientRect().bottom <= innerHeight - 32")
 
-    if page_context == "session":
-        expect(panel.get_by_label("Session", exact=True)).to_be_visible()
+    expect(panel.get_by_label("This device")).to_be_visible()
     expected_rows = ["Body: 16px", "Code: 14px", "Theme: Auto", "View"]
     expected_rows += (
         ["All", "Running", "Active"]
         if page_context == "containers"
         else ["Jump to…", "Follow new messages", "Show thinking", "Agent context"]
     )
-    expected_rows.append("Settings")
+    expected_rows.extend(["Settings", "Log out"])
     seen: list[str] = []
     previous = panel.get_by_role("button", name="Previous settings page")
     while previous.is_visible() and previous.is_enabled():
@@ -238,6 +282,7 @@ def test_small_viewport_pages_show_every_context_row_in_order(
             break
         next_page.click()
         assert panel.evaluate("el => el.getBoundingClientRect().bottom <= innerHeight - 32")
+    assert seen.pop(0).startswith(DERIVED_DEVICE)
     if page_context == "session":
         assert seen[0].startswith("Session")
         assert "claude" in seen[0]
@@ -262,7 +307,7 @@ def test_resizing_menu_clamps_pages_and_keeps_all_rows_reachable(
     next_page = panel.get_by_role("button", name="Next settings page")
     while next_page.is_visible() and next_page.is_enabled():
         next_page.click()
-    page.set_viewport_size({"width": 600, "height": 600})
+    page.set_viewport_size({"width": 600, "height": 900})
     page.wait_for_function("""() => {
         const status = document.querySelector('.menu-pages [role=status]');
         return status && status.textContent === '1 / 1';
@@ -272,6 +317,7 @@ def test_resizing_menu_clamps_pages_and_keeps_all_rows_reachable(
         "rows => rows.map(row => (row.classList.contains('font-row') "
         "? row.querySelector('span').innerText : row.innerText).replace(/\\s+/g, ' ').trim())"
     )
+    assert rows.pop(0).startswith(DERIVED_DEVICE)
     assert rows == [
         "Body: 16px",
         "Code: 14px",
@@ -281,6 +327,7 @@ def test_resizing_menu_clamps_pages_and_keeps_all_rows_reachable(
         "Running",
         "Active",
         "Settings",
+        "Log out",
     ]
     page.set_viewport_size({"width": 600, "height": 320})
     expect(next_page).to_be_visible()
@@ -299,6 +346,7 @@ def test_resizing_menu_clamps_pages_and_keeps_all_rows_reachable(
         if not next_page.is_visible() or next_page.is_disabled():
             break
         next_page.click()
+    assert seen.pop(0).startswith(DERIVED_DEVICE)
     assert seen == rows
 
 

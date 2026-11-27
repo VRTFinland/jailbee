@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 
 
 DERIVED_DEVICE = "Chrome on"
-"""What the header shows for the e2e browser: the server names a session after its User-Agent."""
+"""The e2e browser's session name in quick settings, derived from its User-Agent."""
 
 
 def log_in_with_pin(page: Page, url: str, pin: str) -> None:
@@ -19,7 +19,8 @@ def log_in_with_pin(page: Page, url: str, pin: str) -> None:
     page.goto(url)
     page.get_by_label("PIN").fill(pin)
     page.get_by_role("button", name="Log in").click()
-    expect(page.get_by_role("button", name="Log out")).to_be_visible()
+    expect(page).to_have_url(f"{url}/#/")
+    expect(page.get_by_role("heading", name="JailBee", exact=True)).to_be_visible()
 
 
 def open_quick_settings(page: Page) -> None:
