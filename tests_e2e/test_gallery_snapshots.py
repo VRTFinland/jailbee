@@ -8,9 +8,30 @@ from pathlib import Path
 from typing import Literal
 
 import pytest
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Locator, Page, expect
 
 from tests_e2e.image_snapshots import assert_image_matches
+
+
+def capture_overlay(page: Page, overlay: Locator) -> bytes:
+    """Capture the visible portal without triggering Playwright's element scroll."""
+    page.evaluate("""() => new Promise(resolve => requestAnimationFrame(() =>
+        requestAnimationFrame(resolve)))""")
+    box = overlay.bounding_box()
+    assert box is not None
+    scroll = page.evaluate("() => ({x: scrollX, y: scrollY})")
+    cdp = page.context.new_cdp_session(page)
+    try:
+        image = cdp.send("Page.captureScreenshot", {
+            "format": "png", "captureBeyondViewport": True,
+            "clip": {"x": box["x"] + scroll["x"], "y": box["y"] + scroll["y"],
+                     "width": box["width"], "height": box["height"], "scale": 1},
+        })
+        after = overlay.bounding_box()
+        assert after is not None and all(abs(box[k] - after[k]) < 1 for k in box)
+        return base64.b64decode(image["data"])
+    finally:
+        cdp.detach()
 
 
 @pytest.fixture
@@ -164,7 +185,7 @@ def test_gallery_snapshot(
         expected.add(reference)
         try:
             assert_image_matches(
-                overlay.screenshot(animations="disabled", caret="hide", scale="css"),
+                capture_overlay(page, overlay),
                 reference=reference,
                 output=Path(output_path) / f"open-{name}",
                 update=update,
