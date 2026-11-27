@@ -78,7 +78,13 @@ the reader's safe-area guard; the reader measures its actual height for trailing
 transcript clearance. Explicit question/reply jumps temporarily reserve header
 alignment space, released on return to the transcript end or session change.
 The Reader gallery includes empty, multiline, overflowing,
-status and collapsed samples in every theme and display profile.
+status and collapsed samples in every theme and display profile. Page shortcuts
+`j`, `/`, `.` and `?` open Jump, focus messaging, open answers and show the
+shortcut reference. The reference uses `Dialog` and the same registry as the
+page handler; QuickSettings offers it too. In answers, letters and arrows select,
+`y` accepts a yes recommendation, Enter advances or sends at summary, Shift+Enter
+goes back, Tab reaches the note, and Escape leaves a field or folds answers.
+E-ink reserves `n`, `m`, PageUp and PageDown for page turns.
 
 ## Token families
 

@@ -156,9 +156,9 @@ The composer field starts at one row, grows with text up to six rows, then scrol
 inside; deleting text shrinks it again. Enter sends and Shift+Enter adds a line.
 There is no insert-newline button; the phone keyboard's Enter key is labelled Send.
 While an input method is composing text, Enter does not send. In an answer
-panel's free-text field, Enter advances to the next question, then to the summary;
+section's free-text field, Enter advances to the next question, then to the summary;
 it never sends. Send numbered answers only from the summary's **Send** action.
-When permission is off, the composer and answer-panel send controls are hidden;
+When permission is off, the composer and answer-section send controls are hidden;
 questions remain readable in the transcript. The field is disabled with a reason
 when the session is no longer live, the agent is unsupported, or its pane cannot
 be found. The only agent-state refusal is a nonempty `waitingFor` in Claude's own
@@ -190,6 +190,15 @@ is no bar or reserved status row. It stays clear of Jump to latest and e-ink pag
 controls. Unavailability reasons appear on expansion. If you hide the composer
 during a send, expanding again shows its result only while it is still fresh
 (within five seconds); no toast is shown.
+
+
+Reader keyboard shortcuts: `j` opens Jump, `/` focuses the message field, `.`
+opens answers, and `?` opens the shortcut reference (also in quick settings).
+In answers, option letters or arrow keys select, `y` accepts a yes recommendation,
+Enter advances or sends from the summary, Shift+Enter goes back, Tab reaches the
+note, and Escape leaves a text field or folds answers. In e-ink, `n`/`m` and
+PageUp/PageDown turn pages; use arrows for options labelled `n` or `m`. Page
+shortcuts do not run while typing, during composition, or over a dialog.
 
 **Waiting for transcript** means the text was pasted; **Delivered** appears only
 when a matching ordinary user entry arrives in the live transcript. The field

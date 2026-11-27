@@ -217,6 +217,48 @@ describe("SessionView", () => {
         input.remove()
     })
 
+    it("opens the shortcut reference with ? and restores focus on close", async () => {
+        const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
+        const origin = wrapper.get('[aria-label="Quick settings"]').element as HTMLElement
+        origin.focus()
+        origin.dispatchEvent(new KeyboardEvent("keydown", {key: "?", shiftKey: true, bubbles: true}))
+        await flushPromises()
+        const dialog = getByRole(document.body, "dialog", {name: "Keyboard shortcuts"})
+        expect(dialog.textContent).toContain("j")
+        getByRole(dialog, "button", {name: "Close dialog"}).click()
+        await flushPromises()
+        expect(document.activeElement).toBe(origin)
+    })
+
+    it("opens hidden answers and message by keyboard and ignores typing and modified keys", async () => {
+        localStorage.setItem("jailbee.composerExpanded", "0")
+        const view: TranscriptView = {...transcript, chat: {available: true, code: "available", message: ""}, entries: [{kind: "assistant", id: "q", timestamp: null, model: "m", html: "", text: "❓ **Q1** - **Deploy**: Choose.\na) Canary\nb) Stable"}]}
+        const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, view)))
+        window.dispatchEvent(new KeyboardEvent("keydown", {key: ".", ctrlKey: true}))
+        await flushPromises()
+        expect(queryByRole(wrapper.element, "button", {name: "Fold answers"})).toBeNull()
+        window.dispatchEvent(new KeyboardEvent("keydown", {key: "."}))
+        await flushPromises()
+        expect(getByRole(wrapper.element, "button", {name: "Fold answers"})).toBeTruthy()
+        ;(document.activeElement as HTMLElement).blur()
+        window.dispatchEvent(new KeyboardEvent("keydown", {key: "/"}))
+        await flushPromises()
+        const field = getByRole(wrapper.element, "textbox", {name: "Message agent"})
+        expect(document.activeElement).toBe(field)
+        field.dispatchEvent(new KeyboardEvent("keydown", {key: "?", bubbles: true}))
+        await flushPromises()
+        expect(queryByRole(document.body, "dialog", {name: "Keyboard shortcuts"})).toBeNull()
+    })
+
+    it("opens shortcut help from quick settings", async () => {
+        const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
+        await wrapper.get('[aria-label="Quick settings"]').trigger("click")
+        await flushPromises()
+        getByRole(document.body, "button", {name: "Keyboard shortcuts"}).click()
+        await flushPromises()
+        expect(getByRole(document.body, "dialog", {name: "Keyboard shortcuts"})).toBeTruthy()
+    })
+
     it("does not open jump over the quick settings dialog", async () => {
         const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
         await wrapper.get('[aria-label="Quick settings"]').trigger("click")

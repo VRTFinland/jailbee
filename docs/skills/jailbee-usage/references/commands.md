@@ -456,7 +456,7 @@ The transcript reader can message its live Claude session when
 boundary as `jailbee agent say`, including multi-line text and busy sessions.
 The composer field starts at one row, grows to six rows, then scrolls inside;
 deleting text shrinks it. Enter sends and Shift+Enter adds a line. There is no
-insert-newline button; the phone keyboard Enter key is labelled Send. In answer-panel free text,
+insert-newline button; the phone keyboard Enter key is labelled Send. In answer-section free text,
 Enter advances to the next question and then the summary; only the summary's Send
 action sends. Enter does not send during IME composition. When chat is opted out, send controls
 are hidden. The composer disables with a reason when temporarily unavailable; a
@@ -469,6 +469,15 @@ The composer starts collapsed on mobile and
 expanded on desktop, remembers explicit show/hide choices on the device, and
 preserves its draft when hidden. The answer section and message field share the
 same card, so messaging remains available while answering.
+
+Reader keyboard shortcuts: `j` opens Jump, `/` focuses the message field, `.`
+opens answers, and `?` opens the shortcut reference (also in quick settings).
+In answers, option letters or arrow keys select, `y` accepts a yes recommendation,
+Enter advances or sends from the summary, Shift+Enter goes back, Tab reaches the
+note, and Escape leaves a text field or folds answers. In e-ink, `n`/`m` and
+PageUp/PageDown turn pages; use arrows for options labelled `n` or `m`. Page
+shortcuts do not run while typing, during composition, or over a dialog.
+
 Delivered appears only when the ordinary user entry reaches the followed
 transcript. A send while Claude waits at a terminal dialog is refused with `waiting_at_dialog`
 and the message `The agent is waiting at a dialog in the terminal; answer it there first.`

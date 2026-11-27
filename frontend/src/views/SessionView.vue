@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import Button from "../components/ui/Button.vue"
+import Dialog from "../components/ui/Dialog.vue"
+import {readerShortcuts} from "../readerShortcuts"
 import {useAnswerSets} from "../composables/useAnswerSets"
 import {parseQuestionSet} from "../questions"
 import AgentComposer from "../components/AgentComposer.vue"
@@ -63,13 +65,31 @@ function openJump(origin: HTMLElement | null = document.activeElement as HTMLEle
     jumpPanelOpen.value = true
 }
 provide("open-jump", openJump)
+const shortcutsOpen = ref(false)
+const shortcutsOrigin = ref<HTMLElement | null>(null)
+function openShortcuts(origin: HTMLElement | null = document.activeElement as HTMLElement | null) {
+    shortcutsOrigin.value = origin
+    shortcutsOpen.value = true
+}
+provide("open-shortcuts", openShortcuts)
+function restoreShortcutsFocus(event: Event) {
+    event.preventDefault()
+    shortcutsOrigin.value?.focus({preventScroll: true})
+}
 function jumpKey(event: KeyboardEvent) {
     const target = event.target
-    if (event.key !== "j" || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey ||
-        document.querySelector('[role="dialog"], dialog[open]') ||
-        (target instanceof HTMLElement && (target.isContentEditable || !!target.closest('input, textarea, select, [contenteditable="true"]')))) return
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.ctrlKey || event.metaKey || event.altKey ||
+        (event.shiftKey && event.key !== "?") || document.querySelector('[role="dialog"], dialog[open]') ||
+        (target instanceof HTMLElement && (target.isContentEditable || !!target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')))) return
+    const shortcut = readerShortcuts.find(item => item.key === event.key && "action" in item)
+    if (!shortcut || !("action" in shortcut)) return
     event.preventDefault()
-    openJump()
+    switch (shortcut.action) {
+        case "jump": openJump(); break
+        case "message": void composerEl.value?.focusMessage(); break
+        case "answers": if (answerSet.value) void composerEl.value?.openAnswers(); break
+        case "help": openShortcuts(); break
+    }
 }
 
 const route = useRoute()
@@ -666,6 +686,9 @@ watch(
                     {{ jumpLabel }}
                 </Button>
             </template>
+            <Dialog v-model:open="shortcutsOpen" title="Keyboard shortcuts" @close-auto-focus="restoreShortcutsFocus">
+                <dl><template v-for="shortcut in readerShortcuts" :key="shortcut.key"><dt><kbd>{{ shortcut.key }}</kbd></dt><dd>{{ shortcut.description }}</dd></template></dl>
+            </Dialog>
             <PageNav :pager="pager" jump-enabled @jump="openJump()" />
             <JumpPanel v-if="jumpPanelOpen" :entries="shown" :origin="jumpOrigin" @close="jumpPanelOpen = false" @select="selectJump" />
         </div>

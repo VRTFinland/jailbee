@@ -25,6 +25,11 @@ async function signOut() {
 }
 const openSettings = inject<(trigger: HTMLElement | null) => void>("open-settings", () => {})
 const openJump = inject<(origin: HTMLElement | null) => void>("open-jump", () => {})
+const openShortcuts = inject<(origin: HTMLElement | null) => void>("open-shortcuts", () => {})
+function showShortcuts() {
+    void close(false)
+    openShortcuts(trigger.value)
+}
 function showJump() {
     void close(false)
     openJump(trigger.value)
@@ -165,6 +170,7 @@ onBeforeUnmount(() => {
                 </div>
                 <template v-else>
                     <MenuRow action type="button" class="menu-row" data-action="jump" @click="showJump">Jump to…</MenuRow>
+                    <MenuRow action type="button" class="menu-row" @click="showShortcuts">Keyboard shortcuts</MenuRow>
                     <MenuRow as="label" class="menu-row toggle-row"><span>Follow new messages</span><Switch label="Follow new messages" :model-value="follow" @update:model-value="setFollow" /></MenuRow>
                     <MenuRow as="label" class="menu-row toggle-row"><span>Show thinking</span><Switch label="Show thinking" :model-value="settings.showThinking" @update:model-value="updateSettings({showThinking: $event})" /></MenuRow>
                     <MenuRow class="menu-row context-row"><Select native label="Agent context" aria-label="Agent context" :model-value="settings.agentContext"

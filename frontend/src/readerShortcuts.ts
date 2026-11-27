@@ -1,0 +1,13 @@
+export const readerShortcuts = [
+    {key: "j", description: "Open jump panel", action: "jump"},
+    {key: "/", description: "Focus message", action: "message"},
+    {key: ".", description: "Open answers", action: "answers"},
+    {key: "?", description: "Show keyboard shortcuts", action: "help"},
+    {key: "a–z / y", description: "Choose an answer or accept yes"},
+    {key: "Arrow keys", description: "Move between options"},
+    {key: "Enter", description: "Next question or send answers"},
+    {key: "Shift+Enter", description: "Previous question; insert a message newline"},
+    {key: "Tab", description: "Move to the optional note"},
+    {key: "Escape", description: "Leave a field or fold answers"},
+    {key: "n / m / PageUp / PageDown", description: "Turn pages in e-ink"},
+] as const
