@@ -93,6 +93,7 @@ def test_gallery_snapshot(
     # Open real portalled primitives rather than imitating them in gallery markup.
     overlays: list[tuple[str, str, Literal["dialog", "menu", "listbox"]]] = [
         ("dialog", "Open centred dialog", "dialog"),
+        ("reader-shortcuts", "Keyboard shortcuts", "dialog"),
         ("drawer", "Open drawer", "dialog"),
         ("preferences", "Open preferences", "dialog"),
         ("menu", "Container actions", "menu"),

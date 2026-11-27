@@ -250,6 +250,18 @@ describe("SessionView", () => {
         expect(queryByRole(document.body, "dialog", {name: "Keyboard shortcuts"})).toBeNull()
     })
 
+    it("ignores handled and composing shortcuts and leaves an empty answer section closed", async () => {
+        const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
+        const handled = new KeyboardEvent("keydown", {key: "?", cancelable: true})
+        handled.preventDefault()
+        window.dispatchEvent(handled)
+        window.dispatchEvent(new KeyboardEvent("keydown", {key: "?", isComposing: true}))
+        window.dispatchEvent(new KeyboardEvent("keydown", {key: "."}))
+        await flushPromises()
+        expect(queryByRole(document.body, "dialog", {name: "Keyboard shortcuts"})).toBeNull()
+        expect(queryByRole(wrapper.element, "complementary", {name: "Answer questions"})).toBeNull()
+    })
+
     it("opens shortcut help from quick settings", async () => {
         const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
         await wrapper.get('[aria-label="Quick settings"]').trigger("click")

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import Button from "../components/ui/Button.vue"
-import Dialog from "../components/ui/Dialog.vue"
+import ReaderShortcuts from "../components/ReaderShortcuts.vue"
 import {readerShortcuts} from "../readerShortcuts"
 import {useAnswerSets} from "../composables/useAnswerSets"
 import {parseQuestionSet} from "../questions"
@@ -686,9 +686,7 @@ watch(
                     {{ jumpLabel }}
                 </Button>
             </template>
-            <Dialog v-model:open="shortcutsOpen" title="Keyboard shortcuts" @close-auto-focus="restoreShortcutsFocus">
-                <dl><template v-for="shortcut in readerShortcuts" :key="shortcut.key"><dt><kbd>{{ shortcut.key }}</kbd></dt><dd>{{ shortcut.description }}</dd></template></dl>
-            </Dialog>
+            <ReaderShortcuts v-model:open="shortcutsOpen" @close-auto-focus="restoreShortcutsFocus" />
             <PageNav :pager="pager" jump-enabled @jump="openJump()" />
             <JumpPanel v-if="jumpPanelOpen" :entries="shown" :origin="jumpOrigin" @close="jumpPanelOpen = false" @select="selectJump" />
         </div>

@@ -5,6 +5,7 @@
 // Portalled overlays preserve the sample panel's theme and display profile.
 import {reactive} from "vue"
 import AnswerPanel from "../components/ui/AnswerPanel.vue"
+import ReaderShortcuts from "../components/ReaderShortcuts.vue"
 import AgentComposer from "../components/AgentComposer.vue"
 import Disclosure from "../components/ui/Disclosure.vue"
 import TranscriptEntry from "../components/ui/TranscriptEntry.vue"
@@ -310,6 +311,7 @@ function typeStyle(token: string): Record<string, string> {
 
                     <div class="group">
                         <h3 class="group-title">Reader</h3>
+                        <ReaderShortcuts><template #trigger><Button>Keyboard shortcuts</Button></template></ReaderShortcuts>
                         <AgentComposer :available="true" :initial-expanded="true" />
                         <AgentComposer :available="true" :initial-expanded="true" :draft="'First line\nSecond line'" />
                         <AgentComposer :available="true" :initial-expanded="true" :draft="'One\nTwo\nThree\nFour\nFive\nSix\nSeven'" />
