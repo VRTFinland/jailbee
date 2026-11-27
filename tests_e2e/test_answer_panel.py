@@ -361,6 +361,8 @@ def test_answers_share_composer_send_gate_and_confirm_in_transcript(
     panel.get_by_role("button", name="Question 12").click()
     expect(panel.get_by_role("radio", name="b) All at once", exact=True)).to_be_checked()
     panel.get_by_role("button", name="Fold answers", exact=True).click()
+    expect(panel.get_by_role("textbox", name="Optional note")).to_have_count(0)
+    panel.get_by_role("button", name="Expand answers", exact=True).click()
     expect(panel.get_by_role("textbox", name="Optional note")).to_have_value("after review")
     panel.get_by_role("button", name=re.compile(r"^Question 1(?:,|$)")).click()
     panel.get_by_role("textbox", name="Answer", exact=True).fill("Platform")
