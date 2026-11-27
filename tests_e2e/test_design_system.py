@@ -26,7 +26,8 @@ _MAX_TRANSITION_MS = """
     for (const el of document.querySelectorAll("*")) {
         for (const pseudo of [null, "::before", "::after"]) {
             const style = getComputedStyle(el, pseudo)
-            const workingPulse = el.matches('.status-chip[data-pulse="true"][data-status="busy"] svg') &&
+            const workingPulse =
+                el.matches('.status-chip[data-pulse="true"][data-status="busy"] svg') &&
                 style.animationName.startsWith('reader-working')
             max = Math.max(max, ms(style.transitionDuration),
                 workingPulse ? 0 : ms(style.animationDuration))
@@ -53,7 +54,8 @@ _DECLARED_MOTION_MS = r"""
                                 "animation", "animation-duration", "animation-delay"]) {
                 const value = rule.style.getPropertyValue(prop)
                 if (!value) continue
-                const resolved = sub(value).replace(/calc\(\s*(\d*\.?\d+)(ms|s)\s*\*\s*(\d*\.?\d+)\s*\)/g,
+                const resolved = sub(value).replace(
+                    /calc\(\s*(\d*\.?\d+)(ms|s)\s*\*\s*(\d*\.?\d+)\s*\)/g,
                     (_m, n, unit, factor) => `${Number(n) * Number(factor)}${unit}`)
                 for (const m of resolved.matchAll(/(?<![\w.-])(\d*\.?\d+)(ms|s)\b/g)) {
                     found.push([rule.selectorText || rule.cssText.slice(0, 60),
