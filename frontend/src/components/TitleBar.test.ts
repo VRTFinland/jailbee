@@ -34,7 +34,7 @@ describe("TitleBar breadcrumbs", () => {
         await wrapper.setProps({context: "session", followCount: 0, followAttention: false, canJumpToEnd: true})
         expect(wrapper.find('[aria-label="Quick settings, following paused"]').exists()).toBe(false)
         await wrapper.setProps({followAttention: true})
-        expect(wrapper.get('[aria-label="Quick settings, following paused"]').exists()).toBe(true)
+        expect(wrapper.find('[aria-label="Quick settings, following paused"]').exists()).toBe(true)
         expect(wrapper.get('[aria-label="Quick settings, following paused"]').attributes("aria-expanded")).toBe("false")
         updateSettings({showTitleBar: true})
     })

@@ -455,7 +455,7 @@ describe("SessionView in the e-ink profile", () => {
         jump!.click()
         await flushPromises()
         expect(wrapper.findAll(".entry.assistant")).toHaveLength(2)
-        expect(wrapper.get('button[aria-label="Quick settings"]').exists()).toBe(true)
+        expect(wrapper.find('button[aria-label="Quick settings"]').exists()).toBe(true)
         updateSettings({showTitleBar: true})
     })
 
