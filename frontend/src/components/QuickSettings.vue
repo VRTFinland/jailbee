@@ -14,7 +14,7 @@ import Switch from "./ui/Switch.vue"
 const props = defineProps<{context?: "containers" | "session" | null; session?: {agent: string; models: string[]; id: string} | null; parent?: {label: string; to: RouteLocationRaw}; followCount?: number; followAttention?: boolean; canJumpToEnd?: boolean}>()
 const emit = defineEmits<{"jump-to-end": []}>()
 const countLabel = computed(() => `${props.followCount} new ${props.followCount === 1 ? "message" : "messages"}`)
-const triggerLabel = computed(() => props.followCount ? `Quick settings, ${countLabel.value}` : "Quick settings")
+const triggerLabel = computed(() => props.followCount ? `Quick settings, ${countLabel.value}` : props.canJumpToEnd && props.followAttention ? "Quick settings, following paused" : "Quick settings")
 const jumpEndLabel = computed(() => props.followCount ? `Jump to end, ${countLabel.value}` : "Jump to end")
 const route = useRoute()
 const router = useRouter()
@@ -191,7 +191,7 @@ onBeforeUnmount(() => {
                 <IconButton label="Next settings page" :disabled="page === pageCount - 1" @click="turn(1)" icon="page-down" />
             </nav>
         </Dialog>
-        <span v-if="!settings.showTitleBar && followCount" class="follow-count" :class="{attention: followAttention}" aria-hidden="true">{{ followCount }}</span>
+        <span v-if="!settings.showTitleBar && canJumpToEnd && (followCount || followAttention)" class="follow-count" :class="{attention: followAttention}" aria-hidden="true">{{ followCount || "" }}</span>
     </div>
 </template>
 
@@ -199,7 +199,7 @@ onBeforeUnmount(() => {
 .quick-settings { position: relative; flex: none; z-index: var(--md-layer-sticky); margin-left: auto; }
 .quick-settings:not(.title-menu) { position: fixed; top: calc(var(--app-banner-height, 0) + var(--quick-trigger-top)); right: var(--md-space-12); }
 .follow-count { position: absolute; top: 0; right: 0; pointer-events: none; min-width: var(--md-space-16); text-align: center; border-radius: var(--md-shape-full); background: var(--md-surface-container-highest); color: var(--md-on-surface); font-size: var(--md-type-label-small-size); }
-.follow-count.attention { background: var(--md-primary); color: var(--md-on-primary); }
+.follow-count.attention { min-height: var(--md-space-16); border: 1px solid var(--md-on-surface); background: var(--md-primary); color: var(--md-on-primary); }
 .device { overflow-wrap: anywhere; user-select: text; }
 .session-info { flex-direction: column; align-items: flex-start; overflow-wrap: anywhere; user-select: text; }
 .menu-row[hidden], .menu-pages[hidden] { display: none; }

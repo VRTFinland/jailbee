@@ -27,6 +27,17 @@ async function titleBar() {
 }
 
 describe("TitleBar breadcrumbs", () => {
+    it("indicates paused following even without unseen messages", async () => {
+        reloadSettings()
+        updateSettings({showTitleBar: false})
+        const {wrapper} = await titleBar()
+        await wrapper.setProps({context: "session", followCount: 0, followAttention: false, canJumpToEnd: true})
+        expect(wrapper.find('[aria-label="Quick settings, following paused"]').exists()).toBe(false)
+        await wrapper.setProps({followAttention: true})
+        expect(wrapper.get('[aria-label="Quick settings, following paused"]').exists()).toBe(true)
+        expect(wrapper.get('[aria-label="Quick settings, following paused"]').attributes("aria-expanded")).toBe("false")
+        updateSettings({showTitleBar: true})
+    })
     it("exposes unseen messages and jump to end in hidden title settings", async () => {
         reloadSettings()
         updateSettings({showTitleBar: false})

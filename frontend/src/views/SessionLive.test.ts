@@ -110,7 +110,7 @@ beforeEach(() => localStorage.removeItem("jailbee.readingPositions"))
 
 afterEach(() => {
     localStorage.removeItem("jailbee.readingPositions")
-    updateSettings({displayProfile: "normal", einkFollow: false})
+    updateSettings({displayProfile: "normal", einkFollow: false, showTitleBar: true})
     document.body.innerHTML = ""
     vi.restoreAllMocks()
 })
@@ -441,6 +441,22 @@ describe("SessionView in the e-ink profile", () => {
 
         await append(sessionKey, [{...answer, id: "a3"}, {kind: "thinking", id: "t2", timestamp: null, html: "", model: null}])
         expect(wrapper.get('button[aria-label="Jump to end, 3 new messages"]').text()).toBe("")
+    })
+
+    it("applies held entries through settings when the title bar is hidden", async () => {
+        updateSettings({displayProfile: "eink", showTitleBar: false})
+        const {wrapper, append} = await mountLive("/repos/alpha/sessions/claude/s-1")
+        await append(sessionKey, [answer, second])
+        expect(wrapper.findAll(".entry.assistant")).toHaveLength(0)
+        await wrapper.get('button[aria-label="Quick settings, 2 new messages"]').trigger("click")
+        await flushPromises()
+        const jump = document.querySelector<HTMLButtonElement>('button[aria-label="Jump to end, 2 new messages"]')
+        expect(jump).not.toBeNull()
+        jump!.click()
+        await flushPromises()
+        expect(wrapper.findAll(".entry.assistant")).toHaveLength(2)
+        expect(wrapper.get('button[aria-label="Quick settings"]').exists()).toBe(true)
+        updateSettings({showTitleBar: true})
     })
 
     it("renders the held entries only when the notice is tapped", async () => {
