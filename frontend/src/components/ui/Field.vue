@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {onBeforeUnmount, onMounted, ref, watch} from "vue"
+import {ref, watch} from "vue"
 import FieldFrame from "./FieldFrame.vue"
 
 defineOptions({inheritAttrs: false})
@@ -26,20 +26,23 @@ function resize() {
     field.style.height = `${field.scrollHeight + border}px`
 }
 watch([value, () => props.autoGrow, textarea], resize, {flush: 'post'})
-let observer: ResizeObserver | undefined
-onMounted(() => {
-    if (props.autoGrow && textarea.value && typeof ResizeObserver !== 'undefined') {
-        let width = 0
-        observer = new ResizeObserver(([entry]) => {
-            if (entry && entry.contentRect.width !== width) {
-                width = entry.contentRect.width
-                resize()
-            }
-        })
-        observer.observe(textarea.value)
+watch([textarea, () => props.autoGrow], ([field, autoGrow], _previous, onCleanup) => {
+    if (!field) return
+    if (!autoGrow) {
+        field.style.height = ''
+        return
     }
-})
-onBeforeUnmount(() => observer?.disconnect())
+    if (typeof ResizeObserver === 'undefined') return
+    let width = 0
+    const observer = new ResizeObserver(([entry]) => {
+        if (entry && entry.contentRect.width !== width) {
+            width = entry.contentRect.width
+            resize()
+        }
+    })
+    observer.observe(field)
+    onCleanup(() => observer.disconnect())
+}, {flush: 'post'})
 </script>
 
 <template>

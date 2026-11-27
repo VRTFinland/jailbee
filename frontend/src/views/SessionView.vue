@@ -203,6 +203,7 @@ async function showQuestion(index: number) {
     if (!target) return
     highlighted.forEach(el => el.classList.add("question-highlight"))
     following.value = false
+    answerJumpSpace.value = true
     await nextTick()
     scrollProgrammatically(() => {
         if (eink.value) pager.goToElement(target)
@@ -253,7 +254,10 @@ let positionReady = false
 function onScroll() {
     measureVisibility()
     if (!programmaticScroll) {
-        if (atTranscriptEnd.value) following.value = true
+        if (atTranscriptEnd.value) {
+            answerJumpSpace.value = false
+            following.value = true
+        }
         else if (window.scrollY < lastScrollY) following.value = false
     }
     lastScrollY = window.scrollY
@@ -364,6 +368,7 @@ let appendQueue = Promise.resolve()
 
 /** Scroll to the transcript, not the blank space reserved for answer jumps. */
 function scrollToEnd() {
+    answerJumpSpace.value = false
     scrollProgrammatically(() => {
         if (eink.value) pager.end()
         else if (transcriptEl.value) {
@@ -573,7 +578,7 @@ onMounted(() => {
 watch(() => dashboard?.state.connected, (connected, previous) => {
     if (connected !== previous) chat.reset()
 })
-watch([prefix, agent, sessionId, agentId], () => { positionReady = false; chat.reset({sessionChanged: true}); void load() })
+watch([prefix, agent, sessionId, agentId], () => { positionReady = false; answerJumpSpace.value = false; chat.reset({sessionChanged: true}); void load() })
 // Changing Agent context re-reads the transcript and resubscribes with the new mode.
 watch(
     () => settings.agentContext,
@@ -589,7 +594,7 @@ watch(
 <template>
     <div :class="{'has-answer-panel': !!answerSet && !chatDisabled, 'answer-jump-space': answerJumpSpace}" :style="{'--session-readable-top': `${readableTop}px`, '--composer-height': `${composerHeight}px`, '--composer-nav-height': `${navHeight}px`, '--answer-panel-bottom': `${panelBottom}px`, '--answer-panel-height': `${panelHeight}px`}">
         <TitleBar @readable-top="readableTop = $event" :title="title" :crumbs="crumbs" context="session" :session="transcript ? {agent: transcript.agent, models: transcript.models, id: transcript.session_id} : null" />
-        <div class="page">
+        <div class="page" :class="{'beside-nav-page': eink && settings.pageControls !== 'bar'}">
             <p v-if="dashboard && !dashboard.state.connected" class="notice ui-notice">Connecting…</p>
             <p v-if="error" class="notice ui-notice">{{ error }}</p>
             <p v-else-if="transcript === null" class="muted">Loading…</p>
@@ -711,6 +716,12 @@ watch(
     display: block;
     height: var(--composer-height);
 }
+[data-profile="eink"] .page.page {
+    padding-bottom: var(--composer-nav-height);
+}
+[data-profile="eink"] .page.beside-nav-page {
+    padding-bottom: 0;
+}
 .answer-jump-space .page::after {
     height: max(var(--composer-height), calc(100dvh - var(--session-readable-top)));
 }
@@ -754,6 +765,9 @@ watch(
 [data-profile="eink"] .agent-composer {
     left: max(var(--md-layout-page-tap-zone), var(--md-space-16), env(safe-area-inset-left));
     right: max(var(--md-layout-page-tap-zone), var(--md-space-16), env(safe-area-inset-right));
+    bottom: calc(var(--guard-bottom) + var(--composer-nav-height));
+}
+[data-profile="eink"] .agent-composer.collapsed {
     bottom: calc(var(--guard-bottom) + var(--composer-nav-height) + var(--md-space-24));
 }
 [data-profile="eink"] .agent-composer.beside-nav {
