@@ -96,17 +96,41 @@ class ContainerDetailsRequest(_Message):
     name: str = Field(min_length=1, max_length=256)
 
 
+class GetCardSettings(_Message):
+    type: Literal["get_card_settings"] = "get_card_settings"
+
+
+class SetCardSettings(_Message):
+    request_id: str | None = Field(default=None, max_length=128)
+    type: Literal["set_card_settings"] = "set_card_settings"
+    card: list[str] | None
+    popup: list[str] | None
+
+
+class CardSettings(_Message):
+    request_id: str | None = None
+    type: Literal["card_settings"] = "card_settings"
+    fields: list[dict[str, str | bool]]
+    card: list[str] | None
+    popup: list[str] | None
+
+
+class CardSettingsError(_Message):
+    type: Literal["card_settings_error"] = "card_settings_error"
+    message: str
+
+
 ClientMessage = Annotated[
-    ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest, Field(discriminator="type")
+    ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | GetCardSettings | SetCardSettings, Field(discriminator="type")
 ]
 """Every client message type."""
 
-_CLIENT: TypeAdapter[ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest] = TypeAdapter(
+_CLIENT: TypeAdapter[ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | GetCardSettings | SetCardSettings] = TypeAdapter(
     ClientMessage
 )
 
 
-def decode_client(text: str) -> ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest:
+def decode_client(text: str) -> ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | GetCardSettings | SetCardSettings:
     try:
         return _CLIENT.validate_json(text)
     except ValidationError as exc:
@@ -460,7 +484,7 @@ class SubscribeError(_Message):
     message: str
 
 
-ServerMessageType = ServerHello | FrontPage | Status | TranscriptAppend | SubscribeError
+ServerMessageType = ServerHello | FrontPage | Status | TranscriptAppend | SubscribeError | ContainerDetails | ContainerDetailsError | CardSettings | CardSettingsError
 
 ServerMessage = Annotated[ServerMessageType, Field(discriminator="type")]
 

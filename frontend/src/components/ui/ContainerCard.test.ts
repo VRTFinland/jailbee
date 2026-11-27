@@ -6,6 +6,7 @@ import {createMemoryHistory} from "vue-router"
 import {createAppRouter} from "../../router"
 import type {ContainerRow} from "../../protocol"
 import ContainerCard from "./ContainerCard.vue"
+import SettingsPanel from "../SettingsPanel.vue"
 
 const row: ContainerRow = {
     name: "alpha", indent: "", agent: "waiting", state: "Running", phase: null,
@@ -124,4 +125,37 @@ describe("ContainerCard", () => {
         expect(card.get('[aria-label="Memory ?: load unavailable"]').text()).toContain("?")
         expect(card.get('[aria-label="Git: ahead unavailable, behind unavailable"]').text()).toContain("↑? ↓?")
     })
+})
+
+
+it("applies shared card field selection without removing navigation", async () => {
+    let handlers!: SocketHandlers
+    const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send() {}} })
+    dashboard.start()
+    const card = mount(ContainerCard, {props: {row}, global: {
+        plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD as symbol]: dashboard},
+    }})
+    handlers.onMessage({type: "card_settings", v: 10, fields: [{name: "cpu", label: "CPU", card_default: true}], card: [], popup: null})
+    await card.vm.$nextTick()
+    expect(card.find('[aria-label^="CPU "]').exists()).toBe(false)
+    expect(card.find('a').exists()).toBe(true)
+    expect(card.find('button[aria-label="Show details for alpha"]').exists()).toBe(true)
+})
+
+
+it("settings toggle sends independent lists and reset restores defaults", async () => {
+    let handlers!: SocketHandlers
+    const send = vi.fn()
+    const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send} })
+    dashboard.start()
+    handlers.onConnectionChange?.(true)
+    handlers.onMessage({type: "card_settings", v: 10, fields: [{name: "cpu", label: "CPU", card_default: true}], card: null, popup: null})
+    const panel = mount(SettingsPanel, {global: {provide: {[DASHBOARD as symbol]: dashboard}}})
+    await panel.get('[aria-label="CPU on Card"]').trigger('click')
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({type: 'set_card_settings', v: 10, card: [], popup: null}))
+    handlers.onMessage({type: "card_settings", v: 10, fields: [{name: "cpu", label: "CPU", card_default: true}], card: [], popup: null, request_id: send.mock.calls[0][0].request_id})
+    await panel.vm.$nextTick()
+    await panel.get('button[data-reset-card-settings]').trigger('click')
+    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({type: 'set_card_settings', v: 10, card: null, popup: null}))
+    dashboard.stop()
 })

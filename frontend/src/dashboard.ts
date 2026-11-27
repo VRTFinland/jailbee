@@ -7,6 +7,7 @@ import {
     PROTOCOL_VERSION,
     type ChatAvailability,
     type ContainerDetailsView,
+    type CardSettings,
     type ClientMessage,
     type FollowKey,
     type MetaMode,
@@ -30,6 +31,9 @@ export interface DashboardState {
     connected: boolean
     outdated: boolean
     device: string
+    cardSettings: CardSettings | null
+    cardSettingsError: string | null
+    cardSettingsPending: boolean
 }
 
 export interface FollowHandlers {
@@ -57,9 +61,15 @@ export class Dashboard {
         connected: false,
         outdated: false,
         device: "",
+        cardSettings: null,
+        cardSettingsError: null,
+        cardSettingsPending: false,
     })
     private socket: SocketLike | null = null
     private readonly follows = new Map<string, Follow>()
+    private settingsSerial = 0
+    private pendingSettings: string | null = null
+    private settingsTimeout: ReturnType<typeof setTimeout> | null = null
     private detailsSerial = 0
     private readonly details = new Map<string, (details: ContainerDetailsView | null, error?: string) => void>()
     private unauthorized: () => void = () => {}
@@ -83,6 +93,10 @@ export class Dashboard {
             onMessage: (message) => this.handle(message),
             onConnectionChange: (connected) => {
                 this.state.connected = connected
+                if (!connected && this.state.cardSettingsPending) {
+                    this.clearSettingsPending()
+                    this.state.cardSettingsError = "Card settings could not be saved: disconnected."
+                }
             },
             onUnauthorized: () => this.unauthorized(),
             onSetupMode: () => this.setupMode(),
@@ -95,6 +109,7 @@ export class Dashboard {
         this.socket?.stop()
         this.socket = null
         this.state.connected = false
+        this.clearSettingsPending()
     }
 
     /** Follow a transcript from `offset`; resubscribes after reconnects. Returns unfollow. */
@@ -129,6 +144,29 @@ export class Dashboard {
         return () => { clearTimeout(timeout); this.details.delete(request_id) }
     }
 
+    saveCardSettings(card: string[] | null, popup: string[] | null): void {
+        if (!this.socket || !this.state.connected) {
+            this.state.cardSettingsError = "Card settings unavailable while disconnected."
+            return
+        }
+        this.state.cardSettingsError = null
+        this.state.cardSettingsPending = true
+        const request_id = `settings-${Date.now()}-${++this.settingsSerial}-${Math.random()}`
+        this.pendingSettings = request_id
+        this.settingsTimeout = setTimeout(() => {
+            this.clearSettingsPending()
+            this.state.cardSettingsError = "Card settings request timed out. Reconnect to check the saved value."
+        }, 6000)
+        this.socket.send({type: "set_card_settings", v: PROTOCOL_VERSION, request_id, card, popup})
+    }
+
+    private clearSettingsPending(): void {
+        if (this.settingsTimeout !== null) clearTimeout(this.settingsTimeout)
+        this.settingsTimeout = null
+        this.pendingSettings = null
+        this.state.cardSettingsPending = false
+    }
+
     private subscribe(entry: Follow): void {
         this.socket?.send({
             type: "subscribe",
@@ -141,6 +179,15 @@ export class Dashboard {
 
     private handle(message: ServerMessage): void {
         switch (message.type) {
+            case "card_settings":
+                this.state.cardSettings = message
+                this.state.cardSettingsError = null
+                if (message.request_id === this.pendingSettings) this.clearSettingsPending()
+                break
+            case "card_settings_error":
+                this.state.cardSettingsError = message.message
+                this.clearSettingsPending()
+                break
             case "container_details":
             case "container_details_error": {
                 const receive = this.details.get(message.request_id)
@@ -151,6 +198,7 @@ export class Dashboard {
             }
             case "hello":
                 this.state.device = message.device_name
+                this.socket?.send({type: "get_card_settings", v: PROTOCOL_VERSION})
                 for (const entry of this.follows.values()) this.subscribe(entry)
                 break
             case "front_page":

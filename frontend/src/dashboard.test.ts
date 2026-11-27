@@ -65,7 +65,7 @@ describe("Dashboard", () => {
         expect(sockets[0].sent).toEqual([])
 
         sockets[0].hello()
-        expect(sockets[0].sent).toEqual([{type: "subscribe", v: PROTOCOL_VERSION, key, offset: 120, meta: "hidden"}])
+        expect(sockets[0].sent.filter(message => message.type === "subscribe")).toEqual([{type: "subscribe", v: PROTOCOL_VERSION, key, offset: 120, meta: "hidden"}])
 
         const chat = {available: false, code: "no_pane", message: "No pane"}
         sockets[0].deliver({type: "append", v: PROTOCOL_VERSION, key, entries: [entry], offset: 200, chat})
@@ -81,7 +81,7 @@ describe("Dashboard", () => {
         sockets[0].drop()
         sockets[0].sent = []
         sockets[0].hello()
-        expect(sockets[0].sent).toEqual([{type: "subscribe", v: PROTOCOL_VERSION, key, offset: 200, meta: "hidden"}])
+        expect(sockets[0].sent.filter(message => message.type === "subscribe")).toEqual([{type: "subscribe", v: PROTOCOL_VERSION, key, offset: 200, meta: "hidden"}])
     })
 
     it("stops delivering after unfollow and tells the server", () => {

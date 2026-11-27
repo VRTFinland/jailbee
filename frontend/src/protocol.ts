@@ -48,7 +48,12 @@ export interface ContainerDetailsView {
 }
 export interface ContainerDetails {type: "container_details"; v: number; request_id: string; details: ContainerDetailsView}
 export interface ContainerDetailsError {type: "container_details_error"; v: number; request_id: string; message: string}
-export type ClientMessage = ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest
+export interface CardField {name: string; label: string; card_default: boolean; card_available?: boolean}
+export interface CardSettings {type: "card_settings"; v: number; request_id?: string | null; fields: CardField[]; card: string[] | null; popup: string[] | null}
+export interface CardSettingsError {type: "card_settings_error"; v: number; message: string}
+export interface GetCardSettings {type: "get_card_settings"; v: number}
+export interface SetCardSettings {type: "set_card_settings"; v: number; request_id?: string; card: string[] | null; popup: string[] | null}
+export type ClientMessage = ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | GetCardSettings | SetCardSettings
 
 export interface ColumnHead {
     name: string
@@ -160,7 +165,7 @@ export interface SubscribeError {
     message: string
 }
 
-export type ServerMessage = ServerHello | FrontPage | Status | TranscriptAppend | SubscribeError | ContainerDetails | ContainerDetailsError
+export type ServerMessage = ServerHello | FrontPage | Status | TranscriptAppend | SubscribeError | ContainerDetails | ContainerDetailsError | CardSettings | CardSettingsError
 
 /** One row of `GET /api/repos/{prefix}/sessions` (REST, not the WebSocket). */
 export interface SessionSummary {
