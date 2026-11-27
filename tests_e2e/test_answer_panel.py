@@ -507,7 +507,7 @@ def test_drafts_merge_reload_and_send_all_sources(
     message = "Q1: Old owner\nQ12: b – original draft\nQ20: New owner"  # noqa: RUF001 - Spec separator.
     expect(panel.locator("pre")).to_have_text(message)
     panel.get_by_role("button", name="Send answers").click()
-    expect(page.locator(".agent-composer").get_by_role("status")).to_have_text(
+    expect(page.locator(".agent-composer .composer-status")).to_have_text(
         "Waiting for transcript"
     )
     assert incus.exec_with_input.call_args.args[2] == message
