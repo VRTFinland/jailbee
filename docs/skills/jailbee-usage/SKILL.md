@@ -1034,8 +1034,11 @@ gates the command over SSH and also defaults to true. Set either to false to opt
 `/` and `!` invoke Claude command and shell modes as at the terminal. The web
 reader also offers numbered questions in a non-modal answer panel, with
 recommendations, summary-only send and browser-local drafts per source message.
-Composer Enter sends and Shift+Enter adds a line; on phones, **Insert newline**
-adds a line and the keyboard Enter key is labelled Send. In answer-panel free text,
+The composer starts at one row, grows to six rows and then scrolls inside; deleting
+text shrinks it. Enter sends and Shift+Enter adds a line, without an insert-newline
+button. The phone keyboard Enter key is labelled Send. A narrow status line appears
+only when it has text. No padding sits below the card beyond the reader's safe-area
+guard; transcript trailing space follows the card's measured height. In answer-panel free text,
 Enter advances through the questions to the summary, where **Send** is the only
 send action. IME composition does not send. Opting out hides send controls. The composer starts
 collapsed on mobile and expanded on desktop; explicit visibility choices are

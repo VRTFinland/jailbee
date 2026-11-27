@@ -240,9 +240,9 @@ def test_manual_wheel_to_transcript_end_arms_follow_without_a_jump(
         document.querySelector('.agent-composer').getBoundingClientRect().top + 1
     """)
     wait_for_scroll_settled(page)
-    # The trailing answer spacer is not part of the transcript end.
+    # Ordinary reading reserves only the composer, not a full answer-jump viewport.
     assert page.evaluate(
-        "window.scrollY + window.innerHeight < document.documentElement.scrollHeight - 100"
+        "document.documentElement.scrollHeight - (window.scrollY + window.innerHeight) < 100"
     )
     with transcript.open("a") as stream:
         stream.write(record(25, "assistant", "Followed from the content end.\n\n" * 16))
@@ -269,7 +269,10 @@ def test_keyboard_momentum_leaves_follow_off_after_end(
     expect(page.get_by_text("Followed after manual End.", exact=True)).to_be_in_viewport()
     expect(page.locator(".jump-latest")).to_have_count(0)
 
-    # Move into the answer-jump spacer. One animated PageUp starts with the
+    # An explicit answer jump creates room for a short reply under the header.
+    page.keyboard.press("j")
+    page.get_by_role("button", name="Latest answer", exact=True).click()
+    # Move into that answer-jump spacer. One animated PageUp starts with the
     # transcript end still visible, then leaves it without another key event.
     wait_for_scroll_settled(page)
     page.evaluate("""() => {

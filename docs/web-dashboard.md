@@ -141,8 +141,9 @@ If real text is already typed in the terminal, the paste joins that text.
 There is no web marker in the transcript. Only Claude is supported, including
 `claude-jb`; subagent transcripts cannot be messaged.
 
-In the composer, Enter sends and Shift+Enter adds a line; on phones, use
-**Insert newline** to add a line, and the keyboard's Enter key is labelled Send.
+The composer field starts at one row, grows with text up to six rows, then scrolls
+inside; deleting text shrinks it again. Enter sends and Shift+Enter adds a line.
+There is no insert-newline button; the phone keyboard's Enter key is labelled Send.
 While an input method is composing text, Enter does not send. In an answer
 panel's free-text field, Enter advances to the next question, then to the summary;
 it never sends. Send numbered answers only from the summary's **Send** action.
@@ -158,8 +159,10 @@ dialogs can still occur. No screen contents, busy state, ghost text or typed dra
 are used to block sending. A reported dialog returns `waiting_at_dialog` and the
 message **The agent is waiting at a dialog in the terminal; answer it there
 first.** No text is pasted and Enter is not sent; the CLI exits nonzero too.
-Every refusal keeps your text and shows the reason in the reserved status row,
-which also announces delivery updates. A fresh send result
+Every refusal keeps your text and shows the reason in a narrow status line,
+which also announces delivery updates. The line takes space only when it has text;
+there is no empty status row. The card has no bottom padding beyond the reader's
+safe-area guard, and the transcript's trailing space follows its measured height. A fresh send result
 takes precedence over an availability reason for five seconds. Avoid
 typing into the same pane while sending: the paste cannot lock out concurrent
 terminal typing.

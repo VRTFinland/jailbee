@@ -22,8 +22,11 @@ before editing `## Unreleased`.
   and the CLI exits nonzero. Chat is on by default for web and SSH, with `remote.web.agent_chat: false`
   and `remote.ssh.agent_chat: false` as separate opt-outs. Web chat follows
   repository visibility and records sends in the device audit log. Composer Enter
-  sends and Shift+Enter adds a line; phone users have an **Insert newline** button
-  and a keyboard Enter hint of Send. In answer-panel free text, Enter advances to
+  sends and Shift+Enter adds a line, with a keyboard Enter hint of Send. The field
+  starts at one row, grows to six rows, then scrolls inside; deleting text shrinks
+  it. There is no insert-newline button or empty status row: a narrow status line
+  appears only when needed, and no extra bottom padding separates the card from
+  the safe-area guard. Transcript trailing space follows the card's measured height. In answer-panel free text, Enter advances to
   the next step and then summary; only summary Send submits answers. A fresh send
   result takes precedence over an availability reason for five seconds. Disabling
   web chat hides its send controls. The composer starts collapsed on mobile and

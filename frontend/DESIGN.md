@@ -38,7 +38,7 @@ All live in `src/components/ui/`.
 | A row in a preferences popover | `MenuRow` | `action` for a button, `to` for a route link, `as="label"` for an embedded switch; `selected` exposes pressed state and a tonal selection, `sectionStart` separates groups. Uses the same padded `--md-target-row` geometry as Menu, without menu-role keyboard semantics. |
 | A list of actions behind a button | `Menu` | `label`, `items` (`MenuItem`: `value`, `label`, optional `icon`, `disabled`, `variant: "danger"`), `select` event with the value. The trigger goes in `#trigger`. |
 | A non-modal question set | `AnswerPanel` | Collapsed bar or half/full sheet content; steps, option rows, notes and an editable summary with the only Send action. `v-model:answers` supports externally owned drafts. The reader owns responsive placement and reserves transcript space; this primitive never traps focus. |
-| A text input | `Field` | `v-model`, `label`, `help`, `error`, `type`. Error text is announced and wires `aria-invalid`. |
+| A text input | `Field` | `v-model`, `label`, `help`, `error`, `type`. Error text is announced and wires `aria-invalid`. With `multiline auto-grow`, starts at one row, grows to six rows, then scrolls internally; resizing or deleting text remeasures it. |
 | A choice from a fixed list | `Select` | `v-model`, `label`, `options` (`SelectOption`), `placeholder`, `help`, `error`. `native` keeps the platform picker for measured preference pages, with the same field visuals and label/error wiring. |
 | A label, help and error around another control | `FieldFrame` | The frame `Field` and `Select` are built on. Bind the default slot's `controlAttrs(attrs)` onto the control; it sets the id, `aria-labelledby`, `aria-describedby` and `aria-invalid`. Never hand-roll label/help/error markup. |
 
@@ -63,6 +63,16 @@ Shared helper classes are prefixed `ui-` so no view class collides with them:
 a menu or select are `--md-target-row` high. Portalled overlays carry the
 nearest `data-theme`/`data-profile` with them (`overlayScope.ts`), so a dialog
 opened from a gallery panel keeps that panel's look.
+
+### Message composer
+
+The expanded composer uses `Field` with `multiline auto-grow`: one initial row,
+six visible rows maximum, no manual resize or insert-newline button. Enter sends,
+Shift+Enter inserts a newline and `enterkeyhint="send"` stays. Render the narrow
+polite status line only when it has text. The card has no bottom padding beyond
+the reader's safe-area guard; the reader measures its actual height for trailing
+transcript clearance. The Reader gallery includes empty, multiline, overflowing,
+status and collapsed samples in every theme and display profile.
 
 ## Token families
 

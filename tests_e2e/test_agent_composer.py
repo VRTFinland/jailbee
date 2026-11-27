@@ -82,20 +82,25 @@ def test_composer_delivery_and_refusal(
     expect(field).to_be_enabled()
     wait_until(lambda: len(server.watches.open) == 1)
     message = "  **bold**\nsecond\tline  "
+    empty_composer = page.locator(".agent-composer").bounding_box()
     field.fill("first")
     field.press("Shift+Enter")
     expect(field).to_have_value("first\n")
-    field.fill("firstsecond")
-    field.evaluate("el => el.setSelectionRange(5, 5)")
-    page.get_by_role("button", name="Insert newline", exact=True).click()
-    expect(field).to_have_value("first\nsecond")
-    expect(field).to_be_focused()
+    expect(page.get_by_role("button", name="Insert newline", exact=True)).to_have_count(0)
     assert field.get_attribute("enterkeyhint") == "send"
     field.fill(message)
-    composer_box = page.locator(".agent-composer").bounding_box()
+    page.wait_for_function("""() => {
+        const field = document.querySelector('textarea');
+        return field.clientHeight >= field.scrollHeight;
+    }""")
     field.press("Enter")
     expect(page.get_by_role("status")).to_have_text("Waiting for transcript")
-    assert page.locator(".agent-composer").bounding_box() == composer_box
+    expect(field).to_have_value("")
+    assert empty_composer is not None
+    status_height = page.get_by_role("status").evaluate("el => el.getBoundingClientRect().height")
+    box = page.locator(".agent-composer").bounding_box()
+    assert box is not None
+    assert box["height"] == pytest.approx(empty_composer["height"] + status_height)
     assert incus.exec_with_input.call_args.args[2] == message
     with transcript.open("a") as stream:
         stream.write(record(1, "user", message.replace("\t", "    ").strip()))
@@ -189,7 +194,9 @@ def test_composer_choice_and_focus(
     home = tmp_path / "home"
     project = home / "projects" / "-work-repo"
     project.mkdir(parents=True)
-    (project / f"{SESSION}.jsonl").write_text(record(0, "user", TITLE))
+    (project / f"{SESSION}.jsonl").write_text(
+        record(0, "user", TITLE) + record(1, "assistant", "Reading line.\n\n" * 80)
+    )
     live = tmp_path / "live" / "sessions"
     live.mkdir(parents=True)
     (live / "session.json").write_text(
@@ -226,6 +233,43 @@ def test_composer_choice_and_focus(
         expect(field).to_be_focused()
     else:
         expect(field).to_be_visible()
+    composer = page.locator(".agent-composer")
+    expect(composer.get_by_role("status")).to_have_count(0)
+    expect(page.get_by_role("button", name="Insert newline", exact=True)).to_have_count(0)
+    geometry = field.evaluate("""el => {
+        const style = getComputedStyle(el);
+        return {height: el.getBoundingClientRect().height,
+            line: parseFloat(style.lineHeight),
+            padding: parseFloat(style.paddingTop) + parseFloat(style.paddingBottom),
+            border: parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth)};
+    }""")
+    one_row = geometry["height"]
+    assert one_row == pytest.approx(max(44, geometry["line"] + geometry["padding"] + geometry["border"]))
+    six_rows = 6 * geometry["line"] + geometry["padding"] + geometry["border"]
+    for rows in range(2, 9):
+        field.fill("\n".join(["line"] * rows))
+        expect(field).to_have_value("\n".join(["line"] * rows))
+        height = field.evaluate("el => el.getBoundingClientRect().height")
+        assert height == pytest.approx(min(rows, 6) * geometry["line"] + geometry["padding"] + geometry["border"])
+    assert field.evaluate("el => el.scrollHeight > el.clientHeight")
+    if profile == "normal":
+        page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+        page.wait_for_function("""() => {
+            const end = document.querySelector('.transcript').getBoundingClientRect().bottom;
+            const top = document.querySelector('.agent-composer').getBoundingClientRect().top;
+            const margin = parseFloat(getComputedStyle(document.querySelector('.entry:last-child')).marginBottom);
+            return end <= top + 2 && top - end <= margin + 2;
+        }""")
+    field.fill("word " * 150)
+    assert field.evaluate("el => el.getBoundingClientRect().height") == pytest.approx(six_rows)
+    field.fill("first\nsecond")
+    assert field.evaluate("el => el.getBoundingClientRect().height") == pytest.approx(2 * geometry["line"] + geometry["padding"] + geometry["border"])
+    field.fill("")
+    assert field.evaluate("el => el.getBoundingClientRect().height") == pytest.approx(one_row)
+    assert composer.evaluate("el => parseFloat(getComputedStyle(el).paddingBottom)") == 0
+    if profile == "normal":
+        assert composer.evaluate("""el => Math.abs(el.getBoundingClientRect().bottom -
+            document.querySelector('.bottom-guard').getBoundingClientRect().top) < 1""")
     field.fill("Retained draft")
     page.get_by_role("button", name="Hide composer").click()
     expect(field).to_have_count(0)
