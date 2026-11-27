@@ -317,7 +317,7 @@ function typeStyle(token: string): Record<string, string> {
                         <div class="composer-floating-sample">
                             <AgentComposer :available="true" :initial-expanded="false" status="Delivered" />
                         </div>
-                        <AgentComposer :available="true" :set="sampleQuestions" :sending="true" />
+                        <AgentComposer :available="true" :initial-expanded="true" :set="sampleQuestions" :sending="true" />
                         <TranscriptEntry kind="user">Make the title bar one row.</TranscriptEntry>
                         <TranscriptEntry>I'll update the reader and run the suite.</TranscriptEntry>
                         <TranscriptEntry kind="user" meta>Agent context</TranscriptEntry>

@@ -67,9 +67,23 @@ def test_gallery_snapshot(
             groups.nth(index).get_by_role("button", name="Summary", exact=True).click()
         if title == "Answer discard confirmation":
             groups.nth(index).get_by_role("button", name="Discard answers", exact=True).click()
+        # Playwright scrolls an element into view before capture. For a group
+        # taller than the viewport, scrolling changes after it computes the clip,
+        # so the PNG can contain the following group instead. Pin its top first.
+        group = groups.nth(index)
+        group.evaluate("el => el.scrollIntoView({block: 'start', inline: 'nearest'})")
+        page.evaluate("""() => new Promise(resolve => requestAnimationFrame(() =>
+            requestAnimationFrame(resolve)))""")
+        box = group.bounding_box()
+        assert box is not None and box["y"] >= -1, (title, box)
+        clip = page.evaluate("""el => {
+            const rect = el.getBoundingClientRect();
+            return {x: rect.left + scrollX, y: rect.top + scrollY,
+                width: rect.width, height: rect.height};
+        }""", group.element_handle())
         try:
             assert_image_matches(
-                groups.nth(index).screenshot(animations="disabled", caret="hide", scale="css"),
+                page.screenshot(clip=clip, animations="disabled", caret="hide", scale="css"),
                 reference=reference,
                 output=Path(output_path) / slug,
                 update=update,
