@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 
 
 DERIVED_DEVICE = "Chrome on"
-"""What quick settings shows for the e2e browser: the server names a session after its User-Agent."""
+"""The e2e browser's session name in quick settings, derived from its User-Agent."""
 
 
 def log_in_with_pin(page: Page, url: str, pin: str) -> None:

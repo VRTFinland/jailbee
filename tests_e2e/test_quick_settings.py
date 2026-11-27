@@ -9,7 +9,12 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from tests.web_fakes import container, repo_group, snapshot_of
-from tests_e2e.flows import DERIVED_DEVICE, open_quick_settings, open_settings_overlay, reveal_setting
+from tests_e2e.flows import (
+    DERIVED_DEVICE,
+    open_quick_settings,
+    open_settings_overlay,
+    reveal_setting,
+)
 from tests_e2e.server import E2EServer
 from tests_e2e.test_session_reading import TITLE, open_transcript, record, wait_for_scroll_settled
 
