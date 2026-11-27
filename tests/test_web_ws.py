@@ -251,3 +251,34 @@ def test_card_settings_broadcast_validation_and_last_write(started: tuple[TestCl
         assert a.receive_json()["card"] == []
         a.send_json({"type": "get_card_settings", "v": PROTOCOL_VERSION})
         assert a.receive_json()["popup"] == []
+
+
+def test_card_settings_database_work_runs_off_event_loop(started, monkeypatch):
+    import threading
+    from jailbee.web import card_settings
+
+    calls = []
+    original_load, original_save = card_settings.load, card_settings.save
+
+    def load(*args):
+        calls.append(("load", threading.current_thread().name))
+        return original_load(*args)
+
+    def save(*args):
+        calls.append(("save", threading.current_thread().name))
+        return original_save(*args)
+
+    monkeypatch.setattr(card_settings, "load", load)
+    monkeypatch.setattr(card_settings, "save", save)
+    client, token = started
+    with client.websocket_connect("/api/ws") as ws:
+        ws.send_text(auth(token))
+        ws.receive_json()
+        ws.send_json(
+            {"type": "set_card_settings", "v": PROTOCOL_VERSION, "card": ["cpu"], "popup": []}
+        )
+        assert ws.receive_json()["card"] == ["cpu"]
+        ws.send_json({"type": "get_card_settings", "v": PROTOCOL_VERSION})
+        assert ws.receive_json()["card"] == ["cpu"]
+    assert [name for name, _ in calls] == ["save", "load", "load"]
+    assert all("worker" in thread.lower() for _, thread in calls)

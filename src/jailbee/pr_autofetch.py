@@ -32,7 +32,7 @@ PrState = Literal["open", "draft", "merged", "closed"]
 def read_pr_state(root: Path, number: int, remote: str) -> PrState:
     from jailbee.pr import resolve_pr
 
-    info = resolve_pr(root, number, remote=remote)
+    info = resolve_pr(root, number, remote=remote, timeout=10.0)
     if info.state == "OPEN":
         return "draft" if info.is_draft else "open"
     return "merged" if info.state == "MERGED" else "closed"
@@ -183,7 +183,7 @@ class PrHeadAutofetcher:
             return self._states.setdefault((repo_root, number), _PrState())
 
     def _maybe_metadata(self, policy: AutofetchPolicy, number: int) -> None:
-        if self._metadata is None:
+        if not policy.enabled or self._metadata is None:
             return
         state = self._state(policy.repo_root, number)
         now = self._clock()
@@ -212,7 +212,12 @@ class PrHeadAutofetcher:
                 with self._lock:
                     state.metadata_flight = False
 
-        self._submit(job)
+        try:
+            self._submit(job)
+        except Exception:
+            with self._lock:
+                state.metadata_flight = False
+            log.debug("PR metadata submission failed", exc_info=True)
 
     def _maybe_fetch(self, policy: AutofetchPolicy, number: int) -> None:
         if not policy.enabled:
@@ -234,13 +239,21 @@ class PrHeadAutofetcher:
             except Exception as exc:  # recorded for the card; the service lives on
                 error = str(exc) or type(exc).__name__
                 log.debug("autofetch of PR #%s failed", number, exc_info=True)
-            stamp = self._wall()
-            with self._lock:
-                if error is None:
-                    state.fetched_at, state.error, state.error_at = stamp, None, None
-                    state.error_sha = None
-                else:
-                    state.error, state.error_at, state.error_sha = error, stamp, None
-                state.in_flight = False
+            try:
+                stamp = self._wall()
+                with self._lock:
+                    if error is None:
+                        state.fetched_at, state.error, state.error_at = stamp, None, None
+                        state.error_sha = None
+                    else:
+                        state.error, state.error_at, state.error_sha = error, stamp, None
+            finally:
+                with self._lock:
+                    state.in_flight = False
 
-        self._submit(job)
+        try:
+            self._submit(job)
+        except Exception:
+            with self._lock:
+                state.in_flight = False
+            log.debug("PR fetch submission failed", exc_info=True)

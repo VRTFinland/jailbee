@@ -157,7 +157,14 @@ def attachment_request(
     )
 
 
-def resolve_pr(repo_root: Path, number: int, *, remote: str, repo: str | None = None) -> PrInfo:
+def resolve_pr(
+    repo_root: Path,
+    number: int,
+    *,
+    remote: str,
+    repo: str | None = None,
+    timeout: float | None = None,
+) -> PrInfo:
     """Resolve PR metadata via `gh pr view`.
 
     Pre-flights `git remote get-url <remote>` to fail fast with a clear
@@ -171,7 +178,7 @@ def resolve_pr(repo_root: Path, number: int, *, remote: str, repo: str | None = 
     repo it may not land on `remote`. This pre-flight only guarantees that the
     remote jailbee itself fetches from is a GitHub one.
     """
-    _validate_github_origin(repo_root, remote)
+    _validate_github_origin(repo_root, remote, timeout=timeout)
     cmd = ["gh", "pr", "view", str(number), "--json", GH_PR_VIEW_JSON_FIELDS]
     if repo is not None:
         cmd += ["--repo", repo]
@@ -182,6 +189,7 @@ def resolve_pr(repo_root: Path, number: int, *, remote: str, repo: str | None = 
             capture_output=True,
             text=True,
             check=False,
+            timeout=timeout,
         )
     except FileNotFoundError as e:
         raise PrResolveError("--pr requires the 'gh' CLI. Install: https://cli.github.com/") from e
@@ -1025,7 +1033,9 @@ def _run_gh_mutation(repo_root: Path, cmd: list[str], label: str) -> None:
         raise PrEditError(f"'{label}' failed: {proc.stderr.strip()}")
 
 
-def _validate_github_origin(repo_root: Path, remote: str, *, label: str = "--pr") -> None:
+def _validate_github_origin(
+    repo_root: Path, remote: str, *, label: str = "--pr", timeout: float | None = None
+) -> None:
     """Fail fast unless `remote` exists in `repo_root` and points at GitHub."""
     try:
         proc = subprocess.run(
@@ -1034,6 +1044,7 @@ def _validate_github_origin(repo_root: Path, remote: str, *, label: str = "--pr"
             capture_output=True,
             text=True,
             check=False,
+            timeout=timeout,
         )
     except (FileNotFoundError, OSError) as e:
         raise PrResolveError(f"{label} requires git to be installed and on PATH") from e

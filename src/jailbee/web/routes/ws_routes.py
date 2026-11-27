@@ -227,8 +227,12 @@ async def _receive(
                             if isinstance(message, SetCardSettings):
                                 card = card_settings.normalize(message.card)
                                 popup = card_settings.normalize(message.popup)
-                                card_settings.save(ctx.deps.engine, card, popup)
-                            card, popup = card_settings.load(ctx.deps.engine)
+                                await run_in_threadpool(
+                                    card_settings.save, ctx.deps.engine, card, popup
+                                )
+                            card, popup = await run_in_threadpool(
+                                card_settings.load, ctx.deps.engine
+                            )
                             result = CardSettings(
                                 request_id=message.request_id
                                 if isinstance(message, SetCardSettings)
