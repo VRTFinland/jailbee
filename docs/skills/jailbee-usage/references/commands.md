@@ -450,6 +450,7 @@ suggestions, in its own style, instead of a generic router message.
 Host-side only; included in every install. Full guide: `docs/web-dashboard.md`.
 Transcript Markdown links and bare HTTP(S) URLs open in a new tab with safe link
 attributes. Bare links exclude sentence punctuation, preserve balanced parentheses,
+keep surrounding Markdown emphasis (including `**see https://example.com**`),
 and leave code spans, fenced code and non-allowlisted schemes as text.
 The transcript reader can message its live Claude session when
 `remote.web.agent_chat` is enabled (the default; set it to false to opt out). Messages use the same tmux paste

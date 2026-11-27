@@ -12,6 +12,7 @@ resource. Fenced code is highlighted by Pygments with CSS classes (see
 from __future__ import annotations
 
 import re
+import unicodedata
 from urllib.parse import urlsplit
 from xml.etree.ElementTree import Element
 
@@ -82,14 +83,16 @@ class _BareUrl(InlineProcessor):
         self, m: re.Match[str], data: str
     ) -> tuple[Element | str, int, int]:
         # Do not link an HTTP substring embedded inside another scheme's token.
-        prefix = re.search(r"[a-zA-Z][a-zA-Z0-9+.-]*:[^\s]*$", data[: m.start()])
+        token_start = m.start()
+        while token_start and not data[token_start - 1].isspace():
+            token_start -= 1
+        prefix = re.search(
+            r"(?<![a-zA-Z0-9+.-])[a-zA-Z][a-zA-Z0-9+.-]*:[^\s]*$",
+            data[token_start : m.start()],
+        )
         if prefix is not None and safe_url(prefix.group()) is None:
             return AtomicString(m.group()), m.start(), m.end()
         url = m.group()
-        for marker in ("**", "__", "*", "_"):
-            if data[: m.start()].endswith(marker) and url.endswith(marker):
-                url = url[: -len(marker)]
-                break
         excess = {end: url.count(end) - url.count(start) for start, end in ("()", "[]", "{}")}
         end = len(url)
         while end:
@@ -101,6 +104,34 @@ class _BareUrl(InlineProcessor):
                 end -= 1
             else:
                 break
+        # Count unmatched emphasis delimiters, including nested strong/em runs.
+        # The regex consumes each run once rather than retrying at every character.
+        if end and url[end - 1] in "*_":
+            marker_start = end - 1
+            while marker_start and url[marker_start - 1] == url[end - 1]:
+                marker_start -= 1
+            marker = url[marker_start:end]
+            open_markers = 0
+            for run in re.compile(re.escape(marker[0]) + "+").finditer(data, 0, m.start()):
+                width = len(run.group())
+                before = data[run.start() - 1] if run.start() else " "
+                after = data[run.end()] if run.end() < len(data) else " "
+                before_punct = unicodedata.category(before).startswith("P")
+                after_punct = unicodedata.category(after).startswith("P")
+                can_open = not after.isspace() and (
+                    not after_punct or before.isspace() or before_punct
+                )
+                can_close = not before.isspace() and (
+                    not before_punct or after.isspace() or after_punct
+                )
+                if marker[0] == "_":
+                    can_open = can_open and (not can_close or before_punct)
+                if can_close and open_markers:
+                    open_markers = max(0, open_markers - width)
+                elif can_open:
+                    open_markers += width
+            if open_markers >= len(marker):
+                end = marker_start
         url = url[:end]
         link = Element("a", href=url)
         link.text = AtomicString(url)

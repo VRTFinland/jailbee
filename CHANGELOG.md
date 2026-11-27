@@ -58,8 +58,8 @@ before editing `## Unreleased`.
   open panel, current question and input focus. One send or confirmed discard handles
   the whole sequence; untouched older question sets drop out. In-flight sends remain authoritative
   across reconnects and transcript reloads. Bare HTTP(S) URLs in transcript prose
-  become safe new-tab links, excluding trailing sentence punctuation and leaving
-  code unchanged ([#174](https://github.com/VRTFinland/jailbee/issues/174)).
+  become safe new-tab links, excluding trailing sentence punctuation, preserving surrounding Markdown
+  emphasis, and leaving code unchanged ([#174](https://github.com/VRTFinland/jailbee/issues/174)).
   Claude containers also default to unattended mode for both `claude` and
   `claude-jb`: bypass permissions without the acceptance dialog, no
   AskUserQuestion or EnterPlanMode tools, automatic rejection of remaining

@@ -49,7 +49,9 @@ at least a 48px target (56px on coarse pointers), without changing the ordinary
 
 Transcript Markdown is rendered and sanitised on the server, including bare
 HTTP(S) URLs. Non-fragment links open in a new tab with `noopener noreferrer nofollow`; code
-stays unlinked. The browser renders that HTML without a second linkification pass.
+stays unlinked. Bare links leave closing emphasis and sentence punctuation outside
+the URL. Scheme checks inspect only the preceding token, never rescan all earlier prose.
+The browser renders that HTML without a second linkification pass.
 
 `Button` and `IconButton` also accept `compact` for the transcript reader's
 26px bar / 28px indicator. Drawn chrome is compact, but a pseudo-element extends
