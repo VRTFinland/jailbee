@@ -16,7 +16,10 @@ def test_keyboard_answer_round_and_shortcut_help(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    questions = "❓ **Q1** - **Deploy**: Choose.\na) Canary\nb) Stable\n\n❓ **Q2** - **Region**: Choose.\na) North\nb) South"
+    questions = (
+        "❓ **Q1** - **Deploy**: Choose.\na) Canary\nb) Stable\n\n"
+        "❓ **Q2** - **Region**: Choose.\na) North\nb) South"
+    )
     _, _, incus = open_questions(page, make_server, tmp_path, monkeypatch, latest=questions)
     page.get_by_role("button", name="Hide composer").click()
     page.keyboard.press("/")
