@@ -81,24 +81,34 @@ def test_gallery_snapshot(
         # fields in previously unseen panels). Capture again after each shift;
         # never accept an image whose measured document geometry moved.
         cdp = page.context.new_cdp_session(page)
-        for attempt in range(5):
+        for _attempt in range(5):
             group.evaluate("el => el.scrollIntoView({block: 'start', inline: 'nearest'})")
             page.evaluate("""() => new Promise(resolve => requestAnimationFrame(() =>
                 requestAnimationFrame(resolve)))""")
-            clip = page.evaluate("""el => {
+            clip = page.evaluate(
+                """el => {
                 const rect = el.getBoundingClientRect();
                 return {x: rect.left + scrollX, y: rect.top + scrollY,
                     width: rect.width, height: rect.height};
-            }""", group.element_handle())
-            image = cdp.send("Page.captureScreenshot", {
-                "format": "png", "captureBeyondViewport": True,
-                "clip": {**clip, "scale": 1},
-            })
-            after = page.evaluate("""el => {
+            }""",
+                group.element_handle(),
+            )
+            image = cdp.send(
+                "Page.captureScreenshot",
+                {
+                    "format": "png",
+                    "captureBeyondViewport": True,
+                    "clip": {**clip, "scale": 1},
+                },
+            )
+            after = page.evaluate(
+                """el => {
                 const rect = el.getBoundingClientRect();
                 return {x: rect.left + scrollX, y: rect.top + scrollY,
                     width: rect.width, height: rect.height};
-            }""", group.element_handle())
+            }""",
+                group.element_handle(),
+            )
             if all(abs(clip[key] - after[key]) < 1 for key in clip):
                 break
         else:
