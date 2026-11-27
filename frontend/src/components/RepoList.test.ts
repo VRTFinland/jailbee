@@ -79,6 +79,27 @@ describe("RepoList", () => {
         expect(wrapper.findAll("li.row").map(r => r.attributes("data-container"))).toEqual([a.name, b.name, c.name])
     })
 
+    it("keeps arriving descendants contiguous while preserving root and sibling reading order", async () => {
+        const wrapper = mountList()
+        const base = view.repos[0].containers[0]
+        const parent = {...base, name: "parent", depth: 0, indent: ""}
+        const unrelated = {...base, name: "unrelated", depth: 0, indent: ""}
+        const child = {...base, name: "child", depth: 1, indent: "└ "}
+        const sibling = {...child, name: "sibling"}
+        const grandchild = {...child, name: "grandchild", depth: 2, indent: "  └ "}
+        const snapshot = (containers: typeof base[]) => ({...view, repos: [{prefix: "alpha", containers}]})
+        const names = () => wrapper.findAll("li.row").map(row => row.attributes("data-container"))
+        await wrapper.setProps({view: snapshot([parent, unrelated])})
+        await wrapper.setProps({view: snapshot([parent, child, unrelated])})
+        expect(names()).toEqual(["parent", "child", "unrelated"])
+        // Depth is the tree protocol, including rows without orchestration metadata.
+        await wrapper.setProps({view: snapshot([unrelated, parent, sibling, child, grandchild])})
+        expect(names()).toEqual(["parent", "child", "grandchild", "sibling", "unrelated"])
+        await wrapper.setProps({view: snapshot([unrelated, parent, sibling, child, grandchild])})
+        expect(names()).toEqual(["parent", "child", "grandchild", "sibling", "unrelated"])
+        wrapper.unmount()
+    })
+
     it("expands and collapses quiet containers even in a fully quiet repository", async () => {
         updateSettings({containerFilter: "active"})
         const wrapper = mountList()

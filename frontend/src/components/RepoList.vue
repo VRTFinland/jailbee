@@ -27,11 +27,34 @@ const order = ref<Record<string, string[]>>({})
 watch(() => props.view.repos, repos => {
     const next: Record<string, string[]> = {}
     for (const repo of repos) {
+        // Stabilize roots and siblings, not the flattened tree: a new descendant
+        // must stay inside its parent's subtree rather than follow unrelated roots.
+        const parents = new Map<string, string | undefined>()
+        const ancestors: ContainerRow[] = []
+        for (const row of repo.containers) {
+            while (ancestors.length && ancestors[ancestors.length - 1].depth >= row.depth) ancestors.pop()
+            parents.set(row.name, ancestors.at(-1)?.name)
+            ancestors.push(row)
+        }
         const names = repo.containers.map(row => row.name)
         const present = new Set(names)
         const kept = (order.value[repo.prefix] ?? []).filter(name => present.has(name))
         const known = new Set(kept)
-        next[repo.prefix] = [...kept, ...names.filter(name => !known.has(name))]
+        const siblings = new Map<string | undefined, string[]>()
+        for (const name of [...kept, ...names.filter(name => !known.has(name))]) {
+            const parent = parents.get(name)
+            const group = siblings.get(parent) ?? []
+            group.push(name)
+            siblings.set(parent, group)
+        }
+        const flattened: string[] = []
+        const pending = [...(siblings.get(undefined) ?? [])].reverse()
+        while (pending.length) {
+            const name = pending.pop()!
+            flattened.push(name)
+            pending.push(...[...(siblings.get(name) ?? [])].reverse())
+        }
+        next[repo.prefix] = flattened
     }
     order.value = next
 }, {immediate: true, flush: "sync"})
