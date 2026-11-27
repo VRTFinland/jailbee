@@ -23,7 +23,7 @@ describe("agent composer", () => {
         const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, set}})
         await w.get('[aria-label="Hide composer"]').trigger('click')
         expect(w.get('[aria-label="Answer questions"]').isVisible()).toBe(false)
-        expect(w.get('[aria-label="Message agent, 1 pending question"]').exists()).toBe(true)
+        expect(w.find('[aria-label="Message agent, 1 pending question"]').exists()).toBe(true)
         expect(w.get('.badge').text()).toBe('1')
         w.unmount()
     })

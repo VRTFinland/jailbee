@@ -5,7 +5,7 @@ import StatusChip from "../components/ui/StatusChip.vue"
 import {agentStatus} from "../components/ui/status"
 import ReaderShortcuts from "../components/ReaderShortcuts.vue"
 import {readerShortcuts} from "../readerShortcuts"
-import {useAnswerSets} from "../composables/useAnswerSets"
+import {useAnswerSets, type AnswerSequence} from "../composables/useAnswerSets"
 import {parseQuestionSet} from "../questions"
 import AgentComposer from "../components/AgentComposer.vue"
 import TranscriptEntry from "../components/ui/TranscriptEntry.vue"
@@ -179,17 +179,23 @@ const answerSets = useAnswerSets(
 )
 const {sequence: answerSequence, hasNewer: newerAnswerMessage} = answerSets
 const answerSet = computed(() => agentId.value === null && loadedAnswerSession.value === answerSessionKey.value ? answerSequence.value?.set ?? null : null)
+let builtAnswers: {sequence: AnswerSequence; session: string} | null = null
+function captureAnswers() {
+    const sequence = answerSequence.value
+    builtAnswers = sequence ? {sequence: {set: {questions: sequence.set.questions.map(question => ({...question, options: question.options.map(option => ({...option}))}))}, answers: sequence.answers.map(answer => ({...answer})), sourceIds: [...sequence.sourceIds]}, session: answerSessionKey.value} : null
+}
 async function sendFreeMessage(text: string) {
     const sent = answerSequence.value
     const sourceSession = answerSessionKey.value
-    if (await sendMessage(text) && sent && sourceSession === answerSessionKey.value) answerSets.complete(sent)
+    if (await sendMessage(text) && sent && sourceSession === answerSessionKey.value) answerSets.dismiss(sent.sourceIds)
 }
 async function sendAnswers(text: string) {
-    const sent = answerSequence.value
-    const sourceSession = answerSessionKey.value
-    if (sent && await sendMessage(text) && sourceSession === answerSessionKey.value) {
-        answerSets.complete(sent)
+    const built = builtAnswers
+    if (built && await sendMessage(text) && built.session === answerSessionKey.value) {
+        answerSets.complete(built.sequence)
+        if (builtAnswers === built) builtAnswers = null
         await nextTick()
+        await jump("end")
         await composerEl.value?.focusMessage()
     }
 }
@@ -664,7 +670,7 @@ watch(
                 <AgentComposer v-if="agentId === null && !chatDisabled" v-model:draft="draft" ref="composerEl" class="agent-composer"
                     :available="transcript.chat?.available ?? false" :set="answerSet" :answers="answerSequence?.answers" :newer="newerAnswerMessage" :answer-key="answerSessionKey"
                     :reason="transcript.chat?.message || 'Messaging is unavailable.'"
-                    :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendFreeMessage" @send-answers="sendAnswers" @update:answers="answerSets.updateAnswers" @show="showQuestion" @discard="answerSets.dismiss()" />
+                    :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendFreeMessage" @build-answers="captureAnswers" @send-answers="sendAnswers" @update:answers="answerSets.updateAnswers" @show="showQuestion" @discard="answerSets.dismiss()" />
             </template>
             <ReaderShortcuts v-model:open="shortcutsOpen" @close-auto-focus="restoreShortcutsFocus" />
             <PageNav :pager="pager" />
