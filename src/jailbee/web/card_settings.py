@@ -9,10 +9,14 @@ from jailbee.db.models import ViewPrefs
 
 # Network was already shown on cards before field selection was introduced.
 FIELDS = (
-    ("agent", "Agent activity", True), ("cpu", "CPU", True),
-    ("memory", "Memory", True), ("git", "Git", True),
-    ("pr", "Pull request", True), ("inbox", "Inbox", True),
-    ("warnings", "Warnings", True), ("network", "Network", True),
+    ("agent", "Agent activity", True),
+    ("cpu", "CPU", True),
+    ("memory", "Memory", True),
+    ("git", "Git", True),
+    ("pr", "Pull request", True),
+    ("inbox", "Inbox", True),
+    ("warnings", "Warnings", True),
+    ("network", "Network", True),
     ("metadata", "Metadata", False),
 )
 NAMES = tuple(name for name, _, _ in FIELDS)

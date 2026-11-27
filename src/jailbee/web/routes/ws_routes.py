@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from starlette.concurrency import run_in_threadpool
 
+from jailbee.web import card_settings
 from jailbee.web.auth import SessionInfo
 from jailbee.web.context import WebContext
 from jailbee.web.deps import anonymous_session, get_context
@@ -25,21 +26,23 @@ from jailbee.web.protocol import (
     CLOSE_PROTOCOL_MISMATCH,
     CLOSE_UNAUTHORIZED,
     PROTOCOL_VERSION,
+    CardSettings,
+    CardSettingsError,
     ClientAuth,
-    GetCardSettings, SetCardSettings, CardSettings, CardSettingsError,
     ContainerDetails,
     ContainerDetailsError,
     ContainerDetailsRequest,
     ContainerDetailsView,
     FrontPage,
+    GetCardSettings,
     HistorySample,
     ProtocolError,
     ServerHello,
+    SetCardSettings,
     Status,
     decode_client,
     encode,
 )
-from jailbee.web import card_settings
 from jailbee.web.state import Subscriber
 from jailbee.web.view import _card, front_page_view
 from jailbee.web.ws_follow import ConnectionFollows
@@ -226,7 +229,22 @@ async def _receive(
                                 popup = card_settings.normalize(message.popup)
                                 card_settings.save(ctx.deps.engine, card, popup)
                             card, popup = card_settings.load(ctx.deps.engine)
-                            result = CardSettings(request_id=message.request_id if isinstance(message, SetCardSettings) else None, fields=[{"name": n, "label": label, "card_default": default, "card_available": n != "metadata"} for n, label, default in card_settings.FIELDS], card=card, popup=popup)
+                            result = CardSettings(
+                                request_id=message.request_id
+                                if isinstance(message, SetCardSettings)
+                                else None,
+                                fields=[
+                                    {
+                                        "name": n,
+                                        "label": label,
+                                        "card_default": default,
+                                        "card_available": n != "metadata",
+                                    }
+                                    for n, label, default in card_settings.FIELDS
+                                ],
+                                card=card,
+                                popup=popup,
+                            )
                             if isinstance(message, SetCardSettings):
                                 for listener, check in tuple(ctx.card_listeners.items()):
                                     if await check():
@@ -236,7 +254,9 @@ async def _receive(
                         except ValueError as exc:
                             await outbox.send(CardSettingsError(message=str(exc)))
                         except Exception:
-                            await outbox.send(CardSettingsError(message="Card settings unavailable"))
+                            await outbox.send(
+                                CardSettingsError(message="Card settings unavailable")
+                            )
                 elif isinstance(message, ContainerDetailsRequest):
                     if not await authorized():
                         return

@@ -121,16 +121,36 @@ class CardSettingsError(_Message):
 
 
 ClientMessage = Annotated[
-    ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | GetCardSettings | SetCardSettings, Field(discriminator="type")
+    ClientAuth
+    | Subscribe
+    | Unsubscribe
+    | ContainerDetailsRequest
+    | GetCardSettings
+    | SetCardSettings,
+    Field(discriminator="type"),
 ]
 """Every client message type."""
 
-_CLIENT: TypeAdapter[ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | GetCardSettings | SetCardSettings] = TypeAdapter(
-    ClientMessage
-)
+_CLIENT: TypeAdapter[
+    ClientAuth
+    | Subscribe
+    | Unsubscribe
+    | ContainerDetailsRequest
+    | GetCardSettings
+    | SetCardSettings
+] = TypeAdapter(ClientMessage)
 
 
-def decode_client(text: str) -> ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | GetCardSettings | SetCardSettings:
+def decode_client(
+    text: str,
+) -> (
+    ClientAuth
+    | Subscribe
+    | Unsubscribe
+    | ContainerDetailsRequest
+    | GetCardSettings
+    | SetCardSettings
+):
     try:
         return _CLIENT.validate_json(text)
     except ValidationError as exc:
@@ -484,7 +504,17 @@ class SubscribeError(_Message):
     message: str
 
 
-ServerMessageType = ServerHello | FrontPage | Status | TranscriptAppend | SubscribeError | ContainerDetails | ContainerDetailsError | CardSettings | CardSettingsError
+ServerMessageType = (
+    ServerHello
+    | FrontPage
+    | Status
+    | TranscriptAppend
+    | SubscribeError
+    | ContainerDetails
+    | ContainerDetailsError
+    | CardSettings
+    | CardSettingsError
+)
 
 ServerMessage = Annotated[ServerMessageType, Field(discriminator="type")]
 

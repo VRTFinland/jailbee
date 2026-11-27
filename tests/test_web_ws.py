@@ -219,7 +219,9 @@ def test_card_settings_default_and_round_trip(started: tuple[TestClient, str]) -
         assert default["type"] == "card_settings"
         assert default["card"] is None and default["popup"] is None
         assert [f["name"] for f in default["fields"]][:3] == ["agent", "cpu", "memory"]
-        ws.send_json({"type": "set_card_settings", "v": PROTOCOL_VERSION, "card": [], "popup": ["cpu"]})
+        ws.send_json(
+            {"type": "set_card_settings", "v": PROTOCOL_VERSION, "card": [], "popup": ["cpu"]}
+        )
         saved = ws.receive_json()
         assert saved["card"] == [] and saved["popup"] == ["cpu"]
     with client.websocket_connect("/api/ws") as ws:
@@ -235,9 +237,13 @@ def test_card_settings_broadcast_validation_and_last_write(started: tuple[TestCl
         for ws in (a, b):
             ws.send_text(auth(token))
             ws.receive_json()
-        a.send_json({"type": "set_card_settings", "v": PROTOCOL_VERSION, "card": ["bogus"], "popup": None})
+        a.send_json(
+            {"type": "set_card_settings", "v": PROTOCOL_VERSION, "card": ["bogus"], "popup": None}
+        )
         assert a.receive_json()["type"] == "card_settings_error"
-        a.send_json({"type": "set_card_settings", "v": PROTOCOL_VERSION, "card": ["cpu"], "popup": None})
+        a.send_json(
+            {"type": "set_card_settings", "v": PROTOCOL_VERSION, "card": ["cpu"], "popup": None}
+        )
         assert a.receive_json()["card"] == ["cpu"]
         assert b.receive_json()["card"] == ["cpu"]
         b.send_json({"type": "set_card_settings", "v": PROTOCOL_VERSION, "card": [], "popup": []})

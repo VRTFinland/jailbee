@@ -254,7 +254,9 @@ def test_web_preferences_migrate_additively_and_old_writes_preserve_them() -> No
     engine = _engine()
     with engine.begin() as conn:
         conn.exec_driver_sql("INSERT INTO schema_meta (id, version) VALUES (1, 31)")
-        conn.exec_driver_sql("INSERT INTO view_prefs (frontend, columns) VALUES (?, ?)", ("tui", '["name"]'))
+        conn.exec_driver_sql(
+            "INSERT INTO view_prefs (frontend, columns) VALUES (?, ?)", ("tui", '["name"]')
+        )
         conn.exec_driver_sql("ALTER TABLE view_prefs DROP COLUMN card_fields")
         conn.exec_driver_sql("ALTER TABLE view_prefs DROP COLUMN popup_fields")
     _ensure_schema(engine)
@@ -263,4 +265,7 @@ def test_web_preferences_migrate_additively_and_old_writes_preserve_them() -> No
     save_view_state(engine, "web", ViewState(columns=("name",)))
     assert load(engine) == ([], ["cpu"])
     with engine.begin() as conn:
-        assert conn.exec_driver_sql("SELECT columns FROM view_prefs WHERE frontend = 'tui'").scalar() == '["name"]'
+        assert (
+            conn.exec_driver_sql("SELECT columns FROM view_prefs WHERE frontend = 'tui'").scalar()
+            == '["name"]'
+        )
