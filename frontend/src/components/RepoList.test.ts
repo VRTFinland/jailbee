@@ -73,7 +73,7 @@ describe("RepoList", () => {
         await wrapper.setProps({view: snapshot([a, b], [a.name])})
         await wrapper.setProps({view: snapshot([b, a, c], [a.name, c.name])})
         expect(wrapper.findAll("li.row").map(r => r.attributes("data-container"))).toEqual([a.name, c.name])
-        await wrapper.get('[data-repo="alpha"] button').trigger("click")
+        await wrapper.findAll('[data-repo="alpha"] button').find(button => button.text().includes("quiet container"))!.trigger("click")
         expect(wrapper.findAll("li.row").map(r => r.attributes("data-container"))).toEqual([a.name, b.name, c.name])
         await wrapper.setProps({view: snapshot([c, b, a], [a.name, c.name])})
         expect(wrapper.findAll("li.row").map(r => r.attributes("data-container"))).toEqual([a.name, b.name, c.name])
@@ -132,7 +132,8 @@ describe("RepoList", () => {
                 {...view.repos[0].containers[0], state, phase: null, agent: null},
             ]}]}})
             expect(wrapper.find(".status-chip").exists()).toBe(false)
-            expect(wrapper.get(".ring").attributes("aria-label")).toBe(state.toLowerCase())
+            expect(wrapper.get(".ring").attributes("aria-label")).toBe("Show details for 1")
+            expect(wrapper.get(".state-word").text()).toBe(state.toLowerCase())
         }
     })
 
