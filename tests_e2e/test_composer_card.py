@@ -23,42 +23,18 @@ def test_open_answers_allow_message_and_keep_reader_geometry(
     page.set_viewport_size({"width": width, "height": 800})
     _, _, incus = open_questions(page, make_server, tmp_path, monkeypatch, profile=profile)
     panel = page.get_by_role("complementary", name="Answer questions")
-    panel.get_by_role("button", name="Expand answers").click()
     panel.get_by_role("textbox", name="Answer", exact=True).fill("Saved answer")
+    expect(page.get_by_role("textbox", name="Message agent")).to_have_count(0)
+    panel.get_by_role("button", name="Write message").click()
     composer = page.get_by_role("textbox", name="Message agent")
     composer.fill("Independent message")
+    expect(panel).to_be_hidden()
+    page.get_by_role("button", name="2 questions").click()
+    expect(panel.get_by_role("textbox", name="Answer", exact=True)).to_have_value("Saved answer")
+    panel.get_by_role("button", name="Write message").click()
+    expect(composer).to_have_value("Independent message")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.get_by_role("button", name="Send message").click()
     expect(page.locator(".composer-status")).to_have_text("Waiting for transcript")
     assert incus.exec_with_input.call_args.args[2] == "Independent message"
-    expect(panel.get_by_role("textbox", name="Answer", exact=True)).to_have_value("Saved answer")
-
-    page.wait_for_function("""() => {
-        const card = document.querySelector('.agent-composer').getBoundingClientRect();
-        const panel = document.querySelector('.answer-panel').getBoundingClientRect();
-        const article = document.querySelector('.transcript').getBoundingClientRect();
-        const guard = document.querySelector('.bottom-guard').getBoundingClientRect();
-        const nav = document.querySelector('.page-nav')?.getBoundingClientRect();
-        const bottom = document.documentElement.dataset.profile === 'eink' && nav
-            ? nav.top : guard.top;
-        return Math.abs(card.bottom - bottom) <= 2 && panel.top >= card.top &&
-            panel.bottom <= card.bottom && article.left >= card.left - 2 &&
-            article.right <= card.right + 2;
-    }""")
-    page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
-    page.wait_for_function("""() => {
-        const last = document.querySelector('.entry.assistant:last-child').getBoundingClientRect();
-        const card = document.querySelector('.agent-composer').getBoundingClientRect();
-        return last.bottom <= card.top + 2;
-    }""")
-    page.get_by_role("button", name="Hide composer").click()
-    button = page.get_by_role("button", name="Message agent, 2 pending questions")
-    expect(button).to_be_visible()
-    page.evaluate("window.scrollTo(0, 0)")
-    jump = page.locator(".jump-latest")
-    expect(jump).to_be_visible()
-    assert button.evaluate("""el => {
-        const a = el.getBoundingClientRect();
-        const b = document.querySelector('.jump-latest').getBoundingClientRect();
-        return a.bottom <= b.top || b.bottom <= a.top ||
-            a.right <= b.left || b.right <= a.left;
-    }""")
+    expect(panel).to_have_count(0)

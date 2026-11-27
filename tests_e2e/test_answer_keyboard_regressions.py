@@ -21,13 +21,16 @@ def test_note_enter_does_not_send_message_during_discard_confirmation(
 ) -> None:
     _, _, incus = open_questions(page, make_server, tmp_path, monkeypatch, latest=QUESTION)
     message = page.get_by_role("textbox", name="Message agent")
+    page.get_by_role("button", name="Write message").click()
     message.fill("Free message draft")
-    page.get_by_role("button", name="Expand answers").click()
+    page.get_by_role("button", name="1 question").click()
     page.get_by_role("button", name="Optional note").click()
     page.get_by_role("button", name="Discard answers").click()
     page.get_by_role("textbox", name="Optional note").press("Enter")
     expect(page.get_by_role("button", name="Confirm discard answers")).to_be_visible()
+    page.get_by_role("button", name="Write message").click()
     expect(message).to_have_value("Free message draft")
+    page.get_by_role("button", name="1 question").click()
     page.get_by_role("textbox", name="Optional note").press("Escape")
     expect(page.get_by_role("button", name="Confirm discard answers")).to_have_count(0)
     expect(page.get_by_role("radio", name="a) Canary")).to_be_focused()
@@ -80,7 +83,7 @@ def test_eink_page_letters_with_focused_radio(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     open_questions(page, make_server, tmp_path, monkeypatch, latest=QUESTION, profile="eink")
-    page.get_by_role("button", name="Expand answers").click()
+    page.keyboard.press(".")
     radio = page.get_by_role("radio", name="a) Canary")
     expect(radio).to_be_focused()
     indicator = page.locator(".page-indicator")
@@ -107,7 +110,7 @@ def test_free_answer_note_escape_and_newlines(
         monkeypatch,
         latest="❓ **Q1** - **Owner**: Who?",
     )
-    page.get_by_role("button", name="Expand answers").click()
+    page.keyboard.press(".")
     answer = page.get_by_role("textbox", name="Answer", exact=True)
     answer.fill("First")
     answer.press("Shift+Enter")
@@ -119,8 +122,8 @@ def test_free_answer_note_escape_and_newlines(
     expect(answer).to_be_focused()
     page.keyboard.press("Escape")
     page.keyboard.press("Enter")
-    expect(page.get_by_role("button", name="Send answers")).to_be_focused()
-    page.keyboard.press("Shift+Enter")
+    expect(page.get_by_role("textbox", name="Message agent")).to_be_focused()
+    page.get_by_role("button", name="1 question").click()
     expect(answer).to_be_focused()
 
 
@@ -134,7 +137,7 @@ def test_shift_enter_returns_from_unanswered_summary(
     page.get_by_role("button", name="Hide composer").click()
     page.keyboard.press(".")
     page.keyboard.press("Enter")
-    expect(page.get_by_role("button", name="Send answers")).to_be_disabled()
+    expect(page.get_by_role("textbox", name="Message agent")).to_have_count(0)
     page.keyboard.press("Shift+Enter")
     expect(page.get_by_role("radio", name="a) Canary")).to_be_focused()
     assert incus.exec_with_input.call_count == 0

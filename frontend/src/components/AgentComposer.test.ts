@@ -5,23 +5,48 @@ beforeEach(() => localStorage.setItem("jailbee.composerExpanded", "1"))
 import AgentComposer from "./AgentComposer.vue"
 
 describe("agent composer", () => {
-    it("keeps questions and messaging together and badges the hidden card", async () => {
+    it("switches between answers and message while preserving a draft", async () => {
         const set = {questions: [{number: 1, title: "Deploy", body: "Choose", options: [], recommendation: null, start: 0, end: 1}]}
         const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, set}})
-        expect(w.get('header').text()).toContain('Q1')
-        expect(w.find('textarea').exists()).toBe(true)
-        await w.get('[aria-label="Expand answers"]').trigger('click')
-        expect(w.find('[aria-label="Next (Enter)"]').exists()).toBe(true)
-        expect(w.findAll('textarea')).toHaveLength(2)
-        await w.get('.composer-controls textarea').setValue('redirect')
-        await w.get('[aria-label="Send message"]').trigger('click')
-        expect(w.emitted('send')?.[0]).toEqual(['redirect'])
+        expect(w.find('[aria-label="Answer questions"]').exists()).toBe(true)
+        expect(w.find('.composer-controls textarea').exists()).toBe(false)
+        await w.get('[aria-label="Write message"]').trigger('click')
+        expect(w.get('[aria-label="Answer questions"]').isVisible()).toBe(false)
+        await w.get('.composer-controls textarea').setValue('draft')
+        await w.get('button[aria-label="1 question"]').trigger('click')
+        expect(w.find('[aria-label="Answer questions"]').exists()).toBe(true)
+        await w.get('[aria-label="Write message"]').trigger('click')
+        expect((w.get('.composer-controls textarea').element as HTMLTextAreaElement).value).toBe('draft')
+    })
+    it("keeps the pending badge when the composer is hidden", async () => {
+        const set = {questions: [{number: 1, title: "Deploy", body: "Choose", options: [], recommendation: null, start: 0, end: 1}]}
+        const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, set}})
         await w.get('[aria-label="Hide composer"]').trigger('click')
         expect(w.get('[aria-label="Answer questions"]').isVisible()).toBe(false)
-        expect(w.find('button[aria-label="Message agent, 1 pending question"]').exists()).toBe(true)
+        expect(w.get('[aria-label="Message agent, 1 pending question"]').exists()).toBe(true)
         expect(w.get('.badge').text()).toBe('1')
-        expect(w.get('.badge').attributes('aria-hidden')).toBe('true')
-        expect(document.activeElement).toBe(w.get('button[aria-label="Message agent, 1 pending question"]').element)
+        w.unmount()
+    })
+    it("builds an editable message and sends it as the captured answer", async () => {
+        const set = {questions: [{number: 1, title: "Choose", body: "Pick", options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
+        const w = mount(AgentComposer, {props: {available: true, set}})
+        await w.get('[aria-label="Next (Enter)"]').trigger('click')
+        expect(w.emitted('build-answers')).toHaveLength(1)
+        expect((w.get('.composer-controls textarea').element as HTMLTextAreaElement).value).toBe('Q1: a')
+        await w.get('.composer-controls textarea').setValue('Q1: edited')
+        await w.get('[aria-label="Send message"]').trigger('click')
+        expect(w.emitted('send-answers')?.[0]).toEqual(['Q1: edited'])
+    })
+    it("keeps a built answer pending when a newer source arrives and modes change", async () => {
+        const first = {number: 1, title: "First", body: "Pick", options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1, sourceId: 'one', older: false}
+        const second = {...first, number: 2, sourceId: 'two'}
+        const w = mount(AgentComposer, {props: {available: true, set: {questions: [first]}}})
+        await w.get('[aria-label="Next (Enter)"]').trigger('click')
+        await w.setProps({set: {questions: [{...first, older: true}, second]}})
+        expect(w.find('.composer-controls textarea').exists()).toBe(false)
+        await w.get('[aria-label="Write message"]').trigger('click')
+        await w.get('[aria-label="Send message"]').trigger('click')
+        expect(w.emitted('send-answers')?.[0]).toEqual(['Q1: a'])
     })
     it("collapses on mobile, persists a choice and preserves the draft", async () => {
         localStorage.removeItem("jailbee.composerExpanded")

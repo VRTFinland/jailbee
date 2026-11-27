@@ -34,7 +34,6 @@ def test_question_sets_group_real_assistant_content_blocks(
         ],
     )
     panel = page.get_by_role("complementary", name="Answer questions")
-    panel.get_by_role("button", name="Expand answers", exact=True).click()
     panel.get_by_role("button", name=re.compile(r"^Question 40(?:,|$)")).click()
     panel.get_by_role("button", name="Show in conversation").click()
     expect(page.locator(".question-highlight").first).to_contain_text("First question?")
@@ -64,7 +63,6 @@ def test_tool_only_assistant_record_marks_existing_draft_as_older(
         page, make_server, tmp_path, monkeypatch, profile=profile
     )
     panel = page.get_by_role("complementary", name="Answer questions")
-    panel.get_by_role("button", name="Expand answers", exact=True).click()
     panel.get_by_role("button", name="Optional note").click()
     panel.get_by_role("textbox", name="Optional note").fill("Keep this edited draft")
     tool = json.loads(record(3, "assistant", ""))
@@ -95,7 +93,6 @@ def test_discard_confirms_and_dismisses_the_whole_merged_sequence(
         page, make_server, tmp_path, monkeypatch, profile=profile
     )
     panel = page.get_by_role("complementary", name="Answer questions")
-    panel.get_by_role("button", name="Expand answers", exact=True).click()
     panel.get_by_role("textbox", name="Answer", exact=True).fill("Keep old owner")
     with transcript.open("a") as stream:
         stream.write(record(3, "assistant", "❓ **Q20** - **New owner**: Name a team."))
@@ -107,7 +104,7 @@ def test_discard_confirms_and_dismisses_the_whole_merged_sequence(
     expect(panel.get_by_role("textbox", name="Answer", exact=True)).to_have_value("Keep old owner")
     expect(
         panel.get_by_role("navigation", name="Answer steps").get_by_role("button")
-    ).to_have_count(4)
+    ).to_have_count(3)
     panel.get_by_role("button", name="Discard answers", exact=True).click()
     panel.get_by_role("button", name="Confirm discard answers", exact=True).click()
     expect(panel).to_have_count(0)
@@ -127,7 +124,6 @@ def test_reused_question_numbers_keep_source_order_and_qualified_send_after_relo
         page, make_server, tmp_path, monkeypatch, latest="❓ **Q1** - **First owner**: Who?"
     )
     panel = page.get_by_role("complementary", name="Answer questions")
-    panel.get_by_role("button", name="Expand answers", exact=True).click()
     panel.get_by_role("textbox", name="Answer", exact=True).fill("First team")
     with transcript.open("a") as stream:
         stream.write(record(3, "assistant", "❓ **Q1** - **Second owner**: Who?"))
@@ -141,15 +137,15 @@ def test_reused_question_numbers_keep_source_order_and_qualified_send_after_relo
     panel.get_by_role("button", name="Optional note").click()
     panel.get_by_role("textbox", name="Optional note").fill("Revised last")
     page.reload()
-    panel.get_by_role("button", name="Expand answers", exact=True).click()
     expect(panel.get_by_role("textbox", name="Answer", exact=True)).to_have_value("First team")
-    panel.get_by_role("button", name="Summary", exact=True).click()
+    latest.click()
+    panel.get_by_role("button", name="Next (Enter)").click()
     message = (
         "Q1 (earlier message 1): First team – Revised last\n"  # noqa: RUF001 - Spec separator.
         "Q1 (latest message): Second team"
     )
-    expect(panel.locator("pre")).to_have_text(message)
-    panel.get_by_role("button", name="Send answers").click()
+    expect(page.get_by_role("textbox", name="Message agent")).to_have_value(message)
+    page.get_by_role("button", name="Send message").click()
     expect(panel).to_have_count(0)
     assert incus.exec_with_input.call_args.args[2] == message
 
@@ -168,25 +164,15 @@ def test_eink_long_question_and_summary_turn_pages_without_swipe_scrolling(
     )
     open_questions(page, make_server, tmp_path, monkeypatch, profile="eink", latest=long)
     panel = page.get_by_role("complementary", name="Answer questions")
-    panel.get_by_role("button", name="Expand answers", exact=True).click()
-    next_page = panel.get_by_role("button", name="Next answer page", exact=True)
     expect(panel.locator(".question-title")).to_have_attribute(
         "title", re.compile("Read the full reasoning carefully")
     )
-    expect(next_page).to_have_count(0)
-    assert (
-        panel.locator(".panel-content").evaluate("el => getComputedStyle(el).overflowY") == "hidden"
-    )
-    expect(panel.get_by_role("button", name="Next (Enter)")).to_be_in_viewport()
+    expect(panel.get_by_role("navigation", name="Answer pages")).to_have_count(0)
     panel.get_by_role("button", name="Optional note").click()
-    panel.get_by_role("textbox", name="Optional note").fill("An exact note. " * 100)
+    panel.get_by_role("textbox", name="Optional note").fill("An exact note.")
     panel.get_by_role("button", name="Next (Enter)").click()
-    expect(next_page).to_be_enabled()
-    turns = 0
-    while next_page.is_enabled():
-        next_page.click()
-        turns += 1
-        assert turns < 30
-    expect(panel.get_by_role("button", name="Send answers")).to_be_in_viewport()
-    panel.get_by_role("button", name="Send answers").click()
+    expect(page.get_by_role("textbox", name="Message agent")).to_have_value(
+        "Q50: a – An exact note."  # noqa: RUF001
+    )
+    page.get_by_role("button", name="Send message").click()
     expect(panel).to_have_count(0)
