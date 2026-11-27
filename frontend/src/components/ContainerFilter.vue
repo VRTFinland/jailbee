@@ -5,11 +5,7 @@ import Button from "./ui/Button.vue"
 import Icon from "./ui/Icon.vue"
 import Menu from "./ui/Menu.vue"
 
-const filters = [
-    {value: "all", label: "All", icon: "all"},
-    {value: "running", label: "Running", icon: "running"},
-    {value: "active", label: "Active", icon: "active"},
-] as const
+import {CONTAINER_FILTERS as filters} from "../containerFilters"
 const current = computed(() => filters.find(filter => filter.value === settings.containerFilter)!)
 function select(value: string) {
     const filter = filters.find(filter => filter.value === value)

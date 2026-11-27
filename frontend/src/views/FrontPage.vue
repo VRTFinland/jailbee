@@ -37,7 +37,7 @@ const connected = computed(() => dashboard?.state.connected ?? false)
 
             <main>
                 <p v-if="view === null" class="muted">Waiting for the first update…</p>
-                <RepoList v-else :view="view" />
+                <RepoList v-else :view="view" :show-filter-notice="false" />
             </main>
             <PageNav :pager="pager" />
         </div>

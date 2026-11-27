@@ -71,7 +71,7 @@ def test_filters_keep_dimmed_parent_persist_and_follow_snapshots(
     child.agent_status = ()
     server.push(snapshot_of(repo_group("work", parent, child, idle), repo_group("other", stopped)))
     expect(rows).to_have_count(0)
-    expect(page.locator(".filter-notice")).to_have_count(0)
+    expect(page.locator(".filter-notice")).to_have_text("Showing: Active · show all")
     expect(page.get_by_text("No matching containers.")).to_be_visible()
     reveal_setting(page, "button", "All")
     page.get_by_role("button", name="All", exact=True).click()

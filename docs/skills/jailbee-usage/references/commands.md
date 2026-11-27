@@ -532,7 +532,8 @@ recent-idle freshness, including on e-ink. The choice is remembered
 per browser and follows snapshots. Nonmatching ancestors stay dimmed for tree
 context; repositories without retained rows disappear. The front page shows the
 current filter as an icon and word in the title bar; tap it for All / Running /
-Active. There is no separate device bar, filter notice or dot on the menu icon.
+Active. The front page has no separate device bar or filter notice, and the menu
+icon has no filter dot. Repository pages keep their `Showing: … · show all` line.
 The same filters remain in the menu's View section when the title bar is hidden,
 including on e-ink. On signed-in pages the menu starts with the device name and
 ends with Log out, which returns to login. The terminal dashboard is unchanged.

@@ -94,7 +94,8 @@ in this browser and follows live snapshot updates (the e-ink display profile
 keeps its normal slow/on-demand refresh). Repositories with no retained rows
 are hidden while filtering. On the front page, an icon and the current filter word
 (**All**, **Running** or **Active**) in the title bar open a one-tap filter menu.
-There is no separate device bar, filter notice or dot on the quick-settings icon.
+The front page has no separate device bar or filter notice, and the quick-settings
+icon has no filter dot. Repository pages retain their **Showing: … · show all** line.
 The quick-settings menu retains the filters in its **View** section, including
 when the title bar is hidden or the e-ink profile is selected. On signed-in pages,
 the device name is its first information row and **Log out** its last action;

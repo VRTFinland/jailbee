@@ -4,7 +4,7 @@ import {mount} from "@vue/test-utils"
 import {defineComponent} from "vue"
 import QuickSettings from "./QuickSettings.vue"
 import {beforeEach, describe, expect, it} from "vitest"
-import {reloadSettings} from "../settings"
+import {reloadSettings, updateSettings} from "../settings"
 import {createMemoryHistory} from "vue-router"
 import {createAppRouter} from "../router"
 import type {FrontPageView} from "../protocol"
@@ -83,7 +83,7 @@ describe("RepoList", () => {
         await wrapper.setProps({view: {...filteredView, filters: {...filteredView.filters,
             active: {visible: [], context: []}}}})
         expect(wrapper.findAll("li.row")).toHaveLength(0)
-        expect(wrapper.text()).not.toContain("Showing:")
+        expect(wrapper.get('.filter-notice').text()).toBe("Showing: Active · show all")
         expect(wrapper.find('.filters').exists()).toBe(false)
         expect(wrapper.find('.filter-marker').exists()).toBe(false)
         await wrapper.get('button[aria-label="Running"]').trigger("click")
@@ -93,6 +93,14 @@ describe("RepoList", () => {
         expect(wrapper.find(".filter-context").exists()).toBe(false)
         expect(wrapper.find(".filter-notice").exists()).toBe(false)
         expect(wrapper.find(".filter-marker").exists()).toBe(false)
+    })
+
+    it("lets the front page omit the filter notice without changing repository lists", async () => {
+        updateSettings({containerFilter: "active"})
+        const wrapper = mount(RepoList, {props: {view}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
+        expect(wrapper.text()).toContain("Showing: Active")
+        await wrapper.setProps({showFilterNotice: false})
+        expect(wrapper.text()).not.toContain("Showing:")
     })
 
     it("uses the filtered tree layout for the only visible sibling", async () => {

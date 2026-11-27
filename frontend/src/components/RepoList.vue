@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import {computed} from "vue"
 import type {FrontPageView} from "../protocol"
-import {settings} from "../settings"
+import {settings, updateSettings} from "../settings"
+import Button from "./ui/Button.vue"
 import ListRow from "./ui/ListRow.vue"
 import StatusChip from "./ui/StatusChip.vue"
 import {agentStatus, listStatuses} from "./ui/status"
@@ -9,8 +10,9 @@ import {agentStatus, listStatuses} from "./ui/status"
 const props = withDefaults(defineProps<{
     view: FrontPageView
     showHeadings?: boolean
+    showFilterNotice?: boolean
     listedContainers?: string[]
-}>(), {showHeadings: true})
+}>(), {showHeadings: true, showFilterNotice: true})
 const listed = computed(() => new Set(props.listedContainers ?? props.view.repos.flatMap(
     repo => repo.containers.map(row => row.name),
 )))
@@ -30,6 +32,7 @@ const repos = computed(() => {
 </script>
 
 <template>
+    <p v-if="showFilterNotice && settings.containerFilter !== 'all'" class="filter-notice muted" role="status">Showing: {{ settings.containerFilter === 'active' ? 'Active' : 'Running' }} · <Button variant="text" @click="updateSettings({containerFilter: 'all'})">show all</Button></p>
     <p v-if="repos.length === 0" class="muted">{{ settings.containerFilter === 'all' ? 'No repositories.' : 'No matching containers.' }}</p>
     <section v-for="repo in repos" :key="repo.prefix" class="repo" :data-repo="repo.prefix">
         <h2 v-if="showHeadings" class="repo-heading">
@@ -70,6 +73,7 @@ const repos = computed(() => {
 </template>
 
 <style scoped>
+.filter-notice { margin: var(--md-space-8) 0 0; font-size: var(--md-type-body-medium-size); }
 .repo { margin: var(--md-space-24) 0; }
 .repo-heading {
     font-size: var(--md-type-title-medium-size);

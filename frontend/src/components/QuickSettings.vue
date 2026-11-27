@@ -3,6 +3,7 @@ import {computed, inject, nextTick, onBeforeUnmount, onMounted, ref, useId, watc
 import {useRoute, useRouter, type RouteLocationRaw} from "vue-router"
 import {logout} from "../api"
 import {useDashboard} from "../dashboard"
+import {CONTAINER_FILTERS as filters} from "../containerFilters"
 import {FONT_SIZE_RANGE, settings, THEMES, THEME_LABELS, updateSettings} from "../settings"
 import IconButton from "./ui/IconButton.vue"
 import MenuRow from "./ui/MenuRow.vue"
@@ -33,7 +34,6 @@ function showSettings() {
     openSettings(trigger.value)
 }
 const fonts = [{field: "bodyFontSize", label: "Body", name: "body"}, {field: "codeFontSize", label: "Code", name: "code"}] as const
-const filters = [{mode: "all", label: "All"}, {mode: "running", label: "Running"}, {mode: "active", label: "Active"}] as const
 const follow = computed(() => settings.displayProfile === "eink" ? settings.einkFollow : settings.followNewMessages)
 function setFollow(enabled: boolean) {
     updateSettings(settings.displayProfile === "eink" ? {einkFollow: enabled} : {followNewMessages: enabled})
@@ -159,9 +159,9 @@ onBeforeUnmount(() => {
             <template v-if="context">
                 <MenuRow section-start class="menu-row view-heading">View</MenuRow>
                 <div v-if="context === 'containers'" role="group" aria-label="Container filter">
-                    <MenuRow action v-for="filter in filters" :key="filter.mode" type="button" class="menu-row" :selected="settings.containerFilter === filter.mode"
-                        :aria-label="filter.label" :title="filter.label" :aria-pressed="settings.containerFilter === filter.mode"
-                        @click="updateSettings({containerFilter: filter.mode})">{{ filter.label }}</MenuRow>
+                    <MenuRow action v-for="filter in filters" :key="filter.value" type="button" class="menu-row" :selected="settings.containerFilter === filter.value"
+                        :aria-label="filter.label" :title="filter.label" :aria-pressed="settings.containerFilter === filter.value"
+                        @click="updateSettings({containerFilter: filter.value})">{{ filter.label }}</MenuRow>
                 </div>
                 <template v-else>
                     <MenuRow action type="button" class="menu-row" data-action="jump" @click="showJump">Jump to…</MenuRow>
