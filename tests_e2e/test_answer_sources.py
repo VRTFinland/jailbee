@@ -103,7 +103,9 @@ def test_discard_confirms_and_dismisses_the_whole_merged_sequence(
     panel.get_by_role("button", name="Discard answers", exact=True).click()
     panel.get_by_role("button", name="Keep answers", exact=True).click()
     expect(panel.get_by_role("textbox", name="Answer", exact=True)).to_have_value("Keep old owner")
-    expect(panel.get_by_role("navigation", name="Answer steps").get_by_role("button")).to_have_count(4)
+    expect(
+        panel.get_by_role("navigation", name="Answer steps").get_by_role("button")
+    ).to_have_count(4)
     panel.get_by_role("button", name="Discard answers", exact=True).click()
     panel.get_by_role("button", name="Confirm discard answers", exact=True).click()
     expect(panel).to_have_count(0)
