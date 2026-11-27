@@ -43,7 +43,7 @@ PromptModal .detail { margin: 1 0; }
 PromptModal OptionList, PromptModal SelectionList { height: auto; max-height: 16; }
 PromptModal Input { margin: 1 0 0 0; }
 PromptModal Horizontal { height: auto; }
-PromptModal Button { min-width: 0; }
+PromptModal Button, ReadOnlyQuestion Button { min-width: 0; }
 OutputScreen { align: center middle; background: ansi_default 40%; }
 OutputScreen > .dialog {
     width: 95%; height: 90%; border: round ansi_blue; background: ansi_default; padding: 0 1;
@@ -131,8 +131,8 @@ class PromptModal(ModalScreen[Any]):
                 yield Static(Text(self.prompt.error), classes="error", markup=False)
             if self.entry is not None:
                 with Horizontal():
-                    yield Button("Later", id="later")
-                    yield Button("Abort command", id="abort-command", variant="error")
+                    yield Button("Later", id="later", compact=True)
+                    yield Button("Abort command", id="abort-command", variant="error", compact=True)
                 yield Static("Esc: Later, Ctrl-C: Abort command", classes="hint")
             else:
                 yield Static(self.hint, classes="hint", markup=False)
@@ -167,7 +167,7 @@ class ReadOnlyQuestion(ModalScreen[None]):
             if self.prompt.detail:
                 yield Static(Text(self.prompt.detail))
             yield Static(Text(self.reason), id="readonly-hint")
-            yield Button("Close", id="close")
+            yield Button("Close", id="close", compact=True)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         event.stop()

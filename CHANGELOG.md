@@ -350,6 +350,7 @@ before editing `## Unreleased`.
   follows the output live, and an entry waiting on a question reads
   "awaiting answer"; confirmation modals use compact "No" / "Yes" rows with a
   full-width highlight, while destructive questions keep their red frame and title.
+  The Later, Abort command and read-only Close buttons also occupy a single row.
   Failed and awaiting entries count as needing attention,
   and returning from a tmux hand-off opens the queue when any do. The list
   keeps its cursor on the same entry while output streams, a background action
