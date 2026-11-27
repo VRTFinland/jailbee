@@ -304,6 +304,9 @@ def test_bare_url_keeps_surrounding_markdown_emphasis(marker: str, tag: str) -> 
         "https://[broken",
         "javascript:https://example.com",
         "data:text/html,https://example.com",
+        "javascript:(https://example.com)",
+        "data:text/html,(https://example.com)",
+        "vbscript:(https://example.com)",
     ],
 )
 def test_invalid_or_disallowed_url_text_cannot_break_an_answer(text: str) -> None:

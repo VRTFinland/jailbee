@@ -80,7 +80,11 @@ class _BareUrl(InlineProcessor):
     # InlineProcessor itself changes Pattern's signature in Python-Markdown.
     def handleMatch(  # type: ignore[override]  # noqa: N802 - Markdown's API name
         self, m: re.Match[str], data: str
-    ) -> tuple[Element, int, int]:
+    ) -> tuple[Element | str, int, int]:
+        # Do not link an HTTP substring embedded inside another scheme's token.
+        prefix = re.search(r"[a-zA-Z][a-zA-Z0-9+.-]*:[^\s]*$", data[: m.start()])
+        if prefix is not None and safe_url(prefix.group()) is None:
+            return AtomicString(m.group()), m.start(), m.end()
         url = m.group()
         for marker in ("**", "__", "*", "_"):
             if data[: m.start()].endswith(marker) and url.endswith(marker):
