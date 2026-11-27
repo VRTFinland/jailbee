@@ -454,12 +454,15 @@ and leave code spans, fenced code and non-allowlisted schemes as text.
 The transcript reader can message its live Claude session when
 `remote.web.agent_chat` is enabled (the default; set it to false to opt out). Messages use the same tmux paste
 boundary as `jailbee agent say`, including multi-line text and busy sessions.
-Composer Enter sends and Shift+Enter adds a line; on phones, **Insert newline**
-adds a line and the keyboard Enter key is labelled Send. In answer-panel free text,
+The composer field starts at one row, grows to six rows, then scrolls inside;
+deleting text shrinks it. Enter sends and Shift+Enter adds a line. There is no
+insert-newline button; the phone keyboard Enter key is labelled Send. In answer-panel free text,
 Enter advances to the next question and then the summary; only the summary's Send
 action sends. Enter does not send during IME composition. When chat is opted out, send controls
 are hidden. The composer disables with a reason when temporarily unavailable; a
-refused send keeps its text. The expanded composer reserves a stable status row.
+refused send keeps its text. A narrow status line takes space only when it has text.
+There is no bottom padding beyond the safe-area guard, and the transcript's trailing
+space follows the card's measured height.
 Collapsed, it leaves only a floating chat icon with no bar or status row; expand
 to see unavailability reasons or a still-fresh send result (five seconds).
 The composer starts collapsed on mobile and

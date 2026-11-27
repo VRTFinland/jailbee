@@ -39,16 +39,6 @@ async function toggle(value: boolean) {
 function send() {
     if (props.available && !props.sending && !props.awaiting && text.value.trim()) emit("send", text.value)
 }
-async function insertNewline() {
-    if (!props.available || props.sending || props.awaiting) return
-    const field = root.value?.querySelector('textarea')
-    if (!field) return
-    const start = field.selectionStart
-    text.value = text.value.slice(0, start) + "\n" + text.value.slice(field.selectionEnd)
-    await nextTick()
-    field.focus()
-    field.setSelectionRange(start + 1, start + 1)
-}
 function keydown(event: KeyboardEvent) {
     if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return
     event.preventDefault()
@@ -60,21 +50,20 @@ function keydown(event: KeyboardEvent) {
     <form ref="root" class="composer" :class="{collapsed: !expanded}" @submit.prevent="send">
         <div class="composer-input">
             <div v-if="expanded && !panelOpen" class="composer-controls">
-                <Field v-model="text" label="Message agent" multiline enterkeyhint="send" placeholder="Enter to send; Shift+Enter for a new line"
+                <Field v-model="text" label="Message agent" multiline auto-grow enterkeyhint="send" placeholder="Enter to send"
                     :disabled="!available || sending || awaiting" @keydown="keydown" />
-                <IconButton icon="jump" label="Insert newline" :disabled="!available || sending || awaiting" @click="insertNewline" />
                 <IconButton icon="expand" label="Hide composer" @click="toggle(false)" />
                 <IconButton icon="page-up" label="Send message" variant="tonal"
                     :disabled="!available || sending || awaiting || !text.trim()" @click="send" />
             </div>
             <IconButton v-else-if="!panelOpen" icon="chat" variant="tonal" target="row" label="Message agent" @click="toggle(true)" />
-            <p v-if="expanded" class="composer-status" :class="{'is-error': statusError}" role="status" aria-live="polite">{{ statusText }}</p>
+            <p v-if="expanded && statusText" class="composer-status" :class="{'is-error': statusError}" role="status" aria-live="polite">{{ statusText }}</p>
         </div>
     </form>
 </template>
 
 <style scoped>
-.composer { background: var(--md-surface); padding: var(--md-space-8); }
+.composer { background: var(--md-surface); padding: var(--md-space-8) var(--md-space-8) 0; }
 .composer.collapsed { height: 0; padding: 0; background: transparent; }
 .collapsed .composer-input { position: absolute; right: 0; bottom: 0; width: auto; }
 .composer-input { width: 100%; min-width: 0; }

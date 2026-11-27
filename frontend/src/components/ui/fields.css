@@ -24,6 +24,11 @@
     font-size: var(--md-type-body-large-size);
     line-height: var(--md-type-body-large-line-height);
 }
+.ui-input-auto-grow {
+    max-height: calc(6 * var(--md-type-body-large-line-height) + 2 * var(--md-space-8) + 2px);
+    overflow-y: auto;
+    resize: none;
+}
 .ui-input[aria-invalid="true"] { border-color: var(--md-error); }
 .ui-input:disabled {
     opacity: var(--md-disabled-content-opacity);

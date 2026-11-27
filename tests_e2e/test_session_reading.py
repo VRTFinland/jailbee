@@ -174,6 +174,16 @@ def test_latest_answer_and_sticky_title_follow_the_readable_area(
     expect(new_messages).to_be_hidden()
     expect(page.get_by_text("The live answer below the fold.", exact=True)).to_be_in_viewport()
     assert_latest_starts_below_header(page)
+    page.keyboard.press("End")
+    wait_for_scroll_settled(page)
+    page.wait_for_function("""() => {
+        const end = document.querySelector('.transcript').getBoundingClientRect().bottom;
+        const composer = document.querySelector('.agent-composer');
+        const top = composer.getBoundingClientRect().top;
+        const button = composer.querySelector('button').getBoundingClientRect();
+        const floating = composer.getBoundingClientRect().height ? 0 : button.height;
+        return top - end <= floating + 26;
+    }""")
 
 
 @pytest.mark.parametrize("width", [1280, 390], ids=["desktop", "phone"])
@@ -240,9 +250,9 @@ def test_manual_wheel_to_transcript_end_arms_follow_without_a_jump(
         document.querySelector('.agent-composer').getBoundingClientRect().top + 1
     """)
     wait_for_scroll_settled(page)
-    # The trailing answer spacer is not part of the transcript end.
+    # Ordinary reading reserves only the composer, not a full answer-jump viewport.
     assert page.evaluate(
-        "window.scrollY + window.innerHeight < document.documentElement.scrollHeight - 100"
+        "document.documentElement.scrollHeight - (window.scrollY + window.innerHeight) < 100"
     )
     with transcript.open("a") as stream:
         stream.write(record(25, "assistant", "Followed from the content end.\n\n" * 16))
@@ -269,22 +279,11 @@ def test_keyboard_momentum_leaves_follow_off_after_end(
     expect(page.get_by_text("Followed after manual End.", exact=True)).to_be_in_viewport()
     expect(page.locator(".jump-latest")).to_have_count(0)
 
-    # Move into the answer-jump spacer. One animated PageUp starts with the
-    # transcript end still visible, then leaves it without another key event.
+    # The measured spacer ends with the transcript clear of the composer.
+    # One animated PageUp leaves that end without another key event.
     wait_for_scroll_settled(page)
     page.evaluate("""() => {
-        const end = document.querySelector('.transcript').getBoundingClientRect().bottom + scrollY;
-        const boundary = document.querySelector('.agent-composer').getBoundingClientRect().top;
-        window.scrollTo(0, end - boundary);
-    }""")
-    wait_for_scroll_settled(page)
-    before = page.evaluate("window.scrollY")
-    page.mouse.move(width / 2, 200)
-    page.mouse.wheel(0, 200)
-    page.wait_for_function("previous => window.scrollY > previous + 150", arg=before)
-    wait_for_scroll_settled(page)
-    page.evaluate("""() => {
-        window.scrollFrames = [];
+        window.scrollFrames = [{y: scrollY, end: true}];
         window.addEventListener('scroll', () => window.scrollFrames.push({
             y: window.scrollY,
             end: document.querySelector('.transcript').getBoundingClientRect().bottom <=

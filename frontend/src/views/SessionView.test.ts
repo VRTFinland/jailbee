@@ -339,6 +339,7 @@ describe("SessionView", () => {
         expect(wrapper.find(".jump-latest").exists()).toBe(true)
 
         await wrapper.get(".jump-latest").trigger("click")
+        await flushPromises()
         expect(wrapper.find(".jump-latest").exists()).toBe(false)
 
         answerTop = 1200

@@ -335,6 +335,7 @@ describe("SessionView live follow", () => {
             window.dispatchEvent(new Event("scroll"))
             await append(sessionKey, [answer])
             await wrapper.get(".jump-latest").trigger("click")
+            await flushPromises()
             // An asynchronous jump may pass the end before settling at the
             // answer's start (e.g. when already in the trailing spacer).
             y = 3400
@@ -541,6 +542,7 @@ describe("SessionView in the e-ink profile", () => {
         const {wrapper, append} = await mountLive("/repos/alpha/sessions/claude/s-1")
         await append(sessionKey, [answer])
         await wrapper.get(".new-messages").trigger("click")
+        await flushPromises()
         expect(scrollTo).toHaveBeenLastCalledWith(0, 1280)
         await wrapper.get("button.next").trigger("click")
         expect(scrollTo).toHaveBeenLastCalledWith(0, 1788)
@@ -556,9 +558,9 @@ describe("SessionView in the e-ink profile", () => {
         setPageGeometry(10000, 0)
         let y = 0
         let height = 120
-        const observers: (() => void)[] = []
+        const observers: ResizeObserverCallback[] = []
         vi.stubGlobal("ResizeObserver", class {
-            constructor(callback: () => void) { observers.push(callback) }
+            constructor(callback: ResizeObserverCallback) { observers.push(callback) }
             observe() {}
             disconnect() {}
         })
@@ -582,7 +584,7 @@ describe("SessionView in the e-ink profile", () => {
         expect(y).toBe(2960)
         connection(false)
         height = 320
-        observers.forEach((notify) => notify())
+        observers.forEach((notify) => notify([], {} as ResizeObserver))
         await flushPromises()
         await wrapper.get("button.next").trigger("click")
         expect(y).toBe(3136)
@@ -603,6 +605,7 @@ describe("SessionView in the e-ink profile", () => {
         const {wrapper, append} = await mountLive("/repos/alpha/sessions/claude/s-1")
         await append(sessionKey, [answer])
         await wrapper.get(".new-messages").trigger("click")
+        await flushPromises()
         expect(scrollTo).toHaveBeenLastCalledWith(0, 1500)
         // Let the mocked browser's scroll event synchronise the page counter.
         Object.defineProperty(window, "scrollY", {value: 1500, configurable: true})

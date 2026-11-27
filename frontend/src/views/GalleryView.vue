@@ -310,6 +310,9 @@ function typeStyle(token: string): Record<string, string> {
 
                     <div class="group">
                         <h3 class="group-title">Reader</h3>
+                        <AgentComposer :available="true" :initial-expanded="true" />
+                        <AgentComposer :available="true" :initial-expanded="true" :draft="'First line\nSecond line'" />
+                        <AgentComposer :available="true" :initial-expanded="true" :draft="'One\nTwo\nThree\nFour\nFive\nSix\nSeven'" />
                         <AgentComposer :available="true" :initial-expanded="true" status="Delivered" />
                         <div class="composer-floating-sample">
                             <AgentComposer :available="true" :initial-expanded="false" status="Delivered" />
