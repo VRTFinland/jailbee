@@ -206,6 +206,22 @@ describe("SessionView", () => {
         expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
     })
 
+    it('completes built answers after changing the sheet without rebuilding the message', async () => {
+        localStorage.clear()
+        const view: TranscriptView = {...transcript, chat: {available: true, code: 'available', message: ''}, entries: [{kind: 'assistant', id: 'question', timestamp: null, model: 'm', html: '', text: '❓ **Q1** - **Choose**: Pick.\na) Alpha\nb) Beta\n➡️ a: Safe'}]}
+        const fetchMock = vi.fn<typeof fetch>(async (_input, init) => jsonResponse(200, init?.method === 'POST' ? {code: 'delivered', message: ''} : view))
+        const {wrapper} = await mountSession(fetchMock)
+        await wrapper.get('[aria-label="Next (Enter)"]').trigger('click')
+        await wrapper.get('[aria-label="1 question"]').trigger('click')
+        await wrapper.get('input[value="b"]').setValue()
+        await wrapper.get('[aria-label="Write message"]').trigger('click')
+        await wrapper.get('.composer-controls textarea').setValue('Q1: Edited answer')
+        await wrapper.get('[aria-label="Send message"]').trigger('click')
+        await flushPromises()
+        expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')[0][1]?.body).toBe(JSON.stringify({text: 'Q1: Edited answer'}))
+        expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
+    })
+
     it.each(["reconnect", "context reload", "new questions"])("dismisses delivered answers even after %s during the POST", async reset => {
         localStorage.clear()
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))

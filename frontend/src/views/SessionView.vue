@@ -195,8 +195,9 @@ async function sendFreeMessage(text: string) {
 }
 async function sendAnswers(text: string) {
     const built = builtAnswers
-    if (built && await sendMessage(text) && built.session === answerSessionKey.value) {
-        answerSets.complete(built.sequence)
+    const sent = built && answerSets.snapshotForSend(built.sequence)
+    if (built && sent && await sendMessage(text) && built.session === answerSessionKey.value) {
+        answerSets.complete(sent)
         if (builtAnswers === built) {
             builtAnswers = null
             composerEl.value?.clearPendingAnswer()
