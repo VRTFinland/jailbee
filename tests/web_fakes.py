@@ -57,10 +57,14 @@ class FakeSnapshotSource:
             self._latest = self._with_history(self._latest)
 
     def _with_history(self, snapshot: Snapshot) -> Snapshot:
-        return replace(snapshot, resource_history={
-            info.name: self.history.card_samples(info.name, info.uuid)
-            for group in snapshot.groups for info in group.containers
-        })
+        return replace(
+            snapshot,
+            resource_history={
+                info.name: self.history.card_samples(info.name, info.uuid)
+                for group in snapshot.groups
+                for info in group.containers
+            },
+        )
 
     def container_details(self, name: str, timeout: float = 5.0) -> ContainerDetailsReply:
         info = (

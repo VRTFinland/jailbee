@@ -77,9 +77,11 @@ def test_card_sparklines_are_inspectable_without_navigation(
 ) -> None:
     page = logged_in
     page.set_viewport_size({"width": width, "height": 844})
-    server.push(snapshot_of(repo_group("work", container(
-        "work-main", "work", cpu_percent=42, memory_usage=1048576
-    ))))
+    server.push(
+        snapshot_of(
+            repo_group("work", container("work-main", "work", cpu_percent=42, memory_usage=1048576))
+        )
+    )
     row = page.locator('[data-container="work-main"]')
     cpu = row.get_by_role("button", name=re.compile("CPU history"))
     mem = row.get_by_role("button", name=re.compile("MEM history"))
