@@ -18,7 +18,7 @@ describe("agent composer", () => {
         expect(w.emitted('send')?.[0]).toEqual(['redirect'])
         await w.get('[aria-label="Hide composer"]').trigger('click')
         expect(w.get('[aria-label="Answer questions"]').isVisible()).toBe(false)
-        expect(w.get('button[aria-label="Message agent, 1 pending question"]').exists()).toBe(true)
+        expect(w.find('button[aria-label="Message agent, 1 pending question"]').exists()).toBe(true)
         expect(w.text()).toContain('1')
     })
     it("collapses on mobile, persists a choice and preserves the draft", async () => {
