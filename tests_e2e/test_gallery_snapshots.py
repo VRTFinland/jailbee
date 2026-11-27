@@ -234,9 +234,7 @@ def test_gallery_snapshot(
     assert not failures, "\n".join(failures)
 
 
-@pytest.mark.parametrize(
-    ("width", "interaction"), [(1280, "hover"), (1280, "pin"), (390, "pin")]
-)
+@pytest.mark.parametrize(("width", "interaction"), [(1280, "hover"), (1280, "pin"), (390, "pin")])
 def test_group_capture_clears_container_details(
     logged_in: Page, width: int, interaction: str, output_path: str
 ) -> None:
