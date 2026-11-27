@@ -121,8 +121,8 @@ function bytes(value: number | null): string {
         <template v-if="chips.length" #trailing><div class="statuses"><StatusChip v-for="(chip, index) in chips" :key="index" v-bind="chip" /></div></template>
         <div v-if="row.card" class="metrics">
             <template v-if="shows('agent')"><span v-for="(session, index) in row.card.sessions" :key="index" class="session-dot" role="img" data-session :data-session-status="agentStatus(session.state)?.status" :aria-label="`${session.agent}: ${agentStatus(session.state)?.label ?? session.state}`" :title="`${session.agent}: ${agentStatus(session.state)?.label ?? session.state}`"><Icon :name="icons[agentStatus(session.state)?.status ?? 'unknown'] ?? 'question'" size="small" /></span></template>
-            <div v-if="shows('cpu')" class="metric" :data-load="row.card.cpu.load_level"><ResourceSparkline v-if="row.card.history?.length" compact label="CPU" unit="%" :value="row.card.cpu.percent" :limit="row.card.cpu.limit_cores === null ? null : row.card.cpu.limit_cores * 100" :samples="row.card.history.map(s => ({at: s.at, value: s.cpu_percent}))" /><span :aria-label="`CPU ${row.card.cpu.percent === null ? 'unknown' : `${row.card.cpu.percent}%`}: ${cpuLoad}`"><Icon name="cpu" size="small" /> CPU {{ row.card.cpu.percent === null ? '?' : `${Math.round(row.card.cpu.percent)}%` }}<span class="load-word">{{ cpuLoad }}</span></span></div>
-            <div v-if="shows('memory')" class="metric" :data-load="row.card.memory.load_level"><ResourceSparkline v-if="row.card.history?.length" compact label="MEM" unit="MiB" :value="row.card.memory.used_bytes === null ? null : row.card.memory.used_bytes / 1048576" :limit="row.card.memory.limit_bytes === null ? null : row.card.memory.limit_bytes / 1048576" :samples="row.card.history.map(s => ({at: s.at, value: s.memory_bytes === null ? null : s.memory_bytes / 1048576}))" /><span :aria-label="`Memory ${bytes(row.card.memory.used_bytes)}: ${memoryLoad}`"><Icon name="memory" size="small" /> MEM {{ bytes(row.card.memory.used_bytes) }}<span class="load-word">{{ memoryLoad }}</span></span></div>
+            <div v-if="shows('cpu') || shows('memory')" class="resource-pair"><div v-if="shows('cpu')" class="metric" :data-load="row.card.cpu.load_level"><ResourceSparkline v-if="row.card.history?.length" compact label="CPU" unit="%" :value="row.card.cpu.percent" :limit="row.card.cpu.limit_cores === null ? null : row.card.cpu.limit_cores * 100" :samples="row.card.history.map(s => ({at: s.at, value: s.cpu_percent}))" /><span :aria-label="`CPU ${row.card.cpu.percent === null ? 'unknown' : `${row.card.cpu.percent}%`}: ${cpuLoad}`"><Icon name="cpu" size="small" /> CPU {{ row.card.cpu.percent === null ? '?' : `${Math.round(row.card.cpu.percent)}%` }}<span class="load-word">{{ cpuLoad }}</span></span></div>
+            <div v-if="shows('memory')" class="metric" :data-load="row.card.memory.load_level"><ResourceSparkline v-if="row.card.history?.length" compact label="MEM" unit="MiB" :value="row.card.memory.used_bytes === null ? null : row.card.memory.used_bytes / 1048576" :limit="row.card.memory.limit_bytes === null ? null : row.card.memory.limit_bytes / 1048576" :samples="row.card.history.map(s => ({at: s.at, value: s.memory_bytes === null ? null : s.memory_bytes / 1048576}))" /><span :aria-label="`Memory ${bytes(row.card.memory.used_bytes)}: ${memoryLoad}`"><Icon name="memory" size="small" /> MEM {{ bytes(row.card.memory.used_bytes) }}<span class="load-word">{{ memoryLoad }}</span></span></div></div>
             <span v-if="shows('git')" class="metric" :aria-label="`Git: ahead ${row.card.git.ahead ?? 'unavailable'}, behind ${row.card.git.behind ?? 'unavailable'}`"><span class="git-ahead">↑{{ row.card.git.ahead ?? '?' }}</span> <span class="git-behind">↓{{ row.card.git.behind ?? '?' }}</span></span>
             <span v-if="shows('pr') && row.card.pr" class="fact-pill pr" :aria-label="`Pull request ${row.card.pr.number}: ${row.card.pr.state ?? 'state unknown'}`">PR #{{ row.card.pr.number }} {{ row.card.pr.state ?? "unknown" }}</span>
             <span v-if="shows('inbox') && row.card.inbox_unread" class="fact-pill" :aria-label="`${row.card.inbox_unread} unread inbox messages`">Inbox {{ row.card.inbox_unread }}</span>
@@ -161,6 +161,10 @@ function bytes(value: number | null): string {
 .ring[data-ring-status="error"], .ring[data-ring-status="failed"] { color: var(--md-error); }
 .age { padding: 0 var(--md-space-8); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-full); background: var(--md-surface-container-high); font-size: var(--md-type-label-medium-size); }
 .metrics { margin-top: var(--md-space-8); color: var(--md-on-surface-variant); }
+.resource-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--md-space-8); width: 100%; }
+.resource-pair .metric { min-width: 0; align-items: center; }
+.resource-pair .metric > span { min-width: 0; overflow-wrap: anywhere; }
+.metric[data-load], .git-ahead, .git-behind, .pr, .network { background: var(--md-indicator-surface); }
 .metric[data-load="ok"] { color: var(--md-indicator-load-ok); }
 .metric[data-load="mid"] { color: var(--md-indicator-load-mid); }
 .metric[data-load="hi"] { color: var(--md-indicator-load-hi); }
@@ -168,7 +172,7 @@ function bytes(value: number | null): string {
 .git-behind { color: var(--md-indicator-git-behind); }
 .pr { color: var(--md-indicator-pr); }
 .network { color: var(--md-indicator-network); }
-.load-word { display: none; }
+.load-word { display: none; margin-left: var(--md-space-4); }
 @scope ([data-theme="eink"]) to ([data-theme]) {
     .load-word { display: inline; }
 }

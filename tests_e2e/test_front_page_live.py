@@ -71,15 +71,17 @@ def test_front_page_card_columns_and_phone_overflow(server: E2EServer, logged_in
     assert logged_in.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
-@pytest.mark.parametrize("width", [390, 1280])
+@pytest.mark.parametrize("width", [360, 390, 1280])
+@pytest.mark.parametrize("profile", ["normal", "eink"])
 def test_card_sparklines_are_inspectable_without_navigation(
-    server: E2EServer, logged_in: Page, width: int
+    server: E2EServer, logged_in: Page, width: int, profile: str
 ) -> None:
     page = logged_in
     page.set_viewport_size({"width": width, "height": 844})
+    page.evaluate("p => document.documentElement.dataset.profile = p", profile)
     server.push(
         snapshot_of(
-            repo_group("work", container("work-main", "work", cpu_percent=42, memory_usage=1048576))
+            repo_group("work", container("work-main", "work", cpu_percent=980, memory_usage=12 * 1024**3))
         )
     )
     row = page.locator('[data-container="work-main"]')
@@ -92,16 +94,34 @@ def test_card_sparklines_are_inspectable_without_navigation(
     assert abs(box["y"] - mem_box["y"]) < 2
     url = page.url
     cpu.hover(position={"x": 10, "y": 22})
-    expect(row.locator("output").first).to_contain_text("42 %")
+    expect(row.locator("output").first).to_contain_text("980 %")
     cpu.focus()
     page.keyboard.press("ArrowRight")
-    expect(row.locator("output").first).to_contain_text("42 %")
+    expect(row.locator("output").first).to_contain_text("980 %")
     page.keyboard.press("Enter")
     expect(row.get_by_role("table", name="CPU history")).to_be_visible()
     assert page.url == url
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     bounds = row.get_by_role("table", name="CPU history").bounding_box()
     assert bounds and bounds["x"] >= 0 and bounds["x"] + bounds["width"] <= width
+    page.keyboard.press("Escape")
+    expect(row.get_by_role("table", name="CPU history")).to_have_count(0)
+    expect(cpu).to_be_focused()
+    cpu.click()
+    page.mouse.click(width - 5, 800)
+    expect(row.get_by_role("table", name="CPU history")).to_have_count(0)
+
+
+def test_dark_eink_gallery_indicators_have_accessible_background(server: E2EServer, logged_in: Page) -> None:
+    logged_in.goto(f"{server.url}/#/ui")
+    panel = logged_in.get_by_role("region", name="Dark theme, e-ink profile", exact=True)
+    indicator = panel.locator('[data-load="hi"]').first
+    expect(indicator).to_be_visible()
+    assert indicator.evaluate("""el => {
+        const c = getComputedStyle(el); const parse = s => s.match(/\\d+/g).slice(0, 3).map(Number);
+        const lum = s => { const x = parse(s).map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4 }); return .2126*x[0]+.7152*x[1]+.0722*x[2] };
+        const a = lum(c.color), b = lum(c.backgroundColor); return (Math.max(a,b)+.05)/(Math.min(a,b)+.05) >= 4.5;
+    }""")
 
 
 def test_quiet_repository_footer_shows_all_and_changes_filter(

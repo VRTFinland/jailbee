@@ -129,6 +129,7 @@
 :root,
 [data-theme="light"] {
     color-scheme: light;
+    --md-indicator-surface: transparent;
     --md-indicator-load-ok: #176532;
     --md-indicator-load-mid: #805500;
     --md-indicator-load-hi: #ad2424;
@@ -176,6 +177,7 @@
 /* Dark: the same seed's dark scheme. */
 [data-theme="dark"] {
     color-scheme: dark;
+    --md-indicator-surface: transparent;
     --md-indicator-load-ok: #8cdaa0;
     --md-indicator-load-mid: #f2c66d;
     --md-indicator-load-hi: #ffaaa3;
@@ -222,6 +224,7 @@
    underlined links, no shadows or tints. Overrides the design language. */
 [data-theme="eink"] {
     color-scheme: light;
+    --md-indicator-surface: #ffffff;
     --md-indicator-load-ok: #000000;
     --md-indicator-load-mid: #000000;
     --md-indicator-load-hi: #000000;
@@ -301,6 +304,7 @@
 /* Motion follows the nearest display profile: e-ink never animates, nor does
    anything under reduced motion (base.css stops every transition too). */
 [data-profile="eink"] {
+    --md-indicator-surface: #ffffff;
     --md-indicator-load-ok: #000000;
     --md-indicator-load-mid: #000000;
     --md-indicator-load-hi: #000000;

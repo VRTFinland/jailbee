@@ -1,8 +1,22 @@
 <script setup lang="ts">
-import {computed, ref} from "vue"
+import {computed, onBeforeUnmount, onMounted, ref} from "vue"
 const props = defineProps<{label: string; samples: {at: string; value: number | null}[]; value: number | null; limit: number | null; unit: string; compact?: boolean}>()
 const active = ref<number | null>(null)
 const detailsOpen = ref(false)
+const figure = ref<HTMLElement | null>(null)
+const chart = ref<SVGElement | null>(null)
+function dismissOutside(event: PointerEvent) {
+    if (detailsOpen.value && !figure.value?.contains(event.target as Node)) detailsOpen.value = false
+}
+function dismissEscape(event: KeyboardEvent) {
+    if (!props.compact || !detailsOpen.value || event.key !== 'Escape') return
+    event.preventDefault()
+    event.stopPropagation()
+    detailsOpen.value = false
+    chart.value?.focus()
+}
+onMounted(() => { document.addEventListener('pointerdown', dismissOutside); document.addEventListener('keydown', dismissEscape, true) })
+onBeforeUnmount(() => { document.removeEventListener('pointerdown', dismissOutside); document.removeEventListener('keydown', dismissEscape, true) })
 const points = computed(() => props.samples.map(s => ({...s, time: Date.parse(s.at)})))
 const start = computed(() => points.value[0]?.time ?? 0)
 const end = computed(() => points.value.at(-1)?.time ?? start.value)
@@ -39,9 +53,9 @@ function step(event: KeyboardEvent) {
 function format(value: number | null) { return value === null ? 'unknown' : `${Number(value.toFixed(1))} ${props.unit}` }
 </script>
 <template>
-    <figure :class="{compact}" @click.stop>
+    <figure ref="figure" :class="{compact}" @click.stop>
         <figcaption v-if="!compact">{{ label }}: {{ format(value) }} · limit {{ limit === null ? 'host / not set' : format(limit) }}</figcaption>
-        <svg viewBox="0 0 100 40" preserveAspectRatio="none" tabindex="0" :role="compact ? 'button' : 'img'" :aria-expanded="compact ? detailsOpen : undefined" :aria-label="`${label} history, ${samples.length} samples. Use arrow keys to inspect.${compact ? ' Press Enter to show samples.' : ''}`"
+        <svg ref="chart" viewBox="0 0 100 40" preserveAspectRatio="none" tabindex="0" :role="compact ? 'button' : 'img'" :aria-expanded="compact ? detailsOpen : undefined" :aria-label="`${label} history, ${samples.length} samples. Use arrow keys to inspect.${compact ? ' Press Enter to show samples.' : ''}`"
             @pointermove="inspect" @pointerleave="active = null" @focus="active = points.length ? 0 : null" @keydown="step" @click.stop="compact && (detailsOpen = !detailsOpen)" @keydown.enter.prevent="compact && (detailsOpen = !detailsOpen)" @keydown.space.prevent="compact && (detailsOpen = !detailsOpen)">
             <path v-for="(path, i) in segments" :key="i" :d="path" />
             <line v-if="chosen" :x1="x(chosen.time)" :x2="x(chosen.time)" y1="0" y2="40" />
@@ -55,7 +69,7 @@ function format(value: number | null) { return value === null ? 'unknown' : `${N
 </template>
 <style scoped>
 figure { margin: var(--md-space-12) 0; }
-figure.compact { margin: 0; width: var(--md-target-row); }
+figure.compact { margin: 0; width: var(--md-target-row); flex: none; }
 .compact svg { height: var(--md-target-min); padding-block: var(--md-space-8); box-sizing: border-box; color: inherit; cursor: pointer; }
 .compact { position: relative; }
 .compact output, .compact .sample-table { position: absolute; z-index: var(--md-layer-raised); background: var(--md-surface-container); color: var(--md-on-surface); }
