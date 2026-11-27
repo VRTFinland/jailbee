@@ -1,6 +1,7 @@
 import {effectScope, nextTick, ref} from "vue"
 import {beforeEach, describe, expect, it, vi} from "vitest"
 import {createAnswerDraftStore} from "../answerDrafts"
+import {buildAnswerMessage} from "../questions"
 import {useAnswerSets, type AnswerSource} from "./useAnswerSets"
 
 const session = {prefix: "repo", agent: "claude", session: "session"}
@@ -14,36 +15,37 @@ function setup(sources = ref<AnswerSource[]>([{id: "old", text}])) {
 
 beforeEach(() => localStorage.clear())
 describe("session answer drafts", () => {
-    it("restores answers and keeps a newer set independent without replacing the selected draft", async () => {
+    it("merges edited drafts with the latest questions in numeric order and restores per-source answers", async () => {
         const first = setup()
         first.state.updateAnswers([{value: "b", note: "after review"}])
-        first.sources.value.push({id: "new", text: newer})
+        first.sources.value.push({id: "new", text: newer + "\n❓ **Q2** - **Team**: Who?"})
         await nextTick()
-        expect(first.state.selected.value?.id).toBe("old")
+        const merged = first.state.sequence.value!
+        expect(merged.set.questions.map(q => [q.number, q.sourceId, q.sourceIndex, q.older])).toEqual([
+            [2, "new", 1, false], [12, "old", 0, true], [13, "new", 0, false],
+        ])
         expect(first.state.hasNewer.value).toBe(true)
-        expect(first.state.sets.value.map(set => set.id)).toEqual(["old", "new"])
-        first.state.select("new")
-        first.state.updateAnswers([{value: "Platform", note: ""}])
-        first.state.select("old")
+        first.state.updateAnswers([{value: "SRE", note: ""}, {value: "b", note: "after review"}, {value: "Platform", note: ""}])
+        expect(buildAnswerMessage(first.state.sequence.value!.set, first.state.sequence.value!.answers)).toBe("Q2: SRE\nQ12: b – after review\nQ13: Platform")
+        expect(createAnswerDraftStore().list(session).map(draft => [draft.messageId, draft.answers])).toEqual([
+            ["old", [{value: "b", note: "after review"}]],
+            ["new", [{value: "Platform", note: ""}, {value: "SRE", note: ""}]],
+        ])
         first.scope.stop()
-        const reloaded = setup(ref([{id: "new", text: newer}]))
-        expect(reloaded.state.selected.value?.id).toBe("old")
-        expect(reloaded.state.selected.value?.answers).toEqual([{value: "b", note: "after review"}])
-        reloaded.state.select("new")
-        expect(reloaded.state.selected.value?.answers).toEqual([{value: "Platform", note: ""}])
+        const reloaded = setup(ref([{id: "new", text: newer + "\n❓ **Q2** - **Team**: Who?"}]))
+        expect(reloaded.state.sequence.value?.answers).toEqual([{value: "SRE", note: ""}, {value: "b", note: "after review"}, {value: "Platform", note: ""}])
         reloaded.scope.stop()
     })
 
-    it("selects the newest set when the selected untouched set expires beside an older edited draft", async () => {
+    it("drops untouched middle questions while keeping older edited answers", async () => {
         const {state, sources, scope} = setup()
         state.updateAnswers([{value: "b", note: "old edited"}])
         sources.value.push({id: "middle", text: newer})
         await nextTick()
-        state.select("middle")
         sources.value.push({id: "latest", text: "❓ **Q14** - **Team**: Who?"})
         await nextTick()
-        expect(state.selected.value?.id).toBe("latest")
-        expect(state.sets.value.map(set => set.id)).toEqual(["old", "latest"])
+        expect(state.sequence.value?.sourceIds).toEqual(["old", "latest"])
+        expect(state.sequence.value?.answers).toEqual([{value: "b", note: "old edited"}, {value: "", note: ""}])
         scope.stop()
     })
 
@@ -52,38 +54,52 @@ describe("session answer drafts", () => {
         state.updateAnswers([{value: "b", note: "keep this"}])
         sources.value = [{id: "old", text: text + "\n\n" + newer}]
         await nextTick()
-        expect(state.selected.value?.answers).toEqual([{value: "b", note: "keep this"}, {value: "", note: ""}])
+        expect(state.sequence.value?.answers).toEqual([{value: "b", note: "keep this"}, {value: "", note: ""}])
         expect(state.hasNewer.value).toBe(false)
         scope.stop()
         const reloaded = setup(sources)
-        expect(reloaded.state.selected.value?.answers[0]).toEqual({value: "b", note: "keep this"})
+        expect(reloaded.state.sequence.value?.answers[0]).toEqual({value: "b", note: "keep this"})
         reloaded.scope.stop()
     })
 
     it("preselects recommendations arriving in later records of an untouched message", async () => {
         const partial = "❓ **Q12** - **Deploy**: Choose.\na) Canary\nb) All"
         const {state, sources, scope} = setup(ref([{id: "old", text: partial}]))
-        expect(state.selected.value?.answers[0]?.value).toBe("")
+        expect(state.sequence.value?.answers[0]?.value).toBe("")
         sources.value = [{id: "old", text: partial + "\n➡️ a: Safe"}]
         await nextTick()
-        expect(state.selected.value?.answers[0]?.value).toBe("a")
+        expect(state.sequence.value?.answers[0]?.value).toBe("a")
         expect(createAnswerDraftStore().list(session)).toEqual([])
         scope.stop()
     })
 
     it("dismisses completed or discarded sets across reload without recreating them", async () => {
         const {state, sources, scope} = setup()
-        state.dismiss("old")
+        state.dismiss()
         sources.value = [{id: "old", text}]
         await nextTick()
-        expect(state.sets.value).toEqual([])
+        expect(state.sequence.value).toBeNull()
         expect(createAnswerDraftStore().list(session)).toEqual([])
         scope.stop()
         const reloaded = setup()
-        expect(reloaded.state.selected.value).toBeNull()
+        expect(reloaded.state.sequence.value).toBeNull()
         reloaded.sources.value.push({id: "new", text: newer})
         await nextTick()
-        expect(reloaded.state.selected.value?.id).toBe("new")
+        expect(reloaded.state.sequence.value?.sourceIds).toEqual(["new"])
+        reloaded.scope.stop()
+    })
+
+    it("dismisses every merged source on completion or discard, including after reload", async () => {
+        const {state, sources, scope} = setup()
+        state.updateAnswers([{value: "b", note: "keep"}])
+        sources.value.push({id: "new", text: newer})
+        await nextTick()
+        state.dismiss()
+        expect(state.sequence.value).toBeNull()
+        expect(createAnswerDraftStore().list(session)).toEqual([])
+        scope.stop()
+        const reloaded = setup(sources)
+        expect(reloaded.state.sequence.value).toBeNull()
         reloaded.scope.stop()
     })
 
@@ -93,8 +109,8 @@ describe("session answer drafts", () => {
         store.save({...session, messageId: "invalid"}, {sourceText: "not questions", answers: []})
         store.save({...session, messageId: "bad-choice"}, {sourceText: text, answers: [{value: "z", note: ""}]})
         const {state, scope} = setup()
-        expect(state.sets.value.map(set => set.id)).toEqual(["old"])
-        expect(state.selected.value?.answers).toEqual([{value: "a", note: ""}])
+        expect(state.sequence.value?.sourceIds).toEqual(["old"])
+        expect(state.sequence.value?.answers).toEqual([{value: "a", note: ""}])
         scope.stop()
     })
 
@@ -103,8 +119,8 @@ describe("session answer drafts", () => {
             sourceText: newer, answers: [{value: "corrupt source answer", note: ""}],
         })
         const {state, scope} = setup()
-        expect(state.selected.value?.text).toBe(text)
-        expect(state.selected.value?.answers).toEqual([{value: "a", note: ""}])
+        expect(state.sequence.value?.set.questions[0]?.number).toBe(12)
+        expect(state.sequence.value?.answers).toEqual([{value: "a", note: ""}])
         scope.stop()
     })
 
@@ -116,11 +132,11 @@ describe("session answer drafts", () => {
         state.updateAnswers([{value: "b", note: "first session"}])
         identity.value = {...session, prefix: "other", agent: "other-agent", session: "other-session"}
         await nextTick()
-        expect(state.selected.value?.answers).toEqual([{value: "a", note: ""}])
-        state.dismiss("old")
+        expect(state.sequence.value?.answers).toEqual([{value: "a", note: ""}])
+        state.dismiss()
         identity.value = {...session}
         await nextTick()
-        expect(state.selected.value?.answers).toEqual([{value: "b", note: "first session"}])
+        expect(state.sequence.value?.answers).toEqual([{value: "b", note: "first session"}])
         scope.stop()
     })
 
@@ -133,13 +149,11 @@ describe("session answer drafts", () => {
             state.updateAnswers([{value: "b", note: "kept in memory"}])
             sources.value.push({id: "new", text: newer})
             await nextTick()
-            state.select("new")
-            state.select("old")
-            expect(state.selected.value?.answers[0]?.note).toBe("kept in memory")
-            state.dismiss("old")
+            expect(state.sequence.value?.answers[0]?.note).toBe("kept in memory")
+            state.dismiss(["old"])
             sources.value = [...sources.value]
             await nextTick()
-            expect(state.sets.value.map(set => set.id)).toEqual(["new"])
+            expect(state.sequence.value?.sourceIds).toEqual(["new"])
             scope.stop()
         } finally { get.mockRestore(); put.mockRestore(); remove.mockRestore() }
     })
@@ -149,26 +163,26 @@ describe("session answer drafts", () => {
         expect(createAnswerDraftStore().list(session)).toEqual([])
         sources.value.push({id: "new", text: newer})
         await nextTick()
-        expect(state.sets.value.map(set => set.id)).toEqual(["new"])
-        expect(state.selected.value?.id).toBe("new")
+        expect(state.sequence.value?.sourceIds).toEqual(["new"])
+        expect(state.sequence.value?.sourceIds).toEqual(["new"])
         expect(state.hasNewer.value).toBe(false)
         scope.stop()
         const reloaded = setup(sources)
-        expect(reloaded.state.selected.value?.id).toBe("new")
+        expect(reloaded.state.sequence.value?.sourceIds).toEqual(["new"])
         reloaded.sources.value.push({id: "plain", text: "No questions."})
         await nextTick()
-        expect(reloaded.state.selected.value).toBeNull()
+        expect(reloaded.state.sequence.value).toBeNull()
         reloaded.scope.stop()
     })
 
     it("never offers older non-drafted questions and marks an edited draft stale for a plain newer reply", async () => {
         const sources = ref([{id: "history", text}, {id: "old", text: newer}])
         const {state, scope} = setup(sources)
-        expect(state.sets.value.map(set => set.id)).toEqual(["old"])
+        expect(state.sequence.value?.sourceIds).toEqual(["old"])
         state.updateAnswers([{value: "Platform", note: ""}])
         sources.value.push({id: "plain", text: "No questions."})
         await nextTick()
-        expect(state.selected.value?.id).toBe("old")
+        expect(state.sequence.value?.sourceIds).toEqual(["old"])
         expect(state.hasNewer.value).toBe(true)
         scope.stop()
     })

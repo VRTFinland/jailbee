@@ -24,6 +24,10 @@ import {ICON_NAMES} from "../components/ui/material-symbols/paths"
 import iconLicence from "../components/ui/material-symbols/LICENSE?url&no-inline"
 import iconNotice from "../components/ui/material-symbols/NOTICE.md?url&no-inline"
 const sampleQuestions = {questions: [{number: 1, title: "Choose an approach", body: "Which approach should we take?", options: [{letter: "a", text: "Keep the current approach"}, {letter: "b", text: "Try a new approach"}], recommendation: "a", start: 0, end: 1}]}
+const mergedQuestions = {questions: [
+    {...sampleQuestions.questions[0]!, sourceId: 'message-1', sourceIndex: 0, older: true},
+    {number: 12, title: 'Owner', body: 'Who should own this?', options: [], recommendation: null, start: 0, end: 1, sourceId: 'message-2', sourceIndex: 0, older: false},
+]}
 const summaryQuestions = {questions: [
     {number: 1, title: "Unanswered", body: "Choose later.", options: [], recommendation: "yes", start: 0, end: 1},
     {number: 2, title: "No recommendation", body: "Choose freely.", options: [], recommendation: "", start: 0, end: 1},
@@ -294,6 +298,10 @@ function typeStyle(token: string): Record<string, string> {
                         <AnswerPanel :set="sampleQuestions" :available="false" initial-height="full" />
                     </div>
 
+                    <div class="group">
+                        <h3 class="group-title">Answer merged sources</h3>
+                        <AnswerPanel :set="mergedQuestions" :available="true" initial-height="half" />
+                    </div>
                     <div class="group">
                         <h3 class="group-title">Answer summary variants</h3>
                         <p>Open Summary to see unanswered and no-recommendation states.</p>

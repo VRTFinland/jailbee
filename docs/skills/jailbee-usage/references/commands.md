@@ -487,9 +487,12 @@ action. Discard requires inline confirmation with **Keep answers** or **Confirm
 discard answers**. Answer send status and warnings share the composer's status row. It offers
 recommendations, per-answer notes and a summary-only Send with the exact outgoing
 message. Edited answers persist in this browser per session and source message;
-a newer reply keeps the edited draft with a notice and offers its own questions
-as a new set. Untouched sets follow the newest questions. Send or discard the
-older draft explicitly. Storage history is bounded; blocked storage degrades to
+a newer reply merges its questions and edited drafts into one question-number-ordered
+sequence, with older sources marked in the step row and named in tooltips and
+accessible labels. Untouched older sets drop out. One Send answers all sources;
+confirmed Discard dismisses them all. Reload restores the merged drafts, and
+**Show in conversation** reveals the current question's own source, including
+buffered e-ink entries. Storage history is bounded; blocked storage degrades to
 an in-memory draft. Older questions remain answerable by number in free text.
 The reader opens at the transcript bottom (the last e-ink page) on navigation or
 reload, unless a message anchor is specified. Thereafter it follows new messages

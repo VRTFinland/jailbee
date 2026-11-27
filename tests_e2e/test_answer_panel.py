@@ -117,12 +117,13 @@ def test_free_text_enter_advances_to_summary_without_sending(
     _, _, incus = open_questions(page, make_server, tmp_path, monkeypatch, profile=profile)
     panel = page.get_by_role("complementary", name="Answer questions")
     panel.get_by_role("button", name="Expand answers", exact=True).click()
-    panel.get_by_role("button", name="Question 1", exact=True).click()
+    panel.get_by_role("button", name=re.compile(r"^Question 1(?:,|$)")).click()
     field = panel.get_by_role("textbox", name="Answer", exact=True)
     field.fill("Owner team")
     field.press("Shift+Enter")
     expect(field).to_have_value("Owner team\n")
     field.press("Enter")
+    panel.get_by_role("button", name="Next step").click()
     expect(panel.get_by_role("heading", name="Summary", exact=True)).to_be_visible()
     expect(panel.locator("pre")).to_contain_text("Q1: Owner team")
     assert incus.exec_with_input.call_count == 0
@@ -130,7 +131,7 @@ def test_free_text_enter_advances_to_summary_without_sending(
     expect(page.locator(".agent-composer").get_by_role("status")).to_have_text(
         "Waiting for transcript"
     )
-    assert incus.exec_with_input.call_args.args[2] == "Q12: a\nQ1: Owner team "
+    assert incus.exec_with_input.call_args.args[2] == "Q1: Owner team \nQ12: a"
 
 
 def test_real_message_records_form_one_set_without_newer_message_notice(
@@ -160,7 +161,7 @@ def test_real_message_records_form_one_set_without_newer_message_notice(
     expect(panel.get_by_text("Q21 · Deploy", exact=False)).to_be_visible()
     expect(panel.get_by_role("radio", name="b) Direct", exact=True)).to_be_visible()
     panel.get_by_role("textbox", name="Optional note").fill("edited draft")
-    panel.get_by_role("button", name="Question 22", exact=True).click()
+    panel.get_by_role("button", name=re.compile(r"^Question 22(?:,|$)")).click()
     expect(panel.get_by_text("Q22 · Owner", exact=False)).to_be_visible()
     wait_until(lambda: len(server.watches.open) == 1)
     tool = json.loads(record(4, "assistant", ""))
@@ -254,10 +255,11 @@ def test_question_jump_reserves_readable_space(
     open_questions(page, make_server, tmp_path, monkeypatch, profile=profile, controls=controls)
     panel = page.get_by_role("complementary", name="Answer questions")
     panel.get_by_role("button", name="Expand answers", exact=True).click()
+    panel.get_by_role("button", name=re.compile(r"^Question 12(?:,|$)")).click()
     panel.get_by_role("button", name="Show in conversation").click()
     expect(page.locator(".question-highlight").first).to_contain_text("Choose a deployment.")
     expect(page.locator(".question-highlight").last).to_contain_text("Safer rollout.")
-    panel.get_by_role("button", name="Question 1", exact=True).click()
+    panel.get_by_role("button", name=re.compile(r"^Question 1(?:,|$)")).click()
     panel.get_by_role("button", name="Show in conversation").click()
     highlighted = page.locator(".question-highlight").first
     expect(highlighted).to_contain_text("Who should own this?")
@@ -303,11 +305,12 @@ def test_answers_share_composer_send_gate_and_confirm_in_transcript(
     )
     panel = page.get_by_role("complementary", name="Answer questions")
     panel.get_by_role("button", name="Expand answers", exact=True).click()
+    panel.get_by_role("button", name=re.compile(r"^Question 12(?:,|$)")).click()
     expect(panel.get_by_role("radio", name=re.compile("Canary deployment"))).to_be_checked()
     expect(panel.get_by_role("button", name="Send answers")).to_have_count(0)
     panel.get_by_role("radio", name="b) All at once", exact=True).check()
     panel.get_by_role("textbox", name="Optional note").fill("after review")
-    panel.get_by_role("button", name="Next step").click()
+    panel.get_by_role("button", name=re.compile(r"^Question 1(?:,|$)")).click()
     panel.get_by_role("textbox", name="Answer", exact=True).fill("Operations")
     panel.get_by_role("button", name="Question 12").click()
     expect(panel.get_by_role("radio", name="b) All at once", exact=True)).to_be_checked()
@@ -317,8 +320,8 @@ def test_answers_share_composer_send_gate_and_confirm_in_transcript(
     panel.get_by_role("button", name="Summary", exact=True).click()
     panel.get_by_role("button", name="Q1: Operations", exact=True).click()
     panel.get_by_role("textbox", name="Answer", exact=True).fill("Platform")
-    panel.get_by_role("button", name="Next step").click()
-    message = "Q12: b – after review\nQ1: Platform"  # noqa: RUF001 - Spec's literal separator.
+    panel.get_by_role("button", name="Summary", exact=True).click()
+    message = "Q1: Platform\nQ12: b – after review"  # noqa: RUF001 - Spec's literal separator.
     expect(panel.locator("pre")).to_have_text(message)
     panel.get_by_role("button", name="Hide", exact=True).click()
     composer = page.get_by_role("textbox", name="Message agent")
@@ -365,7 +368,7 @@ def test_panel_refusal_keeps_answers_and_latest_message_controls_scope(
     )
     panel = page.get_by_role("complementary", name="Answer questions")
     panel.get_by_role("button", name="Expand answers", exact=True).click()
-    panel.get_by_role("button", name="Question 1", exact=True).click()
+    panel.get_by_role("button", name=re.compile(r"^Question 1(?:,|$)")).click()
     panel.get_by_role("textbox", name="Answer", exact=True).fill("Keep this answer")
     panel.get_by_role("button", name="Summary", exact=True).click()
     original = incus.exec.side_effect
@@ -434,14 +437,14 @@ def test_question_jump_handles_markdown_soft_breaks(
     open_questions(page, make_server, tmp_path, monkeypatch, latest=latest)
     panel = page.get_by_role("complementary", name="Answer questions")
     panel.get_by_role("button", name="Expand answers", exact=True).click()
-    panel.get_by_role("button", name="Question 1", exact=True).click()
+    panel.get_by_role("button", name=re.compile(r"^Question 1(?:,|$)")).click()
     panel.get_by_role("button", name="Show in conversation").click()
     expect(page.locator(".question-highlight")).to_have_text("❓ Q1 - Owner: Who?")
     expect(page.locator(".question-highlight")).to_be_in_viewport()
 
 
 @pytest.mark.parametrize("profile", ["normal", "eink"])
-def test_drafts_restore_switch_newer_sets_and_send_old_source(
+def test_drafts_merge_reload_and_send_all_sources(
     page: Page,
     make_server: Callable[..., E2EServer],
     tmp_path: Path,
@@ -454,47 +457,39 @@ def test_drafts_restore_switch_newer_sets_and_send_old_source(
     )
     panel = page.get_by_role("complementary", name="Answer questions")
     panel.get_by_role("button", name="Expand answers", exact=True).click()
+    panel.get_by_role("textbox", name="Answer", exact=True).fill("Old owner")
+    panel.get_by_role("button", name=re.compile(r"^Question 12(?:,|$)")).click()
     panel.get_by_role("radio", name="b) All at once", exact=True).check()
     panel.get_by_role("textbox", name="Optional note").fill("original draft")
-    panel.get_by_role("button", name="Question 1", exact=True).click()
-    panel.get_by_role("textbox", name="Answer", exact=True).fill("Old owner")
-    page.reload()
-    panel.get_by_role("button", name="Expand answers", exact=True).click()
-    expect(panel.get_by_role("radio", name="b) All at once", exact=True)).to_be_checked()
-    expect(panel.get_by_role("textbox", name="Optional note")).to_have_value("original draft")
-    wait_until(lambda: len(server.watches.open) == 1)
     with transcript.open("a") as stream:
         stream.write(record(3, "assistant", "❓ **Q20** - **New owner**: Name a team."))
     server.watches.open[-1].fire()
-    expect(panel.get_by_role("status")).to_contain_text("A newer message arrived")
-    expect(panel.get_by_text("Q12 · Deployment", exact=False)).to_be_visible()
-    panel.get_by_role("combobox", name="Question set").select_option("entry-3")
+    expect(panel.get_by_role("button", name="Expand answers", exact=True)).to_be_visible()
     panel.get_by_role("button", name="Expand answers", exact=True).click()
-    expect(panel.get_by_text("Q20 · New owner", exact=False)).to_be_visible()
+    expect(panel.get_by_role("status")).to_contain_text("A newer message arrived")
+    expect(panel.get_by_role("combobox", name="Question set")).to_have_count(0)
+    steps = panel.get_by_role("navigation", name="Answer steps").get_by_role("button")
+    expect(steps).to_have_text(["Q1 · Older", "Q12 · Older", "Q20", ""])
+    expect(steps.nth(0)).to_have_accessible_name("Question 1, older message entry-2")
+    expect(steps.nth(2)).to_have_accessible_name("Question 20, latest message entry-3")
+    steps.nth(2).click()
     panel.get_by_role("textbox", name="Answer", exact=True).fill("New owner")
     panel.get_by_role("button", name="Show in conversation").click()
     expect(page.locator(".question-highlight")).to_contain_text("Name a team.")
-    panel.get_by_role("combobox", name="Question set").select_option("entry-2")
+    panel.get_by_role("button", name=re.compile(r"^Question 12(?:,|$)")).click()
+    panel.get_by_role("button", name="Show in conversation").click()
+    expect(page.locator(".question-highlight").first).to_contain_text("Choose a deployment.")
+    expect(page.locator(".question-highlight").last).to_contain_text("Safer rollout.")
+    page.reload()
     panel.get_by_role("button", name="Expand answers", exact=True).click()
     panel.get_by_role("button", name="Summary", exact=True).click()
-    expect(panel.locator("pre")).to_contain_text("Q1: Old owner")
+    message = "Q1: Old owner\nQ12: b – original draft\nQ20: New owner"  # noqa: RUF001 - Spec separator.
+    expect(panel.locator("pre")).to_have_text(message)
     panel.get_by_role("button", name="Send answers").click()
     expect(page.locator(".agent-composer").get_by_role("status")).to_have_text(
         "Waiting for transcript"
     )
-    assert incus.exec_with_input.call_args.args[2] == "Q12: b – original draft\nQ1: Old owner"  # noqa: RUF001 - Spec separator.
-    panel.get_by_role("button", name="Expand answers", exact=True).click()
-    expect(panel.get_by_text("Q20 · New owner", exact=False)).to_be_visible()
-    expect(panel.get_by_role("textbox", name="Answer", exact=True)).to_have_value("New owner")
-    page.reload()
-    panel.get_by_role("button", name="Expand answers", exact=True).click()
-    expect(panel.get_by_text("Q20 · New owner", exact=False)).to_be_visible()
-    expect(panel.get_by_role("combobox", name="Question set")).to_have_count(0)
-    panel.get_by_role("button", name="Discard answers", exact=True).click()
-    expect(panel).to_be_visible()
-    panel.get_by_role("button", name="Keep answers", exact=True).click()
-    panel.get_by_role("button", name="Discard answers", exact=True).click()
-    panel.get_by_role("button", name="Confirm discard answers", exact=True).click()
+    assert incus.exec_with_input.call_args.args[2] == message
     expect(panel).to_have_count(0)
     page.reload()
     expect(page.get_by_role("textbox", name="Message agent")).to_be_enabled()
