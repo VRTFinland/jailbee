@@ -271,7 +271,7 @@ def test_compact_header_step_hit_targets(
     page.set_viewport_size({"width": 390, "height": 800})
     questions = "\n\n".join(
         f"❓ **Q{i}** - **Choice {i}**: Choose.\na) Yes\nb) No"
-        for i in range(1, question_count)
+        for i in range(1, question_count + 1)
     )
     open_questions(page, make_server, tmp_path, monkeypatch, profile=profile, latest=questions)
     panel = page.get_by_role("complementary", name="Answer questions")
