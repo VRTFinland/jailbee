@@ -212,6 +212,19 @@ def test_gallery_panels_follow_their_own_theme_and_profile_not_the_page(logged_i
         assert page.evaluate(_PANEL_LOOK) == expected, (root_theme, root_profile)
 
 
+def test_disabled_icon_keeps_an_empty_slot_in_eink(logged_in: Page) -> None:
+    page = logged_in
+    _open_gallery(page)
+    for theme, profile in (("E-ink", "normal"), ("Light", "e-ink"), ("E-ink", "e-ink")):
+        panel = page.get_by_role("region", name=f"{theme} theme, {profile} profile", exact=True)
+        button = panel.locator('button[aria-label="Settings (tonal, disabled)"]')
+        expect(button).to_have_css("visibility", "hidden")
+        expect(button).to_have_css("outline-style", "none")
+        assert button.evaluate("el => el.getBoundingClientRect().width") == 44
+        assert button.evaluate("el => el.getBoundingClientRect().height") == 44
+        expect(button.locator("svg")).to_be_hidden()
+
+
 def test_transitions_stay_brief_and_stop_under_reduced_motion_and_eink(logged_in: Page) -> None:
     page = logged_in
     _open_gallery(page)

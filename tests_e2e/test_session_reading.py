@@ -159,14 +159,11 @@ def test_end_follow_and_new_messages_restore_follow(
     if profile == "eink":
         open_settings(page)
         page.get_by_role("radio", name="E-ink (page turns").check()
-        page.get_by_label("Page controls", exact=True).select_option("bar")
         page.get_by_role("switch", name="Follow new messages on e-ink").check()
         page.go_back()
         expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
     # Opening the reader already lands at the transcript end.
     expect(page.locator(".jump-latest")).to_have_count(0)
-    if profile == "eink":
-        expect(page.get_by_role("button", name="Next", exact=False).last).to_be_disabled()
 
     with transcript.open("a") as stream:
         stream.write(record(25, "assistant", "Automatically followed answer."))
@@ -174,8 +171,6 @@ def test_end_follow_and_new_messages_restore_follow(
     reply = page.get_by_text("Automatically followed answer.", exact=True)
     expect(reply).to_be_in_viewport()
     expect(page.locator(".jump-latest")).to_have_count(0)
-    if profile == "eink":
-        expect(page.get_by_role("button", name="Next", exact=False).last).to_be_disabled()
 
     page.mouse.wheel(0, -100000)
     expect(page.get_by_role("button", name="Jump to end", exact=True)).to_have_attribute(
@@ -324,11 +319,11 @@ def test_partial_keyboard_scroll_keeps_the_current_eink_page(
     page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
 ) -> None:
     # This tests the origin grid, not a grid anchored at a restored entry.
+    page.set_viewport_size({"width": 800, "height": 800})
     page.add_init_script("localStorage.removeItem('jailbee.readingPositions')")
     open_transcript(page, make_server, tmp_path)
     page.evaluate(
-        "localStorage.setItem('jailbee.displayProfile', 'eink'); "
-        "localStorage.setItem('jailbee.pageControls', 'bar')"
+        "localStorage.setItem('jailbee.displayProfile', 'eink')"
     )
     page.reload()
     expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
@@ -357,7 +352,7 @@ def test_partial_keyboard_scroll_keeps_the_current_eink_page(
         "el => Math.floor(el.getBoundingClientRect().top - "
         "document.querySelector('.title-bar').getBoundingClientRect().bottom)"
     )
-    page.get_by_role("button", name="Next", exact=False).last.click()
+    page.locator(".tap-zone.forward").click(position={"x": 5, "y": 150})
     page.wait_for_function("height => Math.abs(window.scrollY - height) <= 1", arg=readable)
 
 
@@ -367,8 +362,7 @@ def test_short_landscape_page_turns_do_not_skip_text(
     page.set_viewport_size({"width": 640, "height": 320})
     open_transcript(page, make_server, tmp_path)
     page.evaluate(
-        "localStorage.setItem('jailbee.displayProfile', 'eink'); "
-        "localStorage.setItem('jailbee.pageControls', 'bar')"
+        "localStorage.setItem('jailbee.displayProfile', 'eink')"
     )
     page.reload()
     expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
@@ -376,15 +370,15 @@ def test_short_landscape_page_turns_do_not_skip_text(
     wait_for_scroll_settled(page)
     # A larger guard stands in for a device's nonzero safe-area inset.
     page.evaluate("document.documentElement.style.setProperty('--guard-bottom', '60px')")
-    next_page = page.get_by_role("button", name="Next", exact=False).last
+    next_page = page.locator(".tap-zone.forward")
     for _ in range(4):
         before = page.evaluate("window.scrollY")
-        readable = page.locator(".page-nav").evaluate(
+        readable = page.locator(".agent-composer").evaluate(
             "el => el.getBoundingClientRect().top - "
             "document.querySelector('.title-bar').getBoundingClientRect().bottom"
         )
         assert 0 < readable < 320
-        next_page.click()
+        next_page.click(position={"x": 5, "y": 150})
         expect(page.locator(".page-indicator")).not_to_have_text("1 / 1")
         page.wait_for_function("previous => window.scrollY > previous", arg=before)
         moved = page.evaluate("window.scrollY") - before
@@ -401,8 +395,7 @@ def test_out_of_date_banner_leaves_the_session_title_bar_visible(
     if profile == "eink":
         # Applied by the reload below.
         page.evaluate(
-            "localStorage.setItem('jailbee.displayProfile', 'eink'); "
-            "localStorage.setItem('jailbee.pageControls', 'bar')"
+            "localStorage.setItem('jailbee.displayProfile', 'eink')"
         )
     stale = False
     links: list[tuple[WebSocketRoute, WebSocketRoute]] = []
@@ -463,13 +456,13 @@ def test_out_of_date_banner_leaves_the_session_title_bar_visible(
     assert_latest_starts_below_header(page)
     page.wait_for_function(title_bar_clear)
     if profile == "eink":
-        # A page turn back moves by at most the area between header and bar.
+        # A page turn back moves by at most the area between header and composer.
         before = page.evaluate("window.scrollY")
-        readable = page.locator(".page-nav").evaluate(
+        readable = page.locator(".agent-composer").evaluate(
             "el => el.getBoundingClientRect().top - "
             "document.querySelector('.title-bar').getBoundingClientRect().bottom"
         )
-        page.get_by_role("button", name="Previous", exact=False).last.click()
+        page.locator(".tap-zone.back").click(position={"x": 5, "y": 150})
         page.wait_for_function("previous => window.scrollY < previous", arg=before)
         assert 0 < before - page.evaluate("window.scrollY") <= readable + 1
         page.wait_for_function(title_bar_clear)
