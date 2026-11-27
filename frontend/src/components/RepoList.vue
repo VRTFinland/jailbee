@@ -4,6 +4,10 @@ import type {FrontPageView} from "../protocol"
 import {settings, updateSettings} from "../settings"
 import Button from "./ui/Button.vue"
 import ContainerCard from "./ui/ContainerCard.vue"
+import AttentionBanner from "./ui/AttentionBanner.vue"
+import RepoCounts from "./ui/RepoCounts.vue"
+import {agentStatus} from "./ui/status"
+import type {ContainerRow} from "../protocol"
 
 const props = withDefaults(defineProps<{
     view: FrontPageView
@@ -47,14 +51,25 @@ const repos = computed(() => {
         })),
     })).filter(repo => repo.containers.length > 0 || (selection.value?.quiet?.[repo.prefix]?.count ?? 0) > 0)
 })
+function waiting(row: ContainerRow): boolean {
+    return row.agent === "waiting" || (row.card?.sessions.some(session => session.state === "waiting") ?? false)
+}
+const waitingRows = computed(() => ordered.value.flatMap(repo => repo.containers.filter(waiting)))
+function counts(rows: ContainerRow[]) {
+    return {waiting: rows.filter(row => agentStatus(row.agent)?.status === "waiting").length,
+        working: rows.filter(row => agentStatus(row.agent)?.status === "busy").length,
+        error: rows.filter(row => agentStatus(row.agent)?.status === "error").length}
+}
 </script>
 
 <template>
+    <AttentionBanner v-if="showHeadings && waitingRows.length" :count="waitingRows.length" :name="waitingRows[0].name" />
     <p v-if="showFilterNotice && settings.containerFilter !== 'all'" class="filter-notice muted" role="status">Showing: {{ settings.containerFilter === 'active' ? 'Active' : 'Running' }} · <Button variant="text" @click="updateSettings({containerFilter: 'all'})">show all</Button></p>
     <p v-if="repos.length === 0" class="muted">{{ settings.containerFilter === 'all' ? 'No repositories.' : 'No matching containers.' }}</p>
     <section v-for="repo in repos" :key="repo.prefix" class="repo" :data-repo="repo.prefix">
         <h2 v-if="showHeadings" class="repo-heading">
             <router-link :to="{name: 'repo', params: {prefix: repo.prefix}}">{{ repo.prefix }}</router-link>
+            <RepoCounts v-bind="counts(repo.containers)" />
         </h2>
         <p v-if="repo.containers.length === 0 && !selection?.quiet?.[repo.prefix]" class="muted empty">No containers.</p>
         <ul v-else class="rows">
@@ -85,11 +100,17 @@ const repos = computed(() => {
     margin: 0 0 var(--md-space-8);
     color: var(--md-on-surface-variant);
 }
+.repo-heading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--md-space-12); }
 .repo-heading a { color: inherit; text-decoration: none; }
 .repo-heading a:hover { text-decoration: underline; }
 .muted { color: var(--md-on-surface-variant); }
 .rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--md-space-8); }
-.row.nested { margin-left: var(--md-space-16); }
+/* The 48rem breakpoint matches --md-layout-content-max; media queries cannot use var(). */
+@media (min-width: 48rem) {
+    .rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .rows :deep([data-tree]) { grid-column: 1 / -1; }
+}
+.rows :deep(.row.nested) { margin-left: var(--md-space-16); }
 .statuses { display: flex; flex-wrap: wrap; gap: var(--md-space-8); }
 .orchestration { margin: var(--md-space-8) 0 0; overflow-wrap: anywhere; }
 .orchestration a { color: inherit; }

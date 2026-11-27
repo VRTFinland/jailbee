@@ -34,7 +34,7 @@ function bytes(value: number | null): string {
 
 <template>
     <ListRow wrap :to="{name: 'container', params: {name: row.name}}" :link-label="row.cells[0]" :link-description="descriptionId" :context="false" :attention="row.agent === 'waiting' || row.card?.sessions.some(s => s.state === 'waiting')"
-        class="row" :class="{nested: row.depth > 0}" :data-container="row.name" :data-state="row.state"
+        class="row" :class="{nested: row.depth > 0}" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
         :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined">
         <template #title><span class="heading"><span class="ring" :data-ring-status="state.status" :aria-label="state.label"><Icon :name="icons[state.status] ?? 'question'" size="small" /></span><span class="name"><span class="indent">{{ row.indent }}</span>{{ row.cells[0] }}</span><span :id="descriptionId" class="age"><span class="state-word">{{ state.label }}</span><span v-if="age" :aria-label="`Latest activity ${age} ago`"> · {{ age }}</span></span></span></template>
         <template v-if="chips.length" #trailing><div class="statuses"><StatusChip v-for="(chip, index) in chips" :key="index" v-bind="chip" /></div></template>

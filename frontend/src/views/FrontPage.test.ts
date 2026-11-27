@@ -90,6 +90,20 @@ describe("FrontPage", () => {
         }
     })
 
+    it("offers a link to the first container with a waiting session", async () => {
+        const {wrapper, push} = setup()
+        const view = viewWith("alpha-1", 2)
+        view.repos[0]!.containers[0]!.agent = "waiting"
+        push(view)
+        await nextTick()
+        const banner = wrapper.findAll('a[href="/containers/alpha-1"]').find(link => link.text().includes("1 waiting for you"))
+        expect(banner).toBeDefined()
+        await banner!.trigger("click")
+        await flushPromises()
+        expect(wrapper.vm.$route.path).toBe("/containers/alpha-1")
+        wrapper.unmount()
+    })
+
     it("re-nests an orchestrator and two children on live snapshots without reloading", async () => {
         const {wrapper, push} = setup()
         push(orchestrationView())

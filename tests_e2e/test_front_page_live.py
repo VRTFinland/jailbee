@@ -52,6 +52,21 @@ def test_front_page_rows_match_gallery_primitives(
     )
 
 
+def test_front_page_card_columns_and_phone_overflow(server: E2EServer, logged_in: Page) -> None:
+    server.push(snapshot_of(repo_group("work", *(container(f"work-{n}", "work") for n in ("one", "two", "three")))))
+    rows = logged_in.get_by_role("listitem")
+    expect(rows).to_have_count(3)
+    logged_in.set_viewport_size({"width": 1280, "height": 844})
+    first, second = rows.nth(0).bounding_box(), rows.nth(1).bounding_box()
+    assert first and second
+    assert second["x"] > first["x"] and second["y"] == first["y"]
+    logged_in.set_viewport_size({"width": 390, "height": 844})
+    first, second = rows.nth(0).bounding_box(), rows.nth(1).bounding_box()
+    assert first and second
+    assert second["y"] > first["y"]
+    assert logged_in.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
 def test_quiet_repository_expands_without_changing_filter(
     server: E2EServer, logged_in: Page
 ) -> None:

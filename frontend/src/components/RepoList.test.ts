@@ -41,6 +41,29 @@ function mountList() {
 describe("RepoList", () => {
     beforeEach(() => reloadSettings())
 
+    it("summarizes waiting containers and links to the first waiting session", async () => {
+        const wrapper = mountList()
+        const [first, second] = view.repos[0].containers
+        const card = {sessions: [{agent: "codex", state: "waiting", activity_age_seconds: 1}, {agent: "claude", state: "waiting", activity_age_seconds: 2}], cpu: {percent: null, limit_cores: null, load_level: "ok" as const}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok" as const}, git: {ahead: null, behind: null}}
+        await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [{...first, agent: "busy", card}, {...second, agent: "error:quota"}]}]}})
+        expect(wrapper.get('a[href="/containers/alpha-1"]').text()).toContain("1 waiting for you")
+        expect(wrapper.get("h2").text()).toContain("1 working")
+        expect(wrapper.get("h2").text()).toContain("1 error")
+    })
+
+    it("updates the banner when waiting sessions appear or disappear", async () => {
+        const wrapper = mountList()
+        const [first, second] = view.repos[0].containers
+        await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [{...first, agent: null}, second]}]}})
+        expect(wrapper.text()).not.toContain("waiting for you")
+        const sessions = [{agent: "codex", state: "waiting", activity_age_seconds: 1}]
+        const card = {sessions, cpu: {percent: null, limit_cores: null, load_level: "ok" as const}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok" as const}, git: {ahead: null, behind: null}}
+        await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [{...first, agent: null, card}, {...second, agent: "waiting", card}]}]}})
+        const banner = wrapper.findAll('a[href="/containers/alpha-1"]').find(link => link.text().includes("waiting for you"))!
+        expect(banner.text()).toContain("2 waiting for you")
+        expect(wrapper.get("h2").text()).toContain("1 waiting")
+    })
+
     it("keeps surviving cards in reading order across snapshots and quiet expansion", async () => {
         updateSettings({containerFilter: "active"})
         const wrapper = mountList()
@@ -236,7 +259,7 @@ describe("RepoList", () => {
     it("groups containers under a heading per repository", () => {
         const wrapper = mountList()
         const repos = wrapper.findAll("section.repo")
-        expect(repos.map((r) => r.get("h2").text())).toEqual(["alpha", "empty"])
+        expect(repos.map((r) => r.get("h2 a").text())).toEqual(["alpha", "empty"])
         expect(repos[0].findAll("li").map((li) => li.attributes("data-container"))).toEqual([
             "alpha-1",
             "alpha-2",

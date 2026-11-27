@@ -18,6 +18,8 @@ import Icon from "../components/ui/Icon.vue"
 import IconButton from "../components/ui/IconButton.vue"
 import ListRow from "../components/ui/ListRow.vue"
 import ContainerCard from "../components/ui/ContainerCard.vue"
+import AttentionBanner from "../components/ui/AttentionBanner.vue"
+import RepoCounts from "../components/ui/RepoCounts.vue"
 import type {ContainerRow} from "../protocol"
 import StatusChip, {STATUS_NAMES} from "../components/ui/StatusChip.vue"
 import Switch from "../components/ui/Switch.vue"
@@ -200,6 +202,12 @@ function typeStyle(token: string): Record<string, string> {
                             <StatusChip status="unknown" label="Error" />
                             <StatusChip status="idle" label="idle 5m" emphasis />
                         </div>
+                    </div>
+
+                    <div class="group">
+                        <h3 class="group-title">Page summary</h3>
+                        <AttentionBanner :count="2" name="sample-waiting" />
+                        <RepoCounts :waiting="2" :working="3" :error="1" />
                     </div>
 
                     <div class="group">
