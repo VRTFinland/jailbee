@@ -85,14 +85,30 @@ def capture_group(page: Page, group: Locator) -> bytes:
         }""",
             group.element_handle(),
         )
-        image = cdp.send(
-            "Page.captureScreenshot",
-            {
-                "format": "png",
-                "captureBeyondViewport": True,
-                "clip": {**clip, "scale": 1},
-            },
+        original_style = group.evaluate("el => el.style.transform")
+        aligned = group.evaluate(
+            """(el, clip) => {
+                const x = Math.round(clip.x), y = Math.round(clip.y);
+                const shift = `translate(${x - clip.x}px, ${y - clip.y}px)`;
+                el.style.transform = `${shift} ${el.style.transform}`;
+                return {x, y, width: Math.ceil(clip.width), height: Math.ceil(clip.height)};
+            }""",
+            clip,
         )
+        try:
+            image = cdp.send(
+                "Page.captureScreenshot",
+                {
+                    "format": "png",
+                    "captureBeyondViewport": True,
+                    "clip": {**aligned, "scale": 1},
+                },
+            )
+        finally:
+            group.evaluate(
+                "(el, value) => el.style.transform = value",
+                original_style,
+            )
         after = page.evaluate(
             """el => {
             const rect = el.getBoundingClientRect();
@@ -232,6 +248,44 @@ def test_gallery_snapshot(
         else:
             failures.append(f"No gallery group for reference {orphan.name}; delete it.")
     assert not failures, "\n".join(failures)
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+@pytest.mark.parametrize("theme", ["Light", "Dark", "E-ink"])
+def test_group_capture_is_stable_at_fractional_document_offsets(
+    logged_in: Page, theme: str, width: int
+) -> None:
+    from io import BytesIO
+
+    from PIL import Image
+
+    page = logged_in
+    page.set_viewport_size({"width": width, "height": 844})
+    page.emulate_media(reduced_motion="reduce", color_scheme="light")
+    page.goto(f"{page.url.split('#')[0]}#/ui")
+    expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible()
+    page.evaluate("document.fonts.ready")
+    page.locator(".bottom-guard").evaluate("el => el.style.visibility = 'hidden'")
+    panel = page.get_by_role("region", name=f"{theme} theme, normal profile", exact=True)
+    group = panel.locator(".group").filter(
+        has=page.get_by_role("heading", name="Answer folded", exact=True)
+    )
+    original = group.evaluate("el => el.style.translate")
+    captures = []
+    try:
+        for offset in (0, 0.25, 0.5, 0.75):
+            group.evaluate("(el, offset) => el.style.translate = `0 ${offset}px`", offset)
+            captures.append(capture_group(page, group))
+        assert all(image == captures[0] for image in captures[1:])
+        with Image.open(BytesIO(captures[0])) as image:
+            box = group.bounding_box()
+            assert box is not None
+            assert image.width >= box["width"] and image.height >= box["height"]
+    finally:
+        group.evaluate(
+            "(el, value) => el.style.translate = value",
+            original,
+        )
 
 
 @pytest.mark.parametrize(("width", "interaction"), [(1280, "hover"), (1280, "pin"), (390, "pin")])
