@@ -409,7 +409,9 @@ def test_session_latest_task_uses_transcript_order_when_event_times_are_unknown(
         {"a": {1010: 500}},
         {1010: 10}.get,
         lambda container, session, pid: AgentActivity(
-            "Old tool", "Done", recent=(ActivityEvent("tool", "Old tool"), ActivityEvent("message", "Done"))
+            "Old tool",
+            "Done",
+            recent=(ActivityEvent("tool", "Old tool"), ActivityEvent("message", "Done")),
         ),
     )["a"]
     assert summary.sessions[0].latest_task == "Done"

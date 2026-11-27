@@ -64,10 +64,14 @@ def test_details_history_retains_ten_minutes_at_half_second_gather_cadence(tmp_p
                     pass
 
             def history():
-                ws.send_json({
-                    "type": "container_details", "v": PROTOCOL_VERSION,
-                    "request_id": "window", "name": "alpha-one",
-                })
+                ws.send_json(
+                    {
+                        "type": "container_details",
+                        "v": PROTOCOL_VERSION,
+                        "request_id": "window",
+                        "name": "alpha-one",
+                    }
+                )
                 reply = ws.receive_json()
                 assert reply["type"] == "container_details"
                 return reply["details"]["history"]
