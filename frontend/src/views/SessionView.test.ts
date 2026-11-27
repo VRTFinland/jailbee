@@ -197,6 +197,7 @@ describe("SessionView", () => {
         view = {...view, entries: [...view.entries, {kind: 'user', id: 'sent', timestamp: null, html: '', text: 'Q1: Edited team', meta: false, label: null, expandable: false}]}
         updateSettings({agentContext: 'hidden'})
         await flushPromises()
+        expect(wrapper.find('[aria-label="Question 2, latest message"]').exists()).toBe(true)
         await wrapper.get('.composer-controls textarea').setValue('Ordinary message')
         await wrapper.get('[aria-label="Send message"]').trigger('click')
         await flushPromises()

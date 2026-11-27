@@ -171,8 +171,20 @@ const latestAnswer = computed(() => {
     return null
 })
 
-const answerSources = computed(() => agentId.value !== null || loadedAnswerSession.value !== answerSessionKey.value ? [] :
-    answerMessages([...transcript.value?.entries ?? [], ...pending.value]))
+let nextEchoId = 0
+const answerEchoes = ref<{id: number; text: string; session: string; previousUsers: string[]}[]>([])
+const normalizeEcho = (text: string) => text.replace(/\t/g, '    ').trim()
+const answerSources = computed(() => {
+    if (agentId.value !== null || loadedAnswerSession.value !== answerSessionKey.value) return []
+    const messages = answerMessages([...transcript.value?.entries ?? [], ...pending.value])
+    const echoes = new Set<string>()
+    for (const sent of answerEchoes.value.filter(sent => sent.session === answerSessionKey.value)) {
+        const echo = messages.find(source => source.kind === 'user' && !sent.previousUsers.includes(source.id) && !echoes.has(source.id) && normalizeEcho(source.text) === sent.text)
+        if (echo) echoes.add(echo.id)
+    }
+    // The completion snapshot, not its transcript echo, owns an answer send's sources.
+    return messages.map(source => echoes.has(source.id) ? {...source, kind: undefined, text: ''} : source)
+})
 const answerSets = useAnswerSets(
     () => ({prefix: prefix.value, agent: agent.value, session: sessionId.value}),
     () => answerSources.value,
@@ -196,7 +208,12 @@ async function sendFreeMessage(text: string) {
 async function sendAnswers(text: string) {
     const built = builtAnswers
     const sent = built && answerSets.snapshotForSend(built.sequence)
-    if (built && sent && await sendMessage(text) && built.session === answerSessionKey.value) {
+    if (!built || !sent) return
+    const echo = {id: nextEchoId++, text: normalizeEcho(text), session: answerSessionKey.value, previousUsers: answerMessages([...transcript.value?.entries ?? [], ...pending.value]).filter(source => source.kind === 'user').map(source => source.id)}
+    answerEchoes.value.push(echo)
+    const delivered = await sendMessage(text)
+    if (!delivered) answerEchoes.value = answerEchoes.value.filter(item => item.id !== echo.id)
+    if (delivered && built.session === answerSessionKey.value) {
         answerSets.complete(sent)
         if (builtAnswers === built) {
             builtAnswers = null
