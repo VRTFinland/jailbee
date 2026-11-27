@@ -52,7 +52,7 @@ def test_question_sets_group_real_assistant_content_blocks(
 
 
 @pytest.mark.parametrize("profile", ["normal", "eink"])
-def test_tool_only_assistant_record_marks_existing_draft_as_older(
+def test_tool_only_assistant_record_keeps_edited_source_current(
     page: Page,
     make_server: Callable[..., E2EServer],
     tmp_path: Path,
@@ -77,8 +77,31 @@ def test_tool_only_assistant_record_marks_existing_draft_as_older(
     with transcript.open("a") as stream:
         stream.write(json.dumps(tool) + "\n")
     server.watches.open[-1].fire()
-    expect(panel.get_by_role("status")).to_contain_text("A newer message arrived")
-    expect(panel.get_by_text("Q1 · Owner", exact=False)).to_be_visible()
+    expect(panel.get_by_text("A newer message arrived", exact=False)).to_have_count(0)
+    expect(panel.get_by_role("textbox", name="Optional note")).to_have_value("Keep this edited draft")
+    expect(panel.get_by_role("button", name="Question 1, latest message")).to_be_visible()
+
+
+@pytest.mark.parametrize("profile", ["normal", "eink"])
+def test_questionless_followup_keeps_untouched_questions(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    profile: str,
+) -> None:
+    server, transcript, _ = open_questions(page, make_server, tmp_path, monkeypatch, profile=profile)
+    panel = page.get_by_role("complementary", name="Answer questions")
+    with transcript.open("a") as stream:
+        stream.write(record(3, "assistant", "Still working on this."))
+    server.watches.open[-1].fire()
+    if profile == "normal":
+        expect(page.get_by_text("Still working on this.")).to_be_attached()
+    else:
+        page.get_by_role("button", name=re.compile("Jump to end")).click()
+        expect(page.get_by_text("Still working on this.")).to_be_attached()
+    expect(panel.get_by_role("button", name="Question 1, latest message")).to_be_visible()
+    expect(panel.get_by_text("A newer message arrived", exact=False)).to_have_count(0)
 
 
 @pytest.mark.parametrize("profile", ["normal", "eink"])
