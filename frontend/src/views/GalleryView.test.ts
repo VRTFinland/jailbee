@@ -71,7 +71,7 @@ describe("GalleryView", () => {
         for (const panel of wrapper.findAll("section[aria-label]")) {
             const text = panel.text()
             for (const role of ["surface", "on-surface", "primary", "on-primary-container", "error-container",
-                "outline-variant", "phase-booting", "phase-failed-container"]) {
+                "outline-variant", "phase-booting", "phase-failed-container", "indicator-load-ok", "indicator-load-mid", "indicator-load-hi", "indicator-git-ahead", "indicator-git-behind", "indicator-pr", "indicator-network"]) {
                 expect(text).toContain(`--md-${role}`)
             }
             for (const role of ["Title large", "Body medium", "Label small"]) expect(text).toContain(role)
@@ -79,7 +79,7 @@ describe("GalleryView", () => {
     })
 
     it("shows the bundled dashboard icon inventory in every theme and profile", () => {
-        const names = ["cpu", "memory", "collapse-content", "expand-content", "edit-square", "lock", "globe", "active", "all", "chat", "question", "menu", "back", "forward", "close", "expand", "collapse", "page-up", "page-down",
+        const names = ["pin", "cpu", "memory", "collapse-content", "expand-content", "edit-square", "lock", "globe", "active", "all", "chat", "question", "menu", "back", "forward", "close", "expand", "collapse", "page-up", "page-down",
             "jump", "start", "end", "settings", "add", "remove", "waiting", "working", "idle", "error",
             "running", "stopped", "booting", "autostart", "job", "success", "failure"]
         const wrapper = mountGallery()

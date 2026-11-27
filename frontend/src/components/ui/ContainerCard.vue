@@ -111,7 +111,7 @@ function bytes(value: number | null): string {
 </script>
 
 <template>
-    <ListRow wrap :to="{name: 'container', params: {name: row.name}}" :link-label="row.cells[0]" :link-description="descriptionId" :context="false" :attention="state.status === 'waiting'"
+    <ListRow wrap :to="{name: 'container', params: {name: row.name}}" :link-label="row.cells[0]" :link-description="descriptionId" :context="false"
         class="row" :class="{nested: row.depth > 0}" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
         :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
         @pointerenter="enter" @pointerleave="rowLeave" @pointerdown="pointer" @focusout="focusLeave">
@@ -122,11 +122,11 @@ function bytes(value: number | null): string {
             <template v-if="shows('agent')"><span v-for="(session, index) in row.card.sessions" :key="index" class="session-dot" role="img" data-session :data-session-status="agentStatus(session.state)?.status" :aria-label="`${session.agent}: ${agentStatus(session.state)?.label ?? session.state}`" :title="`${session.agent}: ${agentStatus(session.state)?.label ?? session.state}`"><Icon :name="icons[agentStatus(session.state)?.status ?? 'unknown'] ?? 'question'" size="small" /></span></template>
             <span v-if="shows('cpu')" class="metric" :data-load="row.card.cpu.load_level" :aria-label="`CPU ${row.card.cpu.percent === null ? 'unknown' : `${row.card.cpu.percent}%`}: ${cpuLoad}`"><Icon name="cpu" size="small" /> CPU {{ row.card.cpu.percent === null ? '?' : `${Math.round(row.card.cpu.percent)}%` }}<span class="load-word">{{ cpuLoad }}</span></span>
             <span v-if="shows('memory')" class="metric" :data-load="row.card.memory.load_level" :aria-label="`Memory ${bytes(row.card.memory.used_bytes)}: ${memoryLoad}`"><Icon name="memory" size="small" /> MEM {{ bytes(row.card.memory.used_bytes) }}<span class="load-word">{{ memoryLoad }}</span></span>
-            <span v-if="shows('git')" class="metric" :aria-label="`Git: ahead ${row.card.git.ahead ?? 'unavailable'}, behind ${row.card.git.behind ?? 'unavailable'}`">↑{{ row.card.git.ahead ?? '?' }} ↓{{ row.card.git.behind ?? '?' }}</span>
-            <span v-if="shows('pr') && row.card.pr" class="fact-pill" :aria-label="`Pull request ${row.card.pr.number}: ${row.card.pr.state ?? 'state unknown'}`">PR #{{ row.card.pr.number }} {{ row.card.pr.state ?? "unknown" }}</span>
+            <span v-if="shows('git')" class="metric" :aria-label="`Git: ahead ${row.card.git.ahead ?? 'unavailable'}, behind ${row.card.git.behind ?? 'unavailable'}`"><span class="git-ahead">↑{{ row.card.git.ahead ?? '?' }}</span> <span class="git-behind">↓{{ row.card.git.behind ?? '?' }}</span></span>
+            <span v-if="shows('pr') && row.card.pr" class="fact-pill pr" :aria-label="`Pull request ${row.card.pr.number}: ${row.card.pr.state ?? 'state unknown'}`">PR #{{ row.card.pr.number }} {{ row.card.pr.state ?? "unknown" }}</span>
             <span v-if="shows('inbox') && row.card.inbox_unread" class="fact-pill" :aria-label="`${row.card.inbox_unread} unread inbox messages`">Inbox {{ row.card.inbox_unread }}</span>
             <template v-if="shows('warnings')"><span v-for="warning in row.card.warnings" :key="warning.kind" class="warning" :aria-label="warning.label">{{ warning.label }}</span></template>
-            <span v-if="shows('network') && row.card.network" class="metric" :aria-label="`Network: ${row.card.network}`"><Icon :name="row.card.network === 'strict' ? 'lock' : 'globe'" size="small" />{{ row.card.network }}</span>
+            <span v-if="shows('network') && row.card.network" class="metric network" :aria-label="`Network: ${row.card.network}`"><Icon :name="row.card.network === 'strict' ? 'lock' : 'globe'" size="small" />{{ row.card.network }}</span>
         </div>
         <span v-if="row.depth > 0" class="tree-connector" aria-hidden="true"></span>
         <Dialog v-if="sheet" v-model:open="open" :title="row.cells[0]" placement="sheet" close-label="Close container details" @close-auto-focus="restoreFocus">
@@ -153,14 +153,20 @@ function bytes(value: number | null): string {
 @scope ([data-theme="eink"]) to ([data-theme]) {
     .row[data-context] { border-style: dashed; }
 }
-.ring { cursor: pointer; background: var(--md-surface-container-lowest); padding: 0; display: inline-flex; align-items: center; flex: none; width: var(--md-target-row); height: var(--md-target-row); justify-content: center; border: 1px solid currentColor; border-radius: var(--md-shape-full); color: var(--md-on-surface-variant); }
+.ring { cursor: pointer; position: relative; background: transparent; padding: 0; display: inline-flex; align-items: center; flex: none; width: var(--md-target-min); height: var(--md-target-min); justify-content: center; border: 0; border-radius: var(--md-shape-full); color: var(--md-on-surface-variant); }
+.ring::before { content: ""; position: absolute; width: var(--md-shape-extra-large); height: var(--md-shape-extra-large); border: 1px solid currentColor; border-radius: var(--md-shape-full); pointer-events: none; }
 .ring[data-ring-status="waiting"] { color: var(--md-primary); }
 .ring[data-ring-status="busy"] { color: var(--md-phase-job); }
 .ring[data-ring-status="error"], .ring[data-ring-status="failed"] { color: var(--md-error); }
 .age { padding: 0 var(--md-space-8); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-full); background: var(--md-surface-container-high); font-size: var(--md-type-label-medium-size); }
 .metrics { margin-top: var(--md-space-8); color: var(--md-on-surface-variant); }
-.metric[data-load="mid"] { color: var(--md-phase-booting); }
-.metric[data-load="hi"] { color: var(--md-error); }
+.metric[data-load="ok"] { color: var(--md-indicator-load-ok); }
+.metric[data-load="mid"] { color: var(--md-indicator-load-mid); }
+.metric[data-load="hi"] { color: var(--md-indicator-load-hi); }
+.git-ahead { color: var(--md-indicator-git-ahead); }
+.git-behind { color: var(--md-indicator-git-behind); }
+.pr { color: var(--md-indicator-pr); }
+.network { color: var(--md-indicator-network); }
 .load-word { display: none; }
 @scope ([data-theme="eink"]) to ([data-theme]) {
     .load-word { display: inline; }

@@ -212,6 +212,34 @@ def test_gallery_panels_follow_their_own_theme_and_profile_not_the_page(logged_i
         assert page.evaluate(_PANEL_LOOK) == expected, (root_theme, root_profile)
 
 
+def test_card_indicator_colours_follow_gallery_theme_and_profile(logged_in: Page) -> None:
+    page = logged_in
+    _open_gallery(page)
+    for theme in ("Light", "Dark", "E-ink"):
+        for profile in ("normal", "e-ink"):
+            panel = page.get_by_role("region", name=f"{theme} theme, {profile} profile", exact=True)
+            card = panel.locator('[data-container="sample-waiting"]')
+            for label, token in (
+                ("CPU 42%: normal load", "load-ok"),
+                ("Memory 1 GiB: moderate load", "load-mid"),
+                ("Network: loose", "network"),
+                ("Pull request 42: draft", "pr"),
+            ):
+                element = card.get_by_label(label, exact=True)
+                color = element.evaluate("el => getComputedStyle(el).color")
+                expected = element.evaluate(
+                    "(el, token) => { const p = document.createElement('span'); "
+                    "p.style.color = `var(--md-indicator-${token})`; el.append(p); "
+                    "const c = getComputedStyle(p).color; p.remove(); return c; }",
+                    token,
+                )
+                assert color == expected
+                if theme == "E-ink" or profile == "e-ink":
+                    assert color == "rgb(0, 0, 0)"
+            if theme == "E-ink" or profile == "e-ink":
+                expect(card.get_by_text("normal load", exact=True)).to_be_visible()
+
+
 def test_transitions_stay_brief_and_stop_under_reduced_motion_and_eink(logged_in: Page) -> None:
     page = logged_in
     _open_gallery(page)

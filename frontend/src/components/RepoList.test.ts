@@ -65,7 +65,7 @@ describe("RepoList", () => {
         expect(wrapper.get("h2").text()).toContain("2 waiting")
     })
 
-    it('uses waiting-first precedence for the ring, highlight, banner and heading with mixed sessions', async () => {
+    it('uses waiting-first precedence for the ring, banner and heading with mixed sessions', async () => {
         const wrapper = mountList()
         const first = view.repos[0].containers[0]
         const card = {sessions: [{agent: 'one', state: 'error:quota', activity_age_seconds: 1}, {agent: 'two', state: 'waiting', activity_age_seconds: 2}], cpu: {percent: null, limit_cores: null, load_level: 'ok' as const}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok' as const}, git: {ahead: null, behind: null}}
@@ -74,7 +74,7 @@ describe("RepoList", () => {
         expect(wrapper.get('h2').text()).not.toContain('error')
         expect(wrapper.get('[data-ring-status]').attributes('data-ring-status')).toBe('waiting')
         expect(wrapper.get('.state-word').text()).toBe('waiting for you')
-        expect(wrapper.findComponent({name: 'ListRow'}).props('attention')).toBe(true)
+        expect(wrapper.findComponent({name: 'ListRow'}).props('attention')).toBeFalsy()
         expect(wrapper.text()).toContain('1 waiting for you')
     })
 

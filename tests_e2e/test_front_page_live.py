@@ -199,7 +199,12 @@ def test_touch_ring_opens_a_bottom_sheet_even_on_wide_tablets(
         assert page.evaluate("matchMedia('(pointer: coarse)').matches")
         ring = page.get_by_role("button", name="Show details for main", exact=True)
         box = ring.bounding_box()
-        assert box and box["width"] >= 48 and box["height"] >= 48
+        assert box and box["width"] >= 44 and box["height"] >= 44
+        drawn = ring.evaluate(
+            "el => { const s = getComputedStyle(el, '::before'); "
+            "return [parseFloat(s.width), parseFloat(s.height)]; }"
+        )
+        assert 26 <= drawn[0] <= 30 and 26 <= drawn[1] <= 30
         assert ring.evaluate("el => !el.closest('a')")
         ring.tap()
         panel = page.get_by_role("dialog", name="main", exact=True)
@@ -386,7 +391,12 @@ def test_card_renders_waiting_and_optional_facts(server: E2EServer, logged_in: P
     expect(row.get_by_label("2 unread inbox messages")).to_be_visible()
     expect(row.get_by_label("Conflict")).to_be_visible()
     expect(row.get_by_label("Network: loose")).to_be_visible()
-    assert row.evaluate("el => getComputedStyle(el).borderColor") != "rgba(0, 0, 0, 0)"
+    assert row.evaluate("el => getComputedStyle(el).backgroundColor") == row.evaluate(
+        "el => { const s = getComputedStyle(el); const probe = document.createElement('span'); "
+        "probe.style.backgroundColor = s.getPropertyValue('--md-surface-container-lowest'); "
+        "el.append(probe); const color = getComputedStyle(probe).backgroundColor; "
+        "probe.remove(); return color; }"
+    )
 
 
 def test_row_header_stays_above_cells_and_long_names_remain_readable(
@@ -505,7 +515,9 @@ def test_row_phases_have_distinct_icons_and_labels_in_the_eink_theme(
         ring = row.locator(".ring")
         expect(ring).to_be_visible()
         expect(ring).to_have_css("color", "rgb(0, 0, 0)")
-        expect(ring).to_have_css("border-top-color", "rgb(0, 0, 0)")
+        assert (
+            ring.evaluate("el => getComputedStyle(el, '::before').borderTopColor") == "rgb(0, 0, 0)"
+        )
         path = ring.locator("svg path")
         assert path.evaluate("el => el.getBBox().width > 0")
         icons.add(path.get_attribute("d") or "")

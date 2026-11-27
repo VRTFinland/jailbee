@@ -101,6 +101,7 @@ const SURFACES = [
     "--md-surface-container-highest",
 ]
 const PHASES = ["booting", "autostart", "job", "failed"]
+const INDICATORS = ["load-ok", "load-mid", "load-hi", "git-ahead", "git-behind", "pr", "network"]
 
 /** [foreground, background] pairs that must reach WCAG AA (4.5:1) for text. */
 const PAIRS: [string, string][] = [
@@ -133,6 +134,13 @@ const PAIRS: [string, string][] = [
 ]
 
 describe("design tokens", () => {
+    it.each(INDICATORS)("indicator %s is readable and black in e-ink", (name) => {
+        const token = `--md-indicator-${name}`
+        for (const theme of ["light", "dark"] as const) {
+            expect(contrast(resolve(theme, token), resolve(theme, "--md-surface-container"))).toBeGreaterThanOrEqual(4.5)
+        }
+        expect(resolve("eink", token)).toBe("#000000")
+    })
     describe.each(THEMES)("the %s theme", (theme) => {
         it.each(PAIRS)("%s on %s reaches WCAG AA", (fg, bg) => {
             const ratio = contrast(resolve(theme, fg), resolve(theme, bg))

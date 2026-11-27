@@ -129,6 +129,13 @@
 :root,
 [data-theme="light"] {
     color-scheme: light;
+    --md-indicator-load-ok: #176532;
+    --md-indicator-load-mid: #805500;
+    --md-indicator-load-hi: #ad2424;
+    --md-indicator-git-ahead: #285c99;
+    --md-indicator-git-behind: #824980;
+    --md-indicator-pr: #6945a0;
+    --md-indicator-network: #006966;
     --md-surface: #f9f9ff;
     --md-surface-container-lowest: #ffffff;
     --md-surface-container-low: #f3f3fa;
@@ -169,6 +176,13 @@
 /* Dark: the same seed's dark scheme. */
 [data-theme="dark"] {
     color-scheme: dark;
+    --md-indicator-load-ok: #8cdaa0;
+    --md-indicator-load-mid: #f2c66d;
+    --md-indicator-load-hi: #ffaaa3;
+    --md-indicator-git-ahead: #a9caff;
+    --md-indicator-git-behind: #eca9e6;
+    --md-indicator-pr: #cfb7ff;
+    --md-indicator-network: #72d8cc;
     --md-surface: #111318;
     --md-surface-container-lowest: #0c0e13;
     --md-surface-container-low: #191c20;
@@ -208,6 +222,13 @@
    underlined links, no shadows or tints. Overrides the design language. */
 [data-theme="eink"] {
     color-scheme: light;
+    --md-indicator-load-ok: #000000;
+    --md-indicator-load-mid: #000000;
+    --md-indicator-load-hi: #000000;
+    --md-indicator-git-ahead: #000000;
+    --md-indicator-git-behind: #000000;
+    --md-indicator-pr: #000000;
+    --md-indicator-network: #000000;
     --md-surface: #ffffff;
     --md-surface-container-lowest: #ffffff;
     --md-surface-container-low: #ffffff;
@@ -280,6 +301,13 @@
 /* Motion follows the nearest display profile: e-ink never animates, nor does
    anything under reduced motion (base.css stops every transition too). */
 [data-profile="eink"] {
+    --md-indicator-load-ok: #000000;
+    --md-indicator-load-mid: #000000;
+    --md-indicator-load-hi: #000000;
+    --md-indicator-git-ahead: #000000;
+    --md-indicator-git-behind: #000000;
+    --md-indicator-pr: #000000;
+    --md-indicator-network: #000000;
     --md-motion-duration: 0ms;
     --md-motion-sheet-duration: 0ms;
 }
