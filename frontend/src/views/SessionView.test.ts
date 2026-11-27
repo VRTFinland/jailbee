@@ -113,14 +113,14 @@ describe("SessionView", () => {
         expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
     })
 
-    it("hides the composer while answers are open and restores its draft when hidden", async () => {
+    it("keeps the message draft available while answers are open or folded", async () => {
         localStorage.setItem("jailbee.composerExpanded", "1")
         const view: TranscriptView = {...transcript, chat: {available: true, code: "available", message: ""}, entries: [{kind: "assistant", id: "question", timestamp: null, model: "m", html: "<p>Choose.</p>", text: "❓ **Q1** - **Deploy**: Choose.\na) Canary\n➡️ a: Safe"}]}
         const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, view)))
         await wrapper.get('textarea').setValue('draft')
         await wrapper.get('[aria-label="Expand answers"]').trigger('click')
-        expect(queryByRole(wrapper.element, 'textbox', {name: 'Message agent'})).toBeNull()
-        await wrapper.get('[aria-label="Hide"]').trigger('click')
+        expect(queryByRole(wrapper.element, 'textbox', {name: 'Message agent'})).not.toBeNull()
+        await wrapper.get('[aria-label="Fold answers"]').trigger('click')
         expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('draft')
         localStorage.removeItem("jailbee.composerExpanded")
     })
@@ -150,7 +150,7 @@ describe("SessionView", () => {
         expect(wrapper.get('[aria-current="step"]').attributes("aria-label")).toBe("Question 12, earlier message 1")
         expect(document.activeElement).toBe(note)
         expect(note.value).toBe("keep focus")
-        expect(queryByRole(wrapper.element, "textbox", {name: "Message agent"})).toBeNull()
+        expect(queryByRole(wrapper.element, "textbox", {name: "Message agent"})).not.toBeNull()
     })
 
     it.each(["reconnect", "context reload", "new questions"])("dismisses delivered answers even after %s during the POST", async reset => {

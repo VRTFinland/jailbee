@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import Button from "../components/ui/Button.vue"
-import AnswerPanel from "../components/ui/AnswerPanel.vue"
 import {useAnswerSets} from "../composables/useAnswerSets"
 import {parseQuestionSet} from "../questions"
 import AgentComposer from "../components/AgentComposer.vue"
@@ -38,17 +37,12 @@ const composerEl = ref<InstanceType<typeof AgentComposer> | null>(null)
 const composerHeight = ref(0)
 const answerJumpSpace = ref(false)
 const navHeight = ref(0)
-const panelBottom = ref(0)
-const panelHeight = ref(0)
 function measureComposer() {
     const composer = composerEl.value?.$el?.getBoundingClientRect() as DOMRect | undefined
     const nav = document.querySelector(".page-nav")?.getBoundingClientRect()
-    composerHeight.value = composer?.height || composerEl.value?.$el?.querySelector('button')?.getBoundingClientRect().height || 0
+    composerHeight.value = composer?.height || composerEl.value?.$el?.querySelector('.floating-button button')?.getBoundingClientRect().height || 0
     navHeight.value = nav?.height ?? 0
-    panelHeight.value = panelEl.value?.$el?.getBoundingClientRect().height ?? 0
-    // Reserve both input surfaces and all PageNav variants, including the
-    // compact bar's enlarged hit targets above its drawn edge.
-    panelBottom.value = window.innerHeight - Math.min(composer?.top ?? window.innerHeight, nav?.top ?? window.innerHeight)
+
 }
 const pager = usePager(
     () => readableTop.value,
@@ -168,11 +162,6 @@ async function sendAnswers(text: string) {
     const sourceSession = answerSessionKey.value
     if (sent && await sendMessage(text) && sourceSession === answerSessionKey.value) answerSets.complete(sent)
 }
-const panelEl = ref<InstanceType<typeof AnswerPanel> | null>(null)
-const panelHeightMode = ref<"bar" | "half" | "full">("bar")
-watch(answerSet, (current, previous) => {
-    if (!current || !previous || !current.questions.some(question => previous.questions.some(old => old.sourceId === question.sourceId && old.number === question.number))) panelHeightMode.value = "bar"
-})
 let highlighted: HTMLElement[] = []
 function clearQuestionHighlight() {
     highlighted.forEach(el => el.classList.remove("question-highlight"))
@@ -294,17 +283,11 @@ function markScrollKey(event: KeyboardEvent) {
 watch(answerSet, () => {
     clearQuestionHighlight()
     void nextTick(() => {
-        if (panelEl.value?.$el) layoutObserver?.observe(panelEl.value.$el as Element)
         measureComposer()
         pager.measure()
         measureVisibility()
     })
 })
-watch(panelHeightMode, () => void nextTick(() => {
-    if (composerEl.value?.$el) layoutObserver?.observe(composerEl.value.$el as Element)
-    measureComposer()
-    pager.measure()
-}))
 watch(shown, () => void nextTick(measureVisibility))
 watch([eink, () => settings.pageControls], () => void nextTick(() => {
     const nav = document.querySelector(".page-nav")
@@ -584,7 +567,7 @@ watch(
 </script>
 
 <template>
-    <div :class="{'has-answer-panel': !!answerSet && !chatDisabled, 'answer-jump-space': answerJumpSpace}" :style="{'--session-readable-top': `${readableTop}px`, '--composer-height': `${composerHeight}px`, '--composer-nav-height': `${navHeight}px`, '--answer-panel-bottom': `${panelBottom}px`, '--answer-panel-height': `${panelHeight}px`}">
+    <div :class="{'answer-jump-space': answerJumpSpace}" :style="{'--session-readable-top': `${readableTop}px`, '--composer-height': `${composerHeight}px`, '--composer-nav-height': `${navHeight}px`}">
         <TitleBar @readable-top="readableTop = $event" :title="title" :crumbs="crumbs" context="session" :session="transcript ? {agent: transcript.agent, models: transcript.models, id: transcript.session_id} : null" />
         <div class="page" :class="{'beside-nav-page': eink && settings.pageControls !== 'bar'}">
             <p v-if="dashboard && !dashboard.state.connected" class="notice ui-notice">Connecting…</p>
@@ -667,18 +650,11 @@ watch(
                         </TranscriptEntry>
                     </template>
                 </article>
-                <AnswerPanel v-if="!chatDisabled && answerSet && answerSequence" :key="answerSessionKey" ref="panelEl" class="answer-panel-layout"
-                    :set="answerSet" :answers="answerSequence.answers" :available="transcript.chat?.available ?? false" :busy="sending || awaiting"
-                    @update:answers="answerSets.updateAnswers" @send="sendAnswers" @show="showQuestion" @height="panelHeightMode = $event" @discard="answerSets.dismiss()">
-                    <template #sets>
-                        <p v-if="newerAnswerMessage" role="status" class="ui-notice">A newer message arrived. These answers still belong to their original questions.</p>
-                    </template>
-                </AnswerPanel>
                 <AgentComposer v-if="agentId === null && !chatDisabled" v-model:draft="draft" ref="composerEl" class="agent-composer"
                     :class="{'beside-nav': eink && settings.pageControls !== 'bar'}"
-                    :available="transcript.chat?.available ?? false" :panel-open="!!answerSet && panelHeightMode !== 'bar'"
+                    :available="transcript.chat?.available ?? false" :set="answerSet" :answers="answerSequence?.answers" :newer="newerAnswerMessage" :answer-key="answerSessionKey"
                     :reason="transcript.chat?.message || 'Messaging is unavailable.'"
-                    :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendMessage" />
+                    :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendMessage" @send-answers="sendAnswers" @update:answers="answerSets.updateAnswers" @show="showQuestion" @discard="answerSets.dismiss()" />
                 <Button
                     v-if="jumpLabel"
                     :variant="pending.length > 0 || unseen !== null ? 'tonal' : 'primary'"
@@ -715,34 +691,6 @@ watch(
 }
 .answer-jump-space .page::after {
     height: max(var(--composer-height), calc(100dvh - var(--session-readable-top)));
-}
-.answer-panel-layout {
-    position: fixed;
-    left: var(--md-space-16);
-    right: var(--md-space-16);
-    bottom: calc(var(--answer-panel-bottom) + var(--md-space-8));
-    max-height: calc(100dvh - var(--session-readable-top) - var(--answer-panel-bottom) - var(--md-space-8) - var(--md-layout-reader-min));
-    z-index: var(--md-layer-sticky);
-}
-[data-profile="eink"] .answer-panel-layout {
-    left: max(var(--md-layout-page-tap-zone), var(--md-space-16));
-    right: max(var(--md-layout-page-tap-zone), var(--md-space-16));
-}
-@media (min-width: 900px) {
-    .has-answer-panel .page {
-        max-width: calc(var(--md-layout-content-max) + var(--md-space-32));
-        margin-inline: auto calc(var(--md-layout-answer-column) + var(--md-space-32));
-    }
-    .answer-panel-layout {
-        left: auto;
-        right: var(--md-space-16);
-        width: var(--md-layout-answer-column);
-        top: var(--session-readable-top);
-        bottom: auto;
-        max-height: calc(100dvh - var(--session-readable-top) - var(--answer-panel-bottom) - var(--md-space-8));
-    }
-    [data-profile="eink"] .answer-panel-layout { left: auto; right: var(--md-space-16); }
-    .has-answer-panel .agent-composer { right: calc(var(--md-layout-answer-column) + var(--md-space-32)); }
 }
 .agent-composer {
     position: fixed;
@@ -893,15 +841,5 @@ watch(
 [data-profile="eink"] .beside-nav ~ .jump-latest {
     right: calc(var(--page-controls-width) + var(--md-space-16));
     bottom: calc(var(--guard-bottom) + var(--composer-height) + var(--md-space-16));
-}
-.has-answer-panel .jump-latest {
-    bottom: calc(var(--answer-panel-bottom) + var(--answer-panel-height) + var(--md-space-16));
-}
-@media (min-width: 900px) {
-    .has-answer-panel .jump-latest {
-        right: calc(var(--md-layout-answer-column) + var(--md-space-32));
-        bottom: calc(var(--guard-bottom) + var(--composer-nav-height) + var(--composer-height) + var(--md-space-32));
-        max-width: calc(100vw - var(--md-layout-answer-column) - var(--md-space-32));
-    }
 }
 </style>

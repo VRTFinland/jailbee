@@ -286,26 +286,26 @@ function typeStyle(token: string): Record<string, string> {
                     </div>
 
                     <div class="group">
-                        <h3 class="group-title">Answer bar</h3>
+                        <h3 class="group-title">Answer folded</h3>
                         <AnswerPanel :set="sampleQuestions" :available="true" />
                     </div>
                     <div class="group">
-                        <h3 class="group-title">Answer half</h3>
-                        <AnswerPanel :set="sampleQuestions" :available="true" initial-height="half" />
+                        <h3 class="group-title">Answer open</h3>
+                        <AnswerPanel :set="sampleQuestions" :available="true" initial-open />
                     </div>
                     <div class="group">
-                        <h3 class="group-title">Answer full</h3>
-                        <AnswerPanel :set="sampleQuestions" :available="false" initial-height="full" />
+                        <h3 class="group-title">Answer unavailable</h3>
+                        <AnswerPanel :set="sampleQuestions" :available="false" initial-open />
                     </div>
 
                     <div class="group">
                         <h3 class="group-title">Answer merged sources</h3>
-                        <AnswerPanel :set="mergedQuestions" :available="true" initial-height="half" />
+                        <AnswerPanel :set="mergedQuestions" :available="true" initial-open />
                     </div>
                     <div class="group">
                         <h3 class="group-title">Answer summary variants</h3>
                         <p>Open Summary to see unanswered and no-recommendation states.</p>
-                        <AnswerPanel :set="summaryQuestions" :answers="summaryAnswers" :available="true" initial-height="half" />
+                        <AnswerPanel :set="summaryQuestions" :answers="summaryAnswers" :available="true" initial-open />
                     </div>
 
                     <div class="group">
@@ -317,7 +317,7 @@ function typeStyle(token: string): Record<string, string> {
                         <div class="composer-floating-sample">
                             <AgentComposer :available="true" :initial-expanded="false" status="Delivered" />
                         </div>
-                        <AgentComposer :available="true" :panel-open="true" :sending="true" />
+                        <AgentComposer :available="true" :set="sampleQuestions" :sending="true" />
                         <TranscriptEntry kind="user">Make the title bar one row.</TranscriptEntry>
                         <TranscriptEntry>I'll update the reader and run the suite.</TranscriptEntry>
                         <TranscriptEntry kind="user" meta>Agent context</TranscriptEntry>
@@ -360,7 +360,7 @@ function typeStyle(token: string): Record<string, string> {
                     </div>
                     <div class="group">
                         <h3 class="group-title">Answer discard confirmation</h3>
-                        <AnswerPanel :set="sampleQuestions" :available="true" initial-height="half" />
+                        <AnswerPanel :set="sampleQuestions" :available="true" initial-open />
                     </div>
                 </section>
             </template>

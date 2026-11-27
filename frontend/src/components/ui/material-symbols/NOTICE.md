@@ -14,6 +14,9 @@ external sprite or runtime request to Google is used.
 
 | Dashboard name | Material Symbol |
 | --- | --- |
+| collapse-content | collapse_content |
+| expand-content | expand_content |
+| edit-square | edit_square |
 | active | bolt |
 | all | view_list |
 | chat | chat_bubble |

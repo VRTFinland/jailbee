@@ -1037,8 +1037,8 @@ recommendations, summary-only send and browser-local drafts per source message.
 New questions merge with edited drafts into one number-ordered sequence; the step
 row marks older sources with readable message labels, never raw message ids. Equal
 question numbers are ordered earlier-source first, including after reload, and
-qualified with message labels in the outgoing text. A merge preserves the panel's
-height, current question and input focus. Send answers every source at once; confirmed Discard dismisses them all. Reload
+qualified with message labels in the outgoing text. A merge preserves the section's
+open state, current question and input focus. Send answers every source at once; confirmed Discard dismisses them all. Reload
 restores the merged drafts. Untouched older questions drop out as before.
 The composer starts at one row, grows to six rows and then scrolls inside; deleting
 text shrinks it. Enter sends and Shift+Enter adds a line, without an insert-newline
@@ -1049,10 +1049,10 @@ Enter advances through the questions to the summary, where **Send** is the only
 send action. IME composition does not send. Opting out hides send controls. The composer starts
 collapsed on mobile and expanded on desktop; explicit visibility choices are
 remembered on the device. Hiding preserves its draft and leaves only a floating
-chat icon, without a bar or status row. Expand to see unavailability reasons or
+edit icon with a pending-question badge, without a bar or status row. Expand to see unavailability reasons or
 a send result that is still fresh (five seconds); no toast is shown.
-The composer hides while the answer panel is open; its **Hide** control
-preserves answers and has a distinct minimize icon. **Discard answers** requires
+The answer section folds above the always-available message field in the same card.
+Hiding the card preserves answers and the message draft. **Discard answers** requires
 inline confirmation with **Keep answers** or **Confirm discard answers**. Its compact title row contains
 the question, step pills and controls; answer status shares the composer row.
 The reader opens at the bottom (last page on e-ink), unless a message anchor is
