@@ -26,12 +26,12 @@ from jailbee.web.protocol import (
     CLOSE_UNAUTHORIZED,
     PROTOCOL_VERSION,
     ClientAuth,
-    ContainerDetailsRequest,
     ContainerDetails,
     ContainerDetailsError,
+    ContainerDetailsRequest,
     ContainerDetailsView,
-    HistorySample,
     FrontPage,
+    HistorySample,
     ProtocolError,
     ServerHello,
     Status,
@@ -143,35 +143,63 @@ async def _details(ctx: WebContext, request: ContainerDetailsRequest, outbox: _O
 
     snapshot = ctx.hub.latest()
     visible = snapshot and any(
-        c.name == request.name for g in snapshot.groups if ctx.scope.allows(g.prefix)
+        c.name == request.name
+        for g in snapshot.groups
+        if ctx.scope.allows(g.prefix)
         for c in g.containers
     )
     if not visible:
-        await outbox.send(ContainerDetailsError(request_id=request.request_id, message="Container not found"))
+        await outbox.send(
+            ContainerDetailsError(request_id=request.request_id, message="Container not found")
+        )
         return
     try:
         reply = await ctx.hub.container_details(request.name)
     except (StateServiceUnavailable, OSError):
-        await outbox.send(ContainerDetailsError(request_id=request.request_id, message="Details unavailable"))
+        await outbox.send(
+            ContainerDetailsError(request_id=request.request_id, message="Details unavailable")
+        )
         return
     info = reply.container
     if info is None or reply.snapshot is None or not ctx.scope.allows(info.repo):
-        await outbox.send(ContainerDetailsError(request_id=request.request_id, message="Container not found"))
+        await outbox.send(
+            ContainerDetailsError(request_id=request.request_id, message="Container not found")
+        )
         return
     uptime = None
     if info.state.lower() == "running" and info.start_identity:
         try:
-            uptime = max(0.0, (ctx.deps.clock() - datetime.fromisoformat(info.start_identity)).total_seconds())
+            uptime = max(
+                0.0,
+                (ctx.deps.clock() - datetime.fromisoformat(info.start_identity)).total_seconds(),
+            )
         except (ValueError, TypeError):
             pass
-    await outbox.send(ContainerDetails(request_id=request.request_id, details=ContainerDetailsView(
-        name=info.name, card=_card(info, reply.snapshot, ctx.deps.clock()),
-        history=[HistorySample(at=s.at, cpu_percent=s.cpu_percent, memory_bytes=s.memory_bytes) for s in reply.samples],
-        uptime_seconds=uptime, base_image=info.base_image, mode=info.mode,
-    )))
+    await outbox.send(
+        ContainerDetails(
+            request_id=request.request_id,
+            details=ContainerDetailsView(
+                name=info.name,
+                card=_card(info, reply.snapshot, ctx.deps.clock()),
+                history=[
+                    HistorySample(at=s.at, cpu_percent=s.cpu_percent, memory_bytes=s.memory_bytes)
+                    for s in reply.samples
+                ],
+                uptime_seconds=uptime,
+                base_image=info.base_image,
+                mode=info.mode,
+            ),
+        )
+    )
 
 
-async def _receive(ws: WebSocket, follows: ConnectionFollows, ctx: WebContext, authorized: Authorized, outbox: _Outbox) -> None:
+async def _receive(
+    ws: WebSocket,
+    follows: ConnectionFollows,
+    ctx: WebContext,
+    authorized: Authorized,
+    outbox: _Outbox,
+) -> None:
     """Dispatch client messages until the browser disconnects.
 
     A message that does not parse closes the socket; a repeated auth is ignored.

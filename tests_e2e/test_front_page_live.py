@@ -53,7 +53,11 @@ def test_front_page_rows_match_gallery_primitives(
 
 
 def test_front_page_card_columns_and_phone_overflow(server: E2EServer, logged_in: Page) -> None:
-    server.push(snapshot_of(repo_group("work", *(container(f"work-{n}", "work") for n in ("one", "two", "three")))))
+    server.push(
+        snapshot_of(
+            repo_group("work", *(container(f"work-{n}", "work") for n in ("one", "two", "three")))
+        )
+    )
     rows = logged_in.get_by_role("listitem")
     expect(rows).to_have_count(3)
     logged_in.set_viewport_size({"width": 1280, "height": 844})
@@ -88,11 +92,29 @@ def test_desktop_details_hover_focus_pin_and_dismiss(server: E2EServer, logged_i
 
     page = logged_in
     page.set_viewport_size({"width": 1280, "height": 844})
-    info = container("work-main", "work", cpu_percent=380, cpu_limit="4", memory_usage=1048576,
-                     memory_limit="2GiB", base_image="Ubuntu test image", mode="clone",
-                     agent_status=(AgentSummary("agent", "waiting", START, None, 2,
-                         sessions=(SessionMark("waiting", START, "one", "Review migration"),
-                                   SessionMark("busy", START, "two", "Run focused tests"))),))
+    info = container(
+        "work-main",
+        "work",
+        cpu_percent=380,
+        cpu_limit="4",
+        memory_usage=1048576,
+        memory_limit="2GiB",
+        base_image="Ubuntu test image",
+        mode="clone",
+        agent_status=(
+            AgentSummary(
+                "agent",
+                "waiting",
+                START,
+                None,
+                2,
+                sessions=(
+                    SessionMark("waiting", START, "one", "Review migration"),
+                    SessionMark("busy", START, "two", "Run focused tests"),
+                ),
+            ),
+        ),
+    )
     server.push(snapshot_of(repo_group("work", info)))
     ring = page.get_by_role("button", name="Show details for main", exact=True)
     expect(ring).to_be_visible()
@@ -104,7 +126,9 @@ def test_desktop_details_hover_focus_pin_and_dismiss(server: E2EServer, logged_i
     expect(panel.get_by_text("Review migration", exact=True)).to_be_visible()
     expect(panel.get_by_text("Run focused tests", exact=True)).to_be_visible()
     expect(panel.get_by_text("CPU: 380 % · limit 400 %", exact=True)).to_be_visible()
-    expect(panel.get_by_text("Uptime: unknown age · Base image: Ubuntu test image", exact=True)).to_be_visible()
+    expect(
+        panel.get_by_text("Uptime: unknown age · Base image: Ubuntu test image", exact=True)
+    ).to_be_visible()
     panel.hover()
     page.wait_for_timeout(450)
     expect(panel).to_be_visible()
@@ -127,7 +151,9 @@ def test_desktop_details_hover_focus_pin_and_dismiss(server: E2EServer, logged_i
     expect(panel).to_have_count(0)
     ring.focus()
     expect(panel).to_be_visible()
-    expect(panel.get_by_role("link", name="Open container")).to_have_attribute("href", "#/containers/work-main")
+    expect(panel.get_by_role("link", name="Open container")).to_have_attribute(
+        "href", "#/containers/work-main"
+    )
     page.keyboard.press("Escape")
 
 

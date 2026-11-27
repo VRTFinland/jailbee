@@ -239,8 +239,10 @@ def test_card_sessions_preserve_agent_state_and_real_activity_ages() -> None:
     )
     snap = snapshot_of(repo_group("alpha", container("alpha-one", agent_status=summaries)))
     row = front_page_view(snap, RemoteRepoScope(frozenset()), START).repos[0].containers[0]
-    assert [{k: v for k, v in session.items() if k not in {"session_id", "latest_task"}}
-            for session in row.model_dump()["card"]["sessions"]] == [
+    assert [
+        {k: v for k, v in session.items() if k not in {"session_id", "latest_task"}}
+        for session in row.model_dump()["card"]["sessions"]
+    ] == [
         {"agent": "claude", "state": "waiting", "activity_age_seconds": 8.0},
         {"agent": "claude", "state": "idle", "activity_age_seconds": 17.0},
         {"agent": "codex", "state": "busy", "activity_age_seconds": None},

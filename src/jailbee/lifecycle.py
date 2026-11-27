@@ -822,7 +822,9 @@ def list_containers(
                 autostart_profile=config.get("user.jailbee.autostart_profile") or None,
                 created_at=_parse_incus_timestamp(raw.get("created_at")),
                 start_identity=start_identity(raw.get("last_used_at")),
-                base_image=config.get("image.description") or config.get("volatile.base_image") or None,
+                base_image=config.get("image.description")
+                or config.get("volatile.base_image")
+                or None,
                 uuid=config.get("volatile.uuid") or None,
                 memory_usage=memory_usage,
                 init_pid=init_pid,

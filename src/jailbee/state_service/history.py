@@ -1,4 +1,5 @@
 """Bounded, volatile gather history owned exclusively by the state service."""
+
 from __future__ import annotations
 
 from collections import deque
@@ -20,11 +21,15 @@ class ResourceHistory:
         cutoff = snapshot.gathered_at - timedelta(seconds=WINDOW_SECONDS)
         for group in snapshot.groups:
             for info in group.containers:
-                samples = self._samples.setdefault((info.name, info.uuid), deque(maxlen=MAX_SAMPLES))
+                samples = self._samples.setdefault(
+                    (info.name, info.uuid), deque(maxlen=MAX_SAMPLES)
+                )
                 # A clock reset starts a fresh window; never connect time backwards.
                 if samples and samples[-1].at >= snapshot.gathered_at:
                     samples.clear()
-                samples.append(ResourceSample(snapshot.gathered_at, info.cpu_percent, info.memory_usage))
+                samples.append(
+                    ResourceSample(snapshot.gathered_at, info.cpu_percent, info.memory_usage)
+                )
                 while samples and samples[0].at < cutoff:
                     samples.popleft()
 

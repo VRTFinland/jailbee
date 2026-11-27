@@ -96,10 +96,14 @@ class ContainerDetailsRequest(_Message):
     name: str = Field(min_length=1, max_length=256)
 
 
-ClientMessage = Annotated[ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest, Field(discriminator="type")]
+ClientMessage = Annotated[
+    ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest, Field(discriminator="type")
+]
 """Every client message type."""
 
-_CLIENT: TypeAdapter[ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest] = TypeAdapter(ClientMessage)
+_CLIENT: TypeAdapter[ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest] = TypeAdapter(
+    ClientMessage
+)
 
 
 def decode_client(text: str) -> ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest:

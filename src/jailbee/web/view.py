@@ -159,17 +159,34 @@ def _sessions(info: ContainerInfo, now: datetime) -> list[CardSession]:
         if summary.sessions:
             for source in summary.sessions:
                 stamp = source.last_event_at or source.since
-                if not source.session_id and summary.activity and summary.activity.state == source.state:
+                if (
+                    not source.session_id
+                    and summary.activity
+                    and summary.activity.state == source.state
+                ):
                     stamp = summary.activity.last_event_at or stamp
-                result.append(CardSession(
-                    agent=summary.agent, state=source.state, session_id=source.session_id,
-                    latest_task=source.latest_task,
-                    activity_age_seconds=max(0.0, (now - stamp).total_seconds()) if stamp else None,
-                ))
+                result.append(
+                    CardSession(
+                        agent=summary.agent,
+                        state=source.state,
+                        session_id=source.session_id,
+                        latest_task=source.latest_task,
+                        activity_age_seconds=max(0.0, (now - stamp).total_seconds())
+                        if stamp
+                        else None,
+                    )
+                )
         else:
             for mark in agent_compact_marks((summary,), now, activity_age=True):
-                result.append(CardSession(agent=summary.agent, state=mark.state,
-                    activity_age_seconds=max(0.0, (now - mark.stamp).total_seconds()) if mark.stamp else None))
+                result.append(
+                    CardSession(
+                        agent=summary.agent,
+                        state=mark.state,
+                        activity_age_seconds=max(0.0, (now - mark.stamp).total_seconds())
+                        if mark.stamp
+                        else None,
+                    )
+                )
     return result
 
 

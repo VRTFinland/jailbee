@@ -56,8 +56,14 @@ class FakeSnapshotSource:
             self.history.record(self._latest)
 
     def container_details(self, name: str, timeout: float = 5.0) -> ContainerDetailsReply:
-        info = next((c for g in self._latest.groups for c in g.containers if c.name == name), None) if self._latest else None
-        return ContainerDetailsReply("fake", info, self.history.samples(name, info.uuid) if info else [], self._latest)
+        info = (
+            next((c for g in self._latest.groups for c in g.containers if c.name == name), None)
+            if self._latest
+            else None
+        )
+        return ContainerDetailsReply(
+            "fake", info, self.history.samples(name, info.uuid) if info else [], self._latest
+        )
 
     def start(self) -> None:
         self.started = True

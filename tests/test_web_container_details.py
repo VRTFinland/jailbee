@@ -1,11 +1,11 @@
 """Container details through the browser WebSocket and real state-service transport."""
+
 from __future__ import annotations
 
 import json
 from dataclasses import replace
 from datetime import timedelta
 
-import pytest
 from fastapi.testclient import TestClient
 
 from jailbee.db import get_engine
@@ -16,7 +16,7 @@ from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from jailbee.web.protocol import PROTOCOL_VERSION
 from tests.test_state_server import Running, reap_servers, track_server  # noqa: F401
-from tests.web_fakes import START, container, snapshot_of, repo_group, wait_until
+from tests.web_fakes import START, container, repo_group, snapshot_of, wait_until
 
 
 class Ticks:
@@ -45,51 +45,106 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
         sources.append(result)
         return result
 
-    deps = WebDeps(snapshot_source=source, engine=get_engine(), pin=PinHolder(),
-                   auth_enabled=False, allow_unauthenticated_remote=True, repo_scope=RemoteRepoScope(frozenset({"secret"})))
+    deps = WebDeps(
+        snapshot_source=source,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        repo_scope=RemoteRepoScope(frozenset({"secret"})),
+    )
     with TestClient(create_app(deps)) as client:
         with client.websocket_connect("/api/ws") as ws:
             ws.send_json({"type": "auth", "v": PROTOCOL_VERSION, "token": ""})
             assert ws.receive_json()["type"] == "hello"
             for seq, second in enumerate((0, 300, 601), 1):
-                current = replace(snapshot_of(
-                    repo_group("alpha", container("alpha-one", uuid="one", cpu_percent=seq * 100,
-                                                  memory_usage=seq * 1024, base_image="test image",
-                                                  start_identity=START.isoformat(),
-                                                  agent_status=(AgentSummary("agent", "waiting", START, None, 2,
-                                                      sessions=(SessionMark("waiting", START, "one", "Review schema"),
-                                                                SessionMark("busy", START, "two", "Run tests"))),))),
-                    repo_group("secret", container("secret-one", repo="secret")), seq=seq),
-                    gathered_at=START + timedelta(seconds=second))
+                current = replace(
+                    snapshot_of(
+                        repo_group(
+                            "alpha",
+                            container(
+                                "alpha-one",
+                                uuid="one",
+                                cpu_percent=seq * 100,
+                                memory_usage=seq * 1024,
+                                base_image="test image",
+                                start_identity=START.isoformat(),
+                                agent_status=(
+                                    AgentSummary(
+                                        "agent",
+                                        "waiting",
+                                        START,
+                                        None,
+                                        2,
+                                        sessions=(
+                                            SessionMark("waiting", START, "one", "Review schema"),
+                                            SessionMark("busy", START, "two", "Run tests"),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        ),
+                        repo_group("secret", container("secret-one", repo="secret")),
+                        seq=seq,
+                    ),
+                    gathered_at=START + timedelta(seconds=second),
+                )
                 ticks.pending = current
                 while (message := ws.receive_json())["type"] != "front_page":
                     pass
                 assert "history" not in json.dumps(message)
                 assert "secret-one" not in json.dumps(message)
-            ws.send_json({"type": "container_details", "v": PROTOCOL_VERSION,
-                          "request_id": "details-1", "name": "alpha-one"})
+            ws.send_json(
+                {
+                    "type": "container_details",
+                    "v": PROTOCOL_VERSION,
+                    "request_id": "details-1",
+                    "name": "alpha-one",
+                }
+            )
             reply = ws.receive_json()
             assert reply["type"] == "container_details"
             assert reply["request_id"] == "details-1"
             assert reply["details"]["card"]["cpu"]["percent"] == 300
-            assert [s["latest_task"] for s in reply["details"]["card"]["sessions"]] == ["Review schema", "Run tests"]
+            assert [s["latest_task"] for s in reply["details"]["card"]["sessions"]] == [
+                "Review schema",
+                "Run tests",
+            ]
             assert reply["details"]["base_image"] == "test image"
             assert reply["details"]["uptime_seconds"] is not None
             assert [s["cpu_percent"] for s in reply["details"]["history"]] == [200, 300]
             assert [s["memory_bytes"] for s in reply["details"]["history"]] == [2048, 3072]
             for name in ("missing", "secret-one"):
-                ws.send_json({"type": "container_details", "v": PROTOCOL_VERSION,
-                              "request_id": name, "name": name})
+                ws.send_json(
+                    {
+                        "type": "container_details",
+                        "v": PROTOCOL_VERSION,
+                        "request_id": name,
+                        "name": name,
+                    }
+                )
                 error = ws.receive_json()
                 assert error["type"] == "container_details_error"
                 assert error["message"] == "Container not found"
             assert sources[0].latest() is not None
             wait_until(lambda: sources[0].latest().seq == 3)
             # Same name, new instance: no samples from the old UUID survive.
-            ticks.pending = replace(snapshot_of(repo_group("alpha", container("alpha-one", uuid="new", cpu_percent=None)), seq=4), gathered_at=START + timedelta(seconds=602))
+            ticks.pending = replace(
+                snapshot_of(
+                    repo_group("alpha", container("alpha-one", uuid="new", cpu_percent=None)), seq=4
+                ),
+                gathered_at=START + timedelta(seconds=602),
+            )
             while ws.receive_json()["type"] != "front_page":
                 pass
-            ws.send_json({"type": "container_details", "v": PROTOCOL_VERSION, "request_id": "new", "name": "alpha-one"})
+            ws.send_json(
+                {
+                    "type": "container_details",
+                    "v": PROTOCOL_VERSION,
+                    "request_id": "new",
+                    "name": "alpha-one",
+                }
+            )
             fresh = ws.receive_json()["details"]["history"]
             assert len(fresh) == 1 and fresh[0]["cpu_percent"] is None
             # Restart over the same database: only the newly gathered sample exists.
@@ -99,11 +154,23 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
             next_path = tmp_path / "next.sock"
             monkeypatch.setattr("jailbee.state_service.client.socket_path", lambda: next_path)
             restarted = Ticks()
-            restarted.pending = replace(snapshot_of(repo_group("alpha", container("alpha-one", uuid="new", cpu_percent=42)), seq=5), gathered_at=START + timedelta(seconds=603))
+            restarted.pending = replace(
+                snapshot_of(
+                    repo_group("alpha", container("alpha-one", uuid="new", cpu_percent=42)), seq=5
+                ),
+                gathered_at=START + timedelta(seconds=603),
+            )
             Running(restarted, next_path, engine=get_engine())
             while ws.receive_json()["type"] != "front_page":
                 pass
-            ws.send_json({"type": "container_details", "v": PROTOCOL_VERSION, "request_id": "restart", "name": "alpha-one"})
+            ws.send_json(
+                {
+                    "type": "container_details",
+                    "v": PROTOCOL_VERSION,
+                    "request_id": "restart",
+                    "name": "alpha-one",
+                }
+            )
             while (response := ws.receive_json())["type"] != "container_details":
                 pass
             assert [s["cpu_percent"] for s in response["details"]["history"]] == [42]

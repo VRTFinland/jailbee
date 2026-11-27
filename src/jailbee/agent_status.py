@@ -152,20 +152,30 @@ def summarize(
         for session in ordered:
             found = (session_activity or {}).get((session.pid, session.proc_start))
             task = (found.last_tool or found.last_message) if found else None
-            marks.append(SessionMark(
-                session.state, session.since, session.session_id,
-                " ".join(task.split())[:240] if task else None,
-                found.last_event_at if found else None,
-            ))
+            marks.append(
+                SessionMark(
+                    session.state,
+                    session.since,
+                    session.session_id,
+                    " ".join(task.split())[:240] if task else None,
+                    found.last_event_at if found else None,
+                )
+            )
         state, since, waiting_for = top.state, top.since, top.waiting_for
         if activity is not None and activity.api_error is not None:
             error = activity.api_error
             state, since, waiting_for = error_state(error.kind), error.at, None
             # The activity carries the state of the session it was read from.
-            failed = next((i for i, session in enumerate(ordered)
-                           if (session_activity or {}).get((session.pid, session.proc_start)) is not None
-                           and (session_activity or {})[(session.pid, session.proc_start)].api_error == error),
-                          next((i for i, m in enumerate(marks) if m.state == activity.state), 0))
+            failed = next(
+                (
+                    i
+                    for i, session in enumerate(ordered)
+                    if (session_activity or {}).get((session.pid, session.proc_start)) is not None
+                    and (session_activity or {})[(session.pid, session.proc_start)].api_error
+                    == error
+                ),
+                next((i for i, m in enumerate(marks) if m.state == activity.state), 0),
+            )
             marks[failed] = replace(marks[failed], state=state, since=since)
             marks.sort(key=lambda m: rank_key(m.state, m.since))
         summary = AgentSummary(
@@ -261,15 +271,20 @@ def match_sessions(
                     host_pids[(session.pid, session.proc_start)] = host_pid
         found_activity: dict[tuple[int, int], AgentActivity] = {}
 
-        def retain(container: str, session: AgentSession, host_pid: int,
-                   held: dict[tuple[int, int], AgentActivity] = found_activity) -> AgentActivity | None:
+        def retain(
+            container: str,
+            session: AgentSession,
+            host_pid: int,
+            held: dict[tuple[int, int], AgentActivity] = found_activity,
+        ) -> AgentActivity | None:
             found = activity(container, session, host_pid) if activity else None
             if found is not None:
                 held[(session.pid, session.proc_start)] = found
             return found
 
         out[name] = summarize(
-            live.values(), _lookup_for(name, host_pids, retain if activity else None),
+            live.values(),
+            _lookup_for(name, host_pids, retain if activity else None),
             session_activity=found_activity,
         )
     return out

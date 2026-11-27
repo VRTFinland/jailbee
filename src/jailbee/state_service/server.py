@@ -39,9 +39,9 @@ from jailbee.state_service.protocol import (
     Active,
     ActivityQuery,
     AnswerActionQuestion,
-    DismissAction,
     ContainerDetailsQuery,
     ContainerDetailsReply,
+    DismissAction,
     Drain,
     Hello,
     ProtocolError,
@@ -308,16 +308,37 @@ class StateServer:
                     continue
                 elif isinstance(message, ContainerDetailsQuery):
                     snapshot = self._latest
-                    info = next((c for g in snapshot.groups
-                                 if g.prefix not in client.excluded_prefixes
-                                 and (client.cwd_root is None or (g.repo_root is not None
-                                      and Path(g.repo_root).is_relative_to(client.cwd_root)))
-                                 for c in g.containers if c.name == message.name), None) if snapshot else None
-                    writer.write(encode(ContainerDetailsReply(
-                        message.request_id, info,
-                        self._history.samples(info.name, info.uuid) if info else [],
-                        replace(snapshot, groups=[]) if info and snapshot else None,
-                    )))
+                    info = (
+                        next(
+                            (
+                                c
+                                for g in snapshot.groups
+                                if g.prefix not in client.excluded_prefixes
+                                and (
+                                    client.cwd_root is None
+                                    or (
+                                        g.repo_root is not None
+                                        and Path(g.repo_root).is_relative_to(client.cwd_root)
+                                    )
+                                )
+                                for c in g.containers
+                                if c.name == message.name
+                            ),
+                            None,
+                        )
+                        if snapshot
+                        else None
+                    )
+                    writer.write(
+                        encode(
+                            ContainerDetailsReply(
+                                message.request_id,
+                                info,
+                                self._history.samples(info.name, info.uuid) if info else [],
+                                replace(snapshot, groups=[]) if info and snapshot else None,
+                            )
+                        )
+                    )
                     await writer.drain()
                 elif isinstance(message, RunActionBatch):
                     self._start_batch(client, message)
