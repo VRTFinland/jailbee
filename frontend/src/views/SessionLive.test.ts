@@ -12,7 +12,7 @@ import {
 } from "../protocol"
 import {createAppRouter} from "../router"
 import {withDashboardMode} from "../test-http"
-import {reloadSettings, updateSettings} from "../settings"
+import {updateSettings} from "../settings"
 import type {SocketHandlers} from "../socket"
 import SessionView from "./SessionView.vue"
 
