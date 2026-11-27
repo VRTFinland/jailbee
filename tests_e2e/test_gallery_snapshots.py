@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import re
 from pathlib import Path
 from typing import Literal
@@ -76,14 +77,36 @@ def test_gallery_snapshot(
             requestAnimationFrame(resolve)))""")
         box = group.bounding_box()
         assert box is not None and box["y"] >= -1, (title, box)
-        clip = page.evaluate("""el => {
-            const rect = el.getBoundingClientRect();
-            return {x: rect.left + scrollX, y: rect.top + scrollY,
-                width: rect.width, height: rect.height};
-        }""", group.element_handle())
+        # Capturing beyond the viewport can change layout (notably auto-grow
+        # fields in previously unseen panels). Capture again after each shift;
+        # never accept an image whose measured document geometry moved.
+        cdp = page.context.new_cdp_session(page)
+        for attempt in range(5):
+            group.evaluate("el => el.scrollIntoView({block: 'start', inline: 'nearest'})")
+            page.evaluate("""() => new Promise(resolve => requestAnimationFrame(() =>
+                requestAnimationFrame(resolve)))""")
+            clip = page.evaluate("""el => {
+                const rect = el.getBoundingClientRect();
+                return {x: rect.left + scrollX, y: rect.top + scrollY,
+                    width: rect.width, height: rect.height};
+            }""", group.element_handle())
+            image = cdp.send("Page.captureScreenshot", {
+                "format": "png", "captureBeyondViewport": True,
+                "clip": {**clip, "scale": 1},
+            })
+            after = page.evaluate("""el => {
+                const rect = el.getBoundingClientRect();
+                return {x: rect.left + scrollX, y: rect.top + scrollY,
+                    width: rect.width, height: rect.height};
+            }""", group.element_handle())
+            if all(abs(clip[key] - after[key]) < 1 for key in clip):
+                break
+        else:
+            pytest.fail(f"Gallery geometry did not settle for {title}: {clip} -> {after}")
+        cdp.detach()
         try:
             assert_image_matches(
-                page.screenshot(clip=clip, full_page=True, animations="disabled", caret="hide", scale="css"),
+                base64.b64decode(image["data"]),
                 reference=reference,
                 output=Path(output_path) / slug,
                 update=update,
