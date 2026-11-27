@@ -63,7 +63,12 @@ before editing `## Unreleased`.
   become safe new-tab links, excluding trailing sentence punctuation, preserving
   surrounding Markdown emphasis, and leaving code unchanged. Reader shortcuts `/`,
   `.`, `?` and `j` focus messaging, open answers, show shortcut help and open Jump;
-  answer and e-ink paging keys are listed in the help dialog
+  answer and e-ink paging keys are listed in the help dialog. Shortcuts work from
+  focused answer options and on layouts requiring Shift for `/`. Free answers
+  accept Shift+Enter newlines (Esc, then Shift+Enter goes back); Escape keeps
+  answers during discard confirmation. Hiding the card and sending answers
+  preserve keyboard focus on the floating button and message field respectively;
+  the field stays read-only and focusable while awaiting transcript confirmation
   ([#174](https://github.com/VRTFinland/jailbee/issues/174)).
   Claude containers also default to unattended mode for both `claude` and
   `claude-jb`: bypass permissions without the acceptance dialog, no

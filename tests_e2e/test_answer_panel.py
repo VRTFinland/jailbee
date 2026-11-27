@@ -369,7 +369,8 @@ def test_answers_share_composer_send_gate_and_confirm_in_transcript(
         "Waiting for transcript"
     )
     expect(panel).to_have_count(0)
-    expect(composer).to_be_disabled()
+    expect(composer).not_to_be_editable()
+    expect(composer).to_be_focused()
     assert incus.exec_with_input.call_count == 1
     assert incus.exec_with_input.call_args.args[2] == message
     with transcript.open("a") as stream:

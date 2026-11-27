@@ -230,14 +230,23 @@ during a send, expanding again shows its result only while it is still fresh
 Reader keyboard shortcuts: `j` opens Jump, `/` focuses the message field, `.`
 opens answers, and `?` opens the shortcut reference (also in quick settings).
 In answers, option letters or arrow keys select, `y` accepts a yes recommendation,
-Enter advances or sends from the summary, Shift+Enter goes back, Tab reaches the
-note, and Escape leaves a text field or folds answers. In e-ink, `n`/`m` and
-PageUp/PageDown turn pages; use arrows for options labelled `n` or `m`. Page
-shortcuts do not run while typing, during composition, or over a dialog.
+Enter advances or sends from the summary, Shift+Enter goes back, and Tab reaches
+the note. In a free-text answer, Shift+Enter inserts a newline instead: press
+Esc, then Shift+Enter to go back. Escape from a note returns to that question's
+answer control; from a free answer it leaves the field, and elsewhere it folds
+answers. During discard confirmation, Escape means **Keep answers**. Escape from
+**Message agent** moves to **Hide composer** without losing the draft. Hiding the
+card focuses its floating button; sending answers focuses the message field.
+Page shortcuts work while an option has focus, including `/` on layouts that
+require Shift. `/` and `.` leave the key alone when their target is absent or
+disabled. In e-ink, `n`/`m` and PageUp/PageDown turn pages, including with focus
+on an option; use arrows for options labelled `n` or `m`. Page shortcuts do not
+run while typing, during composition, or over a dialog.
 
 **Waiting for transcript** means the text was pasted; **Delivered** appears only
 when a matching ordinary user entry arrives in the live transcript. The field
-and send button stay disabled while that confirmation is pending. No separate
+stays read-only (and focusable) and the send button stays disabled while that
+confirmation is pending. No separate
 acknowledgement or queue is used. Confirmation is bounded: commands such as
 `/compact` may not produce an ordinary user entry, so an unconfirmed paste does
 not leave messaging locked indefinitely: after 30 seconds it reports

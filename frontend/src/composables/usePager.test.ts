@@ -382,6 +382,26 @@ describe("page turns", () => {
         expect(back.defaultPrevented).toBe(true)
     })
 
+    it("turns pages with m and n while an answer radio has focus", async () => {
+        const scrollTo = fakeLayout(1750)
+        updateSettings({displayProfile: "eink", pageStep: 100})
+        const wrapper = mount(Harness, {attachTo: document.body})
+        const radio = document.createElement("input")
+        radio.type = "radio"
+        document.body.append(radio)
+        radio.focus()
+        expect(document.activeElement).toBe(radio)
+        radio.dispatchEvent(new KeyboardEvent("keydown", {key: "m", bubbles: true, cancelable: true}))
+        await wrapper.vm.$nextTick()
+        expect(wrapper.get('.page-indicator').text()).toBe('2 / 4')
+        expect(scrollTo).toHaveBeenLastCalledWith(0, PAGE)
+        radio.dispatchEvent(new KeyboardEvent("keydown", {key: "n", bubbles: true, cancelable: true}))
+        await wrapper.vm.$nextTick()
+        expect(wrapper.get('.page-indicator').text()).toBe('1 / 4')
+        expect(scrollTo).toHaveBeenLastCalledWith(0, 0)
+        radio.remove()
+    })
+
     it("leaves normal scrolling, form controls and open overlays to their own keys", () => {
         const scrollTo = fakeLayout(1750)
         mount(Harness, {attachTo: document.body})

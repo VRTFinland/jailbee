@@ -79,10 +79,12 @@ function restoreShortcutsFocus(event: Event) {
 function jumpKey(event: KeyboardEvent) {
     const target = event.target
     if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.ctrlKey || event.metaKey || event.altKey ||
-        (event.shiftKey && event.key !== "?") || document.querySelector('[role="dialog"], dialog[open]') ||
-        (target instanceof HTMLElement && (target.isContentEditable || !!target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')))) return
+        document.querySelector('[role="dialog"], dialog[open]') ||
+        (target instanceof HTMLElement && (target.isContentEditable || !!target.closest('input:not([type="radio"]):not([type="checkbox"]), textarea, select, [contenteditable]:not([contenteditable="false"])')))) return
     const shortcut = readerShortcuts.find(item => item.key === event.key && "action" in item)
     if (!shortcut || !("action" in shortcut)) return
+    if (shortcut.action === "message" && (!composerEl.value || !transcript.value?.chat?.available || sending.value || awaiting.value)) return
+    if (shortcut.action === "answers" && (!composerEl.value || !answerSet.value || !transcript.value?.chat?.available || sending.value || awaiting.value)) return
     event.preventDefault()
     switch (shortcut.action) {
         case "jump": openJump(); break
@@ -180,7 +182,11 @@ const answerSet = computed(() => agentId.value === null && loadedAnswerSession.v
 async function sendAnswers(text: string) {
     const sent = answerSequence.value
     const sourceSession = answerSessionKey.value
-    if (sent && await sendMessage(text) && sourceSession === answerSessionKey.value) answerSets.complete(sent)
+    if (sent && await sendMessage(text) && sourceSession === answerSessionKey.value) {
+        answerSets.complete(sent)
+        await nextTick()
+        await composerEl.value?.focusMessage()
+    }
 }
 let highlighted: HTMLElement[] = []
 function clearQuestionHighlight() {
