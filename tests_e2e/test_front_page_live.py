@@ -81,7 +81,9 @@ def test_card_sparklines_are_inspectable_without_navigation(
     page.evaluate("p => document.documentElement.dataset.profile = p", profile)
     server.push(
         snapshot_of(
-            repo_group("work", container("work-main", "work", cpu_percent=980, memory_usage=12 * 1024**3))
+            repo_group(
+                "work", container("work-main", "work", cpu_percent=980, memory_usage=12 * 1024**3)
+            )
         )
     )
     row = page.locator('[data-container="work-main"]')
@@ -112,15 +114,23 @@ def test_card_sparklines_are_inspectable_without_navigation(
     expect(row.get_by_role("table", name="CPU history")).to_have_count(0)
 
 
-def test_dark_eink_gallery_indicators_have_accessible_background(server: E2EServer, logged_in: Page) -> None:
+def test_dark_eink_gallery_indicators_have_accessible_background(
+    server: E2EServer, logged_in: Page
+) -> None:
     logged_in.goto(f"{server.url}/#/ui")
     panel = logged_in.get_by_role("region", name="Dark theme, e-ink profile", exact=True)
     indicator = panel.locator('[data-load="hi"]').first
     expect(indicator).to_be_visible()
     assert indicator.evaluate("""el => {
         const c = getComputedStyle(el); const parse = s => s.match(/\\d+/g).slice(0, 3).map(Number);
-        const lum = s => { const x = parse(s).map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4 }); return .2126*x[0]+.7152*x[1]+.0722*x[2] };
-        const a = lum(c.color), b = lum(c.backgroundColor); return (Math.max(a,b)+.05)/(Math.min(a,b)+.05) >= 4.5;
+        const lum = s => {
+            const x = parse(s).map(v => {
+                v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4
+            });
+            return .2126*x[0]+.7152*x[1]+.0722*x[2];
+        };
+        const a = lum(c.color), b = lum(c.backgroundColor);
+        return (Math.max(a,b)+.05)/(Math.min(a,b)+.05) >= 4.5;
     }""")
 
 
