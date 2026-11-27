@@ -148,16 +148,27 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
             fresh = ws.receive_json()["details"]["history"]
             assert len(fresh) == 1 and fresh[0]["cpu_percent"] is None
             # Removal also discards a window, even if the same UUID reappears.
-            ticks.pending = replace(snapshot_of(repo_group("alpha"), seq=5),
-                                    gathered_at=START + timedelta(seconds=603))
+            ticks.pending = replace(
+                snapshot_of(repo_group("alpha"), seq=5), gathered_at=START + timedelta(seconds=603)
+            )
             while ws.receive_json()["type"] != "front_page":
                 pass
-            ticks.pending = replace(snapshot_of(repo_group("alpha", container("alpha-one", uuid="new", cpu_percent=17)), seq=6),
-                                    gathered_at=START + timedelta(seconds=604))
+            ticks.pending = replace(
+                snapshot_of(
+                    repo_group("alpha", container("alpha-one", uuid="new", cpu_percent=17)), seq=6
+                ),
+                gathered_at=START + timedelta(seconds=604),
+            )
             while ws.receive_json()["type"] != "front_page":
                 pass
-            ws.send_json({"type": "container_details", "v": PROTOCOL_VERSION,
-                          "request_id": "returned", "name": "alpha-one"})
+            ws.send_json(
+                {
+                    "type": "container_details",
+                    "v": PROTOCOL_VERSION,
+                    "request_id": "returned",
+                    "name": "alpha-one",
+                }
+            )
             assert [s["cpu_percent"] for s in ws.receive_json()["details"]["history"]] == [17]
             # Restart over the same database: only the newly gathered sample exists.
             running.server._stopping = True
