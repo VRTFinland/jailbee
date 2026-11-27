@@ -83,6 +83,16 @@ def front_page_view(snapshot: Snapshot, scope: RemoteRepoScope, now: datetime) -
             mode: ContainerFilterRows(
                 visible=[c.name for g in filtered.groups for c in g.containers],
                 context=sorted(filtered.context),
+                quiet={
+                    group.prefix: {
+                        "count": len(hidden),
+                        "stopped": sum(c.state.lower() == "stopped" for c in hidden),
+                    }
+                    for group in groups
+                    for visible in [{c.name for g in filtered.groups for c in g.containers}]
+                    for hidden in [[c for c in group.containers if c.name not in visible]]
+                    if hidden
+                },
                 indents={
                     c.name: name_prefix(layout, c.name)
                     for group in filtered.groups

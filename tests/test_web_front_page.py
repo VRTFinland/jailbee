@@ -81,6 +81,25 @@ def first_page(client: TestClient, token: str, factory: FakeSourceFactory, snap:
         return ws.receive_text()
 
 
+def test_filtered_repos_account_for_quiet_and_stopped_containers() -> None:
+    from jailbee.web.view import front_page_view
+
+    snap = snapshot_of(
+        repo_group(
+            "alpha",
+            container("alpha-active", agent_status=(agent("busy"),)),
+            container("alpha-quiet"),
+            container("alpha-stopped", state="Stopped"),
+        ),
+        repo_group("beta", container("beta-stopped", state="Stopped")),
+    )
+    view = front_page_view(snap, RemoteRepoScope(frozenset()), START)
+    assert view.filters["active"].quiet == {
+        "alpha": {"count": 2, "stopped": 1},
+        "beta": {"count": 1, "stopped": 1},
+    }
+
+
 def test_card_includes_pr_inbox_warnings_and_network() -> None:
     from jailbee.git_status import GitStatus
     from jailbee.web.view import front_page_view

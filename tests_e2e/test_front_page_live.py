@@ -52,6 +52,21 @@ def test_front_page_rows_match_gallery_primitives(
     )
 
 
+def test_quiet_repository_expands_without_changing_filter(
+    server: E2EServer, logged_in: Page
+) -> None:
+    server.push(snapshot_of(repo_group("work", container("work-sleep", "work", state="Stopped"))))
+    logged_in.evaluate("localStorage.setItem('jailbee.containerFilter', 'active')")
+    logged_in.reload()
+    button = logged_in.get_by_role("button", name="1 quiet container · 1 stopped")
+    expect(button).to_be_visible()
+    expect(logged_in.get_by_role("link", name="sleep", exact=True)).to_have_count(0)
+    button.click()
+    expect(logged_in.get_by_role("link", name="sleep", exact=True)).to_be_visible()
+    button.click()
+    expect(logged_in.get_by_role("link", name="sleep", exact=True)).to_have_count(0)
+
+
 def test_card_renders_waiting_and_optional_facts(server: E2EServer, logged_in: Page) -> None:
     from datetime import timedelta
 
@@ -328,7 +343,12 @@ def test_an_idle_agent_with_only_the_inbox_follower_reads_idle(
         "shell",
         [
             *follower_only,
-            (1013, CLAUDE, "bash", ("/bin/bash", "-c", "npm run dev")),
+            (
+                1013,
+                CLAUDE,
+                "bash",
+                (*WRAPPER[:2], WRAPPER[2].replace("jailbee inbox follow", "npm run dev")),
+            ),
             (1014, 1013, "npm", ("npm", "run", "dev")),
         ],
         name="work-dev",

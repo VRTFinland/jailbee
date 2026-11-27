@@ -33,9 +33,9 @@ function bytes(value: number | null): string {
 </script>
 
 <template>
-    <ListRow wrap :to="{name: 'container', params: {name: row.name}}" :link-label="row.cells[0]" :link-description="descriptionId" :context="context" :attention="row.agent === 'waiting' || row.card?.sessions.some(s => s.state === 'waiting')"
+    <ListRow wrap :to="{name: 'container', params: {name: row.name}}" :link-label="row.cells[0]" :link-description="descriptionId" :context="false" :attention="row.agent === 'waiting' || row.card?.sessions.some(s => s.state === 'waiting')"
         class="row" :class="{nested: row.depth > 0}" :data-container="row.name" :data-state="row.state"
-        :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined">
+        :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined">
         <template #title><span class="heading"><span class="ring" :data-ring-status="state.status" :aria-label="state.label"><Icon :name="icons[state.status] ?? 'question'" size="small" /></span><span class="name"><span class="indent">{{ row.indent }}</span>{{ row.cells[0] }}</span><span :id="descriptionId" class="age"><span class="state-word">{{ state.label }}</span><span v-if="age" :aria-label="`Latest activity ${age} ago`"> · {{ age }}</span></span></span></template>
         <template v-if="chips.length" #trailing><div class="statuses"><StatusChip v-for="(chip, index) in chips" :key="index" v-bind="chip" /></div></template>
         <div v-if="row.card" class="metrics">
@@ -57,6 +57,12 @@ function bytes(value: number | null): string {
 .heading, .statuses, .metrics { flex-wrap: wrap; }
 .name, .indent, .metrics { font-family: var(--md-font-mono); }
 .indent { white-space: pre; color: var(--md-on-surface-variant); }
+@scope ([data-profile="eink"]) to ([data-profile]) {
+    .row[data-context] { border-style: dashed; }
+}
+@scope ([data-theme="eink"]) to ([data-theme]) {
+    .row[data-context] { border-style: dashed; }
+}
 .ring { display: inline-flex; align-items: center; flex: none; width: var(--md-target-row); height: var(--md-target-row); justify-content: center; border: 1px solid currentColor; border-radius: var(--md-shape-full); color: var(--md-on-surface-variant); }
 .ring[data-ring-status="waiting"] { color: var(--md-primary); }
 .ring[data-ring-status="busy"] { color: var(--md-phase-job); }

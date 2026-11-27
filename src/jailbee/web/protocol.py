@@ -369,6 +369,7 @@ class ContainerFilterRows(BaseModel):
     visible: list[str]
     context: list[str]
     indents: dict[str, str] = Field(default_factory=dict)
+    quiet: dict[str, dict[str, int]] = Field(default_factory=dict)
 
 
 class FrontPageView(BaseModel):

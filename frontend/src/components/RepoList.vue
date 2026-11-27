@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed} from "vue"
+import {computed, ref} from "vue"
 import type {FrontPageView} from "../protocol"
 import {settings, updateSettings} from "../settings"
 import Button from "./ui/Button.vue"
@@ -18,14 +18,15 @@ const listed = computed(() => new Set(props.listedContainers ?? props.view.repos
 const selection = computed(() => settings.containerFilter === "all" ? null
     : props.view.filters?.[settings.containerFilter] ?? {visible: [], context: []})
 const context = computed(() => new Set(selection.value?.context ?? []))
+const expanded = ref<Record<string, boolean>>({})
 const repos = computed(() => {
     if (!selection.value) return props.view.repos
     const visible = new Set(selection.value.visible)
     return props.view.repos.map(repo => ({...repo,
-        containers: repo.containers.filter(row => visible.has(row.name)).map(row => ({...row,
-            indent: selection.value?.indents?.[row.name] ?? row.indent,
+        containers: repo.containers.filter(row => expanded.value[repo.prefix] || visible.has(row.name)).map(row => ({...row,
+            indent: expanded.value[repo.prefix] ? row.indent : selection.value?.indents?.[row.name] ?? row.indent,
         })),
-    })).filter(repo => repo.containers.length > 0)
+    })).filter(repo => repo.containers.length > 0 || (selection.value?.quiet?.[repo.prefix]?.count ?? 0) > 0)
 })
 </script>
 
@@ -36,7 +37,7 @@ const repos = computed(() => {
         <h2 v-if="showHeadings" class="repo-heading">
             <router-link :to="{name: 'repo', params: {prefix: repo.prefix}}">{{ repo.prefix }}</router-link>
         </h2>
-        <p v-if="repo.containers.length === 0" class="muted empty">No containers.</p>
+        <p v-if="repo.containers.length === 0 && !selection?.quiet?.[repo.prefix]" class="muted empty">No containers.</p>
         <ul v-else class="rows">
             <ContainerCard v-for="c in repo.containers" :key="c.name" :row="c" :context="context.has(c.name)">
                 <p v-if="c.orchestrator || c.child_count" class="orchestration">
@@ -49,6 +50,9 @@ const repos = computed(() => {
                 </p>
             </ContainerCard>
         </ul>
+        <Button v-if="selection?.quiet?.[repo.prefix]" variant="text" :aria-expanded="!!expanded[repo.prefix]" @click="expanded[repo.prefix] = !expanded[repo.prefix]">
+            {{ selection.quiet[repo.prefix].count }} quiet {{ selection.quiet[repo.prefix].count === 1 ? 'container' : 'containers' }}<template v-if="selection.quiet[repo.prefix].stopped"> · {{ selection.quiet[repo.prefix].stopped }} stopped</template>
+        </Button>
     </section>
 </template>
 

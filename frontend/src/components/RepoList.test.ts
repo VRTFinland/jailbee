@@ -41,6 +41,19 @@ function mountList() {
 describe("RepoList", () => {
     beforeEach(() => reloadSettings())
 
+    it("expands and collapses quiet containers even in a fully quiet repository", async () => {
+        updateSettings({containerFilter: "active"})
+        const wrapper = mountList()
+        await wrapper.setProps({view: {...view, filters: {active: {visible: ["alpha-1"], context: [], quiet: {alpha: {count: 1, stopped: 1}, beta: {count: 1, stopped: 1}}}}, repos: [view.repos[0], {prefix: "beta", containers: [{...view.repos[0].containers[1], name: "beta-1"}]}]}})
+        expect(wrapper.text()).toContain("1 quiet container · 1 stopped")
+        expect(wrapper.find('[data-container="beta-1"]').exists()).toBe(false)
+        const button = wrapper.get('[data-repo="beta"] button')
+        await button.trigger("click")
+        expect(wrapper.find('[data-container="beta-1"]').exists()).toBe(true)
+        await button.trigger("click")
+        expect(wrapper.find('[data-container="beta-1"]').exists()).toBe(false)
+    })
+
     it("shows structured card metrics and retains container navigation", async () => {
         const wrapper = mountList()
         const row = {...view.repos[0].containers[0], card: {
@@ -85,7 +98,7 @@ describe("RepoList", () => {
         }
     })
 
-    it("switches persisted filters, dims context, hides empty repos and follows live membership", async () => {
+    it("switches persisted filters, retains context, hides empty repos and follows live membership", async () => {
         const wrapper = mountList()
         const parent = {...view.repos[0].containers[0], agent: null, state: "Stopped"}
         const child = {...view.repos[0].containers[1], depth: 1, state: "Running", agent: "busy"}
@@ -97,7 +110,8 @@ describe("RepoList", () => {
         await wrapper.get('button[aria-label="Active"]').trigger("click")
         expect(wrapper.get('button[aria-label="Active"]').attributes("aria-pressed")).toBe("true")
         expect(wrapper.findAll("section.repo")).toHaveLength(1)
-        expect(wrapper.findAll("li.row")[0].classes()).toContain("filter-context")
+        expect(wrapper.findAll("li.row")[0].attributes("data-context")).toBe("true")
+        expect(wrapper.findAll("li.row")[0].classes()).not.toContain("filter-context")
         expect(wrapper.findAll("li.row")[1].classes()).toContain("nested")
         expect(localStorage.getItem("jailbee.containerFilter")).toBe("active")
         await wrapper.setProps({view: {...filteredView, filters: {...filteredView.filters,

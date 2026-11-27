@@ -94,6 +94,7 @@ export interface ContainerFilterRows {
     visible: string[]
     context: string[]
     indents?: Record<string, string>
+    quiet?: Record<string, {count: number; stopped: number}>
 }
 
 export interface FrontPageView {
