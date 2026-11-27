@@ -178,9 +178,12 @@ def test_end_follow_and_new_messages_restore_follow(
         expect(page.get_by_role("button", name="Next", exact=False).last).to_be_disabled()
 
     page.mouse.wheel(0, -100000)
-    expect(page.get_by_role("button", name="Jump to end")).to_be_visible()
+    expect(page.get_by_role("button", name="Jump to end", exact=True)).to_have_attribute(
+        "data-variant", "tonal"
+    )
+    wait_for_scroll_settled(page)
     position = page.evaluate("window.scrollY")
-    # A non-answer first unseen entry makes this jump go straight to the end.
+    # The indicator jumps to the end even when the first unseen entry is a prompt.
     with transcript.open("a") as stream:
         stream.write(record(26, "user", "New prompt while reading earlier replies."))
         stream.write(record(27, "assistant", "Follow is restored."))
