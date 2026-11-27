@@ -34,6 +34,7 @@ import type {
     TranscriptView,
 } from "../protocol"
 import {settings} from "../settings"
+import {readItem, writeItem} from "../storage"
 
 // The sticky header's bottom edge: below an app banner, not just its height.
 const readableTop = ref(0)
@@ -171,8 +172,19 @@ const latestAnswer = computed(() => {
     return null
 })
 
-let nextEchoId = 0
-const answerEchoes = ref<{id: number; text: string; session: string; previousUsers: string[]}[]>([])
+interface AnswerEcho {id: number; text: string; session: string; previousUsers: string[]}
+const echoStorageKey = 'jailbee.answerEchoes'
+function savedEchoes(): AnswerEcho[] {
+    try {
+        const value: unknown = JSON.parse(readItem(echoStorageKey) ?? '[]')
+        return Array.isArray(value) ? value.filter((item): item is AnswerEcho => !!item && typeof item === 'object' &&
+            typeof item.id === 'number' && typeof item.text === 'string' && typeof item.session === 'string' &&
+            Array.isArray(item.previousUsers) && item.previousUsers.every((id: unknown) => typeof id === 'string')).slice(-100) : []
+    } catch { return [] }
+}
+const answerEchoes = ref<AnswerEcho[]>(savedEchoes())
+let nextEchoId = Math.max(-1, ...answerEchoes.value.map(item => item.id)) + 1
+function persistEchoes() { writeItem(echoStorageKey, JSON.stringify(answerEchoes.value.slice(-100))) }
 const normalizeEcho = (text: string) => text.replace(/\t/g, '    ').trim()
 const answerSources = computed(() => {
     if (agentId.value !== null || loadedAnswerSession.value !== answerSessionKey.value) return []
@@ -213,6 +225,7 @@ async function sendAnswers(text: string) {
     answerEchoes.value.push(echo)
     const delivered = await sendMessage(text)
     if (!delivered) answerEchoes.value = answerEchoes.value.filter(item => item.id !== echo.id)
+    else { answerEchoes.value = answerEchoes.value.slice(-100); persistEchoes() }
     if (delivered && built.session === answerSessionKey.value) {
         answerSets.complete(sent)
         if (builtAnswers === built) {
