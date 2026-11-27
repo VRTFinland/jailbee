@@ -9,6 +9,8 @@ withDefaults(defineProps<{
     label: string
     /** Compact reader chrome; the hit area still extends to 44px above it. */
     compact?: boolean
+    /** Larger touch target for floating reader actions. */
+    target?: "min" | "row"
     disabled?: boolean
     variant?: "text" | "tonal"
 }>(), {compact: false, disabled: false, variant: "text"})
@@ -17,7 +19,7 @@ defineEmits<{click: [event: MouseEvent]}>()
 
 <template>
     <button type="button" class="icon-button ui-state-layer ui-focus-ring" :aria-label="label" :title="label"
-        :data-variant="variant" :data-compact="compact || undefined" :disabled="disabled" @click="$emit('click', $event)">
+        :data-variant="variant" :data-target="target" :data-compact="compact || undefined" :disabled="disabled" @click="$emit('click', $event)">
         <Icon :name="icon" />
     </button>
 </template>
@@ -38,6 +40,10 @@ defineEmits<{click: [event: MouseEvent]}>()
     color: var(--md-on-surface-variant);
     cursor: pointer;
     box-shadow: none;
+}
+.icon-button[data-target="row"] {
+    width: var(--md-target-row);
+    height: var(--md-target-row);
 }
 .icon-button[data-variant="tonal"] {
     border: 1px solid var(--md-hairline);

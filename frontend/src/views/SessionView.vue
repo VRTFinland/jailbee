@@ -42,7 +42,7 @@ const panelHeight = ref(0)
 function measureComposer() {
     const composer = composerEl.value?.$el?.getBoundingClientRect() as DOMRect | undefined
     const nav = document.querySelector(".page-nav")?.getBoundingClientRect()
-    composerHeight.value = composer?.height ?? 0
+    composerHeight.value = composer?.height || composerEl.value?.$el?.querySelector('button')?.getBoundingClientRect().height || 0
     navHeight.value = nav?.height ?? 0
     panelHeight.value = panelEl.value?.$el?.getBoundingClientRect().height ?? 0
     // Reserve both input surfaces and all PageNav variants, including the
@@ -742,8 +742,6 @@ watch(
     max-width: var(--md-layout-content-max);
     margin: 0 auto;
     z-index: var(--md-layer-sticky);
-    background: var(--md-surface);
-    padding: var(--md-space-8);
 }
 [data-profile="eink"] .agent-composer {
     left: max(var(--md-layout-page-tap-zone), var(--md-space-16));
