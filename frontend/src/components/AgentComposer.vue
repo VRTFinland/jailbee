@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue"
 import {readItem, writeItem} from "../storage"
+import AnswerPanel from "./ui/AnswerPanel.vue"
+import type {Answer, Question} from "../questions"
+import type {AnswerStep} from "../composables/useAnswerSets"
 import Field from "./ui/Field.vue"
 import IconButton from "./ui/IconButton.vue"
 
-const props = withDefaults(defineProps<{available: boolean, reason?: string, error?: string, sending?: boolean, awaiting?: boolean, status?: string, initialExpanded?: boolean, panelOpen?: boolean}>(), {initialExpanded: undefined})
+const props = withDefaults(defineProps<{available: boolean, reason?: string, error?: string, sending?: boolean, awaiting?: boolean, status?: string, initialExpanded?: boolean, set?: {questions: (Question & Partial<AnswerStep>)[]} | null, answers?: Answer[], newer?: boolean, answerKey?: string}>(), {initialExpanded: undefined})
 const freshResult = ref(false)
 const resultDismissed = ref(false)
 let resultTimer: ReturnType<typeof setTimeout> | undefined
@@ -14,7 +17,7 @@ watch(() => [props.error, props.status], () => {
     resultDismissed.value = false
     if (freshResult.value) resultTimer = setTimeout(() => {
         freshResult.value = false
-        if (!expanded.value || props.panelOpen) resultDismissed.value = true
+        if (!expanded.value) resultDismissed.value = true
     }, 5000)
 }, {immediate: true})
 onBeforeUnmount(() => clearTimeout(resultTimer))
@@ -22,18 +25,29 @@ const statusText = computed(() => props.sending ? 'Sending…' :
     (freshResult.value ? props.error || props.status : '') ||
     (!props.available ? props.reason : '') || (!resultDismissed.value ? props.error || props.status : ''))
 const statusError = computed(() => !!props.error && statusText.value === props.error)
-const emit = defineEmits<{send: [text: string]}>()
+const emit = defineEmits<{send: [text: string]; "send-answers": [text: string]; "update:answers": [value: Answer[]]; show: [index: number]; discard: []}>()
 const text = defineModel<string>("draft", {default: ""})
 const saved = readItem("jailbee.composerExpanded")
 const expanded = ref(props.initialExpanded ?? (saved === null ? window.innerWidth >= 900 : saved === "1"))
-const root = ref<HTMLFormElement | null>(null)
+const root = ref<HTMLElement | null>(null)
+const answerPanel = ref<InstanceType<typeof AnswerPanel> | null>(null)
+async function focusMessage() {
+    if (!expanded.value) await toggle(true)
+    else root.value?.querySelector<HTMLTextAreaElement>('.composer-controls textarea')?.focus()
+}
+async function openAnswers() {
+    if (!expanded.value) await toggle(true)
+    await nextTick()
+    await answerPanel.value?.openAnswers()
+}
+defineExpose({focusMessage, openAnswers})
 async function toggle(value: boolean) {
     if (!value && !freshResult.value) resultDismissed.value = true
     expanded.value = value
     writeItem("jailbee.composerExpanded", value ? "1" : "0")
     if (value) {
         await nextTick()
-        root.value?.querySelector("textarea")?.focus()
+        root.value?.querySelector<HTMLTextAreaElement>(".composer-controls textarea")?.focus()
     }
 }
 function send() {
@@ -47,25 +61,34 @@ function keydown(event: KeyboardEvent) {
 </script>
 
 <template>
-    <form ref="root" class="composer" :class="{collapsed: !expanded}" @submit.prevent="send">
+    <div ref="root" class="composer" :class="{collapsed: !expanded}">
         <div class="composer-input">
-            <div v-if="expanded && !panelOpen" class="composer-controls">
+            <AnswerPanel ref="answerPanel" v-if="set" v-show="expanded" :key="answerKey" :set="set" :answers="answers" :available="available" :busy="sending || awaiting"
+                @update:answers="emit('update:answers', $event)" @send="emit('send-answers', $event)" @show="emit('show', $event)" @discard="emit('discard')">
+                <template #sets><p v-if="newer" role="status" class="ui-notice">A newer message arrived. These answers still belong to their original questions.</p></template>
+            </AnswerPanel>
+            <div v-if="expanded" class="composer-controls">
                 <Field v-model="text" label="Message agent" multiline auto-grow enterkeyhint="send" placeholder="Enter to send"
                     :disabled="!available || sending || awaiting" @keydown="keydown" />
                 <IconButton icon="expand" label="Hide composer" @click="toggle(false)" />
                 <IconButton icon="page-up" label="Send message" variant="tonal"
                     :disabled="!available || sending || awaiting || !text.trim()" @click="send" />
             </div>
-            <IconButton v-else-if="!panelOpen" icon="chat" variant="tonal" target="row" label="Message agent" @click="toggle(true)" />
+            <div v-else class="floating-button">
+                <IconButton icon="edit-square" variant="tonal" target="row" :label="set?.questions.length ? `Message agent, ${set.questions.length} pending ${set.questions.length === 1 ? 'question' : 'questions'}` : 'Message agent'" @click="toggle(true)" />
+                <span v-if="set?.questions.length" class="badge" aria-hidden="true">{{ set.questions.length }}</span>
+            </div>
             <p v-if="expanded && statusText" class="composer-status" :class="{'is-error': statusError}" role="status" aria-live="polite">{{ statusText }}</p>
         </div>
-    </form>
+    </div>
 </template>
 
 <style scoped>
 .composer { background: var(--md-surface); padding: var(--md-space-8) var(--md-space-8) 0; }
 .composer.collapsed { height: 0; padding: 0; background: transparent; }
 .collapsed .composer-input { position: absolute; right: 0; bottom: 0; width: auto; }
+.floating-button { position: relative; }
+.badge { position: absolute; top: 0; right: 0; min-width: var(--md-space-24); text-align: center; border-radius: var(--md-shape-full); background: var(--md-primary); color: var(--md-on-primary); font-size: var(--md-type-label-small-size); pointer-events: none; }
 .composer-input { width: 100%; min-width: 0; }
 .composer-controls { display: flex; align-items: end; gap: var(--md-space-8); }
 .composer-controls > :first-child { flex: 1; min-width: 0; }

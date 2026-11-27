@@ -38,7 +38,7 @@ All live in `src/components/ui/`.
 | A modal question or form, or a side drawer | `Dialog` | `title` required, `description` optional, `placement="drawer"` for a side panel. Body in the default slot; buttons in the `#actions` slot, whose `close` slot prop closes it. A trigger in `#trigger`, or drive `v-model:open`. `placement="popover"` anchors a paginated preferences form below its trigger (it remains a focus-trapped dialog, not an action menu); `hideHeader` keeps its accessible title without a visible header. `preserveScroll` lets a live document keep following beneath an overlay. `closeLabel` names the dismissal icon; `positioned` lets measured pagination run after placement. |
 | A row in a preferences popover | `MenuRow` | `action` for a button, `to` for a route link, `as="label"` for an embedded switch; `selected` exposes pressed state and a tonal selection, `sectionStart` separates groups. Uses the same padded `--md-target-row` geometry as Menu, without menu-role keyboard semantics. |
 | A list of actions behind a button | `Menu` | `label`, `items` (`MenuItem`: `value`, `label`, optional `icon`, `disabled`, `variant: "danger"`), `select` event with the value. The trigger goes in `#trigger`. |
-| A non-modal question set | `AnswerPanel` | Collapsed bar or half/full sheet content; steps, option rows, notes and an editable summary with the only Send action. `v-model:answers` supports externally owned drafts. The reader supplies one number-ordered sequence over the latest source and edited drafts; source-aware steps mark older questions with readable message labels in tooltips and accessible labels, never raw ids. Equal numbers sort earlier-source first and qualify only duplicate-number lines in the send preview. Merge updates retain height, the current source/number step and input focus; never key the component by sequence membership. Send and confirmed Discard cover the whole sequence; persistence stays per source. The reader owns responsive placement and reserves transcript space; this primitive never traps focus. |
+| A non-modal question set | `AnswerPanel` | Folded header or content-height section capped by `--md-layout-answer-max`; steps, option rows, notes and an editable summary with the only Send action. `v-model:answers` supports externally owned drafts. The reader supplies one number-ordered sequence over the latest source and edited drafts; source-aware steps mark older questions with readable message labels in tooltips and accessible labels, never raw ids. Equal numbers sort earlier-source first and qualify only duplicate-number lines in the send preview. Merge updates retain open state, the current source/number step and input focus; never key the component by sequence membership. Send and confirmed Discard cover the whole sequence; persistence stays per source. The composer owns placement and the reader reserves transcript space; this primitive never traps focus. |
 | A text input | `Field` | `v-model`, `label`, `help`, `error`, `type`. Error text is announced and wires `aria-invalid`. With `multiline auto-grow`, starts at one row, grows to six rows, then scrolls internally; resizing or deleting text remeasures it. |
 | A choice from a fixed list | `Select` | `v-model`, `label`, `options` (`SelectOption`), `placeholder`, `help`, `error`. `native` keeps the platform picker for measured preference pages, with the same field visuals and label/error wiring. |
 | A label, help and error around another control | `FieldFrame` | The frame `Field` and `Select` are built on. Bind the default slot's `controlAttrs(attrs)` onto the control; it sets the id, `aria-labelledby`, `aria-describedby` and `aria-invalid`. Never hand-roll label/help/error markup. |
@@ -73,7 +73,7 @@ opened from a gallery panel keeps that panel's look.
 
 ### Message composer
 
-The expanded composer uses `Field` with `multiline auto-grow`: one initial row,
+The composer card owns a foldable answer section above its always-available message field, and a hidden floating edit button with a pending-count badge. Opening answers focuses the selected option or free answer; option letters and arrows select, Enter advances or sends the summary, Shift+Enter goes back, and Escape leaves a field or folds the section. E-ink reserves n and m for the pager. The same card is used at every width; e-ink answer content paginates. The expanded composer uses `Field` with `multiline auto-grow`: one initial row,
 six visible rows maximum, no manual resize or insert-newline button. Enter sends,
 Shift+Enter inserts a newline and `enterkeyhint="send"` stays. Render the narrow
 polite status line only when it has text. The card has no bottom padding beyond
@@ -81,7 +81,13 @@ the reader's safe-area guard; the reader measures its actual height for trailing
 transcript clearance. Explicit question/reply jumps temporarily reserve header
 alignment space, released on return to the transcript end or session change.
 The Reader gallery includes empty, multiline, overflowing,
-status and collapsed samples in every theme and display profile.
+status and collapsed samples in every theme and display profile. Page shortcuts
+`j`, `/`, `.` and `?` open Jump, focus messaging, open answers and show the
+shortcut reference. The reference uses `Dialog` and the same registry as the
+page handler; QuickSettings offers it too. In answers, letters and arrows select,
+`y` accepts a yes recommendation, Enter advances or sends at summary, Shift+Enter
+goes back, Tab reaches the note, and Escape leaves a field or folds answers.
+E-ink reserves `n`, `m`, PageUp and PageDown for page turns.
 
 ## Token families
 
@@ -104,7 +110,7 @@ a component. The names are Material 3 roles under the `md` prefix.
 | Icon sizes | `--md-icon-*` (`extra-small`, `small`, `medium`, `large`) | Via `Icon`'s `size`. |
 | Shape | `--md-shape-*` (`none`, `extra-small` 4px, `small` 8px, `medium` 12px, `large` 16px, `extra-large` 28px, `full`) | Every border radius. |
 | Spacing | `--md-space-*` (`4`, `8`, `12`, `16`, `24`, `32`) | Every margin, padding, gap and inset. See the naming rule below. |
-| Content layout | `--md-layout-content-max`, `--md-layout-page-tap-zone`, `--md-layout-answer-*`, `--md-layout-reader-min` | Maximum readable content width and the e-ink edge tap-zone inset, shared by the transcript and its composer; answer-panel half/full viewport bounds. |
+| Content layout | `--md-layout-content-max`, `--md-layout-page-tap-zone`, `--md-layout-answer-*`, `--md-layout-reader-min` | Maximum readable content width and the e-ink edge tap-zone inset, shared by the transcript and its composer; answer-section viewport cap. |
 | Hit targets | `--md-target-min`, `--md-target-row` | `min` 44px: the smallest any control may be. `row` 48px with a fine pointer, 56px with a coarse one. |
 | Layers | `--md-layer-*` (bottom to top: `raised`, `sticky`, `scrim`, `dialog`, `popover`) | Every z-index. A menu or select opened from a dialog sits above it. |
 | State layers | `--md-state-*` (`hover-opacity`, `pressed-opacity`) | Through `ui-state-layer`; zero in e-ink. |

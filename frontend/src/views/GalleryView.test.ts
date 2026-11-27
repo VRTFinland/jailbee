@@ -43,7 +43,7 @@ describe("GalleryView", () => {
     })
 
     it("shows the bundled dashboard icon inventory in every theme and profile", () => {
-        const names = ["active", "all", "chat", "question", "menu", "back", "forward", "close", "expand", "collapse", "page-up", "page-down",
+        const names = ["collapse-content", "expand-content", "edit-square", "active", "all", "chat", "question", "menu", "back", "forward", "close", "expand", "collapse", "page-up", "page-down",
             "jump", "start", "end", "settings", "add", "remove", "waiting", "working", "idle", "error",
             "running", "stopped", "booting", "autostart", "job", "success", "failure"]
         const wrapper = mountGallery()
@@ -65,7 +65,7 @@ describe("GalleryView", () => {
             expect(buttons.slice(-2).map((b) => [b.text(), b.find("svg").exists()]))
                 .toEqual([["New container", true], ["Settings", true]])
             const iconButtons = panel.findAll(".icon-button")
-            expect(iconButtons.map((b) => b.attributes("aria-label"))).toEqual(["Menu", "Close", "Menu (tonal)", "Settings (tonal, disabled)", "Settings (disabled)", "Message agent (row target)", "Actions for feat-reader-chrome", "Actions for dev-ork", "Show in conversation", "Expand answer panel", "Hide", "Show in conversation", "Reduce answer panel", "Hide", "Show in conversation", "Expand answer panel", "Hide", "Show in conversation", "Expand answer panel", "Hide", "Hide composer", "Send message", "Hide composer", "Send message", "Hide composer", "Send message", "Hide composer", "Send message", "Message agent", "Previous page (compact)", "Next page (compact)", "Previous page (compact, disabled)", "Previous earlier sessions", "Next earlier sessions", "Show in conversation", "Expand answer panel", "Hide"])
+            expect(iconButtons.map((b) => b.attributes("aria-label"))).toEqual(["Menu", "Close", "Menu (tonal)", "Settings (tonal, disabled)", "Settings (disabled)", "Message agent (row target)", "Actions for feat-reader-chrome", "Actions for dev-ork", "Show in conversation", "Expand answers", "Show in conversation", "Fold answers", "Show in conversation", "Fold answers", "Show in conversation", "Fold answers", "Show in conversation", "Fold answers", "Hide composer", "Send message", "Hide composer", "Send message", "Hide composer", "Send message", "Hide composer", "Send message", "Message agent", "Show in conversation", "Expand answers", "Hide composer", "Send message", "Previous page (compact)", "Next page (compact)", "Previous page (compact, disabled)", "Previous earlier sessions", "Next earlier sessions", "Show in conversation", "Fold answers"])
             expect(iconButtons[2].attributes("data-variant")).toBe("tonal")
             expect(iconButtons[3].attributes("disabled")).toBeDefined()
             expect(iconButtons[4].attributes("disabled")).toBeDefined()
@@ -112,7 +112,7 @@ describe("GalleryView", () => {
                 "a) Keep the current approach Recommendation", "b) Try a new approach", "Optional note",
                 "a) Keep the current approach Recommendation", "b) Try a new approach", "Optional note",
                 "a) Keep the current approach Recommendation", "b) Try a new approach", "Optional note",
-                "Yes Recommendation", "Answer", "Optional note", "Message agent", "Message agent", "Message agent", "Message agent",
+                "Yes Recommendation", "Answer", "Optional note", "Message agent", "Message agent", "Message agent", "Message agent", "Message agent",
                 "a) Keep the current approach Recommendation", "b) Try a new approach", "Optional note",
             ])
         }

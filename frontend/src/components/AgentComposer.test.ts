@@ -5,6 +5,22 @@ beforeEach(() => localStorage.setItem("jailbee.composerExpanded", "1"))
 import AgentComposer from "./AgentComposer.vue"
 
 describe("agent composer", () => {
+    it("keeps questions and messaging together and badges the hidden card", async () => {
+        const set = {questions: [{number: 1, title: "Deploy", body: "Choose", options: [], recommendation: null, start: 0, end: 1}]}
+        const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, set}})
+        expect(w.get('header').text()).toContain('Q1')
+        expect(w.find('textarea').exists()).toBe(true)
+        await w.get('[aria-label="Expand answers"]').trigger('click')
+        expect(w.find('[aria-label="Next step"]').exists()).toBe(true)
+        expect(w.findAll('textarea')).toHaveLength(2)
+        await w.get('.composer-controls textarea').setValue('redirect')
+        await w.get('[aria-label="Send message"]').trigger('click')
+        expect(w.emitted('send')?.[0]).toEqual(['redirect'])
+        await w.get('[aria-label="Hide composer"]').trigger('click')
+        expect(w.get('[aria-label="Answer questions"]').isVisible()).toBe(false)
+        expect(w.find('button[aria-label="Message agent, 1 pending question"]').exists()).toBe(true)
+        expect(w.text()).toContain('1')
+    })
     it("collapses on mobile, persists a choice and preserves the draft", async () => {
         localStorage.removeItem("jailbee.composerExpanded")
         const oldWidth = window.innerWidth
@@ -36,9 +52,6 @@ describe("agent composer", () => {
         expect(document.activeElement).toBe(w.get('textarea').element)
         expect(w.find('[role="status"]').exists()).toBe(false)
         await w.get('[aria-label="Hide composer"]').trigger('click')
-        await w.setProps({panelOpen: true})
-        expect(w.find('button').exists()).toBe(false)
-        expect(w.find('[role="status"]').exists()).toBe(false)
         w.unmount()
     })
     it("sends on Enter but not Shift+Enter or IME composition", async () => {
@@ -89,16 +102,6 @@ describe("agent composer", () => {
         await w.get('[aria-label="Message agent"]').trigger('click')
         if (delay < 5000) expect(w.get('[role="status"]').text()).toBe('Delivered')
         else expect(w.find('[role="status"]').exists()).toBe(false)
-        w.unmount()
-        vi.useRealTimers()
-    })
-    it("drops a result that expires while the answer panel hides the input", async () => {
-        vi.useFakeTimers()
-        const w = mount(AgentComposer, {props: {available: true, status: 'Delivered'}})
-        await w.setProps({panelOpen: true})
-        await vi.advanceTimersByTimeAsync(5000)
-        await w.setProps({panelOpen: false})
-        expect(w.find('[role="status"]').exists()).toBe(false)
         w.unmount()
         vi.useRealTimers()
     })

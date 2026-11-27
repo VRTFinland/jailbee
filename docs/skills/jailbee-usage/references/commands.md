@@ -457,19 +457,28 @@ The transcript reader can message its live Claude session when
 boundary as `jailbee agent say`, including multi-line text and busy sessions.
 The composer field starts at one row, grows to six rows, then scrolls inside;
 deleting text shrinks it. Enter sends and Shift+Enter adds a line. There is no
-insert-newline button; the phone keyboard Enter key is labelled Send. In answer-panel free text,
+insert-newline button; the phone keyboard Enter key is labelled Send. In answer-section free text,
 Enter advances to the next question and then the summary; only the summary's Send
 action sends. Enter does not send during IME composition. When chat is opted out, send controls
 are hidden. The composer disables with a reason when temporarily unavailable; a
 refused send keeps its text. A narrow status line takes space only when it has text.
 There is no bottom padding beyond the safe-area guard, and the transcript's trailing
 space follows the card's measured height.
-Collapsed, it leaves only a floating chat icon with no bar or status row; expand
+Collapsed, it leaves only a floating edit icon with a pending-question badge with no bar or status row; expand
 to see unavailability reasons or a still-fresh send result (five seconds).
 The composer starts collapsed on mobile and
 expanded on desktop, remembers explicit show/hide choices on the device, and
-preserves its draft when hidden. It hides while the answer panel is open and
-returns in its remembered state when the panel is hidden or answered.
+preserves its draft when hidden. The answer section and message field share the
+same card, so messaging remains available while answering.
+
+Reader keyboard shortcuts: `j` opens Jump, `/` focuses the message field, `.`
+opens answers, and `?` opens the shortcut reference (also in quick settings).
+In answers, option letters or arrow keys select, `y` accepts a yes recommendation,
+Enter advances or sends from the summary, Shift+Enter goes back, Tab reaches the
+note, and Escape leaves a text field or folds answers. In e-ink, `n`/`m` and
+PageUp/PageDown turn pages; use arrows for options labelled `n` or `m`. Page
+shortcuts do not run while typing, during composition, or over a dialog.
+
 Delivered appears only when the ordinary user entry reaches the followed
 transcript. A send while Claude waits at a terminal dialog is refused with `waiting_at_dialog`
 and the message `The agent is waiting at a dialog in the terminal; answer it there first.`
@@ -483,11 +492,10 @@ stripped before paste and auditing; text blank after stripping is refused.
 Same-pane sends are serialized, not terminal typing. Transcript confirmation has
 a bounded wait and resets on reconnect/reload, without cancelling in-flight sends.
 
-The latest assistant reply's numbered questions open a non-modal answer panel:
-mobile bottom sheet, desktop side column, with no animation on e-ink. The caret
-points in the direction of movement; **Hide** preserves answers and is distinct
+The latest assistant reply's numbered questions open a folded answer section above the message field at every width. Expand or fold it
+without hiding the field; hiding the entire card preserves answers and is distinct
 from discarding a draft. The compact title row holds the question, step pills,
-**Show in conversation** and **Hide**; truncated question text can be shown in
+**Show in conversation** and fold/unfold; truncated question text can be shown in
 full on demand. The footer puts **Discard answers** left and **Next** right; free-text Enter
 advances through the questions to the summary, where **Send** is the only send
 action. Discard requires inline confirmation with **Keep answers** or **Confirm
@@ -498,7 +506,7 @@ a newer reply merges its questions and edited drafts into one question-number-or
 sequence, with older sources marked by readable message labels in the step row,
 tooltips and accessible labels (never raw ids). Reused numbers sort earlier-source
 first after reload and carry message labels in the outgoing text; unique numbers
-keep plain `Q<n>:` lines. Merging retains the panel height, current question and
+keep plain `Q<n>:` lines. Merging retains the section open state, current question and
 input focus. Untouched older sets drop out. One Send answers all sources;
 confirmed Discard dismisses them all. Reload restores the merged drafts, and
 **Show in conversation** reveals the current question's own source, including

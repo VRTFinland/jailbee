@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue"
-import Icon from "./Icon.vue"
 import Button from "./Button.vue"
 import IconButton from "./IconButton.vue"
 import Field from "./Field.vue"
@@ -13,8 +12,8 @@ function stepLabel(item: PanelQuestion) {
     return `Question ${item.number}${item.sourceId ? `, ${item.sourceLabel ?? (item.older ? 'earlier message' : 'latest message')}` : ''}`
 }
 
-const props = withDefaults(defineProps<{set: {questions: PanelQuestion[]}; available: boolean; busy?: boolean; answers?: Answer[]; initialHeight?: "bar" | "half" | "full"}>(), {initialHeight: "bar"})
-const emit = defineEmits<{send: [text: string]; show: [index: number]; discard: []; height: [value: "bar" | "half" | "full"]; "update:answers": [value: Answer[]]}>()
+const props = withDefaults(defineProps<{set: {questions: PanelQuestion[]}; available: boolean; busy?: boolean; answers?: Answer[]; initialOpen?: boolean}>(), {initialOpen: false})
+const emit = defineEmits<{send: [text: string]; show: [index: number]; discard: []; "update:answers": [value: Answer[]]}>()
 const localAnswers = ref(initialAnswers(props.set))
 const answers = computed(() => props.answers ?? localAnswers.value)
 function updateAnswer(index: number, key: keyof Answer, value: string) {
@@ -24,7 +23,7 @@ function updateAnswer(index: number, key: keyof Answer, value: string) {
 }
 const step = ref(0)
 const confirmingDiscard = ref(false)
-const height = ref<"bar" | "half" | "full">(props.initialHeight)
+const open = ref(props.initialOpen)
 const questionKey = (question: PanelQuestion) => `${question.sourceId ?? ''}:${question.number}`
 watch(() => props.set.questions.map(questionKey), (keys, previous) => {
     const current = previous[step.value]
@@ -34,13 +33,19 @@ watch(() => props.set.questions.map(questionKey), (keys, previous) => {
     localAnswers.value = initialAnswers(props.set).map((answer, index) => oldAnswers[previous.indexOf(keys[index]!)] ?? answer)
     confirmingDiscard.value = false
     step.value = retained >= 0 ? retained : 0
-    if (!merging) height.value = props.initialHeight
+    if (!merging) open.value = props.initialOpen
 })
-watch(height, value => emit("height", value))
 const question = computed(() => props.set.questions[step.value])
 const preview = computed(() => buildAnswerMessage(props.set, answers.value))
 const root = ref<HTMLElement>()
 const content = ref<HTMLElement>()
+async function focusAnswer() {
+    await nextTick()
+    const target = content.value?.querySelector<HTMLElement>('input[type=radio]:checked:not(:disabled)') ?? content.value?.querySelector<HTMLElement>('input[type=radio]:not(:disabled), textarea:not(:disabled), button[aria-label="Send answers"]:not(:disabled)') ?? root.value
+    target?.focus()
+}
+async function openAnswers() { open.value = true; await focusAnswer() }
+defineExpose({openAnswers})
 const page = ref(0)
 const pages = ref(1)
 const eink = ref(false)
@@ -58,7 +63,7 @@ function turnPage(delta: number) {
     // A discrete page jump only; wheel/touch scrolling stays disabled in e-ink.
     el.scrollTop = page.value * el.clientHeight
 }
-watch([step, height, () => props.set], () => {
+watch([step, open, () => props.set], () => {
     page.value = 0
     if (content.value) content.value.scrollTop = 0
     void nextTick(measurePages)
@@ -74,9 +79,40 @@ function syncPage() {
         ? pages.value - 1 : Math.floor(el.scrollTop / el.clientHeight)
 }
 function answerKey(event: KeyboardEvent) {
-    if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return
-    event.preventDefault()
-    if (!props.busy && question.value) step.value++
+    if (!open.value || event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.ctrlKey || event.altKey || event.metaKey || confirmingDiscard.value) return
+    const target = event.target as HTMLElement
+    const textField = target.matches('textarea, input:not([type=radio]), select, [contenteditable=true]')
+    if (event.key === 'Escape') {
+        event.preventDefault()
+        if (textField && question.value && question.value.options.length) void focusAnswer()
+        else if (textField && question.value && question.value.recommendation === 'yes') void focusAnswer()
+        else if (textField) root.value?.focus()
+        else { open.value = false; void nextTick(() => root.value?.querySelector<HTMLElement>('[aria-label="Expand answers"]')?.focus()) }
+        return
+    }
+    if (event.key === 'Enter') {
+        if (target.closest('button') && target.getAttribute('aria-label') !== 'Send answers') return
+        if (textField && event.shiftKey && target.tagName === 'TEXTAREA') return
+        event.preventDefault()
+        if (props.busy) return
+        if (event.shiftKey) step.value = Math.max(0, step.value - 1)
+        else if (question.value) step.value++
+        else if (props.available && answers.value.every(answer => answer.value.trim())) emit('send', preview.value)
+        void focusAnswer()
+        return
+    }
+    if (textField || !question.value || props.busy || event.shiftKey) return
+    const radios = Array.from(content.value?.querySelectorAll<HTMLInputElement>('input[type=radio]:not(:disabled)') ?? [])
+    let radio: HTMLInputElement | undefined
+    if (['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'].includes(event.key)) {
+        const index = radios.findIndex(item => item.checked)
+        const delta = ['ArrowUp', 'ArrowLeft'].includes(event.key) ? -1 : 1
+        radio = radios[(index + delta + radios.length) % radios.length]
+    } else if (!(eink.value && ['n', 'm'].includes(event.key.toLowerCase()))) {
+        const key = event.key.toLowerCase()
+        radio = radios.find(item => item.value === key || (key === 'y' && item.value === 'yes'))
+    }
+    if (radio) { event.preventDefault(); updateAnswer(step.value, 'value', radio.value); radio.focus() }
 }
 function pageKey(event: KeyboardEvent) {
     if (!eink.value || !['PageUp', 'PageDown'].includes(event.key)) return
@@ -103,25 +139,17 @@ onBeforeUnmount(() => { resize?.disconnect(); mutation?.disconnect(); profileObs
 </script>
 
 <template>
-    <aside ref="root" class="answer-panel" :data-height="height" aria-label="Answer questions" @keydown="pageKey">
+    <aside ref="root" class="answer-panel" aria-label="Answer questions" tabindex="-1" @keydown="pageKey($event); answerKey($event)">
         <header class="panel-header">
-            <template v-if="height === 'bar'">
-                <Icon name="question" /><strong>{{ set.questions.length }} {{ set.questions.length === 1 ? 'question' : 'questions' }}</strong>
-                <Button variant="text" aria-label="Expand answers" @click="height = 'half'">Answer</Button>
-            </template>
-            <template v-else>
-                <span class="question-title" :title="question ? `Q${question.number} · ${question.title} — ${question.body}` : 'Summary'">{{ question ? `Q${question.number} · ${question.title} — ${question.body}` : 'Summary' }}</span>
-                <nav class="steps" aria-label="Answer steps">
-                    <button v-for="(item, index) in set.questions" :key="`${item.sourceId ?? ''}:${item.number}`" type="button" :aria-label="stepLabel(item)" :title="stepLabel(item)" :aria-current="step === index ? 'step' : undefined" @click="step = index"><span class="dot" aria-hidden="true" /><span v-if="item.sourceId" class="step-source">Q{{ item.number }}<template v-if="item.older"> · Older</template></span></button>
-                    <button type="button" aria-label="Summary" :aria-current="step === set.questions.length ? 'step' : undefined" @click="step = set.questions.length"><span class="dot" aria-hidden="true" /></button>
-                </nav>
-                <IconButton v-if="question" icon="jump" label="Show in conversation" @click="emit('show', step)" />
-                <IconButton v-if="height === 'half'" icon="collapse" label="Expand answer panel" @click="height = 'full'" />
-                <IconButton v-else icon="expand" label="Reduce answer panel" @click="height = 'half'" />
-                <IconButton icon="remove" label="Hide" @click="height = 'bar'" />
-            </template>
+            <span class="question-title" :title="question ? `Q${question.number} · ${question.title} — ${question.body}` : 'Summary'">{{ question ? `Q${question.number} · ${question.title} — ${question.body}` : 'Summary' }}</span>
+            <nav class="steps" aria-label="Answer steps">
+                <button v-for="(item, index) in set.questions" :key="`${item.sourceId ?? ''}:${item.number}`" type="button" :aria-label="stepLabel(item)" :title="stepLabel(item)" :aria-current="step === index ? 'step' : undefined" @click="step = index"><span class="dot" aria-hidden="true" /><span v-if="item.sourceId" class="step-source">Q{{ item.number }}<template v-if="item.older"> · Older</template></span></button>
+                <button type="button" aria-label="Summary" :aria-current="step === set.questions.length ? 'step' : undefined" @click="step = set.questions.length"><span class="dot" aria-hidden="true" /></button>
+            </nav>
+            <IconButton v-if="question" icon="jump" label="Show in conversation" @click="emit('show', step)" />
+            <IconButton :icon="open ? 'collapse-content' : 'expand-content'" :label="open ? 'Fold answers' : 'Expand answers'" :aria-expanded="open" @click="open ? open = false : openAnswers()" />
         </header>
-        <div v-if="height !== 'bar'" ref="content" class="panel-content" @scroll="syncPage" @focusin="nextTick(syncPage)">
+        <div v-if="open" ref="content" class="panel-content" @scroll="syncPage" @focusin="nextTick(syncPage)">
             <slot name="sets" />
             <template v-if="question">
                 <fieldset v-if="question.options.length || question.recommendation === 'yes'">
@@ -132,7 +160,7 @@ onBeforeUnmount(() => { resize?.disconnect(); mutation?.disconnect(); profileObs
                         <span>{{ option.letter }}) {{ option.text }} <strong v-if="question.recommendation === option.letter">Recommendation</strong></span>
                     </label>
                 </fieldset>
-                <Field v-if="!question.options.length" :model-value="answers[step].value" label="Answer" multiline placeholder="Enter for next step; Shift+Enter for a new line" enterkeyhint="next" :disabled="busy" @keydown="answerKey" @update:model-value="updateAnswer(step, 'value', $event)" />
+                <Field v-if="!question.options.length" :model-value="answers[step].value" label="Answer" multiline placeholder="Enter for next step; Shift+Enter for a new line" enterkeyhint="next" :disabled="busy" @update:model-value="updateAnswer(step, 'value', $event)" />
                 <Field :model-value="answers[step].note" label="Optional note" :disabled="busy" @update:model-value="updateAnswer(step, 'note', $event)" />
             </template>
             <template v-else>
@@ -149,12 +177,12 @@ onBeforeUnmount(() => { resize?.disconnect(); mutation?.disconnect(); profileObs
                 </template>
                 <Button v-else variant="danger" aria-label="Discard answers" :disabled="busy" @click="confirmingDiscard = true">Discard answers</Button>
                 <template v-if="!confirmingDiscard">
-                    <Button v-if="question" variant="primary" aria-label="Next step" @click="step++">Next</Button>
+                    <Button v-if="question" variant="primary" aria-label="Next step" @click="step++">Next ↵</Button>
                     <Button v-else variant="primary" aria-label="Send answers" :disabled="!available || busy || answers.some(answer => !answer.value.trim())" @click="emit('send', preview)">Send</Button>
                 </template>
             </footer>
         </div>
-        <nav v-if="height !== 'bar' && eink && pages > 1" class="answer-pages" aria-label="Answer pages">
+        <nav v-if="open && eink && pages > 1" class="answer-pages" aria-label="Answer pages">
             <Button variant="text" aria-label="Previous answer page" :disabled="page === 0" @click="turnPage(-1)">Previous</Button>
             <span>{{ page + 1 }} / {{ pages }}</span>
             <Button variant="text" aria-label="Next answer page" :disabled="page >= pages - 1" @click="turnPage(1)">Next</Button>
@@ -177,10 +205,9 @@ onBeforeUnmount(() => { resize?.disconnect(); mutation?.disconnect(); profileObs
 .option strong { display: inline-block; padding: 0 var(--md-space-8); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-small); font-size: var(--md-type-label-small-size); }
 .option span { overflow-wrap: anywhere; }
 [data-profile="eink"] .answer-panel { border-color: var(--md-on-surface); }
-.panel-content { overflow: auto; padding: var(--md-space-16); max-height: var(--md-layout-answer-half); min-height: 0; }
+.panel-content { overflow: auto; padding: var(--md-space-16); max-height: var(--md-layout-answer-max); min-height: 0; }
 [data-profile="eink"] .panel-content { overflow: hidden; }
 .answer-pages { flex: none; display: flex; justify-content: space-between; align-items: center; padding: var(--md-space-4); }
-[data-height="full"] .panel-content { max-height: var(--md-layout-answer-full); }
 .steps button, .summary-row { min-height: var(--md-target-min); color: var(--md-on-surface); background: var(--md-surface-container-high); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-small); padding: var(--md-space-8); cursor: pointer; }
 .steps button { border: 0; background: transparent; }
 .dot { display: block; width: var(--md-space-8); height: var(--md-space-8); border-radius: var(--md-shape-full); background: var(--md-outline); }

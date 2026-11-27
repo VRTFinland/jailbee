@@ -163,9 +163,9 @@ The composer field starts at one row, grows with text up to six rows, then scrol
 inside; deleting text shrinks it again. Enter sends and Shift+Enter adds a line.
 There is no insert-newline button; the phone keyboard's Enter key is labelled Send.
 While an input method is composing text, Enter does not send. In an answer
-panel's free-text field, Enter advances to the next question, then to the summary;
+section's free-text field, Enter advances to the next question, then to the summary;
 it never sends. Send numbered answers only from the summary's **Send** action.
-When permission is off, the composer and answer-panel send controls are hidden;
+When permission is off, the composer and answer-section send controls are hidden;
 questions remain readable in the transcript. The field is disabled with a reason
 when the session is no longer live, the agent is unsupported, or its pane cannot
 be found. The only agent-state refusal is a nonempty `waitingFor` in Claude's own
@@ -190,13 +190,22 @@ terminal typing.
 The composer starts collapsed on mobile widths and expanded on desktop. Use
 **Message agent** to expand it and focus the field, or hide it without losing its
 draft. An explicit show/hide choice is remembered on this device when browser
-storage is available. The composer is hidden while the answer panel is open and
-returns in its remembered state when the panel is hidden or answered. When
-collapsed, only a floating chat icon remains at the reader's bottom-right; there
+storage is available. The answer section and message field share one card. When
+collapsed, only a floating edit icon remains at the reader's bottom-right, with a
+badge counting pending questions; there
 is no bar or reserved status row. It stays clear of Jump to latest and e-ink page
 controls. Unavailability reasons appear on expansion. If you hide the composer
 during a send, expanding again shows its result only while it is still fresh
 (within five seconds); no toast is shown.
+
+
+Reader keyboard shortcuts: `j` opens Jump, `/` focuses the message field, `.`
+opens answers, and `?` opens the shortcut reference (also in quick settings).
+In answers, option letters or arrow keys select, `y` accepts a yes recommendation,
+Enter advances or sends from the summary, Shift+Enter goes back, Tab reaches the
+note, and Escape leaves a text field or folds answers. In e-ink, `n`/`m` and
+PageUp/PageDown turn pages; use arrows for options labelled `n` or `m`. Page
+shortcuts do not run while typing, during composition, or over a dialog.
 
 **Waiting for transcript** means the text was pasted; **Delivered** appears only
 when a matching ordinary user entry arrives in the live transcript. The field
@@ -224,10 +233,9 @@ data. `remote.ssh.agent_chat` is a separate, also default-on right for
 ### Answer numbered questions
 
 When the latest assistant reply contains well-formed numbered ❓ questions, an
-**Answer** bar offers them as a non-modal panel. On a phone, expand it to half or
-full height; on a wide screen it sits beside the transcript. The caret points in
-the direction the panel will move. Use **Hide** to read on without losing answers;
-discarding a draft is a separate action. The conversation remains scrollable, and e-ink uses
+folded answer section appears above the message field. Expand or fold it without
+hiding the message field; the same card sits beneath the transcript at every width.
+Hide the entire card to read on without losing answers; discarding is separate. The conversation remains scrollable, and e-ink uses
 hairlines without animation. Long question bodies and summaries use the panel's
 Previous/Next page controls in the e-ink profile rather than swipe scrolling.
 
@@ -240,7 +248,7 @@ icon finds and highlights the question in the transcript. The footer places **Di
 free-text Enter advances through the questions to the summary, where **Send** is
 the only send action. Discarding requires inline confirmation with **Keep
 answers** or **Confirm discard answers**. Answer send status and warnings use the
-same reserved row as the composer. The Hide control uses a distinct minimize icon.
+composer status line.
 The last step lists every answer, marking nonempty answers to questions with a
 recommendation as recommendation or changed. Select a summary
 row to edit it. Only this summary offers Send, beside a preview of the exact
@@ -256,7 +264,7 @@ A newer assistant reply merges its questions with every edited draft into one
 sequence, ordered by question number and then source age (earlier first). If an
 agent reuses a number across messages, only those outgoing answer lines include
 an earlier/latest-message label to disambiguate them. Untouched older sets drop out.
-Merging preserves the open panel's height, current question and input focus. The
+Merging preserves the section's open state, current question and input focus. The
 step row marks older questions with readable message labels, never raw message ids. **Show in conversation** reveals the current question's own source, including
 entries waiting in the e-ink new-message buffer. A newer-message notice warns that
 the context may have moved on. One Send answers the whole sequence in one message;

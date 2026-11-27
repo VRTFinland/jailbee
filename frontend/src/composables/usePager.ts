@@ -132,7 +132,7 @@ export function usePager(
         if (settings.displayProfile !== "eink" || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
         if (!(["n", "m", "PageUp", "PageDown"].includes(event.key))) return
         const target = event.target
-        if (target instanceof Element && target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])")) return
+        if (target instanceof Element && target.closest("input:not([type='radio']), textarea, select, [contenteditable]:not([contenteditable='false'])")) return
         if (document.querySelector('[role="dialog"], dialog[open]')) return
         event.preventDefault()
         measure()

@@ -2,14 +2,53 @@
 
 from __future__ import annotations
 
+import base64
 import re
 from pathlib import Path
 from typing import Literal
 
 import pytest
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Locator, Page, expect
 
 from tests_e2e.image_snapshots import assert_image_matches
+
+
+def capture_overlay(page: Page, overlay: Locator) -> bytes:
+    """Capture the visible portal without triggering Playwright's element scroll."""
+    page.evaluate("""() => new Promise(resolve => requestAnimationFrame(() =>
+        requestAnimationFrame(resolve)))""")
+    box = overlay.bounding_box()
+    assert box is not None
+    scroll = page.evaluate("() => ({x: scrollX, y: scrollY})")
+    cdp = page.context.new_cdp_session(page)
+    try:
+        image = cdp.send(
+            "Page.captureScreenshot",
+            {
+                "format": "png",
+                "captureBeyondViewport": True,
+                "clip": {
+                    "x": box["x"] + scroll["x"],
+                    "y": box["y"] + scroll["y"],
+                    "width": box["width"],
+                    "height": box["height"],
+                    "scale": 1,
+                },
+            },
+        )
+        after = overlay.bounding_box()
+        assert after is not None and all(
+            abs(before - current) < 1
+            for before, current in (
+                (box["x"], after["x"]),
+                (box["y"], after["y"]),
+                (box["width"], after["width"]),
+                (box["height"], after["height"]),
+            )
+        )
+        return base64.b64decode(image["data"])
+    finally:
+        cdp.detach()
 
 
 @pytest.fixture
@@ -67,20 +106,55 @@ def test_gallery_snapshot(
             groups.nth(index).get_by_role("button", name="Summary", exact=True).click()
         if title == "Answer discard confirmation":
             groups.nth(index).get_by_role("button", name="Discard answers", exact=True).click()
-        # Size before scrolling: Playwright's implicit tall-element resize can
-        # move the mobile viewport after measuring its screenshot clip.
+        # Playwright scrolls an element into view before capture. For a group
+        # taller than the viewport, scrolling changes after it computes the clip,
+        # so the PNG can contain the following group instead. Pin its top first.
         group = groups.nth(index)
+        group.evaluate("el => el.scrollIntoView({block: 'start', inline: 'nearest'})")
+        page.evaluate("""() => new Promise(resolve => requestAnimationFrame(() =>
+            requestAnimationFrame(resolve)))""")
         box = group.bounding_box()
-        assert box is not None
-        page.set_viewport_size({"width": width, "height": max(844, int(box["height"]) + 2)})
-        group.evaluate("el => el.scrollIntoView({block: 'start', behavior: 'instant'})")
-        page.mouse.move(0, 0)
-        page.evaluate(
-            "() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))"
-        )
+        assert box is not None and box["y"] >= -1, (title, box)
+        # Capturing beyond the viewport can change layout (notably auto-grow
+        # fields in previously unseen panels). Capture again after each shift;
+        # never accept an image whose measured document geometry moved.
+        cdp = page.context.new_cdp_session(page)
+        for _attempt in range(5):
+            group.evaluate("el => el.scrollIntoView({block: 'start', inline: 'nearest'})")
+            page.evaluate("""() => new Promise(resolve => requestAnimationFrame(() =>
+                requestAnimationFrame(resolve)))""")
+            clip = page.evaluate(
+                """el => {
+                const rect = el.getBoundingClientRect();
+                return {x: rect.left + scrollX, y: rect.top + scrollY,
+                    width: rect.width, height: rect.height};
+            }""",
+                group.element_handle(),
+            )
+            image = cdp.send(
+                "Page.captureScreenshot",
+                {
+                    "format": "png",
+                    "captureBeyondViewport": True,
+                    "clip": {**clip, "scale": 1},
+                },
+            )
+            after = page.evaluate(
+                """el => {
+                const rect = el.getBoundingClientRect();
+                return {x: rect.left + scrollX, y: rect.top + scrollY,
+                    width: rect.width, height: rect.height};
+            }""",
+                group.element_handle(),
+            )
+            if all(abs(clip[key] - after[key]) < 1 for key in clip):
+                break
+        else:
+            pytest.fail(f"Gallery geometry did not settle for {title}: {clip} -> {after}")
+        cdp.detach()
         try:
             assert_image_matches(
-                group.screenshot(animations="disabled", caret="hide", scale="css"),
+                base64.b64decode(image["data"]),
                 reference=reference,
                 output=Path(output_path) / slug,
                 update=update,
@@ -91,6 +165,7 @@ def test_gallery_snapshot(
     # Open real portalled primitives rather than imitating them in gallery markup.
     overlays: list[tuple[str, str, Literal["dialog", "menu", "listbox"]]] = [
         ("dialog", "Open centred dialog", "dialog"),
+        ("reader-shortcuts", "Keyboard shortcuts", "dialog"),
         ("drawer", "Open drawer", "dialog"),
         ("preferences", "Open preferences", "dialog"),
         ("menu", "Container actions", "menu"),
@@ -128,7 +203,7 @@ def test_gallery_snapshot(
         expected.add(reference)
         try:
             assert_image_matches(
-                overlay.screenshot(animations="disabled", caret="hide", scale="css"),
+                capture_overlay(page, overlay),
                 reference=reference,
                 output=Path(output_path) / f"open-{name}",
                 update=update,

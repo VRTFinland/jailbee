@@ -1032,29 +1032,38 @@ reader uses the same send when
 `remote.web.agent_chat` is enabled (the default); `remote.ssh.agent_chat` separately
 gates the command over SSH and also defaults to true. Set either to false to opt out. Controls except newline/tab are stripped; leading
 `/` and `!` invoke Claude command and shell modes as at the terminal. The web
-reader also offers numbered questions in a non-modal answer panel, with
+reader also offers numbered questions in a non-modal answer section, with
 recommendations, summary-only send and browser-local drafts per source message.
 New questions merge with edited drafts into one number-ordered sequence; the step
 row marks older sources with readable message labels, never raw message ids. Equal
 question numbers are ordered earlier-source first, including after reload, and
-qualified with message labels in the outgoing text. A merge preserves the panel's
-height, current question and input focus. Send answers every source at once; confirmed Discard dismisses them all. Reload
+qualified with message labels in the outgoing text. A merge preserves the section's
+open state, current question and input focus. Send answers every source at once; confirmed Discard dismisses them all. Reload
 restores the merged drafts. Untouched older questions drop out as before.
 The composer starts at one row, grows to six rows and then scrolls inside; deleting
 text shrinks it. Enter sends and Shift+Enter adds a line, without an insert-newline
 button. The phone keyboard Enter key is labelled Send. A narrow status line appears
 only when it has text. No padding sits below the card beyond the reader's safe-area
-guard; transcript trailing space follows the card's measured height. In answer-panel free text,
+guard; transcript trailing space follows the card's measured height. In answer-section free text,
 Enter advances through the questions to the summary, where **Send** is the only
 send action. IME composition does not send. Opting out hides send controls. The composer starts
 collapsed on mobile and expanded on desktop; explicit visibility choices are
 remembered on the device. Hiding preserves its draft and leaves only a floating
-chat icon, without a bar or status row. Expand to see unavailability reasons or
+edit icon with a pending-question badge, without a bar or status row. Expand to see unavailability reasons or
 a send result that is still fresh (five seconds); no toast is shown.
-The composer hides while the answer panel is open; its **Hide** control
-preserves answers and has a distinct minimize icon. **Discard answers** requires
+The answer section folds above the always-available message field in the same card.
+Hiding the card preserves answers and the message draft. **Discard answers** requires
 inline confirmation with **Keep answers** or **Confirm discard answers**. Its compact title row contains
 the question, step pills and controls; answer status shares the composer row.
+
+Reader keyboard shortcuts: `j` opens Jump, `/` focuses the message field, `.`
+opens answers, and `?` opens the shortcut reference (also in quick settings).
+In answers, option letters or arrow keys select, `y` accepts a yes recommendation,
+Enter advances or sends from the summary, Shift+Enter goes back, Tab reaches the
+note, and Escape leaves a text field or folds answers. In e-ink, `n`/`m` and
+PageUp/PageDown turn pages; use arrows for options labelled `n` or `m`. Page
+shortcuts do not run while typing, during composition, or over a dialog.
+
 The reader opens at the bottom (last page on e-ink), unless a message anchor is
 specified, and preserves the usual follow behaviour afterwards.
 For disabled reasons, delivery status and auditing,

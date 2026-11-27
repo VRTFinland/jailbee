@@ -113,14 +113,14 @@ describe("SessionView", () => {
         expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
     })
 
-    it("hides the composer while answers are open and restores its draft when hidden", async () => {
+    it("keeps the message draft available while answers are open or folded", async () => {
         localStorage.setItem("jailbee.composerExpanded", "1")
         const view: TranscriptView = {...transcript, chat: {available: true, code: "available", message: ""}, entries: [{kind: "assistant", id: "question", timestamp: null, model: "m", html: "<p>Choose.</p>", text: "❓ **Q1** - **Deploy**: Choose.\na) Canary\n➡️ a: Safe"}]}
         const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, view)))
         await wrapper.get('textarea').setValue('draft')
         await wrapper.get('[aria-label="Expand answers"]').trigger('click')
-        expect(queryByRole(wrapper.element, 'textbox', {name: 'Message agent'})).toBeNull()
-        await wrapper.get('[aria-label="Hide"]').trigger('click')
+        expect(queryByRole(wrapper.element, 'textbox', {name: 'Message agent'})).not.toBeNull()
+        await wrapper.get('[aria-label="Fold answers"]').trigger('click')
         expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('draft')
         localStorage.removeItem("jailbee.composerExpanded")
     })
@@ -150,7 +150,7 @@ describe("SessionView", () => {
         expect(wrapper.get('[aria-current="step"]').attributes("aria-label")).toBe("Question 12, earlier message 1")
         expect(document.activeElement).toBe(note)
         expect(note.value).toBe("keep focus")
-        expect(queryByRole(wrapper.element, "textbox", {name: "Message agent"})).toBeNull()
+        expect(queryByRole(wrapper.element, "textbox", {name: "Message agent"})).not.toBeNull()
     })
 
     it.each(["reconnect", "context reload", "new questions"])("dismisses delivered answers even after %s during the POST", async reset => {
@@ -215,6 +215,60 @@ describe("SessionView", () => {
         await flushPromises()
         expect(getByRole(document.body, "dialog", {name: "Jump to"})).toBeTruthy()
         input.remove()
+    })
+
+    it("opens the shortcut reference with ? and restores focus on close", async () => {
+        const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
+        const origin = wrapper.get('[aria-label="Quick settings"]').element as HTMLElement
+        origin.focus()
+        origin.dispatchEvent(new KeyboardEvent("keydown", {key: "?", shiftKey: true, bubbles: true}))
+        await flushPromises()
+        const dialog = getByRole(document.body, "dialog", {name: "Keyboard shortcuts"})
+        expect(dialog.textContent).toContain("j")
+        getByRole(dialog, "button", {name: "Close dialog"}).click()
+        await flushPromises()
+        expect(document.activeElement).toBe(origin)
+    })
+
+    it("opens hidden answers and message by keyboard and ignores typing and modified keys", async () => {
+        localStorage.setItem("jailbee.composerExpanded", "0")
+        const view: TranscriptView = {...transcript, chat: {available: true, code: "available", message: ""}, entries: [{kind: "assistant", id: "q", timestamp: null, model: "m", html: "", text: "❓ **Q1** - **Deploy**: Choose.\na) Canary\nb) Stable"}]}
+        const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, view)))
+        window.dispatchEvent(new KeyboardEvent("keydown", {key: ".", ctrlKey: true}))
+        await flushPromises()
+        expect(queryByRole(wrapper.element, "button", {name: "Fold answers"})).toBeNull()
+        window.dispatchEvent(new KeyboardEvent("keydown", {key: "."}))
+        await flushPromises()
+        expect(getByRole(wrapper.element, "button", {name: "Fold answers"})).toBeTruthy()
+        ;(document.activeElement as HTMLElement).blur()
+        window.dispatchEvent(new KeyboardEvent("keydown", {key: "/"}))
+        await flushPromises()
+        const field = getByRole(wrapper.element, "textbox", {name: "Message agent"})
+        expect(document.activeElement).toBe(field)
+        field.dispatchEvent(new KeyboardEvent("keydown", {key: "?", bubbles: true}))
+        await flushPromises()
+        expect(queryByRole(document.body, "dialog", {name: "Keyboard shortcuts"})).toBeNull()
+    })
+
+    it("ignores handled and composing shortcuts and leaves an empty answer section closed", async () => {
+        const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
+        const handled = new KeyboardEvent("keydown", {key: "?", cancelable: true})
+        handled.preventDefault()
+        window.dispatchEvent(handled)
+        window.dispatchEvent(new KeyboardEvent("keydown", {key: "?", isComposing: true}))
+        window.dispatchEvent(new KeyboardEvent("keydown", {key: "."}))
+        await flushPromises()
+        expect(queryByRole(document.body, "dialog", {name: "Keyboard shortcuts"})).toBeNull()
+        expect(queryByRole(wrapper.element, "complementary", {name: "Answer questions"})).toBeNull()
+    })
+
+    it("opens shortcut help from quick settings", async () => {
+        const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
+        await wrapper.get('[aria-label="Quick settings"]').trigger("click")
+        await flushPromises()
+        getByRole(document.body, "button", {name: "Keyboard shortcuts"}).click()
+        await flushPromises()
+        expect(getByRole(document.body, "dialog", {name: "Keyboard shortcuts"})).toBeTruthy()
     })
 
     it("does not open jump over the quick settings dialog", async () => {

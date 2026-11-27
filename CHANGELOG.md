@@ -36,30 +36,33 @@ before editing `## Unreleased`.
   starts at one row, grows to six rows, then scrolls inside; deleting text shrinks
   it. There is no insert-newline button or empty status row: a narrow status line
   appears only when needed, and no extra bottom padding separates the card from
-  the safe-area guard. Transcript trailing space follows the card's measured height. In answer-panel free text, Enter advances to
-  the next step and then summary; only summary Send submits answers. A fresh send
+  the safe-area guard. Transcript trailing space follows the card's measured height. In answer-section free text, Enter advances to
+  the next step and then summary; option letters and arrows select answers, Enter advances and sends from the summary, and Escape folds the section. A fresh send
   result takes precedence over an availability reason for five seconds. Disabling
   web chat hides its send controls. The composer starts collapsed on mobile and
   expanded on desktop, remembers explicit visibility choices on the device, and
-  hides while the answer panel is open without losing its draft. Collapsed, it
-  leaves only a floating chat icon clear of Jump to latest and e-ink page controls,
+  keeps the foldable answer section above the message field in the same card.
+  Collapsed, it leaves a floating edit icon with a pending-question badge, clear
+  of Jump to latest and e-ink page controls,
   with no bar or reserved status row. Expanding shows unavailability reasons or
   a send result still within its five-second freshness window.
-  The compact answer panel uses directional expand controls, a distinct minimize
-  icon, and the shared status row. **Discard answers** requires inline confirmation
+  The answer section folds and expands using panel controls and shares the status line. **Discard answers** requires inline confirmation
   (**Keep answers** / **Confirm discard answers**). The reader opens at the latest
   messages (the last page on e-ink), except when a message anchor is specified;
   reading positions are not remembered. Numbered questions in the latest reply
-  open a non-modal answer panel with recommended choices, a final message preview,
+  open a non-modal answer section with recommended choices, a final message preview,
   and per-message drafts that survive reloads; newer replies keep edited drafts
   merged with the latest questions in question-number order, with older sources
   marked in the steps with readable labels. Reused numbers retain earlier-source
   order after reload and get message-qualified answer lines. Merging preserves the
-  open panel, current question and input focus. One send or confirmed discard handles
+  open section, current question and input focus. One send or confirmed discard handles
   the whole sequence; untouched older question sets drop out. In-flight sends remain authoritative
   across reconnects and transcript reloads. Bare HTTP(S) URLs in transcript prose
-  become safe new-tab links, excluding trailing sentence punctuation, preserving surrounding Markdown
-  emphasis, and leaving code unchanged ([#174](https://github.com/VRTFinland/jailbee/issues/174)).
+  become safe new-tab links, excluding trailing sentence punctuation, preserving
+  surrounding Markdown emphasis, and leaving code unchanged. Reader shortcuts `/`,
+  `.`, `?` and `j` focus messaging, open answers, show shortcut help and open Jump;
+  answer and e-ink paging keys are listed in the help dialog
+  ([#174](https://github.com/VRTFinland/jailbee/issues/174)).
   Claude containers also default to unattended mode for both `claude` and
   `claude-jb`: bypass permissions without the acceptance dialog, no
   AskUserQuestion or EnterPlanMode tools, automatic rejection of remaining

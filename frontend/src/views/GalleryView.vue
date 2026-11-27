@@ -5,6 +5,7 @@
 // Portalled overlays preserve the sample panel's theme and display profile.
 import {reactive} from "vue"
 import AnswerPanel from "../components/ui/AnswerPanel.vue"
+import ReaderShortcuts from "../components/ReaderShortcuts.vue"
 import AgentComposer from "../components/AgentComposer.vue"
 import Disclosure from "../components/ui/Disclosure.vue"
 import TranscriptEntry from "../components/ui/TranscriptEntry.vue"
@@ -301,30 +302,31 @@ function typeStyle(token: string): Record<string, string> {
                     </div>
 
                     <div class="group">
-                        <h3 class="group-title">Answer bar</h3>
+                        <h3 class="group-title">Answer folded</h3>
                         <AnswerPanel :set="sampleQuestions" :available="true" />
                     </div>
                     <div class="group">
-                        <h3 class="group-title">Answer half</h3>
-                        <AnswerPanel :set="sampleQuestions" :available="true" initial-height="half" />
+                        <h3 class="group-title">Answer open</h3>
+                        <AnswerPanel :set="sampleQuestions" :available="true" initial-open />
                     </div>
                     <div class="group">
-                        <h3 class="group-title">Answer full</h3>
-                        <AnswerPanel :set="sampleQuestions" :available="false" initial-height="full" />
+                        <h3 class="group-title">Answer unavailable</h3>
+                        <AnswerPanel :set="sampleQuestions" :available="false" initial-open />
                     </div>
 
                     <div class="group">
                         <h3 class="group-title">Answer merged sources</h3>
-                        <AnswerPanel :set="mergedQuestions" :available="true" initial-height="half" />
+                        <AnswerPanel :set="mergedQuestions" :available="true" initial-open />
                     </div>
                     <div class="group">
                         <h3 class="group-title">Answer summary variants</h3>
                         <p>Open Summary to see unanswered and no-recommendation states.</p>
-                        <AnswerPanel :set="summaryQuestions" :answers="summaryAnswers" :available="true" initial-height="half" />
+                        <AnswerPanel :set="summaryQuestions" :answers="summaryAnswers" :available="true" initial-open />
                     </div>
 
                     <div class="group">
                         <h3 class="group-title">Reader</h3>
+                        <ReaderShortcuts><template #trigger><Button>Keyboard shortcuts</Button></template></ReaderShortcuts>
                         <AgentComposer :available="true" :initial-expanded="true" />
                         <AgentComposer :available="true" :initial-expanded="true" :draft="'First line\nSecond line'" />
                         <AgentComposer :available="true" :initial-expanded="true" :draft="'One\nTwo\nThree\nFour\nFive\nSix\nSeven'" />
@@ -332,7 +334,7 @@ function typeStyle(token: string): Record<string, string> {
                         <div class="composer-floating-sample">
                             <AgentComposer :available="true" :initial-expanded="false" status="Delivered" />
                         </div>
-                        <AgentComposer :available="true" :panel-open="true" :sending="true" />
+                        <AgentComposer :available="true" :initial-expanded="true" :set="sampleQuestions" :sending="true" />
                         <TranscriptEntry kind="user">Make the title bar one row.</TranscriptEntry>
                         <TranscriptEntry>I'll update the reader and run the suite.</TranscriptEntry>
                         <TranscriptEntry kind="user" meta>Agent context</TranscriptEntry>
@@ -375,7 +377,7 @@ function typeStyle(token: string): Record<string, string> {
                     </div>
                     <div class="group">
                         <h3 class="group-title">Answer discard confirmation</h3>
-                        <AnswerPanel :set="sampleQuestions" :available="true" initial-height="half" />
+                        <AnswerPanel :set="sampleQuestions" :available="true" initial-open />
                     </div>
                 </section>
             </template>

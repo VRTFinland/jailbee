@@ -105,6 +105,49 @@ def open_questions(
     return server, transcript, incus
 
 
+def test_keyboard_answers_send_full_round(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, _, incus = open_questions(page, make_server, tmp_path, monkeypatch)
+    panel = page.get_by_role("complementary", name="Answer questions")
+    panel.get_by_role("button", name="Expand answers").focus()
+    page.keyboard.press("Enter")
+    page.keyboard.type("Owner team")
+    page.keyboard.press("Enter")
+    page.keyboard.press("b")
+    page.keyboard.press("Enter")
+    page.keyboard.press("Enter")
+    expect(page.locator(".composer-status")).to_have_text("Waiting for transcript")
+    assert incus.exec_with_input.call_args.args[2] == "Q1: Owner team\nQ12: b"
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+@pytest.mark.parametrize("profile", ["normal", "eink"])
+def test_card_hides_questions_and_shows_pending_badge(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    width: int,
+    profile: str,
+) -> None:
+    page.set_viewport_size({"width": width, "height": 800})
+    open_questions(page, make_server, tmp_path, monkeypatch, profile=profile)
+    panel = page.get_by_role("complementary", name="Answer questions")
+    panel.get_by_role("button", name="Expand answers").click()
+    expect(page.get_by_role("textbox", name="Message agent")).to_be_visible()
+    page.get_by_role("button", name="Hide composer").click()
+    expect(panel).to_be_hidden()
+    button = page.get_by_role("button", name="Message agent, 2 pending questions")
+    expect(button).to_be_visible()
+    button.click()
+    expect(panel.get_by_role("button", name="Fold answers")).to_be_visible()
+    expect(page.get_by_role("textbox", name="Message agent")).to_be_visible()
+
+
 @pytest.mark.parametrize("profile", ["normal", "eink"])
 def test_free_text_enter_advances_to_summary_without_sending(
     page: Page,
@@ -194,7 +237,7 @@ def test_untouched_question_set_follows_new_questions(
         stream.write(record(3, "assistant", "❓ **Q20** - **New owner**: Name a team."))
     server.watches.open[-1].fire()
     panel = page.get_by_role("complementary", name="Answer questions")
-    expect(panel.locator(".panel-header > strong")).to_have_text("1 question")
+    expect(panel.locator(".question-title")).to_contain_text("Q20")
     panel.get_by_role("button", name="Expand answers", exact=True).click()
     expect(panel.get_by_text("Q20 · New owner", exact=False)).to_be_visible()
     expect(panel.get_by_text("A newer message arrived", exact=False)).to_have_count(0)
@@ -229,7 +272,7 @@ def test_compact_header_step_hit_targets(
     title = panel.locator(".question-title")
     title_box = title.bounding_box()
     assert title_box is not None and title_box["width"] > 0
-    expect(panel.get_by_role("button", name="Hide", exact=True)).to_be_in_viewport()
+    expect(panel.get_by_role("button", name="Fold answers", exact=True)).to_be_in_viewport()
     assert title.evaluate("el => getComputedStyle(el).whiteSpace") == "nowrap"
     assert title.evaluate("el => parseFloat(getComputedStyle(el).fontSize)") == panel.evaluate(
         "el => parseFloat(getComputedStyle(el).fontSize)"
@@ -267,26 +310,18 @@ def test_question_jump_reserves_readable_space(
     expect(highlighted).not_to_contain_text("Example only")
     expect(highlighted).not_to_contain_text("This paragraph mentions")
     assert highlighted.evaluate("el => el.closest('.entry').id") == "entry-entry-2:0"
-    for action in [None, "Expand answer panel", "Reduce answer panel", "Hide"]:
+    for action in [None, "Fold answers", "Expand answers"]:
         if action:
             panel.get_by_role("button", name=action, exact=True).click()
-        if action != "Hide":
-            panel.get_by_role("button", name="Show in conversation").click()
+        panel.get_by_role("button", name="Show in conversation").click()
         page.wait_for_function("""() => {
             const panel = document.querySelector('.answer-panel').getBoundingClientRect();
             const composer = document.querySelector('.agent-composer').getBoundingClientRect();
             const header = document.querySelector('.title-bar').getBoundingClientRect();
             const target = document.querySelector('.question-highlight').getBoundingClientRect();
-            const article = document.querySelector('.transcript').getBoundingClientRect();
-            const nav = document.querySelector('.page-nav')?.getBoundingClientRect();
-            const separate = (a, b) => a.bottom <= b.top + 1 || b.bottom <= a.top + 1 ||
-                a.right <= b.left + 1 || b.right <= a.left + 1;
-            const bottom = panel.left < article.right ? panel.top : composer.top;
-            return panel.top >= header.bottom && panel.bottom <= innerHeight &&
-                bottom - header.bottom >= 150 && target.top >= header.bottom - 2 &&
-                target.top < bottom && separate(panel, composer) &&
-                (!nav || separate(panel, nav) && separate(composer, nav)) &&
-                (innerWidth < 900 || article.right <= panel.left);
+            return panel.top >= composer.top && panel.bottom <= composer.bottom &&
+                composer.top >= header.bottom && target.top >= header.bottom - 2 &&
+                target.top < composer.top;
         }""")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
@@ -314,7 +349,7 @@ def test_answers_share_composer_send_gate_and_confirm_in_transcript(
     panel.get_by_role("textbox", name="Answer", exact=True).fill("Operations")
     panel.get_by_role("button", name="Question 12").click()
     expect(panel.get_by_role("radio", name="b) All at once", exact=True)).to_be_checked()
-    panel.get_by_role("button", name="Hide", exact=True).click()
+    panel.get_by_role("button", name="Fold answers", exact=True).click()
     panel.get_by_role("button", name="Expand answers", exact=True).click()
     expect(panel.get_by_role("textbox", name="Optional note")).to_have_value("after review")
     panel.get_by_role("button", name="Summary", exact=True).click()
@@ -323,12 +358,12 @@ def test_answers_share_composer_send_gate_and_confirm_in_transcript(
     panel.get_by_role("button", name="Summary", exact=True).click()
     message = "Q1: Platform\nQ12: b – after review"  # noqa: RUF001 - Spec's literal separator.
     expect(panel.locator("pre")).to_have_text(message)
-    panel.get_by_role("button", name="Hide", exact=True).click()
+    panel.get_by_role("button", name="Fold answers", exact=True).click()
     composer = page.get_by_role("textbox", name="Message agent")
     composer.fill("Keep my free-text draft")
     panel.get_by_role("button", name="Expand answers", exact=True).click()
     panel.get_by_role("button", name="Summary", exact=True).click()
-    expect(composer).to_have_count(0)
+    expect(composer).to_be_visible()
     panel.get_by_role("button", name="Send answers").click()
     expect(page.locator(".agent-composer").get_by_role("status")).to_have_text(
         "Waiting for transcript"
@@ -470,7 +505,7 @@ def test_drafts_merge_reload_and_send_all_sources(
     )
     expect(panel.get_by_role("textbox", name="Optional note")).to_be_focused()
     expect(panel.get_by_role("textbox", name="Optional note")).to_have_value("original draft")
-    expect(panel.get_by_role("button", name="Expand answer panel")).to_be_visible()
+    expect(panel.get_by_role("button", name="Fold answers")).to_be_visible()
     expect(panel.get_by_role("status")).to_contain_text("A newer message arrived")
     expect(panel.get_by_role("combobox", name="Question set")).to_have_count(0)
     steps = panel.get_by_role("navigation", name="Answer steps").get_by_role("button")
@@ -491,9 +526,7 @@ def test_drafts_merge_reload_and_send_all_sources(
     message = "Q1: Old owner\nQ12: b – original draft\nQ20: New owner"  # noqa: RUF001 - Spec separator.
     expect(panel.locator("pre")).to_have_text(message)
     panel.get_by_role("button", name="Send answers").click()
-    expect(page.locator(".agent-composer").get_by_role("status")).to_have_text(
-        "Waiting for transcript"
-    )
+    expect(page.locator(".agent-composer .composer-status")).to_have_text("Waiting for transcript")
     assert incus.exec_with_input.call_args.args[2] == message
     expect(panel).to_have_count(0)
     page.reload()
