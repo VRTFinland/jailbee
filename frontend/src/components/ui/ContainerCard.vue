@@ -11,7 +11,7 @@ import StatusChip from "./StatusChip.vue"
 import {agentStatus, cardStatus, listStatuses} from "./status"
 import type {IconName} from "./material-symbols/paths"
 
-const props = defineProps<{row: ContainerRow; context?: boolean}>()
+const props = defineProps<{row: ContainerRow; context?: boolean; details?: ContainerDetailsView}>()
 const descriptionId = useId()
 const dashboard = useDashboard()
 function shows(name: string): boolean {
@@ -44,6 +44,10 @@ let cancel: (() => void) | undefined
 function clearTimer() { if (timer) clearTimeout(timer); timer = undefined }
 function request() {
     cancel?.()
+    if (props.details) {
+        details.value = props.details
+        return
+    }
     cancel = dashboard?.containerDetails(props.row.name, (value, message) => {
         if (!open.value) return
         details.value = value

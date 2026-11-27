@@ -114,6 +114,10 @@ const EMPTY_DETAILS: ContainerDetailsView = {...DETAILS_SAMPLE, name: 'sample-st
     card: {...DETAILS_SAMPLE.card, sessions: [], cpu: {percent: null, limit_cores: null, load_level: 'ok'},
         memory: {used_bytes: null, limit_bytes: null, load_level: 'ok'}, git: {ahead: null, behind: null}, pr: null, inbox_unread: null, warnings: [], network: null}, history: []}
 
+function cardDetails(sample: ContainerRow): ContainerDetailsView {
+    return {...DETAILS_SAMPLE, name: sample.name, card: sample.card!}
+}
+
 const SHAPES = ["extra-small", "small", "medium", "large", "extra-large", "full"]
 
 function typeStyle(token: string): Record<string, string> {
@@ -230,7 +234,7 @@ function typeStyle(token: string): Record<string, string> {
 
                     <div class="group">
                         <h3 class="group-title">Container cards</h3>
-                        <ul class="rows"><ContainerCard v-for="sample in CARD_SAMPLES" :key="sample.name" :row="sample" /></ul>
+                        <ul class="rows"><ContainerCard v-for="sample in CARD_SAMPLES" :key="sample.name" :row="sample" :details="cardDetails(sample)" /></ul>
                     </div>
 
                     <div class="group">
