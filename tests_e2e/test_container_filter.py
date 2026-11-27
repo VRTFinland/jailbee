@@ -47,7 +47,9 @@ def test_filters_keep_context_parent_and_quiet_counts_persist_and_follow_snapsho
     expect(other.locator("li.row")).to_have_count(0)
     page.keyboard.press("Escape")
     expect(other).to_have_count(0)
-    expect(page.locator("footer")).to_contain_text("1 repository hidden · 1 quiet container · 1 stopped")
+    expect(page.locator("footer")).to_contain_text(
+        "1 repository hidden · 1 quiet container · 1 stopped"
+    )
     expect(page.locator(".filter-notice")).to_have_count(0)
     open_quick_settings(page)
     active = page.get_by_role("button", name="Active", exact=True)

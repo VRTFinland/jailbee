@@ -43,8 +43,8 @@ from jailbee.web.protocol import (
     ContainerRow,
     FrontPageView,
     LoadLevel,
-    RepoRow,
     QuietAggregate,
+    RepoRow,
 )
 
 if TYPE_CHECKING:
