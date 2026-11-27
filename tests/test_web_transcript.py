@@ -237,9 +237,9 @@ def test_bare_url_in_an_answer_is_a_safe_link(client: TestClient, home: Path, sc
 
 
 @pytest.mark.timeout(3)
-@pytest.mark.parametrize("separator", [" ", "("])
-def test_bare_urls_after_long_prose_render_without_stalling(separator: str) -> None:
-    text = "a" * 16000 + separator + "https://example.com " * 200
+@pytest.mark.parametrize("fragment", [" https://example.com", "(https://example.com ", " **see https://example.com**"])
+def test_bare_urls_after_long_prose_render_without_stalling(fragment: str) -> None:
+    text = "a" * 16000 + fragment * 200
     entry = AssistantText(id="answer", timestamp=None, text=text, model=None)
 
     rendered = render_entries([entry], RenderCache())[0]
@@ -313,6 +313,31 @@ def test_bare_url_keeps_surrounding_markdown_emphasis(
     assert isinstance(rendered, RenderedAssistant)
     assert f'<{tag}>{prefix}<a href="https://example.com/bold"' in rendered.html
     assert f">https://example.com/bold</a></{tag}>{punctuation}" in rendered.html
+
+
+@pytest.mark.parametrize("prose", ["foo_bar", "(word_)", "*closed*", "**closed**"])
+@pytest.mark.parametrize("suffix", ["_", "*", "**"])
+def test_bare_url_keeps_literal_marker_suffix_after_unrelated_prose(prose: str, suffix: str) -> None:
+    url = f"https://a.com/path{suffix}"
+    entry = AssistantText(id="answer", timestamp=None, text=f"{prose} {url}", model=None)
+
+    rendered = render_entries([entry], RenderCache())[0]
+
+    assert isinstance(rendered, RenderedAssistant)
+    assert f'href="{url}"' in rendered.html
+    assert f'>{url}</a>' in rendered.html
+
+
+def test_bare_url_keeps_nested_markdown_emphasis() -> None:
+    entry = AssistantText(
+        id="answer", timestamp=None, text="**bold *see https://a.com***", model=None
+    )
+
+    rendered = render_entries([entry], RenderCache())[0]
+
+    assert isinstance(rendered, RenderedAssistant)
+    assert '<strong>bold <em>see <a href="https://a.com"' in rendered.html
+    assert '>https://a.com</a></em></strong>' in rendered.html
 
 
 @pytest.mark.parametrize(
