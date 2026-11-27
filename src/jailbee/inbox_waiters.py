@@ -238,6 +238,30 @@ def waiter_shell(argv: Sequence[str], home: pathlib.Path) -> bool:
     return pathlib.Path(argv[0]).name in ("bash", "sh") and claude_waiter(argv[2], home)
 
 
+def task_wrapper(argv: Sequence[str], home: pathlib.Path) -> bool:
+    """Whether a shell child of the agent is Claude's wrapper for a tool command.
+
+    Claude runs every Bash and Monitor command, background tasks included, as
+    ``<shell> -c 'source <home>/.claude/shell-snapshots/<x>.sh ... && eval
+    '<cmd>' ... && pwd -P >| /tmp/claude-<id>-cwd'``. Its status line and hook
+    commands are shell children too (a plain ``sh -c <command>``) but never
+    background tasks, so a short-lived one sampled mid-run must not keep the
+    session ``shell``. Either half of the wrapper is enough: a snapshot may be
+    missing, the cwd tail is always there.
+    """
+    if (
+        len(argv) != 3
+        or pathlib.Path(argv[0]).name not in ("bash", "sh", "dash", "zsh")
+        or argv[1] != "-c"
+    ):
+        return False
+    script = argv[2]
+    folder = re.escape(str(home / ".claude" / "shell-snapshots"))
+    if re.match(rf"(?:\\?builtin )?(?:source|\.) {folder}/[A-Za-z0-9_.-]+\.sh(?:\s|$)", script):
+        return True
+    return re.search(r"pwd -P >\|? ?/\S*/claude-[0-9a-f]+-cwd\s*$", script) is not None
+
+
 def settle_state(state: str, children: Sequence[Sequence[str]], *, home: pathlib.Path) -> str:
     """`state` as shown: ``shell`` becomes ``idle`` when only inbox waiters run.
 

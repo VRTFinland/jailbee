@@ -57,7 +57,12 @@ def test_follower_beside_another_job_stays_shell(tmp_path, other):
         [
             (1011, CLAUDE, "bash", WRAPPER),
             (1012, 1011, "python", FOLLOWER),
-            (1013, CLAUDE, "bash", ("/bin/bash", "-c", " ".join(other))),
+            (
+                1013,
+                CLAUDE,
+                "bash",
+                (*WRAPPER[:2], WRAPPER[2].replace("jailbee inbox follow", " ".join(other))),
+            ),
             (1014, 1013, other[0], other),
         ],
     )
@@ -88,6 +93,23 @@ def test_a_child_gone_before_its_argv_was_read_leaves_shell(tmp_path):
 
     _, web, ls_json = _shown(info, group)
     assert (web, ls_json) == ("shell", "shell")
+
+
+def test_a_status_line_command_is_not_a_background_job(tmp_path):
+    """Claude runs its status line every few seconds as a plain `sh -c` child."""
+    info, group = gather(
+        tmp_path,
+        "shell",
+        [
+            (1011, CLAUDE, "bash", WRAPPER),
+            (1012, 1011, "python", FOLLOWER),
+            (1013, CLAUDE, "sh", ("/bin/sh", "-c", "python3 ~/.claude/statusline-command.py")),
+            (1014, 1013, "python3", ("python3", "/home/dev/.claude/statusline-command.py")),
+        ],
+    )
+
+    _, web, ls_json = _shown(info, group)
+    assert (web, ls_json) == ("idle", "idle")
 
 
 def test_non_shell_children_such_as_mcp_servers_are_not_background_jobs(tmp_path):
