@@ -2,6 +2,28 @@ import {describe, expect, it, vi} from "vitest"
 import {useAgentChat} from "./useAgentChat"
 
 describe("agent chat", () => {
+    it("keeps the draft and reports refusal when a terminal dialog opens", async () => {
+        const message = "The agent is waiting at a dialog in the terminal; answer it there first."
+        const chat = useAgentChat(() => true, async () => ({code: "waiting_at_dialog", message}))
+        chat.draft.value = "hello"
+        expect(await chat.send("hello")).toBe(false)
+        expect(chat.draft.value).toBe("hello")
+        expect(chat.awaiting.value).toBe(false)
+        expect(chat.error.value).toBe(message)
+        expect(chat.status.value).toBe("")
+    })
+    it("confirms Claude's real pasted user-turn text with expanded tabs", async () => {
+        const chat = useAgentChat(() => true, async () => ({code: "delivered", message: ""}))
+        // Claude Code 2.1.332 expands each pasted tab to four spaces before recording.
+        const text = "  **bold**\nsecond line  \nthird\tline  "
+        chat.draft.value = text
+        await chat.send(text)
+        chat.observe([{kind: "user", id: "737de03e-9079-4851-b4f3-2cbc0dd3ff71", timestamp: "2026-11-26T21:35:51.717Z",
+            html: "", text: "  **bold**\nsecond line  \nthird    line", meta: false, label: null, expandable: false}])
+        expect(chat.status.value).toBe("Delivered")
+        expect(chat.awaiting.value).toBe(false)
+        chat.reset()
+    })
     it("unlocks a slash command when no ordinary transcript entry arrives", async () => {
         vi.useFakeTimers()
         const chat = useAgentChat(() => true, async () => ({code: "delivered", message: ""}))

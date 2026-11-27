@@ -1,4 +1,4 @@
-"""Send user turns to agent sessions without clearing terminal input."""
+"""Send user turns to live, foreground agent sessions through tmux."""
 
 from __future__ import annotations
 
@@ -36,20 +36,6 @@ for name in os.listdir('/proc'):
     except (OSError, IndexError):
         pass
 """
-
-
-def _empty_prompt(screen: str, cursor: int) -> bool:
-    lines = screen.splitlines()
-    borders = [i for i, line in enumerate(lines) if re.fullmatch(r"\s*─{3,}\s*", line)]
-    if len(borders) < 2:
-        return False
-    if not borders[-2] < cursor < borders[-1]:
-        return False
-    region = lines[borders[-2] + 1 : borders[-1]]
-    if not region or not re.match(r"^\s*[\u276f>]", region[0]):
-        return False
-    first = re.sub(r"^\s*[\u276f>]", "", region[0], count=1)
-    return not first.strip() and all(not line.strip() for line in region[1:])
 
 
 def _running(incus: Incus, container: str) -> bool:
@@ -125,7 +111,13 @@ def _resolve(
         if session.agent != "claude":
             return Outcome("unsupported_agent", "Unsupported agent"), None
         if session.waiting_for:
-            return Outcome("waiting_at_dialog", "Waiting at a dialog"), None
+            return (
+                Outcome(
+                    "waiting_at_dialog",
+                    "The agent is waiting at a dialog in the terminal; answer it there first.",
+                ),
+                None,
+            )
         process = tree[session.pid]
         if (
             process.state in {"T", "t", "Z", "X"}
@@ -134,9 +126,7 @@ def _resolve(
         ):
             return Outcome("no_pane", "Agent is not in the foreground"), None
         try:
-            panes = incus.exec(
-                container, runuser("tmux list-panes -a -F '#{pane_id} #{pane_pid} #{cursor_y}'")
-            )
+            panes = incus.exec(container, runuser("tmux list-panes -a -F '#{pane_id} #{pane_pid}'"))
         except IncusError:
             return Outcome("no_pane", "No pane"), None
         ancestors = set()
@@ -147,26 +137,13 @@ def _resolve(
         found = []
         for line in panes.splitlines():
             parts = line.split()
-            if (
-                len(parts) == 3
-                and re.fullmatch(r"%[0-9]+", parts[0])
-                and parts[1].isdigit()
-                and parts[2].isdigit()
-            ):
+            if len(parts) == 2 and re.fullmatch(r"%[0-9]+", parts[0]) and parts[1].isdigit():
                 pane_process = tree.get(int(parts[1]))
                 if int(parts[1]) in ancestors and pane_process and pane_process.tty == process.tty:
-                    found.append((parts[0], int(parts[2])))
+                    found.append(parts[0])
         if len(set(found)) != 1:
             return Outcome("no_pane", "No pane"), None
-        pane, cursor = found[0]
-        try:
-            screen = incus.exec(container, runuser(f"tmux capture-pane -p -t {pane}"))
-        except IncusError:
-            return Outcome("no_pane", "No pane"), None
-        if not _empty_prompt(screen, cursor):
-            return Outcome(
-                "unsent_terminal_input", "Unsent terminal input or unrecognised prompt"
-            ), None
+        pane = found[0]
         return Outcome("available", "Chat available"), pane
     except IncusError as exc:
         return Outcome("delivery_error", f"Delivery failed: {exc}"), None
@@ -183,7 +160,7 @@ def sanitize_text(text: str) -> str:
 
 
 def send(cfg: Config, incus: Incus, container: str, session_id: str, text: str) -> Outcome:
-    """Deliver a user turn. Capture and paste cannot exclude concurrent human typing."""
+    """Deliver a user turn; Claude queues busy turns and owns any existing input."""
     from jailbee.state_service.paths import ensure_runtime_dir
 
     text = sanitize_text(text)
@@ -202,6 +179,8 @@ def send(cfg: Config, incus: Incus, container: str, session_id: str, text: str) 
             outcome, current = _resolve(cfg, incus, container, session_id)
             if current == pane:
                 return _paste(incus, container, pane, text)
+            if current is None:
+                return outcome
             pane = current
     return Outcome("delivery_error", "Agent pane changed during delivery")
 

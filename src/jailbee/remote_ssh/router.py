@@ -392,7 +392,7 @@ class RemoteUnlocks:
         waypipe: bool | None = None,
         transport: RemoteTransport = "ssh",
     ) -> RemoteUnlocks:
-        """The switches `config` turns on; all off without a config.
+        """The switches `config` turns on; only agent chat is on without a config.
 
         ``transport`` names the remote transport; waypipe is an SSH-only
         feature, so only an SSH policy (a `RemoteSSHConfig`) can enable it.
@@ -405,7 +405,7 @@ class RemoteUnlocks:
         exists.
         """
         if config is None:
-            return cls()
+            return cls(agent_chat=True, transport=transport)
         waypipe_on = transport == "ssh" and isinstance(config, RemoteSSHConfig) and config.waypipe
         if waypipe is None:
             from jailbee.remote_ssh.session import waypipe_session

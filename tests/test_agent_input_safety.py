@@ -33,22 +33,9 @@ def test_suspended_or_background_session_never_receives_input(setup_session, pro
     record(directory, "one.json")
     incus.exec.side_effect = [
         process + "\n10 1 22 S 10 10 34816",
-        "%1 10 4",
-        "────\n> \n────\nshell draft",
+        "%1 10",
     ]
     assert agent_input.send(Mock(), incus, "box", "old", "text").code != "delivered"
-    incus.exec_with_input.assert_not_called()
-
-
-def test_cursor_outside_prompt_refuses_stale_frame(setup_session):
-    directory, incus = setup_session
-    record(directory, "one.json")
-    incus.exec.side_effect = [
-        "42 10 123 S 42 42 34816\n10 1 22 S 10 42 34816",
-        "%1 10 3",
-        "────\n> \n────\nshell draft",
-    ]
-    assert agent_input.send(Mock(), incus, "box", "old", "text").code == "unsent_terminal_input"
     incus.exec_with_input.assert_not_called()
 
 
@@ -79,15 +66,15 @@ def test_multiple_sessions_route_to_their_nested_pane(setup_session, session_id,
         "10 1 22 S 10 10 34816\n52 20 456 S 20 20 34817\n"
         "20 1 33 S 20 20 34817\n"
     )
-    incus.exec.side_effect = [tree, "%1 10 1\n%2 20 1\n", "────\n> \n────"] * 2 + ["", "", ""]
+    incus.exec.side_effect = [tree, "%1 10\n%2 20\n"] * 2 + ["", "", ""]
     text = "hello\nmaailma ä"
     assert agent_input.send(Mock(), incus, "box", session_id, text).code == "delivered"
     assert incus.exec_with_input.call_args.args[2].encode("utf-8") == text.encode("utf-8")
     commands = [call.args[1][-1] for call in incus.exec.call_args_list]
-    assert "tmux paste-buffer -pr -b " in commands[6]
-    assert commands[6].endswith(f" -t {pane}")
-    assert commands[7] == f"tmux send-keys -t {pane} Enter"
-    assert commands[8].startswith("tmux delete-buffer -b jailbee-")
+    assert "tmux paste-buffer -pr -b " in commands[4]
+    assert commands[4].endswith(f" -t {pane}")
+    assert commands[5] == f"tmux send-keys -t {pane} Enter"
+    assert commands[6].startswith("tmux delete-buffer -b jailbee-")
 
 
 def test_send_strips_terminal_control_sequences(setup_session):
@@ -95,8 +82,7 @@ def test_send_strips_terminal_control_sequences(setup_session):
     record(directory, "one.json")
     incus.exec.side_effect = [
         "42 10 123 S 42 42 34816\n10 1 22 S 10 42 34816",
-        "%1 10 1",
-        "────\n> \n────",
+        "%1 10",
     ] * 2 + ["", "", ""]
     assert (
         agent_input.send(
@@ -121,9 +107,7 @@ def test_concurrent_sends_do_not_interleave(setup_session):
         if cmd.startswith("import os"):
             return "42 10 123 S 42 42 34816\n10 1 22 S 10 42 34816"
         if "list-panes" in cmd:
-            return "%1 10 1"
-        if "capture-pane" in cmd:
-            return "────\n> \n────"
+            return "%1 10"
         if "paste-buffer" in cmd:
             operations.append("paste")
             if len(operations) == 1:
@@ -150,17 +134,13 @@ def test_send_retries_when_pane_changes_under_lock(setup_session):
     directory, incus = setup_session
     record(directory, "one.json")
     tree = "42 10 123 S 42 42 34816\n10 1 22 S 10 42 34816"
-    screen = "────\n> \n────"
     incus.exec.side_effect = [
         tree,
-        "%1 10 1",
-        screen,
+        "%1 10",
         tree,
-        "%2 10 1",
-        screen,
+        "%2 10",
         tree,
-        "%2 10 1",
-        screen,
+        "%2 10",
         "",
         "",
         "",
@@ -182,9 +162,7 @@ def test_lock_storage_is_bounded_across_many_panes(setup_session, monkeypatch, t
         if cmd.startswith("import os"):
             return "42 10 123 S 42 42 34816\n10 1 22 S 10 42 34816"
         if "list-panes" in cmd:
-            return f"%{pane[0]} 10 1"
-        if "capture-pane" in cmd:
-            return "────\n> \n────"
+            return f"%{pane[0]} 10"
         return ""
 
     incus.exec.side_effect = execute
@@ -193,13 +171,54 @@ def test_lock_storage_is_bounded_across_many_panes(setup_session, monkeypatch, t
     assert len(list(tmp_path.rglob("*.lock"))) <= 256
 
 
-def test_dialog_refusal_precedes_pane_capture(setup_session):
+@pytest.mark.parametrize(
+    "waiting_for",
+    [
+        "permission prompt",
+        "dialog open",
+        "input needed",
+        "worker request",
+        "sandbox request",
+        "goal proposal",
+    ],
+)
+def test_dialog_refuses_availability_and_send_without_tmux_writes(setup_session, waiting_for):
     directory, incus = setup_session
-    record(directory, "dialog.json", status="waiting", waitingFor="permission")
-    incus.exec.return_value = "42 10 123 S 10 10 34816\n10 1 22 S 10 10 34816"
-    assert agent_input.send(Mock(), incus, "box", "old", "text").code == "waiting_at_dialog"
-    assert incus.exec.call_count == 1
+    record(directory, "dialog.json", status="waiting", waitingFor=waiting_for)
+    incus.exec.return_value = "42 10 123 S 42 42 34816\n10 1 22 S 10 42 34816"
+    message = "The agent is waiting at a dialog in the terminal; answer it there first."
+    assert agent_input.availability(Mock(), incus, "box", "old") == agent_input.Outcome(
+        "waiting_at_dialog", message
+    )
+    assert agent_input.send(Mock(), incus, "box", "old", "text") == agent_input.Outcome(
+        "waiting_at_dialog", message
+    )
     incus.exec_with_input.assert_not_called()
+    assert not any(
+        "paste-buffer" in str(call) or "send-keys" in str(call)
+        for call in incus.exec.call_args_list
+    )
+
+
+def test_dialog_opening_under_lock_refuses_without_tmux_writes(setup_session):
+    directory, incus = setup_session
+    record(directory, "one.json")
+    tree = "42 10 123 S 42 42 34816\n10 1 22 S 10 42 34816"
+
+    def execute(_container, command):
+        if "list-panes" in command[-1]:
+            record(directory, "one.json", status="waiting", waitingFor="permission")
+            return "%1 10"
+        return tree
+
+    incus.exec.side_effect = execute
+    result = agent_input.send(Mock(), incus, "box", "old", "text")
+    assert result.code == "waiting_at_dialog"
+    incus.exec_with_input.assert_not_called()
+    assert not any(
+        "paste-buffer" in str(call) or "send-keys" in str(call)
+        for call in incus.exec.call_args_list
+    )
 
 
 def test_equal_age_conflicting_session_records_refuse(setup_session):

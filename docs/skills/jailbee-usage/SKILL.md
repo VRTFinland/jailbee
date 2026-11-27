@@ -931,8 +931,14 @@ recommendation. Do not use dialogs for questions.
 
 For the old behaviour set `agents.claude.unattended: false` on the host, run
 `jb apply`, restart running containers to switch the policy mounts, and start a
-new session. The settings use the existing managed drop-in; remote managed
-settings may suppress it (known limitation). `agent_instructions: false` omits
+new session. The same settings file is delivered through the managed drop-in
+and `--settings` on JailBee launches and shell-typed `claude`/`claude-jb` (rebuild
+the base for the shell changes). Remote managed settings suppress drop-ins but
+not the flag. IDE binary launches, managed-only settings (`allowedChannelPlugins`)
+and organization policies blocking plugins or hooks remain outside its coverage.
+`jb doctor` warns from the last fetched `remote-settings.json`; delete the
+organization's Claude Code managed settings in the admin console to restore
+drop-ins, rather than toggling a setting off. `agent_instructions: false` omits
 only the question instruction, not the permission settings. Do not edit shared
 Claude user settings to implement this switch.
 
@@ -1017,13 +1023,29 @@ A `claude-jb` default is ignored (warning) while `litellm.enabled` is off. The o
 only spawned children. Allowed in a restricted remote SSH session.
 
 `jailbee agent say [NAME] [TEXT] [--session ID]` sends a user turn to a live
-Claude session; use `-` as TEXT to read stdin. It refuses dialogs, terminal drafts,
-and unknown prompt layouts. The web transcript reader uses the same send when
-`remote.web.agent_chat: true` (default false); `remote.ssh.agent_chat` separately
-gates the command over SSH. Controls except newline/tab are stripped; leading
+Claude session; use `-` as TEXT to read stdin. If Claude waits at a terminal
+dialog, sending is refused with `waiting_at_dialog` and the message `The agent is
+waiting at a dialog in the terminal; answer it there first.` No paste or Enter is
+sent; the command exits nonzero. A busy Claude queues the message as the next turn. A paste joins real text already
+typed in the terminal; Claude replaces its ghost suggestion. The web transcript
+reader uses the same send when
+`remote.web.agent_chat` is enabled (the default); `remote.ssh.agent_chat` separately
+gates the command over SSH and also defaults to true. Set either to false to opt out. Controls except newline/tab are stripped; leading
 `/` and `!` invoke Claude command and shell modes as at the terminal. The web
 reader also offers numbered questions in a non-modal answer panel, with
 recommendations, summary-only send and browser-local drafts per source message.
+Composer Enter sends and Shift+Enter adds a line; on phones, **Insert newline**
+adds a line and the keyboard Enter key is labelled Send. In answer-panel free text,
+Enter advances through the questions to the summary, where **Send** is the only
+send action. IME composition does not send. Opting out hides send controls. The composer starts
+collapsed on mobile and expanded on desktop; explicit visibility choices are
+remembered on the device. Hiding preserves its draft and send status remains
+visible. The composer hides while the answer panel is open; its **Hide** control
+preserves answers and has a distinct minimize icon. **Discard answers** requires
+inline confirmation with **Keep answers** or **Confirm discard answers**. Its compact title row contains
+the question, step pills and controls; answer status shares the composer row.
+The reader opens at the bottom (last page on e-ink), unless a message anchor is
+specified, and preserves the usual follow behaviour afterwards.
 For disabled reasons, delivery status and auditing,
 see [web messaging](references/commands.md#web-dashboard).
 

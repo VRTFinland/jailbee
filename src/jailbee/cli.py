@@ -12266,8 +12266,6 @@ def agent_say_cmd(
         "no_live_session": 4,
         "unsupported_agent": 5,
         "no_pane": 6,
-        "waiting_at_dialog": 7,
-        "unsent_terminal_input": 8,
         "delivery_error": 9,
     }
     raise typer.Exit(codes.get(result.code, 9))

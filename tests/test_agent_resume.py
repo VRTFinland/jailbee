@@ -81,6 +81,10 @@ def test_parse_invalid_snapshot_returns_empty(raw: str) -> None:
     ("launcher", "expected"),
     [
         (["claude", "--agent", "reviewer"], ["claude", "--agent", "reviewer"]),
+        (
+            ["claude", "--permission-prompt-tool", "mcp__permissions", "old prompt"],
+            ["claude", "--permission-prompt-tool", "mcp__permissions"],
+        ),
         (["claude", "--effort", "high"], ["claude", "--effort", "high"]),
         (["claude", "--plugin-dir", "/plugins"], ["claude", "--plugin-dir", "/plugins"]),
         (["claude", "--add-dir", "/a", "/b"], ["claude", "--add-dir", "/a", "/b"]),
@@ -125,17 +129,34 @@ def test_replay_argv_removes_session_and_prompt_args(
 
 def test_resume_run_quotes_directory_and_adds_resume_args() -> None:
     entry = ResumeEntry(VALID_ID, "/home/dev/my repo", ("claude", "--model", "opus"), None)
-    assert (
-        resume_run(entry)
-        == f"cd '/home/dev/my repo' && exec claude --model opus --resume {VALID_ID}"
-    )
+    assert resume_run(entry).endswith(f" --model opus --resume {VALID_ID}")
+    assert "--settings" in resume_run(entry)
+    assert resume_run(entry).startswith("cd '/home/dev/my repo' && exec claude ")
+
+
+@pytest.mark.parametrize("option", [("--settings", "/custom.json"), ("--settings=/custom.json",)])
+def test_resumed_launcher_keeps_explicit_settings(option):
+    entry = ResumeEntry(VALID_ID, "/work", ("claude-jb", *option), None)
+    assert resume_run(entry).count("--settings") == 1
+    assert "/custom.json" in resume_run(entry)
+
+
+def test_resume_without_claude_enabled_keeps_launcher():
+    entry = ResumeEntry(VALID_ID, "/work", ("claude",), None)
+    assert resume_run(entry, enabled=False) == f"cd /work && exec claude --resume {VALID_ID}"
+
+
+def test_resume_settings_added_before_resume():
+    entry = ResumeEntry(VALID_ID, "/work", ("claude-jb",), None)
+    assert "--settings" in resume_run(entry)
+    assert resume_run(entry).endswith(f" --resume {VALID_ID}")
 
 
 def test_restore_matches_and_deduplicates_windows(make_cfg, tmp_path):
     from jailbee.agent_resume import restore_steps
     from jailbee.config.models_agents import AutostartStep
 
-    cfg = make_cfg(tmp_path)
+    cfg = make_cfg(tmp_path, agents={"claude": {"enabled": True}})
     step = AutostartStep(name="claude", run="exec claude", env={"keep": "yes"})
     entries = [
         ResumeEntry(VALID_ID, "/work", ("claude",), "claude"),
@@ -146,6 +167,20 @@ def test_restore_matches_and_deduplicates_windows(make_cfg, tmp_path):
     assert result[0].env == {"keep": "yes", "JAILBEE_BOOT_SESSION_ID": VALID_ID}
     assert result[1].name == "claude-2"
     assert result[1].env["ROLE"] == "child"
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+@pytest.mark.parametrize("matched", [False, True])
+def test_restore_settings_follow_claude_config(make_cfg, tmp_path, enabled, matched):
+    from jailbee.agent_resume import restore_steps
+    from jailbee.config.models_agents import AutostartStep
+
+    cfg = make_cfg(tmp_path, agents={"claude": {"enabled": enabled}})
+    steps = [AutostartStep(name="claude", run="exec claude")] if matched else []
+    entry = ResumeEntry(VALID_ID, "/work", ("claude", "--model", "opus"), "claude")
+    [restored] = restore_steps(cfg, steps, [entry], prompted=None, extra_env={})
+    assert ("--settings" in restored.run) is enabled
+    assert restored.run.endswith(f"--model opus --resume {VALID_ID}")
 
 
 def test_restore_drops_prompted_window(make_cfg, tmp_path):

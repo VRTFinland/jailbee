@@ -4,14 +4,114 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import tempfile
+from io import StringIO
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
 
+from jailbee.claude_options import VALUE_OPTIONS
 from jailbee.paths import xdg_data_home
 
 if TYPE_CHECKING:
     from jailbee.config import Config
+
+
+SETTINGS_PATH = "/etc/claude-code/managed-settings.d/50-jailbee.json"
+
+
+def _first_command(command: str) -> tuple[str, str]:
+    """Return original command text and words with expansions masked for scanning.
+
+    Expansion output is only known in the container. Keep each expansion opaque
+    so its operators and option-looking text cannot affect the outer command.
+    """
+    masked: list[str] = []
+    quote = ""
+    expansions: list[tuple[str, str]] = []
+    index = 0
+    while index < len(command):
+        char = command[index]
+        if char == "\\" and quote != "'":
+            if not expansions:
+                masked.append(command[index : index + 2])
+            index += 2
+            continue
+        if quote and char == quote:
+            quote = ""
+        elif char in "'\"" and not quote:
+            quote = char
+        elif quote != "'" and command.startswith("$(", index):
+            if not expansions:
+                masked.append("JAILBEE_EXPANSION")
+            expansions.append((")", quote))
+            quote = ""
+            index += 2
+            continue
+        elif quote != "'" and char == "`":
+            if expansions and expansions[-1][0] == "`" and not quote:
+                _, quote = expansions.pop()
+            else:
+                if not expansions:
+                    masked.append("JAILBEE_EXPANSION")
+                expansions.append(("`", quote))
+                quote = ""
+            index += 1
+            continue
+        elif expansions and not quote:
+            if char == "(":
+                expansions.append((")", quote))
+            elif char == expansions[-1][0]:
+                _, quote = expansions.pop()
+                index += 1
+                continue
+        elif not quote and (
+            char in ";&|\n" or (char == "#" and (index == 0 or command[index - 1].isspace()))
+        ):
+            break
+        if not expansions:
+            masked.append(char)
+        index += 1
+    if expansions or quote:
+        raise ValueError("unclosed shell quote or expansion")
+    return command[:index], "".join(masked)
+
+
+def with_settings(command: str) -> str:
+    """Add settings once to a Claude shell command, checking the mount at launch.
+
+    The host cannot stat a container's mount. An unquoted substitution emits
+    exactly two fixed words when present, and no arguments on older containers.
+    Keep the rest of the command intact: headless presets contain expansions.
+    """
+    flag = f"$(test ! -f {SETTINGS_PATH} || printf '%s\\n' --settings {SETTINGS_PATH})"
+    try:
+        first, masked = _first_command(command)
+        words = shlex.split(masked)
+    except ValueError:
+        return command
+    if not words or Path(words[0]).name not in {"claude", "claude-jb"}:
+        return command
+    if flag in first:
+        return command
+    skip_value = False
+    for word in words[1:]:
+        if skip_value:
+            skip_value = False
+            continue
+        if word == "--":
+            break
+        if word == "--settings" or word.startswith("--settings="):
+            return command
+        if word in VALUE_OPTIONS:
+            skip_value = True
+    stream = StringIO(first)
+    lexer = shlex.shlex(stream, posix=True)
+    lexer.whitespace_split = True
+    lexer.get_token()
+    offset = stream.tell()
+    binary, rest = command[:offset].rstrip(), command[offset:]
+    return f"{binary} {flag} {rest}".rstrip()
 
 
 class DirectorySource(TypedDict):
