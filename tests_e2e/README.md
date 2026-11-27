@@ -28,7 +28,11 @@ the bundled Inter font. Token labels use DejaVu Sans Mono explicitly because
 the app's platform monospace stack otherwise differs across Linux installs;
 install `fonts-dejavu-core` locally if missing (the web workflow installs it).
 The fixed bottom reading guard is hidden during capture so it cannot obscure
-a stripe of a tall panel. No application stylesheet or CSP is changed.
+a stripe of a tall panel. Each group is temporarily translated to an integer
+pixel origin and its capture dimensions are rounded outward, then its original
+transform is restored. Fractional document offsets therefore cannot shift the
+captured content; a six-case regression checks this across themes and widths.
+No application stylesheet, screenshot tolerance or CSP is changed.
 
 Pillow compares each pixel with the colour range its 3×3 neighbourhood spans
 in the other image, both ways round, in R, G, B and the colour differences
