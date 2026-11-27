@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed} from "vue"
+import {computed, useId} from "vue"
 import type {ContainerRow} from "../../protocol"
 import ListRow from "./ListRow.vue"
 import Icon from "./Icon.vue"
@@ -8,6 +8,8 @@ import {agentStatus, containerStatus, listStatuses} from "./status"
 import type {IconName} from "./material-symbols/paths"
 
 const props = defineProps<{row: ContainerRow; context?: boolean}>()
+const descriptionId = useId()
+const loadWords = {ok: "normal load", mid: "moderate load", hi: "high load"} as const
 const state = computed(() => agentStatus(props.row.agent) ?? containerStatus(props.row))
 const chips = computed(() => listStatuses(props.row).filter(chip => chip.status !== state.value.status || chip.emphasis))
 const icons: Record<string, IconName> = {waiting: "waiting", busy: "working", idle: "idle", shell: "job", error: "error", running: "running", frozen: "idle", stopped: "stopped", booting: "booting", autostart: "autostart", job: "job", failed: "failure"}
@@ -29,15 +31,15 @@ function bytes(value: number | null): string {
 </script>
 
 <template>
-    <ListRow wrap :to="{name: 'container', params: {name: row.name}}" :link-label="row.cells[0]" :context="context"
+    <ListRow wrap :to="{name: 'container', params: {name: row.name}}" :link-label="row.cells[0]" :link-description="descriptionId" :context="context"
         class="row" :class="{nested: row.depth > 0}" :data-container="row.name" :data-state="row.state"
         :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined">
-        <template #title><span class="heading"><span class="ring" :data-ring-status="state.status" :aria-label="state.label"><Icon :name="icons[state.status] ?? 'question'" size="small" /></span><span class="name"><span class="indent">{{ row.indent }}</span>{{ row.cells[0] }}</span><span class="age"><span class="state-word">{{ state.label }}</span><span v-if="age" :aria-label="`Latest activity ${age} ago`"> · {{ age }}</span></span></span></template>
+        <template #title><span class="heading"><span class="ring" :data-ring-status="state.status" :aria-label="state.label"><Icon :name="icons[state.status] ?? 'question'" size="small" /></span><span class="name"><span class="indent">{{ row.indent }}</span>{{ row.cells[0] }}</span><span :id="descriptionId" class="age"><span class="state-word">{{ state.label }}</span><span v-if="age" :aria-label="`Latest activity ${age} ago`"> · {{ age }}</span></span></span></template>
         <template v-if="chips.length" #trailing><div class="statuses"><StatusChip v-for="(chip, index) in chips" :key="index" v-bind="chip" /></div></template>
         <div v-if="row.card" class="metrics">
             <span v-for="(session, index) in row.card.sessions" :key="index" class="session-dot" data-session :data-session-status="agentStatus(session.state)?.status" :aria-label="`${session.agent}: ${agentStatus(session.state)?.label ?? session.state}`" :title="`${session.agent}: ${agentStatus(session.state)?.label ?? session.state}`">●</span>
-            <span class="metric" :data-load="row.card.cpu.load_level" :aria-label="`CPU ${row.card.cpu.percent === null ? 'unknown' : `${row.card.cpu.percent}%`}`"><Icon name="settings" size="small" /> CPU {{ row.card.cpu.percent === null ? '?' : `${row.card.cpu.percent}%` }}</span>
-            <span class="metric" :data-load="row.card.memory.load_level" :aria-label="`Memory ${bytes(row.card.memory.used_bytes)}`"><Icon name="job" size="small" /> MEM {{ bytes(row.card.memory.used_bytes) }}</span>
+            <span class="metric" :data-load="row.card.cpu.load_level" :aria-label="`CPU ${row.card.cpu.percent === null ? 'unknown' : `${row.card.cpu.percent}%`}: ${loadWords[row.card.cpu.load_level]}`"><Icon name="settings" size="small" /> CPU {{ row.card.cpu.percent === null ? '?' : `${Math.round(row.card.cpu.percent)}%` }}<span class="load-word">{{ loadWords[row.card.cpu.load_level] }}</span></span>
+            <span class="metric" :data-load="row.card.memory.load_level" :aria-label="`Memory ${bytes(row.card.memory.used_bytes)}: ${loadWords[row.card.memory.load_level]}`"><Icon name="job" size="small" /> MEM {{ bytes(row.card.memory.used_bytes) }}<span class="load-word">{{ loadWords[row.card.memory.load_level] }}</span></span>
             <span class="metric" :aria-label="`Git: ahead ${row.card.git.ahead ?? 'unavailable'}, behind ${row.card.git.behind ?? 'unavailable'}`">↑{{ row.card.git.ahead ?? '?' }} ↓{{ row.card.git.behind ?? '?' }}</span>
         </div>
         <slot />
@@ -57,6 +59,8 @@ function bytes(value: number | null): string {
 .metrics { margin-top: var(--md-space-8); color: var(--md-on-surface-variant); }
 .metric[data-load="mid"] { color: var(--md-phase-booting); }
 .metric[data-load="hi"] { color: var(--md-error); }
+.load-word { display: none; }
+[data-theme="eink"] .load-word, [data-profile="eink"] .load-word { display: inline; }
 .session-dot { color: var(--md-primary); }
 .session-dot[data-session-status="error"] { color: var(--md-error); }
 </style>

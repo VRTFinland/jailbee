@@ -33,10 +33,21 @@ describe("ContainerCard", () => {
         expect(card.find('[data-status="waiting"]').exists()).toBe(false)
         expect(card.findAll("[data-session]").map(x => x.attributes("aria-label"))).toEqual(["one: waiting for you", "two: working"])
     })
+    it("describes the container link with its state and activity", () => {
+        const card = render(row)
+        const description = card.get('a').attributes('aria-describedby')
+        expect(description).toBeTruthy()
+        expect(card.get(`[id="${description}"]`).text()).toBe('waiting for you · 5m')
+    })
+    it("provides words for load states independently of their colour", () => {
+        const card = render({...row, card: {...row.card!, cpu: {...row.card!.cpu, percent: 380, load_level: "hi"}, memory: {...row.card!.memory, load_level: "mid"}}})
+        expect(card.get('[aria-label="CPU 380%: high load"]').text()).toContain('high load')
+        expect(card.get('[aria-label="Memory ?: moderate load"]').text()).toContain('moderate load')
+    })
     it("reports unavailable metrics and git counts without inventing zeroes", () => {
         const card = render(row)
-        expect(card.get('[aria-label="CPU unknown"]').text()).toContain("?")
-        expect(card.get('[aria-label="Memory ?"]').text()).toContain("?")
+        expect(card.get('[aria-label="CPU unknown: normal load"]').text()).toContain("?")
+        expect(card.get('[aria-label="Memory ?: normal load"]').text()).toContain("?")
         expect(card.get('[aria-label="Git: ahead unavailable, behind unavailable"]').text()).toContain("↑? ↓?")
     })
 })
