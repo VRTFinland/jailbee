@@ -305,9 +305,9 @@ def test_touch_ring_opens_a_bottom_sheet_even_on_wide_tablets(
         expect(page.locator("body")).not_to_have_css("pointer-events", "none")
         expect(page.locator("body")).not_to_have_css("overflow", "hidden")
         row = page.locator('[data-container="work-main"]')
-        metrics, card = row.locator(".metrics").bounding_box(), row.bounding_box()
-        assert metrics and card
-        row.tap(position={"x": metrics["x"] - card["x"] + 4, "y": metrics["y"] - card["y"] + 4})
+        value = row.get_by_label(re.compile(r"^CPU (?:unknown|[0-9])")).bounding_box()
+        assert value
+        page.touchscreen.tap(value["x"] + value["width"] / 2, value["y"] + value["height"] / 2)
         expect(page).to_have_url(re.compile(r"#/containers/work-main$"))
     finally:
         context.close()
@@ -421,7 +421,7 @@ def test_card_fields_persist_across_reload_and_devices_and_update_open_details(
         assert len(details_frames) == before_reset
         sheet.get_by_role("button", name="Close container details").tap()
         expect(
-            phone.locator('[data-container="work-main"]').get_by_label(re.compile("^CPU "))
+            phone.locator('[data-container="work-main"]').get_by_label(re.compile(r"^CPU (?:unknown|[0-9])"))
         ).to_be_visible()
         desktop.goto(f"{server.url}/#/")
         desktop.get_by_role("button", name="Show details for main", exact=True).click()
@@ -501,10 +501,9 @@ def test_container_opens_from_row_metadata_not_only_its_name(
         has=logged_in.get_by_role("link", name="main", exact=True)
     )
     expect(row).to_be_visible()
-    cells = row.locator(".metrics").bounding_box()
-    box = row.bounding_box()
-    assert cells and box
-    row.click(position={"x": cells["x"] - box["x"] + 4, "y": cells["y"] - box["y"] + 4})
+    value = row.get_by_label(re.compile(r"^CPU (?:unknown|[0-9])")).bounding_box()
+    assert value
+    logged_in.mouse.click(value["x"] + value["width"] / 2, value["y"] + value["height"] / 2)
     expect(logged_in).to_have_url(re.compile(r"#/containers/work-main$"))
 
 
