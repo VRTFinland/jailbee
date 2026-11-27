@@ -46,6 +46,10 @@ All live in `src/components/ui/`.
 at least a 48px target (56px on coarse pointers), without changing the ordinary
 44px minimum. The Buttons and Reader gallery groups show this target.
 
+Transcript Markdown is rendered and sanitised on the server, including bare
+HTTP(S) URLs. Non-fragment links open in a new tab with `noopener noreferrer nofollow`; code
+stays unlinked. The browser renders that HTML without a second linkification pass.
+
 `Button` and `IconButton` also accept `compact` for the transcript reader's
 26px bar / 28px indicator. Drawn chrome is compact, but a pseudo-element extends
 the hit area upwards to `--md-target-min`, never into the bottom guard. Leave

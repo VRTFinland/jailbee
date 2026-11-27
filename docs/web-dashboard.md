@@ -45,6 +45,11 @@ the stored rows of the project directories it lists. The server also reads
 every visible repository's sessions in the background when it starts, after
 dropping the stored rows of deleted transcripts; no request waits for it.
 
+Transcript Markdown links and bare `http://` / `https://` URLs open in a new tab.
+Sentence punctuation stays outside bare links, while balanced parentheses in a URL
+are kept. URLs in inline or fenced code remain text; disallowed schemes such as
+`javascript:` and `data:` never become clickable links.
+
 Container and repository session lists default to **Live only**. The visible
 switch changes to **All sessions** for this visit, revealing earlier sessions
 (and the container's history search and pager). With no live sessions, **Show all

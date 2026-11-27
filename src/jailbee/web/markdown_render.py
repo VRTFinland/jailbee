@@ -17,7 +17,9 @@ from xml.etree.ElementTree import Element
 
 import markdown
 from markdown.extensions import Extension
+from markdown.inlinepatterns import InlineProcessor
 from markdown.treeprocessors import Treeprocessor
+from markdown.util import AtomicString
 
 _SAFE_SCHEMES = frozenset({"http", "https", "mailto"})
 _CONTROL = re.compile(r"[\x00-\x20\x7f]+")
@@ -33,7 +35,10 @@ def safe_url(url: str) -> str | None:
     probe = _CONTROL.sub("", url)
     if not probe:
         return None
-    scheme = urlsplit(probe).scheme.lower()
+    try:
+        scheme = urlsplit(probe).scheme.lower()
+    except ValueError:
+        return None
     if scheme and scheme not in _SAFE_SCHEMES:
         return None
     if not scheme and ":" in probe.split("/", 1)[0]:
@@ -69,11 +74,48 @@ def _image_as_link(img: Element) -> Element:
     return link
 
 
+class _BareUrl(InlineProcessor):
+    ANCESTOR_EXCLUDES = ("a", "code", "pre")
+
+    # InlineProcessor itself changes Pattern's signature in Python-Markdown.
+    def handleMatch(  # type: ignore[override]  # noqa: N802 - Markdown's API name
+        self, m: re.Match[str], data: str
+    ) -> tuple[Element | str, int, int]:
+        # Do not link an HTTP substring embedded inside another scheme's token.
+        prefix = re.search(r"[a-zA-Z][a-zA-Z0-9+.-]*:[^\s]*$", data[: m.start()])
+        if prefix is not None and safe_url(prefix.group()) is None:
+            return AtomicString(m.group()), m.start(), m.end()
+        url = m.group()
+        for marker in ("**", "__", "*", "_"):
+            if data[: m.start()].endswith(marker) and url.endswith(marker):
+                url = url[: -len(marker)]
+                break
+        excess = {end: url.count(end) - url.count(start) for start, end in ("()", "[]", "{}")}
+        end = len(url)
+        while end:
+            last = url[end - 1]
+            if last in ".,;:!?'":
+                end -= 1
+            elif excess.get(last, 0) > 0:
+                excess[last] -= 1
+                end -= 1
+            else:
+                break
+        url = url[:end]
+        link = Element("a", href=url)
+        link.text = AtomicString(url)
+        return link, m.start(), m.start() + end
+
+
 class _SafeExtension(Extension):
     def extendMarkdown(self, md: markdown.Markdown) -> None:  # noqa: N802 - Markdown's API name
         # No raw HTML: deregistered handlers leave the text to be escaped.
         md.preprocessors.deregister("html_block")
         md.inlinePatterns.deregister("html")
+        # After code, Markdown links and autolinks, but before emphasis and entities.
+        md.inlinePatterns.register(
+            _BareUrl(r"(?<![^\s(\[{'\"*_])https?://[^\s<>\"\x02\x03]+", md), "jailbee_bare_url", 105
+        )
         md.treeprocessors.register(_LinkSanitiser(md), "jailbee_links", 1)
 
 

@@ -20,11 +20,11 @@ from fastapi.testclient import TestClient
 
 from jailbee.db import get_engine
 from jailbee.remote_ssh.repo_scope import RemoteRepoScope
-from jailbee.transcripts.base import UserMessage
+from jailbee.transcripts.base import AssistantText, UserMessage
 from jailbee.transcripts.claude import ClaudeSource
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
-from jailbee.web.protocol import RenderedUser
+from jailbee.web.protocol import RenderedAssistant, RenderedUser
 from jailbee.web.transcript_render import RenderCache, render_entries
 from tests.web_fakes import FakeClock, FakeSourceFactory, pin_sequence
 
@@ -219,6 +219,106 @@ def test_unsafe_link_schemes_lose_their_url(client: TestClient) -> None:
     good = re.search(r'<a href="https://example.com/page"[^>]*>good</a>', html)
     assert good and 'target="_blank"' in good.group(0) and "noopener" in good.group(0)
     assert "<a>bad</a>" in html
+
+
+@pytest.mark.parametrize("scheme", ["http", "https"])
+def test_bare_url_in_an_answer_is_a_safe_link(client: TestClient, home: Path, scheme: str) -> None:
+    url = f"{scheme}://example.com/artifact/view?one=1&two=2"
+    record = _record(1, "assistant", [{"type": "text", "text": f"See {url} for details."}])
+    transcript = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
+    transcript.write_text(json.dumps(record) + "\n")
+
+    html = str(of_kind(client, "assistant")[0]["html"])
+
+    escaped = f"{scheme}://example.com/artifact/view?one=1&amp;two=2"
+    assert (
+        f'<a href="{escaped}" rel="noopener noreferrer nofollow" target="_blank">{escaped}</a>'
+    ) in html
+
+
+@pytest.mark.parametrize("punctuation", [".", ",", ")", ":", ";", "!", "?", ").", "]", "}"])
+def test_bare_url_excludes_sentence_punctuation(punctuation: str) -> None:
+    url = "https://example.com/wiki/An_(example_(nested))"
+    entry = AssistantText(id="answer", timestamp=None, text=f"See {url}{punctuation}", model=None)
+
+    rendered = render_entries([entry], RenderCache())[0]
+    assert isinstance(rendered, RenderedAssistant)
+    html = rendered.html
+
+    assert f'href="{url}"' in html
+    assert f">{url}</a>{punctuation}" in html
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("`https://example.com/code`", "<code>https://example.com/code</code>"),
+        ("```\nhttps://example.com/code\n```", "https://example.com/code"),
+        ("    https://example.com/code", "https://example.com/code"),
+        (
+            "[https://example.com/label](https://example.com/target)",
+            'href="https://example.com/target"',
+        ),
+        ("<https://example.com/autolink>", 'href="https://example.com/autolink"'),
+        ("javascript:alert(1) data:text/html,hello", "javascript:alert(1) data:text/html,hello"),
+    ],
+)
+def test_linkification_preserves_code_links_and_disallowed_schemes(
+    text: str, expected: str
+) -> None:
+    entry = AssistantText(
+        id="answer", timestamp=None, text=f"{text}\n\nhttps://example.com/plain", model=None
+    )
+
+    rendered = render_entries([entry], RenderCache())[0]
+    assert isinstance(rendered, RenderedAssistant)
+    html = rendered.html
+
+    assert expected in html
+    assert 'href="https://example.com/plain"' in html
+    assert 'href="https://example.com/code"' not in html
+    assert 'href="https://example.com/label"' not in html
+    assert 'href="javascript:' not in html and 'href="data:' not in html
+    assert html.count("<a ") == (2 if "target" in expected or "autolink" in expected else 1)
+    if text.startswith(("```", "    ")):
+        assert "<pre>" in html and "<code>" in html
+
+
+@pytest.mark.parametrize(
+    "marker, tag", [("**", "strong"), ("__", "strong"), ("*", "em"), ("_", "em")]
+)
+def test_bare_url_keeps_surrounding_markdown_emphasis(marker: str, tag: str) -> None:
+    entry = AssistantText(
+        id="answer", timestamp=None, text=f"{marker}https://example.com/bold{marker}", model=None
+    )
+
+    rendered = render_entries([entry], RenderCache())[0]
+    assert isinstance(rendered, RenderedAssistant)
+    assert f'<{tag}><a href="https://example.com/bold"' in rendered.html
+    assert f">https://example.com/bold</a></{tag}>" in rendered.html
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "https://[broken",
+        "javascript:https://example.com",
+        "data:text/html,https://example.com",
+        "javascript:(https://example.com)",
+        "data:text/html,(https://example.com)",
+        "vbscript:(https://example.com)",
+    ],
+)
+def test_invalid_or_disallowed_url_text_cannot_break_an_answer(text: str) -> None:
+    entry = AssistantText(
+        id="answer", timestamp=None, text=f"{text}\n\nhttps://example.com/safe", model=None
+    )
+
+    rendered = render_entries([entry], RenderCache())[0]
+    assert isinstance(rendered, RenderedAssistant)
+    assert text in rendered.html
+    assert rendered.html.count("href=") == 1
+    assert 'href="https://example.com/safe"' in rendered.html
 
 
 def test_last_answer_has_its_own_model(client: TestClient) -> None:
