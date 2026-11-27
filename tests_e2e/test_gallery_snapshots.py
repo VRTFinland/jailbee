@@ -67,15 +67,25 @@ def test_gallery_snapshot(
             groups.nth(index).get_by_role("button", name="Summary", exact=True).click()
         if title == "Answer discard confirmation":
             groups.nth(index).get_by_role("button", name="Discard answers", exact=True).click()
+        # Size before scrolling: Playwright's implicit tall-element resize can
+        # move the mobile viewport after measuring its screenshot clip.
+        group = groups.nth(index)
+        box = group.bounding_box()
+        assert box is not None
+        page.set_viewport_size({"width": width, "height": max(844, int(box["height"]) + 2)})
+        group.evaluate("el => el.scrollIntoView({block: 'start', behavior: 'instant'})")
+        page.mouse.move(0, 0)
+        page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
         try:
             assert_image_matches(
-                groups.nth(index).screenshot(animations="disabled", caret="hide", scale="css"),
+                group.screenshot(animations="disabled", caret="hide", scale="css"),
                 reference=reference,
                 output=Path(output_path) / slug,
                 update=update,
             )
         except AssertionError as error:
             failures.append(str(error))
+    page.set_viewport_size({"width": width, "height": 844})
     # Open real portalled primitives rather than imitating them in gallery markup.
     overlays: list[tuple[str, str, Literal["dialog", "menu", "listbox"]]] = [
         ("dialog", "Open centred dialog", "dialog"),
