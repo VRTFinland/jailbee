@@ -8,7 +8,10 @@ from datetime import timedelta
 from jailbee.state_service.protocol import ResourceSample, Snapshot
 
 WINDOW_SECONDS = 600
-MAX_SAMPLES = 601
+# Cadence.from_refresh floors scheduled gathers at 0.5 seconds. Include both
+# window endpoints; the hard bound also limits extra user-triggered refreshes.
+MIN_GATHER_SECONDS = 0.5
+MAX_SAMPLES = int(WINDOW_SECONDS / MIN_GATHER_SECONDS) + 1
 
 
 class ResourceHistory:

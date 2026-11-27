@@ -28,6 +28,68 @@ class Ticks:
         return result
 
 
+def test_details_history_retains_ten_minutes_at_half_second_gather_cadence(tmp_path, monkeypatch):
+    from jailbee.state_service import paths
+
+    path = tmp_path / "state.sock"
+    monkeypatch.setattr(paths, "socket_path", lambda: path)
+    monkeypatch.setattr("jailbee.state_service.client.socket_path", lambda: path)
+    # Accelerate wall time only; snapshots retain the supported 0.5-second cadence.
+    monkeypatch.setattr("jailbee.state_service.server.TICK_SECONDS", 0.001)
+    ticks = Ticks()
+    Running(ticks, path, engine=get_engine())
+    deps = WebDeps(
+        snapshot_source=lambda on_update: StateClient(
+            None, on_update=on_update, version="v1", spawn=lambda: None
+        ),
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+    )
+    with TestClient(create_app(deps)) as client:
+        with client.websocket_connect("/api/ws") as ws:
+            ws.send_json({"type": "auth", "v": PROTOCOL_VERSION, "token": ""})
+            assert ws.receive_json()["type"] == "hello"
+
+            def gather(seq, second):
+                ticks.pending = replace(
+                    snapshot_of(
+                        repo_group("alpha", container("alpha-one", uuid="one", cpu_percent=seq)),
+                        seq=seq,
+                    ),
+                    gathered_at=START + timedelta(seconds=second),
+                )
+                while ws.receive_json()["type"] != "front_page":
+                    pass
+
+            def history():
+                ws.send_json({
+                    "type": "container_details", "v": PROTOCOL_VERSION,
+                    "request_id": "window", "name": "alpha-one",
+                })
+                reply = ws.receive_json()
+                assert reply["type"] == "container_details"
+                return reply["details"]["history"]
+
+            for index in range(1201):
+                gather(index + 1, index / 2)
+            samples = history()
+            assert len(samples) == 1201
+            assert samples[0]["cpu_percent"] == 1
+            assert samples[-1]["cpu_percent"] == 1201
+            # Extra refreshes inside the window still obey the hard memory bound.
+            gather(1202, 600.001)
+            gather(1203, 600.002)
+            samples = history()
+            assert len(samples) == 1201
+            assert samples[0]["cpu_percent"] == 3
+            assert samples[-1]["cpu_percent"] == 1203
+            # Wall-clock expiration applies even without enough samples to fill the ring.
+            gather(1204, 1201)
+            assert [sample["cpu_percent"] for sample in history()] == [1204]
+
+
 def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch):
     from jailbee.state_service import paths
 
