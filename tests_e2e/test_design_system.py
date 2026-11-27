@@ -26,7 +26,10 @@ _MAX_TRANSITION_MS = """
     for (const el of document.querySelectorAll("*")) {
         for (const pseudo of [null, "::before", "::after"]) {
             const style = getComputedStyle(el, pseudo)
-            max = Math.max(max, ms(style.transitionDuration), ms(style.animationDuration))
+            const workingPulse = el.matches('.status-chip[data-pulse="true"][data-status="busy"] svg') &&
+                style.animationName.startsWith('reader-working')
+            max = Math.max(max, ms(style.transitionDuration),
+                workingPulse ? 0 : ms(style.animationDuration))
         }
     }
     return max
@@ -50,7 +53,9 @@ _DECLARED_MOTION_MS = r"""
                                 "animation", "animation-duration", "animation-delay"]) {
                 const value = rule.style.getPropertyValue(prop)
                 if (!value) continue
-                for (const m of sub(value).matchAll(/(?<![\w.-])(\d*\.?\d+)(ms|s)\b/g)) {
+                const resolved = sub(value).replace(/calc\(\s*(\d*\.?\d+)(ms|s)\s*\*\s*(\d*\.?\d+)\s*\)/g,
+                    (_m, n, unit, factor) => `${Number(n) * Number(factor)}${unit}`)
+                for (const m of resolved.matchAll(/(?<![\w.-])(\d*\.?\d+)(ms|s)\b/g)) {
                     found.push([rule.selectorText || rule.cssText.slice(0, 60),
                                 m[2] === "s" ? Number(m[1]) * 1000 : Number(m[1])])
                 }
@@ -234,7 +239,12 @@ def test_transitions_stay_brief_and_stop_under_reduced_motion_and_eink(logged_in
     # ordinary state transitions retain their 150ms ceiling.
     sheet = [(where, ms) for where, ms in declared if "drawer" in where]
     assert sheet and all(250 <= ms <= 300 for _, ms in sheet)
-    too_long = [(where, ms) for where, ms in declared if "drawer" not in where and ms > 150]
+    pulse = [(where, ms) for where, ms in declared if 'data-pulse="true"' in where and ms == 2100]
+    assert pulse, "the working-state pulse is missing"
+    too_long = [
+        (where, ms) for where, ms in declared
+        if "drawer" not in where and not ('data-pulse="true"' in where and ms == 2100) and ms > 150
+    ]
     assert too_long == []
     longest = page.evaluate(_MAX_TRANSITION_MS)
     assert 0 < longest <= 150
