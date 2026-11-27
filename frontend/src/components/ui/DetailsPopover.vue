@@ -14,7 +14,7 @@ const position = ref<Record<string, string>>({})
 let disposed = false
 let resize: ResizeObserver | undefined
 function place() {
-    const box = props.anchor?.getBoundingClientRect()
+    const box = (props.anchor?.closest('li') ?? props.anchor)?.getBoundingClientRect()
     const panel = content.value
     if (!box || !panel) return
     const width = panel.getBoundingClientRect().width
