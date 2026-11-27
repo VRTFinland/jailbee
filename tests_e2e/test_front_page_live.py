@@ -292,7 +292,12 @@ def test_an_idle_agent_with_only_the_inbox_follower_reads_idle(
         "shell",
         [
             *follower_only,
-            (1013, CLAUDE, "bash", ("/bin/bash", "-c", "npm run dev")),
+            (
+                1013,
+                CLAUDE,
+                "bash",
+                (*WRAPPER[:2], WRAPPER[2].replace("jailbee inbox follow", "npm run dev")),
+            ),
             (1014, 1013, "npm", ("npm", "run", "dev")),
         ],
         name="work-dev",
