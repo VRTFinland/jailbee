@@ -164,9 +164,9 @@ const {sequence: answerSequence, hasNewer: newerAnswerMessage} = answerSets
 const answerSet = computed(() => agentId.value === null && loadedAnswerSession.value === answerSessionKey.value ? answerSequence.value?.set ?? null : null)
 const answerSequenceKey = computed(() => JSON.stringify(answerSequence.value?.set.questions.map(question => [question.sourceId, question.number])))
 async function sendAnswers(text: string) {
-    const ids = answerSequence.value?.sourceIds
+    const sent = answerSequence.value
     const sourceSession = answerSessionKey.value
-    if (ids && await sendMessage(text) && sourceSession === answerSessionKey.value) answerSets.dismiss(ids)
+    if (sent && await sendMessage(text) && sourceSession === answerSessionKey.value) answerSets.complete(sent)
 }
 const panelEl = ref<InstanceType<typeof AnswerPanel> | null>(null)
 const panelHeightMode = ref<"bar" | "half" | "full">("bar")

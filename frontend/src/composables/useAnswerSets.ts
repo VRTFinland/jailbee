@@ -117,5 +117,14 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
         retained.forEach(id => dismissed.add(id))
         sets.value = sets.value.filter(set => !ids.includes(set.id))
     }
-    return {sequence, hasNewer, updateAnswers, dismiss}
+    /** A send must not dismiss questions added to the same source while it waited. */
+    function complete(sent: AnswerSequence) {
+        const current = sequence.value
+        if (!current) return
+        const contents = (value: AnswerSequence, id: string) => JSON.stringify(value.set.questions.flatMap((question, index) =>
+            question.sourceId === id ? [{number: question.number, title: question.title, body: question.body,
+                options: question.options, recommendation: question.recommendation, answer: value.answers[index]}] : []))
+        dismiss(sent.sourceIds.filter(id => contents(sent, id) === contents(current, id)))
+    }
+    return {sequence, hasNewer, updateAnswers, dismiss, complete}
 }

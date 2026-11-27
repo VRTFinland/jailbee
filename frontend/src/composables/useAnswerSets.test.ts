@@ -94,13 +94,25 @@ describe("session answer drafts", () => {
         state.updateAnswers([{value: "b", note: "keep"}])
         sources.value.push({id: "new", text: newer})
         await nextTick()
-        state.dismiss()
+        state.complete(state.sequence.value!)
         expect(state.sequence.value).toBeNull()
         expect(createAnswerDraftStore().list(session)).toEqual([])
         scope.stop()
         const reloaded = setup(sources)
         expect(reloaded.state.sequence.value).toBeNull()
         reloaded.scope.stop()
+    })
+
+    it("keeps questions appended to a source while its earlier answers are sending", async () => {
+        const {state, sources, scope} = setup()
+        state.updateAnswers([{value: "b", note: "sent"}])
+        const sent = state.sequence.value!
+        sources.value = [{id: "old", text: text + "\n\n" + newer}]
+        await nextTick()
+        state.complete(sent)
+        expect(state.sequence.value?.set.questions.map(question => question.number)).toEqual([12, 13])
+        expect(state.sequence.value?.answers[0]).toEqual({value: "b", note: "sent"})
+        scope.stop()
     })
 
     it("validates restored source, answer lengths and option values before exposing panel answers", () => {
