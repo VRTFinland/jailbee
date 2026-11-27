@@ -421,7 +421,9 @@ def test_card_fields_persist_across_reload_and_devices_and_update_open_details(
         assert len(details_frames) == before_reset
         sheet.get_by_role("button", name="Close container details").tap()
         expect(
-            phone.locator('[data-container="work-main"]').get_by_label(re.compile(r"^CPU (?:unknown|[0-9])"))
+            phone.locator('[data-container="work-main"]').get_by_label(
+                re.compile(r"^CPU (?:unknown|[0-9])")
+            )
         ).to_be_visible()
         desktop.goto(f"{server.url}/#/")
         desktop.get_by_role("button", name="Show details for main", exact=True).click()
