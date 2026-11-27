@@ -37,6 +37,22 @@ describe("session answer drafts", () => {
         reloaded.scope.stop()
     })
 
+    it("orders reused numbers by source age even when draft writes reorder storage", async () => {
+        const first = setup()
+        first.state.updateAnswers([{value: "b", note: "old"}])
+        first.sources.value.push({id: "new", text: text.replace("Deploy", "New deployment")})
+        await nextTick()
+        first.state.updateAnswers([{value: "b", note: "old"}, {value: "a", note: "new"}])
+        // Updating the older draft last moves its storage key after the newer one.
+        first.state.updateAnswers([{value: "b", note: "revised"}, {value: "a", note: "new"}])
+        first.scope.stop()
+        const reloaded = setup(ref([{id: "new", text: text.replace("Deploy", "New deployment") }]))
+        const merged = reloaded.state.sequence.value!
+        expect(merged.set.questions.map(q => q.sourceId)).toEqual(["old", "new"])
+        expect(buildAnswerMessage(merged.set, merged.answers)).toBe("Q12 (earlier message 1): b – revised\nQ12 (latest message): a – new")
+        reloaded.scope.stop()
+    })
+
     it("drops untouched middle questions while keeping older edited answers", async () => {
         const {state, sources, scope} = setup()
         state.updateAnswers([{value: "b", note: "old edited"}])
@@ -46,6 +62,19 @@ describe("session answer drafts", () => {
         await nextTick()
         expect(state.sequence.value?.sourceIds).toEqual(["old", "latest"])
         expect(state.sequence.value?.answers).toEqual([{value: "b", note: "old edited"}, {value: "", note: ""}])
+        scope.stop()
+    })
+
+    it("does not persist an untouched newer source when only an older merged answer changes", async () => {
+        const {state, sources, scope} = setup()
+        state.updateAnswers([{value: "b", note: "old"}])
+        sources.value.push({id: "new", text: newer})
+        await nextTick()
+        state.updateAnswers([{value: "b", note: "revised old"}, {value: "", note: ""}])
+        expect(createAnswerDraftStore().list(session).map(draft => draft.messageId)).toEqual(["old"])
+        sources.value.push({id: "latest", text: "❓ **Q14** - **Team**: Who?"})
+        await nextTick()
+        expect(state.sequence.value?.sourceIds).toEqual(["old", "latest"])
         scope.stop()
     })
 
@@ -100,6 +129,35 @@ describe("session answer drafts", () => {
         scope.stop()
         const reloaded = setup(sources)
         expect(reloaded.state.sequence.value).toBeNull()
+        reloaded.scope.stop()
+    })
+
+    it("remembers completion of untouched sent recommendations replaced during sending", async () => {
+        const unsorted = text + "\n❓ **Q2** - **Owner**: Confirm owner.\n➡️ Recommended"
+        const {state, sources, scope} = setup(ref([{id: "old", text: unsorted}]))
+        const sent = state.sequence.value!
+        sources.value.push({id: "new", text: newer})
+        await nextTick()
+        state.complete(sent)
+        expect(state.sequence.value?.sourceIds).toEqual(["new"])
+        sources.value = [{id: "old", text: unsorted}]
+        await nextTick()
+        expect(state.sequence.value).toBeNull()
+        scope.stop()
+    })
+
+    it("dismisses sent sources but retains a new question message arriving during sending", async () => {
+        const {state, sources, scope} = setup()
+        state.updateAnswers([{value: "b", note: "sent"}])
+        const sent = state.sequence.value!
+        sources.value.push({id: "new", text: newer})
+        await nextTick()
+        state.complete(sent)
+        expect(state.sequence.value?.sourceIds).toEqual(["new"])
+        expect(createAnswerDraftStore().list(session)).toEqual([])
+        scope.stop()
+        const reloaded = setup(sources)
+        expect(reloaded.state.sequence.value?.sourceIds).toEqual(["new"])
         reloaded.scope.stop()
     })
 
@@ -176,7 +234,7 @@ describe("session answer drafts", () => {
         sources.value.push({id: "new", text: newer})
         await nextTick()
         expect(state.sequence.value?.sourceIds).toEqual(["new"])
-        expect(state.sequence.value?.sourceIds).toEqual(["new"])
+        expect(state.sequence.value?.set.questions[0]?.sourceId).toBe("new")
         expect(state.hasNewer.value).toBe(false)
         scope.stop()
         const reloaded = setup(sources)

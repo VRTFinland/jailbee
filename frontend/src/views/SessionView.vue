@@ -163,7 +163,6 @@ const answerSets = useAnswerSets(
 )
 const {sequence: answerSequence, hasNewer: newerAnswerMessage} = answerSets
 const answerSet = computed(() => agentId.value === null && loadedAnswerSession.value === answerSessionKey.value ? answerSequence.value?.set ?? null : null)
-const answerSequenceKey = computed(() => JSON.stringify(answerSequence.value?.set.questions.map(question => [question.sourceId, question.number])))
 async function sendAnswers(text: string) {
     const sent = answerSequence.value
     const sourceSession = answerSessionKey.value
@@ -171,7 +170,9 @@ async function sendAnswers(text: string) {
 }
 const panelEl = ref<InstanceType<typeof AnswerPanel> | null>(null)
 const panelHeightMode = ref<"bar" | "half" | "full">("bar")
-watch(answerSequenceKey, () => { panelHeightMode.value = "bar" })
+watch(answerSet, (current, previous) => {
+    if (!current || !previous || !current.questions.some(question => previous.questions.some(old => old.sourceId === question.sourceId && old.number === question.number))) panelHeightMode.value = "bar"
+})
 let highlighted: HTMLElement[] = []
 function clearQuestionHighlight() {
     highlighted.forEach(el => el.classList.remove("question-highlight"))
@@ -666,7 +667,7 @@ watch(
                         </TranscriptEntry>
                     </template>
                 </article>
-                <AnswerPanel v-if="!chatDisabled && answerSet && answerSequence" :key="answerSequenceKey" ref="panelEl" class="answer-panel-layout"
+                <AnswerPanel v-if="!chatDisabled && answerSet && answerSequence" :key="answerSessionKey" ref="panelEl" class="answer-panel-layout"
                     :set="answerSet" :answers="answerSequence.answers" :available="transcript.chat?.available ?? false" :busy="sending || awaiting"
                     @update:answers="answerSets.updateAnswers" @send="sendAnswers" @show="showQuestion" @height="panelHeightMode = $event" @discard="answerSets.dismiss()">
                     <template #sets>

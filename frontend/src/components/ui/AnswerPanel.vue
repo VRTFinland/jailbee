@@ -10,7 +10,7 @@ import type {AnswerStep} from "../../composables/useAnswerSets"
 
 type PanelQuestion = Question & Partial<AnswerStep>
 function stepLabel(item: PanelQuestion) {
-    return `Question ${item.number}${item.sourceId ? `, ${item.older ? 'older' : 'latest'} message ${item.sourceId}` : ''}`
+    return `Question ${item.number}${item.sourceId ? `, ${item.sourceLabel ?? (item.older ? 'earlier message' : 'latest message')}` : ''}`
 }
 
 const props = withDefaults(defineProps<{set: {questions: PanelQuestion[]}; available: boolean; busy?: boolean; answers?: Answer[]; initialHeight?: "bar" | "half" | "full"}>(), {initialHeight: "bar"})
@@ -25,11 +25,16 @@ function updateAnswer(index: number, key: keyof Answer, value: string) {
 const step = ref(0)
 const confirmingDiscard = ref(false)
 const height = ref<"bar" | "half" | "full">(props.initialHeight)
-watch(() => JSON.stringify(props.set.questions.map(question => [question.sourceId, question.number])), () => {
-    localAnswers.value = initialAnswers(props.set)
+const questionKey = (question: PanelQuestion) => `${question.sourceId ?? ''}:${question.number}`
+watch(() => props.set.questions.map(questionKey), (keys, previous) => {
+    const current = previous[step.value]
+    const merging = keys.some(key => previous.includes(key))
+    const retained = current === undefined && merging ? keys.length : keys.indexOf(current ?? '')
+    const oldAnswers = localAnswers.value
+    localAnswers.value = initialAnswers(props.set).map((answer, index) => oldAnswers[previous.indexOf(keys[index]!)] ?? answer)
     confirmingDiscard.value = false
-    step.value = 0
-    height.value = props.initialHeight
+    step.value = retained >= 0 ? retained : 0
+    if (!merging) height.value = props.initialHeight
 })
 watch(height, value => emit("height", value))
 const question = computed(() => props.set.questions[step.value])
@@ -132,7 +137,7 @@ onBeforeUnmount(() => { resize?.disconnect(); mutation?.disconnect(); profileObs
             </template>
             <template v-else>
                 <h2>Summary</h2>
-                <button v-for="(item, index) in set.questions" :key="item.number" type="button" class="summary-row" @click="step = index">
+                <button v-for="(item, index) in set.questions" :key="questionKey(item)" type="button" class="summary-row" @click="step = index">
                     Q{{ item.number }}: {{ answers[index].value || 'Unanswered' }}<template v-if="answers[index].value.trim() && item.recommendation"> — {{ answers[index].value === item.recommendation ? 'Recommendation' : 'Changed' }}</template>
                 </button>
                 <h3>Message preview</h3><pre>{{ preview }}</pre>

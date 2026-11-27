@@ -3,7 +3,7 @@ import {createAnswerDraftStore, createCompletionHistory, type DraftSession} from
 import {initialAnswers, parseQuestionSet, type Answer, type Question, type QuestionSet} from "../questions"
 
 export interface AnswerSource {id: string; text: string}
-export interface AnswerStep extends Question {sourceId: string; sourceIndex: number; older: boolean}
+export interface AnswerStep extends Question {sourceId: string; sourceIndex: number; older: boolean; sourceLabel: string}
 export interface AnswerSequence {set: {questions: AnswerStep[]}; answers: Answer[]; sourceIds: string[]}
 export interface SessionAnswerSet extends AnswerSource {set: QuestionSet; answers: Answer[]}
 
@@ -23,12 +23,20 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
     const sets = ref<SessionAnswerSet[]>([])
     const dismissed = new Set<string>()
     const edited = new Set<string>()
+    const sourceOrder = new Map<string, number>()
+    function rememberSource(id: string) {
+        if (!sourceOrder.has(id)) sourceOrder.set(id, Math.max(-1, ...sourceOrder.values()) + 1)
+    }
     let current = session()
     let stateKey = ""
     const latestId = computed(() => sources().at(-1)?.id ?? null)
-    const mergedSet = computed(() => ({questions: sets.value.flatMap(item => item.set.questions.map((question, index) => ({
-        ...question, sourceId: item.id, sourceIndex: index, older: item.id !== latestId.value,
-    }))).sort((a, b) => a.number - b.number)}))
+    const mergedSet = computed(() => {
+        const ordered = [...sets.value].sort((a, b) => (sourceOrder.get(a.id) ?? 0) - (sourceOrder.get(b.id) ?? 0) || a.id.localeCompare(b.id))
+        return {questions: ordered.flatMap((item, sourceIndex) => item.set.questions.map((question, index) => ({
+            ...question, sourceId: item.id, sourceIndex: index, older: item.id !== latestId.value,
+            sourceLabel: item.id === latestId.value ? "latest message" : `earlier message ${sourceIndex + 1}`,
+        }))).sort((a, b) => a.number - b.number)}
+    })
     const sequence = computed<AnswerSequence | null>(() => mergedSet.value.questions.length ? {
         set: mergedSet.value,
         answers: mergedSet.value.questions.map(question => sets.value.find(item => item.id === question.sourceId)!.answers[question.sourceIndex]!),
@@ -36,7 +44,7 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
     } : null)
     const hasNewer = computed(() => sequence.value?.set.questions.some(question => question.older) ?? false)
     function save(item: SessionAnswerSet) {
-        store.save({...current, messageId: item.id}, {sourceText: item.text, answers: item.answers})
+        store.save({...current, messageId: item.id}, {sourceOrder: sourceOrder.get(item.id), sourceText: item.text, answers: item.answers})
     }
     watch(() => JSON.stringify([session().prefix, session().agent, session().session]), key => {
         current = {...session()}
@@ -45,7 +53,13 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
         edited.clear()
         history.read(key).forEach(id => dismissed.add(id))
         sets.value = []
-        for (const draft of store.list(current)) {
+        sourceOrder.clear()
+        const drafts = store.list(current)
+        for (const draft of drafts) if (draft.sourceOrder !== undefined) sourceOrder.set(draft.messageId, draft.sourceOrder)
+        // Legacy drafts have no stored age; transcript order wins where available.
+        for (const draft of drafts.filter(draft => !sources().some(source => source.id === draft.messageId))) rememberSource(draft.messageId)
+        sources().forEach(source => rememberSource(source.id))
+        for (const draft of drafts) {
             const set = parseQuestionSet(draft.sourceText)
             if (!set || !validAnswers(set, draft.answers) || dismissed.has(draft.messageId)) {
                 store.discard({...current, messageId: draft.messageId})
@@ -56,6 +70,7 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
         }
     }, {immediate: true, flush: "sync"})
     watch([() => sources().map(source => ({...source})), () => JSON.stringify(session())], () => {
+        sources().forEach(source => rememberSource(source.id))
         // The live source is authoritative if a damaged draft claims its id.
         for (const item of [...sets.value]) {
             const source = sources().find(source => source.id === item.id)
@@ -120,11 +135,20 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
     /** A send must not dismiss questions added to the same source while it waited. */
     function complete(sent: AnswerSequence) {
         const current = sequence.value
-        if (!current) return
-        const contents = (value: AnswerSequence, id: string) => JSON.stringify(value.set.questions.flatMap((question, index) =>
-            question.sourceId === id ? [{number: question.number, title: question.title, body: question.body,
-                options: question.options, recommendation: question.recommendation, answer: value.answers[index]}] : []))
-        dismiss(sent.sourceIds.filter(id => contents(sent, id) === contents(current, id)))
+        const contents = (set: QuestionSet, answers: Answer[]) => JSON.stringify(set.questions.map((question, index) =>
+            ({number: question.number, title: question.title, body: question.body,
+                options: question.options, recommendation: question.recommendation, answer: answers[index]})).sort((a, b) => a.number - b.number))
+        const sourceContents = (value: AnswerSequence, id: string) => {
+            const indices = value.set.questions.flatMap((question, index) => question.sourceId === id ? [index] : [])
+            return contents({questions: indices.map(index => value.set.questions[index]!)}, indices.map(index => value.answers[index]!))
+        }
+        dismiss(sent.sourceIds.filter(id => {
+            if (current?.sourceIds.includes(id)) return sourceContents(sent, id) === sourceContents(current, id)
+            // Untouched recommendations can leave the sequence while their send waits.
+            const live = sources().find(source => source.id === id)
+            const set = live ? parseQuestionSet(live.text) : null
+            return !live || !!set && sourceContents(sent, id) === contents(set, initialAnswers(set))
+        }))
     }
     return {sequence, hasNewer, updateAnswers, dismiss, complete}
 }

@@ -246,9 +246,11 @@ available. The browser retains at most 100 drafts and completion history for 100
 sessions, with at most 100 dismissed question sets per session. They do
 not sync between devices, and blocked storage falls back to an in-memory draft.
 A newer assistant reply merges its questions with every edited draft into one
-sequence, ordered by question number. Untouched older sets drop out. The step row
-marks older questions and names each source message in its tooltip and accessible
-label. **Show in conversation** reveals the current question's own source, including
+sequence, ordered by question number and then source age (earlier first). If an
+agent reuses a number across messages, only those outgoing answer lines include
+an earlier/latest-message label to disambiguate them. Untouched older sets drop out.
+Merging preserves the open panel's height, current question and input focus. The
+step row marks older questions with readable message labels, never raw message ids. **Show in conversation** reveals the current question's own source, including
 entries waiting in the e-ink new-message buffer. A newer-message notice warns that
 the context may have moved on. One Send answers the whole sequence in one message;
 confirmed Discard removes every source draft. All sent or discarded sources stay

@@ -133,7 +133,27 @@ describe("SessionView", () => {
         expect(wrapper.text()).toContain("Agent busy")
     })
 
-    it.each(["reconnect", "context reload"])("dismisses delivered answers even after %s during the POST", async reset => {
+    it("keeps the open question and focused note when a transcript refresh merges new questions", async () => {
+        localStorage.clear()
+        const old = {kind: "assistant" as const, id: "old", timestamp: null, model: "m", html: "", text: "❓ **Q3** - **First**: Who?\n❓ **Q12** - **Current**: Who?"}
+        let view: TranscriptView = {...transcript, chat: {available: true, code: "available", message: ""}, entries: [old]}
+        const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, view)))
+        await wrapper.get('[aria-label="Expand answers"]').trigger("click")
+        await wrapper.get('[aria-label="Question 12, latest message"]').trigger("click")
+        const note = getByRole(wrapper.element, "textbox", {name: "Optional note"}) as HTMLInputElement
+        note.focus()
+        await wrapper.get('input[type="text"]').setValue("keep focus")
+        view = {...view, entries: [old, {...old, id: "new", text: "❓ **Q1** - **New**: Who?"}]}
+        updateSettings({agentContext: "collapsed"})
+        await flushPromises()
+        expect(queryByRole(wrapper.element, "button", {name: "Expand answers"})).toBeNull()
+        expect(wrapper.get('[aria-current="step"]').attributes("aria-label")).toBe("Question 12, earlier message 1")
+        expect(document.activeElement).toBe(note)
+        expect(note.value).toBe("keep focus")
+        expect(queryByRole(wrapper.element, "textbox", {name: "Message agent"})).toBeNull()
+    })
+
+    it.each(["reconnect", "context reload", "new questions"])("dismisses delivered answers even after %s during the POST", async reset => {
         localStorage.clear()
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         dashboard.state.connected = true
@@ -147,15 +167,24 @@ describe("SessionView", () => {
         })
         const {wrapper} = await mountSession(fetchMock, dashboard)
         await wrapper.get('[aria-label="Expand answers"]').trigger("click")
+        if (reset === "new questions") await wrapper.get('input[type="text"]').setValue("sent note")
         await wrapper.get('[aria-label="Summary"]').trigger("click")
         await wrapper.get('[aria-label="Send answers"]').trigger("click")
         if (reset === "reconnect") dashboard.state.connected = false
-        else updateSettings({agentContext: "collapsed"})
+        else {
+            if (reset === "new questions") view.entries.push({kind: "assistant", id: "new-question", message_id: "new-message", timestamp: null, model: "m", html: "", text: "❓ **Q2** - **New owner**: Who?"})
+            updateSettings({agentContext: "collapsed"})
+        }
         await flushPromises()
         expect(wrapper.get('[aria-label="Send answers"]').attributes("disabled")).toBeDefined()
         resolve(jsonResponse(200, {code: "delivered", message: ""}))
         await flushPromises()
-        expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
+        if (reset === "new questions") {
+            expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(true)
+            expect(wrapper.get('[aria-label="Answer steps"]').text()).toBe("Q2")
+            await wrapper.get('[aria-label="Question 2, latest message"]').trigger("click")
+            expect(wrapper.get('header.panel-header').text()).toContain("New owner")
+        } else expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
         expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1)
     })
 

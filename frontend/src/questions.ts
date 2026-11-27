@@ -8,7 +8,7 @@ export interface Question {
   end: number
 }
 
-export interface QuestionSet { questions: Question[] }
+export interface QuestionSet { questions: (Question & {sourceId?: string; sourceLabel?: string})[] }
 export interface Answer { value: string; note: string }
 
 export function parseQuestionSet(text: string): QuestionSet | null {
@@ -69,6 +69,8 @@ export function buildAnswerMessage(set: QuestionSet, answers: Answer[]): string 
     const answer = answers[i]
     const value = (answer?.value ?? '').replace(/[\r\n]+/g, ' ')
     const note = (answer?.note ?? '').replace(/[\r\n]+/g, ' ')
-    return `Q${q.number}: ${value}${note ? ` – ${note}` : ''}`
+    const reused = q.sourceId && set.questions.some(other => other.number === q.number && other.sourceId !== q.sourceId)
+    const source = reused && q.sourceLabel ? ` (${q.sourceLabel})` : ''
+    return `Q${q.number}${source}: ${value}${note ? ` – ${note}` : ''}`
   }).join('\n')
 }

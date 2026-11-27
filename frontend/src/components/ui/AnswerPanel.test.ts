@@ -20,14 +20,45 @@ it("marks merged steps with their source and sends the entire sequence", async (
         {number: 12, title: "New", body: "Latest question", options: [], recommendation: null, start: 0, end: 1, sourceId: "new-message", sourceIndex: 0, older: false},
     ]
     const wrapper = mount(AnswerPanel, {props: {set: {questions}, answers: [{value: "Operations", note: ""}, {value: "Platform", note: ""}], available: true, initialHeight: "half"}})
-    const old = wrapper.get('button[aria-label="Question 2, older message old-message"]')
+    const old = wrapper.get('button[aria-label="Question 2, earlier message"]')
     expect(old.text()).toContain("Older")
-    expect(old.attributes("title")).toContain("old-message")
-    expect(wrapper.get('button[aria-label="Question 12, latest message new-message"]').attributes("title")).toContain("new-message")
+    expect(old.attributes("title")).toBe("Question 2, earlier message")
+    expect(wrapper.get('button[aria-label="Question 12, latest message"]').attributes("title")).toBe("Question 12, latest message")
     await wrapper.get('[aria-label="Summary"]').trigger("click")
     expect(wrapper.get("pre").text()).toBe("Q2: Operations\nQ12: Platform")
     await wrapper.get('[aria-label="Send answers"]').trigger("click")
     expect(wrapper.emitted("send")?.[0]).toEqual(["Q2: Operations\nQ12: Platform"])
+})
+
+it("keeps the expanded height, current source question and note focus when earlier steps merge", async () => {
+    const current = {number: 12, title: "Current", body: "Choose", options: [], recommendation: null, start: 0, end: 1, sourceId: "old"}
+    const wrapper = mount(AnswerPanel, {attachTo: document.body, props: {
+        set: {questions: [{...current, number: 3}, current]}, available: true,
+        answers: [{value: "first", note: ""}, {value: "second", note: "keep"}],
+    }})
+    try {
+        await wrapper.get('[aria-label="Expand answers"]').trigger("click")
+        await wrapper.get('[aria-label="Expand answer panel"]').trigger("click")
+        await wrapper.get('[aria-label="Question 12, latest message"]').trigger("click")
+        const note = wrapper.get('input[type="text"]').element as HTMLInputElement
+        note.focus()
+        await wrapper.setProps({set: {questions: [{...current, number: 1, sourceId: "new"}, {...current, number: 3}, current]},
+            answers: [{value: "", note: ""}, {value: "first", note: ""}, {value: "second", note: "keep"}]})
+        expect(wrapper.find('[aria-label="Reduce answer panel"]').exists()).toBe(true)
+        expect(wrapper.get('[aria-current="step"]').attributes("aria-label")).toBe("Question 12, latest message")
+        expect(document.activeElement).toBe(note)
+        expect(note.value).toBe("keep")
+    } finally { wrapper.unmount() }
+})
+
+it("opens a completely new source on its first question instead of the previous summary", async () => {
+    const question = {number: 1, title: "Old", body: "Who?", options: [], recommendation: null, start: 0, end: 1, sourceId: "old"}
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [question]}, available: true, initialHeight: "half"}})
+    await wrapper.get('[aria-label="Summary"]').trigger("click")
+    await wrapper.setProps({set: {questions: [{...question, sourceId: "new", title: "New"}]}})
+    expect(wrapper.get('[aria-current="step"]').attributes("aria-label")).toBe("Question 1, latest message")
+    expect(wrapper.get('header').text()).toContain("Q1 · New")
+    expect(wrapper.find('textarea').exists()).toBe(true)
 })
 
 it("uses directional controls to expand, reduce and hide the panel", async () => {

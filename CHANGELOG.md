@@ -49,8 +49,10 @@ before editing `## Unreleased`.
   open a non-modal answer panel with recommended choices, a final message preview,
   and per-message drafts that survive reloads; newer replies keep edited drafts
   merged with the latest questions in question-number order, with older sources
-  marked in the steps. One send or confirmed discard handles the whole sequence;
-  untouched older question sets drop out. In-flight sends remain authoritative
+  marked in the steps with readable labels. Reused numbers retain earlier-source
+  order after reload and get message-qualified answer lines. Merging preserves the
+  open panel, current question and input focus. One send or confirmed discard handles
+  the whole sequence; untouched older question sets drop out. In-flight sends remain authoritative
   across reconnects and transcript reloads. Bare HTTP(S) URLs in transcript prose
   become safe new-tab links, excluding trailing sentence punctuation and leaving
   code unchanged ([#174](https://github.com/VRTFinland/jailbee/issues/174)).

@@ -9,6 +9,7 @@ export interface DraftKey extends DraftSession {
 }
 
 export interface AnswerDraft {
+  sourceOrder?: number
   sourceText: string
   answers: { value: string; note: string }[]
 }
@@ -100,7 +101,10 @@ function parseDraft(raw: string): AnswerDraft | null {
       const item = answer as Record<string, unknown>
       return typeof item.value === 'string' && typeof item.note === 'string'
     })) return null
-    return { sourceText: draft.sourceText, answers: draft.answers.map((item: { value: string; note: string }) => ({ value: item.value, note: item.note })) }
+    return {
+      ...(typeof draft.sourceOrder === 'number' && Number.isSafeInteger(draft.sourceOrder) && draft.sourceOrder >= 0 ? {sourceOrder: draft.sourceOrder} : {}),
+      sourceText: draft.sourceText, answers: draft.answers.map((item: { value: string; note: string }) => ({ value: item.value, note: item.note })),
+    }
   } catch {
     return null
   }
