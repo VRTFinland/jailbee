@@ -51,6 +51,7 @@ class ConnectionFollows:
         self._followers: dict[FollowKey, Follower] = {}
         self._chat_tasks: dict[FollowKey, asyncio.Task[None]] = {}
         self._chat_status: dict[FollowKey, ChatAvailability] = {}
+        self._states: dict[FollowKey, str | None] = {}
 
     async def handle(self, message: Subscribe | Unsubscribe) -> None:
         if isinstance(message, Unsubscribe):
@@ -111,7 +112,22 @@ class ConnectionFollows:
             )
 
         self._followers[key] = ctx.follows.follow(key, source, path, offset, deliver, meta)
-        self._chat_tasks[key] = asyncio.create_task(self._watch_chat(key))
+        self._states[key] = self._state(key)
+        if ctx.deps.agent_chat and key.subagent_id is None:
+            self._chat_tasks[key] = asyncio.create_task(self._watch_chat(key))
+
+    async def refresh_states(self) -> None:
+        """Publish live state from snapshot wake-ups, independently of chat rights."""
+        for key, follower in list(self._followers.items()):
+            current = self._state(key)
+            if current == self._states.get(key):
+                continue
+            if not await self._authorized():
+                return
+            self._states[key] = current
+            await self._send(
+                TranscriptAppend(key=key, entries=[], offset=follower.offset, agent_state=current)
+            )
 
     def _state(self, key: FollowKey) -> str | None:
         if key.subagent_id is not None:
@@ -127,11 +143,10 @@ class ConnectionFollows:
             )
 
         previous = await availability()
-        previous_state = self._state(key)
         if previous is not None:
             self._chat_status[key] = previous
         if (
-            (previous is not None or previous_state is not None)
+            previous is not None
             and await self._authorized()
             and key in self._followers
         ):
@@ -141,7 +156,7 @@ class ConnectionFollows:
                     entries=[],
                     offset=self._followers[key].offset,
                     chat=previous,
-                    agent_state=previous_state,
+                    agent_state=self._state(key),
                 )
             )
         while True:
@@ -149,23 +164,23 @@ class ConnectionFollows:
             if not await self._authorized():
                 return
             current = await availability()
-            current_state = self._state(key)
             if current is not None:
                 self._chat_status[key] = current
-            if (current != previous or current_state != previous_state) and key in self._followers:
-                previous, previous_state = current, current_state
+            if current != previous and key in self._followers:
+                previous = current
                 await self._send(
                     TranscriptAppend(
                         key=key,
                         entries=[],
                         offset=self._followers[key].offset,
                         chat=current,
-                        agent_state=current_state,
+                        agent_state=self._state(key),
                     )
                 )
 
     def _drop(self, key: FollowKey) -> None:
         self._chat_status.pop(key, None)
+        self._states.pop(key, None)
         task = self._chat_tasks.pop(key, None)
         if task is not None:
             task.cancel()

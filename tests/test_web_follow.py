@@ -464,6 +464,26 @@ def test_a_batch_of_only_hidden_records_still_advances_the_offset(
         assert message["offset"] == transcript.stat().st_size
 
 
+@pytest.mark.parametrize("subagent", [False, True])
+def test_follow_without_chat_does_not_start_a_polling_task(started, watches, subagent):
+    import asyncio
+
+    client, token = started
+    object.__setattr__(client.app.state.web.deps, "agent_chat", subagent)
+
+    async def pollers() -> int:
+        return sum(
+            task.get_coro().__qualname__ == "ConnectionFollows._watch_chat"
+            for task in asyncio.all_tasks()
+        )
+
+    with connect(client, token) as ws:
+        subscribe(ws, 0, **({"session_id": FIXTURE_SESSION, "subagent_id": SUBAGENT} if subagent else {}))
+        wait_until(lambda: len(watches.open) == 1)
+        assert client.portal is not None
+        assert client.portal.call(pollers) == 0
+
+
 def test_follow_reports_chat_changes_without_transcript_writes(started, monkeypatch):
     from jailbee.web.protocol import ChatAvailability
 
