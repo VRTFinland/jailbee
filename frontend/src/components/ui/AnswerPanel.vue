@@ -86,6 +86,7 @@ function answerKey(event: KeyboardEvent) {
         event.preventDefault()
         if (textField && question.value && question.value.options.length) void focusAnswer()
         else if (textField && question.value && question.value.recommendation === 'yes') void focusAnswer()
+        else if (textField) root.value?.focus()
         else { open.value = false; void nextTick(() => root.value?.querySelector<HTMLElement>('[aria-label="Expand answers"]')?.focus()) }
         return
     }
@@ -138,7 +139,7 @@ onBeforeUnmount(() => { resize?.disconnect(); mutation?.disconnect(); profileObs
 </script>
 
 <template>
-    <aside ref="root" class="answer-panel" aria-label="Answer questions" @keydown="pageKey($event); answerKey($event)">
+    <aside ref="root" class="answer-panel" aria-label="Answer questions" tabindex="-1" @keydown="pageKey($event); answerKey($event)">
         <header class="panel-header">
             <span class="question-title" :title="question ? `Q${question.number} · ${question.title} — ${question.body}` : 'Summary'">{{ question ? `Q${question.number} · ${question.title} — ${question.body}` : 'Summary' }}</span>
             <nav class="steps" aria-label="Answer steps">
