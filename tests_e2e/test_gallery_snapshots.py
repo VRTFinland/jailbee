@@ -37,7 +37,15 @@ def capture_overlay(page: Page, overlay: Locator) -> bytes:
             },
         )
         after = overlay.bounding_box()
-        assert after is not None and all(abs(box[k] - after[k]) < 1 for k in box)
+        assert after is not None and all(
+            abs(before - current) < 1
+            for before, current in (
+                (box["x"], after["x"]),
+                (box["y"], after["y"]),
+                (box["width"], after["width"]),
+                (box["height"], after["height"]),
+            )
+        )
         return base64.b64decode(image["data"])
     finally:
         cdp.detach()
