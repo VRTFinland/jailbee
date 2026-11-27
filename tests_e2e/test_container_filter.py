@@ -66,7 +66,7 @@ def test_filters_keep_context_parent_and_quiet_counts_persist_and_follow_snapsho
     expect(active).to_have_attribute("aria-pressed", "true")
     page.keyboard.press("Escape")
     expect(rows).to_have_count(2)
-    page.locator(".repo-heading a").click()
+    page.locator('[data-repo="work"] .repo-heading a').click()
     reveal_setting(page, "button", "Active")
     expect(active).to_have_attribute("aria-pressed", "true")
     page.keyboard.press("Escape")
