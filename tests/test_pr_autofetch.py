@@ -424,6 +424,7 @@ def test_metadata_timeout_retries_after_interval():
 def test_read_pr_state_bounds_commands_and_requests_draft(mocker):
     import json
     import subprocess
+
     from jailbee.pr_autofetch import read_pr_state
 
     responses = [

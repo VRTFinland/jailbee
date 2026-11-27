@@ -255,6 +255,7 @@ def test_card_settings_broadcast_validation_and_last_write(started: tuple[TestCl
 
 def test_card_settings_database_work_runs_off_event_loop(started, monkeypatch):
     import threading
+
     from jailbee.web import card_settings
 
     calls = []
