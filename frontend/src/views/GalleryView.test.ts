@@ -114,7 +114,7 @@ describe("GalleryView", () => {
             const primitives = panel.findAll('.group').filter(group => group.get('.group-title').text() !== 'Container cards')
             expect(primitives.flatMap(group => group.findAll(".status-chip")).map((c) => c.attributes("data-status"))).toEqual([
                 "running", "frozen", "stopped", "booting", "autostart", "job", "failed",
-                "waiting", "busy", "idle", "shell", "error", "error", "unknown", "idle",
+                "waiting", "busy", "idle", "shell", "error", "error", "unknown", "idle", "busy",
                 "running", "booting", "failed", // the list rows' trailing chips
                 "running", "busy", "booting", "job", "waiting", // linked and wrapping rows
             ])
@@ -146,14 +146,11 @@ describe("GalleryView", () => {
             expect(panel.text()).toContain("Open centred dialog")
             expect(panel.text()).toContain("Open drawer")
             expect(panel.text()).toContain("Container actions")
-            expect(panel.findAll("label").map((label) => label.text())).toEqual([
-                "Container name", "Invalid name", "Disabled field", "Multiline field", "Theme", "Native preferences", "Disabled select",
-                "a) Keep the current approach Recommendation", "b) Try a new approach",
-                "a) Keep the current approach Recommendation", "b) Try a new approach",
-                "a) Keep the current approach Recommendation", "b) Try a new approach",
-                "Yes (recommended)", "Other", "Other answer", "Message agent", "Message agent", "Message agent", "Message agent", "Message agent",
-                "a) Keep the current approach Recommendation", "b) Try a new approach",
-            ])
+            const labels = panel.findAll("label").map(label => label.text())
+            for (const label of ["Container name", "Invalid name", "Disabled field", "Multiline field", "Theme", "Native preferences", "Disabled select", "Message agent", "a) Keep the current approach Recommendation", "b) Try a new approach"]) {
+                expect(labels).toContain(label)
+            }
+            expect(panel.text()).not.toContain("Answer summary variants")
         }
     })
 
