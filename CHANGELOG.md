@@ -58,7 +58,7 @@ before editing `## Unreleased`.
   questions and dismissal; a newly connected dashboard sees the output so far.
   Any permitted dashboard can answer a question: the first answer wins and an
   open question elsewhere closes with a notice. Only the originating dashboard
-  opens questions and critical output automatically. Closing a dashboard cancels
+  opens questions automatically under the interaction rule. Closing a dashboard cancels
   nothing, and the service stays alive while an action runs or a question waits.
   Remote start, answer, abort and dismissal requests follow the transport's host-side policy;
   disallowed questions remain visible read-only. The state database retains the
@@ -74,8 +74,8 @@ before editing `## Unreleased`.
 - Background commands in the terminal dashboard leave questions in Notifications
   (`Q`) instead of interrupting another task. Select an awaiting entry to answer
   it; several commands can wait independently, without a timeout. Questions
-  still open immediately while you are with the action (its critical modal is
-  on top, or no interaction has followed dispatch or your previous answer).
+  still open immediately while you are with the action (no interaction has
+  followed dispatch or your previous answer).
   Each question shows the command, target and output tail, with `Later` (Esc)
   to keep it waiting and `Abort command` (Ctrl-C) to cancel explicitly; a closed
   command channel removes its question, including beneath another screen.
@@ -339,8 +339,9 @@ before editing `## Unreleased`.
   until dismissed (each keeps its last ~64 KB of output). Routine actions no
   longer pop up an output screen when they end: a short notice says they
   finished, with a `Q` hint and, for a failure, the last output line. Verbs run
-  for their output (diff, job log, egress list, merge, PR push, doctor,
-  disk usage, the command line) open it automatically. The `⟳ running · ⚠ attention` badge
+  for their output (diff, job log, egress list, doctor,
+  disk usage, and commands typed into the command line except merge, pull, PR
+  push and `git push --merge`) open it automatically. The `⟳ running · ⚠ attention` badge
   sits at the top-right of the title, using the active theme's bold accent colour
   for running work and red/bold for non-zero attention; zero counts stay dim.
   Its running glyph advances once per refresh without redrawing the body and stops
@@ -369,11 +370,8 @@ before editing `## Unreleased`.
   "Pick a different name", not a failure. Failures before the create worker
   starts (including spawn errors) stay as failed entries until dismissed
   ([#146](https://github.com/VRTFinland/jailbee/issues/146)).
-  The critical actions (`merge` or `git merge`, `git push --merge`, `git pull`, `pr push`) open
-  directly in their entry's live screen as a modal and refuse every terminal
-  hand-off while they run in the foreground; `b` (continue in the background)
-  or closing the modal turns them into ordinary entries, and a result that
-  ends in the modal stays until it is closed.
+  Merge, pull and PR push run as ordinary background actions: inspect their
+  output in the queue, and hand off the terminal while they run.
 - The documentation site has a task-first "User guide" section in place of "Daily use"
   ([#150](https://github.com/VRTFinland/jailbee/issues/150)): Getting started, seven
   new guide pages (being written), Remote GUI, FAQ and Troubleshooting. Commands,

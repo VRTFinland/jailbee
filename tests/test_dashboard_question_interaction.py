@@ -13,7 +13,8 @@ from tests.dashboard_fixtures import ci
 from tests.dashboard_pilot import make_app
 
 
-def test_question_opens_after_dispatch_without_interaction(mocker, tmp_path):
+@pytest.mark.parametrize("argv", [["start", "alpha-a"], ["merge", "alpha-a"], ["git", "pull", "alpha-a"], ["pr", "push", "alpha-a"], ["git", "merge", "alpha-a"], ["git", "push", "alpha-a", "--merge"]])
+def test_question_opens_after_dispatch_without_interaction(mocker, tmp_path, argv):
     def run(argv, *, on_prompt, **kwargs):
         on_prompt(Prompt(1, "text", "Name?"))
         return drunner.RunResult(status=0)
@@ -24,7 +25,7 @@ def test_question_opens_after_dispatch_without_interaction(mocker, tmp_path):
 
     async def scenario():
         async with app.run_test() as pilot:
-            app.session.run_dashboard_command("alpha-a", "container", ["start", "alpha-a"])
+            app.session.run_dashboard_command("alpha-a", "container", argv)
             async with asyncio.timeout(5):
                 while not isinstance(app.screen, pm.TextModal):
                     await pilot.pause(0.01)
@@ -32,7 +33,8 @@ def test_question_opens_after_dispatch_without_interaction(mocker, tmp_path):
     asyncio.run(scenario())
 
 
-def test_key_after_dispatch_defers_question(mocker, tmp_path):
+@pytest.mark.parametrize("argv", [["start", "alpha-a"], ["merge", "alpha-a"], ["git", "pull", "alpha-a"], ["pr", "push", "alpha-a"], ["git", "merge", "alpha-a"], ["git", "push", "alpha-a", "--merge"]])
+def test_key_after_dispatch_defers_question(mocker, tmp_path, argv):
     release = Event()
 
     def run(argv, *, on_prompt, **kwargs):
@@ -47,7 +49,7 @@ def test_key_after_dispatch_defers_question(mocker, tmp_path):
     async def scenario():
         async with app.run_test() as pilot:
             try:
-                app.session.run_dashboard_command("alpha-a", "container", ["start", "alpha-a"])
+                app.session.run_dashboard_command("alpha-a", "container", argv)
                 await pilot.press("down")
                 release.set()
                 async with asyncio.timeout(5):
@@ -205,12 +207,6 @@ def test_question_arriving_during_blocking_handoff_opens_queue_not_modal(
         ({"overlay": "other"}, False),
         ({"on_top": False}, False),
         ({"suspended": True}, False),
-        ({"critical": True, "foreground": True, "dispatch_interaction": None}, True),
-        ({"critical": True, "foreground": True, "overlay": "other"}, True),
-        ({"critical": True, "foreground": True, "on_top": False}, False),
-        ({"critical": True, "foreground": True, "suspended": True}, False),
-        ({"critical": False, "foreground": True}, False),
-        ({"critical": True, "foreground": False, "dispatch_interaction": None}, False),
         ({"interaction": 0, "dispatch_interaction": 0}, True),
     ],
 )
@@ -218,8 +214,6 @@ def test_routing_uses_visibility_suspension_and_interaction_epochs(changes, expe
     from jailbee.dashboard.notifications import should_show_question
 
     inputs = dict(
-        critical=False,
-        foreground=False,
         on_top=True,
         overlay="none",
         dispatch_interaction=7,

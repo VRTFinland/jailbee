@@ -71,9 +71,8 @@ what you are doing. A silent notice names the command and `Q`; select its
 Several commands can wait independently, without a timeout. If a command's
 prompt channel closes, its question is removed, even beneath another screen;
 the command's final state stays in the queue. A question opens
-immediately while you are with its action: its critical output modal is on top,
-or you have not pressed a key, clicked or opened another overlay since starting
-it or answering its previous question. Refreshes do not count as interaction.
+immediately while you are with its action: you have not pressed a key, clicked
+or opened another overlay since starting it or answering its previous question. Refreshes do not count as interaction.
 Each question shows the command, its target and the tail of its output.
 **Later**, also Esc, closes it without answering; reopen it from the queue when
 ready. **Abort command**, also Ctrl-C within the question, cancels the command.
@@ -89,8 +88,9 @@ Background actions run in the per-user state service through the shared action
 runner, not in the terminal dashboard. Every connected dashboard in the same
 repository scope sees the entries and live output; connecting later includes the
 output so far. Dismissing a finished entry clears it in every dashboard.
-Critical output opens automatically only in the dashboard that started it;
-other dashboards can inspect its entry without a terminal hand-off block.
+Merge, pull and PR push run like other background actions: their output stays
+in the queue, failures show a notice with the last output line and a failed
+entry, and running actions do not block terminal hand-offs.
 Lifecycle jobs remain in the same queue alongside these actions.
 
 Entries and their capped output tails are stored in the host state database

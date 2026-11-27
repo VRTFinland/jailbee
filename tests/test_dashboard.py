@@ -2438,11 +2438,11 @@ def test_dispatch_style_classifies_every_menu_verb():
     """`git diff` is long enough to want a pager; the other printing verbs get
     a keypress pause, because Live repaints over their output on return."""
     assert ddispatch.dispatch_style("git diff") == "paged"
-    for verb in ("pr push", "git push --pr", "git retarget", "job log", "job log --follow"):
+    for verb in ("git push --pr", "git retarget", "job log", "job log --follow"):
         assert ddispatch.dispatch_style(verb) == "output", verb
     for verb in ("git push", "git pull"):
         assert ddispatch.dispatch_style(verb) == "report", verb
-    for verb in ("tmux", "shell", "ide", "chrome", "net loose", "restart", "destroy"):
+    for verb in ("tmux", "shell", "ide", "chrome", "net loose", "restart", "destroy", "merge", "pr push"):
         assert ddispatch.dispatch_style(verb) == "plain", verb
 
 
@@ -2488,7 +2488,7 @@ def test_every_printing_verb_is_a_real_menu_verb():
     assert ddispatch._REPORT_VERBS <= dmenus.PRINTING_VERBS
     assert (
         ddispatch._OUTPUT_VERBS | ddispatch._PAGED_VERBS | ddispatch._REPORT_VERBS
-        == dmenus.PRINTING_VERBS
+        == dmenus.PRINTING_VERBS - {"merge", "pr push"}
     )
 
 
@@ -2543,7 +2543,7 @@ def test_dispatch_action_pauses_when_a_push_failed(mocker, tmp_path):
     wait.assert_called_once_with()
 
 
-def test_dispatch_action_pauses_after_merge(mocker, tmp_path):
+def test_dispatch_action_does_not_pause_after_merge(mocker, tmp_path):
     run = mocker.patch.object(tsession.subprocess, "run")
     run.return_value.returncode = 0
     wait = patch_pause(mocker)
@@ -2551,7 +2551,7 @@ def test_dispatch_action_pauses_after_merge(mocker, tmp_path):
     ddispatch._dispatch_action(_dispatch_target(tmp_path), "merge", "alpha-x")
 
     assert run.call_args.args[0][:3] == ["jailbee", "merge", "alpha-x"]
-    wait.assert_called_once_with()
+    wait.assert_not_called()
 
 
 def test_dispatch_action_does_not_pause_after_an_interactive_verb(mocker, tmp_path):

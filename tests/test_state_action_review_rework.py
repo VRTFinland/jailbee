@@ -33,7 +33,6 @@ def test_busy_repo_does_not_evict_another_repos_finished_history(runtime_dir, tm
                 ["ls"],
                 root,
                 "t",
-                False,
                 "local",
                 "none",
                 root,
@@ -78,9 +77,7 @@ def test_batch_remnant_is_interrupted_before_and_after_reconnect(runtime_dir, tm
         client.run_action_batch(
             RunActionBatch(
                 [
-                    RunAction(
-                        i, ["ls"], str(tmp_path), "t", False, "local", "none", str(tmp_path), "repo"
-                    )
+                    RunAction(i, ["ls"], str(tmp_path), "t", "local", "none", str(tmp_path), "repo")
                     for i in (1, 2)
                 ]
             )
@@ -140,7 +137,7 @@ def test_remote_dismiss_requires_current_command_policy(
         local.wait_first_snapshot(3)
         remote.wait_first_snapshot(3)
         local.run_action(
-            RunAction(1, ["ls"], str(tmp_path), "t", False, "local", "none", str(tmp_path), "repo")
+            RunAction(1, ["ls"], str(tmp_path), "t", "local", "none", str(tmp_path), "repo")
         )
         _until(
             lambda: (
@@ -219,7 +216,7 @@ def test_remote_output_burst_reuses_scope_until_invalidation(
         local.wait_first_snapshot(3)
         remote.wait_first_snapshot(3)
         local.run_action(
-            RunAction(1, ["ls"], str(tmp_path), "t", False, "local", "none", str(tmp_path), "repo")
+            RunAction(1, ["ls"], str(tmp_path), "t", "local", "none", str(tmp_path), "repo")
         )
         _until(lambda: 1 in remote.action_entries() and bool(children))
         before = len(loads), len(queries)

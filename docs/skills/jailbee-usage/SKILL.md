@@ -1947,10 +1947,9 @@ refreshes, `q` quits. On a narrow terminal Enter on a leaf row (a description,
 a reply, a comment) shows the preview in the list's place; Esc goes back. Off a terminal it prints the overview table. The
 dashboard's container menu opens the same box for its container. Dashboard
 publication uses the shared action runner, including over SSH. Questions wait
-in Notifications (`Q`) unless the user is still with the action (its critical
-output modal is on top, or no interaction followed dispatch or the previous
-answer). Select an awaiting entry to answer; its modal shows the command,
-target and output tail. `Later` / Esc leaves the command waiting without a
+in Notifications (`Q`) unless the user is still with the action (no interaction
+followed dispatch or the previous answer). Select an awaiting entry to answer;
+its modal shows the command, target and output tail. `Later` / Esc leaves the command waiting without a
 timeout; `Abort command` / Ctrl-C in the question cancels it. A closed prompt
 channel removes the command's question, even beneath another screen. Returning from
 tmux opens the queue for new questions, not a question modal. Quitting asks
@@ -1960,9 +1959,9 @@ state service: entries and live output are shared across dashboards in the same
 repo scope, including output so far on reconnect. Dismissing a finished entry
 clears it everywhere. Entries persist in the state database; entries left live
 at a service restart become interrupted and count as failures needing attention.
-Critical foreground output belongs only to the originating dashboard. This first
-slice cancels service-hosted questions; shared question delivery and action-aware
-service lifetime follow separately. Each modal accepts its first answer or Later/Abort
+Only the originating dashboard opens questions automatically under that rule;
+other dashboards can answer them from the queue. Running actions do not block
+terminal hand-offs. Each modal accepts its first answer or Later/Abort
 choice only; repeated input queued for it cannot dismiss another screen.
 Output, URLs and failure reasons stay in the
 queue. PR creations use it too; only the standalone manager hands over a terminal. The

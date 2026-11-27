@@ -82,6 +82,7 @@ from jailbee.dashboard.dispatch import (
     _wait_for_return,
     action_cli_argv,
     action_style,
+    command_line_style,
     command_needs_pause,
     dispatch_style,
 )
@@ -137,7 +138,6 @@ from jailbee.dashboard.notifications import (
     JobRow,
     NotificationQueue,
     QueueEntry,
-    is_critical,
     job_rows,
 )
 from jailbee.dashboard.outbox import OutboxState
@@ -430,14 +430,12 @@ class Terminal(Protocol):
         *,
         failed: bool,
         live: bool = False,
-        background: bool = False,
         on_close: Callable[[], None] | None = None,
     ) -> None:
         """Show an action's captured ``text`` until the user dismisses it.
 
         ``live``: :meth:`update_output` may replace the text while it stays open.
-        ``background``: the screen offers "continue in background" (key ``b``; closing it
-        means the same). ``on_close`` is called whenever the screen goes away.
+        ``on_close`` is called whenever the screen goes away.
         """
         ...
 
@@ -532,7 +530,7 @@ class _EntryProgress:
         entry_id = self._ids[index]
         self._session.queue.replace_output(entry_id, text)
         self._session.queue_changed()
-        if entry_id in (self._session._following, self._session._modal_entry):
+        if entry_id == self._session._following:
             self._session.terminal.update_output(text)
 
     def question(self, index: int, asking: bool) -> None:
@@ -603,7 +601,6 @@ class DashboardSession:
         self.questions = QuestionRouter(self.queue)
         self._queue_frame = 0
         self._following: int | None = None  # the entry whose output screen follows it live
-        self._modal_entry: int | None = None  # the critical entry whose modal is open
         self._handed_off = False
         # Grant edits made here, shown until the gathered snapshot catches up (see _patch_grant).
         self._grant_patches: dict[str, _GrantPatch] = {}
@@ -733,7 +730,6 @@ class DashboardSession:
                     state=item.state,
                     status=item.status,
                     output=item.output,
-                    critical=item.critical,
                 )
             )
         self.queue.sync_shared(entries)
@@ -991,17 +987,11 @@ class DashboardSession:
             self.queue.start(
                 commands[i] if commands is not None else f"jailbee {label}",
                 targets[i] if targets is not None else self._entry_target(run.argv, repos[i]),
-                critical=is_critical(run.argv),
             )
             for i, run in enumerate(runs)
         ]
         self.questions.dispatched(ids)
         self.queue_changed()
-        # A critical action's result is the modal's (or, once sent to the
-        # background, the queue's): no output screen of its own on the end.
-        if any((e := self.queue.get(i)) is not None and e.critical for i in ids):
-            style = "plain"
-        self._open_next_modal()
 
         def finished(outcome: ActionOutcome) -> None:
             self.notice_until = 0.0  # the running notice is over
@@ -1035,10 +1025,10 @@ class DashboardSession:
             result = outcome.results[i] if i < len(outcome.results) else None
             output = outcome.outputs[i] if i < len(outcome.outputs) else ""
             if result is None or result.refused is not None:
-                self._drop_entry(entry_id, (result.refused if result else None) or "not run")
+                self.queue.drop(entry_id)
                 continue
             if result.error is not None and not output:
-                self._drop_entry(entry_id, result.error)  # never started
+                self.queue.drop(entry_id)  # never started
                 continue
             # (An error with output: the run started and failed after; keep what it printed.)
             self.queue.finish(entry_id, result.status if result.status is not None else 1, output)
@@ -1051,14 +1041,6 @@ class DashboardSession:
         ):
             self._following = None
         self.queue_changed()
-
-    def _drop_entry(self, entry_id: int, why: str) -> None:
-        """Forget an entry that never ran; a modal it opened says why and goes on closing."""
-        self.queue.drop(entry_id)
-        if entry_id == self._modal_entry:
-            self.terminal.update_output(why)
-
-    # -- critical actions: the modal and the hand-off block ---------------------
 
     def user_interacted(self) -> None:
         """Record input without treating refreshes as user activity."""
@@ -1091,52 +1073,6 @@ class DashboardSession:
         if not show:
             self.set_notice(f"'{entry.command}' awaiting answer · {queue_key}: queue")
         return show
-
-    def question_in_foreground(self, entry_id: int) -> bool:
-        """Whether this entry owns the critical action modal currently open."""
-        entry = self.queue.get(entry_id)
-        return bool(entry and entry.critical and entry.foreground and self._modal_entry == entry_id)
-
-    def _open_next_modal(self) -> None:
-        """Open the modal of the oldest critical entry still in the foreground, if none is open."""
-        if self._modal_entry is not None:
-            return
-        entries = self.queue.foreground_entries()
-        if not entries:
-            return
-        entry = entries[0]
-        self._modal_entry = entry.id
-        self._following = None if entry.finished else entry.id
-        self.terminal.show_output(
-            entry.command,
-            entry.output or (QUEUE_NO_OUTPUT_YET if not entry.finished else ""),
-            failed=entry.state in ("failed", "interrupted"),
-            live=True,
-            background=True,
-            on_close=lambda: self._modal_closed(entry.id),
-        )
-
-    def _modal_closed(self, entry_id: int) -> None:
-        """Continue in background, or any close of a critical modal: the entry turns ordinary."""
-        if self._modal_entry != entry_id:
-            return
-        self._modal_entry = None
-        self._following = None
-        self.queue.send_to_background(entry_id)
-        self.queue_changed()
-        self._open_next_modal()
-
-    def _hand_off_refused(self) -> bool:
-        """Whether a running critical action forbids a terminal hand-off (and say why)."""
-        blocker = self.queue.blocking_entry()
-        if blocker is None:
-            return False
-        self.set_notice(
-            f"'{blocker.command}' is running in the foreground: wait for it, "
-            "or continue in the background (b in its view) to hand off the terminal",
-            FAILURE_NOTICE_SECONDS,
-        )
-        return True
 
     def _entry_output(self, entry_id: int, chunk: str) -> None:
         self.queue.append(entry_id, chunk)
@@ -1387,8 +1323,6 @@ class DashboardSession:
             if style == "paged":
                 argv.append("--color")  # the output screen renders it; a pipe would turn it off
             self.run_action(repo, argv, style=style, label=f"{verb} {target}", target=target)
-            return
-        if self._hand_off_refused():
             return
         try:
             rc = self.terminal.hand_off(
@@ -1703,8 +1637,6 @@ class DashboardSession:
                 then=then,
                 target=target,
             )
-            return None
-        if self._hand_off_refused():
             return None
         try:
             rc = self.terminal.hand_off(
@@ -3810,8 +3742,6 @@ class DashboardSession:
         argv = ["jailbee", "config", "edit", *repo.flags()]
         if global_layer:
             argv.append("--global")
-        if self._hand_off_refused():
-            return
         try:
             rc = self.terminal.hand_off(
                 lambda: subprocess.run(argv, check=False, cwd=repo.cwd()).returncode
@@ -3853,11 +3783,9 @@ class DashboardSession:
             self.set_notice(str(exc))
             return
         if not is_attach_style(argv):
-            # Everything the line can run that is not an attach verb: its output
-            # opens when it ends (it is also a queue entry); its questions are modals.
-            self.run_action(repo, argv, style="output", label=" ".join(argv))
-            return
-        if self._hand_off_refused():
+            path = ssh_router.command_path(argv)
+            style = command_line_style(path, argv)
+            self.run_action(repo, argv, style=style, label=" ".join(argv))
             return
         try:
 
@@ -4804,9 +4732,7 @@ class DashboardSession:
             entry_id = (
                 None
                 if "--background" in canonical
-                else self.queue.start(
-                    f"jailbee {' '.join(canonical)}", name, critical=is_critical(canonical)
-                )
+                else self.queue.start(f"jailbee {' '.join(canonical)}", name)
             )
             try:
                 self.jobs.start(

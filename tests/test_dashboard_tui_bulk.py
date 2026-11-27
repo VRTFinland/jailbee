@@ -36,7 +36,7 @@ def test_batch_fake_exposes_all_entries_before_first_finishes(tmp_path):
 
     client.action_runner = run
     requests = [
-        RunAction(i, [str(i)], str(tmp_path), "x", False, "origin", "none", str(tmp_path), "repo")
+        RunAction(i, [str(i)], str(tmp_path), "x", "origin", "none", str(tmp_path), "repo")
         for i in (1, 2)
     ]
     try:
@@ -66,7 +66,7 @@ def test_batch_fake_stops_after_refusal_or_error(tmp_path, result):
 
     client.action_runner = run
     requests = [
-        RunAction(i, [str(i)], str(tmp_path), "x", False, "origin", "none", str(tmp_path), "repo")
+        RunAction(i, [str(i)], str(tmp_path), "x", "origin", "none", str(tmp_path), "repo")
         for i in (1, 2)
     ]
     client.run_action_batch(RunActionBatch(requests))
@@ -237,7 +237,6 @@ def test_each_parallel_bulk_action_is_a_queue_entry(mocker, tmp_path):
     assert (done.state, done.status) == ("done", 0)
     assert (failed.state, failed.status, failed.output) == ("failed", 1, "boom")
     assert session.queue.counts().failed == 1
-    assert not any(e.critical for e in session.queue)
 
 
 def test_a_bulk_child_that_cannot_start_leaves_no_queue_entry(mocker, tmp_path):
@@ -960,8 +959,7 @@ def test_one_failed_run_is_its_own_entry_and_no_screen_pops_up(mocker, tmp_path)
     session.begin_bulk("git pull", confirmed=True)
 
     assert child.call_count == 2
-    # `git pull` is critical: only the first run's modal opened, no output screen at the end.
-    assert [t for t, _, _ in session.terminal.shown] == ["jailbee git pull alpha-a"]
+    assert getattr(session.terminal, "shown", []) == []
     alpha, beta = session.queue
     assert (alpha.state, beta.state) == ("done", "failed")
     assert "alpha-a" in alpha.output and "beta-a" in beta.output  # one entry per run
@@ -1558,9 +1556,3 @@ def test_a_failed_background_destroy_is_a_queue_row():
 
     assert background.JOB_DESTROY in LIFECYCLE_JOB_KINDS
 
-
-def test_parallel_verbs_are_never_critical():
-    from jailbee.dashboard.bulk import PARALLEL_VERBS
-    from jailbee.dashboard.notifications import is_critical
-
-    assert not any(is_critical(verb.split()) for verb in PARALLEL_VERBS)

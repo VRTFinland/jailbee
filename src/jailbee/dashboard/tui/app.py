@@ -239,7 +239,6 @@ class DashboardApp(App[int], inherit_bindings=False):
         self._shared_questions: dict[int, int] = {}
         self._question_modals: dict[int, Screen[Any]] = {}
         self._output_screen: OutputScreen | None = None  # the one a live entry follows
-        self._critical_screen: OutputScreen | None = None
 
     # --- Terminal protocol -------------------------------------------------
 
@@ -340,16 +339,12 @@ class DashboardApp(App[int], inherit_bindings=False):
         *,
         failed: bool,
         live: bool = False,
-        background: bool = False,
         on_close: Callable[[], None] | None = None,
     ) -> None:
-        if not background:
-            self.session.user_interacted()
-        screen = OutputScreen(title, text, failed=failed, background=background)
+        self.session.user_interacted()
+        screen = OutputScreen(title, text, failed=failed)
         if live:  # only a live screen is ever rewritten; a plain one stacked on top leaves it be
             self._output_screen = screen
-        if background:  # identify the critical modal, not whichever output last streamed
-            self._critical_screen = screen
         self.push_screen(screen, None if on_close is None else lambda _result: on_close())
 
     def update_output(self, text: str, failed: bool = False) -> None:
@@ -422,12 +417,7 @@ class DashboardApp(App[int], inherit_bindings=False):
             answer = asyncio.get_running_loop().create_future()
             self._answers.register(entry_id, answer)
             origin = item.origin == client.dashboard_id
-            on_top = origin and (
-                self.session.question_in_foreground(entry_id)
-                and self.screen is self._critical_screen
-                if entry.foreground
-                else not self.modal_open
-            )
+            on_top = origin and not self.modal_open
             show = self.session.question_arrived(
                 entry_id, question.prompt, on_top=on_top, queue_key="Q"
             )
@@ -474,13 +464,7 @@ class DashboardApp(App[int], inherit_bindings=False):
             if self.session.question_arrived(
                 entry.id,
                 prompt,
-                on_top=not handed_off
-                and (
-                    self.session.question_in_foreground(entry.id)
-                    and self.screen is self._critical_screen
-                    if entry.foreground
-                    else not self.modal_open
-                ),
+                on_top=not handed_off and not self.modal_open,
                 queue_key="Q",
             ):
                 self.show_question(entry.id)

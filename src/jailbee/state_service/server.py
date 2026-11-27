@@ -406,7 +406,6 @@ class StateServer:
             request.argv,
             cwd,
             request.target,
-            request.critical,
             request.origin,
             client.transport,
             root,

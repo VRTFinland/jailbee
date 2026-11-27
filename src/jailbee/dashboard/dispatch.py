@@ -13,7 +13,7 @@ import os
 import subprocess
 import sys
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Literal
 
@@ -41,11 +41,32 @@ _REPORT_VERBS: frozenset[str] = frozenset({"git push", "git pull"})
 # The orphan lifecycle verbs: terminal-dashboard only (so not in the Qt-shared
 # `PRINTING_VERBS`), and nothing else says whether they worked.
 _ORPHAN_OUTPUT_VERBS: frozenset[str] = frozenset({"orphan start", "orphan stop", "orphan destroy"})
-_OUTPUT_VERBS: frozenset[str] = PRINTING_VERBS - _PAGED_VERBS - _REPORT_VERBS
+_OUTPUT_VERBS: frozenset[str] = (
+    PRINTING_VERBS
+    - _PAGED_VERBS
+    - _REPORT_VERBS
+    - {
+        "merge",
+        "pr push",
+    }
+)
 
 # "report" is "output" whose pause is kept only for a failure or a warning:
 # a clean run has nothing the user still needs to read.
 DispatchStyle = Literal["paged", "output", "report", "plain"]
+
+# Command-line actions normally show their output, except operations whose
+# outcome is already reported by the queue and its notice.
+_QUEUE_ONLY_COMMANDS = frozenset({"git merge", "git pull", "pr push"})
+_QUEUE_ONLY_OPTIONS = {"git push": "--merge"}
+
+
+def command_line_style(path: str, argv: Sequence[str]) -> DispatchStyle:
+    """Choose the output policy for a canonical command-line leaf."""
+    option = _QUEUE_ONLY_OPTIONS.get(path)
+    if path in _QUEUE_ONLY_COMMANDS or (option is not None and option in argv):
+        return "plain"
+    return "output"
 
 
 def dispatch_style(verb: str) -> DispatchStyle:

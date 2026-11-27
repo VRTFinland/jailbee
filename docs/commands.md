@@ -759,9 +759,8 @@ and keeps drawing while it runs; the status line names the running command.
   waits in Notifications (`Q`): a short, silent notice names the command.
   Select its awaiting entry with Enter or a click to answer; the command keeps
   waiting until then without a timeout, and several commands can wait independently.
-  A question opens at once while you are with its action: its critical output
-  modal is on top, or no key, click or other overlay has followed dispatch or
-  the previous answer to that command. Periodic refreshes do not count.
+  A question opens at once while you are with its action: no key, click or
+  other overlay has followed dispatch or the previous answer to that command. Periodic refreshes do not count.
   Every question shows its command, target and output tail.
   The question uses the same modal in either case:
   a compact "No" / "Yes" list for a confirmation, a list for a single choice,
@@ -790,8 +789,9 @@ and keeps drawing while it runs; the status line names the running command.
   "awaiting answer", whether queued or displayed. A routine action pops up no output screen when
   it ends: a short notice says it finished (`done`, or `exited N` with the
   last output line), followed by a `Q` hint. Verbs run for their output (`git diff`,
-  `job log`, `net egress ls`, `merge`, `pr push`, `git push --pr`, doctor, disk
-  usage, autostart status and any command typed into the command line)
+  `job log`, `net egress ls`, `git push --pr`, doctor, disk
+  usage, autostart status and commands typed into the command line, except
+  merge, pull, PR push and `git push --merge`)
   also open their output on the scrollable screen when they end; it stays in
   the queue too. An entry keeps only the last ~64 KB of output, marked
   `… earlier output dropped …`. A bulk run over
@@ -832,18 +832,9 @@ and keeps drawing while it runs; the status line names the running command.
   A worker killed mid-job is reported as dead on the next snapshot while its
   tracking row remains. `jailbee ls` and `jailbee job ls` use the same observation
   rule. Choosing one offers `Show job log` (`l`).
-- **Critical actions open as a modal and block hand-offs.** `merge` (also `git merge`),
-  `git push --merge`, `git pull` and `pr push` (typed on the command line with the verb first) open at once in their entry's
-  expanded live screen, so a conflict, a question or a result is not missed.
-  While one runs in the foreground, every terminal hand-off (shell, tmux, IDE,
-  `config edit`, the command line's attach verbs, the outbox publish) is refused
-  with a notice that says why. `b` in the modal (`continue in the background`),
-  Enter or Esc turns it into an ordinary running entry and
-  hand-offs work again; it then shows ⚠ in the badge if it fails or asks a
-  question. When the action ends inside the modal, its final output stays on
-  the screen until you close it. Several critical actions each get an entry,
-  their modals open one at a time, and the block holds while any is in the
-  foreground.
+- **Merge, pull and PR push run in the background.** Their output stays in
+  the queue, failures show a notice with the last output line and a failed
+  entry, and running actions do not block terminal hand-offs.
 - **Attach-style actions still hand over the terminal:** shell, tmux, IDE,
   browsers and `apps run`, the orphan tmux and shell entries, `config edit`
   (a full-screen editor), a followed `job log` and the outbox publish

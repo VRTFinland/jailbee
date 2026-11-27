@@ -49,8 +49,6 @@ class QuestionRouter:
             return False
         self.queue.set_question(entry_id, prompt)
         return should_show_question(
-            critical=entry.critical,
-            foreground=entry.foreground,
             on_top=on_top,
             overlay=overlay,
             dispatch_interaction=self._dispatch.get(entry_id),

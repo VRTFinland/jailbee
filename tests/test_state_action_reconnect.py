@@ -61,7 +61,7 @@ def test_reconnect_replaces_entries_dismissed_while_offline(runtime_dir, tmp_pat
         first.wait_first_snapshot(3)
         second.wait_first_snapshot(3)
         first.run_action(
-            RunAction(55, ["ls"], str(tmp_path), "x", False, "one", "none", str(tmp_path), "r")
+            RunAction(55, ["ls"], str(tmp_path), "x", "one", "none", str(tmp_path), "r")
         )
         _until(
             lambda: (
@@ -105,7 +105,6 @@ def test_replay_many_large_persisted_entries(runtime_dir, tmp_path):
                 ["ls"],
                 str(tmp_path),
                 "target",
-                False,
                 "origin",
                 "none",
                 str(tmp_path),
