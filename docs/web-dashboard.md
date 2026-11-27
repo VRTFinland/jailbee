@@ -47,7 +47,9 @@ dropping the stored rows of deleted transcripts; no request waits for it.
 
 Transcript Markdown links and bare `http://` / `https://` URLs open in a new tab.
 Sentence punctuation stays outside bare links, while balanced parentheses in a URL
-are kept. URLs in inline or fenced code remain text; disallowed schemes such as
+are kept. Surrounding Markdown emphasis stays outside the link, including
+`**see https://example.com**` and `*https://example.com*.`.
+URLs in inline or fenced code remain text; disallowed schemes such as
 `javascript:` and `data:` never become clickable links.
 
 Container and repository session lists default to **Live only**. The visible

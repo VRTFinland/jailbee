@@ -236,7 +236,19 @@ def test_bare_url_in_an_answer_is_a_safe_link(client: TestClient, home: Path, sc
     ) in html
 
 
-@pytest.mark.parametrize("punctuation", [".", ",", ")", ":", ";", "!", "?", ").", "]", "}"])
+@pytest.mark.timeout(3)
+@pytest.mark.parametrize("separator", [" ", "("])
+def test_bare_urls_after_long_prose_render_without_stalling(separator: str) -> None:
+    text = "a" * 16000 + separator + "https://example.com " * 200
+    entry = AssistantText(id="answer", timestamp=None, text=text, model=None)
+
+    rendered = render_entries([entry], RenderCache())[0]
+
+    assert isinstance(rendered, RenderedAssistant)
+    assert rendered.html.count('href="https://example.com"') == 200
+
+
+@pytest.mark.parametrize("punctuation", [".", ",", ")", ":", ";", "!", "?", "'", ").", "]", "}"])
 def test_bare_url_excludes_sentence_punctuation(punctuation: str) -> None:
     url = "https://example.com/wiki/An_(example_(nested))"
     entry = AssistantText(id="answer", timestamp=None, text=f"See {url}{punctuation}", model=None)
@@ -261,6 +273,7 @@ def test_bare_url_excludes_sentence_punctuation(punctuation: str) -> None:
         ),
         ("<https://example.com/autolink>", 'href="https://example.com/autolink"'),
         ("javascript:alert(1) data:text/html,hello", "javascript:alert(1) data:text/html,hello"),
+        ("javascript:(https://example.com/code)", "javascript:(https://example.com/code)"),
     ],
 )
 def test_linkification_preserves_code_links_and_disallowed_schemes(
@@ -287,15 +300,19 @@ def test_linkification_preserves_code_links_and_disallowed_schemes(
 @pytest.mark.parametrize(
     "marker, tag", [("**", "strong"), ("__", "strong"), ("*", "em"), ("_", "em")]
 )
-def test_bare_url_keeps_surrounding_markdown_emphasis(marker: str, tag: str) -> None:
+@pytest.mark.parametrize("prefix, punctuation", [("", ""), ("see ", ""), ("", ".")])
+def test_bare_url_keeps_surrounding_markdown_emphasis(
+    marker: str, tag: str, prefix: str, punctuation: str
+) -> None:
     entry = AssistantText(
-        id="answer", timestamp=None, text=f"{marker}https://example.com/bold{marker}", model=None
+        id="answer", timestamp=None,
+        text=f"{marker}{prefix}https://example.com/bold{marker}{punctuation}", model=None
     )
 
     rendered = render_entries([entry], RenderCache())[0]
     assert isinstance(rendered, RenderedAssistant)
-    assert f'<{tag}><a href="https://example.com/bold"' in rendered.html
-    assert f">https://example.com/bold</a></{tag}>" in rendered.html
+    assert f'<{tag}>{prefix}<a href="https://example.com/bold"' in rendered.html
+    assert f">https://example.com/bold</a></{tag}>{punctuation}" in rendered.html
 
 
 @pytest.mark.parametrize(
