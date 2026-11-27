@@ -249,7 +249,9 @@ def test_keyboard_momentum_leaves_follow_off_after_end(
         }));
     }""")
     page.keyboard.press("PageUp")
-    expect(page.locator(".jump-latest")).to_be_visible()
+    expect(page.get_by_role("button", name="Jump to end", exact=True)).to_have_attribute(
+        "data-variant", "tonal"
+    )
     page.wait_for_function("""() => {
         const frames = window.scrollFrames;
         return frames.some(frame => frame.end) && frames.some(frame => !frame.end);
