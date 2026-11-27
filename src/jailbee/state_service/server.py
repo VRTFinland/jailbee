@@ -848,7 +848,7 @@ def run_service(incus: Incus) -> int:
         cadence = Cadence.from_config(global_config_or_defaults().dashboard.refresh)
         log.info("state service %s starting (%s)", __version__, cadence)
         from jailbee.db import get_engine
-        from jailbee.pr_autofetch import PrHeadAutofetcher
+        from jailbee.pr_autofetch import PrHeadAutofetcher, read_pr_state
         from jailbee.state_service.service_probe import ServiceProbe, live_fetch
         from jailbee.state_service.session_log import SessionRecorder
 
@@ -861,7 +861,7 @@ def run_service(incus: Incus) -> int:
                     incus,
                     cadence,
                     recorder=recorder,
-                    pr_heads=PrHeadAutofetcher(),
+                    pr_heads=PrHeadAutofetcher(metadata=read_pr_state),
                     services=probe,
                 ),
                 engine=engine,

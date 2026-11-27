@@ -33,7 +33,8 @@ from jailbee.comment_edit import CommentSnapshot
 from jailbee.retry import with_remote_retry
 
 GH_PR_VIEW_JSON_FIELDS = (
-    "number,headRefName,headRefOid,state,baseRefName,author,isCrossRepository,headRepositoryOwner"
+    "number,headRefName,headRefOid,state,baseRefName,author,"
+    "isCrossRepository,headRepositoryOwner,isDraft"
 )
 
 
@@ -55,6 +56,7 @@ class PrInfo:
     author_login: str | None = None
     is_cross_repository: bool = False
     head_repo_owner: str | None = None
+    is_draft: bool = False
 
 
 @dataclass(frozen=True)
@@ -196,6 +198,7 @@ def _pr_info_from_json(stdout: str) -> PrInfo:
         head_ref=data["headRefName"],
         head_sha=data["headRefOid"],
         state=data["state"],
+        is_draft=bool(data.get("isDraft")),
         base_ref=data["baseRefName"],
         author_login=(data.get("author") or {}).get("login"),
         is_cross_repository=bool(data.get("isCrossRepository")),

@@ -52,6 +52,41 @@ def test_front_page_rows_match_gallery_primitives(
     )
 
 
+def test_card_renders_waiting_and_optional_facts(server: E2EServer, logged_in: Page) -> None:
+    from datetime import timedelta
+
+    from jailbee.agent_status import AgentSummary
+    from jailbee.git_status import GitStatus
+    from tests.web_fakes import START
+
+    info = container(
+        "work-main",
+        "work",
+        network="loose",
+        pr_number=42,
+        pr_state="draft",
+        git_status=GitStatus("clean", "clean", "0", "conflict", unread_inbox=2),
+        agent_status=(
+            AgentSummary(
+                agent="claude",
+                state="waiting",
+                since=START - timedelta(minutes=1),
+                waiting_for=None,
+                count=1,
+            ),
+        ),
+    )
+    server.push(snapshot_of(repo_group("work", info)))
+    row = logged_in.get_by_role("listitem").filter(
+        has=logged_in.get_by_role("link", name="main", exact=True)
+    )
+    expect(row.get_by_label("Pull request 42: draft")).to_be_visible()
+    expect(row.get_by_label("2 unread inbox messages")).to_be_visible()
+    expect(row.get_by_label("Conflict")).to_be_visible()
+    expect(row.get_by_label("Network: loose")).to_be_visible()
+    assert row.evaluate("el => getComputedStyle(el).borderColor") != "rgba(0, 0, 0, 0)"
+
+
 def test_row_header_stays_above_cells_and_long_names_remain_readable(
     server: E2EServer, logged_in: Page
 ) -> None:
@@ -65,7 +100,10 @@ def test_row_header_stays_above_cells_and_long_names_remain_readable(
         title = row.locator(".list-row-title")
         assert title.evaluate("el => el.scrollWidth <= el.clientWidth")
         assert title.evaluate("el => getComputedStyle(el).whiteSpace") != "nowrap"
-        heading, cells = row.locator(".heading").bounding_box(), row.locator(".metrics").bounding_box()
+        heading, cells = (
+            row.locator(".heading").bounding_box(),
+            row.locator(".metrics").bounding_box(),
+        )
         assert heading and cells
         assert heading["y"] + heading["height"] <= cells["y"]
         assert logged_in.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -108,7 +146,7 @@ def test_snapshots_add_change_and_remove_containers_without_reloading(
             )
         )
     )
-    expect(main.locator('.state-word')).to_have_text("stopped")
+    expect(main.locator(".state-word")).to_have_text("stopped")
     expect(logged_in.get_by_role("link", name="next", exact=True)).to_be_visible()
 
     server.push(snapshot_of(repo_group("work", container("work-next", "work"))))
@@ -161,7 +199,7 @@ def test_row_phases_have_distinct_icons_and_labels_in_the_eink_theme(
             has=logged_in.get_by_role("link", name=name, exact=True)
         )
         expect(row).to_be_visible()
-        expect(row.locator('.state-word')).to_have_text(label)
+        expect(row.locator(".state-word")).to_have_text(label)
         ring = row.locator(".ring")
         expect(ring).to_be_visible()
         expect(ring).to_have_css("color", "rgb(0, 0, 0)")
@@ -303,7 +341,7 @@ def test_an_idle_agent_with_only_the_inbox_follower_reads_idle(
             has=logged_in.get_by_role("link", name=name, exact=True)
         )
 
-    expect(row("quiet").locator('.state-word')).to_have_text("idle")
+    expect(row("quiet").locator(".state-word")).to_have_text("idle")
     expect(row("quiet")).not_to_contain_text("shell")
     expect(row("quiet")).not_to_contain_text("working")
-    expect(row("dev").locator('.state-word')).to_have_text("shell")
+    expect(row("dev").locator(".state-word")).to_have_text("shell")

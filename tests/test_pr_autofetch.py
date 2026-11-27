@@ -71,6 +71,21 @@ def _target(c: ContainerInfo) -> SyncTarget:
     return c.git_status.sync_target
 
 
+def test_metadata_is_cached_and_annotates_bound_containers_without_sync_targets():
+    rig = _Rig()
+    rig.fetcher = PrHeadAutofetcher(
+        policy=lambda root: rig.policy,
+        fetch=rig._fetch,
+        metadata=lambda root, number, remote: "draft",
+        clock=rig.mono,
+        wall=rig.wall,
+        submit=lambda job: job(),
+    )
+    c = _container(with_target=False)
+    rig.annotate(c)
+    assert c.pr_state == "draft"
+
+
 def test_a_bound_pr_is_fetched_and_the_fetch_age_lands_on_the_card_target():
     rig = _Rig()
     c = _container()

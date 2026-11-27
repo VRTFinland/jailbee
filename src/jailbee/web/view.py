@@ -33,7 +33,9 @@ from jailbee.web.protocol import (
     CardCPU,
     CardGit,
     CardMemory,
+    CardPr,
     CardSession,
+    CardWarning,
     ChildRelation,
     ColumnHead,
     ContainerCard,
@@ -175,6 +177,26 @@ def _card(info: ContainerInfo, snapshot: Snapshot, now: datetime) -> ContainerCa
             limit_bytes=memory,
             load_level=_load_level(info.memory_usage, memory or host_memory),
         ),
+        pr=CardPr(number=info.pr_number, state=info.pr_state)
+        if info.pr_number is not None
+        else None,
+        inbox_unread=info.git_status.unread_inbox if info.git_status else None,
+        warnings=(
+            [CardWarning(kind="conflict", label="Conflict")]
+            if info.git_status
+            and (info.git_status.conflict == "conflict" or info.git_status.unmerged)
+            else []
+        )
+        + (
+            [CardWarning(kind="failed_job", label="Failed job")]
+            if row_phase(info) == "failed"
+            else []
+        ),
+        network="strict"
+        if info.network == "strict"
+        else "loose"
+        if info.network == "loose"
+        else None,
         git=CardGit(
             ahead=int(info.git_status.ahead_count)
             if info.git_status and info.git_status.ahead_count.isdigit()

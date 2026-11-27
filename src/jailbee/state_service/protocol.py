@@ -76,7 +76,8 @@ from jailbee.update_check import UpdateNotice
 # transport fields. 50 adds action completion timestamps. 51 adds connection
 # transport identity. 52 adds cross-version activity and drain messages.
 # 53 adds atomic action batches.
-PROTOCOL = 54
+# 55 adds ContainerInfo.pr_state for front-page cards.
+PROTOCOL = 55
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024

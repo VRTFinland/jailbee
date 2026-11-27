@@ -91,7 +91,7 @@ const CARD_SAMPLES: ContainerRow[] = ["waiting", "busy", "idle", "shell", "error
     cells: [agent ?? "stopped"], depth: 0, orchestrator: false, child_count: 0, child: null,
     card: {sessions: agent ? [{agent: "agent", state: agent, activity_age_seconds: 120}] : [],
         cpu: {percent: 42, limit_cores: null, load_level: "ok"},
-        memory: {used_bytes: 1073741824, limit_bytes: null, load_level: "mid"}, git: {ahead: 1, behind: null}},
+        memory: {used_bytes: 1073741824, limit_bytes: null, load_level: "mid"}, git: {ahead: 1, behind: null}, pr: agent === "waiting" ? {number: 42, state: "draft"} : null, inbox_unread: agent === "waiting" ? 3 : 0, warnings: agent === "waiting" ? [{kind: "conflict", label: "Conflict"}, {kind: "failed_job", label: "Failed job"}] : [], network: agent === "waiting" ? "loose" : "strict"},
 }))
 
 const SHAPES = ["extra-small", "small", "medium", "large", "extra-large", "full"]

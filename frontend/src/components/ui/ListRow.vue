@@ -25,11 +25,12 @@ defineProps<{
     wrap?: boolean
     /** Supporting ancestor retained for orientation, not a primary result. */
     context?: boolean
+    attention?: boolean
 }>()
 </script>
 
 <template>
-    <li class="list-row" :class="{selected, wrap, 'filter-context': context, linked: to !== undefined, 'ui-state-layer': to !== undefined}"
+    <li class="list-row" :class="{selected, wrap, 'filter-context': context, attention, linked: to !== undefined, 'ui-state-layer': to !== undefined}"
         :aria-current="selected && to === undefined ? 'true' : undefined">
         <span class="list-row-title">
             <router-link v-if="to !== undefined" :to="to" class="list-row-link"
@@ -58,10 +59,21 @@ defineProps<{
     background: var(--md-surface-container-lowest);
     color: var(--md-on-surface);
 }
+.list-row.attention {
+    border-color: var(--md-primary);
+    background: var(--md-primary-container);
+}
+@scope ([data-profile="eink"]) to ([data-profile]) {
+    .list-row.attention { background: var(--md-surface-container-lowest); }
+}
 .list-row.filter-context {
     opacity: var(--md-context-opacity);
 }
-[data-theme="eink"] .list-row.filter-context {
+[data-theme="eink"] .list-row.attention {
+    border-color: var(--md-primary);
+    background: var(--md-primary-container);
+}
+.list-row.filter-context {
     border-style: dashed;
 }
 .list-row.wrap {

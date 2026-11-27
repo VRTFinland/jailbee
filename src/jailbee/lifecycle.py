@@ -101,6 +101,7 @@ class ContainerInfo:
     # agent sessions by it.
     branch: str | None = None
     pr_number: int | None = None
+    pr_state: Literal["open", "draft", "merged", "closed"] | None = None
     pr_author: bool = False
     # `owner/name` of the repo's GitHub upstream, set by the dashboard gather
     # (never parsed from container text); the PR hyperlink is built from it.

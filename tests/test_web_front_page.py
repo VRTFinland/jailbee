@@ -81,6 +81,41 @@ def first_page(client: TestClient, token: str, factory: FakeSourceFactory, snap:
         return ws.receive_text()
 
 
+def test_card_includes_pr_inbox_warnings_and_network() -> None:
+    from jailbee.git_status import GitStatus
+    from jailbee.web.view import front_page_view
+
+    info = container(
+        "alpha-one",
+        pr_number=42,
+        network="loose",
+        job_phase="failed",
+        git_status=GitStatus("clean", "clean", "0", "conflict", unread_inbox=3),
+    )
+    card = front_page_view(
+        snapshot_of(repo_group("alpha", info)), RemoteRepoScope(frozenset()), START
+    ).model_dump()["repos"][0]["containers"][0]["card"]
+    assert card["pr"] == {"number": 42, "state": None}
+    assert card["inbox_unread"] == 3
+    assert card["network"] == "loose"
+    assert {warning["kind"] for warning in card["warnings"]} == {"conflict", "failed_job"}
+
+
+@pytest.mark.parametrize("state", ["open", "draft", "merged", "closed"])
+@pytest.mark.parametrize("network", ["strict", "loose"])
+def test_card_transports_pr_states_and_network_modes(state: str, network: str) -> None:
+    from jailbee.web.view import front_page_view
+
+    info = container("alpha-one", pr_number=12, pr_state=state, network=network)
+    card = front_page_view(
+        snapshot_of(repo_group("alpha", info)), RemoteRepoScope(frozenset()), START
+    ).model_dump()["repos"][0]["containers"][0]["card"]
+    assert card["pr"] == {"number": 12, "state": state}
+    assert card["network"] == network
+    assert card["inbox_unread"] is None
+    assert card["warnings"] == []
+
+
 def test_card_resource_values_are_independent_of_terminal_cells() -> None:
     from jailbee.git_status import GitStatus
     from jailbee.web.view import front_page_view
@@ -102,6 +137,10 @@ def test_card_resource_values_are_independent_of_terminal_cells() -> None:
         "cpu": {"percent": 380.0, "limit_cores": 4, "load_level": "hi"},
         "memory": {"used_bytes": 4 * 1024**3, "limit_bytes": 8 * 1024**3, "load_level": "mid"},
         "git": {"ahead": 7, "behind": 2},
+        "pr": None,
+        "inbox_unread": None,
+        "warnings": [],
+        "network": "strict",
     }
 
 

@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 9
+export const PROTOCOL_VERSION = 10
 
 export const CLOSE_UNAUTHORIZED = 4001
 export const CLOSE_PROTOCOL_MISMATCH = 4002
@@ -54,6 +54,10 @@ export interface ContainerCardData {
     cpu: {percent: number | null; limit_cores: number | null; load_level: LoadLevel}
     memory: {used_bytes: number | null; limit_bytes: number | null; load_level: LoadLevel}
     git: {ahead: number | null; behind: number | null}
+    pr?: {number: number; state: "open" | "draft" | "merged" | "closed" | null} | null
+    inbox_unread?: number | null
+    warnings?: {kind: "conflict" | "failed_job"; label: string}[]
+    network?: "strict" | "loose" | null
 }
 
 export interface ContainerRow {

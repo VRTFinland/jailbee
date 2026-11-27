@@ -57,3 +57,6 @@ Supply `label="Settings"` for a standalone meaningful image. Omit `label` for a
 decorative icon, including one inside a button that already has an accessible
 name. Icons never take keyboard focus. Agent states should still have visible
 text labels; the icon is not a substitute for the state name.
+
+- `lock`: Material Symbols Outlined lock.
+- `globe`: Material Symbols Outlined public.

@@ -33,7 +33,7 @@ function bytes(value: number | null): string {
 </script>
 
 <template>
-    <ListRow wrap :to="{name: 'container', params: {name: row.name}}" :link-label="row.cells[0]" :link-description="descriptionId" :context="context"
+    <ListRow wrap :to="{name: 'container', params: {name: row.name}}" :link-label="row.cells[0]" :link-description="descriptionId" :context="context" :attention="row.agent === 'waiting' || row.card?.sessions.some(s => s.state === 'waiting')"
         class="row" :class="{nested: row.depth > 0}" :data-container="row.name" :data-state="row.state"
         :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined">
         <template #title><span class="heading"><span class="ring" :data-ring-status="state.status" :aria-label="state.label"><Icon :name="icons[state.status] ?? 'question'" size="small" /></span><span class="name"><span class="indent">{{ row.indent }}</span>{{ row.cells[0] }}</span><span :id="descriptionId" class="age"><span class="state-word">{{ state.label }}</span><span v-if="age" :aria-label="`Latest activity ${age} ago`"> · {{ age }}</span></span></span></template>
@@ -43,6 +43,10 @@ function bytes(value: number | null): string {
             <span class="metric" :data-load="row.card.cpu.load_level" :aria-label="`CPU ${row.card.cpu.percent === null ? 'unknown' : `${row.card.cpu.percent}%`}: ${cpuLoad}`"><Icon name="settings" size="small" /> CPU {{ row.card.cpu.percent === null ? '?' : `${Math.round(row.card.cpu.percent)}%` }}<span class="load-word">{{ cpuLoad }}</span></span>
             <span class="metric" :data-load="row.card.memory.load_level" :aria-label="`Memory ${bytes(row.card.memory.used_bytes)}: ${memoryLoad}`"><Icon name="job" size="small" /> MEM {{ bytes(row.card.memory.used_bytes) }}<span class="load-word">{{ memoryLoad }}</span></span>
             <span class="metric" :aria-label="`Git: ahead ${row.card.git.ahead ?? 'unavailable'}, behind ${row.card.git.behind ?? 'unavailable'}`">↑{{ row.card.git.ahead ?? '?' }} ↓{{ row.card.git.behind ?? '?' }}</span>
+            <span v-if="row.card.pr" class="fact-pill" :aria-label="`Pull request ${row.card.pr.number}: ${row.card.pr.state ?? 'state unknown'}`">PR #{{ row.card.pr.number }} {{ row.card.pr.state ?? "unknown" }}</span>
+            <span v-if="row.card.inbox_unread" class="fact-pill" :aria-label="`${row.card.inbox_unread} unread inbox messages`">Inbox {{ row.card.inbox_unread }}</span>
+            <span v-for="warning in row.card.warnings" :key="warning.kind" class="warning" :aria-label="warning.label">{{ warning.label }}</span>
+            <span v-if="row.card.network" class="metric" :aria-label="`Network: ${row.card.network}`"><Icon :name="row.card.network === 'strict' ? 'lock' : 'globe'" size="small" />{{ row.card.network }}</span>
         </div>
         <slot />
     </ListRow>
@@ -68,6 +72,8 @@ function bytes(value: number | null): string {
 @scope ([data-profile="eink"]) to ([data-profile]) {
     .load-word { display: inline; }
 }
+.fact-pill, .warning { padding: 0 var(--md-space-8); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-full); background: var(--md-surface-container-high); }
+.warning { color: var(--md-on-error-container); background: var(--md-error-container); border-color: var(--md-error); }
 .session-dot { color: var(--md-primary); }
 .session-dot[data-session-status="error"] { color: var(--md-error); }
 </style>

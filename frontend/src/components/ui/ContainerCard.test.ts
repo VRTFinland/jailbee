@@ -44,6 +44,16 @@ describe("ContainerCard", () => {
         expect(card.get('[aria-label="CPU 380%: high load"]').text()).toContain('high load')
         expect(card.get('[aria-label="Memory 1 KiB: moderate load"]').text()).toContain('moderate load')
     })
+    it("shows labelled optional facts and hides absent ones", () => {
+        const empty = render(row)
+        expect(empty.find('[aria-label^="Pull request"]').exists()).toBe(false)
+        expect(empty.find('[aria-label$="unread inbox messages"]').exists()).toBe(false)
+        const full = render({...row, card: {...row.card!, pr: {number: 42, state: "draft"}, inbox_unread: 3, warnings: [{kind: "conflict", label: "Conflict"}], network: "loose"}})
+        expect(full.get('[aria-label="Pull request 42: draft"]').text()).toContain("42")
+        expect(full.find('[aria-label="3 unread inbox messages"]').exists()).toBe(true)
+        expect(full.find('[aria-label="Conflict"]').exists()).toBe(true)
+        expect(full.find('[aria-label="Network: loose"]').exists()).toBe(true)
+    })
     it("reports unavailable metrics and git counts without inventing zeroes", () => {
         const card = render(row)
         expect(card.get('[aria-label="CPU unknown: load unavailable"]').text()).toContain("?")

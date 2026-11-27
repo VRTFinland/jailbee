@@ -25,7 +25,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
-PROTOCOL_VERSION = 9
+PROTOCOL_VERSION = 10
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -125,6 +125,9 @@ class ChildRelation(BaseModel):
 
 
 LoadLevel = Literal["ok", "mid", "hi"]
+PrState = Literal["open", "draft", "merged", "closed"]
+WarningKind = Literal["conflict", "failed_job"]
+NetworkMode = Literal["strict", "loose"]
 
 
 class CardSession(BaseModel):
@@ -154,6 +157,18 @@ class CardGit(BaseModel):
     behind: int | None
 
 
+class CardPr(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    number: int
+    state: PrState | None
+
+
+class CardWarning(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    kind: WarningKind
+    label: str
+
+
 class ContainerCard(BaseModel):
     """Structured browser facts, independent of the terminal column selection."""
 
@@ -162,6 +177,10 @@ class ContainerCard(BaseModel):
     cpu: CardCPU
     memory: CardMemory
     git: CardGit
+    pr: CardPr | None
+    inbox_unread: int | None
+    warnings: list[CardWarning]
+    network: NetworkMode | None
 
 
 class ContainerRow(BaseModel):

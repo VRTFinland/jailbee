@@ -19,12 +19,24 @@ import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
     from jailbee.dashboard.model import RepoGroup
 
 log = logging.getLogger(__name__)
+
+PrState = Literal["open", "draft", "merged", "closed"]
+
+
+def read_pr_state(root: Path, number: int, remote: str) -> PrState:
+    from jailbee.pr import resolve_pr
+
+    info = resolve_pr(root, number, remote=remote)
+    if info.state == "OPEN":
+        return "draft" if info.is_draft else "open"
+    return "merged" if info.state == "MERGED" else "closed"
+
 
 POLICY_TTL = 30.0
 """Seconds a repo's autofetch policy is reused before its config is read again."""
@@ -48,6 +60,9 @@ class _PrState:
     error: str | None = None
     error_at: float | None = None
     error_sha: str | None = None  # the ref's sha when the failure was first shown
+    pr_state: PrState | None = None
+    metadata_attempt: float | None = None
+    metadata_flight: bool = False
 
 
 def read_policy(repo_root: Path) -> AutofetchPolicy | None:
@@ -90,12 +105,14 @@ class PrHeadAutofetcher:
         *,
         policy: Callable[[Path], AutofetchPolicy | None] = read_policy,
         fetch: Callable[[Path, int, str], None] = _fetch_unattended,
+        metadata: Callable[[Path, int, str], PrState] | None = None,
         clock: Callable[[], float] = time.monotonic,
         wall: Callable[[], float] = time.time,
         submit: Callable[[Callable[[], None]], None] = _in_thread,
     ) -> None:
         self._policy = policy
         self._fetch = fetch
+        self._metadata = metadata
         self._clock = clock
         self._wall = wall
         self._submit = submit
@@ -117,7 +134,12 @@ class PrHeadAutofetcher:
                 continue
             for number in {c.pr_number for c in group.containers if c.pr_number is not None}:
                 self._maybe_fetch(policy, number)
+                self._maybe_metadata(policy, number)
             for c in group.containers:
+                if c.pr_number is not None:
+                    state = self._state(policy.repo_root, c.pr_number)
+                    with self._lock:
+                        c.pr_state = state.pr_state
                 gs = c.git_status
                 if c.pr_number is None or gs is None or gs.sync_target is None:
                     continue
@@ -159,6 +181,38 @@ class PrHeadAutofetcher:
     def _state(self, repo_root: Path, number: int) -> _PrState:
         with self._lock:
             return self._states.setdefault((repo_root, number), _PrState())
+
+    def _maybe_metadata(self, policy: AutofetchPolicy, number: int) -> None:
+        if self._metadata is None:
+            return
+        state = self._state(policy.repo_root, number)
+        now = self._clock()
+        with self._lock:
+            if state.metadata_flight or (
+                state.metadata_attempt is not None
+                and now - state.metadata_attempt < policy.interval
+            ):
+                return
+            state.metadata_flight = True
+            state.metadata_attempt = now
+
+        def job() -> None:
+            try:
+                value = (
+                    self._metadata(policy.repo_root, number, policy.remote)
+                    if self._metadata
+                    else None
+                )
+            except Exception:
+                log.debug("PR metadata lookup failed", exc_info=True)
+            else:
+                with self._lock:
+                    state.pr_state = value
+            finally:
+                with self._lock:
+                    state.metadata_flight = False
+
+        self._submit(job)
 
     def _maybe_fetch(self, policy: AutofetchPolicy, number: int) -> None:
         if not policy.enabled:
