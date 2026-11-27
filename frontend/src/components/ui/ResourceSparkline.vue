@@ -56,10 +56,10 @@ function format(value: number | null) { return value === null ? 'unknown' : `${N
 <style scoped>
 figure { margin: var(--md-space-12) 0; }
 figure.compact { margin: 0; width: var(--md-target-row); }
-.compact svg { height: var(--md-space-24); color: inherit; }
+.compact svg { height: var(--md-target-min); padding-block: var(--md-space-8); box-sizing: border-box; color: inherit; cursor: pointer; }
 .compact { position: relative; }
 .compact output, .compact .sample-table { position: absolute; z-index: var(--md-layer-raised); background: var(--md-surface-container); color: var(--md-on-surface); }
-.compact .sample-table { width: var(--md-layout-details-width); max-width: calc(var(--md-layout-content-max) / 2); max-height: var(--md-layout-details-width); overflow: auto; }
+.compact .sample-table { position: fixed; inset: var(--md-space-16); width: auto; max-height: var(--md-layout-details-width); overflow: auto; }
 svg { display: block; width: 100%; height: var(--md-chart-height); overflow: visible; color: var(--md-on-surface); }
 path, line { fill: none; stroke: currentColor; stroke-width: var(--md-chart-stroke); vector-effect: non-scaling-stroke; }
 line { stroke: var(--md-outline); }

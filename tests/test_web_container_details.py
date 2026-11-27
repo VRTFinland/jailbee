@@ -95,6 +95,14 @@ def test_details_history_retains_ten_minutes_at_half_second_gather_cadence(tmp_p
             # Wall-clock expiration applies even without enough samples to fill the ring.
             gather(1204, 1201)
             assert [sample["cpu_percent"] for sample in history()] == [1204]
+            # A discontinuity inside a downsample bucket is carried as a null,
+            # rather than drawing a line across a period with no observations.
+            for index in range(70):
+                second = 1202 + index + (70 if index >= 35 else 0)
+                card_history = gather(1205 + index, second)
+            assert len(card_history) == 32
+            assert any(sample["cpu_percent"] is None for sample in card_history)
+            assert all(sample["cpu_percent"] is not None for sample in history())
 
 
 def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch):

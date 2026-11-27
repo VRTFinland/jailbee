@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -52,8 +52,15 @@ class FakeSnapshotSource:
     history: ResourceHistory = field(default_factory=ResourceHistory)
 
     def __post_init__(self) -> None:
-        if self._latest:
+        if self._latest and not self._latest.resource_history:
             self.history.record(self._latest)
+            self._latest = self._with_history(self._latest)
+
+    def _with_history(self, snapshot: Snapshot) -> Snapshot:
+        return replace(snapshot, resource_history={
+            info.name: self.history.card_samples(info.name, info.uuid)
+            for group in snapshot.groups for info in group.containers
+        })
 
     def container_details(self, name: str, timeout: float = 5.0) -> ContainerDetailsReply:
         info = (
@@ -80,7 +87,7 @@ class FakeSnapshotSource:
     def push(self, snapshot: Snapshot) -> None:
         """Deliver from another thread, as `StateClient`'s reader thread does."""
         self.history.record(snapshot)
-        self._latest = snapshot
+        self._latest = self._with_history(snapshot)
         worker = threading.Thread(target=self.on_update)
         worker.start()
         worker.join()
@@ -108,6 +115,7 @@ class FakeSourceFactory:
         for source in list(self.made):  # the server thread may add one meanwhile
             if not source.closed:
                 source.push(snapshot)
+                self.initial = source.latest()
 
 
 def container(name: str, repo: str = "alpha", **fields: Any) -> ContainerInfo:

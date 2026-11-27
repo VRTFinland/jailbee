@@ -125,6 +125,13 @@ def test_a_late_browser_gets_the_current_page_at_once() -> None:
             ws.receive_json()  # hello
             page = ws.receive_json()
         assert page["view"]["seq"] == 7
+        assert len(page["view"]["repos"][0]["containers"][0]["card"]["history"]) == 1
+        factory.push(snapshot("alpha-one", seq=8))
+        with client.websocket_connect("/api/ws") as ws:
+            ws.send_text(auth(token))
+            ws.receive_json()
+            page = ws.receive_json()
+        assert len(page["view"]["repos"][0]["containers"][0]["card"]["history"]) == 1
     finally:
         client.__exit__(None, None, None)
 

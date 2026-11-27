@@ -71,6 +71,37 @@ def test_front_page_card_columns_and_phone_overflow(server: E2EServer, logged_in
     assert logged_in.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
+@pytest.mark.parametrize("width", [390, 1280])
+def test_card_sparklines_are_inspectable_without_navigation(
+    server: E2EServer, logged_in: Page, width: int
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": width, "height": 844})
+    server.push(snapshot_of(repo_group("work", container(
+        "work-main", "work", cpu_percent=42, memory_usage=1048576
+    ))))
+    row = page.locator('[data-container="work-main"]')
+    cpu = row.get_by_role("button", name=re.compile("CPU history"))
+    mem = row.get_by_role("button", name=re.compile("MEM history"))
+    expect(cpu).to_be_visible()
+    expect(mem).to_be_visible()
+    box, mem_box = cpu.bounding_box(), mem.bounding_box()
+    assert box and mem_box and box["height"] >= 44 and box["width"] >= 44
+    assert abs(box["y"] - mem_box["y"]) < 2
+    url = page.url
+    cpu.hover(position={"x": 10, "y": 22})
+    expect(row.locator("output").first).to_contain_text("42 %")
+    cpu.focus()
+    page.keyboard.press("ArrowRight")
+    expect(row.locator("output").first).to_contain_text("42 %")
+    page.keyboard.press("Enter")
+    expect(row.get_by_role("table", name="CPU history")).to_be_visible()
+    assert page.url == url
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    bounds = row.get_by_role("table", name="CPU history").bounding_box()
+    assert bounds and bounds["x"] >= 0 and bounds["x"] + bounds["width"] <= width
+
+
 def test_quiet_repository_footer_shows_all_and_changes_filter(
     server: E2EServer, logged_in: Page
 ) -> None:
