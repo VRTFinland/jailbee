@@ -261,6 +261,45 @@ it("applies shared card field selection without removing navigation", async () =
 })
 
 
+it("hides failed-job warnings on Card while retaining status, details and navigation", async () => {
+    let handlers!: SocketHandlers
+    const send = vi.fn()
+    const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send} })
+    dashboard.start()
+    handlers.onConnectionChange?.(true)
+    const fields = [{name: "warnings", label: "Warnings", card_default: true}]
+    handlers.onMessage({type: "card_settings", v: 10, fields, card: null, popup: null})
+    const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}, {path: '/containers/:name', name: 'container', component: {template: '<div />'}}]})
+    const card = mount(ContainerCard, {props: {row: {...row, agent: "idle", phase: "failed", card: {
+        ...row.card!, warnings: [{kind: "failed_job", label: "Failed job"}],
+    }}}, global: {plugins: [router], provide: {[DASHBOARD as symbol]: dashboard}}})
+    const panel = mount(SettingsPanel, {global: {provide: {[DASHBOARD as symbol]: dashboard}}})
+    expect(card.text()).toContain("Failed job")
+    expect(card.find('[data-status="failed"]').exists()).toBe(true)
+    await panel.get('[aria-label="Warnings on Card"]').trigger('click')
+    const saved = send.mock.calls[0][0]
+    expect(saved.card).toEqual([])
+    handlers.onMessage({type: "card_settings", v: 10, fields, card: saved.card, popup: null, request_id: saved.request_id})
+    await flushPromises()
+    expect(card.text()).not.toContain("Failed job")
+    expect(card.find('[data-status="failed"]').exists()).toBe(false)
+    expect(card.get('.state-word').text()).toBe('idle')
+    await card.setProps({row: {...row, agent: "waiting", phase: "failed"}})
+    expect(card.get('.state-word').text()).toBe('waiting for you')
+    expect(card.find('[data-status="failed"]').exists()).toBe(false)
+    const ring = card.get('button[aria-label="Show details for alpha"]')
+    await ring.trigger('click')
+    await flushPromises()
+    expect(ring.attributes('aria-expanded')).toBe('true')
+    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({type: 'container_details', name: 'alpha'}))
+    await card.get('a').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('container')
+    card.unmount()
+    panel.unmount()
+    dashboard.stop()
+})
+
 it("settings toggle sends independent lists and reset restores defaults", async () => {
     let handlers!: SocketHandlers
     const send = vi.fn()

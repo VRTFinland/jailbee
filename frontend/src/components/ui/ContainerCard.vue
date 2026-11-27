@@ -75,7 +75,8 @@ const loadWords = {ok: "normal load", mid: "moderate load", hi: "high load"} as 
 const cpuLoad = computed(() => props.row.card?.cpu.percent === null ? "load unavailable" : loadWords[props.row.card?.cpu.load_level ?? "ok"])
 const memoryLoad = computed(() => props.row.card?.memory.used_bytes === null ? "load unavailable" : loadWords[props.row.card?.memory.load_level ?? "ok"])
 const state = computed(() => agentStatus(props.row.agent) ?? containerStatus(props.row))
-const chips = computed(() => listStatuses(props.row).filter(chip => chip.status !== state.value.status || chip.emphasis))
+const chips = computed(() => listStatuses(props.row).filter(chip =>
+    (chip.status !== 'failed' || shows('warnings')) && (chip.status !== state.value.status || chip.emphasis)))
 const icons: Record<string, IconName> = {waiting: "waiting", busy: "working", idle: "idle", shell: "job", error: "error", running: "running", frozen: "idle", stopped: "stopped", booting: "booting", autostart: "autostart", job: "job", failed: "failure"}
 const ages = computed(() => (props.row.card?.sessions ?? []).filter(s => agentStatus(s.state)?.status === state.value.status).map(s => s.activity_age_seconds).filter((age): age is number => age !== null))
 const age = computed(() => {
