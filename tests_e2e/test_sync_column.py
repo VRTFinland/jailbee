@@ -10,14 +10,16 @@ from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.server import E2EServer
 
 
-def test_phone_git_card_does_not_scroll_horizontally(
-    server: E2EServer, logged_in: Page
-) -> None:
+def test_phone_git_card_does_not_scroll_horizontally(server: E2EServer, logged_in: Page) -> None:
     logged_in.set_viewport_size({"width": 375, "height": 812})
     c = replace(
         container("work-host", "work"),
         git_status=GitStatus(
-            "clean", "clean", "1", "ok", behind_count="2",
+            "clean",
+            "clean",
+            "1",
+            "ok",
+            behind_count="2",
             target_diff="+" + "1234567890" * 12 + " -" + "9876543210" * 12,
         ),
     )
@@ -39,7 +41,11 @@ def test_git_cards_use_each_containers_sync_target_counts(
     pr = replace(
         container("work-pr", "work"),
         git_status=GitStatus(
-            "clean", "clean", "123", "ok", behind_count="2",
+            "clean",
+            "clean",
+            "123",
+            "ok",
+            behind_count="2",
             sync_target=SyncTarget("pr", "PR #7", "p", "pr"),
         ),
     )

@@ -35,8 +35,8 @@ from jailbee.web.protocol import (
     CardMemory,
     CardSession,
     ChildRelation,
-    ContainerCard,
     ColumnHead,
+    ContainerCard,
     ContainerFilterRows,
     ContainerRow,
     FrontPageView,
@@ -95,7 +95,13 @@ def front_page_view(snapshot: Snapshot, scope: RemoteRepoScope, now: datetime) -
             RepoRow(
                 prefix=group.prefix,
                 containers=_rows(
-                    group.containers, specs, prefixes, parent_repos, child_counts, scope, now,
+                    group.containers,
+                    specs,
+                    prefixes,
+                    parent_repos,
+                    child_counts,
+                    scope,
+                    now,
                     snapshot,
                 ),
             )
@@ -150,23 +156,32 @@ def _card(info: ContainerInfo, snapshot: Snapshot, now: datetime) -> ContainerCa
     return ContainerCard(
         sessions=[
             CardSession(
-                agent=summary.agent, state=mark.state,
-                activity_age_seconds=max(0.0, (now - mark.stamp).total_seconds()) if mark.stamp is not None else None,
+                agent=summary.agent,
+                state=mark.state,
+                activity_age_seconds=max(0.0, (now - mark.stamp).total_seconds())
+                if mark.stamp is not None
+                else None,
             )
             for summary in info.agent_status
             for mark in agent_compact_marks((summary,), now, activity_age=True)
         ],
         cpu=CardCPU(
-            percent=info.cpu_percent, limit_cores=cores,
+            percent=info.cpu_percent,
+            limit_cores=cores,
             load_level=_load_level(info.cpu_percent, capacity * 100 if capacity else None),
         ),
         memory=CardMemory(
-            used_bytes=info.memory_usage, limit_bytes=memory,
+            used_bytes=info.memory_usage,
+            limit_bytes=memory,
             load_level=_load_level(info.memory_usage, memory or host_memory),
         ),
         git=CardGit(
-            ahead=int(info.git_status.ahead_count) if info.git_status and info.git_status.ahead_count.isdigit() else None,
-            behind=int(info.git_status.behind_count) if info.git_status and info.git_status.behind_count.isdigit() else None,
+            ahead=int(info.git_status.ahead_count)
+            if info.git_status and info.git_status.ahead_count.isdigit()
+            else None,
+            behind=int(info.git_status.behind_count)
+            if info.git_status and info.git_status.behind_count.isdigit()
+            else None,
         ),
     )
 

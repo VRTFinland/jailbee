@@ -86,11 +86,16 @@ def test_card_resource_values_are_independent_of_terminal_cells() -> None:
     from jailbee.web.view import front_page_view
 
     info = container(
-        "alpha-one", cpu_limit="0-3", cpu_percent=380.0,
-        memory_limit="8GiB", memory_usage=4 * 1024**3,
+        "alpha-one",
+        cpu_limit="0-3",
+        cpu_percent=380.0,
+        memory_limit="8GiB",
+        memory_usage=4 * 1024**3,
         git_status=GitStatus("clean", "clean", "7", "ok", behind_count="2"),
     )
-    view = front_page_view(snapshot_of(repo_group("alpha", info)), RemoteRepoScope(frozenset()), START)
+    view = front_page_view(
+        snapshot_of(repo_group("alpha", info)), RemoteRepoScope(frozenset()), START
+    )
     card = view.model_dump()["repos"][0]["containers"][0]["card"]
     assert card == {
         "sessions": [],
@@ -103,11 +108,20 @@ def test_card_resource_values_are_independent_of_terminal_cells() -> None:
 @pytest.mark.parametrize("limited", [True, False])
 @pytest.mark.parametrize(
     ("percent", "used", "level"),
-    [(199.9, 499, "ok"), (200, 500, "mid"), (200.1, 501, "mid"),
-     (359.9, 899, "mid"), (360, 900, "mid"), (360.1, 901, "hi")],
+    [
+        (199.9, 499, "ok"),
+        (200, 500, "mid"),
+        (200.1, 501, "mid"),
+        (359.9, 899, "mid"),
+        (360, 900, "mid"),
+        (360.1, 901, "hi"),
+    ],
 )
 def test_card_load_levels_use_limits_or_snapshot_host_capacity(
-    limited: bool, percent: float, used: int, level: str,
+    limited: bool,
+    percent: float,
+    used: int,
+    level: str,
 ) -> None:
     from dataclasses import replace
 
@@ -115,24 +129,54 @@ def test_card_load_levels_use_limits_or_snapshot_host_capacity(
     from jailbee.sysstat import LoadStatus, MemoryStatus
     from jailbee.web.view import front_page_view
 
-    info = container("alpha-one", cpu_percent=percent, memory_usage=used,
-                     cpu_limit="4" if limited else None,
-                     memory_limit="1000" if limited else None)
-    snap = replace(snapshot_of(repo_group("alpha", info)),
-                   system=SystemStatus(MemoryStatus(4000 if limited else 1000, 100, 0), (), None, LoadStatus(0, 16 if limited else 4)))
+    info = container(
+        "alpha-one",
+        cpu_percent=percent,
+        memory_usage=used,
+        cpu_limit="4" if limited else None,
+        memory_limit="1000" if limited else None,
+    )
+    snap = replace(
+        snapshot_of(repo_group("alpha", info)),
+        system=SystemStatus(
+            MemoryStatus(4000 if limited else 1000, 100, 0),
+            (),
+            None,
+            LoadStatus(0, 16 if limited else 4),
+        ),
+    )
     row = front_page_view(snap, RemoteRepoScope(frozenset()), START).repos[0].containers[0]
     card = row.model_dump()["card"]
-    assert card["cpu"] == {"percent": percent, "limit_cores": 4 if limited else None, "load_level": level}
-    assert card["memory"] == {"used_bytes": used, "limit_bytes": 1000 if limited else None, "load_level": level}
+    assert card["cpu"] == {
+        "percent": percent,
+        "limit_cores": 4 if limited else None,
+        "load_level": level,
+    }
+    assert card["memory"] == {
+        "used_bytes": used,
+        "limit_bytes": 1000 if limited else None,
+        "load_level": level,
+    }
 
 
 def test_card_sessions_preserve_agent_state_and_real_activity_ages() -> None:
     from jailbee.web.view import front_page_view
 
     summaries = (
-        AgentSummary("claude", "waiting", START, None, 2,
-                     activity=AgentActivity(None, None, state="idle", last_event_at=START - timedelta(seconds=17)),
-                     sessions=(SessionMark("waiting", START - timedelta(seconds=8)), SessionMark("idle", START))),
+        AgentSummary(
+            "claude",
+            "waiting",
+            START,
+            None,
+            2,
+            activity=AgentActivity(
+                None, None, state="idle", last_event_at=START - timedelta(seconds=17)
+            ),
+            sessions=(
+                SessionMark("waiting", START - timedelta(seconds=8)),
+                SessionMark("idle", START),
+            ),
+        ),
         AgentSummary("codex", "busy", START, None, 2),
     )
     snap = snapshot_of(repo_group("alpha", container("alpha-one", agent_status=summaries)))
@@ -152,12 +196,24 @@ def test_percentage_memory_limit_is_resolved_against_snapshot_host() -> None:
     from jailbee.sysstat import MemoryStatus
     from jailbee.web.view import front_page_view
 
-    snap = replace(snapshot_of(repo_group("alpha", container(
-        "alpha-one", memory_limit="25%", memory_usage=240,
-    ))), system=SystemStatus(MemoryStatus(1000, 700, 0), (), None))
+    snap = replace(
+        snapshot_of(
+            repo_group(
+                "alpha",
+                container(
+                    "alpha-one",
+                    memory_limit="25%",
+                    memory_usage=240,
+                ),
+            )
+        ),
+        system=SystemStatus(MemoryStatus(1000, 700, 0), (), None),
+    )
     row = front_page_view(snap, RemoteRepoScope(frozenset()), START).repos[0].containers[0]
     assert row.model_dump()["card"]["memory"] == {
-        "used_bytes": 240, "limit_bytes": 250, "load_level": "hi",
+        "used_bytes": 240,
+        "limit_bytes": 250,
+        "load_level": "hi",
     }
 
 
@@ -165,10 +221,21 @@ def test_missing_readings_and_unknown_git_counts_are_not_reported_as_zero() -> N
     from jailbee.git_status import BEHIND_UNKNOWN, GitStatus
     from jailbee.web.view import front_page_view
 
-    snap = snapshot_of(repo_group("alpha", container(
-        "alpha-one", git_status=GitStatus("?", "?", "?", "?", behind_count=BEHIND_UNKNOWN),
-    )))
-    card = front_page_view(snap, RemoteRepoScope(frozenset()), START).repos[0].containers[0].model_dump()["card"]
+    snap = snapshot_of(
+        repo_group(
+            "alpha",
+            container(
+                "alpha-one",
+                git_status=GitStatus("?", "?", "?", "?", behind_count=BEHIND_UNKNOWN),
+            ),
+        )
+    )
+    card = (
+        front_page_view(snap, RemoteRepoScope(frozenset()), START)
+        .repos[0]
+        .containers[0]
+        .model_dump()["card"]
+    )
     assert card["cpu"] == {"percent": None, "limit_cores": None, "load_level": "ok"}
     assert card["memory"] == {"used_bytes": None, "limit_bytes": None, "load_level": "ok"}
     assert card["git"] == {"ahead": None, "behind": None}

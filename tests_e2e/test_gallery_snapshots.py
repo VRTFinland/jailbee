@@ -75,7 +75,9 @@ def test_gallery_snapshot(
         page.set_viewport_size({"width": width, "height": max(844, int(box["height"]) + 2)})
         group.evaluate("el => el.scrollIntoView({block: 'start', behavior: 'instant'})")
         page.mouse.move(0, 0)
-        page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+        page.evaluate(
+            "() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))"
+        )
         try:
             assert_image_matches(
                 group.screenshot(animations="disabled", caret="hide", scale="css"),
