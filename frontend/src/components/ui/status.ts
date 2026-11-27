@@ -44,6 +44,17 @@ export function agentStatus(agent: string | null): Status | null {
     return Object.hasOwn(AGENTS, agent) ? {...AGENTS[agent]} : {status: "unknown", label: agent}
 }
 
+/** Cards and page summaries share waiting-first precedence across live sessions. */
+export function cardStatus(row: Pick<ContainerRow, 'agent' | 'card' | 'state' | 'phase'>): Status {
+    const candidates = [agentStatus(row.agent), ...(row.card?.sessions ?? []).map(session => agentStatus(session.state))]
+        .filter((state): state is Status => state !== null)
+    for (const name of ['waiting', 'error', 'busy', 'shell', 'idle', 'unknown']) {
+        const state = candidates.find(candidate => candidate.status === name)
+        if (state) return state
+    }
+    return containerStatus(row)
+}
+
 /** List policy: phase first, otherwise stopped only; then agent and recent idle. */
 export function listStatuses(row: Pick<ContainerRow, "state" | "phase" | "agent" | "agent_recent_idle">): Status[] {
     const chips: Status[] = []

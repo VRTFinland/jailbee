@@ -6,7 +6,7 @@ import Button from "./ui/Button.vue"
 import ContainerCard from "./ui/ContainerCard.vue"
 import AttentionBanner from "./ui/AttentionBanner.vue"
 import RepoCounts from "./ui/RepoCounts.vue"
-import {agentStatus} from "./ui/status"
+import {cardStatus} from "./ui/status"
 import type {ContainerRow} from "../protocol"
 
 const props = withDefaults(defineProps<{
@@ -74,14 +74,12 @@ const repos = computed(() => {
         })),
     })).filter(repo => repo.containers.length > 0 || (selection.value?.quiet?.[repo.prefix]?.count ?? 0) > 0)
 })
-function waiting(row: ContainerRow): boolean {
-    return row.agent === "waiting" || (row.card?.sessions.some(session => session.state === "waiting") ?? false)
-}
-const waitingRows = computed(() => ordered.value.flatMap(repo => repo.containers.filter(waiting)))
+const waitingRows = computed(() => ordered.value.flatMap(repo => repo.containers.filter(row => cardStatus(row).status === 'waiting')))
 function counts(rows: ContainerRow[]) {
-    return {waiting: rows.filter(row => agentStatus(row.agent)?.status === "waiting").length,
-        working: rows.filter(row => agentStatus(row.agent)?.status === "busy").length,
-        error: rows.filter(row => agentStatus(row.agent)?.status === "error").length}
+    const states = rows.map(row => cardStatus(row).status)
+    return {waiting: states.filter(state => state === 'waiting').length,
+        working: states.filter(state => state === 'busy').length,
+        error: states.filter(state => state === 'error').length}
 }
 </script>
 

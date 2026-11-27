@@ -33,6 +33,8 @@ external sprite or runtime request to Google is used.
 | start | vertical_align_top |
 | end | vertical_align_bottom |
 | settings | settings |
+| cpu | memory |
+| memory | memory_alt |
 | add | add |
 | remove | remove |
 | waiting | front_hand |

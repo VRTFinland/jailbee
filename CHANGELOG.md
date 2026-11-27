@@ -11,14 +11,15 @@ before editing `## Unreleased`.
 ### Added
 
 - The web dashboard front page has compact container cards with agent-state
-  rings, session dots, activity age, CPU/memory load, git counts, conditional PR
+  rings, per-session state icons, activity age, CPU/memory load, git counts, conditional PR
   and inbox badges, warnings and network mode. Waiting cards stand out with an
   attention banner and repository counts; quiet-container rows account for
   filtered cards, orchestrators stay visible in a connected tree, and wide
-  screens use two columns. Hover or focus opens desktop details, clicking the
-  ring pins them, and touch opens a bottom sheet, with per-session tasks and
-  ten-minute in-memory CPU/memory history. Settings stores separate Card/Popup
-  field choices across devices. The title-bar filter offers All / Running /
+  screens use two columns. Hovering a card or focusing its ring opens desktop
+  details, clicking the ring pins them, and touch opens a bottom sheet, with
+  per-session tasks and ten-minute in-memory CPU/memory history. Settings stores
+  separate Card/Popup field choices shared by every web user and device. PR state
+  refreshes follow `pr.autofetch` and its interval. The title-bar filter offers All / Running /
   Active; the old device bar, filter notice and menu dot are gone, while Quick
   settings keeps the filters, device name and Log out
   ([#175](https://github.com/VRTFinland/jailbee/issues/175)).
