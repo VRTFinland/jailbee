@@ -1,8 +1,10 @@
 import {computed, ref, watch} from "vue"
 import {createAnswerDraftStore, createCompletionHistory, type DraftSession} from "../answerDrafts"
-import {initialAnswers, parseQuestionSet, type Answer, type QuestionSet} from "../questions"
+import {initialAnswers, parseQuestionSet, type Answer, type Question, type QuestionSet} from "../questions"
 
 export interface AnswerSource {id: string; text: string}
+export interface AnswerStep extends Question {sourceId: string; sourceIndex: number; older: boolean}
+export interface AnswerSequence {set: {questions: AnswerStep[]}; answers: Answer[]; sourceIds: string[]}
 export interface SessionAnswerSet extends AnswerSource {set: QuestionSet; answers: Answer[]}
 
 function validAnswers(set: QuestionSet, answers: Answer[]): boolean {
@@ -19,22 +21,22 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
     const store = createAnswerDraftStore()
     const history = createCompletionHistory()
     const sets = ref<SessionAnswerSet[]>([])
-    const selectedId = ref<string | null>(null)
     const dismissed = new Set<string>()
     const edited = new Set<string>()
     let current = session()
     let stateKey = ""
-    const selected = computed(() => sets.value.find(set => set.id === selectedId.value) ?? null)
     const latestId = computed(() => sources().at(-1)?.id ?? null)
-    const hasNewer = computed(() => !!selected.value && latestId.value !== null && selected.value.id !== latestId.value)
-    function rememberSelection() { history.select(stateKey, selectedId.value) }
+    const mergedSet = computed(() => ({questions: sets.value.flatMap(item => item.set.questions.map((question, index) => ({
+        ...question, sourceId: item.id, sourceIndex: index, older: item.id !== latestId.value,
+    }))).sort((a, b) => a.number - b.number)}))
+    const sequence = computed<AnswerSequence | null>(() => mergedSet.value.questions.length ? {
+        set: mergedSet.value,
+        answers: mergedSet.value.questions.map(question => sets.value.find(item => item.id === question.sourceId)!.answers[question.sourceIndex]!),
+        sourceIds: sets.value.map(item => item.id),
+    } : null)
+    const hasNewer = computed(() => sequence.value?.set.questions.some(question => question.older) ?? false)
     function save(item: SessionAnswerSet) {
         store.save({...current, messageId: item.id}, {sourceText: item.text, answers: item.answers})
-    }
-    function select(id: string) {
-        if (!sets.value.some(set => set.id === id)) return
-        selectedId.value = id
-        rememberSelection()
     }
     watch(() => JSON.stringify([session().prefix, session().agent, session().session]), key => {
         current = {...session()}
@@ -52,8 +54,6 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
             sets.value.push({id: draft.messageId, text: draft.sourceText, set, answers: draft.answers})
             edited.add(draft.messageId)
         }
-        const remembered = history.selection(stateKey)
-        selectedId.value = sets.value.find(set => set.id === remembered)?.id ?? sets.value[0]?.id ?? null
     }, {immediate: true, flush: "sync"})
     watch([() => sources().map(source => ({...source})), () => JSON.stringify(session())], () => {
         // The live source is authoritative if a damaged draft claims its id.
@@ -89,29 +89,42 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
                 sets.value.push(item)
             }
         }
-        if (!sets.value.some(set => set.id === selectedId.value)) {
-            selectedId.value = sets.value.find(set => set.id === latest?.id)?.id ?? sets.value[0]?.id ?? null
-        }
-        rememberSelection()
     }, {immediate: true})
     function updateAnswers(answers: Answer[]) {
-        const item = selected.value
-        if (!item || !validAnswers(item.set, answers)) return
-        item.answers = answers.map(answer => ({...answer}))
-        edited.add(item.id)
-        save(item)
+        const merged = sequence.value
+        if (!merged || !validAnswers(merged.set, answers)) return
+        for (const item of sets.value) {
+            const updated = [...item.answers]
+            merged.set.questions.forEach((question, index) => {
+                if (question.sourceId === item.id) updated[question.sourceIndex] = {...answers[index]!}
+            })
+            // Editing one step must not turn untouched newer sources into drafts.
+            if (updated.every((answer, index) => answer.value === item.answers[index]!.value && answer.note === item.answers[index]!.note)) continue
+            item.answers = updated
+            edited.add(item.id)
+            save(item)
+        }
     }
     /** Used for both deliberate discard and a send accepted by the shared gate. */
-    function dismiss(id: string) {
-        dismissed.add(id)
-        edited.delete(id)
+    function dismiss(ids: string[] = sequence.value?.sourceIds ?? []) {
+        for (const id of ids) {
+            dismissed.add(id)
+            edited.delete(id)
+            store.discard({...current, messageId: id})
+        }
         const retained = history.write(stateKey, [...dismissed])
         dismissed.clear()
         retained.forEach(id => dismissed.add(id))
-        store.discard({...current, messageId: id})
-        sets.value = sets.value.filter(set => set.id !== id)
-        if (selectedId.value === id) selectedId.value = sets.value[0]?.id ?? null
-        rememberSelection()
+        sets.value = sets.value.filter(set => !ids.includes(set.id))
     }
-    return {sets, selected, hasNewer, select, updateAnswers, dismiss}
+    /** A send must not dismiss questions added to the same source while it waited. */
+    function complete(sent: AnswerSequence) {
+        const current = sequence.value
+        if (!current) return
+        const contents = (value: AnswerSequence, id: string) => JSON.stringify(value.set.questions.flatMap((question, index) =>
+            question.sourceId === id ? [{number: question.number, title: question.title, body: question.body,
+                options: question.options, recommendation: question.recommendation, answer: value.answers[index]}] : []))
+        dismiss(sent.sourceIds.filter(id => contents(sent, id) === contents(current, id)))
+    }
+    return {sequence, hasNewer, updateAnswers, dismiss, complete}
 }

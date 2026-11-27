@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import Button from "../components/ui/Button.vue"
 import AnswerPanel from "../components/ui/AnswerPanel.vue"
-import Select from "../components/ui/Select.vue"
 import {useAnswerSets} from "../composables/useAnswerSets"
+import {parseQuestionSet} from "../questions"
 import AgentComposer from "../components/AgentComposer.vue"
 import TranscriptEntry from "../components/ui/TranscriptEntry.vue"
 import TitleBar from "../components/TitleBar.vue"
@@ -160,44 +160,35 @@ const answerSets = useAnswerSets(
     () => ({prefix: prefix.value, agent: agent.value, session: sessionId.value}),
     () => answerSources.value,
 )
-const {selected: answerSource, hasNewer: newerAnswerMessage} = answerSets
-const answerSet = computed(() => agentId.value === null && loadedAnswerSession.value === answerSessionKey.value ? answerSource.value?.set ?? null : null)
-const answerSetOptions = computed(() => answerSets.sets.value.map(item => ({
-    value: item.id,
-    label: `${item.set.questions.map(question => `Q${question.number}`).join(", ")}${item.id === answerSources.value.at(-1)?.id ? ' · Latest' : ''}`,
-})))
-async function selectAnswerSet(id: string) {
-    // Choosing a set is an explicit request to reveal its source, even when
-    // e-ink has deferred the new transcript entries.
-    if (pending.value.some(entry => (entry.message_id ?? entry.id) === id)) await applyPending()
-    answerSets.select(id)
-}
+const {sequence: answerSequence, hasNewer: newerAnswerMessage} = answerSets
+const answerSet = computed(() => agentId.value === null && loadedAnswerSession.value === answerSessionKey.value ? answerSequence.value?.set ?? null : null)
+const answerSequenceKey = computed(() => JSON.stringify(answerSequence.value?.set.questions.map(question => [question.sourceId, question.number])))
 async function sendAnswers(text: string) {
-    const id = answerSource.value?.id
+    const sent = answerSequence.value
     const sourceSession = answerSessionKey.value
-    if (id && await sendMessage(text) && sourceSession === answerSessionKey.value) answerSets.dismiss(id)
+    if (sent && await sendMessage(text) && sourceSession === answerSessionKey.value) answerSets.complete(sent)
 }
 const panelEl = ref<InstanceType<typeof AnswerPanel> | null>(null)
 const panelHeightMode = ref<"bar" | "half" | "full">("bar")
-watch(answerSource, () => { panelHeightMode.value = "bar" })
+watch(answerSequenceKey, () => { panelHeightMode.value = "bar" })
 let highlighted: HTMLElement[] = []
 function clearQuestionHighlight() {
     highlighted.forEach(el => el.classList.remove("question-highlight"))
     highlighted = []
 }
 async function showQuestion(index: number) {
-    const source = answerSource.value
-    if (source && pending.value.some(entry => (entry.message_id ?? entry.id) === source.id)) await applyPending()
-    const set = answerSet.value
-    const question = set?.questions[index]
-    if (!source || !question || !set) return
-    const message = answerSources.value.find(message => message.id === source.id)
+    const question = answerSet.value?.questions[index]
+    if (!question) return
+    if (pending.value.some(entry => (entry.message_id ?? entry.id) === question.sourceId)) await applyPending()
+    const message = answerSources.value.find(message => message.id === question.sourceId)
     clearQuestionHighlight()
     const documents = (message?.entries ?? []).flatMap(id => {
         const prose = document.getElementById(entryDomId(id))?.querySelector(".prose")
         return prose ? [prose] : []
     })
-    highlighted = questionBlocks(documents, set, index)
+    const sourceSet = message ? parseQuestionSet(message.text) : null
+    if (!sourceSet) return
+    highlighted = questionBlocks(documents, sourceSet, question.sourceIndex)
     const target = highlighted[0]
     if (!target) return
     highlighted.forEach(el => el.classList.add("question-highlight"))
@@ -664,12 +655,11 @@ watch(
                         </TranscriptEntry>
                     </template>
                 </article>
-                <AnswerPanel v-if="!chatDisabled && answerSet && answerSource" :key="answerSource.id" ref="panelEl" class="answer-panel-layout"
-                    :set="answerSet" :answers="answerSource.answers" :available="transcript.chat?.available ?? false" :busy="sending || awaiting"
-                    @update:answers="answerSets.updateAnswers" @send="sendAnswers" @show="showQuestion" @height="panelHeightMode = $event" @discard="answerSets.dismiss(answerSource.id)">
+                <AnswerPanel v-if="!chatDisabled && answerSet && answerSequence" :key="answerSequenceKey" ref="panelEl" class="answer-panel-layout"
+                    :set="answerSet" :answers="answerSequence.answers" :available="transcript.chat?.available ?? false" :busy="sending || awaiting"
+                    @update:answers="answerSets.updateAnswers" @send="sendAnswers" @show="showQuestion" @height="panelHeightMode = $event" @discard="answerSets.dismiss()">
                     <template #sets>
                         <p v-if="newerAnswerMessage" role="status" class="ui-notice">A newer message arrived. These answers still belong to their original questions.</p>
-                        <Select v-if="answerSetOptions.length > 1" label="Question set" native :model-value="answerSource.id" :options="answerSetOptions" :disabled="sending || awaiting" @update:model-value="selectAnswerSet" />
                     </template>
                 </AnswerPanel>
                 <AgentComposer v-if="agentId === null && !chatDisabled" v-model:draft="draft" ref="composerEl" class="agent-composer"

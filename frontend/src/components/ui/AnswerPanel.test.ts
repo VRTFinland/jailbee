@@ -14,6 +14,22 @@ it("keeps the question title and actions in one compact header with a discard fo
     expect(wrapper.get('button[aria-label="Next step"]').attributes('data-variant')).toBe('primary')
 })
 
+it("marks merged steps with their source and sends the entire sequence", async () => {
+    const questions = [
+        {number: 2, title: "Old", body: "Earlier question", options: [], recommendation: null, start: 0, end: 1, sourceId: "old-message", sourceIndex: 0, older: true},
+        {number: 12, title: "New", body: "Latest question", options: [], recommendation: null, start: 0, end: 1, sourceId: "new-message", sourceIndex: 0, older: false},
+    ]
+    const wrapper = mount(AnswerPanel, {props: {set: {questions}, answers: [{value: "Operations", note: ""}, {value: "Platform", note: ""}], available: true, initialHeight: "half"}})
+    const old = wrapper.get('button[aria-label="Question 2, older message old-message"]')
+    expect(old.text()).toContain("Older")
+    expect(old.attributes("title")).toContain("old-message")
+    expect(wrapper.get('button[aria-label="Question 12, latest message new-message"]').attributes("title")).toContain("new-message")
+    await wrapper.get('[aria-label="Summary"]').trigger("click")
+    expect(wrapper.get("pre").text()).toBe("Q2: Operations\nQ12: Platform")
+    await wrapper.get('[aria-label="Send answers"]').trigger("click")
+    expect(wrapper.emitted("send")?.[0]).toEqual(["Q2: Operations\nQ12: Platform"])
+})
+
 it("uses directional controls to expand, reduce and hide the panel", async () => {
     const set = {questions: [{number: 1, title: "Choice", body: "Choose", options: [], recommendation: null, start: 0, end: 1}]}
     const wrapper = mount(AnswerPanel, {props: {set, available: true, initialHeight: "half"}})

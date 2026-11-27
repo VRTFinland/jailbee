@@ -39,11 +39,12 @@ before editing `## Unreleased`.
   reading positions are not remembered. Numbered questions in the latest reply
   open a non-modal answer panel with recommended choices, a final message preview,
   and per-message drafts that survive reloads; newer replies keep edited drafts
-  available to send or discard, while untouched question sets follow the newest
-  reply. In-flight sends remain authoritative across reconnects and transcript
-  reloads. Bare HTTP(S) URLs in transcript prose become safe new-tab links,
-  excluding trailing sentence punctuation and leaving code unchanged
-  ([#174](https://github.com/VRTFinland/jailbee/issues/174)).
+  merged with the latest questions in question-number order, with older sources
+  marked in the steps. One send or confirmed discard handles the whole sequence;
+  untouched older question sets drop out. In-flight sends remain authoritative
+  across reconnects and transcript reloads. Bare HTTP(S) URLs in transcript prose
+  become safe new-tab links, excluding trailing sentence punctuation and leaving
+  code unchanged ([#174](https://github.com/VRTFinland/jailbee/issues/174)).
   Claude containers also default to unattended mode for both `claude` and
   `claude-jb`: bypass permissions without the acceptance dialog, no
   AskUserQuestion or EnterPlanMode tools, automatic rejection of remaining

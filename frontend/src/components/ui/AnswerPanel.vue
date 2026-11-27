@@ -5,9 +5,15 @@ import Button from "./Button.vue"
 import IconButton from "./IconButton.vue"
 import Field from "./Field.vue"
 import {buildAnswerMessage, initialAnswers} from "../../questions"
-import type {Answer, QuestionSet} from "../../questions"
+import type {Answer, Question} from "../../questions"
+import type {AnswerStep} from "../../composables/useAnswerSets"
 
-const props = withDefaults(defineProps<{set: QuestionSet; available: boolean; busy?: boolean; answers?: Answer[]; initialHeight?: "bar" | "half" | "full"}>(), {initialHeight: "bar"})
+type PanelQuestion = Question & Partial<AnswerStep>
+function stepLabel(item: PanelQuestion) {
+    return `Question ${item.number}${item.sourceId ? `, ${item.older ? 'older' : 'latest'} message ${item.sourceId}` : ''}`
+}
+
+const props = withDefaults(defineProps<{set: {questions: PanelQuestion[]}; available: boolean; busy?: boolean; answers?: Answer[]; initialHeight?: "bar" | "half" | "full"}>(), {initialHeight: "bar"})
 const emit = defineEmits<{send: [text: string]; show: [index: number]; discard: []; height: [value: "bar" | "half" | "full"]; "update:answers": [value: Answer[]]}>()
 const localAnswers = ref(initialAnswers(props.set))
 const answers = computed(() => props.answers ?? localAnswers.value)
@@ -18,9 +24,13 @@ function updateAnswer(index: number, key: keyof Answer, value: string) {
 }
 const step = ref(0)
 const confirmingDiscard = ref(false)
-watch(() => props.set, () => { confirmingDiscard.value = false })
 const height = ref<"bar" | "half" | "full">(props.initialHeight)
-watch(() => props.set, set => { localAnswers.value = initialAnswers(set); step.value = 0; height.value = props.initialHeight })
+watch(() => JSON.stringify(props.set.questions.map(question => [question.sourceId, question.number])), () => {
+    localAnswers.value = initialAnswers(props.set)
+    confirmingDiscard.value = false
+    step.value = 0
+    height.value = props.initialHeight
+})
 watch(height, value => emit("height", value))
 const question = computed(() => props.set.questions[step.value])
 const preview = computed(() => buildAnswerMessage(props.set, answers.value))
@@ -97,7 +107,7 @@ onBeforeUnmount(() => { resize?.disconnect(); mutation?.disconnect(); profileObs
             <template v-else>
                 <span class="question-title" :title="question ? `Q${question.number} · ${question.title} — ${question.body}` : 'Summary'">{{ question ? `Q${question.number} · ${question.title} — ${question.body}` : 'Summary' }}</span>
                 <nav class="steps" aria-label="Answer steps">
-                    <button v-for="(item, index) in set.questions" :key="item.number" type="button" :aria-label="`Question ${item.number}`" :aria-current="step === index ? 'step' : undefined" @click="step = index"><span class="dot" aria-hidden="true" /></button>
+                    <button v-for="(item, index) in set.questions" :key="`${item.sourceId ?? ''}:${item.number}`" type="button" :aria-label="stepLabel(item)" :title="stepLabel(item)" :aria-current="step === index ? 'step' : undefined" @click="step = index"><span class="dot" aria-hidden="true" /><span v-if="item.sourceId" class="step-source">Q{{ item.number }}<template v-if="item.older"> · Older</template></span></button>
                     <button type="button" aria-label="Summary" :aria-current="step === set.questions.length ? 'step' : undefined" @click="step = set.questions.length"><span class="dot" aria-hidden="true" /></button>
                 </nav>
                 <IconButton v-if="question" icon="jump" label="Show in conversation" @click="emit('show', step)" />
@@ -155,6 +165,8 @@ onBeforeUnmount(() => { resize?.disconnect(); mutation?.disconnect(); profileObs
 .question-title { flex: 1; min-width: var(--md-space-32); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .steps { flex: 0 1 auto; min-width: var(--md-target-min); max-width: calc(var(--md-target-min) * 3); overflow-x: auto; gap: 0; }
 .steps button { flex: none; }
+.steps button:has(.step-source) { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--md-space-4); }
+.step-source { white-space: nowrap; font-size: var(--md-type-label-small-size); }
 .steps button { min-width: var(--md-target-min); min-height: var(--md-target-min); padding: var(--md-space-4); }
 .option input { accent-color: var(--md-primary); }
 .option strong { display: inline-block; padding: 0 var(--md-space-8); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-small); font-size: var(--md-type-label-small-size); }

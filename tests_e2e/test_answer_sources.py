@@ -35,7 +35,7 @@ def test_question_sets_group_real_assistant_content_blocks(
     )
     panel = page.get_by_role("complementary", name="Answer questions")
     panel.get_by_role("button", name="Expand answers", exact=True).click()
-    panel.get_by_role("button", name="Question 40", exact=True).click()
+    panel.get_by_role("button", name=re.compile(r"^Question 40(?:,|$)")).click()
     panel.get_by_role("button", name="Show in conversation").click()
     expect(page.locator(".question-highlight").first).to_contain_text("First question?")
     assert (
@@ -43,7 +43,7 @@ def test_question_sets_group_real_assistant_content_blocks(
         == "entry-entry-2:0"
     )
     expect(page.locator(".question-highlight").last).to_contain_text("Safer choice")
-    panel.get_by_role("button", name="Question 41", exact=True).click()
+    panel.get_by_role("button", name=re.compile(r"^Question 41(?:,|$)")).click()
     panel.get_by_role("button", name="Show in conversation").click()
     expect(page.locator(".question-highlight").first).to_contain_text("Second question?")
     assert (
@@ -79,7 +79,40 @@ def test_tool_only_assistant_record_marks_existing_draft_as_older(
         stream.write(json.dumps(tool) + "\n")
     server.watches.open[-1].fire()
     expect(panel.get_by_role("status")).to_contain_text("A newer message arrived")
-    expect(panel.get_by_text("Q12 · Deployment", exact=False)).to_be_visible()
+    expect(panel.get_by_text("Q1 · Owner", exact=False)).to_be_visible()
+
+
+@pytest.mark.parametrize("profile", ["normal", "eink"])
+def test_discard_confirms_and_dismisses_the_whole_merged_sequence(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    profile: str,
+) -> None:
+    server, transcript, incus = open_questions(
+        page, make_server, tmp_path, monkeypatch, profile=profile
+    )
+    panel = page.get_by_role("complementary", name="Answer questions")
+    panel.get_by_role("button", name="Expand answers", exact=True).click()
+    panel.get_by_role("textbox", name="Answer", exact=True).fill("Keep old owner")
+    with transcript.open("a") as stream:
+        stream.write(record(3, "assistant", "❓ **Q20** - **New owner**: Name a team."))
+    server.watches.open[-1].fire()
+    panel.get_by_role("button", name="Expand answers", exact=True).click()
+    panel.get_by_role("button", name="Discard answers", exact=True).click()
+    panel.get_by_role("button", name="Keep answers", exact=True).click()
+    expect(panel.get_by_role("textbox", name="Answer", exact=True)).to_have_value("Keep old owner")
+    expect(
+        panel.get_by_role("navigation", name="Answer steps").get_by_role("button")
+    ).to_have_count(4)
+    panel.get_by_role("button", name="Discard answers", exact=True).click()
+    panel.get_by_role("button", name="Confirm discard answers", exact=True).click()
+    expect(panel).to_have_count(0)
+    assert incus.exec_with_input.call_count == 0
+    page.reload()
+    expect(page.get_by_role("textbox", name="Message agent")).to_be_enabled()
+    expect(panel).to_have_count(0)
 
 
 def test_eink_long_question_and_summary_turn_pages_without_swipe_scrolling(
