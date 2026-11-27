@@ -71,7 +71,9 @@ six visible rows maximum, no manual resize or insert-newline button. Enter sends
 Shift+Enter inserts a newline and `enterkeyhint="send"` stays. Render the narrow
 polite status line only when it has text. The card has no bottom padding beyond
 the reader's safe-area guard; the reader measures its actual height for trailing
-transcript clearance. The Reader gallery includes empty, multiline, overflowing,
+transcript clearance. Explicit question/reply jumps temporarily reserve header
+alignment space, released on return to the transcript end or session change.
+The Reader gallery includes empty, multiline, overflowing,
 status and collapsed samples in every theme and display profile.
 
 ## Token families

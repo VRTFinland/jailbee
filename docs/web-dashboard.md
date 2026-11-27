@@ -162,7 +162,9 @@ first.** No text is pasted and Enter is not sent; the CLI exits nonzero too.
 Every refusal keeps your text and shows the reason in a narrow status line,
 which also announces delivery updates. The line takes space only when it has text;
 there is no empty status row. The card has no bottom padding beyond the reader's
-safe-area guard, and the transcript's trailing space follows its measured height. A fresh send result
+safe-area guard, and the transcript's trailing space follows its measured height.
+An explicit jump to a question or reply temporarily adds room to align it beneath
+the header; returning to the transcript end releases that room. A fresh send result
 takes precedence over an availability reason for five seconds. Avoid
 typing into the same pane while sending: the paste cannot lock out concurrent
 terminal typing.
