@@ -552,7 +552,9 @@ and links to Start, Latest answer and End. A title-bar page indicator also opens
 it on screens at least 600 px wide, hidden on narrower screens. Opening a transcript starts at its end (last e-ink
 page); explicit message anchors take precedence. Reading positions are not
 remembered. Show title bar hides the bar while leaving a floating
-⋮ and parent navigation available.
+⋮ and parent navigation available. That trigger then carries the follow highlight
+and unseen-count badge; its Jump to end action includes the count. No separate
+floating jump control is shown.
 Front-page and repository container cards show an agent-state ring with words,
 one state icon per live session (also in e-ink), activity age when known, CPU (top-style percent), memory
 in use and git ahead/behind counts. CPU and memory use neutral below 50%, orange

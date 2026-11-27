@@ -754,7 +754,10 @@ briefly mark the previous page boundary with a hairline.
 **Jump to…** in the menu or the `j` key opens a list of user prompts, with links
 to Start, Latest answer and End. Opening a transcript starts at its end (the last page on e-ink); an explicit
 message anchor takes precedence. Reading positions are not remembered. **Show title bar** can hide the bar for more reading space; the
-floating ⋮ remains available and offers a way back to the parent.
+floating ⋮ remains available and offers a way back to the parent. With the title
+bar hidden, that existing menu trigger shows the follow highlight and unseen-count
+badge; its **Jump to end** action includes the count and restores follow. There is
+no separate floating jump control.
 
 ## Install as an app
 

@@ -1091,7 +1091,9 @@ the end. No jump control floats over transcript text. The live session's agent
 state appears beside the title (static on e-ink/reduced motion); past sessions
 have no live state. E-ink uses margin taps and page keys without side/bar buttons.
 At 600 px and wider a title-bar page counter opens Jump; the menu and `j` work
-at every width.
+at every width. With the title bar hidden, the existing floating Quick settings
+trigger carries the follow highlight/count and its Jump to end action includes
+the count; no separate floating jump control is added.
 For disabled reasons, delivery status and auditing,
 see [web messaging](references/commands.md#web-dashboard).
 For the web front page's quiet-container expansion, card details (desktop popover
