@@ -179,6 +179,11 @@ const answerSets = useAnswerSets(
 )
 const {sequence: answerSequence, hasNewer: newerAnswerMessage} = answerSets
 const answerSet = computed(() => agentId.value === null && loadedAnswerSession.value === answerSessionKey.value ? answerSequence.value?.set ?? null : null)
+async function sendFreeMessage(text: string) {
+    const sent = answerSequence.value
+    const sourceSession = answerSessionKey.value
+    if (await sendMessage(text) && sent && sourceSession === answerSessionKey.value) answerSets.complete(sent)
+}
 async function sendAnswers(text: string) {
     const sent = answerSequence.value
     const sourceSession = answerSessionKey.value
@@ -680,7 +685,7 @@ watch(
                     :class="{'beside-nav': eink && settings.pageControls !== 'bar'}"
                     :available="transcript.chat?.available ?? false" :set="answerSet" :answers="answerSequence?.answers" :newer="newerAnswerMessage" :answer-key="answerSessionKey"
                     :reason="transcript.chat?.message || 'Messaging is unavailable.'"
-                    :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendMessage" @send-answers="sendAnswers" @update:answers="answerSets.updateAnswers" @show="showQuestion" @discard="answerSets.dismiss()" />
+                    :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendFreeMessage" @send-answers="sendAnswers" @update:answers="answerSets.updateAnswers" @show="showQuestion" @discard="answerSets.dismiss()" />
                 <Button
                     v-if="jumpLabel"
                     :variant="pending.length > 0 || unseen !== null ? 'tonal' : 'primary'"

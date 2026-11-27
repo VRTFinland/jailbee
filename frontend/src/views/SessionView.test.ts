@@ -126,6 +126,21 @@ describe("SessionView", () => {
         localStorage.removeItem("jailbee.composerExpanded")
     })
 
+    it("dismisses questions after a free message is delivered, including on reload", async () => {
+        localStorage.clear()
+        const view: TranscriptView = {...transcript, chat: {available: true, code: "available", message: ""}, entries: [{kind: "assistant", id: "question", timestamp: null, model: "m", html: "", text: "❓ **Q1** - **Deploy**: Choose.\na) Canary\n➡️ a: Safe"}]}
+        const fetchMock = vi.fn<typeof fetch>(async (_input, init) => jsonResponse(200, init?.method === "POST" ? {code: "delivered", message: ""} : view))
+        const {wrapper} = await mountSession(fetchMock)
+        expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(true)
+        await wrapper.get('textarea').setValue("My own reply")
+        await wrapper.get('textarea').trigger("keydown", {key: "Enter"})
+        await flushPromises()
+        expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
+        wrapper.unmount()
+        const reloaded = await mountSession(fetchMock)
+        expect(reloaded.wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
+    })
+
     it("keeps disabled input and answer panel for transient unavailability", async () => {
         const view: TranscriptView = {...transcript, chat: {available: false, code: "busy", message: "Agent busy"}, entries: [{kind: "assistant", id: "question", timestamp: null, model: "m", html: "<p>Choose.</p>", text: "❓ **Q1** - **Deploy**: Choose.\na) Canary\n➡️ a: Safe"}]}
         const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, view)))

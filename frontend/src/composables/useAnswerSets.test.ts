@@ -239,13 +239,14 @@ describe("session answer drafts", () => {
         scope.stop()
         const reloaded = setup(sources)
         expect(reloaded.state.sequence.value?.sourceIds).toEqual(["new"])
-        reloaded.sources.value.push({id: "plain", text: "No questions."})
+        reloaded.sources.value.push({id: "plain", text: "Status update.\n➡️ a: Recommended"})
         await nextTick()
-        expect(reloaded.state.sequence.value).toBeNull()
+        expect(reloaded.state.sequence.value?.sourceIds).toEqual(["new"])
+        expect(reloaded.state.hasNewer.value).toBe(false)
         reloaded.scope.stop()
     })
 
-    it("never offers older non-drafted questions and marks an edited draft stale for a plain newer reply", async () => {
+    it("never offers older non-drafted questions or marks a draft stale for a plain newer reply", async () => {
         const sources = ref([{id: "history", text}, {id: "old", text: newer}])
         const {state, scope} = setup(sources)
         expect(state.sequence.value?.sourceIds).toEqual(["old"])
@@ -253,7 +254,7 @@ describe("session answer drafts", () => {
         sources.value.push({id: "plain", text: "No questions."})
         await nextTick()
         expect(state.sequence.value?.sourceIds).toEqual(["old"])
-        expect(state.hasNewer.value).toBe(true)
+        expect(state.hasNewer.value).toBe(false)
         scope.stop()
     })
 })

@@ -29,7 +29,8 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
     }
     let current = session()
     let stateKey = ""
-    const latestId = computed(() => sources().at(-1)?.id ?? null)
+    const latestSource = computed(() => [...sources()].reverse().find(source => parseQuestionSet(source.text)))
+    const latestId = computed(() => latestSource.value?.id ?? null)
     const mergedSet = computed(() => {
         const ordered = [...sets.value].sort((a, b) => (sourceOrder.get(a.id) ?? 0) - (sourceOrder.get(b.id) ?? 0) || a.id.localeCompare(b.id))
         return {questions: ordered.flatMap((item, sourceIndex) => item.set.questions.map((question, index) => ({
@@ -95,7 +96,7 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
                 }
             }
         }
-        const latest = sources().at(-1)
+        const latest = latestSource.value
         sets.value = sets.value.filter(item => edited.has(item.id) || item.id === latest?.id)
         if (latest && !dismissed.has(latest.id) && !sets.value.some(set => set.id === latest.id)) {
             const set = parseQuestionSet(latest.text)
