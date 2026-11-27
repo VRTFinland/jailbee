@@ -80,11 +80,9 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
         sources().forEach(source => rememberSource(source.id))
         const lastUser = [...sources()].reverse().find(source => source.kind === 'user')
         if (lastUser) {
-            const userOrder = sourceOrder.get(lastUser.id)!
-            const superseded = new Set([
-                ...sources().filter(source => source.kind !== 'user' && sourceOrder.get(source.id)! < userOrder && parseQuestionSet(source.text)).map(source => source.id),
-                ...sets.value.filter(item => sourceOrder.get(item.id)! < userOrder).map(item => item.id),
-            ])
+            // Stored draft order describes source age, not late-loaded transcript turns.
+            const beforeUser = sources().slice(0, sources().findIndex(source => source.id === lastUser.id))
+            const superseded = new Set(beforeUser.filter(source => source.kind !== 'user' && parseQuestionSet(source.text)).map(source => source.id))
             if ([...superseded].some(id => !dismissed.has(id))) dismiss([...superseded])
         }
         // The live source is authoritative if a damaged draft claims its id.

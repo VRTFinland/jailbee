@@ -15,6 +15,18 @@ function setup(sources = ref<AnswerSource[]>([{id: "old", text}])) {
 
 beforeEach(() => localStorage.clear())
 describe("session answer drafts", () => {
+    it("restores edited answers when transcript sources load after the draft", async () => {
+        const transcript = [{id: 'prompt', text: 'Initial user prompt', kind: 'user' as const}, {id: 'old', text}]
+        const first = setup(ref(transcript))
+        first.state.updateAnswers([{value: 'b', note: 'keep after reload'}])
+        first.scope.stop()
+        const reloaded = setup(ref<AnswerSource[]>([]))
+        reloaded.sources.value = transcript
+        await nextTick()
+        expect(reloaded.state.sequence.value?.answers).toEqual([{value: 'b', note: 'keep after reload'}])
+        reloaded.scope.stop()
+    })
+
     it("ends questions after a transcript user message, including edited drafts and reload", async () => {
         const {state, sources, scope} = setup()
         state.updateAnswers([{value: 'b', note: 'terminal reply supersedes this draft'}])
