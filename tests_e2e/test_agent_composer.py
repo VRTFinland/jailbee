@@ -253,6 +253,8 @@ def test_collapsed_composer_floats_without_reserving_reader_height(
         localStorage.setItem('jailbee.pageControls', mode);
         localStorage.setItem('jailbee.composerExpanded', '0');
     }""", [profile, mode])
+    cdp = page.context.new_cdp_session(page)
+    cdp.send("Emulation.setSafeAreaInsetsOverride", {"insets": {"right": 60, "left": 0, "top": 0, "bottom": 0}})
     page.reload()
     button = page.get_by_role("button", name="Message agent", exact=True)
     expect(button).to_be_visible()
@@ -260,6 +262,7 @@ def test_collapsed_composer_floats_without_reserving_reader_height(
     assert page.locator('.agent-composer').evaluate("el => el.getBoundingClientRect().height") == 0
     box = button.bounding_box()
     assert box is not None and box['width'] >= 48 and box['height'] >= 48
+    assert box['x'] + box['width'] <= 390 - 60
     # Initial end uses only the guard/bar boundary, not an invisible full-width composer.
     page.wait_for_function("""() => {
         const end = document.querySelector('.transcript').getBoundingClientRect().bottom;

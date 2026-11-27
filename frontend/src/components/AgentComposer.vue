@@ -14,7 +14,7 @@ watch(() => [props.error, props.status], () => {
     resultDismissed.value = false
     if (freshResult.value) resultTimer = setTimeout(() => {
         freshResult.value = false
-        if (!expanded.value) resultDismissed.value = true
+        if (!expanded.value || props.panelOpen) resultDismissed.value = true
     }, 5000)
 }, {immediate: true})
 onBeforeUnmount(() => clearTimeout(resultTimer))

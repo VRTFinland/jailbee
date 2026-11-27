@@ -736,20 +736,20 @@ watch(
 }
 .agent-composer {
     position: fixed;
-    left: var(--md-space-16);
-    right: var(--md-space-16);
+    left: max(var(--md-space-16), env(safe-area-inset-left, 0px));
+    right: max(var(--md-space-16), env(safe-area-inset-right, 0px));
     bottom: var(--guard-bottom);
     max-width: var(--md-layout-content-max);
     margin: 0 auto;
     z-index: var(--md-layer-sticky);
 }
 [data-profile="eink"] .agent-composer {
-    left: max(var(--md-layout-page-tap-zone), var(--md-space-16));
-    right: max(var(--md-layout-page-tap-zone), var(--md-space-16));
+    left: max(var(--md-layout-page-tap-zone), var(--md-space-16), env(safe-area-inset-left, 0px));
+    right: max(var(--md-layout-page-tap-zone), var(--md-space-16), env(safe-area-inset-right, 0px));
     bottom: calc(var(--guard-bottom) + var(--composer-nav-height) + var(--md-space-24));
 }
 [data-profile="eink"] .agent-composer.beside-nav {
-    right: calc(var(--page-controls-width) + var(--md-space-16));
+    right: max(calc(var(--page-controls-width) + var(--md-space-16)), env(safe-area-inset-right, 0px));
     bottom: var(--guard-bottom);
 }
 .muted {

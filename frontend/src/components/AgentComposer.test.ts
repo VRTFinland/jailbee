@@ -95,6 +95,16 @@ describe("agent composer", () => {
         w.unmount()
         vi.useRealTimers()
     })
+    it("drops a result that expires while the answer panel hides the input", async () => {
+        vi.useFakeTimers()
+        const w = mount(AgentComposer, {props: {available: true, status: 'Delivered'}})
+        await w.setProps({panelOpen: true})
+        await vi.advanceTimersByTimeAsync(5000)
+        await w.setProps({panelOpen: false})
+        expect(w.get('[role="status"]').text()).toBe('')
+        w.unmount()
+        vi.useRealTimers()
+    })
     it("reserves one polite status row across changes", async () => {
         const w = mount(AgentComposer, {props: {available: true}})
         const row = w.get('[aria-live="polite"]')
