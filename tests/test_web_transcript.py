@@ -222,9 +222,7 @@ def test_unsafe_link_schemes_lose_their_url(client: TestClient) -> None:
 
 
 @pytest.mark.parametrize("scheme", ["http", "https"])
-def test_bare_url_in_an_answer_is_a_safe_link(
-    client: TestClient, home: Path, scheme: str
-) -> None:
+def test_bare_url_in_an_answer_is_a_safe_link(client: TestClient, home: Path, scheme: str) -> None:
     url = f"{scheme}://example.com/artifact/view?one=1&two=2"
     record = _record(1, "assistant", [{"type": "text", "text": f"See {url} for details."}])
     transcript = home / "projects" / "-work-repo" / f"{SESSION}.jsonl"
@@ -234,8 +232,7 @@ def test_bare_url_in_an_answer_is_a_safe_link(
 
     escaped = f"{scheme}://example.com/artifact/view?one=1&amp;two=2"
     assert (
-        f'<a href="{escaped}" rel="noopener noreferrer nofollow" '
-        f'target="_blank">{escaped}</a>'
+        f'<a href="{escaped}" rel="noopener noreferrer nofollow" target="_blank">{escaped}</a>'
     ) in html
 
 
@@ -266,7 +263,9 @@ def test_bare_url_excludes_sentence_punctuation(punctuation: str) -> None:
         ("javascript:alert(1) data:text/html,hello", "javascript:alert(1) data:text/html,hello"),
     ],
 )
-def test_linkification_preserves_code_links_and_disallowed_schemes(text: str, expected: str) -> None:
+def test_linkification_preserves_code_links_and_disallowed_schemes(
+    text: str, expected: str
+) -> None:
     entry = AssistantText(
         id="answer", timestamp=None, text=f"{text}\n\nhttps://example.com/plain", model=None
     )
@@ -285,7 +284,9 @@ def test_linkification_preserves_code_links_and_disallowed_schemes(text: str, ex
         assert "<pre>" in html and "<code>" in html
 
 
-@pytest.mark.parametrize("marker, tag", [("**", "strong"), ("__", "strong"), ("*", "em"), ("_", "em")])
+@pytest.mark.parametrize(
+    "marker, tag", [("**", "strong"), ("__", "strong"), ("*", "em"), ("_", "em")]
+)
 def test_bare_url_keeps_surrounding_markdown_emphasis(marker: str, tag: str) -> None:
     entry = AssistantText(
         id="answer", timestamp=None, text=f"{marker}https://example.com/bold{marker}", model=None
@@ -313,7 +314,7 @@ def test_invalid_or_disallowed_url_text_cannot_break_an_answer(text: str) -> Non
     rendered = render_entries([entry], RenderCache())[0]
     assert isinstance(rendered, RenderedAssistant)
     assert text in rendered.html
-    assert rendered.html.count('href=') == 1
+    assert rendered.html.count("href=") == 1
     assert 'href="https://example.com/safe"' in rendered.html
 
 
