@@ -112,7 +112,14 @@ class ConnectionFollows:
             )
 
         self._followers[key] = ctx.follows.follow(key, source, path, offset, deliver, meta)
-        self._states[key] = self._state(key)
+        if key.subagent_id is None and not ctx.deps.agent_chat:
+            # REST may predate this subscription; publish an existing live state once.
+            current = self._state(key)
+            self._states[key] = current
+            if current is not None and await self._authorized():
+                await self._send(TranscriptAppend(key=key, entries=[], offset=offset, agent_state=current))
+        else:
+            self._states[key] = self._state(key)
         if ctx.deps.agent_chat and key.subagent_id is None:
             self._chat_tasks[key] = asyncio.create_task(self._watch_chat(key))
 
@@ -120,7 +127,7 @@ class ConnectionFollows:
         """Publish live state from snapshot wake-ups, independently of chat rights."""
         for key, follower in list(self._followers.items()):
             current = self._state(key)
-            if current == self._states.get(key):
+            if key.subagent_id is not None or (key in self._states and current == self._states[key]):
                 continue
             if not await self._authorized():
                 return
