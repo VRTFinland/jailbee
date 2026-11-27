@@ -42,7 +42,9 @@ from jailbee.web.protocol import (
     ContainerFilterRows,
     ContainerRow,
     FrontPageView,
+    HistorySample,
     LoadLevel,
+    QuietAggregate,
     RepoRow,
 )
 
@@ -83,16 +85,13 @@ def front_page_view(snapshot: Snapshot, scope: RemoteRepoScope, now: datetime) -
             mode: ContainerFilterRows(
                 visible=[c.name for g in filtered.groups for c in g.containers],
                 context=sorted(filtered.context),
-                quiet={
-                    group.prefix: {
-                        "count": len(hidden),
-                        "stopped": sum(c.state.lower() == "stopped" for c in hidden),
-                    }
-                    for group in groups
-                    for visible in [{c.name for g in filtered.groups for c in g.containers}]
-                    for hidden in [[c for c in group.containers if c.name not in visible]]
-                    if hidden
-                },
+                aggregate=QuietAggregate(
+                    hidden_repositories=sum(
+                        not any(c.name in visible for c in group.containers) for group in groups
+                    ),
+                    quiet_containers=len(hidden),
+                    stopped=sum(c.state.lower() == "stopped" for c in hidden),
+                ),
                 indents={
                     c.name: name_prefix(layout, c.name)
                     for group in filtered.groups
@@ -102,6 +101,8 @@ def front_page_view(snapshot: Snapshot, scope: RemoteRepoScope, now: datetime) -
             )
             for mode in ("running", "active")
             for filtered in [filter_repo_groups(groups, mode, now=now)]
+            for visible in [{c.name for g in filtered.groups for c in g.containers}]
+            for hidden in [[c for c in containers if c.name not in visible]]
         },
         repos=[
             RepoRow(
@@ -204,6 +205,12 @@ def _card(info: ContainerInfo, snapshot: Snapshot, now: datetime) -> ContainerCa
     capacity = cores or host_cpus
     return ContainerCard(
         sessions=_sessions(info, now),
+        history=[
+            HistorySample(
+                at=sample.at, cpu_percent=sample.cpu_percent, memory_bytes=sample.memory_bytes
+            )
+            for sample in snapshot.resource_history.get(info.name, [])
+        ],
         cpu=CardCPU(
             percent=info.cpu_percent,
             limit_cores=cores,

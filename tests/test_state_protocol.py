@@ -26,6 +26,7 @@ from jailbee.state_service.protocol import (
     Hello,
     ProtocolError,
     Refresh,
+    ResourceSample,
     Shutdown,
     Snapshot,
     decode,
@@ -233,7 +234,15 @@ def _full_snapshot() -> Snapshot:
             ),
         )
     )
-    return Snapshot(seq=3, gathered_at=T0, git_enabled=True, groups=[group])
+    return Snapshot(
+        seq=3,
+        gathered_at=T0,
+        git_enabled=True,
+        groups=[group],
+        resource_history={
+            "alpha-x": [ResourceSample(T0, 12.5, None), ResourceSample(T0, None, 2048)]
+        },
+    )
 
 
 @pytest.mark.parametrize(
@@ -461,7 +470,7 @@ def test_wire_schema_leaves_out_docstrings_and_titles():
 # PROTOCOL fails below: a client of another version would misread it. A pydantic
 # upgrade that only reshapes its schema output trips this too; a bump is then
 # harmless (a protocol mismatch makes the dashboard replace the state service).
-WIRE_SCHEMA = (55, "19f5906139ab379794a6be20bead6970d1137c190ff018a04e2f8fd0a9a54958")
+WIRE_SCHEMA = (56, "e722a308b445a1f9389fffe0d3358bc829ade6ea3591d6494a6d0c247b9bb1d8")
 
 
 def test_a_wire_schema_change_bumps_the_protocol():

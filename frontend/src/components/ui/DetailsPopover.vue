@@ -2,10 +2,11 @@
 import {nextTick, onBeforeUnmount, ref, useId, watch} from "vue"
 import {useOverlayScope} from "./overlayScope"
 import IconButton from "./IconButton.vue"
+import Icon from "./Icon.vue"
 
-const props = defineProps<{anchor: HTMLElement | null; title: string}>()
+const props = defineProps<{anchor: HTMLElement | null; title: string; pinned?: boolean}>()
 const open = defineModel<boolean>("open", {default: false})
-const emit = defineEmits<{enter: []; leave: []; dismiss: []}>()
+const emit = defineEmits<{enter: [element: HTMLElement]; leave: []; ready: [element: HTMLElement]; focusLeave: [event: FocusEvent]; dismiss: []}>()
 function dismiss() { open.value = false; emit('dismiss') }
 const content = ref<HTMLElement>()
 const scopeAnchor = ref<HTMLElement>()
@@ -39,12 +40,8 @@ function key(event: KeyboardEvent) {
         event.preventDefault()
     }
 }
-function leave() {
-    if (!content.value?.contains(document.activeElement)) emit('leave')
-}
-function blur(event: FocusEvent) {
-    if (!content.value?.contains(event.relatedTarget as Node)) emit('leave')
-}
+function enter() { if (content.value) emit('enter', content.value) }
+function blur(event: FocusEvent) { emit('focusLeave', event) }
 function detach() {
     resize?.disconnect()
     resize = undefined
@@ -60,6 +57,7 @@ watch(open, async value => {
     await nextTick()
     if (!open.value || disposed) return
     place()
+    if (content.value) emit('ready', content.value)
     if (content.value && typeof ResizeObserver !== 'undefined') {
         resize = new ResizeObserver(place)
         resize.observe(content.value)
@@ -75,8 +73,8 @@ onBeforeUnmount(() => { disposed = true; detach() })
 <template>
     <Teleport to="body" v-if="open">
         <section ref="content" v-bind="scope" class="details-popover" :style="position" role="dialog" :aria-labelledby="titleId" aria-modal="false"
-            @pointerenter="emit('enter')" @pointerleave="leave" @focusin="emit('enter')" @focusout="blur">
-            <header><h3 :id="titleId">{{ title }}</h3><IconButton icon="close" label="Close container details" @click="dismiss" /></header>
+            @pointerenter="enter" @pointerleave="emit('leave')" @focusout="blur">
+            <header><h3 :id="titleId">{{ title }}</h3><Icon v-if="pinned" name="pin" size="small" label="Pinned" /><IconButton icon="close" label="Close container details" @click="dismiss" /></header>
             <slot />
         </section>
     </Teleport>

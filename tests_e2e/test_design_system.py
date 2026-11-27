@@ -125,7 +125,7 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
         # History plots also expose role=img; only the bundled icon catalogue
         # has labelled Icon SVGs. Check every icon's ink separately below.
         icons = panel.locator("svg.icon").and_(panel.get_by_role("img"))
-        expect(icons).to_have_count(36)
+        expect(icons).to_have_count(37)
         for icon in icons.all():
             expect(icon).to_be_visible()
             # A real vector with painted geometry, not a missing font glyph or external image.
@@ -140,8 +140,23 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
         assert [fill for fill, _ in ink] == [colour for _, colour in ink], name
         if "E-ink theme" in name:
             assert {fill for fill, _ in ink} <= {"rgb(0, 0, 0)", "rgb(255, 255, 255)"}, name
-        if "Dark theme" in name:
+        if name == "Dark theme, normal profile":
             assert "rgb(0, 0, 0)" not in {fill for fill, _ in ink}, name
+        if name == "Dark theme, e-ink profile":
+            for icon in panel.locator("svg.icon").all():
+                if (
+                    icon.locator("path").evaluate("el => getComputedStyle(el).fill")
+                    != "rgb(0, 0, 0)"
+                ):
+                    continue
+                assert icon.evaluate("el => !!el.closest('.metric[data-load], .metric.network')")
+                assert icon.evaluate("""el => {
+                    for (let node = el.parentElement; node; node = node.parentElement) {
+                        const bg = getComputedStyle(node).backgroundColor;
+                        if (bg !== 'rgba(0, 0, 0, 0)') return bg === 'rgb(255, 255, 255)';
+                    }
+                    return false;
+                }""")
 
     sizes = page.get_by_role("region", name="Light theme, normal profile").get_by_label(
         "Icon sizes", exact=True
@@ -232,6 +247,34 @@ def test_disabled_icon_keeps_an_empty_slot_in_eink(logged_in: Page) -> None:
         assert button.evaluate("el => el.getBoundingClientRect().width") == 44
         assert button.evaluate("el => el.getBoundingClientRect().height") == 44
         expect(button.locator("svg")).to_be_hidden()
+
+
+def test_card_indicator_colours_follow_gallery_theme_and_profile(logged_in: Page) -> None:
+    page = logged_in
+    _open_gallery(page)
+    for theme in ("Light", "Dark", "E-ink"):
+        for profile in ("normal", "e-ink"):
+            panel = page.get_by_role("region", name=f"{theme} theme, {profile} profile", exact=True)
+            card = panel.locator('[data-container="sample-waiting"]')
+            for label, token in (
+                ("CPU 42%: normal load", "load-ok"),
+                ("Memory 1 GiB: moderate load", "load-mid"),
+                ("Network: loose", "network"),
+                ("Pull request 42: draft", "pr"),
+            ):
+                element = card.get_by_label(label, exact=True)
+                color = element.evaluate("el => getComputedStyle(el).color")
+                expected = element.evaluate(
+                    "(el, token) => { const p = document.createElement('span'); "
+                    "p.style.color = `var(--md-indicator-${token})`; el.append(p); "
+                    "const c = getComputedStyle(p).color; p.remove(); return c; }",
+                    token,
+                )
+                assert color == expected
+                if theme == "E-ink" or profile == "e-ink":
+                    assert color == "rgb(0, 0, 0)"
+            if theme == "E-ink" or profile == "e-ink":
+                expect(card.get_by_text("normal load", exact=True)).to_be_visible()
 
 
 def test_transitions_stay_brief_and_stop_under_reduced_motion_and_eink(logged_in: Page) -> None:

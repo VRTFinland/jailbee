@@ -5,6 +5,7 @@ import {useDashboard} from "../../dashboard"
 import DetailsPopover from "./DetailsPopover.vue"
 import Dialog from "./Dialog.vue"
 import ContainerDetails from "./ContainerDetails.vue"
+import ResourceSparkline from "./ResourceSparkline.vue"
 import ListRow from "./ListRow.vue"
 import Icon from "./Icon.vue"
 import StatusChip from "./StatusChip.vue"
@@ -25,9 +26,13 @@ const pinned = ref(false)
 const sheet = ref(false)
 let pointerType: string | undefined
 let restoringFocus = false
+let openedBy: 'hover' | 'focus' = 'hover'
+let inRow = false
+let inPopup = false
+let popupElement: HTMLElement | null = null
 function coarse() { return typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches }
 function focus(event: FocusEvent) {
-    if (!restoringFocus && !coarse() && pointerType !== 'touch' && !(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node)) show()
+    if (!restoringFocus && !coarse() && pointerType !== 'touch' && !(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node) && !open.value) { openedBy = 'focus'; show() }
 }
 function pointer(event: PointerEvent) { pointerType = event.pointerType }
 function restoreFocus(event?: Event) {
@@ -36,7 +41,6 @@ function restoreFocus(event?: Event) {
     ring.value?.focus()
     void nextTick(() => { restoringFocus = false; pointerType = undefined })
 }
-const inContent = ref(false)
 const details = ref<ContainerDetailsView | null>(null)
 const error = ref<string | null>(null)
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -56,21 +60,29 @@ function request() {
 }
 function show() { clearTimer(); sheet.value = false; open.value = true }
 function enter(event?: PointerEvent) {
+    inRow = true
     clearTimer()
     if (event?.pointerType === 'touch' || (typeof matchMedia !== 'undefined' && !matchMedia('(pointer: fine)').matches)) return
-    if (!open.value) timer = setTimeout(show, 400)
+    if (!open.value) timer = setTimeout(() => { openedBy = 'hover'; show() }, 400)
 }
 function leave() {
     clearTimer()
-    if (!pinned.value) timer = setTimeout(() => {
-        if (!inContent.value && !ring.value?.closest('li')?.contains(document.activeElement)) open.value = false
+    if (!pinned.value && openedBy === 'hover') timer = setTimeout(() => {
+        if (!inRow && !inPopup) open.value = false
     }, 250)
+}
+function rowLeave() { inRow = false; leave() }
+function popupEnter(element: HTMLElement) { popupElement = element; inPopup = true; clearTimer() }
+function popupLeave() { inPopup = false; leave() }
+function focusLeave(event: FocusEvent) {
+    const target = event.relatedTarget as Node | null
+    if (!pinned.value && openedBy === 'focus' && !ring.value?.closest('li')?.contains(target) && !popupElement?.contains(target)) open.value = false
 }
 function pin() { clearTimer(); sheet.value = coarse(); pinned.value = true; open.value = true; pointerType = undefined }
 watch(open, value => {
     clearTimer()
     if (value) { error.value = null; request() }
-    else { pinned.value = false; inContent.value = false; cancel?.(); cancel = undefined; details.value = null; error.value = null }
+    else { pinned.value = false; inPopup = false; popupElement = null; cancel?.(); cancel = undefined; details.value = null; error.value = null }
 })
 watch(() => dashboard?.state.view, () => { if (open.value) request() })
 watch(() => dashboard?.state.connected, () => { if (open.value) request() })
@@ -100,29 +112,29 @@ function bytes(value: number | null): string {
 </script>
 
 <template>
-    <ListRow wrap :to="{name: 'container', params: {name: row.name}}" :link-label="row.cells[0]" :link-description="descriptionId" :context="false" :attention="state.status === 'waiting'"
+    <ListRow wrap :to="{name: 'container', params: {name: row.name}}" :link-label="row.cells[0]" :link-description="descriptionId" :context="false"
         class="row" :class="{nested: row.depth > 0}" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
         :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
-        @pointerenter="enter" @pointerleave="leave" @pointerdown="pointer" @focusout="leave">
-        <template #leading><button ref="ring" type="button" class="ring ui-focus-ring" :data-ring-status="state.status" :aria-label="`Show details for ${row.cells[0]}`" :aria-expanded="open" aria-haspopup="dialog" @focus="focus" @click.stop="pin"><Icon :name="icons[state.status] ?? 'question'" size="small" /></button></template>
+        @pointerenter="enter" @pointerleave="rowLeave" @pointerdown="pointer" @focusout="focusLeave">
+        <template #leading><button ref="ring" type="button" class="ring ui-focus-ring" :data-ring-status="state.status" :aria-label="`Show details for ${row.cells[0]}`" :aria-expanded="open" :aria-pressed="pinned" aria-haspopup="dialog" @focus="focus" @click.stop="pin"><Icon :name="icons[state.status] ?? 'question'" size="small" /></button></template>
         <template #title><span class="heading"><span class="name"><span class="indent">{{ row.indent }}</span>{{ row.cells[0] }}</span><span :id="descriptionId" class="age"><span class="state-word">{{ state.label }}</span><span v-if="shows('agent') && age" :aria-label="`Latest activity ${age} ago`"> · {{ age }}</span></span></span></template>
         <template v-if="chips.length" #trailing><div class="statuses"><StatusChip v-for="(chip, index) in chips" :key="index" v-bind="chip" /></div></template>
         <div v-if="row.card" class="metrics">
             <template v-if="shows('agent')"><span v-for="(session, index) in row.card.sessions" :key="index" class="session-dot" role="img" data-session :data-session-status="agentStatus(session.state)?.status" :aria-label="`${session.agent}: ${agentStatus(session.state)?.label ?? session.state}`" :title="`${session.agent}: ${agentStatus(session.state)?.label ?? session.state}`"><Icon :name="icons[agentStatus(session.state)?.status ?? 'unknown'] ?? 'question'" size="small" /></span></template>
-            <span v-if="shows('cpu')" class="metric" :data-load="row.card.cpu.load_level" :aria-label="`CPU ${row.card.cpu.percent === null ? 'unknown' : `${row.card.cpu.percent}%`}: ${cpuLoad}`"><Icon name="cpu" size="small" /> CPU {{ row.card.cpu.percent === null ? '?' : `${Math.round(row.card.cpu.percent)}%` }}<span class="load-word">{{ cpuLoad }}</span></span>
-            <span v-if="shows('memory')" class="metric" :data-load="row.card.memory.load_level" :aria-label="`Memory ${bytes(row.card.memory.used_bytes)}: ${memoryLoad}`"><Icon name="memory" size="small" /> MEM {{ bytes(row.card.memory.used_bytes) }}<span class="load-word">{{ memoryLoad }}</span></span>
-            <span v-if="shows('git')" class="metric" :aria-label="`Git: ahead ${row.card.git.ahead ?? 'unavailable'}, behind ${row.card.git.behind ?? 'unavailable'}`">↑{{ row.card.git.ahead ?? '?' }} ↓{{ row.card.git.behind ?? '?' }}</span>
-            <span v-if="shows('pr') && row.card.pr" class="fact-pill" :aria-label="`Pull request ${row.card.pr.number}: ${row.card.pr.state ?? 'state unknown'}`">PR #{{ row.card.pr.number }} {{ row.card.pr.state ?? "unknown" }}</span>
+            <div v-if="shows('cpu') || shows('memory')" class="resource-pair"><div v-if="shows('cpu')" class="metric" :data-load="row.card.cpu.load_level"><ResourceSparkline v-if="row.card.history?.length" compact label="CPU" unit="%" :value="row.card.cpu.percent" :limit="row.card.cpu.limit_cores === null ? null : row.card.cpu.limit_cores * 100" :samples="row.card.history.map(s => ({at: s.at, value: s.cpu_percent}))" /><span :aria-label="`CPU ${row.card.cpu.percent === null ? 'unknown' : `${row.card.cpu.percent}%`}: ${cpuLoad}`"><Icon name="cpu" size="small" /> CPU {{ row.card.cpu.percent === null ? '?' : `${Math.round(row.card.cpu.percent)}%` }}<span class="load-word">{{ cpuLoad }}</span></span></div>
+            <div v-if="shows('memory')" class="metric" :data-load="row.card.memory.load_level"><ResourceSparkline v-if="row.card.history?.length" compact label="MEM" unit="MiB" :value="row.card.memory.used_bytes === null ? null : row.card.memory.used_bytes / 1048576" :limit="row.card.memory.limit_bytes === null ? null : row.card.memory.limit_bytes / 1048576" :samples="row.card.history.map(s => ({at: s.at, value: s.memory_bytes === null ? null : s.memory_bytes / 1048576}))" /><span :aria-label="`Memory ${bytes(row.card.memory.used_bytes)}: ${memoryLoad}`"><Icon name="memory" size="small" /> MEM {{ bytes(row.card.memory.used_bytes) }}<span class="load-word">{{ memoryLoad }}</span></span></div></div>
+            <span v-if="shows('git')" class="metric" :aria-label="`Git: ahead ${row.card.git.ahead ?? 'unavailable'}, behind ${row.card.git.behind ?? 'unavailable'}`"><span class="git-ahead">↑{{ row.card.git.ahead ?? '?' }}</span> <span class="git-behind">↓{{ row.card.git.behind ?? '?' }}</span></span>
+            <span v-if="shows('pr') && row.card.pr" class="fact-pill pr" :aria-label="`Pull request ${row.card.pr.number}: ${row.card.pr.state ?? 'state unknown'}`">PR #{{ row.card.pr.number }} {{ row.card.pr.state ?? "unknown" }}</span>
             <span v-if="shows('inbox') && row.card.inbox_unread" class="fact-pill" :aria-label="`${row.card.inbox_unread} unread inbox messages`">Inbox {{ row.card.inbox_unread }}</span>
             <template v-if="shows('warnings')"><span v-for="warning in row.card.warnings" :key="warning.kind" class="warning" :aria-label="warning.label">{{ warning.label }}</span></template>
-            <span v-if="shows('network') && row.card.network" class="metric" :aria-label="`Network: ${row.card.network}`"><Icon :name="row.card.network === 'strict' ? 'lock' : 'globe'" size="small" />{{ row.card.network }}</span>
+            <span v-if="shows('network') && row.card.network" class="metric network" :aria-label="`Network: ${row.card.network}`"><Icon :name="row.card.network === 'strict' ? 'lock' : 'globe'" size="small" />{{ row.card.network }}</span>
         </div>
         <span v-if="row.depth > 0" class="tree-connector" aria-hidden="true"></span>
         <Dialog v-if="sheet" v-model:open="open" :title="row.cells[0]" placement="sheet" close-label="Close container details" @close-auto-focus="restoreFocus">
             <ContainerDetails v-if="details" :details="details" :fields="dashboard?.state.cardSettings?.popup" />
             <p v-else role="status">{{ error ?? 'Loading details…' }}</p>
         </Dialog>
-        <DetailsPopover v-else v-model:open="open" :anchor="ring" :title="row.cells[0]" @dismiss="restoreFocus" @enter="inContent = true; clearTimer()" @leave="inContent = false; leave()">
+        <DetailsPopover v-else v-model:open="open" :anchor="ring" :title="row.cells[0]" :pinned="pinned" @dismiss="restoreFocus" @enter="popupEnter" @leave="popupLeave" @ready="popupElement = $event" @focus-leave="focusLeave">
             <ContainerDetails v-if="details" :details="details" :fields="dashboard?.state.cardSettings?.popup" />
             <p v-else role="status">{{ error ?? 'Loading details…' }}</p>
         </DetailsPopover>
@@ -142,22 +154,33 @@ function bytes(value: number | null): string {
 @scope ([data-theme="eink"]) to ([data-theme]) {
     .row[data-context] { border-style: dashed; }
 }
-.ring { cursor: pointer; background: var(--md-surface-container-lowest); padding: 0; display: inline-flex; align-items: center; flex: none; width: var(--md-target-row); height: var(--md-target-row); justify-content: center; border: 1px solid currentColor; border-radius: var(--md-shape-full); color: var(--md-on-surface-variant); }
+.ring { cursor: pointer; position: relative; background: transparent; padding: 0; display: inline-flex; align-items: center; flex: none; width: var(--md-target-min); height: var(--md-target-min); justify-content: center; border: 0; border-radius: var(--md-shape-full); color: var(--md-on-surface-variant); }
+.ring::before { content: ""; position: absolute; width: var(--md-shape-extra-large); height: var(--md-shape-extra-large); border: 1px solid currentColor; border-radius: var(--md-shape-full); pointer-events: none; }
 .ring[data-ring-status="waiting"] { color: var(--md-primary); }
 .ring[data-ring-status="busy"] { color: var(--md-phase-job); }
 .ring[data-ring-status="error"], .ring[data-ring-status="failed"] { color: var(--md-error); }
 .age { padding: 0 var(--md-space-8); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-full); background: var(--md-surface-container-high); font-size: var(--md-type-label-medium-size); }
 .metrics { margin-top: var(--md-space-8); color: var(--md-on-surface-variant); }
-.metric[data-load="mid"] { color: var(--md-phase-booting); }
-.metric[data-load="hi"] { color: var(--md-error); }
-.load-word { display: none; }
+.resource-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--md-space-8); width: 100%; }
+.resource-pair .metric { min-width: 0; align-items: center; }
+.resource-pair .metric > span { min-width: 0; overflow-wrap: anywhere; }
+.metric[data-load], .git-ahead, .git-behind, .pr, .network { background: var(--md-indicator-surface); }
+.metric[data-load="ok"] { color: var(--md-indicator-load-ok); }
+.metric[data-load="mid"] { color: var(--md-indicator-load-mid); }
+.metric[data-load="hi"] { color: var(--md-indicator-load-hi); }
+.git-ahead { color: var(--md-indicator-git-ahead); }
+.git-behind { color: var(--md-indicator-git-behind); }
+.pr { color: var(--md-indicator-pr); }
+.network { color: var(--md-indicator-network); }
+.load-word { display: none; margin-left: var(--md-space-4); }
 @scope ([data-theme="eink"]) to ([data-theme]) {
-    .load-word { display: inline; }
+    .load-word { display: inline-block; }
 }
 @scope ([data-profile="eink"]) to ([data-profile]) {
-    .load-word { display: inline; }
+    .load-word { display: inline-block; }
 }
 .fact-pill, .warning { padding: 0 var(--md-space-8); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-full); background: var(--md-surface-container-high); }
+.fact-pill.pr { background: var(--md-indicator-surface); }
 .warning { color: var(--md-on-error-container); background: var(--md-error-container); border-color: var(--md-error); }
 .session-dot { display: inline-flex; color: var(--md-on-surface-variant); }
 .session-dot[data-session-status="waiting"] { color: var(--md-primary); }

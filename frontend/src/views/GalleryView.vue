@@ -56,6 +56,7 @@ const COLOUR_GROUPS: {title: string; roles: string[]}[] = [
         ],
     },
     {title: "Primary", roles: ["primary", "on-primary", "primary-container", "on-primary-container"]},
+    {title: "Indicators", roles: ["load-ok", "load-mid", "load-hi", "git-ahead", "git-behind", "pr", "network"].map(role => `indicator-${role}`)},
     {title: "Error", roles: ["error", "on-error", "error-container", "on-error-container"]},
     {
         title: "Phases",
@@ -90,8 +91,9 @@ const CHILD_CHIPS = rowStatuses({state: "Running", phase: "job", agent: "waiting
 const CARD_SAMPLES: ContainerRow[] = ["waiting", "busy", "idle", "shell", "error:quota", null].map(agent => ({
     name: `sample-${agent ?? 'stopped'}`, indent: "", agent, state: agent ? "Running" : "Stopped", phase: null,
     cells: [agent ?? "stopped"], depth: 0, orchestrator: false, child_count: 0, child: null,
-    card: {sessions: agent ? [{agent: "agent", state: agent, activity_age_seconds: 120}] : [],
-        cpu: {percent: 42, limit_cores: null, load_level: "ok"},
+    card: {history: agent ? [0, 20, 40, 60, 80].map((second, i) => ({at: new Date(Date.UTC(2026, 10, 27, 12, 0, second)).toISOString(), cpu_percent: [10, 30, null, 50, 42][i], memory_bytes: [536870912, 805306368, null, 1073741824, 1073741824][i]})) : [],
+        sessions: agent ? [{agent: "agent", state: agent, activity_age_seconds: 120}] : [],
+        cpu: {percent: agent === "busy" ? 90 : 42, limit_cores: null, load_level: agent === "busy" ? "hi" : "ok"},
         memory: {used_bytes: 1073741824, limit_bytes: null, load_level: "mid"}, git: {ahead: 1, behind: null}, pr: agent === "waiting" ? {number: 42, state: "draft"} : null, inbox_unread: agent === "waiting" ? 3 : 0, warnings: agent === "waiting" ? [{kind: "conflict", label: "Conflict"}, {kind: "failed_job", label: "Failed job"}] : [], network: agent === "waiting" ? "loose" : "strict"},
 }))
 
@@ -236,7 +238,7 @@ function typeStyle(token: string): Record<string, string> {
                     <div class="group">
                         <h3 class="group-title">Container details</h3>
                         <span :ref="el => detailAnchors[`${theme.id}-${profile.id}`] = el as HTMLElement"><Button variant="tonal" @click="detailOpen[`${theme.id}-${profile.id}`] = true">Show pinned details</Button></span>
-                        <DetailsPopover v-model:open="detailOpen[`${theme.id}-${profile.id}`]" :anchor="detailAnchors[`${theme.id}-${profile.id}`] ?? null" title="Pinned container details"><ContainerDetails :details="DETAILS_SAMPLE" /></DetailsPopover>
+                        <DetailsPopover v-model:open="detailOpen[`${theme.id}-${profile.id}`]" :anchor="detailAnchors[`${theme.id}-${profile.id}`] ?? null" :pinned="true" title="Pinned container details"><ContainerDetails :details="DETAILS_SAMPLE" /></DetailsPopover>
                         <Dialog title="Container sheet details" placement="sheet" close-label="Close container details">
                             <template #trigger><Button variant="tonal">Open details sheet</Button></template>
                             <ContainerDetails :details="DETAILS_SAMPLE" />

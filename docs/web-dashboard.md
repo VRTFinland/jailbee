@@ -87,16 +87,22 @@ Front-page and repository container cards show an agent-state ring with an icon
 and words, an activity-age pill when known, and one state icon per live agent session.
 Session icons reuse the ring's state vocabulary, including in the e-ink profile.
 CPU is a top-style percentage (380% means 3.8 cores); memory shows bytes in use.
-Both values are neutral below 50% of their container limit, orange from 50%
-through 90%, and red above 90%. Without a limit, the host capacity from the
-shared snapshot is used; unavailable readings remain neutral. Git arrows show
-commits ahead of and behind the sync target; `?` means unavailable, not zero.
+Both values use green below 50% of their container limit, yellow from 50%
+through 90%, and red above 90%, with load words in the e-ink profile. Without a
+limit, the host capacity from the shared snapshot is used; unavailable readings
+remain neutral. CPU and memory have side-by-side mini history plots when samples
+are available, with their current values still visible when history is empty.
+The smaller status ring keeps a full-size touch target. Git arrows show
+commits ahead of and behind the sync target in distinct colours; `?` means
+unavailable, not zero. PR and network indicators have their own colours; all
+indicators are black in the e-ink theme or profile. The e-ink profile gives them
+a neutral white backing so they remain legible with a dark theme too.
 A PR pill appears only when a pull request exists, and an inbox badge only for
 unread messages. PR state refreshes require `pr.autofetch: true` and follow
 `pr.autofetch_interval`; with autofetch off, the state is unknown until cached
 metadata is available. Conflict and failed-job warnings have labelled error chips;
-the network icon distinguishes strict from loose egress. Waiting cards have an
-accented border and fill. Cards no longer repeat the terminal dashboard's column
+the network icon distinguishes strict from loose egress. Card bodies stay neutral;
+state and metric indicators carry the colour. Cards no longer repeat the terminal dashboard's column
 headers and cells. Container phases retain their labelled chips, and e-ink
 carries state through icons, words and hairlines rather than colour. The terminal
 dashboard is unchanged.
@@ -104,18 +110,23 @@ dashboard is unchanged.
 An **N waiting for you** banner links to the first waiting container and disappears
 when nobody waits. Repository headings count waiting, working and error containers;
 wide layouts use two card columns. These summaries count containers, not sessions.
-The ring, highlight and summaries share waiting-first precedence: waiting for the
-user, error, working, shell, then idle.
+The ring and summaries share waiting-first precedence: waiting for the user,
+error, working, shell, then idle.
 
 Hover a card for about 400 ms or focus its status ring to inspect its full status
-without leaving the list. Click the ring to pin the desktop popover; Escape or
-clicking outside closes it. On a touch device, the labelled **Show details for …**
-ring button opens a bottom sheet instead. The rest of the card still opens the
-container page. Details include each agent session's state, activity age and latest
-task, CPU and memory history with values and limits, git and PR state, inbox,
-uptime, base image and mode, plus **Open container**. History covers roughly ten
-minutes, is fetched only while details are open, and lives only in the state
-service's memory: restarting that service clears it.
+without leaving the list. Click the ring to pin the desktop popover: a pin indicator
+and the ring's pressed state identify it. Hover-open details close when the pointer
+leaves both card and popover, even if focus remains in the card; keyboard-open
+details close when focus leaves both. Escape, clicking outside or × closes any
+popover. On a touch device, the labelled **Show details for …** ring button opens
+a bottom sheet instead. The rest of the card still opens the container page.
+Details include each agent session's state, activity age and latest task,
+side-by-side CPU and memory history plots (stacked only at narrow widths), values
+and limits, git and PR state, inbox, uptime, base image and mode, plus **Open
+container**. History covers roughly ten minutes and lives only in the state
+service's memory: restarting that service clears it. Cards receive a bounded,
+downsampled history with the list; full history is fetched only while details
+are open, without per-card details subscriptions.
 
 **Settings > Container cards** has separate **Card** and **Popup** switches for each
 field, in a fixed order. The choices are server-wide: every signed-in web user
@@ -132,10 +143,12 @@ freshness in both normal and e-ink profiles. The server refreshes ages and filte
 membership as time passes, even without a new state snapshot. Tooltips and accessible labels
 name each button; the selected button stays pressed. The choice is remembered
 in this browser and follows live snapshot updates (the e-ink display profile
-keeps its normal slow/on-demand refresh). Each repository accounts for filtered-out
-containers with an **N quiet containers** row, including the stopped count.
-Expand or collapse that row in place without changing the global filter or fetching
-another list. Card ordering stays stable, including when quiet containers return.
+keeps its normal slow/on-demand refresh). With a filter active, the front page
+omits repositories with no visible containers and shows one footer counting hidden
+repositories, quiet containers and stopped containers. **Show all** switches the
+filter to **All**, restoring every repository and container. Repository pages keep
+their local **N quiet containers** expansion, including the stopped count. Card
+ordering stays stable, including when quiet containers return.
 On the front page, an icon and the current filter word
 (**All**, **Running** or **Active**) in the title bar open a one-tap filter menu.
 The front page has no separate device bar or filter notice, and the quick-settings

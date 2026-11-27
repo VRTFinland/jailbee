@@ -71,19 +71,90 @@ def test_front_page_card_columns_and_phone_overflow(server: E2EServer, logged_in
     assert logged_in.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
-def test_quiet_repository_expands_without_changing_filter(
+@pytest.mark.parametrize("width", [360, 390, 1280])
+@pytest.mark.parametrize("profile", ["normal", "eink"])
+def test_card_sparklines_are_inspectable_without_navigation(
+    server: E2EServer, logged_in: Page, width: int, profile: str
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": width, "height": 844})
+    page.evaluate("p => document.documentElement.dataset.profile = p", profile)
+    server.push(
+        snapshot_of(
+            repo_group(
+                "work", container("work-main", "work", cpu_percent=980, memory_usage=12 * 1024**3)
+            )
+        )
+    )
+    row = page.locator('[data-container="work-main"]')
+    cpu = row.get_by_role("button", name=re.compile("CPU history"))
+    mem = row.get_by_role("button", name=re.compile("MEM history"))
+    expect(cpu).to_be_visible()
+    expect(mem).to_be_visible()
+    box, mem_box = cpu.bounding_box(), mem.bounding_box()
+    assert box and mem_box and box["height"] >= 44 and box["width"] >= 44
+    assert abs(box["y"] - mem_box["y"]) < 2
+    url = page.url
+    cpu.hover(position={"x": 10, "y": 22})
+    expect(row.locator("output").first).to_contain_text("980 %")
+    cpu.focus()
+    page.keyboard.press("ArrowRight")
+    expect(row.locator("output").first).to_contain_text("980 %")
+    page.keyboard.press("Enter")
+    expect(row.get_by_role("table", name="CPU history")).to_be_visible()
+    assert page.url == url
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    bounds = row.get_by_role("table", name="CPU history").bounding_box()
+    assert bounds and bounds["x"] >= 0 and bounds["x"] + bounds["width"] <= width
+    page.keyboard.press("Escape")
+    expect(row.get_by_role("table", name="CPU history")).to_have_count(0)
+    expect(cpu).to_be_focused()
+    cpu.click()
+    page.mouse.click(width - 5, 800)
+    expect(row.get_by_role("table", name="CPU history")).to_have_count(0)
+
+
+def test_dark_eink_gallery_indicators_have_accessible_background(
+    server: E2EServer, logged_in: Page
+) -> None:
+    logged_in.goto(f"{server.url}/#/ui")
+    panel = logged_in.get_by_role("region", name="Dark theme, e-ink profile", exact=True)
+    for selector in (
+        '[data-load="ok"]',
+        '[data-load="mid"]',
+        '[data-load="hi"]',
+        ".git-ahead",
+        ".git-behind",
+        ".fact-pill.pr",
+        ".metric.network",
+    ):
+        indicator = panel.locator(selector).first
+        expect(indicator).to_be_visible()
+        assert indicator.evaluate("""el => {
+        const c = getComputedStyle(el); const parse = s => s.match(/\\d+/g).slice(0, 3).map(Number);
+        const lum = s => {
+            const x = parse(s).map(v => {
+                v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4
+            });
+            return .2126*x[0]+.7152*x[1]+.0722*x[2];
+        };
+        const a = lum(c.color), b = lum(c.backgroundColor);
+        return (Math.max(a,b)+.05)/(Math.min(a,b)+.05) >= 4.5;
+    }""")
+
+
+def test_quiet_repository_footer_shows_all_and_changes_filter(
     server: E2EServer, logged_in: Page
 ) -> None:
     server.push(snapshot_of(repo_group("work", container("work-sleep", "work", state="Stopped"))))
     logged_in.evaluate("localStorage.setItem('jailbee.containerFilter', 'active')")
     logged_in.reload()
-    button = logged_in.get_by_role("button", name="1 quiet container · 1 stopped")
-    expect(button).to_be_visible()
+    footer = logged_in.locator("footer")
+    expect(footer).to_contain_text("1 repository hidden · 1 quiet container · 1 stopped")
     expect(logged_in.get_by_role("link", name="sleep", exact=True)).to_have_count(0)
-    button.click()
+    footer.get_by_role("button", name="show all").click()
     expect(logged_in.get_by_role("link", name="sleep", exact=True)).to_be_visible()
-    button.click()
-    expect(logged_in.get_by_role("link", name="sleep", exact=True)).to_have_count(0)
+    expect(footer).to_have_count(0)
 
 
 def test_desktop_details_hover_focus_pin_and_dismiss(server: E2EServer, logged_in: Page) -> None:
@@ -137,10 +208,27 @@ def test_desktop_details_hover_focus_pin_and_dismiss(server: E2EServer, logged_i
     expect(
         panel.get_by_text("Uptime: unknown age · Base image: Ubuntu test image", exact=True)
     ).to_be_visible()
+    cpu_graph = panel.get_by_role("img", name=re.compile("CPU history"))
+    mem_graph = panel.get_by_role("img", name=re.compile("MEM history"))
+    cpu_box, mem_box = cpu_graph.bounding_box(), mem_graph.bounding_box()
+    assert cpu_box and mem_box
+    assert abs(cpu_box["y"] - mem_box["y"]) < 2
+    assert cpu_box["x"] + cpu_box["width"] <= mem_box["x"]
+    page.set_viewport_size({"width": 250, "height": 844})
+    cpu_box, mem_box = cpu_graph.bounding_box(), mem_graph.bounding_box()
+    assert cpu_box and mem_box
+    assert mem_box["y"] > cpu_box["y"] + cpu_box["height"]
+    page.set_viewport_size({"width": 1280, "height": 844})
     panel.hover()
     page.wait_for_timeout(450)
     expect(panel).to_be_visible()
+    page.mouse.move(1200, 800)
+    expect(panel).to_have_count(0)
+    row.hover()
+    expect(panel).to_be_visible()
     ring.click()
+    expect(ring).to_have_attribute("aria-pressed", "true")
+    expect(panel.get_by_role("img", name="Pinned")).to_be_visible()
     page.mouse.move(1200, 800)
     page.wait_for_timeout(450)
     expect(panel).to_be_visible()
@@ -183,7 +271,12 @@ def test_touch_ring_opens_a_bottom_sheet_even_on_wide_tablets(
         assert page.evaluate("matchMedia('(pointer: coarse)').matches")
         ring = page.get_by_role("button", name="Show details for main", exact=True)
         box = ring.bounding_box()
-        assert box and box["width"] >= 48 and box["height"] >= 48
+        assert box and box["width"] >= 44 and box["height"] >= 44
+        drawn = ring.evaluate(
+            "el => { const s = getComputedStyle(el, '::before'); "
+            "return [parseFloat(s.width), parseFloat(s.height)]; }"
+        )
+        assert 26 <= drawn[0] <= 30 and 26 <= drawn[1] <= 30
         assert ring.evaluate("el => !el.closest('a')")
         ring.tap()
         panel = page.get_by_role("dialog", name="main", exact=True)
@@ -212,9 +305,9 @@ def test_touch_ring_opens_a_bottom_sheet_even_on_wide_tablets(
         expect(page.locator("body")).not_to_have_css("pointer-events", "none")
         expect(page.locator("body")).not_to_have_css("overflow", "hidden")
         row = page.locator('[data-container="work-main"]')
-        metrics, card = row.locator(".metrics").bounding_box(), row.bounding_box()
-        assert metrics and card
-        row.tap(position={"x": metrics["x"] - card["x"] + 4, "y": metrics["y"] - card["y"] + 4})
+        value = row.get_by_label(re.compile(r"^CPU (?:unknown|[0-9])")).bounding_box()
+        assert value
+        page.touchscreen.tap(value["x"] + value["width"] / 2, value["y"] + value["height"] / 2)
         expect(page).to_have_url(re.compile(r"#/containers/work-main$"))
     finally:
         context.close()
@@ -328,7 +421,9 @@ def test_card_fields_persist_across_reload_and_devices_and_update_open_details(
         assert len(details_frames) == before_reset
         sheet.get_by_role("button", name="Close container details").tap()
         expect(
-            phone.locator('[data-container="work-main"]').get_by_label(re.compile("^CPU "))
+            phone.locator('[data-container="work-main"]').get_by_label(
+                re.compile(r"^CPU (?:unknown|[0-9])")
+            )
         ).to_be_visible()
         desktop.goto(f"{server.url}/#/")
         desktop.get_by_role("button", name="Show details for main", exact=True).click()
@@ -370,7 +465,12 @@ def test_card_renders_waiting_and_optional_facts(server: E2EServer, logged_in: P
     expect(row.get_by_label("2 unread inbox messages")).to_be_visible()
     expect(row.get_by_label("Conflict")).to_be_visible()
     expect(row.get_by_label("Network: loose")).to_be_visible()
-    assert row.evaluate("el => getComputedStyle(el).borderColor") != "rgba(0, 0, 0, 0)"
+    assert row.evaluate("el => getComputedStyle(el).backgroundColor") == row.evaluate(
+        "el => { const s = getComputedStyle(el); const probe = document.createElement('span'); "
+        "probe.style.backgroundColor = s.getPropertyValue('--md-surface-container-lowest'); "
+        "el.append(probe); const color = getComputedStyle(probe).backgroundColor; "
+        "probe.remove(); return color; }"
+    )
 
 
 def test_row_header_stays_above_cells_and_long_names_remain_readable(
@@ -403,10 +503,9 @@ def test_container_opens_from_row_metadata_not_only_its_name(
         has=logged_in.get_by_role("link", name="main", exact=True)
     )
     expect(row).to_be_visible()
-    cells = row.locator(".metrics").bounding_box()
-    box = row.bounding_box()
-    assert cells and box
-    row.click(position={"x": cells["x"] - box["x"] + 4, "y": cells["y"] - box["y"] + 4})
+    value = row.get_by_label(re.compile(r"^CPU (?:unknown|[0-9])")).bounding_box()
+    assert value
+    logged_in.mouse.click(value["x"] + value["width"] / 2, value["y"] + value["height"] / 2)
     expect(logged_in).to_have_url(re.compile(r"#/containers/work-main$"))
 
 
@@ -489,7 +588,9 @@ def test_row_phases_have_distinct_icons_and_labels_in_the_eink_theme(
         ring = row.locator(".ring")
         expect(ring).to_be_visible()
         expect(ring).to_have_css("color", "rgb(0, 0, 0)")
-        expect(ring).to_have_css("border-top-color", "rgb(0, 0, 0)")
+        assert (
+            ring.evaluate("el => getComputedStyle(el, '::before').borderTopColor") == "rgb(0, 0, 0)"
+        )
         path = ring.locator("svg path")
         assert path.evaluate("el => el.getBBox().width > 0")
         icons.add(path.get_attribute("d") or "")

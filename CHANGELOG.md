@@ -18,13 +18,20 @@ before editing `## Unreleased`.
   Disabled e-ink icon buttons keep an empty slot rather than a dashed ring
   ([#177](https://github.com/VRTFinland/jailbee/issues/177)).
 - The web dashboard front page has compact container cards with agent-state
-  rings, per-session state icons, activity age, CPU/memory load, git counts, conditional PR
-  and inbox badges, warnings and network mode. Waiting cards stand out with an
-  attention banner and repository counts; quiet-container rows account for
-  filtered cards, orchestrators stay visible in a connected tree, and wide
-  screens use two columns. Hovering a card or focusing its ring opens desktop
-  details, clicking the ring pins them, and touch opens a bottom sheet, with
-  per-session tasks and ten-minute in-memory CPU/memory history. Settings stores
+  rings with full-size tap targets, per-session state icons, activity age,
+  side-by-side CPU/memory mini histories and load-coloured values, distinct git,
+  PR and network indicators, conditional inbox badges and warnings. Card bodies
+  stay neutral; e-ink indicators stay black with load words. Waiting containers
+  stand out with an attention banner and repository counts; filtered front pages
+  hide empty repository groups and aggregate quiet/stopped containers in one
+  footer with Show all. Repository pages retain local quiet-container expansion,
+  orchestrators stay visible in a connected tree, and wide screens use two columns.
+  Hovering a card or focusing its ring opens desktop details, clicking the ring
+  visibly pins them, and touch opens a bottom sheet, with per-session tasks and
+  side-by-side ten-minute in-memory CPU/memory history. Unpinned hover details
+  close on pointer leave even with retained row focus; keyboard-open details close
+  on focus leave. Card histories are bounded without per-card subscriptions.
+  Settings stores
   separate Card/Popup field choices shared by every web user and device. PR state
   refreshes follow `pr.autofetch` and its interval. The title-bar filter offers All / Running /
   Active; the old device bar, filter notice and menu dot are gone, while Quick

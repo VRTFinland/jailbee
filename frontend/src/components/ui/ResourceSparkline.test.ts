@@ -3,6 +3,18 @@ import {describe, expect, it} from 'vitest'
 import ResourceSparkline from './ResourceSparkline.vue'
 
 describe('resource history', () => {
+    it('keeps null gaps in compact history', async () => {
+        const plot = mount(ResourceSparkline, {props: {label: 'CPU', unit: '%', value: 30, limit: 100, compact: true,
+            samples: [{at: '2026-11-27T12:00:00Z', value: 10}, {at: '2026-11-27T12:00:20Z', value: 20}, {at: '2026-11-27T12:00:40Z', value: null}, {at: '2026-11-27T12:01:00Z', value: 30}],
+        }})
+        expect(plot.findAll('path')).toHaveLength(2)
+        expect(plot.findAll('path')[0].attributes('d')).toContain(' L')
+        await plot.get('[role="button"]').trigger('focus')
+        await plot.get('[role="button"]').trigger('keydown', {key: 'ArrowRight'})
+        expect(plot.get('output').text()).toContain('20 %')
+        await plot.get('[role="button"]').trigger('keydown', {key: 'Enter'})
+        expect(plot.get('table').text()).toContain('unknown')
+    })
     it('draws only one point and moves it when inspecting', async () => {
         const plot = mount(ResourceSparkline, {props: {label: 'CPU', unit: '%', value: 30, limit: 100,
             samples: [{at: '2026-11-27T12:00:00Z', value: 10}, {at: '2026-11-27T12:00:20Z', value: 20}, {at: '2026-11-27T12:00:40Z', value: 30}],

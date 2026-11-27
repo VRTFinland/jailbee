@@ -79,7 +79,8 @@ from jailbee.update_check import UpdateNotice
 # 54 drops critical from RunAction/ActionEntry.
 # 55 adds front-page card PR/image facts, per-session task labels, and query-only
 # resource history (volatile in the state service, never snapshot/DB state).
-PROTOCOL = 55
+# 56 coordinates the front-page quiet aggregate and bounded card history.
+PROTOCOL = 56
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -158,6 +159,7 @@ class Snapshot:
     # Shared host-wide snapshot: consumers MUST filter excluded prefixes by
     # their caller's repo scope. None means local-only config/journal error recovery.
     resumable_repos: list[str | None] = field(default_factory=list)
+    resource_history: dict[str, list[ResourceSample]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

@@ -46,7 +46,10 @@ def test_filters_keep_context_parent_and_quiet_counts_persist_and_follow_snapsho
     other = page.locator('[data-repo="other"]')
     expect(other.locator("li.row")).to_have_count(0)
     page.keyboard.press("Escape")
-    expect(other.get_by_role("button", name="1 quiet container · 1 stopped")).to_be_visible()
+    expect(other).to_have_count(0)
+    expect(page.locator("footer")).to_contain_text(
+        "1 repository hidden · 1 quiet container · 1 stopped"
+    )
     expect(page.locator(".filter-notice")).to_have_count(0)
     open_quick_settings(page)
     active = page.get_by_role("button", name="Active", exact=True)
@@ -77,7 +80,14 @@ def test_filters_keep_context_parent_and_quiet_counts_persist_and_follow_snapsho
     server.push(snapshot_of(repo_group("work", parent, child, idle), repo_group("other", stopped)))
     expect(rows).to_have_count(0)
     expect(page.locator(".filter-notice")).to_have_text("Showing: Active · show all")
-    expect(page.get_by_role("button", name="3 quiet containers · 1 stopped")).to_be_visible()
+    expect(page.locator("footer")).to_have_count(0)
+    quiet = page.get_by_role("button", name="3 quiet containers · 1 stopped")
+    expect(quiet).to_be_visible()
+    quiet.click()
+    expect(rows).to_have_count(3)
+    expect(quiet).to_have_attribute("aria-expanded", "true")
+    quiet.click()
+    expect(rows).to_have_count(0)
     reveal_setting(page, "button", "All")
     page.get_by_role("button", name="All", exact=True).click()
     page.keyboard.press("Escape")
@@ -86,6 +96,19 @@ def test_filters_keep_context_parent_and_quiet_counts_persist_and_follow_snapsho
     expect(rows).to_have_count(3)
     expect(page.locator(".filter-context")).to_have_count(0)
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+
+
+def test_quiet_footer_reveals_all(server: E2EServer, logged_in: Page) -> None:
+    server.push(snapshot_of(repo_group("work", container("work-sleep", "work", state="Stopped"))))
+    logged_in.evaluate("localStorage.setItem('jailbee.containerFilter', 'active')")
+    logged_in.reload()
+    footer = logged_in.locator("footer")
+    expect(footer).to_contain_text("1 repository hidden · 1 quiet container · 1 stopped")
+    expect(logged_in.get_by_role("link", name="sleep", exact=True)).to_have_count(0)
+    footer.get_by_role("button", name="show all").click()
+    expect(logged_in.get_by_role("link", name="sleep", exact=True)).to_be_visible()
+    expect(footer).to_have_count(0)
+    expect(logged_in.get_by_role("button", name="Container filter: All")).to_be_visible()
 
 
 @pytest.mark.parametrize("profile", ["normal", "eink"])

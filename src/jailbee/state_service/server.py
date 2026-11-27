@@ -213,6 +213,14 @@ class StateServer:
             if result is not None:
                 if isinstance(result, Snapshot):
                     self._history.record(result)
+                    result = replace(
+                        result,
+                        resource_history={
+                            info.name: self._history.card_samples(info.name, info.uuid)
+                            for group in result.groups
+                            for info in group.containers
+                        },
+                    )
                     self._latest = result
                 await self._broadcast(encode(result))
             with contextlib.suppress(TimeoutError):

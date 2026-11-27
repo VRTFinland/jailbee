@@ -557,22 +557,29 @@ and unseen-count badge; its Jump to end action includes the count. No separate
 floating jump control is shown.
 Front-page and repository container cards show an agent-state ring with words,
 one state icon per live session (also in e-ink), activity age when known, CPU (top-style percent), memory
-in use and git ahead/behind counts. CPU and memory use neutral below 50%, orange
+in use and git ahead/behind counts. Compact rings keep full-size tap targets.
+CPU and memory have side-by-side mini histories and use green below 50%, yellow
 at 50-90% and red above 90% of the container limit (host capacity when unset).
-Unknown readings/counts show `?`, never an invented zero. Cards do not repeat the
-terminal dashboard's columns; the terminal dashboard is unchanged. PR and inbox
-badges appear only when valued; labelled warning chips, a strict/loose network icon
-and waiting-card emphasis expose actionable state. PR state refreshes require
+Git ahead, behind, PR and network have distinct indicator colours. Card bodies
+stay neutral; the e-ink theme and profile keep indicators black with load words.
+Unknown readings/counts show `?`, never an invented zero, and empty history leaves
+the value visible. Cards do not repeat the terminal dashboard's columns; the
+terminal dashboard is unchanged. PR and inbox badges appear only when valued;
+labelled warning chips and a strict/loose network icon expose actionable state. PR state refreshes require
 `pr.autofetch: true` and follow `pr.autofetch_interval`; when disabled, an uncached
-state is unknown. Ring, highlight and counts use waiting > error > working > shell
+state is unknown. Ring and counts use waiting > error > working > shell
 > idle precedence across sessions. The front page adds a waiting
 banner, per-repository waiting/working/error counts and two columns on wide screens.
 Hover a card (~400 ms) or focus its status ring for desktop details; click the ring
-to pin, Escape/outside click to dismiss. On touch the ring opens a bottom sheet;
-the rest of the card still navigates. Details show session states/ages/tasks,
-CPU/memory sparklines with limits, git/PR, inbox, uptime, base image and mode.
-History is requested only while open and kept for ~10 minutes in state-service
-memory, never in the database. Restarting the service clears it.
+to pin (visible pin and pressed ring), Escape/outside click/× to dismiss.
+Unpinned hover details close on pointer leave regardless of retained row focus;
+keyboard-open details close when focus leaves card and popover. On touch the ring
+opens a bottom sheet; the rest of the card still navigates. Details show session
+states/ages/tasks, side-by-side CPU/memory sparklines with limits (stacking only
+when narrow), git/PR, inbox, uptime, base image and mode. Full history is requested
+only while open; cards carry bounded downsampled samples without details
+subscriptions. History is kept for ~10 minutes in state-service memory, never in
+the database. Restarting the service clears it.
 Settings > Container cards stores independent Card and Popup field toggles on the
 server, shared by every signed-in web user and device; Reset to defaults restores
 the fixed-order defaults.
@@ -582,9 +589,11 @@ Running (Incus state Running), and Active (the terminal dashboard's non-grey
 agent marks, including idle sessions with an event less than 30 minutes old,
 regardless of session count or cell width). A bold `idle 5m` label explains
 recent-idle freshness, including on e-ink. The choice is remembered
-per browser and follows snapshots. A per-repository quiet-container row counts
-hidden rows (and stopped containers) and expands/collapses them locally without
-changing the filter. Orchestrator context cards retain normal emphasis; nesting
+per browser and follows snapshots. The filtered front page omits repositories
+without visible containers and has one footer counting hidden repositories, quiet
+containers and stopped containers; Show all switches to All. Repository pages
+retain local quiet-container expansion without changing the filter.
+Orchestrator context cards retain normal emphasis; nesting
 and connectors explain the tree without dimming. Card order stays stable.
 The front page shows the current filter as an icon and word in the title bar;
 tap it for All / Running /
