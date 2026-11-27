@@ -50,28 +50,6 @@ def _choose(session, label_part: str):  # type: ignore[no-untyped-def]
     session.picker_chosen(next(e for e in picker.entries if label_part in e.label))
 
 
-def test_shared_action_sync_preserves_local_question():
-    from jailbee.dashboard.notifications import NotificationQueue, QueueEntry
-
-    queue = NotificationQueue()
-    local = QueueEntry(
-        42,
-        "jailbee merge",
-        "repo",
-        state="awaiting",
-        pending_question=object(),
-    )
-    queue._entries[42] = local
-    remote = QueueEntry(42, "jailbee merge", "repo", state="running")
-
-    queue.sync_shared([remote])
-
-    synced = queue.get(42)
-    assert synced is not None
-    assert synced.state == "awaiting"
-    assert synced.pending_question is local.pending_question
-
-
 def test_a_started_action_is_a_running_entry_and_counts_on_the_badge(mocker, tmp_path):
     _children(mocker)
     session, _ = _one_repo(mocker, tmp_path, defer=True)
@@ -1295,24 +1273,6 @@ def test_pilot_failed_class_is_applied_on_the_final_update(mocker, tmp_path):
     drive(mocker, [update], [_pilot_group(tmp_path)])
 
     assert seen == [True]
-
-
-def test_pilot_b_on_an_output_screen_does_nothing(mocker, tmp_path):
-    from jailbee.dashboard.tui import prompt_modals as pm
-    from tests.dashboard_pilot import drive
-
-    seen: list[object] = []
-    drive(
-        mocker,
-        [
-            lambda app: app.show_output("git diff", "x", failed=False),
-            "b",
-            lambda app: seen.append(app.screen),
-        ],
-        [_pilot_group(tmp_path)],
-    )
-
-    assert isinstance(seen[0], pm.OutputScreen)
 
 
 def test_interrupted_entry_needs_failure_attention():

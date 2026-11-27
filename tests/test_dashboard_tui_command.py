@@ -40,6 +40,34 @@ def test_inline_command_leaves_root_options_and_unknown_commands_to_cli(mocker, 
     assert [o[0] for o in run.app.outputs] == [f"jailbee {command}"]
 
 
+@pytest.mark.parametrize("verb", ["merge", "git merge", "git pull", "git push --merge", "pr push"])
+@pytest.mark.parametrize("help_option", ["--help", "-h"])
+def test_inline_command_help_opens_output(mocker, tmp_path, verb, help_option):
+    group = dmodel.RepoGroup("alpha", str(tmp_path), None, [ci("alpha-x", "alpha")])
+    child = mocker.patch.object(tsession.subprocess, "run")
+    child.return_value.returncode = 0
+    command = f"{verb} {help_option}"
+
+    run = drive(mocker, ["!", *keys(command), "enter"], groups=[group])
+
+    child.assert_called_once_with(["jailbee", *command.split()], cwd=tmp_path, check=False)
+    assert [output[0] for output in run.app.outputs] == [f"jailbee {command}"]
+
+
+@pytest.mark.parametrize("argument", ["--help", "-h"])
+def test_inline_command_help_word_after_separator_stays_in_queue(mocker, tmp_path, argument):
+    group = dmodel.RepoGroup("alpha", str(tmp_path), None, [ci("alpha-x", "alpha")])
+    child = mocker.patch.object(tsession.subprocess, "run")
+    child.return_value.returncode = 0
+
+    run = drive(mocker, ["!", *keys(f"pr push -- {argument}"), "enter"], groups=[group])
+
+    child.assert_called_once_with(
+        ["jailbee", "pr", "push", "--", argument], cwd=tmp_path, check=False
+    )
+    assert run.app.outputs == []
+
+
 def test_inline_command_on_container_uses_selected_source(mocker, tmp_path):
     group = dmodel.RepoGroup("alpha", str(tmp_path), None, [ci("alpha-x", "alpha")])
     child = mocker.patch.object(tsession.subprocess, "run")

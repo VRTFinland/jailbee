@@ -63,6 +63,9 @@ _QUEUE_ONLY_OPTIONS = {"git push": "--merge"}
 
 def command_line_style(path: str, argv: Sequence[str]) -> DispatchStyle:
     """Choose the output policy for a canonical command-line leaf."""
+    options = argv[: argv.index("--")] if "--" in argv else argv
+    if "--help" in options or "-h" in options:
+        return "output"
     option = _QUEUE_ONLY_OPTIONS.get(path)
     if path in _QUEUE_ONLY_COMMANDS or (option is not None and option in argv):
         return "plain"
