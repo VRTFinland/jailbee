@@ -209,7 +209,10 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
             )
             while (page := ws.receive_json())["type"] != "front_page":
                 pass
-            assert [s["cpu_percent"] for s in page["view"]["repos"][0]["containers"][0]["card"]["history"]] == [None]
+            assert [
+                s["cpu_percent"]
+                for s in page["view"]["repos"][0]["containers"][0]["card"]["history"]
+            ] == [None]
             ws.send_json(
                 {
                     "type": "container_details",

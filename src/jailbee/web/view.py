@@ -31,7 +31,6 @@ from jailbee.lifecycle import (
 )
 from jailbee.web.protocol import (
     CardCPU,
-    HistorySample,
     CardGit,
     CardMemory,
     CardPr,
@@ -43,6 +42,7 @@ from jailbee.web.protocol import (
     ContainerFilterRows,
     ContainerRow,
     FrontPageView,
+    HistorySample,
     LoadLevel,
     QuietAggregate,
     RepoRow,
@@ -206,7 +206,9 @@ def _card(info: ContainerInfo, snapshot: Snapshot, now: datetime) -> ContainerCa
     return ContainerCard(
         sessions=_sessions(info, now),
         history=[
-            HistorySample(at=sample.at, cpu_percent=sample.cpu_percent, memory_bytes=sample.memory_bytes)
+            HistorySample(
+                at=sample.at, cpu_percent=sample.cpu_percent, memory_bytes=sample.memory_bytes
+            )
             for sample in snapshot.resource_history.get(info.name, [])
         ],
         cpu=CardCPU(

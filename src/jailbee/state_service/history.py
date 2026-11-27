@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 from collections import deque
 from datetime import timedelta
 
@@ -46,14 +47,22 @@ class ResourceHistory:
             return samples
         result = []
         for i in range(CARD_MAX_SAMPLES):
-            bucket = samples[i * len(samples) // CARD_MAX_SAMPLES : (i + 1) * len(samples) // CARD_MAX_SAMPLES]
+            bucket = samples[
+                i * len(samples) // CARD_MAX_SAMPLES : (i + 1) * len(samples) // CARD_MAX_SAMPLES
+            ]
             last = bucket[-1]
             start = i * len(samples) // CARD_MAX_SAMPLES
             preceding = samples[max(0, start - 1) : (i + 1) * len(samples) // CARD_MAX_SAMPLES]
-            gap = any((b.at - a.at).total_seconds() > 60 for a, b in zip(preceding, preceding[1:]))
-            result.append(ResourceSample(
-                last.at,
-                last.cpu_percent if not gap and all(s.cpu_percent is not None for s in bucket) else None,
-                last.memory_bytes if not gap and all(s.memory_bytes is not None for s in bucket) else None,
-            ))
+            gap = any((b.at - a.at).total_seconds() > 60 for a, b in itertools.pairwise(preceding))
+            result.append(
+                ResourceSample(
+                    last.at,
+                    last.cpu_percent
+                    if not gap and all(s.cpu_percent is not None for s in bucket)
+                    else None,
+                    last.memory_bytes
+                    if not gap and all(s.memory_bytes is not None for s in bucket)
+                    else None,
+                )
+            )
         return result

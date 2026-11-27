@@ -234,9 +234,15 @@ def _full_snapshot() -> Snapshot:
             ),
         )
     )
-    return Snapshot(seq=3, gathered_at=T0, git_enabled=True, groups=[group], resource_history={
-        "alpha-x": [ResourceSample(T0, 12.5, None), ResourceSample(T0, None, 2048)]
-    })
+    return Snapshot(
+        seq=3,
+        gathered_at=T0,
+        git_enabled=True,
+        groups=[group],
+        resource_history={
+            "alpha-x": [ResourceSample(T0, 12.5, None), ResourceSample(T0, None, 2048)]
+        },
+    )
 
 
 @pytest.mark.parametrize(
