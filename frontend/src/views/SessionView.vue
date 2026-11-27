@@ -261,20 +261,20 @@ const following = ref(false)
 let lastScrollY = window.scrollY
 let programmaticScroll = false
 let scrollFrame: number | undefined
-const unseenCount = ref(0)
+const unseenMessages = ref(new Set<string>())
 const autoFollow = computed(() => eink.value ? settings.einkFollow : settings.followNewMessages)
 const SCROLL_STABLE_FRAMES = 3
 const SCROLL_MAX_FRAMES = 120
-function messageCount(entries: RenderedEntry[]) {
-    return entries.filter(entry => entry.kind === 'user' || entry.kind === 'assistant').length
+function messageIds(entries: RenderedEntry[]) {
+    return entries.filter(entry => entry.kind === 'user' || entry.kind === 'assistant').map(entry => entry.message_id ?? entry.id)
 }
-const followCount = computed(() => Math.max(unseenCount.value, messageCount(pendingVisible.value)))
+const followCount = computed(() => new Set([...unseenMessages.value, ...messageIds(pendingVisible.value)]).size)
 const followLabel = computed(() => `Jump to end${!following.value ? ', following paused' : ''}${followCount.value ? `, ${followCount.value} new ${followCount.value === 1 ? 'message' : 'messages'}` : ''}`)
 
 function measureVisibility() {
     const content = transcriptEl.value?.getBoundingClientRect()
     atTranscriptEnd.value = !!content && content.bottom <= readableBottom() + 1
-    if (atTranscriptEnd.value && pending.value.length === 0) unseenCount.value = 0
+    if (atTranscriptEnd.value && pending.value.length === 0) unseenMessages.value.clear()
 }
 
 let positionReady = false
@@ -407,7 +407,7 @@ async function onLiveAppend(entries: RenderedEntry[]) {
     const calls = new Set([...transcript.value.entries, ...pending.value, ...entries]
         .filter((e) => e.kind === "tool_call").map((e) => e.call_id))
     const visible = visibleEntries(entries, calls)
-    if (!follow) unseenCount.value += messageCount(visible)
+    if (!follow) messageIds(visible).forEach(id => unseenMessages.value.add(id))
     if (eink.value && !follow && (pending.value.length > 0 || visible.length > 0)) {
         pending.value.push(...entries)
         return
@@ -472,7 +472,7 @@ async function jump(destination: "auto" | "latest" | "end" | "start" | `entry:${
     following.value = false
     if (destination === "auto" || destination === "latest" || destination === "end") {
         await applyPending()
-        unseenCount.value = 0
+        unseenMessages.value.clear()
     }
     if (destination === "start") {
         scrollProgrammatically(() => eink.value ? pager.goToElement(transcriptEl.value!) : window.scrollTo(0, 0))
@@ -548,7 +548,7 @@ async function load() {
         loadedContent.value = {}
         contentFailed.value = {}
         pending.value = []
-        unseenCount.value = 0
+        unseenMessages.value.clear()
         transcript.value = view
         loadedAnswerSession.value = sourceSession
         startFollowing(view)
