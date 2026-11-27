@@ -172,6 +172,7 @@ alone use the shared level-2 elevation in light/dark. Under
   hairline span the viewport and meet the top (or the update banner), while
   the primitive owns its content inset. E-ink tap-zone insets apply to `.page`,
   never the body or header.
+- The transcript reader places a down-arrow follow indicator in the title bar: quiet at the end, tonal when away or messages are unseen or held, with a count badge. It jumps to the end and applies held entries. Never float jump controls over transcript text.
 - The front page supplies `ContainerFilter` in the title bar's default slot:
   a labelled icon-and-word menu using the same browser preference as the View
   controls in QuickSettings. Other pages leave that slot empty. QuickSettings

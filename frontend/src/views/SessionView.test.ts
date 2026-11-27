@@ -427,120 +427,13 @@ describe("SessionView", () => {
         updateSettings({showThinking: false})
     })
 
-    it("hides the jump button at the transcript end even when the last answer starts above the viewport", async () => {
+    it("highlights the title-bar indicator when the transcript end is off screen", async () => {
         vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-            if (this.classList.contains("transcript")) return {top: -3000, bottom: 700} as DOMRect
-            if (this.id === "entry-a2") return {top: -2000, bottom: 700} as DOMRect
-            return {top: 0, bottom: 120} as DOMRect
+            return {top: 0, bottom: this.classList.contains("transcript") ? 3000 : 120} as DOMRect
         })
         const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
+        expect(wrapper.get('header button[aria-label="Jump to end"]').attributes("data-variant")).toBe("tonal")
         expect(wrapper.find(".jump-latest").exists()).toBe(false)
-    })
-
-    it("offers Scroll to bottom while reading inside a long latest answer", async () => {
-        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-            if (this.classList.contains("transcript")) return {top: -1000, bottom: 3000} as DOMRect
-            if (this.id === "entry-a2") return {top: -200, bottom: 3000} as DOMRect
-            return {top: 0, bottom: 120} as DOMRect
-        })
-        const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
-        expect(wrapper.get(".jump-latest").text()).toBe("Scroll to bottom ↓")
-    })
-
-    it("offers the bottom after passing the latest answer when later tool content remains", async () => {
-        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-            if (this.classList.contains("transcript")) return {top: -3000, bottom: 2000} as DOMRect
-            if (this.id === "entry-a2") return {top: -2000, bottom: -1000} as DOMRect
-            return {top: 0, bottom: 120} as DOMRect
-        })
-        const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
-        expect(wrapper.get(".jump-latest").text()).toBe("Scroll to bottom ↓")
-    })
-
-    it("jumps to the latest answer", async () => {
-        vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({top: 1200, bottom: 1300} as DOMRect)
-        const scrolled: string[] = []
-        Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
-            scrolled.push(this.id)
-        })
-        const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
-        await wrapper.get("button.jump-latest").trigger("click")
-        expect(scrolled).toEqual(["entry-a2"])
-    })
-
-    it("hides Latest answer after jumping or scrolling to the reply, and restores it away", async () => {
-        let answerTop = 1200
-        vi.spyOn(window, "innerHeight", "get").mockReturnValue(800)
-        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-            if (this.classList.contains("transcript")) return {top: -1000, bottom: answerTop + 100} as DOMRect
-            return {
-                top: this.id === "entry-a2" ? answerTop : 0,
-                bottom: this.id === "entry-a2" ? answerTop + 100 : 120,
-            } as DOMRect
-        })
-        Element.prototype.scrollIntoView = vi.fn(() => {
-            answerTop = 140
-        })
-        const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
-        expect(wrapper.find(".jump-latest").exists()).toBe(true)
-
-        await wrapper.get(".jump-latest").trigger("click")
-        await flushPromises()
-        expect(wrapper.find(".jump-latest").exists()).toBe(false)
-
-        answerTop = 1200
-        window.dispatchEvent(new Event("scroll"))
-        await wrapper.vm.$nextTick()
-        expect(wrapper.find(".jump-latest").exists()).toBe(true)
-
-        answerTop = 650
-        window.dispatchEvent(new Event("scroll"))
-        await wrapper.vm.$nextTick()
-        expect(wrapper.find(".jump-latest").exists()).toBe(false)
-    })
-
-    it.each(["normal", "eink"] as const)("treats a reply behind the measured bottom guard as hidden (%s)", async (displayProfile) => {
-        updateSettings({displayProfile, pageControls: "bar"})
-        vi.spyOn(window, "innerHeight", "get").mockReturnValue(800)
-        const guard = document.createElement("div")
-        guard.className = "bottom-guard"
-        document.body.append(guard)
-        let answerTop = displayProfile === "eink" ? 695 : 745
-        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-            if (this.classList.contains("bottom-guard")) return {top: 740, bottom: 800} as DOMRect
-            if (this.classList.contains("page-nav")) return {top: 684, bottom: 740} as DOMRect
-            if (this.classList.contains("transcript")) return {top: -1000, bottom: answerTop + 20} as DOMRect
-            return {
-                top: this.id === "entry-a2" ? answerTop : 0,
-                bottom: this.id === "entry-a2" ? answerTop + 20 : 120,
-            } as DOMRect
-        })
-        const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
-        expect(wrapper.find(".jump-latest").exists()).toBe(true)
-
-        answerTop = displayProfile === "eink" ? 680 : 730
-        window.dispatchEvent(new Event("scroll"))
-        await wrapper.vm.$nextTick()
-        expect(wrapper.get(".jump-latest").text()).toBe("Scroll to bottom ↓")
-    })
-
-    it("keeps title and context in the header while offering the transcript end", async () => {
-        let answerTop = 10
-        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-            return {
-                top: this.id === "entry-a2" ? answerTop : 0,
-                bottom: this.classList.contains("transcript") ? 3000 : this.id === "entry-a2" ? answerTop + 50 : 120,
-            } as DOMRect
-        })
-        const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
-        expect(wrapper.get("header h1").text()).toBe("Fix the login bug")
-        expect(wrapper.get("header h1").attributes("title")).toContain("claude-opus-5-5")
-        expect(wrapper.find(".jump-latest").exists()).toBe(true)
-
-        answerTop = 130
-        window.dispatchEvent(new Event("resize"))
-        await wrapper.vm.$nextTick()
-        expect(wrapper.get(".jump-latest").text()).toBe("Scroll to bottom ↓")
     })
 
     it("says the session was not found on a 404", async () => {

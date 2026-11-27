@@ -145,10 +145,12 @@ def test_eink_page_turns_hold_new_messages_and_refresh_snapshot(
     assert page.evaluate("window.scrollY") == start
 
     append_entry(server, path, "Held reply one.")
-    expect(page.get_by_role("button", name="1 new message ↓", exact=True)).to_be_visible()
+    expect(
+        page.get_by_role("button", name="Jump to end, 1 new message", exact=True)
+    ).to_be_visible()
     expect(page.get_by_text("Held reply one.", exact=True)).to_have_count(0)
     append_entry(server, path, "Held reply two.")
-    held = page.get_by_role("button", name="2 new messages ↓", exact=True)
+    held = page.get_by_role("button", name="Jump to end, 2 new messages", exact=True)
     expect(held).to_be_visible()
     expect(page.get_by_text("Held reply two.", exact=True)).to_have_count(0)
     assert page.evaluate("window.scrollY") == start
@@ -156,9 +158,7 @@ def test_eink_page_turns_hold_new_messages_and_refresh_snapshot(
     expect(held).to_have_count(0)
     expect(page.get_by_text("Held reply one.", exact=True)).to_have_count(1)
     expect(page.get_by_text("Held reply two.", exact=True)).to_have_count(1)
-    first = page.get_by_text("Held reply one.", exact=True).locator("xpath=ancestor::section")
-    header_bottom = page.locator(".title-bar").evaluate("el => el.getBoundingClientRect().bottom")
-    assert abs(first.evaluate("el => el.getBoundingClientRect().top") - header_bottom) <= 1
+    expect(page.get_by_text("Held reply two.", exact=True)).to_be_in_viewport()
 
 
 @pytest.mark.parametrize("profile", ["Normal", "E-ink"], ids=["normal", "eink"])

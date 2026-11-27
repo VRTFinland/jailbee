@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import Button from "../components/ui/Button.vue"
+import IconButton from "../components/ui/IconButton.vue"
 import ReaderShortcuts from "../components/ReaderShortcuts.vue"
 import {readerShortcuts} from "../readerShortcuts"
 import {useAnswerSets} from "../composables/useAnswerSets"
@@ -228,37 +228,17 @@ const following = ref(false)
 let lastScrollY = window.scrollY
 let programmaticScroll = false
 let scrollFrame: number | undefined
-const answerAhead = ref(false)
-const unseen = ref<RenderedEntry | null>(null)
+const unseenCount = ref(0)
 const autoFollow = computed(() => eink.value ? settings.einkFollow : settings.followNewMessages)
-// Allow deferred scroll events to arrive before declaring a jump settled;
-// bound the guard even if layout keeps moving indefinitely.
 const SCROLL_STABLE_FRAMES = 3
 const SCROLL_MAX_FRAMES = 120
-const jumpAction = computed<"new" | "answer" | "bottom" | null>(() => {
-    if (pending.value.length || unseen.value) return "new"
-    if (atTranscriptEnd.value) return null
-    return answerAhead.value ? "answer" : "bottom"
-})
-const jumpLabel = computed(() => jumpAction.value === null ? null : {
-    new: pendingVisible.value.length ? `${pendingVisible.value.length} new ${pendingVisible.value.length === 1 ? "message" : "messages"} ↓` : "New messages ↓",
-    answer: "Latest answer ↓",
-    bottom: "Scroll to bottom ↓",
-}[jumpAction.value])
+const followCount = computed(() => Math.max(unseenCount.value, pendingVisible.value.length))
+const followLabel = computed(() => followCount.value ? `Jump to end, ${followCount.value} new ${followCount.value === 1 ? "message" : "messages"}` : "Jump to end")
 
 function measureVisibility() {
     const content = transcriptEl.value?.getBoundingClientRect()
     atTranscriptEnd.value = !!content && content.bottom <= readableBottom() + 1
-    if (atTranscriptEnd.value && pending.value.length === 0) unseen.value = null
-    const el = latestAnswer.value === null ? null : document.getElementById(entryDomId(latestAnswer.value))
-    if (el === null) {
-        answerAhead.value = false
-        return
-    }
-    const rect = el.getBoundingClientRect()
-    // Once the answer's start is visible or passed, offer the end, not a jump
-    // backwards to an answer the reader has already reached.
-    answerAhead.value = rect.top >= readableBottom()
+    if (atTranscriptEnd.value && pending.value.length === 0) unseenCount.value = 0
 }
 
 let positionReady = false
@@ -393,7 +373,7 @@ async function onLiveAppend(entries: RenderedEntry[]) {
     const calls = new Set([...transcript.value.entries, ...pending.value, ...entries]
         .filter((e) => e.kind === "tool_call").map((e) => e.call_id))
     const visible = visibleEntries(entries, calls)
-    if (!follow && unseen.value === null) unseen.value = visible[0] ?? null
+    if (!follow) unseenCount.value += visible.length
     if (eink.value && !follow && (pending.value.length > 0 || visible.length > 0)) {
         pending.value.push(...entries)
         return
@@ -455,19 +435,15 @@ function selectJump(target: string) {
 
 async function jump(destination: "auto" | "latest" | "end" | "start" | `entry:${string}` = "auto") {
     following.value = false
-    const firstUnseen = unseen.value
-    const autoTarget = firstUnseen
-        ? (firstUnseen.kind === "assistant" ? firstUnseen.id : null)
-        : (jumpAction.value === "answer" ? latestAnswer.value : null)
     if (destination === "auto" || destination === "latest" || destination === "end") {
         await applyPending()
-        unseen.value = null
+        unseenCount.value = 0
     }
     if (destination === "start") {
         scrollProgrammatically(() => eink.value ? pager.goToElement(transcriptEl.value!) : window.scrollTo(0, 0))
         return
     }
-    const target = destination === "auto" ? autoTarget : destination === "latest" ? latestAnswer.value : destination.startsWith("entry:") ? destination.slice(6) : null
+    const target = destination === "latest" ? latestAnswer.value : destination.startsWith("entry:") ? destination.slice(6) : null
     const el = target === null ? null : document.getElementById(entryDomId(target))
     if (el) {
         // Explicit answer jumps may put a short reply under the header; ordinary
@@ -537,7 +513,7 @@ async function load() {
         loadedContent.value = {}
         contentFailed.value = {}
         pending.value = []
-        unseen.value = null
+        unseenCount.value = 0
         transcript.value = view
         loadedAnswerSession.value = sourceSession
         startFollowing(view)
@@ -599,7 +575,12 @@ watch(
 
 <template>
     <div :class="{'answer-jump-space': answerJumpSpace}" :style="{'--session-readable-top': `${readableTop}px`, '--composer-height': `${composerHeight}px`, '--composer-nav-height': `${navHeight}px`}">
-        <TitleBar @readable-top="readableTop = $event" :title="title" :crumbs="crumbs" context="session" :session="transcript ? {agent: transcript.agent, models: transcript.models, id: transcript.session_id} : null" />
+        <TitleBar @readable-top="readableTop = $event" :title="title" :crumbs="crumbs" context="session" :session="transcript ? {agent: transcript.agent, models: transcript.models, id: transcript.session_id} : null">
+            <span v-if="transcript" class="follow-indicator">
+                <IconButton icon="page-down" :label="followLabel" :variant="!atTranscriptEnd || followCount ? 'tonal' : 'text'" @click="jump('end')" />
+                <span v-if="followCount" class="follow-count" aria-hidden="true">{{ followCount }}</span>
+            </span>
+        </TitleBar>
         <div class="page" :class="{'beside-nav-page': eink && settings.pageControls !== 'bar'}">
             <p v-if="dashboard && !dashboard.state.connected" class="notice ui-notice">Connecting…</p>
             <p v-if="error" class="notice ui-notice">{{ error }}</p>
@@ -686,16 +667,6 @@ watch(
                     :available="transcript.chat?.available ?? false" :set="answerSet" :answers="answerSequence?.answers" :newer="newerAnswerMessage" :answer-key="answerSessionKey"
                     :reason="transcript.chat?.message || 'Messaging is unavailable.'"
                     :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendFreeMessage" @send-answers="sendAnswers" @update:answers="answerSets.updateAnswers" @show="showQuestion" @discard="answerSets.dismiss()" />
-                <Button
-                    v-if="jumpLabel"
-                    :variant="pending.length > 0 || unseen !== null ? 'tonal' : 'primary'"
-                    icon="page-down"
-                    class="jump-latest"
-                    :class="{'new-messages': pending.length > 0 || unseen !== null}"
-                    @click="jump()"
-                >
-                    {{ jumpLabel }}
-                </Button>
             </template>
             <ReaderShortcuts v-model:open="shortcutsOpen" @close-auto-focus="restoreShortcutsFocus" />
             <PageNav :pager="pager" jump-enabled @jump="openJump()" />
@@ -858,20 +829,11 @@ watch(
     border-left: var(--md-space-4) solid var(--md-outline-variant);
     color: var(--md-on-surface-variant);
 }
-.jump-latest {
-    position: fixed;
-    right: var(--md-space-16);
-    bottom: calc(var(--guard-bottom) + var(--composer-height) + var(--md-space-16));
-    z-index: var(--md-layer-raised);
-}
-/* In e-ink the bar owns the bottom edge: the buttons sit above it. */
-[data-profile="eink"] .jump-latest,
-[data-profile="eink"] .new-messages {
-    bottom: calc(var(--guard-bottom) + var(--composer-nav-height) + var(--composer-height) + var(--md-space-32));
-    max-width: calc(100vw - var(--md-space-32));
-}
-[data-profile="eink"] .beside-nav ~ .jump-latest {
-    right: calc(var(--page-controls-width) + var(--md-space-16));
-    bottom: calc(var(--guard-bottom) + var(--composer-height) + var(--md-space-16));
+.follow-indicator { position: relative; flex: none; }
+.follow-count {
+    position: absolute; top: 0; right: 0; pointer-events: none;
+    min-width: var(--md-space-16); text-align: center;
+    border-radius: var(--md-shape-full); background: var(--md-primary);
+    color: var(--md-on-primary); font-size: var(--md-type-label-small-size);
 }
 </style>
