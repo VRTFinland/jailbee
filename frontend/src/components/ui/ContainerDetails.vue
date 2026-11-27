@@ -2,29 +2,37 @@
 import type {ContainerDetailsView} from "../../protocol"
 import ResourceSparkline from "./ResourceSparkline.vue"
 import {agentStatus} from "./status"
-defineProps<{details: ContainerDetailsView}>()
+const props = defineProps<{details: ContainerDetailsView; fields?: string[] | null}>()
+function shows(name: string) { return props.fields == null || props.fields.includes(name) }
 function age(seconds: number | null) { return seconds === null ? 'unknown age' : seconds < 60 ? `${Math.floor(seconds)}s` : seconds < 3600 ? `${Math.floor(seconds / 60)}m` : `${Math.floor(seconds / 3600)}h` }
 const mib = (value: number | null) => value === null ? null : value / 1048576
 </script>
 <template>
     <div class="container-details">
-        <h4>Agent sessions</h4>
-        <p v-if="!details.card.sessions.length">No live sessions</p>
-        <ul v-else><li v-for="(session, i) in details.card.sessions" :key="session.session_id ?? i">
-            <strong>{{ session.agent }}</strong> · {{ agentStatus(session.state)?.label ?? session.state }} · {{ age(session.activity_age_seconds) }}
-            <p>{{ session.latest_task ?? 'Latest task unavailable' }}</p>
-        </li></ul>
-        <ResourceSparkline label="CPU" unit="%" :value="details.card.cpu.percent" :limit="details.card.cpu.limit_cores === null ? null : details.card.cpu.limit_cores * 100"
+        <template v-if="shows('agent')">
+            <h4>Agent sessions</h4>
+            <p v-if="!details.card.sessions.length">No live sessions</p>
+            <ul v-else><li v-for="(session, i) in details.card.sessions" :key="session.session_id ?? i">
+                <strong>{{ session.agent }}</strong> · {{ agentStatus(session.state)?.label ?? session.state }} · {{ age(session.activity_age_seconds) }}
+                <p>{{ session.latest_task ?? 'Latest task unavailable' }}</p>
+            </li></ul>
+        </template>
+        <ResourceSparkline v-if="shows('cpu')" label="CPU" unit="%" :value="details.card.cpu.percent" :limit="details.card.cpu.limit_cores === null ? null : details.card.cpu.limit_cores * 100"
             :samples="details.history.map(s => ({at: s.at, value: s.cpu_percent}))" />
-        <ResourceSparkline label="MEM" unit="MiB" :value="mib(details.card.memory.used_bytes)" :limit="mib(details.card.memory.limit_bytes)"
+        <ResourceSparkline v-if="shows('memory')" label="MEM" unit="MiB" :value="mib(details.card.memory.used_bytes)" :limit="mib(details.card.memory.limit_bytes)"
             :samples="details.history.map(s => ({at: s.at, value: mib(s.memory_bytes)}))" />
-        <p>Git: ahead {{ details.card.git.ahead ?? 'unknown' }}, behind {{ details.card.git.behind ?? 'unknown' }}</p>
-        <p v-if="details.card.pr">PR #{{ details.card.pr.number }} · {{ details.card.pr.state ?? 'unknown state' }}</p>
-        <p v-else>No pull request</p>
-        <p>Inbox: {{ details.card.inbox_unread ?? 'unknown' }} unread</p>
-        <p v-for="warning in details.card.warnings" :key="warning.kind">{{ warning.label }}</p>
-        <p>Network: {{ details.card.network ?? 'unknown' }} · Mode: {{ details.mode }}</p>
-        <p>Uptime: {{ age(details.uptime_seconds) }} · Base image: {{ details.base_image ?? 'unknown' }}</p>
+        <p v-if="shows('git')">Git: ahead {{ details.card.git.ahead ?? 'unknown' }}, behind {{ details.card.git.behind ?? 'unknown' }}</p>
+        <template v-if="shows('pr')">
+            <p v-if="details.card.pr">PR #{{ details.card.pr.number }} · {{ details.card.pr.state ?? 'unknown state' }}</p>
+            <p v-else>No pull request</p>
+        </template>
+        <p v-if="shows('inbox')">Inbox: {{ details.card.inbox_unread ?? 'unknown' }} unread</p>
+        <template v-if="shows('warnings')"><p v-for="warning in details.card.warnings" :key="warning.kind">{{ warning.label }}</p></template>
+        <p v-if="shows('network')">Network: {{ details.card.network ?? 'unknown' }}</p>
+        <template v-if="shows('metadata')">
+            <p>Mode: {{ details.mode }}</p>
+            <p>Uptime: {{ age(details.uptime_seconds) }} · Base image: {{ details.base_image ?? 'unknown' }}</p>
+        </template>
         <router-link :to="{name: 'container', params: {name: details.name}}">Open container</router-link>
     </div>
 </template>

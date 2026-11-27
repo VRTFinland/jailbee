@@ -5,7 +5,8 @@ import IconButton from "./IconButton.vue"
 
 const props = defineProps<{anchor: HTMLElement | null; title: string}>()
 const open = defineModel<boolean>("open", {default: false})
-const emit = defineEmits<{enter: []; leave: []}>()
+const emit = defineEmits<{enter: []; leave: []; dismiss: []}>()
+function dismiss() { open.value = false; emit('dismiss') }
 const content = ref<HTMLElement>()
 const scopeAnchor = ref<HTMLElement>()
 const scope = useOverlayScope(scopeAnchor, open)
@@ -32,7 +33,7 @@ function outside(event: Event) {
     if (!content.value?.contains(target) && !props.anchor?.contains(target)) open.value = false
 }
 function key(event: KeyboardEvent) {
-    if (event.key === "Escape") { open.value = false; event.preventDefault() }
+    if (event.key === "Escape") { dismiss(); event.preventDefault() }
     if (event.key === "Tab" && !event.shiftKey && document.activeElement === props.anchor) {
         content.value?.querySelector<HTMLElement>('button, a, [tabindex="0"]')?.focus()
         event.preventDefault()
@@ -75,7 +76,7 @@ onBeforeUnmount(() => { disposed = true; detach() })
     <Teleport to="body" v-if="open">
         <section ref="content" v-bind="scope" class="details-popover" :style="position" role="dialog" :aria-labelledby="titleId" aria-modal="false"
             @pointerenter="emit('enter')" @pointerleave="leave" @focusin="emit('enter')" @focusout="blur">
-            <header><h3 :id="titleId">{{ title }}</h3><IconButton icon="close" label="Close container details" @click="open = false" /></header>
+            <header><h3 :id="titleId">{{ title }}</h3><IconButton icon="close" label="Close container details" @click="dismiss" /></header>
             <slot />
         </section>
     </Teleport>

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import {computed, onBeforeUnmount, ref, useId, watch} from "vue"
+import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from "vue"
 import type {ContainerRow, ContainerDetailsView} from "../../protocol"
 import {useDashboard} from "../../dashboard"
 import DetailsPopover from "./DetailsPopover.vue"
+import Dialog from "./Dialog.vue"
 import ContainerDetails from "./ContainerDetails.vue"
 import ListRow from "./ListRow.vue"
 import Icon from "./Icon.vue"
@@ -21,6 +22,20 @@ function shows(name: string): boolean {
 const ring = ref<HTMLElement | null>(null)
 const open = ref(false)
 const pinned = ref(false)
+const sheet = ref(false)
+let pointerType: string | undefined
+let restoringFocus = false
+function coarse() { return typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches }
+function focus(event: FocusEvent) {
+    if (!restoringFocus && !coarse() && pointerType !== 'touch' && !(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node)) show()
+}
+function pointer(event: PointerEvent) { pointerType = event.pointerType }
+function restoreFocus(event?: Event) {
+    event?.preventDefault()
+    restoringFocus = true
+    ring.value?.focus()
+    void nextTick(() => { restoringFocus = false; pointerType = undefined })
+}
 const inContent = ref(false)
 const details = ref<ContainerDetailsView | null>(null)
 const error = ref<string | null>(null)
@@ -35,7 +50,7 @@ function request() {
         error.value = message ?? null
     })
 }
-function show() { clearTimer(); open.value = true }
+function show() { clearTimer(); sheet.value = false; open.value = true }
 function enter(event?: PointerEvent) {
     clearTimer()
     if (event?.pointerType === 'touch' || (typeof matchMedia !== 'undefined' && !matchMedia('(pointer: fine)').matches)) return
@@ -47,7 +62,7 @@ function leave() {
         if (!inContent.value && !ring.value?.closest('li')?.contains(document.activeElement)) open.value = false
     }, 250)
 }
-function pin() { pinned.value = true; show() }
+function pin() { clearTimer(); sheet.value = coarse(); pinned.value = true; open.value = true; pointerType = undefined }
 watch(open, value => {
     clearTimer()
     if (value) { error.value = null; request() }
@@ -83,8 +98,8 @@ function bytes(value: number | null): string {
     <ListRow wrap :to="{name: 'container', params: {name: row.name}}" :link-label="row.cells[0]" :link-description="descriptionId" :context="false" :attention="row.agent === 'waiting' || row.card?.sessions.some(s => s.state === 'waiting')"
         class="row" :class="{nested: row.depth > 0}" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
         :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
-        @pointerenter="enter" @pointerleave="leave" @focusin="show" @focusout="leave">
-        <template #leading><button ref="ring" type="button" class="ring ui-focus-ring" :data-ring-status="state.status" :aria-label="`Show details for ${row.cells[0]}`" :aria-expanded="open" aria-haspopup="dialog" @focus="show" @click.stop="pin"><Icon :name="icons[state.status] ?? 'question'" size="small" /></button></template>
+        @pointerenter="enter" @pointerleave="leave" @pointerdown="pointer" @focusin="focus" @focusout="leave">
+        <template #leading><button ref="ring" type="button" class="ring ui-focus-ring" :data-ring-status="state.status" :aria-label="`Show details for ${row.cells[0]}`" :aria-expanded="open" aria-haspopup="dialog" @focus="focus" @click.stop="pin"><Icon :name="icons[state.status] ?? 'question'" size="small" /></button></template>
         <template #title><span class="heading"><span class="name"><span class="indent">{{ row.indent }}</span>{{ row.cells[0] }}</span><span :id="descriptionId" class="age"><span class="state-word">{{ state.label }}</span><span v-if="shows('agent') && age" :aria-label="`Latest activity ${age} ago`"> · {{ age }}</span></span></span></template>
         <template v-if="chips.length" #trailing><div class="statuses"><StatusChip v-for="(chip, index) in chips" :key="index" v-bind="chip" /></div></template>
         <div v-if="row.card" class="metrics">
@@ -98,8 +113,12 @@ function bytes(value: number | null): string {
             <span v-if="shows('network') && row.card.network" class="metric" :aria-label="`Network: ${row.card.network}`"><Icon :name="row.card.network === 'strict' ? 'lock' : 'globe'" size="small" />{{ row.card.network }}</span>
         </div>
         <span v-if="row.depth > 0" class="tree-connector" aria-hidden="true"></span>
-        <DetailsPopover v-model:open="open" :anchor="ring" :title="row.cells[0]" @enter="inContent = true; clearTimer()" @leave="inContent = false; leave()">
-            <ContainerDetails v-if="details" :details="details" />
+        <Dialog v-if="sheet" v-model:open="open" :title="row.cells[0]" placement="sheet" close-label="Close container details" @close-auto-focus="restoreFocus">
+            <ContainerDetails v-if="details" :details="details" :fields="dashboard?.state.cardSettings?.popup" />
+            <p v-else role="status">{{ error ?? 'Loading details…' }}</p>
+        </Dialog>
+        <DetailsPopover v-else v-model:open="open" :anchor="ring" :title="row.cells[0]" @dismiss="restoreFocus" @enter="inContent = true; clearTimer()" @leave="inContent = false; leave()">
+            <ContainerDetails v-if="details" :details="details" :fields="dashboard?.state.cardSettings?.popup" />
             <p v-else role="status">{{ error ?? 'Loading details…' }}</p>
         </DetailsPopover>
         <slot />

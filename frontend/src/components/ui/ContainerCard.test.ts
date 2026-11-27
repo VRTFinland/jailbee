@@ -1,8 +1,8 @@
-import {mount} from "@vue/test-utils"
+import {flushPromises, mount} from "@vue/test-utils"
 import {describe, expect, it, vi, afterEach} from "vitest"
 import {Dashboard, DASHBOARD} from "../../dashboard"
 import type {SocketHandlers} from "../../socket"
-import {createMemoryHistory} from "vue-router"
+import {createMemoryHistory, createRouter} from "vue-router"
 import {createAppRouter} from "../../router"
 import type {ContainerRow} from "../../protocol"
 import ContainerCard from "./ContainerCard.vue"
@@ -20,12 +20,52 @@ function render(value: ContainerRow) {
     return mount(ContainerCard, {props: {row: value}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
 }
 
-afterEach(() => { vi.useRealTimers(); document.body.innerHTML = "" })
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); document.body.innerHTML = "" })
 
 describe("ContainerCard details", () => {
+    it("opens only a modal sheet on coarse pointer activation and restores focus without reopening", async () => {
+        vi.stubGlobal('matchMedia', vi.fn((query: string) => ({matches: query === '(pointer: coarse)'})))
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}, {path: '/containers/:name', name: 'container', component: {template: '<div />'}}]})
+        const card = mount(ContainerCard, {props: {row}, attachTo: document.body, global: {plugins: [router]}})
+        const ring = card.get('button[aria-label="Show details for alpha"]')
+        await ring.trigger('pointerdown', {pointerType: 'touch'})
+        ;(ring.element as HTMLButtonElement).focus()
+        await card.vm.$nextTick()
+        expect(document.querySelector('[role="dialog"]')).toBeNull()
+        await ring.trigger('click')
+        await flushPromises()
+        expect(document.querySelector('[role="dialog"]')?.getAttribute('aria-modal')).toBe('true')
+        expect(document.querySelector('[role="dialog"]')?.getAttribute('data-placement')).toBe('sheet')
+        document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))
+        await flushPromises()
+        expect(document.querySelector('[role="dialog"]')).toBeNull()
+        expect(document.activeElement).toBe(ring.element)
+        await card.get('a').trigger('click')
+        await flushPromises()
+        expect(router.currentRoute.value.name).toBe('container')
+        card.unmount()
+    })
+    it('pins a nonmodal popover for touch activation on a fine-pointer laptop', async () => {
+        vi.stubGlobal('matchMedia', vi.fn((query: string) => ({matches: query === '(pointer: fine)'})))
+        const card = mount(ContainerCard, {props: {row}, attachTo: document.body, global: {plugins: [createAppRouter(createMemoryHistory())]}})
+        const ring = card.get('button[aria-label="Show details for alpha"]')
+        await ring.trigger('pointerdown', {pointerType: 'touch'})
+        ;(ring.element as HTMLButtonElement).focus()
+        await flushPromises()
+        expect(document.querySelector('[role="dialog"]')).toBeNull()
+        await ring.trigger('click')
+        await card.trigger('pointerleave')
+        await flushPromises()
+        expect(document.querySelector('[role="dialog"]')?.getAttribute('aria-modal')).toBe('false')
+        ;(document.querySelector('[aria-label="Close container details"]') as HTMLButtonElement).click()
+        await flushPromises()
+        expect(document.querySelector('[role="dialog"]')).toBeNull()
+        expect(document.activeElement).toBe(ring.element)
+        card.unmount()
+    })
     it("delays hover, requests only while open, pins and dismisses without stale resurrection", async () => {
         vi.useFakeTimers()
-        Object.defineProperty(window, "matchMedia", {writable: true, value: vi.fn(() => ({matches: true}))})
+        vi.stubGlobal('matchMedia', vi.fn((query: string) => ({matches: query === '(pointer: fine)'})))
         let handlers!: SocketHandlers
         const send = vi.fn()
         const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send} })
@@ -70,6 +110,84 @@ describe("ContainerCard details", () => {
         await vi.advanceTimersByTimeAsync(0)
         expect(document.querySelector('[role="dialog"]')).toBeNull()
         card.unmount()
+    })
+    it.each([false, true])('applies Popup selections live to %s coarse details without trimming the payload', async coarse => {
+        vi.stubGlobal('matchMedia', vi.fn((query: string) => ({matches: query === (coarse ? '(pointer: coarse)' : '(pointer: fine)')})))
+        let handlers!: SocketHandlers
+        const send = vi.fn()
+        const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send} })
+        dashboard.start()
+        handlers.onConnectionChange?.(true)
+        const card = mount(ContainerCard, {props: {row}, attachTo: document.body, global: {
+            plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD as symbol]: dashboard},
+        }})
+        await card.get('button[aria-label="Show details for alpha"]').trigger('click')
+        const request = send.mock.calls[0][0]
+        handlers.onMessage({type: 'container_details', v: 10, request_id: request.request_id,
+            details: {name: 'alpha', card: {...row.card!, network: 'strict', pr: {number: 42, state: 'draft'}, inbox_unread: 2, warnings: [{kind: 'conflict', label: 'Conflict'}]}, history: [], uptime_seconds: 90, base_image: 'Ubuntu', mode: 'clone'}})
+        await flushPromises()
+        const panel = () => document.querySelector('[role="dialog"]')!
+        expect(panel().textContent).toContain('Ubuntu')
+        expect(panel().textContent).toContain('Agent sessions')
+        const fields = ['agent', 'cpu', 'memory', 'git', 'pr', 'inbox', 'warnings', 'network', 'metadata'].map(name => ({name, label: name === 'cpu' ? 'CPU' : name, card_default: true}))
+        handlers.onMessage({type: 'card_settings', v: 10, fields, card: null, popup: null})
+        const settings = mount(SettingsPanel, {global: {provide: {[DASHBOARD as symbol]: dashboard}}})
+        await settings.get('[aria-label="CPU in Popup"]').trigger('click')
+        const saved = send.mock.calls[1][0]
+        expect(saved.card).toBeNull()
+        expect(saved.popup).not.toContain('cpu')
+        handlers.onMessage({type: 'card_settings', v: 10, fields, card: saved.card, popup: saved.popup, request_id: saved.request_id})
+        await flushPromises()
+        expect(panel().textContent).not.toContain('CPU')
+        expect(panel().textContent).toContain('MEM')
+        settings.unmount()
+        send.mockClear()
+        handlers.onMessage({type: 'card_settings', v: 10, fields: [], card: null, popup: []})
+        await flushPromises()
+        expect(panel().textContent).not.toContain('Agent sessions')
+        expect(panel().textContent).not.toContain('CPU')
+        expect(panel().textContent).not.toContain('MEM')
+        expect(panel().textContent).not.toContain('Git:')
+        expect(panel().textContent).not.toContain('PR #42')
+        expect(panel().textContent).not.toContain('Inbox:')
+        expect(panel().textContent).not.toContain('Conflict')
+        expect(panel().textContent).not.toContain('Network:')
+        expect(panel().textContent).not.toContain('Ubuntu')
+        expect(panel().querySelector('a')?.textContent).toBe('Open container')
+        handlers.onMessage({type: 'card_settings', v: 10, fields: [], card: null, popup: ['metadata']})
+        await flushPromises()
+        expect(panel().textContent).toContain('Ubuntu')
+        expect(panel().textContent).not.toContain('Network:')
+        handlers.onMessage({type: 'card_settings', v: 10, fields: [], card: null, popup: null})
+        await flushPromises()
+        expect(panel().textContent).toContain('Agent sessions')
+        expect(panel().textContent).toContain('CPU')
+        expect(panel().textContent).toContain('MEM')
+        expect(panel().textContent).toContain('Git:')
+        expect(panel().textContent).toContain('PR #42')
+        expect(panel().textContent).toContain('Inbox: 2')
+        expect(panel().textContent).toContain('Conflict')
+        expect(panel().textContent).toContain('Network: strict')
+        expect(send).not.toHaveBeenCalled()
+        // A refresh request supersedes the first; closing cancels it too.
+        handlers.onMessage({type: 'front_page', v: 10, view: {seq: 2, gathered_at: '', columns: [], repos: []}})
+        await flushPromises()
+        const cancelled = send.mock.calls[0][0]
+        ;(panel().querySelector('button[aria-label="Close container details"]') as HTMLButtonElement).click()
+        await flushPromises()
+        expect(document.querySelector('[role="dialog"]')).toBeNull()
+        handlers.onMessage({type: 'front_page', v: 10, view: {seq: 3, gathered_at: '', columns: [], repos: []}})
+        await flushPromises()
+        expect(send).toHaveBeenCalledTimes(1)
+        await card.get('button[aria-label="Show details for alpha"]').trigger('click')
+        await flushPromises()
+        handlers.onMessage({type: 'container_details', v: 10, request_id: cancelled.request_id,
+            details: {name: 'alpha', card: row.card!, history: [], uptime_seconds: 1, base_image: 'Stale image', mode: 'clone'}})
+        await flushPromises()
+        expect(panel().textContent).not.toContain('Stale image')
+        expect(panel().textContent).toContain('Loading details')
+        card.unmount()
+        dashboard.stop()
     })
     it('reports a disconnected query instead of waiting forever', async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
