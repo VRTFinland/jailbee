@@ -109,8 +109,8 @@ dashboard is unchanged.
 An **N waiting for you** banner links to the first waiting container and disappears
 when nobody waits. Repository headings count waiting, working and error containers;
 wide layouts use two card columns. These summaries count containers, not sessions.
-The ring, highlight and summaries share waiting-first precedence: waiting for the
-user, error, working, shell, then idle.
+The ring and summaries share waiting-first precedence: waiting for the user,
+error, working, shell, then idle.
 
 Hover a card for about 400 ms or focus its status ring to inspect its full status
 without leaving the list. Click the ring to pin the desktop popover: a pin indicator

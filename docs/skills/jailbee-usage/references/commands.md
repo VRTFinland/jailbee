@@ -557,7 +557,7 @@ the value visible. Cards do not repeat the terminal dashboard's columns; the
 terminal dashboard is unchanged. PR and inbox badges appear only when valued;
 labelled warning chips and a strict/loose network icon expose actionable state. PR state refreshes require
 `pr.autofetch: true` and follow `pr.autofetch_interval`; when disabled, an uncached
-state is unknown. Ring, highlight and counts use waiting > error > working > shell
+state is unknown. Ring and counts use waiting > error > working > shell
 > idle precedence across sessions. The front page adds a waiting
 banner, per-repository waiting/working/error counts and two columns on wide screens.
 Hover a card (~400 ms) or focus its status ring for desktop details; click the ring
