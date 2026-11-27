@@ -144,6 +144,7 @@ def test_long_session_title_keeps_root_repo_and_container(
         font_size,
     )
     breadcrumb = page.get_by_role("navigation", name="Breadcrumb")
+    expect(page.get_by_role("button", name="Jump to end")).to_be_visible()
     expect(breadcrumb.get_by_role("link")).to_have_text(
         ["JailBee", "work", "work-main"] + ([SESSION_TITLE] if subagent else [])
     )
@@ -157,5 +158,9 @@ def test_long_session_title_keeps_root_repo_and_container(
     ).first.evaluate("el => getComputedStyle(el).fontSize")
     for item in breadcrumb.locator("a, h1").all():
         assert item.evaluate("el => el.clientWidth >= 16")
+        assert item.evaluate(
+            "el => el.getBoundingClientRect().right <= "
+            "el.closest('nav').getBoundingClientRect().right"
+        )
     assert breadcrumb.evaluate("el => el.scrollWidth <= el.clientWidth")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

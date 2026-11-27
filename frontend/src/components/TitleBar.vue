@@ -63,6 +63,7 @@ h1 { flex: 0 1 auto; max-width: 24ch; font-size: var(--md-type-body-medium-size)
 /* At enlarged reader type sizes, separators must not consume the label budgets. */
 @container (max-width: 22rem) {
     .separator { padding-inline: 0; }
-    .breadcrumbs a, h1 { min-width: max(1.5ch, 1rem); }
+    .breadcrumbs a:first-child { flex-shrink: 1; }
+    .breadcrumbs a, h1 { min-width: 1rem; }
 }
 </style>
