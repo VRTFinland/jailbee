@@ -23,6 +23,7 @@ from jailbee.dashboard.commands import (
     Transport,
     check_dashboard_command,
     dashboard_action_argv,
+    requests_help,
 )
 from jailbee.dashboard.menus import APPS_RUN_PREFIX, ATTACH_VERBS, PRINTING_VERBS, _is_gui_verb
 from jailbee.dashboard.model import RepoTarget
@@ -63,6 +64,8 @@ _QUEUE_ONLY_OPTIONS = {"git push": "--merge"}
 
 def command_line_style(path: str, argv: Sequence[str]) -> DispatchStyle:
     """Choose the output policy for a canonical command-line leaf."""
+    if requests_help(argv):
+        return "output"
     option = _QUEUE_ONLY_OPTIONS.get(path)
     if path in _QUEUE_ONLY_COMMANDS or (option is not None and option in argv):
         return "plain"

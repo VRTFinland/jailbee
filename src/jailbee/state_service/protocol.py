@@ -76,6 +76,7 @@ from jailbee.update_check import UpdateNotice
 # transport fields. 50 adds action completion timestamps. 51 adds connection
 # transport identity. 52 adds cross-version activity and drain messages.
 # 53 adds atomic action batches.
+# 54 drops critical from RunAction/ActionEntry.
 PROTOCOL = 54
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.

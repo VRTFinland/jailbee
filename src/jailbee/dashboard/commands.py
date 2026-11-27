@@ -17,6 +17,12 @@ from jailbee.remote_ssh.router import RouteError
 Transport = RemoteTransport | Literal["none"]
 
 
+def requests_help(argv: Sequence[str]) -> bool:
+    """Whether a help option occurs before the opaque argument payload."""
+    options = argv[: argv.index("--")] if "--" in argv else argv
+    return "--help" in options or "-h" in options
+
+
 def dashboard_action_argv(verb: str, name: str, *, force: bool = False) -> list[str]:
     """Build canonical user-visible argv for one dashboard container action."""
     return [*verb.split(), name, *(["--force"] if force else [])]

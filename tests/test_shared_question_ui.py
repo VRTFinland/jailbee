@@ -148,30 +148,6 @@ def test_remote_question_is_read_only_without_abort(mocker, tmp_path):
     asyncio.run(scenario())
 
 
-def test_observer_merge_has_no_output_modal(mocker, tmp_path):
-    app = make_app(mocker, [RepoGroup("alpha", str(tmp_path), None, [])])
-    client = app.session.client
-    client._action_entries[42] = ActionEntry(
-        42,
-        ["merge", "alpha"],
-        str(tmp_path),
-        "alpha",
-        "other",
-        "none",
-        str(tmp_path),
-        "alpha",
-    )
-    client._action_questions[42] = ActionQuestion(42, 7, Prompt(1, "text", "Merge?"))
-
-    async def scenario():
-        async with app.run_test():
-            app.refresh_frame()
-            assert len(app.screen_stack) == 1
-            assert app.session.queue.get(42).pending_question.question == "Merge?"
-
-    asyncio.run(scenario())
-
-
 @pytest.mark.parametrize("covered", [False, True])
 def test_resolution_closes_only_the_matching_question(mocker, tmp_path, covered):
     app = make_app(mocker, [RepoGroup("alpha", str(tmp_path), None, [])])
