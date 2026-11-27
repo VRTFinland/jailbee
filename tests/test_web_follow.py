@@ -464,7 +464,8 @@ def test_a_batch_of_only_hidden_records_still_advances_the_offset(
         assert message["offset"] == transcript.stat().st_size
 
 
-def test_chat_disabled_follow_sends_current_state_before_next_snapshot(started, watches):
+@pytest.mark.parametrize("state", ["busy", None])
+def test_chat_disabled_follow_sends_current_state_before_next_snapshot(started, watches, state):
     from jailbee.agent_status import AgentSummary, SessionMark
     from tests.web_fakes import container, repo_group, snapshot_of
 
@@ -482,7 +483,7 @@ def test_chat_disabled_follow_sends_current_state_before_next_snapshot(started, 
             sessions=(SessionMark("busy", session_id=SESSION),),
         )
         factory.only.push(
-            snapshot_of(repo_group("alpha", container("alpha-one", agent_status=(summary,))))
+            snapshot_of(repo_group("alpha", container("alpha-one", agent_status=(summary,) if state else ())))
         )
         while ws.receive_json()["type"] != "front_page":
             pass
@@ -492,7 +493,7 @@ def test_chat_disabled_follow_sends_current_state_before_next_snapshot(started, 
         message = ws.receive_json()
         assert message["type"] == "append", message
         assert message["entries"] == []
-        assert message["agent_state"] == "busy"
+        assert message["agent_state"] == state
         assert message["chat"] is None
 
 

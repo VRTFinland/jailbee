@@ -113,10 +113,10 @@ class ConnectionFollows:
 
         self._followers[key] = ctx.follows.follow(key, source, path, offset, deliver, meta)
         if key.subagent_id is None and not ctx.deps.agent_chat:
-            # REST may predate this subscription; publish an existing live state once.
+            # REST may predate this subscription; a known snapshot also clears stale state.
             current = self._state(key)
             self._states[key] = current
-            if current is not None and await self._authorized():
+            if (current is not None or ctx.hub.latest() is not None) and await self._authorized():
                 await self._send(
                     TranscriptAppend(key=key, entries=[], offset=offset, agent_state=current)
                 )
