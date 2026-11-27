@@ -99,7 +99,8 @@ def test_discard_confirms_and_dismisses_the_whole_merged_sequence(
     with transcript.open("a") as stream:
         stream.write(record(3, "assistant", "❓ **Q20** - **New owner**: Name a team."))
     server.watches.open[-1].fire()
-    panel.get_by_role("button", name="Expand answers", exact=True).click()
+    expect(panel.get_by_role("status")).to_contain_text("A newer message arrived")
+    expect(panel.get_by_role("textbox", name="Answer", exact=True)).to_be_focused()
     panel.get_by_role("button", name="Discard answers", exact=True).click()
     panel.get_by_role("button", name="Keep answers", exact=True).click()
     expect(panel.get_by_role("textbox", name="Answer", exact=True)).to_have_value("Keep old owner")

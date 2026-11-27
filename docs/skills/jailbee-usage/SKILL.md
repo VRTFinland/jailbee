@@ -1035,8 +1035,10 @@ gates the command over SSH and also defaults to true. Set either to false to opt
 reader also offers numbered questions in a non-modal answer panel, with
 recommendations, summary-only send and browser-local drafts per source message.
 New questions merge with edited drafts into one number-ordered sequence; the step
-row marks older sources and names source messages in tooltips and accessible labels.
-Send answers every source at once; confirmed Discard dismisses them all. Reload
+row marks older sources with readable message labels, never raw message ids. Equal
+question numbers are ordered earlier-source first, including after reload, and
+qualified with message labels in the outgoing text. A merge preserves the panel's
+height, current question and input focus. Send answers every source at once; confirmed Discard dismisses them all. Reload
 restores the merged drafts. Untouched older questions drop out as before.
 Composer Enter sends and Shift+Enter adds a line; on phones, **Insert newline**
 adds a line and the keyboard Enter key is labelled Send. In answer-panel free text,

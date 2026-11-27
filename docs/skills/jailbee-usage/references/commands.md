@@ -491,8 +491,11 @@ discard answers**. Answer send status and warnings share the composer's status r
 recommendations, per-answer notes and a summary-only Send with the exact outgoing
 message. Edited answers persist in this browser per session and source message;
 a newer reply merges its questions and edited drafts into one question-number-ordered
-sequence, with older sources marked in the step row and named in tooltips and
-accessible labels. Untouched older sets drop out. One Send answers all sources;
+sequence, with older sources marked by readable message labels in the step row,
+tooltips and accessible labels (never raw ids). Reused numbers sort earlier-source
+first after reload and carry message labels in the outgoing text; unique numbers
+keep plain `Q<n>:` lines. Merging retains the panel height, current question and
+input focus. Untouched older sets drop out. One Send answers all sources;
 confirmed Discard dismisses them all. Reload restores the merged drafts, and
 **Show in conversation** reveals the current question's own source, including
 buffered e-ink entries. Storage history is bounded; blocked storage degrades to

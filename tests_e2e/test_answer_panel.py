@@ -464,14 +464,19 @@ def test_drafts_merge_reload_and_send_all_sources(
     with transcript.open("a") as stream:
         stream.write(record(3, "assistant", "❓ **Q20** - **New owner**: Name a team."))
     server.watches.open[-1].fire()
-    expect(panel.get_by_role("button", name="Expand answers", exact=True)).to_be_visible()
-    panel.get_by_role("button", name="Expand answers", exact=True).click()
+    expect(panel.get_by_role("button", name="Expand answers", exact=True)).to_have_count(0)
+    expect(panel.get_by_role("button", name="Question 12, earlier message 1")).to_have_attribute(
+        "aria-current", "step"
+    )
+    expect(panel.get_by_role("textbox", name="Optional note")).to_be_focused()
+    expect(panel.get_by_role("textbox", name="Optional note")).to_have_value("original draft")
+    expect(panel.get_by_role("button", name="Expand answer panel")).to_be_visible()
     expect(panel.get_by_role("status")).to_contain_text("A newer message arrived")
     expect(panel.get_by_role("combobox", name="Question set")).to_have_count(0)
     steps = panel.get_by_role("navigation", name="Answer steps").get_by_role("button")
     expect(steps).to_have_text(["Q1 · Older", "Q12 · Older", "Q20", ""])
-    expect(steps.nth(0)).to_have_accessible_name("Question 1, older message entry-2")
-    expect(steps.nth(2)).to_have_accessible_name("Question 20, latest message entry-3")
+    expect(steps.nth(0)).to_have_accessible_name("Question 1, earlier message 1")
+    expect(steps.nth(2)).to_have_accessible_name("Question 20, latest message")
     steps.nth(2).click()
     panel.get_by_role("textbox", name="Answer", exact=True).fill("New owner")
     panel.get_by_role("button", name="Show in conversation").click()
