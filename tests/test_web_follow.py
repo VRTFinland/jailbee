@@ -472,8 +472,18 @@ def test_chat_disabled_follow_sends_current_state_before_next_snapshot(started, 
     offset = rest_offset(client)
     factory = client.app.state.web.deps.snapshot_source
     with connect(client, token) as ws:
-        summary = AgentSummary("claude", "busy", None, None, 1, session_ids=(SESSION,), sessions=(SessionMark("busy", session_id=SESSION),))
-        factory.only.push(snapshot_of(repo_group("alpha", container("alpha-one", agent_status=(summary,)))))
+        summary = AgentSummary(
+            "claude",
+            "busy",
+            None,
+            None,
+            1,
+            session_ids=(SESSION,),
+            sessions=(SessionMark("busy", session_id=SESSION),),
+        )
+        factory.only.push(
+            snapshot_of(repo_group("alpha", container("alpha-one", agent_status=(summary,))))
+        )
         while ws.receive_json()["type"] != "front_page":
             pass
         subscribe(ws, offset)
@@ -500,7 +510,9 @@ def test_follow_without_chat_does_not_start_a_polling_task(started, watches, sub
         )
 
     with connect(client, token) as ws:
-        subscribe(ws, 0, **({"session_id": FIXTURE_SESSION, "subagent_id": SUBAGENT} if subagent else {}))
+        subscribe(
+            ws, 0, **({"session_id": FIXTURE_SESSION, "subagent_id": SUBAGENT} if subagent else {})
+        )
         wait_until(lambda: len(watches.open) == 1)
         assert client.portal is not None
         assert client.portal.call(pollers) == 0

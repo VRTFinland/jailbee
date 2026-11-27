@@ -33,7 +33,9 @@ def test_arriving_questions_preserve_reading_position(
     indicator = page.get_by_role("button", name="Jump to page", exact=True)
     page_number = indicator.inner_text().split("/")[0] if profile == "eink" else None
     with transcript.open("a") as stream:
-        stream.write(record(3, "assistant", "❓ **Q30** - **Arrival**: Do not move me.\n➡️ Recommended"))
+        stream.write(
+            record(3, "assistant", "❓ **Q30** - **Arrival**: Do not move me.\n➡️ Recommended")
+        )
     server.watches.open[-1].fire()
     expect(panel).to_contain_text("Q30")
     expect(page.locator(".follow-count")).to_have_text("1")
@@ -55,7 +57,9 @@ def test_terminal_reply_ends_offered_questions(
     monkeypatch: pytest.MonkeyPatch,
     profile: str,
 ) -> None:
-    server, transcript, _ = open_questions(page, make_server, tmp_path, monkeypatch, profile=profile)
+    server, transcript, _ = open_questions(
+        page, make_server, tmp_path, monkeypatch, profile=profile
+    )
     panel = page.get_by_role("complementary", name="Answer questions")
     page.evaluate("window.scrollTo(0, 200)")
     wait_for_scroll_settled(page)

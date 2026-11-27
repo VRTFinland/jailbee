@@ -117,7 +117,10 @@ def _session_check(ws: WebSocket, ctx: WebContext, token: str) -> Authorized:
 
 
 async def _push(
-    ctx: WebContext, subscriber: Subscriber, authorized: Authorized, outbox: _Outbox,
+    ctx: WebContext,
+    subscriber: Subscriber,
+    authorized: Authorized,
+    outbox: _Outbox,
     follows: ConnectionFollows,
 ) -> None:
     """Send what changed on each wake-up; stop once the session is revoked."""

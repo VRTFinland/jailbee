@@ -117,7 +117,9 @@ class ConnectionFollows:
             current = self._state(key)
             self._states[key] = current
             if current is not None and await self._authorized():
-                await self._send(TranscriptAppend(key=key, entries=[], offset=offset, agent_state=current))
+                await self._send(
+                    TranscriptAppend(key=key, entries=[], offset=offset, agent_state=current)
+                )
         else:
             self._states[key] = self._state(key)
         if ctx.deps.agent_chat and key.subagent_id is None:
@@ -127,7 +129,9 @@ class ConnectionFollows:
         """Publish live state from snapshot wake-ups, independently of chat rights."""
         for key, follower in list(self._followers.items()):
             current = self._state(key)
-            if key.subagent_id is not None or (key in self._states and current == self._states[key]):
+            if key.subagent_id is not None or (
+                key in self._states and current == self._states[key]
+            ):
                 continue
             if not await self._authorized():
                 return
@@ -152,11 +156,7 @@ class ConnectionFollows:
         previous = await availability()
         if previous is not None:
             self._chat_status[key] = previous
-        if (
-            previous is not None
-            and await self._authorized()
-            and key in self._followers
-        ):
+        if previous is not None and await self._authorized() and key in self._followers:
             await self._send(
                 TranscriptAppend(
                     key=key,
