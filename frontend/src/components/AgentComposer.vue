@@ -45,16 +45,20 @@ async function toggle(value: boolean) {
     if (!value && !freshResult.value) resultDismissed.value = true
     expanded.value = value
     writeItem("jailbee.composerExpanded", value ? "1" : "0")
-    if (value) {
-        await nextTick()
-        root.value?.querySelector<HTMLTextAreaElement>(".composer-controls textarea")?.focus()
-    }
+    await nextTick()
+    root.value?.querySelector<HTMLElement>(value ? '.composer-controls textarea' : '.floating-button button')?.focus()
 }
 function send() {
     if (props.available && !props.sending && !props.awaiting && text.value.trim()) emit("send", text.value)
 }
 function keydown(event: KeyboardEvent) {
-    if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return
+    if (event.isComposing || event.keyCode === 229) return
+    if (event.key === "Escape") {
+        event.preventDefault()
+        root.value?.querySelector<HTMLButtonElement>('[aria-label="Hide composer"]')?.focus()
+        return
+    }
+    if (event.key !== "Enter" || event.shiftKey) return
     event.preventDefault()
     send()
 }
@@ -69,7 +73,7 @@ function keydown(event: KeyboardEvent) {
             </AnswerPanel>
             <div v-if="expanded" class="composer-controls">
                 <Field v-model="text" label="Message agent" multiline auto-grow enterkeyhint="send" placeholder="Enter to send"
-                    :disabled="!available || sending || awaiting" @keydown="keydown" />
+                    :disabled="!available || sending" :readonly="awaiting" @keydown="keydown" />
                 <IconButton icon="expand" label="Hide composer" @click="toggle(false)" />
                 <IconButton icon="page-up" label="Send message" variant="tonal"
                     :disabled="!available || sending || awaiting || !text.trim()" @click="send" />

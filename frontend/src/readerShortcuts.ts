@@ -6,7 +6,7 @@ export const readerShortcuts = [
     {key: "a–z / y", description: "Choose an answer or accept yes"},
     {key: "Arrow keys", description: "Move between options"},
     {key: "Enter", description: "Next question or send answers"},
-    {key: "Shift+Enter", description: "Previous question; insert a message newline"},
+    {key: "Shift+Enter", description: "Previous question; newline in message or free answer (Esc, then Shift+Enter to go back)"},
     {key: "Tab", description: "Move to the optional note"},
     {key: "Escape", description: "Leave a field or fold answers"},
     {key: "n / m / PageUp / PageDown", description: "Turn pages in e-ink"},

@@ -10,6 +10,7 @@ import {withDashboardMode} from "../test-http"
 import {reloadSettings, updateSettings} from "../settings"
 import {removeItem} from "../storage"
 import SessionView from "./SessionView.vue"
+import {readerShortcuts} from "../readerShortcuts"
 
 enableAutoUnmount(afterEach)
 const originalScrollIntoView = Object.getOwnPropertyDescriptor(Element.prototype, "scrollIntoView")
@@ -169,6 +170,9 @@ describe("SessionView", () => {
         await wrapper.get('[aria-label="Expand answers"]').trigger("click")
         if (reset === "new questions") await wrapper.get('input[type="text"]').setValue("sent note")
         await wrapper.get('[aria-label="Summary"]').trigger("click")
+        const sendButton = wrapper.get('[aria-label="Send answers"]').element as HTMLButtonElement
+        sendButton.focus()
+        expect(document.activeElement).toBe(sendButton)
         await wrapper.get('[aria-label="Send answers"]').trigger("click")
         if (reset === "reconnect") dashboard.state.connected = false
         else {
@@ -186,6 +190,7 @@ describe("SessionView", () => {
             expect(wrapper.get('header.panel-header').text()).toContain("New owner")
         } else expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
         expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1)
+        expect(document.activeElement).toBe(getByRole(wrapper.element, "textbox", {name: "Message agent"}))
     })
 
     it.each(["alpha-1", null])("keeps the root and repo and adds the summary's container only when known (%s)", async container => {
@@ -224,7 +229,11 @@ describe("SessionView", () => {
         origin.dispatchEvent(new KeyboardEvent("keydown", {key: "?", shiftKey: true, bubbles: true}))
         await flushPromises()
         const dialog = getByRole(document.body, "dialog", {name: "Keyboard shortcuts"})
-        expect(dialog.textContent).toContain("j")
+        const keys = Array.from(dialog.querySelectorAll('dt'), element => element.textContent)
+        const descriptions = Array.from(dialog.querySelectorAll('dd'), element => element.textContent)
+        expect(keys).toEqual(readerShortcuts.map(shortcut => shortcut.key))
+        expect(descriptions).toEqual(readerShortcuts.map(shortcut => shortcut.description))
+        expect(dialog.textContent).toContain("Esc, then Shift+Enter to go back")
         getByRole(dialog, "button", {name: "Close dialog"}).click()
         await flushPromises()
         expect(document.activeElement).toBe(origin)
@@ -240,8 +249,9 @@ describe("SessionView", () => {
         window.dispatchEvent(new KeyboardEvent("keydown", {key: "."}))
         await flushPromises()
         expect(getByRole(wrapper.element, "button", {name: "Fold answers"})).toBeTruthy()
-        ;(document.activeElement as HTMLElement).blur()
-        window.dispatchEvent(new KeyboardEvent("keydown", {key: "/"}))
+        const radio = wrapper.get('input[type="radio"]').element as HTMLInputElement
+        expect(document.activeElement).toBe(radio)
+        radio.dispatchEvent(new KeyboardEvent("keydown", {key: "/", shiftKey: true, bubbles: true}))
         await flushPromises()
         const field = getByRole(wrapper.element, "textbox", {name: "Message agent"})
         expect(document.activeElement).toBe(field)
@@ -250,16 +260,54 @@ describe("SessionView", () => {
         expect(queryByRole(document.body, "dialog", {name: "Keyboard shortcuts"})).toBeNull()
     })
 
-    it("ignores handled and composing shortcuts and leaves an empty answer section closed", async () => {
-        const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
-        const handled = new KeyboardEvent("keydown", {key: "?", cancelable: true})
-        handled.preventDefault()
-        window.dispatchEvent(handled)
-        window.dispatchEvent(new KeyboardEvent("keydown", {key: "?", isComposing: true}))
-        window.dispatchEvent(new KeyboardEvent("keydown", {key: "."}))
+    it("ignores handled and composing shortcuts even with pending questions", async () => {
+        const view: TranscriptView = {...transcript, chat: {available: true, code: "available", message: ""}, entries: [{kind: "assistant", id: "q", timestamp: null, model: "m", html: "", text: "❓ **Q1** - **Deploy**: Choose.\na) Canary"}]}
+        const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, view)))
+        for (const key of ["?", "."]) {
+            const handled = new KeyboardEvent("keydown", {key, cancelable: true})
+            handled.preventDefault()
+            window.dispatchEvent(handled)
+            window.dispatchEvent(new KeyboardEvent("keydown", {key, isComposing: true}))
+        }
         await flushPromises()
         expect(queryByRole(document.body, "dialog", {name: "Keyboard shortcuts"})).toBeNull()
-        expect(queryByRole(wrapper.element, "complementary", {name: "Answer questions"})).toBeNull()
+        expect(queryByRole(wrapper.element, "button", {name: "Fold answers"})).toBeNull()
+        expect(getByRole(wrapper.element, "button", {name: "Expand answers"})).toBeTruthy()
+    })
+
+    it.each(["missing questions", "disabled", "unavailable", "subagent"])("does not consume composer shortcuts without an enabled target (%s)", async state => {
+        const chat = state === "missing questions" ? {available: true, code: "available", message: ""}
+            : state === "disabled" ? {available: false, code: "permission_denied", message: "Disabled"}
+            : {available: false, code: "busy", message: "Busy"}
+        const entries: TranscriptView['entries'] = state === "missing questions" ? transcript.entries : [{kind: "assistant", id: "q", timestamp: null, model: "m", html: "", text: "❓ **Q1** - **Deploy**: Choose.\na) Canary"}]
+        const {wrapper, router} = await mountSession(vi.fn(async () => jsonResponse(200, {...transcript, chat, entries})))
+        if (state === "subagent") {
+            await router.push("/repos/alpha/sessions/claude/s-1/subagents/child")
+            await flushPromises()
+        }
+        for (const key of state === "missing questions" ? ["."] : ["/", "."]) {
+            const event = new KeyboardEvent("keydown", {key, cancelable: true})
+            window.dispatchEvent(event)
+            await flushPromises()
+            expect(event.defaultPrevented).toBe(false)
+        }
+        expect(queryByRole(wrapper.element, "button", {name: "Fold answers"})).toBeNull()
+    })
+
+    it.each(["/", ".", "?", "j"])("runs %s with focus on an answer radio", async key => {
+        const view: TranscriptView = {...transcript, chat: {available: true, code: "available", message: ""}, entries: [{kind: "assistant", id: "q", timestamp: null, model: "m", html: "", text: "❓ **Q1** - **Deploy**: Choose.\na) Canary"}]}
+        const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, view)))
+        await wrapper.get('[aria-label="Expand answers"]').trigger('click')
+        await flushPromises()
+        const radio = wrapper.get('input[type="radio"]').element as HTMLInputElement
+        expect(document.activeElement).toBe(radio)
+        const event = new KeyboardEvent("keydown", {key, bubbles: true, cancelable: true})
+        radio.dispatchEvent(event)
+        await flushPromises()
+        expect(event.defaultPrevented).toBe(true)
+        if (key === "/") expect(document.activeElement).toBe(getByRole(wrapper.element, "textbox", {name: "Message agent"}))
+        else if (key === ".") expect(document.activeElement).toBe(radio)
+        else expect(getByRole(document.body, "dialog", {name: key === "?" ? "Keyboard shortcuts" : "Jump to"})).toBeTruthy()
     })
 
     it("opens shortcut help from quick settings", async () => {

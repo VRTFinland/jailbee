@@ -3,6 +3,16 @@ import userEvent from '@testing-library/user-event'
 import {expect, it} from 'vitest'
 import AgentComposer from './AgentComposer.vue'
 
+it('leaves the message field on Escape without hiding the card', async () => {
+    const user = userEvent.setup()
+    const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, draft: 'keep me'}})
+    await user.click(w.get('textarea').element)
+    await user.keyboard('{Escape}')
+    expect(document.activeElement).toBe(w.get('[aria-label="Hide composer"]').element)
+    expect((w.get('textarea').element as HTMLTextAreaElement).value).toBe('keep me')
+    w.unmount()
+})
+
 it('focuses the recommended option when answers open', async () => {
     const user = userEvent.setup()
     const set = {questions: [{number: 1, title: 'Choose', body: 'Pick one', options: [{letter: 'a', text: 'Alpha'}, {letter: 'b', text: 'Beta'}], recommendation: 'b', start: 0, end: 1}]}
@@ -66,25 +76,33 @@ it('does not send while busy or while discard confirmation is open', async () =>
     await user.click(w.get('[aria-label="Expand answers"]').element)
     await user.keyboard('{Enter}')
     await w.setProps({sending: true})
+    const panel = w.get('[aria-label="Answer questions"]').element as HTMLElement
+    panel.focus()
+    expect(document.activeElement).toBe(panel)
     await user.keyboard('{Enter}')
     expect(w.emitted('send-answers')).toBeUndefined()
     await w.setProps({sending: false})
     await user.click(w.get('[aria-label="Discard answers"]').element)
+    panel.focus()
+    expect(document.activeElement).toBe(panel)
     await user.keyboard('{Enter}')
     expect(w.emitted('send-answers')).toBeUndefined()
     expect(w.emitted('discard')).toBeUndefined()
     w.unmount()
 })
 
-it('does not submit a message from the note during discard confirmation', async () => {
+it('Escape keeps answers during discard confirmation and restores answer focus', async () => {
     const user = userEvent.setup()
     const set = {questions: [{number: 1, title: 'Choose', body: 'Pick', options: [{letter: 'a', text: 'Alpha'}], recommendation: null, start: 0, end: 1}]}
     const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, draft: 'draft message', set}})
     await user.click(w.get('[aria-label="Expand answers"]').element)
     await user.click(w.get('[aria-label="Discard answers"]').element)
     await user.click(w.get('input:not([type="radio"])').element)
-    await user.keyboard('{Enter}')
-    expect(w.emitted('send')).toBeUndefined()
+    await user.keyboard('{Escape}')
+    expect(w.find('[aria-label="Confirm discard answers"]').exists()).toBe(false)
+    expect(w.find('[aria-label="Next step"]').exists()).toBe(true)
+    expect(document.activeElement).toBe(w.get('input[value="a"]').element)
+    expect(w.emitted('discard')).toBeUndefined()
     expect((w.get('textarea').element as HTMLTextAreaElement).value).toBe('draft message')
     w.unmount()
 })
@@ -98,6 +116,27 @@ it('returns from an unanswered summary using Shift+Enter', async () => {
     expect((w.get('[aria-label="Send answers"]').element as HTMLButtonElement).disabled).toBe(true)
     await user.keyboard('{Shift>}{Enter}{/Shift}')
     expect(document.activeElement).toBe(w.get('input[value="a"]').element)
+    w.unmount()
+})
+
+it('returns from a free-text note to its answer and preserves Shift+Enter newlines', async () => {
+    const user = userEvent.setup()
+    const set = {questions: [
+        {number: 1, title: 'Choose', body: 'Pick', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1},
+        {number: 2, title: 'Explain', body: 'Details?', options: [], recommendation: null, start: 2, end: 3},
+    ]}
+    const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set}})
+    await user.click(w.get('[aria-label="Expand answers"]').element)
+    await user.keyboard('{Enter}')
+    const answer = w.get('textarea[placeholder^="Enter for next"]')
+    await user.keyboard('first{Shift>}{Enter}{/Shift}second')
+    expect((answer.element as HTMLTextAreaElement).value).toBe('first\nsecond')
+    await user.tab()
+    expect(document.activeElement).toBe(w.get('input:not([type="radio"])').element)
+    await user.keyboard('{Escape}')
+    expect(document.activeElement).toBe(answer.element)
+    await user.keyboard('{Escape}{Shift>}{Enter}{/Shift}')
+    expect(w.get('[aria-current="step"]').attributes('aria-label')).toBe('Question 1')
     w.unmount()
 })
 

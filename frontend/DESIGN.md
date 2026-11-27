@@ -86,8 +86,16 @@ status and collapsed samples in every theme and display profile. Page shortcuts
 shortcut reference. The reference uses `Dialog` and the same registry as the
 page handler; QuickSettings offers it too. In answers, letters and arrows select,
 `y` accepts a yes recommendation, Enter advances or sends at summary, Shift+Enter
-goes back, Tab reaches the note, and Escape leaves a field or folds answers.
-E-ink reserves `n`, `m`, PageUp and PageDown for page turns.
+goes back, and Tab reaches the note. Shift+Enter inserts a newline in a free
+answer; Esc, then Shift+Enter goes back. Escape from a note returns to its answer
+control; from a free answer it focuses the section; elsewhere it folds answers.
+During discard confirmation Escape keeps answers. Message-field Escape focuses
+Hide composer; hiding focuses the floating button; successful answer send focuses
+the message field. While waiting for transcript confirmation the message field
+is read-only, not disabled, so it retains focus. Page shortcuts allow focused
+radios/checkboxes but not text entry; punctuation is matched by `event.key` even
+when Shift is needed, and absent/disabled targets never consume the key.
+E-ink reserves `n`, `m`, PageUp and PageDown for page turns, even from a radio.
 
 ## Token families
 

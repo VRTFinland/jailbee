@@ -79,13 +79,21 @@ function syncPage() {
         ? pages.value - 1 : Math.floor(el.scrollTop / el.clientHeight)
 }
 function answerKey(event: KeyboardEvent) {
-    if (!open.value || event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.ctrlKey || event.altKey || event.metaKey || confirmingDiscard.value) return
+    if (!open.value || event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.ctrlKey || event.altKey || event.metaKey) return
+    if (confirmingDiscard.value) {
+        if (event.key === 'Escape') {
+            event.preventDefault()
+            confirmingDiscard.value = false
+            void focusAnswer()
+        }
+        return
+    }
     const target = event.target as HTMLElement
     const textField = target.matches('textarea, input:not([type=radio]), select, [contenteditable=true]')
     if (event.key === 'Escape') {
         event.preventDefault()
-        if (textField && question.value && question.value.options.length) void focusAnswer()
-        else if (textField && question.value && question.value.recommendation === 'yes') void focusAnswer()
+        if (textField && question.value && target.tagName !== 'TEXTAREA') void focusAnswer()
+        else if (textField && question.value && (question.value.options.length || question.value.recommendation === 'yes')) void focusAnswer()
         else if (textField) root.value?.focus()
         else { open.value = false; void nextTick(() => root.value?.querySelector<HTMLElement>('[aria-label="Expand answers"]')?.focus()) }
         return

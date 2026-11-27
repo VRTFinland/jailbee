@@ -1059,10 +1059,18 @@ the question, step pills and controls; answer status shares the composer row.
 Reader keyboard shortcuts: `j` opens Jump, `/` focuses the message field, `.`
 opens answers, and `?` opens the shortcut reference (also in quick settings).
 In answers, option letters or arrow keys select, `y` accepts a yes recommendation,
-Enter advances or sends from the summary, Shift+Enter goes back, Tab reaches the
-note, and Escape leaves a text field or folds answers. In e-ink, `n`/`m` and
-PageUp/PageDown turn pages; use arrows for options labelled `n` or `m`. Page
-shortcuts do not run while typing, during composition, or over a dialog.
+Enter advances or sends from the summary, Shift+Enter goes back, and Tab reaches
+the note. In a free-text answer, Shift+Enter inserts a newline: press Esc, then
+Shift+Enter to go back. Escape from a note focuses its question's answer control;
+from a free answer it leaves the field, and elsewhere it folds answers. During
+discard confirmation, Escape means **Keep answers**. Escape from **Message agent**
+focuses **Hide composer**. Hiding the card focuses the floating button; successful
+answer sends focus the message field, which stays read-only and focusable while
+waiting for transcript confirmation. Page shortcuts work with focus on options;
+`/` also works on layouts requiring Shift. `/` and `.` do not consume keys without
+an enabled target. In e-ink, `n`/`m` and PageUp/PageDown turn pages even with an
+option focused; use arrows for options labelled `n` or `m`. Page shortcuts do not
+run while typing, during composition, or over a dialog.
 
 The reader opens at the bottom (last page on e-ink), unless a message anchor is
 specified, and preserves the usual follow behaviour afterwards.

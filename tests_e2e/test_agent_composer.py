@@ -157,7 +157,7 @@ def test_composer_delivery_and_refusal(
     field.fill("/compact")
     page.get_by_role("button", name="Send message").click()
     expect(page.get_by_role("status")).to_have_text("Waiting for transcript")
-    expect(field).to_be_disabled()
+    expect(field).not_to_be_editable()
     page.reload()
     expect(field).to_be_enabled()
     field.fill("Keep me")
