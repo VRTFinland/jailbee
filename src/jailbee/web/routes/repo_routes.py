@@ -96,6 +96,9 @@ async def _transcript_view(
     if not ctx.scope.allows(prefix):
         raise HTTPException(status_code=404, detail="Unknown session")
     await ctx.homes_ready()
+    # Start the source for deep links without waiting for its first snapshot.
+    subscriber = ctx.hub.attach()
+    ctx.hub.detach(subscriber)
 
     def build() -> TranscriptView | None:
         found = load()
