@@ -249,7 +249,7 @@ const autoFollow = computed(() => eink.value ? settings.einkFollow : settings.fo
 const SCROLL_STABLE_FRAMES = 3
 const SCROLL_MAX_FRAMES = 120
 const followCount = computed(() => Math.max(unseenCount.value, pendingVisible.value.length))
-const followLabel = computed(() => followCount.value ? `Jump to end, ${followCount.value} new ${followCount.value === 1 ? "message" : "messages"}` : "Jump to end")
+const followLabel = computed(() => `Jump to end${!following.value ? ', following paused' : ''}${followCount.value ? `, ${followCount.value} new ${followCount.value === 1 ? 'message' : 'messages'}` : ''}`)
 
 function measureVisibility() {
     const content = transcriptEl.value?.getBoundingClientRect()

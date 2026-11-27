@@ -142,11 +142,11 @@ def test_eink_page_turns_hold_new_messages_and_refresh_snapshot(
 
     append_entry(server, path, "Held reply one.")
     expect(
-        page.get_by_role("button", name="Jump to end, 1 new message", exact=True)
+        page.get_by_role("button", name="Jump to end, following paused, 1 new message", exact=True)
     ).to_be_visible()
     expect(page.get_by_text("Held reply one.", exact=True)).to_have_count(0)
     append_entry(server, path, "Held reply two.")
-    held = page.get_by_role("button", name="Jump to end, 2 new messages", exact=True)
+    held = page.get_by_role("button", name="Jump to end, following paused, 2 new messages", exact=True)
     expect(held).to_be_visible()
     expect(page.get_by_text("Held reply two.", exact=True)).to_have_count(0)
     assert page.evaluate("window.scrollY") == start

@@ -490,7 +490,7 @@ describe("SessionView", () => {
         await wrapper.get('[aria-label="Show in conversation"]').trigger('click')
         await flushPromises()
         expect(wrapper.find('.question-highlight').exists()).toBe(true)
-        const indicator = wrapper.get('header button[aria-label="Jump to end"]')
+        const indicator = wrapper.get('header button[aria-label^="Jump to end"]')
         expect(indicator.attributes('data-variant')).toBe('tonal')
         await indicator.trigger('click')
         await flushPromises()
@@ -502,7 +502,7 @@ describe("SessionView", () => {
             return {top: 0, bottom: this.classList.contains("transcript") ? 3000 : 120} as DOMRect
         })
         const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
-        expect(wrapper.get('header button[aria-label="Jump to end"]').attributes("data-variant")).toBe("tonal")
+        expect(wrapper.get('header button[aria-label^="Jump to end"]').attributes("data-variant")).toBe("tonal")
         expect(wrapper.find(".jump-latest").exists()).toBe(false)
     })
 
