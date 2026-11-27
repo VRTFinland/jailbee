@@ -147,8 +147,12 @@ def test_desktop_details_hover_focus_pin_and_dismiss(server: E2EServer, logged_i
     expect(panel).to_be_visible()
     page.keyboard.press("Tab")
     expect(panel.get_by_role("button", name="Close container details")).to_be_focused()
+    # Reopening issues a fresh query: wait for its keyboard target, not only
+    # the popover shell (which is visible while details are still loading).
+    cpu_history = panel.get_by_role("img", name=re.compile("CPU history"))
+    expect(cpu_history).to_be_visible()
     page.keyboard.press("Tab")
-    expect(panel.get_by_role("img", name=re.compile("CPU history"))).to_be_focused()
+    expect(cpu_history).to_be_focused()
     page.wait_for_timeout(450)
     expect(panel).to_be_visible()
     page.get_by_role("heading", name="work 1 waiting", exact=True).click()

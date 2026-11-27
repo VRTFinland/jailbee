@@ -18,7 +18,7 @@ from tests_e2e.server import E2EServer
 
 
 @pytest.mark.parametrize("width", [1280, 390])
-def test_filters_keep_dimmed_parent_persist_and_follow_snapshots(
+def test_filters_keep_context_parent_and_quiet_counts_persist_and_follow_snapshots(
     server: E2EServer, logged_in: Page, width: int
 ) -> None:
     page = logged_in
@@ -43,15 +43,18 @@ def test_filters_keep_dimmed_parent_persist_and_follow_snapshots(
     running.click()
     expect(running).to_have_attribute("aria-pressed", "true")
     expect(rows).to_have_count(3)
-    expect(page.locator('[data-repo="other"]')).to_have_count(0)
+    other = page.locator('[data-repo="other"]')
+    expect(other.locator("li.row")).to_have_count(0)
+    expect(other.get_by_role("button", name="1 quiet container · 1 stopped")).to_be_visible()
     expect(page.locator(".filter-notice")).to_have_count(0)
     active = page.get_by_role("button", name="Active", exact=True)
     expect(active).to_have_attribute("title", "Active")
     active.click()
     expect(rows).to_have_count(2)
     expect(rows.first).to_have_attribute("data-container", parent.name)
-    expect(rows.first).to_have_class(re.compile(r"\bfilter-context\b"))
-    expect(rows.first).to_have_css("opacity", "0.5")
+    expect(rows.first).to_have_attribute("data-context", "true")
+    expect(rows.first).not_to_have_class(re.compile(r"\bfilter-context\b"))
+    expect(rows.first).to_have_css("opacity", "1")
     expect(rows.last).to_have_class(re.compile(r"\bnested\b"))
     expect(rows.last.locator(".indent")).to_have_text("└ ")
     expect(page.locator(".filter-notice")).to_have_count(0)
@@ -72,7 +75,7 @@ def test_filters_keep_dimmed_parent_persist_and_follow_snapshots(
     server.push(snapshot_of(repo_group("work", parent, child, idle), repo_group("other", stopped)))
     expect(rows).to_have_count(0)
     expect(page.locator(".filter-notice")).to_have_text("Showing: Active · show all")
-    expect(page.get_by_text("No matching containers.")).to_be_visible()
+    expect(page.get_by_role("button", name="3 quiet containers · 1 stopped")).to_be_visible()
     reveal_setting(page, "button", "All")
     page.get_by_role("button", name="All", exact=True).click()
     page.keyboard.press("Escape")

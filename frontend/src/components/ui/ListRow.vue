@@ -74,8 +74,8 @@ defineProps<{
     border-color: var(--md-primary);
     background: var(--md-primary-container);
 }
-.list-row.filter-context {
-    border-style: dashed;
+@scope ([data-theme="eink"]) to ([data-theme]) {
+    .list-row.filter-context { border-style: dashed; }
 }
 .list-row.wrap {
     display: flex;

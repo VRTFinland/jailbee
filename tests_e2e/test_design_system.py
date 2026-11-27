@@ -101,7 +101,7 @@ def test_gallery_shows_every_theme_and_profile_after_login(logged_in: Page) -> N
 
 # Every icon's painted fill and the text colour of the element it sits in.
 _ICON_INK = """
-(panel) => [...panel.querySelectorAll("svg")].map((svg) => [
+(panel) => [...panel.querySelectorAll("svg.icon")].map((svg) => [
     getComputedStyle(svg.querySelector("path")).fill,
     getComputedStyle(svg.parentElement).color,
 ])
@@ -113,8 +113,10 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
     _open_gallery(page)
     for name in PANELS:
         panel = page.get_by_role("region", name=name, exact=True)
-        icons = panel.get_by_role("img")
-        expect(icons).to_have_count(29)
+        # History plots also expose role=img; only the bundled icon catalogue
+        # has labelled Icon SVGs. Check every icon's ink separately below.
+        icons = panel.locator("svg.icon").and_(panel.get_by_role("img"))
+        expect(icons).to_have_count(31)
         for icon in icons.all():
             expect(icon).to_be_visible()
             # A real vector with painted geometry, not a missing font glyph or external image.
