@@ -11221,7 +11221,14 @@ def _shell_session_rig(mocker, extra_procs=None, extra_argv=None):
             " 2>/dev/null || true && \\builtin shopt -u extglob 2>/dev/null || true"
             " && eval 'jailbee inbox follow' < /dev/null && pwd -P >| /tmp/claude-1ec8-cwd",
         ),
-        1021: ("/opt/jailbee/venv/bin/python", "-P", "-m", "jailbee.container_main", "inbox", "follow"),
+        1021: (
+            "/opt/jailbee/venv/bin/python",
+            "-P",
+            "-m",
+            "jailbee.container_main",
+            "inbox",
+            "follow",
+        ),
         **(extra_argv or {}),
     }
     c = _running(name="myrepo-a")
@@ -11280,10 +11287,9 @@ def test_a_process_gone_before_its_argv_is_read_does_not_force_shell(mocker):
 
 
 def test_a_real_background_task_beside_the_follower_stays_shell(mocker):
+    from jailbee.config import CONTAINER_USERNAME
     from jailbee.lifecycle import annotate_agent_status
     from jailbee.procstat import ProcSample
-
-    from jailbee.config import CONTAINER_USERNAME
 
     home = f"/home/{CONTAINER_USERNAME}"
     c, sampler, sessions, _ = _shell_session_rig(
