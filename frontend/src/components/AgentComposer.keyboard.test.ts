@@ -108,7 +108,7 @@ it('Escape keeps answers during discard confirmation and restores answer focus',
     await user.click(w.get('[aria-label="Discard answers"]').element)
     await user.keyboard('{Escape}')
     expect(w.find('[aria-label="Confirm discard answers"]').exists()).toBe(false)
-    expect(w.find('[aria-label="Next (Enter)"]').exists()).toBe(true)
+    expect(w.find('[aria-label^="Next (Enter)"]').exists()).toBe(true)
     expect(document.activeElement).toBe(w.get('input[value="a"]').element)
     expect(w.emitted('discard')).toBeUndefined()
     await user.click(w.get('[aria-label="Write message"]').element)

@@ -75,9 +75,16 @@ async function focusAnswer() {
 async function openAnswers() { open.value = true; selectStep(step.value); await focusAnswer() }
 defineExpose({openAnswers})
 const eink = computed(() => root.value?.closest('[data-profile]')?.getAttribute('data-profile') === 'eink')
+const unanswered = computed(() => answers.value.findIndex(answer => !answer.value.trim()))
+const lastStep = computed(() => step.value === props.set.questions.length - 1)
+const nextReason = computed(() => props.busy ? 'Waiting for delivery' : !lastStep.value ? '' :
+    !props.available ? 'Messaging is unavailable' : unanswered.value === step.value ? 'Answer this question first' : '')
+const nextLabel = computed(() => nextReason.value ? `Next (Enter): ${nextReason.value}` : 'Next (Enter)')
 function next() {
-    if (step.value < props.set.questions.length - 1) selectStep(step.value + 1)
-    else if (props.available && answers.value.every(answer => answer.value.trim())) emit('send', preview.value)
+    if (nextReason.value) return
+    if (!lastStep.value) selectStep(step.value + 1)
+    else if (unanswered.value >= 0) selectStep(unanswered.value)
+    else emit('send', preview.value)
 }
 function answerKey(event: KeyboardEvent) {
     if (!open.value || event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.ctrlKey || event.altKey || event.metaKey) return
@@ -160,7 +167,7 @@ function answerKey(event: KeyboardEvent) {
                     <IconButton v-if="question" icon="edit-square" label="Optional note" :aria-pressed="noteOpen" :variant="(answers[step].note || (yesOnly && isOther && answers[step].value)) ? 'tonal' : 'text'" @click="toggleNote()" />
                     <IconButton v-if="question" icon="jump" label="Show in conversation" @click="emit('show', step)" />
                     <IconButton icon="back" label="Previous (Shift+Enter)" :disabled="step === 0 || busy" @click="selectStep(step - 1); focusAnswer()" />
-                    <IconButton v-if="question" icon="forward" variant="tonal" label="Next (Enter)" :disabled="busy" @click="next(); focusAnswer()" />
+                    <IconButton v-if="question" icon="forward" variant="tonal" :label="nextLabel" :disabled="!!nextReason" @click="next(); focusAnswer()" />
                 </template>
             </footer>
         </div>

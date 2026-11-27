@@ -11,7 +11,7 @@ it("keeps the question title and actions in one compact header with a discard fo
     expect(header.find('[aria-label="Answer steps"]').exists()).toBe(true)
     expect(wrapper.find('footer [aria-label="Show in conversation"]').exists()).toBe(true)
     expect(wrapper.get('button[aria-label="Discard answers"]').attributes('data-variant')).toBe('text')
-    expect(wrapper.get('button[aria-label="Next (Enter)"]').attributes('data-variant')).toBe('tonal')
+    expect(wrapper.get('button[aria-label^="Next (Enter)"]').attributes('data-variant')).toBe('tonal')
 })
 
 it("marks merged steps with their source and sends the entire sequence", async () => {
@@ -80,11 +80,11 @@ it("places questions only on user open or step actions, not initial display or s
 it("folds and unfolds the answer content", async () => {
     const set = {questions: [{number: 1, title: "Choice", body: "Choose", options: [], recommendation: null, start: 0, end: 1}]}
     const wrapper = mount(AnswerPanel, {props: {set, available: true}})
-    expect(wrapper.find('[aria-label="Next (Enter)"]').exists()).toBe(false)
+    expect(wrapper.find('[aria-label^="Next (Enter)"]').exists()).toBe(false)
     await wrapper.get('[aria-label="Expand answers"]').trigger('click')
-    expect(wrapper.find('[aria-label="Next (Enter)"]').exists()).toBe(true)
+    expect(wrapper.find('[aria-label^="Next (Enter)"]').exists()).toBe(true)
     await wrapper.get('[aria-label="Fold answers"]').trigger('click')
-    expect(wrapper.find('[aria-label="Next (Enter)"]').exists()).toBe(false)
+    expect(wrapper.find('[aria-label^="Next (Enter)"]').exists()).toBe(false)
 })
 
 it("advances free-text Enter through questions to the summary without sending", async () => {
@@ -164,11 +164,34 @@ it("toggles notes, retains them across steps and exposes footer tooltips", async
     expect((wrapper.get('input[type="text"]').element as HTMLInputElement).value).toBe('remember')
 })
 
-it("keeps Other selected when its text is yes and requires nonempty text", async () => {
+it("last Next returns to the first unanswered question and places it", async () => {
+    const questions = [1, 2, 3].map(number => ({number, title: 'Who', body: 'Choose', options: [], recommendation: null, start: 0, end: 1}))
+    const wrapper = mount(AnswerPanel, {props: {set: {questions}, available: true, initialOpen: true,
+        answers: [{value: '', note: ''}, {value: 'filled', note: ''}, {value: 'last', note: ''}]}})
+    await wrapper.get('[aria-label="Question 3"]').trigger('click')
+    await wrapper.get('[aria-label="Next (Enter)"]').trigger('click')
+    expect(wrapper.get('[aria-current="step"]').attributes('aria-label')).toBe('Question 1')
+    expect(wrapper.emitted('show')?.at(-1)).toEqual([0])
+    expect(wrapper.emitted('send')).toBeUndefined()
+})
+
+it("disables last Next with a reason while chat is unavailable", async () => {
+    const question = {number: 1, title: 'Who', body: 'Choose', options: [], recommendation: 'yes', start: 0, end: 1}
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [question]}, available: false, initialOpen: true}})
+    const next = wrapper.get('footer button:last-child')
+    expect(next.attributes('disabled')).toBeDefined()
+    expect(next.attributes('aria-label')).toContain('Messaging is unavailable')
+    expect(next.attributes('title')).toBe(next.attributes('aria-label'))
+})
+
+it("keeps Other selected when its text is yes and explains why empty text cannot advance", async () => {
     const set = {questions: [{number: 2, title: "Confirm", body: "Proceed?", options: [], recommendation: "yes", start: 0, end: 1}]}
     const wrapper = mount(AnswerPanel, {props: {set, available: true, initialOpen: true}})
     await wrapper.get('input[value="other"]').setValue()
-    await wrapper.get('[aria-label="Next (Enter)"]').trigger('click')
+    const next = wrapper.get('footer button:last-child')
+    expect(next.attributes('disabled')).toBeDefined()
+    expect(next.attributes('aria-label')).toContain('Answer this question first')
+    await next.trigger('click')
     expect(wrapper.emitted("send")).toBeUndefined()
     await wrapper.get('input[type="text"]').setValue('yes')
     expect((wrapper.get('input[value="other"]').element as HTMLInputElement).checked).toBe(true)
