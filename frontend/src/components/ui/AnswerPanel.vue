@@ -36,6 +36,32 @@ watch(() => props.set.questions.map(questionKey), (keys, previous) => {
     if (!merging) open.value = props.initialOpen
 })
 const question = computed(() => props.set.questions[step.value])
+const noteOpen = ref(false)
+const yesOnly = computed(() => !!question.value && !question.value.options.length && question.value.recommendation === 'yes')
+const otherSelections = ref<Record<string, boolean>>({})
+const isOther = computed(() => question.value ? (otherSelections.value[questionKey(question.value)] ?? answers.value[step.value]?.value !== 'yes') : false)
+watch([step, () => props.set.questions], () => {
+    noteOpen.value = !!answers.value[step.value]?.note || (yesOnly.value && isOther.value)
+}, {immediate: true})
+async function confirmDiscard() {
+    confirmingDiscard.value = true
+    await nextTick()
+    content.value?.querySelector<HTMLElement>('[aria-label="Keep answers"]')?.focus()
+}
+async function toggleNote() {
+    noteOpen.value = !noteOpen.value
+    if (noteOpen.value) {
+        await nextTick()
+        content.value?.querySelector<HTMLInputElement>('input[type=text]')?.focus()
+    }
+}
+async function chooseOther() {
+    if (question.value) otherSelections.value[questionKey(question.value)] = true
+    updateAnswer(step.value, 'value', '')
+    noteOpen.value = true
+    await nextTick()
+    content.value?.querySelector<HTMLInputElement>('input[type=text]')?.focus()
+}
 const preview = computed(() => buildAnswerMessage(props.set, answers.value))
 const root = ref<HTMLElement>()
 const content = ref<HTMLElement>()
@@ -120,7 +146,7 @@ function answerKey(event: KeyboardEvent) {
         const key = event.key.toLowerCase()
         radio = radios.find(item => item.value === key || (key === 'y' && item.value === 'yes'))
     }
-    if (radio) { event.preventDefault(); updateAnswer(step.value, 'value', radio.value); radio.focus() }
+    if (radio) { event.preventDefault(); if (radio.value === 'other' && yesOnly.value) void chooseOther(); else { if (yesOnly.value && question.value) otherSelections.value[questionKey(question.value)] = false; updateAnswer(step.value, 'value', radio.value); radio.focus() } }
 }
 function pageKey(event: KeyboardEvent) {
     if (!eink.value || !['PageUp', 'PageDown'].includes(event.key)) return
@@ -154,7 +180,6 @@ onBeforeUnmount(() => { resize?.disconnect(); mutation?.disconnect(); profileObs
                 <button v-for="(item, index) in set.questions" :key="`${item.sourceId ?? ''}:${item.number}`" type="button" :aria-label="stepLabel(item)" :title="stepLabel(item)" :aria-current="step === index ? 'step' : undefined" @click="step = index"><span class="dot" aria-hidden="true" /><span v-if="item.sourceId" class="step-source">Q{{ item.number }}<template v-if="item.older"> · Older</template></span></button>
                 <button type="button" aria-label="Summary" :aria-current="step === set.questions.length ? 'step' : undefined" @click="step = set.questions.length"><span class="dot" aria-hidden="true" /></button>
             </nav>
-            <IconButton v-if="question" icon="jump" label="Show in conversation" @click="emit('show', step)" />
             <IconButton :icon="open ? 'collapse-content' : 'expand-content'" :label="open ? 'Fold answers' : 'Expand answers'" :aria-expanded="open" @click="open ? open = false : openAnswers()" />
         </header>
         <div v-if="open" ref="content" class="panel-content" @scroll="syncPage" @focusin="nextTick(syncPage)">
@@ -162,14 +187,15 @@ onBeforeUnmount(() => { resize?.disconnect(); mutation?.disconnect(); profileObs
             <template v-if="question">
                 <fieldset v-if="question.options.length || question.recommendation === 'yes'">
                     <legend>Answer</legend>
-                    <label v-if="question.recommendation === 'yes'" class="option"><input :checked="answers[step].value === 'yes'" type="radio" value="yes" :disabled="busy" :name="`answer-${question.number}`" @change="updateAnswer(step, 'value', 'yes')"> <span>Yes <strong>Recommendation</strong></span></label>
+                    <label v-if="question.recommendation === 'yes'" class="option"><input :checked="!isOther" type="radio" value="yes" :disabled="busy" :name="`answer-${question.number}`" @change="otherSelections[questionKey(question)] = false; updateAnswer(step, 'value', 'yes')"> <span>Yes <strong>(recommended)</strong></span></label>
+                    <label v-if="yesOnly" class="option"><input :checked="isOther" type="radio" value="other" :disabled="busy" :name="`answer-${question.number}`" @change="chooseOther"> <span>Other</span></label>
                     <label v-for="option in question.options" :key="option.letter" class="option">
                         <input :checked="answers[step].value === option.letter" type="radio" :value="option.letter" :disabled="busy" :name="`answer-${question.number}`" @change="updateAnswer(step, 'value', option.letter)">
                         <span>{{ option.letter }}) {{ option.text }} <strong v-if="question.recommendation === option.letter">Recommendation</strong></span>
                     </label>
                 </fieldset>
-                <Field v-if="!question.options.length" :model-value="answers[step].value" label="Answer" multiline placeholder="Enter for next step; Shift+Enter for a new line" enterkeyhint="next" :disabled="busy" @update:model-value="updateAnswer(step, 'value', $event)" />
-                <Field :model-value="answers[step].note" label="Optional note" :disabled="busy" @update:model-value="updateAnswer(step, 'note', $event)" />
+                <Field v-if="!question.options.length && !yesOnly" :model-value="answers[step].value" label="Answer" multiline placeholder="Enter for next step; Shift+Enter for a new line" enterkeyhint="next" :disabled="busy" @update:model-value="updateAnswer(step, 'value', $event)" />
+                <Field v-if="noteOpen" :model-value="yesOnly && isOther ? answers[step].value : answers[step].note" :label="yesOnly && isOther ? 'Other answer' : 'Optional note'" :disabled="busy" @update:model-value="updateAnswer(step, yesOnly && isOther ? 'value' : 'note', $event)" />
             </template>
             <template v-else>
                 <h2>Summary</h2>
@@ -183,9 +209,12 @@ onBeforeUnmount(() => { resize?.disconnect(); mutation?.disconnect(); profileObs
                     <Button variant="text" aria-label="Keep answers" @click="confirmingDiscard = false">Keep answers</Button>
                     <Button variant="danger" aria-label="Confirm discard answers" :disabled="busy" @click="confirmingDiscard = false; emit('discard')">Confirm discard answers</Button>
                 </template>
-                <Button v-else variant="danger" aria-label="Discard answers" :disabled="busy" @click="confirmingDiscard = true">Discard answers</Button>
+                <IconButton v-else icon="close" label="Discard answers" :disabled="busy" @click="confirmDiscard()" />
                 <template v-if="!confirmingDiscard">
-                    <Button v-if="question" variant="primary" aria-label="Next step" @click="step++">Next ↵</Button>
+                    <IconButton v-if="question" icon="edit-square" label="Optional note" :aria-pressed="noteOpen" :variant="(answers[step].note || (yesOnly && isOther && answers[step].value)) ? 'tonal' : 'text'" @click="toggleNote()" />
+                    <IconButton v-if="question" icon="jump" label="Show in conversation" @click="emit('show', step)" />
+                    <IconButton icon="back" label="Previous (Shift+Enter)" :disabled="step === 0 || busy" @click="step--; focusAnswer()" />
+                    <IconButton v-if="question" icon="forward" variant="tonal" label="Next (Enter)" :disabled="busy" @click="step++; focusAnswer()" />
                     <Button v-else variant="primary" aria-label="Send answers" :disabled="!available || busy || answers.some(answer => !answer.value.trim())" @click="emit('send', preview)">Send</Button>
                 </template>
             </footer>

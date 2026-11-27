@@ -124,6 +124,24 @@ def test_keyboard_answers_send_full_round(
     assert incus.exec_with_input.call_args.args[2] == "Q1: Owner team\nQ12: b"
 
 
+def test_compact_footer_fits_phone_width(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page.set_viewport_size({"width": 360, "height": 800})
+    open_questions(page, make_server, tmp_path, monkeypatch)
+    panel = page.get_by_role("complementary", name="Answer questions")
+    panel.get_by_role("button", name="Expand answers").click()
+    buttons = panel.locator("footer").get_by_role("button")
+    assert buttons.count() == 5
+    bounds = [buttons.nth(i).bounding_box() for i in range(buttons.count())]
+    assert all(box is not None for box in bounds)
+    assert len({round(box["y"]) for box in bounds if box}) == 1
+    assert all(box["x"] >= 0 and box["x"] + box["width"] <= 360 for box in bounds if box)
+
+
 @pytest.mark.parametrize("width", [390, 1280])
 @pytest.mark.parametrize("profile", ["normal", "eink"])
 def test_card_hides_questions_and_shows_pending_badge(
@@ -166,7 +184,7 @@ def test_free_text_enter_advances_to_summary_without_sending(
     field.press("Shift+Enter")
     expect(field).to_have_value("Owner team\n")
     field.press("Enter")
-    panel.get_by_role("button", name="Next step").click()
+    panel.get_by_role("button", name="Next (Enter)").click()
     expect(panel.get_by_role("heading", name="Summary", exact=True)).to_be_visible()
     expect(panel.locator("pre")).to_contain_text("Q1: Owner team")
     assert incus.exec_with_input.call_count == 0
@@ -203,6 +221,7 @@ def test_real_message_records_form_one_set_without_newer_message_notice(
     panel.get_by_role("button", name="Expand answers", exact=True).click()
     expect(panel.get_by_text("Q21 · Deploy", exact=False)).to_be_visible()
     expect(panel.get_by_role("radio", name="b) Direct", exact=True)).to_be_visible()
+    panel.get_by_role("button", name="Optional note").click()
     panel.get_by_role("textbox", name="Optional note").fill("edited draft")
     panel.get_by_role("button", name=re.compile(r"^Question 22(?:,|$)")).click()
     expect(panel.get_by_text("Q22 · Owner", exact=False)).to_be_visible()
@@ -344,6 +363,7 @@ def test_answers_share_composer_send_gate_and_confirm_in_transcript(
     expect(panel.get_by_role("radio", name=re.compile("Canary deployment"))).to_be_checked()
     expect(panel.get_by_role("button", name="Send answers")).to_have_count(0)
     panel.get_by_role("radio", name="b) All at once", exact=True).check()
+    panel.get_by_role("button", name="Optional note").click()
     panel.get_by_role("textbox", name="Optional note").fill("after review")
     panel.get_by_role("button", name=re.compile(r"^Question 1(?:,|$)")).click()
     panel.get_by_role("textbox", name="Answer", exact=True).fill("Operations")
@@ -496,6 +516,7 @@ def test_drafts_merge_reload_and_send_all_sources(
     panel.get_by_role("textbox", name="Answer", exact=True).fill("Old owner")
     panel.get_by_role("button", name=re.compile(r"^Question 12(?:,|$)")).click()
     panel.get_by_role("radio", name="b) All at once", exact=True).check()
+    panel.get_by_role("button", name="Optional note").click()
     panel.get_by_role("textbox", name="Optional note").fill("original draft")
     with transcript.open("a") as stream:
         stream.write(record(3, "assistant", "❓ **Q20** - **New owner**: Name a team."))

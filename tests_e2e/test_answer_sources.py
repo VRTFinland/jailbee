@@ -65,6 +65,7 @@ def test_tool_only_assistant_record_marks_existing_draft_as_older(
     )
     panel = page.get_by_role("complementary", name="Answer questions")
     panel.get_by_role("button", name="Expand answers", exact=True).click()
+    panel.get_by_role("button", name="Optional note").click()
     panel.get_by_role("textbox", name="Optional note").fill("Keep this edited draft")
     tool = json.loads(record(3, "assistant", ""))
     tool["message"]["content"] = [
@@ -137,6 +138,7 @@ def test_reused_question_numbers_keep_source_order_and_qualified_send_after_relo
     latest.click()
     panel.get_by_role("textbox", name="Answer", exact=True).fill("Second team")
     earlier.click()
+    panel.get_by_role("button", name="Optional note").click()
     panel.get_by_role("textbox", name="Optional note").fill("Revised last")
     page.reload()
     panel.get_by_role("button", name="Expand answers", exact=True).click()
@@ -175,9 +177,10 @@ def test_eink_long_question_and_summary_turn_pages_without_swipe_scrolling(
     assert (
         panel.locator(".panel-content").evaluate("el => getComputedStyle(el).overflowY") == "hidden"
     )
-    expect(panel.get_by_role("button", name="Next step")).to_be_in_viewport()
+    expect(panel.get_by_role("button", name="Next (Enter)")).to_be_in_viewport()
+    panel.get_by_role("button", name="Optional note").click()
     panel.get_by_role("textbox", name="Optional note").fill("An exact note. " * 100)
-    panel.get_by_role("button", name="Next step").click()
+    panel.get_by_role("button", name="Next (Enter)").click()
     expect(next_page).to_be_enabled()
     turns = 0
     while next_page.is_enabled():
