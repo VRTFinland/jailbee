@@ -2,6 +2,8 @@
 
 import socket
 import threading
+import time
+from types import SimpleNamespace
 
 import pytest
 from typer.testing import CliRunner
@@ -14,21 +16,36 @@ class StopFollowingError(Exception):
     pass
 
 
+@pytest.mark.timeout(5)
 def test_missing_socket_sleeps_silently_and_caps_backoff(monkeypatch, tmp_path):
     monkeypatch.setenv("JAILBEE_ORCHESTRATION_SOCKET", str(tmp_path / "missing.sock"))
     monkeypatch.setenv("JAILBEE_BROKER_RETRY_SECONDS", "0")
     pauses = []
+    background_errors = []
+
+    def background_sleep():
+        try:
+            time.sleep(0.001)
+        except StopFollowingError as exc:
+            background_errors.append(exc)
 
     def sleep(seconds):
         pauses.append(seconds)
-        if len(pauses) == 8:
+        if len(pauses) >= 8:
             raise StopFollowingError
+        if len(pauses) == 7:
+            # A service thread must not consume the follower's stop condition.
+            worker = threading.Thread(target=background_sleep, daemon=True)
+            worker.start()
+            worker.join(timeout=1)
+            assert not worker.is_alive()
 
-    monkeypatch.setattr(socket_cli.time, "sleep", sleep)
+    monkeypatch.setattr(socket_cli, "time", SimpleNamespace(sleep=sleep))
     result = CliRunner().invoke(container_cmd.inbox_app, ["follow"])
     assert isinstance(result.exception, StopFollowingError)
     assert result.output == ""
     assert pauses == [0.5, 1, 2, 4, 8, 16, 30, 30]
+    assert background_errors == []
 
 
 def test_follow_recovers_after_role_refusal_and_disconnect(monkeypatch, tmp_path):
@@ -61,10 +78,10 @@ def test_follow_recovers_after_role_refusal_and_disconnect(monkeypatch, tmp_path
             server.listen()
             thread = threading.Thread(target=serve, daemon=True)
             thread.start()
-        elif len(pauses) == 4:
+        elif len(pauses) >= 4:
             raise StopFollowingError
 
-    monkeypatch.setattr(socket_cli.time, "sleep", sleep)
+    monkeypatch.setattr(socket_cli, "time", SimpleNamespace(sleep=sleep))
     result = CliRunner().invoke(container_cmd.inbox_app, ["follow"])
     assert isinstance(result.exception, StopFollowingError)
     assert result.output.count("JailBee inbox: m1 from kid (note): hello") == 1
@@ -112,10 +129,10 @@ def test_reconnects_announce_each_id_once_but_a_new_follower_replays_backlog(mon
 
     def sleep(seconds):
         pauses.append(seconds)
-        if len(pauses) == 3:
+        if len(pauses) >= 3:
             raise StopFollowingError
 
-    monkeypatch.setattr(socket_cli.time, "sleep", sleep)
+    monkeypatch.setattr(socket_cli, "time", SimpleNamespace(sleep=sleep))
     for _ in range(2):
         pauses.clear()
         result = CliRunner().invoke(container_cmd.inbox_app, ["follow"])
@@ -166,7 +183,7 @@ def test_follow_renders_malformed_messages_without_dedup_and_keeps_following(
     def sleep(seconds):
         raise StopFollowingError
 
-    monkeypatch.setattr(socket_cli.time, "sleep", sleep)
+    monkeypatch.setattr(socket_cli, "time", SimpleNamespace(sleep=sleep))
     result = CliRunner().invoke(container_cmd.inbox_app, ["follow"])
     thread.join(timeout=1)
     assert not thread.is_alive()
@@ -200,7 +217,7 @@ def test_follow_retries_protocol_errors_silently(monkeypatch, tmp_path, response
     def sleep(seconds):
         raise StopFollowingError
 
-    monkeypatch.setattr(socket_cli.time, "sleep", sleep)
+    monkeypatch.setattr(socket_cli, "time", SimpleNamespace(sleep=sleep))
     result = CliRunner().invoke(container_cmd.inbox_app, ["follow"])
     assert isinstance(result.exception, StopFollowingError)
     assert result.output == ""
