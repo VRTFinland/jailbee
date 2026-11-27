@@ -28,12 +28,13 @@ const height = ref<"bar" | "half" | "full">(props.initialHeight)
 const questionKey = (question: PanelQuestion) => `${question.sourceId ?? ''}:${question.number}`
 watch(() => props.set.questions.map(questionKey), (keys, previous) => {
     const current = previous[step.value]
-    const retained = current === undefined ? keys.length : keys.indexOf(current)
+    const merging = keys.some(key => previous.includes(key))
+    const retained = current === undefined && merging ? keys.length : keys.indexOf(current ?? '')
     const oldAnswers = localAnswers.value
     localAnswers.value = initialAnswers(props.set).map((answer, index) => oldAnswers[previous.indexOf(keys[index]!)] ?? answer)
     confirmingDiscard.value = false
     step.value = retained >= 0 ? retained : 0
-    if (!keys.some(key => previous.includes(key))) height.value = props.initialHeight
+    if (!merging) height.value = props.initialHeight
 })
 watch(height, value => emit("height", value))
 const question = computed(() => props.set.questions[step.value])

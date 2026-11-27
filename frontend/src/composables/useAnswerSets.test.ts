@@ -133,13 +133,14 @@ describe("session answer drafts", () => {
     })
 
     it("remembers completion of untouched sent recommendations replaced during sending", async () => {
-        const {state, sources, scope} = setup()
+        const unsorted = text + "\n❓ **Q2** - **Owner**: Confirm owner.\n➡️ Recommended"
+        const {state, sources, scope} = setup(ref([{id: "old", text: unsorted}]))
         const sent = state.sequence.value!
         sources.value.push({id: "new", text: newer})
         await nextTick()
         state.complete(sent)
         expect(state.sequence.value?.sourceIds).toEqual(["new"])
-        sources.value = [{id: "old", text}]
+        sources.value = [{id: "old", text: unsorted}]
         await nextTick()
         expect(state.sequence.value).toBeNull()
         scope.stop()

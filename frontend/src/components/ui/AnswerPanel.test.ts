@@ -51,6 +51,16 @@ it("keeps the expanded height, current source question and note focus when earli
     } finally { wrapper.unmount() }
 })
 
+it("opens a completely new source on its first question instead of the previous summary", async () => {
+    const question = {number: 1, title: "Old", body: "Who?", options: [], recommendation: null, start: 0, end: 1, sourceId: "old"}
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [question]}, available: true, initialHeight: "half"}})
+    await wrapper.get('[aria-label="Summary"]').trigger("click")
+    await wrapper.setProps({set: {questions: [{...question, sourceId: "new", title: "New"}]}})
+    expect(wrapper.get('[aria-current="step"]').attributes("aria-label")).toBe("Question 1, latest message")
+    expect(wrapper.get('header').text()).toContain("Q1 · New")
+    expect(wrapper.find('textarea').exists()).toBe(true)
+})
+
 it("uses directional controls to expand, reduce and hide the panel", async () => {
     const set = {questions: [{number: 1, title: "Choice", body: "Choose", options: [], recommendation: null, start: 0, end: 1}]}
     const wrapper = mount(AnswerPanel, {props: {set, available: true, initialHeight: "half"}})
