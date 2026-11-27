@@ -184,6 +184,10 @@ async function sendAnswers(text: string) {
     const sourceSession = answerSessionKey.value
     if (sent && await sendMessage(text) && sourceSession === answerSessionKey.value) {
         answerSets.complete(sent)
+        // The reply lands at the transcript end: drop the viewport-tall spacer a
+        // "Show in conversation" jump left and follow the live answer.
+        following.value = true
+        scrollToEnd()
         await nextTick()
         await composerEl.value?.focusMessage()
     }

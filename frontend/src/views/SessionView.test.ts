@@ -193,6 +193,31 @@ describe("SessionView", () => {
         expect(document.activeElement).toBe(getByRole(wrapper.element, "textbox", {name: "Message agent"}))
     })
 
+    it("releases the answer-jump spacer once the answers are sent", async () => {
+        localStorage.clear()
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.connected = true
+        const view: TranscriptView = {...transcript, chat: {available: true, code: "available", message: ""}, entries: [{
+            kind: "assistant", id: "question", message_id: "message", timestamp: null, model: "m",
+            html: "<p>❓ <strong>Q1</strong> - <strong>Deploy</strong>: Choose.</p>",
+            text: "❓ **Q1** - **Deploy**: Choose.\na) Canary\n➡️ a: Safe",
+        }]}
+        vi.spyOn(window, "scrollTo").mockImplementation(() => {})
+        const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+            if (init?.method === "POST") return jsonResponse(200, {code: "delivered", message: ""})
+            return jsonResponse(200, String(input).endsWith("/summary") ? {} : view)
+        })
+        const {wrapper} = await mountSession(fetchMock, dashboard)
+        await wrapper.get('[aria-label="Expand answers"]').trigger("click")
+        await wrapper.get('[aria-label="Show in conversation"]').trigger("click")
+        await flushPromises()
+        expect(wrapper.find(".answer-jump-space").exists()).toBe(true)
+        await wrapper.get('[aria-label="Summary"]').trigger("click")
+        await wrapper.get('[aria-label="Send answers"]').trigger("click")
+        await flushPromises()
+        expect(wrapper.find(".answer-jump-space").exists()).toBe(false)
+    })
+
     it.each(["alpha-1", null])("keeps the root and repo and adds the summary's container only when known (%s)", async container => {
         const {wrapper} = await mountSession(vi.fn(async input => jsonResponse(200,
             String(input).endsWith('/summary') ? {container} : transcript,
