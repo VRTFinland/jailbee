@@ -42,7 +42,17 @@ def test_inline_command_leaves_root_options_and_unknown_commands_to_cli(mocker, 
 
 @pytest.mark.parametrize(
     "verb",
-    ["merge", "git merge", "git pull", "git push --merge", "pr push", "shell", "tmux", "ide", "apps run chrome"],
+    [
+        "merge",
+        "git merge",
+        "git pull",
+        "git push --merge",
+        "pr push",
+        "shell",
+        "tmux",
+        "ide",
+        "apps run chrome",
+    ],
 )
 @pytest.mark.parametrize("help_option", ["--help", "-h"])
 def test_inline_command_help_opens_output(mocker, tmp_path, verb, help_option):
