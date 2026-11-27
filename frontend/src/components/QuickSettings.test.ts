@@ -6,6 +6,10 @@ import {createMemoryHistory, createRouter} from "vue-router"
 import {reloadSettings, settings, startSettings} from "../settings"
 import QuickSettings from "./QuickSettings.vue"
 import IconButton from "./ui/IconButton.vue"
+import {DASHBOARD, Dashboard} from "../dashboard"
+
+vi.mock("../api", () => ({logout: vi.fn().mockResolvedValue(undefined)}))
+import {logout} from "../api"
 
 const mounted: {unmount(): void}[] = []
 beforeEach(() => reloadSettings())
@@ -57,14 +61,44 @@ describe("Quick settings", () => {
         }
     })
 
-    it("offers only the current view's controls and marks a non-All container filter", async () => {
+    it.each([true, false])("puts the signed-in device first and Log out last, including hidden title bars (%s)", async (showTitleBar) => {
+        settings.showTitleBar = showTitleBar
+        settings.displayProfile = "eink"
+        const stop = vi.fn()
+        const dashboard = new Dashboard(() => ({start() {}, stop, send() {}}))
+        dashboard.start()
+        dashboard.state.device = "Reading tablet"
+        const router = createRouter({history: createMemoryHistory(), routes: [
+            {path: "/", component: {template: "<div />"}},
+            {path: "/login", name: "login", meta: {public: true}, component: {template: "<div />"}},
+        ]})
+        await router.push("/")
+        const wrapper = mount(QuickSettings, {props: {context: "containers"}, attachTo: document.body,
+            global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        mounted.push(wrapper)
+        await wrapper.get('[aria-label="Quick settings"]').trigger("click")
+        const rows = wrapper.findAll(".menu-row")
+        expect(rows[0].text()).toBe("Reading tablet")
+        expect(rows.at(-1)!.text()).toBe("Log out")
+        await wrapper.get('[aria-label="Active"]').trigger("click")
+        expect(settings.containerFilter).toBe("active")
+        await rows.at(-1)!.trigger("click")
+        await flushPromises()
+        expect(logout).toHaveBeenCalled()
+        expect(stop).toHaveBeenCalled()
+        expect(router.currentRoute.value.name).toBe("login")
+        await wrapper.get('[aria-label="Quick settings"]').trigger("click")
+        expect(wrapper.text()).not.toContain("Reading tablet")
+        expect(wrapper.text()).not.toContain("Log out")
+    })
+
+    it("offers only the current view's controls without a filter-enabled marker", async () => {
         const wrapper = await menu("containers")
         await wrapper.get('[aria-label="Active"]').trigger("click")
         expect(localStorage.getItem("jailbee.containerFilter")).toBe("active")
         const icon = wrapper.get('button[aria-label="Quick settings"]')
-        const description = icon.attributes("aria-describedby")
-        expect(description).toBeTruthy()
-        expect(document.getElementById(description!)?.textContent).toContain("Container filter enabled")
+        expect(icon.attributes("aria-describedby")).toBeUndefined()
+        expect(wrapper.text()).not.toContain("Container filter enabled")
         expect(wrapper.get('[role="group"][aria-label="Container filter"]').findAll('button')).toHaveLength(3)
         expect(wrapper.find('[aria-label="Show thinking"]').exists()).toBe(false)
         await wrapper.setProps({context: "session"})
@@ -102,7 +136,7 @@ describe("Quick settings", () => {
         const wrapper = await menu()
         expect(document.activeElement).toBe(wrapper.get('[aria-label="Increase body font size"]').element)
         await wrapper.get('[aria-label="Increase body font size"]').trigger("keydown", {key: "Tab", shiftKey: true})
-        expect(document.activeElement).toBe(wrapper.get('.quick-panel .settings-action').element)
+        expect(document.activeElement?.textContent?.trim()).toBe("Log out")
     })
 
     it("paginates whole rows on a short e-ink screen and keeps keyboard focus inside", async () => {

@@ -1,13 +1,12 @@
 import {config} from "@vue/test-utils"
 config.global.stubs.DialogPortal = {template: "<slot />"}
-import {mount} from "@vue/test-utils"
+import {flushPromises, mount} from "@vue/test-utils"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 import {nextTick} from "vue"
-import {createMemoryHistory} from "vue-router"
+import {createMemoryHistory, createRouter} from "vue-router"
 import {DASHBOARD, Dashboard, type SocketLike} from "../dashboard"
 import type {FrontPageView} from "../protocol"
 import {PROTOCOL_VERSION} from "../protocol"
-import {createAppRouter} from "../router"
 import {reloadSettings, updateSettings} from "../settings"
 import type {SocketHandlers} from "../socket"
 import FrontPage from "./FrontPage.vue"
@@ -33,10 +32,16 @@ function setup(refreshMs = 60_000) {
         handlers!.onMessage({type: "front_page", v: PROTOCOL_VERSION, view})
     }
     push(viewWith("alpha-1", 1))
+    const router = createRouter({history: createMemoryHistory(), routes: [
+        {path: "/", component: FrontPage},
+        {path: "/containers/:name", name: "container", component: {template: "<div />"}},
+        {path: "/repos/:prefix", name: "repo", component: {template: "<div />"}},
+    ]})
+    void router.push("/")
     const wrapper = mount(FrontPage, {
         props: {refreshMs},
         global: {
-            plugins: [createAppRouter(createMemoryHistory())],
+            plugins: [router],
             provide: {[DASHBOARD]: dashboard},
         },
     })
@@ -102,6 +107,20 @@ describe("FrontPage", () => {
         expect(wrapper.findAll("li.nested")).toHaveLength(1)
         expect(wrapper.text()).not.toContain("task-b")
         expect(wrapper.text()).toContain("Orchestrator · 1 child")
+    })
+
+    it("starts with the list, keeps the filter in the title bar and device/logout in the menu", async () => {
+        updateSettings({containerFilter: "active"})
+        const {wrapper} = setup()
+        await flushPromises()
+        expect(wrapper.get('header [aria-label="Container filter: Active"]').text()).toContain("Active")
+        expect(wrapper.find(".bar").exists()).toBe(false)
+        expect(wrapper.text()).not.toContain("Showing:")
+        expect(wrapper.text()).not.toContain("Log out")
+        expect(wrapper.find(".filter-marker").exists()).toBe(false)
+        await wrapper.get('[aria-label="Quick settings"]').trigger("click")
+        expect(wrapper.text()).toContain("Log out")
+        wrapper.unmount()
     })
 
     it("does not show transcript metadata in the front page menu", async () => {

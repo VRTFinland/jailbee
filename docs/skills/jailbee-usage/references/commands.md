@@ -530,9 +530,12 @@ agent marks, including idle sessions with an event less than 30 minutes old,
 regardless of session count or cell width). A bold `idle 5m` label explains
 recent-idle freshness, including on e-ink. The choice is remembered
 per browser and follows snapshots. Nonmatching ancestors stay dimmed for tree
-context; repositories without retained rows disappear. A dot on the menu icon
-and a slim `Showing: Active · show all` notice expose a non-All filter; `show all`
-resets it. All has no notice. The terminal dashboard is unchanged.
+context; repositories without retained rows disappear. The front page shows the
+current filter as an icon and word in the title bar; tap it for All / Running /
+Active. There is no separate device bar, filter notice or dot on the menu icon.
+The same filters remain in the menu's View section when the title bar is hidden,
+including on e-ink. On signed-in pages the menu starts with the device name and
+ends with Log out, which returns to login. The terminal dashboard is unchanged.
 The front page and repository container lists indent same-repository children
 under their orchestrator, show its child count across all visible repositories
 and each child's state/runner, and keep absent-parent children labelled.

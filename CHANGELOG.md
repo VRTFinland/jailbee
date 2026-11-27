@@ -10,6 +10,12 @@ before editing `## Unreleased`.
 
 ### Added
 
+- The web dashboard front page shows its container filter as an icon and word in
+  the title bar, with All / Running / Active one tap away. The separate device
+  bar, filter notice and menu dot are removed. Quick settings retains the
+  filters (also with a hidden title bar or e-ink profile), shows the signed-in
+  device name first and moves Log out to its last action
+  ([#175](https://github.com/VRTFinland/jailbee/issues/175)).
 - Message a live Claude session with `jailbee agent say` or from the web
   dashboard's transcript reader. Messages arrive as ordinary user turns through
   tmux bracketed paste, including multi-line text and messages sent mid-turn.

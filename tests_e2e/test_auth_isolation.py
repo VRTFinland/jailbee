@@ -22,6 +22,7 @@ def test_logout_and_login_work_in_either_order(
     pytester.makeconftest('pytest_plugins = ["tests_e2e.conftest"]')
     actions = {
         "logout": """
+    reveal_setting(logged_in, "button", "Log out")
     logged_in.get_by_role("button", name="Log out").click()
     expect(logged_in.get_by_role("button", name="Log in", exact=True)).to_be_visible()
 """,
@@ -35,6 +36,7 @@ def test_logout_and_login_work_in_either_order(
         "rate_limit": """
     import httpx
     from jailbee.web.auth import BACKOFF_THRESHOLD
+    reveal_setting(logged_in, "button", "Log out")
     logged_in.get_by_role("button", name="Log out").click()
     for _ in range(BACKOFF_THRESHOLD):
         response = httpx.post(server.url + "/api/auth", json={
@@ -52,10 +54,11 @@ def test_logout_and_login_work_in_either_order(
     }
     pytester.makepyfile(
         "from playwright.sync_api import expect\n"
+        "from tests_e2e.flows import reveal_setting\n"
         "def test_mutate(server, logged_in):\n"
         + actions[mutation]
         + "\ndef test_login(logged_in):\n"
-        '    expect(logged_in.get_by_role("button", name="Log out")).to_be_visible()\n'
+        '    expect(logged_in.get_by_role("heading", name="JailBee", exact=True)).to_be_visible()\n'
     )
     names = ["test_mutate", "test_login"]
     if reverse:
@@ -83,4 +86,4 @@ def server(make_server: Callable[..., E2EServer]) -> E2EServer:
 
 def test_logged_in_uses_an_overridden_server(server: E2EServer, logged_in: Page) -> None:
     assert logged_in.url.startswith(server.url)
-    expect(logged_in.get_by_role("button", name="Log out")).to_be_visible()
+    expect(logged_in.get_by_role("heading", name="JailBee", exact=True)).to_be_visible()

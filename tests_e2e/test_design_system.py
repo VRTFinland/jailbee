@@ -163,7 +163,7 @@ def test_inter_is_served_by_the_app_and_no_other_host_is_contacted(
     page.goto(server.url)
     page.get_by_label("PIN").fill(server.pin.current)
     page.get_by_role("button", name="Log in").click()
-    expect(page.get_by_role("button", name="Log out")).to_be_visible()
+    expect(page.get_by_role("heading", name="JailBee", exact=True)).to_be_visible()
     _open_gallery(page)
     page.evaluate("document.fonts.ready")
     assert page.evaluate("document.fonts.check('16px Inter')")
@@ -234,7 +234,7 @@ def test_transitions_stay_brief_and_stop_under_reduced_motion_and_eink(logged_in
     # The app's own page: the gallery's normal-profile panels keep their motion
     # on an e-ink page by design (see the panel test above).
     page.goto(f"{page.url.split('#')[0]}#/")
-    expect(page.get_by_role("button", name="Log out")).to_be_visible()
+    expect(page.get_by_role("heading", name="JailBee", exact=True)).to_be_visible()
     assert page.evaluate(_MAX_TRANSITION_MS) == 0
     _open_gallery(page)
     eink_panels = page.locator('section[data-profile="eink"] .shape')  # 3 panels x 6 shapes

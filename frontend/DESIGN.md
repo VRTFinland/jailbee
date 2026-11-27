@@ -133,6 +133,11 @@ alone use the shared level-2 elevation in light/dark. Under
   hairline span the viewport and meet the top (or the update banner), while
   the primitive owns its content inset. E-ink tap-zone insets apply to `.page`,
   never the body or header.
+- The front page supplies `ContainerFilter` in the title bar's default slot:
+  a labelled icon-and-word menu using the same browser preference as the View
+  controls in QuickSettings. Other pages leave that slot empty. QuickSettings
+  starts with the signed-in device name and ends with Log out; neither appears
+  on public routes. Hidden title bars keep these actions in the floating menu.
 - Keep every breadcrumb level: root, repo, known container, session, subagent.
   Use the session summary's optional `container`, not a guessed route/name.
   Labels ellipsize with a three-character minimum (at least 1rem in a narrow

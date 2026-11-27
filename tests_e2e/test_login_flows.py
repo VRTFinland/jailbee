@@ -14,7 +14,13 @@ from jailbee.web.auth_admin import add_totp_key, list_sessions, revoke_session
 from jailbee.web.login_link import mint
 from tests.web_fakes import FakeClock, snapshot_of
 from tests_e2e.browser_errors import BrowserErrors
-from tests_e2e.flows import DERIVED_DEVICE, log_in_with_pin, open_settings
+from tests_e2e.flows import (
+    DERIVED_DEVICE,
+    log_in_with_pin,
+    open_quick_settings,
+    open_settings,
+    reveal_setting,
+)
 from tests_e2e.server import E2EServer
 
 
@@ -58,7 +64,7 @@ def test_wrong_pin_shows_an_error_and_rate_limit_shows_the_remaining_wait(
     clock.advance(timedelta(seconds=58))
     page.get_by_label("PIN").fill(server.pin.current)
     page.get_by_role("button", name="Log in", exact=True).click()
-    expect(page.get_by_role("button", name="Log out")).to_be_visible()
+    expect(page.get_by_role("heading", name="JailBee", exact=True)).to_be_visible()
 
 
 def test_authenticator_code_signs_in(make_server: Callable[..., E2EServer], page: Page) -> None:
@@ -72,8 +78,10 @@ def test_authenticator_code_signs_in(make_server: Callable[..., E2EServer], page
     page.get_by_label("Code", exact=True).fill(pyotp.TOTP(key.secret).at(clock()))
     page.get_by_role("button", name="Log in", exact=True).click()
 
-    expect(page.get_by_role("button", name="Log out")).to_be_visible()
-    expect(page.locator(".bar")).to_contain_text(DERIVED_DEVICE)
+    expect(page.get_by_role("heading", name="JailBee", exact=True)).to_be_visible()
+    open_quick_settings(page)
+    expect(page.get_by_label("This device")).to_contain_text(DERIVED_DEVICE)
+    page.keyboard.press("Escape")
     expect(page.get_by_text("No repositories.")).to_be_visible()
 
 
@@ -92,7 +100,8 @@ def test_one_time_link_signs_in_only_while_fresh(
 
     if link_state == "used":
         page.goto(url)
-        expect(page.get_by_role("button", name="Log out")).to_be_visible()
+        expect(page.get_by_role("heading", name="JailBee", exact=True)).to_be_visible()
+        reveal_setting(page, "button", "Log out")
         page.get_by_role("button", name="Log out").click()
         expect(page.get_by_role("button", name="Log in", exact=True)).to_be_visible()
     elif link_state == "expired":
@@ -105,8 +114,10 @@ def test_one_time_link_signs_in_only_while_fresh(
     page.goto(url)
 
     if link_state == "fresh":
-        expect(page.get_by_role("button", name="Log out")).to_be_visible()
-        expect(page.locator(".bar")).to_contain_text(DERIVED_DEVICE)
+        expect(page.get_by_role("heading", name="JailBee", exact=True)).to_be_visible()
+        open_quick_settings(page)
+        expect(page.get_by_label("This device")).to_contain_text(DERIVED_DEVICE)
+        page.keyboard.press("Escape")
         expect(page.get_by_text("No repositories.")).to_be_visible()
         expect(page).to_have_url(server.url + "/#/")
     else:
@@ -128,13 +139,13 @@ def test_a_fresh_link_signs_in_when_the_login_page_is_already_open(
 
     page.evaluate("token => { location.hash = '/login?link=' + token }", token)
 
-    expect(page.get_by_role("button", name="Log out")).to_be_visible()
+    expect(page.get_by_role("heading", name="JailBee", exact=True)).to_be_visible()
     expect(page.get_by_text("No repositories.")).to_be_visible()
     expect(page).to_have_url(server.url + "/#/")
     assert page.evaluate("performance.timeOrigin") == document_started
 
 
-def test_login_asks_for_no_name_and_the_header_shows_the_derived_one(
+def test_login_asks_for_no_name_and_quick_settings_shows_the_derived_one(
     server: E2EServer, page: Page
 ) -> None:
     page.goto(server.url)
@@ -143,10 +154,12 @@ def test_login_asks_for_no_name_and_the_header_shows_the_derived_one(
 
     log_in_with_pin(page, server.url, server.pin.current)
 
-    expect(page.locator(".bar")).to_contain_text(DERIVED_DEVICE)
+    open_quick_settings(page)
+    expect(page.get_by_label("This device")).to_contain_text(DERIVED_DEVICE)
+    page.keyboard.press("Escape")
 
 
-def test_renaming_the_session_in_settings_updates_the_header_and_the_listing(
+def test_renaming_the_session_in_settings_updates_quick_settings_and_the_listing(
     server: E2EServer, page: Page
 ) -> None:
     log_in_with_pin(page, server.url, server.pin.current)
@@ -159,7 +172,8 @@ def test_renaming_the_session_in_settings_updates_the_header_and_the_listing(
 
     expect(page.get_by_text("Saved.")).to_be_visible()
     page.get_by_role("link", name="JailBee").click()
-    expect(page.locator(".bar")).to_contain_text("reading room tablet")
+    open_quick_settings(page)
+    expect(page.get_by_label("This device")).to_contain_text("reading room tablet")
     (session,) = list_sessions(server.engine)
     assert session.device_name == "reading room tablet"
 
@@ -173,6 +187,7 @@ def test_logout_returns_to_login_and_invalidates_the_old_token(
     headers = {"Authorization": "Bearer " + token}
     assert page.request.get(server.url + "/api/session", headers=headers).status == 200
 
+    reveal_setting(page, "button", "Log out")
     page.get_by_role("button", name="Log out").click()
 
     expect(page).to_have_url(server.url + "/#/login")
@@ -199,7 +214,9 @@ def test_admin_revocation_closes_the_live_socket_and_returns_to_login(
         };
     """)
     log_in_with_pin(page, server.url, server.pin.current)
-    expect(page.locator(".bar")).to_contain_text(DERIVED_DEVICE)
+    open_quick_settings(page)
+    expect(page.get_by_label("This device")).to_contain_text(DERIVED_DEVICE)
+    page.keyboard.press("Escape")
     (session,) = list_sessions(server.engine)
     document_started = page.evaluate("performance.timeOrigin")
 

@@ -83,9 +83,9 @@ describe("RepoList", () => {
         await wrapper.setProps({view: {...filteredView, filters: {...filteredView.filters,
             active: {visible: [], context: []}}}})
         expect(wrapper.findAll("li.row")).toHaveLength(0)
-        expect(wrapper.get('.filter-notice').text()).toBe("Showing: Active · show all")
+        expect(wrapper.text()).not.toContain("Showing:")
         expect(wrapper.find('.filters').exists()).toBe(false)
-        expect(wrapper.find('.filter-marker').exists()).toBe(true)
+        expect(wrapper.find('.filter-marker').exists()).toBe(false)
         await wrapper.get('button[aria-label="Running"]').trigger("click")
         expect(wrapper.findAll("li.row")).toHaveLength(2)
         await wrapper.get('button[aria-label="All"]').trigger("click")

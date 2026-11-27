@@ -92,8 +92,13 @@ membership as time passes, even without a new state snapshot. Tooltips and acces
 name each button; the selected button stays pressed. The choice is remembered
 in this browser and follows live snapshot updates (the e-ink display profile
 keeps its normal slow/on-demand refresh). Repositories with no retained rows
-are hidden while filtering. A dot on the menu icon and a slim **Showing: Active · show all**
-notice keep a non-All filter visible; **show all** resets it. All has no notice.
+are hidden while filtering. On the front page, an icon and the current filter word
+(**All**, **Running** or **Active**) in the title bar open a one-tap filter menu.
+There is no separate device bar, filter notice or dot on the quick-settings icon.
+The quick-settings menu retains the filters in its **View** section, including
+when the title bar is hidden or the e-ink profile is selected. On signed-in pages,
+the device name is its first information row and **Log out** its last action;
+logging out closes the live connection and returns to the login page.
 Nonmatching listed ancestors remain dimmed as context above matching children,
 so the tree stays intact. Tree prefixes are recomputed for the retained rows.
 This does not change the terminal dashboard's list.
