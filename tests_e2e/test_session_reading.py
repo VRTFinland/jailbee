@@ -107,10 +107,7 @@ def test_jump_panel_prompt_anchor_and_end_follow(
     if profile == "eink":
         page.keyboard.press("m")
         page.wait_for_function("() => window.scrollY > 100")
-        page.get_by_role("button", name="Jump to page").click()
-    else:
-        page.get_by_role("button", name="Quick settings").click()
-        page.get_by_role("button", name="Jump to…").click()
+    page.keyboard.press("j")
     panel.get_by_role("button", name="End", exact=True).click()
     wait_for_scroll_settled(page)
     with transcript.open("a") as stream:
