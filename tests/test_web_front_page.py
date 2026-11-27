@@ -94,10 +94,13 @@ def test_filtered_repos_account_for_quiet_and_stopped_containers() -> None:
         repo_group("beta", container("beta-stopped", state="Stopped")),
     )
     view = front_page_view(snap, RemoteRepoScope(frozenset()), START)
-    assert view.filters["active"].quiet == {
-        "alpha": {"count": 2, "stopped": 1},
-        "beta": {"count": 1, "stopped": 1},
+    assert view.filters["active"].model_dump()["aggregate"] == {
+        "hidden_repositories": 1, "quiet_containers": 3, "stopped": 2,
     }
+    assert view.filters["running"].model_dump()["aggregate"] == {
+        "hidden_repositories": 1, "quiet_containers": 2, "stopped": 2,
+    }
+    assert {repo.prefix for repo in view.repos} == {"alpha", "beta"}
 
 
 def test_card_includes_pr_inbox_warnings_and_network() -> None:

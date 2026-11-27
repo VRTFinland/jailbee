@@ -25,7 +25,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
-PROTOCOL_VERSION = 10
+PROTOCOL_VERSION = 11
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -445,6 +445,13 @@ class TranscriptView(BaseModel):
     """Byte offset the entries were read to: where a live `Subscribe` resumes."""
 
 
+class QuietAggregate(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    hidden_repositories: int
+    quiet_containers: int
+    stopped: int
+
+
 class ContainerFilterRows(BaseModel):
     """Scoped filter membership and recomputed tree prefixes, without duplicate cells."""
 
@@ -452,7 +459,7 @@ class ContainerFilterRows(BaseModel):
     visible: list[str]
     context: list[str]
     indents: dict[str, str] = Field(default_factory=dict)
-    quiet: dict[str, dict[str, int]] = Field(default_factory=dict)
+    aggregate: QuietAggregate
 
 
 class FrontPageView(BaseModel):

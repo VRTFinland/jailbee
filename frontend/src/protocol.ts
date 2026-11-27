@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 10
+export const PROTOCOL_VERSION = 11
 
 export const CLOSE_UNAUTHORIZED = 4001
 export const CLOSE_PROTOCOL_MISMATCH = 4002
@@ -107,7 +107,7 @@ export interface ContainerFilterRows {
     visible: string[]
     context: string[]
     indents?: Record<string, string>
-    quiet?: Record<string, {count: number; stopped: number}>
+    aggregate?: {hidden_repositories: number; quiet_containers: number; stopped: number}
 }
 
 export interface FrontPageView {

@@ -79,7 +79,8 @@ from jailbee.update_check import UpdateNotice
 # 54 drops critical from RunAction/ActionEntry.
 # 55 adds front-page card PR/image facts, per-session task labels, and query-only
 # resource history (volatile in the state service, never snapshot/DB state).
-PROTOCOL = 55
+# 56 coordinates the front-page quiet aggregate web wire shape.
+PROTOCOL = 56
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024

@@ -78,16 +78,17 @@ describe("RepoList", () => {
         expect(wrapper.text()).toContain('1 waiting for you')
     })
 
-    it("keeps surviving cards in reading order across snapshots and quiet expansion", async () => {
+    it("keeps surviving cards in reading order across snapshots and filter changes", async () => {
         updateSettings({containerFilter: "active"})
         const wrapper = mountList()
         const [a, b] = view.repos[0].containers
         const c = {...b, name: "alpha-3"}
-        const snapshot = (rows: FrontPageView["repos"][number]["containers"], visible: string[]) => ({...view, repos: [{prefix: "alpha", containers: rows}], filters: {active: {visible, context: [], quiet: {alpha: {count: 1, stopped: 1}}}}})
+        const snapshot = (rows: FrontPageView["repos"][number]["containers"], visible: string[]) => ({...view, repos: [{prefix: "alpha", containers: rows}], filters: {active: {visible, context: [], aggregate: {hidden_repositories: 0, quiet_containers: 1, stopped: 1}}}})
         await wrapper.setProps({view: snapshot([a, b], [a.name])})
         await wrapper.setProps({view: snapshot([b, a, c], [a.name, c.name])})
         expect(wrapper.findAll("li.row").map(r => r.attributes("data-container"))).toEqual([a.name, c.name])
-        await wrapper.findAll('[data-repo="alpha"] button').find(button => button.text().includes("quiet container"))!.trigger("click")
+        updateSettings({containerFilter: "all"})
+        await wrapper.vm.$nextTick()
         expect(wrapper.findAll("li.row").map(r => r.attributes("data-container"))).toEqual([a.name, b.name, c.name])
         await wrapper.setProps({view: snapshot([c, b, a], [a.name, c.name])})
         expect(wrapper.findAll("li.row").map(r => r.attributes("data-container"))).toEqual([a.name, b.name, c.name])
@@ -114,17 +115,15 @@ describe("RepoList", () => {
         wrapper.unmount()
     })
 
-    it("expands and collapses quiet containers even in a fully quiet repository", async () => {
+    it("shows one aggregate footer and reveals all repositories", async () => {
         updateSettings({containerFilter: "active"})
         const wrapper = mountList()
-        await wrapper.setProps({view: {...view, filters: {active: {visible: ["alpha-1"], context: [], quiet: {alpha: {count: 1, stopped: 1}, beta: {count: 1, stopped: 1}}}}, repos: [view.repos[0], {prefix: "beta", containers: [{...view.repos[0].containers[1], name: "beta-1"}]}]}})
-        expect(wrapper.text()).toContain("1 quiet container · 1 stopped")
-        expect(wrapper.find('[data-container="beta-1"]').exists()).toBe(false)
-        const button = wrapper.get('[data-repo="beta"] button')
-        await button.trigger("click")
+        await wrapper.setProps({view: {...view, filters: {active: {visible: ["alpha-1"], context: [], aggregate: {hidden_repositories: 1, quiet_containers: 2, stopped: 2}}}, repos: [view.repos[0], {prefix: "beta", containers: [{...view.repos[0].containers[1], name: "beta-1"}]}]}})
+        expect(wrapper.find('[data-repo="beta"]').exists()).toBe(false)
+        expect(wrapper.get('footer').text()).toContain("1 repository hidden · 2 quiet containers · 2 stopped")
+        await wrapper.get('footer button').trigger("click")
         expect(wrapper.find('[data-container="beta-1"]').exists()).toBe(true)
-        await button.trigger("click")
-        expect(wrapper.find('[data-container="beta-1"]').exists()).toBe(false)
+        expect(wrapper.find('footer').exists()).toBe(false)
     })
 
     it("shows structured card metrics and retains container navigation", async () => {
