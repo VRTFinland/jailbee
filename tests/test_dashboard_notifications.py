@@ -50,7 +50,7 @@ def _choose(session, label_part: str):  # type: ignore[no-untyped-def]
     session.picker_chosen(next(e for e in picker.entries if label_part in e.label))
 
 
-def test_shared_action_sync_preserves_local_question_and_origin_modal():
+def test_shared_action_sync_preserves_local_question():
     from jailbee.dashboard.notifications import NotificationQueue, QueueEntry
 
     queue = NotificationQueue()
@@ -60,18 +60,16 @@ def test_shared_action_sync_preserves_local_question_and_origin_modal():
         "repo",
         state="awaiting",
         pending_question=object(),
-        critical=True,
-        foreground=True,
     )
     queue._entries[42] = local
-    remote = QueueEntry(42, "jailbee merge", "repo", state="running", critical=True)
+    remote = QueueEntry(42, "jailbee merge", "repo", state="running")
 
     queue.sync_shared([remote])
 
     synced = queue.get(42)
     assert synced is not None
     assert synced.state == "awaiting"
-    assert synced.foreground
+    assert synced.pending_question is local.pending_question
 
 
 def test_a_started_action_is_a_running_entry_and_counts_on_the_badge(mocker, tmp_path):
@@ -138,8 +136,7 @@ def test_a_bulk_dispatch_is_one_entry_per_action(mocker, tmp_path):
     assert (second.target, second.state) == ("beta", "failed")
     assert "alpha-a" in first.output and "beta-a" not in first.output
     assert "beta-a" in second.output and "──" not in second.output
-    # `git pull` is critical: the first run's modal opened; nothing else popped up.
-    assert [t for t, _, _ in terminal.shown] == ["jailbee git pull alpha-a"]
+    assert getattr(terminal, "shown", []) == []
 
 
 @pytest.mark.parametrize(
@@ -1174,10 +1171,11 @@ def test_a_crashed_action_worker_still_settles_its_entries(mocker, tmp_path):
     assert "running" not in states  # settled, not left running and undismissable
 
 
-# --- critical actions (#146 ticket 14) ----------------------------------------------
+# --- background merge/pull/push actions ----------------------------------------
 
-CRITICAL_ARGVS = [
+BACKGROUND_ARGVS = [
     ["merge", "alpha-a"],
+    ["git", "merge", "alpha-a"],
     ["git", "push", "alpha-a", "--merge"],
     ["git", "pull", "alpha-a"],
     ["pr", "push", "alpha-a"],
@@ -1185,252 +1183,88 @@ CRITICAL_ARGVS = [
 
 
 def _hand_off_attempt(session):  # type: ignore[no-untyped-def]
-    """A foreground hand-off through the session; returns what it answered."""
     return session.run_dashboard_command(
         "alpha-a", "container", ["shell", "alpha-a"], foreground=True
     )
 
 
-@pytest.mark.parametrize("argv", CRITICAL_ARGVS)
-def test_a_critical_action_opens_its_live_modal_and_refuses_hand_offs(mocker, tmp_path, argv):
+@pytest.mark.parametrize("argv", BACKGROUND_ARGVS)
+def test_background_action_starts_without_output_and_allows_hand_offs(mocker, tmp_path, argv):
     mocker.patch.object(tsession, "_run_cli_foreground", return_value=0)
     session, terminal = _one_repo(mocker, tmp_path, defer=True)
 
     session.run_dashboard_command("alpha-a", "container", argv)
 
     (entry,) = _entries(session)
-    assert entry.critical and entry.foreground
-    ((title, text, failed),) = terminal.shown  # opened by itself, expanded and live
-    assert title == entry.command and text == "(no output yet)" and not failed
-    assert _hand_off_attempt(session) is None
-    assert terminal.handed == []
-    assert session.notice is not None
-    assert "continue in the background" in session.notice
-
-
-def test_continue_in_background_allows_hand_offs_and_keeps_the_entry(mocker, tmp_path):
-    mocker.patch.object(tsession, "_run_cli_foreground", return_value=0)
-    session, terminal = _one_repo(mocker, tmp_path, defer=True)
-    session.run_dashboard_command("alpha-a", "container", ["merge", "alpha-a"])
-    on_background = terminal.modal
-
-    on_background()
-
-    (entry,) = _entries(session)
-    assert entry.state == "running" and not entry.foreground
+    assert entry.state == "running"
+    assert entry.target == "alpha-a"
+    assert getattr(terminal, "shown", []) == []
+    assert session.notice == f"running '{entry.command}'…"
     assert _hand_off_attempt(session) == 0
     assert len(terminal.handed) == 1
 
 
-def test_closing_the_modal_of_a_running_critical_action_continues_it_in_background(
-    mocker, tmp_path
+@pytest.mark.parametrize("argv", BACKGROUND_ARGVS)
+@pytest.mark.parametrize("failed", [False, True])
+@pytest.mark.parametrize("source", ["dashboard", "command_line"])
+def test_background_action_finishes_with_notice_and_queue_only(
+    mocker, tmp_path, argv, failed, source
 ):
+    _children(mocker, failing=("alpha-a",) if failed else ())
     session, terminal = _one_repo(mocker, tmp_path, defer=True)
-    session.run_dashboard_command("alpha-a", "container", ["git", "pull", "alpha-a"])
-
-    terminal.modal()  # Esc / Enter
-
-    (entry,) = _entries(session)
-    assert not entry.foreground and entry.state == "running"
-
-
-def test_a_critical_action_that_ends_in_the_modal_keeps_its_result_there(mocker, tmp_path):
-    _children(mocker)
-    session, terminal = _one_repo(mocker, tmp_path, defer=True)
-    session.run_dashboard_command("alpha-a", "container", ["merge", "alpha-a"])
-
-    terminal.finish_pending()
-
-    (entry,) = _entries(session)
-    assert entry.state == "done"
-    assert len(terminal.shown) == 1  # no second output screen on top of the modal
-    assert terminal.updated == ["output of jailbee merge alpha-a\n"]  # the final result, live
-
-
-def test_a_critical_action_sent_to_background_pops_no_output_when_it_ends(mocker, tmp_path):
-    _children(mocker, failing=("alpha-a",))
-    session, terminal = _one_repo(mocker, tmp_path, defer=True)
-    session.run_dashboard_command("alpha-a", "container", ["merge", "alpha-a"])
-    terminal.modal()
-
-    terminal.finish_pending()
-
-    (entry,) = _entries(session)
-    assert entry.state == "failed" and entry.needs_attention
-    assert len(terminal.shown) == 1  # only the modal it opened with
-
-
-def test_non_critical_verbs_open_no_modal_and_never_block(mocker, tmp_path):
-    mocker.patch.object(tsession, "_run_cli_foreground", return_value=0)
-    session, terminal = _one_repo(mocker, tmp_path, defer=True)
-
-    for argv in (["start", "alpha-a"], ["git", "push", "alpha-a"], ["pr", "open", "alpha-a"]):
+    if source == "command_line":
+        session.run_command(" ".join(argv))
+    else:
         session.run_dashboard_command("alpha-a", "container", argv)
 
-    assert [e.critical for e in _entries(session)] == [False, False, False]
-    assert getattr(terminal, "shown", []) == []
-    assert _hand_off_attempt(session) == 0
-
-
-def test_two_critical_actions_each_get_an_entry_and_the_block_holds_while_any_is_foreground(
-    mocker, tmp_path
-):
-    mocker.patch.object(tsession, "_run_cli_foreground", return_value=0)
-    session, terminal = _one_repo(mocker, tmp_path, defer=True)
-    session.run_dashboard_command("alpha-a", "container", ["merge", "alpha-a"])
-    session.run_dashboard_command("alpha-a", "container", ["git", "pull", "alpha-a"])
-
-    assert len(_entries(session)) == 2
-    assert len(terminal.shown) == 1  # one modal at a time
-    terminal.modal()  # the first goes to the background; the second's modal opens
-    assert [t for t, _, _ in terminal.shown] == [
-        "jailbee merge alpha-a",
-        "jailbee git pull alpha-a",
-    ]
-    assert _hand_off_attempt(session) is None  # the second is still in the foreground
-
-    terminal.modal()
-
-    assert _hand_off_attempt(session) == 0
-
-
-def _pilot_merge(app):  # type: ignore[no-untyped-def]
-    app.session.run_dashboard_command("alpha-a", "container", ["merge", "alpha-a"])
-
-
-def test_pilot_a_critical_action_opens_its_modal_and_the_result_stays_until_closed(
-    mocker, tmp_path
-):
-    from jailbee.dashboard.tui import prompt_modals as pm
-    from tests.dashboard_pilot import drive
-
-    _children(mocker)
-    seen: list[object] = []
-    run = drive(
-        mocker,
-        [
-            _pilot_merge,
-            lambda app: seen.append((app.screen, app.screen.text)),  # still there, finished
-            "enter",
-            lambda app: seen.append(app.screen),
-        ],
-        [_pilot_group(tmp_path)],
-        screens=True,
-    )
-
-    screen, text = seen[0]
-    assert isinstance(screen, pm.OutputScreen)
-    assert text == "output of jailbee merge alpha-a\n"
-    assert "b, Enter or Esc continues in the background" in run.screens[1]
-    assert not isinstance(seen[1], pm.OutputScreen)  # closed by the user
-    (entry,) = list(run.app.session.queue)
-    assert entry.state == "done" and not entry.foreground
-
-
-def test_pilot_b_continues_a_critical_action_in_the_background(mocker, tmp_path):
-    from jailbee.dashboard.tui import prompt_modals as pm
-    from tests.dashboard_pilot import drive
-
-    _children(mocker)
-    seen: list[object] = []
-    run = drive(
-        mocker,
-        [_pilot_merge, "b", lambda app: seen.append(app.screen)],
-        [_pilot_group(tmp_path)],
-    )
-
-    assert not isinstance(seen[0], pm.OutputScreen)
-    (entry,) = list(run.app.session.queue)
-    assert not entry.foreground
-
-
-# --- review rework of ticket 14 (#146 ticket 25) -----------------------------------
-
-
-@pytest.mark.parametrize(
-    "argv",
-    [["git", "merge", "alpha-a"], ["git", "merge", "alpha-a", "--into", "main"]],
-)
-def test_git_merge_is_critical(argv):
-    from jailbee.dashboard.notifications import is_critical
-
-    assert is_critical(argv)
-
-
-@pytest.mark.parametrize(
-    "argv",
-    [
-        ["--repo", "x", "merge", "alpha-a"],  # options come after the verb
-        ["git", "diff", "alpha-a"],
-        ["git", "push", "alpha-a"],
-    ],
-)
-def test_options_before_the_verb_are_not_skipped(argv):
-    from jailbee.dashboard.notifications import is_critical
-
-    assert not is_critical(argv)
-
-
-def _foreground_critical(mocker, tmp_path):  # type: ignore[no-untyped-def]
-    mocker.patch.object(tsession, "_run_cli_foreground", return_value=0)
-    session, terminal = _one_repo(mocker, tmp_path, defer=True)
-    session.run_dashboard_command("alpha-a", "container", ["merge", "alpha-a"])
-    return session, terminal
-
-
-def test_dispatching_an_attach_verb_is_refused_while_a_critical_action_is_foreground(
-    mocker, tmp_path
-):
-    session, terminal = _foreground_critical(mocker, tmp_path)
-
-    session.dispatch("alpha-a", "shell")
-
-    assert terminal.handed == []
-    assert session.notice is not None and "continue in the background" in session.notice
-
-
-def test_config_edit_is_refused_while_a_critical_action_is_foreground(mocker, tmp_path):
-    session, terminal = _foreground_critical(mocker, tmp_path)
-    session.edit_config(global_layer=True)
-
-    assert terminal.handed == []
-    assert session.notice is not None and "continue in the background" in session.notice
-
-
-def test_an_attach_command_line_is_refused_while_a_critical_action_is_foreground(mocker, tmp_path):
-    session, terminal = _foreground_critical(mocker, tmp_path)
-
-    session.run_command("shell alpha-a")
-
-    assert terminal.handed == []
-    assert session.notice is not None and "continue in the background" in session.notice
-
-
-def test_a_refused_critical_action_shows_its_reason_in_the_modal(mocker, tmp_path):
-    session, terminal = _one_repo(mocker, tmp_path, defer=True)
-    session.run_dashboard_command("alpha-a", "container", ["merge", "alpha-a"])
-    (entry,) = _entries(session)
-
-    session._settle_entries(
-        [entry.id],
-        drunner.ActionOutcome([drunner.RunResult(refused="not allowed here")], "", [""]),
-    )
-
-    assert _entries(session) == []
-    assert terminal.updated == ["not allowed here"]
-
-
-def test_a_critical_action_that_fails_in_the_modal_marks_it_failed(mocker, tmp_path):
-    _children(mocker, failing=("alpha-a",))
-    session, terminal = _one_repo(mocker, tmp_path, defer=True)
-    session.run_dashboard_command("alpha-a", "container", ["merge", "alpha-a"])
-
     terminal.finish_pending()
 
-    assert terminal.updated_failed == [True]
+    (entry,) = _entries(session)
+    assert entry.state == ("failed" if failed else "done")
+    assert entry.status == (3 if failed else 0)
+    assert entry.needs_attention is failed
+    assert getattr(terminal, "shown", []) == []
+    assert session.view().queue.failed == int(failed)
+    if failed:
+        assert f"exited 3: {entry.output.strip()}" in session.notice
+    else:
+        assert session.notice == f"'{entry.command}' done · Q: queue"
+    assert session.notice.endswith(" · Q: queue")
 
 
-def test_pilot_a_non_critical_output_over_the_modal_does_not_kill_its_live_view(mocker, tmp_path):
+@pytest.mark.parametrize("handoff", ["dispatch", "command", "config"])
+def test_merge_does_not_block_other_terminal_handoff_paths(mocker, tmp_path, handoff):
+    _children(mocker)
+    session, terminal = _one_repo(mocker, tmp_path, defer=True)
+    session.run_dashboard_command("alpha-a", "container", ["merge", "alpha-a"])
+    if handoff == "dispatch":
+        session.dispatch("alpha-a", "shell")
+    elif handoff == "command":
+        session.run_command("shell alpha-a")
+    else:
+        session.edit_config(global_layer=True)
+    assert len(terminal.handed) == 1
+
+
+@pytest.mark.parametrize("failed", [False, True])
+def test_pilot_merge_never_pushes_output_on_start_or_finish(mocker, tmp_path, failed):
+    from tests.dashboard_pilot import drive
+
+    _children(mocker, failing=("alpha-a",) if failed else ())
+    seen = []
+
+    def start(app):
+        app.session.run_dashboard_command("alpha-a", "container", ["merge", "alpha-a"])
+        seen.append(len(app.screen_stack))
+
+    run = drive(
+        mocker, [start, lambda app: seen.append(len(app.screen_stack))], [_pilot_group(tmp_path)]
+    )
+    assert seen == [1, 1]
+    assert next(iter(run.app.session.queue)).state == ("failed" if failed else "done")
+
+
+def test_pilot_output_over_live_output_does_not_kill_its_live_view(mocker, tmp_path):
     from tests.dashboard_pilot import drive
 
     seen: list[str] = []
@@ -1438,8 +1272,8 @@ def test_pilot_a_non_critical_output_over_the_modal_does_not_kill_its_live_view(
     def over(app):  # type: ignore[no-untyped-def]
         app.show_output("jailbee merge", "(no output yet)", failed=False, live=True)
         modal = app.screen
-        app.show_output("git diff", "diff", failed=False)  # a non-critical screen on top
-        app.update_output("merge result")  # the critical action's final result
+        app.show_output("git diff", "diff", failed=False)  # another screen on top
+        app.update_output("merge result")  # the live action's final result
         seen.append(modal.text)
 
     drive(mocker, [over], [_pilot_group(tmp_path)])
@@ -1463,7 +1297,7 @@ def test_pilot_failed_class_is_applied_on_the_final_update(mocker, tmp_path):
     assert seen == [True]
 
 
-def test_pilot_b_on_a_non_critical_output_screen_does_nothing(mocker, tmp_path):
+def test_pilot_b_on_an_output_screen_does_nothing(mocker, tmp_path):
     from jailbee.dashboard.tui import prompt_modals as pm
     from tests.dashboard_pilot import drive
 
@@ -1527,7 +1361,6 @@ def test_pilot_replays_interrupted_action_in_failure_colour(mocker, tmp_path):
             ["doctor"],
             str(tmp_path),
             "alpha",
-            False,
             "origin",
             "none",
             str(tmp_path),

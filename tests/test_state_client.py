@@ -444,7 +444,7 @@ def test_running_old_service_drains_past_startup_timeouts(runtime_dir, tmp_path,
     original = _client(old, dashboard_id="one")
     original.wait_first_snapshot(3)
     original.run_action(
-        RunAction(1, ["ls"], str(tmp_path), "t", False, "one", "none", str(tmp_path), "repo")
+        RunAction(1, ["ls"], str(tmp_path), "t", "one", "none", str(tmp_path), "repo")
     )
     assert started.wait(2)
     new = Spawner(version="v1")
@@ -455,7 +455,7 @@ def test_running_old_service_drains_past_startup_timeouts(runtime_dir, tmp_path,
     try:
         _until(lambda: old.servers[0]._draining)
         original.run_action(
-            RunAction(2, ["ls"], str(tmp_path), "t", False, "one", "none", str(tmp_path), "repo")
+            RunAction(2, ["ls"], str(tmp_path), "t", "one", "none", str(tmp_path), "repo")
         )
         _until(lambda: original.action_rejection(2) is not None)
         time.sleep(0.6)
@@ -499,7 +499,7 @@ def test_replacement_prompt_runs_on_waiting_thread_and_can_interrupt(
     original = _client(old, dashboard_id="one")
     original.wait_first_snapshot(3)
     original.run_action(
-        RunAction(1, ["ls"], str(tmp_path), "t", False, "one", "none", str(tmp_path), "repo")
+        RunAction(1, ["ls"], str(tmp_path), "t", "one", "none", str(tmp_path), "repo")
     )
     assert started.wait(2)
     caller = threading.get_ident()
@@ -563,7 +563,7 @@ def test_action_started_after_idle_query_is_drained(runtime_dir, tmp_path, monke
     try:
         assert drain_ready.wait(3)
         original.run_action(
-            RunAction(1, ["ls"], str(tmp_path), "t", False, "one", "none", str(tmp_path), "repo")
+            RunAction(1, ["ls"], str(tmp_path), "t", "one", "none", str(tmp_path), "repo")
         )
         assert started.wait(2)
         send_drain.set()
@@ -606,7 +606,7 @@ def test_prompt_channel_offers_wait_by_default(runtime_dir, tmp_path, monkeypatc
     original = _client(old, dashboard_id="one")
     original.wait_first_snapshot(3)
     original.run_action(
-        RunAction(1, ["ls"], str(tmp_path), "t", False, "one", "none", str(tmp_path), "repo")
+        RunAction(1, ["ls"], str(tmp_path), "t", "one", "none", str(tmp_path), "repo")
     )
     assert started.wait(2)
     command, ui = socket.socketpair()

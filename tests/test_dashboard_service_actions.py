@@ -44,9 +44,7 @@ def test_rejected_request_settles_instead_of_waiting_forever(runtime_dir, tmp_pa
     try:
         client.wait_first_snapshot(3)
         client.run_action(
-            RunAction(
-                55, ["ls"], str(tmp_path), "target", False, "origin", "none", str(tmp_path), "repo"
-            )
+            RunAction(55, ["ls"], str(tmp_path), "target", "origin", "none", str(tmp_path), "repo")
         )
         _until(
             lambda: bool(client.action_entries().get(55) and client.action_entries()[55].finished)
@@ -115,7 +113,6 @@ def test_capped_service_tail_replaces_local_output_instead_of_appending_old_text
                 ["ls"],
                 str(tmp_path),
                 "repo",
-                False,
                 "origin",
                 "none",
                 str(tmp_path),
@@ -189,7 +186,6 @@ def test_batch_resumes_after_disconnect_without_resubmitting_accepted_action(tmp
                     request.argv,
                     request.cwd,
                     request.target,
-                    False,
                     request.origin,
                     request.transport,
                     request.repo_root,
@@ -255,7 +251,6 @@ def test_batch_retries_if_successful_send_was_not_accepted(tmp_path, monkeypatch
                     request.argv,
                     request.cwd,
                     request.target,
-                    False,
                     request.origin,
                     request.transport,
                     request.repo_root,
@@ -330,7 +325,6 @@ def test_batch_does_not_resubmit_when_only_later_entry_replays(tmp_path, monkeyp
                 request.argv,
                 request.cwd,
                 request.target,
-                False,
                 request.origin,
                 request.transport,
                 request.repo_root,
@@ -492,7 +486,6 @@ def test_acknowledged_action_missing_from_replay_fails_without_resubmitting(tmp_
                         ["ls"],
                         str(tmp_path),
                         "x",
-                        False,
                         "origin",
                         "none",
                         str(tmp_path),
@@ -552,7 +545,6 @@ def test_finished_snapshot_settles_while_disconnected(tmp_path, monkeypatch):
                     ["ls"],
                     str(tmp_path),
                     "x",
-                    False,
                     "origin",
                     "none",
                     str(tmp_path),

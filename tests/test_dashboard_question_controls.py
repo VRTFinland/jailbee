@@ -41,15 +41,10 @@ def test_escape_defers_a_question_and_it_can_be_reopened(mocker, tmp_path, contr
             else:
                 await pilot.press("escape")
             async with asyncio.timeout(5):
-                while not (isinstance(app.screen, pm.OutputScreen) and app.screen.is_mounted):
-                    await pilot.pause(0.01)
-            await pilot.pause()
-            assert answers == []
-            assert next(iter(app.session.queue)).state == "awaiting"
-            await pilot.press("escape")  # close the foreground output
-            async with asyncio.timeout(5):
                 while app.modal_open:
                     await pilot.pause(0.01)
+            assert answers == []
+            assert next(iter(app.session.queue)).state == "awaiting"
             await pilot.press("Q")
             async with asyncio.timeout(5):
                 while app.session.overlay is None or app.session.overlay.purpose != "queue":

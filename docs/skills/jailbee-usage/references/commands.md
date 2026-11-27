@@ -1255,8 +1255,10 @@ Click any badge count or press `Q` to open the queue. Background actions are
 hosted by the shared state service. Entries, live output and dismissal are shared
 by dashboards in the same repo scope; reconnecting includes output so far.
 A service restart marks unfinished entries as "interrupted", in the failure
-colour and count. Only the originating dashboard opens a critical action's modal
-automatically. The service publishes pending questions to dashboards in scope;
+colour and count. Merge, pull and PR push run as ordinary background actions:
+output stays in the queue, failures show a notice with the last output line and
+a failed entry, and running actions do not block terminal hand-offs. The service
+publishes pending questions to dashboards in scope;
 the originating dashboard applies the interaction-based deferral rule, while
 other dashboards leave them pending. Answering or aborting from an allowed
 dashboard settles the current question once; a modal answered elsewhere closes
@@ -2085,8 +2087,8 @@ and reports that same summary as a notice.
 PR-creation verification is background work too. Dashboard publications run through
 the prompt channel, locally and over SSH: CLI questions wait in Notifications
 until selected, without interrupting another task. A question asks immediately
-while the user is with its action: its critical output modal is on top, or
-no key, click or other overlay followed dispatch or the previous answer.
+while the user is with its action: no key, click or other overlay followed
+dispatch or the previous answer.
 Refreshes do not count. Several questions can wait independently without a
 timeout; a short notice names each command and `Q`, without a bell. Each
 question modal shows the command, target and output tail. `Later` / Esc leaves

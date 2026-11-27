@@ -74,7 +74,7 @@ def test_live_stream_is_scoped_and_mid_run_client_gets_output_so_far(runtime_dir
     excluded = connect("excluded", excluded_prefixes=["repo"])
     try:
         first.run_action(
-            RunAction(71, ["ls"], str(repo), "repo-a", True, "origin", "none", str(repo), "repo")
+            RunAction(71, ["ls"], str(repo), "repo-a", "origin", "none", str(repo), "repo")
         )
         assert ready.wait(3)
         _until(

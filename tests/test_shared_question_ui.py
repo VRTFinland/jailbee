@@ -53,7 +53,6 @@ def test_observer_sees_pending_question_and_resolution_closes_modal(mocker, tmp_
         ["destroy", "alpha"],
         str(tmp_path),
         "alpha",
-        False,
         "other",
         "none",
         str(tmp_path),
@@ -121,7 +120,6 @@ def test_remote_question_is_read_only_without_abort(mocker, tmp_path):
         ["destroy", "alpha"],
         str(tmp_path),
         "alpha",
-        False,
         "other",
         "none",
         str(tmp_path),
@@ -150,7 +148,7 @@ def test_remote_question_is_read_only_without_abort(mocker, tmp_path):
     asyncio.run(scenario())
 
 
-def test_observer_critical_action_has_no_foreground_modal(mocker, tmp_path):
+def test_observer_merge_has_no_output_modal(mocker, tmp_path):
     app = make_app(mocker, [RepoGroup("alpha", str(tmp_path), None, [])])
     client = app.session.client
     client._action_entries[42] = ActionEntry(
@@ -158,7 +156,6 @@ def test_observer_critical_action_has_no_foreground_modal(mocker, tmp_path):
         ["merge", "alpha"],
         str(tmp_path),
         "alpha",
-        True,
         "other",
         "none",
         str(tmp_path),
@@ -171,7 +168,6 @@ def test_observer_critical_action_has_no_foreground_modal(mocker, tmp_path):
             app.refresh_frame()
             assert len(app.screen_stack) == 1
             assert app.session.queue.get(42).pending_question.question == "Merge?"
-            assert not app.session.queue.get(42).foreground
 
     asyncio.run(scenario())
 
@@ -185,7 +181,6 @@ def test_resolution_closes_only_the_matching_question(mocker, tmp_path, covered)
         ["start", "alpha"],
         str(tmp_path),
         "alpha",
-        False,
         "other",
         "none",
         str(tmp_path),
@@ -224,7 +219,7 @@ def test_disconnected_question_does_not_claim_answer_elsewhere(mocker, tmp_path)
     app = make_app(mocker, [RepoGroup("alpha", str(tmp_path), None, [])])
     client = app.session.client
     client._action_entries[42] = ActionEntry(
-        42, ["start"], str(tmp_path), "alpha", False, "other", "none", str(tmp_path), "alpha"
+        42, ["start"], str(tmp_path), "alpha", "other", "none", str(tmp_path), "alpha"
     )
     client._action_questions[42] = ActionQuestion(42, 7, Prompt(1, "text", "First?"))
 

@@ -76,7 +76,7 @@ from jailbee.update_check import UpdateNotice
 # transport fields. 50 adds action completion timestamps. 51 adds connection
 # transport identity. 52 adds cross-version activity and drain messages.
 # 53 adds atomic action batches.
-PROTOCOL = 53
+PROTOCOL = 54
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -170,7 +170,6 @@ class RunAction:
     argv: list[str]
     cwd: str
     target: str
-    critical: bool
     origin: str
     transport: Literal["none", "ssh", "web"]
     repo_root: str
@@ -192,7 +191,6 @@ class ActionEntry:
     argv: list[str]
     cwd: str
     target: str
-    critical: bool
     origin: str
     transport: Literal["none", "ssh", "web"]
     repo_root: str

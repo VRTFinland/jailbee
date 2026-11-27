@@ -1,6 +1,7 @@
 """Action hosting over a real state service connection."""
 
 import asyncio
+import json
 import os
 import threading
 import time
@@ -54,7 +55,7 @@ def test_running_action_keeps_server_alive_until_idle_after_completion(runtime_d
     client.wait_first_snapshot(3)
     try:
         client.run_action(
-            RunAction(42, ["ls"], str(tmp_path), "t", False, "one", "none", str(tmp_path), "repo")
+            RunAction(42, ["ls"], str(tmp_path), "t", "one", "none", str(tmp_path), "repo")
         )
         assert started.wait(2)
         client.close()
@@ -112,7 +113,7 @@ def test_question_survives_last_disconnect(runtime_dir, tmp_path):
     first.start()
     first.wait_first_snapshot(3)
     first.run_action(
-        RunAction(43, ["ls"], str(tmp_path), "t", False, "one", "none", str(tmp_path), "repo")
+        RunAction(43, ["ls"], str(tmp_path), "t", "one", "none", str(tmp_path), "repo")
     )
     _until(lambda: 43 in first.action_questions())
     first.close()
@@ -196,7 +197,7 @@ def test_shutdown_kills_verbose_child_and_persists_interrupted(runtime_dir, tmp_
     client.wait_first_snapshot(3)
     try:
         client.run_action(
-            RunAction(44, ["ls"], str(tmp_path), "t", False, "one", "none", str(tmp_path), "repo")
+            RunAction(44, ["ls"], str(tmp_path), "t", "one", "none", str(tmp_path), "repo")
         )
         _until(lambda: 44 in client.action_questions())
         conn = Conn(paths.socket_path(), version="v0")
@@ -259,7 +260,6 @@ def test_service_action_uses_request_environment_not_server_environment(
                 ["ls"],
                 str(tmp_path),
                 "target",
-                False,
                 "dashboard",
                 "none",
                 str(tmp_path),
@@ -335,7 +335,6 @@ def test_remote_refusal_precedes_spawn_and_local_is_unaffected(runtime_dir, tmp_
                 ["destroy", "x"],
                 str(tmp_path),
                 "x",
-                False,
                 "remote",
                 "none",
                 str(tmp_path),
@@ -351,7 +350,6 @@ def test_remote_refusal_precedes_spawn_and_local_is_unaffected(runtime_dir, tmp_
                 ["destroy", "x"],
                 str(tmp_path),
                 "x",
-                False,
                 "local",
                 "ssh",
                 str(tmp_path),
@@ -432,7 +430,6 @@ def test_remote_cannot_answer_or_abort_local_question(runtime_dir, tmp_path, mon
                 ["destroy", "x"],
                 str(tmp_path),
                 "x",
-                False,
                 "local",
                 "none",
                 str(tmp_path),
@@ -509,7 +506,6 @@ def test_allowed_ssh_action_ignores_service_environment(runtime_dir, tmp_path, m
                 ["ls"],
                 str(tmp_path),
                 "x",
-                False,
                 "remote",
                 "none",
                 str(tmp_path),
@@ -585,7 +581,6 @@ def test_global_restricted_remote_sees_orphan_question_read_only(
                 ["orphan", "destroy", "x"],
                 str(tmp_path),
                 "x",
-                False,
                 "local",
                 "none",
                 str(tmp_path),
@@ -654,7 +649,6 @@ def test_unrestricted_remote_orphan_runs_from_home(runtime_dir, tmp_path, monkey
                 ["orphan", "destroy", "x"],
                 str(tmp_path),
                 "x",
-                False,
                 "remote",
                 "none",
                 str(tmp_path),
@@ -710,7 +704,6 @@ def test_remote_orphan_policy_is_checked_before_repo_scope(runtime_dir, tmp_path
                 ["orphan", "destroy", "x"],
                 str(tmp_path),
                 "x",
-                False,
                 "remote",
                 "none",
                 str(tmp_path),
@@ -769,7 +762,6 @@ def test_remote_cannot_spoof_registered_repo_scope(runtime_dir, tmp_path, monkey
                 ["ls"],
                 str(private),
                 "x",
-                False,
                 "remote",
                 "none",
                 str(public),
@@ -827,7 +819,7 @@ def test_batch_continues_after_origin_dashboard_closes(runtime_dir, tmp_path):
     try:
         client.wait_first_snapshot(3)
         requests = [
-            RunAction(i, [name], str(tmp_path), "x", False, "one", "none", str(tmp_path), "repo")
+            RunAction(i, [name], str(tmp_path), "x", "one", "none", str(tmp_path), "repo")
             for i, name in [(101, "first"), (102, "second")]
         ]
         client.run_action_batch(RunActionBatch(requests))
@@ -882,7 +874,7 @@ def test_batch_shutdown_never_starts_pending_action(runtime_dir, tmp_path):
     try:
         client.wait_first_snapshot(3)
         requests = [
-            RunAction(i, ["ls"], str(tmp_path), "x", False, "one", "none", str(tmp_path), "repo")
+            RunAction(i, ["ls"], str(tmp_path), "x", "one", "none", str(tmp_path), "repo")
             for i in (101, 102)
         ]
         client.run_action_batch(RunActionBatch(requests))
@@ -933,7 +925,7 @@ def test_batch_continues_after_nonzero_exit(runtime_dir, tmp_path):
     try:
         client.wait_first_snapshot(3)
         requests = [
-            RunAction(i, ["ls"], str(tmp_path), "x", False, "one", "none", str(tmp_path), "repo")
+            RunAction(i, ["ls"], str(tmp_path), "x", "one", "none", str(tmp_path), "repo")
             for i in (101, 102)
         ]
         client.run_action_batch(RunActionBatch(requests))
@@ -966,9 +958,7 @@ def test_batch_rejects_duplicate_ids_without_starting_any_action(runtime_dir, tm
     client.start()
     try:
         client.wait_first_snapshot(3)
-        request = RunAction(
-            101, ["ls"], str(tmp_path), "x", False, "one", "none", str(tmp_path), "repo"
-        )
+        request = RunAction(101, ["ls"], str(tmp_path), "x", "one", "none", str(tmp_path), "repo")
         client.run_action_batch(RunActionBatch([request, request]))
         _until(lambda: client.action_rejection(101) is not None)
         assert not spawned
@@ -1016,7 +1006,6 @@ def test_action_streams_output_and_result(runtime_dir, tmp_path):
                 ["ls"],
                 str(tmp_path),
                 "target",
-                False,
                 "dashboard",
                 "none",
                 str(tmp_path),
@@ -1074,7 +1063,6 @@ def test_action_events_are_broadcast_to_same_scope_clients(runtime_dir, tmp_path
                 ["ls"],
                 str(tmp_path),
                 "target",
-                False,
                 "one",
                 "none",
                 str(tmp_path),
@@ -1127,7 +1115,7 @@ def test_late_client_gets_finished_action_and_can_dismiss_for_all(runtime_dir, t
 
     first = connect("one")
     first.run_action(
-        RunAction(321, ["ls"], str(tmp_path), "target", False, "one", "none", str(tmp_path), "repo")
+        RunAction(321, ["ls"], str(tmp_path), "target", "one", "none", str(tmp_path), "repo")
     )
     _until(
         lambda: first.action_entries().get(321) is not None and first.action_entries()[321].finished
@@ -1154,14 +1142,17 @@ def test_wire_action_messages_round_trip():
     )
 
     messages = [
-        RunAction(1, ["ls"], "/repo", "a", True, "dashboard", "none", "/repo", "r"),
-        ActionEntry(1, ["ls"], "/repo", "a", True, "dashboard", "none", "/repo", "r"),
+        RunAction(1, ["ls"], "/repo", "a", "dashboard", "none", "/repo", "r"),
+        ActionEntry(1, ["ls"], "/repo", "a", "dashboard", "none", "/repo", "r"),
         ActionOutput(1, "text"),
         ActionFinish(1, 0),
         ActionRejected(1, "duplicate"),
     ]
     for message in messages:
-        assert decode(encode(message)) == message
+        wire = encode(message)
+        if isinstance(message, (RunAction, ActionEntry)):
+            assert "critical" not in json.loads(wire)
+        assert decode(wire) == message
 
 
 @pytest.mark.parametrize("value", [True, None])
@@ -1227,7 +1218,6 @@ def test_question_is_answered_by_first_dashboard_over_real_channel(runtime_dir, 
                 ["ls"],
                 str(tmp_path),
                 "target",
-                False,
                 "dashboard",
                 "none",
                 str(tmp_path),
@@ -1318,9 +1308,7 @@ def test_prompt_channel_eof_clears_question(runtime_dir, tmp_path):
     try:
         client.wait_first_snapshot(3)
         client.run_action(
-            RunAction(
-                19, ["ls"], str(tmp_path), "target", False, "origin", "none", str(tmp_path), "repo"
-            )
+            RunAction(19, ["ls"], str(tmp_path), "target", "origin", "none", str(tmp_path), "repo")
         )
         _until(lambda: 19 in client.action_questions())
         release.set()
@@ -1367,9 +1355,7 @@ def test_reconnect_replays_entries_in_repository_scope_and_rejects_duplicate(run
         return client
 
     first = connect("one")
-    request = RunAction(
-        55, ["ls"], str(tmp_path), "target", False, "one", "none", str(tmp_path), "repo"
-    )
+    request = RunAction(55, ["ls"], str(tmp_path), "target", "one", "none", str(tmp_path), "repo")
     first.run_action(request)
     _until(
         lambda: first.action_entries().get(55) is not None and first.action_entries()[55].finished
@@ -1435,7 +1421,6 @@ def test_large_escaped_output_is_bounded_and_replayed(runtime_dir, tmp_path):
                 ["ls", "\x01" * 12000],
                 str(tmp_path),
                 "target",
-                False,
                 "large",
                 "none",
                 str(tmp_path),
@@ -1513,7 +1498,6 @@ def test_slow_action_reader_is_dropped_without_blocking_other_client(
                     ["ls"],
                     str(tmp_path),
                     "target",
-                    False,
                     "slow",
                     "none",
                     str(tmp_path),
@@ -1581,7 +1565,6 @@ def test_finished_history_is_bounded_and_evictions_reach_connected_clients(runti
                     ["true"],
                     str(tmp_path),
                     "target",
-                    False,
                     "dashboard",
                     "none",
                     str(tmp_path),
@@ -1673,9 +1656,7 @@ def test_finished_action_survives_server_restart(runtime_dir, tmp_path):
     server, thread = start_server()
     client = start_client()
     client.run_action(
-        RunAction(
-            123, ["ls"], str(tmp_path), "target", True, "dashboard", "none", str(tmp_path), "repo"
-        )
+        RunAction(123, ["ls"], str(tmp_path), "target", "dashboard", "none", str(tmp_path), "repo")
     )
     _until(lambda: 123 in client.action_entries() and client.action_entries()[123].finished)
     client.close()
@@ -1761,7 +1742,6 @@ def test_action_does_not_starve_gatherer(runtime_dir, tmp_path):
                 ["ls"],
                 str(tmp_path),
                 "target",
-                False,
                 "dashboard",
                 "none",
                 str(tmp_path),
@@ -1833,7 +1813,6 @@ def test_slow_persistence_does_not_block_action_finish(runtime_dir, tmp_path, mo
                 ["ls"],
                 str(tmp_path),
                 "target",
-                False,
                 "dashboard",
                 "none",
                 str(tmp_path),
@@ -1899,7 +1878,6 @@ def test_save_failure_does_not_prevent_action_completion(runtime_dir, tmp_path, 
                 ["ls"],
                 str(tmp_path),
                 "target",
-                False,
                 "dashboard",
                 "none",
                 str(tmp_path),
@@ -1990,7 +1968,6 @@ def test_running_action_is_interrupted_after_restart(runtime_dir, tmp_path):
                 ["ls"],
                 str(tmp_path),
                 "target",
-                False,
                 "dashboard",
                 "none",
                 str(tmp_path),
@@ -2058,7 +2035,6 @@ def test_connected_client_sees_finished_action_expire_without_new_commands(
             ["ls"],
             str(tmp_path),
             "target",
-            False,
             "dashboard",
             "none",
             str(tmp_path),
@@ -2109,7 +2085,6 @@ def test_naive_persisted_timestamp_does_not_prevent_service_start(runtime_dir, t
                 ["ls"],
                 str(tmp_path),
                 "target",
-                False,
                 "dashboard",
                 "none",
                 str(tmp_path),

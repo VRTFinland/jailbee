@@ -98,7 +98,6 @@ def run_actions(
             argv=list(item.argv),
             cwd=str(item.cwd),
             target=target,
-            critical=bool(queued.critical) if queued is not None else False,
             origin=client.dashboard_id or "",
             transport=transport,
             repo_root=root,

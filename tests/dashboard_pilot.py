@@ -137,7 +137,6 @@ class FakeStateClient:
             request.argv,
             request.cwd,
             request.target,
-            request.critical,
             request.origin,
             request.transport,
             request.repo_root,
@@ -818,10 +817,10 @@ class BareTerminal:
             done(drunner.run_actions(runs, run=subprocess_runner))
 
     def show_output(  # type: ignore[no-untyped-def]
-        self, title, text, *, failed, live=False, background=False, on_close=None
+        self, title, text, *, failed, live=False, on_close=None
     ):
         self.shown = [*getattr(self, "shown", []), (title, text, failed)]
-        # Closing the latest modal: what "continue in background" and Esc both do.
+        # Closing the latest output screen.
         self.modal = on_close
 
     def show_question(self, entry_id):  # type: ignore[no-untyped-def]

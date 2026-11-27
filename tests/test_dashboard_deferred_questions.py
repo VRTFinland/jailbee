@@ -118,82 +118,6 @@ def test_two_pending_questions_are_answered_independently(mocker, tmp_path, firs
     asyncio.run(scenario())
 
 
-def test_only_the_critical_action_whose_modal_is_foreground_opens_its_question(mocker, tmp_path):
-    answers = {}
-
-    def run(argv, *, on_prompt, **kwargs):
-        answers[argv[0]] = on_prompt(Prompt(1, "text", f"Name for {argv[0]}?"))
-        return drunner.RunResult(status=0)
-
-    app = make_app(mocker, [RepoGroup("alpha", str(tmp_path), None, [ci("alpha-a", "alpha")])])
-    app.threaded_actions = True
-    app.session.client.action_runner = run
-
-    async def scenario():
-        async with app.run_test() as pilot:
-            app.session.run_dashboard_command("alpha-a", "container", ["merge", "alpha-a"])
-            async with asyncio.timeout(5):
-                while not isinstance(app.screen, pm.TextModal):
-                    await pilot.pause(0.01)
-            await pilot.press(*"first", "enter")
-            async with asyncio.timeout(5):
-                while "merge" not in answers:
-                    await pilot.pause(0.01)
-            assert isinstance(app.screen, pm.OutputScreen)
-            # A second critical entry is foreground-marked, but its output modal
-            # is queued behind the first action: its question must not interrupt.
-            app.session.run_dashboard_command("alpha-a", "container", ["git", "pull", "alpha-a"])
-            async with asyncio.timeout(5):
-                while not any(e.pending_question is not None for e in app.session.queue):
-                    await pilot.pause(0.01)
-            await pilot.pause()
-            assert isinstance(app.screen, pm.OutputScreen)
-            assert answers == {"merge": "first"}
-            app.session.client.release_test_questions()
-
-    asyncio.run(scenario())
-
-
-def test_critical_question_still_opens_after_another_live_output_was_closed(mocker, tmp_path):
-    release_question = Event()
-    answers = []
-
-    def run(argv, *, on_prompt, **kwargs):
-        assert release_question.wait(10)
-        answers.append(on_prompt(Prompt(1, "text", "Critical question?")))
-        return drunner.RunResult(status=0)
-
-    app = make_app(mocker, [RepoGroup("alpha", str(tmp_path), None, [ci("alpha-a", "alpha")])])
-    app.threaded_actions = True
-    app.session.client.action_runner = run
-
-    async def scenario():
-        async with app.run_test() as pilot:
-            try:
-                app.session.run_dashboard_command("alpha-a", "container", ["merge", "alpha-a"])
-                await pilot.pause()
-                critical_screen = app.screen
-                app.show_output("Another action", "other output", failed=False, live=True)
-                await pilot.pause()
-                await pilot.press("escape")
-                assert app.screen is critical_screen
-                release_question.set()
-                async with asyncio.timeout(5):
-                    while not any(e.pending_question for e in app.session.queue):
-                        await pilot.pause(0.01)
-                await pilot.pause()
-                assert isinstance(app.screen, pm.TextModal)
-                await pilot.press(*"yes", "enter")
-                async with asyncio.timeout(5):
-                    while not answers:
-                        await pilot.pause(0.01)
-                assert answers == ["yes"]
-            finally:
-                release_question.set()
-
-    asyncio.run(scenario())
-
-
 @pytest.mark.parametrize("wrapped", [False, True])
 @pytest.mark.parametrize("while_mounting", [False, True])
 def test_dead_child_clears_pending_question(mocker, tmp_path, caplog, while_mounting, wrapped):
@@ -278,12 +202,12 @@ def test_dead_child_clears_pending_question(mocker, tmp_path, caplog, while_moun
     assert not [record for record in caplog.records if record.levelno >= 40]
 
 
-def test_critical_question_waits_when_another_screen_is_on_top(mocker, tmp_path):
+def test_merge_question_waits_when_another_screen_is_on_top(mocker, tmp_path):
     release = Event()
 
     def run(argv, *, on_prompt, **kwargs):
         assert release.wait(10)
-        on_prompt(Prompt(1, "text", "Critical question?"))
+        on_prompt(Prompt(1, "text", "Merge question?"))
         return drunner.RunResult(status=0)
 
     app = make_app(mocker, [RepoGroup("alpha", str(tmp_path), None, [ci("alpha-a", "alpha")])])

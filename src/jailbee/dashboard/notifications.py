@@ -14,7 +14,7 @@ retains pre-worker failures, including spawn errors, since no job can report the
 from __future__ import annotations
 
 import secrets
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Literal
 
@@ -29,26 +29,8 @@ from jailbee.dashboard.runner import OUTPUT_DROPPED_MARKER, OUTPUT_KEEP_CHARS
 EntryState = Literal["running", "awaiting", "done", "failed", "interrupted"]
 
 
-def is_critical(argv: Sequence[str]) -> bool:
-    """Whether ``argv`` (a command without the program name) is a critical action.
-
-    ``merge`` (also ``git merge``), ``git push --merge``, ``git pull`` and
-    ``pr push``: outcomes the user must not miss, so they open as a modal and
-    block terminal hand-offs until the user sends them to the background.
-    The verb leads: options come after it, never before.
-    """
-    words = list(argv[:2])
-    if words[:1] == ["merge"] or words == ["git", "merge"]:
-        return True
-    if words == ["git", "pull"] or words == ["pr", "push"]:
-        return True
-    return words == ["git", "push"] and "--merge" in argv
-
-
 def should_show_question(
     *,
-    critical: bool,
-    foreground: bool,
     on_top: bool,
     overlay: Literal["none", "queue", "other"],
     dispatch_interaction: int | None,
@@ -59,14 +41,12 @@ def should_show_question(
     """Whether a question may open now, without changing its queue or UI state.
 
     ``on_top`` reports whether this action's question surface is unobstructed
-    (the owning critical output screen, or the dashboard for ordinary actions).
+    (the dashboard).
     Dispatch and the last answer keep attention only until the next input.
     """
     if suspended or not on_top:
         return False
-    if critical and foreground:
-        return True
-    if foreground or overlay == "other":
+    if overlay == "other":
         return False
     return dispatch_interaction == interaction or answer_interaction == interaction
 
@@ -82,8 +62,6 @@ class QueueEntry:
     pending_question: Prompt | None = None
     status: int | None = None  # the exit status once finished
     output: str = ""
-    critical: bool = False  # a critical action (see :func:`is_critical`)
-    foreground: bool = False  # a critical action the user has not sent to the background
 
     @property
     def finished(self) -> bool:
@@ -174,7 +152,7 @@ class NotificationQueue:
         return self._entries.get(entry_id)
 
     def sync_shared(self, entries: Iterable[QueueEntry]) -> None:
-        """Replace entries mirrored from the state service, preserving local foreground state."""
+        """Replace entries mirrored from the state service, preserving local question state."""
         shared = {entry.id: entry for entry in entries}
         for entry_id in self._shared_ids - shared.keys():
             self._entries.pop(entry_id, None)
@@ -188,34 +166,17 @@ class NotificationQueue:
                     if local is not None and local.pending_question is not None
                     else entry.state
                 ),
-                foreground=(local.foreground if local is not None else False),
                 pending_question=local.pending_question if local is not None else None,
             )
         self._shared_ids = set(shared)
 
-    def start(self, command: str, target: str, *, critical: bool = False) -> int:
-        """A new running entry; returns its id. A critical one starts in the foreground."""
+    def start(self, command: str, target: str) -> int:
+        """A new running entry; returns its id."""
         entry_id = secrets.randbits(63) or 1
         while entry_id in self._entries:
             entry_id = secrets.randbits(63) or 1
-        self._entries[entry_id] = QueueEntry(
-            entry_id, command, target, critical=critical, foreground=critical
-        )
+        self._entries[entry_id] = QueueEntry(entry_id, command, target)
         return entry_id
-
-    def send_to_background(self, entry_id: int) -> None:
-        """The user continued a critical entry in the background (or closed its modal)."""
-        entry = self._entries.get(entry_id)
-        if entry is not None and entry.foreground:
-            self._entries[entry_id] = replace(entry, foreground=False)
-
-    def foreground_entries(self) -> list[QueueEntry]:
-        """The critical entries still in the foreground, oldest first."""
-        return [e for e in self._entries.values() if e.foreground]
-
-    def blocking_entry(self) -> QueueEntry | None:
-        """The running critical entry that forbids terminal hand-offs, if any."""
-        return next((e for e in self._entries.values() if e.foreground and not e.finished), None)
 
     def append(self, entry_id: int, chunk: str) -> None:
         """Output of a running action arrived; kept to the same tail cap as a finished one."""

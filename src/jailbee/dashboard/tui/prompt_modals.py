@@ -311,7 +311,6 @@ class OutputScreen(ModalScreen[None]):
         Binding("enter", "close", "Close", priority=True),
         Binding("q", "close", "Close", priority=True),
         Binding("ctrl+c", "close", "Close", priority=True),
-        Binding("b", "background", "Continue in background", priority=True),
     ]
 
     def __init__(
@@ -320,12 +319,10 @@ class OutputScreen(ModalScreen[None]):
         text: str,
         *,
         failed: bool = False,
-        background: bool = False,
     ) -> None:
         super().__init__()
         self.title_text = title
         self.text = text
-        self.background = background
         if failed:
             self.add_class("failed")
 
@@ -335,8 +332,6 @@ class OutputScreen(ModalScreen[None]):
             with VerticalScroll():
                 yield Static(Text.from_ansi(self.text), id="captured", markup=False)
             hint = "Up/Down scroll, Enter or Esc returns"
-            if self.background:
-                hint = "Up/Down scroll, b, Enter or Esc continues in the background"
             yield Static(hint, classes="hint", markup=False)
 
     def set_text(self, text: str) -> None:
@@ -352,11 +347,6 @@ class OutputScreen(ModalScreen[None]):
 
     def action_close(self) -> None:
         self.dismiss(None)
-
-    def action_background(self) -> None:
-        """Continue in background: leave; the owner of the screen sees the close."""
-        if self.background:
-            self.dismiss(None)
 
 
 def modal_for(prompt: Prompt, *, entry: QueueEntry | None = None) -> PromptModal:
