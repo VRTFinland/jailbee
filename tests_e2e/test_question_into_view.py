@@ -8,7 +8,58 @@ from playwright.sync_api import Page, expect
 
 from tests_e2e.server import E2EServer
 from tests_e2e.test_answer_panel import open_questions
-from tests_e2e.test_session_reading import record
+from tests_e2e.test_session_reading import record, wait_for_scroll_settled
+from tests_e2e.test_reading_position import assert_at_transcript_end
+
+
+@pytest.mark.parametrize("profile", ["normal", "eink"])
+def test_arriving_questions_preserve_reading_position(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    profile: str,
+) -> None:
+    page.set_viewport_size({"width": 1280, "height": 800})
+    server, transcript, _ = open_questions(
+        page, make_server, tmp_path, monkeypatch, profile=profile
+    )
+    panel = page.get_by_role("complementary", name="Answer questions")
+    panel.get_by_role("button", name="Discard answers", exact=True).click()
+    panel.get_by_role("button", name="Confirm discard answers").click()
+    page.evaluate("window.scrollTo(0, 200)")
+    wait_for_scroll_settled(page)
+    position = page.evaluate("window.scrollY")
+    indicator = page.get_by_role("button", name="Jump to page", exact=True)
+    page_number = indicator.inner_text().split("/")[0] if profile == "eink" else None
+    with transcript.open("a") as stream:
+        stream.write(record(3, "assistant", "❓ **Q30** - **Arrival**: Do not move me.\n➡️ Recommended"))
+    server.watches.open[-1].fire()
+    expect(panel).to_contain_text("Q30")
+    expect(page.locator(".follow-count")).to_have_text("1")
+    wait_for_scroll_settled(page)
+    assert page.evaluate("window.scrollY") == position
+    if profile == "eink":
+        assert indicator.inner_text().split("/")[0] == page_number
+        expect(page.locator(".transcript")).not_to_contain_text("Do not move me")
+    panel.get_by_role("button", name="Fold answers").click()
+    panel.get_by_role("button", name="Expand answers").click()
+    expect(page.locator(".question-highlight").first).to_contain_text("Do not move me")
+
+
+@pytest.mark.parametrize("profile", ["normal", "eink"])
+def test_reload_with_questions_keeps_initial_end_position(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    profile: str,
+) -> None:
+    open_questions(page, make_server, tmp_path, monkeypatch, profile=profile)
+    page.reload()
+    expect(page.get_by_role("complementary", name="Answer questions")).to_be_visible()
+    assert_at_transcript_end(page)
+    expect(page.locator(".question-highlight")).to_have_count(0)
 
 
 @pytest.mark.parametrize("profile", ["normal", "eink"])
@@ -39,6 +90,8 @@ def test_questions_follow_answer_steps_and_reply_is_visible(
             "data-variant", "tonal"
         )
 
+    panel.get_by_role("button", name="Fold answers").click()
+    panel.get_by_role("button", name="Expand answers").click()
     placed("Who should own this?")
     panel.get_by_role("textbox", name="Answer").fill("Operations")
     panel.get_by_role("button", name="Next (Enter)").click()

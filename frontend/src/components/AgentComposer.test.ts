@@ -9,6 +9,9 @@ describe("agent composer", () => {
         const question = {title: 'Choose', body: 'Pick', options: [], recommendation: null, start: 0, end: 1}
         const w = mount(AgentComposer, {props: {available: true, set: {questions: [{...question, number: 1}, {...question, number: 2}]}}})
         await w.vm.$nextTick()
+        expect(w.emitted('show')).toBeUndefined()
+        await w.get('[aria-label="Fold answers"]').trigger('click')
+        await w.get('[aria-label="Expand answers"]').trigger('click')
         expect(w.emitted('show')?.at(-1)).toEqual([0])
         await w.get('[aria-label="Next (Enter)"]').trigger('click')
         expect(w.emitted('show')?.at(-1)).toEqual([1])

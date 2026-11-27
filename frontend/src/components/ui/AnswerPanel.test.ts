@@ -58,6 +58,25 @@ it("opens a completely new source on its first question instead of the previous 
     expect(wrapper.find('textarea').exists()).toBe(true)
 })
 
+it("places questions only on user open or step actions, not initial display or source arrival", async () => {
+    const question = {number: 1, title: "Choice", body: "Choose", options: [], recommendation: null, start: 0, end: 1, sourceId: "old"}
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [question]}, available: true, initialOpen: true}})
+    await wrapper.vm.$nextTick()
+    expect(wrapper.emitted('show')).toBeUndefined()
+    await wrapper.setProps({set: {questions: [{...question, sourceId: 'new'}, {...question, number: 2, sourceId: 'new'}]}})
+    expect(wrapper.emitted('show')).toBeUndefined()
+    await wrapper.setProps({visible: false})
+    await wrapper.setProps({visible: true})
+    expect(wrapper.emitted('show')).toBeUndefined()
+    await wrapper.get('[aria-label="Fold answers"]').trigger('click')
+    await wrapper.get('[aria-label="Expand answers"]').trigger('click')
+    expect(wrapper.emitted('show')).toEqual([[0]])
+    await wrapper.get('[aria-label="Question 2, latest message"]').trigger('click')
+    await wrapper.get('[aria-label="Previous (Shift+Enter)"]').trigger('click')
+    await wrapper.get('[aria-label="Next (Enter)"]').trigger('click')
+    expect(wrapper.emitted('show')).toEqual([[0], [1], [0], [1]])
+})
+
 it("folds and unfolds the answer content", async () => {
     const set = {questions: [{number: 1, title: "Choice", body: "Choose", options: [], recommendation: null, start: 0, end: 1}]}
     const wrapper = mount(AnswerPanel, {props: {set, available: true}})
