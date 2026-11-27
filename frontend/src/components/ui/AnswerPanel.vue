@@ -41,7 +41,7 @@ const root = ref<HTMLElement>()
 const content = ref<HTMLElement>()
 async function focusAnswer() {
     await nextTick()
-    const target = content.value?.querySelector<HTMLElement>('input[type=radio]:checked') ?? content.value?.querySelector<HTMLElement>('input[type=radio], textarea, button[aria-label="Send answers"]')
+    const target = content.value?.querySelector<HTMLElement>('input[type=radio]:checked:not(:disabled)') ?? content.value?.querySelector<HTMLElement>('input[type=radio]:not(:disabled), textarea:not(:disabled), button[aria-label="Send answers"]:not(:disabled)') ?? root.value
     target?.focus()
 }
 async function openAnswers() { open.value = true; await focusAnswer() }

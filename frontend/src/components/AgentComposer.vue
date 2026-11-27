@@ -29,7 +29,7 @@ const emit = defineEmits<{send: [text: string]; "send-answers": [text: string]; 
 const text = defineModel<string>("draft", {default: ""})
 const saved = readItem("jailbee.composerExpanded")
 const expanded = ref(props.initialExpanded ?? (saved === null ? window.innerWidth >= 900 : saved === "1"))
-const root = ref<HTMLFormElement | null>(null)
+const root = ref<HTMLElement | null>(null)
 const answerPanel = ref<InstanceType<typeof AnswerPanel> | null>(null)
 async function focusMessage() {
     if (!expanded.value) await toggle(true)
@@ -61,7 +61,7 @@ function keydown(event: KeyboardEvent) {
 </script>
 
 <template>
-    <form ref="root" class="composer" :class="{collapsed: !expanded}" @submit.prevent="send">
+    <div ref="root" class="composer" :class="{collapsed: !expanded}">
         <div class="composer-input">
             <AnswerPanel ref="answerPanel" v-if="set" v-show="expanded" :key="answerKey" :set="set" :answers="answers" :available="available" :busy="sending || awaiting"
                 @update:answers="emit('update:answers', $event)" @send="emit('send-answers', $event)" @show="emit('show', $event)" @discard="emit('discard')">
@@ -80,7 +80,7 @@ function keydown(event: KeyboardEvent) {
             </div>
             <p v-if="expanded && statusText" class="composer-status" :class="{'is-error': statusError}" role="status" aria-live="polite">{{ statusText }}</p>
         </div>
-    </form>
+    </div>
 </template>
 
 <style scoped>

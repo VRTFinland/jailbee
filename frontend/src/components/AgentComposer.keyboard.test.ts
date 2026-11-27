@@ -76,6 +76,31 @@ it('does not send while busy or while discard confirmation is open', async () =>
     w.unmount()
 })
 
+it('does not submit a message from the note during discard confirmation', async () => {
+    const user = userEvent.setup()
+    const set = {questions: [{number: 1, title: 'Choose', body: 'Pick', options: [{letter: 'a', text: 'Alpha'}], recommendation: null, start: 0, end: 1}]}
+    const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, draft: 'draft message', set}})
+    await user.click(w.get('[aria-label="Expand answers"]').element)
+    await user.click(w.get('[aria-label="Discard answers"]').element)
+    await user.click(w.get('input:not([type="radio"])').element)
+    await user.keyboard('{Enter}')
+    expect(w.emitted('send')).toBeUndefined()
+    expect((w.get('textarea').element as HTMLTextAreaElement).value).toBe('draft message')
+    w.unmount()
+})
+
+it('returns from an unanswered summary using Shift+Enter', async () => {
+    const user = userEvent.setup()
+    const set = {questions: [{number: 1, title: 'Choose', body: 'Pick', options: [{letter: 'a', text: 'Alpha'}], recommendation: null, start: 0, end: 1}]}
+    const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set}})
+    await user.click(w.get('[aria-label="Expand answers"]').element)
+    await user.keyboard('{Enter}')
+    expect((w.get('[aria-label="Send answers"]').element as HTMLButtonElement).disabled).toBe(true)
+    await user.keyboard('{Shift>}{Enter}{/Shift}')
+    expect(document.activeElement).toBe(w.get('input[value="a"]').element)
+    w.unmount()
+})
+
 it('keeps focus and draft when a new source merges', async () => {
     const user = userEvent.setup()
     const first = {number: 1, title: 'First', body: 'Explain', options: [], recommendation: null, start: 0, end: 1, sourceId: 'one'}
