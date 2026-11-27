@@ -371,7 +371,7 @@ describe("SessionView live follow", () => {
     })
 
     it("lets a page-turn click interrupt an unfinished automatic follow", async () => {
-        updateSettings({displayProfile: "eink", einkFollow: true, pageControls: "bar"})
+        updateSettings({displayProfile: "eink", einkFollow: true})
         setPageGeometry(5000, 0)
         let y = 3200
         Object.defineProperty(window, "scrollY", {get: () => y, configurable: true})
@@ -386,7 +386,7 @@ describe("SessionView live follow", () => {
         })
         const {wrapper, append} = await mountLive("/repos/alpha/sessions/claude/s-1")
         await append(sessionKey, [answer])
-        await wrapper.get("button.prev").trigger("click")
+        await wrapper.get("button.back").trigger("click")
         scrollTo.mockClear()
         await append(sessionKey, [{...answer, id: "a2"}])
         expect(scrollTo).not.toHaveBeenCalled()
@@ -469,7 +469,7 @@ describe("SessionView in the e-ink profile", () => {
     })
 
     it("keeps page turns forward when the connection notice makes the header taller", async () => {
-        updateSettings({displayProfile: "eink", pageControls: "bar"})
+        updateSettings({displayProfile: "eink"})
         setPageGeometry(10000, 0)
         let y = 0
         let height = 120
@@ -495,14 +495,14 @@ describe("SessionView in the e-ink profile", () => {
         y = 0
         window.dispatchEvent(new Event("scroll"))
         await new Promise(resolve => requestAnimationFrame(resolve))
-        for (let i = 0; i < 5; i++) await wrapper.get("button.next").trigger("click")
-        expect(y).toBe(2960)
+        for (let i = 0; i < 5; i++) await wrapper.get("button.forward").trigger("click")
+        expect(y).toBe(3400)
         connection(false)
         height = 320
         observers.forEach((notify) => notify([], {} as ResizeObserver))
         await flushPromises()
-        await wrapper.get("button.next").trigger("click")
-        expect(y).toBe(3136)
+        await wrapper.get("button.forward").trigger("click")
+        expect(y).toBe(3840)
         wrapper.unmount()
     })
 

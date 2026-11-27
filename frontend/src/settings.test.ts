@@ -123,17 +123,11 @@ describe("settings", () => {
         }
     })
 
-    it("defaults page controls to Indicator and persists each supported mode", () => {
-        expect(settings.pageControls).toBe("indicator")
-        for (const pageControls of ["side", "bar", "indicator"] as const) {
-            updateSettings({pageControls})
-            reloadSettings()
-            expect(settings.pageControls).toBe(pageControls)
-            expect(readItem("jailbee.pageControls")).toBe(pageControls)
-        }
-        localStorage.setItem("jailbee.pageControls", "unknown")
+    it("ignores obsolete stored page controls", () => {
+        localStorage.setItem("jailbee.pageControls", "side")
         reloadSettings()
-        expect(settings.pageControls).toBe("indicator")
+        expect(settings).not.toHaveProperty("pageControls")
+        expect(settings.pageStep).toBe(100)
     })
 
     it("keeps font sizes within a readable range", () => {

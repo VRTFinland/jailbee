@@ -12,9 +12,6 @@ import Switch from "./ui/Switch.vue"
 import {
     DISPLAY_PROFILES,
     FONT_SIZE_RANGE,
-    PAGE_CONTROLS,
-    PAGE_CONTROL_LABELS,
-    type PageControls,
     PAGE_STEPS,
     type PageStep,
     settings,
@@ -150,9 +147,6 @@ function number(event: Event): number {
 
         <fieldset v-if="settings.displayProfile === 'eink'">
             <legend>Page turns</legend>
-            <Select native label="Page controls" class="setting-field" :model-value="settings.pageControls"
-                :options="PAGE_CONTROLS.map(value => ({value, label: PAGE_CONTROL_LABELS[value]}))"
-                @update:model-value="updateSettings({pageControls: $event as PageControls})" />
             <Select native label="Page step" aria-label="Page step" class="setting-field" :model-value="String(settings.pageStep)"
                 :options="PAGE_STEPS.map(step => ({value: String(step), label: `${step} %`}))"
                 @update:model-value="updateSettings({pageStep: Number($event) as PageStep})" />

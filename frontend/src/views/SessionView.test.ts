@@ -92,7 +92,7 @@ beforeEach(() => {
 afterEach(() => {
     removeItem("jailbee.showThinking")
     removeItem("jailbee.readingPositions")
-    updateSettings({displayProfile: "normal", showThinking: false, agentContext: "hidden", pageControls: "indicator"})
+    updateSettings({displayProfile: "normal", showThinking: false, agentContext: "hidden"})
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
     if (originalScrollIntoView) Object.defineProperty(Element.prototype, "scrollIntoView", originalScrollIntoView)

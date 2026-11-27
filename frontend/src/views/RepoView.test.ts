@@ -147,7 +147,8 @@ describe("RepoView", () => {
         updateSettings({displayProfile: "eink"})
         const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, {sessions}))
         const {wrapper} = await mountRepo(fetchMock)
-        expect(wrapper.find(".page-indicator").exists()).toBe(true)
+        expect(wrapper.findAll(".tap-zone")).toHaveLength(2)
+        expect(wrapper.find('nav[aria-label="Pages"]').exists()).toBe(false)
     })
 
     it("does not show transcript metadata in the repository menu", async () => {

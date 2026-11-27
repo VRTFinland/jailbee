@@ -68,10 +68,9 @@ defineEmits<{click: [event: MouseEvent]}>()
     cursor: default;
     color: color-mix(in srgb, var(--md-on-surface) calc(var(--md-disabled-content-opacity) * 100%), transparent);
 }
-/* E-ink has no greys: a disabled icon button keeps black ink and a dashed ring. */
-[data-theme="eink"] .icon-button:disabled {
-    color: var(--md-on-surface);
-    outline: 1px dashed var(--md-hairline);
-    outline-offset: calc(-1 * var(--md-space-4));
+/* Keep the target's slot without drawing disabled chrome on e-ink. */
+[data-theme="eink"] .icon-button:disabled,
+[data-profile="eink"] .icon-button:disabled {
+    visibility: hidden;
 }
 </style>

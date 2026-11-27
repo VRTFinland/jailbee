@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import IconButton from "../components/ui/IconButton.vue"
+import Button from "../components/ui/Button.vue"
 import StatusChip from "../components/ui/StatusChip.vue"
 import {agentStatus} from "../components/ui/status"
 import ReaderShortcuts from "../components/ReaderShortcuts.vue"
@@ -40,13 +41,9 @@ const transcriptEl = ref<HTMLElement | null>(null)
 const composerEl = ref<InstanceType<typeof AgentComposer> | null>(null)
 const composerHeight = ref(0)
 const answerJumpSpace = ref(false)
-const navHeight = ref(0)
 function measureComposer() {
     const composer = composerEl.value?.$el?.getBoundingClientRect() as DOMRect | undefined
-    const nav = document.querySelector(".page-nav")?.getBoundingClientRect()
     composerHeight.value = composer?.height || composerEl.value?.$el?.querySelector('.floating-button button')?.getBoundingClientRect().height || 0
-    navHeight.value = nav?.height ?? 0
-
 }
 const pager = usePager(
     () => readableTop.value,
@@ -303,9 +300,7 @@ watch(answerSet, () => {
     })
 })
 watch(shown, () => void nextTick(measureVisibility))
-watch([eink, () => settings.pageControls], () => void nextTick(() => {
-    const nav = document.querySelector(".page-nav")
-    if (nav) layoutObserver?.observe(nav)
+watch(eink, () => void nextTick(() => {
     measureComposer()
     pager.measure()
     measureVisibility()
@@ -525,8 +520,6 @@ async function load() {
         if (composerEl.value?.$el) layoutObserver?.observe(composerEl.value.$el as Element)
         measureComposer()
         await nextTick()
-        const nav = document.querySelector(".page-nav")
-        if (nav) layoutObserver?.observe(nav)
         pager.measure()
         measureVisibility()
         if (!positionReady) {
@@ -578,15 +571,16 @@ watch(
 </script>
 
 <template>
-    <div :class="{'answer-jump-space': answerJumpSpace}" :style="{'--session-readable-top': `${readableTop}px`, '--composer-height': `${composerHeight}px`, '--composer-nav-height': `${navHeight}px`}">
+    <div :class="{'answer-jump-space': answerJumpSpace}" :style="{'--session-readable-top': `${readableTop}px`, '--composer-height': `${composerHeight}px`}">
         <TitleBar @readable-top="readableTop = $event" :title="title" :crumbs="crumbs" context="session" :session="transcript ? {agent: transcript.agent, models: transcript.models, id: transcript.session_id} : null">
             <StatusChip v-if="agentState" :status="agentState.status" :label="agentState.label" pulse />
+            <Button v-if="eink && transcript" class="page-indicator" variant="text" narrow aria-label="Jump to page" @click="openJump()">{{ pager.page.value + 1 }} / {{ pager.pageCount.value }}</Button>
             <span v-if="transcript" class="follow-indicator">
                 <IconButton icon="page-down" :label="followLabel" :variant="!atTranscriptEnd || followCount ? 'tonal' : 'text'" @click="jump('end')" />
                 <span v-if="followCount" class="follow-count" aria-hidden="true">{{ followCount }}</span>
             </span>
         </TitleBar>
-        <div class="page" :class="{'beside-nav-page': eink && settings.pageControls !== 'bar'}">
+        <div class="page">
             <p v-if="dashboard && !dashboard.state.connected" class="notice ui-notice">Connecting…</p>
             <p v-if="error" class="notice ui-notice">{{ error }}</p>
             <p v-else-if="transcript === null" class="muted">Loading…</p>
@@ -668,13 +662,12 @@ watch(
                     </template>
                 </article>
                 <AgentComposer v-if="agentId === null && !chatDisabled" v-model:draft="draft" ref="composerEl" class="agent-composer"
-                    :class="{'beside-nav': eink && settings.pageControls !== 'bar'}"
                     :available="transcript.chat?.available ?? false" :set="answerSet" :answers="answerSequence?.answers" :newer="newerAnswerMessage" :answer-key="answerSessionKey"
                     :reason="transcript.chat?.message || 'Messaging is unavailable.'"
                     :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendFreeMessage" @send-answers="sendAnswers" @update:answers="answerSets.updateAnswers" @show="showQuestion" @discard="answerSets.dismiss()" />
             </template>
             <ReaderShortcuts v-model:open="shortcutsOpen" @close-auto-focus="restoreShortcutsFocus" />
-            <PageNav :pager="pager" jump-enabled @jump="openJump()" />
+            <PageNav :pager="pager" />
             <JumpPanel v-if="jumpPanelOpen" :entries="shown" :origin="jumpOrigin" @close="jumpPanelOpen = false" @select="selectJump" />
         </div>
     </div>
@@ -692,10 +685,11 @@ watch(
     height: var(--composer-height);
 }
 [data-profile="eink"] .page.page {
-    padding-bottom: var(--composer-nav-height);
-}
-[data-profile="eink"] .page.beside-nav-page {
     padding-bottom: 0;
+}
+.page-indicator { display: none; flex: none; }
+@media (min-width: 600px) {
+    .page-indicator { display: inline-flex; }
 }
 .answer-jump-space .page::after {
     height: max(var(--composer-height), calc(100dvh - var(--session-readable-top)));
@@ -712,13 +706,6 @@ watch(
 [data-profile="eink"] .agent-composer {
     left: max(var(--md-layout-page-tap-zone), var(--md-space-16), env(safe-area-inset-left));
     right: max(var(--md-layout-page-tap-zone), var(--md-space-16), env(safe-area-inset-right));
-    bottom: calc(var(--guard-bottom) + var(--composer-nav-height));
-}
-[data-profile="eink"] .agent-composer.collapsed {
-    bottom: calc(var(--guard-bottom) + var(--composer-nav-height) + var(--md-space-24));
-}
-[data-profile="eink"] .agent-composer.beside-nav {
-    right: max(calc(var(--page-controls-width) + var(--md-space-16)), env(safe-area-inset-right));
     bottom: var(--guard-bottom);
 }
 .muted {
