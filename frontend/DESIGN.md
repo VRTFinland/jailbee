@@ -42,6 +42,10 @@ All live in `src/components/ui/`.
 | A choice from a fixed list | `Select` | `v-model`, `label`, `options` (`SelectOption`), `placeholder`, `help`, `error`. `native` keeps the platform picker for measured preference pages, with the same field visuals and label/error wiring. |
 | A label, help and error around another control | `FieldFrame` | The frame `Field` and `Select` are built on. Bind the default slot's `controlAttrs(attrs)` onto the control; it sets the id, `aria-labelledby`, `aria-describedby` and `aria-invalid`. Never hand-roll label/help/error markup. |
 
+Transcript Markdown is rendered and sanitised on the server, including bare
+HTTP(S) URLs. Links open in a new tab with `noopener noreferrer nofollow`; code
+stays unlinked. The browser renders that HTML without a second linkification pass.
+
 `Button` and `IconButton` also accept `compact` for the transcript reader's
 26px bar / 28px indicator. Drawn chrome is compact, but a pseudo-element extends
 the hit area upwards to `--md-target-min`, never into the bottom guard. Leave

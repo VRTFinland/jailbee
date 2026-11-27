@@ -38,7 +38,9 @@ before editing `## Unreleased`.
   and per-message drafts that survive reloads; newer replies keep edited drafts
   available to send or discard, while untouched question sets follow the newest
   reply. In-flight sends remain authoritative across reconnects and transcript
-  reloads.
+  reloads. Bare HTTP(S) URLs in transcript prose become safe new-tab links,
+  excluding trailing sentence punctuation and leaving code unchanged
+  ([#174](https://github.com/VRTFinland/jailbee/issues/174)).
   Claude containers also default to unattended mode for both `claude` and
   `claude-jb`: bypass permissions without the acceptance dialog, no
   AskUserQuestion or EnterPlanMode tools, automatic rejection of remaining
