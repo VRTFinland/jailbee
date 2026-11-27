@@ -17,10 +17,12 @@ const mib = (value: number | null) => value === null ? null : value / 1048576
                 <p>{{ session.latest_task ?? 'Latest task unavailable' }}</p>
             </li></ul>
         </template>
+        <div v-if="shows('cpu') || shows('memory')" class="resources">
         <ResourceSparkline v-if="shows('cpu')" label="CPU" unit="%" :value="details.card.cpu.percent" :limit="details.card.cpu.limit_cores === null ? null : details.card.cpu.limit_cores * 100"
             :samples="details.history.map(s => ({at: s.at, value: s.cpu_percent}))" />
         <ResourceSparkline v-if="shows('memory')" label="MEM" unit="MiB" :value="mib(details.card.memory.used_bytes)" :limit="mib(details.card.memory.limit_bytes)"
             :samples="details.history.map(s => ({at: s.at, value: mib(s.memory_bytes)}))" />
+        </div>
         <p v-if="shows('git')">Git: ahead {{ details.card.git.ahead ?? 'unknown' }}, behind {{ details.card.git.behind ?? 'unknown' }}</p>
         <template v-if="shows('pr')">
             <p v-if="details.card.pr">PR #{{ details.card.pr.number }} · {{ details.card.pr.state ?? 'unknown state' }}</p>
@@ -37,6 +39,8 @@ const mib = (value: number | null) => value === null ? null : value / 1048576
     </div>
 </template>
 <style scoped>
+.resources { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--md-target-row) * 3)), 1fr)); gap: var(--md-space-8); }
+.resources > * { min-width: 0; }
 h4 { margin: var(--md-space-8) 0; font-size: var(--md-type-title-small-size); }
 p { margin: var(--md-space-8) 0; overflow-wrap: anywhere; }
 ul { margin: 0; padding-left: var(--md-space-16); }

@@ -4,7 +4,7 @@ import {Dashboard, DASHBOARD} from "../../dashboard"
 import type {SocketHandlers} from "../../socket"
 import {createMemoryHistory, createRouter} from "vue-router"
 import {createAppRouter} from "../../router"
-import type {ContainerRow} from "../../protocol"
+import {PROTOCOL_VERSION, type ContainerRow} from "../../protocol"
 import ContainerCard from "./ContainerCard.vue"
 import SettingsPanel from "../SettingsPanel.vue"
 
@@ -23,6 +23,42 @@ function render(value: ContainerRow) {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); document.body.innerHTML = "" })
 
 describe("ContainerCard details", () => {
+    it('closes a hover-open popover after pointer leave despite focus in the row', async () => {
+        vi.useFakeTimers()
+        vi.stubGlobal('matchMedia', vi.fn((query: string) => ({matches: query === '(pointer: fine)'})))
+        const card = mount(ContainerCard, {props: {row}, attachTo: document.body, global: {plugins: [createAppRouter(createMemoryHistory())]}})
+        ;(card.get('a').element as HTMLAnchorElement).focus()
+        await card.trigger('pointerenter', {pointerType: 'mouse'})
+        await vi.advanceTimersByTimeAsync(400)
+        expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+        await card.trigger('pointerleave')
+        await vi.advanceTimersByTimeAsync(250)
+        expect(document.querySelector('[role="dialog"]')).toBeNull()
+        card.unmount()
+    })
+    it('announces pinning and closes a keyboard-open popover when focus leaves', async () => {
+        vi.stubGlobal('matchMedia', vi.fn((query: string) => ({matches: query === '(pointer: fine)'})))
+        const card = mount(ContainerCard, {props: {row}, attachTo: document.body, global: {plugins: [createAppRouter(createMemoryHistory())]}})
+        const ring = card.get('button[aria-label="Show details for alpha"]')
+        ;(ring.element as HTMLButtonElement).focus()
+        await flushPromises()
+        expect(ring.attributes('aria-pressed')).toBe('false')
+        ;(document.querySelector('[aria-label="Close container details"]') as HTMLButtonElement).focus()
+        await flushPromises()
+        expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+        ;(card.get('a').element as HTMLAnchorElement).focus()
+        await flushPromises()
+        expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+        ;(document.body as HTMLElement).focus()
+        ;(card.get('a').element as HTMLAnchorElement).blur()
+        await flushPromises()
+        expect(document.querySelector('[role="dialog"]')).toBeNull()
+        await ring.trigger('click')
+        await flushPromises()
+        expect(ring.attributes('aria-pressed')).toBe('true')
+        expect(document.querySelector('[role="dialog"] [aria-label="Pinned"]')).not.toBeNull()
+        card.unmount()
+    })
     it('does not request details while tabbing to the navigation link, but opens from the ring', async () => {
         vi.stubGlobal('matchMedia', vi.fn((query: string) => ({matches: query === '(pointer: fine)'})))
         const send = vi.fn()
@@ -375,10 +411,10 @@ it("settings toggle sends independent lists and reset restores defaults", async 
     handlers.onMessage({type: "card_settings", v: 10, fields: [{name: "cpu", label: "CPU", card_default: true}], card: null, popup: null})
     const panel = mount(SettingsPanel, {global: {provide: {[DASHBOARD as symbol]: dashboard}}})
     await panel.get('[aria-label="CPU on Card"]').trigger('click')
-    expect(send).toHaveBeenCalledWith(expect.objectContaining({type: 'set_card_settings', v: 10, card: [], popup: null}))
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({type: 'set_card_settings', v: PROTOCOL_VERSION, card: [], popup: null}))
     handlers.onMessage({type: "card_settings", v: 10, fields: [{name: "cpu", label: "CPU", card_default: true}], card: [], popup: null, request_id: send.mock.calls[0][0].request_id})
     await panel.vm.$nextTick()
     await panel.get('button[data-reset-card-settings]').trigger('click')
-    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({type: 'set_card_settings', v: 10, card: null, popup: null}))
+    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({type: 'set_card_settings', v: PROTOCOL_VERSION, card: null, popup: null}))
     dashboard.stop()
 })

@@ -71,19 +71,18 @@ def test_front_page_card_columns_and_phone_overflow(server: E2EServer, logged_in
     assert logged_in.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
-def test_quiet_repository_expands_without_changing_filter(
+def test_quiet_repository_footer_shows_all_and_changes_filter(
     server: E2EServer, logged_in: Page
 ) -> None:
     server.push(snapshot_of(repo_group("work", container("work-sleep", "work", state="Stopped"))))
     logged_in.evaluate("localStorage.setItem('jailbee.containerFilter', 'active')")
     logged_in.reload()
-    button = logged_in.get_by_role("button", name="1 quiet container · 1 stopped")
-    expect(button).to_be_visible()
+    footer = logged_in.locator("footer")
+    expect(footer).to_contain_text("1 repository hidden · 1 quiet container · 1 stopped")
     expect(logged_in.get_by_role("link", name="sleep", exact=True)).to_have_count(0)
-    button.click()
+    footer.get_by_role("button", name="show all").click()
     expect(logged_in.get_by_role("link", name="sleep", exact=True)).to_be_visible()
-    button.click()
-    expect(logged_in.get_by_role("link", name="sleep", exact=True)).to_have_count(0)
+    expect(footer).to_have_count(0)
 
 
 def test_desktop_details_hover_focus_pin_and_dismiss(server: E2EServer, logged_in: Page) -> None:
@@ -137,10 +136,27 @@ def test_desktop_details_hover_focus_pin_and_dismiss(server: E2EServer, logged_i
     expect(
         panel.get_by_text("Uptime: unknown age · Base image: Ubuntu test image", exact=True)
     ).to_be_visible()
+    cpu_graph = panel.get_by_role("img", name=re.compile("CPU history"))
+    mem_graph = panel.get_by_role("img", name=re.compile("MEM history"))
+    cpu_box, mem_box = cpu_graph.bounding_box(), mem_graph.bounding_box()
+    assert cpu_box and mem_box
+    assert abs(cpu_box["y"] - mem_box["y"]) < 2
+    assert cpu_box["x"] + cpu_box["width"] <= mem_box["x"]
+    page.set_viewport_size({"width": 250, "height": 844})
+    cpu_box, mem_box = cpu_graph.bounding_box(), mem_graph.bounding_box()
+    assert cpu_box and mem_box
+    assert mem_box["y"] > cpu_box["y"] + cpu_box["height"]
+    page.set_viewport_size({"width": 1280, "height": 844})
     panel.hover()
     page.wait_for_timeout(450)
     expect(panel).to_be_visible()
+    page.mouse.move(1200, 800)
+    expect(panel).to_have_count(0)
+    row.hover()
+    expect(panel).to_be_visible()
     ring.click()
+    expect(ring).to_have_attribute("aria-pressed", "true")
+    expect(panel.get_by_role("img", name="Pinned")).to_be_visible()
     page.mouse.move(1200, 800)
     page.wait_for_timeout(450)
     expect(panel).to_be_visible()

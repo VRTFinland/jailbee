@@ -25,9 +25,13 @@ const pinned = ref(false)
 const sheet = ref(false)
 let pointerType: string | undefined
 let restoringFocus = false
+let openedBy: 'hover' | 'focus' = 'hover'
+let inRow = false
+let inPopup = false
+let popupElement: HTMLElement | null = null
 function coarse() { return typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches }
 function focus(event: FocusEvent) {
-    if (!restoringFocus && !coarse() && pointerType !== 'touch' && !(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node)) show()
+    if (!restoringFocus && !coarse() && pointerType !== 'touch' && !(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node) && !open.value) { openedBy = 'focus'; show() }
 }
 function pointer(event: PointerEvent) { pointerType = event.pointerType }
 function restoreFocus(event?: Event) {
@@ -36,7 +40,6 @@ function restoreFocus(event?: Event) {
     ring.value?.focus()
     void nextTick(() => { restoringFocus = false; pointerType = undefined })
 }
-const inContent = ref(false)
 const details = ref<ContainerDetailsView | null>(null)
 const error = ref<string | null>(null)
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -56,21 +59,29 @@ function request() {
 }
 function show() { clearTimer(); sheet.value = false; open.value = true }
 function enter(event?: PointerEvent) {
+    inRow = true
     clearTimer()
     if (event?.pointerType === 'touch' || (typeof matchMedia !== 'undefined' && !matchMedia('(pointer: fine)').matches)) return
-    if (!open.value) timer = setTimeout(show, 400)
+    if (!open.value) timer = setTimeout(() => { openedBy = 'hover'; show() }, 400)
 }
 function leave() {
     clearTimer()
-    if (!pinned.value) timer = setTimeout(() => {
-        if (!inContent.value && !ring.value?.closest('li')?.contains(document.activeElement)) open.value = false
+    if (!pinned.value && openedBy === 'hover') timer = setTimeout(() => {
+        if (!inRow && !inPopup) open.value = false
     }, 250)
+}
+function rowLeave() { inRow = false; leave() }
+function popupEnter(element: HTMLElement) { popupElement = element; inPopup = true; clearTimer() }
+function popupLeave() { inPopup = false; leave() }
+function focusLeave(event: FocusEvent) {
+    const target = event.relatedTarget as Node | null
+    if (!pinned.value && openedBy === 'focus' && !ring.value?.closest('li')?.contains(target) && !popupElement?.contains(target)) open.value = false
 }
 function pin() { clearTimer(); sheet.value = coarse(); pinned.value = true; open.value = true; pointerType = undefined }
 watch(open, value => {
     clearTimer()
     if (value) { error.value = null; request() }
-    else { pinned.value = false; inContent.value = false; cancel?.(); cancel = undefined; details.value = null; error.value = null }
+    else { pinned.value = false; inPopup = false; popupElement = null; cancel?.(); cancel = undefined; details.value = null; error.value = null }
 })
 watch(() => dashboard?.state.view, () => { if (open.value) request() })
 watch(() => dashboard?.state.connected, () => { if (open.value) request() })
@@ -103,8 +114,8 @@ function bytes(value: number | null): string {
     <ListRow wrap :to="{name: 'container', params: {name: row.name}}" :link-label="row.cells[0]" :link-description="descriptionId" :context="false" :attention="state.status === 'waiting'"
         class="row" :class="{nested: row.depth > 0}" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
         :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
-        @pointerenter="enter" @pointerleave="leave" @pointerdown="pointer" @focusout="leave">
-        <template #leading><button ref="ring" type="button" class="ring ui-focus-ring" :data-ring-status="state.status" :aria-label="`Show details for ${row.cells[0]}`" :aria-expanded="open" aria-haspopup="dialog" @focus="focus" @click.stop="pin"><Icon :name="icons[state.status] ?? 'question'" size="small" /></button></template>
+        @pointerenter="enter" @pointerleave="rowLeave" @pointerdown="pointer" @focusout="focusLeave">
+        <template #leading><button ref="ring" type="button" class="ring ui-focus-ring" :data-ring-status="state.status" :aria-label="`Show details for ${row.cells[0]}`" :aria-expanded="open" :aria-pressed="pinned" aria-haspopup="dialog" @focus="focus" @click.stop="pin"><Icon :name="icons[state.status] ?? 'question'" size="small" /></button></template>
         <template #title><span class="heading"><span class="name"><span class="indent">{{ row.indent }}</span>{{ row.cells[0] }}</span><span :id="descriptionId" class="age"><span class="state-word">{{ state.label }}</span><span v-if="shows('agent') && age" :aria-label="`Latest activity ${age} ago`"> · {{ age }}</span></span></span></template>
         <template v-if="chips.length" #trailing><div class="statuses"><StatusChip v-for="(chip, index) in chips" :key="index" v-bind="chip" /></div></template>
         <div v-if="row.card" class="metrics">
@@ -122,7 +133,7 @@ function bytes(value: number | null): string {
             <ContainerDetails v-if="details" :details="details" :fields="dashboard?.state.cardSettings?.popup" />
             <p v-else role="status">{{ error ?? 'Loading details…' }}</p>
         </Dialog>
-        <DetailsPopover v-else v-model:open="open" :anchor="ring" :title="row.cells[0]" @dismiss="restoreFocus" @enter="inContent = true; clearTimer()" @leave="inContent = false; leave()">
+        <DetailsPopover v-else v-model:open="open" :anchor="ring" :title="row.cells[0]" :pinned="pinned" @dismiss="restoreFocus" @enter="popupEnter" @leave="popupLeave" @ready="popupElement = $event" @focus-leave="focusLeave">
             <ContainerDetails v-if="details" :details="details" :fields="dashboard?.state.cardSettings?.popup" />
             <p v-else role="status">{{ error ?? 'Loading details…' }}</p>
         </DetailsPopover>

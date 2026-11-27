@@ -9,11 +9,13 @@ Revision: `10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7`
 
 The bundled vectors are Material Symbols **Outlined**, optical size 24, weight
 400, unfilled, from `symbols/web/<symbol>/materialsymbolsoutlined/<symbol>_24px.svg`.
-Only the SVG wrapper was replaced; the path geometry is unchanged. No icon font,
+The pin uses the filled `push_pin` variant from the same source. Only the SVG
+wrapper was replaced; the path geometry is unchanged. No icon font,
 external sprite or runtime request to Google is used.
 
 | Dashboard name | Material Symbol |
 | --- | --- |
+| pin | push_pin (filled) |
 | collapse-content | collapse_content |
 | expand-content | expand_content |
 | edit-square | edit_square |
