@@ -164,6 +164,48 @@ def test_session_summary_includes_the_same_container_attribution_as_the_list(hom
             assert summary["container"] == listed["container"]
 
 
+def test_transcript_reports_only_the_viewed_live_session_state(homes: Homes) -> None:
+    from jailbee.agent_status import AgentSummary, SessionMark
+    from tests.web_fakes import container, repo_group, snapshot_of
+
+    group = repo_group(
+        "alpha",
+        container(
+            "alpha-1",
+            repo="alpha",
+            agent_status=(
+                AgentSummary(
+                    "claude",
+                    "waiting",
+                    None,
+                    None,
+                    2,
+                    session_ids=(SESSION_A, SESSION_B),
+                    sessions=(SessionMark("busy", session_id=SESSION_A),),
+                ),
+            ),
+        ),
+    )
+    snapshots = FakeSourceFactory(initial=snapshot_of(group))
+    for client in open_client(homes, snapshots=snapshots):
+        from jailbee.web.protocol import PROTOCOL_VERSION
+
+        token = client.headers["Authorization"].removeprefix("Bearer ")
+        with client.websocket_connect("/api/ws") as socket:
+            socket.send_json({"type": "auth", "v": PROTOCOL_VERSION, "token": token})
+            socket.receive_json()
+            snapshots.only.push(snapshot_of(group))
+            socket.receive_json()
+            assert (
+                client.get(f"/api/repos/alpha/sessions/claude/{SESSION_A}").json()["agent_state"]
+                == "busy"
+            )
+            assert (
+                client.get(f"/api/repos/alpha/sessions/claude/{SESSION_B}").json()["agent_state"]
+                is None
+            )
+
+
 def test_session_summary_requires_login(client: TestClient) -> None:
     client.headers.pop("Authorization")
     assert client.get(f"/api/repos/alpha/sessions/claude/{SESSION_A}/summary").status_code == 401

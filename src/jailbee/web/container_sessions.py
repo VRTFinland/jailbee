@@ -121,6 +121,25 @@ def live_session_containers(snapshot: Snapshot | None, prefix: str) -> dict[tupl
     }
 
 
+def live_session_state(
+    snapshot: Snapshot | None, prefix: str, agent: str, session_id: str
+) -> str | None:
+    """Return the matching live session's own state, never the aggregate state."""
+    if snapshot is None:
+        return None
+    states = [
+        mark.state
+        for group in snapshot.groups
+        if group.prefix == prefix
+        for container in group.containers
+        for summary in container.agent_status
+        if summary.agent == agent
+        for mark in summary.sessions
+        if mark.session_id == session_id
+    ]
+    return states[0] if len(states) == 1 else None
+
+
 def _views(
     repo_sessions: RepoSessions, prefix: str, keys: list[tuple[str, str]], live: bool
 ) -> list[ContainerSessionView]:

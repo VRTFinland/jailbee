@@ -11,7 +11,11 @@ from starlette.concurrency import run_in_threadpool
 
 from jailbee.agent_input import sanitize_text
 from jailbee.web import auth_admin, chat
-from jailbee.web.container_sessions import live_session_containers, session_containers
+from jailbee.web.container_sessions import (
+    live_session_containers,
+    live_session_state,
+    session_containers,
+)
 from jailbee.web.deps import Context, RequireSession
 from jailbee.web.protocol import (
     ChatAvailability,
@@ -92,8 +96,6 @@ async def _transcript_view(
     if not ctx.scope.allows(prefix):
         raise HTTPException(status_code=404, detail="Unknown session")
     await ctx.homes_ready()
-    if ctx.deps.agent_chat:
-        await ctx.snapshot()
 
     def build() -> TranscriptView | None:
         found = load()
@@ -106,6 +108,9 @@ async def _transcript_view(
             last_activity=found.info.last_activity,
             models=list(found.info.models),
             entries=render_entries(found.entries, ctx.render_cache, meta),
+            agent_state=None
+            if subagent
+            else live_session_state(ctx.hub.latest(), prefix, found.agent, found.info.session_id),
             offset=found.offset,
             chat=(
                 ChatAvailability(

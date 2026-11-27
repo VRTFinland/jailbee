@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 10
+export const PROTOCOL_VERSION = 11
 
 export const CLOSE_UNAUTHORIZED = 4001
 export const CLOSE_PROTOCOL_MISMATCH = 4002
@@ -154,7 +154,8 @@ export interface TranscriptAppend {
     key: FollowKey
     entries: RenderedEntry[]
     offset: number
-    chat?: ChatAvailability
+    chat?: ChatAvailability | null
+    agent_state?: string | null
 }
 
 /** A subscription refused (unknown or hidden session): nothing follows. */
@@ -293,6 +294,7 @@ export interface TranscriptView {
     last_activity: string | null
     models: string[]
     entries: RenderedEntry[]
+    agent_state?: string | null
     chat?: ChatAvailability
     /** Byte offset the entries were read to: where a live subscription resumes. */
     offset: number

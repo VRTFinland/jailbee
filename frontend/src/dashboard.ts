@@ -38,7 +38,7 @@ export interface DashboardState {
 
 export interface FollowHandlers {
     /** New entries, in transcript order. */
-    onAppend(entries: RenderedEntry[], chat?: ChatAvailability): void
+    onAppend(entries: RenderedEntry[], chat?: ChatAvailability | null, agentState?: string | null): void
     /** The server refused the subscription; nothing more arrives. */
     onError?(message: string): void
 }
@@ -211,7 +211,7 @@ export class Dashboard {
                 const entry = this.follows.get(keyId(message.key))
                 if (entry === undefined) return
                 entry.offset = message.offset
-                entry.handlers.onAppend(message.entries, message.chat)
+                entry.handlers.onAppend(message.entries, message.chat, message.agent_state)
                 break
             }
             case "subscribe_error": {

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import IconButton from "../components/ui/IconButton.vue"
+import StatusChip from "../components/ui/StatusChip.vue"
+import {agentStatus} from "../components/ui/status"
 import ReaderShortcuts from "../components/ReaderShortcuts.vue"
 import {readerShortcuts} from "../readerShortcuts"
 import {useAnswerSets} from "../composables/useAnswerSets"
@@ -110,6 +112,7 @@ const sessionRef = computed(() => ({
 }))
 
 const transcript = ref<TranscriptView | null>(null)
+const agentState = computed(() => agentStatus(transcript.value?.agent_state ?? null))
 const answerSessionKey = computed(() => JSON.stringify([prefix.value, agent.value, sessionId.value, agentId.value]))
 const loadedAnswerSession = ref("")
 const error = ref<string | null>(null)
@@ -411,7 +414,8 @@ function startFollowing(view: TranscriptView) {
         },
         view.offset,
         settings.agentContext,
-        {onAppend: (entries, availability) => {
+        {onAppend: (entries, availability, state) => {
+            if (transcript.value === activeTranscript && transcript.value && state !== undefined) transcript.value.agent_state = state
             if (transcript.value === activeTranscript && transcript.value && availability) transcript.value.chat = availability
             if (transcript.value === activeTranscript) chat.observe(entries)
             appendQueue = appendQueue.then(async () => {
@@ -576,6 +580,7 @@ watch(
 <template>
     <div :class="{'answer-jump-space': answerJumpSpace}" :style="{'--session-readable-top': `${readableTop}px`, '--composer-height': `${composerHeight}px`, '--composer-nav-height': `${navHeight}px`}">
         <TitleBar @readable-top="readableTop = $event" :title="title" :crumbs="crumbs" context="session" :session="transcript ? {agent: transcript.agent, models: transcript.models, id: transcript.session_id} : null">
+            <StatusChip v-if="agentState" :status="agentState.status" :label="agentState.label" pulse />
             <span v-if="transcript" class="follow-indicator">
                 <IconButton icon="page-down" :label="followLabel" :variant="!atTranscriptEnd || followCount ? 'tonal' : 'text'" @click="jump('end')" />
                 <span v-if="followCount" class="follow-count" aria-hidden="true">{{ followCount }}</span>

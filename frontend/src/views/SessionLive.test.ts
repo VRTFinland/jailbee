@@ -80,6 +80,10 @@ async function mountLive(path: string) {
         wrapper,
         sent,
         append,
+        state: async (agent_state: string | null) => {
+            handlers!.onMessage({type: "append", v: PROTOCOL_VERSION, key: sessionKey, entries: [], offset: 420, agent_state})
+            await flushPromises()
+        },
         burst,
         hello,
         fetchMock,
@@ -112,6 +116,15 @@ afterEach(() => {
 })
 
 describe("SessionView live follow", () => {
+    it("shows the live session state and updates it without transcript entries", async () => {
+        const {wrapper, state} = await mountLive("/repos/alpha/sessions/claude/s-1")
+        await state("busy")
+        expect(wrapper.get("header").text()).toContain("working")
+        await state("waiting")
+        expect(wrapper.get("header").text()).toContain("waiting for you")
+        await state(null)
+        expect(wrapper.get("header").text()).not.toContain("waiting for you")
+    })
     it("offers a quiet title-bar control that jumps to the end", async () => {
         setPageGeometry(1000, 200)
         vi.spyOn(window, "scrollTo").mockImplementation(() => {})
