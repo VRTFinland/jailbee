@@ -169,6 +169,7 @@ def test_reused_question_numbers_keep_source_order_and_qualified_send_after_relo
     )
     expect(page.get_by_role("textbox", name="Message agent")).to_have_value(message)
     page.get_by_role("button", name="Send message").click()
+    expect(page.locator(".agent-composer .composer-status")).to_have_text("Waiting for transcript")
     expect(panel).to_have_count(0)
     assert incus.exec_with_input.call_args.args[2] == message
 
@@ -198,4 +199,5 @@ def test_eink_long_question_and_summary_turn_pages_without_swipe_scrolling(
         "Q50: a – An exact note."  # noqa: RUF001
     )
     page.get_by_role("button", name="Send message").click()
+    expect(page.locator(".agent-composer .composer-status")).to_have_text("Waiting for transcript")
     expect(panel).to_have_count(0)
