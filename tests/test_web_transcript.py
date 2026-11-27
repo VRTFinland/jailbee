@@ -237,7 +237,9 @@ def test_bare_url_in_an_answer_is_a_safe_link(client: TestClient, home: Path, sc
 
 
 @pytest.mark.timeout(3)
-@pytest.mark.parametrize("fragment", [" https://example.com", "(https://example.com ", " **see https://example.com**"])
+@pytest.mark.parametrize(
+    "fragment", [" https://example.com", "(https://example.com ", " **see https://example.com**"]
+)
 def test_bare_urls_after_long_prose_render_without_stalling(fragment: str) -> None:
     text = "a" * 16000 + fragment * 200
     entry = AssistantText(id="answer", timestamp=None, text=text, model=None)
@@ -305,8 +307,10 @@ def test_bare_url_keeps_surrounding_markdown_emphasis(
     marker: str, tag: str, prefix: str, punctuation: str
 ) -> None:
     entry = AssistantText(
-        id="answer", timestamp=None,
-        text=f"{marker}{prefix}https://example.com/bold{marker}{punctuation}", model=None
+        id="answer",
+        timestamp=None,
+        text=f"{marker}{prefix}https://example.com/bold{marker}{punctuation}",
+        model=None,
     )
 
     rendered = render_entries([entry], RenderCache())[0]
@@ -317,7 +321,9 @@ def test_bare_url_keeps_surrounding_markdown_emphasis(
 
 @pytest.mark.parametrize("prose", ["foo_bar", "(word_)", "*closed*", "**closed**"])
 @pytest.mark.parametrize("suffix", ["_", "*", "**"])
-def test_bare_url_keeps_literal_marker_suffix_after_unrelated_prose(prose: str, suffix: str) -> None:
+def test_bare_url_keeps_literal_marker_suffix_after_unrelated_prose(
+    prose: str, suffix: str
+) -> None:
     url = f"https://a.com/path{suffix}"
     entry = AssistantText(id="answer", timestamp=None, text=f"{prose} {url}", model=None)
 
@@ -325,7 +331,7 @@ def test_bare_url_keeps_literal_marker_suffix_after_unrelated_prose(prose: str, 
 
     assert isinstance(rendered, RenderedAssistant)
     assert f'href="{url}"' in rendered.html
-    assert f'>{url}</a>' in rendered.html
+    assert f">{url}</a>" in rendered.html
 
 
 def test_bare_url_keeps_nested_markdown_emphasis() -> None:
@@ -337,7 +343,7 @@ def test_bare_url_keeps_nested_markdown_emphasis() -> None:
 
     assert isinstance(rendered, RenderedAssistant)
     assert '<strong>bold <em>see <a href="https://a.com"' in rendered.html
-    assert '>https://a.com</a></em></strong>' in rendered.html
+    assert ">https://a.com</a></em></strong>" in rendered.html
 
 
 @pytest.mark.parametrize(
