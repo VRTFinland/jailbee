@@ -2442,7 +2442,17 @@ def test_dispatch_style_classifies_every_menu_verb():
         assert ddispatch.dispatch_style(verb) == "output", verb
     for verb in ("git push", "git pull"):
         assert ddispatch.dispatch_style(verb) == "report", verb
-    for verb in ("tmux", "shell", "ide", "chrome", "net loose", "restart", "destroy", "merge", "pr push"):
+    for verb in (
+        "tmux",
+        "shell",
+        "ide",
+        "chrome",
+        "net loose",
+        "restart",
+        "destroy",
+        "merge",
+        "pr push",
+    ):
         assert ddispatch.dispatch_style(verb) == "plain", verb
 
 

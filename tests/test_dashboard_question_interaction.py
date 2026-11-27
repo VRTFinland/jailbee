@@ -13,7 +13,17 @@ from tests.dashboard_fixtures import ci
 from tests.dashboard_pilot import make_app
 
 
-@pytest.mark.parametrize("argv", [["start", "alpha-a"], ["merge", "alpha-a"], ["git", "pull", "alpha-a"], ["pr", "push", "alpha-a"], ["git", "merge", "alpha-a"], ["git", "push", "alpha-a", "--merge"]])
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["start", "alpha-a"],
+        ["merge", "alpha-a"],
+        ["git", "pull", "alpha-a"],
+        ["pr", "push", "alpha-a"],
+        ["git", "merge", "alpha-a"],
+        ["git", "push", "alpha-a", "--merge"],
+    ],
+)
 def test_question_opens_after_dispatch_without_interaction(mocker, tmp_path, argv):
     def run(argv, *, on_prompt, **kwargs):
         on_prompt(Prompt(1, "text", "Name?"))
@@ -33,7 +43,17 @@ def test_question_opens_after_dispatch_without_interaction(mocker, tmp_path, arg
     asyncio.run(scenario())
 
 
-@pytest.mark.parametrize("argv", [["start", "alpha-a"], ["merge", "alpha-a"], ["git", "pull", "alpha-a"], ["pr", "push", "alpha-a"], ["git", "merge", "alpha-a"], ["git", "push", "alpha-a", "--merge"]])
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["start", "alpha-a"],
+        ["merge", "alpha-a"],
+        ["git", "pull", "alpha-a"],
+        ["pr", "push", "alpha-a"],
+        ["git", "merge", "alpha-a"],
+        ["git", "push", "alpha-a", "--merge"],
+    ],
+)
 def test_key_after_dispatch_defers_question(mocker, tmp_path, argv):
     release = Event()
 

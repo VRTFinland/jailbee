@@ -1555,4 +1555,3 @@ def test_a_failed_background_destroy_is_a_queue_row():
     from jailbee.dashboard.notifications import LIFECYCLE_JOB_KINDS
 
     assert background.JOB_DESTROY in LIFECYCLE_JOB_KINDS
-

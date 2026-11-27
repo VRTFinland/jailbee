@@ -1207,7 +1207,9 @@ def test_background_action_starts_without_output_and_allows_hand_offs(mocker, tm
 @pytest.mark.parametrize("argv", BACKGROUND_ARGVS)
 @pytest.mark.parametrize("failed", [False, True])
 @pytest.mark.parametrize("source", ["dashboard", "command_line"])
-def test_background_action_finishes_with_notice_and_queue_only(mocker, tmp_path, argv, failed, source):
+def test_background_action_finishes_with_notice_and_queue_only(
+    mocker, tmp_path, argv, failed, source
+):
     _children(mocker, failing=("alpha-a",) if failed else ())
     session, terminal = _one_repo(mocker, tmp_path, defer=True)
     if source == "command_line":
@@ -1255,7 +1257,9 @@ def test_pilot_merge_never_pushes_output_on_start_or_finish(mocker, tmp_path, fa
         app.session.run_dashboard_command("alpha-a", "container", ["merge", "alpha-a"])
         seen.append(len(app.screen_stack))
 
-    run = drive(mocker, [start, lambda app: seen.append(len(app.screen_stack))], [_pilot_group(tmp_path)])
+    run = drive(
+        mocker, [start, lambda app: seen.append(len(app.screen_stack))], [_pilot_group(tmp_path)]
+    )
     assert seen == [1, 1]
     assert next(iter(run.app.session.queue)).state == ("failed" if failed else "done")
 
