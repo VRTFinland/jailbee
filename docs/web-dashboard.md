@@ -88,9 +88,33 @@ Both values are neutral below 50% of their container limit, orange from 50%
 through 90%, and red above 90%. Without a limit, the host capacity from the
 shared snapshot is used; unavailable readings remain neutral. Git arrows show
 commits ahead of and behind the sync target; `?` means unavailable, not zero.
-Cards no longer repeat the terminal dashboard's column headers and cells.
-Container phases retain their labelled chips, and e-ink carries state through
-icons, words and hairlines rather than colour. The terminal dashboard is unchanged.
+A PR pill appears only when a pull request exists, and an inbox badge only for
+unread messages. Conflict and failed-job warnings have labelled error chips;
+the network icon distinguishes strict from loose egress. Waiting cards have an
+accented border and fill. Cards no longer repeat the terminal dashboard's column
+headers and cells. Container phases retain their labelled chips, and e-ink
+carries state through icons, words and hairlines rather than colour. The terminal
+dashboard is unchanged.
+
+An **N waiting for you** banner links to the first waiting container and disappears
+when nobody waits. Repository headings count waiting, working and error containers;
+wide layouts use two card columns. These summaries count containers, not sessions.
+
+Hover a card for about 400 ms or focus its status ring to inspect its full status
+without leaving the list. Click the ring to pin the desktop popover; Escape or
+clicking outside closes it. On a touch device, the labelled **Show details for …**
+ring button opens a bottom sheet instead. The rest of the card still opens the
+container page. Details include each agent session's state, activity age and latest
+task, CPU and memory history with values and limits, git and PR state, inbox,
+uptime, base image and mode, plus **Open container**. History covers roughly ten
+minutes, is fetched only while details are open, and lives only in the state
+service's memory: restarting that service clears it.
+
+**Settings > Container cards** has separate **Card** and **Popup** switches for each
+field, in a fixed order. The choices are shared across your devices on the server,
+independently of terminal dashboard columns. **Reset to defaults** restores the
+compact card fields and all details fields; PR and inbox stay conditional on a
+value.
 
 The right-edge **⋮** (Quick settings) menu filters front-page and repository container lists
 by **All**, **Running** (Incus state Running), or **Active** (a non-grey
@@ -101,8 +125,11 @@ freshness in both normal and e-ink profiles. The server refreshes ages and filte
 membership as time passes, even without a new state snapshot. Tooltips and accessible labels
 name each button; the selected button stays pressed. The choice is remembered
 in this browser and follows live snapshot updates (the e-ink display profile
-keeps its normal slow/on-demand refresh). Repositories with no retained rows
-are hidden while filtering. On the front page, an icon and the current filter word
+keeps its normal slow/on-demand refresh). Each repository accounts for filtered-out
+containers with an **N quiet containers** row, including the stopped count.
+Expand or collapse that row in place without changing the global filter or fetching
+another list. Card ordering stays stable, including when quiet containers return.
+On the front page, an icon and the current filter word
 (**All**, **Running** or **Active**) in the title bar open a one-tap filter menu.
 The front page has no separate device bar or filter notice, and the quick-settings
 icon has no filter dot. Repository pages retain their **Showing: … · show all** line.
@@ -110,8 +137,9 @@ The quick-settings menu retains the filters in its **View** section, including
 when the title bar is hidden or the e-ink profile is selected. On signed-in pages,
 the device name is its first information row and **Log out** its last action;
 logging out closes the live connection and returns to the login page.
-Nonmatching listed ancestors remain dimmed as context above matching children,
-so the tree stays intact. Tree prefixes are recomputed for the retained rows.
+Nonmatching listed orchestrators remain normal cards above matching children;
+connector lines and nesting explain their context without dimming. The protocol
+retains the context marker, and e-ink uses structural cues rather than opacity.
 This does not change the terminal dashboard's list.
 
 Children in the same repository appear indented under their orchestrator on

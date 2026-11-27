@@ -541,15 +541,30 @@ one dot per live session, activity age when known, CPU (top-style percent), memo
 in use and git ahead/behind counts. CPU and memory use neutral below 50%, orange
 at 50-90% and red above 90% of the container limit (host capacity when unset).
 Unknown readings/counts show `?`, never an invented zero. Cards do not repeat the
-terminal dashboard's columns; the terminal dashboard is unchanged.
+terminal dashboard's columns; the terminal dashboard is unchanged. PR and inbox
+badges appear only when valued; labelled warning chips, a strict/loose network icon
+and waiting-card emphasis expose actionable state. The front page adds a waiting
+banner, per-repository waiting/working/error counts and two columns on wide screens.
+Hover a card (~400 ms) or focus its status ring for desktop details; click the ring
+to pin, Escape/outside click to dismiss. On touch the ring opens a bottom sheet;
+the rest of the card still navigates. Details show session states/ages/tasks,
+CPU/memory sparklines with limits, git/PR, inbox, uptime, base image and mode.
+History is requested only while open and kept for ~10 minutes in state-service
+memory, never in the database. Restarting the service clears it.
+Settings > Container cards stores independent Card and Popup field toggles on the
+server, shared across devices; Reset to defaults restores the fixed-order defaults.
+These choices never change terminal columns.
 The front page and repository menus have three container filters: All,
 Running (Incus state Running), and Active (the terminal dashboard's non-grey
 agent marks, including idle sessions with an event less than 30 minutes old,
 regardless of session count or cell width). A bold `idle 5m` label explains
 recent-idle freshness, including on e-ink. The choice is remembered
-per browser and follows snapshots. Nonmatching ancestors stay dimmed for tree
-context; repositories without retained rows disappear. The front page shows the
-current filter as an icon and word in the title bar; tap it for All / Running /
+per browser and follows snapshots. A per-repository quiet-container row counts
+hidden rows (and stopped containers) and expands/collapses them locally without
+changing the filter. Orchestrator context cards retain normal emphasis; nesting
+and connectors explain the tree without dimming. Card order stays stable.
+The front page shows the current filter as an icon and word in the title bar;
+tap it for All / Running /
 Active. The front page has no separate device bar or filter notice, and the menu
 icon has no filter dot. Repository pages keep their `Showing: … · show all` line.
 The same filters remain in the menu's View section when the title bar is hidden,
