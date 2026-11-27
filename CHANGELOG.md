@@ -10,6 +10,13 @@ before editing `## Unreleased`.
 
 ### Added
 
+- The web transcript reader shows live agent state and a title-bar down arrow
+  that indicates follow state and counts unseen or pending messages. Returning
+  to the end reveals pending entries and resumes follow; no jump control covers
+  transcript text. E-ink paging uses margin taps and keys without side or bar
+  buttons; a title-bar page counter opens Jump on screens at least 600 px wide.
+  Disabled e-ink icon buttons keep an empty slot rather than a dashed ring
+  ([#177](https://github.com/VRTFinland/jailbee/issues/177)).
 - The web dashboard front page has compact container cards with agent-state
   rings, per-session state icons, activity age, CPU/memory load, git counts, conditional PR
   and inbox badges, warnings and network mode. Waiting cards stand out with an
@@ -39,27 +46,32 @@ before editing `## Unreleased`.
   starts at one row, grows to six rows, then scrolls inside; deleting text shrinks
   it. There is no insert-newline button or empty status row: a narrow status line
   appears only when needed, and no extra bottom padding separates the card from
-  the safe-area guard. Transcript trailing space follows the card's measured height. In answer-section free text, Enter advances to
-  the next step and then summary; option letters and arrows select answers, Enter advances and sends from the summary, and Escape folds the section. A fresh send
+  the safe-area guard. Transcript trailing space follows the card's measured height.
+  In answer-section free text, Enter advances to the next step; last Next fills
+  the normal message field for review and Send. Option letters and arrows select
+  answers, Shift+Enter goes back, and Escape folds the section. A fresh send
   result takes precedence over an availability reason for five seconds. Disabling
   web chat hides its send controls. The composer starts collapsed on mobile and
   expanded on desktop, remembers explicit visibility choices on the device, and
-  keeps the foldable answer section above the message field in the same card.
-  Collapsed, it leaves a floating edit icon with a pending-question badge, clear
-  of Jump to latest and e-ink page controls,
-  with no bar or reserved status row. Expanding shows unavailability reasons or
+  shows either the answer sheet or message field in the same card, with switches
+  that preserve drafts. Collapsed, it leaves a floating edit icon with a
+  pending-question badge, with no bar or reserved status row. Expanding shows unavailability reasons or
   a send result still within its five-second freshness window.
-  The answer section folds and expands using panel controls and shares the status line. **Discard answers** requires inline confirmation
+  The answer sheet shares the status line, hides optional notes behind an icon,
+  offers Yes/Other for recommendation-only questions, and uses compact footer
+  icons with shortcut tooltips. Opening it or changing steps reveals the question
+  below the title bar and pauses follow. **Discard answers** requires inline confirmation
   (**Keep answers** / **Confirm discard answers**). The reader opens at the latest
   messages (the last page on e-ink), except when a message anchor is specified;
-  reading positions are not remembered. Numbered questions in the latest reply
-  open a non-modal answer section with recommended choices, a final message preview,
-  and per-message drafts that survive reloads; newer replies keep edited drafts
+  reading positions are not remembered. Numbered questions open a non-modal answer
+  sheet with recommended choices and per-message drafts that survive reloads;
+  questionless follow-ups no longer hide unanswered sets. New question sets keep edited drafts
   merged with the latest questions in question-number order, with older sources
   marked in the steps with readable labels. Reused numbers retain earlier-source
   order after reload and get message-qualified answer lines. Merging preserves the
   open section, current question and input focus. One send or confirmed discard handles
-  the whole sequence; untouched older question sets drop out. In-flight sends remain authoritative
+  the whole sequence; a newer parsed set replaces untouched older questions, and
+  sending a free message dismisses the offered set. In-flight sends remain authoritative
   across reconnects and transcript reloads. Bare HTTP(S) URLs in transcript prose
   become safe new-tab links, excluding trailing sentence punctuation, preserving
   surrounding Markdown emphasis, and leaving code unchanged. Reader shortcuts `/`,

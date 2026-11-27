@@ -458,8 +458,8 @@ boundary as `jailbee agent say`, including multi-line text and busy sessions.
 The composer field starts at one row, grows to six rows, then scrolls inside;
 deleting text shrinks it. Enter sends and Shift+Enter adds a line. There is no
 insert-newline button; the phone keyboard Enter key is labelled Send. In answer-section free text,
-Enter advances to the next question and then the summary; only the summary's Send
-action sends. Enter does not send during IME composition. When chat is opted out, send controls
+Enter advances to the next question; last Next fills the message field for review,
+and only normal Send sends. Enter does not send during IME composition. When chat is opted out, send controls
 are hidden. The composer disables with a reason when temporarily unavailable; a
 refused send keeps its text. A narrow status line takes space only when it has text.
 There is no bottom padding beyond the safe-area guard, and the transcript's trailing
@@ -468,13 +468,14 @@ Collapsed, it leaves only a floating edit icon with a pending-question badge wit
 to see unavailability reasons or a still-fresh send result (five seconds).
 The composer starts collapsed on mobile and
 expanded on desktop, remembers explicit show/hide choices on the device, and
-preserves its draft when hidden. The answer section and message field share the
-same card, so messaging remains available while answering.
+preserves its draft when hidden. The answer sheet and message field are exclusive
+modes in the same card. Write message switches to the field; the pending-question
+chip switches back, retaining drafts.
 
 Reader keyboard shortcuts: `j` opens Jump, `/` focuses the message field, `.`
 opens answers, and `?` opens the shortcut reference (also in quick settings).
 In answers, option letters or arrow keys select, `y` accepts a yes recommendation,
-Enter advances or sends from the summary, Shift+Enter goes back, Tab reaches the
+Enter advances or fills the message field at the last step, Shift+Enter goes back, Tab reaches the
 note, and Escape leaves a text field or folds answers. In e-ink, `n`/`m` and
 PageUp/PageDown turn pages; use arrows for options labelled `n` or `m`. Page
 shortcuts do not run while typing, during composition, or over a dialog.
@@ -492,23 +493,26 @@ stripped before paste and auditing; text blank after stripping is refused.
 Same-pane sends are serialized, not terminal typing. Transcript confirmation has
 a bounded wait and resets on reconnect/reload, without cancelling in-flight sends.
 
-The latest assistant reply's numbered questions open a folded answer section above the message field at every width. Expand or fold it
-without hiding the field; hiding the entire card preserves answers and is distinct
-from discarding a draft. The compact title row holds the question, step pills,
-**Show in conversation** and fold/unfold; truncated question text can be shown in
-full on demand. The footer puts **Discard answers** left and **Next** right; free-text Enter
-advances through the questions to the summary, where **Send** is the only send
-action. Discard requires inline confirmation with **Keep answers** or **Confirm
-discard answers**. Answer send status and warnings share the composer's status row. It offers
-recommendations, per-answer notes and a summary-only Send with the exact outgoing
-message. Edited answers persist in this browser per session and source message;
+Numbered questions open an answer sheet with one step per question. Opening it or
+changing steps places and highlights the current question below the title bar,
+pausing follow. Recommendation-only questions offer Yes (recommended) and Other;
+Other opens and focuses the note and uses its text as the answer. Optional notes
+otherwise stay behind an active-when-filled icon. Open questions retain a visible
+text field. The footer icons provide discard, note, show-in-conversation,
+previous and next, with shortcut tooltips; step dots remain. Last Next builds
+the outgoing message in the normal field, editable before Send. That send still
+completes its sources after edits. There is no summary or answer-page pagination.
+Discard requires inline confirmation with **Keep answers** or **Confirm discard
+answers**. Answer status and warnings share the composer's status row.
+Edited answers persist in this browser per session and source message;
 a newer reply merges its questions and edited drafts into one question-number-ordered
 sequence, with older sources marked by readable message labels in the step row,
 tooltips and accessible labels (never raw ids). Reused numbers sort earlier-source
 first after reload and carry message labels in the outgoing text; unique numbers
 keep plain `Q<n>:` lines. Merging retains the section open state, current question and
-input focus. Untouched older sets drop out. One Send answers all sources;
-confirmed Discard dismisses them all. Reload restores the merged drafts, and
+input focus. Questionless follow-ups keep the latest unanswered set; a newer
+question set replaces untouched older questions. One Send answers all sources;
+confirmed Discard or sending a free message dismisses them all. Reload restores the merged drafts, and
 **Show in conversation** reveals the current question's own source, including
 buffered e-ink entries. Storage history is bounded; blocked storage degrades to
 an in-memory draft. Older questions remain answerable by number in free text.
@@ -524,8 +528,12 @@ wrapper and typed text in one record are displayed separately as metadata and a
 prompt; unknown XML-like tags remain typed text.
 Transcripts follow live entries at the end (opt-in on e-ink). Scrolling up,
 including keyboard or touch momentum, stops follow; reaching the end by hand
-restores it. Answer-start jumps leave long replies in place to read, and only
-jumps reaching the transcript end resume follow.
+restores it. The title-bar down arrow is quiet while following, highlighted off
+the end and badged for unseen/pending entries. It reveals pending entries and
+resumes follow at the end; no jump button floats over transcript text.
+Question/answer-start jumps leave long replies in place to read. The live session's
+agent state is labelled beside the title, static on e-ink/reduced motion and
+absent for past sessions.
 The right-edge ⋮ (Quick settings) menu is available on every page, with live body/code
 font-size steppers and an Auto / Light / Dark / E-ink theme cycler. Its Settings
 link opens an overlay (drawer on wide screens, bottom sheet on phones); Escape,
@@ -537,11 +545,11 @@ focus to its icon; Escape on the native Agent context select is left to that con
 Navigation closes the menu without restoring icon focus. Short screens paginate whole menu rows with up/down buttons,
 PageUp/PageDown (also n/m on e-ink), never a scrolling popover; e-ink has no shadow.
 Breadcrumbs link to parent views; session menus and title tooltips expose the
-agent, models and session ID. E-ink Page controls offers Indicator (default), Side
-buttons and Bar; Page step offers 100, 90, 75, 66 or 50 percent, with an overlap
-marker on forward turns. Edge zones, n/m and the bottom guard remain available.
-Jump to… or `j` lists prompts and links to Start, Latest answer and End; the
-indicator also opens it. Opening a transcript starts at its end (last e-ink
+agent, models and session ID. E-ink pages through margin taps and keys, without
+side or bar buttons. Page step offers 100, 90, 75, 66 or 50 percent, with an overlap
+marker on forward turns; the bottom guard remains. Jump to… or `j` lists prompts
+and links to Start, Latest answer and End. A title-bar page indicator also opens
+it on screens at least 600 px wide, hidden on narrower screens. Opening a transcript starts at its end (last e-ink
 page); explicit message anchors take precedence. Reading positions are not
 remembered. Show title bar hides the bar while leaving a floating
 ⋮ and parent navigation available.

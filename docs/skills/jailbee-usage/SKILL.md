@@ -1032,34 +1032,45 @@ reader uses the same send when
 `remote.web.agent_chat` is enabled (the default); `remote.ssh.agent_chat` separately
 gates the command over SSH and also defaults to true. Set either to false to opt out. Controls except newline/tab are stripped; leading
 `/` and `!` invoke Claude command and shell modes as at the terminal. The web
-reader also offers numbered questions in a non-modal answer section, with
-recommendations, summary-only send and browser-local drafts per source message.
+reader also offers numbered questions in a non-modal answer sheet, with
+recommendations and browser-local drafts per source message. It shows either the
+sheet or the message field: **Write message** switches to text and the pending-question
+chip switches back. Last Next fills the field for review and normal Send; edits
+to that built text still complete its sources. There is no separate summary.
 New questions merge with edited drafts into one number-ordered sequence; the step
 row marks older sources with readable message labels, never raw message ids. Equal
 question numbers are ordered earlier-source first, including after reload, and
 qualified with message labels in the outgoing text. A merge preserves the section's
 open state, current question and input focus. Send answers every source at once; confirmed Discard dismisses them all. Reload
-restores the merged drafts. Untouched older questions drop out as before.
+restores the merged drafts. Questionless follow-ups never displace unanswered
+questions; newer question sets replace untouched older ones. Sending a free
+message dismisses the active questions, persistently across reloads.
 The composer starts at one row, grows to six rows and then scrolls inside; deleting
 text shrinks it. Enter sends and Shift+Enter adds a line, without an insert-newline
 button. The phone keyboard Enter key is labelled Send. A narrow status line appears
 only when it has text. No padding sits below the card beyond the reader's safe-area
 guard; transcript trailing space follows the card's measured height. In answer-section free text,
-Enter advances through the questions to the summary, where **Send** is the only
-send action. IME composition does not send. Opting out hides send controls. The composer starts
+Enter advances through the questions, then fills the message field; only its normal
+**Send** sends the reviewed answer. IME composition does not send. Opting out hides send controls. The composer starts
 collapsed on mobile and expanded on desktop; explicit visibility choices are
 remembered on the device. Hiding preserves its draft and leaves only a floating
 edit icon with a pending-question badge, without a bar or status row. Expand to see unavailability reasons or
 a send result that is still fresh (five seconds); no toast is shown.
-The answer section folds above the always-available message field in the same card.
-Hiding the card preserves answers and the message draft. **Discard answers** requires
-inline confirmation with **Keep answers** or **Confirm discard answers**. Its compact title row contains
-the question, step pills and controls; answer status shares the composer row.
+The sheet and message field share the card but are mutually exclusive modes.
+Hiding the card or switching modes preserves answers and the message draft.
+Opening the sheet and changing its step places and highlights the question below
+the title bar, pausing follow. Recommendation-only questions offer **Yes
+(recommended)** / **Other**; Other opens the note and uses it as the answer.
+Optional notes otherwise stay behind an icon, active when they contain text.
+Footer icons provide discard, note, show-in-conversation, previous and next with
+shortcut tooltips. **Discard answers** requires inline confirmation with **Keep
+answers** or **Confirm discard answers**. The step dots remain; answer status
+shares the composer row.
 
 Reader keyboard shortcuts: `j` opens Jump, `/` focuses the message field, `.`
 opens answers, and `?` opens the shortcut reference (also in quick settings).
 In answers, option letters or arrow keys select, `y` accepts a yes recommendation,
-Enter advances or sends from the summary, Shift+Enter goes back, and Tab reaches
+Enter advances or fills the message field on the last step, Shift+Enter goes back, and Tab reaches
 the note. In a free-text answer, Shift+Enter inserts a newline: press Esc, then
 Shift+Enter to go back. Escape from a note focuses its question's answer control;
 from a free answer it leaves the field, and elsewhere it folds answers. During
@@ -1073,7 +1084,14 @@ option focused; use arrows for options labelled `n` or `m`. Page shortcuts do no
 run while typing, during composition, or over a dialog.
 
 The reader opens at the bottom (last page on e-ink), unless a message anchor is
-specified, and preserves the usual follow behaviour afterwards.
+specified, and preserves the usual follow behaviour afterwards. Its title-bar
+down arrow is quiet while following, highlighted off the end and badged for
+unseen/pending messages; tapping reveals pending entries and resumes follow at
+the end. No jump control floats over transcript text. The live session's agent
+state appears beside the title (static on e-ink/reduced motion); past sessions
+have no live state. E-ink uses margin taps and page keys without side/bar buttons.
+At 600 px and wider a title-bar page counter opens Jump; the menu and `j` work
+at every width.
 For disabled reasons, delivery status and auditing,
 see [web messaging](references/commands.md#web-dashboard).
 For the web front page's quiet-container expansion, card details (desktop popover
