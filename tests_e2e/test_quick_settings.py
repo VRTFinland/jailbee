@@ -261,7 +261,13 @@ def test_small_viewport_pages_show_every_context_row_in_order(
     expected_rows += (
         ["All", "Running", "Active"]
         if page_context == "containers"
-        else ["Jump to…", "Keyboard shortcuts", "Follow new messages", "Show thinking", "Agent context"]
+        else [
+            "Jump to…",
+            "Keyboard shortcuts",
+            "Follow new messages",
+            "Show thinking",
+            "Agent context",
+        ]
     )
     expected_rows.extend(["Settings", "Log out"])
     seen: list[str] = []
