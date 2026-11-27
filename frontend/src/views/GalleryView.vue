@@ -241,7 +241,7 @@ function typeStyle(token: string): Record<string, string> {
                     <div class="group">
                         <h3 class="group-title">Container details</h3>
                         <span :ref="el => detailAnchors[`${theme.id}-${profile.id}`] = el as HTMLElement"><Button variant="tonal" @click="detailOpen[`${theme.id}-${profile.id}`] = true">Show pinned details</Button></span>
-                        <DetailsPopover v-model:open="detailOpen[`${theme.id}-${profile.id}`]" :anchor="detailAnchors[`${theme.id}-${profile.id}`] ?? null" title="Pinned container details"><ContainerDetails :details="DETAILS_SAMPLE" /></DetailsPopover>
+                        <DetailsPopover v-model:open="detailOpen[`${theme.id}-${profile.id}`]" :anchor="detailAnchors[`${theme.id}-${profile.id}`] ?? null" :pinned="true" title="Pinned container details"><ContainerDetails :details="DETAILS_SAMPLE" /></DetailsPopover>
                         <Dialog title="Container sheet details" placement="sheet" close-label="Close container details">
                             <template #trigger><Button variant="tonal">Open details sheet</Button></template>
                             <ContainerDetails :details="DETAILS_SAMPLE" />
