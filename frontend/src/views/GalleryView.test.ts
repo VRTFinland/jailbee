@@ -72,14 +72,15 @@ describe("GalleryView", () => {
             const switches = panel.findAll('[role="switch"]')
             expect(switches.map((s) => [s.attributes("aria-checked"), s.attributes("disabled") !== undefined]))
                 .toEqual([["true", false], ["false", false], ["true", true], ["false", true], ["false", false]])
-            expect(panel.findAll(".status-chip").map((c) => c.attributes("data-status"))).toEqual([
+            const primitives = panel.findAll('.group').filter(group => group.get('.group-title').text() !== 'Container cards')
+            expect(primitives.flatMap(group => group.findAll(".status-chip")).map((c) => c.attributes("data-status"))).toEqual([
                 "running", "frozen", "stopped", "booting", "autostart", "job", "failed",
                 "waiting", "busy", "idle", "shell", "error", "error", "unknown", "idle",
                 "running", "booting", "failed", // the list rows' trailing chips
                 "running", "busy", "booting", "job", "waiting", // linked and wrapping rows
             ])
             expect(panel.text()).toContain("API error: overloaded")
-            const rows = panel.findAll(".list-row")
+            const rows = primitives.flatMap(group => group.findAll(".list-row"))
             expect(rows.map((r) => r.attributes("aria-current") ?? null)).toEqual(["true", null, null, null, null, null, null])
             expect(rows[0].find(".status-chip").exists()).toBe(true)
             expect(rows[3].find('[role="switch"]').exists()).toBe(true)

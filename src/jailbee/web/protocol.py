@@ -124,6 +124,46 @@ class ChildRelation(BaseModel):
     runner: str | None
 
 
+LoadLevel = Literal["ok", "mid", "hi"]
+
+
+class CardSession(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    agent: str
+    state: str
+    activity_age_seconds: float | None
+
+
+class CardCPU(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    percent: float | None
+    limit_cores: int | None
+    load_level: LoadLevel
+
+
+class CardMemory(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    used_bytes: int | None
+    limit_bytes: int | None
+    load_level: LoadLevel
+
+
+class CardGit(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    ahead: int | None
+    behind: int | None
+
+
+class ContainerCard(BaseModel):
+    """Structured browser facts, independent of the terminal column selection."""
+
+    model_config = ConfigDict(frozen=True)
+    sessions: list[CardSession]
+    cpu: CardCPU
+    memory: CardMemory
+    git: CardGit
+
+
 class ContainerRow(BaseModel):
     """One container: its name, fork-tree indent glyphs, agent state and cells.
 
@@ -144,6 +184,7 @@ class ContainerRow(BaseModel):
     state: str
     phase: str | None
     cells: list[str]
+    card: ContainerCard
     depth: int = 0
     orchestrator: bool = False
     child_count: int = 0

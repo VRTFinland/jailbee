@@ -1,4 +1,5 @@
 {
+    "load_levels": ["ok", "mid", "hi"],
     "states": [
         "Running",
         "Frozen",

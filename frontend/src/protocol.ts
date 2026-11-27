@@ -47,6 +47,15 @@ export interface ColumnHead {
     header: string
 }
 
+export type LoadLevel = "ok" | "mid" | "hi"
+
+export interface ContainerCardData {
+    sessions: {agent: string; state: string; activity_age_seconds: number | null}[]
+    cpu: {percent: number | null; limit_cores: number | null; load_level: LoadLevel}
+    memory: {used_bytes: number | null; limit_bytes: number | null; load_level: LoadLevel}
+    git: {ahead: number | null; behind: number | null}
+}
+
 export interface ContainerRow {
     name: string
     indent: string
@@ -58,6 +67,7 @@ export interface ContainerRow {
     /** Non-normal row phase from the dashboard core: booting, autostart, job, failed. */
     phase: string | null
     cells: string[]
+    card?: ContainerCardData
     depth: number
     orchestrator: boolean
     child_count: number

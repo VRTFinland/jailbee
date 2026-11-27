@@ -23,13 +23,24 @@ from jailbee.dashboard.fork_tree import fork_layout, name_prefix
 from jailbee.dashboard.format import RECENT_IDLE, row_phase
 from jailbee.dashboard.sorting import DEFAULT_SORT, sort_groups
 from jailbee.dashboard.visibility import filter_repo_groups, visible_repo_groups
-from jailbee.lifecycle import agent_compact_marks, format_duration_coarse
+from jailbee.lifecycle import (
+    _parse_cpu_limit,
+    _parse_memory_limit,
+    agent_compact_marks,
+    format_duration_coarse,
+)
 from jailbee.web.protocol import (
+    CardCPU,
+    CardGit,
+    CardMemory,
+    CardSession,
     ChildRelation,
+    ContainerCard,
     ColumnHead,
     ContainerFilterRows,
     ContainerRow,
     FrontPageView,
+    LoadLevel,
     RepoRow,
 )
 
@@ -84,7 +95,8 @@ def front_page_view(snapshot: Snapshot, scope: RemoteRepoScope, now: datetime) -
             RepoRow(
                 prefix=group.prefix,
                 containers=_rows(
-                    group.containers, specs, prefixes, parent_repos, child_counts, scope, now
+                    group.containers, specs, prefixes, parent_repos, child_counts, scope, now,
+                    snapshot,
                 ),
             )
             for group in groups
@@ -115,6 +127,50 @@ def _child_relation(
     )
 
 
+def _load_level(value: float | None, capacity: float | None) -> LoadLevel:
+    if value is None or capacity is None or capacity <= 0:
+        return "ok"
+    if value > capacity * 0.9:
+        return "hi"
+    return "mid" if value >= capacity * 0.5 else "ok"
+
+
+def _card(info: ContainerInfo, snapshot: Snapshot, now: datetime) -> ContainerCard:
+    system = snapshot.system
+    host_cpus = system.load.cpus if system and system.load else None
+    host_memory = system.memory.total if system and system.memory else None
+    cores = _parse_cpu_limit(info.cpu_limit)
+    memory = _parse_memory_limit(info.memory_limit)
+    raw_memory = (info.memory_limit or "").strip()
+    if host_memory and raw_memory.endswith("%") and raw_memory[:-1].isdigit():
+        percentage = int(raw_memory[:-1])
+        if 0 < percentage <= 100:
+            memory = host_memory * percentage // 100
+    capacity = cores or host_cpus
+    return ContainerCard(
+        sessions=[
+            CardSession(
+                agent=summary.agent, state=mark.state,
+                activity_age_seconds=max(0.0, (now - mark.stamp).total_seconds()) if mark.stamp is not None else None,
+            )
+            for summary in info.agent_status
+            for mark in agent_compact_marks((summary,), now, activity_age=True)
+        ],
+        cpu=CardCPU(
+            percent=info.cpu_percent, limit_cores=cores,
+            load_level=_load_level(info.cpu_percent, capacity * 100 if capacity else None),
+        ),
+        memory=CardMemory(
+            used_bytes=info.memory_usage, limit_bytes=memory,
+            load_level=_load_level(info.memory_usage, memory or host_memory),
+        ),
+        git=CardGit(
+            ahead=int(info.git_status.ahead_count) if info.git_status and info.git_status.ahead_count.isdigit() else None,
+            behind=int(info.git_status.behind_count) if info.git_status and info.git_status.behind_count.isdigit() else None,
+        ),
+    )
+
+
 def _rows(
     containers: list[ContainerInfo],
     specs: list[FieldSpec[ContainerInfo]],
@@ -123,6 +179,7 @@ def _rows(
     child_counts: Counter[str],
     scope: RemoteRepoScope,
     now: datetime,
+    snapshot: Snapshot,
 ) -> list[ContainerRow]:
     layout = fork_layout(containers)
     return [
@@ -143,6 +200,7 @@ def _rows(
             state=info.state,
             phase=row_phase(info),
             cells=[_plain(s.cell(info)) for s in specs],
+            card=_card(info, snapshot, now),
             depth=layout.depth.get(info.name, 0),
             orchestrator=info.grant is not None,
             child_count=child_counts[info.name],

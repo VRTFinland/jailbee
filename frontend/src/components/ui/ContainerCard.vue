@@ -1,0 +1,62 @@
+<script setup lang="ts">
+import {computed} from "vue"
+import type {ContainerRow} from "../../protocol"
+import ListRow from "./ListRow.vue"
+import Icon from "./Icon.vue"
+import StatusChip from "./StatusChip.vue"
+import {agentStatus, containerStatus, listStatuses} from "./status"
+import type {IconName} from "./material-symbols/paths"
+
+const props = defineProps<{row: ContainerRow; context?: boolean}>()
+const state = computed(() => agentStatus(props.row.agent) ?? containerStatus(props.row))
+const chips = computed(() => listStatuses(props.row).filter(chip => chip.status !== state.value.status || chip.emphasis))
+const icons: Record<string, IconName> = {waiting: "waiting", busy: "working", idle: "idle", shell: "job", error: "error", running: "running", frozen: "idle", stopped: "stopped", booting: "booting", autostart: "autostart", job: "job", failed: "failure"}
+const ages = computed(() => (props.row.card?.sessions ?? []).filter(s => agentStatus(s.state)?.status === state.value.status).map(s => s.activity_age_seconds).filter((age): age is number => age !== null))
+const age = computed(() => {
+    if (!ages.value.length) return null
+    const seconds = Math.max(0, Math.min(...ages.value))
+    return seconds < 60 ? `${Math.floor(seconds)}s` : seconds < 3600 ? `${Math.floor(seconds / 60)}m` : seconds < 86400 ? `${Math.floor(seconds / 3600)}h` : `${Math.floor(seconds / 86400)}d`
+})
+function bytes(value: number | null): string {
+    if (value === null) return "?"
+    if (value < 1024) return `${value} B`
+    const units = ["KiB", "MiB", "GiB", "TiB"]
+    let scaled = value / 1024
+    let i = 0
+    while (scaled >= 1024 && i < units.length - 1) { scaled /= 1024; i++ }
+    return `${Number(scaled.toFixed(1))} ${units[i]}`
+}
+</script>
+
+<template>
+    <ListRow wrap :to="{name: 'container', params: {name: row.name}}" :link-label="row.cells[0]" :context="context"
+        class="row" :class="{nested: row.depth > 0}" :data-container="row.name" :data-state="row.state"
+        :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined">
+        <template #title><span class="heading"><span class="ring" :data-ring-status="state.status" :aria-label="state.label"><Icon :name="icons[state.status] ?? 'question'" size="small" /></span><span class="name"><span class="indent">{{ row.indent }}</span>{{ row.cells[0] }}</span><span class="age"><span class="state-word">{{ state.label }}</span><span v-if="age" :aria-label="`Latest activity ${age} ago`"> · {{ age }}</span></span></span></template>
+        <template v-if="chips.length" #trailing><div class="statuses"><StatusChip v-for="(chip, index) in chips" :key="index" v-bind="chip" /></div></template>
+        <div v-if="row.card" class="metrics">
+            <span v-for="(session, index) in row.card.sessions" :key="index" class="session-dot" data-session :data-session-status="agentStatus(session.state)?.status" :aria-label="`${session.agent}: ${agentStatus(session.state)?.label ?? session.state}`" :title="`${session.agent}: ${agentStatus(session.state)?.label ?? session.state}`">●</span>
+            <span class="metric" :data-load="row.card.cpu.load_level" :aria-label="`CPU ${row.card.cpu.percent === null ? 'unknown' : `${row.card.cpu.percent}%`}`"><Icon name="settings" size="small" /> CPU {{ row.card.cpu.percent === null ? '?' : `${row.card.cpu.percent}%` }}</span>
+            <span class="metric" :data-load="row.card.memory.load_level" :aria-label="`Memory ${bytes(row.card.memory.used_bytes)}`"><Icon name="job" size="small" /> MEM {{ bytes(row.card.memory.used_bytes) }}</span>
+            <span class="metric" :aria-label="`Git: ahead ${row.card.git.ahead ?? 'unavailable'}, behind ${row.card.git.behind ?? 'unavailable'}`">↑{{ row.card.git.ahead ?? '?' }} ↓{{ row.card.git.behind ?? '?' }}</span>
+        </div>
+        <slot />
+    </ListRow>
+</template>
+
+<style scoped>
+.heading, .statuses, .metrics, .metric { display: inline-flex; align-items: center; gap: var(--md-space-8); }
+.heading, .statuses, .metrics { flex-wrap: wrap; }
+.name, .indent, .metrics { font-family: var(--md-font-mono); }
+.indent { white-space: pre; color: var(--md-on-surface-variant); }
+.ring { display: inline-flex; align-items: center; flex: none; width: var(--md-target-row); height: var(--md-target-row); justify-content: center; border: 1px solid currentColor; border-radius: var(--md-shape-full); color: var(--md-on-surface-variant); }
+.ring[data-ring-status="waiting"] { color: var(--md-primary); }
+.ring[data-ring-status="busy"] { color: var(--md-phase-job); }
+.ring[data-ring-status="error"], .ring[data-ring-status="failed"] { color: var(--md-error); }
+.age { padding: 0 var(--md-space-8); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-full); background: var(--md-surface-container-high); font-size: var(--md-type-label-medium-size); }
+.metrics { margin-top: var(--md-space-8); color: var(--md-on-surface-variant); }
+.metric[data-load="mid"] { color: var(--md-phase-booting); }
+.metric[data-load="hi"] { color: var(--md-error); }
+.session-dot { color: var(--md-primary); }
+.session-dot[data-session-status="error"] { color: var(--md-error); }
+</style>

@@ -76,11 +76,16 @@ the directory name cannot tell `/home/dev/app-api` from a directory `api` below
 `/home/dev/app`; the working directory recorded in the session itself decides,
 and a repository `app` does not list `app-api`'s sessions.
 
-Rows on the front page are styled like the terminal dashboard's: a container
-booting, in autostart, running another background job or in a failed job gets a
-coloured edge and a phase label, and a Stopped container is dimmed. The e-ink
-theme has no colour, so phases differ by edge style (dashed, dotted, double,
-heavy) and the label, and a Stopped row is drawn without top, right and bottom edges instead of a fade.
+Front-page and repository container cards show an agent-state ring with an icon
+and words, an activity-age pill when known, and one dot per live agent session.
+CPU is a top-style percentage (380% means 3.8 cores); memory shows bytes in use.
+Both values are neutral below 50% of their container limit, orange from 50%
+through 90%, and red above 90%. Without a limit, the host capacity from the
+shared snapshot is used; unavailable readings remain neutral. Git arrows show
+commits ahead of and behind the sync target; `?` means unavailable, not zero.
+Cards no longer repeat the terminal dashboard's column headers and cells.
+Container phases retain their labelled chips, and e-ink carries state through
+icons, words and hairlines rather than colour. The terminal dashboard is unchanged.
 
 The right-edge **⋮** (Quick settings) menu filters front-page and repository container lists
 by **All**, **Running** (Incus state Running), or **Active** (a non-grey
