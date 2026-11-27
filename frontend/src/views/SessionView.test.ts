@@ -455,6 +455,19 @@ describe("SessionView", () => {
         updateSettings({showThinking: false})
     })
 
+    it("pauses follow when an on-screen question is placed, until jump to end", async () => {
+        vi.spyOn(window, "scrollTo").mockImplementation(() => {})
+        const text = "❓ **Q1** - **Deploy**: Choose.\na) Canary\n➡️ a: Safe"
+        const view: TranscriptView = {...transcript, chat: {available: true, code: "available", message: ""}, entries: [{kind: "assistant", id: "question", timestamp: null, model: "m", html: "<p>❓ <strong>Q1</strong> - <strong>Deploy</strong>: Choose.</p><p>a) Canary<br>➡️ a: Safe</p>", text}]}
+        const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, view)))
+        expect(wrapper.find('.question-highlight').exists()).toBe(true)
+        const indicator = wrapper.get('header button[aria-label="Jump to end"]')
+        expect(indicator.attributes('data-variant')).toBe('tonal')
+        await indicator.trigger('click')
+        await flushPromises()
+        expect(indicator.attributes('data-variant')).toBe('text')
+    })
+
     it("highlights the title-bar indicator when the transcript end is off screen", async () => {
         vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
             return {top: 0, bottom: this.classList.contains("transcript") ? 3000 : 120} as DOMRect

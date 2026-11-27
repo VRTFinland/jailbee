@@ -593,7 +593,7 @@ watch(
             <StatusChip v-if="agentState" :status="agentState.status" :label="agentState.label" pulse />
             <Button v-if="eink && transcript" class="page-indicator" variant="text" narrow aria-label="Jump to page" @click="openJump()">{{ pager.page.value + 1 }} / {{ pager.pageCount.value }}</Button>
             <span v-if="transcript" class="follow-indicator">
-                <IconButton icon="page-down" :label="followLabel" :variant="!atTranscriptEnd || followCount ? 'tonal' : 'text'" @click="jump('end')" />
+                <IconButton icon="page-down" :label="followLabel" :variant="!following || !atTranscriptEnd || followCount ? 'tonal' : 'text'" @click="jump('end')" />
                 <span v-if="followCount" class="follow-count" aria-hidden="true">{{ followCount }}</span>
             </span>
         </TitleBar>
