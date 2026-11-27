@@ -70,7 +70,7 @@ opened from a gallery panel keeps that panel's look.
 
 ### Message composer
 
-The composer card owns a foldable answer section above its always-available message field, and a hidden floating edit button with a pending-count badge. The same card is used at every width; e-ink answer content paginates. The expanded composer uses `Field` with `multiline auto-grow`: one initial row,
+The composer card owns a foldable answer section above its always-available message field, and a hidden floating edit button with a pending-count badge. Opening answers focuses the selected option or free answer; option letters and arrows select, Enter advances or sends the summary, Shift+Enter goes back, and Escape leaves a field or folds the section. E-ink reserves n and m for the pager. The same card is used at every width; e-ink answer content paginates. The expanded composer uses `Field` with `multiline auto-grow`: one initial row,
 six visible rows maximum, no manual resize or insert-newline button. Enter sends,
 Shift+Enter inserts a newline and `enterkeyhint="send"` stays. Render the narrow
 polite status line only when it has text. The card has no bottom padding beyond

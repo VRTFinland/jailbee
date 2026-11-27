@@ -39,6 +39,13 @@ const question = computed(() => props.set.questions[step.value])
 const preview = computed(() => buildAnswerMessage(props.set, answers.value))
 const root = ref<HTMLElement>()
 const content = ref<HTMLElement>()
+async function focusAnswer() {
+    await nextTick()
+    const target = content.value?.querySelector<HTMLElement>('input[type=radio]:checked') ?? content.value?.querySelector<HTMLElement>('input[type=radio], textarea, button[aria-label="Send answers"]')
+    target?.focus()
+}
+async function openAnswers() { open.value = true; await focusAnswer() }
+defineExpose({openAnswers})
 const page = ref(0)
 const pages = ref(1)
 const eink = ref(false)
@@ -72,9 +79,39 @@ function syncPage() {
         ? pages.value - 1 : Math.floor(el.scrollTop / el.clientHeight)
 }
 function answerKey(event: KeyboardEvent) {
-    if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return
-    event.preventDefault()
-    if (!props.busy && question.value) step.value++
+    if (!open.value || event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.ctrlKey || event.altKey || event.metaKey || confirmingDiscard.value) return
+    const target = event.target as HTMLElement
+    const textField = target.matches('textarea, input:not([type=radio]), select, [contenteditable=true]')
+    if (event.key === 'Escape') {
+        event.preventDefault()
+        if (textField && question.value && question.value.options.length) void focusAnswer()
+        else if (textField && question.value && question.value.recommendation === 'yes') void focusAnswer()
+        else { open.value = false; void nextTick(() => root.value?.querySelector<HTMLElement>('[aria-label="Expand answers"]')?.focus()) }
+        return
+    }
+    if (event.key === 'Enter') {
+        if (target.closest('button') && target.getAttribute('aria-label') !== 'Send answers') return
+        if (textField && event.shiftKey && target.tagName === 'TEXTAREA') return
+        event.preventDefault()
+        if (props.busy) return
+        if (event.shiftKey) step.value = Math.max(0, step.value - 1)
+        else if (question.value) step.value++
+        else if (props.available && answers.value.every(answer => answer.value.trim())) emit('send', preview.value)
+        void focusAnswer()
+        return
+    }
+    if (textField || !question.value || props.busy || event.shiftKey) return
+    const radios = Array.from(content.value?.querySelectorAll<HTMLInputElement>('input[type=radio]:not(:disabled)') ?? [])
+    let radio: HTMLInputElement | undefined
+    if (['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'].includes(event.key)) {
+        const index = radios.findIndex(item => item.checked)
+        const delta = ['ArrowUp', 'ArrowLeft'].includes(event.key) ? -1 : 1
+        radio = radios[(index + delta + radios.length) % radios.length]
+    } else if (!(eink.value && ['n', 'm'].includes(event.key.toLowerCase()))) {
+        const key = event.key.toLowerCase()
+        radio = radios.find(item => item.value === key || (key === 'y' && item.value === 'yes'))
+    }
+    if (radio) { event.preventDefault(); updateAnswer(step.value, 'value', radio.value); radio.focus() }
 }
 function pageKey(event: KeyboardEvent) {
     if (!eink.value || !['PageUp', 'PageDown'].includes(event.key)) return
@@ -101,7 +138,7 @@ onBeforeUnmount(() => { resize?.disconnect(); mutation?.disconnect(); profileObs
 </script>
 
 <template>
-    <aside ref="root" class="answer-panel" aria-label="Answer questions" @keydown="pageKey">
+    <aside ref="root" class="answer-panel" aria-label="Answer questions" @keydown="pageKey($event); answerKey($event)">
         <header class="panel-header">
             <span class="question-title" :title="question ? `Q${question.number} · ${question.title} — ${question.body}` : 'Summary'">{{ question ? `Q${question.number} · ${question.title} — ${question.body}` : 'Summary' }}</span>
             <nav class="steps" aria-label="Answer steps">
@@ -109,7 +146,7 @@ onBeforeUnmount(() => { resize?.disconnect(); mutation?.disconnect(); profileObs
                 <button type="button" aria-label="Summary" :aria-current="step === set.questions.length ? 'step' : undefined" @click="step = set.questions.length"><span class="dot" aria-hidden="true" /></button>
             </nav>
             <IconButton v-if="question" icon="jump" label="Show in conversation" @click="emit('show', step)" />
-            <IconButton :icon="open ? 'collapse-content' : 'expand-content'" :label="open ? 'Fold answers' : 'Expand answers'" :aria-expanded="open" @click="open = !open" />
+            <IconButton :icon="open ? 'collapse-content' : 'expand-content'" :label="open ? 'Fold answers' : 'Expand answers'" :aria-expanded="open" @click="open ? open = false : openAnswers()" />
         </header>
         <div v-if="open" ref="content" class="panel-content" @scroll="syncPage" @focusin="nextTick(syncPage)">
             <slot name="sets" />
@@ -122,7 +159,7 @@ onBeforeUnmount(() => { resize?.disconnect(); mutation?.disconnect(); profileObs
                         <span>{{ option.letter }}) {{ option.text }} <strong v-if="question.recommendation === option.letter">Recommendation</strong></span>
                     </label>
                 </fieldset>
-                <Field v-if="!question.options.length" :model-value="answers[step].value" label="Answer" multiline placeholder="Enter for next step; Shift+Enter for a new line" enterkeyhint="next" :disabled="busy" @keydown="answerKey" @update:model-value="updateAnswer(step, 'value', $event)" />
+                <Field v-if="!question.options.length" :model-value="answers[step].value" label="Answer" multiline placeholder="Enter for next step; Shift+Enter for a new line" enterkeyhint="next" :disabled="busy" @update:model-value="updateAnswer(step, 'value', $event)" />
                 <Field :model-value="answers[step].note" label="Optional note" :disabled="busy" @update:model-value="updateAnswer(step, 'note', $event)" />
             </template>
             <template v-else>
@@ -139,7 +176,7 @@ onBeforeUnmount(() => { resize?.disconnect(); mutation?.disconnect(); profileObs
                 </template>
                 <Button v-else variant="danger" aria-label="Discard answers" :disabled="busy" @click="confirmingDiscard = true">Discard answers</Button>
                 <template v-if="!confirmingDiscard">
-                    <Button v-if="question" variant="primary" aria-label="Next step" @click="step++">Next</Button>
+                    <Button v-if="question" variant="primary" aria-label="Next step" @click="step++">Next ↵</Button>
                     <Button v-else variant="primary" aria-label="Send answers" :disabled="!available || busy || answers.some(answer => !answer.value.trim())" @click="emit('send', preview)">Send</Button>
                 </template>
             </footer>

@@ -33,7 +33,7 @@ before editing `## Unreleased`.
   it. There is no insert-newline button or empty status row: a narrow status line
   appears only when needed, and no extra bottom padding separates the card from
   the safe-area guard. Transcript trailing space follows the card's measured height. In answer-panel free text, Enter advances to
-  the next step and then summary; only summary Send submits answers. A fresh send
+  the next step and then summary; option letters and arrows select answers, Enter advances and sends from the summary, and Escape folds the section. A fresh send
   result takes precedence over an availability reason for five seconds. Disabling
   web chat hides its send controls. The composer starts collapsed on mobile and
   expanded on desktop, remembers explicit visibility choices on the device, and

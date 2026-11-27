@@ -30,6 +30,17 @@ const text = defineModel<string>("draft", {default: ""})
 const saved = readItem("jailbee.composerExpanded")
 const expanded = ref(props.initialExpanded ?? (saved === null ? window.innerWidth >= 900 : saved === "1"))
 const root = ref<HTMLFormElement | null>(null)
+const answerPanel = ref<InstanceType<typeof AnswerPanel> | null>(null)
+async function focusMessage() {
+    if (!expanded.value) await toggle(true)
+    else root.value?.querySelector<HTMLTextAreaElement>('.composer-controls textarea')?.focus()
+}
+async function openAnswers() {
+    if (!expanded.value) await toggle(true)
+    await nextTick()
+    await answerPanel.value?.openAnswers()
+}
+defineExpose({focusMessage, openAnswers})
 async function toggle(value: boolean) {
     if (!value && !freshResult.value) resultDismissed.value = true
     expanded.value = value
@@ -52,7 +63,7 @@ function keydown(event: KeyboardEvent) {
 <template>
     <form ref="root" class="composer" :class="{collapsed: !expanded}" @submit.prevent="send">
         <div class="composer-input">
-            <AnswerPanel v-if="set" v-show="expanded" :key="answerKey" :set="set" :answers="answers" :available="available" :busy="sending || awaiting"
+            <AnswerPanel ref="answerPanel" v-if="set" v-show="expanded" :key="answerKey" :set="set" :answers="answers" :available="available" :busy="sending || awaiting"
                 @update:answers="emit('update:answers', $event)" @send="emit('send-answers', $event)" @show="emit('show', $event)" @discard="emit('discard')">
                 <template #sets><p v-if="newer" role="status" class="ui-notice">A newer message arrived. These answers still belong to their original questions.</p></template>
             </AnswerPanel>

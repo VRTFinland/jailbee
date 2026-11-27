@@ -105,6 +105,25 @@ def open_questions(
     return server, transcript, incus
 
 
+def test_keyboard_answers_send_full_round(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, _, incus = open_questions(page, make_server, tmp_path, monkeypatch)
+    panel = page.get_by_role("complementary", name="Answer questions")
+    panel.get_by_role("button", name="Expand answers").focus()
+    page.keyboard.press("Enter")
+    page.keyboard.type("Owner team")
+    page.keyboard.press("Enter")
+    page.keyboard.press("b")
+    page.keyboard.press("Enter")
+    page.keyboard.press("Enter")
+    expect(page.locator(".composer-status")).to_have_text("Waiting for transcript")
+    assert incus.exec_with_input.call_args.args[2] == "Q1: Owner team\nQ12: b"
+
+
 @pytest.mark.parametrize("width", [390, 1280])
 @pytest.mark.parametrize("profile", ["normal", "eink"])
 def test_card_hides_questions_and_shows_pending_badge(
