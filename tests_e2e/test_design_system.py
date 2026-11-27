@@ -116,7 +116,7 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
         # History plots also expose role=img; only the bundled icon catalogue
         # has labelled Icon SVGs. Check every icon's ink separately below.
         icons = panel.locator("svg.icon").and_(panel.get_by_role("img"))
-        expect(icons).to_have_count(36)
+        expect(icons).to_have_count(37)
         for icon in icons.all():
             expect(icon).to_be_visible()
             # A real vector with painted geometry, not a missing font glyph or external image.
@@ -131,8 +131,23 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
         assert [fill for fill, _ in ink] == [colour for _, colour in ink], name
         if "E-ink theme" in name:
             assert {fill for fill, _ in ink} <= {"rgb(0, 0, 0)", "rgb(255, 255, 255)"}, name
-        if "Dark theme" in name:
+        if name == "Dark theme, normal profile":
             assert "rgb(0, 0, 0)" not in {fill for fill, _ in ink}, name
+        if name == "Dark theme, e-ink profile":
+            for icon in panel.locator("svg.icon").all():
+                if (
+                    icon.locator("path").evaluate("el => getComputedStyle(el).fill")
+                    != "rgb(0, 0, 0)"
+                ):
+                    continue
+                assert icon.evaluate("el => !!el.closest('.metric[data-load], .metric.network')")
+                assert icon.evaluate("""el => {
+                    for (let node = el.parentElement; node; node = node.parentElement) {
+                        const bg = getComputedStyle(node).backgroundColor;
+                        if (bg !== 'rgba(0, 0, 0, 0)') return bg === 'rgb(255, 255, 255)';
+                    }
+                    return false;
+                }""")
 
     sizes = page.get_by_role("region", name="Light theme, normal profile").get_by_label(
         "Icon sizes", exact=True
