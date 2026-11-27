@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import IconButton from "../components/ui/IconButton.vue"
 import Button from "../components/ui/Button.vue"
+import StatusChip from "../components/ui/StatusChip.vue"
+import {agentStatus} from "../components/ui/status"
 import ReaderShortcuts from "../components/ReaderShortcuts.vue"
 import {readerShortcuts} from "../readerShortcuts"
-import {useAnswerSets} from "../composables/useAnswerSets"
+import {useAnswerSets, type AnswerSequence} from "../composables/useAnswerSets"
 import {parseQuestionSet} from "../questions"
 import AgentComposer from "../components/AgentComposer.vue"
 import TranscriptEntry from "../components/ui/TranscriptEntry.vue"
@@ -38,13 +41,9 @@ const transcriptEl = ref<HTMLElement | null>(null)
 const composerEl = ref<InstanceType<typeof AgentComposer> | null>(null)
 const composerHeight = ref(0)
 const answerJumpSpace = ref(false)
-const navHeight = ref(0)
 function measureComposer() {
     const composer = composerEl.value?.$el?.getBoundingClientRect() as DOMRect | undefined
-    const nav = document.querySelector(".page-nav")?.getBoundingClientRect()
     composerHeight.value = composer?.height || composerEl.value?.$el?.querySelector('.floating-button button')?.getBoundingClientRect().height || 0
-    navHeight.value = nav?.height ?? 0
-
 }
 const pager = usePager(
     () => readableTop.value,
@@ -110,6 +109,7 @@ const sessionRef = computed(() => ({
 }))
 
 const transcript = ref<TranscriptView | null>(null)
+const agentState = computed(() => agentStatus(transcript.value?.agent_state ?? null))
 const answerSessionKey = computed(() => JSON.stringify([prefix.value, agent.value, sessionId.value, agentId.value]))
 const loadedAnswerSession = ref("")
 const error = ref<string | null>(null)
@@ -179,25 +179,42 @@ const answerSets = useAnswerSets(
 )
 const {sequence: answerSequence, hasNewer: newerAnswerMessage} = answerSets
 const answerSet = computed(() => agentId.value === null && loadedAnswerSession.value === answerSessionKey.value ? answerSequence.value?.set ?? null : null)
-async function sendAnswers(text: string) {
+let builtAnswers: {sequence: AnswerSequence; session: string} | null = null
+function captureAnswers() {
+    const sequence = answerSequence.value
+    builtAnswers = sequence ? {sequence: {set: {questions: sequence.set.questions.map(question => ({...question, options: question.options.map(option => ({...option}))}))}, answers: sequence.answers.map(answer => ({...answer})), sourceIds: [...sequence.sourceIds]}, session: answerSessionKey.value} : null
+}
+async function sendFreeMessage(text: string) {
     const sent = answerSequence.value
     const sourceSession = answerSessionKey.value
-    if (sent && await sendMessage(text) && sourceSession === answerSessionKey.value) {
-        answerSets.complete(sent)
-        // The reply lands at the transcript end: drop the viewport-tall spacer a
-        // "Show in conversation" jump left and follow the live answer.
-        following.value = true
-        scrollToEnd()
+    if (await sendMessage(text) && sourceSession === answerSessionKey.value) {
+        if (sent) answerSets.dismiss(sent.sourceIds)
         await nextTick()
+        await jump("end")
+    }
+}
+async function sendAnswers(text: string) {
+    const built = builtAnswers
+    const sent = built && answerSets.snapshotForSend(built.sequence)
+    if (built && sent && await sendMessage(text) && built.session === answerSessionKey.value) {
+        answerSets.complete(sent)
+        if (builtAnswers === built) {
+            builtAnswers = null
+            composerEl.value?.clearPendingAnswer()
+        }
+        await nextTick()
+        await jump("end")
         await composerEl.value?.focusMessage()
     }
 }
+let queuedQuestion: number | null = null
 let highlighted: HTMLElement[] = []
 function clearQuestionHighlight() {
     highlighted.forEach(el => el.classList.remove("question-highlight"))
     highlighted = []
 }
 async function showQuestion(index: number) {
+    if (!positionReady) { queuedQuestion = index; return }
     const question = answerSet.value?.questions[index]
     if (!question) return
     if (pending.value.some(entry => (entry.message_id ?? entry.id) === question.sourceId)) await applyPending()
@@ -227,37 +244,17 @@ const following = ref(false)
 let lastScrollY = window.scrollY
 let programmaticScroll = false
 let scrollFrame: number | undefined
-const answerAhead = ref(false)
-const unseen = ref<RenderedEntry | null>(null)
+const unseenCount = ref(0)
 const autoFollow = computed(() => eink.value ? settings.einkFollow : settings.followNewMessages)
-// Allow deferred scroll events to arrive before declaring a jump settled;
-// bound the guard even if layout keeps moving indefinitely.
 const SCROLL_STABLE_FRAMES = 3
 const SCROLL_MAX_FRAMES = 120
-const jumpAction = computed<"new" | "answer" | "bottom" | null>(() => {
-    if (pending.value.length || unseen.value) return "new"
-    if (atTranscriptEnd.value) return null
-    return answerAhead.value ? "answer" : "bottom"
-})
-const jumpLabel = computed(() => jumpAction.value === null ? null : {
-    new: pendingVisible.value.length ? `${pendingVisible.value.length} new ${pendingVisible.value.length === 1 ? "message" : "messages"} ↓` : "New messages ↓",
-    answer: "Latest answer ↓",
-    bottom: "Scroll to bottom ↓",
-}[jumpAction.value])
+const followCount = computed(() => Math.max(unseenCount.value, pendingVisible.value.length))
+const followLabel = computed(() => followCount.value ? `Jump to end, ${followCount.value} new ${followCount.value === 1 ? "message" : "messages"}` : "Jump to end")
 
 function measureVisibility() {
     const content = transcriptEl.value?.getBoundingClientRect()
     atTranscriptEnd.value = !!content && content.bottom <= readableBottom() + 1
-    if (atTranscriptEnd.value && pending.value.length === 0) unseen.value = null
-    const el = latestAnswer.value === null ? null : document.getElementById(entryDomId(latestAnswer.value))
-    if (el === null) {
-        answerAhead.value = false
-        return
-    }
-    const rect = el.getBoundingClientRect()
-    // Once the answer's start is visible or passed, offer the end, not a jump
-    // backwards to an answer the reader has already reached.
-    answerAhead.value = rect.top >= readableBottom()
+    if (atTranscriptEnd.value && pending.value.length === 0) unseenCount.value = 0
 }
 
 let positionReady = false
@@ -319,9 +316,7 @@ watch(answerSet, () => {
     })
 })
 watch(shown, () => void nextTick(measureVisibility))
-watch([eink, () => settings.pageControls], () => void nextTick(() => {
-    const nav = document.querySelector(".page-nav")
-    if (nav) layoutObserver?.observe(nav)
+watch(eink, () => void nextTick(() => {
     measureComposer()
     pager.measure()
     measureVisibility()
@@ -392,7 +387,7 @@ async function onLiveAppend(entries: RenderedEntry[]) {
     const calls = new Set([...transcript.value.entries, ...pending.value, ...entries]
         .filter((e) => e.kind === "tool_call").map((e) => e.call_id))
     const visible = visibleEntries(entries, calls)
-    if (!follow && unseen.value === null) unseen.value = visible[0] ?? null
+    if (!follow) unseenCount.value += visible.length
     if (eink.value && !follow && (pending.value.length > 0 || visible.length > 0)) {
         pending.value.push(...entries)
         return
@@ -430,7 +425,8 @@ function startFollowing(view: TranscriptView) {
         },
         view.offset,
         settings.agentContext,
-        {onAppend: (entries, availability) => {
+        {onAppend: (entries, availability, state) => {
+            if (transcript.value === activeTranscript && transcript.value && state !== undefined) transcript.value.agent_state = state
             if (transcript.value === activeTranscript && transcript.value && availability) transcript.value.chat = availability
             if (transcript.value === activeTranscript) chat.observe(entries)
             appendQueue = appendQueue.then(async () => {
@@ -454,19 +450,15 @@ function selectJump(target: string) {
 
 async function jump(destination: "auto" | "latest" | "end" | "start" | `entry:${string}` = "auto") {
     following.value = false
-    const firstUnseen = unseen.value
-    const autoTarget = firstUnseen
-        ? (firstUnseen.kind === "assistant" ? firstUnseen.id : null)
-        : (jumpAction.value === "answer" ? latestAnswer.value : null)
     if (destination === "auto" || destination === "latest" || destination === "end") {
         await applyPending()
-        unseen.value = null
+        unseenCount.value = 0
     }
     if (destination === "start") {
         scrollProgrammatically(() => eink.value ? pager.goToElement(transcriptEl.value!) : window.scrollTo(0, 0))
         return
     }
-    const target = destination === "auto" ? autoTarget : destination === "latest" ? latestAnswer.value : destination.startsWith("entry:") ? destination.slice(6) : null
+    const target = destination === "latest" ? latestAnswer.value : destination.startsWith("entry:") ? destination.slice(6) : null
     const el = target === null ? null : document.getElementById(entryDomId(target))
     if (el) {
         // Explicit answer jumps may put a short reply under the header; ordinary
@@ -536,7 +528,7 @@ async function load() {
         loadedContent.value = {}
         contentFailed.value = {}
         pending.value = []
-        unseen.value = null
+        unseenCount.value = 0
         transcript.value = view
         loadedAnswerSession.value = sourceSession
         startFollowing(view)
@@ -544,8 +536,6 @@ async function load() {
         if (composerEl.value?.$el) layoutObserver?.observe(composerEl.value.$el as Element)
         measureComposer()
         await nextTick()
-        const nav = document.querySelector(".page-nav")
-        if (nav) layoutObserver?.observe(nav)
         pager.measure()
         measureVisibility()
         if (!positionReady) {
@@ -561,6 +551,11 @@ async function load() {
         measureVisibility()
         following.value = atTranscriptEnd.value
         lastScrollY = window.scrollY
+        if (queuedQuestion !== null) {
+            const index = queuedQuestion
+            queuedQuestion = null
+            await showQuestion(index)
+        }
     } catch (e) {
         if (e instanceof Unauthorized) {
             await router.push({name: "login"})
@@ -583,7 +578,7 @@ onMounted(() => {
 watch(() => dashboard?.state.connected, (connected, previous) => {
     if (connected !== previous) chat.reset()
 })
-watch([prefix, agent, sessionId, agentId], () => { positionReady = false; answerJumpSpace.value = false; chat.reset({sessionChanged: true}); void load() })
+watch([prefix, agent, sessionId, agentId], () => { positionReady = false; queuedQuestion = null; answerJumpSpace.value = false; chat.reset({sessionChanged: true}); void load() })
 // Changing Agent context re-reads the transcript and resubscribes with the new mode.
 watch(
     () => settings.agentContext,
@@ -597,9 +592,16 @@ watch(
 </script>
 
 <template>
-    <div :class="{'answer-jump-space': answerJumpSpace}" :style="{'--session-readable-top': `${readableTop}px`, '--composer-height': `${composerHeight}px`, '--composer-nav-height': `${navHeight}px`}">
-        <TitleBar @readable-top="readableTop = $event" :title="title" :crumbs="crumbs" context="session" :session="transcript ? {agent: transcript.agent, models: transcript.models, id: transcript.session_id} : null" />
-        <div class="page" :class="{'beside-nav-page': eink && settings.pageControls !== 'bar'}">
+    <div :class="{'answer-jump-space': answerJumpSpace}" :style="{'--session-readable-top': `${readableTop}px`, '--composer-height': `${composerHeight}px`}">
+        <TitleBar @readable-top="readableTop = $event" @jump-to-end="jump('end')" :title="title" :crumbs="crumbs" context="session" :session="transcript ? {agent: transcript.agent, models: transcript.models, id: transcript.session_id} : null" :follow-count="followCount" :follow-attention="!following" :can-jump-to-end="!!transcript">
+            <StatusChip v-if="agentState" :status="agentState.status" :label="agentState.label" pulse />
+            <Button v-if="eink && transcript" class="page-indicator" variant="text" narrow aria-label="Jump to page" @click="openJump()">{{ pager.page.value + 1 }} / {{ pager.pageCount.value }}</Button>
+            <span v-if="transcript" class="follow-indicator">
+                <IconButton icon="page-down" :label="followLabel" :variant="!following || !atTranscriptEnd || followCount ? 'tonal' : 'text'" @click="jump('end')" />
+                <span v-if="followCount" class="follow-count" aria-hidden="true">{{ followCount }}</span>
+            </span>
+        </TitleBar>
+        <div class="page">
             <p v-if="dashboard && !dashboard.state.connected" class="notice ui-notice">Connecting…</p>
             <p v-if="error" class="notice ui-notice">{{ error }}</p>
             <p v-else-if="transcript === null" class="muted">Loading…</p>
@@ -681,23 +683,12 @@ watch(
                     </template>
                 </article>
                 <AgentComposer v-if="agentId === null && !chatDisabled" v-model:draft="draft" ref="composerEl" class="agent-composer"
-                    :class="{'beside-nav': eink && settings.pageControls !== 'bar'}"
                     :available="transcript.chat?.available ?? false" :set="answerSet" :answers="answerSequence?.answers" :newer="newerAnswerMessage" :answer-key="answerSessionKey"
                     :reason="transcript.chat?.message || 'Messaging is unavailable.'"
-                    :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendMessage" @send-answers="sendAnswers" @update:answers="answerSets.updateAnswers" @show="showQuestion" @discard="answerSets.dismiss()" />
-                <Button
-                    v-if="jumpLabel"
-                    :variant="pending.length > 0 || unseen !== null ? 'tonal' : 'primary'"
-                    icon="page-down"
-                    class="jump-latest"
-                    :class="{'new-messages': pending.length > 0 || unseen !== null}"
-                    @click="jump()"
-                >
-                    {{ jumpLabel }}
-                </Button>
+                    :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendFreeMessage" @build-answers="captureAnswers" @send-answers="sendAnswers" @update:answers="answerSets.updateAnswers" @show="showQuestion" @discard="answerSets.dismiss()" />
             </template>
             <ReaderShortcuts v-model:open="shortcutsOpen" @close-auto-focus="restoreShortcutsFocus" />
-            <PageNav :pager="pager" jump-enabled @jump="openJump()" />
+            <PageNav :pager="pager" />
             <JumpPanel v-if="jumpPanelOpen" :entries="shown" :origin="jumpOrigin" @close="jumpPanelOpen = false" @select="selectJump" />
         </div>
     </div>
@@ -715,10 +706,11 @@ watch(
     height: var(--composer-height);
 }
 [data-profile="eink"] .page.page {
-    padding-bottom: var(--composer-nav-height);
-}
-[data-profile="eink"] .page.beside-nav-page {
     padding-bottom: 0;
+}
+.page-indicator { display: none; flex: none; }
+@media (min-width: 600px) {
+    .page-indicator { display: inline-flex; }
 }
 .answer-jump-space .page::after {
     height: max(var(--composer-height), calc(100dvh - var(--session-readable-top)));
@@ -735,13 +727,6 @@ watch(
 [data-profile="eink"] .agent-composer {
     left: max(var(--md-layout-page-tap-zone), var(--md-space-16), env(safe-area-inset-left));
     right: max(var(--md-layout-page-tap-zone), var(--md-space-16), env(safe-area-inset-right));
-    bottom: calc(var(--guard-bottom) + var(--composer-nav-height));
-}
-[data-profile="eink"] .agent-composer.collapsed {
-    bottom: calc(var(--guard-bottom) + var(--composer-nav-height) + var(--md-space-24));
-}
-[data-profile="eink"] .agent-composer.beside-nav {
-    right: max(calc(var(--page-controls-width) + var(--md-space-16)), env(safe-area-inset-right));
     bottom: var(--guard-bottom);
 }
 .muted {
@@ -857,20 +842,11 @@ watch(
     border-left: var(--md-space-4) solid var(--md-outline-variant);
     color: var(--md-on-surface-variant);
 }
-.jump-latest {
-    position: fixed;
-    right: var(--md-space-16);
-    bottom: calc(var(--guard-bottom) + var(--composer-height) + var(--md-space-16));
-    z-index: var(--md-layer-raised);
-}
-/* In e-ink the bar owns the bottom edge: the buttons sit above it. */
-[data-profile="eink"] .jump-latest,
-[data-profile="eink"] .new-messages {
-    bottom: calc(var(--guard-bottom) + var(--composer-nav-height) + var(--composer-height) + var(--md-space-32));
-    max-width: calc(100vw - var(--md-space-32));
-}
-[data-profile="eink"] .beside-nav ~ .jump-latest {
-    right: calc(var(--page-controls-width) + var(--md-space-16));
-    bottom: calc(var(--guard-bottom) + var(--composer-height) + var(--md-space-16));
+.follow-indicator { position: relative; flex: none; }
+.follow-count {
+    position: absolute; top: 0; right: 0; pointer-events: none;
+    min-width: var(--md-space-16); text-align: center;
+    border-radius: var(--md-shape-full); background: var(--md-primary);
+    color: var(--md-on-primary); font-size: var(--md-type-label-small-size);
 }
 </style>

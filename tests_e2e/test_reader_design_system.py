@@ -95,8 +95,9 @@ def test_reader_prompt_uses_primary_container_and_jump_uses_shared_button(
         return style.backgroundColor === expected;
     }""")
     page.evaluate("window.scrollTo(0, 0)")
-    jump = page.locator(".jump-latest")
-    expect(jump).to_have_attribute("data-variant", "primary")
+    page.wait_for_function("window.scrollY === 0")
+    jump = page.get_by_role("button", name="Jump to end", exact=True)
+    expect(jump).to_have_attribute("data-variant", "tonal")
     expect(jump.locator("svg[aria-hidden='true']")).to_have_count(1)
     evidence = Path(output_path)
     evidence.mkdir(parents=True, exist_ok=True)

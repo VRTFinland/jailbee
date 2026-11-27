@@ -168,7 +168,6 @@ def test_related_container_navigation_resets_eink_page_and_scroll(
     page.get_by_role("group", name="Display profile", exact=True).get_by_label(
         re.compile("E-ink")
     ).check()
-    page.get_by_label("Page controls", exact=True).select_option("bar")
     page.get_by_role("link", name="JailBee", exact=False).last.click()
     parent = container("work-orch", repo="work")
     children = [
@@ -190,19 +189,15 @@ def test_related_container_navigation_resets_eink_page_and_scroll(
     page.reload()
     page.locator('[data-container="work-orch"] .name').click()
     expect(page.get_by_role("heading", name="Children (40)")).to_be_visible()
-    page.get_by_role("navigation", name="Pages").get_by_role(
-        "button", name=re.compile("Next")
-    ).click()
+    page.locator(".tap-zone.forward").click(position={"x": 5, "y": 150})
     wait_for_scroll_settled(page)
-    expect(page.locator(".page-indicator")).to_contain_text("2 /")
+    assert page.evaluate("window.scrollY") > 0
     page.get_by_role("region", name="Children").get_by_role(
         "link", name="task-20 State: working", exact=True
     ).click()
     expect(page.get_by_role("heading", name=selected.name, exact=True)).to_have_count(1)
-    expect(page.locator(".page-indicator")).to_contain_text("1 /")
     page.wait_for_function("window.scrollY === 0")
     expect(page.get_by_role("heading", name="Children (40)")).to_be_visible()
     page.locator(".parent a").click()
     expect(page.get_by_role("heading", name=parent.name, exact=True)).to_be_visible()
-    expect(page.locator(".page-indicator")).to_contain_text("1 /")
     page.wait_for_function("window.scrollY === 0")

@@ -86,7 +86,7 @@ def test_container_rows_search_and_paging_match_the_gallery(
     )
     search = page.get_by_role("searchbox", name="Search earlier sessions")
     expect(search).to_be_visible()
-    previous = page.get_by_role("button", name="Previous earlier sessions")
+    previous = page.get_by_role("button", name="Previous earlier sessions", include_hidden=True)
     expect(previous).to_be_disabled()
     pager = page.get_by_role("navigation", name="Earlier sessions", exact=True)
     assert pager.evaluate("""el => {
@@ -95,9 +95,12 @@ def test_container_rows_search_and_paging_match_the_gallery(
         return Math.abs((children[0].left - row.left)
             - (row.right - children.at(-1).right)) <= 1;
     }""")
-    for button in pager.get_by_role("button").all():
+    for button in pager.get_by_role("button", include_hidden=True).all():
         expect(button).to_have_text("")
-        expect(button.locator("svg")).to_be_visible()
+        if theme == "eink" and button.is_disabled():
+            expect(button.locator("svg")).to_be_hidden()
+        else:
+            expect(button.locator("svg")).to_be_visible()
     css = (
         "el => { const s = getComputedStyle(el); return [s.backgroundColor, s.color, "
         "s.borderRadius, s.borderColor, s.minHeight] }"
@@ -125,7 +128,7 @@ def test_container_rows_search_and_paging_match_the_gallery(
         css
     )
     assert button_look == panel.get_by_role(
-        "button", name="Previous earlier sessions", exact=True
+        "button", name="Previous earlier sessions", exact=True, include_hidden=True
     ).evaluate(css)
     panel.screenshot(path=tmp_path / f"gallery-{theme}.png")
 
@@ -222,10 +225,10 @@ def test_live_append_and_latest_answer_jump(
     reply = page.get_by_text("The newest live reply.", exact=True)
     expect(reply).to_have_count(1)
     expect(reply).not_to_be_in_viewport()
-    page.get_by_role("button", name="New messages").click()
+    page.get_by_role("button", name="Jump to end,", exact=False).click()
     expect(page.get_by_text("An initial live reply.", exact=True)).to_be_in_viewport()
     expect(reply).to_be_in_viewport()
-    expect(page.get_by_role("button", name="New messages")).to_have_count(0)
+    expect(page.get_by_role("button", name="Jump to end", exact=True)).to_be_visible()
     expect(page.get_by_text("Done.", exact=True)).not_to_be_in_viewport()
     assert_no_horizontal_scroll(page)
 
@@ -397,13 +400,17 @@ def test_container_history_pages_and_searches_without_hiding_live_sessions(
     expect(page.get_by_text("Page 1 of 2", exact=True)).to_be_visible()
     expect(page.locator("li.session")).to_have_count(21)
     expect(page.locator("li.session .title").nth(1)).to_have_text("Release task 24")
-    expect(page.get_by_role("button", name="Previous earlier sessions")).to_be_disabled()
+    expect(
+        page.get_by_role("button", name="Previous earlier sessions", include_hidden=True)
+    ).to_be_disabled()
     page.get_by_role("button", name="Next earlier sessions").click()
     expect(page.get_by_text("Page 2 of 2", exact=True)).to_be_visible()
     expect(page.locator("li.session")).to_have_count(6)
     expect(page.locator("li.session").first).to_contain_text(SESSION_TITLE)
     expect(page.locator("li.session .title").nth(1)).to_have_text("Release task 04")
-    expect(page.get_by_role("button", name="Next earlier sessions")).to_be_disabled()
+    expect(
+        page.get_by_role("button", name="Next earlier sessions", include_hidden=True)
+    ).to_be_disabled()
     search = page.get_by_role("searchbox", name="Search earlier sessions")
     search.fill("RELEASE TASK 23")
     expect(page.get_by_text("Page 1 of 1", exact=True)).to_be_visible()
@@ -430,7 +437,9 @@ def test_container_history_pages_and_searches_without_hiding_live_sessions(
     expect(page.get_by_text("Page 1 of 1", exact=True)).to_be_visible()
     expect(page.locator("li.session")).to_have_count(21)
     expect(page.locator("li.session .title").nth(1)).to_have_text("Release task 24")
-    expect(page.get_by_role("button", name="Next earlier sessions")).to_be_disabled()
+    expect(
+        page.get_by_role("button", name="Next earlier sessions", include_hidden=True)
+    ).to_be_disabled()
     assert_no_horizontal_scroll(page)
 
 

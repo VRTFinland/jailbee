@@ -29,7 +29,7 @@ All live in `src/components/ui/`.
 | A collapsible tool summary | `Disclosure` | `label`, `error`, `v-model:open`; bundled chevron, monospace summary and tonal surface. |
 | A transcript entry | `TranscriptEntry` | `kind` user/assistant/thinking/orphan and `meta`; user prompts use primary-container, meta uses a quiet hairline. Sanitised Markdown remains document content in its slot, not primitive internals. The containing view owns outer entry spacing. |
 | A command with a text label | `Button` | `variant`: `primary` (one per screen), `tonal`, `text`, `danger`. Optional leading `icon`. `type="submit"` inside a form. |
-| A command shown only as an icon | `IconButton` | `label` is required and becomes the accessible name. The hit target is `--md-target-min`. `variant="text"` is transparent; `variant="tonal"` gives floating controls an opaque surface and an e-ink hairline. |
+| A command shown only as an icon | `IconButton` | `label` is required and becomes the accessible name. The hit target is `--md-target-min`. `variant="text"` is transparent; `variant="tonal"` gives floating controls an opaque surface and an e-ink hairline. In the e-ink theme or profile a disabled icon button keeps its space but draws no glyph or outline. |
 | An on/off setting | `Switch` | `v-model` boolean, `label` required. Not for a one-off action: use a `Button`. |
 | A container, phase or agent state | `StatusChip` | Never map wire values by hand: `containerStatus`, `agentStatus`, `sessionStatus` and `rowStatuses` in `components/ui/status.ts` turn wire values into chips. Use `listStatuses(row)` for list policy: phase first, otherwise stopped only (no Running/Frozen chip), then agent and emphasized recent-idle age. Use the mapper's label casing everywhere. `emphasis` owns strong weight. An unknown value becomes a neutral chip with its raw text. |
 | A compact container card | `ContainerCard` | Structured `row.card` facts, state ring and words, live-session state icons (same vocabulary as the ring), age pill, CPU/memory load, git counts, conditional PR/inbox badges, warning chips and network icon; built on `ListRow`. The Container cards gallery group covers agent/container states. CPU uses top-style percent, neutral/booting/error tokens map `ok`/`mid`/`hi`. Waiting emphasis belongs to the primitive, never a view override. |
@@ -43,7 +43,7 @@ All live in `src/components/ui/`.
 | A modal question or form, or a side drawer | `Dialog` | `title` required, `description` optional, `placement="drawer"` for a side panel; `placement="sheet"` stays at the bottom even on wide coarse-pointer devices. Body in the default slot; buttons in the `#actions` slot, whose `close` slot prop closes it. A trigger in `#trigger`, or drive `v-model:open`. `placement="popover"` anchors a paginated preferences form below its trigger (it remains a focus-trapped dialog, not an action menu); `hideHeader` keeps its accessible title without a visible header. `preserveScroll` lets a live document keep following beneath an overlay. `closeLabel` names the dismissal icon; `positioned` lets measured pagination run after placement. |
 | A row in a preferences popover | `MenuRow` | `action` for a button, `to` for a route link, `as="label"` for an embedded switch; `selected` exposes pressed state and a tonal selection, `sectionStart` separates groups. Uses the same padded `--md-target-row` geometry as Menu, without menu-role keyboard semantics. |
 | A list of actions behind a button | `Menu` | `label`, `items` (`MenuItem`: `value`, `label`, optional `icon`, `disabled`, `variant: "danger"`), `select` event with the value. The trigger goes in `#trigger`. |
-| A non-modal question set | `AnswerPanel` | Folded header or content-height section capped by `--md-layout-answer-max`; steps, option rows, notes and an editable summary with the only Send action. `v-model:answers` supports externally owned drafts. The reader supplies one number-ordered sequence over the latest source and edited drafts; source-aware steps mark older questions with readable message labels in tooltips and accessible labels, never raw ids. Equal numbers sort earlier-source first and qualify only duplicate-number lines in the send preview. Merge updates retain open state, the current source/number step and input focus; never key the component by sequence membership. Send and confirmed Discard cover the whole sequence; persistence stays per source. The composer owns placement and the reader reserves transcript space; this primitive never traps focus. |
+| A non-modal question set | `AnswerPanel` | Content-height sheet capped by `--md-layout-answer-max`; one step per question, option rows, collapsed optional notes and icon footer controls. Last Next builds the normal message draft for review; there is no summary or separate Send action. `v-model:answers` supports externally owned drafts. The reader supplies one number-ordered sequence over the latest source and edited drafts; source-aware steps mark older questions with readable message labels in tooltips and accessible labels, never raw ids. Equal numbers sort earlier-source first and qualify only duplicate-number lines in the send preview. Merge updates retain open state, the current source/number step and input focus; never key the component by sequence membership. Send and confirmed Discard cover the whole sequence; persistence stays per source. The composer owns placement and the reader reserves transcript space; this primitive never traps focus. |
 | A text input | `Field` | `v-model`, `label`, `help`, `error`, `type`. Error text is announced and wires `aria-invalid`. With `multiline auto-grow`, starts at one row, grows to six rows, then scrolls internally; resizing or deleting text remeasures it. |
 | A choice from a fixed list | `Select` | `v-model`, `label`, `options` (`SelectOption`), `placeholder`, `help`, `error`. `native` keeps the platform picker for measured preference pages, with the same field visuals and label/error wiring. |
 | A label, help and error around another control | `FieldFrame` | The frame `Field` and `Select` are built on. Bind the default slot's `controlAttrs(attrs)` onto the control; it sets the id, `aria-labelledby`, `aria-describedby` and `aria-invalid`. Never hand-roll label/help/error markup. |
@@ -59,10 +59,10 @@ the URL. Scheme checks inspect only the preceding token, never rescan all earlie
 The browser renders that HTML without a second linkification pass.
 
 `Button` and `IconButton` also accept `compact` for the transcript reader's
-26px bar / 28px indicator. Drawn chrome is compact, but a pseudo-element extends
+compact gallery controls. Drawn chrome is compact, but a pseudo-element extends
 the hit area upwards to `--md-target-min`, never into the bottom guard. Leave
 that area clear of other targets; do not use this density for ordinary forms.
-`Button`'s `narrow` option removes wide pill insets for side page counters
+`Button`'s `narrow` option removes wide pill insets for compact labels
 without shrinking the hit target. `Button`'s `truncate` option keeps prompt excerpts to one line with an ellipsis
 while preserving their full accessible names. The Reader gallery group shows
 these controls and the transcript primitives.
@@ -78,7 +78,19 @@ opened from a gallery panel keeps that panel's look.
 
 ### Message composer
 
-The composer card owns a foldable answer section above its always-available message field, and a hidden floating edit button with a pending-count badge. Opening answers focuses the selected option or free answer; option letters and arrows select, Enter advances or sends the summary, Shift+Enter goes back, and Escape leaves a field or folds the section. E-ink reserves n and m for the pager. The same card is used at every width; e-ink answer content paginates. The expanded composer uses `Field` with `multiline auto-grow`: one initial row,
+The composer card shows one explicit mode at a time: the answer sheet or the message
+field. A new active question source selects answer mode. The sheet's Write message
+icon and the field's pending-question chip switch modes without losing drafts.
+The hidden floating edit button retains its pending-count badge. Opening answers
+focuses the selected option or free answer; option letters and arrows select,
+Enter advances and last Next builds the editable message draft, Shift+Enter goes
+back, and Escape leaves a field or folds the sheet. There is no summary step or
+answer-page pagination. E-ink reserves n and m for the transcript pager. The same
+card is used at every width. Recommendation-only questions offer Yes (recommended)
+and Other; Other focuses the note and uses it as the answer. Optional notes stay
+collapsed behind an active-when-filled icon. Footer icons have accessible names
+and native shortcut tooltips. Opening the sheet and every step change places and
+highlights the question below the title bar, pausing follow. The expanded composer uses `Field` with `multiline auto-grow`: one initial row,
 six visible rows maximum, no manual resize or insert-newline button. Enter sends,
 Shift+Enter inserts a newline and `enterkeyhint="send"` stays. Render the narrow
 polite status line only when it has text. The card has no bottom padding beyond
@@ -90,7 +102,7 @@ status and collapsed samples in every theme and display profile. Page shortcuts
 `j`, `/`, `.` and `?` open Jump, focus messaging, open answers and show the
 shortcut reference. The reference uses `Dialog` and the same registry as the
 page handler; QuickSettings offers it too. In answers, letters and arrows select,
-`y` accepts a yes recommendation, Enter advances or sends at summary, Shift+Enter
+`y` accepts a yes recommendation, Enter advances or fills the message draft, Shift+Enter
 goes back, and Tab reaches the note. Shift+Enter inserts a newline in a free
 answer; Esc, then Shift+Enter goes back. Escape from a note returns to its answer
 control; from a free answer it focuses the section; elsewhere it folds answers.
@@ -172,6 +184,7 @@ alone use the shared level-2 elevation in light/dark. Under
   hairline span the viewport and meet the top (or the update banner), while
   the primitive owns its content inset. E-ink tap-zone insets apply to `.page`,
   never the body or header.
+- The transcript reader places a down-arrow follow indicator in the title bar: quiet while following, tonal when paused or away or messages are unseen or held, with a count badge. It jumps to the end and applies held entries. Never float separate jump controls over transcript text. When the title bar is hidden, reuse the floating Quick settings trigger for the highlight/count and expose Jump to end with its count in the menu; keep the hide-title preference.
 - The front page supplies `ContainerFilter` in the title bar's default slot:
   a labelled icon-and-word menu using the same browser preference as the View
   controls in QuickSettings. Other pages leave that slot empty. QuickSettings
@@ -205,9 +218,10 @@ alone use the shared level-2 elevation in light/dark. Under
 - List pagination is a centred flex row with `--md-space-16` gaps: back/forward
   tonal `IconButton`s, a live `Page N of M` counter between, and descriptive
   Previous/Next accessible labels and disabled states. The Pagination gallery
-  group is the reference. Reader `PageNav` and QuickSettings' page turner keep
-  their existing geometry and icons; side/indicator reader chrome stays in the
-  right-hand lane, not at the viewport centre.
+  group is the reference. E-ink `PageNav` uses margin taps and keyboard shortcuts
+  without side or bar controls. The reader's title bar shows a page counter at
+  viewport widths of at least 600px; activating it opens Jump to. The menu keeps
+  Jump to available at every width. QuickSettings keeps its own page turner.
 
 ### Scoping convention
 

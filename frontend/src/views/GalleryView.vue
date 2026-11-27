@@ -36,11 +36,6 @@ const mergedQuestions = {questions: [
     {...sampleQuestions.questions[0]!, sourceId: 'message-1', sourceIndex: 0, older: true},
     {number: 12, title: 'Owner', body: 'Who should own this?', options: [], recommendation: null, start: 0, end: 1, sourceId: 'message-2', sourceIndex: 0, older: false},
 ]}
-const summaryQuestions = {questions: [
-    {number: 1, title: "Unanswered", body: "Choose later.", options: [], recommendation: "yes", start: 0, end: 1},
-    {number: 2, title: "No recommendation", body: "Choose freely.", options: [], recommendation: "", start: 0, end: 1},
-]}
-const summaryAnswers = [{value: "", note: ""}, {value: "Custom answer", note: ""}]
 const THEMES = [
     {id: "light", label: "Light"},
     {id: "dark", label: "Dark"},
@@ -223,6 +218,7 @@ function typeStyle(token: string): Record<string, string> {
                             <StatusChip status="error" label="API error: overloaded" />
                             <StatusChip status="unknown" label="Error" />
                             <StatusChip status="idle" label="idle 5m" emphasis />
+                            <StatusChip status="busy" label="working" pulse />
                         </div>
                     </div>
 
@@ -359,12 +355,6 @@ function typeStyle(token: string): Record<string, string> {
                         <h3 class="group-title">Answer merged sources</h3>
                         <AnswerPanel :set="mergedQuestions" :available="true" initial-open />
                     </div>
-                    <div class="group">
-                        <h3 class="group-title">Answer summary variants</h3>
-                        <p>Open Summary to see unanswered and no-recommendation states.</p>
-                        <AnswerPanel :set="summaryQuestions" :answers="summaryAnswers" :available="true" initial-open />
-                    </div>
-
                     <div class="group">
                         <h3 class="group-title">Reader</h3>
                         <ReaderShortcuts><template #trigger><Button>Keyboard shortcuts</Button></template></ReaderShortcuts>

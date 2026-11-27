@@ -93,7 +93,6 @@ def test_eink_page_turns_hold_new_messages_and_refresh_snapshot(
     page.get_by_role("group", name="Display profile", exact=True).get_by_role(
         "radio", name=re.compile("E-ink")
     ).check()
-    page.get_by_label("Page controls", exact=True).select_option("bar")
     page.get_by_role("link", name="JailBee", exact=False).last.click()
 
     # A real websocket frame is the delivery barrier; no timer or store access.
@@ -114,41 +113,40 @@ def test_eink_page_turns_hold_new_messages_and_refresh_snapshot(
     append_entry(server, path, "\n\n".join(f"Reading paragraph {n}." for n in range(40)))
     page.get_by_role("link", name="work", exact=True).click()
     open_session(page)
-    pages = page.get_by_role("navigation", name="Pages", exact=True)
-    indicator = pages.locator(".page-indicator")
+    indicator = page.locator(".page-indicator")
     # The reader opens on its last page. Start this page-turn exercise at the top.
     page.evaluate("window.scrollTo(0, 0)")
     expect(indicator).to_have_text(re.compile(r"1 / [2-9]\d*"))
-    expect(pages.get_by_role("button", name=re.compile("Prev"))).to_be_disabled()
     start = page.evaluate("window.scrollY")
-    pages.get_by_role("button", name=re.compile("Next")).click()
+    page.locator(".tap-zone.forward").click(position={"x": 5, "y": 150})
     expect(indicator).to_have_text(re.compile(r"2 / \d+"))
     assert page.evaluate("window.scrollY") > start
-    pages.get_by_role("button", name=re.compile("Prev")).click()
+    page.locator(".tap-zone.back").click(position={"x": 5, "y": 150})
     expect(indicator).to_have_text(re.compile(r"1 / \d+"))
     assert page.evaluate("window.scrollY") == start
 
     total = int(indicator.inner_text().split("/")[1])
-    next_page = pages.get_by_role("button", name=re.compile("Next"))
+    next_page = page.locator(".tap-zone.forward")
     for number in range(2, total + 1):
-        next_page.click()
+        next_page.click(position={"x": 5, "y": 150})
         # Let the browser deliver scroll/layout events before checking the counter.
         page.evaluate(
             "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
         )
         expect(indicator).to_have_text(f"{number} / {total}")
-    expect(next_page).to_be_disabled()
     expect(page.get_by_text("Reading paragraph 39.", exact=True)).to_be_in_viewport()
     for number in range(total - 1, 0, -1):
-        pages.get_by_role("button", name=re.compile("Prev")).click()
+        page.locator(".tap-zone.back").click(position={"x": 5, "y": 150})
         expect(indicator).to_have_text(f"{number} / {total}")
     assert page.evaluate("window.scrollY") == start
 
     append_entry(server, path, "Held reply one.")
-    expect(page.get_by_role("button", name="1 new message ↓", exact=True)).to_be_visible()
+    expect(
+        page.get_by_role("button", name="Jump to end, 1 new message", exact=True)
+    ).to_be_visible()
     expect(page.get_by_text("Held reply one.", exact=True)).to_have_count(0)
     append_entry(server, path, "Held reply two.")
-    held = page.get_by_role("button", name="2 new messages ↓", exact=True)
+    held = page.get_by_role("button", name="Jump to end, 2 new messages", exact=True)
     expect(held).to_be_visible()
     expect(page.get_by_text("Held reply two.", exact=True)).to_have_count(0)
     assert page.evaluate("window.scrollY") == start
@@ -156,9 +154,7 @@ def test_eink_page_turns_hold_new_messages_and_refresh_snapshot(
     expect(held).to_have_count(0)
     expect(page.get_by_text("Held reply one.", exact=True)).to_have_count(1)
     expect(page.get_by_text("Held reply two.", exact=True)).to_have_count(1)
-    first = page.get_by_text("Held reply one.", exact=True).locator("xpath=ancestor::section")
-    header_bottom = page.locator(".title-bar").evaluate("el => el.getBoundingClientRect().bottom")
-    assert abs(first.evaluate("el => el.getBoundingClientRect().top") - header_bottom) <= 1
+    expect(page.get_by_text("Held reply two.", exact=True)).to_be_in_viewport()
 
 
 @pytest.mark.parametrize("profile", ["Normal", "E-ink"], ids=["normal", "eink"])

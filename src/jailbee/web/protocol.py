@@ -25,7 +25,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
-PROTOCOL_VERSION = 10
+PROTOCOL_VERSION = 11
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -438,6 +438,7 @@ class TranscriptView(BaseModel):
     last_activity: datetime | None
     models: list[str]
     entries: list[RenderedEntry]
+    agent_state: str | None = None
     chat: ChatAvailability = ChatAvailability(
         available=False, code="permission_denied", message="Agent chat is disabled"
     )
@@ -494,6 +495,7 @@ class TranscriptAppend(_Message):
     entries: list[RenderedEntry]
     offset: int
     chat: ChatAvailability | None = None
+    agent_state: str | None = None
 
 
 class SubscribeError(_Message):

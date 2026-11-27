@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Callable
 from pathlib import Path
 
@@ -108,10 +107,7 @@ def test_jump_panel_prompt_anchor_and_end_follow(
     if profile == "eink":
         page.keyboard.press("m")
         page.wait_for_function("() => window.scrollY > 100")
-        page.get_by_role("button", name="Jump to page").click()
-    else:
-        page.get_by_role("button", name="Quick settings").click()
-        page.get_by_role("button", name="Jump to…").click()
+    page.keyboard.press("j")
     panel.get_by_role("button", name="End", exact=True).click()
     wait_for_scroll_settled(page)
     with transcript.open("a") as stream:
@@ -122,68 +118,32 @@ def test_jump_panel_prompt_anchor_and_end_follow(
 
 @pytest.mark.parametrize("width", [1280, 390], ids=["desktop", "phone"])
 @pytest.mark.parametrize("profile", ["normal", "eink"])
-def test_latest_answer_and_sticky_title_follow_the_readable_area(
+def test_title_bar_follow_indicator(
     page: Page, make_server: Callable[..., E2EServer], tmp_path: Path, width: int, profile: str
 ) -> None:
     page.set_viewport_size({"width": width, "height": 800})
     server, transcript = open_transcript(page, make_server, tmp_path)
     if profile == "eink":
-        page.evaluate(
-            "localStorage.setItem('jailbee.displayProfile', 'eink'); "
-            "localStorage.setItem('jailbee.pageControls', 'bar')"
-        )
+        page.evaluate("localStorage.setItem('jailbee.displayProfile', 'eink')")
         page.reload()
         expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
-    page.evaluate("window.scrollTo(0, 0)")
-    wait_for_scroll_settled(page)
-    latest = page.get_by_role("button", name="Latest answer")
-    title = page.get_by_role("heading", name=TITLE, exact=True)
-    expect(title).to_have_attribute("title", re.compile(r"Agent:.*Models:.*Session ID:", re.S))
-    expect(latest).to_be_visible()
-
-    latest.click()
-    expect(page.get_by_role("button", name="Scroll to bottom")).to_be_visible()
-    expect(page.get_by_text("Reply 24", exact=True)).to_be_in_viewport()
-    assert_latest_starts_below_header(page)
-    expect(title).to_be_in_viewport()
-    assert page.locator(".title-bar").evaluate("el => el.getBoundingClientRect().top") == 0
-
-    page.evaluate("window.scrollTo(0, 600)")
-    expect(latest).to_be_visible()
-    expect(title).to_be_in_viewport()
-    latest.click()
-    expect(page.get_by_role("button", name="Scroll to bottom")).to_be_visible()
-
-    # Stay on a visible answer, but not at the end: appended answers must not
-    # scroll the reader away, and must bring the jump button back.
-    page.mouse.wheel(0, -180)
-    page.wait_for_function(
-        "() => document.querySelector('.entry.assistant:last-child')"
-        ".getBoundingClientRect().top > 150"
-    )
-    expect(latest).to_be_hidden()
-    position = page.evaluate("window.scrollY")
+    indicator = page.get_by_role("button", name="Jump to end", exact=True)
+    expect(indicator).to_have_attribute("data-variant", "text")
+    page.mouse.wheel(0, -100000)
+    expect(indicator).to_have_attribute("data-variant", "tonal")
     with transcript.open("a") as stream:
-        stream.write(record(25, "assistant", "The live answer below the fold."))
-    server.watches.open[0].fire()
-    new_messages = page.locator("button.new-messages")
-    expect(new_messages).to_be_visible()
-    assert page.evaluate("window.scrollY") == position
-    expect(title).to_be_in_viewport()
-    new_messages.click()
-    expect(new_messages).to_be_hidden()
-    expect(page.get_by_text("The live answer below the fold.", exact=True)).to_be_in_viewport()
-    assert_latest_starts_below_header(page)
-    page.keyboard.press("End")
-    wait_for_scroll_settled(page)
-    page.wait_for_function("""() => {
-        const end = document.querySelector('.transcript').getBoundingClientRect().bottom;
-        const composer = document.querySelector('.agent-composer');
-        const top = composer.getBoundingClientRect().top;
-        const button = composer.querySelector('button').getBoundingClientRect();
-        const floating = composer.getBoundingClientRect().height ? 0 : button.height;
-        return top - end <= floating + 26;
-    }""")
+        stream.write(record(25, "assistant", "New while reading."))
+    server.watches.open[-1].fire()
+    indicator = page.get_by_role("button", name="Jump to end, 1 new message")
+    expect(indicator).to_be_visible()
+    expect(page.locator(".follow-count")).to_have_text("1")
+    assert indicator.evaluate("el => !!el.closest('header')")
+    expect(page.locator(".jump-latest")).to_have_count(0)
+    indicator.click()
+    expect(page.get_by_text("New while reading.", exact=True)).to_be_in_viewport()
+    expect(page.get_by_role("button", name="Jump to end", exact=True)).to_have_attribute(
+        "data-variant", "text"
+    )
 
 
 @pytest.mark.parametrize("width", [1280, 390], ids=["desktop", "phone"])
@@ -196,14 +156,11 @@ def test_end_follow_and_new_messages_restore_follow(
     if profile == "eink":
         open_settings(page)
         page.get_by_role("radio", name="E-ink (page turns").check()
-        page.get_by_label("Page controls", exact=True).select_option("bar")
         page.get_by_role("switch", name="Follow new messages on e-ink").check()
         page.go_back()
         expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
     # Opening the reader already lands at the transcript end.
     expect(page.locator(".jump-latest")).to_have_count(0)
-    if profile == "eink":
-        expect(page.get_by_role("button", name="Next", exact=False).last).to_be_disabled()
 
     with transcript.open("a") as stream:
         stream.write(record(25, "assistant", "Automatically followed answer."))
@@ -211,20 +168,21 @@ def test_end_follow_and_new_messages_restore_follow(
     reply = page.get_by_text("Automatically followed answer.", exact=True)
     expect(reply).to_be_in_viewport()
     expect(page.locator(".jump-latest")).to_have_count(0)
-    if profile == "eink":
-        expect(page.get_by_role("button", name="Next", exact=False).last).to_be_disabled()
 
     page.mouse.wheel(0, -100000)
-    expect(page.get_by_role("button", name="Latest answer")).to_be_visible()
+    expect(page.get_by_role("button", name="Jump to end", exact=True)).to_have_attribute(
+        "data-variant", "tonal"
+    )
+    wait_for_scroll_settled(page)
     position = page.evaluate("window.scrollY")
-    # A non-answer first unseen entry makes this jump go straight to the end.
+    # The indicator jumps to the end even when the first unseen entry is a prompt.
     with transcript.open("a") as stream:
         stream.write(record(26, "user", "New prompt while reading earlier replies."))
         stream.write(record(27, "assistant", "Follow is restored."))
     server.watches.open[-1].fire()
-    page.locator("button.new-messages").wait_for()
+    page.get_by_role("button", name="Jump to end,", exact=False).wait_for()
     assert page.evaluate("window.scrollY") == position
-    page.locator("button.new-messages").click()
+    page.get_by_role("button", name="Jump to end,", exact=False).click()
     expect(page.get_by_text("Follow is restored.", exact=True)).to_be_in_viewport()
     expect(page.locator(".jump-latest")).to_have_count(0)
     with transcript.open("a") as stream:
@@ -291,7 +249,9 @@ def test_keyboard_momentum_leaves_follow_off_after_end(
         }));
     }""")
     page.keyboard.press("PageUp")
-    expect(page.locator(".jump-latest")).to_be_visible()
+    expect(page.get_by_role("button", name="Jump to end", exact=True)).to_have_attribute(
+        "data-variant", "tonal"
+    )
     page.wait_for_function("""() => {
         const frames = window.scrollFrames;
         return frames.some(frame => frame.end) && frames.some(frame => !frame.end);
@@ -301,7 +261,7 @@ def test_keyboard_momentum_leaves_follow_off_after_end(
     with transcript.open("a") as stream:
         stream.write(record(26, "assistant", "Do not pull the reader back."))
     server.watches.open[-1].fire()
-    expect(page.locator("button.new-messages")).to_be_visible()
+    expect(page.get_by_role("button", name="Jump to end,", exact=False)).to_be_visible()
     assert page.evaluate("window.scrollY") == position
 
 
@@ -319,13 +279,15 @@ def test_long_answer_jump_does_not_follow_away_from_its_start(
         expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
     page.evaluate("window.scrollTo(0, 0)")
     wait_for_scroll_settled(page)
-    page.get_by_role("button", name="Latest answer").click()
+    page.get_by_role("button", name="Quick settings").click()
+    page.get_by_role("button", name="Jump to…").click()
+    page.get_by_role("dialog", name="Jump to").get_by_role("button", name="Latest answer").click()
     assert_latest_starts_below_header(page)
     position = page.evaluate("window.scrollY")
     with transcript.open("a") as stream:
         stream.write(record(25, "assistant", "Arrived while reading the long answer."))
     server.watches.open[-1].fire()
-    expect(page.locator("button.new-messages")).to_be_visible()
+    expect(page.get_by_role("button", name="Jump to end,", exact=False)).to_be_visible()
     assert page.evaluate("window.scrollY") == position
 
 
@@ -345,10 +307,10 @@ def test_eink_default_holds_new_entries_even_at_the_end(
     with transcript.open("a") as stream:
         stream.write(record(25, "assistant", "Held even at the end."))
     server.watches.open[-1].fire()
-    expect(page.locator("button.new-messages")).to_be_visible()
+    expect(page.get_by_role("button", name="Jump to end,", exact=False)).to_be_visible()
     expect(page.get_by_text("Held even at the end.", exact=True)).to_have_count(0)
     assert page.evaluate("window.scrollY") == position
-    page.locator("button.new-messages").click()
+    page.get_by_role("button", name="Jump to end,", exact=False).click()
     expect(page.get_by_text("Held even at the end.", exact=True)).to_be_in_viewport()
 
 
@@ -356,12 +318,10 @@ def test_partial_keyboard_scroll_keeps_the_current_eink_page(
     page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
 ) -> None:
     # This tests the origin grid, not a grid anchored at a restored entry.
+    page.set_viewport_size({"width": 800, "height": 800})
     page.add_init_script("localStorage.removeItem('jailbee.readingPositions')")
     open_transcript(page, make_server, tmp_path)
-    page.evaluate(
-        "localStorage.setItem('jailbee.displayProfile', 'eink'); "
-        "localStorage.setItem('jailbee.pageControls', 'bar')"
-    )
+    page.evaluate("localStorage.setItem('jailbee.displayProfile', 'eink')")
     page.reload()
     expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
     # Position memory may resume a later entry; this test starts a fresh grid.
@@ -389,7 +349,7 @@ def test_partial_keyboard_scroll_keeps_the_current_eink_page(
         "el => Math.floor(el.getBoundingClientRect().top - "
         "document.querySelector('.title-bar').getBoundingClientRect().bottom)"
     )
-    page.get_by_role("button", name="Next", exact=False).last.click()
+    page.locator(".tap-zone.forward").click(position={"x": 5, "y": 150})
     page.wait_for_function("height => Math.abs(window.scrollY - height) <= 1", arg=readable)
 
 
@@ -398,25 +358,22 @@ def test_short_landscape_page_turns_do_not_skip_text(
 ) -> None:
     page.set_viewport_size({"width": 640, "height": 320})
     open_transcript(page, make_server, tmp_path)
-    page.evaluate(
-        "localStorage.setItem('jailbee.displayProfile', 'eink'); "
-        "localStorage.setItem('jailbee.pageControls', 'bar')"
-    )
+    page.evaluate("localStorage.setItem('jailbee.displayProfile', 'eink')")
     page.reload()
     expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
     page.evaluate("window.scrollTo(0, 0)")
     wait_for_scroll_settled(page)
     # A larger guard stands in for a device's nonzero safe-area inset.
     page.evaluate("document.documentElement.style.setProperty('--guard-bottom', '60px')")
-    next_page = page.get_by_role("button", name="Next", exact=False).last
+    next_page = page.locator(".tap-zone.forward")
     for _ in range(4):
         before = page.evaluate("window.scrollY")
-        readable = page.locator(".page-nav").evaluate(
+        readable = page.locator(".agent-composer").evaluate(
             "el => el.getBoundingClientRect().top - "
             "document.querySelector('.title-bar').getBoundingClientRect().bottom"
         )
         assert 0 < readable < 320
-        next_page.click()
+        next_page.click(position={"x": 5, "y": 150})
         expect(page.locator(".page-indicator")).not_to_have_text("1 / 1")
         page.wait_for_function("previous => window.scrollY > previous", arg=before)
         moved = page.evaluate("window.scrollY") - before
@@ -432,10 +389,7 @@ def test_out_of_date_banner_leaves_the_session_title_bar_visible(
     open_transcript(page, make_server, tmp_path)
     if profile == "eink":
         # Applied by the reload below.
-        page.evaluate(
-            "localStorage.setItem('jailbee.displayProfile', 'eink'); "
-            "localStorage.setItem('jailbee.pageControls', 'bar')"
-        )
+        page.evaluate("localStorage.setItem('jailbee.displayProfile', 'eink')")
     stale = False
     links: list[tuple[WebSocketRoute, WebSocketRoute]] = []
     hellos: list[str] = []
@@ -489,17 +443,19 @@ def test_out_of_date_banner_leaves_the_session_title_bar_visible(
     page.wait_for_function(title_bar_clear)
     expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_in_viewport()
     # The readable area now starts below banner and header together.
-    page.get_by_role("button", name="Latest answer").click()
+    page.get_by_role("button", name="Quick settings").click()
+    page.get_by_role("button", name="Jump to…").click()
+    page.get_by_role("dialog", name="Jump to").get_by_role("button", name="Latest answer").click()
     assert_latest_starts_below_header(page)
     page.wait_for_function(title_bar_clear)
     if profile == "eink":
-        # A page turn back moves by at most the area between header and bar.
+        # A page turn back moves by at most the area between header and composer.
         before = page.evaluate("window.scrollY")
-        readable = page.locator(".page-nav").evaluate(
+        readable = page.locator(".agent-composer").evaluate(
             "el => el.getBoundingClientRect().top - "
             "document.querySelector('.title-bar').getBoundingClientRect().bottom"
         )
-        page.get_by_role("button", name="Previous", exact=False).last.click()
+        page.locator(".tap-zone.back").click(position={"x": 5, "y": 150})
         page.wait_for_function("previous => window.scrollY < previous", arg=before)
         assert 0 < before - page.evaluate("window.scrollY") <= readable + 1
         page.wait_for_function(title_bar_clear)

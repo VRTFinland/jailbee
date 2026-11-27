@@ -437,6 +437,28 @@ def test_bad_repo_config_disables_chat_without_breaking_transcript(home, monkeyp
         assert "private" not in response.text
 
 
+def test_transcript_does_not_wait_for_unavailable_snapshot(home):
+    import time
+
+    deps = WebDeps(
+        snapshot_source=FakeSourceFactory(),
+        engine=get_engine(),
+        pin=PinHolder(generate=pin_sequence()),
+        agent_chat=True,
+        agent_homes={"alpha": [("claude", home)]}.get,
+    )
+    with TestClient(create_app(deps)) as client:
+        token = client.post(
+            "/api/auth", json={"method": "pin", "pin": deps.pin.current, "device_name": "reader"}
+        ).json()["token"]
+        client.headers["Authorization"] = f"Bearer {token}"
+        start = time.monotonic()
+        response = client.get(f"/api/repos/alpha/sessions/claude/{SESSION_A}")
+        assert time.monotonic() - start < 2
+        assert response.status_code == 200
+        assert response.json()["agent_state"] is None
+
+
 def test_blank_chat_message_is_rejected(client):
     url = f"/api/repos/alpha/sessions/claude/{SESSION_A}/messages"
     assert client.post(url, json={"text": "  \n"}).status_code == 422

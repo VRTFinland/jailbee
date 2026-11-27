@@ -27,6 +27,29 @@ async function titleBar() {
 }
 
 describe("TitleBar breadcrumbs", () => {
+    it("indicates paused following even without unseen messages", async () => {
+        reloadSettings()
+        updateSettings({showTitleBar: false})
+        const {wrapper} = await titleBar()
+        await wrapper.setProps({context: "session", followCount: 0, followAttention: false, canJumpToEnd: true})
+        expect(wrapper.find('[aria-label="Quick settings, following paused"]').exists()).toBe(false)
+        await wrapper.setProps({followAttention: true})
+        expect(wrapper.find('[aria-label="Quick settings, following paused"]').exists()).toBe(true)
+        expect(wrapper.get('[aria-label="Quick settings, following paused"]').attributes("aria-expanded")).toBe("false")
+        updateSettings({showTitleBar: true})
+    })
+    it("exposes unseen messages and jump to end in hidden title settings", async () => {
+        reloadSettings()
+        updateSettings({showTitleBar: false})
+        const {wrapper} = await titleBar()
+        await wrapper.setProps({context: "session", followCount: 2, followAttention: true, canJumpToEnd: true})
+        const trigger = wrapper.get('button[aria-label="Quick settings, 2 new messages"]')
+        expect(wrapper.text()).toContain("2")
+        await trigger.trigger("click")
+        await wrapper.get('button[aria-label="Jump to end, 2 new messages"]').trigger("click")
+        expect(wrapper.emitted("jump-to-end")).toHaveLength(1)
+        updateSettings({showTitleBar: true})
+    })
     it("shows an icon and current filter only in the front-page slot and persists a menu choice", async () => {
         reloadSettings()
         updateSettings({containerFilter: "active"})

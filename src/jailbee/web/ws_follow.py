@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 from starlette.concurrency import run_in_threadpool
 
 from jailbee.web import chat
+from jailbee.web.container_sessions import live_session_state
 from jailbee.web.protocol import (
     ChatAvailability,
     FollowKey,
@@ -100,37 +101,66 @@ class ConnectionFollows:
                 )
             )
             await self._send(
-                TranscriptAppend(key=key, entries=entries, offset=next_offset, chat=status)
+                TranscriptAppend(
+                    key=key,
+                    entries=entries,
+                    offset=next_offset,
+                    chat=status,
+                    agent_state=self._state(key),
+                )
             )
 
         self._followers[key] = ctx.follows.follow(key, source, path, offset, deliver, meta)
-        if ctx.deps.agent_chat and key.subagent_id is None:
-            self._chat_tasks[key] = asyncio.create_task(self._watch_chat(key))
+        self._chat_tasks[key] = asyncio.create_task(self._watch_chat(key))
+
+    def _state(self, key: FollowKey) -> str | None:
+        if key.subagent_id is not None:
+            return None
+        return live_session_state(self._ctx.hub.latest(), key.prefix, key.agent, key.session_id)
 
     async def _watch_chat(self, key: FollowKey) -> None:
-        previous = await run_in_threadpool(
-            chat.availability, self._ctx, key.prefix, key.agent, key.session_id
-        )
-        self._chat_status[key] = previous
-        if await self._authorized() and key in self._followers:
+        async def availability() -> ChatAvailability | None:
+            if not self._ctx.deps.agent_chat or key.subagent_id is not None:
+                return None
+            return await run_in_threadpool(
+                chat.availability, self._ctx, key.prefix, key.agent, key.session_id
+            )
+
+        previous = await availability()
+        previous_state = self._state(key)
+        if previous is not None:
+            self._chat_status[key] = previous
+        if (
+            (previous is not None or previous_state is not None)
+            and await self._authorized()
+            and key in self._followers
+        ):
             await self._send(
                 TranscriptAppend(
-                    key=key, entries=[], offset=self._followers[key].offset, chat=previous
+                    key=key,
+                    entries=[],
+                    offset=self._followers[key].offset,
+                    chat=previous,
+                    agent_state=previous_state,
                 )
             )
         while True:
             await asyncio.sleep(2)
             if not await self._authorized():
                 return
-            current = await run_in_threadpool(
-                chat.availability, self._ctx, key.prefix, key.agent, key.session_id
-            )
-            self._chat_status[key] = current
-            if current != previous and key in self._followers:
-                previous = current
+            current = await availability()
+            current_state = self._state(key)
+            if current is not None:
+                self._chat_status[key] = current
+            if (current != previous or current_state != previous_state) and key in self._followers:
+                previous, previous_state = current, current_state
                 await self._send(
                     TranscriptAppend(
-                        key=key, entries=[], offset=self._followers[key].offset, chat=current
+                        key=key,
+                        entries=[],
+                        offset=self._followers[key].offset,
+                        chat=current,
+                        agent_state=current_state,
                     )
                 )
 

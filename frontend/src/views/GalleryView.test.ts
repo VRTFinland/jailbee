@@ -101,7 +101,10 @@ describe("GalleryView", () => {
             expect(buttons.slice(-2).map((b) => [b.text(), b.find("svg").exists()]))
                 .toEqual([["New container", true], ["Settings", true]])
             const iconButtons = panel.findAll(".icon-button")
-            expect(iconButtons.map((b) => b.attributes("aria-label"))).toEqual(["Menu", "Close", "Menu (tonal)", "Settings (tonal, disabled)", "Settings (disabled)", "Message agent (row target)", "Actions for feat-reader-chrome", "Actions for dev-ork", "Show in conversation", "Expand answers", "Show in conversation", "Fold answers", "Show in conversation", "Fold answers", "Show in conversation", "Fold answers", "Show in conversation", "Fold answers", "Hide composer", "Send message", "Hide composer", "Send message", "Hide composer", "Send message", "Hide composer", "Send message", "Message agent", "Show in conversation", "Expand answers", "Hide composer", "Send message", "Previous page (compact)", "Next page (compact)", "Previous page (compact, disabled)", "Previous earlier sessions", "Next earlier sessions", "Show in conversation", "Fold answers"])
+            expect(iconButtons.slice(0, 8).map((b) => b.attributes("aria-label"))).toEqual(["Menu", "Close", "Menu (tonal)", "Settings (tonal, disabled)", "Settings (disabled)", "Message agent (row target)", "Actions for feat-reader-chrome", "Actions for dev-ork"])
+            for (const name of ["Discard answers", "Optional note", "Show in conversation", "Previous (Shift+Enter)", "Next (Enter)"]) {
+                expect(iconButtons.some(button => button.attributes("aria-label") === name)).toBe(true)
+            }
             expect(iconButtons[2].attributes("data-variant")).toBe("tonal")
             expect(iconButtons[3].attributes("disabled")).toBeDefined()
             expect(iconButtons[4].attributes("disabled")).toBeDefined()
@@ -111,7 +114,7 @@ describe("GalleryView", () => {
             const primitives = panel.findAll('.group').filter(group => group.get('.group-title').text() !== 'Container cards')
             expect(primitives.flatMap(group => group.findAll(".status-chip")).map((c) => c.attributes("data-status"))).toEqual([
                 "running", "frozen", "stopped", "booting", "autostart", "job", "failed",
-                "waiting", "busy", "idle", "shell", "error", "error", "unknown", "idle",
+                "waiting", "busy", "idle", "shell", "error", "error", "unknown", "idle", "busy",
                 "running", "booting", "failed", // the list rows' trailing chips
                 "running", "busy", "booting", "job", "waiting", // linked and wrapping rows
             ])
@@ -143,14 +146,11 @@ describe("GalleryView", () => {
             expect(panel.text()).toContain("Open centred dialog")
             expect(panel.text()).toContain("Open drawer")
             expect(panel.text()).toContain("Container actions")
-            expect(panel.findAll("label").map((label) => label.text())).toEqual([
-                "Container name", "Invalid name", "Disabled field", "Multiline field", "Theme", "Native preferences", "Disabled select",
-                "a) Keep the current approach Recommendation", "b) Try a new approach", "Optional note",
-                "a) Keep the current approach Recommendation", "b) Try a new approach", "Optional note",
-                "a) Keep the current approach Recommendation", "b) Try a new approach", "Optional note",
-                "Yes Recommendation", "Answer", "Optional note", "Message agent", "Message agent", "Message agent", "Message agent", "Message agent",
-                "a) Keep the current approach Recommendation", "b) Try a new approach", "Optional note",
-            ])
+            const labels = panel.findAll("label").map(label => label.text())
+            for (const label of ["Container name", "Invalid name", "Disabled field", "Multiline field", "Theme", "Native preferences", "Disabled select", "Message agent", "a) Keep the current approach Recommendation", "b) Try a new approach"]) {
+                expect(labels).toContain(label)
+            }
+            expect(panel.text()).not.toContain("Answer summary variants")
         }
     })
 

@@ -10,6 +10,6 @@ export function readableBottom(): number {
     }
     const composer = document.querySelector(".agent-composer")
     if (composer && composer.getBoundingClientRect().height > 0) return composer.getBoundingClientRect().top
-    const boundary = document.querySelector('.page-nav[data-mode="bar"]') ?? document.querySelector(".bottom-guard")
+    const boundary = document.querySelector(".bottom-guard")
     return boundary?.getBoundingClientRect().top ?? window.innerHeight
 }

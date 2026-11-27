@@ -62,13 +62,6 @@ body {
     z-index: var(--md-layer-sticky);
 }
 
-/* Floating page controls and jump buttons share the bottom edge without
-   covering one another. */
-:root[data-profile="eink"]:not([data-page-controls="bar"]) .jump-latest {
-    right: calc(var(--md-space-8) + var(--page-controls-width) + var(--md-space-8));
-    max-width: calc(100vw - var(--page-controls-width) - 3 * var(--md-space-8));
-}
-
 /* Theme and profile scoping (#167): a theme or display-profile difference is
    a token (custom properties inherit from the nearest `[data-theme]` or
    `[data-profile]`, so a /ui gallery panel shows its own), or failing that a
@@ -105,8 +98,5 @@ body {
 }
 :root[data-profile="eink"] .page {
     padding-inline: var(--eink-page-inset);
-    padding-bottom: calc(var(--guard-bottom) + var(--page-nav-height) + var(--md-space-16));
-}
-:root[data-profile="eink"]:not([data-page-controls="bar"]) .page {
-    padding-right: max(var(--eink-page-inset), calc(var(--page-controls-width) + var(--md-space-8) + var(--md-space-8)));
+    padding-bottom: calc(var(--guard-bottom) + var(--md-space-16));
 }

@@ -26,7 +26,11 @@ _MAX_TRANSITION_MS = """
     for (const el of document.querySelectorAll("*")) {
         for (const pseudo of [null, "::before", "::after"]) {
             const style = getComputedStyle(el, pseudo)
-            max = Math.max(max, ms(style.transitionDuration), ms(style.animationDuration))
+            const workingPulse =
+                el.matches('.status-chip[data-pulse="true"][data-status="busy"] svg') &&
+                style.animationName.startsWith('reader-working')
+            max = Math.max(max, ms(style.transitionDuration),
+                workingPulse ? 0 : ms(style.animationDuration))
         }
     }
     return max
@@ -50,7 +54,10 @@ _DECLARED_MOTION_MS = r"""
                                 "animation", "animation-duration", "animation-delay"]) {
                 const value = rule.style.getPropertyValue(prop)
                 if (!value) continue
-                for (const m of sub(value).matchAll(/(?<![\w.-])(\d*\.?\d+)(ms|s)\b/g)) {
+                const resolved = sub(value).replace(
+                    /calc\(\s*(\d*\.?\d+)(ms|s)\s*\*\s*(\d*\.?\d+)\s*\)/g,
+                    (_m, n, unit, factor) => `${Number(n) * Number(factor)}${unit}`)
+                for (const m of resolved.matchAll(/(?<![\w.-])(\d*\.?\d+)(ms|s)\b/g)) {
                     found.push([rule.selectorText || rule.cssText.slice(0, 60),
                                 m[2] === "s" ? Number(m[1]) * 1000 : Number(m[1])])
                 }
@@ -101,7 +108,9 @@ def test_gallery_shows_every_theme_and_profile_after_login(logged_in: Page) -> N
 
 # Every icon's painted fill and the text colour of the element it sits in.
 _ICON_INK = """
-(panel) => [...panel.querySelectorAll("svg.icon")].map((svg) => [
+(panel) => [...panel.querySelectorAll("svg.icon")]
+.filter((svg) => getComputedStyle(svg).visibility !== "hidden")
+.map((svg) => [
     getComputedStyle(svg.querySelector("path")).fill,
     getComputedStyle(svg.parentElement).color,
 ])
@@ -212,6 +221,19 @@ def test_gallery_panels_follow_their_own_theme_and_profile_not_the_page(logged_i
         assert page.evaluate(_PANEL_LOOK) == expected, (root_theme, root_profile)
 
 
+def test_disabled_icon_keeps_an_empty_slot_in_eink(logged_in: Page) -> None:
+    page = logged_in
+    _open_gallery(page)
+    for theme, profile in (("E-ink", "normal"), ("Light", "e-ink"), ("E-ink", "e-ink")):
+        panel = page.get_by_role("region", name=f"{theme} theme, {profile} profile", exact=True)
+        button = panel.locator('button[aria-label="Settings (tonal, disabled)"]')
+        expect(button).to_have_css("visibility", "hidden")
+        expect(button).to_have_css("outline-style", "none")
+        assert button.evaluate("el => el.getBoundingClientRect().width") == 44
+        assert button.evaluate("el => el.getBoundingClientRect().height") == 44
+        expect(button.locator("svg")).to_be_hidden()
+
+
 def test_transitions_stay_brief_and_stop_under_reduced_motion_and_eink(logged_in: Page) -> None:
     page = logged_in
     _open_gallery(page)
@@ -221,7 +243,13 @@ def test_transitions_stay_brief_and_stop_under_reduced_motion_and_eink(logged_in
     # ordinary state transitions retain their 150ms ceiling.
     sheet = [(where, ms) for where, ms in declared if "drawer" in where]
     assert sheet and all(250 <= ms <= 300 for _, ms in sheet)
-    too_long = [(where, ms) for where, ms in declared if "drawer" not in where and ms > 150]
+    pulse = [(where, ms) for where, ms in declared if 'data-pulse="true"' in where and ms == 2100]
+    assert pulse, "the working-state pulse is missing"
+    too_long = [
+        (where, ms)
+        for where, ms in declared
+        if "drawer" not in where and not ('data-pulse="true"' in where and ms == 2100) and ms > 150
+    ]
     assert too_long == []
     longest = page.evaluate(_MAX_TRANSITION_MS)
     assert 0 < longest <= 150

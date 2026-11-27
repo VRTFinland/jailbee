@@ -40,12 +40,14 @@ const props = defineProps<{
     label?: string
     /** Highlight a status that explains membership, such as recent activity. */
     emphasis?: boolean
+    /** Animate a working session where motion is allowed. */
+    pulse?: boolean
 }>()
 const known = computed(() => Object.hasOwn(STATUSES, props.status) ? STATUSES[props.status as StatusName] : null)
 </script>
 
 <template>
-    <span class="status-chip" :data-emphasis="emphasis || undefined" :data-status="known ? status : 'unknown'"
+    <span class="status-chip" :data-pulse="pulse || undefined" :data-emphasis="emphasis || undefined" :data-status="known ? status : 'unknown'"
         ><Icon v-if="known" :name="known.icon" size="small" /><span class="status-chip-text">{{
             label ?? known?.text ?? status }}</span></span>
 </template>
@@ -66,6 +68,16 @@ const known = computed(() => Object.hasOwn(STATUSES, props.status) ? STATUSES[pr
     line-height: var(--md-type-label-medium-line-height);
     font-weight: var(--md-type-label-medium-weight);
     white-space: nowrap;
+}
+.status-chip[data-pulse="true"][data-status="busy"] :deep(svg) {
+    animation: reader-working calc(var(--md-motion-duration) * 14) ease-in-out infinite;
+}
+@keyframes reader-working {
+    50% { opacity: 0.45; }
+}
+[data-profile="eink"] .status-chip[data-pulse="true"] :deep(svg) { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+    .status-chip[data-pulse="true"] :deep(svg) { animation: none; }
 }
 .status-chip[data-emphasis="true"] {
     font-weight: var(--md-type-emphasis-weight);

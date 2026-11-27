@@ -444,4 +444,4 @@ def test_menu_follow_opt_out_keeps_live_entries_from_scrolling(
     expect(page.get_by_text("Opted out reply.", exact=True)).to_have_count(1)
     wait_for_scroll_settled(page)
     assert page.evaluate("scrollY") == start
-    expect(page.get_by_role("button", name="New messages", exact=False)).to_be_visible()
+    expect(page.get_by_role("button", name="Jump to end,", exact=False)).to_be_visible()

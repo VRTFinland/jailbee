@@ -29,7 +29,8 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
     }
     let current = session()
     let stateKey = ""
-    const latestId = computed(() => sources().at(-1)?.id ?? null)
+    const latestSource = computed(() => [...sources()].reverse().find(source => parseQuestionSet(source.text)))
+    const latestId = computed(() => latestSource.value?.id ?? null)
     const mergedSet = computed(() => {
         const ordered = [...sets.value].sort((a, b) => (sourceOrder.get(a.id) ?? 0) - (sourceOrder.get(b.id) ?? 0) || a.id.localeCompare(b.id))
         return {questions: ordered.flatMap((item, sourceIndex) => item.set.questions.map((question, index) => ({
@@ -95,7 +96,7 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
                 }
             }
         }
-        const latest = sources().at(-1)
+        const latest = latestSource.value
         sets.value = sets.value.filter(item => edited.has(item.id) || item.id === latest?.id)
         if (latest && !dismissed.has(latest.id) && !sets.value.some(set => set.id === latest.id)) {
             const set = parseQuestionSet(latest.text)
@@ -114,7 +115,7 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
                 if (question.sourceId === item.id) updated[question.sourceIndex] = {...answers[index]!}
             })
             // Editing one step must not turn untouched newer sources into drafts.
-            if (updated.every((answer, index) => answer.value === item.answers[index]!.value && answer.note === item.answers[index]!.note)) continue
+            if (updated.every((answer, index) => answer.value === item.answers[index]!.value && answer.note === item.answers[index]!.note && answer.other === item.answers[index]!.other)) continue
             item.answers = updated
             edited.add(item.id)
             save(item)
@@ -132,16 +133,25 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
         retained.forEach(id => dismissed.add(id))
         sets.value = sets.value.filter(set => !ids.includes(set.id))
     }
+    const contents = (set: QuestionSet, answers?: Answer[]) => JSON.stringify(set.questions.map((question, index) =>
+        ({number: question.number, title: question.title, body: question.body,
+            options: question.options, recommendation: question.recommendation, answer: answers?.[index]})).sort((a, b) => a.number - b.number))
+    const sourceContents = (value: AnswerSequence, id: string, includeAnswers = true) => {
+        const indices = value.set.questions.flatMap((question, index) => question.sourceId === id ? [index] : [])
+        return contents({questions: indices.map(index => value.set.questions[index]!)}, includeAnswers ? indices.map(index => value.answers[index]!) : undefined)
+    }
+    function snapshotForSend(built: AnswerSequence): AnswerSequence {
+        const current = sequence.value
+        return {...built, answers: built.answers.map((answer, index) => {
+            const question = built.set.questions[index]!
+            if (!current?.sourceIds.includes(question.sourceId) || sourceContents(built, question.sourceId, false) !== sourceContents(current, question.sourceId, false)) return {...answer}
+            const currentIndex = current.set.questions.findIndex(q => q.sourceId === question.sourceId && q.sourceIndex === question.sourceIndex)
+            return {...(current.answers[currentIndex] ?? answer)}
+        })}
+    }
     /** A send must not dismiss questions added to the same source while it waited. */
     function complete(sent: AnswerSequence) {
         const current = sequence.value
-        const contents = (set: QuestionSet, answers: Answer[]) => JSON.stringify(set.questions.map((question, index) =>
-            ({number: question.number, title: question.title, body: question.body,
-                options: question.options, recommendation: question.recommendation, answer: answers[index]})).sort((a, b) => a.number - b.number))
-        const sourceContents = (value: AnswerSequence, id: string) => {
-            const indices = value.set.questions.flatMap((question, index) => question.sourceId === id ? [index] : [])
-            return contents({questions: indices.map(index => value.set.questions[index]!)}, indices.map(index => value.answers[index]!))
-        }
         dismiss(sent.sourceIds.filter(id => {
             if (current?.sourceIds.includes(id)) return sourceContents(sent, id) === sourceContents(current, id)
             // Untouched recommendations can leave the sequence while their send waits.
@@ -150,5 +160,5 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
             return !live || !!set && sourceContents(sent, id) === contents(set, initialAnswers(set))
         }))
     }
-    return {sequence, hasNewer, updateAnswers, dismiss, complete}
+    return {sequence, hasNewer, updateAnswers, dismiss, snapshotForSend, complete}
 }

@@ -174,11 +174,8 @@ def test_composer_delivery_and_refusal(
     composer = page.locator(".agent-composer")
     box = composer.bounding_box()
     assert box is not None and box["y"] >= 0
-    if profile == "eink":
-        box = composer.bounding_box()
-        nav = page.locator(".page-nav").bounding_box()
-        assert box is not None and nav is not None
-        assert box["y"] + box["height"] <= nav["y"] or box["x"] + box["width"] <= nav["x"]
+    guard = page.locator(".bottom-guard").bounding_box()
+    assert guard is not None and box["y"] + box["height"] <= guard["y"] + 1
 
 
 @pytest.mark.parametrize("width", [390, 1280])
@@ -278,7 +275,7 @@ def test_composer_choice_and_focus(
     field.fill("")
     assert field.evaluate("el => el.getBoundingClientRect().height") == pytest.approx(one_row)
     assert composer.evaluate("el => parseFloat(getComputedStyle(el).paddingBottom)") == 0
-    boundary = ".page-nav" if profile == "eink" and controls == "bar" else ".bottom-guard"
+    boundary = ".bottom-guard"
     assert composer.evaluate(
         """(el, boundary) => Math.abs(el.getBoundingClientRect().bottom -
         document.querySelector(boundary).getBoundingClientRect().top) < 1""",
@@ -333,22 +330,14 @@ def test_collapsed_composer_floats_without_reserving_reader_height(
     # Initial end uses only the guard/bar boundary, not an invisible full-width composer.
     page.wait_for_function("""() => {
         const end = document.querySelector('.transcript').getBoundingClientRect().bottom;
-        const boundary = document.querySelector('.page-nav[data-mode="bar"]') ??
-            document.querySelector('.bottom-guard');
+        const boundary = document.querySelector('.bottom-guard');
         return Math.abs(end - boundary.getBoundingClientRect().top) <= 2;
     }""")
     page.evaluate("document.documentElement.style.setProperty('--guard-bottom', '60px')")
     page.evaluate("window.scrollTo(0, 0)")
-    jump = page.locator(".jump-latest")
-    expect(jump).to_be_visible()
     assert button.evaluate("""el => {
         const a = el.getBoundingClientRect();
-        const separate = b => a.right <= b.left || a.left >= b.right ||
-            a.bottom <= b.top || a.top >= b.bottom;
-        const nav = document.querySelector('.page-nav');
-        return separate(document.querySelector('.jump-latest').getBoundingClientRect()) &&
-            (!nav || separate(nav.getBoundingClientRect())) &&
-            a.bottom <= document.querySelector('.bottom-guard').getBoundingClientRect().top &&
+        return a.bottom <= document.querySelector('.bottom-guard').getBoundingClientRect().top &&
             el.contains(document.elementFromPoint(a.x + a.width / 2, a.y + a.height / 2));
     }""")
     page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")

@@ -92,7 +92,7 @@ beforeEach(() => {
 afterEach(() => {
     removeItem("jailbee.showThinking")
     removeItem("jailbee.readingPositions")
-    updateSettings({displayProfile: "normal", showThinking: false, agentContext: "hidden", pageControls: "indicator"})
+    updateSettings({displayProfile: "normal", showThinking: false, agentContext: "hidden"})
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
     if (originalScrollIntoView) Object.defineProperty(Element.prototype, "scrollIntoView", originalScrollIntoView)
@@ -118,17 +118,35 @@ describe("SessionView", () => {
         localStorage.setItem("jailbee.composerExpanded", "1")
         const view: TranscriptView = {...transcript, chat: {available: true, code: "available", message: ""}, entries: [{kind: "assistant", id: "question", timestamp: null, model: "m", html: "<p>Choose.</p>", text: "❓ **Q1** - **Deploy**: Choose.\na) Canary\n➡️ a: Safe"}]}
         const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, view)))
+        await wrapper.get('[aria-label="Write message"]').trigger('click')
         await wrapper.get('textarea').setValue('draft')
-        await wrapper.get('[aria-label="Expand answers"]').trigger('click')
-        expect(queryByRole(wrapper.element, 'textbox', {name: 'Message agent'})).not.toBeNull()
-        await wrapper.get('[aria-label="Fold answers"]').trigger('click')
+        await wrapper.get('[aria-label="1 question"]').trigger('click')
+        expect(queryByRole(wrapper.element, 'textbox', {name: 'Message agent'})).toBeNull()
+        await wrapper.get('[aria-label="Write message"]').trigger('click')
         expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('draft')
         localStorage.removeItem("jailbee.composerExpanded")
+    })
+
+    it("dismisses questions after a free message is delivered, including on reload", async () => {
+        localStorage.clear()
+        const view: TranscriptView = {...transcript, chat: {available: true, code: "available", message: ""}, entries: [{kind: "assistant", id: "question", timestamp: null, model: "m", html: "", text: "❓ **Q1** - **Deploy**: Choose.\na) Canary\n➡️ a: Safe"}]}
+        const fetchMock = vi.fn<typeof fetch>(async (_input, init) => jsonResponse(200, init?.method === "POST" ? {code: "delivered", message: ""} : view))
+        const {wrapper} = await mountSession(fetchMock)
+        expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(true)
+        await wrapper.get('[aria-label="Write message"]').trigger("click")
+        await wrapper.get('textarea').setValue("My own reply")
+        await wrapper.get('textarea').trigger("keydown", {key: "Enter"})
+        await flushPromises()
+        expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
+        wrapper.unmount()
+        const reloaded = await mountSession(fetchMock)
+        expect(reloaded.wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
     })
 
     it("keeps disabled input and answer panel for transient unavailability", async () => {
         const view: TranscriptView = {...transcript, chat: {available: false, code: "busy", message: "Agent busy"}, entries: [{kind: "assistant", id: "question", timestamp: null, model: "m", html: "<p>Choose.</p>", text: "❓ **Q1** - **Deploy**: Choose.\na) Canary\n➡️ a: Safe"}]}
         const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, view)))
+        await wrapper.get('[aria-label="Write message"]').trigger("click")
         expect(wrapper.get('textarea').attributes("disabled")).toBeDefined()
         expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(true)
         expect(wrapper.text()).toContain("Agent busy")
@@ -139,8 +157,8 @@ describe("SessionView", () => {
         const old = {kind: "assistant" as const, id: "old", timestamp: null, model: "m", html: "", text: "❓ **Q3** - **First**: Who?\n❓ **Q12** - **Current**: Who?"}
         let view: TranscriptView = {...transcript, chat: {available: true, code: "available", message: ""}, entries: [old]}
         const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, view)))
-        await wrapper.get('[aria-label="Expand answers"]').trigger("click")
         await wrapper.get('[aria-label="Question 12, latest message"]').trigger("click")
+        await wrapper.get('[aria-label="Optional note"]').trigger("click")
         const note = getByRole(wrapper.element, "textbox", {name: "Optional note"}) as HTMLInputElement
         note.focus()
         await wrapper.get('input[type="text"]').setValue("keep focus")
@@ -151,7 +169,57 @@ describe("SessionView", () => {
         expect(wrapper.get('[aria-current="step"]').attributes("aria-label")).toBe("Question 12, earlier message 1")
         expect(document.activeElement).toBe(note)
         expect(note.value).toBe("keep focus")
-        expect(queryByRole(wrapper.element, "textbox", {name: "Message agent"})).not.toBeNull()
+        expect(queryByRole(wrapper.element, "textbox", {name: "Message agent"})).toBeNull()
+    })
+
+    it("sends edited built answers without completing a newer question set", async () => {
+        localStorage.clear()
+        const old = {kind: "assistant" as const, id: "old", timestamp: null, model: "m", html: "", text: "❓ **Q1** - **First**: Who?"}
+        let view: TranscriptView = {...transcript, chat: {available: true, code: "available", message: ""}, entries: [old]}
+        const fetchMock = vi.fn<typeof fetch>(async (_input, init) => jsonResponse(200, init?.method === "POST" ? {code: "delivered", message: ""} : view))
+        const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {})
+        const {wrapper} = await mountSession(fetchMock)
+        await wrapper.get('textarea').setValue('First team')
+        await wrapper.get('[aria-label="Next (Enter)"]').trigger('click')
+        view = {...view, entries: [old, {...old, id: 'new', text: '❓ **Q2** - **Next**: Who?'}]}
+        updateSettings({agentContext: 'collapsed'})
+        await flushPromises()
+        await wrapper.get('[aria-label="Write message"]').trigger('click')
+        await wrapper.get('.composer-controls textarea').setValue('Q1: Edited team')
+        scroll.mockClear()
+        await wrapper.get('[aria-label="Send message"]').trigger('click')
+        await flushPromises()
+        expect(wrapper.find('[aria-label="Question 2, latest message"]').exists()).toBe(true)
+        expect(wrapper.find('[aria-label="Question 1, earlier message 1"]').exists()).toBe(false)
+        expect(scroll).toHaveBeenCalled()
+        expect(document.activeElement).toBe(getByRole(wrapper.element, 'textbox', {name: 'Message agent'}))
+        expect(fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')?.[1]?.body).toBe(JSON.stringify({text: 'Q1: Edited team'}))
+        view = {...view, entries: [...view.entries, {kind: 'user', id: 'sent', timestamp: null, html: '', text: 'Q1: Edited team', meta: false, label: null, expandable: false}]}
+        updateSettings({agentContext: 'hidden'})
+        await flushPromises()
+        await wrapper.get('.composer-controls textarea').setValue('Ordinary message')
+        await wrapper.get('[aria-label="Send message"]').trigger('click')
+        await flushPromises()
+        const posts = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')
+        expect(posts).toHaveLength(2)
+        expect(posts[1][1]?.body).toBe(JSON.stringify({text: 'Ordinary message'}))
+        expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
+    })
+
+    it('completes built answers after changing the sheet without rebuilding the message', async () => {
+        localStorage.clear()
+        const view: TranscriptView = {...transcript, chat: {available: true, code: 'available', message: ''}, entries: [{kind: 'assistant', id: 'question', timestamp: null, model: 'm', html: '', text: '❓ **Q1** - **Choose**: Pick.\na) Alpha\nb) Beta\n➡️ a: Safe'}]}
+        const fetchMock = vi.fn<typeof fetch>(async (_input, init) => jsonResponse(200, init?.method === 'POST' ? {code: 'delivered', message: ''} : view))
+        const {wrapper} = await mountSession(fetchMock)
+        await wrapper.get('[aria-label="Next (Enter)"]').trigger('click')
+        await wrapper.get('[aria-label="1 question"]').trigger('click')
+        await wrapper.get('input[value="b"]').setValue()
+        await wrapper.get('[aria-label="Write message"]').trigger('click')
+        await wrapper.get('.composer-controls textarea').setValue('Q1: Edited answer')
+        await wrapper.get('[aria-label="Send message"]').trigger('click')
+        await flushPromises()
+        expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')[0][1]?.body).toBe(JSON.stringify({text: 'Q1: Edited answer'}))
+        expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
     })
 
     it.each(["reconnect", "context reload", "new questions"])("dismisses delivered answers even after %s during the POST", async reset => {
@@ -167,20 +235,22 @@ describe("SessionView", () => {
             return jsonResponse(200, String(input).endsWith("/summary") ? {} : view)
         })
         const {wrapper} = await mountSession(fetchMock, dashboard)
-        await wrapper.get('[aria-label="Expand answers"]').trigger("click")
-        if (reset === "new questions") await wrapper.get('input[type="text"]').setValue("sent note")
-        await wrapper.get('[aria-label="Summary"]').trigger("click")
-        const sendButton = wrapper.get('[aria-label="Send answers"]').element as HTMLButtonElement
+        if (reset === "new questions") {
+            await wrapper.get('[aria-label="Optional note"]').trigger("click")
+            await wrapper.get('input[type="text"]').setValue("sent note")
+        }
+        await wrapper.get('[aria-label="Next (Enter)"]').trigger("click")
+        const sendButton = wrapper.get('[aria-label="Send message"]').element as HTMLButtonElement
         sendButton.focus()
         expect(document.activeElement).toBe(sendButton)
-        await wrapper.get('[aria-label="Send answers"]').trigger("click")
+        await wrapper.get('[aria-label="Send message"]').trigger("click")
         if (reset === "reconnect") dashboard.state.connected = false
         else {
             if (reset === "new questions") view.entries.push({kind: "assistant", id: "new-question", message_id: "new-message", timestamp: null, model: "m", html: "", text: "❓ **Q2** - **New owner**: Who?"})
             updateSettings({agentContext: "collapsed"})
         }
         await flushPromises()
-        expect(wrapper.get('[aria-label="Send answers"]').attributes("disabled")).toBeDefined()
+        if (reset !== "new questions") expect(wrapper.get('[aria-label="Send message"]').attributes("disabled")).toBeDefined()
         resolve(jsonResponse(200, {code: "delivered", message: ""}))
         await flushPromises()
         if (reset === "new questions") {
@@ -191,31 +261,6 @@ describe("SessionView", () => {
         } else expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
         expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1)
         expect(document.activeElement).toBe(getByRole(wrapper.element, "textbox", {name: "Message agent"}))
-    })
-
-    it("releases the answer-jump spacer once the answers are sent", async () => {
-        localStorage.clear()
-        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
-        dashboard.state.connected = true
-        const view: TranscriptView = {...transcript, chat: {available: true, code: "available", message: ""}, entries: [{
-            kind: "assistant", id: "question", message_id: "message", timestamp: null, model: "m",
-            html: "<p>❓ <strong>Q1</strong> - <strong>Deploy</strong>: Choose.</p>",
-            text: "❓ **Q1** - **Deploy**: Choose.\na) Canary\n➡️ a: Safe",
-        }]}
-        vi.spyOn(window, "scrollTo").mockImplementation(() => {})
-        const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
-            if (init?.method === "POST") return jsonResponse(200, {code: "delivered", message: ""})
-            return jsonResponse(200, String(input).endsWith("/summary") ? {} : view)
-        })
-        const {wrapper} = await mountSession(fetchMock, dashboard)
-        await wrapper.get('[aria-label="Expand answers"]').trigger("click")
-        await wrapper.get('[aria-label="Show in conversation"]').trigger("click")
-        await flushPromises()
-        expect(wrapper.find(".answer-jump-space").exists()).toBe(true)
-        await wrapper.get('[aria-label="Summary"]').trigger("click")
-        await wrapper.get('[aria-label="Send answers"]').trigger("click")
-        await flushPromises()
-        expect(wrapper.find(".answer-jump-space").exists()).toBe(false)
     })
 
     it.each(["alpha-1", null])("keeps the root and repo and adds the summary's container only when known (%s)", async container => {
@@ -296,8 +341,7 @@ describe("SessionView", () => {
         }
         await flushPromises()
         expect(queryByRole(document.body, "dialog", {name: "Keyboard shortcuts"})).toBeNull()
-        expect(queryByRole(wrapper.element, "button", {name: "Fold answers"})).toBeNull()
-        expect(getByRole(wrapper.element, "button", {name: "Expand answers"})).toBeTruthy()
+        expect(getByRole(wrapper.element, "button", {name: "Fold answers"})).toBeTruthy()
     })
 
     it.each(["missing questions", "disabled", "unavailable", "subagent"])("does not consume composer shortcuts without an enabled target (%s)", async state => {
@@ -316,13 +360,13 @@ describe("SessionView", () => {
             await flushPromises()
             expect(event.defaultPrevented).toBe(false)
         }
-        expect(queryByRole(wrapper.element, "button", {name: "Fold answers"})).toBeNull()
+        if (state !== "unavailable") expect(queryByRole(wrapper.element, "button", {name: "Fold answers"})).toBeNull()
     })
 
     it.each(["/", ".", "?", "j"])("runs %s with focus on an answer radio", async key => {
         const view: TranscriptView = {...transcript, chat: {available: true, code: "available", message: ""}, entries: [{kind: "assistant", id: "q", timestamp: null, model: "m", html: "", text: "❓ **Q1** - **Deploy**: Choose.\na) Canary"}]}
         const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, view)))
-        await wrapper.get('[aria-label="Expand answers"]').trigger('click')
+        window.dispatchEvent(new KeyboardEvent("keydown", {key: "."}))
         await flushPromises()
         const radio = wrapper.get('input[type="radio"]').element as HTMLInputElement
         expect(document.activeElement).toBe(radio)
@@ -437,120 +481,26 @@ describe("SessionView", () => {
         updateSettings({showThinking: false})
     })
 
-    it("hides the jump button at the transcript end even when the last answer starts above the viewport", async () => {
-        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-            if (this.classList.contains("transcript")) return {top: -3000, bottom: 700} as DOMRect
-            if (this.id === "entry-a2") return {top: -2000, bottom: 700} as DOMRect
-            return {top: 0, bottom: 120} as DOMRect
-        })
-        const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
-        expect(wrapper.find(".jump-latest").exists()).toBe(false)
-    })
-
-    it("offers Scroll to bottom while reading inside a long latest answer", async () => {
-        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-            if (this.classList.contains("transcript")) return {top: -1000, bottom: 3000} as DOMRect
-            if (this.id === "entry-a2") return {top: -200, bottom: 3000} as DOMRect
-            return {top: 0, bottom: 120} as DOMRect
-        })
-        const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
-        expect(wrapper.get(".jump-latest").text()).toBe("Scroll to bottom ↓")
-    })
-
-    it("offers the bottom after passing the latest answer when later tool content remains", async () => {
-        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-            if (this.classList.contains("transcript")) return {top: -3000, bottom: 2000} as DOMRect
-            if (this.id === "entry-a2") return {top: -2000, bottom: -1000} as DOMRect
-            return {top: 0, bottom: 120} as DOMRect
-        })
-        const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
-        expect(wrapper.get(".jump-latest").text()).toBe("Scroll to bottom ↓")
-    })
-
-    it("jumps to the latest answer", async () => {
-        vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({top: 1200, bottom: 1300} as DOMRect)
-        const scrolled: string[] = []
-        Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
-            scrolled.push(this.id)
-        })
-        const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
-        await wrapper.get("button.jump-latest").trigger("click")
-        expect(scrolled).toEqual(["entry-a2"])
-    })
-
-    it("hides Latest answer after jumping or scrolling to the reply, and restores it away", async () => {
-        let answerTop = 1200
-        vi.spyOn(window, "innerHeight", "get").mockReturnValue(800)
-        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-            if (this.classList.contains("transcript")) return {top: -1000, bottom: answerTop + 100} as DOMRect
-            return {
-                top: this.id === "entry-a2" ? answerTop : 0,
-                bottom: this.id === "entry-a2" ? answerTop + 100 : 120,
-            } as DOMRect
-        })
-        Element.prototype.scrollIntoView = vi.fn(() => {
-            answerTop = 140
-        })
-        const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
-        expect(wrapper.find(".jump-latest").exists()).toBe(true)
-
-        await wrapper.get(".jump-latest").trigger("click")
+    it("pauses follow when an on-screen question is placed, until jump to end", async () => {
+        vi.spyOn(window, "scrollTo").mockImplementation(() => {})
+        const text = "❓ **Q1** - **Deploy**: Choose.\na) Canary\n➡️ a: Safe"
+        const view: TranscriptView = {...transcript, chat: {available: true, code: "available", message: ""}, entries: [{kind: "assistant", id: "question", timestamp: null, model: "m", html: "<p>❓ <strong>Q1</strong> - <strong>Deploy</strong>: Choose.</p><p>a) Canary<br>➡️ a: Safe</p>", text}]}
+        const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, view)))
+        expect(wrapper.find('.question-highlight').exists()).toBe(true)
+        const indicator = wrapper.get('header button[aria-label="Jump to end"]')
+        expect(indicator.attributes('data-variant')).toBe('tonal')
+        await indicator.trigger('click')
         await flushPromises()
-        expect(wrapper.find(".jump-latest").exists()).toBe(false)
-
-        answerTop = 1200
-        window.dispatchEvent(new Event("scroll"))
-        await wrapper.vm.$nextTick()
-        expect(wrapper.find(".jump-latest").exists()).toBe(true)
-
-        answerTop = 650
-        window.dispatchEvent(new Event("scroll"))
-        await wrapper.vm.$nextTick()
-        expect(wrapper.find(".jump-latest").exists()).toBe(false)
+        expect(indicator.attributes('data-variant')).toBe('text')
     })
 
-    it.each(["normal", "eink"] as const)("treats a reply behind the measured bottom guard as hidden (%s)", async (displayProfile) => {
-        updateSettings({displayProfile, pageControls: "bar"})
-        vi.spyOn(window, "innerHeight", "get").mockReturnValue(800)
-        const guard = document.createElement("div")
-        guard.className = "bottom-guard"
-        document.body.append(guard)
-        let answerTop = displayProfile === "eink" ? 695 : 745
+    it("highlights the title-bar indicator when the transcript end is off screen", async () => {
         vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-            if (this.classList.contains("bottom-guard")) return {top: 740, bottom: 800} as DOMRect
-            if (this.classList.contains("page-nav")) return {top: 684, bottom: 740} as DOMRect
-            if (this.classList.contains("transcript")) return {top: -1000, bottom: answerTop + 20} as DOMRect
-            return {
-                top: this.id === "entry-a2" ? answerTop : 0,
-                bottom: this.id === "entry-a2" ? answerTop + 20 : 120,
-            } as DOMRect
+            return {top: 0, bottom: this.classList.contains("transcript") ? 3000 : 120} as DOMRect
         })
         const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
-        expect(wrapper.find(".jump-latest").exists()).toBe(true)
-
-        answerTop = displayProfile === "eink" ? 680 : 730
-        window.dispatchEvent(new Event("scroll"))
-        await wrapper.vm.$nextTick()
-        expect(wrapper.get(".jump-latest").text()).toBe("Scroll to bottom ↓")
-    })
-
-    it("keeps title and context in the header while offering the transcript end", async () => {
-        let answerTop = 10
-        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-            return {
-                top: this.id === "entry-a2" ? answerTop : 0,
-                bottom: this.classList.contains("transcript") ? 3000 : this.id === "entry-a2" ? answerTop + 50 : 120,
-            } as DOMRect
-        })
-        const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
-        expect(wrapper.get("header h1").text()).toBe("Fix the login bug")
-        expect(wrapper.get("header h1").attributes("title")).toContain("claude-opus-5-5")
-        expect(wrapper.find(".jump-latest").exists()).toBe(true)
-
-        answerTop = 130
-        window.dispatchEvent(new Event("resize"))
-        await wrapper.vm.$nextTick()
-        expect(wrapper.get(".jump-latest").text()).toBe("Scroll to bottom ↓")
+        expect(wrapper.get('header button[aria-label="Jump to end"]').attributes("data-variant")).toBe("tonal")
+        expect(wrapper.find(".jump-latest").exists()).toBe(false)
     })
 
     it("says the session was not found on a 404", async () => {

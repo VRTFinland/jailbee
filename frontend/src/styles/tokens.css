@@ -264,19 +264,12 @@
     /* Bottom guard: nothing interactive in the lowest strip, so Android's
        gesture area and screen-edge swipes never trigger a control. */
     --guard-bottom: calc(32px + env(safe-area-inset-bottom, 0px));
-    --page-nav-height: 0px;
     --title-bar-height: 44px;
-    --page-controls-width: 52px;
     --quick-trigger-size: 2.75rem;
     --quick-trigger-top: 0.5rem;
     /* E-ink pages keep their text clear of the edge tap zones. */
     --eink-page-inset: 8vw;
 }
-/* Only the full-width bar reserves vertical reading space. */
-:root[data-profile="eink"][data-page-controls="bar"] {
-    --page-nav-height: 26px;
-}
-
 /* Motion follows the nearest display profile: e-ink never animates, nor does
    anything under reduced motion (base.css stops every transition too). */
 [data-profile="eink"] {

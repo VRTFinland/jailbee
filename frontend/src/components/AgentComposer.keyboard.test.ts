@@ -13,11 +13,21 @@ it('leaves the message field on Escape without hiding the card', async () => {
     w.unmount()
 })
 
+it('focuses the visible hide control on Escape with answers retained', async () => {
+    const user = userEvent.setup()
+    const set = {questions: [{number: 1, title: 'Choose', body: 'Pick', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
+    const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set}})
+    await user.click(w.get('[aria-label="Write message"]').element)
+    await user.keyboard('{Escape}')
+    expect(document.activeElement).toBe(w.get('.composer-controls [aria-label="Hide composer"]').element)
+    w.unmount()
+})
+
 it('focuses the recommended option when answers open', async () => {
     const user = userEvent.setup()
     const set = {questions: [{number: 1, title: 'Choose', body: 'Pick one', options: [{letter: 'a', text: 'Alpha'}, {letter: 'b', text: 'Beta'}], recommendation: 'b', start: 0, end: 1}]}
     const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set}})
-    await user.click(w.get('[aria-label="Expand answers"]').element)
+    await w.vm.openAnswers()
     expect(document.activeElement).toBe(w.get('input[value="b"]').element)
     await user.keyboard('a')
     expect((w.get('input[value="a"]').element as HTMLInputElement).checked).toBe(true)
@@ -30,8 +40,8 @@ it('focuses the recommended option when answers open', async () => {
     await user.keyboard('{ArrowLeft}')
     expect((w.get('input[value="a"]').element as HTMLInputElement).checked).toBe(true)
     await user.keyboard('{Enter}')
-    expect(w.find('[aria-label="Send answers"]').exists()).toBe(true)
-    await user.keyboard('{Enter}')
+    expect(w.find('.composer-controls textarea').exists()).toBe(true)
+    await user.click(w.get('[aria-label="Send message"]').element)
     expect(w.emitted('send-answers')).toBeTruthy()
     w.unmount()
 })
@@ -40,10 +50,10 @@ it('accepts yes and escapes from a note to the option then folds', async () => {
     const user = userEvent.setup()
     const set = {questions: [{number: 1, title: 'Confirm', body: 'Proceed', options: [], recommendation: 'yes', start: 0, end: 1}]}
     const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set}})
-    await user.click(w.get('[aria-label="Expand answers"]').element)
+    await w.vm.openAnswers()
     await user.keyboard('y')
     expect((w.get('input[value="yes"]').element as HTMLInputElement).checked).toBe(true)
-    await user.tab()
+    await user.click(w.get('button[aria-label="Optional note"]').element)
     await user.keyboard('{Escape}')
     expect(document.activeElement).toBe(w.get('input[value="yes"]').element)
     await user.keyboard('{Escape}')
@@ -58,7 +68,7 @@ it('reserves e-ink page letters while accepting other options', async () => {
     document.body.append(host)
     const set = {questions: [{number: 1, title: 'Choose', body: 'Pick', options: [{letter: 'a', text: 'Alpha'}, {letter: 'n', text: 'North'}, {letter: 'm', text: 'More'}], recommendation: 'a', start: 0, end: 1}]}
     const w = mount(AgentComposer, {attachTo: host, props: {available: true, initialExpanded: true, set}})
-    await user.click(w.get('[aria-label="Expand answers"]').element)
+    await w.vm.openAnswers()
     await user.keyboard('nm')
     expect((w.get('input[value="a"]').element as HTMLInputElement).checked).toBe(true)
     await user.keyboard('{ArrowDown}')
@@ -73,8 +83,7 @@ it('does not send while busy or while discard confirmation is open', async () =>
     const user = userEvent.setup()
     const set = {questions: [{number: 1, title: 'Choose', body: 'Pick', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
     const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set}})
-    await user.click(w.get('[aria-label="Expand answers"]').element)
-    await user.keyboard('{Enter}')
+    await w.vm.openAnswers()
     await w.setProps({sending: true})
     const panel = w.get('[aria-label="Answer questions"]').element as HTMLElement
     panel.focus()
@@ -95,27 +104,15 @@ it('Escape keeps answers during discard confirmation and restores answer focus',
     const user = userEvent.setup()
     const set = {questions: [{number: 1, title: 'Choose', body: 'Pick', options: [{letter: 'a', text: 'Alpha'}], recommendation: null, start: 0, end: 1}]}
     const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, draft: 'draft message', set}})
-    await user.click(w.get('[aria-label="Expand answers"]').element)
+    await w.vm.openAnswers()
     await user.click(w.get('[aria-label="Discard answers"]').element)
-    await user.click(w.get('input:not([type="radio"])').element)
     await user.keyboard('{Escape}')
     expect(w.find('[aria-label="Confirm discard answers"]').exists()).toBe(false)
-    expect(w.find('[aria-label="Next step"]').exists()).toBe(true)
+    expect(w.find('[aria-label="Next (Enter)"]').exists()).toBe(true)
     expect(document.activeElement).toBe(w.get('input[value="a"]').element)
     expect(w.emitted('discard')).toBeUndefined()
-    expect((w.get('textarea').element as HTMLTextAreaElement).value).toBe('draft message')
-    w.unmount()
-})
-
-it('returns from an unanswered summary using Shift+Enter', async () => {
-    const user = userEvent.setup()
-    const set = {questions: [{number: 1, title: 'Choose', body: 'Pick', options: [{letter: 'a', text: 'Alpha'}], recommendation: null, start: 0, end: 1}]}
-    const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set}})
-    await user.click(w.get('[aria-label="Expand answers"]').element)
-    await user.keyboard('{Enter}')
-    expect((w.get('[aria-label="Send answers"]').element as HTMLButtonElement).disabled).toBe(true)
-    await user.keyboard('{Shift>}{Enter}{/Shift}')
-    expect(document.activeElement).toBe(w.get('input[value="a"]').element)
+    await user.click(w.get('[aria-label="Write message"]').element)
+    expect((w.get('.composer-controls textarea').element as HTMLTextAreaElement).value).toBe('draft message')
     w.unmount()
 })
 
@@ -126,12 +123,12 @@ it('returns from a free-text note to its answer and preserves Shift+Enter newlin
         {number: 2, title: 'Explain', body: 'Details?', options: [], recommendation: null, start: 2, end: 3},
     ]}
     const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set}})
-    await user.click(w.get('[aria-label="Expand answers"]').element)
+    await w.vm.openAnswers()
     await user.keyboard('{Enter}')
     const answer = w.get('textarea[placeholder^="Enter for next"]')
     await user.keyboard('first{Shift>}{Enter}{/Shift}second')
     expect((answer.element as HTMLTextAreaElement).value).toBe('first\nsecond')
-    await user.tab()
+    await user.click(w.get('button[aria-label="Optional note"]').element)
     expect(document.activeElement).toBe(w.get('input:not([type="radio"])').element)
     await user.keyboard('{Escape}')
     expect(document.activeElement).toBe(answer.element)
@@ -145,7 +142,7 @@ it('keeps focus and draft when a new source merges', async () => {
     const first = {number: 1, title: 'First', body: 'Explain', options: [], recommendation: null, start: 0, end: 1, sourceId: 'one'}
     const second = {number: 2, title: 'Next', body: 'Choose', options: [{letter: 'a', text: 'Alpha'}], recommendation: null, start: 2, end: 3, sourceId: 'two'}
     const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set: {questions: [first]}}})
-    await user.click(w.get('[aria-label="Expand answers"]').element)
+    await w.vm.openAnswers()
     const field = w.get('textarea[placeholder^="Enter for next"]')
     await user.keyboard('draft')
     await w.setProps({set: {questions: [first, second]}})
@@ -161,8 +158,8 @@ it('supports notes, reverse navigation and escape without hijacking typed letter
         {number: 2, title: 'Second', body: 'Explain', options: [], recommendation: null, start: 2, end: 3},
     ]}
     const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set}})
-    await user.click(w.get('[aria-label="Expand answers"]').element)
-    await user.tab()
+    await w.vm.openAnswers()
+    await user.click(w.get('button[aria-label="Optional note"]').element)
     const note = w.get('input:not([type="radio"])')
     expect(document.activeElement).toBe(note.element)
     await user.keyboard('b')
@@ -171,7 +168,8 @@ it('supports notes, reverse navigation and escape without hijacking typed letter
     const answer = w.get('textarea[placeholder^="Enter for next"]')
     expect(document.activeElement).toBe(answer.element)
     await user.keyboard('owner{Enter}')
-    expect(w.find('[aria-label="Send answers"]').exists()).toBe(true)
+    expect(w.find('.composer-controls textarea').exists()).toBe(true)
+    await user.click(w.get('button[aria-label="2 questions"]').element)
     await user.keyboard('{Shift>}{Enter}{/Shift}')
     expect(document.activeElement).toBe(w.get('textarea[placeholder^="Enter for next"]').element)
     await user.keyboard('{Escape}')

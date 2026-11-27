@@ -1,3 +1,5 @@
+import type {Answer} from './questions'
+
 export interface DraftSession {
   prefix: string
   agent: string
@@ -11,7 +13,7 @@ export interface DraftKey extends DraftSession {
 export interface AnswerDraft {
   sourceOrder?: number
   sourceText: string
-  answers: { value: string; note: string }[]
+  answers: Answer[]
 }
 
 export interface ListedAnswerDraft extends AnswerDraft {
@@ -99,11 +101,11 @@ function parseDraft(raw: string): AnswerDraft | null {
     if (!draft.answers.every((answer: unknown) => {
       if (!answer || typeof answer !== 'object') return false
       const item = answer as Record<string, unknown>
-      return typeof item.value === 'string' && typeof item.note === 'string'
+      return typeof item.value === 'string' && typeof item.note === 'string' && (item.other === undefined || typeof item.other === 'boolean')
     })) return null
     return {
       ...(typeof draft.sourceOrder === 'number' && Number.isSafeInteger(draft.sourceOrder) && draft.sourceOrder >= 0 ? {sourceOrder: draft.sourceOrder} : {}),
-      sourceText: draft.sourceText, answers: draft.answers.map((item: { value: string; note: string }) => ({ value: item.value, note: item.note })),
+      sourceText: draft.sourceText, answers: draft.answers.map((item: Answer) => ({ value: item.value, note: item.note, ...(item.other === undefined ? {} : {other: item.other}) })),
     }
   } catch {
     return null

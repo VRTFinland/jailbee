@@ -15,17 +15,25 @@ const PAGE = 500
 function fakeLayout(contentHeight: number, viewport = VIEWPORT, guardHeight = 32) {
     vi.spyOn(window, "innerHeight", "get").mockReturnValue(viewport)
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-        return {top: this.classList.contains("page-nav") ? viewport - 56 - guardHeight : 0} as DOMRect
+        return {top: this.classList.contains("bottom-guard") ? viewport - 56 - guardHeight : 0} as DOMRect
     })
     vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(contentHeight)
     return vi.spyOn(window, "scrollTo").mockImplementation(() => {})
 }
 
+const TestNav = defineComponent({
+    props: {pager: {type: Object, required: true}},
+    setup(props) {
+        const pager = props.pager as Pager
+        return () => h("div", [h(PageNav, {pager}), h("span", {class: "page-indicator"}, `${pager.page.value + 1} / ${pager.pageCount.value}`)])
+    },
+})
+
 const Harness = defineComponent({
     setup(_, {expose}) {
         const pager = usePager()
         expose({pager})
-        return () => h(PageNav, {pager})
+        return () => h(TestNav, {pager})
     },
 })
 
@@ -33,7 +41,7 @@ const SpacerHarness = defineComponent({
     setup(_, {expose}) {
         const pager = usePager(() => 0, () => 500)
         expose({pager})
-        return () => h(PageNav, {pager})
+        return () => h(TestNav, {pager})
     },
 })
 
@@ -41,9 +49,11 @@ describe("page turns", () => {
     beforeEach(() => {
         vi.stubGlobal("matchMedia", () => ({matches: false, addEventListener() {}, removeEventListener() {}}))
         reloadSettings()
-        updateSettings({pageControls: "bar"})
+        const guard = document.createElement("div")
+        guard.className = "bottom-guard"
+        document.body.append(guard)
     })
-    afterEach(() => updateSettings({displayProfile: "normal"}))
+    afterEach(() => { document.querySelector(".bottom-guard")?.remove(); updateSettings({displayProfile: "normal"}) })
 
     it("renders no page controls in the normal profile", () => {
         fakeLayout(1750)
@@ -51,18 +61,18 @@ describe("page turns", () => {
         expect(wrapper.find(".page-nav").exists()).toBe(false)
     })
 
-    it("shows a page indicator and turns pages in the e-ink profile", async () => {
+    it("turns pages without navigation chrome in the e-ink profile", async () => {
         const scrollTo = fakeLayout(1750)
         updateSettings({displayProfile: "eink"})
         const wrapper = mount(Harness, {attachTo: document.body})
         await wrapper.vm.$nextTick()
-        expect(wrapper.get(".page-indicator").text()).toBe("1 / 4")
+        expect(wrapper.find("nav[aria-label=Pages]").exists()).toBe(false)
 
-        await wrapper.get("button.next").trigger("click")
+        await wrapper.get("button.forward").trigger("click")
         expect(wrapper.get(".page-indicator").text()).toBe("2 / 4")
         expect(scrollTo).toHaveBeenLastCalledWith(0, PAGE)
 
-        await wrapper.get("button.prev").trigger("click")
+        await wrapper.get("button.back").trigger("click")
         expect(wrapper.get(".page-indicator").text()).toBe("1 / 4")
         expect(scrollTo).toHaveBeenLastCalledWith(0, 0)
     })
@@ -73,14 +83,14 @@ describe("page turns", () => {
         const ShortViewport = defineComponent({
             setup() {
                 const pager = usePager(() => 200)
-                return () => h(PageNav, {pager})
+                return () => h(TestNav, {pager})
             },
         })
         const wrapper = mount(ShortViewport, {attachTo: document.body})
         await wrapper.vm.$nextTick()
-        await wrapper.get("button.next").trigger("click")
+        await wrapper.get("button.forward").trigger("click")
         expect(scrollTo).toHaveBeenLastCalledWith(0, guardHeight === 32 ? 32 : 4)
-        await wrapper.get("button.next").trigger("click")
+        await wrapper.get("button.forward").trigger("click")
         expect(scrollTo).toHaveBeenLastCalledWith(0, guardHeight === 32 ? 64 : 8)
         wrapper.unmount()
     })
@@ -95,12 +105,12 @@ describe("page turns", () => {
         const StickyTitle = defineComponent({
             setup() {
                 const pager = usePager(() => topInset.value)
-                return () => h(PageNav, {pager})
+                return () => h(TestNav, {pager})
             },
         })
         const wrapper = mount(StickyTitle, {attachTo: document.body})
         await wrapper.vm.$nextTick()
-        await wrapper.get("button.next").trigger("click")
+        await wrapper.get("button.forward").trigger("click")
         expect(y).toBe(440)
 
         // The title's page padding scrolls away before the browser emits scroll.
@@ -108,13 +118,13 @@ describe("page turns", () => {
         window.dispatchEvent(new Event("scroll"))
         await wrapper.vm.$nextTick()
         expect(wrapper.get(".page-indicator").text()).toBe("2 / 4")
-        await wrapper.get("button.next").trigger("click")
+        await wrapper.get("button.forward").trigger("click")
         expect(y).toBe(896)
         window.dispatchEvent(new Event("scroll"))
-        await wrapper.get("button.prev").trigger("click")
+        await wrapper.get("button.back").trigger("click")
         expect(y).toBe(440)
         window.dispatchEvent(new Event("scroll"))
-        await wrapper.get("button.prev").trigger("click")
+        await wrapper.get("button.back").trigger("click")
         expect(y).toBe(0)
         topInset.value = 60
         window.dispatchEvent(new Event("scroll"))
@@ -132,35 +142,34 @@ describe("page turns", () => {
         const StickyTitle = defineComponent({
             setup() {
                 const pager = usePager(() => topInset.value)
-                return () => h(PageNav, {pager})
+                return () => h(TestNav, {pager})
             },
         })
         const wrapper = mount(StickyTitle, {attachTo: document.body})
         await wrapper.vm.$nextTick()
-        await wrapper.get("button.next").trigger("click")
+        await wrapper.get("button.forward").trigger("click")
         topInset.value = 44
         window.dispatchEvent(new Event("scroll"))
-        await wrapper.get("button.next").trigger("click")
-        await wrapper.get("button.next").trigger("click")
+        await wrapper.get("button.forward").trigger("click")
+        await wrapper.get("button.forward").trigger("click")
         window.dispatchEvent(new Event("scroll"))
         await wrapper.vm.$nextTick()
         expect(y).toBe(1162)
         expect(wrapper.get(".page-indicator").text()).toBe("4 / 4")
-        expect(wrapper.get("button.next").attributes("disabled")).toBeDefined()
-        await wrapper.get("button.prev").trigger("click")
+        await wrapper.get("button.back").trigger("click")
         expect(y).toBe(896)
         window.dispatchEvent(new Event("scroll"))
 
         // A wider viewport is a new grid, unlike a header scrolling into place.
         vi.spyOn(window, "innerHeight", "get").mockReturnValue(788)
         vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-            return {top: this.classList.contains("page-nav") ? 700 : 0} as DOMRect
+            return {top: this.classList.contains("bottom-guard") ? 700 : 0} as DOMRect
         })
         window.dispatchEvent(new Event("resize"))
         await wrapper.vm.$nextTick()
         expect(y).toBe(896)
         expect(wrapper.get(".page-indicator").text()).toBe("2 / 3")
-        await wrapper.get("button.prev").trigger("click")
+        await wrapper.get("button.back").trigger("click")
         expect(y).toBe(0)
     })
 
@@ -175,7 +184,7 @@ describe("page turns", () => {
         const StickyTitle = defineComponent({
             setup() {
                 pager = usePager(() => topInset.value)
-                return () => h(PageNav, {pager})
+                return () => h(TestNav, {pager})
             },
         })
         const wrapper = mount(StickyTitle, {attachTo: document.body})
@@ -186,27 +195,26 @@ describe("page turns", () => {
         window.dispatchEvent(new Event("scroll"))
         expect(y).toBe(13140)
         // Large reflows may renumber pages, but never move or skip the anchor.
-        await wrapper.get("button.next").trigger("click")
+        await wrapper.get("button.forward").trigger("click")
         expect(y).toBe(13596)
         window.dispatchEvent(new Event("scroll"))
-        await wrapper.get("button.prev").trigger("click")
+        await wrapper.get("button.back").trigger("click")
         expect(y).toBe(13140)
         window.dispatchEvent(new Event("scroll"))
         for (let i = 0; i < 35; i++) {
-            await wrapper.get("button.prev").trigger("click")
+            await wrapper.get("button.back").trigger("click")
             window.dispatchEvent(new Event("scroll"))
         }
         await wrapper.vm.$nextTick()
         expect(y).toBe(0)
         expect(wrapper.get(".page-indicator").text()).toMatch(/^1 \/ /)
-        expect(wrapper.get("button.prev").attributes("disabled")).toBeDefined()
     })
 
     it("keeps the next turn within readable content after the bottom guard shrinks", async () => {
         const scrollTo = fakeLayout(900, 320, 60)
         let boundary = 204
         vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-            return {top: this.classList.contains("page-nav") ? boundary : 0} as DOMRect
+            return {top: this.classList.contains("bottom-guard") ? boundary : 0} as DOMRect
         })
         let y = 0
         vi.spyOn(window, "scrollY", "get").mockImplementation(() => y)
@@ -218,15 +226,15 @@ describe("page turns", () => {
         const ShortViewport = defineComponent({
             setup() {
                 const pager = usePager(() => 200)
-                return () => h(PageNav, {pager})
+                return () => h(TestNav, {pager})
             },
         })
         const wrapper = mount(ShortViewport, {attachTo: document.body})
         await wrapper.vm.$nextTick()
-        for (let i = 0; i < 10; i++) await wrapper.get("button.next").trigger("click")
+        for (let i = 0; i < 10; i++) await wrapper.get("button.forward").trigger("click")
         expect(y).toBe(40)
         boundary = 232
-        await wrapper.get("button.next").trigger("click")
+        await wrapper.get("button.forward").trigger("click")
         expect(y).toBe(64)
     })
 
@@ -254,13 +262,13 @@ describe("page turns", () => {
         const scrollTo = fakeLayout(900, 320, 60)
         updateSettings({displayProfile: "eink", pageStep})
         const Landscape = defineComponent({
-            setup() { const pager = usePager(() => 200); return () => h(PageNav, {pager}) },
+            setup() { const pager = usePager(() => 200); return () => h(TestNav, {pager}) },
         })
         const wrapper = mount(Landscape, {attachTo: document.body})
         await wrapper.vm.$nextTick()
-        await wrapper.get("button.next").trigger("click")
+        await wrapper.get("button.forward").trigger("click")
         expect(scrollTo).toHaveBeenLastCalledWith(0, first)
-        await wrapper.get("button.next").trigger("click")
+        await wrapper.get("button.forward").trigger("click")
         expect(scrollTo).toHaveBeenLastCalledWith(0, second)
         wrapper.unmount()
     })
@@ -298,7 +306,7 @@ describe("page turns", () => {
             setup(_, {expose}) {
                 const pager = usePager(() => 203)
                 expose({pager})
-                return () => h(PageNav, {pager})
+                return () => h(TestNav, {pager})
             },
         })
         const wrapper = mount(Tiny, {attachTo: document.body})
@@ -424,10 +432,8 @@ describe("page turns", () => {
         fakeLayout(1750)
         updateSettings({displayProfile: "eink"})
         const wrapper = mount(Harness, {attachTo: document.body})
-        expect(wrapper.get("button.prev").attributes("disabled")).toBeDefined()
-        for (let i = 0; i < 6; i++) await wrapper.get("button.next").trigger("click")
+        for (let i = 0; i < 6; i++) await wrapper.get("button.forward").trigger("click")
         expect(wrapper.get(".page-indicator").text()).toBe("4 / 4")
-        expect(wrapper.get("button.next").attributes("disabled")).toBeDefined()
     })
 
     it("jumps to the last content page without the trailing answer spacer", async () => {
@@ -438,7 +444,6 @@ describe("page turns", () => {
         pager.end()
         await wrapper.vm.$nextTick()
         expect(scrollTo).toHaveBeenLastCalledWith(0, 1250)
-        expect(wrapper.get("button.next").attributes("disabled")).toBeDefined()
     })
 
     it("turns pages from the edge tap zones", async () => {
@@ -460,7 +465,6 @@ describe("page turns", () => {
         window.dispatchEvent(new Event("scroll"))
         await wrapper.vm.$nextTick()
         expect(wrapper.get(".page-indicator").text()).toBe("2 / 3")
-        expect(wrapper.get("button.next").attributes("disabled")).toBeUndefined()
     })
 
     it("does not skip unread content after a partial keyboard scroll", async () => {
@@ -471,7 +475,7 @@ describe("page turns", () => {
         window.dispatchEvent(new Event("scroll"))
         await wrapper.vm.$nextTick()
         expect(wrapper.get(".page-indicator").text()).toBe("1 / 4")
-        await wrapper.get("button.next").trigger("click")
+        await wrapper.get("button.forward").trigger("click")
         expect(scrollTo).toHaveBeenLastCalledWith(0, 500)
     })
 
@@ -486,8 +490,8 @@ describe("page turns", () => {
         updateSettings({displayProfile: "eink"})
         const wrapper = mount(Harness, {attachTo: document.body})
         await wrapper.vm.$nextTick()
-        await wrapper.get("button.next").trigger("click")
-        await wrapper.get("button.next").trigger("click")
+        await wrapper.get("button.forward").trigger("click")
+        await wrapper.get("button.forward").trigger("click")
         expect(y).toBe(1000)
         expect(wrapper.get(".page-indicator").text()).toBe("3 / 4")
     })
@@ -500,11 +504,10 @@ describe("page turns", () => {
         const wrapper = mount(SpacerHarness, {attachTo: document.body})
         await wrapper.vm.$nextTick()
         expect(wrapper.get(".page-indicator").text()).toBe("1 / 3")
-        await wrapper.get("button.next").trigger("click")
-        await wrapper.get("button.next").trigger("click")
+        await wrapper.get("button.forward").trigger("click")
+        await wrapper.get("button.forward").trigger("click")
         expect(scrollTo).toHaveBeenLastCalledWith(0, 750)
         expect(wrapper.get(".page-indicator").text()).toBe("3 / 3")
-        expect(wrapper.get("button.next").attributes("disabled")).toBeDefined()
     })
 
     it("still jumps into trailing blank space to start a page at an element", async () => {
@@ -517,7 +520,7 @@ describe("page turns", () => {
         await wrapper.vm.$nextTick()
         expect(scrollTo).toHaveBeenLastCalledWith(0, 1100)
         expect(wrapper.get(".page-indicator").text()).toBe("4 / 4")
-        await wrapper.get("button.prev").trigger("click")
+        await wrapper.get("button.back").trigger("click")
         expect(scrollTo).toHaveBeenLastCalledWith(0, 600)
     })
 
@@ -540,10 +543,9 @@ describe("page turns", () => {
         const wrapper = mount(Harness, {attachTo: document.body})
         await wrapper.vm.$nextTick()
         expect(wrapper.get(".page-indicator").text()).toBe("1 / 3")
-        for (let i = 0; i < 2; i++) await wrapper.get("button.next").trigger("click")
+        for (let i = 0; i < 2; i++) await wrapper.get("button.forward").trigger("click")
         expect(y()).toBe(962)
         expect(wrapper.get(".page-indicator").text()).toBe("3 / 3")
-        expect(wrapper.get("button.next").attributes("disabled")).toBeDefined()
     })
 
     it("counts a fractional real bottom as the last page", async () => {
@@ -552,10 +554,9 @@ describe("page turns", () => {
         updateSettings({displayProfile: "eink"})
         const wrapper = mount(Harness, {attachTo: document.body})
         await wrapper.vm.$nextTick()
-        for (let i = 0; i < 3; i++) await wrapper.get("button.next").trigger("click")
+        for (let i = 0; i < 3; i++) await wrapper.get("button.forward").trigger("click")
         expect(y()).toBe(1161.5)
         expect(wrapper.get(".page-indicator").text()).toBe("4 / 4")
-        expect(wrapper.get("button.next").attributes("disabled")).toBeDefined()
     })
 
     it("adds no extra page for content ending under a pixel past a page boundary", async () => {
@@ -567,9 +568,8 @@ describe("page turns", () => {
         const wrapper = mount(SpacerHarness, {attachTo: document.body})
         await wrapper.vm.$nextTick()
         expect(wrapper.get(".page-indicator").text()).toBe("1 / 3")
-        for (let i = 0; i < 2; i++) await wrapper.get("button.next").trigger("click")
+        for (let i = 0; i < 2; i++) await wrapper.get("button.forward").trigger("click")
         expect(wrapper.get(".page-indicator").text()).toBe("3 / 3")
-        expect(wrapper.get("button.next").attributes("disabled")).toBeDefined()
     })
 
     it("follows the scroll position, e.g. after a keyboard or system scroll", async () => {
