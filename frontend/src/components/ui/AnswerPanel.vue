@@ -164,7 +164,7 @@ function answerKey(event: KeyboardEvent) {
                 </template>
                 <IconButton v-else icon="close" label="Discard answers" :disabled="busy" @click="confirmDiscard()" />
                 <template v-if="!confirmingDiscard">
-                    <IconButton v-if="question" icon="edit-square" label="Optional note" :aria-pressed="noteOpen" :variant="(answers[step].note || (yesOnly && isOther && answers[step].value)) ? 'tonal' : 'text'" @click="toggleNote()" />
+                    <IconButton v-if="question" icon="chat" label="Optional note" :aria-pressed="noteOpen" :variant="(answers[step].note || (yesOnly && isOther && answers[step].value)) ? 'tonal' : 'text'" @click="toggleNote()" />
                     <IconButton v-if="question" icon="jump" label="Show in conversation" @click="emit('show', step)" />
                     <IconButton icon="back" label="Previous (Shift+Enter)" :disabled="step === 0 || busy" @click="selectStep(step - 1); focusAnswer()" />
                     <IconButton v-if="question" icon="forward" variant="tonal" :label="nextLabel" :disabled="!!nextReason" @click="next(); focusAnswer()" />

@@ -155,6 +155,7 @@ it("toggles notes, retains them across steps and exposes footer tooltips", async
     const footer = wrapper.get('footer')
     for (const button of footer.findAll('button')) expect(button.attributes('title')).toBe(button.attributes('aria-label'))
     expect(wrapper.find('input[type="text"]').exists()).toBe(false)
+    expect(wrapper.get('[aria-label="Optional note"] svg').html()).not.toBe(wrapper.get('[aria-label="Write message"] svg').html())
     await wrapper.get('button[aria-label="Optional note"]').trigger('click')
     await wrapper.get('input[type="text"]').setValue('remember')
     expect(wrapper.get('button[aria-label="Optional note"]').attributes('data-variant')).toBe('tonal')
