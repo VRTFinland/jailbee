@@ -95,7 +95,8 @@ are available, with their current values still visible when history is empty.
 The smaller status ring keeps a full-size touch target. Git arrows show
 commits ahead of and behind the sync target in distinct colours; `?` means
 unavailable, not zero. PR and network indicators have their own colours; all
-indicators are black in the e-ink theme or profile.
+indicators are black in the e-ink theme or profile. The e-ink profile gives them
+a neutral white backing so they remain legible with a dark theme too.
 A PR pill appears only when a pull request exists, and an inbox badge only for
 unread messages. PR state refreshes require `pr.autofetch: true` and follow
 `pr.autofetch_interval`; with autofetch off, the state is unknown until cached
