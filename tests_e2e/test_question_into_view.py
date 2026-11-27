@@ -20,6 +20,8 @@ def test_questions_follow_answer_steps_and_reply_is_visible(
     profile: str,
 ) -> None:
     page.set_viewport_size({"width": 390, "height": 800})
+    # E-ink deliberately holds new messages by default; exercise the opt-in follow path.
+    page.add_init_script("localStorage.setItem('jailbee.einkFollow', '1')")
     server, transcript, _ = open_questions(
         page, make_server, tmp_path, monkeypatch, profile=profile
     )
