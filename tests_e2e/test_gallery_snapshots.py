@@ -22,11 +22,20 @@ def capture_overlay(page: Page, overlay: Locator) -> bytes:
     scroll = page.evaluate("() => ({x: scrollX, y: scrollY})")
     cdp = page.context.new_cdp_session(page)
     try:
-        image = cdp.send("Page.captureScreenshot", {
-            "format": "png", "captureBeyondViewport": True,
-            "clip": {"x": box["x"] + scroll["x"], "y": box["y"] + scroll["y"],
-                     "width": box["width"], "height": box["height"], "scale": 1},
-        })
+        image = cdp.send(
+            "Page.captureScreenshot",
+            {
+                "format": "png",
+                "captureBeyondViewport": True,
+                "clip": {
+                    "x": box["x"] + scroll["x"],
+                    "y": box["y"] + scroll["y"],
+                    "width": box["width"],
+                    "height": box["height"],
+                    "scale": 1,
+                },
+            },
+        )
         after = overlay.bounding_box()
         assert after is not None and all(abs(box[k] - after[k]) < 1 for k in box)
         return base64.b64decode(image["data"])
