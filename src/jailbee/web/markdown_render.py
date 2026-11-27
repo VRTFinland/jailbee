@@ -35,7 +35,10 @@ def safe_url(url: str) -> str | None:
     probe = _CONTROL.sub("", url)
     if not probe:
         return None
-    scheme = urlsplit(probe).scheme.lower()
+    try:
+        scheme = urlsplit(probe).scheme.lower()
+    except ValueError:
+        return None
     if scheme and scheme not in _SAFE_SCHEMES:
         return None
     if not scheme and ":" in probe.split("/", 1)[0]:
@@ -107,7 +110,7 @@ class _SafeExtension(Extension):
         md.inlinePatterns.deregister("html")
         # After code, Markdown links and autolinks, but before emphasis and entities.
         md.inlinePatterns.register(
-            _BareUrl(r"(?<![a-zA-Z0-9])https?://[^\s<>\"\x02\x03]+", md), "jailbee_bare_url", 105
+            _BareUrl(r"(?<![^\s(\[{'\"*_])https?://[^\s<>\"\x02\x03]+", md), "jailbee_bare_url", 105
         )
         md.treeprocessors.register(_LinkSanitiser(md), "jailbee_links", 1)
 

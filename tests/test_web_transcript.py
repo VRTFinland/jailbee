@@ -281,6 +281,8 @@ def test_linkification_preserves_code_links_and_disallowed_schemes(text: str, ex
     assert 'href="https://example.com/label"' not in html
     assert 'href="javascript:' not in html and 'href="data:' not in html
     assert html.count("<a ") == (2 if "target" in expected or "autolink" in expected else 1)
+    if text.startswith(("```", "    ")):
+        assert "<pre>" in html and "<code>" in html
 
 
 @pytest.mark.parametrize("marker, tag", [("**", "strong"), ("__", "strong"), ("*", "em"), ("_", "em")])
@@ -293,6 +295,26 @@ def test_bare_url_keeps_surrounding_markdown_emphasis(marker: str, tag: str) -> 
     assert isinstance(rendered, RenderedAssistant)
     assert f'<{tag}><a href="https://example.com/bold"' in rendered.html
     assert f">https://example.com/bold</a></{tag}>" in rendered.html
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "https://[broken",
+        "javascript:https://example.com",
+        "data:text/html,https://example.com",
+    ],
+)
+def test_invalid_or_disallowed_url_text_cannot_break_an_answer(text: str) -> None:
+    entry = AssistantText(
+        id="answer", timestamp=None, text=f"{text}\n\nhttps://example.com/safe", model=None
+    )
+
+    rendered = render_entries([entry], RenderCache())[0]
+    assert isinstance(rendered, RenderedAssistant)
+    assert text in rendered.html
+    assert rendered.html.count('href=') == 1
+    assert 'href="https://example.com/safe"' in rendered.html
 
 
 def test_last_answer_has_its_own_model(client: TestClient) -> None:

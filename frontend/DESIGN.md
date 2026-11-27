@@ -43,7 +43,7 @@ All live in `src/components/ui/`.
 | A label, help and error around another control | `FieldFrame` | The frame `Field` and `Select` are built on. Bind the default slot's `controlAttrs(attrs)` onto the control; it sets the id, `aria-labelledby`, `aria-describedby` and `aria-invalid`. Never hand-roll label/help/error markup. |
 
 Transcript Markdown is rendered and sanitised on the server, including bare
-HTTP(S) URLs. Links open in a new tab with `noopener noreferrer nofollow`; code
+HTTP(S) URLs. Non-fragment links open in a new tab with `noopener noreferrer nofollow`; code
 stays unlinked. The browser renders that HTML without a second linkification pass.
 
 `Button` and `IconButton` also accept `compact` for the transcript reader's
