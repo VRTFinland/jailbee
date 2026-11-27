@@ -100,7 +100,10 @@ def test_free_answer_note_escape_and_newlines(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     open_questions(
-        page, make_server, tmp_path, monkeypatch,
+        page,
+        make_server,
+        tmp_path,
+        monkeypatch,
         latest="❓ **Q1** - **Owner**: Who?",
     )
     page.get_by_role("button", name="Expand answers").click()
