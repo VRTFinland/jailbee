@@ -1039,8 +1039,10 @@ adds a line and the keyboard Enter key is labelled Send. In answer-panel free te
 Enter advances through the questions to the summary, where **Send** is the only
 send action. IME composition does not send. Opting out hides send controls. The composer starts
 collapsed on mobile and expanded on desktop; explicit visibility choices are
-remembered on the device. Hiding preserves its draft and send status remains
-visible. The composer hides while the answer panel is open; its **Hide** control
+remembered on the device. Hiding preserves its draft and leaves only a floating
+chat icon, without a bar or status row. Expand to see unavailability reasons or
+a send result that is still fresh (five seconds); no toast is shown.
+The composer hides while the answer panel is open; its **Hide** control
 preserves answers and has a distinct minimize icon. **Discard answers** requires
 inline confirmation with **Keep answers** or **Confirm discard answers**. Its compact title row contains
 the question, step pills and controls; answer status shares the composer row.

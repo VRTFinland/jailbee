@@ -43,7 +43,7 @@ describe("GalleryView", () => {
     })
 
     it("shows the bundled dashboard icon inventory in every theme and profile", () => {
-        const names = ["question", "menu", "back", "forward", "close", "expand", "collapse", "page-up", "page-down",
+        const names = ["chat", "question", "menu", "back", "forward", "close", "expand", "collapse", "page-up", "page-down",
             "jump", "start", "end", "settings", "add", "remove", "waiting", "working", "idle", "error",
             "running", "stopped", "booting", "autostart", "job", "success", "failure"]
         const wrapper = mountGallery()
@@ -65,7 +65,7 @@ describe("GalleryView", () => {
             expect(buttons.slice(-2).map((b) => [b.text(), b.find("svg").exists()]))
                 .toEqual([["New container", true], ["Settings", true]])
             const iconButtons = panel.findAll(".icon-button")
-            expect(iconButtons.map((b) => b.attributes("aria-label"))).toEqual(["Menu", "Close", "Menu (tonal)", "Settings (tonal, disabled)", "Settings (disabled)", "Actions for feat-reader-chrome", "Actions for dev-ork", "Show in conversation", "Expand answer panel", "Hide", "Show in conversation", "Reduce answer panel", "Hide", "Show in conversation", "Expand answer panel", "Hide", "Insert newline", "Hide composer", "Send message", "Previous page (compact)", "Next page (compact)", "Previous page (compact, disabled)", "Previous earlier sessions", "Next earlier sessions", "Show in conversation", "Expand answer panel", "Hide"])
+            expect(iconButtons.map((b) => b.attributes("aria-label"))).toEqual(["Menu", "Close", "Menu (tonal)", "Settings (tonal, disabled)", "Settings (disabled)", "Message agent (row target)", "Actions for feat-reader-chrome", "Actions for dev-ork", "Show in conversation", "Expand answer panel", "Hide", "Show in conversation", "Reduce answer panel", "Hide", "Show in conversation", "Expand answer panel", "Hide", "Insert newline", "Hide composer", "Send message", "Message agent", "Previous page (compact)", "Next page (compact)", "Previous page (compact, disabled)", "Previous earlier sessions", "Next earlier sessions", "Show in conversation", "Expand answer panel", "Hide"])
             expect(iconButtons[2].attributes("data-variant")).toBe("tonal")
             expect(iconButtons[3].attributes("disabled")).toBeDefined()
             expect(iconButtons[4].attributes("disabled")).toBeDefined()

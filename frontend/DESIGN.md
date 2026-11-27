@@ -42,6 +42,10 @@ All live in `src/components/ui/`.
 | A choice from a fixed list | `Select` | `v-model`, `label`, `options` (`SelectOption`), `placeholder`, `help`, `error`. `native` keeps the platform picker for measured preference pages, with the same field visuals and label/error wiring. |
 | A label, help and error around another control | `FieldFrame` | The frame `Field` and `Select` are built on. Bind the default slot's `controlAttrs(attrs)` onto the control; it sets the id, `aria-labelledby`, `aria-describedby` and `aria-invalid`. Never hand-roll label/help/error markup. |
 
+`IconButton` also accepts `target="row"` for a floating touch control that needs
+at least a 48px target (56px on coarse pointers), without changing the ordinary
+44px minimum. The Buttons and Reader gallery groups show this target.
+
 `Button` and `IconButton` also accept `compact` for the transcript reader's
 26px bar / 28px indicator. Drawn chrome is compact, but a pseudo-element extends
 the hit area upwards to `--md-target-min`, never into the bottom guard. Leave
