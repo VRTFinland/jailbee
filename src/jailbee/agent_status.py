@@ -128,6 +128,20 @@ def _updated(session: AgentSession) -> int:
     return -1 if session.updated_at is None else session.updated_at
 
 
+def _latest_task(activity: AgentActivity) -> str | None:
+    timed = [event for event in activity.recent if event.at is not None]
+    if timed:
+        # Reverse keeps the last transcript event when timestamps tie.
+        latest = max(reversed(timed), key=lambda event: event.at.timestamp() if event.at else 0)
+        return latest.text
+    if activity.recent:
+        return activity.recent[-1].text
+    # Without event ordering, one known label is usable; two are ambiguous.
+    if activity.last_tool and activity.last_message:
+        return None
+    return activity.last_tool or activity.last_message
+
+
 def summarize(
     live: Iterable[AgentSession],
     activity_for: Callable[[Sequence[AgentSession]], AgentActivity | None] | None = None,
@@ -151,7 +165,7 @@ def summarize(
         marks = []
         for session in ordered:
             found = (session_activity or {}).get((session.pid, session.proc_start))
-            task = (found.last_tool or found.last_message) if found else None
+            task = _latest_task(found) if found else None
             marks.append(
                 SessionMark(
                     session.state,

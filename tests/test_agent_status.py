@@ -355,6 +355,66 @@ def test_live_sessions_retain_their_own_task_and_identity():
     ]
 
 
+@pytest.mark.parametrize(
+    ("tool_at", "message_at", "expected"),
+    [
+        (T0, T0 + timedelta(seconds=30), "Completed review"),
+        (T0 + timedelta(seconds=30), T0, "Bash run tests"),
+    ],
+)
+def test_session_latest_task_follows_event_time_not_tool_preference(tool_at, message_at, expected):
+    from jailbee.accounts.models import ActivityEvent
+
+    (summary,) = agent_status.match_sessions(
+        {"a": [_s(10, 500, "idle")]},
+        {"a": {1010: 500}},
+        {1010: 10}.get,
+        lambda container, session, pid: AgentActivity(
+            "Bash run tests",
+            "Completed review",
+            last_event_at=max(tool_at, message_at),
+            recent=(
+                ActivityEvent("tool", "Bash  run\ntests", tool_at),
+                ActivityEvent("message", "Completed review", message_at),
+            ),
+        ),
+    )["a"]
+    assert summary.sessions[0].latest_task == expected
+
+
+@pytest.mark.parametrize(
+    ("tool", "message", "expected"),
+    [
+        ("Old tool", "Done", None),
+        ("Only tool", None, "Only tool"),
+        (None, "Only message", "Only message"),
+        (None, None, None),
+    ],
+)
+def test_session_latest_task_does_not_guess_between_unordered_labels(tool, message, expected):
+    (summary,) = agent_status.match_sessions(
+        {"a": [_s(10, 500)]},
+        {"a": {1010: 500}},
+        {1010: 10}.get,
+        lambda container, session, pid: AgentActivity(tool, message),
+    )["a"]
+    assert summary.sessions[0].latest_task == expected
+
+
+def test_session_latest_task_uses_transcript_order_when_event_times_are_unknown():
+    from jailbee.accounts.models import ActivityEvent
+
+    (summary,) = agent_status.match_sessions(
+        {"a": [_s(10, 500)]},
+        {"a": {1010: 500}},
+        {1010: 10}.get,
+        lambda container, session, pid: AgentActivity(
+            "Old tool", "Done", recent=(ActivityEvent("tool", "Old tool"), ActivityEvent("message", "Done"))
+        ),
+    )["a"]
+    assert summary.sessions[0].latest_task == "Done"
+
+
 def test_same_state_sessions_attribute_an_api_error_to_its_own_session():
     from dataclasses import replace
 
