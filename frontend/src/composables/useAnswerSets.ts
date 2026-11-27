@@ -115,7 +115,7 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
                 if (question.sourceId === item.id) updated[question.sourceIndex] = {...answers[index]!}
             })
             // Editing one step must not turn untouched newer sources into drafts.
-            if (updated.every((answer, index) => answer.value === item.answers[index]!.value && answer.note === item.answers[index]!.note)) continue
+            if (updated.every((answer, index) => answer.value === item.answers[index]!.value && answer.note === item.answers[index]!.note && answer.other === item.answers[index]!.other)) continue
             item.answers = updated
             edited.add(item.id)
             save(item)

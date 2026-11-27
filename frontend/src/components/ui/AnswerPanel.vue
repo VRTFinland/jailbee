@@ -16,8 +16,8 @@ const props = withDefaults(defineProps<{set: {questions: PanelQuestion[]}; avail
 const emit = defineEmits<{send: [text: string]; show: [index: number]; discard: []; "update:answers": [value: Answer[]]}>()
 const localAnswers = ref(initialAnswers(props.set))
 const answers = computed(() => props.answers ?? localAnswers.value)
-function updateAnswer(index: number, key: keyof Answer, value: string) {
-    const updated = answers.value.map((answer, i) => i === index ? {...answer, [key]: value} : {...answer})
+function updateAnswer(index: number, key: 'value' | 'note', value: string, other?: boolean) {
+    const updated = answers.value.map((answer, i) => i === index ? {...answer, [key]: value, ...(other === undefined ? {} : {other})} : {...answer})
     localAnswers.value = updated
     emit("update:answers", updated)
 }
@@ -38,8 +38,7 @@ watch(() => props.set.questions.map(questionKey), (keys, previous) => {
 const question = computed(() => props.set.questions[step.value])
 const noteOpen = ref(false)
 const yesOnly = computed(() => !!question.value && !question.value.options.length && question.value.recommendation === 'yes')
-const otherSelections = ref<Record<string, boolean>>({})
-const isOther = computed(() => question.value ? (otherSelections.value[questionKey(question.value)] ?? answers.value[step.value]?.value !== 'yes') : false)
+const isOther = computed(() => answers.value[step.value]?.other ?? (answers.value[step.value]?.value !== 'yes'))
 watch([step, () => props.set.questions], () => {
     noteOpen.value = !!answers.value[step.value]?.note || (yesOnly.value && isOther.value)
 }, {immediate: true})
@@ -56,8 +55,7 @@ async function toggleNote() {
     }
 }
 async function chooseOther() {
-    if (question.value) otherSelections.value[questionKey(question.value)] = true
-    updateAnswer(step.value, 'value', '')
+    updateAnswer(step.value, 'value', '', true)
     noteOpen.value = true
     await nextTick()
     content.value?.querySelector<HTMLInputElement>('input[type=text]')?.focus()
@@ -146,7 +144,7 @@ function answerKey(event: KeyboardEvent) {
         const key = event.key.toLowerCase()
         radio = radios.find(item => item.value === key || (key === 'y' && item.value === 'yes'))
     }
-    if (radio) { event.preventDefault(); if (radio.value === 'other' && yesOnly.value) void chooseOther(); else { if (yesOnly.value && question.value) otherSelections.value[questionKey(question.value)] = false; updateAnswer(step.value, 'value', radio.value); radio.focus() } }
+    if (radio) { event.preventDefault(); if (radio.value === 'other' && yesOnly.value) void chooseOther(); else { updateAnswer(step.value, 'value', radio.value, yesOnly.value ? false : undefined); radio.focus() } }
 }
 function pageKey(event: KeyboardEvent) {
     if (!eink.value || !['PageUp', 'PageDown'].includes(event.key)) return
@@ -187,7 +185,7 @@ onBeforeUnmount(() => { resize?.disconnect(); mutation?.disconnect(); profileObs
             <template v-if="question">
                 <fieldset v-if="question.options.length || question.recommendation === 'yes'">
                     <legend>Answer</legend>
-                    <label v-if="question.recommendation === 'yes'" class="option"><input :checked="!isOther" type="radio" value="yes" :disabled="busy" :name="`answer-${question.number}`" @change="otherSelections[questionKey(question)] = false; updateAnswer(step, 'value', 'yes')"> <span>Yes <strong>(recommended)</strong></span></label>
+                    <label v-if="question.recommendation === 'yes'" class="option"><input :checked="!isOther" type="radio" value="yes" :disabled="busy" :name="`answer-${question.number}`" @change="updateAnswer(step, 'value', 'yes', false)"> <span>Yes <strong>(recommended)</strong></span></label>
                     <label v-if="yesOnly" class="option"><input :checked="isOther" type="radio" value="other" :disabled="busy" :name="`answer-${question.number}`" @change="chooseOther"> <span>Other</span></label>
                     <label v-for="option in question.options" :key="option.letter" class="option">
                         <input :checked="answers[step].value === option.letter" type="radio" :value="option.letter" :disabled="busy" :name="`answer-${question.number}`" @change="updateAnswer(step, 'value', option.letter)">

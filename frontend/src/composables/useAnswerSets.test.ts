@@ -15,6 +15,15 @@ function setup(sources = ref<AnswerSource[]>([{id: "old", text}])) {
 
 beforeEach(() => localStorage.clear())
 describe("session answer drafts", () => {
+    it("restores an Other answer equal to the recommendation", () => {
+        const sources = ref([{id: 'yes-source', text: '❓ **Q1** - **Confirm**: Proceed?\n➡️ Recommended'}])
+        const first = setup(sources)
+        first.state.updateAnswers([{value: 'yes', note: '', other: true}])
+        first.scope.stop()
+        const reloaded = setup(sources)
+        expect(reloaded.state.sequence.value?.answers).toEqual([{value: 'yes', note: '', other: true}])
+        reloaded.scope.stop()
+    })
     it("merges edited drafts with the latest questions in numeric order and restores per-source answers", async () => {
         const first = setup()
         first.state.updateAnswers([{value: "b", note: "after review"}])

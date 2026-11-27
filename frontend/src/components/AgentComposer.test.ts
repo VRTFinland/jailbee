@@ -11,7 +11,7 @@ describe("agent composer", () => {
         expect(w.get('header').text()).toContain('Q1')
         expect(w.find('textarea').exists()).toBe(true)
         await w.get('[aria-label="Expand answers"]').trigger('click')
-        expect(w.find('[aria-label="Next step"]').exists()).toBe(true)
+        expect(w.find('[aria-label="Next (Enter)"]').exists()).toBe(true)
         expect(w.findAll('textarea')).toHaveLength(2)
         await w.get('.composer-controls textarea').setValue('redirect')
         await w.get('[aria-label="Send message"]').trigger('click')

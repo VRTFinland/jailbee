@@ -9,7 +9,7 @@ export interface Question {
 }
 
 export interface QuestionSet { questions: (Question & {sourceId?: string; sourceLabel?: string})[] }
-export interface Answer { value: string; note: string }
+export interface Answer { value: string; note: string; other?: boolean }
 
 export function parseQuestionSet(text: string): QuestionSet | null {
   const lines = text.match(/[^\n]*(?:\n|$)/g)?.filter(Boolean) ?? []
