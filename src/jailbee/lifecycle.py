@@ -1120,8 +1120,10 @@ def _follower_settler(sampler: ActivitySampler) -> StateSettler:
     plugin's inbox follower is one in every session. A task is a shell child
     of the agent process, with everything under it. The processes come from
     the sampler's reading already taken; argv is read from /proc only for the
-    processes under a ``shell`` session. A process that vanished in between
-    leaves the state as Claude reported it.
+    processes under a ``shell`` session. Only Claude's tool-command wrappers
+    are tasks: its status line and hook commands are shell children too, and
+    one sampled mid-run must not hold an idle session at ``shell``. A process
+    that vanished in between is no longer running anything, so it is skipped.
     """
     from jailbee import inbox_waiters, procstat
 
@@ -1133,17 +1135,18 @@ def _follower_settler(sampler: ActivitySampler) -> StateSettler:
         procs = sampler.processes(container)
         # Claude runs every background task in a shell wrapper; other direct
         # children (stdio MCP servers, language servers) are not tasks.
-        roots = [
-            pid
-            for pid, sample in procs.items()
-            if sample.ppid == host_pid and sample.comm in procstat.SHELL_COMMS
-        ]
         argvs: list[tuple[str, ...]] = []
-        for pid in roots + [p for root in roots for p in procstat.descendants(procs, root)]:
-            argv = sampler.cmdline(pid)
-            if argv is None:
-                return state
-            argvs.append(argv)
+        for root, sample in procs.items():
+            if sample.ppid != host_pid or sample.comm not in procstat.SHELL_COMMS:
+                continue
+            wrapper = sampler.cmdline(root)
+            if wrapper is None or not inbox_waiters.task_wrapper(wrapper, home):
+                continue
+            argvs.append(wrapper)
+            for pid in procstat.descendants(procs, root):
+                argv = sampler.cmdline(pid)
+                if argv is not None:
+                    argvs.append(argv)
         try:
             return inbox_waiters.settle_state(state, argvs, home=home)
         except ValueError:  # shlex on argv the container wrote: never fail the tick
