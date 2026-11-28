@@ -9,6 +9,7 @@ import stat
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from jailbee.accounts.adapters.claude_activity import SYNTHETIC_MODEL
 from jailbee.accounts.models import ActivityPaths
 
 READ_BYTES = 64 * 1024
@@ -136,19 +137,38 @@ class TokenReader:
     def _large_record(state: _File, *, subagent: bool) -> None:
         decoder = json.JSONDecoder()
 
-        def fields(data: bytes | bytearray, *, first: bool = False) -> dict[str, object]:
+        def fields(data: bytes | bytearray, *, reverse: bool = False) -> dict[str, object]:
             text = data.decode("utf-8", errors="replace")
+            matches = {match.start(): match for match in _KEY.finditer(text)}
             found: dict[str, object] = {}
-            for match in _KEY.finditer(text):
+            depth, quoted = 0, False
+            positions = range(len(text) - 1, -1, -1) if reverse else range(len(text))
+            # The head starts at the root; the tail ends at it. Walking inwards
+            # recovers nesting without needing the discarded string content.
+            for index in positions:
+                char = text[index]
+                if char == '"':
+                    before = index - 1
+                    while before >= 0 and text[before] == "\\":
+                        before -= 1
+                    if (index - before - 1) % 2 == 0:
+                        quoted = not quoted
+                if not quoted and char in "{}[]":
+                    depth += (1 if char in "}]" else -1) if reverse else (1 if char in "{[" else -1)
+                match = matches.get(index)
+                if match is None:
+                    continue
+                expected = 1 if match[1] in ("type", "isSidechain", "isApiErrorMessage") else 2
+                if depth != expected or (match[1] in found and not reverse):
+                    continue
                 try:
                     value, _ = decoder.raw_decode(text, match.end())
-                    if not first or match[1] not in found:
-                        found[match[1]] = value
+                    found[match[1]] = value
                 except (ValueError, RecursionError):
                     continue
             return found
 
-        head, tail = fields(state.head, first=True), fields(state.pending)
+        head, tail = fields(state.head), fields(state.pending, reverse=True)
         kind = tail.get("type", head.get("type"))
         if kind is not None and kind != "assistant":
             return
@@ -201,7 +221,7 @@ class TokenReader:
             if (
                 not subagent
                 and record.get("isApiErrorMessage") is not True
-                and message.get("model") != "<synthetic>"
+                and message.get("model") != SYNTHETIC_MODEL
             ):
                 state.context_tokens = values[0] + values[1] + values[3]
             fresh, cached = sum(values[:3]), values[3]

@@ -747,6 +747,31 @@ def test_oversized_tool_blocks_deduplicate_by_message_not_tool_id(tmp_path: Path
     assert TokenReader().read(ActivityPaths(transcript, tmp_path / "subagents")) == (15, 100)
 
 
+@pytest.mark.parametrize("kind", ["user", "assistant"])
+def test_oversized_nested_types_never_override_record_type(tmp_path: Path, kind: str) -> None:
+    import json
+
+    from jailbee.accounts.adapters.claude_tokens import TokenReader
+    from jailbee.accounts.models import ActivityPaths
+
+    usage = {"input_tokens": 10, "cache_creation_input_tokens": 2,
+             "output_tokens": 3, "cache_read_input_tokens": 100}
+    normal = {"type": "assistant", "message": {"id": "one", "usage": usage}}
+    huge = {"parentUuid": None, "isSidechain": False, "message": {
+        "id": "two", "content": [{"type": "tool_use", "input": {
+            "payload": "x" * 300000, "type": "text",
+        }}], "usage": usage,
+    }, "type": kind, "toolUseResult": {"type": "assistant"}}
+    if kind == "assistant":
+        huge = {"parentUuid": None, "isSidechain": False, "type": kind,
+                "message": huge["message"]}
+    transcript = tmp_path / "session.jsonl"
+    transcript.write_text(json.dumps(normal) + "\n" + json.dumps(huge) + "\n")
+    assert TokenReader().read(ActivityPaths(transcript, tmp_path / "subagents")) == (
+        (30, 200) if kind == "assistant" else (15, 100)
+    )
+
+
 def test_oversized_assistant_without_recoverable_usage_stays_unknown(tmp_path: Path) -> None:
     import json
 
