@@ -166,6 +166,49 @@ def test_show_diff_opens_expanded_safe_output(
     ).to_contain_text("diff --git")
 
 
+def test_expanded_output_follows_real_overflow_after_append(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server(
+        action_policy=RemoteWebConfig(
+            commands=RemoteCommandPolicy(mode="allowlist", allow=["git diff"])
+        )
+    )
+    server.push(snapshot("alpha-one"))
+    page.set_viewport_size({"width": 390, "height": 844})
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
+    page.get_by_role("menuitem", name="Show diff (git diff)", exact=True).click()
+    wait_until(lambda: bool(server.snapshots.only.runs))
+    request = server.snapshots.only.runs[0]
+    source = server.snapshots.only
+    entry = ActionEntry(
+        request.entry_id, request.argv, request.cwd, request.target, request.origin,
+        "web", request.repo_root, request.prefix,
+        output="".join(f"+initial line {index}\\n" for index in range(200)),
+    )
+    source.entries[entry.entry_id] = entry
+    server.push(snapshot("alpha-one"))
+    dialog = page.get_by_role("dialog", name="git diff alpha-one", exact=True)
+    output = dialog.get_by_label("Output for git diff alpha-one", exact=True)
+    expect(output).to_contain_text("initial line 199")
+    assert output.evaluate("el => el.scrollHeight > el.clientHeight")
+    page.wait_for_function(
+        "() => { const el = document.querySelector('[aria-label=\"Output for git diff alpha-one\"]'); "
+        "return el && el.scrollTop > 0 && el.scrollHeight - el.clientHeight - el.scrollTop <= 1 }"
+    )
+    output.evaluate("el => { el.scrollTop = 0 }")
+    source.entries[entry.entry_id] = replace(
+        entry, output=entry.output + "".join(f"+appended line {index}\\n" for index in range(200))
+    )
+    server.push(snapshot("alpha-one"))
+    expect(output).to_contain_text("appended line 199")
+    page.wait_for_function(
+        "() => { const el = document.querySelector('[aria-label=\"Output for git diff alpha-one\"]'); "
+        "return el && el.scrollTop > 0 && el.scrollHeight - el.clientHeight - el.scrollTop <= 1 }"
+    )
+
+
 def test_action_host_policy_refusal_is_shown_without_success_notice(
     make_server: Callable[..., E2EServer], page: Page
 ) -> None:
