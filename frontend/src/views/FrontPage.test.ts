@@ -97,6 +97,24 @@ describe("FrontPage", () => {
         wrapper.unmount()
     })
 
+    it('keeps native touch context menus and hover details out of a pending long press', async () => {
+        updateSettings({containerFilter: 'all'})
+        const {wrapper, send, message} = setup()
+        message({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false, containers: {'alpha-1': [{id: 'restart', label: 'Restart', section: 'Lifecycle', danger: false}]}})
+        await nextTick()
+        const link = wrapper.get('[data-container="alpha-1"] .list-row-link')
+        await link.trigger('pointerdown', {pointerType: 'touch', button: 0})
+        await link.trigger('contextmenu')
+        await nextTick()
+        expect(wrapper.get('button[aria-label="Actions for alpha-1"]').attributes('aria-expanded')).toBe('false')
+        await vi.advanceTimersByTimeAsync(600)
+        await link.trigger('pointerup')
+        await link.trigger('click')
+        expect(wrapper.get('[role="toolbar"]').text()).toContain('1 selected')
+        expect(send.mock.calls.map(call => call[0].type)).not.toContain('container_details')
+        wrapper.unmount()
+    })
+
     it('cancels a departing long press and prunes hidden cards when the filter changes', async () => {
         updateSettings({containerFilter: 'all'})
         const {wrapper, push, message} = setup()

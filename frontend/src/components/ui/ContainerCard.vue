@@ -38,6 +38,8 @@ function beginPress(event: PointerEvent) {
     const target = event.target as HTMLElement
     if (target.closest('button, input, a') && !target.closest('.list-row-link, .ring')) return
     cancelPress()
+    clearTimer()
+    if (event.pointerType === 'touch') open.value = false
     pressStart = {x: event.clientX, y: event.clientY}
     pressTimer = setTimeout(() => {
         suppressClick = true
@@ -60,7 +62,7 @@ function shows(name: string): boolean {
 }
 const actionOpen = ref(false)
 function contextMenu(event: MouseEvent) {
-    if (props.selecting || suppressClick) { event.preventDefault(); return }
+    if (props.selecting || suppressClick || pressTimer && pointerType === 'touch') { event.preventDefault(); return }
     if (dashboard?.state.actionsDisabled !== false || !dashboard.state.actionMenus[props.row.name]?.length) return
     event.preventDefault()
     actionOpen.value = true

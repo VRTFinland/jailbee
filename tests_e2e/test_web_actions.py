@@ -105,7 +105,7 @@ def test_card_selection_runs_one_bulk_batch_through_real_socket(make_server: Cal
     second.click()
     bar = page.get_by_role("toolbar", name="Selected containers")
     expect(bar).to_contain_text("2 selected")
-    assert page.url.rstrip("/") == server.url.rstrip("/")
+    assert page.url.split("#", 1)[-1] == "/"
     bar.get_by_role("button", name="Restart", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.batches))
     assert len(server.snapshots.only.batches) == 1
