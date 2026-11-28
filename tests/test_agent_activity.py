@@ -490,6 +490,69 @@ def test_live_claude_session_counts_appended_usage(tmp_path: Path) -> None:
     assert second is not None and (second.fresh_tokens, second.cache_read_tokens) == (32, 200)
 
 
+def test_context_survives_large_tool_results_and_still_tracks_compaction(tmp_path: Path) -> None:
+    import json
+
+    sid = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
+    directory = tmp_path / "projects" / "repo"
+    directory.mkdir(parents=True)
+    transcript = directory / f"{sid}.jsonl"
+
+    def record(tokens: int, **extra: object) -> str:
+        return (
+            json.dumps(
+                {
+                    "type": "assistant",
+                    "message": {
+                        "id": str(tokens),
+                        "usage": {
+                            "input_tokens": tokens,
+                            "cache_creation_input_tokens": 20,
+                            "cache_read_input_tokens": 30,
+                            "output_tokens": 1,
+                        },
+                    },
+                    **extra,
+                }
+            )
+            + "\n"
+        )
+
+    tool = (
+        json.dumps(
+            {
+                "type": "user",
+                "message": {
+                    "content": [
+                        {
+                            "type": "tool_result",
+                            "content": "x" * (100 * 1024),
+                        }
+                    ]
+                },
+            }
+        )
+        + "\n"
+    )
+    transcript.write_text(record(150000) + tool)
+    reader = aa.ActivityReader()
+    lookup = reader.lookup_for({("c", "claude"): tmp_path}, lambda _: {}, cmdline=lambda _: ())
+    first = lookup("c", _session(sid), 1)
+    assert first is not None and first.context_tokens == 150050
+    assert first.context_window == 200000
+    with transcript.open("a") as stream:
+        stream.write(record(0, isApiErrorMessage=True) + tool)
+    second = lookup("c", _session(sid), 1)
+    assert second is not None and second.context_tokens == 150050
+    with transcript.open("a") as stream:
+        stream.write(record(10000) + record(900000, isSidechain=True) + tool)
+    third = lookup("c", _session(sid), 1)
+    assert third is not None and third.context_tokens == 10050
+    transcript.write_text(record(20000) + tool)
+    reset = lookup("c", _session(sid), 1)
+    assert reset is not None and reset.context_tokens == 20050
+
+
 def test_usage_partial_subagents_rotation_and_untrusted_files(tmp_path: Path) -> None:
     import json
     import os
@@ -630,7 +693,7 @@ def test_unchanged_usage_reads_do_not_enumerate_message_totals(tmp_path: Path) -
     assert reader.read(paths) == (2, 5)
 
 
-def test_usage_discards_oversized_lines_across_appends_and_recovers(tmp_path: Path) -> None:
+def test_usage_recovers_oversized_real_order_lines_across_appends(tmp_path: Path) -> None:
     import json
     import tracemalloc
 
@@ -644,45 +707,178 @@ def test_usage_discards_oversized_lines_across_appends_and_recovers(tmp_path: Pa
         "output_tokens": 3,
         "cache_read_input_tokens": 100,
     }
-    line = json.dumps({"type": "assistant", "message": {"id": "one", "usage": usage}})
-    transcript.write_text(line[:-1] + ',"padding":"' + "x" * (3 * 1024 * 1024))
+
+    def record(kind: str, mid: str, content: str = "", *, side: bool = False) -> str:
+        # Claude places type after the potentially huge message, not before it.
+        return json.dumps(
+            {
+                "parentUuid": None,
+                "isSidechain": side,
+                "message": {
+                    "id": mid,
+                    "content": [
+                        {"type": "tool_result", "content": content}
+                        if kind == "user"
+                        else {"type": "text", "text": content}
+                    ],
+                    "usage": usage,
+                },
+                "type": kind,
+                "uuid": mid,
+            }
+        )
+
+    line = record("assistant", "one")
+    oversized_user = record("user", "tool", "x" * (3 * 1024 * 1024))
+    transcript.write_text(line + "\n" + oversized_user[:-100])
     reader = TokenReader()
     paths = ActivityPaths(transcript, tmp_path / "subagents")
     tracemalloc.start()
     try:
-        assert reader.read(paths) == (None, None)
+        assert reader.read(paths) == (15, 100)
         _, peak = tracemalloc.get_traced_memory()
     finally:
         tracemalloc.stop()
     assert peak < 2 * 1024 * 1024
     with transcript.open("a") as stream:
-        stream.write('more padding"}\n' + line[:-1])
-    assert reader.read(paths) == (None, None)
-    with transcript.open("a") as stream:
-        stream.write("}\n")
-    assert reader.read(paths) == (None, None)
-    assert reader.read(paths) == (None, None)
-    transcript.write_text(line + "\n")
-    assert reader.read(paths) == (15, 100)
-    oversized = line[:-1] + ',"padding":"' + "x" * (300 * 1024) + '"}\n'
+        stream.write(oversized_user[-100:] + "\n" + record("assistant", "two") + "\n")
+    assert reader.read(paths) == (30, 200)
+    assert reader.read(paths) == (30, 200)
+    oversized = record("assistant", "huge", "x" * (3 * 1024 * 1024)) + "\n"
     replacement = tmp_path / "replacement.jsonl"
-    replacement.write_text(oversized + line + "\n")
+    replacement.write_text(oversized + oversized + line + "\n")
     replacement.replace(transcript)
-    assert reader.read(paths) == (None, None)
+    assert reader.read(paths) == (30, 200)
     replacement.write_text(line + "\n")
     replacement.replace(transcript)
     assert reader.read(paths) == (15, 100)
-    # A skipped subagent record makes the entire session total incomplete too.
     paths.subagents.mkdir()
     subagent = paths.subagents / "agent-one.jsonl"
-    subagent.write_text(oversized)
-    assert reader.read(paths) == (None, None)
-    subagent.write_text(line + "\n")
+    subagent.write_text(record("assistant", "sub", side=True) + "\n" + oversized_user + "\n")
     assert reader.read(paths) == (30, 200)
     # The initial scan is complete even when normal history exceeds one chunk.
     subagent.unlink()
     transcript.write_text("".join(line.replace('"one"', f'"m{i}"') + "\n" for i in range(5000)))
     assert TokenReader().read(paths) == (75000, 500000)
+
+
+def test_oversized_tool_blocks_deduplicate_by_message_not_tool_id(tmp_path: Path) -> None:
+    import json
+
+    from jailbee.accounts.adapters.claude_tokens import TokenReader
+    from jailbee.accounts.models import ActivityPaths
+
+    transcript = tmp_path / "session.jsonl"
+
+    def record(tool: str) -> str:
+        return (
+            json.dumps(
+                {
+                    "parentUuid": None,
+                    "isSidechain": False,
+                    "message": {
+                        "id": "same-message",
+                        "content": [
+                            {"type": "tool_use", "id": tool, "input": {"text": "x" * (300 * 1024)}}
+                        ],
+                        "usage": {
+                            "input_tokens": 10,
+                            "cache_creation_input_tokens": 2,
+                            "output_tokens": 3,
+                            "cache_read_input_tokens": 100,
+                        },
+                    },
+                    "type": "assistant",
+                }
+            )
+            + "\n"
+        )
+
+    transcript.write_text(record("tool-a") + record("tool-b"))
+    assert TokenReader().read(ActivityPaths(transcript, tmp_path / "subagents")) == (15, 100)
+
+
+@pytest.mark.parametrize("kind", ["user", "assistant"])
+def test_oversized_nested_types_never_override_record_type(tmp_path: Path, kind: str) -> None:
+    import json
+
+    from jailbee.accounts.adapters.claude_tokens import TokenReader
+    from jailbee.accounts.models import ActivityPaths
+
+    usage = {
+        "input_tokens": 10,
+        "cache_creation_input_tokens": 2,
+        "output_tokens": 3,
+        "cache_read_input_tokens": 100,
+    }
+    normal = {"type": "assistant", "message": {"id": "one", "usage": usage}}
+    huge = {
+        "parentUuid": None,
+        "isSidechain": False,
+        "message": {
+            "id": "two",
+            "content": [
+                {
+                    "type": "tool_use",
+                    "input": {
+                        "payload": "x" * 300000,
+                        "type": "text",
+                    },
+                }
+            ],
+            "usage": usage,
+        },
+        "type": kind,
+        "toolUseResult": {"type": "assistant"},
+    }
+    if kind == "assistant":
+        huge = {"parentUuid": None, "isSidechain": False, "type": kind, "message": huge["message"]}
+    transcript = tmp_path / "session.jsonl"
+    transcript.write_text(json.dumps(normal) + "\n" + json.dumps(huge) + "\n")
+    assert TokenReader().read(ActivityPaths(transcript, tmp_path / "subagents")) == (
+        (30, 200) if kind == "assistant" else (15, 100)
+    )
+
+
+def test_oversized_assistant_without_recoverable_usage_stays_unknown(tmp_path: Path) -> None:
+    import json
+
+    from jailbee.accounts.adapters.claude_tokens import TokenReader
+    from jailbee.accounts.models import ActivityPaths
+
+    transcript = tmp_path / "session.jsonl"
+    good = {
+        "input_tokens": 10,
+        "cache_creation_input_tokens": 2,
+        "output_tokens": 3,
+        "cache_read_input_tokens": 100,
+    }
+    transcript.write_text(
+        json.dumps(
+            {
+                "type": "assistant",
+                "message": {
+                    "id": "good",
+                    "usage": good,
+                },
+            }
+        )
+        + "\n"
+        + json.dumps(
+            {
+                "parentUuid": None,
+                "isSidechain": False,
+                "message": {
+                    "id": "bad",
+                    "usage": good,
+                    "content": [{"type": "text", "text": "x" * (300 * 1024)}],
+                },
+                "type": "assistant",
+            }
+        )
+        + "\n"
+    )
+    assert TokenReader().read(ActivityPaths(transcript, tmp_path / "subagents")) == (None, None)
 
 
 def test_unreadable_or_invalid_usage_is_unknown_and_links_are_not_followed(tmp_path: Path) -> None:

@@ -86,6 +86,22 @@ def _open_gallery(page: Page) -> None:
     expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible()
 
 
+def test_eink_card_context_and_timeline_marks(logged_in: Page) -> None:
+    page = logged_in
+    _open_gallery(page)
+    for name in ("E-ink theme, normal profile", "Dark theme, e-ink profile"):
+        panel = page.get_by_role("region", name=name)
+        expect(panel.locator('.context[data-level="warn"]').first.get_by_text("Warn")).to_be_visible()
+        timeline = panel.locator('figure:has(rect[data-state="shell"])').last
+        patterns = timeline.locator('line').evaluate_all("""lines => lines.map(line => {
+            const style = getComputedStyle(line)
+            return [style.display, style.strokeDasharray]
+        })""")
+        assert len(patterns) == 5
+        assert all(display != "none" for display, _ in patterns)
+        assert len({dash for _, dash in patterns}) == 5
+
+
 def test_image_gallery_opens_and_preserves_scroll(logged_in: Page) -> None:
     page = logged_in
     _open_gallery(page)

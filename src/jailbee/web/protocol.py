@@ -26,7 +26,8 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 # 12 adds per-surface card defaults, seen fields, and session context usage.
-PROTOCOL_VERSION = 12
+# 13 adds per-interval fresh token deltas.
+PROTOCOL_VERSION = 13
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -260,6 +261,7 @@ class HistorySample(BaseModel):
     memory_bytes: int | None
     agent_state: str | None = None
     fresh_tokens: int | None = None
+    fresh_token_delta: int | None = None
 
 
 class ContainerDetailsView(BaseModel):

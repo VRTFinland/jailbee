@@ -24,19 +24,27 @@ BUCKET_URGENCY = ("error", "waiting", "busy", "shell", "idle")
 class ResourceHistory:
     def __init__(self) -> None:
         self._samples: dict[tuple[str, str | None], deque[ResourceSample]] = {}
+        self._previous: dict[tuple[str, str | None], dict[str, int | None] | None] = {}
 
     def record(self, snapshot: Snapshot) -> None:
         present = {(c.name, c.uuid) for g in snapshot.groups for c in g.containers}
         self._samples = {key: samples for key, samples in self._samples.items() if key in present}
+        self._previous = {key: value for key, value in self._previous.items() if key in present}
         cutoff = snapshot.gathered_at - timedelta(seconds=WINDOW_SECONDS)
         for group in snapshot.groups:
             for info in group.containers:
                 samples = self._samples.setdefault(
                     (info.name, info.uuid), deque(maxlen=MAX_SAMPLES)
                 )
+                key = (info.name, info.uuid)
+                current = session_tokens(info.agent_status)
+                previous = self._previous.get(key)
+                delta = token_delta(previous, current)
+                self._previous[key] = current
                 # A clock reset starts a fresh window; never connect time backwards.
                 if samples and samples[-1].at >= snapshot.gathered_at:
                     samples.clear()
+                    delta = None
                 samples.append(
                     ResourceSample(
                         snapshot.gathered_at,
@@ -44,6 +52,7 @@ class ResourceHistory:
                         info.memory_usage,
                         aggregate_state(info.agent_status),
                         aggregate_fresh_tokens(info.agent_status),
+                        delta,
                     )
                 )
                 while samples and samples[0].at < cutoff:
@@ -87,9 +96,34 @@ class ResourceHistory:
                     last.fresh_tokens
                     if not gap and all(s.fresh_tokens is not None for s in bucket)
                     else None,
+                    sum(s.fresh_token_delta for s in bucket if s.fresh_token_delta is not None)
+                    if not gap and all(s.fresh_token_delta is not None for s in bucket)
+                    else None,
                 )
             )
         return result
+
+
+def session_tokens(summaries: tuple[AgentSummary, ...]) -> dict[str, int | None] | None:
+    marks = [
+        mark for summary in summaries if summary.agent == "claude" for mark in summary.sessions
+    ]
+    if not marks or any(mark.session_id is None for mark in marks):
+        return None
+    result = {mark.session_id: mark.fresh_tokens for mark in marks if mark.session_id is not None}
+    return result if len(result) == len(marks) else None
+
+
+def token_delta(
+    previous: dict[str, int | None] | None, current: dict[str, int | None] | None
+) -> int | None:
+    if previous is None or current is None:
+        return None
+    common = previous.keys() & current.keys()
+    if not common or any(previous[k] is None or current[k] is None for k in common):
+        return None
+    changes = [current[k] - previous[k] for k in common]  # type: ignore[operator]  # Checked above.
+    return sum(changes) if all(change >= 0 for change in changes) else None
 
 
 def aggregate_fresh_tokens(summaries: tuple[AgentSummary, ...]) -> int | None:

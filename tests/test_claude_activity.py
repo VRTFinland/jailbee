@@ -405,6 +405,37 @@ def test_context_tracks_latest_main_assistant_usage_after_compaction(tmp_path: P
     assert activity is not None and activity.context_tokens == 10050
 
 
+@pytest.mark.parametrize("marker", [{"isApiErrorMessage": True}, {"model": "<synthetic>"}])
+def test_context_ignores_synthetic_error_usage(tmp_path: Path, marker: dict[str, object]) -> None:
+    transcript = _transcript(tmp_path)
+    paths = ActivityPaths(transcript, tmp_path / "subagents")
+    real = {
+        "type": "assistant",
+        "message": {
+            "usage": {
+                "input_tokens": 150000,
+                "cache_creation_input_tokens": 20,
+                "cache_read_input_tokens": 30,
+            }
+        },
+    }
+    error = {
+        "type": "assistant",
+        "message": {
+            "model": marker.get("model"),
+            "usage": {
+                "input_tokens": 0,
+                "cache_creation_input_tokens": 0,
+                "cache_read_input_tokens": 0,
+            },
+        },
+        **{key: value for key, value in marker.items() if key != "model"},
+    }
+    transcript.write_text(json.dumps(real) + "\n" + json.dumps(error) + "\n")
+    activity = ca.read_activity(paths, now=1.0)
+    assert activity is not None and activity.context_tokens == 150050
+
+
 def test_read_activity_without_a_readable_transcript_is_none(tmp_path: Path) -> None:
     paths = ActivityPaths(tmp_path / "gone.jsonl", tmp_path / "subagents")
 

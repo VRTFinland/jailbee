@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 12
+export const PROTOCOL_VERSION = 13
 
 export const CLOSE_UNAUTHORIZED = 4001
 export const CLOSE_PROTOCOL_MISMATCH = 4002
@@ -41,7 +41,7 @@ export interface Unsubscribe {
 }
 
 export interface ContainerDetailsRequest {type: "container_details"; v: number; request_id: string; name: string}
-export interface HistorySample {at: string; cpu_percent: number | null; memory_bytes: number | null; agent_state?: string | null; fresh_tokens?: number | null}
+export interface HistorySample {at: string; cpu_percent: number | null; memory_bytes: number | null; agent_state?: string | null; fresh_tokens?: number | null; fresh_token_delta?: number | null}
 export interface ContainerDetailsView {
     name: string; card: ContainerCardData; history: HistorySample[]
     uptime_seconds: number | null; base_image: string | null; mode: string

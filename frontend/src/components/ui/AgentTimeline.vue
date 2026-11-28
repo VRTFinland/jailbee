@@ -7,6 +7,7 @@ const open = ref(false)
 const figure = ref<HTMLElement | null>(null)
 const chart = ref<SVGElement | null>(null)
 const labels: Record<string, string> = {busy: 'Working', waiting: 'Waiting', error: 'Error', shell: 'Shell', idle: 'Idle'}
+const dashes: Record<string, string> = {busy: 'none', waiting: '8 3', idle: '2 4', shell: '5 3 1 3', error: '1 2'}
 const label = (state?: string | null) => state ? labels[state] ?? state : 'No session'
 const points = computed(() => props.samples.map(s => ({...s, time: Date.parse(s.at)})))
 const start = computed(() => points.value[0]?.time ?? 0)
@@ -46,6 +47,7 @@ onBeforeUnmount(() => { document.removeEventListener('pointerdown', outside); do
         <figcaption v-if="!compact">Agent timeline</figcaption>
         <svg ref="chart" viewBox="0 0 100 4" preserveAspectRatio="none" tabindex="0" :role="compact ? 'button' : 'img'" :aria-expanded="compact ? open : undefined" :aria-label="`Agent timeline: ${summary}. Use arrow keys to inspect.${compact ? ' Press Enter to show samples.' : ''}`" @pointermove="inspect" @pointerleave="select(null)" @focus="select(samples.length ? 0 : null)" @keydown="step" @click.stop="compact && (open = !open)">
             <rect v-for="(segment, i) in segments" :key="i" :x="segment.x" y="0" :width="segment.width" height="4" :data-state="segment.state" />
+            <line v-for="(segment, i) in segments" :key="`ink-${i}`" :x1="segment.x" :x2="segment.x + segment.width" y1="2" y2="2" :stroke-dasharray="dashes[segment.state] ?? '1 2'" />
         </svg>
         <output v-if="inspected" aria-live="polite">{{ inspected.at }}: {{ label(inspected.agent_state) }}</output>
         <p v-if="!compact" class="legend">States: {{ summary }}</p>
@@ -61,6 +63,15 @@ rect[data-state="waiting"] { fill: var(--md-primary); }
 rect[data-state="busy"] { fill: var(--md-phase-job); }
 rect[data-state="shell"] { fill: var(--md-phase-autostart); }
 rect[data-state="error"] { fill: var(--md-error); }
+line { display: none; stroke: var(--md-on-surface); stroke-width: 4; vector-effect: non-scaling-stroke; }
+@scope ([data-theme="eink"]) to ([data-theme]) {
+    rect { display: none; }
+    line { display: inline; }
+}
+@scope ([data-profile="eink"]) to ([data-profile]) {
+    rect { display: none; }
+    line { display: inline; }
+}
 figcaption, output, details, .legend, .sample-table { font-size: var(--md-type-body-small-size); }
 summary { cursor: pointer; }
 table { width: 100%; text-align: left; }

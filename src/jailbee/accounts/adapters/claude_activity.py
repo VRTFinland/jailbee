@@ -200,7 +200,14 @@ def parse_tail(raw: bytes, *, now: float | None = None) -> TailActivity:
             elif _real_reply(record):
                 settled = True
         message = record.get("message")
-        if not context_seen and record["type"] == "assistant" and not record.get("isSidechain"):
+        if (
+            not context_seen
+            and record["type"] == "assistant"
+            and not record.get("isSidechain")
+            and not failed
+            and isinstance(message, dict)
+            and message.get("model") != SYNTHETIC_MODEL
+        ):
             context_seen = True
             usage = message.get("usage") if isinstance(message, dict) else None
             if isinstance(usage, dict):

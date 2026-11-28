@@ -113,7 +113,7 @@ const DETAILS_SAMPLE: ContainerDetailsView = {
         memory: {used_bytes: 1073741824, limit_bytes: 2147483648, load_level: 'mid'},
         sessions: [{agent: 'agent', state: 'waiting', activity_age_seconds: 120, latest_task: 'Review the migration', context_tokens: 143000, context_window: 200000, context_level: 'warn'},
             {agent: 'agent', state: 'busy', activity_age_seconds: 10, latest_task: 'Run targeted tests', context_tokens: 310000, context_window: 1000000, context_level: 'high'}]},
-    history: [0, 20, 40, 60, 80].map((second, i) => ({at: new Date(Date.UTC(2026, 10, 27, 12, 0, second)).toISOString(), agent_state: ["busy", "waiting", null, "error", "idle"][i], fresh_tokens: [100000, 120000, null, 150000, 180000][i], cpu_percent: [80, 160, null, 320, 380][i], memory_bytes: [536870912, 805306368, null, 1073741824, 1073741824][i]})),
+    history: [0, 20, 40, 60, 80].map((second, i) => ({at: new Date(Date.UTC(2026, 10, 27, 12, 0, second)).toISOString(), agent_state: ["busy", "waiting", null, "error", "idle"][i], fresh_tokens: [100000, 120000, null, 150000, 180000][i], fresh_token_delta: [null, 20000, null, null, 30000][i], cpu_percent: [80, 160, null, 320, 380][i], memory_bytes: [536870912, 805306368, null, 1073741824, 1073741824][i]})),
 }
 const EMPTY_DETAILS: ContainerDetailsView = {...DETAILS_SAMPLE, name: 'sample-stopped', base_image: null, uptime_seconds: null,
     card: {...DETAILS_SAMPLE.card, fresh_tokens: null, cache_read_tokens: null, sessions: [], cpu: {percent: null, limit_cores: null, load_level: 'ok'},
@@ -256,7 +256,7 @@ function typeStyle(token: string): Record<string, string> {
                         <p>Unknown context window</p>
                         <ContextMeter :context="{context_tokens: 160000, context_window: null, context_level: 'warn'}" />
                         <ContextMeter :context="{context_tokens: 320000, context_window: null, context_level: 'high'}" />
-                        <AgentTimeline :samples="[{at: '2026-11-27T12:00:00Z', agent_state: 'shell'}, {at: '2026-11-27T12:00:20Z', agent_state: 'idle'}]" />
+                        <AgentTimeline :samples="[{at: '2026-11-27T12:00:00Z', agent_state: 'busy'}, {at: '2026-11-27T12:00:10Z', agent_state: 'waiting'}, {at: '2026-11-27T12:00:20Z', agent_state: 'idle'}, {at: '2026-11-27T12:00:30Z', agent_state: 'shell'}, {at: '2026-11-27T12:00:40Z', agent_state: 'error'}, {at: '2026-11-27T12:00:50Z', agent_state: null}]" />
                     </div>
 
                     <div class="group">

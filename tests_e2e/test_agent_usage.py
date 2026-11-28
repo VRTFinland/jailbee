@@ -1,5 +1,6 @@
 """Context usage on desktop and the touch details sheet."""
 
+import json
 from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
@@ -145,19 +146,34 @@ def test_shell_timeline_matches_card_mark(
             f"localStorage.setItem('jailbee.theme', '{theme}'); "
             f"localStorage.setItem('jailbee.displayProfile', '{profile}')"
         )
-        log_in_with_pin(page, server.url, server.pin.current)
+        with page.expect_websocket() as socket_info:
+            log_in_with_pin(page, server.url, server.pin.current)
+        socket = socket_info.value
+        previous_seq = 0
         for index in range(2):
             summary = AgentSummary(
                 "agent", "shell", None, None, 1, sessions=(SessionMark("shell"),)
             )
-            server.push(
-                replace(
-                    snapshot_of(
-                        repo_group("work", container("work-main", "work", agent_status=(summary,)))
-                    ),
-                    gathered_at=START + timedelta(seconds=index * 10),
+            timestamp = (START + timedelta(seconds=index * 10)).isoformat()[:19]
+            with socket.expect_event(
+                "framereceived",
+                predicate=lambda frame, seq=previous_seq, timestamp=timestamp: (
+                    json.loads(frame).get("type") == "front_page"
+                    and json.loads(frame)["view"]["seq"] > seq
+                    and json.loads(frame)["view"]["gathered_at"].startswith(timestamp)
+                ),
+            ) as received:
+                server.push(
+                    replace(
+                        snapshot_of(
+                            repo_group(
+                                "work", container("work-main", "work", agent_status=(summary,))
+                            )
+                        ),
+                        gathered_at=START + timedelta(seconds=index * 10),
+                    )
                 )
-            )
+            previous_seq = json.loads(received.value)["view"]["seq"]
             if profile == "eink":
                 page.get_by_role("button", name="Refresh", exact=True).click()
             expect(page.locator('[data-container="work-main"] .ring')).to_have_attribute(

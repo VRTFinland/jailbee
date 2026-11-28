@@ -81,7 +81,8 @@ from jailbee.update_check import UpdateNotice
 # resource history (volatile in the state service, never snapshot/DB state).
 # 56 coordinates the front-page quiet aggregate and bounded card history.
 # 57 adds per-session context, token totals, and agent state and token history.
-PROTOCOL = 57
+# 58 adds per-interval fresh token deltas.
+PROTOCOL = 58
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -170,6 +171,7 @@ class ResourceSample:
     memory_bytes: int | None
     agent_state: str | None = None
     fresh_tokens: int | None = None
+    fresh_token_delta: int | None = None
 
 
 @dataclass(frozen=True)
