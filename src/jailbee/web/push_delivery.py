@@ -76,9 +76,6 @@ class PushDelivery:
     def disconnect(self, connection: object) -> None:
         self._presence.pop(connection, None)
 
-    def visible(self, session_id: int) -> bool:
-        return any(owner == session_id and shown for owner, _, shown in self._presence.values())
-
     def _target_visible(self, target: PushTarget) -> bool:
         return any(
             shown and owner == target.session_id and login in (None, target.login)

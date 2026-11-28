@@ -230,25 +230,28 @@ def test_push_delivers_without_tabs_and_filters_replay_settings_and_visibility(
             ws.send_json(
                 {"type": "notification_visibility", "v": PROTOCOL_VERSION, "visible": True}
             )
-            wait_until(
-                lambda: app.state.web.push_delivery.visible(
-                    app.state.web.sessions.validate(token).id
-                )
-            )
+            # Messages are handled in order: this reply means visibility is in.
+            ws.send_json({"type": "get_card_settings", "v": PROTOCOL_VERSION})
+            while ws.receive_json()["type"] not in ("card_settings", "card_settings_error"):
+                pass
             factory.only.user_notifications[notice.key] = replace(
                 updated, title="Visible: do not push"
             )
             factory.only.on_update()
             client.portal.call(asyncio.sleep, 0.1)
-        wait_until(
-            lambda: (
-                not app.state.web.push_delivery.visible(app.state.web.sessions.validate(token).id)
-            )
-        )
         assert len(sent) == 1
-        factory.only.user_notifications[notice.key] = replace(updated, title="Hidden: push again")
-        factory.only.on_update()
-        wait_until(lambda: len(sent) == 2)
+        attempts = iter(range(1000))
+
+        def pushed_once_the_tab_is_gone() -> bool:
+            # Each change is delivered once: keep changing until the closed
+            # tab's presence is gone and a push goes out.
+            title = f"Hidden: push again {next(attempts)}"
+            factory.only.user_notifications[notice.key] = replace(updated, title=title)
+            factory.only.on_update()
+            client.portal.call(asyncio.sleep, 0.05)
+            return len(sent) == 2
+
+        wait_until(pushed_once_the_tab_is_gone)
         factory.only.user_notifications["success"] = replace(
             notice, key="success", type="action_succeeded"
         )
