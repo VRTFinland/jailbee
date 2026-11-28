@@ -3,7 +3,7 @@
 // starts it on authenticated routes and stops it on public ones; views reach
 // it with useDashboard().
 import {inject, reactive, type InjectionKey} from "vue"
-import {apiFetch} from "./api"
+import {apiFetch, getToken, NO_LOGIN_TOKEN} from "./api"
 import type {NotificationSettings} from './browserNotifications'
 
 export interface FileRoot {name: string; path: string | null; state: string}
@@ -290,6 +290,11 @@ export class Dashboard {
 
     loadNotificationSettings(): Promise<void> {
         if (this.state.notificationSettings) return Promise.resolve()
+        if (getToken() === NO_LOGIN_TOKEN) {
+            // Preferences belong to a stored login; the no-login session has none to read.
+            this.state.notificationSettingsError = 'Notification settings are unavailable on a server running without login.'
+            return Promise.resolve()
+        }
         if (this.notificationSettingsLoad) return this.notificationSettingsLoad
         const epoch = this.notificationSettingsEpoch
         this.notificationSettingsLoad = apiFetch<NotificationSettings>('/api/session/notifications')
@@ -536,6 +541,8 @@ export class Dashboard {
                 this.rootsVersion++
                 this.rootsLoaded = false
                 void this.loadFileRoots()
+                // Only an accepted socket proves the token; a revoked one gets no hello.
+                void this.loadNotificationSettings()
                 this.state.device = message.device_name
                 this.state.uploads = message.uploads ?? null
                 this.sendQuestionAttention()

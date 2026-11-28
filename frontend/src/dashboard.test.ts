@@ -1,4 +1,5 @@
 import {describe, expect, it, vi} from "vitest"
+import {clearToken, NO_LOGIN_TOKEN, setToken} from "./api"
 import {Dashboard, type SocketLike} from "./dashboard"
 import {PROTOCOL_VERSION, type ClientMessage, type FollowKey, type ServerMessage} from "./protocol"
 import type {SocketHandlers} from "./socket"
@@ -44,7 +45,9 @@ const entry = {kind: "assistant", id: "a9", timestamp: null, html: "<p>new</p>",
 describe("Dashboard file roots", () => {
     it("discards pending roots and queued refreshes after stop, then fetches fresh roots on restart", async () => {
         let finish!: (response: Response) => void
-        const fetchMock = vi.fn(() => new Promise<Response>(resolve => { finish = resolve }))
+        const fetchMock = vi.fn((url: string) => url === "/api/files/roots"
+            ? new Promise<Response>(resolve => { finish = resolve }) : new Promise<Response>(() => {}))
+        const rootsCalls = () => fetchMock.mock.calls.filter(([url]) => url === "/api/files/roots")
         vi.stubGlobal("fetch", fetchMock)
         const {dashboard, sockets} = setup()
         dashboard.start()
@@ -55,13 +58,13 @@ describe("Dashboard file roots", () => {
         finish(new Response(JSON.stringify({containers: [{name: "old", path: "/old", state: "Running"}]})))
         await new Promise(resolve => setTimeout(resolve, 0))
         expect(dashboard.state.fileRoots).toBeNull()
-        expect(fetchMock).toHaveBeenCalledTimes(1)
+        expect(rootsCalls()).toHaveLength(1)
         dashboard.start()
         sockets[1].hello()
         finish(new Response(JSON.stringify({containers: [{name: "new", path: "/new", state: "Running"}]})))
         await new Promise(resolve => setTimeout(resolve, 0))
         expect(dashboard.state.fileRoots?.[0].name).toBe("new")
-        expect(fetchMock).toHaveBeenCalledTimes(2)
+        expect(rootsCalls()).toHaveLength(2)
         dashboard.stop()
         vi.unstubAllGlobals()
     })
@@ -73,6 +76,46 @@ describe("Dashboard file roots", () => {
         await Promise.all([dashboard.loadFileRoots(), dashboard.loadFileRoots()])
         expect(fetchMock).toHaveBeenCalledTimes(1)
         expect(dashboard.state.fileRoots).toBeNull()
+    })
+})
+
+describe("Dashboard notification settings", () => {
+    const settingsCalls = (fetchMock: ReturnType<typeof vi.fn>) =>
+        fetchMock.mock.calls.filter(([url]) => url === '/api/session/notifications')
+
+    it("asks for this login's notification settings only once the socket has authenticated", async () => {
+        const fetchMock = vi.fn(async (url: string) => new Response(JSON.stringify(url === '/api/session/notifications'
+            ? {browser_enabled: true, enabled_types: ['waiting']} : {containers: []})))
+        vi.stubGlobal("fetch", fetchMock)
+        setToken("secret")
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        await new Promise(resolve => setTimeout(resolve, 0))
+        // A revoked token never gets a hello, so it must not fire a request that 401s.
+        expect(settingsCalls(fetchMock)).toEqual([])
+        sockets[0].hello()
+        await new Promise(resolve => setTimeout(resolve, 0))
+        expect(settingsCalls(fetchMock)).toHaveLength(1)
+        expect(dashboard.state.notificationSettings).toEqual({browser_enabled: true, enabled_types: ['waiting']})
+        dashboard.stop()
+        clearToken()
+        vi.unstubAllGlobals()
+    })
+
+    it("asks nothing of a server running without login and says why settings are off", async () => {
+        const fetchMock = vi.fn(async () => new Response(JSON.stringify({containers: []})))
+        vi.stubGlobal("fetch", fetchMock)
+        setToken(NO_LOGIN_TOKEN)
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        sockets[0].hello()
+        await dashboard.loadNotificationSettings()
+        expect(settingsCalls(fetchMock)).toEqual([])
+        expect(dashboard.state.notificationSettings).toBeNull()
+        expect(dashboard.state.notificationSettingsError).toContain("without login")
+        dashboard.stop()
+        clearToken()
+        vi.unstubAllGlobals()
     })
 })
 

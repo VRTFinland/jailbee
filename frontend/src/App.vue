@@ -152,7 +152,6 @@ watch(
             acknowledged.clear()
         } else {
             dashboard.start()
-            void dashboard.loadNotificationSettings()
         }
     },
     {immediate: true},
