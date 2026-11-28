@@ -548,6 +548,13 @@ make web && uv sync                 # editable checkout: build once, in place
 
 Without the built app, `jb remote web serve` exits with a message saying so.
 
+The app entry point is served without caching and hashed assets are immutable.
+Long-lived clients compare their build id with the server's WebSocket hello; on a
+mismatch they reload, subject to the reload guard. An unsent composer draft or
+answer draft defers the reload and shows a quiet update notice until the draft is
+sent or cleared. This also detects development installs that replace built assets
+without changing the package version.
+
 ## Testing from a checkout
 
 Run `make web-test` for the browser app's Vitest suite and `make web-e2e` to

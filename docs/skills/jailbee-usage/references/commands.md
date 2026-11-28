@@ -701,6 +701,12 @@ indentation and a `Child of` label, not the e-ink job-phase edge style.
 | `jailbee serve` / `jailbee remote web serve [--listen IP] [--port N]` | Run the server in the foreground; prints the URL (default `127.0.0.1:8910`) and a one-time PIN. Flags apply to this run only. |
 | `jailbee remote web enable` / `disable` / `status` | Install+start / stop / inspect the `jailbee-web.service` systemd user unit. It restarts itself when the JailBee version changes. |
 | `jailbee remote web open` | Open the browser already logged in (one-time localhost link). |
+
+The app entry point is served without caching and hashed assets are immutable.
+Long-lived clients compare their build id with the server's WebSocket hello and
+reload on mismatch under the reload guard. An unsent composer or answer draft
+defers reload until sent or cleared, including after development installs that do
+not change the package version.
 | `jailbee remote web auth status` / `log [-n N]` | Which login methods are on, devices logged in; audit log. |
 | `jailbee remote web auth pin on\|off` | Allow or refuse PIN login (off needs a TOTP key). |
 | `jailbee remote web auth totp add [--name N]` / `ls` / `rm` | Authenticator-app keys. |
