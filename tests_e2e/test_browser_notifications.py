@@ -1,6 +1,10 @@
 """Open-tab notifications over the real authenticated websocket, no push network."""
 
+import json
+from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime
+from pathlib import Path
 
 from playwright.sync_api import Page, expect
 
@@ -11,12 +15,32 @@ from tests_e2e.server import E2EServer
 
 
 def test_hidden_waiting_notification_click_opens_session_and_resolution_closes_it(
-    server: E2EServer, page: Page
+    make_server: Callable[..., E2EServer], page: Page, tmp_path: Path
 ) -> None:
+    session_id = "33333333-3333-4333-8333-333333333333"
+    home = tmp_path / "agent-home"
+    project = home / "projects" / "-repos-alpha"
+    project.mkdir(parents=True)
+    (project / f"{session_id}.jsonl").write_text(
+        json.dumps(
+            {
+                "uuid": "prompt-1",
+                "sessionId": session_id,
+                "timestamp": "2026-11-28T00:00:00Z",
+                "type": "user",
+                "message": {"role": "user", "content": "Waiting notification target"},
+            }
+        )
+        + "\n"
+    )
+    homes = {"alpha": [("claude", home)]}
+    server = make_server(agent_homes=homes.get)
     page.context.grant_permissions(["notifications"], origin=server.url)
     # Capture OS dispatch at the public browser boundary; permission remains real.
     # Headless Chrome has no desktop notification tray to inspect or click.
     page.add_init_script("""(() => {
+        // This case covers native open-tab fallback, never push enrollment.
+        Object.defineProperty(window, 'PushManager', {value: undefined, configurable: true});
         const NativeNotification = window.Notification;
         window.__notices = [];
         window.Notification = class extends NativeNotification {
@@ -37,19 +61,22 @@ def test_hidden_waiting_notification_click_opens_session_and_resolution_closes_i
     expect(enable).to_have_attribute("aria-checked", "true")
     page.evaluate("() => { location.hash = '/' }")
     page.wait_for_function("() => document.title === 'JailBee'")
-    # Chrome focus emulation is deterministic headlessly and exercises the
-    # browser's real visibility API (not a replaced document.hidden getter).
-    cdp = page.context.new_cdp_session(page)
-    cdp.send("Emulation.setFocusEmulationEnabled", {"enabled": False})
-    other = page.context.new_page()
-    other.goto("about:blank")
-    other.bring_to_front()
-    page.wait_for_function("() => document.hidden")
+    expect(page.locator('a[href="#/containers/alpha-one"]')).to_be_visible()
+    # Headless Chrome keeps all pages visible even after bring_to_front.
+    # Drive the standard Page Visibility API seam, not application internals;
+    # websocket delivery, browser permission and OS dispatch stay real.
+    page.evaluate("""() => {
+        Object.defineProperty(document, 'hidden', {configurable: true, get: () => true});
+        Object.defineProperty(document, 'visibilityState', {
+            configurable: true, get: () => 'hidden'
+        });
+        document.dispatchEvent(new Event('visibilitychange'));
+    }""")
     notice = UserNotification(
         key="waiting:alpha-one:s1",
         type="waiting",
         container="alpha-one",
-        session="s1",
+        session=session_id,
         title="alpha-one needs attention",
         body="Needs permission",
         created_at=datetime.now(UTC),
@@ -62,11 +89,18 @@ def test_hidden_waiting_notification_click_opens_session_and_resolution_closes_i
     page.wait_for_function("() => window.__notices.length === 1")
     assert page.evaluate("() => window.__notices[0].testOptions.tag") == "waiting:alpha-one:s1"
     assert page.evaluate("() => window.__notices[0].testTitle") == "alpha-one needs attention"
-    page.evaluate("() => window.__notices[0].onclick(new Event('click'))")
-    expect(page).to_have_url(f"{server.url}/#/repos/alpha/sessions/claude/s1")
-    # Waiting notices are cause-resolved, never acknowledged just by opening.
-    assert source.user_notifications[notice.key].resolved is False
+    assert page.evaluate("() => window.__notices[0].testClosed") is False
     source.resolve_notification(notice.key)
     page.wait_for_function("() => window.__notices[0].testClosed")
-    other.close()
-    cdp.detach()
+    # A later waiting episode with the same tag can notify again. Click that
+    # live notification only after proving server resolution closed the first.
+    source.user_notifications = {notice.key: replace(notice, created_at=datetime.now(UTC))}
+    server.push(snapshot_of(repo_group("alpha", container("alpha-one"))))
+    page.wait_for_function("() => window.__notices.length === 2")
+    page.evaluate("() => window.__notices[1].onclick(new Event('click'))")
+    expect(page).to_have_url(f"{server.url}/#/repos/alpha/sessions/claude/{session_id}")
+    expect(
+        page.get_by_role("heading", name="Waiting notification target", exact=True)
+    ).to_be_visible()
+    # Waiting notices are cause-resolved, never acknowledged just by opening.
+    assert source.user_notifications[notice.key].resolved is False
