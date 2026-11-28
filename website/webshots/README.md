@@ -125,32 +125,46 @@ built browser assets, harness Python and JavaScript, the shared fixture loader,
 web server Python sources and the output frame rate. A theme
 override gets its own theme-suffixed directory instead of replacing the normal
 render. The recording uses constant-frame-rate H.264; `--fps` selects the frame
-rate (default `30`). Chrome's screencast events signal changes; full-resolution
-CDP screenshots are sampled outside the event callback at up to the requested
-rate. Output frames hold the latest captured image on the wall-clock timeline,
-and markers use that same timeline. Capture can be slower than the requested
-rate at high resolutions: `recording.json` reports capture count, wall and
-fixture durations, and measured capture rate.
+rate (default `30`). Every output frame is a new CDP screenshot at CSS size
+multiplied by device scale. There is no wall-clock resampling or duplicated-frame
+fallback. Capture and encoding may take longer than playback without slowing the
+scripted story.
 
-### Capture throughput and pacing
+### Logical frame clock
 
-The current recorder captures synchronously. Capture latency can lengthen short
-cursor and typing steps even though explicit waits use wall-clock deadlines.
-Encoded CFR is not a claim that every output frame is a newly captured image.
-On a 16-CPU host, the production stories at 2x and a 30 fps output target measured:
+Recording installs a harness-only clock before navigation. Date, performance,
+timers, rAF, cursor movement, typing, scroll and CSS/Web Animations are sampled
+on logical frame time. The same clock advances the fixture's server clock and
+seeded ambient snapshots. Fetch/WebSocket readiness and transcript delivery are
+awaited in real time without advancing the scene. The application styles and CSP
+are unchanged.
 
-| Fixture | Captured pixels | Real captures / wall time | Actual capture rate | Scripted duration |
-|---|---|---|---|---|
-| `web-phone-story` | 780x1688 | 186 / 24.91 s | 7.47 fps | 9.25 s |
-| `web-desktop-story` | 3840x2160 | 129 / 43.79 s | 2.95 fps | 8.89 s |
+Chrome 157 does not expose `HeadlessExperimental.beginFrame`; CDP virtual-time
+pause also leaves native rAF/CSS animation running and can stall later compositor
+screenshots. The harness consequently owns the page clock explicitly and freezes
+animation playback through CDP's Animation domain before sampling animation
+currentTime. Native I/O and rasterization stay live.
 
-These are measurements, not performance guarantees. Isolated two-second changing
-scenes reached 12.22 fps on the phone and 6.16 fps on the desktop; interactions
-add overhead. Both production clips still encode at 30 fps by holding the latest
-real 2x image. Use the actual `markers.json` times when anchoring narration, not
-the sum of scripted waits. Deterministic frame-stepped capture under CDP virtual
-time is the follow-up direction for logical pacing and one real capture per
-output frame.
+A marker names the next output frame showing the preceding event. Events between
+frame boundaries round forward to that frame (at most one frame of quantization).
+Setup and teardown are excluded. An endpoint marker gets a real final frame;
+otherwise the recorded interval is half-open, with at least one captured frame.
+Use `markers.json` for narration alignment. Each H.264 frame is independently
+encoded so later frames cannot perturb a marker frame through inter-frame
+prediction. Capture hides the native blinking text caret for that screenshot
+only; the synthetic cursor and click ring remain recorded. Before sampling,
+real compositor frames settle hover/pseudo-element transitions, while all scene
+callbacks and animation positions stay on logical time.
+
+`recording.json` separates `logical_duration` and `playback_duration` from real
+`wall_duration` (capture/interaction) and `render_duration` (including encoding).
+`capture_count` equals encoded frame count; `capture_rate` and `render_rate` are
+measured throughput, not playback fps (`target_fps`).
+
+Before frame stepping, the 30 fps production stories captured 186 frames in
+24.91 s (phone, 7.47 captured fps) and 129 in 43.79 s (desktop, 2.95 captured fps),
+but held frames to fill wall-clock playback. Frame stepping instead preserves
+scripted durations of 9.248 s / 8.888 s, irrespective of load.
 
 `--serve` runs the fixture steps without encoding and leaves the seeded server
 open until interrupted. It prints an authenticated, fictional dashboard URL;

@@ -1,13 +1,4 @@
-from website.webshots.recording import (
-    cache_key,
-    output_directory,
-    resample_indices,
-)
-
-
-def test_irregular_and_static_capture_resamples_at_cfr():
-    assert resample_indices([0.0], duration=1, fps=4) == [0, 0, 0, 0]
-    assert resample_indices([0.0, 0.24, 0.81], duration=1, fps=4) == [0, 1, 1, 1]
+from website.webshots.recording import cache_key, output_directory
 
 
 def test_cache_tracks_content_and_theme_directories(tmp_path):
@@ -46,7 +37,3 @@ def test_cache_tracks_capture_sources_and_fps(tmp_path):
             path.write_text("changed")
             assert cache_key(fixture, assets, source_root=sources, fps=30) != original
             path.write_text("initial")
-
-
-def test_resampling_holds_first_and_last_frames():
-    assert resample_indices([0.2, 0.7], duration=1.0, fps=4) == [0, 0, 0, 1]

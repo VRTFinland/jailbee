@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import random
 import shutil
-import time
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, replace
@@ -23,9 +22,11 @@ from jailbee.web.auth import SessionStore
 from tests.web_fakes import START, FakeClock
 from tests_e2e.server import E2EServer
 from website.shots.fixture import World
+from website.webshots.clock import FrameClock
 from website.webshots.cursor import Cursor
 from website.webshots.fixture import WebFixture
 from website.webshots.life import AmbientLife
+from website.webshots.recording import FrameRecorder
 from website.webshots.transcripts import Session, TranscriptWorld
 
 if TYPE_CHECKING:
@@ -90,7 +91,9 @@ class Environment:
 
 
 @contextmanager
-def environment(world: World, options: RunOptions) -> Iterator[Environment]:
+def environment(
+    world: World, options: RunOptions, *, frame_stepped: bool = False
+) -> Iterator[Environment]:
     """Own the throwaway database, server and browser for one fixture run."""
     built = assets.default_static_dir()
     if not assets.frontend_built(built):
@@ -261,7 +264,8 @@ def environment(world: World, options: RunOptions) -> Iterator[Environment]:
                 )
                 try:
                     page = context.new_page()
-                    page.clock.set_fixed_time(now)
+                    if not frame_stepped:
+                        page.clock.set_fixed_time(now)
                     yield Environment(
                         server,
                         page,
@@ -324,25 +328,36 @@ class _Steps:
     elapsed: float = 0.0
     cursor: Cursor | None = None
     visible: bool = True
-    recorder: Any = None
+    recorder: FrameRecorder | None = None
+    frame_clock: FrameClock | None = None
+
+    def settle(self) -> None:
+        if self.frame_clock:
+            assert self.env.life.source.initial is not None
+            self.frame_clock.settle(self.env.life.source.initial.seq)
+
+    def advance(self, seconds: float) -> None:
+        if self.frame_clock:
+            self.env.life.wait(self.env.page, seconds, sleep=False, browser_clock=False)
+            self.frame_clock.advance(seconds)
+            self.settle()
+        else:
+            self.env.life.wait(self.env.page, seconds)
+        self.elapsed += seconds
 
     def wait(self, seconds: float) -> None:
-        if self.recorder is None or not hasattr(self.recorder, "capture"):
-            self.env.life.wait(self.env.page, seconds)
-        else:
-            deadline = time.monotonic() + seconds
-            advanced = 0.0
-            while advanced < seconds:
-                remaining = deadline - time.monotonic()
-                step = min(seconds - advanced, max(0.0, remaining), 1 / self.recorder.fps)
-                if step <= 0:
-                    break
-                self.env.life.wait(self.env.page, step)
-                advanced += step
-                self.recorder.capture()
-            if advanced < seconds:
-                self.env.life.wait(self.env.page, seconds - advanced, sleep=False)
-        self.elapsed += seconds
+        if self.recorder is None:
+            self.advance(seconds)
+            return
+        end = self.elapsed + seconds
+        while self.recorder.next_frame < end - 1e-9:
+            delta = self.recorder.next_frame - self.elapsed
+            if delta > 1e-9:
+                self.advance(delta)
+            self.settle()
+            self.recorder.capture()
+        if end > self.elapsed:
+            self.advance(end - self.elapsed)
 
     def dispatch(self, kind: str, arg: Any) -> None:
         page = self.env.page
@@ -354,8 +369,13 @@ class _Steps:
             page.locator("article.transcript").wait_for(state="attached")
             previous_entries = entries.count()
         if kind == "goto":
+            if self.frame_clock:
+                self.frame_clock.navigating()
             page.goto(self.env.server.url + "/#" + arg)
             page.get_by_role("banner").wait_for()
+            if self.frame_clock:
+                self.frame_clock.navigated()
+                self.settle()
         elif kind == "wait":
             self.wait(arg)
         elif kind == "shot":
@@ -376,12 +396,12 @@ class _Steps:
             target = _locator(page, arg)
             if self.cursor:
                 self.cursor.before_target(target, "click", self.visible)
-            target.click()
+            target.click(force=self.frame_clock is not None)
         elif kind == "type":
             target = _locator(page, arg["target"])
             if self.cursor:
                 self.cursor.before_target(target, "type", self.visible)
-            target.click()
+            target.click(force=self.frame_clock is not None)
             rng = random.Random(arg.get("seed", 0))
             for character in arg["text"]:
                 target.press_sequentially(character)
@@ -409,7 +429,7 @@ class _Steps:
                     response.request.method == "POST" and response.url.endswith("/messages")
                 )
             ) as pending:
-                target.click()
+                target.click(force=self.frame_clock is not None)
             if not pending.value.ok:
                 raise RuntimeError(f"agent send failed: {pending.value.status}")
             page.get_by_text("Waiting for transcript", exact=True).wait_for()
@@ -454,7 +474,7 @@ def run(world: World, options: RunOptions, recorder: Recorder) -> RunResult:
     if recording_steps not in ([], ["record_start", "record_stop"]):
         raise ValueError("recording requires exactly one paired record_start and record_stop")
     options.output.mkdir(parents=True, exist_ok=True)
-    with environment(world, options) as env:
+    with environment(world, options, frame_stepped=isinstance(recorder, FrameRecorder)) as env:
         state = _Steps(env, options, [], {})
         active = False
         started = False
@@ -462,14 +482,11 @@ def run(world: World, options: RunOptions, recorder: Recorder) -> RunResult:
         seen_marks: set[str] = set()
         try:
             recorder.ready(env.page)
+            if isinstance(recorder, FrameRecorder):
+                state.frame_clock = FrameClock(env.page, env.clock.now.timestamp() * 1000)
             if recording_steps and not isinstance(recorder, NullRecorder):
                 state.cursor = Cursor(
                     wait=lambda ms: state.wait(ms / 1000),
-                    capture_click=lambda: (
-                        state.recorder.capture(force=True)
-                        if state.recorder is not None and hasattr(state.recorder, "capture")
-                        else None
-                    ),
                 )
                 state.cursor.ready(env.page)
             for index, (kind, argument) in enumerate(options.web.steps):
@@ -480,12 +497,18 @@ def run(world: World, options: RunOptions, recorder: Recorder) -> RunResult:
                     if started:
                         raise ValueError("only one recording span is allowed")
                     recorder.start(state.elapsed)
-                    state.recorder = recorder
+                    state.recorder = recorder if isinstance(recorder, FrameRecorder) else None
                     started = active = True
                 elif kind == "record_stop":
                     if not active:
                         raise ValueError("record_stop without record_start")
-                    recorder.stop(state.elapsed)
+                    logical_end = state.elapsed
+                    if isinstance(recorder, FrameRecorder) and recorder.needs_endpoint:
+                        delta = recorder.next_frame - state.elapsed
+                        if delta > 1e-9:
+                            state.advance(delta)
+                        state.settle()
+                    recorder.stop(logical_end)
                     state.recorder = None
                     active = False
                     finished = True
@@ -499,6 +522,7 @@ def run(world: World, options: RunOptions, recorder: Recorder) -> RunResult:
                         state.marks[argument] = state.elapsed
                 else:
                     state.dispatch(kind, argument)
+                state.settle()
                 recorder.step(env.page, kind)
             if started and not finished:
                 raise ValueError("record_start without record_stop")
@@ -513,3 +537,5 @@ def run(world: World, options: RunOptions, recorder: Recorder) -> RunResult:
             return RunResult(len(options.web.steps), state.stills, state.marks)
         finally:
             recorder.close()
+            if state.frame_clock:
+                state.frame_clock.close()
