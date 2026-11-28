@@ -264,7 +264,9 @@ def render_inline_markdown(text: str) -> str:
     md = markdown.Markdown(extensions=[_SafeExtension()], output_format="html")
     lines = text.splitlines()
     # Fence delimiters are block syntax, not inline code delimiters.
-    text = " ".join(re.sub(r"(`|~)", r"\\\1", line) if _FENCED_RE.match(line) else line for line in lines)
+    text = " ".join(
+        re.sub(r"(`|~)", r"\\\1", line) if _FENCED_RE.match(line) else line for line in lines
+    )
     root = Element("div")
     paragraph = Element("span")
     paragraph.text = text
@@ -281,7 +283,9 @@ def render_inline_markdown(text: str) -> str:
     rendered = md.serializer(root)
     for processor in md.postprocessors:
         rendered = processor.run(rendered)
-    return rendered.removeprefix("<div>").removesuffix("</div>") if rendered != "<div></div>" else ""
+    return (
+        rendered.removeprefix("<div>").removesuffix("</div>") if rendered != "<div></div>" else ""
+    )
 
 
 def render_markdown(

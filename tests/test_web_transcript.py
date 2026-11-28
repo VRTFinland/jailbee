@@ -213,10 +213,21 @@ def test_question_markdown_payload_is_rendered_safely(client: TestClient) -> Non
 def test_question_inline_markdown_never_emits_block_or_image_tags(client: TestClient) -> None:
     response = client.post(
         "/api/questions/render",
-        json={"questions": [{"title": "# heading", "body": "", "options": [
-            "* list", "```\ncode\n```", "![image](https://example.com/a.png)",
-            "<script>x</script> [bad](javascript:alert(1))", "**bold** `code`",
-        ]}]},
+        json={
+            "questions": [
+                {
+                    "title": "# heading",
+                    "body": "",
+                    "options": [
+                        "* list",
+                        "```\ncode\n```",
+                        "![image](https://example.com/a.png)",
+                        "<script>x</script> [bad](javascript:alert(1))",
+                        "**bold** `code`",
+                    ],
+                }
+            ]
+        },
     )
     assert response.status_code == 200
     result = response.json()["questions"][0]
@@ -230,13 +241,16 @@ def test_question_inline_markdown_never_emits_block_or_image_tags(client: TestCl
     assert "<code>code</code>" in result["option_html"][4]
 
 
-@pytest.mark.parametrize("payload", [
-    {"questions": [{"title": "x" * 4097, "body": "", "options": []}]},
-    {"questions": [{"title": "x", "body": "x" * 65537, "options": []}]},
-    {"questions": [{"title": "x", "body": "", "options": ["x" * 4097]}]},
-    {"questions": [{"title": "x", "body": "", "options": ["x"] * 27}]},
-    {"questions": [{"title": "x", "body": "", "options": []}] * 101},
-])
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"questions": [{"title": "x" * 4097, "body": "", "options": []}]},
+        {"questions": [{"title": "x", "body": "x" * 65537, "options": []}]},
+        {"questions": [{"title": "x", "body": "", "options": ["x" * 4097]}]},
+        {"questions": [{"title": "x", "body": "", "options": ["x"] * 27}]},
+        {"questions": [{"title": "x", "body": "", "options": []}] * 101},
+    ],
+)
 def test_question_markdown_rejects_oversized_payloads(client: TestClient, payload: object) -> None:
     assert client.post("/api/questions/render", json=payload).status_code == 422
 
