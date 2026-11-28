@@ -163,8 +163,8 @@ def write(
         for attachment, record in zip(files, written, strict=True):
             path = str(record["path"])
             filename = path.rsplit("/", 1)[-1]
-            size = record["size"]
-            assert isinstance(size, int)
+            byte_size = record["size"]
+            assert isinstance(byte_size, int)
             cmd = (
                 "umask 077; python3 -c "
                 + shlex.quote(_WRITE)
@@ -177,7 +177,7 @@ def write(
             # Allow startup plus one second per MiB; even a stalled exec must finish.
             result = incus.exec_bytes(
                 owner, ["runuser", "-u", CONTAINER_USERNAME, "--", "bash", "-c", cmd],
-                input_file=attachment.file, timeout=30 + (size + 1048575) // 1048576
+                input_file=attachment.file, timeout=30 + (byte_size + 1048575) // 1048576
             )
             if result.returncode:
                 if result.returncode == 73:
