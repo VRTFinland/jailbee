@@ -226,7 +226,12 @@ def test_card_settings_default_and_round_trip(started: tuple[TestClient, str]) -
         assert default["type"] == "card_settings"
         assert default["card"] is None and default["popup"] is None
         assert [f["name"] for f in default["fields"]][:6] == [
-            "agent", "agent_timeline", "tokens", "context", "cpu", "memory"
+            "agent",
+            "agent_timeline",
+            "tokens",
+            "context",
+            "cpu",
+            "memory",
         ]
         ws.send_json(
             {"type": "set_card_settings", "v": PROTOCOL_VERSION, "card": [], "popup": ["cpu"]}

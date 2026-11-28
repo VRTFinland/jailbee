@@ -60,9 +60,9 @@ if TYPE_CHECKING:
 
     from jailbee.dashboard.model import RepoGroup
     from jailbee.dashboard.runner import ActionCancellation, Spawner
-    from jailbee.state_service.protocol import ResourceSample
     from jailbee.incus import Incus
     from jailbee.state_service.gatherer import Gatherer
+    from jailbee.state_service.protocol import ResourceSample
     from jailbee.state_service.service_probe import ServiceProbe
 
 log = logging.getLogger(__name__)
