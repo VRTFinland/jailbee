@@ -97,8 +97,11 @@ def load_episode(path: Path) -> Episode:
         for key in ("model", "voice", "instructions"):
             if not str(tts_data.get(key) or "").strip():
                 raise ValueError(f"{path}: tts.{key} is required")
-        tts = TTS(model=str(tts_data["model"]), voice=str(tts_data["voice"]),
-                  instructions=str(tts_data["instructions"]).strip())
+        tts = TTS(
+            model=str(tts_data["model"]),
+            voice=str(tts_data["voice"]),
+            instructions=str(tts_data["instructions"]).strip(),
+        )
     else:
         for key, replacement in (("voice", "voice_id"), ("instructions", "audio tags")):
             if key in tts_data:
@@ -141,9 +144,18 @@ def load_episode(path: Path) -> Episode:
 def cache_key(tts: TTS, text: str) -> str:
     """The clip's cache name: changes with anything the audio depends on."""
     digest = hashlib.sha256()
-    parts = (tts.model, tts.voice, tts.instructions, text) if not tts.model.startswith("eleven_") else (
-        tts.model, tts.voice_id, str(tts.stability), str(tts.similarity), str(tts.seed),
-        tts.output_format, text,
+    parts = (
+        (tts.model, tts.voice, tts.instructions, text)
+        if not tts.model.startswith("eleven_")
+        else (
+            tts.model,
+            tts.voice_id,
+            str(tts.stability),
+            str(tts.similarity),
+            str(tts.seed),
+            tts.output_format,
+            text,
+        )
     )
     for part in parts:
         encoded = part.encode("utf-8")
@@ -224,7 +236,9 @@ def captions(slots: Sequence[Slot], durations: Mapping[str, float]) -> str:
     proportion to its length."""
     cues: list[str] = []
     for slot in slots:
-        sentences = [s for s in _SENTENCE.split(strip_tags(slot.scene.narration).strip()) if s.strip()]
+        sentences = [
+            s for s in _SENTENCE.split(strip_tags(slot.scene.narration).strip()) if s.strip()
+        ]
         total = sum(len(s) for s in sentences)
         at = slot.speech_at
         for sentence in sentences:

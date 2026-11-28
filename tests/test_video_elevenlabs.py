@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import importlib.util
+import importlib
 import json
 import socket
 import sys
@@ -12,7 +12,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "website/video"))
-import pipeline
+pipeline = importlib.import_module("pipeline")
 
 
 @pytest.fixture(autouse=True)
@@ -29,7 +29,9 @@ def test_tagged_srt_and_rendered_words_exclude_directions(tmp_path: Path, monkey
     import render
 
     monkeypatch.setattr(render, "CACHE", tmp_path)
-    scene = pipeline.Scene("a", tmp_path / "page.html", "[excited] Hello [not a tag] world.", ("short",))
+    scene = pipeline.Scene(
+        "a", tmp_path / "page.html", "[excited] Hello [not a tag] world.", ("short",)
+    )
     episode = pipeline.Episode("test", pipeline.TTS(), (scene,))
     path = render.words_path(episode, scene)
     path.parent.mkdir(parents=True)
@@ -43,8 +45,12 @@ def test_tagged_srt_and_rendered_words_exclude_directions(tmp_path: Path, monkey
 
 
 def test_bracket_rule_keeps_unmatched_and_outer_nested_brackets() -> None:
-    heard = [pipeline.Word("Keep", 0, 1), pipeline.Word("[outer", 1, 2),
-             pipeline.Word("end]", 2, 3), pipeline.Word("[open", 3, 4)]
+    heard = [
+        pipeline.Word("Keep", 0, 1),
+        pipeline.Word("[outer", 1, 2),
+        pipeline.Word("end]", 2, 3),
+        pipeline.Word("[open", 3, 4),
+    ]
     words = pipeline.align_words("Keep [outer [inner] end] [open", heard)
     assert [word.text for word in words] == ["Keep", "[outer", "end]", "[open"]
 
@@ -54,21 +60,28 @@ def test_alignment_preserves_unmatched_brackets_and_original_times() -> None:
 
     text = "Hi [aside] there [unfinished"
     chars = list(text)
-    response = {"audio_base64": "", "alignment": {
-        "characters": chars,
-        "character_start_times_seconds": [i / 10 for i in range(len(chars))],
-        "character_end_times_seconds": [(i + 1) / 10 for i in range(len(chars))],
-    }}
+    response = {
+        "audio_base64": "",
+        "alignment": {
+            "characters": chars,
+            "character_start_times_seconds": [i / 10 for i in range(len(chars))],
+            "character_end_times_seconds": [(i + 1) / 10 for i in range(len(chars))],
+        },
+    }
     _, words = elevenlabs.synthesize(text, pipeline.TTS(), "key", "a", post=lambda *args: response)
     assert [(w.text, w.start, w.end) for w in words] == [
-        ("Hi", 0.0, 0.2), ("there", 1.1, 1.6), ("[unfinished", 1.7, 2.8)
+        ("Hi", 0.0, 0.2),
+        ("there", 1.1, 1.6),
+        ("[unfinished", 1.7, 2.8),
     ]
 
 
 def test_recorded_synthesis_returns_audio_and_words() -> None:
     import elevenlabs
 
-    fixture = json.loads((ROOT / "tests/fixtures/elevenlabs/fixture-tts-tags-numbers.json").read_text())
+    fixture = json.loads(
+        (ROOT / "tests/fixtures/elevenlabs/fixture-tts-tags-numbers.json").read_text()
+    )
     response = fixture["response"]
     response["audio_base64"] = "aGVsbG8="
     calls = []
@@ -95,9 +108,11 @@ def test_cache_and_preview_synthesis_use_one_response(tmp_path: Path, monkeypatc
     monkeypatch.setattr(render, "CACHE", tmp_path)
     monkeypatch.setattr(render, "api_key", lambda: "secret")
     calls = []
+
     def fake(text, settings, key, scene_id):
         calls.append(scene_id)
         return b"audio", [pipeline.Word("Hello", 0.0, 0.5)]
+
     monkeypatch.setattr(render, "synthesize_elevenlabs", fake, raising=False)
     scene = pipeline.Scene("a", tmp_path / "page.html", "Hello", ("main",))
     episode = pipeline.Episode("test", pipeline.TTS(), (scene,))
@@ -109,20 +124,34 @@ def test_cache_and_preview_synthesis_use_one_response(tmp_path: Path, monkeypatc
     assert calls == ["a"]
 
 
-def test_continuity_uses_episode_neighbours_even_for_single_scene(tmp_path: Path, monkeypatch) -> None:
-    import render
+def test_continuity_uses_episode_neighbours_even_for_single_scene(
+    tmp_path: Path, monkeypatch
+) -> None:
     import elevenlabs
+    import render
 
     monkeypatch.setattr(render, "CACHE", tmp_path)
     monkeypatch.setattr(render, "api_key", lambda: "secret")
     bodies = []
+
     def post(url, headers, body):
         bodies.append(body)
-        return {"audio_base64": "", "alignment": {"characters": [],
-                "character_start_times_seconds": [], "character_end_times_seconds": []}}
-    monkeypatch.setattr(render, "synthesize_elevenlabs", lambda *a, **kw: elevenlabs.synthesize(*a, **kw, post=post))
-    scenes = tuple(pipeline.Scene(str(i), tmp_path / "page", text, ("main",)) for i, text in enumerate(
-        ("[tag]" + "a" * 110, "middle", "b" * 110 + "[tag]")))
+        return {
+            "audio_base64": "",
+            "alignment": {
+                "characters": [],
+                "character_start_times_seconds": [],
+                "character_end_times_seconds": [],
+            },
+        }
+
+    monkeypatch.setattr(
+        render, "synthesize_elevenlabs", lambda *a, **kw: elevenlabs.synthesize(*a, **kw, post=post)
+    )
+    scenes = tuple(
+        pipeline.Scene(str(i), tmp_path / "page", text, ("main",))
+        for i, text in enumerate(("[tag]" + "a" * 110, "middle", "b" * 110 + "[tag]"))
+    )
     episode = pipeline.Episode("test", pipeline.TTS(), scenes)
     render.ensure_clips(episode, [scenes[1]], dry_run=False)
     assert bodies[0]["previous_text"] == "a" * 100
@@ -132,13 +161,17 @@ def test_continuity_uses_episode_neighbours_even_for_single_scene(tmp_path: Path
     assert "next_text" not in bodies[2]
 
 
-def test_dry_run_lists_missing_scenes_and_estimates_cost(tmp_path: Path, monkeypatch, capsys) -> None:
+def test_dry_run_lists_missing_scenes_and_estimates_cost(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
     import render
 
     monkeypatch.setattr(render, "CACHE", tmp_path)
     monkeypatch.setattr(render, "api_key", lambda: pytest.fail("key must not be read"))
-    scenes = tuple(pipeline.Scene(str(i), tmp_path / "page", text, ("main",)) for i, text in enumerate(
-        ("cached", "[happy] Hello", "world")))
+    scenes = tuple(
+        pipeline.Scene(str(i), tmp_path / "page", text, ("main",))
+        for i, text in enumerate(("cached", "[happy] Hello", "world"))
+    )
     episode = pipeline.Episode("test", pipeline.TTS(), scenes)
     for path in (render.clip_path(episode, scenes[0]), render.words_path(episode, scenes[0])):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -156,15 +189,18 @@ def test_overlong_scene_rejected_before_any_synthesis(tmp_path: Path, monkeypatc
 
     def forbidden(*args, **kwargs):
         pytest.fail("paid request forbidden")
-    with pytest.raises(ValueError, match="long.*100,000"):
+
+    with pytest.raises(ValueError, match=r"long.*100,000"):
         elevenlabs.synthesize("x" * 100001, pipeline.TTS(), "key", "long", post=forbidden)
     monkeypatch.setattr(render, "CACHE", tmp_path)
     monkeypatch.setattr(render, "api_key", lambda: "key")
     monkeypatch.setattr(render, "synthesize_elevenlabs", forbidden)
-    scenes = (pipeline.Scene("short", tmp_path / "page", "Hi", ("main",)),
-              pipeline.Scene("long", tmp_path / "page", "x" * 100001, ("main",)))
+    scenes = (
+        pipeline.Scene("short", tmp_path / "page", "Hi", ("main",)),
+        pipeline.Scene("long", tmp_path / "page", "x" * 100001, ("main",)),
+    )
     episode = pipeline.Episode("test", pipeline.TTS(), scenes)
-    with pytest.raises(SystemExit, match="long.*100,000"):
+    with pytest.raises(SystemExit, match=r"long.*100,000"):
         render.ensure_clips(episode, scenes, dry_run=False)
 
 
@@ -173,9 +209,14 @@ def test_new_cache_key_tracks_each_setting() -> None:
 
     settings = pipeline.TTS()
     original = pipeline.cache_key(settings, "Hello")
-    variants = [replace(settings, model="eleven_other"), replace(settings, voice_id="other"),
-                replace(settings, stability=0.2), replace(settings, similarity=0.2),
-                replace(settings, seed=43), replace(settings, output_format="mp3_22050_32")]
+    variants = [
+        replace(settings, model="eleven_other"),
+        replace(settings, voice_id="other"),
+        replace(settings, stability=0.2),
+        replace(settings, similarity=0.2),
+        replace(settings, seed=43),
+        replace(settings, output_format="mp3_22050_32"),
+    ]
     assert all(pipeline.cache_key(item, "Hello") != original for item in variants)
     assert pipeline.cache_key(settings, "Hello!") != original
 
@@ -183,24 +224,28 @@ def test_new_cache_key_tracks_each_setting() -> None:
 def test_api_error_names_scene_and_detail() -> None:
     import io
     import urllib.error
+
     import elevenlabs
 
     def post(url, headers, body):
         raise urllib.error.HTTPError(url, 400, "bad", {}, io.BytesIO(b'{"detail":"bad voice"}'))
 
-    with pytest.raises(ValueError, match="hook.*bad voice"):
+    with pytest.raises(ValueError, match=r"hook.*bad voice"):
         elevenlabs.synthesize("Hello", pipeline.TTS(), "secret", "hook", post=post)
 
 
 def test_new_schema_defaults_and_rejects_old_fields(tmp_path: Path) -> None:
     (tmp_path / "page.html").write_text("")
     path = tmp_path / "script.yaml"
-    path.write_text("tts: {}\nscenes:\n  - id: a\n    page: page.html\n    narration: Hello\n    formats: [main]\n")
+    path.write_text(
+        "tts: {}\nscenes:\n  - id: a\n    page: page.html\n"
+        "    narration: Hello\n    formats: [main]\n"
+    )
     episode = pipeline.load_episode(path)
     assert episode.tts.model == "eleven_v4"
     assert episode.tts.voice_id == "8GmsjNWRZ3Rk8VmRpvBZ"
     path.write_text(path.read_text().replace("tts: {}", "tts: {voice: marin}"))
-    with pytest.raises(ValueError, match="voice_id"):
+    with pytest.raises(ValueError, match=r"voice_id"):
         pipeline.load_episode(path)
 
 
@@ -212,7 +257,7 @@ def test_removed_provider_cache_miss_fails_before_key(tmp_path: Path, monkeypatc
     scene = pipeline.Scene("hook", tmp_path / "page", "Hello", ("main",))
     for model in ("gpt-legacy", "other-provider"):
         episode = pipeline.Episode("test", pipeline.TTS(model=model), (scene,))
-        with pytest.raises(SystemExit, match="(?i)hook.*removed"):
+        with pytest.raises(SystemExit, match=r"(?i)hook.*removed"):
             render.ensure_clips(episode, [scene], dry_run=False)
 
 
@@ -221,7 +266,9 @@ def test_legacy_cached_audio_and_words_work_offline(tmp_path: Path, monkeypatch)
 
     monkeypatch.setattr(render, "CACHE", tmp_path)
     scene = pipeline.Scene("hook", tmp_path / "page", "Hello", ("main",))
-    episode = pipeline.Episode("test", pipeline.TTS(model="gpt-old", voice="v", instructions="i"), (scene,))
+    episode = pipeline.Episode(
+        "test", pipeline.TTS(model="gpt-old", voice="v", instructions="i"), (scene,)
+    )
     clip = render.clip_path(episode, scene)
     assert clip.suffix == ".wav"
     clip.parent.mkdir(parents=True)
@@ -232,5 +279,5 @@ def test_legacy_cached_audio_and_words_work_offline(tmp_path: Path, monkeypatch)
     render.ensure_clips(episode, [scene], dry_run=False)
     assert render.load_words(episode, scene) == [pipeline.Word("Hello", 0.1, 0.5)]
     words.unlink()
-    with pytest.raises(SystemExit, match="hook.*word timings missing"):
+    with pytest.raises(SystemExit, match=r"hook.*word timings missing"):
         render.load_words(episode, scene)

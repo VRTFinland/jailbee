@@ -27,7 +27,8 @@ from urllib.parse import urlencode
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from elevenlabs import synthesize as synthesize_elevenlabs, validate_length
+from elevenlabs import synthesize as synthesize_elevenlabs
+from elevenlabs import validate_length
 from pipeline import (
     Episode,
     MissingKeyError,
@@ -77,7 +78,9 @@ def load_words(episode: Episode, scene: Scene) -> list[Word]:
     """Cached word timings, or none (a preview before `render.py tts`)."""
     path = words_path(episode, scene)
     if not path.is_file():
-        raise SystemExit(f"render: {scene.id}: cached word timings missing; transcription is no longer available")
+        raise SystemExit(
+            f"render: {scene.id}: cached word timings missing; transcription is no longer available"
+        )
     heard = [Word(text, start, end) for text, start, end in json.loads(path.read_text())]
     return align_words(scene.narration, heard)
 
@@ -93,9 +96,12 @@ def probe_duration(path: Path) -> float:
 
 
 def ensure_clips(episode: Episode, scenes: Sequence[Scene], *, dry_run: bool) -> None:
-    missing = [scene for scene in scenes if not clip_path(episode, scene).is_file() or (
-        episode.tts.model.startswith("eleven_") and not words_path(episode, scene).is_file()
-    )]
+    missing = [
+        scene
+        for scene in scenes
+        if not clip_path(episode, scene).is_file()
+        or (episode.tts.model.startswith("eleven_") and not words_path(episode, scene).is_file())
+    ]
     chars = sum(len(scene.narration) for scene in missing)
     print(f"tts: {len(scenes) - len(missing)} cached, {len(missing)} missing ({chars} characters)")
     if dry_run:
@@ -107,7 +113,10 @@ def ensure_clips(episode: Episode, scenes: Sequence[Scene], *, dry_run: bool) ->
     if not missing:
         return
     if not episode.tts.model.startswith("eleven_"):
-        sys.exit(f"render: {missing[0].id}: provider for model {episode.tts.model} was removed; cached narration required")
+        sys.exit(
+            f"render: {missing[0].id}: provider for model {episode.tts.model} was removed; "
+            "cached narration required"
+        )
     try:
         for scene in missing:
             validate_length(scene.narration, episode.tts, scene.id)
@@ -122,13 +131,19 @@ def ensure_clips(episode: Episode, scenes: Sequence[Scene], *, dry_run: bool) ->
         try:
             index = episode.scenes.index(scene)
             previous = strip_tags(episode.scenes[index - 1].narration)[-100:] if index else ""
-            following = strip_tags(episode.scenes[index + 1].narration)[:100] if index + 1 < len(episode.scenes) else ""
+            following = (
+                strip_tags(episode.scenes[index + 1].narration)[:100]
+                if index + 1 < len(episode.scenes)
+                else ""
+            )
             context = {}
             if previous:
                 context["previous_text"] = previous
             if following:
                 context["next_text"] = following
-            audio, words = synthesize_elevenlabs(scene.narration, episode.tts, key, scene.id, **context)
+            audio, words = synthesize_elevenlabs(
+                scene.narration, episode.tts, key, scene.id, **context
+            )
         except ValueError as error:
             sys.exit(f"render: {error}")
         target = words_path(episode, scene)

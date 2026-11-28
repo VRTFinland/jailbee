@@ -82,7 +82,9 @@ def test_the_cache_key_follows_everything_the_audio_depends_on() -> None:
     tts = pipeline.TTS(model="gpt-m", voice="v", instructions="i")
     key = pipeline.cache_key(tts, "Hello.")
 
-    assert key == pipeline.cache_key(pipeline.TTS(model="gpt-m", voice="v", instructions="i"), "Hello.")
+    assert key == pipeline.cache_key(
+        pipeline.TTS(model="gpt-m", voice="v", instructions="i"), "Hello."
+    )
     assert len(key) == 64
     others = {
         pipeline.cache_key(pipeline.TTS(model="gpt-m2", voice="v", instructions="i"), "Hello."),

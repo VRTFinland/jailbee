@@ -12,7 +12,6 @@ from urllib.parse import quote
 
 from pipeline import TTS, Word, strip_tags
 
-
 # ElevenLabs model documentation: https://elevenlabs.io/docs/overview/models#character-limits
 V4_CHARACTER_LIMIT = 100_000
 
@@ -29,16 +28,29 @@ def http_post(url: str, headers: dict[str, str], body: dict[str, Any]) -> dict[s
 
 
 def synthesize(
-    text: str, settings: TTS, key: str, scene_id: str, *,
+    text: str,
+    settings: TTS,
+    key: str,
+    scene_id: str,
+    *,
     post: Callable[..., dict[str, Any]] = http_post,
-    previous_text: str | None = None, next_text: str | None = None,
+    previous_text: str | None = None,
+    next_text: str | None = None,
 ) -> tuple[bytes, list[Word]]:
     validate_length(text, settings, scene_id)
-    url = (f"https://api.elevenlabs.io/v1/text-to-speech/{quote(settings.voice_id, safe='')}"
-           f"/with-timestamps?output_format={quote(settings.output_format, safe='')}")
-    body: dict[str, Any] = {"text": text, "model_id": settings.model, "seed": settings.seed,
-                            "voice_settings": {"stability": settings.stability,
-                                               "similarity_boost": settings.similarity}}
+    url = (
+        f"https://api.elevenlabs.io/v1/text-to-speech/{quote(settings.voice_id, safe='')}"
+        f"/with-timestamps?output_format={quote(settings.output_format, safe='')}"
+    )
+    body: dict[str, Any] = {
+        "text": text,
+        "model_id": settings.model,
+        "seed": settings.seed,
+        "voice_settings": {
+            "stability": settings.stability,
+            "similarity_boost": settings.similarity,
+        },
+    }
     if previous_text is not None:
         body["previous_text"] = previous_text
     if next_text is not None:
@@ -54,7 +66,12 @@ def synthesize(
     start = end = 0.0
     chars = alignment["characters"]
     masked = strip_tags("".join(chars), preserve_positions=True)
-    for char, begin, finish in zip(masked, alignment["character_start_times_seconds"], alignment["character_end_times_seconds"], strict=True):
+    for char, begin, finish in zip(
+        masked,
+        alignment["character_start_times_seconds"],
+        alignment["character_end_times_seconds"],
+        strict=True,
+    ):
         if char == "\0":
             continue
         if char.isspace():
