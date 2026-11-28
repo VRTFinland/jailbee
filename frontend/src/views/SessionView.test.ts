@@ -431,6 +431,17 @@ describe("SessionView", () => {
         expect(document.activeElement).toBe(getByRole(wrapper.element, "textbox", {name: "Message agent"}))
     })
 
+    it("does not fetch an invalid summary when leaving the session route", async () => {
+        const fetchMock = vi.fn<typeof fetch>(async input => jsonResponse(200,
+            String(input).endsWith("/summary") ? {} : transcript,
+        ))
+        const {router} = await mountSession(fetchMock)
+        fetchMock.mockClear()
+        await router.push("/repos/alpha")
+        await flushPromises()
+        expect(fetchMock.mock.calls.filter(([input]) => String(input).endsWith("/summary"))).toEqual([])
+    })
+
     it.each(["alpha-1", null])("keeps the root and repo and adds the summary's container only when known (%s)", async container => {
         const {wrapper} = await mountSession(vi.fn(async input => jsonResponse(200,
             String(input).endsWith('/summary') ? {container} : transcript,

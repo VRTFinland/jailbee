@@ -682,6 +682,7 @@ function loadSummary() {
     sessionContainer.value = null
     fileContainer.value = null
     parentTitle.value = "Parent session"
+    if (![route.params.prefix, route.params.agent, route.params.sessionId].every(value => typeof value === "string" && value.length > 0)) return
     const path = [prefix.value, "sessions", agent.value, sessionId.value].map(encodeURIComponent).join("/")
     void apiFetch<SessionSummary>(`/api/repos/${path}/summary`).then(parent => {
         if (generation !== summaryGeneration) return

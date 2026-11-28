@@ -112,8 +112,10 @@ def test_web_file_reader_settings_are_not_the_ssh_transfer_switch():
     disabled = RemoteWebConfig.model_validate({"files": {"enabled": False}})
     assert disabled.files.enabled is False
     assert disabled.policy.files is None
-    with pytest.raises(ValidationError):
-        RemoteWebConfig.model_validate({"files": False})
+    with pytest.warns(FutureWarning, match=r"remote\.web\.files.*enabled"):
+        legacy = RemoteWebConfig.model_validate({"files": False})
+    assert legacy.files.enabled is False
+    assert legacy.policy.files is None
 
 
 def test_ssh_keeps_its_own_defaults():
