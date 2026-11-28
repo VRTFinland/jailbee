@@ -80,7 +80,8 @@ def test_authenticated_file_entry_and_download(files_client):
     client, fake, ctx, _ = files_client
     entry = client.get("/api/containers/alpha-c/files/entry", params={"path": "/home/dev/repo/spec.md"})
     assert entry.status_code == 200
-    assert entry.json() == {"path": "/home/dev/repo/spec.md", "kind": "text", "size": 5, "mtime": 1700000000, "text": "hello"}
+    assert entry.json()["kind"] == "markdown"
+    assert entry.json()["text"] == "hello"
     raw = client.get("/api/containers/alpha-c/files/raw", params={"path": "/home/dev/repo/spec.md"})
     assert raw.content == b"hello"
     assert raw.headers["x-content-type-options"] == "nosniff"
@@ -124,14 +125,14 @@ def test_file_limits_include_growth_after_metadata(files_client):
     client, fake, ctx, _ = files_client
     fake.content = b"x" * (2 * 1048576 + 1)
     response = client.get("/api/containers/alpha-c/files/entry", params={"path": "/file"})
-    assert response.status_code == 413
-    assert response.json()["detail"]["code"] == "too_large"
+    assert response.status_code == 200
+    assert response.json()["too_large"] is True
 
 
 def test_download_limit_is_distinct_and_metadata_over_limit_never_reads_content(files_client):
     client, fake, ctx, _ = files_client
     fake.metadata = b"ok\x00/file\x00file\x003145728\x000\x00"
-    assert client.get("/api/containers/alpha-c/files/entry?path=/file").status_code == 413
+    assert client.get("/api/containers/alpha-c/files/entry?path=/file").json()["too_large"] is True
     assert client.get("/api/containers/alpha-c/files/raw?path=/file").status_code == 200
     fake.metadata = b"ok\x00/file\x00file\x0052428801\x000\x00"
     assert client.get("/api/containers/alpha-c/files/raw?path=/file").status_code == 413

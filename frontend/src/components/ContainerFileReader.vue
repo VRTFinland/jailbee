@@ -1,45 +1,132 @@
 <script setup lang="ts">
-import {ref, watch} from "vue"
-import {apiFetch} from "../api"
+import {nextTick, onBeforeUnmount, ref, watch} from "vue"
+import {apiFetch, getToken} from "../api"
+import Button from "./ui/Button.vue"
+import ContainerFolderListing from "./ContainerFolderListing.vue"
 
-const props = defineProps<{container: string; path: string}>()
-export type FileEntry = {path: string; kind: string; size: number; mtime: number; text: string}
+const props = withDefaults(defineProps<{container: string; path: string; line?: string; controls?: boolean}>(), {controls: true, line: ""})
+export type FileEntry = {path: string; kind: string; size: number; mtime: number; text?: string; html?: string; lines?: string[]; too_large?: boolean; entries?: never[]; total?: number; truncated?: boolean}
+const emit = defineEmits<{entry: [FileEntry | null]; navigate: [string, string?]}>()
 const entry = ref<FileEntry | null>(null)
+const source = ref(false)
 const error = ref("")
+const image = ref("")
+const hidden = ref(false)
+const root = ref<HTMLElement | null>(null)
+let generation = 0
 const messages: Record<string, string> = {
     not_found: "File not found.", permission_denied: "Permission denied.",
-    too_large: "This file exceeds the view size limit.", container_stopped: "Container stopped.",
+    too_large: "This file exceeds the download size limit.", container_stopped: "Container stopped.",
     feature_disabled: "Container files are disabled.", invalid_path: "Invalid file path.",
-    unsupported_type: "This entry is not a regular file.",
-    invalid_output: "The container returned invalid file data.",
+    unsupported_type: "This entry is not a regular file.", invalid_output: "The container returned invalid file data.",
 }
-watch(() => [props.container, props.path], async (_, __, onCleanup) => {
-    let stale = false
-    onCleanup(() => { stale = true })
+function rawUrl(inline = false) {
+    const query = new URLSearchParams({path: props.path})
+    if (inline) query.set("inline", "true")
+    return `/api/containers/${encodeURIComponent(props.container)}/files/raw?${query}`
+}
+async function blob(inline = false) {
+    const token = getToken()
+    const response = await fetch(rawUrl(inline), {headers: token ? {Authorization: `Bearer ${token}`} : {}})
+    if (!response.ok) throw new Error(`Download failed (${response.status})`)
+    return response.blob()
+}
+function clearImage() {
+    if (image.value) URL.revokeObjectURL(image.value)
+    image.value = ""
+}
+async function download() {
+    try {
+        const url = URL.createObjectURL(await blob())
+        const link = document.createElement("a")
+        link.href = url
+        link.download = entry.value?.path.split("/").pop() || "download"
+        link.click()
+        setTimeout(() => URL.revokeObjectURL(url), 0)
+    } catch { error.value = "Unable to download this file." }
+}
+async function refresh() {
+    const current = ++generation
+    clearImage()
     entry.value = null
+    emit("entry", null)
     error.value = ""
     try {
-        const query = new URLSearchParams({path: props.path})
+        const query = new URLSearchParams({path: props.path, show_hidden: String(hidden.value)})
         const data = await apiFetch<FileEntry>(`/api/containers/${encodeURIComponent(props.container)}/files/entry?${query}`)
-        if (!stale) entry.value = data
+        if (current !== generation) return
+        entry.value = data
+        emit("entry", data)
+        if (data.kind === "image") {
+            const result = await blob(true)
+            if (current === generation) image.value = URL.createObjectURL(result)
+        }
+        await nextTick()
+        scrollToLine()
     } catch (cause) {
-        if (stale) return
+        if (current !== generation) return
         const code = /"code"\s*:\s*"([a-z_]+)"/.exec(String(cause))?.[1]
         error.value = messages[code ?? ""] ?? "Unable to read this file."
     }
-}, {immediate: true})
+}
+function selected(n: number) {
+    const match = /^(\d+)(?:-(\d+))?$/.exec(props.line)
+    return !!match && n >= Number(match[1]) && n <= Number(match[2] ?? match[1])
+}
+function scrollToLine() {
+    const target = root.value?.querySelector<HTMLElement>(".selected")
+    if (!target) return
+    let parent = target.parentElement
+    while (parent && parent.scrollHeight <= parent.clientHeight) parent = parent.parentElement
+    if (parent && parent !== document.body && parent !== document.documentElement) {
+        parent.scrollTop += target.getBoundingClientRect().top - parent.getBoundingClientRect().top - parent.clientHeight / 2
+    }
+}
+function navigate(event: MouseEvent) {
+    const anchor = (event.target as Element).closest<HTMLAnchorElement>("a[data-container-file]")
+    if (!anchor) return
+    event.preventDefault()
+    emit("navigate", anchor.dataset.containerFile!, anchor.dataset.line)
+}
+watch(() => [props.container, props.path], () => { source.value = !!props.line; hidden.value = false; void refresh() }, {immediate: true})
+watch(() => props.line, () => { if (props.line) source.value = true; void nextTick(scrollToLine) })
+watch(source, () => { void nextTick(scrollToLine) })
+onBeforeUnmount(() => { generation++; clearImage() })
+defineExpose({refresh, download, source})
 </script>
 
 <template>
-    <p v-if="error" role="alert">{{ error }}</p>
-    <pre v-else-if="entry" class="container-file-text">{{ entry.text }}</pre>
-    <p v-else role="status">Loading file...</p>
+    <div ref="root" class="file-reader">
+        <div v-if="controls && entry" class="file-controls">
+            <template v-if="entry.kind === 'markdown'">
+                <Button variant="text" @click="source = false">Rendered</Button>
+                <Button variant="text" @click="source = true">Source</Button>
+            </template>
+            <Button variant="text" @click="refresh">Refresh</Button>
+            <Button v-if="entry.kind !== 'directory'" variant="text" @click="download">Download</Button>
+        </div>
+        <p v-if="error" role="alert">{{ error }}</p>
+        <p v-else-if="!entry" role="status">Loading file...</p>
+        <ContainerFolderListing v-else-if="entry.kind === 'directory'" :path="entry.path" :entries="entry.entries || []" :total="entry.total || 0" :truncated="entry.truncated || false" @navigate="emit('navigate', $event)" @hidden-change="hidden = $event; refresh()" />
+        <div v-else-if="entry.kind === 'markdown' && !source" class="markdown" @click="navigate" v-html="entry.html" />
+        <img v-else-if="entry.kind === 'image' && image" :src="image" :alt="entry.path" class="file-image">
+        <div v-else-if="entry.kind === 'text' || entry.kind === 'markdown'" class="file-source">
+            <div v-for="(lineHtml, index) in entry.lines" :key="index" :data-line="index + 1" :class="{selected: selected(index + 1)}" class="file-line"><span class="line-number">{{ index + 1 }}</span><code v-html="lineHtml || ' '" /></div>
+        </div>
+        <div v-else-if="entry.kind !== 'image'" class="file-info">
+            <p>{{ entry.path.split('/').pop() }} · {{ entry.size }} bytes</p>
+            <p>{{ entry.too_large ? 'File exceeds the view size limit.' : 'Binary file.' }}</p>
+            <Button variant="tonal" @click="download">Download</Button>
+        </div>
+    </div>
 </template>
 
 <style scoped>
-.container-file-text {
-    font-family: var(--md-font-mono);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-}
+.file-controls { display: flex; flex-wrap: wrap; gap: var(--md-space-4); }
+.file-source { font-family: var(--md-font-mono); overflow-x: auto; }
+.file-line { display: flex; white-space: pre; }
+.file-line.selected { background: var(--md-primary-container); color: var(--md-on-primary-container); }
+.line-number { color: var(--md-on-surface-variant); padding-inline: var(--md-space-8); user-select: none; }
+.file-image { max-width: 100%; height: auto; }
+.file-info { padding: var(--md-space-16); }
 </style>

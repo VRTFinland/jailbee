@@ -1,0 +1,48 @@
+"""Content classification through the authenticated file API."""
+
+import pytest
+
+from tests.test_web_files import files_client  # noqa: F401
+
+
+def test_markdown_is_rendered_safely(files_client):
+    client, fake, _, _ = files_client
+    fake.content = b'# Hello\n\n<script>alert(1)</script>'
+    response = client.get('/api/containers/alpha-c/files/entry?path=/home/dev/repo/spec.md')
+    assert response.status_code == 200
+    assert response.json()['kind'] == 'markdown'
+    assert '<h1>Hello</h1>' in response.json()['html']
+    assert '<script>' not in response.json()['html']
+
+
+def test_binary_and_large_files_are_info_panels(files_client):
+    client, fake, _, _ = files_client
+    fake.metadata = b'ok\x00/file.bin\x00file\x003\x000\x00'
+    fake.content = b'\x00\xffa'
+    response = client.get('/api/containers/alpha-c/files/entry?path=/file.bin')
+    assert response.json()['kind'] == 'binary'
+    fake.metadata = b'ok\x00/file.bin\x00file\x003000000\x000\x00'
+    response = client.get('/api/containers/alpha-c/files/entry?path=/file.bin')
+    assert response.status_code == 200
+    assert response.json()['too_large'] is True
+
+
+@pytest.mark.parametrize(('suffix', 'content', 'mime'), [
+    ('png', b'\x89PNG\r\n\x1a\n1234', 'image/png'),
+    ('jpg', b'\xff\xd8\xff1234', 'image/jpeg'),
+    ('gif', b'GIF89a1234', 'image/gif'),
+    ('webp', b'RIFF1234WEBP', 'image/webp'),
+    ('svg', b'<svg xmlns="http://www.w3.org/2000/svg"></svg>', 'image/svg+xml'),
+])
+def test_images_are_served_as_isolated_image_only_with_matching_magic(files_client, suffix, content, mime):
+    client, fake, _, _ = files_client
+    path = f'/a.{suffix}'
+    fake.metadata = f'ok\x00{path}\x00file\x00{len(content)}\x000\x00'.encode()
+    fake.content = content
+    assert client.get('/api/containers/alpha-c/files/entry', params={'path': path}).json()['kind'] == 'image'
+    response = client.get('/api/containers/alpha-c/files/raw', params={'path': path, 'inline': 'true'})
+    assert response.headers['content-type'] == mime
+    assert response.headers['content-disposition'].startswith('inline;')
+    assert "default-src 'none'" in response.headers['content-security-policy']
+    fake.content = b'not png'
+    assert client.get('/api/containers/alpha-c/files/entry', params={'path': path}).json()['kind'] != 'image'

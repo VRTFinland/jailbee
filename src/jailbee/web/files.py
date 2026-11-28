@@ -23,7 +23,9 @@ try:
         path = os.path.join(pwd.getpwuid(os.getuid()).pw_dir, path[2:])
     path = os.path.realpath(path, strict=True)
     info = os.stat(path)
-    if not stat.S_ISREG(info.st_mode):
+    if stat.S_ISDIR(info.st_mode):
+        print("ok", path, "directory", info.st_size, info.st_mtime, sep="\0", end="\0")
+    elif not stat.S_ISREG(info.st_mode):
         print("unsupported_type", end="\0")
     else:
         fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
@@ -66,6 +68,8 @@ class FileData:
     size: int
     mtime: float
     content: bytes
+    too_large: bool = False
+    kind: str = "file"
 
 
 def read_file(
@@ -103,18 +107,26 @@ def read_file(
             raise FileError(fields[0], 404 if fields[0] == "not_found" else 403)
         if fields in (["unsupported_type", ""], ["read_error", ""]):
             raise FileError(fields[0], 422 if fields[0] == "unsupported_type" else 502)
-        if len(fields) != 6 or fields[0] != "ok" or fields[2] != "file" or fields[5]:
+        if len(fields) != 6 or fields[0] != "ok" or fields[2] not in ("file", "directory") or fields[5]:
             raise ValueError("metadata shape")
         resolved, size, mtime = fields[1], int(fields[3]), float(fields[4])
         if not valid_path(resolved) or not resolved.startswith("/") or size < 0 or not math.isfinite(mtime):
             raise ValueError("metadata values")
     except (UnicodeError, ValueError) as exc:
         raise FileError("invalid_output") from exc
+    if fields[2] == "directory":
+        if download:
+            raise FileError("unsupported_type", 422)
+        return FileData(resolved, size, mtime, b"", kind="directory")
     if size > limit:
-        raise FileError("too_large", 413)
+        if download:
+            raise FileError("too_large", 413)
+        return FileData(resolved, size, mtime, b"", too_large=True)
     content = execute(_CONTENT, [resolved, str(limit + 1)], limit + 1)
     if len(content) > limit:
-        raise FileError("too_large", 413)
+        if download:
+            raise FileError("too_large", 413)
+        return FileData(resolved, max(size, len(content)), mtime, b"", too_large=True)
     return FileData(resolved, len(content), mtime, content)
 
 
