@@ -109,7 +109,8 @@ def test_resolution_for_hidden_entry_is_not_sent():
 
 
 @pytest.mark.parametrize("bulk", [False, True])
-def test_changed_snapshot_and_revoked_policy_reject_issued_action(bulk):
+@pytest.mark.parametrize("change", ["snapshot", "policy"])
+def test_changed_snapshot_or_revoked_policy_reject_issued_action(bulk, change):
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))
     deps = WebDeps(
         snapshot_source=factory,
@@ -125,10 +126,12 @@ def test_changed_snapshot_and_revoked_policy_reject_issued_action(bulk):
         send(ws, "get_action_menus")
         menu = receive(ws, "action_menus")
         item = next(i for i in menu["containers"]["alpha-one"] if i["label"] == "Restart")
-        changed = snapshot("alpha-one", seq=2)
-        changed.groups[0].repo_root = "/moved/alpha"
-        factory.only.push(changed)
-        deps.action_policy.commands.allow.clear()
+        if change == "snapshot":
+            factory.only.push(snapshot(seq=2))
+            while receive(ws, "front_page")["view"]["seq"] != 2:
+                pass
+        else:
+            deps.action_policy.commands.allow.clear()
         if bulk:
             send(ws, "run_bulk_action", request_id="denied", verb="restart", targets=["alpha-one"])
         else:
