@@ -129,7 +129,36 @@ def test_recent_session_navigates_to_live_transcript(
     open_quick_settings(page)
     panel = page.get_by_role("dialog", name="Quick settings")
     expect(panel.get_by_text("1 waiting")).to_be_visible()
-    panel.get_by_role("button", name="claude work-1 · waiting for you").click()
+    row = panel.get_by_role("button", name="claude work-1 · waiting for you")
+    expect(row).to_be_visible()
+    server.push(
+        snapshot_of(
+            repo_group(
+                "work",
+                container(
+                    "work-1",
+                    agent_status=(
+                        AgentSummary(
+                            "claude",
+                            "idle",
+                            None,
+                            None,
+                            1,
+                            session_ids=(SESSION,),
+                            sessions=(SessionMark("idle", session_id=SESSION),),
+                        ),
+                    ),
+                ),
+            ),
+            seq=2,
+        )
+    )
+    expect(row).to_have_count(0)
+    server.push(
+        snapshot_of(repo_group("work", container("work-1", agent_status=(summary,))), seq=3)
+    )
+    expect(row).to_be_visible()
+    row.click()
     expect(page).to_have_url(f"{server.url}/#/repos/work/sessions/claude/{other}")
 
 

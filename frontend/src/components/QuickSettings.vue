@@ -200,7 +200,7 @@ onBeforeUnmount(() => {
                     <MenuRow v-for="session in recent" :key="`${session.prefix}:${session.agent}:${session.id}`" action type="button" class="menu-row session-row" @click="openSession(session)">
                         <StatusChip v-bind="agentStatus(session.state)!" icon-only /><span><span>{{ session.title }}</span><small>{{ session.container }} · {{ agentStatus(session.state)?.label }}</small></span>
                     </MenuRow>
-                    <MenuRow action type="button" class="menu-row" data-action="sessions" @click="setView('sessions')">More sessions <span v-if="waiting">{{ waiting }} waiting</span></MenuRow>
+                    <MenuRow action type="button" class="menu-row" data-action="sessions" @click="setView('sessions')">More sessions <span v-if="waiting" class="waiting-badge">{{ waiting }} waiting</span></MenuRow>
                     <MenuRow v-if="!settings.showTitleBar && canJumpToEnd" action type="button" class="menu-row" :aria-label="jumpEndLabel" @click="close(); emit('jump-to-end')">{{ jumpEndLabel }}</MenuRow>
                     <MenuRow action type="button" class="menu-row" data-action="jump" @click="showJump">Jump to…</MenuRow>
                 </template>
@@ -242,7 +242,9 @@ onBeforeUnmount(() => {
 .menu-row[hidden], .menu-pages[hidden] { display: none; }
 :deep(.quick-panel[data-placement="popover"]) { box-sizing: border-box; overflow-y: auto; }
 .session-row { gap: var(--md-space-8); }
-.session-row small { display: block; }
+.session-row > span:last-child { min-width: 0; flex: 1; }
+.session-row > span:last-child > span, .session-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.waiting-badge { margin-left: auto; padding: var(--md-space-4) var(--md-space-8); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-full); background: var(--md-primary-container); color: var(--md-on-primary-container); font-size: var(--md-type-label-small-size); white-space: nowrap; }
 .prompt-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-pages { display: flex; align-items: center; justify-content: space-between; padding-top: var(--md-space-8); }
 </style>
