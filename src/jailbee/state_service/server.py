@@ -781,8 +781,10 @@ class StateServer:
         return client.action_scope[entry.entry_id]
 
     def _resolve_action_scope(self, entry: ActionEntry, client: _Client) -> bool:
-        if self._repo_free_action(entry.argv) and not client.excluded_prefixes.issubset(
-            entry.excluded_prefixes
+        if (
+            client.excluded_prefixes
+            and not client.excluded_prefixes.issubset(entry.excluded_prefixes)
+            and self._repo_free_action(entry.argv)
         ):
             return False
         if client.transport != "none":
