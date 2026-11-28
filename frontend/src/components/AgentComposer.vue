@@ -6,7 +6,6 @@ import type {Answer, Question} from "../questions"
 import type {AnswerStep} from "../composables/useAnswerSets"
 import Field from "./ui/Field.vue"
 import IconButton from "./ui/IconButton.vue"
-import Button from "./ui/Button.vue"
 
 const props = withDefaults(defineProps<{available: boolean, reason?: string, error?: string, sending?: boolean, awaiting?: boolean, status?: string, initialExpanded?: boolean, uploadsEnabled?: boolean, attachments?: File[], maxFiles?: number, maxFileBytes?: number, maxRequestBytes?: number, set?: {questions: (Question & Partial<AnswerStep>)[]} | null, answers?: Answer[], newer?: boolean, answerKey?: string}>(), {initialExpanded: undefined})
 const freshResult = ref(false)
@@ -26,7 +25,7 @@ const statusText = computed(() => props.sending ? 'Sending…' :
     (freshResult.value ? props.error || props.status : '') ||
     (!props.available ? props.reason : '') || (!resultDismissed.value ? props.error || props.status : ''))
 const statusError = computed(() => !!props.error && statusText.value === props.error)
-const emit = defineEmits<{send: [text: string]; "send-answers": [text: string]; "build-answers": []; "update:answers": [value: Answer[]]; "update:attachments": [value: File[]]; show: [index: number]; discard: []}>()
+const emit = defineEmits<{send: [text: string]; "send-answers": [text: string]; "build-answers": []; "update:answers": [value: Answer[]]; "update:attachments": [value: File[]]; show: [index: number]; "answer-visible": [index: number]; discard: []}>()
 const text = defineModel<string>("draft", {default: ""})
 const saved = readItem("jailbee.composerExpanded")
 const expanded = ref(props.initialExpanded ?? (saved === null ? window.innerWidth >= 900 : saved === "1"))
@@ -87,6 +86,10 @@ watch(() => props.set?.questions.find(q => q.sourceId && !q.older)?.sourceId, (i
 watch(() => props.answerKey, () => { if (props.set) { mode.value = 'answer'; pendingAnswer.value = false } })
 watch(() => props.set, (set, old) => { if (set && !old) mode.value = 'answer'; if (!set) { mode.value = 'message'; pendingAnswer.value = false } })
 const answerPanel = ref<InstanceType<typeof AnswerPanel> | null>(null)
+watch(() => [expanded.value, mode.value, props.answerKey, props.set?.questions.find(q => q.sourceId && !q.older)?.sourceId] as const, async () => {
+    await nextTick()
+    if (expanded.value && mode.value === 'answer' && props.set && answerPanel.value) emit('answer-visible', answerPanel.value.currentStep())
+}, {immediate: true, flush: 'post'})
 async function focusMessage() {
     mode.value = 'message'
     if (!expanded.value) await toggle(true)
@@ -133,7 +136,7 @@ function keydown(event: KeyboardEvent) {
         <div class="composer-input">
             <AnswerPanel ref="answerPanel" v-if="set" v-show="expanded && mode === 'answer'" initial-open :visible="expanded && mode === 'answer'" :key="answerKey" :set="set" :answers="answers" :available="available" :busy="sending || awaiting"
                 @update:answers="emit('update:answers', $event)" @send="text = $event; pendingAnswer = true; emit('build-answers'); focusMessage()" @write-message="focusMessage()" @show="emit('show', $event)" @discard="emit('discard')">
-                <template #header><IconButton icon="close" target="phone-row" label="Hide composer" @click="toggle(false)" /></template>
+                <template #header><IconButton icon="collapse-content" target="phone-row" label="Hide composer" @click="toggle(false)" /></template>
                 <template #sets><p v-if="newer" role="status" class="ui-notice">A newer message arrived. These answers still belong to their original questions.</p></template>
             </AnswerPanel>
             <div v-for="(file, index) in expanded && mode === 'message' ? files : []" :key="index" class="attachment-chip">
@@ -144,10 +147,10 @@ function keydown(event: KeyboardEvent) {
             <div v-if="expanded && mode === 'message'" class="composer-controls">
                 <input v-if="uploadsEnabled" ref="fileInput" type="file" multiple hidden @change="chooseFile" />
                 <IconButton v-if="uploadsEnabled" icon="add" target="phone-row" label="Attach file" :disabled="!available || sending || awaiting" @click="fileInput?.click()" />
-                <Button v-if="set" variant="tonal" :aria-label="`${set.questions.length} ${set.questions.length === 1 ? 'question' : 'questions'}`" @click="openAnswers()">❓ {{ set.questions.length }} {{ set.questions.length === 1 ? 'question' : 'questions' }}</Button>
+                <div v-if="set" class="question-button"><IconButton icon="question" target="phone-row" variant="tonal" :label="`Back to questions (${set.questions.length})`" @click="openAnswers()" /><span class="badge" aria-hidden="true">{{ set.questions.length }}</span></div>
                 <Field class="message-field" v-model="text" label="Message agent" multiline auto-grow enterkeyhint="send" placeholder="Enter to send"
                     :disabled="!available || sending" :readonly="awaiting" @keydown="keydown" />
-                <IconButton icon="close" target="phone-row" label="Hide composer" @click="toggle(false)" />
+                <IconButton icon="collapse-content" target="phone-row" label="Hide composer" @click="toggle(false)" />
                 <IconButton icon="page-up" target="phone-row" label="Send message" variant="tonal"
                     :disabled="!available || sending || awaiting || validatingRequest || errors.some(Boolean) || (!text.trim() && !files.length)" @click="send" />
             </div>
@@ -164,7 +167,7 @@ function keydown(event: KeyboardEvent) {
 .composer { background: var(--md-surface); padding: var(--md-space-8) var(--md-space-8) 0; }
 .composer.collapsed { height: 0; padding: 0; background: transparent; }
 .collapsed .composer-input { position: absolute; right: 0; bottom: 0; width: auto; }
-.floating-button { position: relative; }
+.floating-button, .question-button { position: relative; flex: none; }
 .badge { position: absolute; top: 0; right: 0; min-width: var(--md-space-24); text-align: center; border-radius: var(--md-shape-full); background: var(--md-primary); color: var(--md-on-primary); font-size: var(--md-type-label-small-size); pointer-events: none; }
 .composer-input { width: 100%; min-width: 0; }
 .attachment-chip { display: flex; align-items: center; gap: var(--md-space-8); padding: 0 var(--md-space-8); background: var(--md-surface-container); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-small); overflow-wrap: anywhere; }
