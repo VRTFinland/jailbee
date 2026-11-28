@@ -293,6 +293,7 @@ def test_composer_choice_and_focus(
     expect(field).to_be_focused()
 
 
+@pytest.mark.parametrize("right_inset", [0, 60])
 @pytest.mark.parametrize(
     "profile,mode",
     [("normal", "indicator"), ("eink", "bar"), ("eink", "side"), ("eink", "indicator")],
@@ -303,6 +304,7 @@ def test_collapsed_composer_floats_without_reserving_reader_height(
     tmp_path: Path,
     profile: str,
     mode: str,
+    right_inset: int,
 ) -> None:
     page.set_viewport_size({"width": 390, "height": 800})
     open_transcript(page, make_server, tmp_path)
@@ -317,7 +319,7 @@ def test_collapsed_composer_floats_without_reserving_reader_height(
     cdp = page.context.new_cdp_session(page)
     cdp.send(
         "Emulation.setSafeAreaInsetsOverride",
-        {"insets": {"right": 60, "left": 0, "top": 0, "bottom": 0}},
+        {"insets": {"right": right_inset, "left": 0, "top": 0, "bottom": 0}},
     )
     page.reload()
     button = page.get_by_role("button", name="Message agent", exact=True)
@@ -326,7 +328,7 @@ def test_collapsed_composer_floats_without_reserving_reader_height(
     assert page.locator(".agent-composer").evaluate("el => el.getBoundingClientRect().height") == 0
     box = button.bounding_box()
     assert box is not None and box["width"] >= 48 and box["height"] >= 48
-    assert box["x"] + box["width"] <= 390 - 60
+    assert box["x"] + box["width"] <= 390 - max(16, right_inset)
     # Initial end uses only the guard/bar boundary, not an invisible full-width composer.
     page.wait_for_function("""() => {
         const end = document.querySelector('.transcript').getBoundingClientRect().bottom;

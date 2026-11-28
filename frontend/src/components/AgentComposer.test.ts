@@ -1,5 +1,6 @@
 import {mount} from "@vue/test-utils"
 import {beforeEach, describe, expect, it, vi} from "vitest"
+import {ICON_PATHS} from "./ui/material-symbols/paths"
 
 beforeEach(() => localStorage.setItem("jailbee.composerExpanded", "1"))
 import AgentComposer from "./AgentComposer.vue"
@@ -126,7 +127,7 @@ describe("agent composer", () => {
     it.each(['message', 'answer'])("uses the close symbol to hide %s mode without losing the draft", async mode => {
         const set = mode === 'answer' ? {questions: [{number: 1, title: 'Choose', body: 'Pick', options: [], recommendation: null, start: 0, end: 1}]} : undefined
         const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, draft: 'Keep this draft', set}})
-        expect(w.get('[aria-label="Hide composer"] svg path').attributes('d')).toBe('m256-200-56-56 224-224-224-224 56-56 224 224 224-224 56 56-224 224 224 224-56 56-224-224-224 224Z')
+        expect(w.get('[aria-label="Hide composer"] svg path').attributes('d')).toBe(ICON_PATHS.close)
         await w.get('[aria-label="Hide composer"]').trigger('click')
         await w.get('[aria-label^="Message agent"]').trigger('click')
         if (mode === 'answer') await w.get('[aria-label="Write message"]').trigger('click')

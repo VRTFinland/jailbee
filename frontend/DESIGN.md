@@ -107,9 +107,10 @@ and control gaps. Answer-panel headers and bodies use the same compact side
 padding, with full-size step/header/footer targets; e-ink keeps its page tap-zone offsets. Larger screens keep
 16px outer offsets and 8px inner padding/gaps. The card has no bottom padding beyond
 the reader's safe-area guard; the reader measures its actual height for trailing
-transcript clearance. Explicit question/reply jumps temporarily reserve header
-alignment space only when needed to reach their destination, released on return
-to the transcript end or session change.
+transcript clearance. In normal scrolling, explicit question jumps temporarily
+reserve alignment space only when needed to reach their destination. E-ink question
+jumps and explicit reply jumps reserve alignment space unconditionally. This space
+is released on return to the transcript end or session change.
 When uploads are enabled, the message field offers an attach control and a
 removable name-and-size chips above the controls; oversized attachments and
 count or request limit errors appear on the affected chip. Safe raster images
