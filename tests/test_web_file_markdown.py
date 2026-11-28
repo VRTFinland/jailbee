@@ -3,9 +3,30 @@
 import re
 from xml.etree import ElementTree as ET
 
+from jailbee.web.file_links import LinkBase
+from jailbee.web.markdown_render import render_markdown
 from tests.test_web_files import files_client as _files_client
 
 files_client = _files_client
+
+
+def test_render_markdown_file_links_and_images():
+    html = render_markdown(
+        "[sibling](sibling.md) [parent](../other.md) [absolute](/else.md)\n\n"
+        "![local](diagram.png) ![remote](https://example.com/image.png)",
+        link_base=LinkBase("/repo/docs", "", "alpha-c"),
+        local_images=True,
+    )
+    root = ET.fromstring("<div>" + re.sub(r"<img ([^>]+)>", r"<img \1/>", html) + "</div>")
+    links = {link.text: link for link in root.findall(".//a")}
+    assert links["sibling"].get("data-container-file") == "/repo/docs/sibling.md"
+    assert links["parent"].get("data-container-file") == "/repo/other.md"
+    assert links["absolute"].get("data-container-file") == "/else.md"
+    assert links["remote"].get("href") == "https://example.com/image.png"
+    image = root.find(".//img")
+    assert image is not None
+    assert image.get("data-container-image") == "/repo/docs/diagram.png"
+    assert image.get("src") is None
 
 
 def test_inline_raw_rejects_images_over_view_limit(files_client):
