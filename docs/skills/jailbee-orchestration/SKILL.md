@@ -392,7 +392,8 @@ operation is required; on the host add it to an old grant with
 operations. Final status gives per-service outcomes. Accepted child-edited commands run only
 within the grant and repository cap. Elevated refresh pauses an idle agent and
 resumes the same session after restoration, even on ordinary prepare failure.
-Unknown session or agent state, insufficient rights, a busy child, or foreign
+Unknown session or agent state, insufficient rights, a busy child, background
+commands other than inbox waiters, or foreign
 live agents cause refusal. Use `--force` only after the child says its work is
 paused or stopped; never interrupt a working child. Host `--yes` only consents
  to foreign agents, not force. Restricted SSH cannot run host refresh.

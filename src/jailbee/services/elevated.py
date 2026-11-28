@@ -45,7 +45,7 @@ def pause_agent(
     from jailbee.orchestration import agent_watch, labels
     from jailbee.orchestration.runner import parse_runner_label, runner_command
 
-    status = agent_watch.probe(incus, full, uid=cfg.container_user.uid)
+    status = agent_watch.probe(incus, full, uid=cfg.container_user.uid, background=True)
     if status is None:
         raise RefreshError(
             f"could not determine whether an agent is running in {full}; refresh refused"
@@ -72,6 +72,12 @@ def pause_agent(
         raise RefreshError(
             f"the agent in {full} is working (not idle); refresh again when it waits for input, "
             "or pass force if it has said its work is paused"
+        )
+    # The relaunch kills the agent's process tree; only inbox waiters may die with it.
+    if not force and status.processes_clear is not True and status.waiters_only is not True:
+        raise RefreshError(
+            f"the agent in {full} has background commands running (or their state is unknown); "
+            "refresh again when they finish, or pass force if they may be stopped"
         )
     try:
         adapter = get_adapter(status.agent)

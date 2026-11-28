@@ -574,10 +574,10 @@ functions or aliases named `jailbee` or `eval` could hide work after the waiter.
 The probe does not inspect sourced function bodies, verify executable paths or
 symlink targets named `jailbee`/`python*`, or detect processes forging their own
 command lines. Each waiter must have no descendants, and both cases require
-readable activity proving no subagents remain: for Claude, the latest
-turn-end record's background-agent count is zero (finished or paused
-subagents and the inbox monitor are not counted), or the session never
-started a subagent. Process identities,
+readable activity proving no subagents remain: for Claude, every
+background-work count on the latest turn-end record (background agents,
+workflows) is zero (finished or paused subagents and the inbox monitor are
+not counted), or the session never started a subagent or workflow. Process identities,
 child sets, commands and matching session/activity evidence are checked again
 immediately before killing the old window; changed or unreadable evidence
 refuses relaunch. `busy`, `waiting` (including permission
@@ -728,8 +728,8 @@ or restart authorization. Agent-only restart independently checks the stricter
 The broker matches its prompted PID and process start to the account
 adapter's session, currently Claude. `waiting` is input required; `idle`
 counts only with readable transcript evidence that no background subagent
-is running: the transcript's latest turn-end record counts none (Claude Code
-2.1.160 or later), or the session never started one. A turn under way, an
+or workflow is running: the transcript's latest turn-end record counts none
+(Claude Code 2.1.160 or later), or the session never started one. A turn under way, an
 interrupted turn or an older Claude version is unknown and suppresses plain
 `idle`; a genuine `waiting` state still reports input required.
 `busy` and `shell` do not count. Adapter or probe failures and unsupported
