@@ -292,9 +292,7 @@ async def _receive(
                 elif isinstance(message, NotificationVisibility):
                     if not await authorized():
                         return
-                    ctx.push_delivery.set_visible(
-                        outbox, session_id, message.visible, login=login
-                    )
+                    ctx.push_delivery.set_visible(outbox, session_id, message.visible, login=login)
                 elif isinstance(message, ResolveUserNotification):
                     if not await authorized():
                         return
@@ -418,9 +416,9 @@ async def websocket_endpoint(ws: WebSocket) -> None:
     actions = BrowserActions(ctx, session.device_name)
     tasks = [
         asyncio.create_task(_push(ctx, subscriber, authorized, outbox, follows, actions)),
-        asyncio.create_task(_receive(
-                ws, follows, ctx, authorized, outbox, actions, session.id, token_hash(token)
-            )),
+        asyncio.create_task(
+            _receive(ws, follows, ctx, authorized, outbox, actions, session.id, token_hash(token))
+        ),
     ]
     try:
         done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
