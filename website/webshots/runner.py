@@ -24,9 +24,9 @@ from tests_e2e.server import E2EServer
 from website.shots.fixture import World
 from website.webshots.clock import FrameClock
 from website.webshots.cursor import Cursor
-from website.webshots.recording import FrameRecorder
 from website.webshots.fixture import WebFixture
 from website.webshots.life import AmbientLife
+from website.webshots.recording import FrameRecorder
 from website.webshots.transcripts import Session, TranscriptWorld
 
 if TYPE_CHECKING:

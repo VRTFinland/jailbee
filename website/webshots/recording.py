@@ -145,13 +145,45 @@ class FrameRecorder:
             with tempfile.TemporaryFile() as errors:
                 process = subprocess.Popen(
                     [
-                        "ffmpeg", "-y", "-loglevel", "error", "-threads", "2",
-                        "-f", "image2pipe", "-framerate", str(self.fps), "-vcodec", "mjpeg",
-                        "-i", "pipe:0", "-an", "-vf", "scale=out_color_matrix=bt709",
-                        "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
-                        "-c:v", "libx264", "-threads", "2", "-g", "1",
-                        "-crf", "16", "-pix_fmt", "yuv420p", "-r", str(self.fps), str(self.output),
-                    ], stdin=subprocess.PIPE, stderr=errors,
+                        "ffmpeg",
+                        "-y",
+                        "-loglevel",
+                        "error",
+                        "-threads",
+                        "2",
+                        "-f",
+                        "image2pipe",
+                        "-framerate",
+                        str(self.fps),
+                        "-vcodec",
+                        "mjpeg",
+                        "-i",
+                        "pipe:0",
+                        "-an",
+                        "-vf",
+                        "scale=out_color_matrix=bt709",
+                        "-colorspace",
+                        "bt709",
+                        "-color_primaries",
+                        "bt709",
+                        "-color_trc",
+                        "bt709",
+                        "-c:v",
+                        "libx264",
+                        "-threads",
+                        "2",
+                        "-g",
+                        "1",
+                        "-crf",
+                        "16",
+                        "-pix_fmt",
+                        "yuv420p",
+                        "-r",
+                        str(self.fps),
+                        str(self.output),
+                    ],
+                    stdin=subprocess.PIPE,
+                    stderr=errors,
                 )
                 try:
                     assert process.stdin is not None
@@ -160,7 +192,9 @@ class FrameRecorder:
                     process.stdin.close()
                     if process.wait() != 0:
                         errors.seek(0)
-                        raise RuntimeError("ffmpeg failed: " + errors.read().decode(errors="replace"))
+                        raise RuntimeError(
+                            "ffmpeg failed: " + errors.read().decode(errors="replace")
+                        )
                 except BaseException:
                     if process.poll() is None:
                         process.kill()
@@ -168,18 +202,24 @@ class FrameRecorder:
                     raise
             render_duration = time.monotonic() - self._wall_started
             (self.output.parent / "recording.json").write_text(
-                json.dumps({
-                    "wall_duration": wall_duration,
-                    "render_duration": render_duration,
-                    "logical_duration": logical_time - self._started,
-                    "playback_duration": len(self._frames) / self.fps,
-                    "capture_count": self._capture_count,
-                    "capture_rate": self._capture_count / wall_duration,
-                    "render_rate": self._capture_count / render_duration,
-                    "target_fps": self.fps,
-                }, indent=2) + "\n"
+                json.dumps(
+                    {
+                        "wall_duration": wall_duration,
+                        "render_duration": render_duration,
+                        "logical_duration": logical_time - self._started,
+                        "playback_duration": len(self._frames) / self.fps,
+                        "capture_count": self._capture_count,
+                        "capture_rate": self._capture_count / wall_duration,
+                        "render_rate": self._capture_count / render_duration,
+                        "target_fps": self.fps,
+                    },
+                    indent=2,
+                )
+                + "\n"
             )
-            (self.output.parent / "markers.json").write_text(json.dumps(self.marks, indent=2) + "\n")
+            (self.output.parent / "markers.json").write_text(
+                json.dumps(self.marks, indent=2) + "\n"
+            )
             self._finished = True
             return dict(self.marks)
         except BaseException:
@@ -190,7 +230,9 @@ class FrameRecorder:
 
     @property
     def needs_endpoint(self) -> bool:
-        return not self._frames or max(self.marks.values(), default=-1) >= len(self._frames) / self.fps
+        return (
+            not self._frames or max(self.marks.values(), default=-1) >= len(self._frames) / self.fps
+        )
 
     def close(self) -> None:
         if self._spool is not None and not self._finished:

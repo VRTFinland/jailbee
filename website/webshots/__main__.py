@@ -44,9 +44,7 @@ def main() -> None:
             web = replace(web, theme=args.theme)
         output = output_directory(args.out, fixture.stem, args.theme)
         recording = any(kind == "record_start" for kind, _ in web.steps) and not args.serve
-        recorder = (
-            FrameRecorder(output / "clip.mp4", fps=args.fps) if recording else NullRecorder()
-        )
+        recorder = FrameRecorder(output / "clip.mp4", fps=args.fps) if recording else NullRecorder()
         if recording:
             output.mkdir(parents=True, exist_ok=True)
             for name in ("cache-key", "clip.mp4", "markers.json"):

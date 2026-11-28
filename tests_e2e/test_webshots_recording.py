@@ -284,16 +284,27 @@ def test_still_during_recording_hides_then_restores_overlay(
 
 @pytest.mark.parametrize("viewport", [(390, 844), (1920, 1080)])
 def test_capture_and_encode_delay_cannot_change_scene_frames(
-    tmp_path: Path, browser: Browser, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    browser: Browser,
+    monkeypatch: pytest.MonkeyPatch,
     viewport: tuple[int, int],
 ) -> None:
     fixture = Path(__file__).resolve().parents[1] / "website/shots/fixtures/web-home.yaml"
     web = replace(
         parse_web(yaml.safe_load(fixture.read_text())["web"]),
-        viewport=viewport, scale=2, cursor=[],
-        steps=[("goto", "/"), ("record_start", None), ("mark", "first"),
-               ("wait", 0.3), ("mark", "middle"), ("wait", 0.3),
-               ("mark", "last"), ("record_stop", None)],
+        viewport=viewport,
+        scale=2,
+        cursor=[],
+        steps=[
+            ("goto", "/"),
+            ("record_start", None),
+            ("mark", "first"),
+            ("wait", 0.3),
+            ("mark", "middle"),
+            ("wait", 0.3),
+            ("mark", "last"),
+            ("record_stop", None),
+        ],
     )
     samples: list[list[Any]] = []
     delay = 0.0
@@ -315,16 +326,21 @@ def test_capture_and_encode_delay_cannot_change_scene_frames(
                     function frame(t) { frameSamples.push(t); requestAnimationFrame(frame); }
                     requestAnimationFrame(frame);
                 }""")
+
         def capture(self) -> None:
             assert self.page is not None
-            samples[-1].append(self.page.evaluate("""() => ({
+            samples[-1].append(
+                self.page.evaluate("""() => ({
                 time:performance.now(), date:Date.now(), ticks,
-                raf:[...frameSamples], x:document.querySelector('#clock-probe').getBoundingClientRect().x
-            })"""))
+                raf:[...frameSamples],
+                x:document.querySelector('#clock-probe').getBoundingClientRect().x
+            })""")
+            )
             time.sleep(delay)
             super().capture()
 
     original_popen = subprocess.Popen
+
     def slow_encoder(*args: Any, **kwargs: Any) -> Any:
         time.sleep(delay * 3)
         return original_popen(*args, **kwargs)
@@ -336,12 +352,31 @@ def test_capture_and_encode_delay_cannot_change_scene_frames(
         delay = index * 0.08
         output = tmp_path / str(index)
         samples.append([])
-        results.append(run(load_world(fixture), RunOptions(web, output, browser=browser),
-                           Observe(output / "clip.mp4", fps=10)))
-        decoded.append(subprocess.check_output([
-            "ffmpeg", "-v", "error", "-i", str(output / "clip.mp4"),
-            "-vf", "crop=280:80:0:0", "-f", "rawvideo", "-pix_fmt", "rgb24", "-",
-        ]))
+        results.append(
+            run(
+                load_world(fixture),
+                RunOptions(web, output, browser=browser),
+                Observe(output / "clip.mp4", fps=10),
+            )
+        )
+        decoded.append(
+            subprocess.check_output(
+                [
+                    "ffmpeg",
+                    "-v",
+                    "error",
+                    "-i",
+                    str(output / "clip.mp4"),
+                    "-vf",
+                    "crop=280:80:0:0",
+                    "-f",
+                    "rawvideo",
+                    "-pix_fmt",
+                    "rgb24",
+                    "-",
+                ]
+            )
+        )
     assert results[0].marks == results[1].marks == {"first": 0, "middle": 0.3, "last": 0.6}
     assert samples[0] == samples[1]
     assert [s["ticks"] for s in samples[0]] == [0, 1, 2, 3, 4, 5, 6]
@@ -355,25 +390,58 @@ def test_question_marker_decodes_at_narrated_word(tmp_path: Path, browser: Brows
 
     fixture = Path(__file__).resolve().parents[1] / "website/shots/fixtures/web-phone-story.yaml"
     web = parse_web(yaml.safe_load(fixture.read_text())["web"])
-    web = replace(web, cursor=[], steps=[
-        ("goto", "/repos/harbor/sessions/claude/33333333-3333-4333-8333-333333333333"),
-        ("record_start", None), ("wait", 0.2),
-        next(step for step in web.steps if step[0] == "append"),
-        ("mark", "asks"), ("shot", "question"), ("wait", 0.3), ("record_stop", None),
-    ])
+    web = replace(
+        web,
+        cursor=[],
+        steps=[
+            ("goto", "/repos/harbor/sessions/claude/33333333-3333-4333-8333-333333333333"),
+            ("record_start", None),
+            ("wait", 0.2),
+            next(step for step in web.steps if step[0] == "append"),
+            ("mark", "asks"),
+            ("shot", "question"),
+            ("wait", 0.3),
+            ("record_stop", None),
+        ],
+    )
     clip = tmp_path / "clip.mp4"
+
     class QuestionRecorder(FrameRecorder):
         def step(self, page: Page, kind: str) -> None:
             if kind == "mark":
-                assert page.locator("article.transcript").get_by_text("How should we handle duplicate email addresses?", exact=False).is_visible()
-                assert page.get_by_role("button", name="Message agent, 1 pending question").is_visible()
-    result = run(load_world(fixture), RunOptions(web, tmp_path, browser=browser),
-                 QuestionRecorder(clip, fps=10))
+                assert (
+                    page.locator("article.transcript")
+                    .get_by_text("How should we handle duplicate email addresses?", exact=False)
+                    .is_visible()
+                )
+                assert page.get_by_role(
+                    "button", name="Message agent, 1 pending question"
+                ).is_visible()
+
+    result = run(
+        load_world(fixture),
+        RunOptions(web, tmp_path, browser=browser),
+        QuestionRecorder(clip, fps=10),
+    )
     assert result.marks == {"asks": 0.2}
-    frame = subprocess.check_output([
-        "ffmpeg", "-v", "error", "-ss", "0.2", "-i", str(clip), "-frames:v", "1",
-        "-f", "image2pipe", "-vcodec", "png", "-",
-    ])
+    frame = subprocess.check_output(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-ss",
+            "0.2",
+            "-i",
+            str(clip),
+            "-frames:v",
+            "1",
+            "-f",
+            "image2pipe",
+            "-vcodec",
+            "png",
+            "-",
+        ]
+    )
     expected = Image.open(tmp_path / "question.png").convert("RGB")
     actual = Image.open(BytesIO(frame)).convert("RGB")
     assert actual.size == expected.size == (780, 1688)
@@ -381,7 +449,8 @@ def test_question_marker_decodes_at_narrated_word(tmp_path: Path, browser: Brows
 
     runtime = (Path(__file__).resolve().parents[1] / "website/video/lib/runtime.js").as_uri()
     scene = tmp_path / "scene.html"
-    scene.write_text(f'''<style>body{{margin:0}}video{{width:390px;height:844px}}</style><video id="v" muted></video><script src="{runtime}"></script>
+    scene.write_text(f'''<style>body{{margin:0}}video{{width:390px;height:844px}}</style>
+<video id="v" muted></video><script src="{runtime}"></script>
 <script>JB.scene(({{webclip, word}}) => webclip('#v', {{src: '{clip.as_uri()}',
 markers: {{asks: 0.2}}, fixture: 'question'}}, {{marker: 'asks', at: word('asks')}}));</script>''')
     page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=2)
@@ -391,12 +460,15 @@ markers: {{asks: 0.2}}, fixture: 'question'}}, {{marker: 'asks', at: word('asks'
         for t, clip_time in [(2.0, 0.2), (0.0, 0), (2.0, 0.2)]:
             page.evaluate("async t => await JB.seek(t)", t)
             assert page.locator("video").evaluate("v => v.currentTime") == pytest.approx(clip_time)
-        image = Image.open(BytesIO(page.locator("video").screenshot(path=str(tmp_path / "narrated.png")))).convert("RGB")
+        image = Image.open(
+            BytesIO(page.locator("video").screenshot(path=str(tmp_path / "narrated.png")))
+        ).convert("RGB")
         # Browser video color management differs from PNG. Question glyph edges
         # distinguish the delivered question frame without testing decoder primaries.
         crop = (0, 470, 780, 760)
-        edges = [im.crop(crop).convert("L").filter(ImageFilter.FIND_EDGES)
-                 for im in (image, expected)]
+        edges = [
+            im.crop(crop).convert("L").filter(ImageFilter.FIND_EDGES) for im in (image, expected)
+        ]
         assert ImageStat.Stat(ImageChops.difference(*edges)).mean[0] < 3
     finally:
         page.close()
@@ -404,61 +476,106 @@ markers: {{asks: 0.2}}, fixture: 'question'}}, {{marker: 'asks', at: word('asks'
 
 @pytest.mark.parametrize("story", ["phone", "desktop"])
 def test_production_story_pacing_survives_slow_capture(
-    tmp_path: Path, browser: Browser, story: str,
+    tmp_path: Path,
+    browser: Browser,
+    story: str,
 ) -> None:
     fixture = Path(__file__).resolve().parents[1] / f"website/shots/fixtures/web-{story}-story.yaml"
     web = parse_web(yaml.safe_load(fixture.read_text())["web"])
     delay = 0.0
     snapshots: list[list[Any]] = []
+
     class Observe(FrameRecorder):
         def capture(self) -> None:
             time.sleep(delay)
             super().capture()
+
         def step(self, page: Page, kind: str) -> None:
             if kind in ("append", "type", "send", "reply"):
-                snapshots[-1].append(page.evaluate("""() => ({
+                snapshots[-1].append(
+                    page.evaluate("""() => ({
                     now: Date.now(), performance: performance.now(),
                     text: document.querySelector('article.transcript')?.textContent,
                     cursor: document.querySelector('[data-webshots-cursor]')?.style.transform,
                     scroll: scrollY,
                     input: document.querySelector('textarea')?.value,
-                })"""))
+                })""")
+                )
+
     results = []
     frames = []
     for index in range(2):
         delay = index * 0.025
         output = tmp_path / str(index)
         snapshots.append([])
-        results.append(run(load_world(fixture), RunOptions(web, output, browser=browser),
-                           Observe(output / "clip.mp4", fps=5)))
+        results.append(
+            run(
+                load_world(fixture),
+                RunOptions(web, output, browser=browser),
+                Observe(output / "clip.mp4", fps=5),
+            )
+        )
         marker = results[-1].marks["asks"]
-        frames.append(subprocess.check_output([
-            "ffmpeg", "-v", "error", "-ss", str(marker), "-i", str(output / "clip.mp4"),
-            "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-",
-        ]))
+        frames.append(
+            subprocess.check_output(
+                [
+                    "ffmpeg",
+                    "-v",
+                    "error",
+                    "-ss",
+                    str(marker),
+                    "-i",
+                    str(output / "clip.mp4"),
+                    "-frames:v",
+                    "1",
+                    "-f",
+                    "rawvideo",
+                    "-pix_fmt",
+                    "rgb24",
+                    "-",
+                ]
+            )
+        )
         stats = json.loads((output / "recording.json").read_text())
         assert stats["capture_count"] == round(stats["playback_duration"] * 5)
-        assert stats["logical_duration"] == pytest.approx(9.24826828515032 if story == "phone" else 8.88826828515032)
+        assert stats["logical_duration"] == pytest.approx(
+            9.24826828515032 if story == "phone" else 8.88826828515032
+        )
     assert results[0].marks == results[1].marks
     assert snapshots[0] == snapshots[1]
     assert frames[0] == frames[1]
-    hashes = [subprocess.check_output([
-        "ffmpeg", "-v", "error", "-i", str(tmp_path / str(i) / "clip.mp4"),
-        "-f", "framemd5", "-",
-    ]) for i in (0, 1)]
+    hashes = [
+        subprocess.check_output(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-i",
+                str(tmp_path / str(i) / "clip.mp4"),
+                "-f",
+                "framemd5",
+                "-",
+            ]
+        )
+        for i in (0, 1)
+    ]
     assert hashes[0] == hashes[1]
 
 
 def test_failed_capture_cleans_spool_and_browser(tmp_path: Path, browser: Browser) -> None:
     fixture = Path(__file__).resolve().parents[1] / "website/shots/fixtures/web-home.yaml"
-    web = replace(parse_web(yaml.safe_load(fixture.read_text())["web"]), cursor=[],
-                  steps=[("goto", "/"), ("record_start", None), ("wait", 0.2),
-                         ("record_stop", None)])
+    web = replace(
+        parse_web(yaml.safe_load(fixture.read_text())["web"]),
+        cursor=[],
+        steps=[("goto", "/"), ("record_start", None), ("wait", 0.2), ("record_stop", None)],
+    )
+
     class Failure(FrameRecorder):
         def start(self, logical_time: float = 0) -> None:
             super().start(logical_time)
             assert self._spool is not None
             self.spool_path = Path(self._spool.name)
+
     (tmp_path / "clip.mp4").write_bytes(b"stale clip")
     recorder = Failure(tmp_path / "clip.mp4", max_spool_bytes=1)
     with pytest.raises(RuntimeError, match="spool limit"):
@@ -470,17 +587,35 @@ def test_failed_capture_cleans_spool_and_browser(tmp_path: Path, browser: Browse
 
 
 def test_endpoint_quantization_runs_callbacks_at_the_output_frame(
-    tmp_path: Path, browser: Browser,
+    tmp_path: Path,
+    browser: Browser,
 ) -> None:
     fixture = Path(__file__).resolve().parents[1] / "website/shots/fixtures/web-home.yaml"
-    web = replace(parse_web(yaml.safe_load(fixture.read_text())["web"]), cursor=[],
-                  viewport=(320,200), scale=1, steps=[("goto", "/"), ("wait", 0.2),
-                      ("goto", "/repos/harbor"), ("record_start", None), ("wait", 0.05),
-                      ("mark", "last"), ("record_stop", None)])
+    web = replace(
+        parse_web(yaml.safe_load(fixture.read_text())["web"]),
+        cursor=[],
+        viewport=(320, 200),
+        scale=1,
+        steps=[
+            ("goto", "/"),
+            ("wait", 0.2),
+            ("goto", "/repos/harbor"),
+            ("record_start", None),
+            ("wait", 0.05),
+            ("mark", "last"),
+            ("record_stop", None),
+        ],
+    )
+
     class End(FrameRecorder):
         def ready(self, page: Page) -> None:
             super().ready(page)
-            page.add_init_script("document.addEventListener('DOMContentLoaded', () => {window.bootTime = Date.now()}); addEventListener('hashchange', () => {window.bootTime = Date.now()})")
+            page.add_init_script(
+                "document.addEventListener('DOMContentLoaded', "
+                "() => {window.bootTime = Date.now()}); "
+                "addEventListener('hashchange', () => {window.bootTime = Date.now()})"
+            )
+
         def step(self, page: Page, kind: str) -> None:
             if kind == "record_start":
                 assert page.evaluate("window.bootTime") == 1795348800200
@@ -491,22 +626,40 @@ def test_endpoint_quantization_runs_callbacks_at_the_output_frame(
                             Promise.resolve().then(() => order.push('nested')); });});
                     requestAnimationFrame(() => order.push('second'));
                 }""")
+
         def capture(self) -> None:
             assert self.page is not None
             if self.next_frame > 0.2:
                 assert self.page.evaluate("performance.now()") == pytest.approx(300)
-                assert self.page.evaluate("order") == ['first', 'microtask', 'nested', 'second']
+                assert self.page.evaluate("order") == ["first", "microtask", "nested", "second"]
             super().capture()
-    result = run(load_world(fixture), RunOptions(web, tmp_path, browser=browser),
-                 End(tmp_path / "clip.mp4", fps=10))
+
+    result = run(
+        load_world(fixture),
+        RunOptions(web, tmp_path, browser=browser),
+        End(tmp_path / "clip.mp4", fps=10),
+    )
     assert result.marks == {"last": 0.1}
 
 
-def test_readiness_waits_for_response_body_without_advancing_time(tmp_path: Path, browser: Browser) -> None:
+def test_readiness_waits_for_response_body_without_advancing_time(
+    tmp_path: Path, browser: Browser
+) -> None:
     fixture = Path(__file__).resolve().parents[1] / "website/shots/fixtures/web-home.yaml"
-    web = replace(parse_web(yaml.safe_load(fixture.read_text())["web"]), cursor=[],
-                  viewport=(320,200), scale=1, steps=[("goto", "/"), ("record_start", None),
-                      ("mark", "loaded"), ("wait", 0.1), ("record_stop", None)])
+    web = replace(
+        parse_web(yaml.safe_load(fixture.read_text())["web"]),
+        cursor=[],
+        viewport=(320, 200),
+        scale=1,
+        steps=[
+            ("goto", "/"),
+            ("record_start", None),
+            ("mark", "loaded"),
+            ("wait", 0.1),
+            ("record_stop", None),
+        ],
+    )
+
     class SlowBody(FrameRecorder):
         def ready(self, page: Page) -> None:
             super().ready(page)
@@ -516,11 +669,13 @@ def test_readiness_waits_for_response_body_without_advancing_time(tmp_path: Path
                     if (!String(args[0]).endsWith('/body-probe')) return fetch(...args);
                     return new Response(new ReadableStream({start(controller) {
                         // The original timer remains a real readiness delay.
-                        realTimeout(() => {controller.enqueue(new TextEncoder().encode('{"done":true}'));
+                        realTimeout(() => {
+                            controller.enqueue(new TextEncoder().encode('{"done":true}'));
                             controller.close();}, 150);
                     }}), {headers:{'Content-Type':'application/json'}});
                 };
             })()""")
+
         def step(self, page: Page, kind: str) -> None:
             if kind == "record_start":
                 page.evaluate("""() => {
@@ -530,18 +685,31 @@ def test_readiness_waits_for_response_body_without_advancing_time(tmp_path: Path
             if kind == "mark":
                 assert page.evaluate("window.bodyDone") is True
                 assert page.evaluate("performance.now()") == 0
-    result = run(load_world(fixture), RunOptions(web, tmp_path, browser=browser),
-                 SlowBody(tmp_path / "clip.mp4", fps=10))
+
+    result = run(
+        load_world(fixture),
+        RunOptions(web, tmp_path, browser=browser),
+        SlowBody(tmp_path / "clip.mp4", fps=10),
+    )
     assert result.marks == {"loaded": 0}
 
 
 def test_scroll_frames_follow_visible_viewport(tmp_path: Path, browser: Browser) -> None:
     fixture = Path(__file__).resolve().parents[1] / "website/shots/fixtures/web-home.yaml"
-    web = replace(parse_web(yaml.safe_load(fixture.read_text())["web"]),
-                  viewport=(320, 200), scale=2, cursor=[], steps=[
-                      ("goto", "/"), ("record_start", None),
-                      ("scroll", {"target": {"css": "#destination"}, "duration": 0.5}),
-                      ("mark", "scrolled"), ("record_stop", None)])
+    web = replace(
+        parse_web(yaml.safe_load(fixture.read_text())["web"]),
+        viewport=(320, 200),
+        scale=2,
+        cursor=[],
+        steps=[
+            ("goto", "/"),
+            ("record_start", None),
+            ("scroll", {"target": {"css": "#destination"}, "duration": 0.5}),
+            ("mark", "scrolled"),
+            ("record_stop", None),
+        ],
+    )
+
     class Scroll(FrameRecorder):
         def step(self, page: Page, kind: str) -> None:
             if kind == "record_start":
@@ -554,14 +722,18 @@ def test_scroll_frames_follow_visible_viewport(tmp_path: Path, browser: Browser)
                         height:'600px',width:'320px',background:'blue'});
                     sheet.append(dest); document.body.append(sheet);
                 }""")
+
     clip = tmp_path / "clip.mp4"
-    result = run(load_world(fixture), RunOptions(web, tmp_path, browser=browser), Scroll(clip, fps=10))
+    result = run(
+        load_world(fixture), RunOptions(web, tmp_path, browser=browser), Scroll(clip, fps=10)
+    )
     assert result.marks == {"scrolled": 0.5}
-    raw = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(clip),
-        "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
+    raw = subprocess.check_output(
+        ["ffmpeg", "-v", "error", "-i", str(clip), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
+    )
     stride = 640 * 400 * 3
-    first = Image.frombytes("RGB", (640,400), raw[:stride]).getpixel((300,100))
-    last = Image.frombytes("RGB", (640,400), raw[-stride:]).getpixel((300,100))
+    first = Image.frombytes("RGB", (640, 400), raw[:stride]).getpixel((300, 100))
+    last = Image.frombytes("RGB", (640, 400), raw[-stride:]).getpixel((300, 100))
     assert isinstance(first, tuple) and isinstance(last, tuple)
     assert first[0] > 200 and first[2] < 40
     assert last[2] > 200 and last[0] < 40
