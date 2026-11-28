@@ -521,6 +521,11 @@ def test_joining_historical_session_does_not_spike_token_delta(tmp_path, monkeyp
                     (SessionMark("busy", session_id="a", fresh_tokens=None),),
                     (SessionMark("busy", session_id="a", fresh_tokens=150),),
                     (SessionMark("busy", session_id="a", fresh_tokens=160),),
+                    (
+                        SessionMark("busy", session_id="a", fresh_tokens=180),
+                        SessionMark("busy", session_id="c", fresh_tokens=None),
+                    ),
+                    (SessionMark("busy", session_id="a", fresh_tokens=190),),
                 ),
                 1,
             ):
@@ -560,5 +565,9 @@ def test_joining_historical_session_does_not_spike_token_delta(tmp_path, monkeyp
                 None,
                 None,
                 10,
+                20,
+                10,
             ]
+            assert history[-2]["fresh_tokens"] is None
+            assert history[-1]["fresh_tokens"] == 190
     assert running

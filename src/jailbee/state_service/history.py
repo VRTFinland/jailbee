@@ -119,11 +119,8 @@ def token_delta(
 ) -> int | None:
     if previous is None or current is None:
         return None
-    # Unknown accounting anywhere makes the whole interval unreliable.
-    if any(v is None for v in (*previous.values(), *current.values())):
-        return None
     common = previous.keys() & current.keys()
-    if not common:
+    if not common or any(previous[k] is None or current[k] is None for k in common):
         return None
     changes = [current[k] - previous[k] for k in common]  # type: ignore[operator]  # Checked above.
     return sum(changes) if all(change >= 0 for change in changes) else None
