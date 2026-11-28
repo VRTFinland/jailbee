@@ -176,7 +176,7 @@ async def session_image(
         media_type=image[0],
         headers={
             "X-Content-Type-Options": "nosniff",
-            "Cache-Control": "private, no-cache",
+            "Cache-Control": "private, max-age=31536000, immutable",
         },
     )
 
