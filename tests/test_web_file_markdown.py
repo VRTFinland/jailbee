@@ -32,14 +32,14 @@ def test_render_markdown_file_links_and_images():
 def test_opened_markdown_links_home_paths_and_real_file_route(files_client):
     client, fake, _, _ = files_client
     fake.content = b"[notes](~/notes.md) `~/scratch.py` [sibling](other.md#L4)"
-    response = client.get(
-        "/api/containers/alpha-c/files/entry", params={"path": "/repo/readme.md"}
-    )
+    response = client.get("/api/containers/alpha-c/files/entry", params={"path": "/repo/readme.md"})
     assert response.status_code == 200
     root = ET.fromstring("<div>" + response.json()["html"] + "</div>")
     links = root.findall(".//a")
     assert [link.get("data-container-file") for link in links] == [
-        "/home/dev/notes.md", "/home/dev/scratch.py", "/home/dev/repo/other.md"
+        "/home/dev/notes.md",
+        "/home/dev/scratch.py",
+        "/home/dev/repo/other.md",
     ]
     assert all(link.get("href").startswith("/#/containers/alpha-c/files?") for link in links)
     assert links[-1].get("data-line") == "4"

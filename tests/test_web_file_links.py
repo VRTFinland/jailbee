@@ -122,7 +122,11 @@ def test_tool_path_with_apostrophe_is_linked() -> None:
     from jailbee.web.file_links import LinkBase
 
     call = ToolCall(
-        id="read", timestamp=None, call_id="read", name="Read", summary="Read",
+        id="read",
+        timestamp=None,
+        call_id="read",
+        name="Read",
+        summary="Read",
         input={"file_path": "/r/it's.py"},
     )
     rendered = render_entries([call], RenderCache(), link_base=LinkBase("/r", "/s", "c"))[0]
