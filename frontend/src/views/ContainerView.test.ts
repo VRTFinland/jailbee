@@ -7,6 +7,8 @@ import {createAppRouter} from "../router"
 import {withDashboardMode} from "../test-http"
 import ContainerView from "./ContainerView.vue"
 import {DASHBOARD, Dashboard} from "../dashboard"
+import {PROTOCOL_VERSION} from "../protocol"
+import type {SocketHandlers} from "../socket"
 import {orchestrationView} from "../test-fixtures"
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -465,4 +467,31 @@ describe("ContainerView", () => {
         expect(rows[0].text().includes("live")).toBe(true)
         expect(rows[1].text()).toContain("Untitled session")
     })
+})
+
+
+it("offers the same opaque restart action in the container title row", async () => {
+    updateSettings({liveSessionsOnly: false, openOnlyLiveSession: false})
+    let handlers!: SocketHandlers
+    const send = vi.fn()
+    const dashboard = new Dashboard(h => {
+        handlers = h
+        return {start() {}, stop() {}, send}
+    })
+    dashboard.start()
+    handlers.onMessage({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, containers: {
+        "alpha-1": [{id: "restart-title", label: "Restart", section: "Lifecycle", danger: false}],
+    }})
+    const {wrapper} = await mountContainer(serve(), dashboard)
+    await wrapper.get('header [aria-label="Actions for alpha-1"]').trigger("click")
+    await flushPromises()
+    const item = document.querySelector<HTMLElement>('[role="menuitem"]')
+        ?? wrapper.find('[role="menuitem"]').element as HTMLElement
+    item.click()
+    await flushPromises()
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({type: "run_menu_item", item_id: "restart-title"}))
+    handlers.onMessage({type: "action_menus", v: PROTOCOL_VERSION, disabled: true})
+    await flushPromises()
+    expect(wrapper.find('[aria-label="Actions for alpha-1"]').exists()).toBe(false)
+    wrapper.unmount()
 })

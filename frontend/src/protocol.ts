@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 13
+export const PROTOCOL_VERSION = 14
 
 export const CLOSE_UNAUTHORIZED = 4001
 export const CLOSE_PROTOCOL_MISMATCH = 4002
@@ -53,7 +53,15 @@ export interface CardSettings {type: "card_settings"; v: number; request_id?: st
 export interface CardSettingsError {type: "card_settings_error"; v: number; message: string}
 export interface GetCardSettings {type: "get_card_settings"; v: number}
 export interface SetCardSettings {type: "set_card_settings"; v: number; request_id?: string; card: string[] | null; popup: string[] | null}
-export type ClientMessage = ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | GetCardSettings | SetCardSettings
+export interface GetActionMenus {type: "get_action_menus"; v: number}
+export interface RunMenuItem {type: "run_menu_item"; v: number; request_id: string; item_id: string}
+export interface ActionMenuItem {id: string; label: string; section: string; danger: boolean}
+export interface ActionMenus {type: "action_menus"; v: number; disabled: boolean; containers?: Record<string, ActionMenuItem[]>}
+export interface ActionStarted {type: "action_started"; v: number; request_id: string; entry_id: number}
+export interface ActionRejected {type: "action_rejected"; v: number; request_id: string; reason: string}
+export interface ActionEntry {entry_id: number; argv: string[]; target: string; origin: string; state: string; finished: boolean; status?: number | null; refused?: string | null; error?: string | null}
+export interface ActionState {type: "action_state"; v: number; entries: ActionEntry[]}
+export type ClientMessage = GetActionMenus | RunMenuItem | ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | GetCardSettings | SetCardSettings
 
 export interface ColumnHead {
     name: string
@@ -175,7 +183,7 @@ export interface SubscribeError {
     message: string
 }
 
-export type ServerMessage = ServerHello | FrontPage | Status | TranscriptAppend | SubscribeError | ContainerDetails | ContainerDetailsError | CardSettings | CardSettingsError
+export type ServerMessage = ActionMenus | ActionStarted | ActionRejected | ActionState | ServerHello | FrontPage | Status | TranscriptAppend | SubscribeError | ContainerDetails | ContainerDetailsError | CardSettings | CardSettingsError
 
 /** One row of `GET /api/repos/{prefix}/sessions` (REST, not the WebSocket). */
 export interface SessionSummary {

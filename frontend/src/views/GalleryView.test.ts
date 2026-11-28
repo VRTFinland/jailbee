@@ -115,7 +115,7 @@ describe("GalleryView", {timeout: 30_000}, () => {
                     ["primary", false], ["tonal", false]])
             expect(buttons.slice(-2).map((b) => [b.text(), b.find("svg").exists()]))
                 .toEqual([["New container", true], ["Settings", true]])
-            const iconButtons = panel.findAll(".icon-button")
+            const iconButtons = panel.findAll(".icon-button").filter(button => button.attributes("aria-label") !== "Actions for sample")
             expect(iconButtons.slice(0, 8).map((b) => b.attributes("aria-label"))).toEqual(["Menu", "Close", "Menu (tonal)", "Settings (tonal, disabled)", "Settings (disabled)", "Message agent (row target)", "Actions for feat-reader-chrome", "Actions for dev-ork"])
             for (const name of ["Discard answers", "Optional note", "Previous (Shift+Enter)", "Next (Enter)"]) {
                 expect(iconButtons.some(button => button.attributes("aria-label") === name)).toBe(true)

@@ -14,6 +14,7 @@ import TranscriptImage from "../components/ui/TranscriptImage.vue"
 import Button from "../components/ui/Button.vue"
 import Dialog from "../components/ui/Dialog.vue"
 import Field from "../components/ui/Field.vue"
+import ActionMenu from "../components/ui/ActionMenu.vue"
 import Menu from "../components/ui/Menu.vue"
 import MenuRow from "../components/ui/MenuRow.vue"
 import Select from "../components/ui/Select.vue"
@@ -211,6 +212,17 @@ function typeStyle(token: string): Record<string, string> {
                         </div>
                     </div>
 
+                    <div class="group" data-group="actions">
+                        <h3 class="group-title">Actions</h3>
+                        <ActionMenu label="Actions for sample" :items="[
+                            {id: 'restart', label: 'Restart', section: 'Lifecycle', danger: false},
+                            {id: 'destroy', label: 'Destroy', section: 'Lifecycle', danger: true},
+                            {id: 'diff', label: 'Show diff', section: 'Git', danger: false},
+                            {id: 'pr', label: 'Create PR', section: 'PR', danger: false},
+                            {id: 'network', label: 'Strict', section: 'Network', danger: false},
+                            {id: 'rename', label: 'Rename…', section: 'More', danger: false},
+                        ]" />
+                    </div>
                     <div class="group">
                         <h3 class="group-title">Switches</h3>
                         <div class="samples">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ContainerActions from "../components/ContainerActions.vue"
 import TitleBar from "../components/TitleBar.vue"
 import {computed, nextTick, ref, watch} from "vue"
 import {useRoute, useRouter} from "vue-router"
@@ -145,7 +146,7 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
 
 <template>
     <div>
-        <TitleBar @readable-top="readableTop = $event" :title="name" :crumbs="crumbs" />
+        <TitleBar @readable-top="readableTop = $event" :title="name" :crumbs="crumbs"><ContainerActions :name="name" /></TitleBar>
         <div class="page">
             <p v-if="info?.child" class="parent">
                 Child of <router-link v-if="info.child.orchestrator" :to="{name: 'container', params: {name: info.child.orchestrator}}">{{ info.child.orchestrator_short_name }}</router-link><span v-else>{{ info.child.orchestrator_short_name }}</span>

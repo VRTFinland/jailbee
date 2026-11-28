@@ -6,6 +6,8 @@ import {inject, reactive, type InjectionKey} from "vue"
 import {
     PROTOCOL_VERSION,
     type ChatAvailability,
+    type ActionMenuItem,
+    type ActionEntry,
     type ContainerDetailsView,
     type CardSettings,
     type ClientMessage,
@@ -27,6 +29,10 @@ export interface SocketLike {
 export type SocketFactory = (handlers: SocketHandlers) => SocketLike
 
 export interface DashboardState {
+    actionsDisabled: boolean
+    actionMenus: Record<string, ActionMenuItem[]>
+    actionEntries: ActionEntry[]
+    actionNotice: string | null
     view: FrontPageView | null
     status: string | null
     connected: boolean
@@ -58,6 +64,10 @@ function keyId(key: FollowKey): string {
 
 export class Dashboard {
     readonly state = reactive<DashboardState>({
+        actionsDisabled: true,
+        actionMenus: {},
+        actionEntries: [],
+        actionNotice: null,
         view: null,
         status: null,
         connected: false,
@@ -68,6 +78,10 @@ export class Dashboard {
         cardSettingsError: null,
         cardSettingsPending: false,
     })
+    private actionSerial = 0
+    private readonly actionRequests = new Set<string>()
+    private readonly actionRuns = new Set<number>()
+    private readonly actionFinished = new Set<number>()
     private socket: SocketLike | null = null
     private readonly follows = new Map<string, Follow>()
     private settingsSerial = 0
@@ -130,6 +144,12 @@ export class Dashboard {
         }
     }
 
+    runMenuItem(item_id: string): void {
+        const request_id = `action-${++this.actionSerial}`
+        this.actionRequests.add(request_id)
+        this.socket?.send({type: "run_menu_item", v: PROTOCOL_VERSION, request_id, item_id})
+    }
+
     /** Cancel removes the callback: late responses cannot resurrect a closed panel. */
     containerDetails(name: string, receive: (details: ContainerDetailsView | null, error?: string) => void): () => void {
         if (!this.socket || !this.state.connected) {
@@ -180,8 +200,34 @@ export class Dashboard {
         })
     }
 
+    private reportActionFinishes(): void {
+        for (const entry of this.state.actionEntries) {
+            if (entry.finished && this.actionRuns.has(entry.entry_id) && !this.actionFinished.has(entry.entry_id)) {
+                this.actionFinished.add(entry.entry_id)
+                this.state.actionNotice = `${entry.argv.join(" ")} ${entry.state === "done" ? "completed" : "failed"}`
+            }
+        }
+    }
+
     private handle(message: ServerMessage): void {
         switch (message.type) {
+            case "action_menus":
+                this.state.actionsDisabled = message.disabled
+                this.state.actionMenus = message.containers ?? {}
+                break
+            case "action_started":
+                if (this.actionRequests.has(message.request_id)) {
+                    this.actionRuns.add(message.entry_id)
+                    this.reportActionFinishes()
+                }
+                break
+            case "action_rejected":
+                if (this.actionRequests.has(message.request_id)) this.state.actionNotice = message.reason
+                break
+            case "action_state":
+                this.state.actionEntries = message.entries
+                this.reportActionFinishes()
+                break
             case "card_settings":
                 this.state.cardSettings = message
                 this.state.cardSettingsError = null
@@ -203,10 +249,12 @@ export class Dashboard {
                 this.state.device = message.device_name
                 this.state.uploads = message.uploads ?? null
                 this.socket?.send({type: "get_card_settings", v: PROTOCOL_VERSION})
+                this.socket?.send({type: "get_action_menus", v: PROTOCOL_VERSION})
                 for (const entry of this.follows.values()) this.subscribe(entry)
                 break
             case "front_page":
                 this.state.view = message.view
+                this.socket?.send({type: "get_action_menus", v: PROTOCOL_VERSION})
                 break
             case "status":
                 this.state.status = message.message

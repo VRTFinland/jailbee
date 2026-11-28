@@ -23,9 +23,10 @@ function viewWith(name: string, seq: number): FrontPageView {
 
 function setup(refreshMs = 60_000, openSettings = vi.fn()) {
     let handlers: SocketHandlers | null = null
+    const send = vi.fn()
     const dashboard = new Dashboard((h): SocketLike => {
         handlers = h
-        return {start() {}, stop() {}, send() {}}
+        return {start() {}, stop() {}, send}
     })
     dashboard.start()
     const push = (view: FrontPageView) => {
@@ -45,7 +46,7 @@ function setup(refreshMs = 60_000, openSettings = vi.fn()) {
             provide: {[DASHBOARD]: dashboard, "open-settings": openSettings},
         },
     })
-    return {wrapper, push}
+    return {wrapper, push, send, message: (message: any) => handlers!.onMessage(message)}
 }
 
 describe("FrontPage", () => {
@@ -190,4 +191,58 @@ describe("FrontPage", () => {
         expect(wrapper.text()).toContain("alpha-3")
         expect(vi.getTimerCount()).toBe(0)
     })
+})
+
+
+describe("browser container actions", () => {
+    it("renders server choices, sends only their id, and reports its completed run", async () => {
+        const {wrapper, message, send} = setup()
+        message({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, containers: {
+            "alpha-1": [{id: "opaque-restart", label: "Restart", section: "Lifecycle", danger: false}],
+        }})
+        await nextTick()
+        await wrapper.get('[aria-label="Actions for alpha-1"]').trigger("click")
+        await flushPromises()
+        const item = document.querySelector<HTMLElement>('[role="menuitem"]')
+            ?? wrapper.find('[role="menuitem"]').element as HTMLElement
+        expect(item.textContent).toContain("Restart")
+        item.click()
+        await flushPromises()
+        const request = send.mock.calls.map(call => call[0]).find(m => m.type === "run_menu_item")
+        expect(request.item_id).toBe("opaque-restart")
+        expect(request.argv).toBeUndefined()
+        message({type: "action_started", v: PROTOCOL_VERSION, request_id: request.request_id, entry_id: 123})
+        message({type: "action_state", v: PROTOCOL_VERSION, entries: [{entry_id: 123, argv: ["restart", "alpha-1"], target: "alpha-1", origin: "Phone", state: "running", finished: false}]})
+        await nextTick()
+        expect(wrapper.find('[aria-label="Actions: 1 running, 0 need attention"]').exists()).toBe(true)
+        message({type: "action_state", v: PROTOCOL_VERSION, entries: [{entry_id: 123, argv: ["restart", "alpha-1"], target: "alpha-1", origin: "Phone", state: "done", finished: true, status: 0}]})
+        await nextTick()
+        expect(wrapper.text()).toContain("restart alpha-1 completed")
+        message({type: "action_menus", v: PROTOCOL_VERSION, disabled: true})
+        await nextTick()
+        expect(wrapper.find('[aria-label="Actions for alpha-1"]').exists()).toBe(false)
+        expect(wrapper.find('[aria-label^="Actions:"]').exists()).toBe(false)
+        wrapper.unmount()
+    })
+})
+
+
+it("opens actions on desktop right-click without navigating and suppresses e-ink notices", async () => {
+    updateSettings({displayProfile: "eink"})
+    const {wrapper, message} = setup()
+    message({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, containers: {
+        "alpha-1": [{id: "restart", label: "Restart", section: "Lifecycle", danger: false}],
+    }})
+    await nextTick()
+    await wrapper.get('[data-container="alpha-1"]').trigger("contextmenu")
+    await flushPromises()
+    expect(document.querySelector('[role="menuitem"]')?.textContent ?? wrapper.find('[role="menuitem"]').text()).toContain("Restart")
+    message({type: "action_state", v: PROTOCOL_VERSION, entries: [{entry_id: 42, argv: ["restart"], target: "alpha-1", origin: "Phone", state: "failed", finished: true}]})
+    message({type: "action_rejected", v: PROTOCOL_VERSION, request_id: "other-tab", reason: "Do not interrupt"})
+    await nextTick()
+    expect(wrapper.find('[aria-label="Actions: 0 running, 1 need attention"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain("Do not interrupt")
+    expect(wrapper.find('.action-notice').exists()).toBe(false)
+    wrapper.unmount()
+    updateSettings({displayProfile: "normal"})
 })
