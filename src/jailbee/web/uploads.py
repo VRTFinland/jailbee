@@ -159,7 +159,7 @@ def write(
                 size += len(chunk)
             attachment.file.seek(0)
             written.append(
-                {"name": attachment.name, "size": size, "sha256": digest.hexdigest(), "path": path}
+                {"name": attachment.name[:255], "size": size, "sha256": digest.hexdigest(), "path": path}
             )
             # Allow startup plus one second per MiB; even a stalled exec must finish.
             result = incus.exec_bytes(

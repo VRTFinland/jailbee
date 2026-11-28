@@ -390,7 +390,8 @@ def test_web_chat_delivers_and_audits_exact_message(home, tmp_path, monkeypatch,
         assert json.loads(event.source)["text"] == "hello\nworld"
 
 
-def test_multipart_upload_writes_and_audits_file(home, monkeypatch):
+@pytest.mark.parametrize("original_name", ["../../evil.txt", "x" * 300 + ".txt"])
+def test_multipart_upload_writes_and_audits_file(home, monkeypatch, original_name):
     from unittest.mock import Mock
 
     from sqlalchemy import select
@@ -421,7 +422,7 @@ def test_multipart_upload_writes_and_audits_file(home, monkeypatch):
         response = client.post(
             f"/api/repos/alpha/sessions/claude/{SESSION_A}/messages",
             data={"text": "hello"},
-            files={"files": ("../../evil.txt", b"abc")},
+            files={"files": (original_name, b"abc")},
         )
         assert response.json()["code"] == "delivered"
     assert incus.exec_bytes.call_args.kwargs["input_file"] is not None
@@ -433,7 +434,7 @@ def test_multipart_upload_writes_and_audits_file(home, monkeypatch):
             0
         ]
         record = json.loads(event.source)["attachments"][0]
-        assert record["name"] == "../../evil.txt"
+        assert record["name"] == original_name[:255]
         assert record["size"] == 3
         assert (
             record["sha256"] == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
