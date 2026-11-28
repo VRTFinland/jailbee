@@ -29,3 +29,14 @@ it("loads only when visible and exposes an image control", async () => {
     wrapper.unmount()
     expect(disconnect).toHaveBeenCalled()
 })
+
+it("shows an unavailable message when the image request fails", async () => {
+    vi.stubGlobal("IntersectionObserver", undefined)
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ok: false}))
+    const wrapper = mount(TranscriptImage, {props: {url: "/missing"}})
+    expect(wrapper.text()).toContain("Loading image...")
+    await flushPromises()
+    expect(wrapper.text()).toContain("Image unavailable.")
+    expect(wrapper.find("img").exists()).toBe(false)
+    wrapper.unmount()
+})
