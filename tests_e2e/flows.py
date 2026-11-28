@@ -27,16 +27,15 @@ def log_in_with_pin(page: Page, url: str, pin: str) -> None:
     ).to_be_visible()
 
 
-def pause_reader_follow(
-    page: Page, *, title_visible: bool = True, from_end: bool = True
-) -> None:
+def pause_reader_follow(page: Page, *, title_visible: bool = True, from_end: bool = True) -> None:
     """Read from the top with real input; question navigation may already have left the end."""
     if from_end:
         page.wait_for_function("""() => {
             const bottom = document.querySelector('.transcript')?.getBoundingClientRect().bottom;
             const composer = document.querySelector('.agent-composer');
             const boundary = Math.min(composer?.getBoundingClientRect().top ?? innerHeight,
-                document.querySelector('.bottom-guard')?.getBoundingClientRect().top ?? innerHeight);
+                document.querySelector('.bottom-guard')?.getBoundingClientRect().top ?? innerHeight
+            );
             return bottom !== undefined && Math.abs(bottom - boundary) <= 2;
         }""")
     page.mouse.wheel(0, -100000)

@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Page, expect
 
-from tests_e2e.server import E2EServer
 from tests_e2e.flows import pause_reader_follow
+from tests_e2e.server import E2EServer
 from tests_e2e.test_session_reading import TITLE, open_transcript
 
 
