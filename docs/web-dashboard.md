@@ -278,9 +278,11 @@ Escape or the close button clears selection.
 Accounts is read-only: login management stays on the host. The egress panel
 shows each rule's scope; container rules can be removed, while adding a rule
 requires the network unlock. Repository rules are read-only. Snapshot,
-service, mount, orchestration, agent and credential-group actions appear only
-when the policy permits them. Outbox browsing shows command output, not a
-separate outbox management view.
+service, mount, orchestration and per-container agent actions appear only when
+the policy permits them. Mount-root allowances use the web policy independently
+of SSH; host paths are not sent to the browser. Credential-group changes remain
+host-only under the current remote policy. Outbox browsing shows a read-only
+proposal list in expanded output, not a separate outbox management view.
 
 The e-ink display profile keeps the queue still: new output raises a notice
 instead of repainting expanded output live, and completion notices are
