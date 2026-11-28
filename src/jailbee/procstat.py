@@ -379,6 +379,11 @@ class SampleInput:
 
     Deliberately not ``ContainerInfo``: keeping jailbee's model out of this
     module is what lets the tests drive it from a fake filesystem.
+
+    ``cpu_usage_ns`` comes from Incus's own ``state.cpu.usage``, not from the
+    per-process deltas, so the CPU figure survives a host where the cgroup
+    files cannot be read (the process list is then empty). Do not derive one
+    from the other.
     """
 
     name: str

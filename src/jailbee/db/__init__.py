@@ -28,6 +28,10 @@ from jailbee.db.models import SchemaMeta
 
 log = logging.getLogger(__name__)
 
+# Parallel branches that each add a migration tend to pick the same N. Git
+# merges the constant cleanly (both wrote the same literal), so the lost
+# `_MIGRATIONS` step is silent: keep one at N, renumber the other to N+1,
+# bump this, and register the step.
 CURRENT_SCHEMA_VERSION = 33
 
 

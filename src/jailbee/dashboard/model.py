@@ -306,6 +306,12 @@ def registered_repo_roots(*, scope: RemoteRepoScope | None = None) -> list[Path]
     has no config file — the scratch case, which is a real repo with real
     containers. A row whose directory is gone is skipped; the dashboard never
     prunes the registry (``refresh_all`` does).
+
+    The registry is the only source of repos besides the launch cwd; every
+    other repo is swept into view-only "(orphan)" groups. So "all repos are
+    orphans except the cwd one" means the table was emptied, not a dashboard
+    bug. Only ``jb init``, ``jb apply`` and ``jb new`` write it, so the
+    recovery is ``jb apply`` per repo.
     """
     from sqlmodel import Session, select
 

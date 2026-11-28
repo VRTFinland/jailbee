@@ -9401,6 +9401,7 @@ def branch_cmd(
             help="Branch to put the tree on (default: the one already checked out).",
         ),
     ] = None,
+    # Long-only on purpose: `-c` is `--config` (ConfigOption) on every command.
     container: Annotated[
         str | None,
         typer.Option(

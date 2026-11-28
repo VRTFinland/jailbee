@@ -13,6 +13,13 @@ An entry keyed by digest (`/v2/<repo>/blobs/sha256:<hex>`, likewise
 is served to every pull until the file is removed — and removing it under a
 running nginx is safe: a missing cache file is a miss, fetched again.
 
+A shorter `proxy_cache_valid` would not flush a corrupt entry: nginx
+revalidates an expired one with the stored ETag, the S3 upstream answers 304
+for the bytes it originally sent, and the corrupt body is marked fresh again.
+Entries skipped as ``status`` (e.g. Content-Encoding) are never hashed; a wrong
+verdict here *deletes* good entries, so suspect that classification first if
+many entries look corrupt at once.
+
 Output records, by `type`: `total`, `progress`, `corrupt`, `summary` — parsed
 by `jailbee.registry_cache`.
 """

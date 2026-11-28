@@ -17,7 +17,11 @@ to add one, and two holders on a host can each be logged into it. Slot names
 are derived from the account, so they collide, and a colliding name gets a
 disambiguator rather than a refusal — see `Slot` for the grammar and
 `_disambiguated_slot` for the rule. The invariant is one *login* per file,
-never one account per file.
+never one account per file. Independent logins do not rotate under each other,
+so the pool restricts only where a *stored* grant is restored, never how many
+places an account is logged into. Switching is always a credential-file
+replacement, never a `/logout`: Claude Code may revoke the refresh token of
+the account being left, which kills every stored copy of that grant too.
 
 **No state but the filesystem.** A file in `store_dir(adapter)` is parked; the
 file in `holder_dir(adapter, cfg)` is live. There is no ledger, so nothing can

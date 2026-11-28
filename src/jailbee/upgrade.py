@@ -84,6 +84,12 @@ class UpgradeNote:
     base build" alone does not let anyone judge whether it matters to them,
     while "install.sh now installs ripgrep and fd" does. One line, no
     trailing period, phrased as what changed.
+
+    Write one entry per reason, naming only the actions that reason needs;
+    several may share a version. `reason` renders under every action the
+    entry declares, so one entry listing both `base_build` and `apply` shows
+    each action the other's reasons. Check the wording by rendering it with
+    `advice_lines`, not by reading the manifest.
     """
 
     version: tuple[int, int, int]

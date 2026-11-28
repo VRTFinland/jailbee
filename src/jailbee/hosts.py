@@ -95,6 +95,10 @@ def apply_hosts(
 ) -> None:
     """Write the jailbee-managed block into the container's /etc/hosts.
 
+    Mode-dependent callers must go through `sync_hosts`, not this or
+    `clear_hosts` directly: that is the one per-mode decision, and bypassing
+    it breaks the mirror hostname in loose containers.
+
     By default, derives the IP set from the live ACL (`<repo>-allowlist`)
     so /etc/hosts always mirrors what the ACL actually allows. Callers
     that have just resolved hostnames themselves should pass `entries=`
