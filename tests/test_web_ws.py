@@ -261,6 +261,42 @@ def test_card_settings_adds_unseen_surface_defaults(started, monkeypatch) -> Non
         assert ws.receive_json()["popup"] == []
 
 
+def test_legacy_card_selection_applies_new_defaults_once(started, monkeypatch) -> None:
+    from jailbee.web import card_settings
+
+    client, token = started
+    with get_engine().begin() as conn:
+        conn.exec_driver_sql(
+            "INSERT INTO view_prefs (frontend, card_fields, popup_fields, seen_card_fields) "
+            "VALUES (?, ?, ?, NULL)",
+            ("web", "[]", '["cpu"]'),
+        )
+    monkeypatch.setattr(
+        card_settings,
+        "FIELDS",
+        (
+            *card_settings.FIELDS,
+            ("future_card", "Future card", True, False),
+            ("future_popup", "Future popup", False, True),
+        ),
+    )
+    with client.websocket_connect("/api/ws") as ws:
+        ws.send_text(auth(token))
+        ws.receive_json()
+        ws.send_json({"type": "get_card_settings", "v": PROTOCOL_VERSION})
+        legacy = ws.receive_json()
+        assert legacy["card"] == ["future_card"]
+        assert legacy["popup"] == ["cpu", "future_popup"]
+        ws.send_json(
+            {"type": "set_card_settings", "v": PROTOCOL_VERSION, "card": [], "popup": ["cpu"]}
+        )
+        saved = ws.receive_json()
+        assert saved["card"] == [] and saved["popup"] == ["cpu"]
+        ws.send_json({"type": "get_card_settings", "v": PROTOCOL_VERSION})
+        reread = ws.receive_json()
+        assert reread["card"] == [] and reread["popup"] == ["cpu"]
+
+
 def test_card_settings_broadcast_validation_and_last_write(started: tuple[TestClient, str]) -> None:
     client, token = started
     with client.websocket_connect("/api/ws") as a, client.websocket_connect("/api/ws") as b:
