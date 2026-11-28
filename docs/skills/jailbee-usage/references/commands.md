@@ -1565,8 +1565,12 @@ Restricted remote sessions cannot edit host preferences. Auto selects
 and always over SSH (`SSH_CONNECTION` or `SSH_TTY` set).
 Optional `gdbus` closes resolved desktop notifications and detects actions;
 a supported click attempts X11 terminal focus through `wmctrl`/`WINDOWID`.
-OSC is sanitized, informational and cannot withdraw resolved notices. Reconnects
-do not repeat already delivered keys during a dashboard run.
+OSC is sanitized, informational and cannot withdraw resolved notices. Notices
+present when the dashboard starts are not shown; reconnects do not repeat
+already delivered keys during a dashboard run. In the web dashboard, one-shot
+notices (agent messages, child reports, finished actions) clear when their
+session or container is opened or the notification is clicked, and expire
+unopened after seven days.
 
 Inside a container, `jailbee notify [TITLE] [--body TEXT]` queues a plain-text
 notification and exits 0 without waiting for delivery. Title/body limits are

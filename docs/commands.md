@@ -761,8 +761,9 @@ through the terminal. Over SSH (`SSH_CONNECTION` or `SSH_TTY` set) it always use
 OSC, even with a forwarded display. Missing desktop tools are harmless.
 With optional `gdbus`, resolution closes D-Bus notifications and supported
 click actions attempt to focus the terminal (`wmctrl` + X11 `WINDOWID`). OSC
-notifications are informational and cannot be closed on resolution. A reconnect
-to the state service does not replay delivered notifications in the same run.
+notifications are informational and cannot be closed on resolution. Notices
+that already exist when the dashboard starts are not shown, and a reconnect to
+the state service does not replay delivered notifications in the same run.
 See [notification configuration](config.md#dashboardnotifications---terminal-desktop-notifications).
 
 ### `jailbee notify` (inside a container)

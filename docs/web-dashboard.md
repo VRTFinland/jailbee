@@ -351,7 +351,15 @@ computer can differ. Enabling asks for browser permission. A hidden dashboard
 tab shows system notifications; a visible tab relies on its in-app indicators.
 The tab title and favicon count unresolved notifications even without browser
 permission. Clicking opens the relevant session, with its questions when
-applicable, or the container view when there is no session.
+applicable, the container view when there is no session, or the dashboard
+itself for an action that ran outside any repository.
+
+Waiting and question notices clear when their cause ends. One-shot notices
+(agent messages, child reports, finished actions) clear when you open the item:
+the session view clears that session's, the container view the container's
+notices that name no session, and clicking a notification clears that one. An
+unopened one-shot notice expires after seven days. Notifications that already
+existed when the page loads are not shown again; only later ones are.
 
 Browser notifications and Web Push require **HTTPS or localhost**. Over plain
 HTTP on another machine, Settings explains the restriction and disables the
