@@ -87,10 +87,15 @@ def test_incomplete_claude_session_makes_container_totals_unknown(
 ) -> None:
     client, token = started
     summaries = (
-        AgentSummary("claude", "busy", None, None, 1,
-                     sessions=(SessionMark("busy", fresh_tokens=50, cache_read_tokens=100),)),
-        AgentSummary(unknown_agent, "waiting", None, None, 1,
-                     sessions=(SessionMark("waiting"),)),
+        AgentSummary(
+            "claude",
+            "busy",
+            None,
+            None,
+            1,
+            sessions=(SessionMark("busy", fresh_tokens=50, cache_read_tokens=100),),
+        ),
+        AgentSummary(unknown_agent, "waiting", None, None, 1, sessions=(SessionMark("waiting"),)),
     )
     snap = snapshot_of(repo_group("alpha", container("alpha-one", agent_status=summaries)))
     page = json.loads(first_page(client, token, factory, snap))
