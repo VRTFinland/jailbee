@@ -47,7 +47,9 @@ def test_multiple_attachments_and_drop(
     page.locator(".composer").evaluate("""el => {
         const dt = new DataTransfer();
         dt.items.add(new File(['three'], 'three.txt', {type: 'text/plain'}));
-        el.dispatchEvent(new DragEvent('drop', {bubbles: true, cancelable: true, dataTransfer: dt}));
+        el.dispatchEvent(new DragEvent('drop', {
+            bubbles: true, cancelable: true, dataTransfer: dt
+        }));
     }""")
     expect(page.get_by_text("three.txt (5 bytes)")).to_be_visible()
     page.route("**/messages", lambda route: route.fulfill(status=500))
@@ -66,10 +68,14 @@ def test_image_paste_keeps_text_paste_unblocked(
     field = page.get_by_role("textbox", name="Message agent")
     field.evaluate("""el => {
         const dt = new DataTransfer();
-        const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a6r8AAAAASUVORK5CYII='), c => c.charCodeAt(0));
+        const encoded = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwC' +
+            'AAAAC0lEQVR42mP8/x8AAwMCAO+a6r8AAAAASUVORK5CYII=';
+        const png = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
         dt.items.add(new File([png], 'paste.png', {type: 'image/png'}));
         dt.setData('text/plain', 'ordinary text');
-        el.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData: dt}));
+        el.dispatchEvent(new ClipboardEvent('paste', {
+            bubbles: true, cancelable: true, clipboardData: dt
+        }));
     }""")
     expect(page.get_by_text("paste.png", exact=False)).to_be_visible()
     field.fill("ordinary text")
