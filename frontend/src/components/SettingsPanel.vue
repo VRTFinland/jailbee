@@ -4,6 +4,7 @@
 import {computed, onMounted, ref} from "vue"
 import {notificationTypes} from '../browserNotifications'
 import {enablePush, disablePush} from '../pushNotifications'
+import {needsHomeScreenInstall} from '../iosPush'
 import {useRouter} from "vue-router"
 import {fetchSession, logout, renameSession} from "../api"
 import {useDashboard} from "../dashboard"
@@ -57,6 +58,7 @@ async function signOut() {
 }
 const secureNotifications = globalThis.isSecureContext === true
 const supportsNotifications = typeof Notification !== 'undefined'
+const homeScreenInstallHint = needsHomeScreenInstall()
 const notificationPermissionError = ref('')
 const permissionPending = ref(false)
 const notificationControlsDisabled = computed(() => !secureNotifications || !supportsNotifications || !dashboard?.state.notificationSettings || dashboard.state.notificationSettingsPending || permissionPending.value)
@@ -152,6 +154,7 @@ function number(event: Event): number {
             <p class="muted">These choices are saved on the server for this login session.</p>
             <p v-if="!secureNotifications" role="note">Needs HTTPS or localhost. <a href="https://jailbee.gisgro.io/docs/web-dashboard/#behind-a-reverse-proxy" target="_blank" rel="noopener noreferrer">Set up HTTPS with a reverse proxy</a>.</p>
             <p v-else-if="!supportsNotifications" role="note">Browser notifications are not supported by this browser.</p>
+            <p v-if="homeScreenInstallHint" role="note">On iPhone and iPad, push notifications need the installed app: tap Share, then Add to Home Screen to install JailBee to your home screen, and open it from there.</p>
             <p v-if="dashboard?.state.notificationSettingsError" role="alert">{{ dashboard.state.notificationSettingsError }}</p>
             <p v-if="notificationPermissionError" role="alert">{{ notificationPermissionError }}</p>
             <label class="switch-row">

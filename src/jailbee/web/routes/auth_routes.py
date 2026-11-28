@@ -246,6 +246,9 @@ def save_notification_settings(
 ) -> NotificationSettings:
     if authed.session.id <= 0:
         raise HTTPException(status_code=409, detail="Notification settings need a logged-in device")
+    if not body.browser_enabled:
+        # Off means off for push too, even if the browser could not unsubscribe.
+        ctx.push_subscriptions.delete(authed.session.id)
     return ctx.notification_settings.put(authed.session.id, body)
 
 

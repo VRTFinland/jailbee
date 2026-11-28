@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
@@ -12,6 +13,7 @@ from jailbee.web.push_transport import PushDeliveryError, PushSend, send_push
 if TYPE_CHECKING:
     from jailbee.state_service.protocol import UserNotification
     from jailbee.web.context import WebContext
+    from jailbee.web.push_subscriptions import PushTarget
 
 log = logging.getLogger(__name__)
 
@@ -39,25 +41,40 @@ def notification_payload(notice: UserNotification) -> dict[str, Any]:
     }
 
 
+GONE = (404, 410)
+"""Push service answers meaning the subscription no longer exists."""
+
+
 class PushDelivery:
     def __init__(self, ctx: WebContext, send: PushSend = send_push) -> None:
         self.ctx = ctx
         self.send = send
-        self._presence: dict[object, tuple[int, bool]] = {}
+        # connection -> (session id, login token hash or None, visible)
+        self._presence: dict[object, tuple[int, str | None, bool]] = {}
         self._enrolled = asyncio.Event()
 
     def enrolled(self) -> None:
         self._enrolled.set()
 
-    def set_visible(self, connection: object, session_id: int, visible: bool) -> None:
+    def set_visible(
+        self, connection: object, session_id: int, visible: bool, *, login: str | None = None
+    ) -> None:
+        """``login`` (the token hash) pins presence to one login, so a reused
+        session id never inherits a revoked login's visible tab."""
         if session_id > 0:
-            self._presence[connection] = (session_id, visible)
+            self._presence[connection] = (session_id, login, visible)
 
     def disconnect(self, connection: object) -> None:
         self._presence.pop(connection, None)
 
     def visible(self, session_id: int) -> bool:
-        return any(owner == session_id and shown for owner, shown in self._presence.values())
+        return any(owner == session_id and shown for owner, _, shown in self._presence.values())
+
+    def _target_visible(self, target: PushTarget) -> bool:
+        return any(
+            shown and owner == target.session_id and login in (None, target.login)
+            for owner, login, shown in self._presence.values()
+        )
 
     async def run(self) -> None:
         if not await asyncio.to_thread(self.ctx.push_subscriptions.active, self.ctx.deps.clock()):
@@ -74,47 +91,78 @@ class PushDelivery:
                     continue
                 notices = source.notifications()
                 if generation != current_generation:
-                    # Replay is authoritative history, including on service reconnect.
-                    seen, generation = notices, current_generation
-                    continue
-                changed = [n for key, n in notices.items() if seen.get(key) != n]
-                seen = notices
+                    # Replay is authoritative history, including on service reconnect:
+                    # never re-announce it, but close what resolved while away.
+                    changed = [n for n in notices.values() if n.resolved]
+                else:
+                    changed = [n for key, n in notices.items() if seen.get(key) != n]
+                    # A notice dropped without a resolved update is resolved too.
+                    changed += [
+                        replace(n, resolved=True)
+                        for key, n in seen.items()
+                        if key not in notices and not n.resolved
+                    ]
+                seen, generation = notices, current_generation
                 for notice in changed:
-                    if notice.resolved or not self.ctx.scope.allows(notice.prefix):
-                        continue
-                    await self.deliver(notice)
+                    if self.ctx.scope.allows(notice.prefix):
+                        await self.deliver(notice)
         finally:
             self.ctx.hub.detach(subscriber)
 
     async def deliver(self, notice: UserNotification) -> None:
-        """Extension seam for close pushes; all provider work is outside DB scopes."""
-        visible_at_arrival = {owner for owner, shown in self._presence.values() if shown}
-        subscriptions = await asyncio.to_thread(
-            self.ctx.push_subscriptions.active, self.ctx.deps.clock()
-        )
-        for session_id, subscription in subscriptions:
-            if session_id in visible_at_arrival:
+        """Push ``notice`` to each eligible device, or close it where it was shown.
+
+        A close ignores visibility and type filters: it only removes what this
+        device was already pushed. All provider work is outside DB scopes.
+        """
+        store = self.ctx.push_subscriptions
+        targets = await asyncio.to_thread(store.active, self.ctx.deps.clock())
+        if notice.resolved:
+            for target in targets:
+                if await asyncio.to_thread(store.was_shown, target, notice.key):
+                    await self._send(target, {"kind": "close", "tag": notice.key})
+            await asyncio.to_thread(store.forget, notice.key)
+            return
+        visible_at_arrival = [t for t in targets if self._target_visible(t)]
+        for target in targets:
+            if target in visible_at_arrival:
                 continue
-            prefs = await asyncio.to_thread(self.ctx.notification_settings.get, session_id)
+            prefs = await asyncio.to_thread(self.ctx.notification_settings.get, target.session_id)
             if (
                 not prefs.browser_enabled
                 or notice.type not in prefs.enabled_types
-                or self.visible(session_id)
+                or self._target_visible(target)
             ):
                 continue
-            # A failed device must not prevent delivery to the other devices.
-            for attempt in range(2):
-                try:
+            if await self._send(target, notification_payload(notice)):
+                await asyncio.to_thread(store.mark_shown, target, notice.key)
+
+    async def _send(self, target: PushTarget, payload: dict[str, Any]) -> bool:
+        """One device, at most one retry. A failed device must not prevent
+        delivery to the others; a gone one is removed and never retried."""
+        store = self.ctx.push_subscriptions
+        for attempt in range(2):
+            # Re-check before every attempt: logout, expiry or re-enrollment
+            # during a retry delay must stop delivery to the old device.
+            if attempt and not await asyncio.to_thread(
+                store.is_current, target, self.ctx.deps.clock()
+            ):
+                return False
+            try:
+                await asyncio.to_thread(self.send, target.subscription, payload, self.ctx.push_keys)
+                return True
+            except PushDeliveryError as exc:
+                if exc.status in GONE:
                     await asyncio.to_thread(
-                        self.send, subscription, notification_payload(notice), self.ctx.push_keys
+                        store.remove, target.session_id, target.subscription.endpoint
                     )
-                    break
-                except PushDeliveryError as exc:
-                    if exc.status not in (None, 429) and (exc.status is None or exc.status < 500):
-                        break
-                    if attempt == 0:
-                        await asyncio.sleep(0.25)
-                except Exception:
-                    # Do not log endpoint/key/auth details, even inside an exception.
-                    log.warning("Could not deliver a web push notification")
-                    break
+                    return False
+                if exc.status is not None and exc.status != 429 and exc.status < 500:
+                    return False
+                if attempt == 0:
+                    await asyncio.sleep(0.25)
+            except Exception:
+                # Do not log endpoint/key/auth details, even inside an exception.
+                log.warning("Could not deliver a web push notification")
+                return False
+        return False

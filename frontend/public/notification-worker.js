@@ -4,6 +4,12 @@ self.addEventListener('push', event => {
         if (!event.data) return
         let payload
         try { payload = event.data.json() } catch { return }
+        if (payload.kind === 'close' && typeof payload.tag === 'string') {
+            // A resolution: close it whether or not an app window is visible.
+            const shown = await self.registration.getNotifications({tag: payload.tag})
+            for (const notification of shown) if (notification.tag === payload.tag) notification.close()
+            return
+        }
         if (payload.kind !== 'notification' || typeof payload.tag !== 'string' || typeof payload.title !== 'string') return
         const windows = await self.clients.matchAll({type: 'window', includeUncontrolled: true})
         if (windows.some(client => client.visibilityState === 'visible')) return

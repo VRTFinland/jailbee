@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import base64
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 from urllib.parse import urlsplit
 
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -80,25 +80,49 @@ class PushSubscription(BaseModel):
         return validate_endpoint(value)
 
 
+class PushTarget(NamedTuple):
+    """One live login's device. ``login`` is the login's stored token hash: unlike
+    the row id, which SQLite reuses, it never names a later login."""
+
+    session_id: int
+    login: str
+    subscription: PushSubscription
+
+
 class PushSubscriptionStore:
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
+        metadata = MetaData()
         self._table = Table(
             "web_push_subscriptions",
-            MetaData(),
+            metadata,
             Column("session_id", Integer, primary_key=True),
             Column("subscription_json", Text, nullable=False),
         )
-        self._table.create(engine, checkfirst=True)
-        # SQLite can reuse deleted session ids: revoke must erase device secrets.
+        # Which tags each device was pushed, so a resolution closes exactly those.
+        self._receipts = Table(
+            "web_push_receipts",
+            metadata,
+            Column("session_id", Integer, primary_key=True),
+            Column("endpoint", Text, primary_key=True),
+            Column("tag", Text, primary_key=True),
+        )
+        metadata.create_all(engine, checkfirst=True)
+        # SQLite can reuse deleted session ids: revoke must erase device secrets
+        # and receipts, and a removed subscription takes its receipts along.
         with engine.begin() as conn:
-            conn.execute(
-                text(
-                    "CREATE TRIGGER IF NOT EXISTS web_push_session_delete "
-                    "AFTER DELETE ON web_session BEGIN "
-                    "DELETE FROM web_push_subscriptions WHERE session_id = OLD.id; END"
-                )
-            )
+            for statement in (
+                "CREATE TRIGGER IF NOT EXISTS web_push_session_delete "
+                "AFTER DELETE ON web_session BEGIN "
+                "DELETE FROM web_push_subscriptions WHERE session_id = OLD.id; END",
+                "CREATE TRIGGER IF NOT EXISTS web_push_receipts_session_delete "
+                "AFTER DELETE ON web_session BEGIN "
+                "DELETE FROM web_push_receipts WHERE session_id = OLD.id; END",
+                "CREATE TRIGGER IF NOT EXISTS web_push_receipts_subscription_delete "
+                "AFTER DELETE ON web_push_subscriptions BEGIN "
+                "DELETE FROM web_push_receipts WHERE session_id = OLD.session_id; END",
+            ):
+                conn.execute(text(statement))
 
     def get(self, session_id: int) -> PushSubscription | None:
         with self._engine.connect() as conn:
@@ -134,13 +158,64 @@ class PushSubscriptionStore:
         with self._engine.begin() as conn:
             conn.execute(self._table.delete().where(self._table.c.session_id == session_id))
 
-    def active(self, now: datetime) -> list[tuple[int, PushSubscription]]:
+    def remove(self, session_id: int, endpoint: str) -> None:
+        """Drop a subscription the push service reported gone, unless the device
+        has meanwhile enrolled a different endpoint."""
+        current = self.get(session_id)
+        if current is None or current.endpoint != endpoint:
+            return
+        with self._engine.begin() as conn:
+            conn.execute(
+                self._table.delete().where(
+                    self._table.c.session_id == session_id,
+                    self._table.c.subscription_json == current.model_dump_json(by_alias=True),
+                )
+            )
+
+    def active(self, now: datetime) -> list[PushTarget]:
         """Only live logins; never slide expiry because a device received push."""
         table = WebSession.__table__  # type: ignore[attr-defined]  # SQLModel creates the SQLAlchemy table at runtime.
         with self._engine.connect() as conn:
             rows = conn.execute(
-                select(self._table.c.session_id, self._table.c.subscription_json)
+                select(
+                    self._table.c.session_id, table.c.token_hash, self._table.c.subscription_json
+                )
                 .join(table, self._table.c.session_id == table.c.id)
                 .where(table.c.last_used_at >= now - SESSION_TTL)
             ).all()
-        return [(owner, PushSubscription.model_validate_json(raw)) for owner, raw in rows]
+        return [
+            PushTarget(owner, login, PushSubscription.model_validate_json(raw))
+            for owner, login, raw in rows
+        ]
+
+    def is_current(self, target: PushTarget, now: datetime) -> bool:
+        """Whether ``target`` still names a live login with the same device, so a
+        delayed retry never reaches a revoked, expired or replaced subscription."""
+        return any(
+            live.login == target.login
+            and live.subscription.endpoint == target.subscription.endpoint
+            for live in self.active(now)
+            if live.session_id == target.session_id
+        )
+
+    def mark_shown(self, target: PushTarget, tag: str) -> None:
+        statement = insert(self._receipts).values(
+            session_id=target.session_id, endpoint=target.subscription.endpoint, tag=tag
+        )
+        with self._engine.begin() as conn:
+            conn.execute(statement.on_conflict_do_nothing())
+
+    def was_shown(self, target: PushTarget, tag: str) -> bool:
+        with self._engine.connect() as conn:
+            row = conn.execute(
+                select(self._receipts.c.tag).where(
+                    self._receipts.c.session_id == target.session_id,
+                    self._receipts.c.endpoint == target.subscription.endpoint,
+                    self._receipts.c.tag == tag,
+                )
+            ).first()
+        return row is not None
+
+    def forget(self, tag: str) -> None:
+        with self._engine.begin() as conn:
+            conn.execute(self._receipts.delete().where(self._receipts.c.tag == tag))

@@ -107,3 +107,104 @@ def test_turning_notifications_off_removes_only_this_device_subscription(tmp_pat
                           json={"browser_enabled": False}).status_code == 200
         assert client.get("/api/push/subscription", headers=headers).json() == {"subscribed": False}
         assert client.get("/api/push/subscription", headers=other).json() == {"subscribed": True}
+
+
+def _app(tmp_path: Path, send: Any, clock: FakeClock | None = None) -> Any:
+    return create_app(WebDeps(
+        snapshot_source=FakeSourceFactory(), engine=get_engine(), clock=clock or FakeClock(),
+        pin=PinHolder(generate=pin_sequence()), push_key_path=tmp_path / "key", push_send=send,
+    ))
+
+
+def _enroll(client: TestClient, token: str, endpoint: str) -> dict[str, str]:
+    headers = {"Authorization": f"Bearer {token}"}
+    client.put("/api/push/subscription", headers=headers, json=subscription(endpoint))
+    client.put("/api/session/notifications", headers=headers,
+               json={"browser_enabled": True, "enabled_types": ["waiting"]})
+    return headers
+
+
+NOTICE = UserNotification("waiting:s", "waiting", "alpha-one", "s", "Needs input", None, START)
+
+
+def test_logout_and_expiry_stop_delivery_to_that_device_only(tmp_path: Path) -> None:
+    from datetime import timedelta
+
+    sent: list[str] = []
+    clock = FakeClock()
+    app = _app(tmp_path, lambda sub, payload, keys: sent.append(sub.endpoint), clock)
+    ctx = app.state.web
+    phone, desktop = ctx.sessions.create("phone"), ctx.sessions.create("desktop")
+    with TestClient(app) as client:
+        phone_headers = _enroll(client, phone, "https://fcm.googleapis.com/fcm/send/phone")
+        _enroll(client, desktop, "https://fcm.googleapis.com/fcm/send/desktop")
+        assert client.post("/api/logout", headers=phone_headers).status_code == 200
+        client.portal.call(ctx.push_delivery.deliver, NOTICE)
+        assert sent == ["https://fcm.googleapis.com/fcm/send/desktop"]
+        clock.advance(timedelta(days=31))
+        client.portal.call(ctx.push_delivery.deliver, replace(NOTICE, title="Later"))
+        assert sent == ["https://fcm.googleapis.com/fcm/send/desktop"]
+
+
+def test_retry_is_dropped_when_the_login_is_revoked_meanwhile(tmp_path: Path) -> None:
+    from jailbee.web.push_transport import PushDeliveryError
+
+    attempts: list[str] = []
+    holder: dict[str, Any] = {}
+
+    def send(sub: Any, payload: dict[str, Any], keys: Any) -> None:
+        attempts.append(sub.endpoint)
+        holder["ctx"].sessions.revoke(holder["token"])
+        raise PushDeliveryError(503)
+
+    app = _app(tmp_path, send)
+    holder["ctx"] = app.state.web
+    holder["token"] = app.state.web.sessions.create("phone")
+    with TestClient(app) as client:
+        _enroll(client, holder["token"], "https://fcm.googleapis.com/fcm/send/phone")
+        client.portal.call(app.state.web.push_delivery.deliver, NOTICE)
+    assert len(attempts) == 1
+
+
+def test_reused_session_id_does_not_inherit_old_login_presence(tmp_path: Path) -> None:
+    from jailbee.web.auth import token_hash
+
+    sent: list[str] = []
+    app = _app(tmp_path, lambda sub, payload, keys: sent.append(sub.endpoint))
+    ctx = app.state.web
+    old = ctx.sessions.create("old phone")
+    with TestClient(app) as client:
+        old_headers = _enroll(client, old, "https://fcm.googleapis.com/fcm/send/old")
+        old_id = ctx.sessions.validate(old).id
+        # The old login's tab is still registered as visible when it logs out.
+        ctx.push_delivery.set_visible("old tab", old_id, True, login=token_hash(old))
+        client.post("/api/logout", headers=old_headers)
+        new = ctx.sessions.create("new phone")
+        assert ctx.sessions.validate(new).id == old_id  # SQLite reused the id.
+        _enroll(client, new, "https://fcm.googleapis.com/fcm/send/new")
+        client.portal.call(ctx.push_delivery.deliver, NOTICE)
+    assert sent == ["https://fcm.googleapis.com/fcm/send/new"]
+
+
+def test_state_service_resolution_reaches_the_device_as_a_close(tmp_path: Path) -> None:
+    from tests.web_fakes import snapshot, wait_until
+
+    sent: list[dict[str, Any]] = []
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    app = create_app(WebDeps(
+        snapshot_source=factory, engine=get_engine(), clock=FakeClock(),
+        pin=PinHolder(generate=pin_sequence()), push_key_path=tmp_path / "key",
+        push_send=lambda sub, payload, keys: sent.append(payload),
+    ))
+    token = app.state.web.sessions.create("phone")
+    with TestClient(app) as client:
+        _enroll(client, token, "https://fcm.googleapis.com/fcm/send/phone")
+        wait_until(lambda: len(factory.made) == 1)
+        source = factory.only
+        source.on_update()  # Baseline replay: nothing announced.
+        source.user_notifications[NOTICE.key] = replace(NOTICE, prefix="alpha")
+        source.on_update()
+        wait_until(lambda: len(sent) == 1)
+        source.resolve_notification(NOTICE.key)
+        wait_until(lambda: len(sent) == 2)
+    assert sent[1] == {"kind": "close", "tag": "waiting:s"}

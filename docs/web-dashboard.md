@@ -357,19 +357,22 @@ Browser notifications and Web Push require **HTTPS or localhost**. Over plain
 HTTP on another machine, Settings explains the restriction and disables the
 controls; `jb remote web status` also reports it. See the
 [reverse proxy setup](#behind-a-reverse-proxy) for HTTPS access. On iOS Safari, install
-the dashboard to the home screen and open that installed app to enable push.
+the dashboard to the home screen and open that installed app to enable push;
+Settings says so when it is opened in Safari instead.
 
 With push enabled, the service worker can show notifications while the tab or
 installed app is closed. Push payloads contain only the short title, body and
 navigation target, encrypted before they leave the host: the push service
 cannot read their content. It can still observe delivery metadata. The host
 keeps its VAPID private key locally; only the public key reaches the browser.
-Turning notifications off or logging out removes this device's subscription.
-Expired subscriptions are removed when the push service reports them gone.
+Turning notifications off, logging out or login expiry removes this device's
+subscription. A subscription the push service reports gone (404 or 410) is
+removed at once and never retried.
 
 Notifications use stable tags. Updates replace an existing notification rather
 than adding another; resolution clears it on connected surfaces and sends a
-close message to subscribed devices. A waiting notification resolves when the
+close message to each device it was pushed to, even if that device now hides
+the type or has the dashboard open. A waiting notification resolves when the
 session stops waiting, and question notifications resolve when answered or
 discarded. Opening or dismissing a one-shot item resolves it across devices.
 Container-sent messages remain plain text, carry the host-provided container
