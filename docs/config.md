@@ -3801,6 +3801,9 @@ File limits must be positive integers. Restart the web server after changing the
 See [Container files](web-dashboard.md#container-files) for the browser reader.
 Unlike `remote.ssh.files` (the SFTP/SCP
 policy switch), `remote.web.files` is a settings block for the browser reader.
+The old explicit booleans remain accepted with a deprecation warning: `false`
+maps to `enabled: false`, while `true` maps to `enabled: true` with default
+limits. Migrate them to the block form; an explicit denial stays disabled.
 Reads require the same authenticated session and repository scope as transcripts;
 they never run as root or start a stopped container.
 

@@ -6,6 +6,23 @@ import {setToken} from "../api"
 import ContainerFilesView from "./ContainerFilesView.vue"
 
 describe("container file browser", () => {
+    it("opens ancestors of a resolved directory on the page", async () => {
+        setToken("session")
+        vi.stubGlobal("fetch", vi.fn(async input => String(input).includes("mode")
+            ? Response.json({mode: "dashboard"})
+            : Response.json({path: "/srv/projects/repo", kind: "directory", size: 0, mtime: 1, total: 0, entries: []})))
+        const router = createAppRouter(createMemoryHistory())
+        await router.push("/containers/c/files/home/repo")
+        const wrapper = mount(ContainerFilesView, {global: {plugins: [router]}})
+        await flushPromises()
+        await wrapper.get('button[aria-label="Open /srv/projects"]').trigger("click")
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe("/containers/c/files/srv/projects")
+        expect(router.currentRoute.value.query.file).toBeUndefined()
+        wrapper.unmount()
+        vi.unstubAllGlobals()
+    })
+
     it("navigates folders and opens files in the shared drawer URL", async () => {
         setToken("session")
         vi.stubGlobal("fetch", vi.fn(async input => {

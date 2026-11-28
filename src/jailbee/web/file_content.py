@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import re
 from pathlib import PurePosixPath
+from urllib.parse import quote
 
 from pygments import highlight
 from pygments.formatters import HtmlFormatter
 from pygments.lexers import TextLexer, get_lexer_for_filename
 from pygments.util import ClassNotFound
 
+from jailbee.config.common import CONTAINER_USERNAME
 from jailbee.web.file_links import LinkBase
 from jailbee.web.markdown_render import render_markdown
 
@@ -46,7 +48,12 @@ def render_file(path: str, content: bytes, container: str) -> dict[str, object]:
     lines = highlight(text, lexer, HtmlFormatter(nowrap=True)).splitlines()
     result: dict[str, object] = {"kind": "text", "text": text, "lines": lines}
     if PurePosixPath(path).suffix.lower() in (".md", ".markdown"):
-        base = LinkBase(str(PurePosixPath(path).parent), "", container)
+        base = LinkBase(
+            str(PurePosixPath(path).parent),
+            f"/containers/{quote(container, safe='')}/files",
+            container,
+            f"/home/{CONTAINER_USERNAME}",
+        )
         result.update(
             kind="markdown", html=render_markdown(text, link_base=base, local_images=True)
         )

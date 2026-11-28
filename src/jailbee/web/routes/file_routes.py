@@ -100,7 +100,8 @@ async def file_entry(
     result: dict[str, object] = {"path": data.path, "size": data.size, "mtime": data.mtime}
     if data.too_large:
         return {**result, "kind": "binary", "too_large": True}
-    return {**result, **render_file(data.path, data.content, name)}
+    rendered = await run_in_threadpool(render_file, data.path, data.content, name)
+    return {**result, **rendered}
 
 
 @router.get("/api/containers/{name}/files/raw")

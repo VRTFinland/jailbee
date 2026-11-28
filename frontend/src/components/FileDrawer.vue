@@ -18,7 +18,8 @@ const path = computed(() => typeof route.query.file === "string" ? route.query.f
 const line = computed(() => props.line ?? (typeof route.query.line === "string" ? route.query.line : undefined))
 const phone = ref(window.innerWidth < 768)
 const preference = readItem("jailbee.fileDrawerSize")
-const initialSize = phone.value || preference === "maximized" ? "maximized" : "normal"
+const desktopSize = ref<"normal" | "maximized">(preference === "maximized" ? "maximized" : "normal")
+const initialSize = phone.value ? "maximized" : desktopSize.value
 const size = ref<"normal" | "maximized" | "minimized">(initialSize)
 const restoredSize = ref<"normal" | "maximized">(initialSize)
 const reader = ref<InstanceType<typeof ContainerFileReader> | null>(null)
@@ -26,13 +27,16 @@ const metadata = ref<FileEntry | null>(null)
 function resize() {
     const wasPhone = phone.value
     phone.value = window.innerWidth < 768
-    if (phone.value && !wasPhone && size.value !== "minimized") size.value = "maximized"
+    if (phone.value !== wasPhone && size.value !== "minimized") size.value = phone.value ? "maximized" : desktopSize.value
 }
 onMounted(() => window.addEventListener("resize", resize))
 onBeforeUnmount(() => window.removeEventListener("resize", resize))
 watch(size, (value, previous) => {
     if (value === "minimized" && previous !== "minimized") restoredSize.value = previous
-    else if (value !== "minimized") writeItem("jailbee.fileDrawerSize", value)
+    else if (value !== "minimized" && !phone.value) {
+        desktopSize.value = value
+        writeItem("jailbee.fileDrawerSize", value)
+    }
 })
 watch([path, line], () => {
     if (size.value === "minimized") size.value = restoredSize.value

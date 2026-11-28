@@ -228,7 +228,10 @@ def render_entry(
                 ):
                     resolved = resolve_file_link(target, link_base)
                     if resolved:
-                        encoded = html.escape(json.dumps(target, ensure_ascii=False)[1:-1])
+                        # Match the entity spelling emitted by Pygments' HTML formatter.
+                        encoded = html.escape(json.dumps(target, ensure_ascii=False)[1:-1]).replace(
+                            "&#x27;", "&#39;"
+                        )
                         pattern = (
                             r'(<span class="nt">&quot;file_path&quot;</span>.*?'
                             r'<span class="s2">&quot;)(' + re.escape(encoded) + r")(&quot;</span>)"

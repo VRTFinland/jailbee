@@ -246,6 +246,108 @@ def test_refused_files_never_read_config_or_construct_incus(
     incus_factory.assert_not_called()
 
 
+@pytest.mark.parametrize("endpoint", ["entry", "raw"])
+@pytest.mark.parametrize("uid", [0, -1])
+def test_invalid_configured_uid_refuses_before_incus(
+    files_client, monkeypatch, make_cfg, tmp_path, endpoint, uid
+):
+    from dataclasses import replace
+    from unittest.mock import Mock
+
+    from jailbee.web import files
+
+    client, _, ctx, _ = files_client
+    cfg = make_cfg(tmp_path)
+    cfg = cfg.model_copy(
+        update={"container_user": cfg.container_user.model_copy(update={"uid": uid})}
+    )
+    monkeypatch.setattr(files, "load_repo_config", lambda _: cfg)
+    factory = Mock()
+    ctx.deps = replace(ctx.deps, incus_factory=factory)
+    response = client.get(f"/api/containers/alpha-c/files/{endpoint}?path=/file")
+    assert response.status_code == 502
+    assert response.json()["detail"]["code"] == "configuration_error"
+    factory.assert_not_called()
+
+
+@pytest.mark.parametrize("endpoint", ["entry", "raw"])
+def test_config_load_failure_refuses_before_incus(files_client, monkeypatch, endpoint):
+    from dataclasses import replace
+    from unittest.mock import Mock
+
+    from jailbee.web import files
+
+    client, _, ctx, _ = files_client
+    monkeypatch.setattr(files, "load_repo_config", Mock(side_effect=ValueError("invalid config")))
+    factory = Mock()
+    ctx.deps = replace(ctx.deps, incus_factory=factory)
+    response = client.get(f"/api/containers/alpha-c/files/{endpoint}?path=/file")
+    assert response.status_code == 502
+    assert response.json()["detail"]["code"] == "configuration_error"
+    factory.assert_not_called()
+
+
+@pytest.mark.parametrize("identity", [(0, 1000), (-1, 1000), (1000, -1)])
+def test_read_refuses_invalid_identity_without_execution(files_client, monkeypatch, identity):
+    from unittest.mock import Mock
+
+    from jailbee.web import files
+
+    client, fake, _, _ = files_client
+    monkeypatch.setattr(files, "container_identity", lambda _: identity)
+    execute = Mock()
+    monkeypatch.setattr(fake, "exec_capped_bytes", execute)
+    response = client.get("/api/containers/alpha-c/files/entry?path=/file")
+    assert response.status_code == 502
+    assert response.json()["detail"]["code"] == "configuration_error"
+    execute.assert_not_called()
+
+
+def test_real_file_scripts_handle_links_fifo_permissions_and_home(
+    files_client, tmp_path, monkeypatch
+):
+    import os
+    import pwd
+    import subprocess
+    import sys
+
+    client, fake, _, _ = files_client
+    target = tmp_path / "target.txt"
+    target.write_bytes(b"hello real file")
+    (tmp_path / "link").symlink_to(target)
+    (tmp_path / "broken").symlink_to(tmp_path / "missing")
+    os.mkfifo(tmp_path / "fifo")
+    denied = tmp_path / "denied"
+    denied.write_text("secret")
+    denied.chmod(0)
+
+    def execute(name, cmd, **kwargs):
+        return subprocess.run(
+            [sys.executable, *cmd[1:]], check=True, capture_output=True, timeout=10
+        ).stdout
+
+    monkeypatch.setattr(fake, "exec_capped_bytes", execute)
+    url = "/api/containers/alpha-c/files/entry"
+    response = client.get(url, params={"path": str(tmp_path / "link")})
+    assert response.status_code == 200
+    assert response.json()["path"] == str(target)
+    assert response.json()["text"] == "hello real file"
+    home = pwd.getpwuid(os.getuid()).pw_dir
+    home_path = "~/" + os.path.relpath(target, home)
+    assert client.get(url, params={"path": home_path}).json()["text"] == "hello real file"
+    for path in (tmp_path / "broken", tmp_path / "missing"):
+        response = client.get(url, params={"path": str(path)})
+        assert response.status_code == 404
+        assert response.json()["detail"]["code"] == "not_found"
+    response = client.get(url, params={"path": str(tmp_path / "fifo")})
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "unsupported_type"
+    if os.geteuid() != 0:
+        response = client.get(url, params={"path": str(denied)})
+        assert response.status_code == 403
+        assert response.json()["detail"]["code"] == "permission_denied"
+
+
 def test_web_file_defaults_and_policy_remain_independent() -> None:
     config = RemoteWebConfig()
     assert config.files.model_dump() == {

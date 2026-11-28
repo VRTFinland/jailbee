@@ -25,7 +25,8 @@ const crumbs = computed(() => {
 })
 function navigate(next: string) {
     const directory = next === "/" || next === path.value || path.value.startsWith(next + "/") ||
-        (entry.value?.kind === "directory" && entry.value.entries.some(item => item.name === next.slice(next.lastIndexOf("/") + 1) && item.type === "directory"))
+        (entry.value?.kind === "directory" && (next === entry.value.path || entry.value.path.startsWith(next + "/") ||
+            entry.value.entries.some(item => item.name === next.slice(next.lastIndexOf("/") + 1) && item.type === "directory")))
     if (directory) void router.push(target(next))
     else {
         const {line: _line, ...query} = route.query

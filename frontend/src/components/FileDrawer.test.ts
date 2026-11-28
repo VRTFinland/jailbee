@@ -69,6 +69,23 @@ describe("FileDrawer navigation", () => {
         expect(getByRole(document.body, "dialog").getAttribute("data-size")).toBe("maximized")
     })
 
+    it("preserves the desktop size across phone resize and reload", async () => {
+        localStorage.setItem("jailbee.fileDrawerSize", "normal")
+        const {wrapper} = await render()
+        vi.stubGlobal("innerWidth", 390)
+        window.dispatchEvent(new Event("resize"))
+        await settle()
+        expect(getByRole(document.body, "dialog").getAttribute("data-size")).toBe("maximized")
+        expect(localStorage.getItem("jailbee.fileDrawerSize")).toBe("normal")
+        vi.stubGlobal("innerWidth", 1280)
+        window.dispatchEvent(new Event("resize"))
+        await settle()
+        expect(getByRole(document.body, "dialog").getAttribute("data-size")).toBe("normal")
+        wrapper.unmount()
+        await render()
+        expect(getByRole(document.body, "dialog").getAttribute("data-size")).toBe("normal")
+    })
+
     it("opens a maximized phone sheet even when desktop preference is normal", async () => {
         vi.stubGlobal("innerWidth", 390)
         localStorage.setItem("jailbee.fileDrawerSize", "normal")
