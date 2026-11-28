@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue"
+import {useRoute} from "vue-router"
 import SelectionBar from './ui/SelectionBar.vue'
 import type {FrontPageView} from "../protocol"
 import {settings, updateSettings} from "../settings"
@@ -14,6 +15,7 @@ import Menu from "./ui/Menu.vue"
 import IconButton from "./ui/IconButton.vue"
 
 const dashboard = useDashboard()
+const route = useRoute()
 function repoItems(prefix: string) {
     return (dashboard?.state.repositoryMenus[prefix] ?? []).map(item => ({value: item.id, label: item.label, variant: item.danger ? 'danger' as const : undefined}))
 }
@@ -84,6 +86,7 @@ const ordered = computed(() => props.view.repos.map(repo => {
 const repos = computed(() => {
     if (!selection.value) return ordered.value
     const visible = new Set(selection.value.visible)
+    if (typeof route.query.details === 'string') visible.add(route.query.details)
     return ordered.value.map(repo => ({...repo,
         containers: repo.containers.filter(row => (!props.showHeadings && expanded.value[repo.prefix]) || visible.has(row.name)).map(row => ({...row,
             indent: !props.showHeadings && expanded.value[repo.prefix] ? row.indent : selection.value?.indents?.[row.name] ?? row.indent,

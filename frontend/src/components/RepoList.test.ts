@@ -5,7 +5,7 @@ import {defineComponent} from "vue"
 import QuickSettings from "./QuickSettings.vue"
 import {beforeEach, describe, expect, it} from "vitest"
 import {reloadSettings, updateSettings} from "../settings"
-import {createMemoryHistory} from "vue-router"
+import {createMemoryHistory, createRouter} from "vue-router"
 import {createAppRouter} from "../router"
 import type {FrontPageView} from "../protocol"
 import RepoList from "./RepoList.vue"
@@ -40,6 +40,18 @@ function mountList() {
 
 describe("RepoList", () => {
     beforeEach(() => reloadSettings())
+
+    it("keeps a directly linked details card visible through filters", async () => {
+        updateSettings({containerFilter: 'active'})
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: RepoList}, {path: '/containers/:name', name: 'container', component: RepoList}, {path: '/repos/:prefix', name: 'repo', component: RepoList}]})
+        await router.push('/?details=alpha-2')
+        await router.isReady()
+        const filtered = {...view, filters: {active: {visible: ['alpha-1'], context: []}}}
+        const wrapper = mount(RepoList, {props: {view: filtered}, global: {plugins: [router]}})
+        expect(wrapper.find('[data-container="alpha-2"]').exists()).toBe(true)
+        await router.replace('/')
+        expect(wrapper.find('[data-container="alpha-2"]').exists()).toBe(false)
+    })
 
     it("groups a parent and its children and marks an orphan", async () => {
         const wrapper = mountList()
