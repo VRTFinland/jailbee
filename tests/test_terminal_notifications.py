@@ -3,6 +3,8 @@
 from datetime import UTC, datetime
 from io import StringIO
 
+import pytest
+
 from jailbee.dashboard.desktop_notifications import TerminalNotifier
 from jailbee.global_config import TerminalNotificationConfig
 from jailbee.state_service.protocol import UserNotification
@@ -139,7 +141,7 @@ def test_dbus_action_focuses_terminal_and_resolution_reaps_waiter(monkeypatch, m
 
     def run(argv, **kwargs):
         calls.append(argv)
-        return subprocess.CompletedProcess(argv, 0, "(['actions'],)", "")
+        return subprocess.CompletedProcess(argv, 0, "(['actions', 'body-markup'],)", "")
 
     mocker.patch("jailbee.dashboard.notify_send.subprocess.run", side_effect=run)
     adapter = NotifySend()
@@ -331,3 +333,53 @@ def test_auto_in_a_jailbee_remote_ssh_session_uses_osc_not_the_host_desktop(monk
         notifier.close()
         assert stream.getvalue() == "\x1b]777;notify;alpha needs input;Permission needed\x07"
     run.assert_not_called()
+
+
+BODY = "<b>it's</b> & more"
+
+
+@pytest.mark.parametrize(
+    "capabilities, expected",
+    [
+        ("(['body', 'body-markup'],)", "&lt;b&gt;it's&lt;/b&gt; &amp; more"),
+        ("(['body', 'body-markup', 'actions'],)", "&lt;b&gt;it's&lt;/b&gt; &amp; more"),
+        ("(['body'],)", BODY),
+        ("(['body', 'actions'],)", BODY),
+        (None, BODY),  # GetCapabilities failed: nothing says the body is markup
+    ],
+)
+def test_body_is_escaped_only_for_a_server_that_renders_markup(mocker, capabilities, expected):
+    import os
+    import subprocess
+    import time
+
+    from jailbee.dashboard.notify_send import NotifySend
+
+    read_fd, write_fd = os.pipe()
+    process = mocker.Mock(stdout=os.fdopen(read_fd, "r"))
+    process.poll.return_value = None
+    popen = mocker.patch("jailbee.dashboard.notify_send.subprocess.Popen", return_value=process)
+    calls: list[list[str]] = []
+
+    def run(argv, **kwargs):
+        calls.append(argv)
+        if argv[0] == "gdbus":
+            if capabilities is None:
+                return subprocess.CompletedProcess(argv, 1, "", "no server")
+            return subprocess.CompletedProcess(argv, 0, capabilities, "")
+        return subprocess.CompletedProcess(argv, 0, "41\n", "")
+
+    mocker.patch("jailbee.dashboard.notify_send.subprocess.run", side_effect=run)
+    adapter = NotifySend()
+    adapter.show("k", "Title <x>", BODY)
+    deadline = time.monotonic() + 2
+    sent: list[list[str]] = []
+    while not sent and time.monotonic() < deadline:
+        adapter.poll()
+        sent = [a for a in calls if a[0] == "notify-send"] + [c.args[0] for c in popen.call_args_list]
+        time.sleep(0.001)
+    os.close(write_fd)
+    process.poll.return_value = 0
+    adapter.close()
+    assert len(sent) == 1
+    assert sent[0][-3:] == ["--", "Title <x>", expected]

@@ -29,6 +29,7 @@ class NotifySend:
         self._live: dict[str, _Delivery] = {}
         self._resolved: set[str] = set()
         self._actions: bool | None = None
+        self._markup = False
 
     def _call(self, argv: list[str]) -> subprocess.CompletedProcess[str]:
         return subprocess.run(argv, capture_output=True, text=True, check=False, timeout=2)
@@ -51,13 +52,17 @@ class NotifySend:
                         ]
                     )
                     self._actions = result.returncode == 0 and "'actions'" in result.stdout
+                    # Only a server that renders body markup needs the body
+                    # escaped; any other shows entities literally.
+                    self._markup = result.returncode == 0 and "'body-markup'" in result.stdout
                 except (OSError, subprocess.SubprocessError):
                     self._actions = False
             argv = ["notify-send", "--app-name=JailBee", "--print-id"]
+            shown = escape(body, quote=False) if self._markup else body
             if self._actions:
                 argv += ["--action=default=Open dashboard", "--wait"]
                 process = subprocess.Popen(
-                    [*argv, "--", title, escape(body)],
+                    [*argv, "--", title, shown],
                     stdout=subprocess.PIPE,
                     stderr=subprocess.DEVNULL,
                     text=True,
@@ -65,7 +70,7 @@ class NotifySend:
                 assert process.stdout is not None
                 os.set_blocking(process.stdout.fileno(), False)
                 return _Delivery(process=process, title=title, body=body)
-            result = self._call([*argv, "--", title, escape(body)])
+            result = self._call([*argv, "--", title, shown])
             identity = result.stdout.strip()
             return _Delivery(
                 id=identity if result.returncode == 0 and identity.isdecimal() else None
