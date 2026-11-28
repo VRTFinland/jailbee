@@ -882,3 +882,70 @@ def test_api_error_read_failure_is_unknown_not_progress(tmp_path, mocker):
     mocker.patch("jailbee.accounts.adapters.base.get_adapter", side_effect=RuntimeError("boom"))
     status = AgentStatus(True, "claude", pid=123, proc_start=42)
     assert api_error(make_config(tmp_path), "kid", status, now=NOW) is UNKNOWN
+
+
+BACKGROUND_FIXTURES = (
+    __import__("pathlib").Path(__file__).parent / "fixtures" / "transcripts" / "claude-background"
+)
+SID = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
+
+
+def _claude_child(tmp_path, mocker, fixture: str, *, state: str = "shell"):
+    """A real Claude adapter reading a child's session file and transcript fixture."""
+    from jailbee.accounts.adapters.claude import ClaudeAdapter
+    from tests.conftest import make_config
+
+    cfg = make_config(tmp_path)
+    adapter = ClaudeAdapter()
+    sessions = adapter.session_home(cfg, "kid") / "sessions"
+    sessions.mkdir(parents=True)
+    record = {"pid": 123, "procStart": "42", "status": state, "sessionId": SID}
+    (sessions / "123.json").write_text(json.dumps(record), encoding="utf-8")
+    project = adapter.config_home(cfg) / "projects" / "-work-repo"
+    subagents = project / SID / "subagents"
+    subagents.mkdir(parents=True)
+    (project / f"{SID}.jsonl").write_bytes((BACKGROUND_FIXTURES / fixture).read_bytes())
+    # The paused subagent's transcript stays behind after it finished.
+    (subagents / "agent-a908c8b45f399c921.jsonl").write_text("{}\n", encoding="utf-8")
+    mocker.patch("jailbee.accounts.adapters.base.get_adapter", return_value=adapter)
+    return cfg
+
+
+def _monitor_only_status(**kwargs):
+    from jailbee.orchestration.agent_watch import AgentStatus
+
+    # Only the JailBee inbox monitor runs under the agent: Claude says `shell`.
+    fields = {"waiters_only": True, "processes_clear": False, "process_snapshot": "stable"}
+    return AgentStatus(True, "claude", pid=123, proc_start=42, **{**fields, **kwargs})
+
+
+def test_restart_accepts_idle_agent_with_only_the_inbox_monitor(tmp_path, mocker):
+    from jailbee.orchestration.agent_watch import RestartIdleEvidence, restart_idle_evidence
+
+    cfg = _claude_child(tmp_path, mocker, "idle-after-paused-subagent.jsonl")
+
+    evidence = restart_idle_evidence(cfg, "kid", _monitor_only_status(), now=NOW)
+
+    assert isinstance(evidence, RestartIdleEvidence), evidence
+
+
+def test_restart_refuses_while_a_background_subagent_runs(tmp_path, mocker):
+    from jailbee.orchestration.agent_watch import restart_idle_evidence
+
+    cfg = _claude_child(tmp_path, mocker, "idle-with-running-subagent.jsonl")
+
+    evidence = restart_idle_evidence(cfg, "kid", _monitor_only_status(), now=NOW)
+
+    assert evidence == "subagents running or background activity unknown"
+
+
+def test_restart_refuses_while_a_background_command_runs(tmp_path, mocker):
+    from jailbee.orchestration.agent_watch import restart_idle_evidence
+
+    cfg = _claude_child(tmp_path, mocker, "idle-after-paused-subagent.jsonl")
+    # A background Bash besides the monitor: not every process is a waiter.
+    status = _monitor_only_status(waiters_only=False)
+
+    evidence = restart_idle_evidence(cfg, "kid", status, now=NOW)
+
+    assert evidence == "background commands running or process state unknown"
