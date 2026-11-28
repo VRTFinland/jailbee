@@ -4897,10 +4897,11 @@ def _print_anchor_refresh(names: tuple[str, ...]) -> None:
 
 def _print_dangling_gitlinks(items: "tuple[DanglingGitlink, ...]", source: str) -> None:
     """Warn about incoming gitlinks the host sub-repos cannot resolve (#194)."""
-    if items:
+    found = list(items)
+    if found:
         from jailbee.submodules import format_dangling_gitlinks
 
-        warn_plain(format_dangling_gitlinks(list(items), source=source))
+        warn_plain(format_dangling_gitlinks(found, source=source))
 
 
 def _placement_remedy(status: str, *, name: str, short: str) -> str:
