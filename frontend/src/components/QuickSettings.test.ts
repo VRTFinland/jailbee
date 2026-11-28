@@ -5,6 +5,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 import {createMemoryHistory, createRouter} from "vue-router"
 import {reloadSettings, settings} from "../settings"
 import QuickSettings from "./QuickSettings.vue"
+import {DASHBOARD, Dashboard} from "../dashboard"
 import IconButton from "./ui/IconButton.vue"
 
 
@@ -45,6 +46,23 @@ describe("Quick settings", () => {
         await wrapper.get('[aria-label="Active"]').trigger("click")
         expect(settings.containerFilter).toBe("active")
         expect(wrapper.text()).toMatch(/Keyboard shortcutsSettings/)
+    })
+
+    it("shows live sessions and groups all sessions by state", async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.view = {seq: 1, gathered_at: "", columns: [], repos: [{prefix: "repo", containers: [{name: "box", state: "Running", phase: null, card: {sessions: [
+            {agent: "claude", state: "idle", session_id: "one", latest_task: "First task", activity_age_seconds: 4},
+            {agent: "claude", state: "waiting", session_id: "two", latest_task: "Needs answer", activity_age_seconds: 2},
+        ]}} as never]}]}
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: "/", component: {template: "<div />"}}]})
+        await router.push("/")
+        const wrapper = mount(QuickSettings, {props: {context: "session"}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        mounted.push(wrapper)
+        await wrapper.get('[aria-label="Quick settings"]').trigger("click")
+        expect(wrapper.text()).toContain("Needs answer")
+        expect(wrapper.text()).toContain("1 waiting")
+        await wrapper.findAll("button").find(button => button.text().includes("More sessions"))!.trigger("click")
+        expect(wrapper.text().indexOf("Needs answer")).toBeLessThan(wrapper.text().indexOf("First task"))
     })
 
     it("opens Jump to in place and returns focus to its row", async () => {

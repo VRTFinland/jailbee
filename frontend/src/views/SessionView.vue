@@ -38,6 +38,7 @@ import type {
 } from "../protocol"
 import {settings} from "../settings"
 import {readItem, writeItem} from "../storage"
+import {recordSession} from "../recentSessions"
 
 // The sticky header's bottom edge: below an app banner, not just its height.
 const readableTop = ref(0)
@@ -103,6 +104,7 @@ const router = useRouter()
 const prefix = computed(() => String(route.params.prefix))
 const agent = computed(() => String(route.params.agent))
 const sessionId = computed(() => String(route.params.sessionId))
+watch([prefix, agent, sessionId], ([prefix, agent, id]) => recordSession({prefix, agent, id}), {immediate: true})
 /** Set on the subagent route: this view then shows that subagent's transcript. */
 const agentId = computed(() =>
     route.params.agentId === undefined ? null : String(route.params.agentId),

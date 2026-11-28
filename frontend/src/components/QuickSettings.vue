@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import {computed, inject, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from "vue"
-import {useRoute, type RouteLocationRaw} from "vue-router"
+import {useRoute, useRouter, type RouteLocationRaw} from "vue-router"
 import {CONTAINER_FILTERS as filters} from "../containerFilters"
+import {useDashboard} from "../dashboard"
+import {liveSessions, recentSessions, type LiveSession} from "../recentSessions"
+import StatusChip from "./ui/StatusChip.vue"
+import {agentStatus} from "./ui/status"
 import type {RenderedEntry} from "../protocol"
 import Icon from "./ui/Icon.vue"
 import {settings, updateSettings} from "../settings"
@@ -15,21 +19,34 @@ const countLabel = computed(() => `${props.followCount} new ${props.followCount 
 const triggerLabel = computed(() => props.followCount ? `Quick settings, ${countLabel.value}` : props.canJumpToEnd && props.followAttention ? "Quick settings, following paused" : "Quick settings")
 const jumpEndLabel = computed(() => props.followCount ? `Jump to end, ${countLabel.value}` : "Jump to end")
 const route = useRoute()
+const router = useRouter()
+const dashboard = useDashboard()
+const live = computed(() => liveSessions(dashboard?.state.view ?? null))
+const current = computed(() => route.params.prefix && route.params.agent && route.params.sessionId ? {prefix: String(route.params.prefix), agent: String(route.params.agent), id: String(route.params.sessionId)} : null)
+const recent = computed(() => recentSessions(live.value, current.value))
+const waiting = computed(() => live.value.filter(s => s.state === "waiting").length)
+const groups = computed(() => (["waiting", "busy", "idle"] as const).map(state => ({state, label: state === "busy" ? "Working" : state === "waiting" ? "Waiting" : "Idle", sessions: live.value.filter(s => s.state === state)})).filter(group => group.sessions.length))
+function isCurrent(session: LiveSession) { return !!current.value && session.prefix === current.value.prefix && session.agent === current.value.agent && session.id === current.value.id }
+function openSession(session: LiveSession) {
+    void close(false)
+    void router.push({name: "session", params: {prefix: session.prefix, agent: session.agent, sessionId: session.id}})
+}
 const openSettings = inject<(trigger: HTMLElement | null) => void>("open-settings", () => {})
 const jumpContext = inject<{entries: () => RenderedEntry[]; select: (target: string) => void; register: (opener: ((origin: HTMLElement | null) => void) | null) => void} | null>("quick-jump", null)
-const view = ref<"main" | "jump">("main")
+const view = ref<"main" | "jump" | "sessions">("main")
 const prompts = computed(() => (jumpContext?.entries() ?? []).filter(e => e.kind === "user" && !e.meta).map(e => {
     const node = document.createElement("template")
     node.innerHTML = e.kind === "user" ? e.html : ""
     return {id: e.id, text: (node.content.textContent ?? "").replace(/\s+/g, " ").trim() || (e.kind === "user" && e.image ? "Image" : "(empty prompt)")}
 }))
 let openingOrigin: HTMLElement | null = null
-async function setView(next: "main" | "jump") {
+async function setView(next: "main" | "jump" | "sessions") {
+    const returning = view.value
     view.value = next
     page.value = 0
     await nextTick()
     paginate()
-    panel()?.querySelector<HTMLElement>(next === "jump" ? '[data-action="back"]' : '[data-action="jump"]')?.focus()
+    panel()?.querySelector<HTMLElement>(next !== "main" ? '[data-action="back"]' : returning === "sessions" ? '[data-action="sessions"]' : '[data-action="jump"]')?.focus()
 }
 function selectJump(target: string) {
     void close()
@@ -62,6 +79,8 @@ function paginate() {
     const element = panel()
     if (!element) return
     const rows = Array.from(element.querySelectorAll<HTMLElement>(".menu-row"))
+    const guard = document.querySelector(".bottom-guard")?.getBoundingClientRect().height ?? 32
+    element.style.maxHeight = `${Math.max(1, window.innerHeight - element.getBoundingClientRect().top - guard)}px`
     if (settings.displayProfile !== "eink") {
         rows.forEach(row => { row.hidden = false })
         pages = []
@@ -77,7 +96,6 @@ function paginate() {
     const styles = getComputedStyle(element)
     const inset = parseFloat(styles.paddingTop) + parseFloat(styles.paddingBottom)
         + parseFloat(styles.borderTopWidth) + parseFloat(styles.borderBottomWidth)
-    const guard = document.querySelector(".bottom-guard")?.getBoundingClientRect().height ?? 32
     const available = Math.max(1, window.innerHeight - element.getBoundingClientRect().top
         - guard - inset - (controls?.getBoundingClientRect().height ?? 0))
     pages = [[]]
@@ -179,6 +197,10 @@ onBeforeUnmount(() => {
                         @click="updateSettings({containerFilter: filter.value})">{{ filter.label }}</MenuRow>
                 </div>
                 <template v-else>
+                    <MenuRow v-for="session in recent" :key="`${session.prefix}:${session.agent}:${session.id}`" action type="button" class="menu-row session-row" @click="openSession(session)">
+                        <StatusChip v-bind="agentStatus(session.state)!" icon-only /><span><span>{{ session.title }}</span><small>{{ session.container }} · {{ agentStatus(session.state)?.label }}</small></span>
+                    </MenuRow>
+                    <MenuRow action type="button" class="menu-row" data-action="sessions" @click="setView('sessions')">More sessions <span v-if="waiting">{{ waiting }} waiting</span></MenuRow>
                     <MenuRow v-if="!settings.showTitleBar && canJumpToEnd" action type="button" class="menu-row" :aria-label="jumpEndLabel" @click="close(); emit('jump-to-end')">{{ jumpEndLabel }}</MenuRow>
                     <MenuRow action type="button" class="menu-row" data-action="jump" @click="showJump">Jump to…</MenuRow>
                 </template>
@@ -186,12 +208,21 @@ onBeforeUnmount(() => {
             <MenuRow action type="button" class="menu-row" @click="showShortcuts">Keyboard shortcuts</MenuRow>
             <MenuRow action type="button" class="menu-row settings-action" @click="showSettings">Settings</MenuRow>
             </template>
-            <template v-else>
+            <template v-else-if="view === 'jump'">
                 <MenuRow action type="button" class="menu-row" data-action="back" @click="setView('main')"><Icon name="back" /> Jump to</MenuRow>
                 <MenuRow action type="button" class="menu-row" @click="selectJump('start')">Start</MenuRow>
                 <MenuRow action type="button" class="menu-row" @click="selectJump('latest')">Latest answer</MenuRow>
                 <MenuRow action type="button" class="menu-row" @click="selectJump('end')">End</MenuRow>
                 <MenuRow v-for="prompt in prompts" :key="prompt.id" action type="button" class="menu-row prompt-row" :title="prompt.text" @click="selectJump(`entry:${prompt.id}`)"><span>{{ prompt.text }}</span></MenuRow>
+            </template>
+            <template v-else>
+                <MenuRow action type="button" class="menu-row" data-action="back" @click="setView('main')"><Icon name="back" /> More sessions</MenuRow>
+                <template v-for="group in groups" :key="group.state">
+                    <MenuRow class="menu-row">{{ group.label }}</MenuRow>
+                    <MenuRow v-for="session in group.sessions" :key="`${session.prefix}:${session.agent}:${session.id}`" action type="button" class="menu-row session-row" :selected="isCurrent(session)" @click="openSession(session)">
+                        <StatusChip v-bind="agentStatus(session.state)!" icon-only /><span><span>{{ session.title }}</span><small>{{ session.container }} · {{ agentStatus(session.state)?.label }}</small></span>
+                    </MenuRow>
+                </template>
             </template>
             <nav class="menu-pages" hidden aria-label="Settings pages">
                 <IconButton label="Previous settings page" :disabled="page === 0" @click="turn(-1)" icon="page-up" />
@@ -209,7 +240,9 @@ onBeforeUnmount(() => {
 .follow-count { position: absolute; top: 0; right: 0; pointer-events: none; min-width: var(--md-space-16); text-align: center; border-radius: var(--md-shape-full); background: var(--md-surface-container-highest); color: var(--md-on-surface); font-size: var(--md-type-label-small-size); }
 .follow-count.attention { min-height: var(--md-space-16); border: 1px solid var(--md-on-surface); background: var(--md-primary); color: var(--md-on-primary); }
 .menu-row[hidden], .menu-pages[hidden] { display: none; }
-:deep(.quick-panel[data-placement="popover"]) { max-height: calc(100dvh - var(--app-banner-height, 0) - var(--quick-trigger-top) - var(--quick-trigger-size, var(--md-target-min)) - var(--guard-bottom)); overflow-y: auto; }
+:deep(.quick-panel[data-placement="popover"]) { box-sizing: border-box; overflow-y: auto; }
+.session-row { gap: var(--md-space-8); }
+.session-row small { display: block; }
 .prompt-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-pages { display: flex; align-items: center; justify-content: space-between; padding-top: var(--md-space-8); }
 </style>

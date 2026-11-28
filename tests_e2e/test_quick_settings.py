@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from pathlib import Path
 
 import pytest
 from playwright.sync_api import Page, expect
 
+from jailbee.agent_status import AgentSummary, SessionMark
+from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.flows import (
     open_quick_settings,
     open_settings_overlay,
 )
 from tests_e2e.server import E2EServer
+from tests_e2e.test_session_reading import SESSION, open_transcript
 
 
 @pytest.mark.parametrize("theme", ["light", "dark", "eink"])
@@ -95,13 +99,38 @@ def test_lean_menu_fits_and_preserves_filters(logged_in: Page, profile: str) -> 
     else:
         next_page = panel.get_by_role("button", name="Next settings page")
         expect(next_page).to_be_visible()
-        while next_page.is_enabled():
+        while next_page.is_visible() and next_page.is_enabled():
             next_page.click()
         expect(panel.get_by_role("button", name="Settings", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
     open_settings_overlay(page)
     expect(page.get_by_role("slider", name="Body:")).to_be_visible()
     expect(page.get_by_role("switch", name="Show thinking")).to_be_visible()
+
+
+def test_recent_session_navigates_to_live_transcript(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
+) -> None:
+    server, _ = open_transcript(page, make_server, tmp_path)
+    other = "44444444-4444-4444-8444-444444444444"
+    summary = AgentSummary(
+        "claude",
+        "waiting",
+        None,
+        None,
+        2,
+        session_ids=(SESSION, other),
+        sessions=(
+            SessionMark("idle", session_id=SESSION),
+            SessionMark("waiting", session_id=other),
+        ),
+    )
+    server.push(snapshot_of(repo_group("work", container("work-1", agent_status=(summary,)))))
+    open_quick_settings(page)
+    panel = page.get_by_role("dialog", name="Quick settings")
+    expect(panel.get_by_text("1 waiting")).to_be_visible()
+    panel.get_by_role("button", name="claude work-1 · waiting for you").click()
+    expect(page).to_have_url(f"{server.url}/#/repos/work/sessions/claude/{other}")
 
 
 @pytest.mark.parametrize("public_page", ["login", "setup"])
