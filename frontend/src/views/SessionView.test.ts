@@ -115,6 +115,19 @@ describe("SessionView", () => {
         expect(entry.find(".transcript-attachments").exists()).toBe(false)
     })
 
+    it("describes an orphan tool result image as a tool result", async () => {
+        const view: TranscriptView = {...transcript, entries: [
+            {kind: "tool_result", id: "orphan", timestamp: null, call_id: "missing", html: "", truncated: false, full_length: 0, is_error: false,
+                images: [{offset: 0, block: 0, nested: 0, media_type: "image/png", size: 1, digest: "abc"}]},
+        ]}
+        vi.stubGlobal("IntersectionObserver", undefined)
+        vi.stubGlobal("URL", {createObjectURL: () => "blob:image", revokeObjectURL: vi.fn()})
+        const fetchMock = vi.fn<typeof fetch>(async input => String(input).includes("/images/")
+            ? new Response(new Blob(["image"])) : jsonResponse(200, view))
+        const {wrapper} = await mountSession(fetchMock)
+        expect(wrapper.get("#entry-orphan img").attributes("alt")).toBe("Tool result image")
+    })
+
     it("renders trailing uploaded files as inert filename chips", async () => {
         const path = "/tmp/jailbee-uploads/s-1/1732800000000000000-deadbeef-2026-report.txt"
         const view: TranscriptView = {...transcript, entries: [
