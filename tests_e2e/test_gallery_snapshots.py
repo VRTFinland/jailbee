@@ -406,7 +406,9 @@ def test_group_capture_clears_container_details(
     expect(page.get_by_role("dialog", name="busy", exact=True)).to_be_visible()
     assert_image_matches(
         capture_group(page, group),
-        reference=Path(__file__).parent / "snapshots" / f"{width}-blue-e-ink-normal-container-cards.png",
+        reference=Path(__file__).parent
+        / "snapshots"
+        / f"{width}-blue-e-ink-normal-container-cards.png",
         output=Path(output_path) / "container-cards",
     )
     expect(page.get_by_role("dialog")).not_to_be_visible()

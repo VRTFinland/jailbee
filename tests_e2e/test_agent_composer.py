@@ -115,7 +115,8 @@ def test_composer_delivery_and_refusal(
     }""")
     field.press("Enter")
     expect(field).not_to_be_editable()
-    expect(page.get_by_role("button", name="Send message")).to_be_disabled()
+    # No second send while delivering; a fast delivery may already have hidden it.
+    expect(page.locator('button[aria-label="Send message"]:enabled')).to_have_count(0)
     expect(field).to_have_value("")
     assert empty_composer is not None
     box = page.locator(".agent-composer").bounding_box()
@@ -194,7 +195,8 @@ def test_composer_delivery_and_refusal(
     field.fill("/compact")
     page.get_by_role("button", name="Send message").click()
     expect(field).not_to_be_editable()
-    expect(page.get_by_role("button", name="Send message")).to_be_disabled()
+    # No second send while delivering; a fast delivery may already have hidden it.
+    expect(page.locator('button[aria-label="Send message"]:enabled')).to_have_count(0)
     page.reload()
     expect(field).to_be_enabled()
     field.fill("Keep me")

@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import FilePayload, Page, expect
 
+from tests.web_fakes import wait_until
 from tests_e2e.browser_errors import BrowserErrors
 from tests_e2e.server import E2EServer
 from tests_e2e.test_answer_panel import open_questions
@@ -208,7 +209,9 @@ def test_open_answers_allow_message_and_keep_reader_geometry(
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.get_by_role("button", name="Send message").click()
     expect(composer).not_to_be_editable()
-    expect(page.get_by_role("button", name="Send message")).to_be_disabled()
+    # No second send while delivering; a fast delivery may already have hidden it.
+    expect(page.locator('button[aria-label="Send message"]:enabled')).to_have_count(0)
     expect(page.locator(".composer-status")).to_have_count(0)
+    wait_until(lambda: incus.exec_with_input.call_args is not None)
     assert incus.exec_with_input.call_args.args[2] == "Independent message"
     expect(panel).to_have_count(0)
