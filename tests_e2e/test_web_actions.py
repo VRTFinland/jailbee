@@ -16,6 +16,34 @@ from tests_e2e.flows import log_in_with_pin
 from tests_e2e.server import E2EServer
 
 
+@pytest.mark.parametrize("profile", ["normal", "eink"])
+def test_more_snapshot_submenu_uses_cli_question_over_real_socket(make_server: Callable[..., E2EServer], page: Page, profile: str) -> None:
+    server = make_server(action_policy=RemoteWebConfig(commands={"mode": "allowlist", "allow": ["snapshot restore"]}))
+    server.push(snapshot("alpha-one"))
+    page.set_viewport_size({"width": 390, "height": 844})
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.evaluate("profile => localStorage.setItem('jailbee.displayProfile', profile)", profile)
+    page.reload()
+    page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
+    page.get_by_role("menuitem", name="More", exact=True).click()
+    page.get_by_role("menuitem", name="Snapshots", exact=True).click()
+    page.get_by_role("menuitem", name="Restore snapshot…", exact=True).click()
+    wait_until(lambda: bool(server.snapshots.only.runs))
+    request = server.snapshots.only.runs[0]
+    assert request.argv == ["snapshot", "restore", "alpha-one"]
+    source = server.snapshots.only
+    source.entries[request.entry_id] = ActionEntry(request.entry_id, request.argv, request.cwd,
+        request.target, request.origin, "web", request.repo_root, request.prefix, state="awaiting")
+    source.questions[request.entry_id] = ActionQuestion(request.entry_id, 1,
+        Prompt(1, "confirm", "Restore alpha-one?", default=False, destructive=True), True)
+    server.push(snapshot("alpha-one"))
+    question = page.get_by_role("dialog", name="Command question", exact=True)
+    expect(question).to_contain_text("Restore alpha-one?")
+    question.get_by_role("button", name="Cancel", exact=True).click()
+    wait_until(lambda: bool(source.answers))
+    assert source.answers[-1] == (request.entry_id, 1, None)
+
+
 def test_phone_restarts_from_card_and_observes_completion(make_server: Callable[..., E2EServer], page: Page) -> None:
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="allowlist", allow=["restart"])))
     server.push(snapshot("alpha-one"))

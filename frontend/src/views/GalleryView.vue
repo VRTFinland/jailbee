@@ -247,6 +247,8 @@ function typeStyle(token: string): Record<string, string> {
                             {id: 'pr', label: 'Create PR', section: 'PR', danger: false},
                             {id: 'network', label: 'Strict', section: 'Network', danger: false},
                             {id: 'rename', label: 'Rename…', section: 'More', danger: false},
+                            {id: 'snapshot', label: 'Restore snapshot…', section: 'More/Snapshots', danger: true},
+                            {id: 'service', label: 'Follow service logs…', section: 'More/Services', danger: false},
                         ]" />
                     </div>
                     <div class="group">

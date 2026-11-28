@@ -27,6 +27,15 @@ def test_switch_show_lists_profiles_marks_default_and_current(make_cfg, tmp_path
     assert "full" in result.output and "deps" in result.output
 
 
+def test_profile_choose_prompts_with_explicit_container(make_cfg, tmp_path, mocker):
+    state = setup(make_cfg, tmp_path, mocker)
+    mocker.patch("jailbee.prompting.is_interactive", return_value=True)
+    mocker.patch("jailbee.prompting._select", return_value="full")
+    result = CliRunner().invoke(app, ["autostart", "profile", "c", "--choose", "--no-run"])
+    assert result.exit_code == 0, result.output
+    assert state["user.jailbee.autostart_profile"] == "full"
+
+
 def test_switch_to_lighter_runs_nothing_prints_deferred(make_cfg, tmp_path, mocker):
     setup(make_cfg, tmp_path, mocker, current="full")
     result = CliRunner().invoke(app, ["autostart", "profile", "c", "light"])
@@ -82,6 +91,32 @@ def restart_env(make_cfg, tmp_path, mocker):
     mocker.patch("jailbee.cli._mirror_endpoint_or_none")
     mocker.patch("jailbee.cli._clear_superseded_boot_job")
     return incus, state, boot, spawn
+
+
+def test_restart_choose_custom_services_stores_selection(restart_env, mocker, make_cfg, tmp_path):
+    from jailbee.config import Service
+
+    _, state, _, _ = restart_env
+    cfg = profile_cfg(make_cfg, tmp_path).model_copy(update={"services": {"api": Service(run="serve")}})
+    mocker.patch("jailbee.cli._load_or_exit", return_value=cfg)
+    mocker.patch("jailbee.prompting.is_interactive", return_value=True)
+    mocker.patch("jailbee.prompting._select", return_value="\x00custom-services")
+    mocker.patch("jailbee.prompting._select_many", return_value=["api"])
+    result = CliRunner().invoke(app, ["restart", "c", "--choose-options", "--no-background"])
+    assert result.exit_code == 0, result.output
+    assert state["user.jailbee.autostart_services"] == "api"
+    assert state["user.jailbee.autostart_profile"] == "light"
+
+
+def test_restart_choose_options_stores_answers_before_boot(restart_env, mocker):
+    _, state, boot, _ = restart_env
+    mocker.patch("jailbee.prompting.is_interactive", return_value=True)
+    mocker.patch("jailbee.prompting._select", return_value="none")
+    result = CliRunner().invoke(app, ["restart", "c", "--choose-options", "--no-background"])
+    assert result.exit_code == 0, result.output
+    assert state["user.jailbee.autostart_profile"] == "none"
+    assert "user.jailbee.autostart_services" not in state
+    assert boot.called
 
 
 @pytest.mark.parametrize("background", [False, True])

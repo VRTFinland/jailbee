@@ -5449,6 +5449,9 @@ def resume_cmd(config: ConfigOption = None) -> None:
 @app.command("mem")
 def mem_cmd(
     name: ContainerArg = None,
+    show: Annotated[
+        bool, typer.Option("--show", help="Print current memory usage and limit without changing it.")
+    ] = False,
     size: Annotated[
         str | None,
         typer.Argument(help="Memory limit (e.g. 24GiB), or 'default' to clear the override."),
@@ -5473,6 +5476,16 @@ def mem_cmd(
 
     cfg = _load_or_exit(config)
     incus, full = _resolve_existing(cfg, name)
+    if show:
+        if size is not None or force or confirmed_target is not None:
+            error("--show cannot be combined with a memory limit or mutation options")
+            raise typer.Exit(2)
+        container = next((row for row in list_containers(cfg, incus) if row.name == full), None)
+        usage = (f"{container.memory_usage / 1024**3:.1f} GiB"
+                 if container is not None and container.memory_usage is not None else "unknown")
+        limit = container.memory_limit if container else None
+        info(f"{full}: memory usage {usage}; limit {limit or 'unknown'}")
+        return
     if size is None:
         container = next((row for row in list_containers(cfg, incus) if row.name == full), None)
         host = sysstat.read_memory()
@@ -5662,6 +5675,9 @@ def _stop_job_row(cfg: "Config", full_name: str) -> Iterator[None]:
 @app.command()
 def restart(
     name: ContainerArg = None,
+    choose_options: Annotated[
+        bool, typer.Option("--choose-options", help="Ask for an autostart profile or custom services before restarting.")
+    ] = False,
     autostart_profile: Annotated[
         str | None,
         typer.Option("--autostart-profile", help="Store this autostart profile, then restart."),
@@ -5746,6 +5762,28 @@ def restart(
     except ValueError as exc:
         error_plain(str(exc))
         raise typer.Exit(1) from exc
+    if choose_options:
+        from jailbee import prompting
+        from jailbee.autostart_profiles import profile_names
+        from jailbee.branch_config import effective_autostart_config
+
+        if autostart_profile is not None or services is not None or reset_services or no_autostart:
+            error("--choose-options cannot be combined with explicit autostart choices")
+            raise typer.Exit(2)
+        effective = effective_autostart_config(cfg, incus, name)
+        custom_services = "\x00custom-services"
+        choices = [prompting.Option(p, p, p) for p in profile_names(effective.autostart)]
+        if effective.services:
+            choices.append(prompting.Option(custom_services, "Custom services…", "custom"))
+        selected = prompting.choose_one("Autostart for restart", choices)
+        if selected == custom_services:
+            picked = prompting.choose_many("Services for restart", [
+                prompting.Option(s, s, s) for s in effective.services
+            ])
+            services = ",".join(picked)
+        else:
+            autostart_profile = selected
+            reset_services = True
     builtin = autostart_profile if autostart_profile in BUILTIN_PROFILES else None
     custom = autostart_profile if autostart_profile is not None and builtin is None else None
     selected_services = (
@@ -11282,6 +11320,9 @@ def autostart_profile_cmd(
     no_run: Annotated[
         bool, typer.Option("--no-run", help="Store without starting stages.")
     ] = False,
+    choose: Annotated[
+        bool, typer.Option("--choose", help="Ask for a profile even with an explicit container.")
+    ] = False,
     config: ConfigOption = None,
 ) -> None:
     """Show or switch a container's autostart profile."""
@@ -11292,7 +11333,7 @@ def autostart_profile_cmd(
     missing_container = container is None
     incus, full = _resolve_existing(cfg, container)
     try:
-        if profile is None and missing_container:
+        if profile is None and (missing_container or choose):
             profile = prompting.choose_one(
                 "autostart profile",
                 [prompting.Option(p, p, p) for p in profile_names(cfg.autostart)],

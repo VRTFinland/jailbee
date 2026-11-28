@@ -284,6 +284,32 @@ describe("FrontPage", () => {
 
 
 describe("browser container actions", () => {
+    it("opens More groups and sends their opaque extra-action ids", async () => {
+        const {wrapper, message, send} = setup()
+        message({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, containers: {
+            "alpha-1": [{id: "opaque-snapshot", label: "Restore snapshot…", section: "More/Snapshots", danger: true}],
+        }})
+        await nextTick()
+        await wrapper.get('[aria-label="Actions for alpha-1"]').trigger("click")
+        await flushPromises()
+        const menuItem = (label: string) => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+            .find(el => el.textContent?.trim() === label)
+        const more = menuItem("More")
+        expect(more).toBeDefined()
+        more!.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowRight", bubbles: true}))
+        await flushPromises()
+        const snapshots = menuItem("Snapshots")
+        expect(snapshots).toBeDefined()
+        snapshots!.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowRight", bubbles: true}))
+        await flushPromises()
+        menuItem("Restore snapshot…")!.click()
+        await flushPromises()
+        const request = send.mock.calls.map(call => call[0]).find(m => m.type === "run_menu_item")
+        expect(request.item_id).toBe("opaque-snapshot")
+        expect(request.argv).toBeUndefined()
+        wrapper.unmount()
+    })
+
     it("renders server choices, sends only their id, and reports its completed run", async () => {
         const {wrapper, message, send} = setup()
         message({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, containers: {

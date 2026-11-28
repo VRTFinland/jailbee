@@ -559,6 +559,13 @@ switches it later, starting missing one-shot stages and newly selected start
 stages on a running container. Attempted one-shot stages are never rerun,
 even on failure; a lighter profile stops nothing. Agent/app autostart stays
 independent. Repos without profiles behave as before.
+`restart C --choose-options` asks for a profile or custom services through the
+same prompt backend as the terminal/dashboard; a profile choice resets explicit
+services, while custom services retain the stored profile. This is opt-in and
+cannot accompany explicit autostart choices. `autostart profile C --choose`
+opens the profile picker without changing the default show-only meaning of an
+omitted profile. `mem C --show` is read-only usage/limit output; it does not
+change `defaults.memory` or a container override.
 
 ```yaml
 autostart:

@@ -463,8 +463,9 @@ through the prompt-channel dialog; Answer, Cancel and Later mean answer, abort
 and leave pending on this tab. The first answer across dashboards wins. Critical
 actions (`merge`, `git push --merge`, `git pull`, `pr push`) open in an expanded
 dialog with inline command questions. Output actions (`git diff`, `mem`, `job log`,
-`service logs`, `outbox browse`) also open expanded. `mem` retains its CLI meaning:
-choose a memory limit, not a read-only usage query. Running job logs follow live;
+`service logs`, `outbox browse`, snapshot/service listings and autostart status)
+also open expanded. Show memory uses read-only `mem --show`; the separate Memory
+limit entry retains its CLI picker. Running job logs follow live;
 service selection uses the command's question. ANSI colours use theme tokens,
 diffs are highlighted, and outbox proposals are a read-only list. Continue in
 background leaves work running in the state service, even after the browser
@@ -472,7 +473,12 @@ disconnects, and defers a visible question only in this tab.
 E-ink suppresses completion notices and live output repaint, with a new-output
 notice instead. Accounts is read-only. Container egress add requires `network`,
 remove does not widen access, and repository rules stay read-only. Mount and
-orchestration actions require their respective unlocks. Shell, tmux, IDE, browser,
+orchestration widening requires its unlock; mounts also support exact permitted
+`mount_roots`. Independently allowed unmount/revoke actions remain available.
+More groups snapshots, services, mounts, orchestration and autostart; their missing
+values use CLI questions. Per-container Agent is available when allowed, while
+credential-group mutation stays hidden as a host-only command under today's
+policy. Shell, tmux, IDE, browser,
 app launches, config editors and host-browser PR opening remain terminal-only.
 
 Transcript Markdown links and bare HTTP(S) URLs open in a new tab with safe link
@@ -914,6 +920,14 @@ visible repositories; excluded repos and orphans are untouched. Remote resume
 preserves out-of-scope saved entries for a local resume. Allowlists must name
 `stop` / `resume`; local invocations remain host-wide.
 
+`jailbee mem [NAME] --show` prints current usage and the configured limit without
+asking for a new size or changing it. Plain `mem [NAME]` remains the interactive
+limit editor. `autostart profile [CONTAINER] --choose` asks for a profile even
+when the container is explicit; without `--choose` an omitted profile still
+shows the current selection. `--no-run` stores a chosen profile without running
+stages. The browser's Restart with and Profile actions use these opt-in CLI
+questions, never a separate web form.
+
 ### `jailbee start|stop|restart [NAME]`
 
 `start` and `restart` re-run autostart (`on_start`). Only `restart` can store
@@ -938,6 +952,7 @@ steps. Restricted SSH refuses stage or legacy-step network/mount changes;
 
 | Flag (`restart` only) | Effect |
 |---|---|
+| `--choose-options` | Ask for an autostart profile or Custom services before restarting (also through dashboard prompt channels). Choosing a profile resets the remembered service override; custom services preserve the stored profile. Cannot be combined with explicit autostart choices. |
 | `--autostart-profile NAME` | Store a profile for this and later boots. `none` selects no configured repository stages or profile services, while the generated `agents` stage remains selected. An explicit service selection also remains in effect unless cleared. `all` selects every configured stage. |
 | `--services NAMES` | Explicit service selection (comma-separated; `''` selects none), overriding the profile's service set. Cannot be combined with `--reset-services`. |
 | `--reset-services` | Clear the remembered explicit service selection so the selected profile controls services. |

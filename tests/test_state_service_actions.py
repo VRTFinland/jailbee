@@ -386,6 +386,9 @@ def test_service_action_uses_request_environment_not_server_environment(
 
 @pytest.mark.parametrize("argv, policy, reason", [
     (["restart", "x"], {}, "disabled"),
+    (["mount", "--", "aws", "x"], {"commands": {"mode": "full"}}, "host"),
+    (["orchestrate", "grant", "x"], {"commands": {"mode": "full"}}, "orchestration is off"),
+    (["account", "group", "use", "shared", "x"], {"commands": {"mode": "full"}}, "host"),
     (["net", "egress", "add", "--container", "x"], {"commands": {"mode": "full"}}, "host"),
     (["net", "egress", "rm", "repo.example", "--repo"], {"commands": {"mode": "full"}, "network": True}, "may not set --repo"),
 ])

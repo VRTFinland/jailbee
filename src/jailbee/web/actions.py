@@ -5,6 +5,7 @@ import secrets
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from jailbee.dashboard import actions as dact
 from jailbee.dashboard.commands import check_dashboard_command, dashboard_action_argv
 from jailbee.dashboard.menus import (
     ATTACH_VERBS,
@@ -30,6 +31,14 @@ if TYPE_CHECKING:
 
 
 def section(verb: str) -> str:
+    if verb == "extra:restart-with":
+        return "Lifecycle"
+    if verb.startswith("extra:"):
+        group = verb.split(":")[1]
+        label = {"snapshot": "Snapshots", "service": "Services", "mount": "Mounts", "unmount": "Mounts",
+                 "orchestration": "Orchestration", "autostart-profile": "Autostart",
+                 "autostart-rerun": "Autostart", "autostart-status": "Autostart", "autostart-cancel": "Autostart"}.get(group)
+        return f"More/{label}" if label else "More"
     if verb in {"start", "restart", "stop", "destroy", "freeze", "unfreeze"}:
         return "Lifecycle"
     if verb.startswith(("git ", "merge", "fork")):
@@ -87,18 +96,24 @@ class BrowserActions:
         if snapshot is None:
             return result
         for group in snapshot.groups:
-            if not self.ctx.scope.allows(group.prefix):
+            if not self.ctx.scope.allows(group.prefix) or group.prefix in self.ctx.deps.action_policy.excluded_repos:
                 continue
             for container in group.containers:
                 leaves = actions_for_container(
                     snapshot.groups, container.name, remote=True,
                     ssh_policy=self.ctx.deps.action_policy, transport="web",
                 )
-                result[container.name] = [
-                    (label, verb) for label, verb in leaves
-                    if verb not in ATTACH_VERBS and not verb.startswith("apps ")
-                    and verb not in {"config edit", "pr open", "agent open"}
-                ]
+                result[container.name] = []
+                commands = dact.container_prompt_commands(container, group, self.ctx.deps.action_policy, transport="web")
+                for label, verb in leaves:
+                    if verb in ATTACH_VERBS or verb.startswith("apps ") or verb in {"config edit", "pr open", "agent open"}:
+                        continue
+                    argv = commands[verb][1] if verb in commands else dashboard_action_argv(verb, container.name)
+                    try:
+                        check_dashboard_command(argv, self.ctx.deps.action_policy, transport="web", excluded_prefixes=self.ctx.scope.excluded)
+                    except RouteError:
+                        continue
+                    result[container.name].append((label, verb))
         return result
 
     def menus(self) -> ActionMenus:
@@ -114,7 +129,7 @@ class BrowserActions:
                 item_id = self.ids.setdefault(key, secrets.token_urlsafe(18))
                 item: dict[str, str | bool] = {"id": item_id, "label": label,
                     "section": section(verb) if kind == "container" else "",
-                    "danger": verb in {"destroy", "prune", "global-stop-all"}}
+                    "danger": verb in {"destroy", "prune", "global-stop-all", "outbox clear", "extra:snapshot:restore", "extra:snapshot:delete", "extra:autostart-cancel", "extra:orchestration:revoke"}}
                 view = {"global-accounts": "accounts", "global-queue": "notifications", "global-help": "help"}.get(verb)
                 if kind == "global" and view:
                     item["view"] = view
@@ -279,7 +294,12 @@ class BrowserActions:
                 if group.repo_root is None:
                     raise ValueError("Repository unavailable")
                 root, prefix = group.repo_root, group.prefix
-                argv = repository_action_argv(verb) if kind == "repository" else dashboard_action_argv(verb, name)
+                if kind == "repository":
+                    argv = repository_action_argv(verb)
+                else:
+                    container = next(c for c in group.containers if c.name == name)
+                    commands = dact.container_prompt_commands(container, group, self.ctx.deps.action_policy, transport="web")
+                    argv = commands[verb][1] if verb in commands else dashboard_action_argv(verb, name)
             check_dashboard_command(argv, self.ctx.deps.action_policy, transport="web",
                                     excluded_prefixes=self.ctx.scope.excluded)
             entry_id = secrets.randbelow(2**52 - 1) + 1

@@ -109,6 +109,209 @@ def test_egress_unlock_never_bypasses_command_allowlist():
         assert reply["add"] is None and reply["rows"][0]["remove"]
 
 
+@pytest.mark.parametrize("mounts,orchestration", [(False, "off"), (True, "off"), (False, "ssh"), (True, "ssh")])
+def test_extra_actions_resolve_opaque_commands_and_obey_unlocks(mounts, orchestration):
+    from jailbee.lifecycle import ServiceState
+
+    initial = snapshot("alpha-one")
+    group = initial.groups[0]
+    group.optional_mounts = ("aws",)
+    group.autostart_services = ("api",)
+    group.orchestration_profiles = ("worker",)
+    container = group.containers[0]
+    container.services = (ServiceState("api", "ready"),)
+    container.pr_number = 42
+    factory = FakeSourceFactory(initial=initial)
+    deps = WebDeps(snapshot_source=factory, engine=get_engine(), pin=PinHolder(),
+        auth_enabled=False, allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}, mounts=mounts, orchestration=orchestration))
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        items = receive(ws, "action_menus")["containers"]["alpha-one"]
+        expected = {
+            "List snapshots": ["snapshot", "ls", "alpha-one"],
+            "Create snapshot": ["snapshot", "create", "alpha-one"],
+            "Restore snapshot…": ["snapshot", "restore", "alpha-one"],
+            "Delete snapshot…": ["snapshot", "delete", "alpha-one"],
+            "List services": ["service", "ls", "alpha-one"],
+            "Start services…": ["service", "start", "alpha-one"],
+            "Stop services…": ["service", "stop", "alpha-one"],
+            "Restart services…": ["service", "restart", "alpha-one"],
+            "Service logs…": ["service", "logs", "alpha-one"],
+            "Follow service logs…": ["service", "logs", "--follow", "alpha-one"],
+            "Agent for this container…": ["agent", "use", "--container", "alpha-one"],
+            "Bind to PR…": ["pr", "bind", "alpha-one"],
+            "Unbind PR #42": ["pr", "unbind", "alpha-one"],
+            "Refresh PR head": ["pr", "fetch", "alpha-one"],
+        }
+        if mounts:
+            expected["Mount aws…"] = ["mount", "--", "aws", "alpha-one"]
+        if orchestration != "off":
+            expected["Grant orchestration with defaults"] = ["orchestrate", "grant", "--", "alpha-one"]
+            expected["Grant orchestration profile worker"] = ["orchestrate", "grant", "--profile", "worker", "--", "alpha-one"]
+        labels = {item["label"] for item in items}
+        assert ("Mount aws…" in labels) is mounts
+        assert ("Grant orchestration with defaults" in labels) is (orchestration != "off")
+        assert any(i["section"] == "More/Orchestration" for i in items) is (orchestration != "off")
+        assert "Credential group…" not in labels  # Host-only under today's policy.
+        assert not labels & {"Open shell", "Attach tmux", "Open PR", "Open a new agent window now"}
+        for label, argv in expected.items():
+            item = next((i for i in items if i["label"] == label), None)
+            assert item is not None, label
+            assert "argv" not in item
+            if label in {"Restore snapshot…", "Delete snapshot…"}:
+                assert item["danger"] is True
+            if not label.startswith(("Bind", "Unbind", "Refresh PR")):
+                assert item["section"] == "More" or item["section"].startswith("More/")
+            send(ws, "run_menu_item", request_id=label, item_id=item["id"])
+            receive(ws, "action_started")
+            assert factory.only.runs[-1].argv == argv
+            assert factory.only.runs[-1].cwd == "/repos/alpha"
+        # A previously issued handle cannot survive unlock revocation or scope changes.
+        guarded = next(i for i in items if i["label"] == "Mount aws…") if mounts else None
+        if guarded:
+            deps.action_policy.mounts = False
+            send(ws, "run_menu_item", request_id="revoked", item_id=guarded["id"])
+            assert receive(ws, "action_rejected")["request_id"] == "revoked"
+        stale = next(i for i in items if i["label"] == "List snapshots")
+        deps.action_policy.excluded_repos.append("alpha")
+        send(ws, "run_menu_item", request_id="excluded", item_id=stale["id"])
+        assert receive(ws, "action_rejected")["request_id"] == "excluded"
+        deps.action_policy.excluded_repos.clear()
+        factory.only.push(snapshot(seq=2))
+        send(ws, "run_menu_item", request_id="gone", item_id=stale["id"])
+        assert receive(ws, "action_rejected")["request_id"] == "gone"
+
+
+def test_web_mount_roots_use_only_web_gathered_kinds_not_ssh(tmp_path, mocker, make_cfg):
+    from jailbee.dashboard import model as dmodel
+    from jailbee.global_config import GlobalConfig
+
+    web_root, ssh_root = tmp_path / "web", tmp_path / "ssh"
+    web_root.mkdir()
+    ssh_root.mkdir()
+    cfg = make_cfg(tmp_path / "alpha", optional_mounts={
+        "web-data": {"host": str(web_root), "container": "/web"},
+        "ssh-only": {"host": str(ssh_root), "container": "/ssh"},
+    })
+    policy = RemoteWebConfig(commands={"mode": "full"}, mount_roots=[{"path": web_root}])
+    global_cfg = GlobalConfig(remote={"web": policy, "ssh": {"mount_roots": [{"path": ssh_root}]}})
+    initial = snapshot("alpha-one")
+    mocker.patch.object(dmodel, "global_config_or_defaults", return_value=global_cfg)
+    mocker.patch.object(dmodel, "load_repo_config", return_value=cfg)
+    mocker.patch.object(dmodel, "list_containers", return_value=initial.groups[0].containers)
+    groups = dmodel.gather_rows(mocker.MagicMock(), [cfg.repo_root], with_git=False)
+    assert groups[0].remote_mountable == ("ssh-only",)
+    assert groups[0].web_mountable == ("web-data",)
+    factory = FakeSourceFactory(initial=replace(initial, groups=groups))
+    deps = WebDeps(snapshot_source=factory, engine=get_engine(), pin=PinHolder(),
+        auth_enabled=False, allow_unauthenticated_remote=True, action_policy=policy)
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        items = receive(ws, "action_menus")["containers"]["alpha-one"]
+        labels = {i["label"] for i in items}
+        assert "Mount web-data…" in labels, ", ".join(sorted(labels))
+        assert "Mount ssh-only…" not in labels
+        item = next(i for i in items if i["label"] == "Mount web-data…")
+        assert str(web_root) not in str(items)
+        send(ws, "run_menu_item", request_id="mount", item_id=item["id"])
+        receive(ws, "action_started")
+        assert factory.only.runs[-1].argv == ["mount", "--", "web-data", "alpha-one"]
+        policy.mount_roots.clear()
+        send(ws, "run_menu_item", request_id="revoked", item_id=item["id"])
+        assert receive(ws, "action_rejected")["request_id"] == "revoked"
+
+
+def test_existing_grant_mount_and_autostart_narrowing_remain_independently_permitted():
+    from jailbee import background
+    from jailbee.orchestration.view import GrantView
+    from tests.web_fakes import container
+
+    initial = snapshot("alpha-one")
+    group = initial.groups[0]
+    group.optional_mounts = ("aws",)
+    info = group.containers[0]
+    info.optional_mounts = ("aws",)
+    info.grant = GrantView(4, (), (), False, ())
+    info.job_kind = background.JOB_AUTOSTART
+    info.job_phase = "autostart:setup"
+    info.job_pid = 123
+    info.job_live = True
+    group.containers.append(container("alpha-other"))
+    factory = FakeSourceFactory(initial=initial)
+    deps = WebDeps(snapshot_source=factory, engine=get_engine(), pin=PinHolder(),
+        auth_enabled=False, allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}, orchestration="ssh"))
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        items = receive(ws, "action_menus")["containers"]["alpha-one"]
+        expected = {
+            "Unmount aws": ["unmount", "--", "aws", "alpha-one"],
+            "Cancel autostart…": ["autostart", "cancel", "alpha-one"],
+            "Revoke orchestration": ["orchestrate", "revoke", "--", "alpha-one"],
+            "Save orchestration profile…": ["orchestrate", "profile", "save", "alpha-one"],
+            "Adopt container…": ["orchestrate", "adopt", "alpha-one"],
+        }
+        for label, argv in expected.items():
+            item = next(i for i in items if i["label"] == label)
+            send(ws, "run_menu_item", request_id=label, item_id=item["id"])
+            receive(ws, "action_started")
+            assert factory.only.runs[-1].argv == argv
+        grant = next(i for i in items if i["label"] == "Grant orchestration with defaults")
+        deps.action_policy.orchestration = "off"
+        send(ws, "run_menu_item", request_id="revoked", item_id=grant["id"])
+        assert receive(ws, "action_rejected")["request_id"] == "revoked"
+        send(ws, "get_action_menus")
+        labels = {i["label"] for i in receive(ws, "action_menus")["containers"]["alpha-one"]}
+        assert "Revoke orchestration" in labels and "Unmount aws" in labels
+        assert "Mount aws…" not in labels
+
+
+def test_extra_lifecycle_autostart_and_memory_are_reachable_and_allowlist_filtered():
+    from jailbee import background
+
+    initial = snapshot("alpha-one")
+    group = initial.groups[0]
+    group.autostart_profiles = ("all", "none")
+    container = group.containers[0]
+    container.autostart_rerunnable = True
+    container.job_kind = background.JOB_AUTOSTART
+    container.job_phase = "failed"
+    container.job_live = False
+    factory = FakeSourceFactory(initial=initial)
+    deps = WebDeps(snapshot_source=factory, engine=get_engine(), pin=PinHolder(),
+        auth_enabled=False, allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "allowlist", "allow": ["restart", "autostart run", "autostart status", "autostart profile", "mem"]}))
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        items = receive(ws, "action_menus")["containers"]["alpha-one"]
+        expected = {
+            "Restart with…": ["restart", "--choose-options", "alpha-one"],
+            "Profile…": ["autostart", "profile", "--choose", "alpha-one"],
+            "Re-run…": ["autostart", "run", "alpha-one"],
+            "Autostart status": ["autostart", "status", "alpha-one"],
+            "Show memory": ["mem", "--show", "alpha-one"],
+        }
+        for label, argv in expected.items():
+            item = next((i for i in items if i["label"] == label), None)
+            assert item is not None, label
+            send(ws, "run_menu_item", request_id=label, item_id=item["id"])
+            receive(ws, "action_started")
+            assert factory.only.runs[-1].argv == argv
+        assert not any("snapshot" in i["label"].lower() or "orchestration" in i["label"].lower() for i in items)
+        deps.action_policy.commands.allow = ["autostart status"]
+        send(ws, "run_menu_item", request_id="revoked", item_id=items[0]["id"])
+        assert receive(ws, "action_rejected")["request_id"] == "revoked"
+
+
 def test_default_policy_sends_only_disabled_flag():
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))
     deps = WebDeps(snapshot_source=factory, engine=get_engine(), pin=PinHolder(), auth_enabled=False, listen="127.0.0.1", allow_unauthenticated_remote=True)
@@ -135,7 +338,7 @@ def test_restart_menu_resolves_current_target_and_audits_device():
             send(ws, "get_action_menus")
             menu = receive(ws, "action_menus")
             items = menu["containers"]["alpha-one"]
-            assert [item["label"] for item in items] == ["Restart"]
+            assert [item["label"] for item in items] == ["Restart", "Restart with…"]
             assert items[0]["section"] == "Lifecycle"
             assert all("argv" not in item for item in items)
             send(ws, "run_menu_item", request_id="restart-1", item_id=items[0]["id"])

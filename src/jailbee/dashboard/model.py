@@ -181,7 +181,9 @@ class RepoGroup:
     malformed value the CLI will report).
     ``remote_mountable`` lists the kinds a restricted remote SSH session may
     attach under `remote.ssh` (`remote_ssh.mount_policy.grantable_kinds`); the
-    Mounts… panel offers only these over SSH. Orphan groups keep it empty.
+    Mounts… panel offers only these over SSH. ``web_mountable`` is computed
+    independently against `remote.web`; neither transports host paths to the
+    browser. Orphan groups keep both empty.
     ``checkout`` is what the repo's own working tree has checked out — a
     branch name, or ``@<sha>`` on a detached HEAD — shown beside the heading;
     None for orphan groups and when git cannot say.
@@ -205,6 +207,7 @@ class RepoGroup:
     optional_mounts: tuple[str, ...] = ()
     mount_ttl_defaults: dict[str, str | None] = field(default_factory=dict)
     remote_mountable: tuple[str, ...] = ()
+    web_mountable: tuple[str, ...] = ()
     checkout: str | None = None
     advisories: tuple[RepoAdvisory, ...] = ()
     memory_default: str = "16GiB"
@@ -606,6 +609,7 @@ def _gather_rows(
                 optional_mounts=tuple(cfg.optional_mounts),
                 mount_ttl_defaults=_mount_ttl_defaults(cfg, gcfg),
                 remote_mountable=grantable_kinds(gcfg.remote.ssh, cfg),
+                web_mountable=grantable_kinds(gcfg.remote.web, cfg, transport="web"),
                 checkout=git.get_checkout_label(root),
                 advisories=advisories,
                 memory_default=cfg.defaults.memory,

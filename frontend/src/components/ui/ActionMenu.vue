@@ -13,10 +13,15 @@ defineEmits<{select: [id: string]}>()
 const open = defineModel<boolean>("open", {default: false})
 const anchor = ref<HTMLElement>()
 const scope = useOverlayScope(anchor, open)
-const groups = computed(() => [...new Set(props.items.map(item => item.section))].map(section => ({
-    section, items: props.items.filter(item => item.section === section),
-    submenu: !["Lifecycle", "Git"].includes(section),
-})))
+const groups = computed(() => [...new Set(props.items.map(item => item.section.split('/')[0]!))].map(section => {
+    const items = props.items.filter(item => item.section.split('/')[0] === section)
+    return {
+        section, items: items.filter(item => !item.section.includes('/')),
+        children: [...new Set(items.filter(item => item.section.includes('/')).map(item => item.section.split('/')[1]!))]
+            .map(label => ({label, items: items.filter(item => item.section === `${section}/${label}`)})),
+        submenu: !["Lifecycle", "Git"].includes(section),
+    }
+}))
 </script>
 
 <template>
@@ -31,6 +36,12 @@ const groups = computed(() => [...new Set(props.items.map(item => item.section))
                                 <DropdownMenuSubTrigger class="ui-option ui-state-layer ui-focus-ring">{{ group.section }}<Icon name="forward" size="small" /></DropdownMenuSubTrigger>
                                 <DropdownMenuPortal><div v-bind="scope" class="ui-overlay-scope"><DropdownMenuSubContent class="ui-popup" :side-offset="4">
                                     <DropdownMenuItem v-for="item in group.items" :key="item.id" class="ui-option ui-state-layer ui-focus-ring" :data-variant="item.danger ? 'danger' : undefined" @select="$emit('select', item.id)">{{ item.label }}</DropdownMenuItem>
+                                    <DropdownMenuSub v-for="child in group.children" :key="child.label">
+                                        <DropdownMenuSubTrigger class="ui-option ui-state-layer ui-focus-ring">{{ child.label }}<Icon name="forward" size="small" /></DropdownMenuSubTrigger>
+                                        <DropdownMenuPortal><div v-bind="scope" class="ui-overlay-scope"><DropdownMenuSubContent class="ui-popup" :side-offset="4">
+                                            <DropdownMenuItem v-for="item in child.items" :key="item.id" class="ui-option ui-state-layer ui-focus-ring" :data-variant="item.danger ? 'danger' : undefined" @select="$emit('select', item.id)">{{ item.label }}</DropdownMenuItem>
+                                        </DropdownMenuSubContent></div></DropdownMenuPortal>
+                                    </DropdownMenuSub>
                                 </DropdownMenuSubContent></div></DropdownMenuPortal>
                             </DropdownMenuSub>
                             <DropdownMenuGroup v-else>

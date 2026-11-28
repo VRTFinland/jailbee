@@ -633,18 +633,24 @@ def actions_for_container(
         )
     )
     if transport == "web":
+        if container.state in ("Running", "Stopped"):
+            actions.append(("Bind to PR…", "pr bind"))
+            if container.pr_number is not None:
+                actions.extend(((f"Unbind PR #{container.pr_number}", "pr unbind"),
+                                ("Refresh PR head", "pr fetch")))
+        commands = dact.container_prompt_commands(container, group, ssh_policy, transport=transport)
+        actions.extend((label, verb) for verb, (label, _) in commands.items())
         # Explicit merge mode is useful on the web: its progress and conflict
         # questions stay in the expanded action, with no terminal hand-off.
         if any(verb == "git push" for _, verb in actions):
             actions.append(("Update and merge from base (git push --merge)", "git push --merge"))
-        if container.state == "Running" and (container.services or group.autostart_services):
-            actions.append(("Service logs…", "service logs"))
     if transport != "none":
         permitted: list[tuple[str, str]] = []
         for label, verb in actions:
             try:
                 check_dashboard_command(
-                    dashboard_action_argv(verb, name, force=verb in ATTACH_VERBS),
+                    commands[verb][1] if transport == "web" and verb in commands
+                    else dashboard_action_argv(verb, name, force=verb in ATTACH_VERBS),
                     ssh_policy,
                     transport=transport,
                 )

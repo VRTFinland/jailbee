@@ -501,6 +501,7 @@ describe("App", () => {
 
     it.each([
         ['git', 'diff', 'alpha'], ['mem', 'alpha'], ['job', 'log', '--follow', 'alpha'], ['service', 'logs', 'alpha', 'api'],
+        ['snapshot', 'ls', 'alpha'], ['service', 'ls', 'alpha'], ['autostart', 'status', 'alpha'], ['orchestrate', 'show', 'alpha'],
     ])('opens local output %j expanded, streams retained chunks and freezes e-ink updates', async (...argv) => {
         setToken('tok')
         settings.displayProfile = 'eink'

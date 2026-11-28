@@ -78,6 +78,9 @@ function keyId(key: FollowKey): string {
 
 function opensOutput(argv: string[]): boolean {
     return argv[0] === 'merge' || argv[0] === 'mem'
+        || ['snapshot', 'service'].includes(argv[0]) && argv[1] === 'ls'
+        || argv[0] === 'autostart' && argv[1] === 'status'
+        || argv[0] === 'orchestrate' && argv[1] === 'show'
         || argv[0] === 'git' && (['pull', 'diff'].includes(argv[1]) || argv[1] === 'push' && argv.includes('--merge'))
         || ['pr', 'job', 'service', 'outbox'].includes(argv[0]) && ({pr: 'push', job: 'log', service: 'logs', outbox: 'browse'}[argv[0]] === argv[1])
 }

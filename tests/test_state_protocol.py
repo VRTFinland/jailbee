@@ -231,6 +231,7 @@ def _full_snapshot() -> Snapshot:
             optional_mounts=("ssh", "gpg"),
             mount_ttl_defaults={"ssh": "15m", "gpg": None},
             remote_mountable=("data",),
+            web_mountable=("web-data",),
             checkout="feat-1",
             advisories=(
                 RepoAdvisory("apply", "alpha", ("l1", "l2"), "1.7.3", "owed", "apply"),
@@ -290,10 +291,11 @@ def test_snapshot_preserves_mount_ttl_defaults():
 def test_snapshot_preserves_remote_mountable():
     snapshot = _full_snapshot()
     snapshot.groups[0] = snapshot.groups[0].__class__(
-        **{**snapshot.groups[0].__dict__, "remote_mountable": ("data",)}
+        **{**snapshot.groups[0].__dict__, "remote_mountable": ("data",), "web_mountable": ("web-data",)}
     )
     restored = decode(encode(snapshot))
     assert restored.groups[0].remote_mountable == ("data",)
+    assert restored.groups[0].web_mountable == ("web-data",)
 
 
 def test_a_snapshot_decodes_to_the_real_types():
@@ -474,7 +476,7 @@ def test_wire_schema_leaves_out_docstrings_and_titles():
 # PROTOCOL fails below: a client of another version would misread it. A pydantic
 # upgrade that only reshapes its schema output trips this too; a bump is then
 # harmless (a protocol mismatch makes the dashboard replace the state service).
-WIRE_SCHEMA = (60, "1fcb64c1c1a162db83b23858a00876c698c0327d5ab2b2643919801a187aa0b6")
+WIRE_SCHEMA = (61, "2a9a06b7085401a17165225e261715bc81ac0c0582b3480b322265762092a74f")
 
 
 def test_a_wire_schema_change_bumps_the_protocol():

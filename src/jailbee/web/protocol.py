@@ -31,7 +31,8 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 # 15 adds command questions and tab-local attention.
 # 16 adds output deltas/replay requests and shared finished-entry dismissal.
 # 17 adds repository and global menus, including browser-view destinations.
-PROTOCOL_VERSION = 19
+# 20 adds slash-separated grouped sections within the container More menu.
+PROTOCOL_VERSION = 20
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
