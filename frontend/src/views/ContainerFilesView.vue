@@ -23,7 +23,7 @@ const crumbs = computed(() => {
     ]
 })
 function navigate(next: string) {
-    const directory = next === "/" || path.value.startsWith(next + "/") ||
+    const directory = next === "/" || next === path.value || path.value.startsWith(next + "/") ||
         (entry.value?.entries as {name: string; type: string}[] | undefined)?.some(item => item.name === next.slice(next.lastIndexOf("/") + 1) && item.type === "directory")
     if (directory) void router.push(target(next))
     else {
