@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Literal
 from rich.text import Text
 
 from jailbee.dashboard.columns import default_columns, nonempty_columns, visible_fields
-from jailbee.dashboard.fork_tree import fork_layout, name_prefix
+from jailbee.dashboard.fork_tree import fork_layout
 from jailbee.dashboard.format import RECENT_IDLE, row_phase
 from jailbee.dashboard.sorting import DEFAULT_SORT, sort_groups
 from jailbee.dashboard.visibility import filter_repo_groups, visible_repo_groups
@@ -93,12 +93,7 @@ def front_page_view(snapshot: Snapshot, scope: RemoteRepoScope, now: datetime) -
                     quiet_containers=len(hidden),
                     stopped=sum(c.state.lower() == "stopped" for c in hidden),
                 ),
-                indents={
-                    c.name: name_prefix(layout, c.name)
-                    for group in filtered.groups
-                    for layout in [fork_layout(group.containers)]
-                    for c in group.containers
-                },
+                indents={c.name: "" for group in filtered.groups for c in group.containers},
             )
             for mode in ("running", "active")
             for filtered in [filter_repo_groups(groups, mode, now=now)]
@@ -318,7 +313,7 @@ def _rows(
     return [
         ContainerRow(
             name=info.name,
-            indent=name_prefix(layout, info.name),
+            indent="",
             agent=agent_state(info),
             agent_recent_idle=next(
                 (

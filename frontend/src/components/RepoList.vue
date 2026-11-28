@@ -92,6 +92,33 @@ const repos = computed(() => {
         || (ordered.value.find(original => original.prefix === repo.prefix)?.containers.length === 0
             && !dashboard?.state.actionsDisabled && repoItems(repo.prefix).length > 0))
 })
+function families(rows: ContainerRow[]) {
+    const names = new Set(rows.map(row => row.name))
+    const children = new Map<string, ContainerRow[]>()
+    for (const row of rows) {
+        const parent = row.child?.orchestrator
+        if (parent && names.has(parent)) children.set(parent, [...(children.get(parent) ?? []), row])
+    }
+    const assigned = new Set<string>()
+    const result: {row: ContainerRow; children: ContainerRow[]}[] = []
+    function append(row: ContainerRow) {
+        if (assigned.has(row.name)) return
+        assigned.add(row.name)
+        const descendants: ContainerRow[] = []
+        const pending = [...(children.get(row.name) ?? [])].reverse()
+        while (pending.length) {
+            const child = pending.pop()!
+            if (assigned.has(child.name)) continue
+            assigned.add(child.name)
+            descendants.push(child)
+            pending.push(...[...(children.get(child.name) ?? [])].reverse())
+        }
+        result.push({row, children: descendants})
+    }
+    for (const row of rows) if (!row.child?.orchestrator || !names.has(row.child.orchestrator)) append(row)
+    for (const row of rows) append(row)
+    return result
+}
 const selecting = ref(false)
 const selected = ref<string[]>([])
 let anchor: string | null = null
@@ -142,16 +169,17 @@ function counts(rows: ContainerRow[]) {
         </h2>
         <p v-if="repo.containers.length === 0 && !quiet[repo.prefix]?.count" class="muted empty">No containers.</p>
         <ul v-else class="rows">
-            <ContainerCard v-for="c in repo.containers" :key="c.name" :row="c" :context="context.has(c.name)" :selection-enabled="dashboard?.state.actionsDisabled === false" :selecting="selecting" :selected="selected.includes(c.name)" @select="selectCard(c.name, $event)">
-                <p v-if="c.orchestrator || c.child_count" class="orchestration">
-                    Orchestrator · {{ c.child_count }} {{ c.child_count === 1 ? 'child' : 'children' }}
-                </p>
-                <p v-if="c.child" class="orchestration">
-                    Child of <router-link v-if="c.child.orchestrator" :to="{name: 'container', params: {name: c.child.orchestrator}}">{{ c.child.orchestrator_short_name }}</router-link><span v-else>{{ c.child.orchestrator_short_name }}</span>
-                    · {{ c.child.state }}<template v-if="c.child.runner"> · {{ c.child.runner }}</template>
-                    <template v-if="!listed.has(c.child.orchestrator ?? '')"> · orchestrator not listed</template>
-                </p>
-            </ContainerCard>
+            <template v-for="group in families(repo.containers)" :key="group.row.name">
+                <li v-if="group.children.length" class="family" :data-family="group.row.name">
+                    <div class="family-heading"><strong :title="group.row.cells[0]">{{ group.row.cells[0] }}</strong> · {{ group.row.child_count }} {{ group.row.child_count === 1 ? 'child' : 'children' }}</div>
+                    <ul class="family-rows">
+                        <ContainerCard v-for="c in [group.row, ...group.children]" :key="c.name" :row="c" :context="context.has(c.name)" :selection-enabled="dashboard?.state.actionsDisabled === false" :selecting="selecting" :selected="selected.includes(c.name)" @select="selectCard(c.name, $event)" />
+                    </ul>
+                </li>
+                <ContainerCard v-else :row="group.row" :context="context.has(group.row.name)" :selection-enabled="dashboard?.state.actionsDisabled === false" :selecting="selecting" :selected="selected.includes(group.row.name)" @select="selectCard(group.row.name, $event)">
+                    <p v-if="group.row.child && !listed.has(group.row.child.orchestrator ?? '')" class="orchestration">child</p>
+                </ContainerCard>
+            </template>
         </ul>
         <Button v-if="!showHeadings && selection && quiet[repo.prefix]?.count" variant="text" :aria-expanded="!!expanded[repo.prefix]" @click="expanded[repo.prefix] = !expanded[repo.prefix]">
             {{ quiet[repo.prefix].count }} quiet {{ quiet[repo.prefix].count === 1 ? 'container' : 'containers' }}<template v-if="quiet[repo.prefix].stopped"> · {{ quiet[repo.prefix].stopped }} stopped</template>
@@ -183,9 +211,12 @@ function counts(rows: ContainerRow[]) {
 /* The 48rem breakpoint matches --md-layout-content-max; media queries cannot use var(). */
 @media (min-width: 48rem) {
     .rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .rows :deep([data-tree]) { grid-column: 1 / -1; }
+    .family-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-.rows :deep(.row.nested) { margin-left: var(--md-space-16); }
+.family { grid-column: 1 / -1; min-width: 0; list-style: none; }
+.family-heading { padding: var(--md-space-8); background: var(--md-surface-container-high); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.family-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--md-space-8); padding: 0; margin: 0; list-style: none; }
+@media (min-width: 48rem) { .family-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .statuses { display: flex; flex-wrap: wrap; gap: var(--md-space-8); }
 .orchestration { margin: var(--md-space-8) 0 0; overflow-wrap: anywhere; }
 .orchestration a { color: inherit; }

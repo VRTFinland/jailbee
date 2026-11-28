@@ -366,7 +366,11 @@ def test_snapshot_includes_shared_filter_membership_and_context(
     }
     assert set(view["filters"]["active"]["visible"]) == {parent.name, child.name}
     assert view["filters"]["active"]["context"] == [parent.name]
-    assert view["filters"]["active"]["indents"] == {parent.name: "", child.name: "└ "}
+    assert view["filters"]["active"]["indents"] == {parent.name: "", child.name: ""}
+    rows = view["repos"][0]["containers"]
+    assert all(row["indent"] == "" for row in rows)
+    child_row = next(row for row in rows if row["name"] == child.name)
+    assert child_row["child"]["orchestrator"] == parent.name
 
 
 def test_disabled_periodic_refresh_waits_for_snapshot() -> None:
