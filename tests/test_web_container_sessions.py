@@ -660,6 +660,37 @@ def test_multipart_unicode_text_has_same_character_limit_as_json(home, monkeypat
         assert response.json()["code"] == "delivered"
 
 
+def test_upload_spools_close_when_target_resolution_raises(home, monkeypatch):
+    from jailbee.web import uploads
+
+    captured = []
+    original = uploads.parse
+
+    async def capture(*args):
+        result = await original(*args)
+        captured.extend(item.file for item in result[1])
+        return result
+
+    def fail(*args):
+        raise RuntimeError("target failed")
+
+    monkeypatch.setattr(uploads, "parse", capture)
+    monkeypatch.setattr("jailbee.web.chat.target", fail)
+    snap = snapshot_of(repo_group("alpha", container("alpha-1", agent_status=live(SESSION_A))))
+    pin = PinHolder(generate=pin_sequence())
+    deps = WebDeps(
+        snapshot_source=FakeSourceFactory(initial=snap), engine=get_engine(), pin=pin,
+        agent_homes={"alpha": [("claude", home)]}.get,
+    )
+    with TestClient(create_app(deps), raise_server_exceptions=False) as client:
+        token = client.post("/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "reader"}).json()["token"]
+        client.headers["Authorization"] = f"Bearer {token}"
+        response = client.post(f"/api/repos/alpha/sessions/claude/{SESSION_A}/messages", files={"files": ("a", b"abc")})
+        assert response.status_code == 500
+    assert len(captured) == 1
+    assert captured[0].closed
+
+
 def test_multipart_upload_respects_disabled_setting(home):
     from jailbee.config.models_remote import RemoteWebUploadsConfig
 
