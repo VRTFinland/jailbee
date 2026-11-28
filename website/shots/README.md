@@ -1,5 +1,9 @@
 # Seeded dashboard screenshots
 
+The web dashboard harness shares fixtures with this harness; see
+[`website/webshots/README.md`](../webshots/README.md) and run `make webshots`
+for seeded browser clips and stills.
+
 `make shots` renders the terminal dashboard from a YAML fixture into
 `docs/images/dashboard/` (`<name>.svg` for the docs, `<name>.png` for videos).
 No Incus, no state service, no containers: the real `DashboardApp` runs headless
