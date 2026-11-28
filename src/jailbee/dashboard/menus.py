@@ -617,7 +617,7 @@ def actions_for_container(
                 check_dashboard_command(
                     dashboard_action_argv(verb, name, force=verb in ATTACH_VERBS),
                     ssh_policy,
-                    transport="ssh",
+                    transport=transport,
                 )
             except RouteError:
                 continue

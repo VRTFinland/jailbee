@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from jailbee.config.models_remote import RemoteWebUploadsConfig
+from jailbee.config.models_remote import RemoteWebConfig, RemoteWebUploadsConfig
 from jailbee.web.auth import Clock, PinHolder, RateLimiter, SessionStore, utcnow
 from jailbee.web.auth_admin import TotpVerifier
 from jailbee.web.fido2_auth import Fido2Auth
@@ -80,6 +80,7 @@ class WebDeps:
     file_watch: WatchFactory | None = None
     """Starts a watch on a followed transcript; None uses inotify (polling
     where it is unavailable)."""
+    action_policy: RemoteWebConfig = field(default_factory=RemoteWebConfig)
     agent_chat: bool = True
     uploads: RemoteWebUploadsConfig = field(default_factory=RemoteWebUploadsConfig)
     incus_factory: Callable[[], Incus] | None = None

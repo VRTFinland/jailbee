@@ -1,0 +1,136 @@
+"""Server-resolved browser menu choices; execution stays in the state service."""
+from __future__ import annotations
+
+import secrets
+from typing import TYPE_CHECKING
+
+from jailbee.dashboard.commands import check_dashboard_command, dashboard_action_argv
+from jailbee.dashboard.menus import ATTACH_VERBS, actions_for_container
+from jailbee.remote_ssh.router import RouteError
+from jailbee.state_service.protocol import RunAction
+from jailbee.web import auth_admin
+from jailbee.web.protocol import ActionMenus, ActionRejected, ActionStarted, ActionState
+
+if TYPE_CHECKING:
+    from jailbee.web.context import WebContext
+    from jailbee.web.protocol import RunMenuItem
+
+
+def section(verb: str) -> str:
+    if verb in {"start", "restart", "stop", "destroy", "freeze", "unfreeze"}:
+        return "Lifecycle"
+    if verb.startswith(("git ", "merge", "fork")):
+        return "Git"
+    if verb.startswith("pr "):
+        return "PR"
+    if verb.startswith("net "):
+        return "Network"
+    return "More"
+
+
+class BrowserActions:
+    """One tab's opaque choices and request/run correlation, never shared by tabs."""
+
+    def __init__(self, ctx: WebContext, device: str) -> None:
+        self.ctx = ctx
+        self.device = device
+        self.items: dict[str, tuple[str, str]] = {}
+        self.ids: dict[tuple[str, str], str] = {}
+        self.runs: dict[int, str] = {}
+        self.rejections: set[int] = set()
+        self.last_state: ActionState | None = None
+
+    def available(self) -> dict[str, list[tuple[str, str]]]:
+        snapshot = self.ctx.hub.latest()
+        result: dict[str, list[tuple[str, str]]] = {}
+        if snapshot is None:
+            return result
+        for group in snapshot.groups:
+            if not self.ctx.scope.allows(group.prefix):
+                continue
+            for container in group.containers:
+                leaves = actions_for_container(
+                    snapshot.groups, container.name, remote=True,
+                    ssh_policy=self.ctx.deps.action_policy, transport="web",
+                )
+                result[container.name] = [
+                    (label, verb) for label, verb in leaves
+                    if verb not in ATTACH_VERBS and not verb.startswith("apps ")
+                    and verb not in {"config edit", "pr open", "agent open"}
+                ]
+        return result
+
+    def menus(self) -> ActionMenus:
+        if self.ctx.deps.action_policy.commands.mode == "disabled":
+            return ActionMenus(disabled=True)
+        containers: dict[str, list[dict[str, str | bool]]] = {}
+        live = set()
+        for name, leaves in self.available().items():
+            items: list[dict[str, str | bool]] = []
+            for label, verb in leaves:
+                key = (name, verb)
+                live.add(key)
+                item_id = self.ids.setdefault(key, secrets.token_urlsafe(18))
+                self.items[item_id] = key
+                items.append({"id": item_id, "label": label, "section": section(verb),
+                              "danger": verb == "destroy"})
+            if items:
+                containers[name] = items
+        self.ids = {key: value for key, value in self.ids.items() if key in live}
+        self.items = {value: key for key, value in self.ids.items()}
+        return ActionMenus(disabled=not containers, containers=containers or None)
+
+    def audit(self, event: auth_admin.AuthEventKind, source: str) -> None:
+        auth_admin.record_event(self.ctx.deps.engine, event, clock=self.ctx.deps.clock,
+                               device_name=self.device, source=source)
+
+    def run(self, message: RunMenuItem) -> ActionStarted | ActionRejected:
+        try:
+            choice = self.items.get(message.item_id)
+            if choice is None:
+                raise ValueError("Unknown or stale menu item")
+            name, verb = choice
+            if verb not in {v for _, v in self.available().get(name, [])}:
+                raise ValueError("Unknown or stale menu item")
+            snapshot = self.ctx.hub.latest()
+            assert snapshot is not None
+            group = next(g for g in snapshot.groups if any(c.name == name for c in g.containers))
+            if group.repo_root is None:
+                raise ValueError("Repository unavailable")
+            argv = dashboard_action_argv(verb, name)
+            check_dashboard_command(argv, self.ctx.deps.action_policy, transport="web",
+                                    excluded_prefixes=self.ctx.scope.excluded)
+            entry_id = secrets.randbelow(2**52 - 1) + 1
+            request = RunAction(entry_id, argv, group.repo_root, name, self.device, "web",
+                                group.repo_root, group.prefix,
+                                excluded_prefixes=sorted(self.ctx.scope.excluded),
+                                owner_id=self.ctx.hub.source.dashboard_id)
+            self.ctx.hub.source.run_action(request)
+            self.runs[entry_id] = message.request_id
+            self.audit("action_run", " ".join(argv))
+            return ActionStarted(request_id=message.request_id, entry_id=entry_id)
+        except (ValueError, RouteError, RuntimeError, OSError) as exc:
+            self.audit("action_refused", str(exc))
+            return ActionRejected(request_id=message.request_id, reason=str(exc))
+
+    def updates(self) -> list[ActionRejected | ActionState]:
+        source = self.ctx.hub.source
+        updates: list[ActionRejected | ActionState] = []
+        for entry_id, request_id in self.runs.items():
+            reason = source.action_rejection(entry_id)
+            if reason and entry_id not in self.rejections:
+                self.rejections.add(entry_id)
+                self.audit("action_refused", reason)
+                updates.append(ActionRejected(request_id=request_id, reason=reason))
+        entries = [
+            {"entry_id": entry.entry_id, "argv": entry.argv, "target": entry.target,
+             "origin": entry.origin, "state": entry.state, "finished": entry.finished,
+             "status": entry.status, "refused": entry.refused, "error": entry.error,
+             "output": entry.output}
+            for entry in source.action_entries().values() if self.ctx.scope.allows(entry.prefix)
+        ]
+        state = ActionState(entries=entries)
+        if state != self.last_state:
+            self.last_state = state
+            updates.append(state)
+        return updates

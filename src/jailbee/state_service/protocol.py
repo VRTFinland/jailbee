@@ -82,7 +82,8 @@ from jailbee.update_check import UpdateNotice
 # 56 coordinates the front-page quiet aggregate and bounded card history.
 # 57 adds per-session context, token totals, and agent state and token history.
 # 58 adds per-interval fresh token deltas.
-PROTOCOL = 58
+# 59 separates trusted web connection ownership from the displayed device origin.
+PROTOCOL = 59
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -209,6 +210,7 @@ class RunAction:
     cwd_root: str | None = None
     excluded_prefixes: list[str] = field(default_factory=list)
     environment: dict[str, str] = field(default_factory=dict)
+    owner_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -237,6 +239,7 @@ class ActionEntry:
     cwd_root: str | None = None
     excluded_prefixes: list[str] = field(default_factory=list)
     finished_at: datetime | None = None
+    owner_id: str | None = None
 
 
 @dataclass(frozen=True)

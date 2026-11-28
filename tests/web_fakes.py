@@ -49,7 +49,41 @@ class FakeSnapshotSource:
     closed: bool = False
     _latest: Snapshot | None = None
     _status: str | None = None
+    dashboard_id: str = "web-source"
+    runs: list[Any] = field(default_factory=list)
+    entries: dict[int, Any] = field(default_factory=dict)
+    questions: dict[int, Any] = field(default_factory=dict)
+    rejected: dict[int, str] = field(default_factory=dict)
+    resolutions: list[Any] = field(default_factory=list)
+    answers: list[Any] = field(default_factory=list)
     history: ResourceHistory = field(default_factory=ResourceHistory)
+
+    def run_action(self, request: Any) -> None:
+        self.runs.append(request)
+
+    def run_action_batch(self, request: Any) -> None:
+        for item in request.requests:
+            self.run_action(item)
+
+    def action_entries(self) -> dict[int, Any]:
+        return dict(self.entries)
+
+    def action_questions(self) -> dict[int, Any]:
+        return dict(self.questions)
+
+    def action_rejection(self, entry_id: int) -> str | None:
+        return self.rejected.get(entry_id)
+
+    def drain_question_resolutions(self) -> list[Any]:
+        values, self.resolutions = self.resolutions, []
+        return values
+
+    def answer_action_question(self, entry_id: int, question_id: int, value: Any) -> None:
+        self.answers.append((entry_id, question_id, value))
+
+    def dismiss_action(self, entry_id: int) -> None:
+        self.entries.pop(entry_id, None)
+        self.on_update()
 
     def __post_init__(self) -> None:
         if self._latest and not self._latest.resource_history:

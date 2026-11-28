@@ -310,10 +310,12 @@ def test_default_web_policy_refuses_actions_before_spawn(runtime_dir, tmp_path, 
         client.wait_first_snapshot(3)
         client.run_action(
             RunAction(
-                111, ["restart", "x"], str(tmp_path), "x", "web", "web", str(tmp_path), "repo"
+                111, ["restart", "x"], str(tmp_path), "x", "web", "web", str(tmp_path), "repo",
+                owner_id="web"
             )
         )
         _until(lambda: client.action_rejection(111) is not None)
+        assert "disabled" in client.action_rejection(111)
         assert not spawned
         assert 111 not in client.action_entries()
     finally:
@@ -2146,5 +2148,80 @@ def test_naive_persisted_timestamp_does_not_prevent_service_start(runtime_dir, t
         client.wait_first_snapshot(3)
         _until(lambda: 124 in client.action_entries())
         assert 123 not in client.action_entries()
+    finally:
+        client.close()
+
+
+def test_web_origin_names_device_but_owner_must_match_connection(runtime_dir, tmp_path, monkeypatch):
+    from jailbee import global_config
+    from jailbee.config.models_remote import RemoteCommandPolicy
+    from jailbee.state_service import paths
+
+    config = global_config.GlobalConfig()
+    config.remote.web.commands = RemoteCommandPolicy(mode="allowlist", allow=["ls"])
+    monkeypatch.setattr(global_config, "load_global_config", lambda path: (config, []))
+    from jailbee.remote_ssh import repo_scope
+
+    monkeypatch.setattr(
+        repo_scope, "registered_repos", lambda **kwargs: [repo_scope.RepoChoice("repo", tmp_path)]
+    )
+    monkeypatch.setenv("JAILBEE_REMOTE_SESSION", "1")
+    monkeypatch.setenv("JAILBEE_REMOTE_TRANSPORT", "ssh")
+    monkeypatch.delenv("JAILBEE_REMOTE_EXCLUDED_REPOS", raising=False)
+    spawned = []
+
+    class Child:
+        stdout = None
+
+        def __init__(self, sock):
+            sock.close()
+
+        def wait(self):
+            return 0
+
+        def kill(self):
+            pass
+
+    def spawn(*args, **kwargs):
+        spawned.append(kwargs["env"])
+        return Child(kwargs["prompt_sock"])
+
+    paths.ensure_runtime_dir()
+    server = StateServer(FakeGatherer(), version="v1", action_spawn=spawn)
+    thread = threading.Thread(
+        target=lambda: asyncio.run(server.serve(paths.socket_path())), daemon=True
+    )
+    thread.start()
+    track_server(server, thread)
+    _until(paths.socket_path().exists)
+    client = StateClient(
+        None, dashboard_id="remote", transport="web", version="v1", spawn=lambda: None
+    )
+    client.start()
+    try:
+        client.wait_first_snapshot(3)
+        client.run_action(
+            RunAction(
+                114,
+                ["ls"],
+                str(tmp_path),
+                "x",
+                "Phone",
+                "web",
+                str(tmp_path),
+                "repo",
+                environment={"PATH": "/bin"},
+                owner_id="remote",
+            )
+        )
+        _until(lambda: 114 in client.action_entries() and client.action_entries()[114].finished)
+        assert client.action_entries()[114].status == 0
+        assert client.action_entries()[114].origin == "Phone"
+        assert client.action_entries()[114].transport == "web"
+        client.run_action(RunAction(115, ["ls"], str(tmp_path), "x", "Phone", "web",
+                                    str(tmp_path), "repo", owner_id="other-tab"))
+        _until(lambda: client.action_rejection(115) is not None)
+        assert "identity mismatch" in client.action_rejection(115)
+        assert len(spawned) == 1
     finally:
         client.close()

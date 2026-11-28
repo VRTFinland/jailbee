@@ -15,10 +15,13 @@ import asyncio
 import contextlib
 import logging
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
-    from jailbee.state_service.protocol import ContainerDetailsReply, Snapshot
+    from jailbee.state_service.protocol import (
+        ActionEntry, ActionQuestion, ActionQuestionResolved, ContainerDetailsReply,
+        RunAction, RunActionBatch, Snapshot,
+    )
 
 log = logging.getLogger(__name__)
 
@@ -28,6 +31,25 @@ DEFAULT_SNAPSHOT_WAIT_SECONDS = 5.0
 
 class SnapshotSource(Protocol):
     """What the hub needs of a `StateClient`."""
+
+    @property
+    def dashboard_id(self) -> str | None: ...
+
+    def run_action(self, request: RunAction) -> None: ...
+
+    def run_action_batch(self, request: RunActionBatch) -> None: ...
+
+    def action_entries(self) -> dict[int, ActionEntry]: ...
+
+    def action_questions(self) -> dict[int, ActionQuestion]: ...
+
+    def action_rejection(self, entry_id: int) -> str | None: ...
+
+    def drain_question_resolutions(self) -> list[ActionQuestionResolved]: ...
+
+    def answer_action_question(self, entry_id: int, question_id: int, value: Any) -> None: ...
+
+    def dismiss_action(self, entry_id: int) -> None: ...
 
     def start(self) -> None: ...
 
@@ -85,6 +107,12 @@ class StateHub:
     @property
     def connected(self) -> bool:
         return self._source is not None
+
+    @property
+    def source(self) -> SnapshotSource:
+        if self._source is None:
+            raise RuntimeError("State service disconnected")
+        return self._source
 
     def latest(self) -> Snapshot | None:
         return self._source.latest() if self._source is not None else None

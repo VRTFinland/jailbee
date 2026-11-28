@@ -1,0 +1,129 @@
+"""Browser actions through the authenticated WebSocket boundary."""
+from __future__ import annotations
+
+from dataclasses import replace
+
+from fastapi.testclient import TestClient
+
+from jailbee.config.models_remote import RemoteWebConfig
+from jailbee.db import get_engine
+from jailbee.remote_ssh.repo_scope import RemoteRepoScope
+from jailbee.web.app import WebDeps, create_app
+from jailbee.web.auth import PinHolder
+from jailbee.web.protocol import PROTOCOL_VERSION
+from tests.web_fakes import FakeSourceFactory, snapshot
+
+
+def receive(ws, kind):
+    for _ in range(20):
+        message = ws.receive_json()
+        if message["type"] == kind:
+            return message
+    raise AssertionError(f"No {kind}")
+
+
+def send(ws, kind, **fields):
+    ws.send_json({"v": PROTOCOL_VERSION, "type": kind, **fields})
+
+
+def test_default_policy_sends_only_disabled_flag():
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = WebDeps(snapshot_source=factory, engine=get_engine(), pin=PinHolder(), auth_enabled=False, listen="127.0.0.1", allow_unauthenticated_remote=True)
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        assert receive(ws, "action_menus") == {
+            "type": "action_menus", "v": PROTOCOL_VERSION, "disabled": True,
+        }
+
+
+def test_restart_menu_resolves_current_target_and_audits_device():
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    pin = PinHolder()
+    deps = WebDeps(snapshot_source=factory, engine=get_engine(), pin=pin,
+                   action_policy=RemoteWebConfig(commands={"mode": "allowlist", "allow": ["restart"]}),
+                   repo_scope=RemoteRepoScope(frozenset({"hidden"})))
+    with TestClient(create_app(deps)) as client:
+        token = client.post("/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "Phone"}).json()["token"]
+        with client.websocket_connect("/api/ws") as ws:
+            send(ws, "auth", token=token)
+            receive(ws, "hello")
+            send(ws, "get_action_menus")
+            menu = receive(ws, "action_menus")
+            items = menu["containers"]["alpha-one"]
+            assert [item["label"] for item in items] == ["Restart"]
+            assert items[0]["section"] == "Lifecycle"
+            assert all("argv" not in item for item in items)
+            send(ws, "run_menu_item", request_id="restart-1", item_id=items[0]["id"])
+            accepted = receive(ws, "action_started")
+            assert accepted["request_id"] == "restart-1"
+            request = factory.only.runs[0]
+            assert request.argv == ["restart", "alpha-one"]
+            assert request.transport == "web"
+            assert request.origin == "Phone"
+            assert request.owner_id == factory.only.dashboard_id
+            assert request.cwd == request.repo_root == "/repos/alpha"
+            assert request.excluded_prefixes == ["hidden"]
+            send(ws, "run_menu_item", request_id="bad", item_id="invented")
+            assert receive(ws, "action_rejected")["request_id"] == "bad"
+        from jailbee.web.auth_admin import recent_events
+        rows = recent_events(deps.engine)
+        assert any(row.event == "action_run" and row.device_name == "Phone" for row in rows)
+        assert any(row.event == "action_refused" and row.device_name == "Phone" for row in rows)
+
+
+def test_stale_choice_is_refused_and_runs_belong_to_the_requesting_tab():
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = WebDeps(snapshot_source=factory, engine=get_engine(), pin=PinHolder(),
+                   auth_enabled=False, allow_unauthenticated_remote=True,
+                   action_policy=RemoteWebConfig(commands={"mode": "allowlist", "allow": ["restart"]}))
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as one, client.websocket_connect("/api/ws") as two:
+        for ws in (one, two):
+            send(ws, "auth", token="")
+            receive(ws, "hello")
+            send(ws, "get_action_menus")
+        menu_one = receive(one, "action_menus")
+        menu_two = receive(two, "action_menus")
+        id_one = menu_one["containers"]["alpha-one"][0]["id"]
+        id_two = menu_two["containers"]["alpha-one"][0]["id"]
+        assert id_one != id_two
+        send(two, "run_menu_item", request_id="foreign", item_id=id_one)
+        assert "stale" in receive(two, "action_rejected")["reason"]
+        send(one, "run_menu_item", request_id="own", item_id=id_one)
+        receive(one, "action_started")
+        request = factory.only.runs[0]
+        factory.only.rejected[request.entry_id] = "policy changed"
+        factory.only.push(snapshot("alpha-one", seq=2))
+        assert receive(one, "action_rejected")["request_id"] == "own"
+        # The observer receives shared entries, not the other tab's run acknowledgement/refusal.
+        send(two, "get_action_menus")
+        assert receive(two, "action_menus")["containers"]
+        factory.only.push(snapshot(seq=3))
+        send(one, "run_menu_item", request_id="stale", item_id=id_one)
+        assert "stale" in receive(one, "action_rejected")["reason"]
+        assert len(factory.only.runs) == 1
+
+
+def test_queue_replay_and_finishing_entry_reach_both_tabs():
+    from jailbee.state_service.protocol import ActionEntry
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = WebDeps(snapshot_source=factory, engine=get_engine(), pin=PinHolder(),
+                   auth_enabled=False, allow_unauthenticated_remote=True,
+                   action_policy=RemoteWebConfig(commands={"mode": "allowlist", "allow": ["restart"]}))
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as one:
+        send(one, "auth", token="")
+        receive(one, "hello")
+        assert receive(one, "action_state")["entries"] == []
+        entry = ActionEntry(123, ["restart", "alpha-one"], "/repos/alpha", "alpha-one", "Phone", "web", "/repos/alpha", "alpha")
+        factory.only.entries[123] = entry
+        factory.only.push(snapshot("alpha-one", seq=2))
+        assert receive(one, "action_state")["entries"][0]["origin"] == "Phone"
+        with client.websocket_connect("/api/ws") as two:
+            send(two, "auth", token="")
+            receive(two, "hello")
+            assert receive(two, "action_state")["entries"][0]["entry_id"] == 123
+            factory.only.entries[123] = replace(entry, finished=True, state="done", status=0)
+            factory.only.push(snapshot("alpha-one", seq=3))
+            for ws in (one, two):
+                assert receive(ws, "action_state")["entries"][0]["finished"] is True

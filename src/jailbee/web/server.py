@@ -84,6 +84,7 @@ def serve(
         static_dir=directory,
         repo_scope=RemoteRepoScope.of(config),
         agent_chat=config.agent_chat_enabled(),
+        action_policy=config,
         uploads=config.uploads,
         warm_session_cache=True,
     )

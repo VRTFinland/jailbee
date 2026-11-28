@@ -432,7 +432,14 @@ class StateServer:
         if self._draining:
             self._send_action(client, ActionRejected(request.entry_id, "state service is draining"))
             return None
-        if not client.dashboard_id or request.origin != client.dashboard_id:
+        owner = request.owner_id if client.transport == "web" else request.origin
+        if (
+            not client.dashboard_id or owner != client.dashboard_id
+            or (client.transport == "web" and (
+                not request.origin or len(request.origin) > 128
+                or any(ord(c) < 32 for c in request.origin)
+            ))
+        ):
             self._send_action(
                 client, ActionRejected(request.entry_id, "dashboard identity mismatch")
             )
@@ -466,9 +473,10 @@ class StateServer:
         )
         entry = replace(
             entry,
+            owner_id=client.dashboard_id,
             cwd_root=(root if client.transport != "none" else request.cwd_root or root),
             excluded_prefixes=(
-                list(client.excluded_prefixes)
+                sorted(client.excluded_prefixes | frozenset(request.excluded_prefixes))
                 if client.transport != "none"
                 else list(request.excluded_prefixes)
             ),
@@ -512,6 +520,11 @@ class StateServer:
             loop.call_soon_threadsafe(self._resolve_question, request.entry_id, None, None)
 
         def run() -> None:
+            environment = dict(request.environment)
+            if client.transport == "web":
+                import json
+                from jailbee.remote_ssh.session import REMOTE_EXCLUDED_REPOS_ENV
+                environment[REMOTE_EXCLUDED_REPOS_ENV] = json.dumps(entry.excluded_prefixes)
             try:
                 result = run_action(
                     request.argv,
@@ -524,7 +537,7 @@ class StateServer:
                     on_output=send_output,
                     address_flags=request.address_flags,
                     cancellation=cancellation,
-                    environment=request.environment,
+                    environment=environment,
                 )
                 finish = ActionFinish(
                     request.entry_id,
