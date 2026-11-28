@@ -88,7 +88,8 @@ limited to 80 characters and bodies to 300; longer text is truncated with a
 warning on stderr. Text is literal, including Markdown and URLs.
 
 The host adds this container's name and limits messages to one per 10 seconds
-and 20 per hour, folding excess into one `+N more` notice. The host state
+and 20 per hour, folding excess into one `+N more` notice (its count updates
+at most once a minute). The host state
 service consumes the spool while gathering. If the spool is missing, ask the
 host operator to run `jb apply`: it attaches the per-instance spool and stages
 the current container CLI and plugin. No base rebuild is needed for containers

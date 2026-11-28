@@ -776,7 +776,8 @@ Queues a notification for the user and exits 0 once written; it does not wait
 for desktop or push delivery. Text stays literal and the host adds the container
 name and fixes the click target. Titles over 80 characters and bodies over 300
 are truncated with a warning on stderr. The host delivers at most one per
-10 seconds and 20 per hour per container, folding excess into `+N more`.
+10 seconds and 20 per hour per container, folding excess into one `+N more`
+notice whose count updates at most once a minute.
 Use for long work finishing or a blocker, not routine progress. Existing
 containers get the spool mount with `jb apply`; no base rebuild is required.
 

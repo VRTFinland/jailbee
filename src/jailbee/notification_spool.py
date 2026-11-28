@@ -79,11 +79,20 @@ def cleanup_spool(identity: str) -> None:
         shutil.rmtree(directory)
 
 
+FOLD_UPDATE_SECONDS = 60.0
+"""A container's "+N more" notice changes (and so re-notifies) at most this often."""
+FOLD_QUIET_SECONDS = 3600.0
+"""A fold with no excess for this long is finished; later excess starts a new one."""
+
+
 @dataclass
 class _Rate:
     accepted: deque[float] = field(default_factory=deque)
     folded: int = 0
-    fold_key: str = ""
+    shown: int = 0
+    shown_at: float | None = None
+    last_excess: float = 0.0
+    fold: UserNotification | None = None
 
 
 class SpoolReader:
@@ -153,8 +162,12 @@ class SpoolReader:
                     if hook:
                         if self._admit(self._hook_rates.setdefault(identity, _Rate())):
                             out.append(entry)
-                    else:
-                        out.append(self._limit(identity, entry))
+                    elif (limited := self._limit(identity, entry)) is not None:
+                        out.append(limited)
+                # A count held back by the update interval goes out once it is due.
+                rate = self._rates.get(identity)
+                if rate is not None and (due := self._fold_due(rate)) is not None:
+                    out.append(due)
         self._rates = {key: rate for key, rate in self._rates.items() if key in live}
         self._hook_rates = {key: rate for key, rate in self._hook_rates.items() if key in live}
         # Multiple excess files in this pass update the same folded notice once.
@@ -170,22 +183,37 @@ class SpoolReader:
             return True
         return False
 
-    def _limit(self, identity: str, entry: UserNotification) -> UserNotification:
+    def _limit(self, identity: str, entry: UserNotification) -> UserNotification | None:
+        """``entry`` if admitted; else it is counted into the container's one
+        "+N more" notice, which is returned only when that notice is due to change."""
         rate = self._rates.setdefault(identity, _Rate())
         if self._admit(rate):
-            rate.folded = 0
             return entry
-        if not rate.folded:
-            rate.fold_key = source_key("agent-fold", identity, uuid.uuid4().hex)
+        now = self._clock()
+        if rate.fold is None or now - rate.last_excess >= FOLD_QUIET_SECONDS:
+            rate.fold = replace(
+                entry,
+                key=source_key("agent-fold", identity, uuid.uuid4().hex),
+                body=None,
+                session=None,
+                agent=None,
+            )
+            rate.folded = rate.shown = 0
+            rate.shown_at = None
         rate.folded += 1
-        return replace(
-            entry,
-            key=rate.fold_key,
-            title=f"{entry.container}: +{rate.folded} more",
-            body=None,
-            session=None,
-            agent=None,
-        )
+        rate.last_excess = now
+        return self._fold_due(rate)
+
+    def _fold_due(self, rate: _Rate) -> UserNotification | None:
+        """The fold with its current count, at most once per ``FOLD_UPDATE_SECONDS``,
+        so a runaway container cannot cause a delivery on every gather."""
+        now = self._clock()
+        if rate.fold is None or rate.folded == rate.shown:
+            return None
+        if rate.shown_at is not None and now - rate.shown_at < FOLD_UPDATE_SECONDS:
+            return None
+        rate.shown, rate.shown_at = rate.folded, now
+        return replace(rate.fold, title=f"{rate.fold.container}: +{rate.folded} more")
 
     def _read_directory(self, directory: Path) -> list[dict[str, str | None]]:
         """Read up to ``MAX_ENTRIES`` entries and remove everything else looked at.

@@ -1571,7 +1571,8 @@ do not repeat already delivered keys during a dashboard run.
 Inside a container, `jailbee notify [TITLE] [--body TEXT]` queues a plain-text
 notification and exits 0 without waiting for delivery. Title/body limits are
 80/300 characters (truncated with a warning). The host names the container,
-fixes the target and folds excess beyond 1/10s or 20/hour into `+N more`.
+fixes the target and folds excess beyond 1/10s or 20/hour into `+N more`
+(updated at most once a minute).
 Use for long work finishing or blockers, not routine progress. `jb apply`
 attaches the spool to existing containers; no base rebuild is needed.
 

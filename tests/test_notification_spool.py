@@ -173,21 +173,35 @@ def test_ten_second_and_hourly_limits_fold_into_one_stable_notice(tmp_path, mock
     write(directory)
     first = tick(g)[0]
     assert first.title == "alpha-work: +1 more"
-    clock[0] = 2
-    write(directory)
-    second = tick(g)[0]
-    assert second.key == first.key
-    assert second.title == "alpha-work: +2 more"
     for index in range(1, 20):
         clock[0] = index * 11
         write(directory)
-        assert tick(g)[0].title == "alpha-work: Build finished"
+        assert [n.title for n in tick(g)] == ["alpha-work: Build finished"]
     clock[0] = 230
     write(directory)
-    assert tick(g)[0].title == "alpha-work: +1 more"
+    second = tick(g)[0]
+    assert (second.key, second.title) == (first.key, "alpha-work: +2 more")
     clock[0] = 3601
     write(directory)
     assert tick(g)[0].title == "alpha-work: Build finished"
+
+
+def test_a_runaway_container_updates_its_fold_at_most_once_a_minute(tmp_path, mocker):
+    g, directory, clock = rig(tmp_path, mocker)
+    write(directory)
+    tick(g)
+    folds = []
+    for step in range(1, 200):  # one entry every half second for 100 seconds
+        clock[0] = step * 0.5
+        write(directory, str(step))
+        folds += [n for n in tick(g) if "more" in n.title]
+    # Created at once, then one count update a minute later; 9 entries got through.
+    assert len({n.key for n in folds}) == 1
+    assert [n.title for n in folds][0] == "alpha-work: +1 more"
+    assert len(folds) == 2
+    clock[0] = 200
+    assert [n.title for n in tick(g)] == ["alpha-work: +190 more"]
+    assert tick(g) == []
 
 
 def test_gather_bounds_spool_entries_per_container(tmp_path, mocker):
