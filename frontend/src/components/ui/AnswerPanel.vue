@@ -79,7 +79,10 @@ const unanswered = computed(() => answers.value.findIndex(answer => !answer.valu
 const lastStep = computed(() => step.value === props.set.questions.length - 1)
 const nextReason = computed(() => props.busy ? 'Waiting for delivery' : !lastStep.value ? '' :
     !props.available ? 'Messaging is unavailable' : unanswered.value === step.value ? 'Answer this question first' : '')
-const nextLabel = computed(() => nextReason.value ? `Next (Enter): ${nextReason.value}` : 'Next (Enter)')
+const nextLabel = computed(() => {
+    const label = lastStep.value ? 'Send (Enter)' : 'Next (Enter)'
+    return nextReason.value ? `${label}: ${nextReason.value}` : label
+})
 function next() {
     if (nextReason.value) return
     if (!lastStep.value) selectStep(step.value + 1)
@@ -159,11 +162,16 @@ function answerKey(event: KeyboardEvent) {
                     <Button variant="text" aria-label="Keep answers" @click="confirmingDiscard = false">Keep answers</Button>
                     <Button variant="danger" aria-label="Confirm discard answers" :disabled="busy" @click="confirmingDiscard = false; emit('discard')">Confirm discard answers</Button>
                 </template>
-                <IconButton target="phone-row" v-else icon="delete" label="Discard answers" :disabled="busy" @click="confirmDiscard()" />
-                <template v-if="!confirmingDiscard">
-                    <IconButton target="phone-row" v-if="question" icon="chat" label="Optional note" :aria-pressed="noteOpen" :variant="(answers[step].note || (yesOnly && isOther && answers[step].value)) ? 'tonal' : 'text'" @click="toggleNote()" />
-                    <IconButton target="phone-row" icon="back" label="Previous (Shift+Enter)" :disabled="step === 0 || busy" @click="selectStep(step - 1); focusAnswer()" />
-                    <IconButton target="phone-row" v-if="question" icon="forward" variant="tonal" :label="nextLabel" :disabled="!!nextReason" @click="next(); focusAnswer()" />
+                <template v-else>
+                    <div class="footer-group" role="group" aria-label="Answer actions">
+                        <IconButton v-if="question" icon="chat" label="Optional note" :aria-pressed="noteOpen" :variant="(answers[step].note || (yesOnly && isOther && answers[step].value)) ? 'tonal' : 'text'" @click="toggleNote()" />
+                        <IconButton icon="delete" variant="danger" label="Discard answers" :disabled="busy" @click="confirmDiscard()" />
+                    </div>
+                    <div class="footer-group" role="group" aria-label="Question navigation">
+                        <IconButton icon="back" label="Previous (Shift+Enter)" :disabled="step === 0 || busy" @click="selectStep(step - 1); focusAnswer()" />
+                        <Button v-if="question && lastStep" variant="primary" :aria-label="nextLabel" :title="nextLabel" :disabled="!!nextReason" @click="next()">Send</Button>
+                        <IconButton v-else-if="question" icon="forward" variant="tonal" :label="nextLabel" :disabled="!!nextReason" @click="next(); focusAnswer()" />
+                    </div>
                 </template>
             </footer>
     </aside>
@@ -184,6 +192,7 @@ function answerKey(event: KeyboardEvent) {
 .option { display: flex; width: 100%; gap: var(--md-space-8); padding: var(--md-space-12); margin-bottom: var(--md-space-8); min-height: var(--md-target-row); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-small); }
 fieldset { border: 0; padding: 0; }
 footer { flex: none; justify-content: space-between; padding: var(--md-space-8) var(--md-space-16); }
+.footer-group { display: flex; align-items: center; }
 @media (width < 600px) {
     .panel-header { padding-inline: var(--md-space-4); gap: var(--md-space-4); }
     .question-title { min-height: var(--md-target-row); }

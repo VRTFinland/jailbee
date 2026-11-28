@@ -171,26 +171,13 @@ describe("agent composer", () => {
         expect(w.get('.badge').text()).toBe('1')
         w.unmount()
     })
-    it("builds an editable message and sends it as the captured answer", async () => {
-        const set = {questions: [{number: 1, title: "Choose", body: "Pick", options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
-        const w = mount(AgentComposer, {props: {available: true, set}})
-        await w.get('[aria-label="Next (Enter)"]').trigger('click')
+    it("sends answers directly without replacing a message draft", async () => {
+        const set = {questions: [{number: 1, title: 'Choose', body: 'Pick', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
+        const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set, draft: 'Unsent draft'}})
+        await w.get('button[aria-label="Send (Enter)"]').trigger('click')
         expect(w.emitted('build-answers')).toHaveLength(1)
-        expect((w.get('.composer-controls textarea').element as HTMLTextAreaElement).value).toBe('Q1: a')
-        await w.get('.composer-controls textarea').setValue('Q1: edited')
-        await w.get('[aria-label="Send message"]').trigger('click')
-        expect(w.emitted('send-answers')?.[0]).toEqual(['Q1: edited'])
-    })
-    it("keeps a built answer pending when a newer source arrives and modes change", async () => {
-        const first = {number: 1, title: "First", body: "Pick", options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1, sourceId: 'one', older: false}
-        const second = {...first, number: 2, sourceId: 'two'}
-        const w = mount(AgentComposer, {props: {available: true, set: {questions: [first]}}})
-        await w.get('[aria-label="Next (Enter)"]').trigger('click')
-        await w.setProps({set: {questions: [{...first, older: true}, second]}})
-        expect(w.find('.composer-controls textarea').exists()).toBe(false)
-        await w.get('[aria-label="Write message"]').trigger('click')
-        await w.get('[aria-label="Send message"]').trigger('click')
         expect(w.emitted('send-answers')?.[0]).toEqual(['Q1: a'])
+        expect(w.emitted('update:draft')).toBeUndefined()
     })
     it("collapses on mobile, persists a choice and preserves the draft", async () => {
         localStorage.removeItem("jailbee.composerExpanded")
