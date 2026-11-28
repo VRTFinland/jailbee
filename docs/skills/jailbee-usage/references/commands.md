@@ -448,6 +448,12 @@ suggestions, in its own style, instead of a generic router message.
 ## Web dashboard
 
 Host-side only; included in every install. Full guide: `docs/web-dashboard.md`.
+For fictional dashboard footage or documentation stills in this repository, use
+`make webshots`, not a live installation. Read `website/webshots/README.md` before
+writing shared shot fixtures, recording clips, or embedding `webshot:<fixture>`
+in a narrated episode. The harness uses the real authenticated browser app with
+seeded state; generated media stays under `.local/webshots/`.
+
 Transcript Markdown links and bare HTTP(S) URLs open in a new tab with safe link
 attributes. Bare links exclude sentence punctuation, preserve balanced parentheses,
 keep surrounding Markdown emphasis (including `**see https://example.com**`),
