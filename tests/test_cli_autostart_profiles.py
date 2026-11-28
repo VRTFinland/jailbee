@@ -97,7 +97,9 @@ def test_restart_choose_custom_services_stores_selection(restart_env, mocker, ma
     from jailbee.config import Service
 
     _, state, _, _ = restart_env
-    cfg = profile_cfg(make_cfg, tmp_path).model_copy(update={"services": {"api": Service(run="serve")}})
+    cfg = profile_cfg(make_cfg, tmp_path).model_copy(
+        update={"services": {"api": Service(run="serve")}}
+    )
     mocker.patch("jailbee.cli._load_or_exit", return_value=cfg)
     mocker.patch("jailbee.prompting.is_interactive", return_value=True)
     mocker.patch("jailbee.prompting._select", return_value="\x00custom-services")

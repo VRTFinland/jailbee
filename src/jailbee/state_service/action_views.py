@@ -1,4 +1,5 @@
 """On-demand domain reads owned by the state service, never by a web worker."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -14,9 +15,12 @@ def check_view_policy(policy: Any, view: str, *, transport: Any = "web") -> None
 
     # account ls is host-wide and rightly refused by the CLI with exclusions.
     # This dedicated query exposes only scoped holders and sanitised usage.
-    check_dashboard_command(["account", "ls"] if view == "accounts" else ["net", "egress", "ls"],
-        policy.model_copy(update={"excluded_repos": []}), transport=transport,
-        excluded_prefixes=frozenset())
+    check_dashboard_command(
+        ["account", "ls"] if view == "accounts" else ["net", "egress", "ls"],
+        policy.model_copy(update={"excluded_repos": []}),
+        transport=transport,
+        excluded_prefixes=frozenset(),
+    )
 
 
 def account_rows(groups: list[RepoGroup], incus: Incus) -> list[dict[str, Any]]:
@@ -37,7 +41,10 @@ def account_rows(groups: list[RepoGroup], incus: Incus) -> list[dict[str, Any]]:
         for adapter in pooled_adapters(cfg):
             overview = build(adapter, cfg, gcfg, incus)
             if overview.unreachable or not overview.containers_known:
-                raise ValueError("Account usage unavailable; retry when repository and container state is readable")
+                raise ValueError(
+                    "Account usage unavailable; retry when repository and container state "
+                    "is readable"
+                )
             for row in overview.rows:
                 repos = sorted(set(row.repos) & prefixes)
                 names = sorted(set(row.containers) & containers.keys())
@@ -51,11 +58,32 @@ def account_rows(groups: list[RepoGroup], incus: Incus) -> list[dict[str, Any]]:
                 for name in names:
                     for summary in containers[name].agent_status:
                         error = summary.activity.api_error if summary.activity else None
-                        if summary.agent == row.agent and error and error.kind in {"quota", "rate_limit"}:
-                            quota.append({"container": name, "kind": error.kind,
-                                "detail": error.detail, "resets_at": error.resets_at.isoformat() if error.resets_at else None})
-                result.append({"agent": row.agent, "account": row.account, "group": row.group,
-                    "state": row.state, "repos": repos, "containers": names, "quota": quota})
+                        if (
+                            summary.agent == row.agent
+                            and error
+                            and error.kind in {"quota", "rate_limit"}
+                        ):
+                            quota.append(
+                                {
+                                    "container": name,
+                                    "kind": error.kind,
+                                    "detail": error.detail,
+                                    "resets_at": error.resets_at.isoformat()
+                                    if error.resets_at
+                                    else None,
+                                }
+                            )
+                result.append(
+                    {
+                        "agent": row.agent,
+                        "account": row.account,
+                        "group": row.group,
+                        "state": row.state,
+                        "repos": repos,
+                        "containers": names,
+                        "quota": quota,
+                    }
+                )
     return result
 
 
@@ -64,5 +92,7 @@ def egress_rows(group: RepoGroup, name: str, incus: Incus) -> list[dict[str, Any
 
     if group.repo_root is None:
         raise ValueError("Repository unavailable")
-    return [{"entry": row.entry, "source": row.source, "redundant": row.redundant}
-        for row in load_egress_rows(Path(group.repo_root), incus, name)]
+    return [
+        {"entry": row.entry, "source": row.source, "redundant": row.redundant}
+        for row in load_egress_rows(Path(group.repo_root), incus, name)
+    ]

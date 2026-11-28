@@ -105,24 +105,37 @@ def global_action_argv(verb: str) -> list[str] | None:
 
 def repository_action_argv(verb: str) -> list[str]:
     """Repository actions leave missing values to the command's prompt channel."""
-    return {"new-pr": ["new", "--pr", "0"], "agent": dact.agent_use_argv(),
-            "base-build": dact.base_build_argv(), "net egress ls": ["net", "egress", "ls", "--repo"]}.get(verb, verb.split())
+    return {
+        "new-pr": ["new", "--pr", "0"],
+        "agent": dact.agent_use_argv(),
+        "base-build": dact.base_build_argv(),
+        "net egress ls": ["net", "egress", "ls", "--repo"],
+    }.get(verb, verb.split())
 
 
-def repository_menu_actions(group: RepoGroup, policy: RemotePolicy, *, transport: Transport) -> list[tuple[str, str]]:
+def repository_menu_actions(
+    group: RepoGroup, policy: RemotePolicy, *, transport: Transport
+) -> list[tuple[str, str]]:
     """Command-backed repository leaves, without terminal editors or local pickers."""
     if RepoTarget.of(group) is None:
         return []
     extras = dact.repo_extras(policy, transport=transport)
-    leaves = [("New container…", "new"), ("New from PR…", "new-pr"),
-              ("Egress…", "net egress ls"), ("Agent…", dact.REPO_AGENT)]
+    leaves = [
+        ("New container…", "new"),
+        ("New from PR…", "new-pr"),
+        ("Egress…", "net egress ls"),
+        ("Agent…", dact.REPO_AGENT),
+    ]
     leaves.extend([extras.apply] if extras.apply else [])
     leaves.extend(extras.diagnostics)
     leaves.extend([extras.prune] if extras.prune else [])
     if any(advisory.action == "base_build" for advisory in group.advisories):
         leaves.append(("Build base image…", dact.REPO_BASE_BUILD))
-    return [(label, verb) for label, verb in leaves
-            if permitted(repository_action_argv(verb), policy, transport=transport)]
+    return [
+        (label, verb)
+        for label, verb in leaves
+        if permitted(repository_action_argv(verb), policy, transport=transport)
+    ]
 
 
 def terminal_config_edit_available(*, remote: bool, transport: Transport) -> bool:
@@ -636,8 +649,12 @@ def actions_for_container(
         if container.state in ("Running", "Stopped"):
             actions.append(("Bind to PR…", "pr bind"))
             if container.pr_number is not None:
-                actions.extend(((f"Unbind PR #{container.pr_number}", "pr unbind"),
-                                ("Refresh PR head", "pr fetch")))
+                actions.extend(
+                    (
+                        (f"Unbind PR #{container.pr_number}", "pr unbind"),
+                        ("Refresh PR head", "pr fetch"),
+                    )
+                )
         commands = dact.container_prompt_commands(container, group, ssh_policy, transport=transport)
         actions.extend((label, verb) for verb, (label, _) in commands.items())
         # Explicit merge mode is useful on the web: its progress and conflict
@@ -649,7 +666,8 @@ def actions_for_container(
         for label, verb in actions:
             try:
                 check_dashboard_command(
-                    commands[verb][1] if transport == "web" and verb in commands
+                    commands[verb][1]
+                    if transport == "web" and verb in commands
                     else dashboard_action_argv(verb, name, force=verb in ATTACH_VERBS),
                     ssh_policy,
                     transport=transport,

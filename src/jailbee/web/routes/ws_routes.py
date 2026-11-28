@@ -28,9 +28,6 @@ from jailbee.web.protocol import (
     CLOSE_UNAUTHORIZED,
     PROTOCOL_VERSION,
     AnswerQuestion,
-    DismissActions,
-    QuestionAttention,
-    QuestionResolved,
     CardSettings,
     CardSettingsError,
     ClientAuth,
@@ -38,16 +35,19 @@ from jailbee.web.protocol import (
     ContainerDetailsError,
     ContainerDetailsRequest,
     ContainerDetailsView,
+    DismissActions,
     FrontPage,
-    GetCardSettings,
     GetActionMenus,
+    GetActionState,
     GetActionView,
     GetBulkActions,
-    RunBulkAction,
-    GetActionState,
-    RunMenuItem,
+    GetCardSettings,
     HistorySample,
     ProtocolError,
+    QuestionAttention,
+    QuestionResolved,
+    RunBulkAction,
+    RunMenuItem,
     ServerHello,
     SetCardSettings,
     Status,
@@ -153,9 +153,16 @@ async def _push(
         if actions.ctx.deps.action_policy.commands.mode != "disabled":
             for resolution in subscriber.resolutions:
                 entry = ctx.hub.source.action_entries().get(resolution.entry_id)
-                if (entry is not None and ctx.scope.allows(entry.prefix)) or resolution.entry_id in actions.visible_entries:
-                    await outbox.send(QuestionResolved(entry_id=actions.wire_id(resolution.entry_id),
-                        question_id=resolution.question_id, answered_by=resolution.answered_by))
+                if (
+                    entry is not None and ctx.scope.allows(entry.prefix)
+                ) or resolution.entry_id in actions.visible_entries:
+                    await outbox.send(
+                        QuestionResolved(
+                            entry_id=actions.wire_id(resolution.entry_id),
+                            question_id=resolution.question_id,
+                            answered_by=resolution.answered_by,
+                        )
+                    )
             subscriber.resolutions.clear()
             for update in [*actions.updates(), *actions.question_updates()]:
                 await outbox.send(update)
@@ -282,7 +289,11 @@ async def _receive(
                 elif isinstance(message, (GetBulkActions, RunBulkAction)):
                     if not await authorized():
                         return
-                    await outbox.send(actions.run_bulk(message) if isinstance(message, RunBulkAction) else actions.bulk_menu(message))
+                    await outbox.send(
+                        actions.run_bulk(message)
+                        if isinstance(message, RunBulkAction)
+                        else actions.bulk_menu(message)
+                    )
                 elif isinstance(message, (GetActionMenus, RunMenuItem)):
                     if not await authorized():
                         return

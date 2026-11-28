@@ -63,7 +63,13 @@ class FakeSnapshotSource:
     view_error: str | None = None
     view_queries: list[Any] = field(default_factory=list)
 
-    def action_view(self, view: Any, name: str | None = None, excluded_prefixes: list[str] | None = None, timeout: float = 5.0) -> ActionViewReply:
+    def action_view(
+        self,
+        view: Any,
+        name: str | None = None,
+        excluded_prefixes: list[str] | None = None,
+        timeout: float = 5.0,
+    ) -> ActionViewReply:
         self.view_queries.append((view, name, excluded_prefixes))
         return ActionViewReply("fake", self.view_rows.get(view, []), self.view_error)
 

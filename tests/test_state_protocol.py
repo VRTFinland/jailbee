@@ -291,7 +291,11 @@ def test_snapshot_preserves_mount_ttl_defaults():
 def test_snapshot_preserves_remote_mountable():
     snapshot = _full_snapshot()
     snapshot.groups[0] = snapshot.groups[0].__class__(
-        **{**snapshot.groups[0].__dict__, "remote_mountable": ("data",), "web_mountable": ("web-data",)}
+        **{
+            **snapshot.groups[0].__dict__,
+            "remote_mountable": ("data",),
+            "web_mountable": ("web-data",),
+        }
     )
     restored = decode(encode(snapshot))
     assert restored.groups[0].remote_mountable == ("data",)

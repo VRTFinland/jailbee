@@ -1,11 +1,11 @@
 """First browser action through the real app socket and fake state source."""
+
 from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import replace
 
 import pytest
-
 from playwright.sync_api import Page, expect
 
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
@@ -17,8 +17,14 @@ from tests_e2e.server import E2EServer
 
 
 @pytest.mark.parametrize("profile", ["normal", "eink"])
-def test_more_snapshot_submenu_uses_cli_question_over_real_socket(make_server: Callable[..., E2EServer], page: Page, profile: str) -> None:
-    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="allowlist", allow=["snapshot restore"])))
+def test_more_snapshot_submenu_uses_cli_question_over_real_socket(
+    make_server: Callable[..., E2EServer], page: Page, profile: str
+) -> None:
+    server = make_server(
+        action_policy=RemoteWebConfig(
+            commands=RemoteCommandPolicy(mode="allowlist", allow=["snapshot restore"])
+        )
+    )
     server.push(snapshot("alpha-one"))
     page.set_viewport_size({"width": 390, "height": 844})
     log_in_with_pin(page, server.url, server.pin.current)
@@ -32,10 +38,23 @@ def test_more_snapshot_submenu_uses_cli_question_over_real_socket(make_server: C
     request = server.snapshots.only.runs[0]
     assert request.argv == ["snapshot", "restore", "alpha-one"]
     source = server.snapshots.only
-    source.entries[request.entry_id] = ActionEntry(request.entry_id, request.argv, request.cwd,
-        request.target, request.origin, "web", request.repo_root, request.prefix, state="awaiting")
-    source.questions[request.entry_id] = ActionQuestion(request.entry_id, 1,
-        Prompt(1, "confirm", "Restore alpha-one?", default=False, destructive=True), True)
+    source.entries[request.entry_id] = ActionEntry(
+        request.entry_id,
+        request.argv,
+        request.cwd,
+        request.target,
+        request.origin,
+        "web",
+        request.repo_root,
+        request.prefix,
+        state="awaiting",
+    )
+    source.questions[request.entry_id] = ActionQuestion(
+        request.entry_id,
+        1,
+        Prompt(1, "confirm", "Restore alpha-one?", default=False, destructive=True),
+        True,
+    )
     server.push(snapshot("alpha-one"))
     question = page.get_by_role("dialog", name="Command question", exact=True)
     expect(question).to_contain_text("Restore alpha-one?")
@@ -44,8 +63,14 @@ def test_more_snapshot_submenu_uses_cli_question_over_real_socket(make_server: C
     assert source.answers[-1] == (request.entry_id, 1, None)
 
 
-def test_phone_restarts_from_card_and_observes_completion(make_server: Callable[..., E2EServer], page: Page) -> None:
-    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="allowlist", allow=["restart"])))
+def test_phone_restarts_from_card_and_observes_completion(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server(
+        action_policy=RemoteWebConfig(
+            commands=RemoteCommandPolicy(mode="allowlist", allow=["restart"])
+        )
+    )
     server.push(snapshot("alpha-one"))
     page.set_viewport_size({"width": 390, "height": 844})
     log_in_with_pin(page, server.url, server.pin.current)
@@ -55,21 +80,39 @@ def test_phone_restarts_from_card_and_observes_completion(make_server: Callable[
     request = server.snapshots.only.runs[0]
     assert request.argv == ["restart", "alpha-one"]
     assert request.transport == "web"
-    entry = ActionEntry(request.entry_id, request.argv, request.cwd, request.target,
-                        request.origin, "web", request.repo_root, request.prefix)
+    entry = ActionEntry(
+        request.entry_id,
+        request.argv,
+        request.cwd,
+        request.target,
+        request.origin,
+        "web",
+        request.repo_root,
+        request.prefix,
+    )
     server.snapshots.only.entries[entry.entry_id] = entry
     server.push(snapshot("alpha-one"))
     expect(page.get_by_label("Actions: 1 running, 0 need attention", exact=True)).to_be_visible()
-    server.snapshots.only.entries[entry.entry_id] = replace(entry, finished=True, status=0, state="done")
+    server.snapshots.only.entries[entry.entry_id] = replace(
+        entry, finished=True, status=0, state="done"
+    )
     server.push(snapshot("alpha-one"))
-    expect(page.get_by_role("status").filter(has_text="restart alpha-one completed")).to_be_visible()
+    expect(
+        page.get_by_role("status").filter(has_text="restart alpha-one completed")
+    ).to_be_visible()
 
 
 @pytest.mark.parametrize("profile", ["normal", "eink"])
 def test_show_diff_opens_expanded_safe_output(
-    make_server: Callable[..., E2EServer], page: Page, profile: str,
+    make_server: Callable[..., E2EServer],
+    page: Page,
+    profile: str,
 ) -> None:
-    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="allowlist", allow=["git diff"])))
+    server = make_server(
+        action_policy=RemoteWebConfig(
+            commands=RemoteCommandPolicy(mode="allowlist", allow=["git diff"])
+        )
+    )
     server.push(snapshot("alpha-one"))
     page.set_viewport_size({"width": 390, "height": 844})
     log_in_with_pin(page, server.url, server.pin.current)
@@ -81,9 +124,20 @@ def test_show_diff_opens_expanded_safe_output(
     request = server.snapshots.only.runs[0]
     assert request.argv == ["git", "diff", "alpha-one"]
     source = server.snapshots.only
-    entry = ActionEntry(request.entry_id, request.argv, request.cwd, request.target,
-                        request.origin, "web", request.repo_root, request.prefix,
-                        output="diff --git a/file b/file\n--- a/file\n+++ b/file\n@@ -1 +1 @@\n-old\n+<script>literal</script>\n")
+    entry = ActionEntry(
+        request.entry_id,
+        request.argv,
+        request.cwd,
+        request.target,
+        request.origin,
+        "web",
+        request.repo_root,
+        request.prefix,
+        output=(
+            "diff --git a/file b/file\n--- a/file\n+++ b/file\n"
+            "@@ -1 +1 @@\n-old\n+<script>literal</script>\n"
+        ),
+    )
     source.entries[entry.entry_id] = entry
     server.push(snapshot("alpha-one"))
     dialog = page.get_by_role("dialog", name="Action output", exact=True)
@@ -105,11 +159,21 @@ def test_show_diff_opens_expanded_safe_output(
     dialog.get_by_role("button", name="Continue in background", exact=True).click()
     expect(dialog).to_have_count(0)
     page.get_by_role("button", name="Open action queue", exact=True).click()
-    expect(page.get_by_role("dialog", name="Action queue").get_by_label("Output for git diff alpha-one")).to_contain_text("diff --git")
+    expect(
+        page.get_by_role("dialog", name="Action queue").get_by_label(
+            "Output for git diff alpha-one"
+        )
+    ).to_contain_text("diff --git")
 
 
-def test_action_host_policy_refusal_is_shown_without_success_notice(make_server: Callable[..., E2EServer], page: Page) -> None:
-    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="allowlist", allow=["restart"])))
+def test_action_host_policy_refusal_is_shown_without_success_notice(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server(
+        action_policy=RemoteWebConfig(
+            commands=RemoteCommandPolicy(mode="allowlist", allow=["restart"])
+        )
+    )
     server.push(snapshot("alpha-one"))
     log_in_with_pin(page, server.url, server.pin.current)
     page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
@@ -118,12 +182,20 @@ def test_action_host_policy_refusal_is_shown_without_success_notice(make_server:
     request = server.snapshots.only.runs[0]
     server.snapshots.only.rejected[request.entry_id] = "Command refused by remote.web.commands"
     server.push(snapshot("alpha-one"))
-    expect(page.get_by_role("status").filter(has_text="Command refused by remote.web.commands")).to_be_visible()
+    expect(
+        page.get_by_role("status").filter(has_text="Command refused by remote.web.commands")
+    ).to_be_visible()
     expect(page.get_by_text("restart alpha-one completed", exact=True)).to_have_count(0)
 
 
-def test_card_selection_runs_one_bulk_batch_through_real_socket(make_server: Callable[..., E2EServer], page: Page) -> None:
-    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="allowlist", allow=["restart"])))
+def test_card_selection_runs_one_bulk_batch_through_real_socket(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server(
+        action_policy=RemoteWebConfig(
+            commands=RemoteCommandPolicy(mode="allowlist", allow=["restart"])
+        )
+    )
     server.push(snapshot("alpha-one", "alpha-two"))
     page.set_viewport_size({"width": 390, "height": 844})
     log_in_with_pin(page, server.url, server.pin.current)
@@ -138,11 +210,28 @@ def test_card_selection_runs_one_bulk_batch_through_real_socket(make_server: Cal
     wait_until(lambda: bool(server.snapshots.only.batches))
     assert len(server.snapshots.only.batches) == 1
     requests = server.snapshots.only.batches[0].requests
-    assert [request.argv for request in requests] == [["restart", "alpha-one", "--background"], ["restart", "alpha-two", "--background"]]
-    assert all(request.transport == "web" and request.owner_id == server.snapshots.only.dashboard_id for request in requests)
+    assert [request.argv for request in requests] == [
+        ["restart", "alpha-one", "--background"],
+        ["restart", "alpha-two", "--background"],
+    ]
+    assert all(
+        request.transport == "web" and request.owner_id == server.snapshots.only.dashboard_id
+        for request in requests
+    )
     for request in requests:
-        server.snapshots.only.entries[request.entry_id] = ActionEntry(request.entry_id, request.argv, request.cwd, request.target,
-            request.origin, request.transport, request.repo_root, request.prefix, finished=True, state="done", status=0)
+        server.snapshots.only.entries[request.entry_id] = ActionEntry(
+            request.entry_id,
+            request.argv,
+            request.cwd,
+            request.target,
+            request.origin,
+            request.transport,
+            request.repo_root,
+            request.prefix,
+            finished=True,
+            state="done",
+            status=0,
+        )
     server.push(snapshot("alpha-one", "alpha-two", seq=2))
     page.get_by_role("button", name="Close selection", exact=True).click()
     expect(bar).to_have_count(0)
@@ -162,7 +251,9 @@ def test_default_policy_hides_card_actions(server: E2EServer, page: Page) -> Non
 
 @pytest.mark.parametrize("cancel", [False, True], ids=["answered", "cancelled"])
 def test_phone_command_question_answer_or_cancel(
-    make_server: Callable[..., E2EServer], page: Page, cancel: bool,
+    make_server: Callable[..., E2EServer],
+    page: Page,
+    cancel: bool,
 ) -> None:
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
     server.push(snapshot("alpha-one"))
@@ -172,11 +263,22 @@ def test_phone_command_question_answer_or_cancel(
     page.get_by_role("menuitem", name="Restart", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))
     request = server.snapshots.only.runs[0]
-    entry = ActionEntry(request.entry_id, request.argv, request.cwd, request.target,
-                        request.origin, "web", request.repo_root, request.prefix, state="awaiting")
+    entry = ActionEntry(
+        request.entry_id,
+        request.argv,
+        request.cwd,
+        request.target,
+        request.origin,
+        "web",
+        request.repo_root,
+        request.prefix,
+        state="awaiting",
+    )
     source = server.snapshots.only
     source.entries[entry.entry_id] = entry
-    source.questions[entry.entry_id] = ActionQuestion(entry.entry_id, 1, Prompt(1, "text", "New name?", default="old"))
+    source.questions[entry.entry_id] = ActionQuestion(
+        entry.entry_id, 1, Prompt(1, "text", "New name?", default="old")
+    )
     server.push(snapshot("alpha-one"))
     dialog = page.get_by_role("dialog", name="Command question", exact=True)
     expect(dialog).to_be_visible()
@@ -196,7 +298,10 @@ def test_phone_command_question_answer_or_cancel(
 @pytest.mark.parametrize("width", [390, 1280], ids=["sheet", "drawer"])
 @pytest.mark.parametrize("profile", ["normal", "eink"])
 def test_shared_queue_layout_live_output_and_finished_dismissal(
-    make_server: Callable[..., E2EServer], page: Page, width: int, profile: str,
+    make_server: Callable[..., E2EServer],
+    page: Page,
+    width: int,
+    profile: str,
 ) -> None:
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
     server.push(snapshot("alpha-one"))
@@ -206,17 +311,31 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
     page.reload()
     expect(page.get_by_role("button", name="Actions for alpha-one", exact=True)).to_be_visible()
     source = server.snapshots.only
-    entry = ActionEntry(9223372036854775807, ["restart", "alpha-one"], "/repos/alpha", "alpha-one",
-                        "terminal-id", "none", "/repos/alpha", "alpha", output="first\n")
+    entry = ActionEntry(
+        9223372036854775807,
+        ["restart", "alpha-one"],
+        "/repos/alpha",
+        "alpha-one",
+        "terminal-id",
+        "none",
+        "/repos/alpha",
+        "alpha",
+        output="first\n",
+    )
     source.entries[entry.entry_id] = entry
-    source.entries[2] = replace(entry, entry_id=2, argv=["stop", "alpha-one"], finished=True, state="done")
+    source.entries[2] = replace(
+        entry, entry_id=2, argv=["stop", "alpha-one"], finished=True, state="done"
+    )
     server.push(snapshot("alpha-one"))
     trigger = page.get_by_role("button", name="Open action queue", exact=True)
     trigger.click()
     queue = page.get_by_role("dialog", name="Action queue", exact=True)
     expect(queue).to_be_visible()
     expect(queue.get_by_text("alpha-one · From Terminal dashboard", exact=True)).to_have_count(2)
-    page.wait_for_function("() => { const el = document.querySelector('[aria-label=\"Action queue\"]'); return getComputedStyle(el).transform === 'none'; }")
+    page.wait_for_function(
+        "() => { const el = document.querySelector('[aria-label=\"Action queue\"]'); "
+        "return getComputedStyle(el).transform === 'none'; }"
+    )
     box = queue.bounding_box()
     assert box is not None
     if width == 390:
@@ -237,7 +356,9 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
     queue.get_by_role("button", name="Dismiss stop alpha-one", exact=True).click()
     wait_until(lambda: 2 not in source.entries)
     expect(queue.get_by_role("button", name="Dismiss stop alpha-one", exact=True)).to_have_count(0)
-    source.entries[entry.entry_id] = replace(entry, output="first\nsecond\n", finished=True, state="done")
+    source.entries[entry.entry_id] = replace(
+        entry, output="first\nsecond\n", finished=True, state="done"
+    )
     server.push(snapshot("alpha-one"))
     expect(queue.get_by_role("button", name="Clear finished", exact=True)).to_be_enabled()
     queue.get_by_role("button", name="Clear finished", exact=True).click()

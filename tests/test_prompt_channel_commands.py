@@ -680,11 +680,15 @@ def test_containers_multi_picker_asks_the_same_question(at_terminal, at_dashboar
 
 
 @pytest.mark.parametrize("custom", [False, True])
-def test_restart_option_questions_match_terminal(make_cfg, tmp_path, mocker, at_terminal, at_dashboard, custom):
+def test_restart_option_questions_match_terminal(
+    make_cfg, tmp_path, mocker, at_terminal, at_dashboard, custom
+):
     from jailbee.config import Service
     from tests.test_autostart_profiles import profile_cfg, state_incus
 
-    cfg = profile_cfg(make_cfg, tmp_path).model_copy(update={"services": {"api": Service(run="serve")}})
+    cfg = profile_cfg(make_cfg, tmp_path).model_copy(
+        update={"services": {"api": Service(run="serve")}}
+    )
     incus, _ = state_incus(mocker)
     mocker.patch("jailbee.cli._load_or_exit", return_value=cfg)
     mocker.patch("jailbee.cli._resolve_existing", return_value=(incus, "c"))
@@ -701,12 +705,18 @@ def test_restart_option_questions_match_terminal(make_cfg, tmp_path, mocker, at_
             return ["api"]
         return "Custom services…" if custom else "none"
 
-    terminal, dashboard, tr, dr = _both(at_terminal, at_dashboard, answer,
-        lambda: CliRunner().invoke(app, ["restart", "c", "--choose-options", "--no-background"]))
+    terminal, dashboard, tr, dr = _both(
+        at_terminal,
+        at_dashboard,
+        answer,
+        lambda: CliRunner().invoke(app, ["restart", "c", "--choose-options", "--no-background"]),
+    )
     assert tr.exit_code == dr.exit_code == 0, (tr.output, dr.output)
     assert terminal and dashboard == terminal
     assert terminal[0].question == "Select Autostart for restart:"
-    assert [q.kind for q in terminal] == (["choose_one", "choose_many"] if custom else ["choose_one"])
+    assert [q.kind for q in terminal] == (
+        ["choose_one", "choose_many"] if custom else ["choose_one"]
+    )
 
 
 def test_agent_use_asks_the_same_profile_and_tier_questions(mocker, at_terminal, at_dashboard):

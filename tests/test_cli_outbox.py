@@ -225,10 +225,15 @@ def test_bare_outbox_shorthand_still_browse(env, mocker, args, container):
     assert run_app.call_args.kwargs["container"] == container
 
 
-def test_browse_prompt_channel_prints_proposal_list_without_starting_terminal_app(env, mocker, monkeypatch):
+def test_browse_prompt_channel_prints_proposal_list_without_starting_terminal_app(
+    env, mocker, monkeypatch
+):
     import socket
 
-    run_app = mocker.patch("jailbee.dashboard.tui.outbox_app.run_outbox_app", side_effect=AssertionError("terminal app started"))
+    run_app = mocker.patch(
+        "jailbee.dashboard.tui.outbox_app.run_outbox_app",
+        side_effect=AssertionError("terminal app started"),
+    )
     command, ui = socket.socketpair()
     monkeypatch.setenv("JAILBEE_PROMPT_FD", str(command.fileno()))
     try:

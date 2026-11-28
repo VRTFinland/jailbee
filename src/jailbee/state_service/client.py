@@ -37,11 +37,11 @@ from jailbee.state_service.protocol import (
     ActionRejected,
     ActionSyncEnd,
     ActionSyncStart,
+    ActionViewQuery,
+    ActionViewReply,
     Active,
     ActivityQuery,
     AnswerActionQuestion,
-    ActionViewQuery,
-    ActionViewReply,
     ContainerDetailsQuery,
     ContainerDetailsReply,
     DismissAction,
@@ -247,8 +247,13 @@ class StateClient:
             with self._lock:
                 self._details.pop(request_id, None)
 
-    def action_view(self, view: Literal["accounts", "egress"], name: str | None = None,
-                    excluded_prefixes: list[str] | None = None, timeout: float = 5.0) -> ActionViewReply:
+    def action_view(
+        self,
+        view: Literal["accounts", "egress"],
+        name: str | None = None,
+        excluded_prefixes: list[str] | None = None,
+        timeout: float = 5.0,
+    ) -> ActionViewReply:
         event = threading.Event()
         replies: list[ActionViewReply] = []
         with self._lock:

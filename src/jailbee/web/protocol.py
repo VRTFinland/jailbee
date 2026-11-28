@@ -697,8 +697,17 @@ class SubscribeError(_Message):
 
 
 ServerMessageType = (
-    ActionView | BulkActions | ActionMenus | ActionStarted | ActionRejected | ActionState | ActionOutput | ActionQuestions | QuestionResolved | QuestionRefused |
-    ServerHello
+    ActionView
+    | BulkActions
+    | ActionMenus
+    | ActionStarted
+    | ActionRejected
+    | ActionState
+    | ActionOutput
+    | ActionQuestions
+    | QuestionResolved
+    | QuestionRefused
+    | ServerHello
     | FrontPage
     | Status
     | TranscriptAppend

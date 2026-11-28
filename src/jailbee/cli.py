@@ -2938,7 +2938,16 @@ def new_cmd(
     if pr == 0:
         from jailbee import prompting
 
-        pr = int(prompting.ask_text("PR number", validate=lambda value: None if value.isascii() and value.isdigit() and int(value) > 0 else "enter a positive PR number"))
+        pr = int(
+            prompting.ask_text(
+                "PR number",
+                validate=lambda value: (
+                    None
+                    if value.isascii() and value.isdigit() and int(value) > 0
+                    else "enter a positive PR number"
+                ),
+            )
+        )
     if pr is not None:
         if container_branch is not None:
             error("--pr derives the branch from the PR; do not also pass a positional NAME.")
@@ -5450,7 +5459,8 @@ def resume_cmd(config: ConfigOption = None) -> None:
 def mem_cmd(
     name: ContainerArg = None,
     show: Annotated[
-        bool, typer.Option("--show", help="Print current memory usage and limit without changing it.")
+        bool,
+        typer.Option("--show", help="Print current memory usage and limit without changing it."),
     ] = False,
     size: Annotated[
         str | None,
@@ -5481,8 +5491,11 @@ def mem_cmd(
             error("--show cannot be combined with a memory limit or mutation options")
             raise typer.Exit(2)
         container = next((row for row in list_containers(cfg, incus) if row.name == full), None)
-        usage = (f"{container.memory_usage / 1024**3:.1f} GiB"
-                 if container is not None and container.memory_usage is not None else "unknown")
+        usage = (
+            f"{container.memory_usage / 1024**3:.1f} GiB"
+            if container is not None and container.memory_usage is not None
+            else "unknown"
+        )
         limit = container.memory_limit if container else None
         info(f"{full}: memory usage {usage}; limit {limit or 'unknown'}")
         return
@@ -5676,7 +5689,11 @@ def _stop_job_row(cfg: "Config", full_name: str) -> Iterator[None]:
 def restart(
     name: ContainerArg = None,
     choose_options: Annotated[
-        bool, typer.Option("--choose-options", help="Ask for an autostart profile or custom services before restarting.")
+        bool,
+        typer.Option(
+            "--choose-options",
+            help="Ask for an autostart profile or custom services before restarting.",
+        ),
     ] = False,
     autostart_profile: Annotated[
         str | None,
@@ -5777,9 +5794,9 @@ def restart(
             choices.append(prompting.Option(custom_services, "Custom services…", "custom"))
         selected = prompting.choose_one("Autostart for restart", choices)
         if selected == custom_services:
-            picked = prompting.choose_many("Services for restart", [
-                prompting.Option(s, s, s) for s in effective.services
-            ])
+            picked = prompting.choose_many(
+                "Services for restart", [prompting.Option(s, s, s) for s in effective.services]
+            )
             services = ",".join(picked)
         else:
             autostart_profile = selected

@@ -873,31 +873,50 @@ def container_prompt_commands(
     add("memory", "Show memory", ["mem", "--show", name])
     if group.autostart_profiles:
         add("autostart-profile", "Profile…", ["autostart", "profile", "--choose", name])
-    for op, label in (("ls", "List snapshots"), ("create", "Create snapshot"),
-                      ("restore", "Restore snapshot…"), ("delete", "Delete snapshot…")):
+    for op, label in (
+        ("ls", "List snapshots"),
+        ("create", "Create snapshot"),
+        ("restore", "Restore snapshot…"),
+        ("delete", "Delete snapshot…"),
+    ):
         add("snapshot:" + op, label, ["snapshot", op, name])
     if container.state == "Running" and (container.services or group.autostart_services):
-        for op, label in (("ls", "List services"), ("start", "Start services…"),
-                          ("stop", "Stop services…"), ("restart", "Restart services…"),
-                          ("logs", "Service logs…")):
+        for op, label in (
+            ("ls", "List services"),
+            ("start", "Start services…"),
+            ("stop", "Stop services…"),
+            ("restart", "Restart services…"),
+            ("logs", "Service logs…"),
+        ):
             add("service:" + op, label, ["service", op, name])
         add("service:follow", "Follow service logs…", ["service", "logs", "--follow", name])
     for kind in group.optional_mounts:
         # Each direction retains its own policy: revocation remains possible
         # without the widening unlock, just as in the terminal dashboard.
-        if transport != "web" or policy is not None and (policy.mounts or kind in group.web_mountable):
+        if transport != "web" or (
+            policy is not None and (policy.mounts or kind in group.web_mountable)
+        ):
             add("mount:" + kind, f"Mount {kind}…", mount_argv(kind, name))
         if kind in container.optional_mounts:
             add("unmount:" + kind, f"Unmount {kind}", unmount_argv(kind, name))
     if orchestration_offered(container, policy, transport=transport, rows=group.containers):
         add("orchestration:show", "Show orchestration", ["orchestrate", "show", name])
-        add("orchestration:grant", "Grant orchestration with defaults", orchestrate_grant_argv(name))
+        add(
+            "orchestration:grant", "Grant orchestration with defaults", orchestrate_grant_argv(name)
+        )
         for profile in group.orchestration_profiles:
-            add("orchestration:profile:" + profile, f"Grant orchestration profile {profile}",
-                orchestrate_grant_argv(name, profile=profile))
+            add(
+                "orchestration:profile:" + profile,
+                f"Grant orchestration profile {profile}",
+                orchestrate_grant_argv(name, profile=profile),
+            )
         if container.grant is not None:
             add("orchestration:revoke", "Revoke orchestration", orchestrate_revoke_argv(name))
-            add("orchestration:save", "Save orchestration profile…", ["orchestrate", "profile", "save", name])
+            add(
+                "orchestration:save",
+                "Save orchestration profile…",
+                ["orchestrate", "profile", "save", name],
+            )
             if adoptable_rows(group.containers, name):
                 add("orchestration:adopt", "Adopt container…", ["orchestrate", "adopt", name])
     if container.child is not None:
@@ -905,11 +924,19 @@ def container_prompt_commands(
     add("agent", "Agent for this container…", container_agent_argv(name))
     # Credential group mutations are host-only under the current web policy;
     # do not turn the terminal's picker into a restricted-host exception.
-    extras = container_extras(container, group.optional_mounts, policy, transport=transport,
-        rows=group.containers, services=group.autostart_services)
-    argv_for = {AUTOSTART_RERUN: autostart_rerun_argv(name),
-                AUTOSTART_STATUS: autostart_status_argv(name),
-                AUTOSTART_CANCEL: autostart_cancel_argv(name)}
+    extras = container_extras(
+        container,
+        group.optional_mounts,
+        policy,
+        transport=transport,
+        rows=group.containers,
+        services=group.autostart_services,
+    )
+    argv_for = {
+        AUTOSTART_RERUN: autostart_rerun_argv(name),
+        AUTOSTART_STATUS: autostart_status_argv(name),
+        AUTOSTART_CANCEL: autostart_cancel_argv(name),
+    }
     for label, verb in extras.after_job:
         add(verb, label, argv_for[verb])
     return commands

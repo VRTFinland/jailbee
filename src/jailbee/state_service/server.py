@@ -36,11 +36,11 @@ from jailbee.state_service.protocol import (
     ActionRejected,
     ActionSyncEnd,
     ActionSyncStart,
+    ActionViewQuery,
+    ActionViewReply,
     Active,
     ActivityQuery,
     AnswerActionQuestion,
-    ActionViewQuery,
-    ActionViewReply,
     ContainerDetailsQuery,
     ContainerDetailsReply,
     DismissAction,
@@ -388,15 +388,21 @@ class StateServer:
                 writer.close()
 
     def _view_groups(self, client: _Client, query: ActionViewQuery) -> list[RepoGroup]:
-        from jailbee.state_service.action_views import check_view_policy
         from jailbee.global_config import default_global_config_path, load_global_config
+        from jailbee.state_service.action_views import check_view_policy
 
         if client.transport != "none":
             config, _ = load_global_config(default_global_config_path())
-            check_view_policy(getattr(config.remote, client.transport), query.view, transport=client.transport)
+            check_view_policy(
+                getattr(config.remote, client.transport), query.view, transport=client.transport
+            )
         groups = []
         for group in self._latest.groups if self._latest else []:
-            if group.prefix in client.excluded_prefixes or group.prefix in query.excluded_prefixes or group.repo_root is None:
+            if (
+                group.prefix in client.excluded_prefixes
+                or group.prefix in query.excluded_prefixes
+                or group.repo_root is None
+            ):
                 continue
             if client.transport != "none":
                 try:
@@ -417,13 +423,17 @@ class StateServer:
             if self._latest is None or self._view_incus is None:
                 raise ValueError("View unavailable while state service is disconnected")
             groups = self._view_groups(client, query)
+
             def scope_key(values: list[RepoGroup]) -> list[Any]:
                 return [(g.prefix, g.repo_root, [c.name for c in g.containers]) for g in values]
+
             scope_before = scope_key(groups)
             if query.view == "accounts":
                 rows = account_rows(groups, self._view_incus)
             else:
-                group = next((g for g in groups if any(c.name == query.name for c in g.containers)), None)
+                group = next(
+                    (g for g in groups if any(c.name == query.name for c in g.containers)), None
+                )
                 if group is None or query.name is None:
                     raise ValueError("Container unavailable or outside repository scope")
                 rows = egress_rows(group, query.name, self._view_incus)
@@ -434,7 +444,13 @@ class StateServer:
             return ActionViewReply(query.request_id, rows)
         except Exception:
             log.debug("action view query failed", exc_info=True)
-            return ActionViewReply(query.request_id, error="View unavailable or no longer permitted; refresh and check repository scope and command policy")
+            return ActionViewReply(
+                query.request_id,
+                error=(
+                    "View unavailable or no longer permitted; refresh and check "
+                    "repository scope and command policy"
+                ),
+            )
 
     def _check_policy(self, client: _Client, argv: list[str]) -> Any:
         from jailbee.dashboard.commands import check_dashboard_command
@@ -454,8 +470,14 @@ class StateServer:
         from jailbee.remote_ssh.router import command_path
 
         path = command_path(argv)
-        return (path.startswith("orphan ") or path in {"resume", "account ls"}
-                or path == "stop" and "--all" in argv[:argv.index("--") if "--" in argv else len(argv)])
+        return (
+            path.startswith("orphan ")
+            or path in {"resume", "account ls"}
+            or (
+                path == "stop"
+                and "--all" in argv[: argv.index("--") if "--" in argv else len(argv)]
+            )
+        )
 
     def _remote_repo(self, client: _Client, root: str, cwd: str) -> tuple[str, str]:
         from jailbee.global_config import default_global_config_path, load_global_config
@@ -493,11 +515,16 @@ class StateServer:
             return None
         owner = request.owner_id if client.transport == "web" else request.origin
         if (
-            not client.dashboard_id or owner != client.dashboard_id
-            or (client.transport == "web" and (
-                not request.origin or len(request.origin) > 128
-                or any(ord(c) < 32 for c in request.origin)
-            ))
+            not client.dashboard_id
+            or owner != client.dashboard_id
+            or (
+                client.transport == "web"
+                and (
+                    not request.origin
+                    or len(request.origin) > 128
+                    or any(ord(c) < 32 for c in request.origin)
+                )
+            )
         ):
             self._send_action(
                 client, ActionRejected(request.entry_id, "dashboard identity mismatch")
@@ -582,7 +609,9 @@ class StateServer:
             environment = dict(request.environment)
             if client.transport == "web":
                 import json
+
                 from jailbee.remote_ssh.session import REMOTE_EXCLUDED_REPOS_ENV, REMOTE_SESSION_ENV
+
                 environment[REMOTE_SESSION_ENV] = "1"
                 environment[REMOTE_EXCLUDED_REPOS_ENV] = json.dumps(entry.excluded_prefixes)
             try:
