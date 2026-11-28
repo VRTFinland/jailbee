@@ -208,3 +208,26 @@ def test_a_client_gets_an_authoritative_replay_even_without_notifications(notifi
         assert client.notifications() == {}
     finally:
         client.close()
+
+
+def test_unresolved_one_shot_notices_expire_after_the_retention_but_waiting_does_not():
+    from jailbee.state_service.notifications import NotificationProducer
+    from jailbee.state_service.protocol import UserNotification
+
+    def notice(key, kind, age):
+        return UserNotification(key, kind, "alpha-one", None, key, None, T0 - age)
+
+    producer = NotificationProducer(
+        [
+            notice("old-agent", "agent", timedelta(days=8)),
+            notice("old-child", "child", timedelta(days=8)),
+            notice("old-success", "action_succeeded", timedelta(days=8)),
+            notice("old-failure", "action_failed", timedelta(days=8)),
+            notice("recent-agent", "agent", timedelta(days=6)),
+        ]
+    )
+    gathered = Gathered()
+    gathered.push("waiting")
+    assert producer.observe(gathered.pending.get_nowait())
+    assert sorted(entry.type for entry in producer.entries.values()) == ["agent", "waiting"]
+    assert "recent-agent" in producer.entries

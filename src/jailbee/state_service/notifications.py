@@ -11,6 +11,10 @@ from jailbee.state_service.protocol import Snapshot, UserNotification
 
 MAX_RESOLVED = 100
 MAX_RESOLVED_AGE = timedelta(days=7)
+"""Also the age at which an unresolved one-shot notice (nothing ever resolves
+its cause) expires."""
+ONE_SHOT_TYPES = frozenset({"agent", "child", "action_succeeded", "action_failed"})
+"""Notices with no ongoing cause: they resolve when the user opens the item."""
 
 
 def source_key(source: str, *identity: str) -> str:
@@ -154,6 +158,10 @@ class NotificationProducer:
             if entry.type == "waiting" and key not in active:
                 changed |= self.resolve(key)
         cutoff = snapshot.gathered_at - MAX_RESOLVED_AGE
+        for key, entry in list(self.entries.items()):
+            if entry.type in ONE_SHOT_TYPES and not entry.resolved and entry.created_at < cutoff:
+                del self.entries[key]
+                changed = True
         resolved = sorted(
             (entry for entry in self.entries.values() if entry.resolved),
             key=lambda entry: entry.created_at,
