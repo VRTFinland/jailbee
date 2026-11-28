@@ -83,7 +83,8 @@ def test_composer_delivery_and_refusal(
                 super(...args);
                 this.addEventListener('message', event => {
                     const message = JSON.parse(event.data);
-                    if (message.type === 'append' && message.chat && message.chat.code !== 'checking')
+                    if (message.type === 'append' && message.chat &&
+                        message.chat.code !== 'checking')
                         window.initialChatReady = true;
                 });
             }
