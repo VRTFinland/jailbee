@@ -870,7 +870,7 @@ session and persist for future sessions. Restricted remote sessions are read-onl
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `enabled` | bool | `true` | Enable desktop delivery. |
-| `method` | `auto` / `dbus` / `osc` / `off` | `auto` | Display (`DISPLAY` or `WAYLAND_DISPLAY`) plus `DBUS_SESSION_BUS_ADDRESS`: `notify-send`; otherwise OSC. |
+| `method` | `auto` / `dbus` / `osc` / `off` | `auto` | Display (`DISPLAY` or `WAYLAND_DISPLAY`) plus `DBUS_SESSION_BUS_ADDRESS`: `notify-send`; otherwise OSC, and always OSC over SSH (`SSH_CONNECTION` or `SSH_TTY`). |
 | `osc9` | bool | `false` | OSC 9 instead of OSC 777 when using terminal delivery. |
 | `types` | list | `[waiting, questions, child, action_failed, agent]` | Enabled types; also accepts `action_succeeded` (opt-in). An empty list disables all types. |
 

@@ -25,6 +25,17 @@ def osc_text(text: str) -> str:
     )
 
 
+def _local_desktop() -> bool:
+    """A local display and session bus. Over SSH a forwarded display or an
+    inherited bus address would notify the remote host, not the user."""
+    if os.environ.get("SSH_CONNECTION") or os.environ.get("SSH_TTY"):
+        return False
+    return bool(
+        (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+        and os.environ.get("DBUS_SESSION_BUS_ADDRESS")
+    )
+
+
 class TerminalNotifier:
     """Keep delivery identities across transient empty reconnect snapshots."""
 
@@ -61,12 +72,7 @@ class TerminalNotifier:
                 continue
             method = self.settings.method
             if method == "auto":
-                method = (
-                    "dbus"
-                    if (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
-                    and os.environ.get("DBUS_SESSION_BUS_ADDRESS")
-                    else "osc"
-                )
+                method = "dbus" if _local_desktop() else "osc"
             if method == "dbus":
                 if self._dbus is None:
                     self._dbus = NotifySend()

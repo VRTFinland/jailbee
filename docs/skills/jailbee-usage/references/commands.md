@@ -1561,7 +1561,8 @@ The **Notifications** settings tab controls desktop notifications: enabled,
 `action_succeeded` off). Changes persist under `dashboard.notifications` in
 host-global config, not `view_prefs`, and apply immediately to this dashboard.
 Restricted remote sessions cannot edit host preferences. Auto selects
-`notify-send` with `DISPLAY` or `WAYLAND_DISPLAY` plus a session bus, OSC otherwise.
+`notify-send` with `DISPLAY` or `WAYLAND_DISPLAY` plus a session bus, OSC otherwise
+and always over SSH (`SSH_CONNECTION` or `SSH_TTY` set).
 Optional `gdbus` closes resolved desktop notifications and detects actions;
 a supported click attempts X11 terminal focus through `wmctrl`/`WINDOWID`.
 OSC is sanitized, informational and cannot withdraw resolved notices. Reconnects

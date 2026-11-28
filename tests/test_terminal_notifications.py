@@ -39,6 +39,8 @@ def test_auto_local_display_uses_notify_send_with_plain_text_and_app_name(monkey
 
     monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1000/bus")
+    monkeypatch.delenv("SSH_CONNECTION", raising=False)
+    monkeypatch.delenv("SSH_TTY", raising=False)
     run = mocker.patch(
         "jailbee.dashboard.notify_send.subprocess.run",
         return_value=subprocess.CompletedProcess([], 0, "41\n", ""),
@@ -290,3 +292,19 @@ def test_session_treats_notices_in_the_first_replay_as_already_seen(mocker):
     assert "fresh" in emitted.getvalue()
     assert "history" not in emitted.getvalue()
     session.desktop_notifier.close()
+
+
+def test_auto_over_ssh_uses_osc_even_with_a_forwarded_display_and_bus(monkeypatch, mocker):
+    run = mocker.patch("jailbee.dashboard.notify_send.subprocess.run")
+    for variable in ("SSH_CONNECTION", "SSH_TTY"):
+        monkeypatch.delenv("SSH_CONNECTION", raising=False)
+        monkeypatch.delenv("SSH_TTY", raising=False)
+        monkeypatch.setenv("DISPLAY", "localhost:10.0")
+        monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1000/bus")
+        monkeypatch.setenv(variable, "10.0.0.2 50000 10.0.0.1 22")
+        stream = StringIO()
+        notifier = TerminalNotifier(stream=stream)
+        notifier.update({"key": notice()})
+        notifier.close()
+        assert stream.getvalue() == "\x1b]777;notify;alpha needs input;Permission needed\x07"
+    run.assert_not_called()

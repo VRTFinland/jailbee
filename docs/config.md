@@ -3161,6 +3161,8 @@ dashboard:
 
 `auto` uses `notify-send` when `DISPLAY` or `WAYLAND_DISPLAY` and
 `DBUS_SESSION_BUS_ADDRESS` are set; otherwise it emits OSC 777 to the terminal.
+Over SSH (`SSH_CONNECTION` or `SSH_TTY` set) `auto` always uses OSC, even with a
+forwarded display or bus, so the notice reaches your terminal rather than the host.
 `dbus` and `osc` force a transport; `off` or `enabled: false` disables delivery.
 Successful actions (`action_succeeded`) are opt-in. All six types can be toggled
 independently. Delivery identities survive state-service reconnects during the

@@ -757,7 +757,8 @@ restricted remote sessions cannot edit them. Waiting, questions, child reports,
 failed actions and agent messages default on; successful actions default off.
 
 `auto` uses `notify-send` with a local display and session bus, otherwise OSC 777
-through the terminal (including SSH). Missing desktop tools are harmless.
+through the terminal. Over SSH (`SSH_CONNECTION` or `SSH_TTY` set) it always uses
+OSC, even with a forwarded display. Missing desktop tools are harmless.
 With optional `gdbus`, resolution closes D-Bus notifications and supported
 click actions attempt to focus the terminal (`wmctrl` + X11 `WINDOWID`). OSC
 notifications are informational and cannot be closed on resolution. A reconnect
