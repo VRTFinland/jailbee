@@ -140,7 +140,7 @@
     --md-indicator-git-behind: #824980;
     --md-indicator-pr: #6945a0;
     --md-indicator-network: #006966;
-    --md-surface: #f9f9ff;
+    --md-surface: #ededf4;
     --md-surface-container-lowest: #ffffff;
     --md-surface-container-low: #f3f3fa;
     --md-surface-container: #ededf4;
@@ -150,8 +150,7 @@
     --md-on-surface-variant: #43474e;
     --md-outline: #74777f;
     --md-outline-variant: #c4c6cf;
-    /* A border only e-ink draws: it has no tints to tell surfaces apart. */
-    --md-hairline: transparent;
+    --md-hairline: var(--md-outline-variant);
     --md-scrim: rgb(0 0 0 / 32%);
     --md-elevation-level-2: 0 3px 6px rgb(0 0 0 / 15%), 0 2px 4px rgb(0 0 0 / 30%);
     --md-primary: #3a5f94;
@@ -188,8 +187,8 @@
     --md-indicator-git-behind: #eca9e6;
     --md-indicator-pr: #cfb7ff;
     --md-indicator-network: #72d8cc;
-    --md-surface: #111318;
-    --md-surface-container-lowest: #0c0e13;
+    --md-surface: #0c0e13;
+    --md-surface-container-lowest: #1d2024;
     --md-surface-container-low: #191c20;
     --md-surface-container: #1d2024;
     --md-surface-container-high: #282a2f;
@@ -198,7 +197,7 @@
     --md-on-surface-variant: #c4c6cf;
     --md-outline: #8e9099;
     --md-outline-variant: #43474e;
-    --md-hairline: transparent;
+    --md-hairline: var(--md-outline-variant);
     --md-scrim: rgb(0 0 0 / 32%);
     --md-elevation-level-2: 0 3px 6px rgb(0 0 0 / 15%), 0 2px 4px rgb(0 0 0 / 30%);
     --md-primary: #a7c8ff;

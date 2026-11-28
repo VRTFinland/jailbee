@@ -134,6 +134,10 @@ const PAIRS: [string, string][] = [
 ]
 
 describe("design tokens", () => {
+    it.each(["light", "dark"] as const)("separates %s cards from the page with an outline", (theme) => {
+        expect(resolve(theme, "--md-surface")).not.toBe(resolve(theme, "--md-surface-container-lowest"))
+        expect(resolve(theme, "--md-hairline")).toBe(resolve(theme, "--md-outline-variant"))
+    })
     it.each(INDICATORS)("indicator %s is readable and black in e-ink", (name) => {
         const token = `--md-indicator-${name}`
         for (const theme of ["light", "dark"] as const) {
