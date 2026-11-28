@@ -222,3 +222,28 @@ def test_hook_entry_preserves_source_kind_and_verified_session_despite_rate_limi
         "owned",
         "Needs Bash",
     )
+
+
+def test_hook_refinements_are_rate_limited_and_never_folded_into_notices(tmp_path, mocker):
+    g, directory, clock = rig(tmp_path, mocker)
+    hook = {"source": "hook", "hook_kind": "permission_prompt", "session": "owned"}
+    write(directory, "first", body="Needs Bash", **hook)
+    assert [n.body for n in tick(g)] == ["Needs Bash"]
+    for second in range(1, 10):
+        clock[0] = second
+        write(directory, str(second), body=f"Spam {second}", **hook)
+        assert tick(g) == []
+    clock[0] = 10
+    write(directory, "later", body="Needs Read", **hook)
+    assert [(n.source, n.body) for n in tick(g)] == [("hook:permission_prompt", "Needs Read")]
+
+
+def test_hook_naming_a_foreign_session_is_limited_like_an_agent_message(tmp_path, mocker):
+    g, directory, _ = rig(tmp_path, mocker)
+    write(directory)
+    tick(g)
+    write(directory, source="hook", hook_kind="permission_prompt", session="forged", body="x")
+    folded = tick(g)
+    assert [(n.title, n.session, n.source) for n in folded] == [
+        ("alpha-work: +1 more", None, "notify")
+    ]

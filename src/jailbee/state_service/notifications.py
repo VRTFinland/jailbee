@@ -27,18 +27,21 @@ class NotificationProducer:
 
     def ingest(self, entry: UserNotification) -> bool:
         """Consume a host-validated spool entry without duplicating waiting notices."""
-        if entry.source and entry.source.startswith("hook:") and entry.session:
+        if entry.source and entry.source.startswith("hook:"):
+            # A hook only refines: it skipped the spool's notice rate limit for
+            # that reason, so it must never become a notice of its own.
             identity = (entry.container, entry.session, entry.agent, entry.prefix, entry.repo_root)
             key = self._session_keys.get(identity)
-            if key is not None:
-                body = entry.body or entry.title
-                waiting = self.entries.get(key)
-                if waiting is not None and not waiting.resolved:
-                    self._hook_bodies[key] = body
-                    return self.publish(replace(waiting, body=body))
-                # Gathered waiting can lag the hook. Stale attention wording is not a new message.
-                self._pending_hooks[key] = (entry.created_at + timedelta(seconds=30), body)
+            if key is None:
                 return False
+            body = entry.body or entry.title
+            waiting = self.entries.get(key)
+            if waiting is not None and not waiting.resolved:
+                self._hook_bodies[key] = body
+                return self.publish(replace(waiting, body=body))
+            # Gathered waiting can lag the hook. Stale attention wording is not a new message.
+            self._pending_hooks[key] = (entry.created_at + timedelta(seconds=30), body)
+            return False
         return self.publish(entry)
 
     def publish(self, entry: UserNotification) -> bool:

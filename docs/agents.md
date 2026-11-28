@@ -740,7 +740,9 @@ its key and creation time; later gathered task labels do not overwrite that
 wording. A hook for a known session may precede the waiting transition by up to
 30 seconds. If no wait appears in that interval, the obsolete hook text expires.
 A session outside that container's gathered sessions instead produces an ordinary
-rate-limited agent message. Explicit `jailbee notify` messages are never discarded
+rate-limited agent message. A hook never creates a notification of its own, and
+refinements are limited per container like agent messages (one per 10 seconds,
+20 per hour); excess hook wording is dropped. Explicit `jailbee notify` messages are never discarded
 by this cache. Leaving waiting clears the refinement, including before a later
 wait of the same session.
 

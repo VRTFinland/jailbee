@@ -84,9 +84,13 @@ class _Rate:
 class SpoolReader:
     """Read at most 100 small files per container per gather, never following links.
 
-    A verified hook entry bypasses ordinary-message throttling so a pending
-    waiting notice can still be refined. Consumers must refine it, not create
-    an independent delivery. An unverified hook becomes an ordinary message.
+    A verified hook entry (its session belongs to the container) skips the
+    notice rate limit so a waiting notice can still be refined right after an
+    agent message; the producer only ever refines with it, never publishes it
+    as a notice of its own. Hook refinements have their own limit with the
+    same 10 s / 20 per hour shape, and excess wording is dropped rather than
+    folded, since it can never be a notice. An unverified hook becomes an
+    ordinary message and is limited like one.
     """
 
     def __init__(
@@ -95,6 +99,7 @@ class SpoolReader:
         self._root = root
         self._clock = clock
         self._rates: dict[str, _Rate] = {}
+        self._hook_rates: dict[str, _Rate] = {}
 
     def read(self, snapshot: Snapshot) -> list[UserNotification]:
         root = spool_root() if self._root is None else self._root
@@ -141,20 +146,28 @@ class SpoolReader:
                         else "notify",
                     )
                     if hook:
-                        out.append(entry)
+                        if self._admit(self._hook_rates.setdefault(identity, _Rate())):
+                            out.append(entry)
                     else:
                         out.append(self._limit(identity, entry))
         self._rates = {key: rate for key, rate in self._rates.items() if key in live}
+        self._hook_rates = {key: rate for key, rate in self._hook_rates.items() if key in live}
         # Multiple excess files in this pass update the same folded notice once.
         return list({entry.key: entry for entry in out}.values())
 
-    def _limit(self, identity: str, entry: UserNotification) -> UserNotification:
+    def _admit(self, rate: _Rate) -> bool:
+        """At most one per 10 seconds and 20 per hour; records an admission."""
         now = self._clock()
-        rate = self._rates.setdefault(identity, _Rate())
         while rate.accepted and rate.accepted[0] <= now - 3600:
             rate.accepted.popleft()
         if len(rate.accepted) < 20 and (not rate.accepted or now - rate.accepted[-1] >= 10):
             rate.accepted.append(now)
+            return True
+        return False
+
+    def _limit(self, identity: str, entry: UserNotification) -> UserNotification:
+        rate = self._rates.setdefault(identity, _Rate())
+        if self._admit(rate):
             rate.folded = 0
             return entry
         if not rate.folded:

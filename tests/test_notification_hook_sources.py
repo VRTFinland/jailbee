@@ -149,3 +149,24 @@ def test_hook_refines_same_waiting_key_and_survives_next_tick(notification_socke
         assert client.notifications()[original.key].body == "New operation"
     finally:
         client.close()
+
+
+def test_hook_for_a_session_the_service_does_not_know_never_becomes_its_own_notice(
+    notification_socket,
+):
+    gathered = HookGathered()
+    Running(gathered, notification_socket)
+    client = connect(notification_socket)
+    try:
+        gathered.push("busy")
+        client.wait_first_snapshot(3)
+        gathered.hook("Spoofed wording", session="not-a-live-session")
+        gathered.push("busy")
+        wait_until(lambda: client.latest().seq == 2, "hook observed")
+        gathered.push("waiting", latest_task="Deploy")
+        wait_until(lambda: bool(client.notifications()), "waiting notice")
+        assert [(n.type, n.body) for n in client.notifications().values()] == [
+            ("waiting", "Deploy")
+        ]
+    finally:
+        client.close()
