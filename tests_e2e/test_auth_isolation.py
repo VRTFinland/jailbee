@@ -19,7 +19,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 def test_logout_and_login_work_in_either_order(
     pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, reverse: bool, mutation: str
 ) -> None:
-    pytester.makeconftest('''
+    pytester.makeconftest("""
 import pytest
 from tests_e2e.flows import log_in_with_pin
 
@@ -34,7 +34,7 @@ def logged_in(server, page):
     assert roots.value.status == 200
     roots.value.finished()
     return page
-''')
+""")
     actions = {
         "logout": """
     reveal_setting(logged_in, "button", "Log out")
