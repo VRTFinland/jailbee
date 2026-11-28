@@ -92,12 +92,19 @@ class Slot:
 def load_episode(path: Path) -> Episode:
     """Read and validate an episode's script.yaml; ValueError names the problem."""
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    tts_data = data.get("tts", {})
+    tts_data = data.get("tts")
+    if tts_data is None:
+        tts_data = {}
     if not isinstance(tts_data, dict):
         raise ValueError(f"{path}: tts must be a mapping")
     model = tts_data.get("model", TTS.model)
     if not isinstance(model, str) or not model.strip():
         raise ValueError(f"{path}: tts.model must be a nonblank string")
+    if model.startswith("eleven"):
+        from elevenlabs import CHARACTER_LIMITS
+
+        if model not in CHARACTER_LIMITS:
+            raise ValueError(f"{path}: unknown model {model}")
     legacy = not model.startswith("eleven_")
     allowed = (
         {"model", "voice", "instructions"}
@@ -190,8 +197,8 @@ def cache_key(tts: TTS, text: str) -> str:
         else (
             tts.model,
             tts.voice_id,
-            str(tts.stability),
-            str(tts.similarity),
+            str(float(tts.stability)),
+            str(float(tts.similarity)),
             str(tts.seed),
             tts.output_format,
             text,
@@ -254,8 +261,10 @@ _TAG = re.compile(r"\[[^\[\]]*\]")
 
 
 def strip_tags(text: str, *, preserve_positions: bool = False) -> str:
-    """Remove closed, nonnested square spans, optionally masking their positions."""
-    return _TAG.sub(lambda match: "\0" * len(match.group()) if preserve_positions else "", text)
+    """Replace closed, nonnested square spans with word separators."""
+    if preserve_positions:
+        return _TAG.sub(lambda match: " " * len(match.group()), text)
+    return " ".join(_TAG.sub(" ", text).split())
 
 
 def wrap_caption(text: str) -> str:
