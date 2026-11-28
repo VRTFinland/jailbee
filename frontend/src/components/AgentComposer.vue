@@ -149,10 +149,10 @@ function keydown(event: KeyboardEvent) {
             </div>
             <div v-if="expanded && mode === 'message'" class="composer-controls">
                 <input v-if="uploadsEnabled" ref="fileInput" type="file" multiple hidden @change="chooseFile" />
+                <Field class="message-field" v-model="text" label="Message agent" hide-label multiline auto-grow enterkeyhint="send" placeholder="Message agent"
+                    :disabled="!available || sending" :readonly="awaiting" @keydown="keydown" />
                 <IconButton v-if="uploadsEnabled" icon="add" target="phone-row" label="Attach file" :disabled="!available || sending || awaiting" @click="fileInput?.click()" />
                 <div v-if="set" class="question-button"><IconButton icon="question" target="phone-row" variant="tonal" :label="`Back to questions (${set.questions.length})`" @click="openAnswers()" /><span class="badge" aria-hidden="true">{{ set.questions.length }}</span></div>
-                <Field class="message-field" v-model="text" label="Message agent" multiline auto-grow enterkeyhint="send" placeholder="Enter to send"
-                    :disabled="!available || sending" :readonly="awaiting" @keydown="keydown" />
                 <IconButton icon="collapse-content" target="phone-row" label="Hide composer" @click="toggle(false)" />
                 <IconButton icon="page-up" target="phone-row" label="Send message" variant="tonal"
                     :disabled="!available || sending || awaiting || validatingRequest || errors.some(Boolean) || (!text.trim() && !files.length)" @click="send" />
@@ -167,12 +167,12 @@ function keydown(event: KeyboardEvent) {
 </template>
 
 <style scoped>
-.composer { background: var(--md-surface); padding: var(--md-space-8) var(--md-space-8) 0; }
+.composer { background: var(--md-surface); padding: var(--md-space-8) max(var(--md-space-16), env(safe-area-inset-right)) var(--guard-bottom) max(var(--md-space-16), env(safe-area-inset-left)); }
 .composer.collapsed { height: 0; padding: 0; background: transparent; }
-.collapsed .composer-input { position: absolute; right: 0; bottom: 0; width: auto; }
+.collapsed .composer-input { position: absolute; right: max(var(--md-space-16), env(safe-area-inset-right)); bottom: 0; width: auto; }
 .floating-button, .question-button { position: relative; flex: none; }
 .badge { position: absolute; top: 0; right: 0; min-width: var(--md-space-24); text-align: center; border-radius: var(--md-shape-full); background: var(--md-primary); color: var(--md-on-primary); font-size: var(--md-type-label-small-size); pointer-events: none; }
-.composer-input { width: 100%; min-width: 0; }
+.composer-input { width: 100%; min-width: 0; max-width: calc(var(--md-layout-content-max) - 2 * var(--md-space-16)); margin: 0 auto; }
 .attachment-chip { display: flex; align-items: center; gap: var(--md-space-8); padding: 0 var(--md-space-8); background: var(--md-surface-container); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-small); overflow-wrap: anywhere; }
 [data-theme="eink"] .attachment-chip { background: transparent; }
 .attachment-preview { width: var(--md-target-min); height: var(--md-target-min); object-fit: contain; }
@@ -181,7 +181,7 @@ function keydown(event: KeyboardEvent) {
 .composer-status { margin: 0; height: var(--md-type-body-small-line-height); line-height: var(--md-type-body-small-line-height); font-size: var(--md-type-body-small-size); color: var(--md-on-surface-variant); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .composer-status.is-error { color: var(--md-error); }
 @media (width < 600px) {
-    .composer:not(.collapsed) { padding-inline: var(--md-space-4); }
+    .composer:not(.collapsed) { padding-inline: max(var(--md-space-4), env(safe-area-inset-left)) max(var(--md-space-4), env(safe-area-inset-right)); }
     .composer-controls { gap: var(--md-space-4); }
 }
 </style>

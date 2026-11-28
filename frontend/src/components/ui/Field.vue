@@ -12,6 +12,7 @@ const props = withDefaults(defineProps<{
     disabled?: boolean
     multiline?: boolean
     autoGrow?: boolean
+    hideLabel?: boolean
 }>(), {type: "text", help: undefined, error: undefined, disabled: false})
 const value = defineModel<string>({default: ""})
 const textarea = ref<HTMLTextAreaElement | null>(null)
@@ -46,7 +47,7 @@ watch([textarea, () => props.autoGrow], ([field, autoGrow], _previous, onCleanup
 </script>
 
 <template>
-    <FieldFrame :id="id" :label="label" :help="help" :error="error" :class="$attrs.class" v-slot="{controlAttrs}">
+    <FieldFrame :id="id" :label="label" :hide-label="hideLabel" :help="help" :error="error" :class="$attrs.class" v-slot="{controlAttrs}">
         <textarea v-if="multiline" ref="textarea" v-model="value" v-bind="controlAttrs($attrs)" :disabled="disabled"
             :rows="autoGrow ? 1 : undefined" :class="{'ui-input-auto-grow': autoGrow}" class="ui-input ui-focus-ring" />
         <input v-else v-model="value" v-bind="controlAttrs($attrs)" :type="type" :disabled="disabled"

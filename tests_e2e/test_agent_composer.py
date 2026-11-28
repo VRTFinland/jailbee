@@ -471,6 +471,36 @@ def test_composer_reclaims_phone_width_without_shrinking_touch_targets(
         cdp.detach()
 
 
+@pytest.mark.parametrize("width", [390, 1440])
+def test_footer_spans_viewport_and_aligns_content(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch, width: int,
+) -> None:
+    from tests_e2e.test_answer_panel import open_questions
+
+    page.set_viewport_size({"width": width, "height": 800})
+    open_questions(page, make_server, tmp_path, monkeypatch)
+    page.evaluate("localStorage.setItem('jailbee.composerExpanded', '1')")
+    cdp = page.context.new_cdp_session(page)
+    cdp.send('Emulation.setSafeAreaInsetsOverride', {'insets': {'left': 0, 'right': 0, 'top': 0, 'bottom': 20}})
+    page.reload()
+    footer = page.locator('.agent-composer')
+    panel = page.get_by_role('complementary', name='Answer questions')
+    expect(panel).to_be_visible()
+    box = footer.bounding_box()
+    assert box is not None and box['x'] == pytest.approx(0) and box['width'] == pytest.approx(width)
+    assert footer.evaluate("el => parseFloat(getComputedStyle(el).paddingBottom)") >= 20
+    panel.get_by_role('button', name='Write message').click()
+    field = page.get_by_role('textbox', name='Message agent')
+    expect(field).to_have_attribute('placeholder', 'Message agent')
+    assert not page.locator('label').filter(has_text='Message agent').is_visible()
+    if width == 1440:
+        field_box = field.bounding_box()
+        transcript = page.locator('.transcript').bounding_box()
+        assert field_box is not None and transcript is not None
+        assert field_box['x'] == pytest.approx(transcript['x'], abs=1)
+
+
 @pytest.mark.parametrize("width", [390, 1280])
 @pytest.mark.parametrize("profile", ["normal", "eink"])
 def test_reader_end_remains_above_composer(
