@@ -13,7 +13,9 @@ def test_notify_queues_plain_text_and_truncates_with_warning(tmp_path, monkeypat
     from jailbee.container_cli import container_app
 
     monkeypatch.setattr(notify, "CONTAINER_SPOOL", tmp_path)
-    result = CliRunner().invoke(container_app, ["notify", "x" * 81, "--body", "[literal](https://example.org) " + "b" * 300])
+    result = CliRunner().invoke(
+        container_app, ["notify", "x" * 81, "--body", "[literal](https://example.org) " + "b" * 300]
+    )
     assert result.exit_code == 0, result.output
     entries = list(tmp_path.glob("*.json"))
     assert len(entries) == 1
@@ -40,6 +42,17 @@ def test_notify_missing_or_unsafe_text_is_an_actionable_error(tmp_path, monkeypa
 
 
 def test_notify_behaviour_imports_only_stdlib():
-    result = subprocess.run([sys.executable, "-c", "import jailbee.notify; import sys; print(sorted(m for m in sys.modules if m.split('.')[0] in {'typer','pydantic','rich','yaml','click'}))"], capture_output=True, text=True, timeout=30)
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import jailbee.notify; import sys;"
+            "print(sorted(m for m in sys.modules if m.split('.')[0] in "
+            "{'typer','pydantic','rich','yaml','click'}))",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "[]"

@@ -56,7 +56,9 @@ def ensure_mount(incus: Incus, name: str, *, root: Path | None = None) -> Path |
     finally:
         os.close(fd)
     props = {"source": str(directory), "path": str(CONTAINER_SPOOL)}
-    if all(incus.config_device_get(name, DEVICE, key) == value for key, value in props.items()) and incus.config_device_get(name, DEVICE, "readonly") in (None, "", "false"):
+    if all(
+        incus.config_device_get(name, DEVICE, key) == value for key, value in props.items()
+    ) and incus.config_device_get(name, DEVICE, "readonly") in (None, "", "false"):
         return directory
     incus.config_device_remove(name, DEVICE, missing_ok=True)
     incus.config_device_add(name, DEVICE, "disk", props)
@@ -87,7 +89,9 @@ class SpoolReader:
     an independent delivery. An unverified hook becomes an ordinary message.
     """
 
-    def __init__(self, *, root: Path | None = None, clock: Callable[[], float] = time.monotonic) -> None:
+    def __init__(
+        self, *, root: Path | None = None, clock: Callable[[], float] = time.monotonic
+    ) -> None:
         self._root = root
         self._clock = clock
         self._rates: dict[str, _Rate] = {}
@@ -102,7 +106,12 @@ class SpoolReader:
                 if not identity or identity in live:
                     continue
                 live.add(identity)
-                sessions = {session.session_id: summary.agent for summary in container.agent_status for session in summary.sessions if session.session_id}
+                sessions = {
+                    session.session_id: summary.agent
+                    for summary in container.agent_status
+                    for session in summary.sessions
+                    if session.session_id
+                }
                 try:
                     directory = instance_directory(root, identity)
                     records = self._read_directory(directory)
@@ -127,7 +136,9 @@ class SpoolReader:
                         prefix=group.prefix,
                         repo_root=str(group.repo_root) if group.repo_root else None,
                         agent=sessions.get(session) if owned and session is not None else None,
-                        source=f"hook:{record['hook_kind'] or 'notification'}" if hook else "notify",
+                        source=f"hook:{record['hook_kind'] or 'notification'}"
+                        if hook
+                        else "notify",
                     )
                     if hook:
                         out.append(entry)
@@ -149,7 +160,14 @@ class SpoolReader:
         if not rate.folded:
             rate.fold_key = source_key("agent-fold", identity, uuid.uuid4().hex)
         rate.folded += 1
-        return replace(entry, key=rate.fold_key, title=f"{entry.container}: +{rate.folded} more", body=None, session=None, agent=None)
+        return replace(
+            entry,
+            key=rate.fold_key,
+            title=f"{entry.container}: +{rate.folded} more",
+            body=None,
+            session=None,
+            agent=None,
+        )
 
     def _read_directory(self, directory: Path) -> list[dict[str, str | None]]:
         fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -185,7 +203,11 @@ class SpoolReader:
         fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory_fd)
         try:
             info = os.fstat(fd)
-            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > MAX_ENTRY_BYTES:
+            if (
+                not stat.S_ISREG(info.st_mode)
+                or info.st_nlink != 1
+                or info.st_size > MAX_ENTRY_BYTES
+            ):
                 raise ValueError("not a small regular notification file")
             with os.fdopen(fd, "rb", closefd=False) as stream:
                 raw = stream.read(MAX_ENTRY_BYTES + 1)
@@ -194,7 +216,13 @@ class SpoolReader:
         finally:
             os.close(fd)
         entry = json.loads(raw)
-        if not isinstance(entry, dict) or set(entry) - {"title", "body", "session", "source", "hook_kind"}:
+        if not isinstance(entry, dict) or set(entry) - {
+            "title",
+            "body",
+            "session",
+            "source",
+            "hook_kind",
+        }:
             raise ValueError("invalid notification fields")
         title = plain_text(entry.get("title"), TITLE_LIMIT, required=True)
         body = entry.get("body")
@@ -209,4 +237,10 @@ class SpoolReader:
         kind = entry.get("hook_kind")
         if kind is not None:
             kind = plain_text(kind, 80, required=True)
-        return {"title": title, "body": body, "session": session, "source": source, "hook_kind": kind}
+        return {
+            "title": title,
+            "body": body,
+            "session": session,
+            "source": source,
+            "hook_kind": kind,
+        }

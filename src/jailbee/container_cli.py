@@ -151,7 +151,9 @@ def version() -> None:
 
 @container_app.command()
 def notify(
-    title: Annotated[str | None, typer.Argument(help="Short plain-text notification title.")] = None,
+    title: Annotated[
+        str | None, typer.Argument(help="Short plain-text notification title.")
+    ] = None,
     body: Annotated[str | None, typer.Option("--body", help="Optional plain-text detail.")] = None,
 ) -> None:
     """Queue a notification for the user; delivery does not block this command."""
@@ -160,7 +162,10 @@ def notify(
     if title is None:
         from jailbee.prompting import ask_text
 
-        title = ask_text("notification title", validate=lambda value: None if value.strip() else "Title must not be empty")
+        title = ask_text(
+            "notification title",
+            validate=lambda value: None if value.strip() else "Title must not be empty",
+        )
     raise typer.Exit(send_notify(title, body))
 
 

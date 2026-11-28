@@ -18,7 +18,11 @@ MAX_ENTRY_BYTES = 8192
 
 def plain_text(value: object, limit: int, *, required: bool = False) -> str:
     if not isinstance(value, str) or (required and not value.strip()):
-        raise ValueError("notification text must be a nonempty string" if required else "notification text must be a string")
+        raise ValueError(
+            "notification text must be a nonempty string"
+            if required
+            else "notification text must be a string"
+        )
     if len(value) > limit:
         raise ValueError("notification text exceeds its limit")
     if any(unicodedata.category(char).startswith("C") and char not in "\n\t" for char in value):
@@ -51,12 +55,20 @@ def queue_notify(
         plain_text(hook_kind, 80, required=True)
     directory = CONTAINER_SPOOL if spool is None else spool
     name = uuid.uuid4().hex
-    entry = {"title": title, "body": body, "session": session, "source": source, "hook_kind": hook_kind}
+    entry = {
+        "title": title,
+        "body": body,
+        "session": session,
+        "source": source,
+        "hook_kind": hook_kind,
+    }
     # The host ignores temporary files, so it never consumes a partial write.
     fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     temporary = "." + name + ".tmp"
     try:
-        out = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=fd)
+        out = os.open(
+            temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=fd
+        )
         try:
             with os.fdopen(out, "w", encoding="utf-8") as stream:
                 json.dump(entry, stream, ensure_ascii=True)
@@ -83,6 +95,10 @@ def notify(title: str, body: str | None = None) -> int:
     try:
         queue_notify(title, body)
     except (OSError, ValueError) as exc:
-        print(f"Cannot queue notification: {exc}. Run `jb apply` on the host if the spool is missing.", file=sys.stderr)
+        print(
+            f"Cannot queue notification: {exc}. "
+            "Run `jb apply` on the host if the spool is missing.",
+            file=sys.stderr,
+        )
         return 2
     return 0

@@ -50,10 +50,14 @@ def test_notification_spool_is_attached_before_the_first_agent(tmp_path, mocker,
     events: list[str] = []
     cfg, incus = _rig(tmp_path, mocker, make_cfg, events)
     incus.start.side_effect = lambda *_: events.append("start")
-    incus.config_device_add.side_effect = lambda _n, device, *a, **k: events.append("spool") if device == DEVICE else None
+    incus.config_device_add.side_effect = lambda _n, device, *a, **k: (
+        events.append("spool") if device == DEVICE else None
+    )
     _create(cfg, incus)
     assert events == ["spool", "start", "agents"]
-    props = next(call.args[3] for call in incus.config_device_add.call_args_list if call.args[1] == DEVICE)
+    props = next(
+        call.args[3] for call in incus.config_device_add.call_args_list if call.args[1] == DEVICE
+    )
     assert props == {"source": str(tmp_path / "spool" / UUID), "path": "/opt/jailbee/notifications"}
     assert (tmp_path / "spool" / UUID).stat().st_mode & 0o777 == 0o700
 

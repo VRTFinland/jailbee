@@ -23,17 +23,45 @@ def rig(tmp_path, mocker):
     directory = tmp_path / "instance-uuid"
     directory.mkdir()
     container = ContainerInfo("alpha-work", "Running", "strict", None, None, uuid="instance-uuid")
-    container.agent_status = (AgentSummary("claude", "waiting", None, None, 1, sessions=(SessionMark("waiting", session_id="owned"),)),)
+    container.agent_status = (
+        AgentSummary(
+            "claude",
+            "waiting",
+            None,
+            None,
+            1,
+            sessions=(SessionMark("waiting", session_id="owned"),),
+        ),
+    )
     groups = [RepoGroup("alpha", "/repo", None, [container])]
     clock = [0.0]
     mocker.patch("jailbee.state_service.gatherer.sample_activity")
-    gatherer = Gatherer(mocker.Mock(), Cadence(1, 10, False), gather=lambda *a, **k: groups, clock=lambda: clock[0], sleep=lambda _: None, wall_clock=lambda: datetime(2026, 11, 28, tzinfo=UTC), spool=SpoolReader(root=tmp_path, clock=lambda: clock[0]))
+    gatherer = Gatherer(
+        mocker.Mock(),
+        Cadence(1, 10, False),
+        gather=lambda *a, **k: groups,
+        clock=lambda: clock[0],
+        sleep=lambda _: None,
+        wall_clock=lambda: datetime(2026, 11, 28, tzinfo=UTC),
+        spool=SpoolReader(root=tmp_path, clock=lambda: clock[0]),
+    )
     return gatherer, directory, clock
 
 
 def write(directory, name="one", **kwargs):
     path = directory / (name + ".json")
-    path.write_text(json.dumps({"title": "Build finished", "body": "[literal](https://example.org)", "source": "notify", "session": None, "hook_kind": None} | kwargs))
+    path.write_text(
+        json.dumps(
+            {
+                "title": "Build finished",
+                "body": "[literal](https://example.org)",
+                "source": "notify",
+                "session": None,
+                "hook_kind": None,
+            }
+            | kwargs
+        )
+    )
     return path
 
 
@@ -52,9 +80,17 @@ def test_real_spool_reaches_state_service_clients(tmp_path, mocker, notification
     client.start()
     try:
         client.wait_first_snapshot(3)
-        wait_until(lambda: any(n.type == "agent" for n in client.notifications().values()), "spool delivery")
+        wait_until(
+            lambda: any(n.type == "agent" for n in client.notifications().values()),
+            "spool delivery",
+        )
         notice = next(n for n in client.notifications().values() if n.type == "agent")
-        assert (notice.container, notice.session, notice.title, notice.body) == ("alpha-work", "owned", "alpha-work: Build finished", "Ready for review")
+        assert (notice.container, notice.session, notice.title, notice.body) == (
+            "alpha-work",
+            "owned",
+            "alpha-work: Build finished",
+            "Ready for review",
+        )
         assert list(directory.iterdir()) == []
     finally:
         client.close()
@@ -65,7 +101,12 @@ def test_gather_consumes_attributed_plain_text_once_and_checks_session(tmp_path,
     path = write(directory, session="owned")
     notices = tick(g)
     assert len(notices) == 1
-    assert (notices[0].type, notices[0].container, notices[0].session, notices[0].agent) == ("agent", "alpha-work", "owned", "claude")
+    assert (notices[0].type, notices[0].container, notices[0].session, notices[0].agent) == (
+        "agent",
+        "alpha-work",
+        "owned",
+        "claude",
+    )
     assert notices[0].title == "alpha-work: Build finished"
     assert notices[0].body == "[literal](https://example.org)"
     assert not path.exists()
@@ -75,7 +116,20 @@ def test_gather_consumes_attributed_plain_text_once_and_checks_session(tmp_path,
     assert tick(g)[0].session is None
 
 
-@pytest.mark.parametrize("kind", ["invalid-json", "oversize", "control", "long-title", "symlink", "fifo", "hardlink", "directory", "spoof-container"])
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "invalid-json",
+        "oversize",
+        "control",
+        "long-title",
+        "symlink",
+        "fifo",
+        "hardlink",
+        "directory",
+        "spoof-container",
+    ],
+)
 def test_bad_spool_entry_is_dropped_without_failing_gather(tmp_path, mocker, caplog, kind):
     g, directory, _ = rig(tmp_path, mocker)
     outside = tmp_path / "private"
@@ -94,7 +148,17 @@ def test_bad_spool_entry_is_dropped_without_failing_gather(tmp_path, mocker, cap
     elif kind == "directory":
         path.mkdir()
     else:
-        write(directory, "bad", **({"title": "\u001b[31m"} if kind == "control" else {"title": "x" * 81} if kind == "long-title" else {"container": "forged"}))
+        write(
+            directory,
+            "bad",
+            **(
+                {"title": "\u001b[31m"}
+                if kind == "control"
+                else {"title": "x" * 81}
+                if kind == "long-title"
+                else {"container": "forged"}
+            ),
+        )
     assert tick(g) == []
     assert not path.exists()
     assert outside.read_text() == '{"title":"secret"}'
@@ -149,6 +213,12 @@ def test_hook_entry_preserves_source_kind_and_verified_session_despite_rate_limi
     g, directory, _ = rig(tmp_path, mocker)
     write(directory)
     tick(g)
-    write(directory, source="hook", hook_kind="permission_prompt", session="owned", body="Needs Bash")
+    write(
+        directory, source="hook", hook_kind="permission_prompt", session="owned", body="Needs Bash"
+    )
     entry = tick(g)[0]
-    assert (entry.source, entry.session, entry.body) == ("hook:permission_prompt", "owned", "Needs Bash")
+    assert (entry.source, entry.session, entry.body) == (
+        "hook:permission_prompt",
+        "owned",
+        "Needs Bash",
+    )

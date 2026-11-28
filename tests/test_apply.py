@@ -755,7 +755,13 @@ def test_apply_attaches_notification_spools_to_stopped_containers(make_cfg, tmp_
     incus.network_acl_list.return_value = []
     incus.network_get.return_value = ""
     mocker.patch("jailbee.apply._profile_differs", return_value=False)
-    mocker.patch("jailbee.apply._list_containers", return_value=[ContainerInfo(name, "Stopped", "strict", None, None, repo=tmp_path.name) for name in ("a", "b")])
+    mocker.patch(
+        "jailbee.apply._list_containers",
+        return_value=[
+            ContainerInfo(name, "Stopped", "strict", None, None, repo=tmp_path.name)
+            for name in ("a", "b")
+        ],
+    )
     ensure = mocker.patch("jailbee.notification_spool.ensure_mount")
     run_apply(cfg, incus, GlobalConfig(), confirm_fn=lambda _: False)
     assert ensure.call_args_list == [mocker.call(incus, "a"), mocker.call(incus, "b")]

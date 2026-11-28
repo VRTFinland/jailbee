@@ -476,10 +476,9 @@ def run_apply(
         and (not ci.memory_override or ci.name in defaulted_names)
         and below_usage(cfg.defaults.memory, ci.memory_usage)
     ]
+    from jailbee.notification_spool import ensure_mount as ensure_notification_spool
     from jailbee.work_acl import apply_work_container_acl, reconcile_work_acl
     from jailbee.work_network import work_network_lock
-
-    from jailbee.notification_spool import ensure_mount as ensure_notification_spool
 
     for ci in containers:
         ensure_notification_spool(incus, ci.name)
