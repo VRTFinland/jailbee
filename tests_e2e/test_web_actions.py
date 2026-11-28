@@ -160,9 +160,7 @@ def test_show_diff_opens_expanded_safe_output(
     expect(dialog).to_have_count(0)
     page.get_by_role("button", name="Open action queue", exact=True).click()
     expect(
-        page.get_by_role("dialog", name="Actions").get_by_label(
-            "Output for git diff alpha-one"
-        )
+        page.get_by_role("dialog", name="Actions").get_by_label("Output for git diff alpha-one")
     ).to_contain_text("diff --git")
 
 
