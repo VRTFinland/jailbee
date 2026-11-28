@@ -198,10 +198,9 @@ On the front page, an icon and the current filter word
 (**All**, **Running** or **Active**) in the title bar open a one-tap filter menu.
 The front page has no separate device bar or filter notice, and the quick-settings
 icon has no filter dot. Repository pages retain their **Showing: … · show all** line.
-The quick-settings menu retains the filters in its **View** section, including
-when the title bar is hidden or the e-ink profile is selected. On signed-in pages,
-the device name is its first information row and **Log out** its last action;
-logging out closes the live connection and returns to the login page.
+The quick-settings menu retains the container filters, including when the title
+bar is hidden or the e-ink profile is selected. Device name and **Log out** live
+in Settings; logging out closes the live connection and returns to the login page.
 Nonmatching listed orchestrators remain normal cards above matching children;
 connector lines and nesting explain their context without dimming. The protocol
 retains the context marker, and e-ink uses structural cues rather than opacity.

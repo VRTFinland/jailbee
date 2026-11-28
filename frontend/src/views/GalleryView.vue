@@ -229,6 +229,7 @@ function typeStyle(token: string): Record<string, string> {
                             <StatusChip status="unknown" label="Error" />
                             <StatusChip status="idle" label="idle 5m" emphasis />
                             <StatusChip status="busy" label="working" pulse />
+                            <StatusChip status="waiting" icon-only />
                         </div>
                     </div>
 
@@ -352,10 +353,6 @@ function typeStyle(token: string): Record<string, string> {
                         </div>
                     </div>
 
-                    <div class="group">
-                        <h3 class="group-title">Answer folded</h3>
-                        <AnswerPanel :set="sampleQuestions" :available="true" />
-                    </div>
                     <div class="group">
                         <h3 class="group-title">Answer open</h3>
                         <AnswerPanel :set="sampleQuestions" :available="true" initial-open />
