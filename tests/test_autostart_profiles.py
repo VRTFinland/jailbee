@@ -48,6 +48,33 @@ def test_resolve_profile_stored_absent_unknown(make_cfg, tmp_path, mocker, store
     assert warning.call_count == (1 if stored == "gone" else 0)
 
 
+@pytest.mark.parametrize("custom", [False, True])
+def test_restart_options_resolve_effective_profiles_and_services_via_prompting(
+    make_cfg, tmp_path, mocker, custom
+):
+    from jailbee.autostart_profiles import choose_restart_options
+    from jailbee.config import Service
+
+    cfg = profile_cfg(make_cfg, tmp_path)
+    effective = cfg.model_copy(update={"services": {"api": Service(run="true")}})
+    incus, _ = state_incus(mocker)
+    mocker.patch("jailbee.branch_config.effective_autostart_config", return_value=effective)
+    mocker.patch("jailbee.prompting.is_interactive", return_value=True)
+    questions = []
+
+    def select(message, choices, **kw):
+        questions.append((message, [choice.title for choice in choices]))
+        return choices[-1].value if custom else "light"
+
+    mocker.patch("jailbee.prompting._select", side_effect=select)
+    mocker.patch("jailbee.prompting._select_many", return_value=["api"])
+    assert choose_restart_options(cfg, incus, "c") == (
+        (None, "api", False) if custom else ("light", None, True)
+    )
+    assert questions == [("Autostart for restart", ["full", "light", "none", "all", "Custom services…"])]
+    incus.config_set.assert_not_called()
+
+
 def test_resolve_profile_no_profiles(make_cfg, tmp_path, mocker):
     from jailbee.autostart_profiles import resolve_profile
 

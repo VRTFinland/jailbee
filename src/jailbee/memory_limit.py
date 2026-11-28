@@ -29,6 +29,20 @@ def _parse_size(text: str) -> int | None:
     return _parse_memory_limit(text)
 
 
+def memory_report(cfg: Config, incus: Incus, name: str) -> str:
+    """Describe observed memory usage and limit without changing the container."""
+    from jailbee.lifecycle import list_containers
+
+    container = next((row for row in list_containers(cfg, incus) if row.name == name), None)
+    usage = (
+        f"{container.memory_usage / 1024**3:.1f} GiB"
+        if container is not None and container.memory_usage is not None
+        else "unknown"
+    )
+    limit = container.memory_limit if container else None
+    return f"{name}: memory usage {usage}; limit {limit or 'unknown'}"
+
+
 def validate_size(text: str) -> str | None:
     """Return a validation error, or None for a positive Incus size / 1-100%."""
     percentage = _PERCENT_RE.fullmatch(text.strip())

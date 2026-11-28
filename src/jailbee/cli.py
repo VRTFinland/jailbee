@@ -5482,7 +5482,7 @@ def mem_cmd(
     """Set a container's memory limit, or follow the repository default."""
     from jailbee import prompting, sysstat
     from jailbee.lifecycle import list_containers
-    from jailbee.memory_limit import OTHER_VALUE, run_mem, size_options, validate_size
+    from jailbee.memory_limit import OTHER_VALUE, memory_report, run_mem, size_options, validate_size
 
     cfg = _load_or_exit(config)
     incus, full = _resolve_existing(cfg, name)
@@ -5490,14 +5490,7 @@ def mem_cmd(
         if size is not None or force or confirmed_target is not None:
             error("--show cannot be combined with a memory limit or mutation options")
             raise typer.Exit(2)
-        container = next((row for row in list_containers(cfg, incus) if row.name == full), None)
-        usage = (
-            f"{container.memory_usage / 1024**3:.1f} GiB"
-            if container is not None and container.memory_usage is not None
-            else "unknown"
-        )
-        limit = container.memory_limit if container else None
-        info(f"{full}: memory usage {usage}; limit {limit or 'unknown'}")
+        info(memory_report(cfg, incus, full))
         return
     if size is None:
         container = next((row for row in list_containers(cfg, incus) if row.name == full), None)
@@ -5754,7 +5747,7 @@ def restart(
     config: ConfigOption = None,
 ) -> None:
     """Restart a container, then run autostart."""
-    from jailbee.autostart_profiles import store_choice
+    from jailbee.autostart_profiles import choose_restart_options, store_choice
     from jailbee.config.models_agents import BUILTIN_PROFILES
     from jailbee.create_flow import CreateError
     from jailbee.incus import IncusError
@@ -5780,27 +5773,10 @@ def restart(
         error_plain(str(exc))
         raise typer.Exit(1) from exc
     if choose_options:
-        from jailbee import prompting
-        from jailbee.autostart_profiles import profile_names
-        from jailbee.branch_config import effective_autostart_config
-
         if autostart_profile is not None or services is not None or reset_services or no_autostart:
             error("--choose-options cannot be combined with explicit autostart choices")
             raise typer.Exit(2)
-        effective = effective_autostart_config(cfg, incus, name)
-        custom_services = "\x00custom-services"
-        choices = [prompting.Option(p, p, p) for p in profile_names(effective.autostart)]
-        if effective.services:
-            choices.append(prompting.Option(custom_services, "Custom services…", "custom"))
-        selected = prompting.choose_one("Autostart for restart", choices)
-        if selected == custom_services:
-            picked = prompting.choose_many(
-                "Services for restart", [prompting.Option(s, s, s) for s in effective.services]
-            )
-            services = ",".join(picked)
-        else:
-            autostart_profile = selected
-            reset_services = True
+        autostart_profile, services, reset_services = choose_restart_options(cfg, incus, name)
     builtin = autostart_profile if autostart_profile in BUILTIN_PROFILES else None
     custom = autostart_profile if autostart_profile is not None and builtin is None else None
     selected_services = (
