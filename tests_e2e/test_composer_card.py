@@ -189,7 +189,8 @@ def test_open_answers_allow_message_and_keep_reader_geometry(
     expect(panel).to_be_hidden()
     back = page.get_by_role("button", name="Back to questions (2)")
     expect(back).to_be_visible()
-    assert back.bounding_box()["width"] < 70
+    back_box = back.bounding_box()
+    assert back_box is not None and back_box["width"] < 70
     back.click()
     expect(panel.get_by_role("textbox", name="Answer", exact=True)).to_have_value("Saved answer")
     panel.get_by_role("button", name="Write message").click()
