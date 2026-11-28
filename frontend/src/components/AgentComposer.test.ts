@@ -123,6 +123,16 @@ it("allows an attachment-only message and removal", async () => {
 })
 
 describe("agent composer", () => {
+    it.each(['message', 'answer'])("uses the close symbol to hide %s mode without losing the draft", async mode => {
+        const set = mode === 'answer' ? {questions: [{number: 1, title: 'Choose', body: 'Pick', options: [], recommendation: null, start: 0, end: 1}]} : undefined
+        const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, draft: 'Keep this draft', set}})
+        expect(w.get('[aria-label="Hide composer"] svg path').attributes('d')).toBe('m256-200-56-56 224-224-224-224 56-56 224 224 224-224 56 56-224 224 224 224-56 56-224-224-224 224Z')
+        await w.get('[aria-label="Hide composer"]').trigger('click')
+        await w.get('[aria-label^="Message agent"]').trigger('click')
+        if (mode === 'answer') await w.get('[aria-label="Write message"]').trigger('click')
+        expect((w.get('.composer-controls textarea').element as HTMLTextAreaElement).value).toBe('Keep this draft')
+        w.unmount()
+    })
     it("shows the current question on opening and navigating answers", async () => {
         const question = {title: 'Choose', body: 'Pick', options: [], recommendation: null, start: 0, end: 1}
         const w = mount(AgentComposer, {props: {available: true, set: {questions: [{...question, number: 1}, {...question, number: 2}]}}})

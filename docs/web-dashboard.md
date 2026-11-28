@@ -307,7 +307,8 @@ the note. In a free-text answer, Shift+Enter inserts a newline instead: press
 Esc, then Shift+Enter to go back. Escape from a note returns to that question's
 answer control; from a free answer it leaves the field, and elsewhere it folds
 answers. During discard confirmation, Escape means **Keep answers**. Escape from
-**Message agent** moves to **Hide composer** without losing the draft. Hiding the
+**Message agent** moves to **Hide composer** without losing the draft. Both modes
+use a close (×) icon for **Hide composer**; hiding keeps the draft. Hiding the
 card focuses its floating button; sending answers focuses the message field.
 Page shortcuts work while an option has focus, including `/` on layouts that
 require Shift. `/` and `.` leave the key alone when their target is absent or

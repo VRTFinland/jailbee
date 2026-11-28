@@ -133,7 +133,7 @@ function keydown(event: KeyboardEvent) {
         <div class="composer-input">
             <AnswerPanel ref="answerPanel" v-if="set" v-show="expanded && mode === 'answer'" initial-open :visible="expanded && mode === 'answer'" :key="answerKey" :set="set" :answers="answers" :available="available" :busy="sending || awaiting"
                 @update:answers="emit('update:answers', $event)" @send="text = $event; pendingAnswer = true; emit('build-answers'); focusMessage()" @write-message="focusMessage()" @show="emit('show', $event)" @discard="emit('discard')">
-                <template #header><IconButton icon="expand" label="Hide composer" @click="toggle(false)" /></template>
+                <template #header><IconButton icon="close" label="Hide composer" @click="toggle(false)" /></template>
                 <template #sets><p v-if="newer" role="status" class="ui-notice">A newer message arrived. These answers still belong to their original questions.</p></template>
             </AnswerPanel>
             <div v-for="(file, index) in expanded && mode === 'message' ? files : []" :key="index" class="attachment-chip">
@@ -147,7 +147,7 @@ function keydown(event: KeyboardEvent) {
                 <Button v-if="set" variant="tonal" :aria-label="`${set.questions.length} ${set.questions.length === 1 ? 'question' : 'questions'}`" @click="openAnswers()">❓ {{ set.questions.length }} {{ set.questions.length === 1 ? 'question' : 'questions' }}</Button>
                 <Field class="message-field" v-model="text" label="Message agent" multiline auto-grow enterkeyhint="send" placeholder="Enter to send"
                     :disabled="!available || sending" :readonly="awaiting" @keydown="keydown" />
-                <IconButton icon="expand" label="Hide composer" @click="toggle(false)" />
+                <IconButton icon="close" label="Hide composer" @click="toggle(false)" />
                 <IconButton icon="page-up" label="Send message" variant="tonal"
                     :disabled="!available || sending || awaiting || validatingRequest || errors.some(Boolean) || (!text.trim() && !files.length)" @click="send" />
             </div>

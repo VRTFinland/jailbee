@@ -14,7 +14,8 @@ before editing `## Unreleased`.
   full-size view. Its composer accepts file attachments through the picker,
   image paste and drag-and-drop, with removable chips and configurable streaming
   limits. Files are written as the container user before sending their paths;
-  trailing attachment lines appear as file-name chips in the transcript
+  trailing attachment lines appear as file-name chips in the transcript. Both
+  composer modes use a close icon for **Hide composer**, preserving drafts
   ([#179](https://github.com/VRTFinland/jailbee/issues/179)).
 - Web container cards and details show Claude context sizes and window fullness,
   with warnings for large contexts. Details add a ten-minute agent-state timeline,

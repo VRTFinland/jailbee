@@ -85,7 +85,7 @@ opened from a gallery panel keeps that panel's look.
 The composer card shows one explicit mode at a time: the answer sheet or the message
 field. A new active question source selects answer mode. The sheet's Write message
 icon and the field's pending-question chip switch modes without losing drafts.
-The hidden floating edit button retains its pending-count badge. Opening answers
+Both modes use the existing `close` icon for **Hide composer**; hiding preserves drafts. The hidden floating edit button retains its pending-count badge. Opening answers
 focuses the selected option or free answer; option letters and arrows select,
 Enter advances and last Next builds the editable message draft, Shift+Enter goes
 back, and Escape leaves a field or folds the sheet. There is no summary step or
