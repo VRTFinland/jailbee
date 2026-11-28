@@ -791,7 +791,7 @@ class BrowserActions:
                     "prompt": question.prompt.to_json(),
                     "can_answer": question.can_answer,
                     "reason": question.reason,
-                    "show_now": fresh and show and key not in self.deferred,
+                    "show_now": fresh and show,
                 }
             )
         state = ActionQuestions(questions=questions)
