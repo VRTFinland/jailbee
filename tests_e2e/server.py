@@ -54,7 +54,11 @@ class E2EServer:
     engine: Engine
     static_dir: Path
     overrides: dict[str, Any] = field(default_factory=dict)
-    snapshots: FakeSourceFactory = field(default_factory=FakeSourceFactory)
+    # A running state service has replayed its notifications by the time a
+    # browser connects, so the first notifications message is history.
+    snapshots: FakeSourceFactory = field(
+        default_factory=lambda: FakeSourceFactory(notification_generation=1)
+    )
     watches: FakeWatchFactory = field(default_factory=FakeWatchFactory)
     pin: PinHolder = field(default_factory=lambda: PinHolder(generate=pin_sequence()))
     port: int = 0

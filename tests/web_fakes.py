@@ -171,9 +171,14 @@ class FakeSnapshotSource:
 class FakeSourceFactory:
     made: list[FakeSnapshotSource] = field(default_factory=list)
     initial: Snapshot | None = None
+    # Given to every source made: set it to model a service whose
+    # authoritative notification replay has already arrived.
+    notification_generation: int | None = None
 
     def __call__(self, on_update: Callable[[], None]) -> FakeSnapshotSource:
-        source = FakeSnapshotSource(on_update, _latest=self.initial)
+        source = FakeSnapshotSource(
+            on_update, _latest=self.initial, notification_generation=self.notification_generation
+        )
         self.made.append(source)
         return source
 
