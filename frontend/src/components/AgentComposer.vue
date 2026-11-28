@@ -138,7 +138,7 @@ function keydown(event: KeyboardEvent) {
             </AnswerPanel>
             <div v-for="(file, index) in expanded && mode === 'message' ? files : []" :key="index" class="attachment-chip">
                 <img v-if="previews[index]" :src="previews[index]" alt="" class="attachment-preview" />
-                <span>{{ file.name }} ({{ file.size }} bytes) <span v-if="errors[index]" role="alert">{{ errors[index] }}</span></span>
+                <span>{{ file.name }} ({{ file.size }} bytes) <span v-if="errors[index]" class="ui-field-error" role="alert">{{ errors[index] }}</span></span>
                 <IconButton icon="close" :label="`Remove ${file.name}`" @click="emit('update:attachments', files.filter((_, i) => i !== index))" />
             </div>
             <div v-if="expanded && mode === 'message'" class="composer-controls">
@@ -167,7 +167,8 @@ function keydown(event: KeyboardEvent) {
 .floating-button { position: relative; }
 .badge { position: absolute; top: 0; right: 0; min-width: var(--md-space-24); text-align: center; border-radius: var(--md-shape-full); background: var(--md-primary); color: var(--md-on-primary); font-size: var(--md-type-label-small-size); pointer-events: none; }
 .composer-input { width: 100%; min-width: 0; }
-.attachment-chip { display: flex; align-items: center; gap: var(--md-space-8); padding: 0 var(--md-space-8); background: var(--md-surface-container); border-radius: var(--md-shape-small); overflow-wrap: anywhere; }
+.attachment-chip { display: flex; align-items: center; gap: var(--md-space-8); padding: 0 var(--md-space-8); background: var(--md-surface-container); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-small); overflow-wrap: anywhere; }
+[data-theme="eink"] .attachment-chip { background: transparent; }
 .attachment-preview { width: var(--md-target-min); height: var(--md-target-min); object-fit: contain; }
 .composer-controls { display: flex; align-items: end; gap: var(--md-space-8); }
 .composer-controls > .message-field { flex: 1; min-width: 0; }

@@ -107,6 +107,7 @@ it("shows ordered chips and marks the file exceeding the count", async () => {
 it("blocks an oversized attachment before send", async () => {
     const file = new File(["abc"], "notes.txt")
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true, attachments: [file], maxFileBytes: 2}})
+    expect(w.get('[role="alert"]').classes()).toContain('ui-field-error')
     expect(w.text()).toContain("File exceeds")
     expect(w.get('[aria-label="Send message"]').attributes('disabled')).toBeDefined()
 })
