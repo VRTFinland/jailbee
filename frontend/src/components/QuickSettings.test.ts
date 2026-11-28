@@ -3,6 +3,7 @@ config.global.stubs.DialogPortal = {template: "<slot />"}
 import {flushPromises, mount} from "@vue/test-utils"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 import {createMemoryHistory, createRouter} from "vue-router"
+import {getByRole} from "@testing-library/dom"
 import {reloadSettings, settings} from "../settings"
 import QuickSettings from "./QuickSettings.vue"
 import {DASHBOARD, Dashboard} from "../dashboard"
@@ -83,6 +84,7 @@ describe("Quick settings", () => {
         expect(current.attributes("data-state")).toBe("checked")
         expect(wrapper.get('[role="heading"]').text()).toBe("Waiting")
         expect(current.get('[role="img"]').attributes("aria-hidden")).toBe("true")
+        expect(getByRole(wrapper.element, 'button', {name: 'Current task box · waiting for you'})).toBe(current.element)
         await wrapper.findAll("button").find(button => button.text().includes("Other task"))!.trigger("click")
         await flushPromises()
         expect(router.currentRoute.value.path).toBe("/repo/claude/two")

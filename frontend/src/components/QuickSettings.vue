@@ -208,7 +208,7 @@ onBeforeUnmount(() => {
                 </div>
                 <template v-else>
                     <MenuRow v-for="session in recent" :key="`${session.prefix}:${session.agent}:${session.id}`" action type="button" class="menu-row session-row" @click="openSession(session)">
-                        <StatusChip v-bind="agentStatus(session.state)!" icon-only aria-hidden="true" /><span><span>{{ session.title }}</span><small>{{ session.container }} · {{ agentStatus(session.state)?.label }}</small></span>
+                        <StatusChip v-bind="agentStatus(session.state)!" icon-only aria-hidden="true" /><span><span>{{ session.title }}</span> <small>{{ session.container }} · {{ agentStatus(session.state)?.label }}</small></span>
                     </MenuRow>
                     <MenuRow action type="button" class="menu-row" data-action="sessions" @click="setView('sessions')">More sessions <span v-if="waiting" class="waiting-badge">{{ waiting }} waiting</span></MenuRow>
                     <MenuRow v-if="!settings.showTitleBar && canJumpToEnd" action type="button" class="menu-row" :aria-label="jumpEndLabel" @click="close(); emit('jump-to-end')">{{ jumpEndLabel }}</MenuRow>
@@ -230,7 +230,7 @@ onBeforeUnmount(() => {
                 <template v-for="group in groups" :key="group.state">
                     <MenuRow class="menu-row" role="heading" aria-level="2">{{ group.label }}</MenuRow>
                     <MenuRow v-for="session in group.sessions" :key="`${session.prefix}:${session.agent}:${session.id}`" action type="button" class="menu-row session-row" :current="isCurrent(session)" @click="openSession(session)">
-                        <StatusChip v-bind="agentStatus(session.state)!" icon-only aria-hidden="true" /><span><span>{{ session.title }}</span><small>{{ session.container }} · {{ agentStatus(session.state)?.label }}</small></span>
+                        <StatusChip v-bind="agentStatus(session.state)!" icon-only aria-hidden="true" /><span><span>{{ session.title }}</span> <small>{{ session.container }} · {{ agentStatus(session.state)?.label }}</small></span>
                     </MenuRow>
                 </template>
             </template>
