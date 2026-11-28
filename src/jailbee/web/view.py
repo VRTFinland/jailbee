@@ -259,6 +259,7 @@ def _card(info: ContainerInfo, snapshot: Snapshot, now: datetime) -> ContainerCa
                 memory_bytes=sample.memory_bytes,
                 agent_state=sample.agent_state,
                 fresh_tokens=sample.fresh_tokens,
+                fresh_token_delta=sample.fresh_token_delta,
             )
             for sample in snapshot.resource_history.get(info.name, [])
         ],

@@ -483,3 +483,82 @@ def test_agent_state_history_across_real_transport(tmp_path, monkeypatch):
         assert [
             sample["agent_state"] for sample in ws.receive_json()["details"]["history"]
         ] == expected
+
+
+def test_joining_historical_session_does_not_spike_token_delta(tmp_path, monkeypatch):
+    from jailbee.agent_status import AgentSummary, SessionMark
+    from jailbee.state_service import paths
+
+    path = tmp_path / "state.sock"
+    monkeypatch.setattr(paths, "socket_path", lambda: path)
+    monkeypatch.setattr("jailbee.state_service.client.socket_path", lambda: path)
+    ticks = Ticks()
+    running = Running(ticks, path, engine=get_engine())
+    deps = WebDeps(
+        snapshot_source=lambda on_update: StateClient(
+            None, on_update=on_update, version="v1", spawn=lambda: None
+        ),
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+    )
+    with TestClient(create_app(deps)) as client:
+        with client.websocket_connect("/api/ws") as ws:
+            ws.send_json({"type": "auth", "v": PROTOCOL_VERSION, "token": ""})
+            assert ws.receive_json()["type"] == "hello"
+            for seq, marks in enumerate(
+                (
+                    (SessionMark("busy", session_id="a", fresh_tokens=100),),
+                    (
+                        SessionMark("busy", session_id="a", fresh_tokens=120),
+                        SessionMark("busy", session_id="b", fresh_tokens=5_000_000),
+                    ),
+                    (
+                        SessionMark("busy", session_id="a", fresh_tokens=130),
+                        SessionMark("busy", session_id="b", fresh_tokens=5_000_030),
+                    ),
+                    (SessionMark("busy", session_id="a", fresh_tokens=None),),
+                    (SessionMark("busy", session_id="a", fresh_tokens=150),),
+                    (SessionMark("busy", session_id="a", fresh_tokens=160),),
+                ),
+                1,
+            ):
+                ticks.pending = replace(
+                    snapshot_of(
+                        repo_group(
+                            "alpha",
+                            container(
+                                "alpha-one",
+                                uuid="one",
+                                agent_status=(
+                                    AgentSummary(
+                                        "claude", "busy", None, None, len(marks), sessions=marks
+                                    ),
+                                ),
+                            ),
+                        ),
+                        seq=seq,
+                    ),
+                    gathered_at=START + timedelta(seconds=seq * 10),
+                )
+                while ws.receive_json()["type"] != "front_page":
+                    pass
+            ws.send_json(
+                {
+                    "type": "container_details",
+                    "v": PROTOCOL_VERSION,
+                    "request_id": "rate",
+                    "name": "alpha-one",
+                }
+            )
+            history = ws.receive_json()["details"]["history"]
+            assert [sample["fresh_token_delta"] for sample in history] == [
+                None,
+                20,
+                40,
+                None,
+                None,
+                10,
+            ]
+    assert running
