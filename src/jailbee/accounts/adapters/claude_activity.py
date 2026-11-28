@@ -504,6 +504,7 @@ def _record_kind(record: dict[str, object]) -> str:
     subtype = record.get("subtype")
     return f"{kind}/{subtype}" if kind == "system" else str(kind)
 
+
 PENDING_COUNT = re.compile(r"pending[A-Za-z]*Count")
 """A turn end's count of background work still running, e.g.
 `pendingBackgroundAgentCount` or `pendingWorkflowCount`."""
