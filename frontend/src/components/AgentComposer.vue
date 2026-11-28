@@ -65,7 +65,7 @@ const errors = computed(() => {
     })
 })
 function addFiles(incoming: File[]) {
-    if (props.uploadsEnabled && props.available && !props.sending && !props.awaiting && incoming.length) emit('update:attachments', [...files.value, ...incoming])
+    if (mode.value === 'message' && props.uploadsEnabled && props.available && !props.sending && !props.awaiting && incoming.length) emit('update:attachments', [...files.value, ...incoming])
 }
 function chooseFile(event: Event) {
     const input = event.target as HTMLInputElement
