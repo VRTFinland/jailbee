@@ -32,6 +32,11 @@ steps:
 """
 
 
+def test_terminal_loader_accepts_web_only_fixture() -> None:
+    world = load_world("repos: []\nweb:\n  steps:\n    - goto: /\n")
+    assert world.steps == []
+
+
 def test_minimal_fixture_builds_groups_and_rows() -> None:
     world = load_world(MINIMAL)
     assert world.size == (120, 30)
