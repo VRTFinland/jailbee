@@ -308,3 +308,26 @@ def test_auto_over_ssh_uses_osc_even_with_a_forwarded_display_and_bus(monkeypatc
         notifier.close()
         assert stream.getvalue() == "\x1b]777;notify;alpha needs input;Permission needed\x07"
     run.assert_not_called()
+
+
+def test_auto_in_a_jailbee_remote_ssh_session_uses_osc_not_the_host_desktop(monkeypatch, mocker):
+    """The asyncssh server sets neither SSH_CONNECTION nor SSH_TTY, and its
+    children inherit the user unit's DISPLAY and bus: notify-send would pop
+    up on the host's desktop, not at the remote user."""
+    import os
+
+    from jailbee.remote_ssh.session import TRANSPORT_SSH, child_environment
+
+    run = mocker.patch("jailbee.dashboard.notify_send.subprocess.run")
+    base = {
+        k: v for k, v in os.environ.items() if k not in ("SSH_CONNECTION", "SSH_TTY")
+    } | {"DISPLAY": ":0", "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus"}
+    for restricted in (True, False):
+        env = child_environment(base, transport=TRANSPORT_SSH, restricted=restricted)
+        monkeypatch.setattr(os, "environ", env)
+        stream = StringIO()
+        notifier = TerminalNotifier(stream=stream)
+        notifier.update({"key": notice()})
+        notifier.close()
+        assert stream.getvalue() == "\x1b]777;notify;alpha needs input;Permission needed\x07"
+    run.assert_not_called()

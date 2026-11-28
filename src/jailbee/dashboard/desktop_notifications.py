@@ -27,8 +27,12 @@ def osc_text(text: str) -> str:
 
 def _local_desktop() -> bool:
     """A local display and session bus. Over SSH a forwarded display or an
-    inherited bus address would notify the remote host, not the user."""
-    if os.environ.get("SSH_CONNECTION") or os.environ.get("SSH_TTY"):
+    inherited bus address would notify the remote host, not the user. A
+    JailBee remote session (its SSH server sets neither SSH variable, and its
+    children inherit the user unit's display and bus) is remote likewise."""
+    from jailbee.remote_ssh.session import is_remote_session
+
+    if os.environ.get("SSH_CONNECTION") or os.environ.get("SSH_TTY") or is_remote_session():
         return False
     return bool(
         (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
