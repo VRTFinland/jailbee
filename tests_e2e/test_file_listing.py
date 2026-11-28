@@ -32,8 +32,13 @@ def test_folder_navigation_and_back(
     home = tmp_path / "agent-home"
     project = home / "projects" / "-home-dev-repo"
     project.mkdir(parents=True)
-    record = {"uuid": "a", "sessionId": sid, "cwd": "/home/dev/repo", "type": "assistant",
-              "message": {"role": "assistant", "content": [{"type": "text", "text": "[Folder](docs/)"}]}}
+    record = {
+        "uuid": "a",
+        "sessionId": sid,
+        "cwd": "/home/dev/repo",
+        "type": "assistant",
+        "message": {"role": "assistant", "content": [{"type": "text", "text": "[Folder](docs/)"}]},
+    }
     (project / f"{sid}.jsonl").write_text(json.dumps(record) + "\n")
 
     class FileIncus:
@@ -46,8 +51,22 @@ def test_folder_navigation_and_back(
                 return b"ok\x001\x00directory\x00child\x000\x001\x00\x001\x00"
             return b"ok\x000\x00"
 
-    server = make_server(agent_homes=lambda prefix: [("claude", home)], incus_factory=FileIncus, agent_chat=False)
-    server.push(snapshot_of(repo_group("alpha", container("alpha-c", agent_status=(AgentSummary("claude", "busy", None, None, 1, session_ids=(sid,)),)))))
+    server = make_server(
+        agent_homes=lambda prefix: [("claude", home)], incus_factory=FileIncus, agent_chat=False
+    )
+    server.push(
+        snapshot_of(
+            repo_group(
+                "alpha",
+                container(
+                    "alpha-c",
+                    agent_status=(
+                        AgentSummary("claude", "busy", None, None, 1, session_ids=(sid,)),
+                    ),
+                ),
+            )
+        )
+    )
     log_in_with_pin(page, server.url, server.pin.current)
     page.goto(f"{server.url}/#/repos/alpha/sessions/claude/{sid}")
     page.get_by_role("link", name="Folder").click()
