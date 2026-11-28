@@ -468,6 +468,10 @@ def _parse_session(raw: bytes) -> AgentSession | None:
     This is an undocumented, internal Claude Code format (observed on 2.1.285).
     Every unexpected shape degrades to "no session" rather than raising.
     `kind` is not filtered: the dashboard shows background sessions too.
+
+    `status` (and `waitingFor`) are Claude Code's own and are passed through
+    verbatim: jailbee derives no state, so a `waiting` here means the session
+    itself asked for input, even when its screen only shows a background agent.
     """
     try:
         data = json.loads(raw.decode("utf-8"))

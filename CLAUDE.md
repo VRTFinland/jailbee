@@ -376,6 +376,25 @@ End-to-end smoke-test recipes (require a real Incus daemon) live in
 
 ## Gotchas
 
+- **Typer vendors Click** (`typer._click`). A top-level `click.ClickException`
+  subclass is not handled (exit 1, traceback), and `isinstance(cmd, click.Group)`
+  is always False. Import `ClickException`/`Group`/`Context` from `typer._click`
+  and duck-type groups (`hasattr(cmd, "list_commands")`). Typer's `Error` panel
+  wraps lines and draws `│` borders, so strip them before substring asserts.
+- **Typer command names:** `app.registered_commands[].name` is `None` and
+  `registered_groups[].name` a `DefaultPlaceholder`; only
+  `typer.main.get_command(app).commands` lists real names (import it lazily).
+- **`questionary.Choice(value=None)` answers its title**, so a "cancel" row
+  returns the string `"cancel"`. Use an explicit sentinel and test with a real
+  `Choice`, not a mocked picker.
+- **Never `mocker.patch("...subprocess.Popen")` in CLI tests.** `cli.subprocess`
+  is the shared module, so the patch is process-wide and `subprocess.run`
+  (including real host-git calls in `load_config`) breaks with a confusing
+  `ValueError`. Assert on an already-mocked function that marks the path taken.
+- **`docs/skills/` is the only jailbee knowledge inside a container.** When a
+  command, flag or config field changes, update `docs/skills/jailbee-usage/`
+  and `docs/skills/jailbee-repo-setup/references/config-schema.md` in the same
+  change, then `make install-skill` for the host copy.
 - **Sandbox writes:** Claude Code's sandbox blocks writes outside the current
   working directory. Most Bash commands here need `dangerouslyDisableSandbox: true`.
 - **`uv run` vs installed `jailbee`:** Tests and dev work use `uv run jailbee`.

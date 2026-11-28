@@ -671,7 +671,10 @@ def list_containers(
                 repo = p[: -len("-base")]
                 break
         if repo is None:
-            continue  # not jailbee-managed
+            # Not jailbee-managed. Also why profile cleanup must come after
+            # container deletion: without its `-base` profile a container is
+            # skipped here and only `incus list` still sees it.
+            continue
 
         if not all_repos and repo != cfg.container_prefix:
             continue

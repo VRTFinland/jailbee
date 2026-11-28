@@ -182,7 +182,8 @@ class _Catalog:
             repo_dir = config.get("user.jailbee.repo_dir")
             if (
                 repo is None
-                # `--mount` containers bind the HOST checkout at the repo dir.
+                # `--mount` containers bind the HOST checkout at the repo dir; SFTP
+                # writes there could plant host `.git/hooks`, so hide them always.
                 or config.get("user.jailbee.mode") == "mount"
                 or not isinstance(repo_dir, str)
                 or not repo_dir

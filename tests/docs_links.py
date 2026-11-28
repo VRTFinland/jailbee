@@ -27,6 +27,9 @@ docs/ currently links to:
   heading still has to be checked on the built site — this module cannot see
   Zensical's own numbering.
 
+Fragment-only links (`(#anchor)`) inside a page are not checked at all; verify
+a new same-page anchor by hand with `anchors(Path("docs/<page>.md"))`.
+
 `resolve()` also enforces publication: a page has to be both present under
 `docs/` and named in `nav` (`zensical.toml`, via `scripts/docs_site.py
 published_pages()`) — `docs/manual-testing.md` exists on disk but 404s on the

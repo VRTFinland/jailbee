@@ -23,6 +23,12 @@ def load_gui_state(engine: Engine) -> GuiState:
 
     The returned object is detached from the session (its attributes are
     materialised before the session closes), so callers can read it freely.
+
+    A new persisted field must be copied here *and* in ``save_gui_state``
+    (the lists are duplicated on purpose), and threaded through
+    ``qtui.app`` (``_persist`` and ``run``) and ``qtui.window``; a missed
+    place drops the field silently. Adding a column needs a schema
+    migration — ``create_all`` only adds whole tables.
     """
     with Session(engine) as session:
         row = session.get(GuiState, _GUI_STATE_ID)

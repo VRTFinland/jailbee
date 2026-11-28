@@ -284,6 +284,7 @@ def display_down(incus: Incus) -> None:
     if entry is None or entry.get("status") != "Running":
         return
     stop_container(incus, DISPLAY_CONTAINER, force_fallback=True, label="the shared display")
+    # links=False: the links sockets are the SSH server's live listeners.
     remove_waypipe_sockets(links=False)
 
 

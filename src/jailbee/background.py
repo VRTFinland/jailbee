@@ -442,7 +442,13 @@ def op_to_job(
     container_name: str,
     log_path: str,
 ) -> dict[str, Any]:
-    """Serialise a NewContainerOptions (+ run metadata) to a JSON-safe dict."""
+    """Serialise a NewContainerOptions (+ run metadata) to a JSON-safe dict.
+
+    The fields are enumerated by hand: a field added to ``NewContainerOptions``
+    must also be added here and in ``job_to_opts`` (read with a default, for
+    jobs queued before the field existed), or background mode silently
+    drops it. ``tests/test_background.py`` asserts the round trip.
+    """
     return {
         "container_name": container_name,
         "log_path": log_path,
