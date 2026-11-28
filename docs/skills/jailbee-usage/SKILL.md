@@ -1007,6 +1007,20 @@ Full setup and limits:
 [LiteLLM](../../litellm.md); exact CLI flags:
 [commands](references/commands.md#litellm-proxy).
 
+## Web dashboard actions
+
+The web dashboard is read-only until host-global `remote.web.commands` allows
+commands. Its card and repository menus and quick-settings Actions section are
+server-built from that policy. The title-bar badge opens the shared action
+queue; command questions use a dialog, with Cancel to abort and Later to leave
+pending on this tab. Any permitted dashboard can answer, first answer wins.
+Critical actions open expanded output; closing the browser leaves work running.
+Shift/Ctrl-click or long-press selects cards for permitted bulk actions.
+Accounts is read-only; egress additions, mounts and orchestration keep their
+separate unlocks. Attach-style shell/tmux/GUI actions and host editors stay
+terminal-only. For policy setup, queue behaviour and e-ink details see
+[web dashboard commands](references/commands.md#web-dashboard).
+
 ## The repo's default agent — `jailbee agent`
 
 `jailbee agent use [PROFILE[/MODEL]] [--clear]` sets `agents.default_runner` in the
