@@ -66,6 +66,7 @@ describe("FrontPage", () => {
             await link('alpha-1').trigger('pointerup')
             await link('alpha-1').trigger('click')
         } else await link('alpha-1').trigger('click', {shiftKey: gesture === 'shift', ctrlKey: gesture === 'ctrl'})
+        expect(wrapper.vm.$route.path).toBe('/')
         expect(wrapper.get('[role="toolbar"]').text()).toContain('1 selected')
         expect(wrapper.get('[data-container="alpha-1"]').classes()).toContain('selected')
         expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
