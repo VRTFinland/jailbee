@@ -29,6 +29,21 @@ def test_listing_rejects_malformed_container_output(files_client):
     assert response.json()["detail"]["code"] == "invalid_output"
 
 
+def test_hostile_display_names_do_not_replace_safe_neighbor(files_client):
+    client, fake, _, _ = files_client
+    fake.metadata = b"ok\x00/repo\x00directory\x000\x001\x00"
+    names = [r"bad\nname", r"bad\xff", "x" * 255, "good"]
+    fake.content = b"ok\x004\x00" + b"".join(
+        b"file\x00" + name.encode() + b"\x001\x001\x00\x00" + flag + b"\x00"
+        for name, flag in zip(names, (b"0", b"0", b"1", b"1"), strict=True)
+    )
+    response = client.get("/api/containers/alpha-c/files/entry", params={"path": "/repo"})
+    assert response.status_code == 200
+    entries = {entry["name"]: entry for entry in response.json()["entries"]}
+    assert not entries[names[0]]["navigable"] and not entries[names[1]]["navigable"]
+    assert entries["good"]["navigable"] and entries[names[2]]["navigable"]
+
+
 def test_hidden_truncation_and_symlink_metadata(files_client):
     client, fake, ctx, _ = files_client
     ctx.deps = replace(ctx.deps, files=RemoteWebFilesConfig(max_dir_entries=1))
