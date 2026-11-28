@@ -539,7 +539,7 @@ def test_upload_failure_cleanup_and_paste_semantics(home, monkeypatch, fail_writ
     assert "umask 077" in incus.exec_bytes.call_args_list[0].args[1][-1]
 
 
-@pytest.mark.parametrize("failure", ["target", "paste"])
+@pytest.mark.parametrize("failure", ["target", "paste", "write"])
 def test_multipart_refusal_and_unexpected_paste_failure_are_audited(home, monkeypatch, failure):
     from unittest.mock import Mock
 
@@ -550,7 +550,7 @@ def test_multipart_refusal_and_unexpected_paste_failure_are_audited(home, monkey
     from jailbee.incus import ExecResult
 
     incus = Mock()
-    incus.exec_bytes.return_value = ExecResult(0, b"", b"")
+    incus.exec_bytes.return_value = ExecResult(1 if failure == "write" else 0, b"", b"")
     target = (
         Outcome("no_live_session", "No live session")
         if failure == "target"
@@ -578,22 +578,22 @@ def test_multipart_refusal_and_unexpected_paste_failure_are_audited(home, monkey
         multipart_response = client.post(
             url, data={"text": "hello"}, files={"files": ("a", b"abc")}
         )
-        assert (
-            json_response.json()["code"]
-            == multipart_response.json()["code"]
-            == ("no_live_session" if failure == "target" else "delivery_error")
-        )
+        assert json_response.json()["code"] == ("no_live_session" if failure == "target" else "delivery_error")
+        if failure == "write":
+            assert multipart_response.status_code == 500
+        else:
+            assert multipart_response.json()["code"] == json_response.json()["code"]
     with Session(engine) as db:
         events = db.exec(select(WebAuthEvent).where(WebAuthEvent.event == "agent_message")).all()
         assert len(events) == 2
-        assert all(
-            event[0].method == ("no_live_session" if failure == "target" else "delivery_error")
-            for event in events
-        )
-        assert len(json.loads(events[-1][0].source)["attachments"]) == (
-            0 if failure == "target" else 1
-        )
-    assert incus.exec_bytes.call_count == (0 if failure == "target" else 1)
+        assert events[0][0].method == ("no_live_session" if failure == "target" else "delivery_error")
+        assert events[-1][0].method == {"target": "no_live_session", "paste": "delivery_error", "write": "upload_error"}[failure]
+        records = json.loads(events[-1][0].source)["attachments"]
+        assert len(records) == (0 if failure == "target" else 1)
+        if failure == "write":
+            assert records[0]["name"] == "a"
+            assert records[0]["size"] == 3
+    assert incus.exec_bytes.call_count == {"target": 0, "paste": 1, "write": 2}[failure]
 
 
 def test_truncated_multipart_never_delivers_completed_first_file(home, monkeypatch):

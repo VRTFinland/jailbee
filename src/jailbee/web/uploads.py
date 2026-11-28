@@ -124,6 +124,14 @@ except FileNotFoundError: pass
 """
 
 
+class UploadWriteError(Exception):
+    """A rolled-back write, retaining metadata for the audit trail."""
+
+    def __init__(self, attachments: list[dict[str, object]]) -> None:
+        super().__init__("Attachment write failed")
+        self.attachments = attachments
+
+
 def write(
     incus: Incus, owner: str, session_id: str, files: list[Attachment]
 ) -> list[dict[str, object]]:
@@ -150,13 +158,13 @@ def write(
                 digest.update(chunk)
                 size += len(chunk)
             attachment.file.seek(0)
-            result = incus.exec_bytes(owner, runuser(cmd), input_file=attachment.file)
-            if result.returncode:
-                raise RuntimeError("Attachment write failed")
             written.append(
                 {"name": attachment.name, "size": size, "sha256": digest.hexdigest(), "path": path}
             )
-    except Exception:
+            result = incus.exec_bytes(owner, runuser(cmd), input_file=attachment.file)
+            if result.returncode:
+                raise RuntimeError("Attachment write failed")
+    except Exception as exc:
         for path in attempted:
             try:
                 filename = path.rsplit("/", 1)[-1]
@@ -171,5 +179,5 @@ def write(
                 incus.exec_bytes(owner, runuser(cmd))
             except Exception:
                 pass
-        raise
+        raise UploadWriteError(written) from exc
     return written
