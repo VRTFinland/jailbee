@@ -46,15 +46,15 @@ from jailbee.state_service.protocol import (
     DismissAction,
     Drain,
     Hello,
+    Notifications,
     ProtocolError,
     Refresh,
+    ResolveNotification,
     RunAction,
     RunActionBatch,
     ServiceActivity,
     Shutdown,
     Snapshot,
-    Notifications,
-    ResolveNotification,
     decode,
     encode,
 )
@@ -125,9 +125,8 @@ class StateServer:
         engine: Engine | None = None,
         view_incus: Incus | None = None,
     ) -> None:
-        from jailbee.state_service.notifications import NotificationProducer
-
         from jailbee.db.notifications import load as load_notifications
+        from jailbee.state_service.notifications import NotificationProducer
 
         self.notifications = NotificationProducer(load_notifications(engine) if engine else ())
         self._view_incus = view_incus
@@ -245,21 +244,29 @@ class StateServer:
                 from jailbee.db.notifications import save
 
                 try:
-                    await asyncio.to_thread(save, self._engine, list(self.notifications.entries.values()))
+                    await asyncio.to_thread(
+                        save, self._engine, list(self.notifications.entries.values())
+                    )
                 except Exception:
                     log.exception("Could not persist user notifications")
             for recipient in list(self._clients):
                 self._send_action(recipient, self._notification_state(recipient))
 
     def _notification_state(self, client: _Client) -> Notifications:
-        return Notifications([
-            entry for entry in self.notifications.entries.values()
-            if entry.prefix not in client.excluded_prefixes
-            and (client.cwd_root is None or (
-                entry.repo_root is not None
-                and Path(entry.repo_root).is_relative_to(client.cwd_root)
-            ))
-        ])
+        return Notifications(
+            [
+                entry
+                for entry in self.notifications.entries.values()
+                if entry.prefix not in client.excluded_prefixes
+                and (
+                    client.cwd_root is None
+                    or (
+                        entry.repo_root is not None
+                        and Path(entry.repo_root).is_relative_to(client.cwd_root)
+                    )
+                )
+            ]
+        )
 
     def _card_history(self, groups: list[RepoGroup]) -> dict[str, list[ResourceSample]]:
         return {
@@ -359,7 +366,10 @@ class StateServer:
                 elif client is None:
                     continue
                 elif isinstance(message, ResolveNotification):
-                    if any(entry.key == message.key for entry in self._notification_state(client).entries):
+                    if any(
+                        entry.key == message.key
+                        for entry in self._notification_state(client).entries
+                    ):
                         if self.notifications.resolve(message.key):
                             await self.publish_notifications()
                 elif isinstance(message, ActionViewQuery):

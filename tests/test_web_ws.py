@@ -371,25 +371,40 @@ def test_card_settings_database_work_runs_off_event_loop(started, monkeypatch):
 @pytest.mark.timeout(5)
 def test_user_notifications_and_resolutions_are_forwarded_and_scoped(started, factory):
     from dataclasses import replace
+
+    from jailbee.remote_ssh.repo_scope import RemoteRepoScope
     from jailbee.state_service.protocol import UserNotification
     from tests.web_fakes import START
 
-    from jailbee.remote_ssh.repo_scope import RemoteRepoScope
-
     client, token = started
-    client.app.state.web.deps = replace(client.app.state.web.deps, repo_scope=RemoteRepoScope(frozenset({"other"})))
+    client.app.state.web.deps = replace(
+        client.app.state.web.deps, repo_scope=RemoteRepoScope(frozenset({"other"}))
+    )
     with client.websocket_connect("/api/ws") as ws:
         ws.send_text(auth(token))
         assert ws.receive_json()["type"] == "hello"
         factory.only.user_notifications = {
-            "wait": UserNotification("wait", "waiting", "alpha-one", "session-1", "Needs input", None, START, prefix="alpha"),
-            "hidden": UserNotification("hidden", "waiting", "other-one", "secret", "Hidden", None, START, prefix="other"),
+            "wait": UserNotification(
+                "wait",
+                "waiting",
+                "alpha-one",
+                "session-1",
+                "Needs input",
+                None,
+                START,
+                prefix="alpha",
+            ),
+            "hidden": UserNotification(
+                "hidden", "waiting", "other-one", "secret", "Hidden", None, START, prefix="other"
+            ),
         }
         factory.only.push(snapshot("alpha-one"))
+
         def receive_notifications():
             while (message := ws.receive_json())["type"] != "notifications":
                 pass
             return message
+
         notice = receive_notifications()
         assert [entry["key"] for entry in notice["entries"]] == ["wait"]
         ws.send_json({"type": "resolve_notification", "v": PROTOCOL_VERSION, "key": "hidden"})

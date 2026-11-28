@@ -35,7 +35,10 @@ def save(engine: Engine, entries: list[UserNotification]) -> None:
             if row.key not in keys:
                 session.delete(row)
         for entry in entries:
-            session.merge(UserNotificationRow(
-                key=entry.key, payload=_ADAPTER.dump_json(entry).decode(),
-            ))
+            session.merge(
+                UserNotificationRow(
+                    key=entry.key,
+                    payload=_ADAPTER.dump_json(entry).decode(),
+                )
+            )
         session.commit()

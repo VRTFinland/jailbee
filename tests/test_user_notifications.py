@@ -4,13 +4,17 @@ from __future__ import annotations
 
 import queue
 from datetime import timedelta
+
 from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.dashboard.model import RepoGroup
+from jailbee.db import get_engine
 from jailbee.lifecycle import ContainerInfo
 from jailbee.state_service.client import StateClient
 from jailbee.state_service.protocol import Snapshot
-from jailbee.db import get_engine
-from tests.test_state_server import T0, Running, reap_servers, sock_path, wait_until  # noqa: F401
+from tests.test_state_server import T0, Running, reap_servers, wait_until  # noqa: F401
+from tests.test_state_server import sock_path as _socket_fixture
+
+notification_socket = _socket_fixture
 
 
 class Gathered:
@@ -27,13 +31,29 @@ class Gathered:
     def push(self, state, **fields):
         mark = SessionMark(state, T0, "session-1", **fields)
         info = ContainerInfo(
-            name="alpha-one", state="Running", network="strict", ip=None,
-            memory_limit=None, repo="alpha", mode="clone", uuid="instance-1",
-            agent_status=(AgentSummary("claude", state, T0, None, 1,
-                                       session_ids=("session-1",), sessions=(mark,)),),
+            name="alpha-one",
+            state="Running",
+            network="strict",
+            ip=None,
+            memory_limit=None,
+            repo="alpha",
+            mode="clone",
+            uuid="instance-1",
+            agent_status=(
+                AgentSummary(
+                    "claude", state, T0, None, 1, session_ids=("session-1",), sessions=(mark,)
+                ),
+            ),
         )
         self.seq += 1
-        self.pending.put(Snapshot(self.seq, T0 + timedelta(seconds=self.seq), True, [RepoGroup("alpha", None, None, [info])]))
+        self.pending.put(
+            Snapshot(
+                self.seq,
+                T0 + timedelta(seconds=self.seq),
+                True,
+                [RepoGroup("alpha", None, None, [info])],
+            )
+        )
 
 
 def connect(path):
@@ -42,10 +62,10 @@ def connect(path):
     return client
 
 
-def test_waiting_is_merged_and_resolved_for_every_client(sock_path):
+def test_waiting_is_merged_and_resolved_for_every_client(notification_socket):
     gathered = Gathered()
-    Running(gathered, sock_path)
-    one, two = connect(sock_path), connect(sock_path)
+    Running(gathered, notification_socket)
+    one, two = connect(notification_socket), connect(notification_socket)
     try:
         gathered.push("busy")
         one.wait_first_snapshot(3)
@@ -54,12 +74,16 @@ def test_waiting_is_merged_and_resolved_for_every_client(sock_path):
         wait_until(lambda: bool(one.notifications()) and bool(two.notifications()), "waiting")
         notice = next(iter(one.notifications().values()))
         assert (notice.type, notice.container, notice.session) == (
-            "waiting", "alpha-one", "session-1",
+            "waiting",
+            "alpha-one",
+            "session-1",
         )
         assert "alpha-one" in notice.title and "session-1" in notice.title
         assert notice.resolved is False
         gathered.push("waiting", latest_task="Approve deployment")
-        wait_until(lambda: next(iter(one.notifications().values())).body == "Approve deployment", "update")
+        wait_until(
+            lambda: next(iter(one.notifications().values())).body == "Approve deployment", "update"
+        )
         assert list(one.notifications()) == [notice.key]
         assert one.notifications()[notice.key].created_at == notice.created_at
         gathered.push("busy")
@@ -74,10 +98,10 @@ def test_waiting_is_merged_and_resolved_for_every_client(sock_path):
         two.close()
 
 
-def test_notifications_survive_service_restart(sock_path):
+def test_notifications_survive_service_restart(notification_socket):
     gathered = Gathered()
-    running = Running(gathered, sock_path, engine=get_engine())
-    client = connect(sock_path)
+    running = Running(gathered, notification_socket, engine=get_engine())
+    client = connect(notification_socket)
     try:
         gathered.push("waiting")
         client.wait_first_snapshot(3)
@@ -87,9 +111,9 @@ def test_notifications_survive_service_restart(sock_path):
     running.server._stopping = True
     running.thread.join(timeout=5)
     assert not running.thread.is_alive()
-    sock_path.unlink(missing_ok=True)
-    Running(Gathered(), sock_path, engine=get_engine())
-    client = connect(sock_path)
+    notification_socket.unlink(missing_ok=True)
+    Running(Gathered(), notification_socket, engine=get_engine())
+    client = connect(notification_socket)
     try:
         wait_until(lambda: bool(client.notifications()), "persisted notification replay")
         assert client.notifications()[notice.key] == notice
@@ -97,39 +121,57 @@ def test_notifications_survive_service_restart(sock_path):
         client.close()
 
 
-def test_question_arrival_answer_and_discard_resolve_across_clients(sock_path):
+def test_question_arrival_answer_and_discard_resolve_across_clients(notification_socket):
     gathered = Gathered()
-    Running(gathered, sock_path)
-    one, two = connect(sock_path), connect(sock_path)
+    Running(gathered, notification_socket)
+    one, two = connect(notification_socket), connect(notification_socket)
     try:
-        gathered.push("idle", question_source="message-1", question_title="Deploy?", questions_known=True)
+        gathered.push(
+            "idle", question_source="message-1", question_title="Deploy?", questions_known=True
+        )
         one.wait_first_snapshot(3)
         notice = next(entry for entry in one.notifications().values() if entry.type == "questions")
         assert notice.source == "message-1"
         assert "Deploy?" in notice.body
         gathered.push("busy", questions_known=True)
         wait_until(lambda: one.notifications()[notice.key].resolved, "answered questions")
-        gathered.push("idle", question_source="message-2", question_title="Continue?", questions_known=True)
-        wait_until(lambda: any(n.type == "questions" and not n.resolved for n in two.notifications().values()), "new questions")
-        newer = next(n for n in two.notifications().values() if n.type == "questions" and not n.resolved)
+        gathered.push(
+            "idle", question_source="message-2", question_title="Continue?", questions_known=True
+        )
+        wait_until(
+            lambda: any(
+                n.type == "questions" and not n.resolved for n in two.notifications().values()
+            ),
+            "new questions",
+        )
+        newer = next(
+            n for n in two.notifications().values() if n.type == "questions" and not n.resolved
+        )
         one.resolve_notification(newer.key)
         wait_until(lambda: two.notifications()[newer.key].resolved, "discard fanout")
-        gathered.push("idle", question_source="message-2", question_title="Continue?", questions_known=True)
+        gathered.push(
+            "idle", question_source="message-2", question_title="Continue?", questions_known=True
+        )
         # The next gather acknowledges the same source without resurrecting a discard.
         gathered.push("busy")
-        wait_until(lambda: one.latest().groups[0].containers[0].agent_status[0].state == "busy", "next gather")
+        wait_until(
+            lambda: one.latest().groups[0].containers[0].agent_status[0].state == "busy",
+            "next gather",
+        )
         assert all(n.resolved for n in one.notifications().values())
     finally:
         one.close()
         two.close()
 
 
-def test_resolved_question_survives_restart_and_stays_discarded(sock_path):
+def test_resolved_question_survives_restart_and_stays_discarded(notification_socket):
     gathered = Gathered()
-    running = Running(gathered, sock_path, engine=get_engine())
-    client = connect(sock_path)
+    running = Running(gathered, notification_socket, engine=get_engine())
+    client = connect(notification_socket)
     try:
-        gathered.push("idle", question_source="message-1", question_title="Deploy?", questions_known=True)
+        gathered.push(
+            "idle", question_source="message-1", question_title="Deploy?", questions_known=True
+        )
         client.wait_first_snapshot(3)
         notice = next(iter(client.notifications().values()))
         client.resolve_notification(notice.key)
@@ -139,14 +181,16 @@ def test_resolved_question_survives_restart_and_stays_discarded(sock_path):
     running.server._stopping = True
     running.thread.join(timeout=5)
     assert not running.thread.is_alive()
-    sock_path.unlink(missing_ok=True)
+    notification_socket.unlink(missing_ok=True)
     resumed = Gathered()
-    Running(resumed, sock_path, engine=get_engine())
-    client = connect(sock_path)
+    Running(resumed, notification_socket, engine=get_engine())
+    client = connect(notification_socket)
     try:
         wait_until(lambda: bool(client.notifications()), "resolved replay")
         assert client.notifications()[notice.key].resolved
-        resumed.push("idle", question_source="message-1", question_title="Deploy?", questions_known=True)
+        resumed.push(
+            "idle", question_source="message-1", question_title="Deploy?", questions_known=True
+        )
         client.wait_first_snapshot(3)
         assert client.notifications()[notice.key].resolved
     finally:

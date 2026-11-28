@@ -48,44 +48,75 @@ class NotificationProducer:
                     for session in summary.sessions:
                         if session.session_id is None:
                             continue
-                        identity = (container.name, container.uuid or "", summary.agent, session.session_id)
+                        identity = (
+                            container.name,
+                            container.uuid or "",
+                            summary.agent,
+                            session.session_id,
+                        )
                         template = UserNotification(
-                            key="", type="waiting", title="", body=None,
-                            container=container.name, session=session.session_id,
-                            created_at=snapshot.gathered_at, prefix=group.prefix,
+                            key="",
+                            type="waiting",
+                            title="",
+                            body=None,
+                            container=container.name,
+                            session=session.session_id,
+                            created_at=snapshot.gathered_at,
+                            prefix=group.prefix,
                             repo_root=str(group.repo_root) if group.repo_root else None,
                             agent=summary.agent,
                         )
                         if session.state == "waiting":
                             key = source_key("waiting", *identity)
                             active.add(key)
-                            changed |= self.publish(replace(template,
-                                key=key, type="waiting",
-                                title=f"{container.name}: session {session.session_id} is waiting",
-                                body=session.latest_task,
-                            ))
+                            changed |= self.publish(
+                                replace(
+                                    template,
+                                    key=key,
+                                    type="waiting",
+                                    title=(
+                                        f"{container.name}: session {session.session_id} is waiting"
+                                    ),
+                                    body=session.latest_task,
+                                )
+                            )
                         if session.questions_known:
                             key = source_key("questions", *identity, session.question_source or "")
                             for held in list(self.entries.values()):
-                                if (held.type == "questions" and held.container == container.name
-                                    and held.session == session.session_id and held.agent == summary.agent
-                                    and held.key != key):
+                                if (
+                                    held.type == "questions"
+                                    and held.container == container.name
+                                    and held.session == session.session_id
+                                    and held.agent == summary.agent
+                                    and held.key != key
+                                ):
                                     changed |= self.resolve(held.key)
                             if session.question_source:
                                 current = self.entries.get(key)
                                 # A deliberate discard is final for that source message.
                                 if current is None or not current.resolved:
-                                    changed |= self.publish(replace(template,
-                                        key=key, type="questions",
-                                        title=f"{container.name}: session {session.session_id} has questions",
-                                        body=session.question_title, source=session.question_source,
-                                    ))
+                                    changed |= self.publish(
+                                        replace(
+                                            template,
+                                            key=key,
+                                            type="questions",
+                                            title=(
+                                                f"{container.name}: session "
+                                                f"{session.session_id} has questions"
+                                            ),
+                                            body=session.question_title,
+                                            source=session.question_source,
+                                        )
+                                    )
         for key, entry in list(self.entries.items()):
             if entry.type == "waiting" and key not in active:
                 changed |= self.resolve(key)
         cutoff = snapshot.gathered_at - MAX_RESOLVED_AGE
-        resolved = sorted((entry for entry in self.entries.values() if entry.resolved),
-                          key=lambda entry: entry.created_at, reverse=True)
+        resolved = sorted(
+            (entry for entry in self.entries.values() if entry.resolved),
+            key=lambda entry: entry.created_at,
+            reverse=True,
+        )
         for index, entry in enumerate(resolved):
             if index >= MAX_RESOLVED or entry.created_at < cutoff:
                 del self.entries[entry.key]

@@ -186,13 +186,24 @@ def _questions(raw: bytes) -> tuple[bool, str | None, str | None]:
         if not isinstance(record, dict) or not isinstance(message := record.get("message"), dict):
             continue
         content = message.get("content")
-        texts = ([content] if isinstance(content, str) else [
-            block["text"] for block in content
-            if isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str)
-        ] if isinstance(content, list) else [])
+        texts = (
+            [content]
+            if isinstance(content, str)
+            else [
+                block["text"]
+                for block in content
+                if isinstance(block, dict)
+                and block.get("type") == "text"
+                and isinstance(block.get("text"), str)
+            ]
+            if isinstance(content, list)
+            else []
+        )
         if record.get("type") == "user":
-            if not record.get("isMeta") and not record.get("isCompactSummary") and any(
-                prompt_text(text) and not is_interruption(text) for text in texts
+            if (
+                not record.get("isMeta")
+                and not record.get("isCompactSummary")
+                and any(prompt_text(text) and not is_interruption(text) for text in texts)
             ):
                 known, source, title = True, None, None
         elif record.get("type") == "assistant" and not record.get("isSidechain"):

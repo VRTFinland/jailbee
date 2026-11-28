@@ -2,7 +2,8 @@
 
 import re
 
-_HEADER = re.compile(r"^❓ \*\*Q([1-9]\d*)\*\* [-–—] \*\*(.+?)\*\*(?::\s*|\s+|$)")
+# All three dash characters belong to the answer-sheet grammar.
+_HEADER = re.compile(r"^❓ \*\*Q([1-9]\d*)\*\* [-–—] \*\*(.+?)\*\*(?::\s*|\s+|$)")  # noqa: RUF001
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 _OPTION = re.compile(r"^([a-z])\)\s+(.+)$")
 _RECOMMENDATION = re.compile(r"^➡️\s*(.*)$")
@@ -20,7 +21,11 @@ def question_title(text: str) -> str | None:
             token = marker[1]
             if fence is None:
                 fence = token
-            elif token[0] == fence[0] and len(token) >= len(fence) and not line.strip().strip(token[0]):
+            elif (
+                token[0] == fence[0]
+                and len(token) >= len(fence)
+                and not line.strip().strip(token[0])
+            ):
                 fence = None
             continue
         if fence is not None:
