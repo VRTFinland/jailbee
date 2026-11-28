@@ -47,7 +47,9 @@ function place() {
     if (!trigger) return
     const v = viewportBounds()
     const gap = 4 * v.scale
-    const width = Math.min(352 * v.scale, v.right - v.left - 2 * gap)
+    // 22rem, as in the stylesheet; rem follows the body text size setting.
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+    const width = Math.min(22 * rem * v.scale, v.right - v.left - 2 * gap)
     const left = Math.max(v.left + gap, Math.min(trigger.right - width, v.right - gap - width))
     const top = Math.max(v.top + gap, Math.min(trigger.bottom + gap, v.bottom - gap))
     position.value = {

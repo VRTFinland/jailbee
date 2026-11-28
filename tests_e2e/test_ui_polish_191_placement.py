@@ -125,3 +125,25 @@ def test_maximized_details_fills_scaled_viewport(
     assert box is not None
     assert abs(box["x"]) < 2 and abs(box["y"]) < 2
     assert abs(box["width"] - 390) < 2 and abs(box["height"] - 900) < 2
+
+
+@pytest.mark.parametrize(("scale", "text"), [(100, 16), (100, 24), (120, 24)])
+def test_menu_width_follows_text_size_at_every_scale(
+    logged_in: Page, scale: int, text: int
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1280, "height": 844})
+    page.evaluate(
+        """([scale, text]) => {
+        localStorage.setItem('jailbee.interfaceScale', String(scale));
+        localStorage.setItem('jailbee.bodyFontSize', String(text));
+    }""",
+        [scale, text],
+    )
+    page.reload()
+    page.get_by_role("button", name="Quick settings").click()
+    dialog = page.get_by_role("dialog", name="Quick settings")
+    expect(dialog).to_be_visible()
+    # The menu is 22rem wide; rem follows the body text size, then the scale.
+    width = dialog.evaluate("el => el.getBoundingClientRect().width")
+    assert width == pytest.approx(22 * text * scale / 100, abs=1)
