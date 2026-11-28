@@ -90,7 +90,8 @@ def capture_group(page: Page, group: Locator) -> bytes:
         original_style = group.evaluate("el => el.style.transform")
         aligned = group.evaluate(
             """(el, clip) => {
-                const x = Math.round(clip.x), y = Math.round(clip.y);
+                // Floor keeps the capture origin fixed across a half-pixel boundary.
+                const x = Math.floor(clip.x), y = Math.floor(clip.y);
                 const shift = `translate(${x - clip.x}px, ${y - clip.y}px)`;
                 el.style.transform = `${shift} ${el.style.transform}`;
                 return {x, y, width: Math.ceil(clip.width), height: Math.ceil(clip.height)};
@@ -271,10 +272,16 @@ def test_group_capture_is_stable_at_fractional_document_offsets(
         has=page.get_by_role("heading", name="Answer folded", exact=True)
     )
     original = group.evaluate("el => el.style.translate")
+    # Exercise both sides of the half-pixel boundary even if earlier gallery
+    # content changes the group's natural document offset.
+    y = group.evaluate("el => el.getBoundingClientRect().top + scrollY")
+    baseline = -(y % 1)
     captures = []
     try:
         for offset in (0, 0.25, 0.5, 0.75):
-            group.evaluate("(el, offset) => el.style.translate = `0 ${offset}px`", offset)
+            group.evaluate(
+                "(el, offset) => el.style.translate = `0 ${offset}px`", baseline + offset
+            )
             captures.append(capture_group(page, group))
         assert all(image == captures[0] for image in captures[1:])
         with Image.open(BytesIO(captures[0])) as image:
