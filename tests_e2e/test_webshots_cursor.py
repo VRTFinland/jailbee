@@ -31,6 +31,10 @@ def test_cursor_moves_clicks_and_survives_navigation(page: Page, server: E2EServ
     assert target_box is not None
     assert abs(positions[-1][0] - (target_box["x"] + target_box["width"] / 2)) < 1
     assert abs(positions[-1][1] - (target_box["y"] + target_box["height"] / 2)) < 1
+    ring_box = page.locator("[data-webshots-ring]").bounding_box()
+    assert ring_box is not None
+    assert abs(ring_box["x"] + ring_box["width"] / 2 - positions[-1][0]) < 1
+    assert abs(ring_box["y"] + ring_box["height"] / 2 - positions[-1][1]) < 1
     assert marker.evaluate("e => getComputedStyle(e).pointerEvents") == "none"
     assert page.locator("[data-webshots-ring]").is_visible()
     cursor.before_target(target, "type", visible=False)

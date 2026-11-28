@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import random
+import re
 import shutil
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager, suppress
@@ -90,6 +91,21 @@ class Environment:
     update_external_clock: Callable[[], None]
 
 
+def _prepare_index(index: Path) -> None:
+    content = index.read_text(encoding="utf-8").replace(
+        "</head>", '<script src="/webshots-clock.js"></script></head>'
+    )
+    index.write_text(content, encoding="utf-8")
+    identifier = assets.build_id(index.parent)
+    if identifier is not None:
+        content = re.sub(
+            r'(<meta name="jailbee-build" content=")[0-9a-f]{64}("\s*/?>)',
+            lambda match: match.group(1) + identifier + match.group(2),
+            content,
+        )
+        index.write_text(content, encoding="utf-8")
+
+
 @contextmanager
 def environment(
     world: World, options: RunOptions, *, frame_stepped: bool = False
@@ -157,13 +173,7 @@ def environment(
                 encoding="utf-8",
             )
 
-        index = static / "index.html"
-        index.write_text(
-            index.read_text(encoding="utf-8").replace(
-                "</head>", '<script src="/webshots-clock.js"></script></head>'
-            ),
-            encoding="utf-8",
-        )
+        _prepare_index(static / "index.html")
 
         def update_session(session: Session) -> None:
             groups = []
@@ -447,7 +457,10 @@ class _Steps:
                 arg["session"], arg["corpus"], arg["speed"], self.wait, delivered
             )
         elif kind == "send":
-            target = page.get_by_role("button", name="Send message", exact=True)
+            panel = page.get_by_role("complementary", name="Answer questions")
+            target = panel.get_by_role("button", name="Send (Enter)", exact=True)
+            if not target.is_visible():
+                target = page.get_by_role("button", name="Send message", exact=True)
             if self.cursor:
                 self.cursor.before_target(target, "click", self.visible)
             with page.expect_response(

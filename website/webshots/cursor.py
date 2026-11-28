@@ -38,12 +38,14 @@ _SCRIPT = r"""
     move(x, y, visible) {
       mount();
       cursor.style.display = visible ? 'block' : 'none';
-      cursor.style.transform = `translate(${x}px, ${y}px)`;
+      const zoom = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+      cursor.style.transform = `translate(${x / zoom}px, ${y / zoom}px)`;
       if (!visible) ring.style.display = 'none';
     },
     click(x, y) {
       mount();
-      ring.style.transform = `translate(${x - 16}px, ${y - 16}px)`;
+      const zoom = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+      ring.style.transform = `translate(${x / zoom - 16}px, ${y / zoom - 16}px)`;
       ring.style.display = 'block';
       clearTimeout(window.__webshotsRingTimer);
       window.__webshotsRingTimer = setTimeout(() => { ring.style.display = 'none'; }, 400);

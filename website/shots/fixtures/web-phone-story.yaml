@@ -42,7 +42,6 @@ web:
     - click: {role: radio, name: 'a) Show a helpful sign-in link'}
     - click: {role: button, name: Optional note}
     - type: {target: {role: textbox, name: Optional note}, text: Keep it friendly., seed: 8}
-    - click: {role: button, name: Next (Enter)}
     - wait: 0.5
     - shot: phone-answer-draft
     - send: {}
