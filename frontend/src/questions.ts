@@ -6,6 +6,8 @@ export interface Question {
   recommendation: string | null
   start: number
   end: number
+  /** Rendered header occurrence, including earlier rejected blocks with this number. */
+  occurrence?: number
 }
 
 export interface QuestionSet { questions: (Question & {sourceId?: string; sourceLabel?: string})[] }
@@ -14,6 +16,7 @@ export interface Answer { value: string; note: string; other?: boolean }
 export function parseQuestionSet(text: string): QuestionSet | null {
   const lines = text.match(/[^\n]*(?:\n|$)/g)?.filter(Boolean) ?? []
   const questions: Question[] = []
+  const occurrences = new Map<number, number>()
   let current: Question | null = null
   let offset = 0
   let fence: { char: string; length: number } | null = null
@@ -38,9 +41,13 @@ export function parseQuestionSet(text: string): QuestionSet | null {
     if (/^\s*❓/.test(line)) {
       // Every marker ends the previous block, even when its own header is invalid.
       finishQuestion(offset)
+      const markerNumber = line.match(/^[ \t]*❓ \*\*Q([1-9]\d*)\*\* [-–—] /)
+      const number = Number(markerNumber?.[1])
+      const occurrence = occurrences.get(number) ?? 0
+      if (markerNumber) occurrences.set(number, occurrence + 1)
       const header = line.match(/^❓ \*\*Q([1-9]\d*)\*\* [-–—] \*\*(.+?)\*\*(?::\s*|\s+|$)(.*)$/)
-      if (header && header[2]!.trim() && Number.isSafeInteger(Number(header[1])) && !questions.some(q => q.number === Number(header[1]))) {
-        current = { number: Number(header[1]), title: header[2]!, body: header[3]!, options: [], recommendation: null, start: offset, end: text.length }
+      if (header && header[2]!.trim() && Number.isSafeInteger(number) && !questions.some(q => q.number === number)) {
+        current = { number, title: header[2]!, body: header[3]!, options: [], recommendation: null, start: offset, end: text.length, occurrence }
       }
     } else if (current) {
       const option = line.match(/^([a-z])\)\s+(.+)$/)

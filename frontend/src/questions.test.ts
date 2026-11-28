@@ -29,7 +29,7 @@ describe('question sets', () => {
   })
 
   it('parses the Store build questions when the first title has no colon', () => {
-    const set = parseQuestionSet('❓ **Q6** - **Mikä build lähtee ensimmäisenä Storeen?** Paketti pitää joka tapauksessa rakentaa uudelleen...\na) Nykyinen\nb) Uusi\n❓ **Q7** - **Entra ID Partner Centerissä**: Onko tili valmis?\na) Kyllä\nb) Ei\n➡️ b: tarkista ensin')!
+    const set = parseQuestionSet('❓ **Q6** - **Mikä build lähtee ensimmäisenä Storeen?** Paketti pitää joka tapauksessa rakentaa uudelleen...\na) Nykyinen\nb) Uusi\n❓ **Q7** - **Entra ID Partner Centerissä**: Onko tili valmis?\na) Kyllä\nb) Ei\n➡️ b')!
     expect(set?.questions.map(q => ({ number: q.number, title: q.title, body: q.body }))).toEqual([
       { number: 6, title: 'Mikä build lähtee ensimmäisenä Storeen?', body: 'Paketti pitää joka tapauksessa rakentaa uudelleen...' },
       { number: 7, title: 'Entra ID Partner Centerissä', body: 'Onko tili valmis?' },
