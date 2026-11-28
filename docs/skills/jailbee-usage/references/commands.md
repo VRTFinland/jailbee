@@ -2350,7 +2350,9 @@ or a blocker, not routine progress.
 The host adds the container name and fixes the click target to that container.
 Messages are limited per container to one per 10 seconds and 20 per hour;
 excess messages update one `+N more` notice. The host state service reads the
-per-instance spool during its normal gather interval. `jb apply` attaches this
+per-instance spool during its normal gather interval. While nothing consumes
+it, the spool holds at most 500 queued names: `jailbee notify` then exits 2
+until the host catches up. `jb apply` attaches this
 mount to existing containers and stages the current CLI/plugin; no base rebuild
 is needed when the container already has the launcher. New containers and starts
 also ensure the mount. Restart Claude after plugin changes.

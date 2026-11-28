@@ -56,3 +56,24 @@ def test_notify_behaviour_imports_only_stdlib():
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "[]"
+
+
+def test_notify_refuses_while_the_spool_already_holds_its_cap(tmp_path, monkeypatch):
+    """With no dashboard consuming it, a looping agent must not fill the host
+    disk through the spool: a full spool refuses instead of growing."""
+    from jailbee import notify
+    from jailbee.container_cli import container_app
+
+    monkeypatch.setattr(notify, "CONTAINER_SPOOL", tmp_path)
+    for index in range(notify.MAX_QUEUED_ENTRIES - 1):
+        (tmp_path / f"{index:032x}.json").write_text("{}\n")
+    (tmp_path / ".writer.tmp").write_text("")  # a writer's temporary file counts too
+    result = CliRunner().invoke(container_app, ["notify", "one too many"])
+    assert result.exit_code == 2, result.output
+    assert "full" in result.stderr
+    assert len(list(tmp_path.iterdir())) == notify.MAX_QUEUED_ENTRIES
+
+    (tmp_path / ".writer.tmp").unlink()
+    result = CliRunner().invoke(container_app, ["notify", "fits"])
+    assert result.exit_code == 0, result.output
+    assert len(list(tmp_path.iterdir())) == notify.MAX_QUEUED_ENTRIES

@@ -506,7 +506,10 @@ and folds rate-limited messages into a summary. Each gather reads at most 100
 entries and looks at at most 1000 directory entries per container; anything that
 is not an entry (dotfiles, other names, directories, FIFOs, links) is removed
 without spending the read budget, except a writer's temporary file younger than
-a minute. The Claude Code Notification
+a minute. The writer refuses once the spool holds 500 names, so a looping agent
+cannot grow it without bound while no dashboard runs; this is cooperative, not
+a quota, since a container can write its mounted spool directory directly. The
+Claude Code Notification
 hook uses the same spool to refine the matching waiting notice without creating
 a duplicate.
 

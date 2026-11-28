@@ -7,6 +7,7 @@ import os
 import sys
 import unicodedata
 import uuid
+from itertools import islice
 from pathlib import Path
 from typing import Literal
 
@@ -14,6 +15,10 @@ CONTAINER_SPOOL = Path("/opt/jailbee/notifications")
 TITLE_LIMIT = 80
 BODY_LIMIT = 300
 MAX_ENTRY_BYTES = 8192
+MAX_QUEUED_ENTRIES = 500
+"""A cooperative bound for a spool no dashboard consumes: a writer refuses once
+it holds this many names. It stops a looping agent, not a hostile container,
+which can write the mounted directory directly."""
 
 
 def plain_text(value: object, limit: int, *, required: bool = False, truncate: bool = False) -> str:
@@ -69,6 +74,9 @@ def queue_notify(
     fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     temporary = "." + name + ".tmp"
     try:
+        with os.scandir(fd) as scan:
+            if sum(1 for _ in islice(scan, MAX_QUEUED_ENTRIES)) >= MAX_QUEUED_ENTRIES:
+                raise OSError("the notification spool is full until the host consumes it")
         out = os.open(
             temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=fd
         )
