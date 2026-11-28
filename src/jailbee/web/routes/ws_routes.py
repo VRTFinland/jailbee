@@ -162,9 +162,9 @@ async def _push(
                             answered_by=resolution.answered_by,
                         )
                     )
-            subscriber.resolutions.clear()
             for update in [*actions.updates(), *actions.question_updates()]:
                 await outbox.send(update)
+        subscriber.resolutions.clear()
         snapshot = ctx.hub.latest()
         if snapshot is not None:
             page = FrontPage(view=front_page_view(snapshot, ctx.scope, ctx.deps.clock()))

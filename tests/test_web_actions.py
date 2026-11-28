@@ -242,11 +242,19 @@ def test_extra_actions_resolve_opaque_commands_and_obey_unlocks(mounts, orchestr
         stale = next(i for i in items if i["label"] == "List snapshots")
         deps.action_policy.excluded_repos.append("alpha")
         send(ws, "run_menu_item", request_id="excluded", item_id=stale["id"])
-        assert receive(ws, "action_rejected")["request_id"] == "excluded"
+        reply = ws.receive_json()
+        while reply["type"] not in {"action_rejected", "action_started"}:
+            reply = ws.receive_json()
+        assert reply["type"] == "action_rejected" and reply["request_id"] == "excluded"
         deps.action_policy.excluded_repos.clear()
         factory.only.push(snapshot(seq=2))
+        send(ws, "get_action_menus")
+        assert "alpha-one" not in (receive(ws, "action_menus").get("containers") or {})
         send(ws, "run_menu_item", request_id="gone", item_id=stale["id"])
-        assert receive(ws, "action_rejected")["request_id"] == "gone"
+        reply = ws.receive_json()
+        while reply["type"] not in {"action_rejected", "action_started"}:
+            reply = ws.receive_json()
+        assert reply["type"] == "action_rejected" and reply["request_id"] == "gone"
 
 
 def test_web_mount_roots_use_only_web_gathered_kinds_not_ssh(tmp_path, mocker, make_cfg):

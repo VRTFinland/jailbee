@@ -141,7 +141,7 @@ are unchanged. Recording disables the server's wall-time front-page refresh and
 chat polling; tagged seeded snapshots and transcript watches are the update
 sources. Each frame sets page time first, publishes seeded state, waits for I/O,
 then runs due timers and rAF. Subscribe acknowledgements, card settings, container
-details and each replay row's transcript byte offset are readiness barriers.
+details, action-menu replies and each replay row's transcript byte offset are readiness barriers.
 Animation readiness and native compositor waits have real-time deadlines.
 
 `Math.random`, input event `timeStamp` and `requestIdleCallback` are not virtualized.

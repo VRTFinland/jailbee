@@ -21,20 +21,23 @@ from website.webshots.recording import FrameRecorder
 from website.webshots.runner import RunOptions, run
 
 
-@pytest.mark.parametrize("reply", ["card_settings", "container_details_error"])
+@pytest.mark.parametrize("reply", ["card_settings", "container_details_error", "action_menus"])
 def test_ready_waits_for_delayed_server_replies(
     tmp_path: Path, browser: Browser, monkeypatch: pytest.MonkeyPatch, reply: str
 ) -> None:
     delivered = threading.Event()
+    deliveries = 0
     send = _Outbox.send
 
-    async def delayed(self: Any, message: Any) -> None:
+    async def delayed(self: Any, message: Any, *, exclude_none: bool = False) -> None:
+        nonlocal deliveries
         if message.type == reply:
             if reply == "container_details_error" and message.request_id == "superseded":
                 await asyncio.sleep(1)
             await asyncio.sleep(0.3)
-        await send(self, message)
+        await send(self, message, exclude_none=exclude_none)
         if message.type == reply:
+            deliveries += 1
             delivered.set()
 
     monkeypatch.setattr(_Outbox, "send", delayed)
@@ -55,8 +58,11 @@ def test_ready_waits_for_delayed_server_replies(
 
     class Observe(FrameRecorder):
         def step(self, page: Page, kind: str) -> None:
-            if kind == "goto" and reply == "card_settings":
-                assert delivered.is_set(), "ready returned before card settings"
+            if kind == "goto" and reply in {"card_settings", "action_menus"}:
+                assert delivered.is_set(), f"ready returned before {reply}"
+                if reply == "action_menus":
+                    # Hello and the first front page each request a menu snapshot.
+                    assert deliveries == 2
             if kind == "record_start" and reply == "container_details_error":
                 page.evaluate(
                     """version => {
@@ -151,10 +157,10 @@ def test_replay_waits_for_every_delayed_append(
     monkeypatch.setattr(transcripts, "CORPUS", corpus)
     send = _Outbox.send
 
-    async def delayed(self: Any, message: Any) -> None:
+    async def delayed(self: Any, message: Any, *, exclude_none: bool = False) -> None:
         if message.type == "append":
             await asyncio.sleep(0.2)
-        await send(self, message)
+        await send(self, message, exclude_none=exclude_none)
 
     monkeypatch.setattr(_Outbox, "send", delayed)
     fixture = Path("website/shots/fixtures/web-agent-tracer.yaml")
@@ -190,10 +196,10 @@ def test_frame_callbacks_observe_delayed_server_state_at_frame_time(
 ) -> None:
     send = _Outbox.send
 
-    async def delayed(self: Any, message: Any) -> None:
+    async def delayed(self: Any, message: Any, *, exclude_none: bool = False) -> None:
         if message.type == "front_page":
             await asyncio.sleep(0.15)
-        await send(self, message)
+        await send(self, message, exclude_none=exclude_none)
 
     monkeypatch.setattr(_Outbox, "send", delayed)
     fixture = Path("website/shots/fixtures/web-home.yaml")
@@ -257,13 +263,13 @@ def test_readiness_waits_for_delayed_chat_availability(
     monkeypatch.setattr(chat, "availability", delayed)
     send = _Outbox.send
 
-    async def observe(self: Any, message: Any) -> None:
+    async def observe(self: Any, message: Any, *, exclude_none: bool = False) -> None:
         if message.type == "append" and message.chat is not None:
             if message.chat.code == "checking":
                 checked.clear()
             else:
                 checked.set()
-        await send(self, message)
+        await send(self, message, exclude_none=exclude_none)
 
     monkeypatch.setattr(_Outbox, "send", observe)
     fixture = Path("website/shots/fixtures/web-agent-tracer.yaml")
