@@ -51,7 +51,9 @@ def safe_url(url: str) -> str | None:
 
 
 class _LinkSanitiser(Treeprocessor):
-    def __init__(self, md: markdown.Markdown, link_base: LinkBase | None, local_images: bool) -> None:
+    def __init__(
+        self, md: markdown.Markdown, link_base: LinkBase | None, local_images: bool
+    ) -> None:
         super().__init__(md)
         self.link_base = link_base
         self.local_images = local_images
@@ -63,7 +65,8 @@ class _LinkSanitiser(Treeprocessor):
                 if child.tag == "img":
                     resolved = (
                         resolve_file_link(child.get("src", ""), self.link_base)
-                        if self.local_images and self.link_base else None
+                        if self.local_images and self.link_base
+                        else None
                     )
                     if resolved:
                         child.attrib.pop("src", None)
@@ -209,7 +212,9 @@ class _SafeExtension(Extension):
         md.inlinePatterns.register(
             _BareUrl(r"(?<![^\s(\[{'\"*_])https?://[^\s<>\"\x02\x03]+", md), "jailbee_bare_url", 105
         )
-        md.treeprocessors.register(_LinkSanitiser(md, self.link_base, self.local_images), "jailbee_links", 1)
+        md.treeprocessors.register(
+            _LinkSanitiser(md, self.link_base, self.local_images), "jailbee_links", 1
+        )
 
 
 _TABLE_RE = re.compile(r"^\s*\|")
