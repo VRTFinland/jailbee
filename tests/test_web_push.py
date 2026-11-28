@@ -320,3 +320,9 @@ def test_one_shot_push_urls_carry_their_notice_key_for_the_app_to_resolve() -> N
         "/#/repos/alpha/sessions/claude/s"
     )
     assert _payload_url(type="questions", session="s", agent="claude").endswith("?answers=1")
+
+
+def test_a_repo_free_action_notice_clicks_through_to_the_dashboard_root() -> None:
+    url = _payload_url(type="action_succeeded", container="", prefix="")
+    assert url.split("?")[0].endswith("/#/")
+    assert "containers" not in url

@@ -31,8 +31,10 @@ def notification_payload(notice: UserNotification) -> dict[str, Any]:
         )
         if notice.type == "questions":
             url += "?answers=1"
-    else:
+    elif notice.container:
         url = "/#/containers/" + quote(notice.container, safe="")
+    else:
+        url = "/#/"  # a repo-free action: no container to open
     if notice.type in ONE_SHOT_TYPES:
         # Nothing else resolves a one-shot notice: the app resolves this key
         # once it is open and authenticated.

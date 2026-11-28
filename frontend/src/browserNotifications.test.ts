@@ -68,3 +68,12 @@ it('does not throw for unsupported, denied, or failing browser notification impl
     vi.stubGlobal('Notification', class { static permission = 'granted'; constructor() { throw new Error('Unsupported platform') } })
     expect(() => new BrowserNotifications(vi.fn(), vi.fn()).update([notice()], prefs)).not.toThrow()
 })
+
+it('a repo-free action notice (no container) opens the dashboard root', () => {
+    const open = vi.fn()
+    vi.spyOn(window, 'focus').mockImplementation(() => {})
+    const delivery = new BrowserNotifications(open, vi.fn())
+    delivery.update([notice({type: 'action_failed', container: '', session: null, prefix: '', agent: null})], {...defaultNotificationSettings(), browser_enabled: true, enabled_types: ['action_failed']})
+    shown[0].onclick!()
+    expect(open).toHaveBeenCalledWith({name: 'front'})
+})

@@ -17,7 +17,8 @@ export function notificationTarget(notice: UserNotification): RouteLocationRaw {
     if (notice.session && notice.agent && notice.prefix && ['waiting', 'questions', 'agent'].includes(notice.type)) {
         return {name: 'session', params: {prefix: notice.prefix, agent: notice.agent, sessionId: notice.session}, query: notice.type === 'questions' ? {answers: '1'} : {}}
     }
-    return {name: 'container', params: {name: notice.container}}
+    // A repo-free action names no container: its notice opens the dashboard root.
+    return notice.container ? {name: 'container', params: {name: notice.container}} : {name: 'front'}
 }
 
 /** Notices with no ongoing cause: opening their item is what resolves them. */
