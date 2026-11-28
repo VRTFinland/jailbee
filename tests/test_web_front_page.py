@@ -159,6 +159,9 @@ def test_card_resource_values_are_independent_of_terminal_cells() -> None:
     )
     card = view.model_dump()["repos"][0]["containers"][0]["card"]
     assert card == {
+        "context": None,
+        "fresh_tokens": None,
+        "cache_read_tokens": None,
         "history": [],
         "sessions": [],
         "cpu": {"percent": 380.0, "limit_cores": 4, "load_level": "hi"},
@@ -248,7 +251,7 @@ def test_card_sessions_preserve_agent_state_and_real_activity_ages() -> None:
     snap = snapshot_of(repo_group("alpha", container("alpha-one", agent_status=summaries)))
     row = front_page_view(snap, RemoteRepoScope(frozenset()), START).repos[0].containers[0]
     assert [
-        {k: v for k, v in session.items() if k not in {"session_id", "latest_task"}}
+        {k: session[k] for k in ("agent", "state", "activity_age_seconds")}
         for session in row.model_dump()["card"]["sessions"]
     ] == [
         {"agent": "claude", "state": "waiting", "activity_age_seconds": 8.0},

@@ -225,7 +225,9 @@ def test_card_settings_default_and_round_trip(started: tuple[TestClient, str]) -
         default = ws.receive_json()
         assert default["type"] == "card_settings"
         assert default["card"] is None and default["popup"] is None
-        assert [f["name"] for f in default["fields"]][:4] == ["agent", "context", "cpu", "memory"]
+        assert [f["name"] for f in default["fields"]][:6] == [
+            "agent", "agent_timeline", "tokens", "context", "cpu", "memory"
+        ]
         ws.send_json(
             {"type": "set_card_settings", "v": PROTOCOL_VERSION, "card": [], "popup": ["cpu"]}
         )
@@ -286,7 +288,7 @@ def test_legacy_card_selection_applies_new_defaults_once(started, monkeypatch) -
         ws.send_json({"type": "get_card_settings", "v": PROTOCOL_VERSION})
         legacy = ws.receive_json()
         assert legacy["card"] == ["context", "future_card"]
-        assert legacy["popup"] == ["context", "cpu", "future_popup"]
+        assert legacy["popup"] == ["agent_timeline", "tokens", "context", "cpu", "future_popup"]
         ws.send_json(
             {"type": "set_card_settings", "v": PROTOCOL_VERSION, "card": [], "popup": ["cpu"]}
         )
