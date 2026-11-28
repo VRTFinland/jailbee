@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from jailbee.state_service.client import StateClient
@@ -228,10 +230,75 @@ def test_action_completion_and_queue_dismissal_notify_every_scoped_client(
         )
         assert notice.resolved is False
         assert outside.notifications() == excluded.notifications() == {}
+        # A client cannot resolve a notice outside its own scope.
+        for stranger in (outside, excluded):
+            stranger.resolve_notification(notice.key)
+        time.sleep(0.2)
+        assert not one.notifications()[notice.key].resolved
         two.dismiss_action(42)
         wait_until(lambda: one.notifications()[notice.key].resolved, "dismiss resolution")
         wait_until(lambda: two.notifications()[notice.key].resolved, "observer resolution")
         assert one.action_entries() == two.action_entries() == {}
     finally:
         for client in clients:
+            client.close()
+
+
+def test_a_repo_free_action_notice_follows_the_action_s_own_visibility(
+    notification_socket, tmp_path
+):
+    """`stop --all` may touch every repo: a client scoped away from some repo
+    sees neither the action nor its notice, and cannot resolve it."""
+    class Child:
+        stdout = None
+
+        def __init__(self, sock):
+            sock.close()
+
+        def wait(self):
+            return 1
+
+        def kill(self):
+            pass
+
+    running = Running(
+        FakeGatherer(),
+        notification_socket,
+        action_spawn=lambda *args, **kw: Child(kw["prompt_sock"]),
+    )
+    origin, scoped = (
+        StateClient(
+            None,
+            dashboard_id=identity,
+            excluded_prefixes=excluded,
+            version="v1",
+            spawn=lambda: None,
+            backoff=(0.01,),
+        )
+        for identity, excluded in (("origin", ()), ("scoped", ("alpha",)))
+    )
+    for client in (origin, scoped):
+        client.start()
+        wait_until(lambda client=client: client.action_connection() is not None, "connected")
+    try:
+        origin.run_action(
+            RunAction(42, ["stop", "--all"], str(tmp_path), "", "origin", "none", "", "")
+        )
+        wait_until(lambda: bool(origin.notifications()), "origin notice")
+        notice = next(iter(origin.notifications().values()))
+        assert notice.repo_root is None and notice.prefix == ""
+        assert scoped.action_entries() == {}
+        time.sleep(0.2)
+        assert scoped.notifications() == {}
+        scoped.resolve_notification(notice.key)
+        time.sleep(0.2)
+        assert not running.server.notifications.entries[notice.key].resolved
+        assert not origin.notifications()[notice.key].resolved
+        # Once the action itself is gone, its notice stays hidden from the scoped client.
+        origin.dismiss_action(42)
+        wait_until(lambda: origin.notifications()[notice.key].resolved, "dismiss resolution")
+        assert 42 not in running.server._actions
+        assert scoped.notifications() == {}
+    finally:
+        for client in (origin, scoped):
             client.close()

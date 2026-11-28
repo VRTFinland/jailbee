@@ -66,7 +66,7 @@ if TYPE_CHECKING:
     from jailbee.dashboard.runner import ActionCancellation, Spawner
     from jailbee.incus import Incus
     from jailbee.state_service.gatherer import Gatherer
-    from jailbee.state_service.protocol import ResourceSample
+    from jailbee.state_service.protocol import ResourceSample, UserNotification
     from jailbee.state_service.service_probe import ServiceProbe
 
 log = logging.getLogger(__name__)
@@ -299,8 +299,24 @@ class StateServer:
                         and Path(entry.repo_root).is_relative_to(client.cwd_root)
                     )
                 )
+                and self._repo_free_notice_visible(entry, client)
             ]
         )
+
+    def _repo_free_notice_visible(self, entry: UserNotification, client: _Client) -> bool:
+        """A repo-free action (`stop --all`, `orphan ...`) may touch every
+        repository, so its notice is shown exactly where the action is. Once
+        the action is gone, only an unscoped local client still sees it."""
+        if entry.repo_root is not None or entry.type not in ("action_succeeded", "action_failed"):
+            return True
+        from jailbee.state_service.action_notifications import action_key
+
+        action = next(
+            (a for a in self._actions.values() if action_key(a.entry_id) == entry.key), None
+        )
+        if action is not None:
+            return self._in_scope(action, client)
+        return client.transport == "none" and not client.excluded_prefixes
 
     def _card_history(self, groups: list[RepoGroup]) -> dict[str, list[ResourceSample]]:
         return {
