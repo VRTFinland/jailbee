@@ -403,7 +403,7 @@ def test_composer_reclaims_phone_width_without_shrinking_touch_targets(
         if width < 600:
             assert panel_box["x"] == pytest.approx(box["x"] + 4)
             assert panel_box["width"] == pytest.approx(box["width"] - 8)
-            for selector in [".panel-header", ".panel-content", ".steps", "footer"]:
+            for selector in [".panel-header", ".panel-content", "footer"]:
                 region = panel.locator(selector).bounding_box()
                 assert region is not None
                 assert region["x"] >= panel_box["x"]

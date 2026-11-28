@@ -90,7 +90,7 @@ icon and the field's pending-question chip switch modes without losing drafts.
 Both modes use the `collapse_content` icon for **Hide composer**; hiding preserves drafts. The pending-question mode switch is a question icon with a count badge and the accessible name **Back to questions (N)**. The hidden floating edit button retains its pending-count badge. Opening answers
 focuses the selected option or free answer; option letters and arrows select,
 Enter advances and last Next builds the editable message draft, Shift+Enter goes
-back, and Escape leaves a field or folds the sheet. There is no summary step or
+back, and Escape leaves a field or hides the composer. There is no summary step or
 answer-page pagination. E-ink reserves n and m for the transcript pager. The same
 card is used at every width. Recommendation-only questions offer Yes (recommended)
 and Other; Other focuses the note and uses it as the answer. Optional notes stay
