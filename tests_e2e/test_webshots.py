@@ -89,6 +89,17 @@ def test_web_fixture_runs(fixture: Path, tmp_path: Path, browser: Browser) -> No
                     assert page.evaluate("Date.now()") == 1795348800000
             if kind == "wait" and fixture.stem == "web-home":
                 assert page.evaluate("Date.now()") == 1795348800200
+            if fixture.stem in {"web-phone-story", "web-desktop-story"}:
+                if kind == "send":
+                    expect(page.locator("section.entry.user").last).to_contain_text(
+                        "Q1: a \N{EN DASH} Keep it friendly."
+                    )
+                    expect(page.get_by_role("banner").get_by_label("working", exact=True)).to_be_visible()
+                if kind == "reply":
+                    expect(page.locator("section.entry.assistant").last).to_contain_text(
+                        "I'll add a friendly sign-in link for returning members."
+                    )
+                    expect(page.get_by_role("banner").get_by_label("idle", exact=True)).to_be_visible()
 
     result = run(load_world(fixture), RunOptions(web, tmp_path, browser=browser), AssertSignedIn())
     assert result.completed == len(web.steps)
