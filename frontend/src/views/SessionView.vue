@@ -25,10 +25,12 @@ import {apiFetch, Unauthorized} from "../api"
 import PageNav from "../components/PageNav.vue"
 import ToolCall from "../components/ToolCall.vue"
 import {readableBottom} from "../composables/readableBottom"
+import {rootZoom} from "../composables/rootZoom"
 import {questionBlocks} from "../composables/questionBlocks"
 import {answerMessages} from "../composables/answerSources"
 import {usePager} from "../composables/usePager"
 import {useAgentChat} from "../composables/useAgentChat"
+import {trackUnsentWork} from "../reloadDrafts"
 import {useDashboard} from "../dashboard"
 import type {
     EntryContent,
@@ -133,6 +135,7 @@ const answerSessionKey = computed(() => JSON.stringify([prefix.value, agent.valu
 const loadedAnswerSession = ref("")
 const error = ref<string | null>(null)
 const attachments = ref<File[]>([])
+trackUnsentWork(computed(() => attachments.value.length > 0))
 const dashboard = useDashboard()
 const chat = useAgentChat(
     () => !!transcript.value?.chat?.available && agentId.value === null,
@@ -715,8 +718,9 @@ watch(
 </script>
 
 <template>
-    <div :class="{'answer-jump-space': answerJumpSpace}" :style="{'--session-readable-top': `${readableTop}px`, '--composer-height': `${composerHeight}px`}">
+    <div :class="{'answer-jump-space': answerJumpSpace}" :style="{'--session-readable-top': `${readableTop / rootZoom()}px`, '--composer-height': `${composerHeight / rootZoom()}px`, '--session-root-zoom': rootZoom()}">
         <TitleBar @readable-top="readableTop = $event" @jump-to-end="jump('end')" :title="title" :crumbs="crumbs" context="session" :container="sessionContainer" :session="transcript ? {agent: transcript.agent, models: transcript.models, id: transcript.session_id} : null" :follow-count="followCount" :follow-attention="!following" :can-jump-to-end="!!transcript" v-slot="{iconOnlyStatus}">
+            <ContextBar :context="sessionContext" embedded />
             <StatusChip v-if="agentState" :status="agentState.status" :label="agentState.label" :icon-only="iconOnlyStatus" pulse />
             <Button v-if="eink && transcript" class="page-indicator" variant="text" narrow aria-label="Jump to page" @click="openJump()">{{ pager.page.value + 1 }} / {{ pager.pageCount.value }}</Button>
             <span v-if="transcript" class="follow-indicator">
@@ -724,7 +728,7 @@ watch(
                 <span v-if="followCount" class="follow-count" aria-hidden="true">{{ followCount }}</span>
             </span>
         </TitleBar>
-        <ContextBar :context="sessionContext" />
+        <ContextBar v-if="!settings.showTitleBar" :context="sessionContext" />
         <div class="page">
             <p v-if="dashboard && !dashboard.state.connected" class="notice ui-notice">Connecting…</p>
             <p v-if="error" class="notice ui-notice">{{ error }}</p>
@@ -842,7 +846,7 @@ watch(
     .page-indicator { display: inline-flex; }
 }
 .answer-jump-space .page::after {
-    height: max(var(--composer-height), calc(100dvh - var(--session-readable-top)));
+    height: max(var(--composer-height), calc(100dvh / var(--session-root-zoom) - var(--session-readable-top)));
 }
 .agent-composer {
     position: fixed;
