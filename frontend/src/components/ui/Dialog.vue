@@ -159,9 +159,12 @@ onBeforeUnmount(() => window.removeEventListener("resize", place))
         box-shadow: var(--md-elevation-level-2);
         animation-name: ui-sheet-in;
     }
-    [data-theme="eink"] .ui-dialog[data-placement="drawer"],
-    [data-profile="eink"] .ui-dialog[data-placement="drawer"] {
+    [data-theme="eink"] .ui-dialog[data-placement="drawer"] {
         border-left-color: var(--md-hairline);
+        box-shadow: none;
+    }
+    [data-profile="eink"] .ui-dialog[data-placement="drawer"] {
+        border-left-color: var(--md-on-surface);
         box-shadow: none;
     }
 }
