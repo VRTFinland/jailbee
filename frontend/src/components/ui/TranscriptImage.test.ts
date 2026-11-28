@@ -21,7 +21,7 @@ it("loads only when visible and exposes an image control", async () => {
     visible?.([{isIntersecting: true} as IntersectionObserverEntry], {} as IntersectionObserver)
     await flushPromises()
     expect(fetchImage).toHaveBeenCalledOnce()
-    expect(wrapper.get('button[aria-label="Open image full size"]').exists()).toBe(true)
+    expect(wrapper.find('button[aria-label="Open image full size"]').exists()).toBe(true)
     wrapper.unmount()
     expect(disconnect).toHaveBeenCalled()
 })
