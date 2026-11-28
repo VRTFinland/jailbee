@@ -10,9 +10,6 @@ before editing `## Unreleased`.
 
 ### Added
 
-- Add a seeded web dashboard recording harness with shared YAML fixtures,
-  scripted interactions, authenticated serve mode and video-pipeline clip support
-  ([#180](https://github.com/VRTFinland/jailbee/issues/180)).
 - The web transcript reader displays embedded images as lazy thumbnails with a
   full-size view. Its composer accepts file attachments through the picker,
   image paste and drag-and-drop, with removable chips and configurable streaming

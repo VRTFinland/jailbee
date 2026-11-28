@@ -122,9 +122,9 @@ overrides the first animation before the second starts.
 
 ### Embedding a webshot
 
-Set a scene parameter such as `shot: webshot:phone-story` in `script.yaml`.
-The renderer resolves it from `website/shots/fixtures/phone-story.yaml`,
-regenerating `.local/webshots/phone-story/clip.mp4` and `markers.json` when
+Set a scene parameter such as `shot: webshot:web-phone-story` in `script.yaml`.
+The renderer resolves it from `website/shots/fixtures/web-phone-story.yaml`,
+regenerating `.local/webshots/web-phone-story/clip.mp4` and `markers.json` when
 missing or when the fixture or built browser assets change. If the browser app
 is missing, the renderer builds it with `make web`. A cache miss invokes the webshots harness in the
 project's `e2e` dependency group; a cache hit does not start it.
