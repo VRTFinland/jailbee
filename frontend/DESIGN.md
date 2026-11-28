@@ -2,7 +2,7 @@
 
 For agents and contributors building or changing a screen of the browser app.
 The decisions behind it are in [ADR 0007](../docs/adr/0007-web-dashboard-design-system.md):
-Material 3 with tonal surfaces (menu surfaces and desktop drawers use level-2 shadow elevation), one blue seed, Reka UI as a
+Material 3 with tonal surfaces (menu surfaces and desktop drawers use level-2 shadow elevation), independent theme and palette choices, Reka UI as a
 headless behaviour library only inside the primitives, Inter and Material
 Symbols bundled. The `/ui` gallery (logged in, linked from no menu) shows every
 token and primitive under each theme and display profile. It is the visual
@@ -49,7 +49,7 @@ All live in `src/components/ui/`.
 | Multi-container selection | `SelectionBar` | `count`, server-owned `actions` (`verb`, `label`, `danger`); emits `select` or `close`, with no browser confirmation. Tonal rounded bar, wrapping full-size controls and explicit empty intersection. The Actions gallery shows populated and empty states in every theme/profile. Lists position it floating at the bottom and reserve trailing space; Escape/close reset selection. Cards reuse `ListRow` selection styling and suppress navigation/details gestures while selecting. |
 | A container action trigger | `ActionMenu` | Server-owned opaque `items` (`id`, `label`, `section`, `danger`), `select` emits only the id. Full-size labelled more button; Lifecycle/Git headings and PR/Network/More submenus, scoped portals and keyboard navigation. Slash-separated server sections (for example `More/Snapshots`) add one grouped submenu inside More; snapshot/service/mount/orchestration/autostart leaves keep their opaque ids and danger styling. Drive `v-model:open` for card right-click. The Actions gallery shows its trigger and section data in every theme/profile. |
 | A list of actions behind a button | `Menu` | `label`, `items` (`MenuItem`: `value`, `label`, optional `icon`, `disabled`, `variant: "danger"`), `select` event with the value. The trigger goes in `#trigger`. |
-| A non-modal question set | `AnswerPanel` | Content-height sheet with a fixed header and footer around the question-only scroll area, capped by `--md-layout-answer-max`; one step per question, option rows, collapsed optional notes and icon footer controls. The title is the Show Q<n> in conversation action, with full question tooltip and older-source marker; no step dots or folded header-only state. Discard uses the trash icon and inline confirmation. Last Next builds the normal message draft for review; there is no summary or separate Send action. `v-model:answers` supports externally owned drafts. The reader supplies one number-ordered sequence over the latest source and edited drafts; source-aware steps mark older questions with readable message labels in tooltips and accessible labels, never raw ids. Equal numbers sort earlier-source first and qualify only duplicate-number lines in the send preview. Merge updates retain open state, the current source/number step and input focus; never key the component by sequence membership. Send and confirmed Discard cover the whole sequence; persistence stays per source. The composer owns placement and the reader reserves transcript space; this primitive never traps focus. |
+| A non-modal question set | `AnswerPanel` | Content-height sheet with a fixed header and footer around the question-only scroll area, capped by `--md-layout-answer-max`; one step per question, option rows, collapsed optional notes and grouped footer controls (note/discard left, previous/next right). The title is the Show Q<n> in conversation action, with full question tooltip and older-source marker; no step dots or folded header-only state. Discard uses the error-coloured trash icon and inline confirmation. Last Next becomes primary Send and submits the completed sequence. Question bodies and options use the server's existing sanitised Markdown renderer; the browser requests rendering for the combined question content, including questions assembled across transcript entries and stored drafts. `v-model:answers` supports externally owned drafts. The reader supplies one number-ordered sequence over the latest source and edited drafts; source-aware steps mark older questions with readable message labels in tooltips and accessible labels, never raw ids. Equal numbers sort earlier-source first and qualify only duplicate-number lines in the send preview. Merge updates retain open state, the current source/number step and input focus; never key the component by sequence membership. Send and confirmed Discard cover the whole sequence; persistence stays per source. The composer owns placement and the reader reserves transcript space; this primitive never traps focus. |
 | A shared action queue entry | `QueueEntry` | Command, target, explicit origin label, state, last three output lines, error/refusal and finished-only Dismiss. `v-model:expanded` shows retained full output and follows its bottom on initial expanded mount, appended output and layout resize; collapsing or unmounting stops that follow. The default slot composes an inline `CommandQuestion` for a local critical/output dialog; "Continue in background" preserves expansion in the drawer and defers only this tab's pending question. `question` exposes Answer through the existing command-question dialog; `newOutput` exposes an explicit update, with `refresh`, `answer` and `dismiss` events. The caller freezes both collapsed and expanded output under the e-ink display profile. The Queue entries gallery covers every state, empty output, expanded output, questions and new-output notice in every theme/profile. |
 | Retained command output | `CommandOutput` | `text` is always inert text, never HTML. ANSI SGR foreground/emphasis maps to semantic indicator tokens; other controls and incomplete escape sequences are stripped. `diff` marks additions, removals, headers and hunks; `collapsed` keeps the last three lines without losing earlier SGR state. `outbox` renders the CLI's schema-1 overview as read-only `ListRow` proposals, with raw-output fallback while incomplete or on failure. The Command output gallery covers colours, diff, list and inline critical questions in every theme/profile. E-ink indicator tokens provide black ink on a white backing. |
 | A command's prompt-channel question | `CommandQuestion` | All five `CommandPrompt` kinds, original titles/defaults/detail/error, choice ids as answers, password input for secrets. `answer`, `cancel` (abort), `later` (tab-local defer); `canAnswer`/`reason` and `pending` disable submissions without hiding the reason. Place in `Dialog` for desktop-centred/mobile-sheet presentation; closing the dialog means Later, never Cancel. The Actions gallery covers every kind, denied authorization, pending submission and prompt validation errors in every theme/profile. No answer persistence. |
@@ -69,7 +69,10 @@ file tool calls when a session link base is available. External non-fragment lin
 in a new tab with `noopener noreferrer nofollow`; fenced code stays unlinked.
 Bare links leave closing emphasis and sentence punctuation outside
 the URL. Scheme checks inspect only the preceding token, never rescan all earlier prose.
-The browser renders that HTML without a second linkification pass.
+The browser renders that HTML without a second linkification pass. Numbered-question
+content is sent to the existing server sanitizer for rendering after the browser
+combines related question fragments and stored drafts; it is not delivered as HTML
+fields over the transcript WebSocket.
 
 `Button` and `IconButton` also accept `compact` for the transcript reader's
 compact gallery controls. Drawn chrome is compact, but a pseudo-element extends
@@ -96,9 +99,9 @@ field. A new active question source selects answer mode. The sheet's Write messa
 icon and the field's pending-question chip switch modes without losing drafts.
 Both modes use the `collapse-content` icon for **Hide composer**; hiding preserves drafts. The pending-question mode switch is a question icon with a count badge and the accessible name **Back to questions (N)**. The hidden floating edit button retains its pending-count badge. Opening answers
 focuses the selected option or free answer; option letters and arrows select,
-Enter advances and last Next builds the editable message draft, Shift+Enter goes
-back, and Escape leaves a field or hides the composer. There is no summary step or
-answer-page pagination. E-ink reserves n and m for the transcript pager. The same
+Enter advances and the last-question forward control becomes Send, submitting
+completed answers; Shift+Enter goes back, and Escape leaves a field or hides the
+composer. There is no summary step or answer-page pagination. E-ink reserves n and m for the transcript pager. The same
 card is used at every width. Recommendation-only questions offer Yes (recommended)
 and Other; Other focuses the note and uses it as the answer. Optional notes stay
 collapsed behind an active-when-filled icon. Footer icons have accessible names
@@ -107,9 +110,11 @@ highlight the question, pausing follow. In normal scrolling its full source bloc
 ends just above the composer, retaining context above it; a block taller than the
 reading area starts below the title bar instead. E-ink keeps pager placement. The first visible appearance of each answer set per page view also shows its current question and pauses follow, including session open with pending questions; collapsed composers wait until answers open. Updates or new sources merged into an already shown set do not repeat that automatic jump; every merged source is marked shown. A disjoint set can jump again. If an opening question has no rendered destination, the reader falls back to the transcript end. The expanded composer uses `Field` with `multiline auto-grow`: one initial row,
 six visible rows maximum, no manual resize or insert-newline button. Enter sends,
-Shift+Enter inserts a newline and `enterkeyhint="send"` stays. Render the narrow
-polite status line only when it has text. Below 600px, the card reaches the safe-area edges with 4px inner side padding
-and control gaps. Answer-panel headers and bodies use the same compact side
+Shift+Enter inserts a newline and `enterkeyhint="send"` stays. The composer and
+answer panel sit in a full-width footer with content aligned to the transcript
+column; there is no composer status line. A failed send styles the stable-size Send
+control as a retry action; hover/focus or touch long-press exposes the reason.
+Below 600px, the footer content uses compact side padding and control gaps. Answer-panel headers and bodies use the same compact side
 padding, with full-size step/header/footer targets; e-ink keeps its page tap-zone offsets. Larger screens keep
 16px outer offsets and 8px inner padding/gaps. The card has no bottom padding beyond
 the reader's safe-area guard; the reader measures its actual height for trailing
@@ -150,7 +155,7 @@ a component. The names are Material 3 roles under the `md` prefix.
 | Surfaces | `--md-surface`, `--md-surface-container*` (`-lowest`, `-low`, plain, `-high`, `-highest`) | Page and card backgrounds; tonal elevation instead of shadows. |
 | Content on surfaces | `--md-on-surface`, `--md-on-surface-variant` | Text and icons; variant for secondary text. |
 | Outlines | `--md-outline`, `--md-outline-variant` | Strong and quiet borders, dividers. |
-| E-ink hairline | `--md-hairline` | A border only the e-ink theme draws (transparent in light and dark), where e-ink has no tints to tell surfaces apart. |
+| E-ink hairline | `--md-hairline` | Quiet outline role for card and surface separation, with stronger black hairlines in the e-ink theme. |
 | Scrim | `--md-scrim` | The dimming behind a modal: transparent in the e-ink theme, and overlays in the e-ink profile drop it too. |
 | Primary | `--md-primary`, `--md-on-primary`, `--md-primary-container`, `--md-on-primary-container` | Accent, primary buttons, selection, notices. |
 | Error | `--md-error`, `--md-on-error`, `--md-error-container`, `--md-on-error-container` | Failures, danger buttons, field errors. |
@@ -197,8 +202,8 @@ The theme (`light`, `dark`, `eink`) sets colours; the display profile
 the e-ink profile is valid.
 
 The e-ink theme is black on white: no greys for text, no tints, no state
-layers, `--md-hairline` borders, underlined links. Shape, type, spacing and hit targets
-carry over unchanged. The e-ink profile never animates (`--md-motion-duration` is
+layers, black `--md-hairline` borders, underlined links. Shape, type, spacing and hit targets
+carry over unchanged. The palette is ignored in e-ink. The e-ink profile never animates (`--md-motion-duration` is
 0ms), turns pages instead of scrolling, and has no dimming backdrops: the
 overlay primitives drop the scrim and draw a hairline border instead. No
 component draws a shadow in the e-ink theme or profile. Menu-family surfaces
@@ -220,11 +225,18 @@ and desktop drawers use the shared level-2 elevation in light/dark. Under
   waiting/working/idle with a waiting badge, and Jump to. In-place submenus have
   a back row; Escape backs out one level and closing resets the view. Entering
   focuses the first row; returning restores the originating row. Normal menus
-  scroll; e-ink uses measured whole-row pagination for each view. Settings alone
-  holds fonts, theme, follow, thinking, agent context, device name and log out.
+  scroll; e-ink uses measured whole-row pagination for each view. Quick settings
+  starts with icon controls for theme, palette and interface scale, then context
+  rows, Keyboard shortcuts and Settings. E-ink remains selectable only in Settings.
+  Theme and palette are independent; interface scale applies across UI type, spacing,
+  icons and controls. Existing font-size settings layer on top, and text inputs remain
+  at least 16px on coarse pointers. These are browser preferences, not YAML config
+  fields.
 - Container-card context ancestors keep normal prominence. Use the card's tree
   connectors and nesting, plus the e-ink context hairline, rather than `ListRow`'s
-  dimmed `context` treatment. Filtered front pages omit repositories without visible
+  dimmed `context` treatment. Web family groups use a header and equal-width grid
+  of same-size cards, with no tree glyphs in names; the terminal dashboard retains
+  its tree markers. Filtered front pages omit repositories without visible
   containers and show one quiet/stopped aggregate footer with Show all. An empty
   repository with server-offered actions retains its heading so New container
   remains reachable. Repository heading menus reuse `Menu` + `IconButton` with
@@ -242,8 +254,9 @@ and desktop drawers use the shared level-2 elevation in light/dark. Under
   Repository pages retain local quiet-container expansion. Preserve surviving cards' order
   across snapshot updates. At 48rem
   (`--md-layout-content-max`; media queries repeat its value because `var()` is
-  unavailable there), independent cards use two columns. Tree rows remain
-  full-width so connectors do not cross columns.
+  unavailable there), independent cards use two columns. Family groups span the
+  grid and contain normal-size cards. Tree rows remain full-width so connectors do
+  not cross columns.
 - **Container cards** preferences are shared by every web user and device on the server, unlike the browser-local
   display settings. The server supplies field names, labels, defaults and fixed
   order; keep Card and Popup selections independent. A null list uses defaults,
