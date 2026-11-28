@@ -49,7 +49,9 @@ def test_child_reports_from_broker_store(tmp_path):
             },
             now=100,
         )
-    notices = child_reports(store, "parent-uuid", "alpha-parent", "alpha", "/repo")
+    notices, _cursor = child_reports(
+        store, "parent-uuid", "alpha-parent", "alpha", "/repo", children={"alpha-worker"}
+    )
     assert len(notices) == 2
     assert all(n.container == "alpha-worker" and n.type == "child" for n in notices)
     assert all("parent" in n.title and "worker" in n.title for n in notices)

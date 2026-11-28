@@ -77,6 +77,15 @@ class UserNotificationRow(SQLModel, table=True):
     payload: str
 
 
+class NotificationSourceCursor(SQLModel, table=True):
+    """Last observed broker sequence, retained beyond notification history pruning."""
+
+    __tablename__ = "notification_source_cursor"
+
+    key: str = Field(primary_key=True)
+    value: int
+
+
 class PoolIP(SQLModel, table=True):
     """One IP for one hostname in one repo's ACL pool."""
 

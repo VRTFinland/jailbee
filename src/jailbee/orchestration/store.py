@@ -565,6 +565,15 @@ class BrokerStore:
         )
         return rows[0] if rows else None
 
+    def report_page(self, uuid: str, *, after: int, limit: int = 100) -> list[StoredItem]:
+        """Observe a bounded page of reports, including already acknowledged messages."""
+        return self._items(
+            f"SELECT {_ITEM_COLS} FROM items WHERE recipient_uuid=? AND seq>? "
+            "AND type='message' AND kind_or_state IN ('done', 'blocked') "
+            "ORDER BY seq LIMIT ?",
+            (uuid, after, limit),
+        )
+
     def history(self, uuid: str) -> list[StoredItem]:
         return self._items(
             f"SELECT {_ITEM_COLS} FROM items WHERE recipient_uuid=? ORDER BY seq", (uuid,)

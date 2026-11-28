@@ -129,6 +129,9 @@ class StateServer:
         from jailbee.state_service.notifications import NotificationProducer
 
         self.notifications = NotificationProducer(load_notifications(engine) if engine else ())
+        from jailbee.db.notifications import load_cursors
+
+        self._notification_cursors = load_cursors(engine) if engine else {}
         self._view_incus = view_incus
         self._action_spawn = action_spawn
         self._engine = engine
@@ -163,6 +166,7 @@ class StateServer:
         self._idle_since = clock()
         self._wake = asyncio.Event()
         self._notification_lock = asyncio.Lock()
+        self._notifications_dirty = False
 
     async def serve(self, path: Path) -> None:
         """Serve on ``path`` until shut down or idle for ``idle_timeout``."""
@@ -225,7 +229,21 @@ class StateServer:
             )
             if result is not None:
                 if isinstance(result, Snapshot):
-                    if self.notifications.observe(result):
+                    from jailbee.state_service.child_notifications import observe_reports
+
+                    changed = self.notifications.observe(result)
+                    reports, cursors = await asyncio.to_thread(
+                        observe_reports, result, dict(self._notification_cursors)
+                    )
+                    for entry in reports:
+                        if entry.key not in self.notifications.entries:
+                            changed |= self.notifications.publish(entry)
+                    self._notification_cursors.update(cursors)
+                    take = getattr(self._gatherer, "take_notifications", None)
+                    if take is not None:
+                        for entry in take():
+                            changed |= self.notifications.ingest(entry)
+                    if changed or cursors:
                         await self.publish_notifications()
                     self._history.record(result)
                     # Recording happens on the loop; only read-only downsampling
@@ -234,6 +252,9 @@ class StateServer:
                     result = replace(result, resource_history=history)
                     self._latest = result
                 await self._broadcast(encode(result))
+            if self._notifications_dirty:
+                self._notifications_dirty = False
+                await self.publish_notifications()
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._wake.wait(), TICK_SECONDS)
 
@@ -245,9 +266,11 @@ class StateServer:
 
                 try:
                     await asyncio.to_thread(
-                        save, self._engine, list(self.notifications.entries.values())
+                        save, self._engine, list(self.notifications.entries.values()),
+                        dict(self._notification_cursors),
                     )
                 except Exception:
+                    self._notifications_dirty = True
                     log.exception("Could not persist user notifications")
             for recipient in list(self._clients):
                 self._send_action(recipient, self._notification_state(recipient))
@@ -940,6 +963,13 @@ class StateServer:
         self._actions[finish.entry_id] = entry
         self._broadcast_action(entry if interrupted else finish)
         self._action_changed(entry)
+        if not interrupted:
+            from jailbee.state_service.action_notifications import action_notification
+
+            notice = action_notification(entry)
+            if notice.key not in self.notifications.entries:
+                self._notifications_dirty |= self.notifications.publish(notice)
+                self._wake.set()
         self._prune_finished_actions()
 
     def _prune_finished_actions(self) -> None:
@@ -961,7 +991,11 @@ class StateServer:
         self._queue_persist(entry.entry_id, entry)
 
     def _action_dismissed(self, entry_id: int) -> None:
+        from jailbee.state_service.action_notifications import action_key
+
         self._queue_persist(entry_id, None)
+        self._notifications_dirty |= self.notifications.resolve(action_key(entry_id))
+        self._wake.set()
 
     def _queue_persist(self, entry_id: int, entry: ActionEntry | None) -> None:
         if self._engine is None or self._persistence_closed:

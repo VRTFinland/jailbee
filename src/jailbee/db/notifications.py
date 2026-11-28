@@ -6,7 +6,7 @@ from pydantic import TypeAdapter
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, select
 
-from jailbee.db.models import UserNotificationRow
+from jailbee.db.models import NotificationSourceCursor, UserNotificationRow
 from jailbee.state_service.protocol import UserNotification
 
 log = logging.getLogger(__name__)
@@ -27,7 +27,14 @@ def load(engine: Engine) -> list[UserNotification]:
     return entries
 
 
-def save(engine: Engine, entries: list[UserNotification]) -> None:
+def load_cursors(engine: Engine) -> dict[str, int]:
+    with Session(engine) as session:
+        return {row.key: row.value for row in session.exec(select(NotificationSourceCursor)).all()}
+
+
+def save(
+    engine: Engine, entries: list[UserNotification], cursors: dict[str, int] | None = None
+) -> None:
     """Replace the producer's state atomically, including retention deletions."""
     keys = {entry.key for entry in entries}
     with Session(engine) as session:
@@ -41,4 +48,6 @@ def save(engine: Engine, entries: list[UserNotification]) -> None:
                     payload=_ADAPTER.dump_json(entry).decode(),
                 )
             )
+        for key, value in (cursors or {}).items():
+            session.merge(NotificationSourceCursor(key=key, value=value))
         session.commit()
