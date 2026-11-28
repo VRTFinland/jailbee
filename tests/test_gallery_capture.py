@@ -11,9 +11,14 @@ Image = pytest.importorskip("PIL.Image")
 from tests_e2e.test_gallery_snapshots import capture_overlay  # noqa: E402
 
 
-def png(colour, size):
+def png(colour, size, *, ink=True):
+    from PIL import ImageDraw
+
     buffer = BytesIO()
-    Image.new("RGB", size, colour).save(buffer, format="PNG")
+    image = Image.new("RGB", size, colour)
+    if ink:
+        ImageDraw.Draw(image).rectangle((30, size[1] - 230, 100, size[1] - 220), fill="white")
+    image.save(buffer, format="PNG")
     return buffer.getvalue()
 
 
@@ -32,6 +37,20 @@ def test_overlay_capture_crops_visible_viewport_at_large_document_scroll(mocker)
     with Image.open(BytesIO(capture_overlay(page, overlay))) as image:
         assert image.size == (350, 200)
         assert image.getpixel((175, 100)) == (0, 0, 255)
+
+
+def test_overlay_capture_retries_unpainted_frame_and_never_accepts_blank(mocker):
+    page, overlay = mocker.MagicMock(), mocker.MagicMock()
+    overlay.bounding_box.return_value = {"x": 20, "y": 600, "width": 350, "height": 200}
+    page.viewport_size = {"width": 390, "height": 844}
+    blank = png("white", (390, 844), ink=False)
+    page.screenshot.side_effect = [blank, png("blue", (390, 844))]
+    with Image.open(BytesIO(capture_overlay(page, overlay))) as image:
+        assert image.getpixel((175, 100)) == (0, 0, 255)
+    page.screenshot.side_effect = None
+    page.screenshot.return_value = blank
+    with pytest.raises(pytest.fail.Exception, match="paint"):
+        capture_overlay(page, overlay)
 
 
 def test_overlay_capture_retries_when_placement_changes_during_capture(mocker):

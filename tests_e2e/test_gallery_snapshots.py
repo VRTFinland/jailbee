@@ -47,10 +47,17 @@ def capture_overlay(page: Page, overlay: Locator) -> bytes:
             x = max(0, min(round(box["x"]), image.width - width))
             y = max(0, min(round(box["y"]), image.height - height))
             cropped = image.crop((x, y, x + width, y + height))
+            # DOM visibility/RAF do not guarantee compositor pixels after a
+            # beyond-viewport group capture. Every sample portal contains text;
+            # require painted contrasting ink before allowing a reference write.
+            histogram = cropped.convert("L").histogram()
+            shades = [shade for shade, count in enumerate(histogram) if count]
+            if shades[-1] - shades[0] < 32 or sum(histogram) - max(histogram) < 20:
+                continue
             result = BytesIO()
             cropped.save(result, format="PNG")
             return result.getvalue()
-    pytest.fail("Gallery overlay geometry did not settle during viewport capture")
+    pytest.fail("Gallery overlay geometry or painted text did not settle during viewport capture")
 
 
 def capture_group(page: Page, group: Locator) -> bytes:
@@ -310,6 +317,8 @@ def test_overlay_capture_matches_visible_portal_after_long_gallery_scroll(
     expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible()
     page.evaluate("document.fonts.ready")
     panel = page.get_by_role("region", name="E-ink theme, e-ink profile", exact=True)
+    for group in panel.locator(".group").all():
+        capture_group(page, group)
     trigger = panel.get_by_role("button", name="Open centred dialog", exact=True)
     trigger.scroll_into_view_if_needed()
     assert page.evaluate("scrollY") > 844
