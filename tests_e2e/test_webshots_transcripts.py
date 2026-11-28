@@ -29,6 +29,9 @@ def test_question_answer_and_reply(tmp_path: Path, browser: Browser) -> None:
                 expect(
                     page.get_by_role("banner").get_by_role("img", name="working", exact=True)
                 ).to_have_count(0)
+                expect(
+                    page.get_by_role("banner").get_by_role("img", name="idle", exact=True)
+                ).to_be_visible()
             if kind == "goto" and page.url.endswith("/#/"):
                 expect(page.locator('[data-session-status="idle"]')).to_be_visible()
 
