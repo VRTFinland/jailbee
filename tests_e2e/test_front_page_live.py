@@ -191,7 +191,7 @@ def test_desktop_details_hover_focus_pin_and_dismiss(server: E2EServer, logged_i
     expect(ring).to_be_visible()
     page.mouse.move(1200, 800)
     page.get_by_role("link", name="main", exact=True).focus()
-    page.wait_for_timeout(450)
+    page.wait_for_timeout(850)
     expect(page.get_by_role("dialog", name="main", exact=True)).to_have_count(0)
     page.keyboard.press("Shift+Tab")
     expect(ring).to_be_focused()

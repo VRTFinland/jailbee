@@ -55,7 +55,7 @@ describe("ContainerCard details", () => {
         vi.stubGlobal('matchMedia', vi.fn((query: string) => ({matches: query === '(pointer: fine)'})))
         const card = mount(ContainerCard, {props: {row}, attachTo: document.body, global: {plugins: [createAppRouter(createMemoryHistory())]}})
         await card.trigger('pointerenter', {pointerType: 'mouse'})
-        await vi.advanceTimersByTimeAsync(400)
+        await vi.advanceTimersByTimeAsync(800)
         const close = document.querySelector('[aria-label="Close container details"]') as HTMLButtonElement
         close.focus()
         await card.trigger('pointerleave')
@@ -94,7 +94,7 @@ describe("ContainerCard details", () => {
         const card = mount(ContainerCard, {props: {row}, attachTo: document.body, global: {plugins: [createAppRouter(createMemoryHistory())]}})
         ;(card.get('a').element as HTMLAnchorElement).focus()
         await card.trigger('pointerenter', {pointerType: 'mouse'})
-        await vi.advanceTimersByTimeAsync(400)
+        await vi.advanceTimersByTimeAsync(800)
         expect(document.querySelector('[role="dialog"]')).not.toBeNull()
         await card.trigger('pointerleave')
         await vi.advanceTimersByTimeAsync(250)
@@ -199,9 +199,13 @@ describe("ContainerCard details", () => {
         const ring = card.get('button[aria-label="Show details for alpha"]')
         expect(ring.element.closest('a')).toBeNull()
         await card.trigger('pointerenter', {pointerType: 'mouse'})
-        await vi.advanceTimersByTimeAsync(399)
+        await vi.advanceTimersByTimeAsync(400)
+        expect(document.querySelector('[role="dialog"]')).toBeNull()
         expect(send).not.toHaveBeenCalled()
+        await vi.advanceTimersByTimeAsync(399)
+        expect(document.querySelector('[role="dialog"]')).toBeNull()
         await vi.advanceTimersByTimeAsync(1)
+        expect(document.querySelector('[role="dialog"]')).not.toBeNull()
         expect(send).toHaveBeenCalledTimes(1)
         const request = send.mock.calls[0][0]
         handlers.onMessage({type: 'container_details', v: PROTOCOL_VERSION, request_id: request.request_id,

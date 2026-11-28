@@ -14,7 +14,12 @@ before editing `## Unreleased`.
   full-size view. Its composer accepts file attachments through the picker,
   image paste and drag-and-drop, with removable chips and configurable streaming
   limits. Files are written as the container user before sending their paths;
-  trailing attachment lines appear as file-name chips in the transcript
+  trailing attachment lines appear as file-name chips in the transcript. Both
+  composer modes use a close icon for **Hide composer**, preserving drafts.
+  Phone composers reclaim side space for the message while keeping safe-area
+  insets, e-ink page-turn margins and full-size touch targets in message and
+  answer modes. Question jumps align the complete source block above the composer
+  to retain earlier context; tall questions start below the title bar instead
   ([#179](https://github.com/VRTFinland/jailbee/issues/179)).
 - Web container cards and details show Claude context sizes and window fullness,
   with warnings for large contexts. Details add a ten-minute agent-state timeline,
@@ -40,9 +45,9 @@ before editing `## Unreleased`.
   hide empty repository groups and aggregate quiet/stopped containers in one
   footer with Show all. Repository pages retain local quiet-container expansion,
   orchestrators stay visible in a connected tree, and wide screens use two columns.
-  Hovering a card or focusing its ring opens desktop details, clicking the ring
-  toggles visible pinning, and touch opens a bottom sheet, with per-session tasks
-  and side-by-side ten-minute in-memory CPU/memory history. Unpinned hover details
+  Hovering a card for 800 ms or focusing its ring immediately opens desktop details;
+  clicking the ring toggles visible pinning, and touch opens a bottom sheet, with
+  per-session tasks and side-by-side ten-minute in-memory CPU/memory history. Unpinned hover details
   close on pointer leave even with retained row focus; focus inside keeps them
   open until focus leave, and dismissal restores focus to the ring when needed.
   Card histories are bounded without per-card subscriptions.
@@ -82,7 +87,7 @@ before editing `## Unreleased`.
   The answer sheet shares the status line, hides optional notes behind an icon,
   offers Yes/Other for recommendation-only questions, and uses compact footer
   icons with shortcut tooltips. Opening it or changing steps reveals the question
-  below the title bar and pauses follow. **Discard answers** requires inline confirmation
+  above the composer (or via the e-ink pager) and pauses follow. **Discard answers** requires inline confirmation
   (**Keep answers** / **Confirm discard answers**). The reader opens at the latest
   messages (the last page on e-ink), except when a message anchor is specified;
   reading positions are not remembered. Numbered questions open a non-modal answer

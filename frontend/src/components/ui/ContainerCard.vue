@@ -14,6 +14,8 @@ import StatusChip from "./StatusChip.vue"
 import {agentStatus, cardStatus, listStatuses} from "./status"
 import type {IconName} from "./material-symbols/paths"
 
+const HOVER_OPEN_DELAY_MS = 800
+
 const props = defineProps<{row: ContainerRow; context?: boolean; details?: ContainerDetailsView}>()
 const descriptionId = useId()
 const dashboard = useDashboard()
@@ -69,7 +71,7 @@ function enter(event?: PointerEvent) {
     inRow = true
     clearTimer()
     if (event?.pointerType === 'touch' || (typeof matchMedia !== 'undefined' && !matchMedia('(pointer: fine)').matches)) return
-    if (!open.value) timer = setTimeout(() => { openedBy = 'hover'; show() }, 400)
+    if (!open.value) timer = setTimeout(() => { openedBy = 'hover'; show() }, HOVER_OPEN_DELAY_MS)
 }
 function leave() {
     clearTimer()
