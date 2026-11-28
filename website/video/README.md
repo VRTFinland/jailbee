@@ -80,7 +80,9 @@ The seed is best effort, not a guarantee of identical regenerated audio.
 
 ElevenLabs narration can include delivery directions such as `[excited]` and
 `[whispers]`. They are sent unchanged to synthesis but omitted from captions,
-SRT and phrase matching. Every closed, nonnested square-bracket span is treated
+SRT and phrase matching. A direction separates words even without surrounding
+spaces: `Hello[pause]world` becomes `Hello world`. Every closed, nonnested
+square-bracket span is treated
 as a direction, even if it is not a recognized tag; write spoken bracketed text
 without square brackets. Unmatched brackets are retained; inside nested brackets,
 only the innermost closed, nonnested spans are removed.
@@ -89,9 +91,12 @@ For ElevenLabs, `tts --dry-run` lists missing scenes and estimates credits at
 approximately 0.41 per character, including tags. This is an estimate, not a
 quote. Synthesis sends up to 100 characters of tag-stripped neighbouring
 narration as continuity context; context is not part of the cache key. The
-[`eleven_v4` text-to-speech limit](https://elevenlabs.io/docs/overview/models#character-limits)
-is 100,000 characters per request, including tags; longer missing scenes are
-rejected before any synthesis calls.
+[model-specific text-to-speech limits](https://elevenlabs.io/docs/overview/models#character-limits)
+include tags: `eleven_v4` 100,000 characters, `eleven_v3` 5,000,
+`eleven_flash_v2_5` 40,000, `eleven_flash_v2` 30,000, and
+`eleven_multilingual_v1`, `eleven_multilingual_v2`, `eleven_english_sts_v1`
+and `eleven_english_sts_v2` 10,000 each. Unknown ElevenLabs models are refused;
+longer missing scenes are rejected before any synthesis calls.
 
 Write narration as speech: "one point seven", "jailbee dot gisgro dot io",
 "star dot example dot com". The page shows the literal form. The captions are

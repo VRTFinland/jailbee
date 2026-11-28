@@ -27,6 +27,7 @@ from urllib.parse import urlencode
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from elevenlabs import estimate_credits
 from elevenlabs import synthesize as synthesize_elevenlabs
 from elevenlabs import validate_length
 from pipeline import (
@@ -41,7 +42,6 @@ from pipeline import (
     captions,
     group_words,
     load_episode,
-    strip_tags,
     timeline,
     total_length,
 )
@@ -53,8 +53,6 @@ CACHE = HERE.parents[1] / ".local" / "video-cache"
 OUT = HERE / "out"
 DEFAULT_EPISODE = HERE / "episodes" / "jailbee-1-7"
 VIEWPORTS = {"main": (1920, 1080), "short": (1080, 1920)}
-ESTIMATED_CHARS_PER_SECOND = 15.0
-"""Only for previewing a scene whose clip has not been generated yet."""
 
 
 def chrome() -> str:
@@ -75,7 +73,7 @@ def words_path(episode: Episode, scene: Scene) -> Path:
 
 
 def load_words(episode: Episode, scene: Scene) -> list[Word]:
-    """Cached word timings, or none (a preview before `render.py tts`)."""
+    """Load cached word timings; fail if synthesis has not supplied them."""
     path = words_path(episode, scene)
     if not path.is_file():
         raise SystemExit(
@@ -108,7 +106,7 @@ def ensure_clips(episode: Episode, scenes: Sequence[Scene], *, dry_run: bool) ->
         for scene in missing:
             print(f"tts: {scene.id}")
         if episode.tts.model.startswith("eleven_"):
-            print(f"tts: approximately {chars * 0.41:.2f} credits")
+            print(f"tts: approximately {estimate_credits(chars):.2f} credits")
         return
     if not missing:
         return
@@ -130,9 +128,9 @@ def ensure_clips(episode: Episode, scenes: Sequence[Scene], *, dry_run: bool) ->
         print(f"tts: {scene.id}")
         try:
             index = episode.scenes.index(scene)
-            previous = strip_tags(episode.scenes[index - 1].narration)[-100:] if index else ""
+            previous = episode.scenes[index - 1].narration if index else ""
             following = (
-                strip_tags(episode.scenes[index + 1].narration)[:100]
+                episode.scenes[index + 1].narration
                 if index + 1 < len(episode.scenes)
                 else ""
             )
@@ -159,16 +157,12 @@ def ensure_clips(episode: Episode, scenes: Sequence[Scene], *, dry_run: bool) ->
         partial.replace(words_target)
 
 
-def durations(
-    episode: Episode, scenes: Sequence[Scene], *, estimate: bool = False
-) -> dict[str, float]:
+def durations(episode: Episode, scenes: Sequence[Scene]) -> dict[str, float]:
     result = {}
     for scene in scenes:
         path = clip_path(episode, scene)
         if path.is_file():
             result[scene.id] = probe_duration(path)
-        elif estimate:
-            result[scene.id] = len(scene.narration) / ESTIMATED_CHARS_PER_SECOND
         else:
             raise SystemExit(f"render: no clip for {scene.id}; run `render.py tts` first")
     return result
@@ -329,7 +323,7 @@ def command_preview(episode: Episode, args: argparse.Namespace) -> None:
             f"render: no scene {args.scene}; scenes: {', '.join(s.id for s in episode.scenes)}"
         )
     ensure_clips(episode, [scene], dry_run=False)
-    clip = durations(episode, [scene], estimate=True)
+    clip = durations(episode, [scene])
     slot = timeline([scene], clip, pad=episode.pad, fade=0.0)[0]
     words = load_words(episode, scene)
     with sync_playwright() as playwright:
