@@ -8,14 +8,22 @@ import StatusChip from "./ui/StatusChip.vue"
 import {agentStatus} from "./ui/status"
 import type {RenderedEntry} from "../protocol"
 import Icon from "./ui/Icon.vue"
-import {settings, updateSettings} from "../settings"
+import {INTERFACE_SCALES, PALETTES, PALETTE_LABELS, settings, updateSettings, type Theme} from "../settings"
 import IconButton from "./ui/IconButton.vue"
 import MenuRow from "./ui/MenuRow.vue"
 import Dialog from "./ui/Dialog.vue"
 import ReaderShortcuts from "./ReaderShortcuts.vue"
 import AccountsView from './AccountsView.vue'
 import type {ActionMenuItem} from "../protocol"
+import EgressPanel from './EgressPanel.vue'
 
+const nextTheme = computed<Theme>(() => settings.theme === 'auto' ? 'light' : settings.theme === 'light' ? 'dark' : 'auto')
+const nextPalette = computed(() => PALETTES[(PALETTES.indexOf(settings.palette) + 1) % PALETTES.length]!)
+const scaleIndex = computed(() => INTERFACE_SCALES.indexOf(settings.interfaceScale))
+function stepScale(direction: -1 | 1) {
+    const scale = INTERFACE_SCALES[scaleIndex.value + direction]
+    if (scale !== undefined) updateSettings({interfaceScale: scale})
+}
 const actionView = ref<'accounts' | 'help' | null>(null)
 const shortcutsOpen = ref(false)
 function globalAction(item: ActionMenuItem) {
@@ -25,7 +33,7 @@ function globalAction(item: ActionMenuItem) {
     else dashboard?.runMenuItem(item.id)
 }
 
-const props = defineProps<{context?: "containers" | "session" | null; session?: {agent: string; models: string[]; id: string} | null; parent?: {label: string; to: RouteLocationRaw}; followCount?: number; followAttention?: boolean; canJumpToEnd?: boolean}>()
+const props = defineProps<{container?: string | null; context?: "containers" | "session" | null; session?: {agent: string; models: string[]; id: string} | null; parent?: {label: string; to: RouteLocationRaw}; followCount?: number; followAttention?: boolean; canJumpToEnd?: boolean}>()
 const emit = defineEmits<{"jump-to-end": []}>()
 const countLabel = computed(() => `${props.followCount} new ${props.followCount === 1 ? "message" : "messages"}`)
 const triggerLabel = computed(() => props.followCount ? `Quick settings, ${countLabel.value}` : props.canJumpToEnd && props.followAttention ? "Quick settings, following paused" : "Quick settings")
@@ -33,6 +41,14 @@ const jumpEndLabel = computed(() => props.followCount ? `Jump to end, ${countLab
 const route = useRoute()
 const router = useRouter()
 const dashboard = useDashboard()
+const containerItems = computed(() => props.container ? dashboard?.state.actionMenus[props.container] ?? [] : [])
+const egressOpen = ref(false)
+function containerAction(item: ActionMenuItem) {
+    if (!dashboard || dashboard.state.actionsDisabled || !containerItems.value.includes(item)) return
+    void close(false)
+    if (item.view === 'egress') egressOpen.value = true
+    else dashboard?.runMenuItem(item.id)
+}
 const live = computed(() => liveSessions(dashboard?.state.view ?? null))
 const current = computed(() => route.params.prefix && route.params.agent && route.params.sessionId ? {prefix: String(route.params.prefix), agent: String(route.params.agent), id: String(route.params.sessionId)} : null)
 const recent = computed(() => recentSessions(live.value, current.value))
@@ -45,20 +61,20 @@ function openSession(session: LiveSession) {
 }
 const openSettings = inject<(trigger: HTMLElement | null) => void>("open-settings", () => {})
 const jumpContext = inject<{entries: () => RenderedEntry[]; select: (target: string) => void; register: (opener: ((origin: HTMLElement | null) => void) | null) => void} | null>("quick-jump", null)
-const view = ref<"main" | "jump" | "sessions">("main")
+const view = ref<"main" | "jump" | "sessions" | "container-actions">("main")
 const prompts = computed(() => (view.value === "jump" ? jumpContext?.entries() ?? [] : []).filter(e => e.kind === "user" && !e.meta).map(e => {
     const node = document.createElement("template")
     node.innerHTML = e.kind === "user" ? e.html : ""
     return {id: e.id, text: (node.content.textContent ?? "").replace(/\s+/g, " ").trim() || (e.kind === "user" && e.image ? "Image" : "(empty prompt)")}
 }))
 let openingOrigin: HTMLElement | null = null
-async function setView(next: "main" | "jump" | "sessions") {
+async function setView(next: "main" | "jump" | "sessions" | "container-actions") {
     const returning = view.value
     view.value = next
     page.value = 0
     await nextTick()
     paginate()
-    const target = panel()?.querySelector<HTMLElement>(next !== "main" ? '[data-action="back"]' : returning === "sessions" ? '[data-action="sessions"]' : '[data-action="jump"]')
+    const target = panel()?.querySelector<HTMLElement>(next !== "main" ? '[data-action="back"]' : returning === "sessions" ? '[data-action="sessions"]' : returning === "container-actions" ? '[data-action="container-actions"]' : '[data-action="jump"]')
     if (next === "main" && target) {
         const originPage = pages.findIndex(rows => rows.includes(target))
         if (originPage >= 0) { page.value = originPage; showPage() }
@@ -97,7 +113,10 @@ function paginate() {
     if (!element) return
     const rows = Array.from(element.querySelectorAll<HTMLElement>(".menu-row"))
     const guard = document.querySelector(".bottom-guard")?.getBoundingClientRect().height ?? 32
-    element.style.maxHeight = `${Math.max(1, window.innerHeight - element.getBoundingClientRect().top - guard)}px`
+    const viewport = window.visualViewport
+    const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight
+    const scale = parseFloat(getComputedStyle(document.documentElement).zoom) || 1
+    element.style.maxHeight = `${Math.max(1, (bottom - element.getBoundingClientRect().top - guard) / scale)}px`
     if (settings.displayProfile !== "eink") {
         rows.forEach(row => { row.hidden = false })
         pages = []
@@ -113,8 +132,8 @@ function paginate() {
     const styles = getComputedStyle(element)
     const inset = parseFloat(styles.paddingTop) + parseFloat(styles.paddingBottom)
         + parseFloat(styles.borderTopWidth) + parseFloat(styles.borderBottomWidth)
-    const available = Math.max(1, window.innerHeight - element.getBoundingClientRect().top
-        - guard - inset - (controls?.getBoundingClientRect().height ?? 0))
+    const available = Math.max(1, bottom - element.getBoundingClientRect().top
+        - guard - inset * scale - (controls?.getBoundingClientRect().height ?? 0))
     pages = [[]]
     let height = 0
     for (const row of rows) {
@@ -144,7 +163,7 @@ const promptRowsKey = computed(() => JSON.stringify(prompts.value.map(prompt => 
 watch(() => [sessionRowsKey.value, promptRowsKey.value, props.canJumpToEnd, props.followCount, props.followAttention, settings.showTitleBar], () => {
     if (open.value) void nextTick(paginate)
 }, {flush: "post"})
-watch(() => [props.context, settings.bodyFontSize, settings.displayProfile], () => {
+watch(() => [props.context, settings.bodyFontSize, settings.displayProfile, settings.interfaceScale], () => {
     page.value = 0
     void nextTick(paginate)
 })
@@ -212,6 +231,12 @@ onBeforeUnmount(() => {
             :variant="settings.showTitleBar ? 'text' : 'tonal'" aria-haspopup="dialog" :aria-expanded="open" /></template>
 
             <template v-if="view === 'main'">
+            <div role="group" aria-label="Display shortcuts" class="menu-row display-shortcuts">
+                <IconButton icon="theme-toggle" :label="`Theme: ${settings.theme}. Switch to ${nextTheme}`" @click="updateSettings({theme: nextTheme})" />
+                <IconButton icon="palette-toggle" :label="`Palette: ${PALETTE_LABELS[settings.palette]}. Switch to ${PALETTE_LABELS[nextPalette]}`" @click="updateSettings({palette: nextPalette})" />
+                <IconButton icon="remove" :label="`Interface scale: ${settings.interfaceScale}%. Decrease scale`" :disabled="scaleIndex === 0" @click="stepScale(-1)" />
+                <IconButton icon="add" :label="`Interface scale: ${settings.interfaceScale}%. Increase scale`" :disabled="scaleIndex === INTERFACE_SCALES.length - 1" @click="stepScale(1)" />
+            </div>
             <template v-if="context">
                 <div v-if="context === 'containers'" role="group" aria-label="Container filter">
                     <MenuRow action v-for="filter in filters" :key="filter.value" type="button" class="menu-row" :selected="settings.containerFilter === filter.value"
@@ -225,6 +250,7 @@ onBeforeUnmount(() => {
                     <MenuRow action type="button" class="menu-row" data-action="sessions" @click="setView('sessions')">More sessions <span v-if="waiting" class="waiting-badge">{{ waiting }} waiting</span></MenuRow>
                     <MenuRow v-if="!settings.showTitleBar && canJumpToEnd" action type="button" class="menu-row" :aria-label="jumpEndLabel" @click="close(); emit('jump-to-end')">{{ jumpEndLabel }}</MenuRow>
                     <MenuRow action type="button" class="menu-row" data-action="jump" @click="showJump">Jump to…</MenuRow>
+                    <MenuRow v-if="dashboard && !dashboard.state.actionsDisabled && containerItems.length" action type="button" class="menu-row" data-action="container-actions" @click="setView('container-actions')">Container actions</MenuRow>
                 </template>
             </template>
             <div v-if="dashboard && !dashboard.state.actionsDisabled" role="group" aria-label="Actions">
@@ -240,6 +266,10 @@ onBeforeUnmount(() => {
                 <MenuRow action type="button" class="menu-row" @click="selectJump('latest')">Latest answer</MenuRow>
                 <MenuRow action type="button" class="menu-row" @click="selectJump('end')">End</MenuRow>
                 <MenuRow v-for="prompt in prompts" :key="prompt.id" action type="button" class="menu-row prompt-row" :title="prompt.text" @click="selectJump(`entry:${prompt.id}`)"><span>{{ prompt.text }}</span></MenuRow>
+            </template>
+            <template v-else-if="view === 'container-actions'">
+                <MenuRow action type="button" class="menu-row" data-action="back" @click="setView('main')"><Icon name="back" /> Container actions</MenuRow>
+                <MenuRow v-for="item in containerItems" :key="item.id" action type="button" class="menu-row" @click="containerAction(item)">{{ item.label }}</MenuRow>
             </template>
             <template v-else>
                 <MenuRow action type="button" class="menu-row" data-action="back" @click="setView('main')"><Icon name="back" /> More sessions</MenuRow>
@@ -263,6 +293,9 @@ onBeforeUnmount(() => {
                 <p><a href="https://jailbee.gisgro.io/docs/web-dashboard/" target="_blank" rel="noopener noreferrer">Web dashboard documentation</a></p>
             </template>
         </Dialog>
+        <Dialog v-if="container" v-model:open="egressOpen" :title="`Egress for ${container}`" :aria-label="`Egress for ${container}`" close-label="Close egress" placement="drawer">
+            <EgressPanel v-if="egressOpen" :name="container" @launched="egressOpen = false" />
+        </Dialog>
         <ReaderShortcuts v-model:open="shortcutsOpen" />
         <span v-if="!settings.showTitleBar && canJumpToEnd && (followCount || followAttention)" class="follow-count" :class="{attention: followAttention}" aria-hidden="true">{{ followCount || "" }}</span>
     </div>
@@ -274,6 +307,7 @@ onBeforeUnmount(() => {
 .follow-count { position: absolute; top: 0; right: 0; pointer-events: none; min-width: var(--md-space-16); text-align: center; border-radius: var(--md-shape-full); background: var(--md-surface-container-highest); color: var(--md-on-surface); font-size: var(--md-type-label-small-size); }
 .follow-count.attention { min-height: var(--md-space-16); border: 1px solid var(--md-on-surface); background: var(--md-primary); color: var(--md-on-primary); }
 .menu-row[hidden], .menu-pages[hidden] { display: none; }
+.display-shortcuts { display: flex; align-items: center; justify-content: space-around; gap: var(--md-space-4); min-height: var(--md-target-row); }
 .session-row { gap: var(--md-space-8); }
 .session-row > span:last-child { min-width: 0; flex: 1; }
 .session-row > span:last-child > span, .session-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

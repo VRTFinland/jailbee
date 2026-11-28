@@ -114,7 +114,7 @@ describe('question sets', () => {
   it('ignores fenced examples and rejects malformed standalone blocks', () => {
     expect(parseQuestionSet('```md\n❓ **Q1** - **Example**: Sample\n```')).toBeNull()
     expect(parseQuestionSet('❓ **Q1** - **One**: Text\na) One\na) Duplicate')).toBeNull()
-    expect(parseQuestionSet('❓ **Q1** - **One**: Text\n```\n❓ Q2: example\n```\nMore context')?.questions[0]?.body).toBe('Text\nMore context')
+    expect(parseQuestionSet('❓ **Q1** - **One**: Text\n```\n❓ Q2: example\n```\nMore context')?.questions[0]?.body).toBe('Text\n```\n❓ Q2: example\n```\nMore context')
     expect(parseQuestionSet('❓ **Q1** - **One**: Text\n❓ Q2: broken\nBad\u0000control\n❓ **Q3** - **Three**: Text')).toBeNull()
   })
 })

@@ -44,7 +44,9 @@ def test_front_page_rows_match_gallery_primitives(
     )
     page.goto(f"{server.url}/#/ui")
     label = {"light": "Light", "dark": "Dark", "eink": "E-ink"}[theme]
-    panel = page.get_by_role("region", name=f"{label} theme, normal profile", exact=True)
+    panel = page.get_by_role(
+        "region", name=f"JailBee palette, {label} theme, normal profile", exact=True
+    )
     reference_row = panel.get_by_role("listitem").filter(has_text="fix-issue-165").first
     assert row_look == reference_row.evaluate(
         "el => { const s = getComputedStyle(el); return [s.borderRadius, "
@@ -92,7 +94,9 @@ def test_card_sparklines_are_inspectable_without_navigation(
     expect(cpu).to_be_visible()
     expect(mem).to_be_visible()
     box, mem_box = cpu.bounding_box(), mem.bounding_box()
-    assert box and mem_box and box["height"] >= 44 and box["width"] >= 44
+    scale = page.evaluate("parseFloat(getComputedStyle(document.documentElement).zoom)")
+    assert box and mem_box and box["height"] >= 44 * scale - 0.1
+    assert box["width"] >= 44 * scale - 0.1
     assert abs(box["y"] - mem_box["y"]) < 2
     url = page.url
     cpu.hover(position={"x": 10, "y": 22})
@@ -118,7 +122,9 @@ def test_dark_eink_gallery_indicators_have_accessible_background(
     server: E2EServer, logged_in: Page
 ) -> None:
     logged_in.goto(f"{server.url}/#/ui")
-    panel = logged_in.get_by_role("region", name="Dark theme, e-ink profile", exact=True)
+    panel = logged_in.get_by_role(
+        "region", name="Blue palette, Dark theme, e-ink profile", exact=True
+    )
     for selector in (
         '[data-load="ok"]',
         '[data-load="mid"]',
@@ -246,6 +252,8 @@ def test_desktop_details_hover_focus_pin_and_dismiss(server: E2EServer, logged_i
     page.keyboard.press("Tab")
     page.keyboard.press("Shift+Tab")
     expect(panel).to_be_visible()
+    page.keyboard.press("Tab")
+    expect(panel.get_by_role("button", name="Maximize container details")).to_be_focused()
     page.keyboard.press("Tab")
     expect(panel.get_by_role("button", name="Close container details")).to_be_focused()
     # Reopening issues a fresh query: wait for its keyboard target, not only

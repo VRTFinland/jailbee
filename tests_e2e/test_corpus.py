@@ -214,6 +214,8 @@ def test_every_shape_the_walks_depend_on_was_recorded() -> None:
 def test_reader_loads_pasted_and_expanded_tool_images(
     make_server: Callable[..., E2EServer], tmp_path: Path, page: Page
 ) -> None:
+    # Touch-target sizes are unscaled CSS pixels; the scale has its own suite.
+    page.add_init_script("localStorage.setItem('jailbee.interfaceScale', '100')")
     page.set_viewport_size({"width": 1280, "height": 844})
     session = "33333333-3333-4333-8333-333333333333"
     project = tmp_path / "home" / "projects" / "-work"

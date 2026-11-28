@@ -21,7 +21,6 @@ web:
         messages:
           - role: assistant
             text: "❓ **Q1** - **Release**: Continue?\na) Yes\nb) No\n➡️ a: Safe"
-    - click: {role: button, name: Next (Enter)}
     - send: {}
     - reply:
         session: 33333333-3333-4333-8333-333333333333

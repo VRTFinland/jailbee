@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests.web_fakes import wait_until
 from tests_e2e.server import E2EServer
 from tests_e2e.test_answer_panel import open_questions
 
@@ -31,8 +32,7 @@ def test_keyboard_answer_round_and_shortcut_help(
     page.keyboard.press("Enter")
     page.keyboard.press("a")
     page.keyboard.press("Enter")
-    page.keyboard.press("Enter")
-    expect(page.locator(".composer-status")).to_have_text("Waiting for transcript")
+    wait_until(lambda: incus.exec_with_input.call_count == 1)
     sent = incus.exec_with_input.call_args.args[2]
     assert "Q1: b" in sent and "Q2: a" in sent
     page.locator("body").click(position={"x": 1, "y": 100})

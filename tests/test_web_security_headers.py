@@ -46,6 +46,17 @@ def setup(static: Path) -> TestClient:
     return TestClient(create_setup_app(deps))
 
 
+def test_static_cache_headers(static: Path) -> None:
+    assets = static / "assets"
+    assets.mkdir()
+    (assets / "index-abcdefgh.js").write_text("export {}")
+    client = dashboard(static)
+    assert client.get("/").headers["cache-control"] == "no-cache"
+    assert client.get("/assets/index-abcdefgh.js").headers["cache-control"] == (
+        "public, max-age=31536000, immutable"
+    )
+
+
 def directives(csp: str) -> dict[str, str]:
     parts = (d.strip().split(None, 1) for d in csp.split(";") if d.strip())
     return {p[0]: p[1] if len(p) > 1 else "" for p in parts}

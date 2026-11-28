@@ -54,6 +54,7 @@ def test_timeline_card_and_details(
     )
     try:
         page = context.new_page()
+        page.add_init_script("localStorage.setItem('jailbee.interfaceScale', '100')")
         log_in_with_pin(page, server.url, server.pin.current)
         for index, state in enumerate(("busy", "waiting", "idle")):
             summary = AgentSummary("agent", state, None, None, 1, sessions=(SessionMark(state),))

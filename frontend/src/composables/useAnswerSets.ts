@@ -1,4 +1,6 @@
-import {computed, ref, watch} from "vue"
+import {computed, reactive, ref, watch} from "vue"
+import {apiFetch} from "../api"
+import {trackUnsentWork} from "../reloadDrafts"
 import {createAnswerDraftStore, createCompletionHistory, type DraftSession} from "../answerDrafts"
 import {initialAnswers, parseQuestionSet, type Answer, type Question, type QuestionSet} from "../questions"
 
@@ -22,8 +24,9 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
     const history = createCompletionHistory()
     const sets = ref<SessionAnswerSet[]>([])
     const dismissed = new Set<string>()
-    const edited = new Set<string>()
+    const edited = reactive(new Set<string>())
     const sourceOrder = new Map<string, number>()
+    trackUnsentWork(computed(() => sets.value.some(item => edited.has(item.id))))
     function rememberSource(id: string) {
         if (!sourceOrder.has(id)) sourceOrder.set(id, Math.max(-1, ...sourceOrder.values()) + 1)
     }
@@ -50,6 +53,31 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
         sourceIds: sets.value.map(item => item.id),
     } : null)
     const hasNewer = computed(() => sequence.value?.set.questions.some(question => question.older) ?? false)
+    let renderGeneration = 0
+    watch(() => JSON.stringify(sets.value.map(item => ({id: item.id, questions: item.set.questions.map(q => ({title: q.title, body: q.body, options: q.options.map(o => o.text)}))}))), async serialized => {
+        const generation = ++renderGeneration
+        const batches = JSON.parse(serialized) as {id: string; questions: {title: string; body: string; options: string[]}[]}[]
+        const questions = batches.flatMap(batch => batch.questions)
+        if (!questions.length) return
+        try {
+            const result = await apiFetch<{questions: {title_html: string; body_html: string; option_html: string[]}[]}>("/api/questions/render", {method: "POST", body: JSON.stringify({questions})})
+            if (generation !== renderGeneration) return
+            let index = 0
+            for (const batch of batches) {
+                const item = sets.value.find(candidate => candidate.id === batch.id)
+                for (const [questionIndex] of batch.questions.entries()) {
+                    const html = result.questions[index++]
+                    const question = item?.set.questions[questionIndex]
+                    if (!question || !html) continue
+                    question.titleHtml = html.title_html
+                    question.bodyHtml = html.body_html
+                    question.options.forEach((option, i) => { option.html = html.option_html[i] })
+                }
+            }
+        } catch {
+            // Plain text remains available if rendering is temporarily unavailable.
+        }
+    }, {immediate: true})
     function save(item: SessionAnswerSet) {
         store.save({...current, messageId: item.id}, {sourceOrder: sourceOrder.get(item.id), sourceText: item.text, answers: item.answers})
     }
@@ -148,7 +176,7 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
     }
     const contents = (set: QuestionSet, answers?: Answer[]) => JSON.stringify(set.questions.map((question, index) =>
         ({number: question.number, title: question.title, body: question.body,
-            options: question.options, recommendation: question.recommendation, answer: answers?.[index]})).sort((a, b) => a.number - b.number))
+            options: question.options.map(({letter, text}) => ({letter, text})), recommendation: question.recommendation, answer: answers?.[index]})).sort((a, b) => a.number - b.number))
     const sourceContents = (value: AnswerSequence, id: string, includeAnswers = true) => {
         const indices = value.set.questions.flatMap((question, index) => question.sourceId === id ? [index] : [])
         return contents({questions: indices.map(index => value.set.questions[index]!)}, includeAnswers ? indices.map(index => value.answers[index]!) : undefined)

@@ -1058,8 +1058,9 @@ default web, on for default SSH); explicit true or false overrides this.
 reader also offers numbered questions in a non-modal answer sheet, with
 recommendations and browser-local drafts per source message. It shows either the
 sheet or the message field: **Write message** switches to text and the **Back to
-questions (N)** question icon with its count badge switches back. Last Next fills the field for review and normal Send; edits
-to that built text still complete its sources. There is no separate summary.
+questions (N)** question icon with its count badge switches back. Note/discard controls
+group on the left, navigation on the right; last Next becomes primary Send and sends
+completed answers directly. There is no separate summary.
 New questions merge with edited drafts into one number-ordered sequence; the title
 marks older sources with readable message labels, never raw message ids. Equal
 question numbers are ordered earlier-source first, including after reload, and
@@ -1070,15 +1071,19 @@ questions; newer question sets replace untouched older ones. Sending a free
 message dismisses the active questions, persistently across reloads.
 The composer starts at one row, grows to six rows and then scrolls inside; deleting
 text shrinks it. Enter sends and Shift+Enter adds a line, without an insert-newline
-button. The phone keyboard Enter key is labelled Send. A narrow status line appears
-only when it has text. No padding sits below the card beyond the reader's safe-area
-guard; transcript trailing space follows the card's measured height. In answer-section free text,
-Enter advances through the questions, then fills the message field; only its normal
-**Send** sends the reviewed answer. IME composition does not send. Opting out hides send controls. The composer starts
+button. The phone keyboard Enter key is labelled Send. Sending appears on the Send control; a failure turns it into a retry button whose
+reason appears on hover/focus or touch long-press. Editing or successful sending
+clears the error. The footer spans the viewport, aligns its content with the
+transcript column and respects the safe area. In answer-section free text,
+Enter advances through questions; the last-question **Send** control submits completed
+answers directly. The note/discard controls are grouped on the left, navigation on
+the right. IME composition does not send. Opting out hides send controls. The composer starts
 collapsed on mobile and expanded on desktop; explicit visibility choices are
 remembered on the device. Hiding preserves its draft and leaves only a floating
-edit icon with a pending-question badge, without a bar or status row. Expand to see unavailability reasons or
-a send result that is still fresh (five seconds); no toast is shown.
+edit icon with a pending-question badge. Programmatic text focus is limited to
+fine-pointer devices; touch users choose when to open the keyboard. Interface scale
+and palette are browser-only preferences, independent of theme; no YAML setting is
+needed. Quick settings exposes theme, palette and scale controls.
 The sheet and message field share the card but are mutually exclusive modes.
 Hiding the card or switching modes preserves answers and the message draft.
 Both composer modes have one collapse-content **Hide composer** control. The first
@@ -1099,7 +1104,7 @@ answer status shares the composer row.
 Reader keyboard shortcuts: `j` opens Jump, `/` focuses the message field, `.`
 opens answers, and `?` opens the shortcut reference (also in quick settings).
 In answers, option letters or arrow keys select, `y` accepts a yes recommendation,
-Enter advances or fills the message field on the last step, Shift+Enter goes back, and Tab reaches
+Enter advances or sends completed answers on the last step, Shift+Enter goes back, and Tab reaches
 the note. In a free-text answer, Shift+Enter inserts a newline: press Esc, then
 Shift+Enter to go back. Escape from a note focuses its question's answer control;
 from a free answer it leaves the field, and elsewhere it hides the composer. During
@@ -1137,10 +1142,13 @@ For disabled reasons, delivery status and auditing,
 see [web messaging](references/commands.md#web-dashboard).
 The filtered web front page hides empty repository groups and offers one quiet-count
 footer with **Show all**; repository pages retain local quiet-container expansion.
-For compact cards, pinned desktop details (or a touch sheet), shared Card/Popup
-settings, and Claude context meters, agent timelines and token totals/rate plots,
-read the [web dashboard reference](references/commands.md#web-dashboard). Context
-is on by default on both surfaces; timeline and tokens default to Popup only.
+For compact cards, maximized details, shared Card/Popup settings, and Claude
+context meters, agent timelines and token totals/rate plots, read the
+[web dashboard reference](references/commands.md#web-dashboard). Context is on by
+default on both surfaces; timeline and tokens default to Popup only. Family cards
+use equal-size tiles under an orchestrator header, without terminal tree glyphs.
+The conversation title bar shows a live context-usage bar for the open session.
+The conversation menu includes policy-filtered container actions when enabled.
 
 ## Port forwarding — `jailbee port`
 

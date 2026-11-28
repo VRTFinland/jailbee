@@ -93,6 +93,8 @@ def test_minimize_next_link_history_and_deep_link(
     monkeypatch: MonkeyPatch,
     width: int,
 ) -> None:
+    # Touch-target sizes are unscaled CSS pixels; the scale has its own suite.
+    page.add_init_script("localStorage.setItem('jailbee.interfaceScale', '100')")
     page.set_viewport_size({"width": width, "height": 800})
     url = open_files(page, make_server, tmp_path, monkeypatch)
     page.get_by_role("link", name="First file", exact=True).click()

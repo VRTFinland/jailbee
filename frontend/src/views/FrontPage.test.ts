@@ -19,7 +19,7 @@ function viewWith(name: string, seq: number): FrontPageView {
         seq,
         gathered_at: "2026-11-21T12:00:00Z",
         columns: [{name: "name", header: "NAME"}],
-        repos: [{prefix: "alpha", containers: [{name, indent: "", agent: null, state: "Running", phase: null, depth: 0, orchestrator: false, child_count: 0, child: null, cells: [name]}]}],
+        repos: [{prefix: "alpha", containers: [{name, agent: null, state: "Running", phase: null, depth: 0, orchestrator: false, child_count: 0, child: null, cells: [name]}]}],
     }
 }
 
@@ -196,23 +196,26 @@ describe("FrontPage", () => {
         wrapper.unmount()
     })
 
-    it("re-nests an orchestrator and two children on live snapshots without reloading", async () => {
+    it("updates an orchestrator family on live snapshots without reloading", async () => {
         const {wrapper, push} = setup()
         push(orchestrationView())
         await nextTick()
         expect(wrapper.findAll("li.row").map(row => row.attributes("data-container"))).toEqual([
             "alpha-orch", "alpha-task-a", "alpha-task-b",
         ])
-        expect(wrapper.findAll("li.nested")).toHaveLength(2)
+        const family = wrapper.get('[data-family="alpha-orch"]')
+        expect(family.get('.family-heading').text()).toContain('orchestrator')
+        expect(family.get('.family-heading').text()).toContain('2 children')
+        expect(family.findAll('li.row').map(row => row.attributes('data-container'))).toEqual(['alpha-orch', 'alpha-task-a', 'alpha-task-b'])
         const next = orchestrationView()
         next.seq = 2
         next.repos[0].containers.pop()
         next.repos[0].containers[0].child_count = 1
         push(next)
         await nextTick()
-        expect(wrapper.findAll("li.nested")).toHaveLength(1)
+        expect(family.findAll('li.row').map(row => row.attributes('data-container'))).toEqual(['alpha-orch', 'alpha-task-a'])
         expect(wrapper.text()).not.toContain("task-b")
-        expect(wrapper.text()).toContain("Orchestrator · 1 child")
+        expect(family.get('.family-heading').text()).toContain('1 child')
     })
 
     it("starts with the list and opens settings from the lean menu", async () => {

@@ -1,32 +1,24 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue"
+import SendControl from "./ui/SendControl.vue"
 import {readItem, writeItem} from "../storage"
 import AnswerPanel from "./ui/AnswerPanel.vue"
 import type {Answer, Question} from "../questions"
 import type {AnswerStep} from "../composables/useAnswerSets"
 import Field from "./ui/Field.vue"
 import IconButton from "./ui/IconButton.vue"
+import {focusUnlessCoarseText} from "./ui/focus"
 
 const props = withDefaults(defineProps<{available: boolean, reason?: string, error?: string, sending?: boolean, awaiting?: boolean, status?: string, initialExpanded?: boolean, uploadsEnabled?: boolean, attachments?: File[], maxFiles?: number, maxFileBytes?: number, maxRequestBytes?: number, set?: {questions: (Question & Partial<AnswerStep>)[]} | null, answers?: Answer[], newer?: boolean, answerKey?: string}>(), {initialExpanded: undefined})
-const freshResult = ref(false)
-const resultDismissed = ref(false)
-let resultTimer: ReturnType<typeof setTimeout> | undefined
-watch(() => [props.error, props.status], () => {
-    clearTimeout(resultTimer)
-    freshResult.value = !!(props.error || props.status)
-    resultDismissed.value = false
-    if (freshResult.value) resultTimer = setTimeout(() => {
-        freshResult.value = false
-        if (!expanded.value) resultDismissed.value = true
-    }, 5000)
-}, {immediate: true})
-onBeforeUnmount(() => clearTimeout(resultTimer))
-const statusText = computed(() => props.sending ? 'Sending…' :
-    (freshResult.value ? props.error || props.status : '') ||
-    (!props.available ? props.reason : '') || (!resultDismissed.value ? props.error || props.status : ''))
-const statusError = computed(() => !!props.error && statusText.value === props.error)
+const errorCleared = ref(false)
+const sendError = computed(() => errorCleared.value || props.sending ? '' : props.error || '')
+const sendDescription = computed(() => !props.available ? props.reason || 'Messaging is unavailable' : '')
+watch(() => props.error, () => { errorCleared.value = false })
+watch(() => props.sending, value => { if (value) errorCleared.value = true })
+function editAnswers(value: Answer[]) { errorCleared.value = true; emit('update:answers', value) }
 const emit = defineEmits<{send: [text: string]; "send-answers": [text: string]; "build-answers": []; "update:answers": [value: Answer[]]; "update:attachments": [value: File[]]; show: [index: number]; "answer-visible": [index: number]; discard: []}>()
 const text = defineModel<string>("draft", {default: ""})
+watch(text, () => { errorCleared.value = true })
 const saved = readItem("jailbee.composerExpanded")
 const expanded = ref(props.initialExpanded ?? (saved === null ? window.innerWidth >= 900 : saved === "1"))
 const root = ref<HTMLElement | null>(null)
@@ -97,7 +89,7 @@ async function focusMessage() {
     mode.value = 'message'
     if (!expanded.value) await toggle(true)
     await nextTick()
-    root.value?.querySelector<HTMLTextAreaElement>('.composer-controls textarea')?.focus()
+    focusUnlessCoarseText(root.value?.querySelector<HTMLTextAreaElement>('.composer-controls textarea'))
 }
 async function openAnswers() {
     mode.value = 'answer'
@@ -108,12 +100,11 @@ async function openAnswers() {
 function clearPendingAnswer() { pendingAnswer.value = false }
 defineExpose({focusMessage, openAnswers, clearPendingAnswer, visibleQuestion})
 async function toggle(value: boolean) {
-    if (!value && !freshResult.value) resultDismissed.value = true
     expanded.value = value
     writeItem("jailbee.composerExpanded", value ? "1" : "0")
     await nextTick()
     if (value && mode.value === 'answer') await answerPanel.value?.openAnswers()
-    else root.value?.querySelector<HTMLElement>(value ? '.composer-controls textarea' : '.floating-button button')?.focus()
+    else focusUnlessCoarseText(root.value?.querySelector<HTMLElement>(value ? '.composer-controls textarea' : '.floating-button button'))
 }
 function send() {
     if (props.available && !props.sending && !props.awaiting && !validatingRequest.value && !errors.value.some(Boolean) && (text.value.trim() || files.value.length)) {
@@ -137,8 +128,8 @@ function keydown(event: KeyboardEvent) {
 <template>
     <div ref="root" class="composer" :class="{collapsed: !expanded}" @paste="paste" @dragover="$event.preventDefault()" @drop="drop">
         <div class="composer-input">
-            <AnswerPanel ref="answerPanel" v-if="set" v-show="expanded && mode === 'answer'" :visible="expanded && mode === 'answer'" :key="answerKey" :set="set" :answers="answers" :available="available" :busy="sending || awaiting"
-                @update:answers="emit('update:answers', $event)" @send="text = $event; pendingAnswer = true; emit('build-answers'); focusMessage()" @write-message="focusMessage()" @show="emit('show', $event)" @discard="emit('discard')">
+            <AnswerPanel ref="answerPanel" embedded v-if="set" v-show="expanded && mode === 'answer'" :visible="expanded && mode === 'answer'" :key="answerKey" :set="set" :answers="answers" :available="available" :busy="sending || awaiting" :error="sendError"
+                @update:answers="editAnswers" @send="emit('build-answers'); emit('send-answers', $event)" @write-message="focusMessage()" @show="emit('show', $event)" @discard="emit('discard')">
                 <template #header><IconButton icon="collapse-content" target="phone-row" label="Hide composer" @click="toggle(false)" /></template>
                 <template #sets><p v-if="newer" role="status" class="ui-notice">A newer message arrived. These answers still belong to their original questions.</p></template>
             </AnswerPanel>
@@ -149,39 +140,36 @@ function keydown(event: KeyboardEvent) {
             </div>
             <div v-if="expanded && mode === 'message'" class="composer-controls">
                 <input v-if="uploadsEnabled" ref="fileInput" type="file" multiple hidden @change="chooseFile" />
+                <Field class="message-field" v-model="text" label="Message agent" hide-label multiline auto-grow enterkeyhint="send" placeholder="Message agent"
+                    :disabled="!available || sending" :readonly="awaiting" @keydown="keydown" />
                 <IconButton v-if="uploadsEnabled" icon="add" target="phone-row" label="Attach file" :disabled="!available || sending || awaiting" @click="fileInput?.click()" />
                 <div v-if="set" class="question-button"><IconButton icon="question" target="phone-row" variant="tonal" :label="`Back to questions (${set.questions.length})`" @click="openAnswers()" /><span class="badge" aria-hidden="true">{{ set.questions.length }}</span></div>
-                <Field class="message-field" v-model="text" label="Message agent" multiline auto-grow enterkeyhint="send" placeholder="Enter to send"
-                    :disabled="!available || sending" :readonly="awaiting" @keydown="keydown" />
                 <IconButton icon="collapse-content" target="phone-row" label="Hide composer" @click="toggle(false)" />
-                <IconButton icon="page-up" target="phone-row" label="Send message" variant="tonal"
+                <SendControl icon-only label="Send message" :error="sendError" :description="sendDescription" :busy="sending"
                     :disabled="!available || sending || awaiting || validatingRequest || errors.some(Boolean) || (!text.trim() && !files.length)" @click="send" />
             </div>
             <div v-if="!expanded" class="floating-button">
                 <IconButton icon="edit-square" variant="tonal" target="row" :label="set?.questions.length ? `Message agent, ${set.questions.length} pending ${set.questions.length === 1 ? 'question' : 'questions'}` : 'Message agent'" @click="toggle(true)" />
                 <span v-if="set?.questions.length" class="badge" aria-hidden="true">{{ set.questions.length }}</span>
             </div>
-            <p v-if="expanded && statusText" class="composer-status" :class="{'is-error': statusError}" role="status" aria-live="polite">{{ statusText }}</p>
         </div>
     </div>
 </template>
 
 <style scoped>
-.composer { background: var(--md-surface); padding: var(--md-space-8) var(--md-space-8) 0; }
+.composer { background: var(--md-surface-container-low); padding: var(--md-space-8) max(var(--md-space-16), env(safe-area-inset-right)) var(--guard-bottom) max(var(--md-space-16), env(safe-area-inset-left)); }
 .composer.collapsed { height: 0; padding: 0; background: transparent; }
-.collapsed .composer-input { position: absolute; right: 0; bottom: 0; width: auto; }
+.collapsed .composer-input { position: absolute; right: max(var(--md-space-16), env(safe-area-inset-right)); bottom: 0; width: auto; }
 .floating-button, .question-button { position: relative; flex: none; }
 .badge { position: absolute; top: 0; right: 0; min-width: var(--md-space-24); text-align: center; border-radius: var(--md-shape-full); background: var(--md-primary); color: var(--md-on-primary); font-size: var(--md-type-label-small-size); pointer-events: none; }
-.composer-input { width: 100%; min-width: 0; }
+.composer-input { width: 100%; min-width: 0; max-width: calc(var(--md-layout-content-max) - 2 * var(--md-space-16)); margin: 0 auto; }
 .attachment-chip { display: flex; align-items: center; gap: var(--md-space-8); padding: 0 var(--md-space-8); background: var(--md-surface-container); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-small); overflow-wrap: anywhere; }
 [data-theme="eink"] .attachment-chip { background: transparent; }
 .attachment-preview { width: var(--md-target-min); height: var(--md-target-min); object-fit: contain; }
 .composer-controls { display: flex; align-items: end; gap: var(--md-space-8); }
 .composer-controls > .message-field { flex: 1; min-width: 0; }
-.composer-status { margin: 0; height: var(--md-type-body-small-line-height); line-height: var(--md-type-body-small-line-height); font-size: var(--md-type-body-small-size); color: var(--md-on-surface-variant); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.composer-status.is-error { color: var(--md-error); }
 @media (width < 600px) {
-    .composer:not(.collapsed) { padding-inline: var(--md-space-4); }
+    .composer:not(.collapsed) { padding-inline: max(var(--md-space-4), env(safe-area-inset-left)) max(var(--md-space-4), env(safe-area-inset-right)); }
     .composer-controls { gap: var(--md-space-4); }
 }
 </style>

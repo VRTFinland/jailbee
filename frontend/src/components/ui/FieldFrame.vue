@@ -2,7 +2,7 @@
 import {computed, useId, type HTMLAttributes} from "vue"
 
 defineOptions({inheritAttrs: false})
-const props = defineProps<{id?: string; label: string; help?: string; error?: string}>()
+const props = defineProps<{id?: string; label: string; hideLabel?: boolean; help?: string; error?: string}>()
 const generatedId = useId()
 const controlId = computed(() => props.id ?? generatedId)
 function controlAttrs(attrs: HTMLAttributes & Record<string, unknown>) {
@@ -20,7 +20,7 @@ function controlAttrs(attrs: HTMLAttributes & Record<string, unknown>) {
 
 <template>
     <div class="ui-field" :class="$attrs.class">
-        <label :id="`${controlId}-label`" :for="controlId" class="ui-field-label">{{ label }}</label>
+        <label :id="`${controlId}-label`" :for="controlId" class="ui-field-label" :hidden="hideLabel">{{ label }}</label>
         <slot :control-attrs="controlAttrs" />
         <p v-if="help" :id="`${controlId}-help`" class="ui-field-help">{{ help }}</p>
         <p v-if="error" :id="`${controlId}-error`" class="ui-field-error" role="alert">{{ error }}</p>

@@ -1,6 +1,6 @@
 import {mount} from '@vue/test-utils'
 import userEvent from '@testing-library/user-event'
-import {expect, it} from 'vitest'
+import {expect, it, vi} from 'vitest'
 import AgentComposer from './AgentComposer.vue'
 
 it('leaves the message field on Escape without hiding the card', async () => {
@@ -40,8 +40,6 @@ it('focuses the recommended option when answers open', async () => {
     await user.keyboard('{ArrowLeft}')
     expect((w.get('input[value="a"]').element as HTMLInputElement).checked).toBe(true)
     await user.keyboard('{Enter}')
-    expect(w.find('.composer-controls textarea').exists()).toBe(true)
-    await user.click(w.get('[aria-label="Send message"]').element)
     expect(w.emitted('send-answers')).toBeTruthy()
     w.unmount()
 })
@@ -109,7 +107,7 @@ it('Escape keeps answers during discard confirmation and restores answer focus',
     await user.click(w.get('[aria-label="Discard answers"]').element)
     await user.keyboard('{Escape}')
     expect(w.find('[aria-label="Confirm discard answers"]').exists()).toBe(false)
-    expect(w.find('[aria-label^="Next (Enter)"]').exists()).toBe(true)
+    expect(w.find('[aria-label^="Send (Enter)"]').exists()).toBe(true)
     expect(document.activeElement).toBe(w.get('input[value="a"]').element)
     expect(w.emitted('discard')).toBeUndefined()
     await user.click(w.get('[aria-label="Write message"]').element)
@@ -152,6 +150,19 @@ it('keeps focus and draft when a new source merges', async () => {
     w.unmount()
 })
 
+it('does not programmatically focus text fields on coarse pointers', async () => {
+    const original = window.matchMedia
+    window.matchMedia = vi.fn().mockReturnValue({matches: true})
+    const set = {questions: [{number: 1, title: 'First', body: 'Who?', options: [], recommendation: null, start: 0, end: 1}]}
+    const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set}})
+    try {
+        await w.vm.openAnswers()
+        expect(document.activeElement).not.toBe(w.get('textarea').element)
+        await w.get('[aria-label="Write message"]').trigger('click')
+        expect(document.activeElement).not.toBe(w.get('.composer-controls textarea').element)
+    } finally { w.unmount(); window.matchMedia = original }
+})
+
 it('supports notes, reverse navigation and escape without hijacking typed letters', async () => {
     const user = userEvent.setup()
     const set = {questions: [
@@ -169,10 +180,7 @@ it('supports notes, reverse navigation and escape without hijacking typed letter
     const answer = w.get('textarea[placeholder^="Enter for next"]')
     expect(document.activeElement).toBe(answer.element)
     await user.keyboard('owner{Enter}')
-    expect(w.find('.composer-controls textarea').exists()).toBe(true)
-    await user.click(w.get('button[aria-label="Back to questions (2)"]').element)
-    await user.keyboard('{Shift>}{Enter}{/Shift}')
-    expect(document.activeElement).toBe(w.get('textarea[placeholder^="Enter for next"]').element)
+    expect(w.emitted('send-answers')).toHaveLength(1)
     await user.keyboard('{Escape}')
     expect(w.find('[aria-label="Show Q2 in conversation"]').exists()).toBe(true)
     expect(document.activeElement).toBe(w.get('[aria-label="Answer questions"]').element)

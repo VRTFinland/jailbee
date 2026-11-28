@@ -38,6 +38,36 @@ def server(make_server: Callable[..., E2EServer], tmp_path: Path) -> E2EServer:
     return server
 
 
+@pytest.mark.parametrize("width", [390, 1440])
+def test_family_cards_match_independent_card_width(
+    server: E2EServer, logged_in: Page, width: int
+) -> None:
+    from jailbee.orchestration.view import ChildView
+
+    server.push(
+        snapshot_of(
+            repo_group(
+                "work",
+                container("work-parent"),
+                container("work-child-a", child=ChildView("work-parent", "working", (), False, ())),
+                container("work-child-b", child=ChildView("work-parent", "working", (), False, ())),
+                container("work-independent"),
+            )
+        )
+    )
+    logged_in.set_viewport_size({"width": width, "height": 900})
+    logged_in.reload()
+    cards = logged_in.locator('[data-repo="work"] [data-container]')
+    expect(cards).to_have_count(4)
+    expect(logged_in.locator("[data-family]")).to_contain_text("2 children")
+    boxes = [cards.nth(i).bounding_box() for i in range(4)]
+    assert all(box is not None for box in boxes)
+    widths = [box["width"] for box in boxes if box]
+    assert max(widths) - min(widths) < 1
+    if width == 390:
+        assert len({round(box["x"]) for box in boxes if box}) == 1
+
+
 @pytest.mark.parametrize("theme", ["light", "dark", "eink"])
 @pytest.mark.parametrize("width", [390, 1280])
 def test_repo_sessions_match_gallery_rows_and_metadata_opens_the_transcript(
@@ -65,7 +95,9 @@ def test_repo_sessions_match_gallery_rows_and_metadata_opens_the_transcript(
 
     page.goto(f"{server.url}/#/ui")
     label = {"light": "Light", "dark": "Dark", "eink": "E-ink"}[theme]
-    panel = page.get_by_role("region", name=f"{label} theme, normal profile", exact=True)
+    panel = page.get_by_role(
+        "region", name=f"JailBee palette, {label} theme, normal profile", exact=True
+    )
     reference = panel.get_by_role("listitem").filter(has_text="fix-issue-165").first
     assert look == reference.evaluate(
         "el => { const s = getComputedStyle(el); return [s.borderRadius, "

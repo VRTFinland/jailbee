@@ -19,6 +19,24 @@ describe("SettingsView", () => {
         startSettings(document.documentElement)
     })
 
+    it("lets the user select and remember an interface scale", async () => {
+        const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}})
+        await wrapper.get('select[aria-label="Interface scale"]').setValue("120")
+        expect(document.documentElement.style.getPropertyValue("--interface-scale")).toBe("1.2")
+        reloadSettings()
+        expect(settings.interfaceScale).toBe(120)
+        wrapper.unmount()
+    })
+
+    it("lets the user select and remember a palette", async () => {
+        const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}})
+        await wrapper.get('input[name=palette][value=blue]').setValue(true)
+        expect(document.documentElement.dataset.palette).toBe('blue')
+        reloadSettings()
+        expect(settings.palette).toBe('blue')
+        wrapper.unmount()
+    })
+
     it("switching the theme sets data-theme on the document", async () => {
         const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}})
         await wrapper.get("input[name=theme][value=dark]").setValue(true)

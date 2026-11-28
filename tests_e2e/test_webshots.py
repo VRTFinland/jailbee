@@ -91,9 +91,9 @@ def test_web_fixture_runs(fixture: Path, tmp_path: Path, browser: Browser) -> No
                 assert page.evaluate("Date.now()") == 1795348800200
             if fixture.stem in {"web-phone-story", "web-desktop-story"}:
                 if kind == "send":
-                    expect(page.locator("section.entry.user").last).to_contain_text(
-                        "Q1: a \N{EN DASH} Keep it friendly."
-                    )
+                    card = page.locator("section.entry.user").last.get_by_label("Sent answers")
+                    expect(card.locator(".answer-row").first).to_contain_text("Q1: a")
+                    expect(card.locator(".answer-note")).to_have_text("Keep it friendly.")
                     expect(
                         page.get_by_role("banner").get_by_label("working", exact=True)
                     ).to_be_visible()

@@ -17,6 +17,32 @@ describe("settings", () => {
         reloadSettings()
     })
 
+    it("defaults scale by pointer and persists and applies a chosen scale", () => {
+        expect(settings.interfaceScale).toBe(90)
+        vi.stubGlobal("matchMedia", (query: string) => ({matches: query === "(pointer: coarse)", addEventListener: () => {}}))
+        reloadSettings()
+        expect(settings.interfaceScale).toBe(100)
+        startSettings()
+        updateSettings({interfaceScale: 80})
+        expect(document.documentElement.style.getPropertyValue("--interface-scale")).toBe("0.8")
+        reloadSettings()
+        expect(settings.interfaceScale).toBe(80)
+        expect(readItem("jailbee.interfaceScale")).toBe("80")
+        localStorage.setItem("jailbee.interfaceScale", "95")
+        reloadSettings()
+        expect(settings.interfaceScale).toBe(100)
+    })
+
+    it("defaults to JailBee and remembers the selected palette independently of theme", () => {
+        startSettings()
+        expect(settings.palette).toBe("jailbee")
+        updateSettings({palette: "blue", theme: "dark"})
+        expect(document.documentElement.dataset.palette).toBe("blue")
+        reloadSettings()
+        expect(settings.palette).toBe("blue")
+        expect(document.documentElement.dataset.theme).toBe("dark")
+    })
+
     it("defaults the theme to the device's colour scheme", () => {
         stubScheme(true)
         reloadSettings()

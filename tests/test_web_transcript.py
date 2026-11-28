@@ -182,6 +182,103 @@ def of_kind(client: TestClient, kind: str) -> list[dict[str, object]]:
     return [e for e in entries(client) if e["kind"] == kind]
 
 
+def test_question_markdown_payload_is_rendered_safely(client: TestClient) -> None:
+    response = client.post(
+        "/api/questions/render",
+        json={
+            "questions": [
+                {
+                    "title": "Pick `one`",
+                    "body": (
+                        "**Bold**\n\n- item\n\n```\ncode\n```\n\n"
+                        "<script>x</script> [bad](javascript:alert(1))"
+                    ),
+                    "options": ["Use `code`", "- not a list"],
+                }
+            ]
+        },
+    )
+    assert response.status_code == 200
+    question = response.json()["questions"][0]
+    assert "<code>one</code>" in question["title_html"]
+    assert "<strong>Bold</strong>" in question["body_html"]
+    assert "<ul>" in question["body_html"] and "<pre>" in question["body_html"]
+    assert (
+        "<script>" not in question["body_html"] and 'href="javascript:' not in question["body_html"]
+    )
+    assert "<code>code</code>" in question["option_html"][0]
+    assert "<ul>" not in question["option_html"][1]
+
+
+def test_question_inline_markdown_never_emits_block_or_image_tags(client: TestClient) -> None:
+    response = client.post(
+        "/api/questions/render",
+        json={
+            "questions": [
+                {
+                    "title": "# heading",
+                    "body": "",
+                    "options": [
+                        "* list",
+                        "```\ncode\n```",
+                        "![image](https://example.com/a.png)",
+                        "<script>x</script> [bad](javascript:alert(1))",
+                        "**bold** `code`",
+                    ],
+                }
+            ]
+        },
+    )
+    assert response.status_code == 200
+    result = response.json()["questions"][0]
+    for value in [result["title_html"], *result["option_html"]]:
+        assert not re.search(r"<(?:h[1-6]|ul|li|pre|div|p|img|script)\b", value)
+        assert 'href="javascript:' not in value
+    assert "# heading" in result["title_html"]
+    assert "```" in result["option_html"][1]
+    assert "<a" not in result["option_html"][2]
+    assert "<strong>bold</strong>" in result["option_html"][4]
+    assert "<code>code</code>" in result["option_html"][4]
+
+
+def test_question_title_links_render_as_text_inside_the_title_button(
+    client: TestClient,
+) -> None:
+    # The title is drawn inside a button; a link there is invalid and would
+    # fire both the link and the button.
+    response = client.post(
+        "/api/questions/render",
+        json={
+            "questions": [
+                {
+                    "title": "See [docs](https://example.com/d) and **this**",
+                    "body": "[docs](https://example.com/d)",
+                    "options": ["[docs](https://example.com/d)"],
+                }
+            ]
+        },
+    )
+    question = response.json()["questions"][0]
+    assert "<a" not in question["title_html"]
+    assert "docs" in question["title_html"] and "<strong>this</strong>" in question["title_html"]
+    assert 'href="https://example.com/d"' in question["body_html"]
+    assert 'href="https://example.com/d"' in question["option_html"][0]
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"questions": [{"title": "x" * 4097, "body": "", "options": []}]},
+        {"questions": [{"title": "x", "body": "x" * 65537, "options": []}]},
+        {"questions": [{"title": "x", "body": "", "options": ["x" * 4097]}]},
+        {"questions": [{"title": "x", "body": "", "options": ["x"] * 27}]},
+        {"questions": [{"title": "x", "body": "", "options": []}] * 101},
+    ],
+)
+def test_question_markdown_rejects_oversized_payloads(client: TestClient, payload: object) -> None:
+    assert client.post("/api/questions/render", json=payload).status_code == 422
+
+
 def test_user_prompt_html_is_escaped_and_markdown_rendered(client: TestClient) -> None:
     first = of_kind(client, "user")[0]
     html = str(first["html"])

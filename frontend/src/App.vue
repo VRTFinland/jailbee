@@ -10,6 +10,9 @@ import {fetchServerMode, getToken} from "./api"
 import {useRoute, useRouter} from "vue-router"
 import {useDashboard} from "./dashboard"
 import {rememberResumePath, takeResumePath} from "./router"
+import {updateReady} from "./reloadDrafts"
+import {rootZoom} from "./composables/rootZoom"
+import {settings} from "./settings"
 
 const route = useRoute()
 const router = useRouter()
@@ -99,7 +102,7 @@ let bannerObserver: ResizeObserver | null = null
 function publishBannerHeight() {
     const root = document.documentElement.style
     if (banner.value === null) root.removeProperty("--app-banner-height")
-    else root.setProperty("--app-banner-height", `${banner.value.getBoundingClientRect().height}px`)
+    else root.setProperty("--app-banner-height", `${banner.value.getBoundingClientRect().height / rootZoom()}px`)
 }
 watch(banner, (el) => {
     bannerObserver?.disconnect()
@@ -110,6 +113,8 @@ watch(banner, (el) => {
         bannerObserver.observe(el)
     }
 }, {flush: "post"})
+// A scale change resizes the banner without a CSS-pixel resize to observe.
+watch(() => settings.interfaceScale, () => { void nextTick(publishBannerHeight) })
 
 function reload() {
     location.reload()
@@ -170,6 +175,9 @@ onBeforeUnmount(() => {
     <aside v-if="dashboard?.state.outdated" ref="banner" class="outdated">
         <p role="alert">This page is out of date; reload.</p>
         <Button variant="tonal" @click="reload">Reload</Button>
+    </aside>
+    <aside v-else-if="updateReady" ref="banner" class="outdated" role="status">
+        A new version is ready; it will load when your draft is sent or cleared.
     </aside>
     <!-- Route-specific documents must reload and release their live follow on navigation. -->
     <div :inert="settingsOpen || undefined"><router-view :key="route.path" /></div>

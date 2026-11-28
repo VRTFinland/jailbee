@@ -632,6 +632,12 @@ before editing `## Unreleased`.
 
 ### Changed
 
+- The web dashboard polishes its answer sheet and full-width footer, adds
+  independently selectable interface scale and color palettes, groups container
+  families into equal-size cards, and adds session context, maximized details,
+  answer cards and conversation-level container actions. It also sanitizes question
+  Markdown, improves failed-send recovery and reloads stale clients after a build
+  change without discarding drafts ([#191](https://github.com/VRTFinland/jailbee/issues/191)).
 - Claude launches also pass JailBee's managed settings with `--settings`, so
   remote organization settings no longer suppress the inbox follower, plugin
   hooks or unattended policy. Autostart, resume and the Claude AI PR preset

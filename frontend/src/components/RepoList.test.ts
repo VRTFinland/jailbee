@@ -5,7 +5,7 @@ import {defineComponent} from "vue"
 import QuickSettings from "./QuickSettings.vue"
 import {beforeEach, describe, expect, it} from "vitest"
 import {reloadSettings, updateSettings} from "../settings"
-import {createMemoryHistory} from "vue-router"
+import {createMemoryHistory, createRouter} from "vue-router"
 import {createAppRouter} from "../router"
 import type {FrontPageView} from "../protocol"
 import RepoList from "./RepoList.vue"
@@ -23,8 +23,8 @@ const view: FrontPageView = {
         {
             prefix: "alpha",
             containers: [
-                {name: "alpha-1", indent: "", agent: "waiting", state: "Running", phase: "booting", depth: 0, orchestrator: false, child_count: 0, child: null, cells: ["1", "▶", "◆ 5m", ""]},
-                {name: "alpha-2", indent: "└ ", agent: null, state: "Stopped", phase: null, depth: 0, orchestrator: false, child_count: 0, child: null, cells: ["2", "■", "—", "#7"]},
+                {name: "alpha-1", agent: "waiting", state: "Running", phase: "booting", depth: 0, orchestrator: false, child_count: 0, child: null, cells: ["1", "▶", "◆ 5m", ""]},
+                {name: "alpha-2", agent: null, state: "Stopped", phase: null, depth: 0, orchestrator: false, child_count: 0, child: null, cells: ["2", "■", "—", "#7"]},
             ],
         },
         {prefix: "empty", containers: []},
@@ -40,6 +40,34 @@ function mountList() {
 
 describe("RepoList", () => {
     beforeEach(() => reloadSettings())
+
+    it("keeps a directly linked details card visible through filters", async () => {
+        updateSettings({containerFilter: 'active'})
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: RepoList}, {path: '/containers/:name', name: 'container', component: RepoList}, {path: '/repos/:prefix', name: 'repo', component: RepoList}]})
+        await router.push('/?details=alpha-2')
+        await router.isReady()
+        const filtered = {...view, filters: {active: {visible: ['alpha-1'], context: []}}}
+        const wrapper = mount(RepoList, {props: {view: filtered}, global: {plugins: [router]}})
+        expect(wrapper.find('[data-container="alpha-2"]').exists()).toBe(true)
+        await router.replace('/')
+        expect(wrapper.find('[data-container="alpha-2"]').exists()).toBe(false)
+    })
+
+    it("groups a parent and its children and marks an orphan", async () => {
+        const wrapper = mountList()
+        const base = view.repos[0].containers[0]
+        const parent = {...base, name: 'parent', cells: ['parent'], child_count: 2, orchestrator: true}
+        const relation = {orchestrator: 'parent', orchestrator_short_name: 'parent', state: 'running', runner: null}
+        const child = {...base, name: 'child', cells: ['child'], depth: 1, child: relation}
+        const sibling = {...child, name: 'sibling', cells: ['sibling']}
+        const orphan = {...child, name: 'orphan', cells: ['orphan'], child: {...relation, orchestrator: 'missing'}}
+        await wrapper.setProps({view: {...view, repos: [{prefix: 'alpha', containers: [parent, child, sibling, orphan]}]}})
+        const group = wrapper.get('[data-family]')
+        expect(group.text()).toContain('2 children')
+        expect(group.findAll('[data-container]').map(row => row.attributes('data-container'))).toEqual(['parent', 'child', 'sibling'])
+        expect(wrapper.get('[data-container="orphan"]').text()).toContain('child')
+        expect(wrapper.text()).not.toMatch(/[└⑂]/)
+    })
 
     it("summarizes waiting containers and links to the first waiting session", async () => {
         const wrapper = mountList()
@@ -97,11 +125,11 @@ describe("RepoList", () => {
     it("keeps arriving descendants contiguous while preserving root and sibling reading order", async () => {
         const wrapper = mountList()
         const base = view.repos[0].containers[0]
-        const parent = {...base, name: "parent", depth: 0, indent: ""}
-        const unrelated = {...base, name: "unrelated", depth: 0, indent: ""}
-        const child = {...base, name: "child", depth: 1, indent: "└ "}
+        const parent = {...base, name: "parent", depth: 0}
+        const unrelated = {...base, name: "unrelated", depth: 0}
+        const child = {...base, name: "child", depth: 1}
         const sibling = {...child, name: "sibling"}
-        const grandchild = {...child, name: "grandchild", depth: 2, indent: "  └ "}
+        const grandchild = {...child, name: "grandchild", depth: 2}
         const snapshot = (containers: typeof base[]) => ({...view, repos: [{prefix: "alpha", containers}]})
         const names = () => wrapper.findAll("li.row").map(row => row.attributes("data-container"))
         await wrapper.setProps({view: snapshot([parent, unrelated])})
@@ -237,16 +265,15 @@ describe("RepoList", () => {
         const wrapper = mountList()
         const parent = view.repos[0].containers[0]
         const children = ["a", "b", "c"].map(suffix => ({...view.repos[0].containers[1],
-            name: `alpha-${suffix}`, indent: suffix === "c" ? "└ " : "├ ", depth: 1,
+            name: `alpha-${suffix}`, depth: 1,
             child: {orchestrator: parent.name, orchestrator_short_name: "1", state: "working", runner: null}}))
         await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [parent, ...children]}],
-            filters: {active: {visible: [parent.name, "alpha-b"], context: [parent.name],
-                indents: {[parent.name]: "", "alpha-b": "└ "}}}}})
+            filters: {active: {visible: [parent.name, "alpha-b"], context: [parent.name]}}}})
         await wrapper.get('button[aria-label="Quick settings"]').trigger("click")
         await wrapper.get('button[aria-label="Active"]').trigger("click")
-        expect(wrapper.get('[data-container="alpha-b"] .indent').element.textContent).toBe("└ ")
+        expect(wrapper.get('[data-family] [data-container="alpha-b"]').text()).not.toMatch(/[└├⑂]/)
         await wrapper.get('button[aria-label="All"]').trigger("click")
-        expect(wrapper.get('[data-container="alpha-b"] .indent').element.textContent).toBe("├ ")
+        expect(wrapper.get('[data-family] [data-container="alpha-b"]').text()).not.toMatch(/[└├⑂]/)
     })
 
     it("explains recent-idle membership with a highlighted age", async () => {
@@ -272,11 +299,9 @@ describe("RepoList", () => {
         const child = {...view.repos[0].containers[1], depth: 1,
             child: {orchestrator: parent.name, orchestrator_short_name: "1", state: "done", runner: "codex/opus"}}
         await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [parent, child]}]}})
-        const rows = wrapper.findAll("li.row")
-        expect(rows[0].text()).toContain("Orchestrator · 2 children")
-        expect(rows[1].classes()).toContain("nested")
-        expect(rows[1].text()).toContain("Child of 1 · done · codex/opus")
-        expect(rows[1].get(".orchestration a").attributes("href")).toBe("/containers/alpha-1")
+        const group = wrapper.get('[data-family]')
+        expect(group.text()).toContain('2 children')
+        expect(group.findAll('li.row').map(row => row.attributes('data-container'))).toEqual([parent.name, child.name])
     })
 
     it("keeps an absent orchestrator's child visible with its short name", async () => {
@@ -287,8 +312,7 @@ describe("RepoList", () => {
         await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [orphan]}]}})
         const row = wrapper.get("li.row")
         expect(row.classes()).not.toContain("nested")
-        expect(row.text()).toContain("Child of missing-parent · working")
-        expect(row.text()).toContain("orchestrator not listed")
+        expect(row.text()).toContain("child")
     })
 
     it("finds a listed orchestrator in another repository, including a repo-only view", async () => {
@@ -310,7 +334,7 @@ describe("RepoList", () => {
             orchestrator: null, orchestrator_short_name: "hidden orchestrator", state: "working", runner: null,
         }}
         await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [child]}]}})
-        expect(wrapper.get(".orchestration").text()).toContain("Child of hidden orchestrator")
+        expect(wrapper.get(".orchestration").text()).toContain("child")
         expect(wrapper.find(".orchestration a").exists()).toBe(false)
     })
 

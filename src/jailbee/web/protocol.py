@@ -33,7 +33,8 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 # 16 adds output deltas/replay requests and shared finished-entry dismissal.
 # 17 adds repository and global menus, including browser-view destinations.
 # 20 adds slash-separated grouped sections within the container More menu.
-PROTOCOL_VERSION = 20
+# 21 removes web tree glyphs and adds session context, build IDs and answers.
+PROTOCOL_VERSION = 21
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -439,7 +440,7 @@ class ContainerDetailsError(_Message):
 
 
 class ContainerRow(BaseModel):
-    """One container: its name, fork-tree indent glyphs, agent state and cells.
+    """One container: its name, family relationship, agent state and cells.
 
     ``cells`` is plain text aligned with the page's ``columns``. ``agent`` is
     the most urgent agent state (``waiting``, ``busy``, ``idle``, ...), or
@@ -451,7 +452,6 @@ class ContainerRow(BaseModel):
 
     model_config = ConfigDict(frozen=True)
     name: str
-    indent: str
     agent: str | None
     agent_recent_idle: str | None = None
     """Age of an emphasized idle session, even if another session is more urgent."""
@@ -513,6 +513,13 @@ class RenderedImage(BaseModel):
     nested: int | None = None
 
 
+class RenderedAnswer(BaseModel):
+    number: str
+    source: str | None = None
+    value: str
+    note: str | None = None
+
+
 class RenderedUser(_Rendered):
     """A prompt. ``meta`` marks an agent's own wrapper text (``<command-name>``,
     ``<system-reminder>``, ...). A meta record carries a short ``label`` ("Task
@@ -527,6 +534,7 @@ class RenderedUser(_Rendered):
     html: str
     text: str | None = None
     image: RenderedImage | None = None
+    answers: list[RenderedAnswer] | None = None
     meta: bool = False
     label: str | None = None
     expandable: bool = False
@@ -642,7 +650,6 @@ class ContainerFilterRows(BaseModel):
     model_config = ConfigDict(frozen=True)
     visible: list[str]
     context: list[str]
-    indents: dict[str, str] = Field(default_factory=dict)
     aggregate: QuietAggregate
 
 
@@ -660,6 +667,7 @@ class FrontPageView(BaseModel):
 class ServerHello(_Message):
     type: Literal["hello"] = "hello"
     device_name: str
+    build_id: str | None = None
     uploads: dict[str, bool | int] = Field(default_factory=dict)
 
 
@@ -687,6 +695,7 @@ class TranscriptAppend(_Message):
     offset: int
     chat: ChatAvailability | None = None
     agent_state: str | None = None
+    context: CardContext | None = None
 
 
 class SubscribeError(_Message):

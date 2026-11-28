@@ -31,7 +31,10 @@ describe("GalleryView", {timeout: 30_000}, () => {
             provide: {[DASHBOARD as symbol]: dashboard},
         }, attachTo: document.body})
         try {
-            for (const panel of wrapper.findAll('section[aria-label]')) {
+            // All panels share the same samples; exercise each state once, plus
+            // another palette to cover its independently scoped panel.
+            const panels = wrapper.findAll('section[data-palette][aria-label]')
+            for (const panel of [panels[0]!, panels[6]!]) {
                 for (const ring of panel.findAll('button[aria-label^="Show details for"]')) {
                     await ring.trigger('click')
                     await flushPromises()
@@ -54,9 +57,22 @@ describe("GalleryView", {timeout: 30_000}, () => {
         }
     })
 
+    it("shows ready, busy and failed send controls under every theme and profile", () => {
+        const wrapper = mountGallery()
+        for (const panel of wrapper.findAll('section[data-palette][aria-label]')) {
+            expect(panel.get('button[aria-label="Send answers sample"]').attributes('disabled')).toBeUndefined()
+            expect(panel.get('button[aria-label="Sending answers sample"]').attributes('aria-busy')).toBe('true')
+            for (const label of ['Retry answers sample', 'Retry message sample']) {
+                const button = panel.get(`button[aria-label="${label}"]`)
+                const tooltip = panel.get(`[id="${button.attributes('aria-describedby')}"]`)
+                expect(tooltip.text()).toBe('Agent terminal is busy')
+            }
+        }
+    })
+
     it("shows unknown-window warning levels and shell timeline marks in every panel", () => {
         const wrapper = mountGallery()
-        for (const panel of wrapper.findAll('section[aria-label]')) {
+        for (const panel of wrapper.findAll('section[data-palette][aria-label]')) {
             const warning = panel.get('[aria-label="Context 160k, warn"]')
             const high = panel.get('[aria-label="Context 320k, high"]')
             expect(warning.text()).toContain('Warn')
@@ -70,7 +86,7 @@ describe("GalleryView", {timeout: 30_000}, () => {
 
     it("shows pending, validation-error and refused action samples in every panel", () => {
         const wrapper = mountGallery()
-        for (const panel of wrapper.findAll('section[aria-label]')) {
+        for (const panel of wrapper.findAll('section[data-palette][aria-label]')) {
             const pending = panel.findAll('form').find(form => form.text().includes('Waiting for answer acceptance'))!
             expect(pending).toBeDefined()
             expect(pending.get('fieldset').attributes('disabled')).toBeDefined()
@@ -84,20 +100,20 @@ describe("GalleryView", {timeout: 30_000}, () => {
 
     it("shows one panel per theme and display profile", () => {
         const wrapper = mountGallery()
-        const names = wrapper.findAll("section[aria-label]").map((s) => s.attributes("aria-label"))
-        expect(names).toEqual(THEMES.flatMap((t) => PROFILES.map((p) => `${t} theme, ${p} profile`)))
+        const names = wrapper.findAll("section[data-palette][aria-label]").map((s) => s.attributes("aria-label"))
+        expect(names).toEqual(["JailBee", "Blue"].flatMap((a) => THEMES.flatMap((t) => PROFILES.map((p) => `${a} palette, ${t} theme, ${p} profile`))))
     })
 
     it("scopes each panel to its theme and profile", () => {
         const wrapper = mountGallery()
-        const panel = wrapper.get('section[aria-label="Dark theme, e-ink profile"]')
+        const panel = wrapper.get('section[aria-label="Blue palette, Dark theme, e-ink profile"]')
         expect(panel.attributes("data-theme")).toBe("dark")
         expect(panel.attributes("data-profile")).toBe("eink")
     })
 
     it("names every colour role and type role in each panel", () => {
         const wrapper = mountGallery()
-        for (const panel of wrapper.findAll("section[aria-label]")) {
+        for (const panel of wrapper.findAll("section[data-palette][aria-label]")) {
             const text = panel.text()
             for (const role of ["surface", "on-surface", "primary", "on-primary-container", "error-container",
                 "outline-variant", "phase-booting", "phase-failed-container", "indicator-load-ok", "indicator-load-mid", "indicator-load-hi", "indicator-git-ahead", "indicator-git-behind", "indicator-pr", "indicator-network"]) {
@@ -108,11 +124,11 @@ describe("GalleryView", {timeout: 30_000}, () => {
     })
 
     it("shows the bundled dashboard icon inventory in every theme and profile", () => {
-        const names = ["pin", "cpu", "memory", "collapse-content", "expand-content", "edit-square", "lock", "globe", "active", "all", "chat", "question", "menu", "back", "forward", "delete", "close", "expand", "collapse", "page-up", "page-down",
+        const names = ["theme-toggle", "palette-toggle", "pin", "cpu", "memory", "collapse-content", "expand-content", "edit-square", "lock", "globe", "active", "all", "chat", "question", "menu", "back", "forward", "delete", "close", "expand", "collapse", "page-up", "page-down",
             "jump", "start", "end", "settings", "add", "remove", "waiting", "working", "idle", "error",
             "running", "stopped", "booting", "autostart", "job", "success", "failure"]
         const wrapper = mountGallery()
-        for (const panel of wrapper.findAll("section[aria-label]")) {
+        for (const panel of wrapper.findAll("section[data-palette][aria-label]")) {
             const icons = panel.findAll('.group').find(group => group.get('.group-title').text() === 'Icons')!.findAll('[role="img"]').map((icon) => icon.attributes("aria-label"))
             expect(icons).toEqual(names)
             for (const name of names) expect(panel.text()).toContain(name)
@@ -121,25 +137,26 @@ describe("GalleryView", {timeout: 30_000}, () => {
 
     it("shows every primitive in every variant and state in each panel", async () => {
         const wrapper = mountGallery()
-        for (const panel of wrapper.findAll("section[aria-label]")) {
+        for (const panel of wrapper.findAll("section[data-palette][aria-label]")) {
             const buttonGroup = panel.findAll('.group').find((group) => group.get('.group-title').text() === 'Buttons')!
             const buttons = buttonGroup.findAll('.button')
             expect(buttons.map((b) => [b.attributes("data-variant"), b.attributes("disabled") !== undefined]))
-                .toEqual([...["primary", "tonal", "text", "danger"].flatMap((v) => [[v, false], [v, true]]),
+                .toEqual([...["primary", "tonal", "text", "danger", "error"].flatMap((v) => [[v, false], [v, true]]),
                     ["primary", false], ["tonal", false]])
             expect(buttons.slice(-2).map((b) => [b.text(), b.find("svg").exists()]))
                 .toEqual([["New container", true], ["Settings", true]])
             const iconButtons = buttonGroup.findAll('.icon-button')
-            expect(iconButtons.map((b) => b.attributes("aria-label"))).toEqual(["Menu", "Close", "Menu (tonal)", "Settings (tonal, disabled)", "Settings (disabled)", "Message agent (row target)"])
+            expect(iconButtons.map((b) => b.attributes("aria-label"))).toEqual(["Menu", "Close", "Discard answers", "Menu (tonal)", "Settings (tonal, disabled)", "Settings (disabled)", "Message agent (row target)"])
             const actionGroup = panel.findAll('.group').find((group) => group.get('.group-title').text() === 'Actions')!
             expect(actionGroup.findAll('.icon-button').map((b) => b.attributes('aria-label')))
                 .toEqual(['Close selection', 'Close selection', 'Actions for sample'])
             for (const name of ["Discard answers", "Optional note", "Previous (Shift+Enter)", "Next (Enter)"]) {
                 expect(panel.findAll('.icon-button').some(button => button.attributes("aria-label") === name)).toBe(true)
             }
-            expect(iconButtons[2].attributes("data-variant")).toBe("tonal")
-            expect(iconButtons[3].attributes("disabled")).toBeDefined()
+            expect(iconButtons[2].attributes("data-variant")).toBe("danger")
+            expect(iconButtons[3].attributes("data-variant")).toBe("tonal")
             expect(iconButtons[4].attributes("disabled")).toBeDefined()
+            expect(iconButtons[5].attributes("disabled")).toBeDefined()
             const switches = panel.findAll('[role="switch"]')
             expect(switches.map((s) => [s.attributes("aria-checked"), s.attributes("disabled") !== undefined]))
                 .toEqual([["true", false], ["false", false], ["true", true], ["false", true], ["false", false]])
@@ -176,7 +193,7 @@ describe("GalleryView", {timeout: 30_000}, () => {
         }
         // The row's sample switch works, each panel its own.
         const follow = wrapper.findAll('[role="switch"][aria-label="Follow live"]')
-        expect(follow).toHaveLength(6)
+        expect(follow).toHaveLength(12)
         await follow[0].trigger("click")
         expect(follow[0].attributes("aria-checked")).toBe("true")
         expect(follow[1].attributes("aria-checked")).toBe("false")
@@ -184,7 +201,7 @@ describe("GalleryView", {timeout: 30_000}, () => {
 
     it("offers overlay triggers and labelled fields in every panel", () => {
         const wrapper = mountGallery()
-        for (const panel of wrapper.findAll("section[aria-label]")) {
+        for (const panel of wrapper.findAll("section[data-palette][aria-label]")) {
             expect(panel.text()).toContain("Open centred dialog")
             expect(panel.text()).toContain("Open drawer")
             expect(panel.text()).toContain("Container actions")
@@ -198,7 +215,7 @@ describe("GalleryView", {timeout: 30_000}, () => {
 
     it("offers a discard confirmation sample in every theme and profile", async () => {
         const wrapper = mountGallery()
-        for (const panel of wrapper.findAll('section[aria-label]')) {
+        for (const panel of wrapper.findAll('section[data-palette][aria-label]')) {
             const group = panel.findAll('.group').find(group => group.get('.group-title').text() === 'Answer discard confirmation')
             expect(group).toBeDefined()
             await group!.get('[aria-label="Discard answers"]').trigger('click')

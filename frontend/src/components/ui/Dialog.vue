@@ -3,6 +3,7 @@ import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from "vue"
 import {DialogRoot, DialogTrigger, DialogPortal, DialogOverlay, DialogContent, DialogTitle, DialogDescription, DialogClose} from "reka-ui"
 import IconButton from "./IconButton.vue"
 import {useOverlayScope} from "./overlayScope"
+import {viewportBounds, viewportListeners} from "./viewportPlacement"
 
 defineOptions({inheritAttrs: false})
 const props = withDefaults(defineProps<{
@@ -44,9 +45,16 @@ function place() {
     if (!anchored.value || !anchor.value) return
     const trigger = anchor.value.querySelector("button")?.getBoundingClientRect()
     if (!trigger) return
+    const v = viewportBounds()
+    const gap = 4 * v.scale
+    // 22rem, as in the stylesheet; rem follows the body text size setting.
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+    const width = Math.min(22 * rem * v.scale, v.right - v.left - 2 * gap)
+    const left = Math.max(v.left + gap, Math.min(trigger.right - width, v.right - gap - width))
+    const top = Math.max(v.top + gap, Math.min(trigger.bottom + gap, v.bottom - gap))
     position.value = {
-        top: `calc(${trigger.bottom}px + var(--md-space-4))`,
-        right: `clamp(var(--md-space-4), ${window.innerWidth - trigger.right}px, calc(100vw - min(22rem, 100vw - var(--md-space-32)) - var(--md-space-4)))`,
+        left: `${left / v.scale}px`, top: `${top / v.scale}px`,
+        width: `${width / v.scale}px`, maxHeight: `${(v.bottom - gap - top) / v.scale}px`,
     }
     void nextTick(() => emit("positioned"))
 }
@@ -54,10 +62,10 @@ watch(open, async value => {
     if (value) {
         await nextTick()
         place()
-        window.addEventListener("resize", place)
-    } else window.removeEventListener("resize", place)
+        viewportListeners(place, true)
+    } else viewportListeners(place, false)
 })
-onBeforeUnmount(() => window.removeEventListener("resize", place))
+onBeforeUnmount(() => viewportListeners(place, false))
 </script>
 
 <template>
@@ -133,6 +141,8 @@ onBeforeUnmount(() => window.removeEventListener("resize", place))
     inset: auto;
     box-sizing: border-box;
     overflow-y: auto;
+    min-width: 0;
+    max-width: none;
     width: min(22rem, calc(100vw - var(--md-space-32)));
     max-height: none;
     padding: var(--md-space-8);
@@ -197,7 +207,7 @@ onBeforeUnmount(() => window.removeEventListener("resize", place))
     box-sizing: border-box;
     inset: 0;
     width: 100%;
-    height: 100dvh;
+    height: auto;
     max-height: none;
     border-radius: var(--md-shape-none);
 }
@@ -240,7 +250,8 @@ onBeforeUnmount(() => window.removeEventListener("resize", place))
     .ui-dialog[data-placement="drawer"][data-size="maximized"] {
         inset: var(--title-bar-height) 0 0;
         width: 100%;
-        height: calc(100dvh - var(--title-bar-height));
+        height: auto;
+        max-height: none;
         border-radius: var(--md-shape-none);
     }
     .ui-dialog-minimized[data-placement="drawer"] {

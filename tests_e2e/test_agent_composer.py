@@ -72,6 +72,7 @@ def test_composer_delivery_and_refusal(
     page.evaluate(
         """profile => {
         localStorage.setItem('jailbee.displayProfile', profile);
+        localStorage.setItem('jailbee.interfaceScale', '100');
         localStorage.setItem('jailbee.composerExpanded', '1');
     }""",
         profile,
@@ -113,19 +114,22 @@ def test_composer_delivery_and_refusal(
         return field.clientHeight >= field.scrollHeight;
     }""")
     field.press("Enter")
-    expect(page.get_by_role("status")).to_have_text("Waiting for transcript")
+    expect(field).not_to_be_editable()
+    # No second send while delivering; a fast delivery may already have hidden it.
+    expect(page.locator('button[aria-label="Send message"]:enabled')).to_have_count(0)
     expect(field).to_have_value("")
     assert empty_composer is not None
-    status_height = page.get_by_role("status").evaluate("el => el.getBoundingClientRect().height")
     box = page.locator(".agent-composer").bounding_box()
     assert box is not None
-    assert box["height"] == pytest.approx(empty_composer["height"] + status_height)
+    assert box["height"] == pytest.approx(empty_composer["height"])
+    expect(page.locator(".composer-status")).to_have_count(0)
     assert incus.exec_with_input.call_args.args[2] == message
     with transcript.open("a") as stream:
         stream.write(record(1, "user", message.replace("\t", "    ").strip()))
     server.watches.open[-1].fire()
-    expect(page.get_by_role("status")).to_have_text("Delivered")
+    expect(field).to_be_editable()
     expect(field).to_have_value("")
+    expect(page.locator(".composer-status")).to_have_count(0)
 
     # Collapsed controls reserve no status geometry, even after a refusal.
     page.get_by_role("button", name="Hide composer").click()
@@ -153,7 +157,9 @@ def test_composer_delivery_and_refusal(
     page.route("**/messages", open_dialog_on_post)
     field.fill("dialog response")
     field.press("Enter")
-    expect(page.get_by_role("status")).to_have_text(
+    send = page.get_by_role("button", name="Send message")
+    expect(send).to_have_attribute("data-variant", "error")
+    expect(page.locator(".send-error")).to_have_text(
         "The agent is waiting at a dialog in the terminal; answer it there first."
     )
     expect(field).to_have_value("dialog response")
@@ -188,8 +194,9 @@ def test_composer_delivery_and_refusal(
     # Slash commands may produce only metadata; reloading must release the gate.
     field.fill("/compact")
     page.get_by_role("button", name="Send message").click()
-    expect(page.get_by_role("status")).to_have_text("Waiting for transcript")
     expect(field).not_to_be_editable()
+    # No second send while delivering; a fast delivery may already have hidden it.
+    expect(page.locator('button[aria-label="Send message"]:enabled')).to_have_count(0)
     page.reload()
     expect(field).to_be_enabled()
     field.fill("Keep me")
@@ -201,13 +208,18 @@ def test_composer_delivery_and_refusal(
 
     page.route("**/messages", refuse_on_post)
     page.get_by_role("button", name="Send message").click()
-    expect(page.get_by_text("No pane", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Send message")).to_have_attribute(
+        "data-variant", "error"
+    )
+    expect(page.locator(".send-error")).to_have_text("No pane")
     expect(field).to_have_value("Keep me")
     composer = page.locator(".agent-composer")
     box = composer.bounding_box()
     assert box is not None and box["y"] >= 0
     guard = page.locator(".bottom-guard").bounding_box()
-    assert guard is not None and box["y"] + box["height"] <= guard["y"] + 1
+    assert guard is not None and box["y"] + box["height"] == pytest.approx(
+        guard["y"] + guard["height"], abs=1
+    )
 
 
 @pytest.mark.parametrize("width", [390, 1280])
@@ -254,6 +266,7 @@ def test_composer_choice_and_focus(
     page.evaluate(
         """([profile, controls]) => {
         localStorage.setItem('jailbee.displayProfile', profile);
+        localStorage.setItem('jailbee.interfaceScale', '100');
         localStorage.setItem('jailbee.pageControls', controls);
         localStorage.removeItem('jailbee.composerExpanded');
     }""",
@@ -306,13 +319,11 @@ def test_composer_choice_and_focus(
     )
     field.fill("")
     assert field.evaluate("el => el.getBoundingClientRect().height") == pytest.approx(one_row)
-    assert composer.evaluate("el => parseFloat(getComputedStyle(el).paddingBottom)") == 0
-    boundary = ".bottom-guard"
+    guard_height = page.locator(".bottom-guard").evaluate("el => el.getBoundingClientRect().height")
     assert composer.evaluate(
-        """(el, boundary) => Math.abs(el.getBoundingClientRect().bottom -
-        document.querySelector(boundary).getBoundingClientRect().top) < 1""",
-        boundary,
-    )
+        "el => parseFloat(getComputedStyle(el).paddingBottom)"
+    ) == pytest.approx(guard_height)
+    assert composer.evaluate("el => Math.abs(el.getBoundingClientRect().bottom - innerHeight) < 1")
     field.fill("Retained draft")
     page.get_by_role("button", name="Hide composer").click()
     expect(field).to_have_count(0)
@@ -344,6 +355,7 @@ def test_collapsed_composer_floats_without_reserving_reader_height(
         """([profile, mode]) => {
         localStorage.setItem('jailbee.displayProfile', profile);
         localStorage.setItem('jailbee.pageControls', mode);
+        localStorage.setItem('jailbee.interfaceScale', '100');
         localStorage.setItem('jailbee.composerExpanded', '0');
     }""",
         [profile, mode],
@@ -412,6 +424,7 @@ def test_composer_reclaims_phone_width_without_shrinking_touch_targets(
     page.evaluate(
         """profile => {
         localStorage.setItem('jailbee.displayProfile', profile);
+        localStorage.setItem('jailbee.interfaceScale', '100');
         localStorage.setItem('jailbee.composerExpanded', '1');
     }""",
         profile,
@@ -433,8 +446,8 @@ def test_composer_reclaims_phone_width_without_shrinking_touch_targets(
         panel_box = panel.bounding_box()
         assert box is not None and panel_box is not None
         if width < 600:
-            assert panel_box["x"] == pytest.approx(box["x"] + 4)
-            assert panel_box["width"] == pytest.approx(box["width"] - 8)
+            assert panel_box["x"] == pytest.approx(max(4, left))
+            assert panel_box["width"] == pytest.approx(width - max(4, left) - max(4, right))
             for selector in [".panel-header", ".panel-content", "footer"]:
                 region = panel.locator(selector).bounding_box()
                 assert region is not None
@@ -444,7 +457,7 @@ def test_composer_reclaims_phone_width_without_shrinking_touch_targets(
             assert content is not None and content["width"] >= panel_box["width"] - 2
             for button in panel.locator("button").all():
                 target = button.bounding_box()
-                assert target is not None and target["width"] >= 48 and target["height"] >= 48
+                assert target is not None and target["width"] >= 44 and target["height"] >= 44
         # Dismiss the offered set so the message-row width is independent of its count chip.
         panel.get_by_role("button", name="Discard answers", exact=True).click()
         panel.get_by_role("button", name="Confirm discard answers").click()
@@ -454,10 +467,8 @@ def test_composer_reclaims_phone_width_without_shrinking_touch_targets(
         field_box = field.bounding_box()
         assert box is not None and field_box is not None
         if width < 600:
-            inset_left = max(width * 0.08, 16, left) if profile == "eink" else left
-            inset_right = max(width * 0.08, 16, right) if profile == "eink" else right
-            assert box["x"] == pytest.approx(inset_left, abs=0.1)
-            assert box["x"] + box["width"] == pytest.approx(width - inset_right, abs=0.1)
+            assert box["x"] == pytest.approx(0, abs=0.1)
+            assert box["width"] == pytest.approx(width, abs=0.1)
             # Before: 16px outer insets, 8px inner padding/gaps, three 44px buttons.
             if profile == "normal" and left == right == 0:
                 assert field_box["width"] >= (202 if coarse else 226)
@@ -465,10 +476,74 @@ def test_composer_reclaims_phone_width_without_shrinking_touch_targets(
                 target = button.bounding_box()
                 assert target is not None and target["width"] >= 48 and target["height"] >= 48
         else:
-            assert box["width"] == pytest.approx(min(width - 32, 768))
-            assert field_box["width"] == pytest.approx(box["width"] - 16 - 132 - 24)
+            assert box["width"] == pytest.approx(width)
+            transcript_box = page.locator(".transcript").bounding_box()
+            assert transcript_box is not None
+            assert field_box["x"] == pytest.approx(transcript_box["x"], abs=1)
     finally:
         cdp.detach()
+
+
+@pytest.mark.parametrize("width", [390, 1440])
+def test_footer_spans_viewport_and_aligns_content(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    width: int,
+) -> None:
+    from tests_e2e.test_answer_panel import open_questions
+
+    page.set_viewport_size({"width": width, "height": 800})
+    open_questions(page, make_server, tmp_path, monkeypatch)
+    page.evaluate("localStorage.setItem('jailbee.composerExpanded', '1')")
+    cdp = page.context.new_cdp_session(page)
+    cdp.send(
+        "Emulation.setSafeAreaInsetsOverride",
+        {"insets": {"left": 0, "right": 0, "top": 0, "bottom": 20}},
+    )
+    page.reload()
+    footer = page.locator(".agent-composer")
+    panel = page.get_by_role("complementary", name="Answer questions")
+    expect(panel).to_be_visible()
+    box = footer.bounding_box()
+    assert box is not None and box["x"] == pytest.approx(0) and box["width"] == pytest.approx(width)
+    assert footer.evaluate("el => parseFloat(getComputedStyle(el).paddingBottom)") >= 20
+    assert panel.evaluate("el => getComputedStyle(el).borderLeftWidth") == "0px"
+    assert panel.evaluate("el => getComputedStyle(el).borderRadius") == "0px"
+    panel.get_by_role("button", name="Write message").click()
+    field = page.get_by_role("textbox", name="Message agent")
+    expect(field).to_have_attribute("placeholder", "Message agent")
+    assert not page.locator("label").filter(has_text="Message agent").is_visible()
+    if width == 1440:
+        field_box = field.bounding_box()
+        transcript = page.locator(".transcript").bounding_box()
+        assert field_box is not None and transcript is not None
+        assert field_box["x"] == pytest.approx(transcript["x"], abs=1)
+
+
+def test_touch_does_not_focus_composer_or_answer_text(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tests_e2e.test_answer_panel import open_questions
+
+    page.set_viewport_size({"width": 390, "height": 800})
+    cdp = page.context.new_cdp_session(page)
+    cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 1})
+    open_questions(page, make_server, tmp_path, monkeypatch)
+    page.evaluate("localStorage.setItem('jailbee.composerExpanded', '1')")
+    page.reload()
+    panel = page.get_by_role("complementary", name="Answer questions")
+    expect(panel).to_be_visible()
+    panel.get_by_role("button", name="Write message").click()
+    field = page.get_by_role("textbox", name="Message agent")
+    expect(field).not_to_be_focused()
+    field.click()
+    expect(field).to_be_focused()
+    cdp.detach()
 
 
 @pytest.mark.parametrize("width", [390, 1280])

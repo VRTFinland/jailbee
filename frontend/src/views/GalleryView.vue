@@ -12,6 +12,7 @@ import TranscriptEntry from "../components/ui/TranscriptEntry.vue"
 import TranscriptAttachments from "../components/ui/TranscriptAttachments.vue"
 import TranscriptImage from "../components/ui/TranscriptImage.vue"
 import Button from "../components/ui/Button.vue"
+import SendControl from "../components/ui/SendControl.vue"
 import Dialog from "../components/ui/Dialog.vue"
 import Field from "../components/ui/Field.vue"
 import SelectionBar from "../components/ui/SelectionBar.vue"
@@ -28,6 +29,8 @@ import ListRow from "../components/ui/ListRow.vue"
 import ContainerCard from "../components/ui/ContainerCard.vue"
 import ContainerDetails from "../components/ui/ContainerDetails.vue"
 import ContextMeter from "../components/ui/ContextMeter.vue"
+import ContextBar from "../components/ui/ContextBar.vue"
+import AnswerCard from "../components/ui/AnswerCard.vue"
 import AgentTimeline from "../components/ui/AgentTimeline.vue"
 import DetailsPopover from "../components/ui/DetailsPopover.vue"
 import type {ContainerDetailsView} from "../protocol"
@@ -52,6 +55,7 @@ const THEMES = [
     {id: "dark", label: "Dark"},
     {id: "eink", label: "E-ink"},
 ] as const
+const PALETTES = [{id: "jailbee", label: "JailBee"}, {id: "blue", label: "Blue"}] as const
 const PROFILES = [
     {id: "normal", label: "normal"},
     {id: "eink", label: "e-ink"},
@@ -84,15 +88,15 @@ const TYPE_ROLES = ["title", "body", "label"].flatMap((role) =>
     })),
 )
 
-const BUTTON_VARIANTS = ["primary", "tonal", "text", "danger"] as const
+const BUTTON_VARIANTS = ["primary", "tonal", "text", "danger", "error"] as const
 
 /** The one live sample switch of each panel, keyed by panel. */
 const followLive = reactive<Record<string, boolean>>(Object.fromEntries(
-    THEMES.flatMap((t) => PROFILES.map((p) => [`${t.id}-${p.id}`, false])),
+    PALETTES.flatMap((a) => THEMES.flatMap((t) => PROFILES.map((p) => [`${a.id}-${t.id}-${p.id}`, false]))),
 ))
 
 const selectedTheme = reactive<Record<string, string>>(Object.fromEntries(
-    THEMES.flatMap((t) => PROFILES.map((p) => [`${t.id}-${p.id}`, "light"])),
+    PALETTES.flatMap((a) => THEMES.flatMap((t) => PROFILES.map((p) => [`${a.id}-${t.id}-${p.id}`, "light"]))),
 ))
 
 /** The linked sample rows' chips, through the same mapping the views use. */
@@ -100,7 +104,7 @@ const ORCHESTRATOR_CHIPS = rowStatuses({state: "Running", phase: null, agent: "b
 const CHILD_CHIPS = rowStatuses({state: "Running", phase: "job", agent: "waiting"})
 
 const CARD_SAMPLES: ContainerRow[] = ["waiting", "busy", "idle", "shell", "error:quota", null].map(agent => ({
-    name: `sample-${agent ?? 'stopped'}`, indent: "", agent, state: agent ? "Running" : "Stopped", phase: null,
+    name: `sample-${agent ?? 'stopped'}`, agent, state: agent ? "Running" : "Stopped", phase: null,
     cells: [agent ?? "stopped"], depth: 0, orchestrator: false, child_count: 0, child: null,
     card: {history: agent ? [0, 20, 40, 60, 80].map((second, i) => ({at: new Date(Date.UTC(2026, 10, 27, 12, 0, second)).toISOString(), agent_state: ["busy", "waiting", null, "error", "idle"][i], cpu_percent: [10, 30, null, 50, 42][i], memory_bytes: [536870912, 805306368, null, 1073741824, 1073741824][i]})) : [],
         fresh_tokens: agent ? 1200000 : null, cache_read_tokens: agent ? 350000 : null,
@@ -143,16 +147,18 @@ function typeStyle(token: string): Record<string, string> {
     <main class="gallery">
         <h1 class="gallery-title">Design system</h1>
         <div class="panels">
+            <template v-for="palette in PALETTES" :key="palette.id">
             <template v-for="theme in THEMES" :key="theme.id">
                 <section
                     v-for="profile in PROFILES"
-                    :key="`${theme.id}-${profile.id}`"
+                    :key="`${palette.id}-${theme.id}-${profile.id}`"
                     class="panel"
                     :data-theme="theme.id"
+                    :data-palette="palette.id"
                     :data-profile="profile.id"
-                    :aria-label="`${theme.label} theme, ${profile.label} profile`"
+                    :aria-label="`${palette.label} palette, ${theme.label} theme, ${profile.label} profile`"
                 >
-                    <h2 class="panel-title">{{ theme.label }} theme, {{ profile.label }} profile</h2>
+                    <h2 class="panel-title">{{ palette.label }} palette, {{ theme.label }} theme, {{ profile.label }} profile</h2>
 
                     <div v-for="group in COLOUR_GROUPS" :key="group.title" class="group">
                         <h3 class="group-title">{{ group.title }}</h3>
@@ -209,10 +215,21 @@ function typeStyle(token: string): Record<string, string> {
                         <div class="samples">
                             <IconButton icon="menu" label="Menu" />
                             <IconButton icon="close" label="Close" />
+                            <IconButton icon="delete" label="Discard answers" variant="danger" />
                             <IconButton icon="menu" label="Menu (tonal)" variant="tonal" />
                             <IconButton icon="settings" label="Settings (tonal, disabled)" variant="tonal" disabled />
                             <IconButton icon="settings" label="Settings (disabled)" disabled />
                             <IconButton icon="chat" label="Message agent (row target)" variant="tonal" target="row" />
+                        </div>
+                    </div>
+
+                    <div class="group">
+                        <h3 class="group-title">Send controls</h3>
+                        <div class="samples">
+                            <SendControl label="Send answers sample" />
+                            <SendControl label="Retry answers sample" error="Agent terminal is busy" />
+                            <SendControl label="Sending answers sample" busy disabled />
+                            <SendControl label="Retry message sample" icon-only error="Agent terminal is busy" />
                         </div>
                     </div>
 
@@ -289,8 +306,8 @@ function typeStyle(token: string): Record<string, string> {
 
                     <div class="group">
                         <h3 class="group-title">Container details</h3>
-                        <span :ref="el => detailAnchors[`${theme.id}-${profile.id}`] = el as HTMLElement"><Button variant="tonal" @click="detailOpen[`${theme.id}-${profile.id}`] = true">Show pinned details</Button></span>
-                        <DetailsPopover v-model:open="detailOpen[`${theme.id}-${profile.id}`]" :anchor="detailAnchors[`${theme.id}-${profile.id}`] ?? null" :pinned="true" title="Pinned container details"><ContainerDetails :details="DETAILS_SAMPLE" /></DetailsPopover>
+                        <span :ref="el => detailAnchors[`${palette.id}-${theme.id}-${profile.id}`] = el as HTMLElement"><Button variant="tonal" @click="detailOpen[`${palette.id}-${theme.id}-${profile.id}`] = true">Show pinned details</Button></span>
+                        <DetailsPopover v-model:open="detailOpen[`${palette.id}-${theme.id}-${profile.id}`]" :anchor="detailAnchors[`${palette.id}-${theme.id}-${profile.id}`] ?? null" :pinned="true" title="Pinned container details"><ContainerDetails :details="DETAILS_SAMPLE" /></DetailsPopover>
                         <Dialog title="Container sheet details" placement="sheet" close-label="Close container details">
                             <template #trigger><Button variant="tonal">Open details sheet</Button></template>
                             <ContainerDetails :details="DETAILS_SAMPLE" />
@@ -298,6 +315,9 @@ function typeStyle(token: string): Record<string, string> {
                         <ContainerDetails :details="DETAILS_SAMPLE" />
                         <ContainerDetails :details="EMPTY_DETAILS" />
                         <p>Unknown context window</p>
+                        <ContextBar :context="{context_tokens: 124000, context_window: 200000, context_level: 'ok'}" />
+                        <ContextBar :context="{context_tokens: 160000, context_window: 200000, context_level: 'warn'}" />
+                        <ContextBar :context="{context_tokens: 180000, context_window: 200000, context_level: 'high'}" />
                         <ContextMeter :context="{context_tokens: 160000, context_window: null, context_level: 'warn'}" />
                         <ContextMeter :context="{context_tokens: 320000, context_window: null, context_level: 'high'}" />
                         <AgentTimeline :samples="[{at: '2026-11-27T12:00:00Z', agent_state: 'busy'}, {at: '2026-11-27T12:00:10Z', agent_state: 'waiting'}, {at: '2026-11-27T12:00:20Z', agent_state: 'idle'}, {at: '2026-11-27T12:00:30Z', agent_state: 'shell'}, {at: '2026-11-27T12:00:40Z', agent_state: 'error'}, {at: '2026-11-27T12:00:50Z', agent_state: null}]" />
@@ -321,7 +341,7 @@ function typeStyle(token: string): Record<string, string> {
                             <ListRow title="docs" secondary="Folder · full-row action" action link-label="Open docs" />
                             <ListRow title="Follow live">
                                 <template #trailing>
-                                    <Switch v-model="followLive[`${theme.id}-${profile.id}`]" label="Follow live" />
+                                    <Switch v-model="followLive[`${palette.id}-${theme.id}-${profile.id}`]" label="Follow live" />
                                 </template>
                             </ListRow>
                             <ListRow title="dev-ork" secondary="orchestrator · 3 min"
@@ -359,7 +379,7 @@ function typeStyle(token: string): Record<string, string> {
                             <Field label="Invalid name" error="A name is required." />
                             <Field label="Disabled field" model-value="read-only" disabled />
                             <Field label="Multiline field" model-value="First line&#10;Second line" multiline />
-                            <Select label="Theme" help="Choose a colour theme." v-model="selectedTheme[`${theme.id}-${profile.id}`]" :options="[
+                            <Select label="Theme" help="Choose a colour theme." v-model="selectedTheme[`${palette.id}-${theme.id}-${profile.id}`]" :options="[
                                 {value: 'light', label: 'Light'}, {value: 'dark', label: 'Dark'},
                                 {value: 'system', label: 'System', disabled: true}, {value: 'eink', label: 'E-ink'}]" />
                             <Select native label="Native preferences" model-value="hidden" :options="[{value: 'hidden', label: 'Hidden'}, {value: 'shown', label: 'Shown'}]" />
@@ -435,6 +455,7 @@ function typeStyle(token: string): Record<string, string> {
                         </div>
                         <AgentComposer :available="true" :initial-expanded="true" :set="sampleQuestions" />
                         <AgentComposer :available="true" :initial-expanded="true" :set="sampleQuestions" :sending="true" />
+                        <AnswerCard :answers="[{number: '12', source: null, value: 'b', note: 'After review'}, {number: '13', source: null, value: 'yes', note: null}]" />
                         <TranscriptEntry kind="user">Make the title bar one row.</TranscriptEntry>
                         <TranscriptEntry kind="user"><TranscriptAttachments :html="'<p>Review these files.</p><p>[attachment: /tmp/jailbee-uploads/session/123-deadbeef-report.txt]\n[attachment: /tmp/jailbee-uploads/session/124-1234abcd-screen.png]</p>'" /></TranscriptEntry>
                         <TranscriptEntry>I'll update the reader and run the suite.</TranscriptEntry>
@@ -482,6 +503,7 @@ function typeStyle(token: string): Record<string, string> {
                         <AnswerPanel :set="sampleQuestions" :available="true" />
                     </div>
                 </section>
+            </template>
             </template>
         </div>
     </main>

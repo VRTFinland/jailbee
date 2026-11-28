@@ -11,9 +11,11 @@ import {useAnswerSets, type AnswerSequence} from "../composables/useAnswerSets"
 import {parseQuestionSet} from "../questions"
 import AgentComposer from "../components/AgentComposer.vue"
 import TranscriptEntry from "../components/ui/TranscriptEntry.vue"
+import AnswerCard from "../components/ui/AnswerCard.vue"
 import TranscriptAttachments from "../components/ui/TranscriptAttachments.vue"
 import TranscriptImage from "../components/ui/TranscriptImage.vue"
-import type {ImageRef} from "../protocol"
+import type {CardContext, ImageRef} from "../protocol"
+import ContextBar from "../components/ui/ContextBar.vue"
 import TitleBar from "../components/TitleBar.vue"
 // One agent session as a readable document. Every `html` field is rendered
 // and sanitised by the server; it is inserted as is.
@@ -23,10 +25,12 @@ import {apiFetch, Unauthorized} from "../api"
 import PageNav from "../components/PageNav.vue"
 import ToolCall from "../components/ToolCall.vue"
 import {readableBottom} from "../composables/readableBottom"
+import {rootZoom} from "../composables/rootZoom"
 import {questionBlocks} from "../composables/questionBlocks"
 import {answerMessages} from "../composables/answerSources"
 import {usePager} from "../composables/usePager"
 import {useAgentChat} from "../composables/useAgentChat"
+import {trackUnsentWork} from "../reloadDrafts"
 import {useDashboard} from "../dashboard"
 import type {
     EntryContent,
@@ -42,6 +46,7 @@ import {readItem, writeItem} from "../storage"
 import {recordSession} from "../recentSessions"
 
 // The sticky header's bottom edge: below an app banner, not just its height.
+const sessionContext = ref<CardContext | null>(null)
 const readableTop = ref(0)
 const transcriptEl = ref<HTMLElement | null>(null)
 const composerEl = ref<InstanceType<typeof AgentComposer> | null>(null)
@@ -49,7 +54,11 @@ const composerHeight = ref(0)
 const answerJumpSpace = ref(false)
 function measureComposer() {
     const composer = composerEl.value?.$el?.getBoundingClientRect() as DOMRect | undefined
-    composerHeight.value = composer?.height || composerEl.value?.$el?.querySelector('.floating-button button')?.getBoundingClientRect().height || 0
+    // The full-width composer covers the bottom guard that body padding already
+    // reserves; the collapsed floating button sits above it.
+    const guard = parseFloat(getComputedStyle(document.body).paddingBottom) * rootZoom() || 0
+    composerHeight.value = composer?.height ? Math.max(0, composer.height - guard)
+        : composerEl.value?.$el?.querySelector('.floating-button button')?.getBoundingClientRect().height || 0
 }
 const pager = usePager(
     () => readableTop.value,
@@ -130,6 +139,7 @@ const answerSessionKey = computed(() => JSON.stringify([prefix.value, agent.valu
 const loadedAnswerSession = ref("")
 const error = ref<string | null>(null)
 const attachments = ref<File[]>([])
+trackUnsentWork(computed(() => attachments.value.length > 0))
 const dashboard = useDashboard()
 const chat = useAgentChat(
     () => !!transcript.value?.chat?.available && agentId.value === null,
@@ -416,8 +426,11 @@ function markScrollKey(event: KeyboardEvent) {
     if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) markScrollIntent(event)
 }
 
+// Rendered question HTML arrives asynchronously; only a change of the questions
+// themselves invalidates the highlighted source block.
+watch(() => answerSet.value && JSON.stringify(answerSet.value.questions.map(q =>
+    [q.sourceId, q.number, q.title, q.body, q.recommendation, q.options.map(o => [o.letter, o.text])])), () => clearQuestionHighlight())
 watch(answerSet, () => {
-    clearQuestionHighlight()
     void nextTick(() => {
         measureComposer()
         pager.measure()
@@ -533,7 +546,8 @@ function startFollowing(view: TranscriptView) {
         },
         view.offset,
         settings.agentContext,
-        {onAppend: (entries, availability, state) => {
+        {onAppend: (entries, availability, state, context) => {
+            if (transcript.value === activeTranscript && context !== undefined) sessionContext.value = context
             if (transcript.value === activeTranscript && transcript.value && state !== undefined) transcript.value.agent_state = state
             if (transcript.value === activeTranscript && transcript.value && availability) transcript.value.chat = availability
             if (transcript.value === activeTranscript) chat.observe(entries)
@@ -636,6 +650,7 @@ async function load() {
         contentFailed.value = {}
         pending.value = []
         unseenMessages.value.clear()
+        sessionContext.value = null
         transcript.value = view
         loadedAnswerSession.value = sourceSession
         startFollowing(view)
@@ -710,8 +725,9 @@ watch(
 </script>
 
 <template>
-    <div :class="{'answer-jump-space': answerJumpSpace}" :style="{'--session-readable-top': `${readableTop}px`, '--composer-height': `${composerHeight}px`}">
-        <TitleBar @readable-top="readableTop = $event" @jump-to-end="jump('end')" :title="title" :crumbs="crumbs" context="session" :session="transcript ? {agent: transcript.agent, models: transcript.models, id: transcript.session_id} : null" :follow-count="followCount" :follow-attention="!following" :can-jump-to-end="!!transcript" v-slot="{iconOnlyStatus}">
+    <div :class="{'answer-jump-space': answerJumpSpace}" :style="{'--session-readable-top': `${readableTop / rootZoom()}px`, '--composer-height': `${composerHeight / rootZoom()}px`, '--session-root-zoom': rootZoom()}">
+        <TitleBar @readable-top="readableTop = $event" @jump-to-end="jump('end')" :title="title" :crumbs="crumbs" context="session" :container="sessionContainer" :session="transcript ? {agent: transcript.agent, models: transcript.models, id: transcript.session_id} : null" :follow-count="followCount" :follow-attention="!following" :can-jump-to-end="!!transcript" v-slot="{iconOnlyStatus}">
+            <ContextBar :context="sessionContext" embedded />
             <StatusChip v-if="agentState" :status="agentState.status" :label="agentState.label" :icon-only="iconOnlyStatus" pulse />
             <Button v-if="eink && transcript" class="page-indicator" variant="text" narrow aria-label="Jump to page" @click="openJump()">{{ pager.page.value + 1 }} / {{ pager.pageCount.value }}</Button>
             <span v-if="transcript" class="follow-indicator">
@@ -719,6 +735,7 @@ watch(
                 <span v-if="followCount" class="follow-count" aria-hidden="true">{{ followCount }}</span>
             </span>
         </TitleBar>
+        <ContextBar v-if="!settings.showTitleBar" :context="sessionContext" />
         <div class="page">
             <p v-if="dashboard && !dashboard.state.connected" class="notice ui-notice">Connecting…</p>
             <p v-if="error" class="notice ui-notice">{{ error }}</p>
@@ -753,6 +770,7 @@ watch(
                             <template v-else>
                                 <p v-if="e.meta && e.label" class="meta-label">{{ e.label }}</p>
                                 <div v-if="e.meta && e.html" class="prose" v-html="e.html" />
+                                <AnswerCard v-else-if="e.answers?.length" :answers="e.answers" />
                                 <TranscriptAttachments v-else-if="e.html" :html="e.html" :text="e.text" />
                                 <TranscriptImage v-if="e.image" :url="imageUrl(e.image)" />
                             </template>
@@ -835,28 +853,16 @@ watch(
     .page-indicator { display: inline-flex; }
 }
 .answer-jump-space .page::after {
-    height: max(var(--composer-height), calc(100dvh - var(--session-readable-top)));
+    height: max(var(--composer-height), calc(100dvh / var(--session-root-zoom) - var(--session-readable-top)));
 }
 .agent-composer {
     position: fixed;
-    left: max(var(--md-space-16), env(safe-area-inset-left));
-    right: max(var(--md-space-16), env(safe-area-inset-right));
-    bottom: var(--guard-bottom);
-    max-width: var(--md-layout-content-max);
-    margin: 0 auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
     z-index: var(--md-layer-sticky);
 }
-@media (width < 600px) {
-    .agent-composer:not(.collapsed) {
-        left: env(safe-area-inset-left);
-        right: env(safe-area-inset-right);
-    }
-}
-[data-profile="eink"] .agent-composer {
-    left: max(var(--md-layout-page-tap-zone), var(--md-space-16), env(safe-area-inset-left));
-    right: max(var(--md-layout-page-tap-zone), var(--md-space-16), env(safe-area-inset-right));
-    bottom: var(--guard-bottom);
-}
+.agent-composer.collapsed { bottom: var(--guard-bottom); }
 .muted {
     color: var(--md-on-surface-variant);
 }

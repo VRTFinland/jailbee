@@ -120,7 +120,9 @@ def test_container_rows_search_and_paging_match_the_gallery(
 
     page.goto(f"{server.url}/#/ui")
     label = {"light": "Light", "dark": "Dark", "eink": "E-ink"}[theme]
-    panel = page.get_by_role("region", name=f"{label} theme, normal profile", exact=True)
+    panel = page.get_by_role(
+        "region", name=f"JailBee palette, {label} theme, normal profile", exact=True
+    )
     reference_row = panel.get_by_role("listitem").filter(has_text="fix-issue-165")
     assert row_look == reference_row.evaluate(css)
     assert chip_look == panel.locator('[data-status="running"]').first.evaluate(css)

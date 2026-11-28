@@ -58,6 +58,28 @@ describe("ContainerFileReader", () => {
         wrapper.unmount()
         vi.mocked(apiFetch).mockImplementation(async () => ({path: "/a.md", kind: "markdown", size: 8, mtime: 0, text: "one\ntwo", lines: ["one", "two"], html: "<p>one</p>"}) as never)
     })
+    it("centers a cited line using local scroll coordinates at 90% zoom", async () => {
+        const scroller = document.createElement("div")
+        document.body.appendChild(scroller)
+        const wrapper = mount(ContainerFileReader, {attachTo: scroller, props: {container: "c", path: "/a.md"}})
+        await flushPromises()
+        await wrapper.findAll("button").find(button => button.text() === "Source")!.trigger("click")
+        const line = wrapper.get('[data-line="2"]').element as HTMLElement
+        Object.defineProperty(scroller, "scrollHeight", {value: 2000})
+        Object.defineProperty(scroller, "clientHeight", {value: 400})
+        vi.spyOn(scroller, "getBoundingClientRect").mockReturnValue({top: 100} as DOMRect)
+        vi.spyOn(line, "getBoundingClientRect").mockReturnValue({top: 1000} as DOMRect)
+        document.documentElement.style.zoom = "0.9"
+        try {
+            await wrapper.setProps({line: "2"})
+            await flushPromises()
+            expect(scroller.scrollTop).toBe(800)
+        } finally {
+            document.documentElement.style.zoom = ""
+            wrapper.unmount()
+            scroller.remove()
+        }
+    })
     it("opens a cited markdown line in source and highlights it", async () => {
         const wrapper = mount(ContainerFileReader, {props: {container: "c", path: "/a.md", line: "2"}})
         await flushPromises()

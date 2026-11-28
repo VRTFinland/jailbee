@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import FilePayload, Page, expect
 
+from tests.web_fakes import wait_until
 from tests_e2e.browser_errors import BrowserErrors
 from tests_e2e.server import E2EServer
 from tests_e2e.test_answer_panel import open_questions
@@ -34,8 +35,15 @@ def test_attachment_chip_retains_file_after_failed_send(
         times=1,
     )
     page.route("**/messages", lambda route: route.fulfill(status=500))
-    page.get_by_role("button", name="Send message").click()
-    expect(page.locator(".composer-status")).to_have_text("The message could not be sent.")
+    button = page.get_by_role("button", name="Send message")
+    footer_before = page.locator(".agent-composer").bounding_box()
+    field_before = page.get_by_role("textbox", name="Message agent").bounding_box()
+    button.click()
+    expect(button).to_have_attribute("data-variant", "error")
+    button.hover()
+    expect(page.get_by_role("tooltip")).to_have_text("The message could not be sent.")
+    assert page.locator(".agent-composer").bounding_box() == footer_before
+    assert page.get_by_role("textbox", name="Message agent").bounding_box() == field_before
     expect(page.get_by_text("notes.txt (3 bytes)")).to_be_visible()
     page.get_by_role("button", name="Remove notes.txt").click()
     expect(page.get_by_text("notes.txt (3 bytes)")).to_have_count(0)
@@ -72,7 +80,8 @@ def test_attachment_chip_theme_and_error_styles(
             "el => { const s = getComputedStyle(el); "
             "return [s.backgroundColor, s.borderTopColor, s.borderTopWidth] }"
         )
-        assert style == ["rgba(0, 0, 0, 0)", "rgb(0, 0, 0)", "1px"]
+        assert style[:2] == ["rgba(0, 0, 0, 0)", "rgb(0, 0, 0)"]
+        assert float(style[2].removesuffix("px")) > 0
 
 
 def test_multiple_attachments_and_drop(
@@ -109,7 +118,9 @@ def test_multiple_attachments_and_drop(
     )
     page.route("**/messages", lambda route: route.fulfill(status=500))
     page.get_by_role("button", name="Send message").click()
-    expect(page.locator(".composer-status")).to_have_text("The message could not be sent.")
+    expect(page.get_by_role("button", name="Send message")).to_have_attribute(
+        "data-variant", "error"
+    )
     expect(page.get_by_text("three.txt (5 bytes)")).to_be_visible()
 
 
@@ -197,6 +208,10 @@ def test_open_answers_allow_message_and_keep_reader_geometry(
     expect(composer).to_have_value("Independent message")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.get_by_role("button", name="Send message").click()
-    expect(page.locator(".composer-status")).to_have_text("Waiting for transcript")
+    expect(composer).not_to_be_editable()
+    # No second send while delivering; a fast delivery may already have hidden it.
+    expect(page.locator('button[aria-label="Send message"]:enabled')).to_have_count(0)
+    expect(page.locator(".composer-status")).to_have_count(0)
+    wait_until(lambda: incus.exec_with_input.call_args is not None)
     assert incus.exec_with_input.call_args.args[2] == "Independent message"
     expect(panel).to_have_count(0)

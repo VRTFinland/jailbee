@@ -1,6 +1,6 @@
 /* JailBee's design tokens (#167, ADR 0007): Material 3 role names under the
-   `md` prefix. Colours are the Material 3 tonal palette of one blue seed, for
-   both the light and dark themes; the e-ink theme is black on white. Themes
+   `md` prefix. JailBee amber is the default palette; Blue preserves the
+   original tonal palette. The e-ink theme is black on white. Themes
    are selectors, not only `:root`, so the /ui gallery can scope one to a panel.
    No component library and no third-party font host: Inter is bundled.
    Only custom property declarations (and @font-face) belong here: Stylelint
@@ -140,7 +140,7 @@
     --md-indicator-git-behind: #824980;
     --md-indicator-pr: #6945a0;
     --md-indicator-network: #006966;
-    --md-surface: #f9f9ff;
+    --md-surface: #ededf4;
     --md-surface-container-lowest: #ffffff;
     --md-surface-container-low: #f3f3fa;
     --md-surface-container: #ededf4;
@@ -150,8 +150,7 @@
     --md-on-surface-variant: #43474e;
     --md-outline: #74777f;
     --md-outline-variant: #c4c6cf;
-    /* A border only e-ink draws: it has no tints to tell surfaces apart. */
-    --md-hairline: transparent;
+    --md-hairline: var(--md-outline-variant);
     --md-scrim: rgb(0 0 0 / 32%);
     --md-elevation-level-2: 0 3px 6px rgb(0 0 0 / 15%), 0 2px 4px rgb(0 0 0 / 30%);
     --md-primary: #3a5f94;
@@ -188,8 +187,8 @@
     --md-indicator-git-behind: #eca9e6;
     --md-indicator-pr: #cfb7ff;
     --md-indicator-network: #72d8cc;
-    --md-surface: #111318;
-    --md-surface-container-lowest: #0c0e13;
+    --md-surface: #0c0e13;
+    --md-surface-container-lowest: #1d2024;
     --md-surface-container-low: #191c20;
     --md-surface-container: #1d2024;
     --md-surface-container-high: #282a2f;
@@ -198,7 +197,7 @@
     --md-on-surface-variant: #c4c6cf;
     --md-outline: #8e9099;
     --md-outline-variant: #43474e;
-    --md-hairline: transparent;
+    --md-hairline: var(--md-outline-variant);
     --md-scrim: rgb(0 0 0 / 32%);
     --md-elevation-level-2: 0 3px 6px rgb(0 0 0 / 15%), 0 2px 4px rgb(0 0 0 / 30%);
     --md-primary: #a7c8ff;
@@ -221,6 +220,44 @@
     --md-phase-failed: #ffb4ab;
     --md-phase-failed-container: #93000a;
     --md-on-phase-failed-container: #ffdad6;
+}
+
+/* JailBee's warm palette; scoped panels override the page palette. */
+[data-theme="light"][data-palette="jailbee"],
+:root:not([data-theme]) {
+    --md-surface: #ece8df;
+    --md-surface-container-lowest: #fffdf9;
+    --md-surface-container-low: #f0ede6;
+    --md-surface-container: #e9e5dc;
+    --md-surface-container-high: #e2ddd2;
+    --md-surface-container-highest: #d6d0c4;
+    --md-on-surface: #1c1b18;
+    --md-on-surface-variant: #55524b;
+    --md-outline-variant: #d6d0c4;
+    --md-primary: #805000;
+    --md-on-primary: #ffffff;
+    --md-primary-container: #ffdea6;
+    --md-on-primary-container: #2c1900;
+    --md-error: #b3261e;
+    --md-error-container: #f9dedc;
+}
+[data-theme="dark"][data-palette="jailbee"] {
+    --md-surface: #0b0c0e;
+    --md-surface-container-lowest: #14161a;
+    --md-surface-container-low: #14161a;
+    --md-surface-container: #1b1e24;
+    --md-surface-container-high: #262a32;
+    --md-surface-container-highest: #30343c;
+    --md-on-surface: #e8e6e3;
+    --md-on-surface-variant: #a2a7b0;
+    --md-outline-variant: #262a32;
+    --md-primary: #f0a92b;
+    --md-on-primary: #1a1200;
+    --md-primary-container: #4a3307;
+    --md-on-primary-container: #ffdea6;
+    --md-error: #e06c6c;
+    --md-on-error: #280000;
+    --md-error-container: #5c1a1a;
 }
 
 /* E-ink: pure black on white, no greys for text, hairline borders only,
@@ -288,6 +325,8 @@
 :root {
     --font-size-body: 16px;
     --font-size-code: 14px;
+    --input-min-font-size: 16px;
+    --interface-scale: 1;
     /* Bottom guard: nothing interactive in the lowest strip, so Android's
        gesture area and screen-edge swipes never trigger a control. */
     --guard-bottom: calc(32px + env(safe-area-inset-bottom, 0px));

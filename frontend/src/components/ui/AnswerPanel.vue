@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import {computed, nextTick, ref, watch} from "vue"
 import Button from "./Button.vue"
+import SendControl from "./SendControl.vue"
 import IconButton from "./IconButton.vue"
 import Field from "./Field.vue"
+import {focusUnlessCoarseText} from "./focus"
 import {buildAnswerMessage, initialAnswers} from "../../questions"
 import type {Answer, Question} from "../../questions"
 import type {AnswerStep} from "../../composables/useAnswerSets"
 
 type PanelQuestion = Question & Partial<AnswerStep>
 
-const props = withDefaults(defineProps<{set: {questions: PanelQuestion[]}; available: boolean; busy?: boolean; answers?: Answer[]; visible?: boolean}>(), {visible: true})
+const props = withDefaults(defineProps<{set: {questions: PanelQuestion[]}; available: boolean; busy?: boolean; error?: string; answers?: Answer[]; visible?: boolean; embedded?: boolean}>(), {visible: true})
 const emit = defineEmits<{send: [text: string]; show: [index: number]; discard: []; "write-message": []; "update:answers": [value: Answer[]]}>()
 const localAnswers = ref(initialAnswers(props.set))
 const answers = computed(() => props.answers ?? localAnswers.value)
@@ -55,14 +57,14 @@ async function toggleNote() {
     noteOpen.value = !noteOpen.value
     if (noteOpen.value) {
         await nextTick()
-        content.value?.querySelector<HTMLInputElement>('input[type=text]')?.focus()
+        focusUnlessCoarseText(content.value?.querySelector<HTMLInputElement>('input[type=text]'))
     }
 }
 async function chooseOther() {
     updateAnswer(step.value, 'value', '', true)
     noteOpen.value = true
     await nextTick()
-    content.value?.querySelector<HTMLInputElement>('input[type=text]')?.focus()
+    focusUnlessCoarseText(content.value?.querySelector<HTMLInputElement>('input[type=text]'))
 }
 const preview = computed(() => buildAnswerMessage(props.set, answers.value))
 const root = ref<HTMLElement>()
@@ -70,7 +72,7 @@ const content = ref<HTMLElement>()
 async function focusAnswer() {
     await nextTick()
     const target = content.value?.querySelector<HTMLElement>('input[type=radio]:checked:not(:disabled)') ?? content.value?.querySelector<HTMLElement>('input[type=radio]:not(:disabled), textarea:not(:disabled)') ?? root.value
-    target?.focus()
+    focusUnlessCoarseText(target)
 }
 async function openAnswers() { selectStep(step.value); await focusAnswer() }
 defineExpose({openAnswers, currentStep: () => step.value})
@@ -79,7 +81,10 @@ const unanswered = computed(() => answers.value.findIndex(answer => !answer.valu
 const lastStep = computed(() => step.value === props.set.questions.length - 1)
 const nextReason = computed(() => props.busy ? 'Waiting for delivery' : !lastStep.value ? '' :
     !props.available ? 'Messaging is unavailable' : unanswered.value === step.value ? 'Answer this question first' : '')
-const nextLabel = computed(() => nextReason.value ? `Next (Enter): ${nextReason.value}` : 'Next (Enter)')
+const nextLabel = computed(() => {
+    const label = lastStep.value ? 'Send (Enter)' : 'Next (Enter)'
+    return nextReason.value ? `${label}: ${nextReason.value}` : label
+})
 function next() {
     if (nextReason.value) return
     if (!lastStep.value) selectStep(step.value + 1)
@@ -132,22 +137,24 @@ function answerKey(event: KeyboardEvent) {
 </script>
 
 <template>
-    <aside ref="root" class="answer-panel" aria-label="Answer questions" tabindex="-1" @keydown="answerKey($event)">
+    <aside ref="root" class="answer-panel" :class="{embedded}" aria-label="Answer questions" tabindex="-1" @keydown="answerKey($event)">
         <header class="panel-header">
-            <button v-if="question" type="button" class="question-title ui-focus-ring" :aria-label="`Show Q${question.number} in conversation${sourceSuffix}`" :title="`Q${question.number}${sourceSuffix} · ${question.title} — ${question.body}`" @click="emit('show', step)">{{ `Q${question.number}${question.older ? ' · older' : ''} · ${question.title} — ${question.body}` }}</button>
+            <button v-if="question" type="button" class="question-title ui-focus-ring" :aria-label="`Show Q${question.number} in conversation${sourceSuffix}`" :title="`Q${question.number}${sourceSuffix} · ${question.title} — ${question.body}`" @click="emit('show', step)">Q{{ question.number }}{{ question.older ? ' · older' : '' }} · <span v-if="question.titleHtml !== undefined" v-html="question.titleHtml" /><span v-else>{{ question.title }}</span> — {{ question.body }}</button>
             <IconButton target="phone-row" icon="edit-square" label="Write message" @click="emit('write-message')" />
             <slot name="header" />
         </header>
         <div ref="content" class="panel-content">
             <slot name="sets" />
             <template v-if="question">
+                <div v-if="question.bodyHtml !== undefined" class="question-body" v-html="question.bodyHtml" />
+                <div v-else-if="question.body" class="question-body">{{ question.body }}</div>
                 <fieldset v-if="question.options.length || question.recommendation === 'yes'">
                     <legend>Answer</legend>
                     <label v-if="question.recommendation === 'yes'" class="option"><input :checked="!isOther" type="radio" value="yes" :disabled="busy" :name="`answer-${question.number}`" @change="updateAnswer(step, 'value', 'yes', false)"> <span>Yes <strong>(recommended)</strong></span></label>
                     <label v-if="yesOnly" class="option"><input :checked="isOther" type="radio" value="other" :disabled="busy" :name="`answer-${question.number}`" @change="chooseOther"> <span>Other</span></label>
                     <label v-for="option in question.options" :key="option.letter" class="option">
-                        <input :checked="answers[step].value === option.letter" type="radio" :value="option.letter" :disabled="busy" :name="`answer-${question.number}`" @change="updateAnswer(step, 'value', option.letter)">
-                        <span>{{ option.letter }}) {{ option.text }} <strong v-if="question.recommendation === option.letter">Recommendation</strong></span>
+                        <input :checked="answers[step].value === option.letter" type="radio" :value="option.letter" :aria-label="`${option.letter}) ${option.text}${question.recommendation === option.letter ? ' Recommendation' : ''}`" :disabled="busy" :name="`answer-${question.number}`" @change="updateAnswer(step, 'value', option.letter)">
+                        <span>{{ option.letter }}) <span v-if="option.html !== undefined" v-html="option.html" /><span v-else>{{ option.text }}</span> <strong v-if="question.recommendation === option.letter">Recommendation</strong></span>
                     </label>
                 </fieldset>
                 <Field v-if="!question.options.length && !yesOnly" :model-value="answers[step].value" label="Answer" multiline placeholder="Enter for next step; Shift+Enter for a new line" enterkeyhint="next" :disabled="busy" @update:model-value="updateAnswer(step, 'value', $event)" />
@@ -159,11 +166,16 @@ function answerKey(event: KeyboardEvent) {
                     <Button variant="text" aria-label="Keep answers" @click="confirmingDiscard = false">Keep answers</Button>
                     <Button variant="danger" aria-label="Confirm discard answers" :disabled="busy" @click="confirmingDiscard = false; emit('discard')">Confirm discard answers</Button>
                 </template>
-                <IconButton target="phone-row" v-else icon="delete" label="Discard answers" :disabled="busy" @click="confirmDiscard()" />
-                <template v-if="!confirmingDiscard">
-                    <IconButton target="phone-row" v-if="question" icon="chat" label="Optional note" :aria-pressed="noteOpen" :variant="(answers[step].note || (yesOnly && isOther && answers[step].value)) ? 'tonal' : 'text'" @click="toggleNote()" />
-                    <IconButton target="phone-row" icon="back" label="Previous (Shift+Enter)" :disabled="step === 0 || busy" @click="selectStep(step - 1); focusAnswer()" />
-                    <IconButton target="phone-row" v-if="question" icon="forward" variant="tonal" :label="nextLabel" :disabled="!!nextReason" @click="next(); focusAnswer()" />
+                <template v-else>
+                    <div class="footer-group" role="group" aria-label="Answer actions">
+                        <IconButton v-if="question" icon="chat" label="Optional note" :aria-pressed="noteOpen" :variant="(answers[step].note || (yesOnly && isOther && answers[step].value)) ? 'tonal' : 'text'" @click="toggleNote()" />
+                        <IconButton icon="delete" variant="danger" label="Discard answers" :disabled="busy" @click="confirmDiscard()" />
+                    </div>
+                    <div class="footer-group" role="group" aria-label="Question navigation">
+                        <IconButton icon="back" label="Previous (Shift+Enter)" :disabled="step === 0 || busy" @click="selectStep(step - 1); focusAnswer()" />
+                        <SendControl v-if="question && lastStep" :label="nextLabel" :error="error" :busy="busy" :disabled="!!nextReason" @click="next()" />
+                        <IconButton v-else-if="question" icon="forward" variant="tonal" :label="nextLabel" :disabled="!!nextReason" @click="next(); focusAnswer()" />
+                    </div>
                 </template>
             </footer>
     </aside>
@@ -171,6 +183,7 @@ function answerKey(event: KeyboardEvent) {
 
 <style scoped>
 .answer-panel { display: flex; flex-direction: column; background: var(--md-surface-container-low); color: var(--md-on-surface); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-medium); overflow: hidden; min-height: 0; max-height: var(--md-layout-answer-max); }
+.answer-panel.embedded { border: 0; border-radius: 0; background: transparent; }
 .panel-header, footer { display: flex; align-items: center; gap: var(--md-space-8); }
 .panel-header { flex: none; padding: var(--md-space-8); }
 .panel-header > strong { margin-right: auto; }
@@ -178,12 +191,17 @@ function answerKey(event: KeyboardEvent) {
 .question-title:hover, .question-title:focus-visible { text-decoration: underline; }
 .option input { accent-color: var(--md-primary); }
 .option strong { display: inline-block; padding: 0 var(--md-space-8); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-small); font-size: var(--md-type-label-small-size); }
-.option span { overflow-wrap: anywhere; }
+.option span { overflow-wrap: anywhere; min-width: 0; }
+/* Long URLs and code in rendered Markdown must not widen a phone page. */
+.question-body { min-width: 0; overflow-wrap: anywhere; }
+.question-body :deep(pre) { max-width: 100%; overflow-x: auto; }
+.question-title :deep(code) { overflow-wrap: anywhere; }
 [data-profile="eink"] .answer-panel { border-color: var(--md-on-surface); }
 .panel-content { overflow: auto; padding: var(--md-space-16); min-height: 0; }
 .option { display: flex; width: 100%; gap: var(--md-space-8); padding: var(--md-space-12); margin-bottom: var(--md-space-8); min-height: var(--md-target-row); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-small); }
 fieldset { border: 0; padding: 0; }
 footer { flex: none; justify-content: space-between; padding: var(--md-space-8) var(--md-space-16); }
+.footer-group { display: flex; align-items: center; }
 @media (width < 600px) {
     .panel-header { padding-inline: var(--md-space-4); gap: var(--md-space-4); }
     .question-title { min-height: var(--md-target-row); }

@@ -5,7 +5,7 @@ import Icon from "./Icon.vue"
 import type {IconName} from "./material-symbols/paths"
 
 withDefaults(defineProps<{
-    variant?: "primary" | "tonal" | "text" | "danger"
+    variant?: "primary" | "tonal" | "text" | "danger" | "error"
     type?: "button" | "submit"
     /** Compact reader chrome; the hit area still extends to 44px above it. */
     compact?: boolean
@@ -62,6 +62,10 @@ defineEmits<{click: [event: MouseEvent]}>()
     background: transparent;
     border-color: transparent;
     color: var(--md-primary);
+}
+.button[data-variant="error"] {
+    background: var(--md-error-container);
+    color: var(--md-on-error-container);
 }
 .button[data-variant="danger"] {
     background: var(--md-error);

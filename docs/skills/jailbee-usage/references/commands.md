@@ -459,7 +459,9 @@ actions. Shift/Ctrl-click or long-press enters bulk selection; Escape clears it.
 The bottom bar offers only verbs permitted for every selected container.
 
 The title-bar badge opens the shared notification queue with origin, state and
-expandable live output. Commands ask their own confirmations and missing values
+expandable live output. A **Container actions** submenu in a conversation's ⋮ menu
+uses the same policy-filtered server actions, confirmation prompts and execution
+path as the card menu; it is hidden when commands are disabled. Commands ask their own confirmations and missing values
 through the prompt-channel dialog; Answer, Cancel and Later mean answer, abort
 and leave pending on this tab. The first answer across dashboards wins. Critical
 actions (`merge`, `git push --merge`, `git pull`, `pr push`) open in an expanded
@@ -505,12 +507,14 @@ boundary as `jailbee agent say`, including multi-line text and busy sessions.
 The composer field starts at one row, grows to six rows, then scrolls inside;
 deleting text shrinks it. Enter sends and Shift+Enter adds a line. There is no
 insert-newline button; the phone keyboard Enter key is labelled Send. In answer-section free text,
-Enter advances to the next question; last Next fills the message field for review,
-and only normal Send sends. Enter does not send during IME composition. When chat is opted out, send controls
-are hidden. The composer disables with a reason when temporarily unavailable; a
-refused send keeps its text. A narrow status line takes space only when it has text.
-There is no bottom padding beyond the safe-area guard, and the transcript's trailing
-space follows the card's measured height.
+Enter advances through questions; the last-question forward control becomes primary
+Send and submits completed answers directly. Note and discard are grouped on the
+left, previous and next on the right. Enter does not send during IME composition.
+When chat is opted out, send controls are hidden. The full-width footer aligns its
+contents with the transcript column and respects the safe-area inset. A failed send
+turns Send into an error-styled retry control without changing layout; hover or focus
+on fine pointers and a touch long-press expose the reason. Editing text or a successful
+send clears the error. The previous status line is removed.
 Collapsed, it leaves only a floating edit icon with a pending-question badge with no bar or status row; expand
 to see unavailability reasons or a still-fresh send result (five seconds).
 The composer starts collapsed on mobile and
@@ -519,28 +523,33 @@ preserves its draft when hidden. The answer sheet and message field are exclusiv
 modes in the same card. Write message switches to the field; the pending-question
 chip switches back, retaining drafts.
 
-Reader keyboard shortcuts: `j` opens Jump, `/` focuses the message field, `.`
+Reader keyboard shortcuts: `j` opens Jump, `/` focuses the message field on fine-pointer devices, `.`
 opens answers, and `?` opens the shortcut reference (also in quick settings).
 In answers, option letters or arrow keys select, `y` accepts a yes recommendation,
-Enter advances or fills the message field at the last step, Shift+Enter goes back, Tab reaches the
+Enter advances or sends on the last step, Shift+Enter goes back, Tab reaches the
 note, and Escape leaves a text field or folds answers. In e-ink, `n`/`m` and
 PageUp/PageDown turn pages; use arrows for options labelled `n` or `m`. Page
 shortcuts do not run while typing, during composition, or over a dialog.
 
-Delivered appears only when the ordinary user entry reaches the followed
-transcript. A send while Claude waits at a terminal dialog is refused with `waiting_at_dialog`
+Delivery is confirmed when the ordinary user entry reaches the followed
+transcript; no separate Delivered status is shown in the composer. A send while Claude waits at a terminal dialog is refused with `waiting_at_dialog`
 and the message `The agent is waiting at a dialog in the terminal; answer it there first.`
 No paste or Enter is sent; the CLI exits nonzero. Claude queues sends while busy
 and replaces its ghost suggestion; pasted text joins real text already typed in
 the terminal.
 Repository visibility applies, and the audit log records the message and device name.
-`remote.ssh.agent_chat` separately gates the host command over SSH and is on by default because SSH commands default to full. A leading
+`remote.ssh.agent_chat` separately gates the host command over SSH and is on by default because SSH commands default to full. The answer panel and composer share a viewport-wide footer aligned to the transcript column; programmatic text focus runs only for a fine primary pointer. Quick settings cycles theme, palette and interface scale. Scale and palette are browser preferences, independent of theme and not YAML configuration fields. The conversation context bar reflects the open session and updates live; details can maximize into a route that browser Back restores. A leading
 `/` or `!` enters Claude command or shell mode; controls except newline/tab are
 stripped before paste and auditing; text blank after stripping is refused.
 Same-pane sends are serialized, not terminal typing. Transcript confirmation has
 a bounded wait and resets on reconnect/reload, without cancelling in-flight sends.
 
-Numbered questions open an answer sheet with one step per question. The first
+Numbered questions open an answer sheet with one step per question. Question bodies
+and option texts render as sanitised Markdown using the server's existing renderer;
+the browser requests rendering for combined question content, including questions
+assembled across transcript entries and stored drafts. Raw HTML is neutralised. Sent numbered
+answers render in the transcript as answer cards, while other pasted messages retain
+their ordinary rendering. The first
 visible appearance of each set per page view shows its current question and pauses
 follow, including opening a session with pending questions. A collapsed composer
 waits until answers open; edits and merges to the same set do not repeat the jump.
@@ -550,11 +559,10 @@ bar, and e-ink turns to the question's page. Recommendation-only questions offer
 Other opens and focuses the note and uses its text as the answer. Optional notes
 otherwise stay behind an active-when-filled icon. Open questions retain a visible
 text field. The question title shows the question in the conversation; the footer offers
-discard, notes, previous and next controls. Last Next builds
-the outgoing message in the normal field, editable before Send. That send still
-completes its sources after edits. There is no summary or answer-page pagination.
+discard, notes, previous and next controls. Last Next becomes primary Send and submits completed answers directly. There is no
+summary or answer-page pagination.
 Discard requires inline confirmation with **Keep answers** or **Confirm discard
-answers**. Answer status and warnings share the composer's status row.
+answers**. Answer failures retain the draft and expose retry details on Send; there is no composer status row.
 Edited answers persist in this browser per session and source message;
 a newer reply merges its questions and edited drafts into one question-number-ordered
 sequence, with older sources marked in the title and readable message labels in
@@ -590,7 +598,9 @@ The right-edge ⋮ (Quick settings) menu is available on every page. Its Setting
 link opens an overlay (drawer on wide screens, bottom sheet on phones); Escape,
 × or browser Back closes it without leaving the current transcript. `/settings`
 remains available as a direct page. Both edit per-device preferences without Save,
-including fonts, theme, follow, thinking and agent context. Session menus offer
+including fonts, interface scale, theme, palette, follow, thinking and agent context.
+Quick settings also offers theme, palette and scale controls; these browser-only
+settings have no YAML fields. Session menus offer
 recent sessions, More sessions and Jump to; container pages offer filters. Escape
 or an outside click closes the menu and restores focus to its icon.
 Navigation closes the menu without restoring icon focus. On e-ink, short screens paginate whole menu rows with up/down buttons,
@@ -678,9 +688,9 @@ icon has no filter dot. Repository pages keep their `Showing: … · show all` l
 The same filters remain in the menu's View section when the title bar is hidden,
 including on e-ink. On signed-in pages the menu starts with the device name and
 ends with Log out, which returns to login. The terminal dashboard is unchanged.
-The front page and repository container lists indent same-repository children
-under their orchestrator, show its child count across all visible repositories
-and each child's state/runner, and keep absent-parent children labelled.
+The front page and repository container lists group orchestrators and children in
+equal-size cards under a family header naming the orchestrator and child count;
+web names omit terminal tree glyphs. Each child shows its state/runner, and absent-parent children remain labelled.
 `orchestrator not listed` means absent from the entire visible snapshot;
 excluded repositories never contribute to counts. Container pages link between
 parent and children across repositories and reset page turns and scroll when
@@ -692,6 +702,12 @@ indentation and a `Child of` label, not the e-ink job-phase edge style.
 | `jailbee serve` / `jailbee remote web serve [--listen IP] [--port N]` | Run the server in the foreground; prints the URL (default `127.0.0.1:8910`) and a one-time PIN. Flags apply to this run only. |
 | `jailbee remote web enable` / `disable` / `status` | Install+start / stop / inspect the `jailbee-web.service` systemd user unit. It restarts itself when the JailBee version changes. |
 | `jailbee remote web open` | Open the browser already logged in (one-time localhost link). |
+
+The app entry point is served without caching and hashed assets are immutable.
+Long-lived clients compare their build id with the server's WebSocket hello and
+reload on mismatch under the reload guard. An unsent composer or answer draft
+defers reload until sent or cleared, including after development installs that do
+not change the package version.
 | `jailbee remote web auth status` / `log [-n N]` | Which login methods are on, devices logged in; audit log. |
 | `jailbee remote web auth pin on\|off` | Allow or refuse PIN login (off needs a TOTP key). |
 | `jailbee remote web auth totp add [--name N]` / `ls` / `rm` | Authenticator-app keys. |

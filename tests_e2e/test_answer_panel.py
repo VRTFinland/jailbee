@@ -139,8 +139,7 @@ def test_keyboard_answers_send_full_round(
     page.keyboard.press("Enter")
     page.keyboard.press("b")
     page.keyboard.press("Enter")
-    page.keyboard.press("Enter")
-    expect(page.locator(".composer-status")).to_have_text("Waiting for transcript")
+    wait_until(lambda: incus.exec_with_input.call_count == 1)
     assert incus.exec_with_input.call_args.args[2] == "Q1: Owner team\nQ12: b"
 
 
@@ -185,7 +184,7 @@ def test_card_hides_questions_and_shows_pending_badge(
 
 
 @pytest.mark.parametrize("profile", ["normal", "eink"])
-def test_free_text_enter_advances_to_summary_without_sending(
+def test_free_text_enter_advances_then_send_submits_answers(
     page: Page,
     make_server: Callable[..., E2EServer],
     tmp_path: Path,
@@ -201,15 +200,9 @@ def test_free_text_enter_advances_to_summary_without_sending(
     field.press("Shift+Enter")
     expect(field).to_have_value("Owner team\n")
     field.press("Enter")
-    panel.get_by_role("button", name="Next (Enter)").click()
-    expect(page.get_by_role("textbox", name="Message agent")).to_have_value(
-        "Q1: Owner team \nQ12: a"
-    )
     assert incus.exec_with_input.call_count == 0
-    page.get_by_role("button", name="Send message", exact=True).click()
-    expect(page.locator(".agent-composer").get_by_role("status")).to_have_text(
-        "Waiting for transcript"
-    )
+    panel.get_by_role("button", name="Send (Enter)").click()
+    wait_until(lambda: incus.exec_with_input.call_count == 1)
     assert incus.exec_with_input.call_args.args[2] == "Q1: Owner team \nQ12: a"
 
 
@@ -310,7 +303,7 @@ def test_answer_toolbar_stays_fixed_while_options_scroll(
     assert (header.bounding_box(), footer.bounding_box()) == before
     expect(footer).to_be_in_viewport()
     panel.get_by_role("radio").first.check()
-    expect(panel.get_by_role("button", name="Next (Enter)")).to_be_in_viewport()
+    expect(panel.get_by_role("button", name="Send (Enter)")).to_be_in_viewport()
     assert panel.evaluate(
         "el => el.getBoundingClientRect().height <= parseFloat(getComputedStyle(el).maxHeight) + 1"
     )
@@ -406,7 +399,7 @@ def test_answers_share_composer_send_gate_and_confirm_in_transcript(
     panel = page.get_by_role("complementary", name="Answer questions")
     select_question(panel, 12)
     expect(panel.get_by_role("radio", name=re.compile("Canary deployment"))).to_be_checked()
-    expect(panel.get_by_role("button", name="Send answers")).to_have_count(0)
+    expect(panel.get_by_role("button", name="Send (Enter)")).to_be_enabled()
     panel.get_by_role("radio", name="b) All at once", exact=True).check()
     panel.get_by_role("button", name="Optional note").click()
     panel.get_by_role("textbox", name="Optional note").fill("after review")
@@ -421,14 +414,9 @@ def test_answers_share_composer_send_gate_and_confirm_in_transcript(
     select_question(panel, 1)
     panel.get_by_role("textbox", name="Answer", exact=True).fill("Platform")
     select_question(panel, 12)
-    panel.get_by_role("button", name="Next (Enter)").click()
     message = "Q1: Platform\nQ12: b – after review"  # noqa: RUF001
+    panel.get_by_role("button", name="Send (Enter)").click()
     composer = page.get_by_role("textbox", name="Message agent")
-    expect(composer).to_have_value(message)
-    page.get_by_role("button", name="Send message").click()
-    expect(page.locator(".agent-composer").get_by_role("status")).to_have_text(
-        "Waiting for transcript"
-    )
     expect(panel).to_have_count(0)
     expect(composer).not_to_be_editable()
     expect(composer).to_be_focused()
@@ -437,12 +425,14 @@ def test_answers_share_composer_send_gate_and_confirm_in_transcript(
     with transcript.open("a") as stream:
         stream.write(record(3, "user", message))
     server.watches.open[-1].fire()
-    expect(page.locator(".agent-composer").get_by_role("status")).to_have_text("Delivered")
     expect(composer).to_be_enabled()
     expect(composer).to_have_value("")
     if profile == "eink":
         page.get_by_role("button", name=re.compile("Jump to end")).click()
-    expect(page.locator(".entry.user").last).to_contain_text(message)
+    sent = page.locator(".entry.user").last.get_by_role("region", name="Sent answers")
+    expect(sent).to_contain_text("Q1: Platform")
+    expect(sent).to_contain_text("Q12: b")
+    expect(sent).to_contain_text("after review")
     composer.fill("From composer")
     page.get_by_role("button", name="Send message").click()
     expect(panel).to_have_count(0)
@@ -467,7 +457,6 @@ def test_panel_refusal_keeps_answers_and_latest_message_controls_scope(
     select_question(panel, 1)
     panel.get_by_role("textbox", name="Answer", exact=True).fill("Keep this answer")
     select_question(panel, 12)
-    panel.get_by_role("button", name="Next (Enter)").click()
     original = incus.exec.side_effect
 
     def refuse(route: Route) -> None:
@@ -480,11 +469,12 @@ def test_panel_refusal_keeps_answers_and_latest_message_controls_scope(
         route.continue_()
 
     page.route("**/messages", refuse)
-    page.get_by_role("button", name="Send message").click()
-    expect(page.locator(".agent-composer").get_by_role("status")).to_contain_text("No pane")
-    expect(page.get_by_role("textbox", name="Message agent")).to_have_value(
-        re.compile("Q1: Keep this answer")
-    )
+    with page.expect_response("**/messages") as response:
+        panel.get_by_role("button", name="Send (Enter)").click()
+    assert response.value.json()["code"] == "no_pane"
+    expect(panel.get_by_role("button", name="Send (Enter)")).to_be_enabled()
+    select_question(panel, 1)
+    expect(panel.get_by_role("textbox", name="Answer")).to_have_value("Keep this answer")
     assert incus.exec_with_input.call_count == 0
     with transcript.open("a") as stream:
         stream.write(record(3, "assistant", "A newer plain answer; no question set."))
@@ -493,9 +483,7 @@ def test_panel_refusal_keeps_answers_and_latest_message_controls_scope(
         expect(
             page.get_by_text("A newer plain answer; no question set.", exact=True)
         ).to_be_attached()
-    expect(page.get_by_role("textbox", name="Message agent")).to_have_value(
-        re.compile("Q1: Keep this answer")
-    )
+    expect(panel.get_by_role("textbox", name="Answer")).to_have_value("Keep this answer")
     page.reload()
     expect(panel.get_by_role("textbox", name="Answer")).to_have_value("Keep this answer")
     panel.get_by_role("button", name="Discard answers", exact=True).click()
@@ -578,11 +566,9 @@ def test_drafts_merge_reload_and_send_all_sources(
     expect(page.locator(".question-highlight").last).to_contain_text("Safer rollout.")
     page.reload()
     select_question(panel, 20)
-    panel.get_by_role("button", name="Next (Enter)").click()
     message = "Q1: Old owner\nQ12: b – original draft\nQ20: New owner"  # noqa: RUF001 - Spec separator.
-    expect(page.get_by_role("textbox", name="Message agent")).to_have_value(message)
-    page.get_by_role("button", name="Send message").click()
-    expect(page.locator(".agent-composer .composer-status")).to_have_text("Waiting for transcript")
+    panel.get_by_role("button", name="Send (Enter)").click()
+    wait_until(lambda: incus.exec_with_input.call_count == 1)
     assert incus.exec_with_input.call_args.args[2] == message
     expect(panel).to_have_count(0)
     page.reload()

@@ -136,7 +136,9 @@ and limits, git and PR state, inbox, uptime, base image and mode, plus **Open
 container**. History covers roughly ten minutes and lives only in the state
 service's memory: restarting that service clears it. Cards receive a bounded,
 downsampled history with the list; full history is fetched only while details
-are open, without per-card details subscriptions.
+are open, without per-card details subscriptions. The details popover has a maximize
+control that opens a full-screen details route; browser Back, Escape or Restore
+returns to the popover.
 
 **Settings > Container cards** has separate **Card** and **Popup** switches for each
 field, in a fixed order. The choices are server-wide: every signed-in web user
@@ -209,8 +211,10 @@ connector lines and nesting explain their context without dimming. The protocol
 retains the context marker, and e-ink uses structural cues rather than opacity.
 This does not change the terminal dashboard's list.
 
-Children in the same repository appear indented under their orchestrator on
-the front page and in repository container lists. Child counts and container
+On the front page and repository lists, an orchestrator and its children form a
+labelled family group with an equal-width grid of cards. The orchestrator comes
+first; the header names it and counts children. Unlisted parents leave ordinary
+cards with a child badge. Names have no terminal tree glyphs. Child counts and container
 pages include children across all visible repositories; excluded repositories
 never contribute to counts. Each child shows its state and runner when known.
 A `Child of` label links to the orchestrator even across repositories;
@@ -222,9 +226,9 @@ without its name or a link.
 
 Container pages link to their children or back to their orchestrator, resetting
 the page turn and scroll position when following a related-container link.
-These relationships update with the live snapshot. Indentation and the
+These relationships update with the live snapshot. Family grouping and the
 `Child of` label distinguish nesting without colour; phase edge styles remain
-reserved for booting, autostart, background jobs and failures, also on nested
+reserved for booting, autostart, background jobs and failures, including nested
 rows in the e-ink theme.
 
 ## Container files
@@ -288,7 +292,10 @@ explains the switch. Repository exclusions and the `network`, `mounts` and
 `orchestration` unlocks still apply. There is no free-form web command line.
 
 Open a container card's action menu, or right-click it on desktop, to start a
-permitted action. The container page has the same menu in its title row.
+permitted action. The container page has the same menu in its title row. In a session or chat,
+the ⋮ menu also has a **Container actions** submenu when commands are enabled;
+it uses the card menu's server-owned actions, confirmations and execution path for
+the session's container, and is hidden under a read-only policy.
 Repository headings offer repository actions, including creating a container,
 Apply, Doctor, Disk usage and Prune. Quick settings adds global actions,
 Accounts, Notifications and Help. Resume appears only when recovery candidates
@@ -376,8 +383,8 @@ inside; deleting text shrinks it again. Enter sends and Shift+Enter adds a line.
 There is no insert-newline button; the phone keyboard's Enter key is labelled Send.
 While an input method is composing text, Enter does not send. In an answer
 section's free-text field, Enter advances to the next question; on the last question
-it fills the message field for review. It never sends directly. Review or edit the
-built answer, then use the normal **Send** action.
+the last-question forward control becomes **Send** and submits completed answers
+directly. It never fills the message field.
 When permission is off, the composer and answer-section send controls are hidden;
 questions remain readable in the transcript. The field is disabled with a reason
 when the session is no longer live, the agent is unsupported, or its pane cannot
@@ -390,15 +397,15 @@ dialogs can still occur. No screen contents, busy state, ghost text or typed dra
 are used to block sending. A reported dialog returns `waiting_at_dialog` and the
 message **The agent is waiting at a dialog in the terminal; answer it there
 first.** No text is pasted and Enter is not sent; the CLI exits nonzero too.
-Every refusal keeps your text and shows the reason in a narrow status line,
-which also announces delivery updates. The line takes space only when it has text;
-there is no empty status row. The card has no bottom padding beyond the reader's
-safe-area guard, and the transcript's trailing space follows its measured height.
-An explicit jump to a question or reply temporarily adds room to align it beneath
-the header; returning to the transcript end releases that room. A fresh send result
-takes precedence over an availability reason for five seconds. Avoid
-typing into the same pane while sending: the paste cannot lock out concurrent
-terminal typing.
+A refusal keeps your text and exposes its reason on the Send control; hover or
+focus shows it on fine-pointer devices, and a long press shows it on touch. Tapping
+the failed control retries without moving the layout. Editing the text or a
+successful send clears the error. The composer and answer panel form a full-width
+footer whose content aligns with the transcript column and whose bottom padding
+respects the device safe area. The status line is omitted. An explicit jump to a
+question or reply temporarily adds room to align it beneath the header; returning
+to the transcript end releases that room. Avoid typing into the same pane while
+sending: the paste cannot lock out concurrent terminal typing.
 
 The composer starts collapsed on mobile widths and expanded on desktop. Use
 **Message agent** to expand it and focus the field, or hide it without losing its
@@ -409,13 +416,14 @@ the **Back to questions (N)** question icon and count badge switch back. A new a
 When collapsed, only a floating edit icon remains at the reader's bottom-right,
 with a badge counting pending questions; there is no bar or reserved status row. Unavailability reasons appear on expansion. If you hide the composer
 during a send, expanding again shows its result only while it is still fresh
-(within five seconds); no toast is shown.
+(within five seconds); no toast is shown. Programmatic text-field focus is limited
+to fine-pointer devices; touch users choose when to open the keyboard.
 
 
-Reader keyboard shortcuts: `j` opens Jump, `/` focuses the message field, `.`
-opens answers, and `?` opens the shortcut reference (also in quick settings).
+Reader keyboard shortcuts: `j` opens Jump, `/` focuses the message field on fine-pointer
+devices, `.` opens answers, and `?` opens the shortcut reference (also in quick settings).
 In answers, option letters or arrow keys select, `y` accepts a yes recommendation,
-Enter advances (the last Next fills the message field), Shift+Enter goes back, and Tab reaches
+Enter advances (the last-question forward control sends completed answers), Shift+Enter goes back, and Tab reaches
 the note. In a free-text answer, Shift+Enter inserts a newline instead: press
 Esc, then Shift+Enter to go back. Escape from a note returns to that question's
 answer control; from a free answer it leaves the field, and elsewhere it hides
@@ -473,7 +481,10 @@ reading area starts below the title bar instead. E-ink turns to the question's p
 Use the title-bar down arrow to return to the live end. Recommended lettered choices
 are preselected; a recommendation-only question offers **Yes (recommended)** and
 **Other**. Other opens and focuses the note, whose text becomes the answer.
-Questions without options or a recommendation keep a visible answer field.
+Questions without options or a recommendation keep a visible answer field. Question
+bodies and option text render as sanitised Markdown; raw HTML is neutralised using
+the server's existing renderer. The browser requests rendering for combined question
+content, including questions assembled across transcript entries and stored drafts.
 The optional note is otherwise collapsed behind its icon; an existing note opens
 automatically and marks the icon active.
 
@@ -481,15 +492,14 @@ The compact question title is a button: activate it to show the current question
 in the conversation. Its tooltip retains the full question text, and earlier
 sources are marked **older**. There are no step dots or separate fold control.
 Only the question and its options scroll; the header and footer stay visible.
-Footer icons offer **Discard answers** (trash), note, **Previous** and **Next**,
-with accessible names and shortcut tooltips. Discarding requires inline
-confirmation with **Keep answers** or **Confirm discard answers**. On the last
-question, Next first returns to any unanswered question. When all answers are filled,
-it fills the normal message field with one `Q12: a` line per question
-and any optional note. Review or edit that text freely before sending; sending
-the built message still completes its sources after edits. There is no separate
-summary or answer-page pagination. Answer status and warnings use the composer's
-status line.
+Footer controls are grouped: note and **Discard answers** on the left, **Previous**
+and **Next** on the right. The discard icon uses the error colour and retains its
+inline **Keep answers** / **Confirm discard answers** confirmation. On the last
+question, the forward control becomes primary **Send**; if earlier questions remain
+unanswered, it navigates to the next unanswered question first. Sending completes
+all source questions in one message. There is no separate summary or answer-page
+pagination. Send failures retain the draft and expose retry and error details on
+the Send control.
 
 Editing an answer creates a draft in this browser, keyed by session and source
 message. Untouched recommendations follow the newest questions automatically.
@@ -498,7 +508,9 @@ available. The browser retains at most 100 drafts and completion history for 100
 sessions, with at most 100 dismissed question sets per session. They do
 not sync between devices, and blocked storage falls back to an in-memory draft.
 Questionless follow-up replies never hide unanswered questions. Sending a user
-message, including from the terminal, ends the preceding question sets. A newer parsed
+message, including from the terminal, ends the preceding question sets. Sent numbered
+answers in the expected `Q<n>: <choice>` format (with optional notes) render in the
+transcript as an answer card; other pasted messages remain unchanged. A newer parsed
 question set replaces an untouched older set and merges with every edited draft
 into one sequence, ordered by question number and then source age (earlier first). If an
 agent reuses a number across messages, only those outgoing answer lines include
@@ -509,7 +521,9 @@ entries waiting in the e-ink new-message buffer. A newer-message notice warns th
 the context may have moved on. One Send answers the whole sequence in one message;
 confirmed Discard removes every source draft. Sending a free message also dismisses
 the offered questions. All sent or discarded sources stay dismissed after reload,
-while unsent drafts merge again from their per-message storage.
+while unsent drafts merge again from their per-message storage. Programmatic
+focus of the composer and answer-note fields occurs only with a fine primary
+pointer; touch users are not shown the keyboard until they choose a field.
 Older questions without a retained
 draft can always be answered by number in **Message agent**.
 
@@ -533,6 +547,16 @@ make web && uv sync                 # editable checkout: build once, in place
 ```
 
 Without the built app, `jb remote web serve` exits with a message saying so.
+
+The app entry point is served without caching and hashed assets are immutable.
+Long-lived clients compare their build id with the server's WebSocket hello; on a
+mismatch they reload, subject to the reload guard. An unsent composer draft or
+answer draft defers the reload and shows a quiet update notice until the draft is
+sent or cleared. This also detects development installs that replace built assets
+without changing the package version. The build id arrives only in the hello, so an
+open tab picks up a new build on its next connection or reconnection, such as
+when the web server restarts; a tab that stays connected to the old server keeps
+its build until then.
 
 ## Testing from a checkout
 
@@ -876,11 +900,17 @@ prompts. A back row or Escape returns to the main menu; Escape there closes it.
 Closing resets the menu. Normal displays scroll long menus; e-ink pages each view
 with whole-row pages, up/down buttons, PageUp/PageDown and **n**/**m**.
 
-Font sizes, theme, follow, show thinking, agent context, device name and log out
-live only in Settings. Theme **Auto** follows the device's colour scheme,
-including changes while the page is open. Theme colours and display profile
-remain independent. Follow edits the preference for the current display profile:
-on by default for normal displays, opt-in for e-ink.
+Font sizes, interface scale, theme, palette, follow, show thinking, agent context,
+device name and log out live in Settings. Theme **Auto** follows the device's
+colour scheme, including changes while the page is open. Theme, palette and display
+profile remain independent; E-ink ignores palette selection. Interface scale applies
+to the whole UI independently of the existing text-size settings, with text inputs
+kept at an effective minimum of 16px on coarse pointers. Quick settings also offers
+one-tap theme cycling (Auto, Light, Dark), palette cycling and smaller/larger scale
+controls; E-ink remains selectable only in Settings. The desktop default scale is
+90% for a fine primary pointer and 100% for a coarse pointer; a saved choice wins.
+Follow edits the preference for the current display profile: on by default for
+normal displays, opt-in for e-ink.
 
 **Settings** opens a drawer on wide screens or a bottom sheet on phones without
 leaving the current view. Close it with ×, Escape or browser Back; the transcript
@@ -932,6 +962,12 @@ Session transcripts keep their title in a compact sticky breadcrumb bar while yo
 read. The title tooltip shows the agent, all models and session ID. Breadcrumb
 segments share shrinking space evenly and ellipsize; the current title stays bold.
 Breadcrumb links return to the repository or parent session.
+A thin context-usage bar sits under the title bar for the open session, not a
+container's latest session. It updates live, uses the same ok/warning/high levels
+as the card context metric, and shows exact tokens, window and percentage on hover,
+focus or tap. Unknown window sizes or absent context data hide the bar; E-ink uses
+black fill with the level in its tooltip.
+
 A down-arrow icon in the title bar shows the follow state without covering the
 transcript. It is quiet at the end while following, highlighted when the end is
 off-screen, and carries a count badge for unseen or held-back messages. Activating

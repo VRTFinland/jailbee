@@ -103,8 +103,9 @@ describe("Dashboard", () => {
         expect(sockets[0].sent.filter(message => message.type === "subscribe")).toEqual([{type: "subscribe", v: PROTOCOL_VERSION, key, offset: 120, meta: "hidden"}])
 
         const chat = {available: false, code: "no_pane", message: "No pane"}
-        sockets[0].deliver({type: "append", v: PROTOCOL_VERSION, key, entries: [entry], offset: 200, chat, agent_state: "busy"})
-        expect(onAppend).toHaveBeenCalledWith([entry], chat, "busy")
+        const context = {context_tokens: 124000, context_window: 200000, context_level: "ok" as const}
+        sockets[0].deliver({type: "append", v: PROTOCOL_VERSION, key, entries: [entry], offset: 200, chat, agent_state: "busy", context})
+        expect(onAppend).toHaveBeenCalledWith([entry], chat, "busy", context)
     })
 
     it("resubscribes from the latest offset after a reconnect", () => {

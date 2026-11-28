@@ -27,6 +27,7 @@ def test_floating_trigger_has_opaque_surface_and_panel_tracks_its_target_size(
         """theme => {
         localStorage.setItem('jailbee.showTitleBar', '0');
         localStorage.setItem('jailbee.theme', theme);
+        localStorage.setItem('jailbee.interfaceScale', '100');
     }""",
         theme,
     )
@@ -77,7 +78,7 @@ def test_menu_is_at_right_edge_and_does_not_overlap_title(logged_in: Page, width
     panel = page.get_by_role("dialog", name="Quick settings")
     panel_box = panel.bounding_box()
     assert panel_box is not None
-    assert panel_box["x"] + panel_box["width"] == icon_box["x"] + icon_box["width"]
+    assert abs(panel_box["x"] + panel_box["width"] - icon_box["x"] - icon_box["width"]) < 1
     assert panel_box["x"] + panel_box["width"] <= width
 
 
@@ -89,7 +90,8 @@ def test_lean_menu_fits_and_preserves_filters(logged_in: Page, profile: str) -> 
     page.reload()
     open_quick_settings(page)
     panel = page.get_by_role("dialog", name="Quick settings")
-    assert panel.evaluate("el => el.getBoundingClientRect().bottom <= innerHeight - 32")
+    assert panel.evaluate("""el => el.getBoundingClientRect().bottom <=
+        document.querySelector('.bottom-guard').getBoundingClientRect().top + 1""")
     for name in ("Log out", "Theme: Auto", "Increase body font size"):
         expect(panel.get_by_role("button", name=name, exact=True)).to_have_count(0)
     if profile == "normal":

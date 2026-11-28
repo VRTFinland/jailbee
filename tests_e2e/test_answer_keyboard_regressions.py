@@ -67,7 +67,6 @@ def test_radio_shortcuts_and_focus_handoffs(
     expect(radio).to_be_focused()
     page.keyboard.press("a")
     page.keyboard.press("Enter")
-    page.keyboard.press("Enter")
     expect(message).to_be_focused()
     expect(message).not_to_be_editable()
     with transcript.open("a") as stream:
@@ -104,7 +103,7 @@ def test_free_answer_note_escape_and_newlines(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    open_questions(
+    _, _, incus = open_questions(
         page,
         make_server,
         tmp_path,
@@ -122,13 +121,12 @@ def test_free_answer_note_escape_and_newlines(
     page.keyboard.press("Escape")
     expect(answer).to_be_focused()
     page.keyboard.press("Escape")
-    page.keyboard.press("Enter")
-    expect(page.get_by_role("textbox", name="Message agent")).to_be_focused()
-    page.get_by_role("button", name="Back to questions (1)").click()
-    expect(answer).to_be_focused()
+    expect(page.get_by_role("complementary", name="Answer questions")).to_be_focused()
+    expect(answer).to_have_value("First\nSecond")
+    assert incus.exec_with_input.call_count == 0
 
 
-def test_shift_enter_returns_from_unanswered_summary(
+def test_unanswered_question_cannot_send_and_shift_enter_keeps_focus(
     page: Page,
     make_server: Callable[..., E2EServer],
     tmp_path: Path,

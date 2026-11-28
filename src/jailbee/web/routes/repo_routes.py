@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, ValidationError, field_validator
@@ -32,6 +33,34 @@ from jailbee.web.session_file_links import session_link_base
 from jailbee.web.transcript_render import entry_content, render_entries
 
 router = APIRouter()
+
+
+class QuestionMarkdown(BaseModel):
+    title: str = Field(max_length=4096)
+    body: str = Field(max_length=65536)
+    options: list[Annotated[str, Field(max_length=4096)]] = Field(max_length=26)
+
+
+class QuestionMarkdownRequest(BaseModel):
+    questions: list[QuestionMarkdown] = Field(max_length=100)
+
+
+@router.post("/api/questions/render")
+def render_question_markdown(
+    payload: QuestionMarkdownRequest, _auth: RequireSession
+) -> dict[str, object]:
+    from jailbee.web.markdown_render import render_inline_markdown, render_markdown
+
+    return {
+        "questions": [
+            {
+                "title_html": render_inline_markdown(q.title, links=False),
+                "body_html": render_markdown(q.body),
+                "option_html": [render_inline_markdown(option) for option in q.options],
+            }
+            for q in payload.questions
+        ]
+    }
 
 
 @router.get("/api/repos/{prefix}/sessions")

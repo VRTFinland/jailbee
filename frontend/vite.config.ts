@@ -1,4 +1,6 @@
 import path from "node:path"
+import {createHash} from "node:crypto"
+import {readFileSync, writeFileSync} from "node:fs"
 import {defineConfig} from "vitest/config"
 import vue from "@vitejs/plugin-vue"
 
@@ -7,7 +9,19 @@ import vue from "@vitejs/plugin-vue"
 const outDir = path.resolve(import.meta.dirname, "../src/jailbee/web/static")
 
 export default defineConfig({
-    plugins: [vue()],
+    plugins: [vue(), {
+        name: "jailbee-build-id",
+        apply: "build",
+        transformIndexHtml(html) {
+            return html.replace("</head>", `<meta name="jailbee-build" content="${"0".repeat(64)}"></head>`)
+        },
+        closeBundle() {
+            const file = path.join(outDir, "index.html")
+            const html = readFileSync(file, "utf8")
+            const id = createHash("sha256").update(html).digest("hex")
+            writeFileSync(file, html.replace(`content="${"0".repeat(64)}"`, `content="${id}"`))
+        },
+    }],
     base: "./",
     build: {
         outDir,

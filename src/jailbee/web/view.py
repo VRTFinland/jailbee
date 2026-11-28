@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Literal
 from rich.text import Text
 
 from jailbee.dashboard.columns import default_columns, nonempty_columns, visible_fields
-from jailbee.dashboard.fork_tree import fork_layout, name_prefix
+from jailbee.dashboard.fork_tree import fork_layout
 from jailbee.dashboard.format import RECENT_IDLE, row_phase
 from jailbee.dashboard.sorting import DEFAULT_SORT, sort_groups
 from jailbee.dashboard.visibility import filter_repo_groups, visible_repo_groups
@@ -93,12 +93,6 @@ def front_page_view(snapshot: Snapshot, scope: RemoteRepoScope, now: datetime) -
                     quiet_containers=len(hidden),
                     stopped=sum(c.state.lower() == "stopped" for c in hidden),
                 ),
-                indents={
-                    c.name: name_prefix(layout, c.name)
-                    for group in filtered.groups
-                    for layout in [fork_layout(group.containers)]
-                    for c in group.containers
-                },
             )
             for mode in ("running", "active")
             for filtered in [filter_repo_groups(groups, mode, now=now)]
@@ -161,7 +155,7 @@ CONTEXT_WARN_PERCENT = 70
 CONTEXT_HIGH_PERCENT = 90
 
 
-def _context_level(tokens: int | None, window: int | None) -> Literal["ok", "warn", "high"] | None:
+def context_level(tokens: int | None, window: int | None) -> Literal["ok", "warn", "high"] | None:
     if tokens is None:
         return None
     if tokens >= CONTEXT_HIGH_TOKENS or (window and tokens * 100 >= window * CONTEXT_HIGH_PERCENT):
@@ -191,7 +185,7 @@ def _sessions(info: ContainerInfo, now: datetime) -> list[CardSession]:
                         latest_task=source.latest_task,
                         context_tokens=source.context_tokens,
                         context_window=source.context_window,
-                        context_level=_context_level(source.context_tokens, source.context_window),
+                        context_level=context_level(source.context_tokens, source.context_window),
                         activity_age_seconds=max(0.0, (now - stamp).total_seconds())
                         if stamp
                         else None,
@@ -318,7 +312,6 @@ def _rows(
     return [
         ContainerRow(
             name=info.name,
-            indent=name_prefix(layout, info.name),
             agent=agent_state(info),
             agent_recent_idle=next(
                 (

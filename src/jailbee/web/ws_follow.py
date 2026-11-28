@@ -16,6 +16,7 @@ from starlette.concurrency import run_in_threadpool
 from jailbee.web import chat
 from jailbee.web.container_sessions import live_session_state
 from jailbee.web.protocol import (
+    CardContext,
     ChatAvailability,
     FollowKey,
     MetaMode,
@@ -27,6 +28,7 @@ from jailbee.web.protocol import (
 )
 from jailbee.web.session_file_links import session_link_base
 from jailbee.web.transcript_render import render_entries
+from jailbee.web.view import context_level
 
 if TYPE_CHECKING:
     from jailbee.web.context import WebContext
@@ -54,6 +56,7 @@ class ConnectionFollows:
         self._chat_tasks: dict[FollowKey, asyncio.Task[None]] = {}
         self._chat_status: dict[FollowKey, ChatAvailability] = {}
         self._states: dict[FollowKey, str | None] = {}
+        self._contexts: dict[FollowKey, CardContext | None] = {}
 
     async def handle(self, message: Subscribe | Unsubscribe) -> None:
         if isinstance(message, Unsubscribe):
@@ -110,6 +113,7 @@ class ConnectionFollows:
                     offset=next_offset,
                     chat=status,
                     agent_state=self._state(key),
+                    context=self._context(key),
                 )
             )
 
@@ -128,6 +132,7 @@ class ConnectionFollows:
             ),
         )
         self._states[key] = self._state(key)
+        self._contexts[key] = self._context(key)
         if ctx.deps.agent_chat and key.subagent_id is None:
             self._chat_tasks[key] = asyncio.create_task(self._watch_chat(key))
 
@@ -135,16 +140,51 @@ class ConnectionFollows:
         """Publish live state from snapshot wake-ups, independently of chat rights."""
         for key, follower in list(self._followers.items()):
             current = self._state(key)
+            context = self._context(key)
             if key.subagent_id is not None or (
-                key in self._states and current == self._states[key]
+                current == self._states.get(key) and context == self._contexts.get(key)
             ):
                 continue
             if not await self._authorized():
                 return
             self._states[key] = current
+            self._contexts[key] = context
             await self._send(
-                TranscriptAppend(key=key, entries=[], offset=follower.offset, agent_state=current)
+                TranscriptAppend(
+                    key=key,
+                    entries=[],
+                    offset=follower.offset,
+                    agent_state=current,
+                    context=context,
+                )
             )
+
+    def _context(self, key: FollowKey) -> CardContext | None:
+        snapshot = self._ctx.hub.latest()
+        if snapshot is None or key.subagent_id is not None:
+            return None
+        matches = [
+            mark
+            for group in snapshot.groups
+            if group.prefix == key.prefix
+            for container in group.containers
+            for summary in container.agent_status
+            if summary.agent == key.agent
+            for mark in summary.sessions
+            if mark.session_id == key.session_id
+        ]
+        if len(matches) != 1:
+            return None
+        mark = matches[0]
+        tokens = mark.context_tokens
+        if tokens is None:
+            return None
+        level = context_level(tokens, mark.context_window)
+        if level is None:
+            return None
+        return CardContext(
+            context_tokens=tokens, context_window=mark.context_window, context_level=level
+        )
 
     def _state(self, key: FollowKey) -> str | None:
         if key.subagent_id is not None:
@@ -170,6 +210,7 @@ class ConnectionFollows:
                     offset=self._followers[key].offset,
                     chat=previous,
                     agent_state=self._state(key),
+                    context=self._context(key),
                 )
             )
         while self._ctx.deps.chat_poll_seconds is not None:
@@ -188,12 +229,14 @@ class ConnectionFollows:
                         offset=self._followers[key].offset,
                         chat=current,
                         agent_state=self._state(key),
+                        context=self._context(key),
                     )
                 )
 
     def _drop(self, key: FollowKey) -> None:
         self._chat_status.pop(key, None)
         self._states.pop(key, None)
+        self._contexts.pop(key, None)
         task = self._chat_tasks.pop(key, None)
         if task is not None:
             task.cancel()
