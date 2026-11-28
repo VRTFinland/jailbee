@@ -4612,13 +4612,13 @@ if TYPE_CHECKING:
     from jailbee.doctor import CheckResult
     from jailbee.doctor_scroll import ScrollState
     from jailbee.forking import ForkSource
-    from jailbee.submodules import DanglingGitlink
     from jailbee.incus import Incus as IncusType
     from jailbee.lifecycle import ContainerInfo, ResolvedContainer
     from jailbee.pool import Pool
     from jailbee.registry_cache import CacheProgress, CacheReport
     from jailbee.remote_ssh.repo_scope import RemoteRepoScope
     from jailbee.setup_command import StepKey
+    from jailbee.submodules import DanglingGitlink
     from jailbee.sync import (
         BridgePlan,
         LocalBranchUpdate,
