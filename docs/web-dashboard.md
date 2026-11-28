@@ -165,15 +165,19 @@ Claude sessions also expose agent usage (other agents leave these values absent)
   totals, plus a fresh-token rate plot in tokens per second. Fresh tokens are input, cache creation
   and output; cache reads stay separate so they do not flatten the plot. Totals
   include subagents and count each assistant message once. They sum live sessions,
-  so a session ending can lower the total; the plot leaves negative steps and
-  missing readings as gaps. Enabling the card field shows a compact total such
+  so a session ending can lower the total. The rate counts changes only in
+  sessions present in both samples: joining sessions do not add their previous
+  history to the plot. Negative changes and missing readings in continuing
+  sessions remain gaps. Enabling the card field shows a compact total such
   as `1.2M tok`.
 
 Usage history is volatile like CPU/memory history. Transcript totals are read
-incrementally rather than rescanning long sessions on every update. Individual
-JSONL records are capped at 256 KiB for safe host-side parsing. An oversized
-record makes that session's token totals unknown rather than displaying a partial
-sum; truncation or replacement of the file starts fresh accounting.
+incrementally rather than rescanning long sessions on every update. For JSONL
+records above 256 KiB, bounded head and tail buffers recover record metadata
+without retaining the large content. User and tool-result records do not affect
+totals; an assistant record whose usage cannot be recovered makes totals unknown
+until the file is truncated or replaced. Context retains the latest real main
+assistant usage even after large tool results or synthetic API errors.
 
 The right-edge **⋮** (Quick settings) menu filters front-page and repository container lists
 by **All**, **Running** (Incus state Running), or **Active** (a non-grey

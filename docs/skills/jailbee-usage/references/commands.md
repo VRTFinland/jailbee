@@ -599,13 +599,17 @@ strip when enabled on cards. Tokens also defaults to Popup only: fresh-token tot
 separate cache-read total, and a fresh-token rate sparkline in tokens per second; enabling Card shows
 `1.2M tok`. Fresh means input + cache creation + output, including subagents and
 counting each assistant message once. Totals cover live sessions only; ended
-sessions can lower them, and negative rate steps or missing samples remain gaps.
-Other agents show no invented zero. Usage history is in-memory, like CPU/memory;
-transcript totals are read incrementally. A JSONL record above the 256 KiB safety
-limit makes that session's token totals unknown rather than reporting a partial
-sum; replacing or truncating the file resets accounting. Card timeline buckets
-retain errors before other states so brief failures remain visible; details keep
-full-resolution history.
+sessions can lower them. The server calculates rates only from sessions present
+in both samples, excluding a joining session's history. Negative changes and
+missing readings in continuing sessions remain gaps. Other agents show no invented
+zero. Usage history is in-memory, like CPU/memory; transcript totals are read
+incrementally. Records above 256 KiB retain only bounded metadata buffers: user
+and tool-result records are skipped, assistant usage is recovered where possible.
+Unrecoverable assistant usage makes totals unknown until file replacement or
+truncation. Context retains the latest real main usage across large tool results
+and synthetic errors. Card timeline buckets retain errors before other states so
+brief failures remain visible; details keep full-resolution history. E-ink context
+warnings include Warn/High words, and timeline states use distinct line patterns.
 The front page and repository menus have three container filters: All,
 Running (Incus state Running), and Active (the terminal dashboard's non-grey
 agent marks, including idle sessions with an event less than 30 minutes old,
