@@ -138,7 +138,7 @@ describe("GalleryView", {timeout: 30_000}, () => {
             const rows = primitives.flatMap(group => group.findAll(".list-row"))
             expect(rows.map((r) => r.attributes("aria-current") ?? null)).toEqual(["true", null, null, null, null, null, null, null])
             expect(rows[0].find(".status-chip").exists()).toBe(true)
-            expect(rows[3].get('[aria-label="Open docs"]').exists()).toBe(true)
+            expect(rows[3].find('[aria-label="Open docs"]').exists()).toBe(true)
             expect(rows[4].find('[role="switch"]').exists()).toBe(true)
             // The linked rows (to the gallery itself: sample names are no real containers).
             expect(rows.filter(r => r.find("a.list-row-link").exists()).map((r) => r.get("a.list-row-link").attributes("href")))
