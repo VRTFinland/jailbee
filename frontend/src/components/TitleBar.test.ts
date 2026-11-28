@@ -100,15 +100,14 @@ describe("TitleBar breadcrumbs", () => {
         await wrapper.setProps({title: "Updated subagent"})
         expect(wrapper.findAll("h1").map(heading => heading.text())).toEqual(["Updated subagent"])
     })
-    it("keeps the menu and parent navigation when the bar is hidden", async () => {
+    it("keeps the lean menu when the bar is hidden", async () => {
         reloadSettings()
         updateSettings({showTitleBar: false})
-        const {wrapper, router} = await titleBar()
+        const {wrapper} = await titleBar()
         expect(wrapper.find("header").exists()).toBe(false)
         await wrapper.get('[aria-label="Quick settings"]').trigger("click")
-        await wrapper.get("a").trigger("click")
-        await flushPromises()
-        expect(router.currentRoute.value.path).toBe("/parent")
+        expect(wrapper.get('[role="dialog"]').text()).toContain("Settings")
+        expect(wrapper.find("a").exists()).toBe(false)
         updateSettings({showTitleBar: true})
     })
     it("links each named ancestor to its route and updates the current title", async () => {

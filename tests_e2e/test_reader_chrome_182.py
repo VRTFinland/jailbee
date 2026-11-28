@@ -47,3 +47,13 @@ def test_long_breadcrumbs_share_phone_width(page: Page, chrome_server: E2EServer
     )
     assert max(widths) - min(widths) < 3
     assert min(widths) > 50
+    nav.locator("a span").first.evaluate("el => el.textContent = 'Short'")
+    mixed = nav.locator("a, h1").evaluate_all(
+        "els => els.map(el => { const text = el.querySelector('span') || el; "
+        "return {width: el.getBoundingClientRect().width, "
+        "scroll: text.scrollWidth, client: text.clientWidth} })"
+    )
+    assert mixed[0]["width"] < mixed[1]["width"]
+    assert abs(mixed[1]["width"] - mixed[2]["width"]) < 3
+    assert mixed[1]["scroll"] > mixed[1]["client"]
+    assert mixed[2]["scroll"] > mixed[2]["client"]
