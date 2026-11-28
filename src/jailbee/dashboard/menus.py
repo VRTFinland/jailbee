@@ -610,6 +610,13 @@ def actions_for_container(
             outbox_issue=container.outbox_issue,
         )
     )
+    if transport == "web":
+        # Explicit merge mode is useful on the web: its progress and conflict
+        # questions stay in the expanded action, with no terminal hand-off.
+        if any(verb == "git push" for _, verb in actions):
+            actions.append(("Update and merge from base (git push --merge)", "git push --merge"))
+        if container.state == "Running" and (container.services or group.autostart_services):
+            actions.append(("Service logs…", "service logs"))
     if transport != "none":
         permitted: list[tuple[str, str]] = []
         for label, verb in actions:

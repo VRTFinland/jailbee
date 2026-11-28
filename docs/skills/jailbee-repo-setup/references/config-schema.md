@@ -59,7 +59,11 @@ non-disabled policy enables server-built menus and state-service actions,
 subject to command checks, repository exclusions and the separate `network`,
 `mounts` and `orchestration` unlocks. Browser requests never supply argv or a
 working directory. Attach-style commands and config editors remain unavailable.
-Restart the web server after policy changes.
+Restart the web server after policy changes. Critical actions open expanded with
+inline command questions; output actions show retained output with theme-token
+ANSI colours and diff highlighting. Running job logs follow through the shared
+action host. Outbox browse is a read-only proposal list, not a terminal app.
+`mem` asks for a memory limit as on the CLI. E-ink output updates only on request.
 
 ## Remote agent chat
 

@@ -225,6 +225,26 @@ def test_bare_outbox_shorthand_still_browse(env, mocker, args, container):
     assert run_app.call_args.kwargs["container"] == container
 
 
+def test_browse_prompt_channel_prints_proposal_list_without_starting_terminal_app(env, mocker, monkeypatch):
+    import socket
+
+    run_app = mocker.patch("jailbee.dashboard.tui.outbox_app.run_outbox_app", side_effect=AssertionError("terminal app started"))
+    command, ui = socket.socketpair()
+    monkeypatch.setenv("JAILBEE_PROMPT_FD", str(command.fileno()))
+    try:
+        result = CliRunner().invoke(app, ["outbox", "browse", "feature"])
+        assert result.exit_code == 0, result.exception
+        payload = json.loads(result.output)
+        assert payload["schema"] == 1
+        proposals = payload["containers"][0]["proposals"]
+        assert {p["id"] for p in proposals} == {"pr/001.json", "issue/001.json"}
+        run_app.assert_not_called()
+    finally:
+        prompting.drop_channel()
+        command.close()
+        ui.close()
+
+
 def test_questionary_browser_removed():
     import importlib.util
 

@@ -105,6 +105,40 @@ def test_stale_choice_is_refused_and_runs_belong_to_the_requesting_tab():
         assert len(factory.only.runs) == 1
 
 
+def test_web_output_and_merge_actions_resolve_policy_checked_streaming_commands():
+    from jailbee.lifecycle import ServiceState
+
+    initial = snapshot("alpha-one")
+    container = initial.groups[0].containers[0]
+    container.services = (ServiceState("api", "ready"),)
+    container.job_phase = "creating"
+    factory = FakeSourceFactory(initial=initial)
+    deps = WebDeps(snapshot_source=factory, engine=get_engine(), pin=PinHolder(),
+                   auth_enabled=False, allow_unauthenticated_remote=True,
+                   action_policy=RemoteWebConfig(commands={"mode": "allowlist", "allow": ["git push", "git diff", "service logs", "job log", "mem", "outbox browse"]}))
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        items = receive(ws, "action_menus")["containers"]["alpha-one"]
+        expected = {
+            "Update and merge from base (git push --merge)": ["git", "push", "--merge", "alpha-one"],
+            "Service logs…": ["service", "logs", "alpha-one"],
+            "Job log": ["job", "log", "--follow", "alpha-one"],
+            "Show diff (git diff)": ["git", "diff", "alpha-one"],
+        }
+        for label, argv in expected.items():
+            item = next((item for item in items if item["label"] == label), None)
+            assert item is not None, label
+            send(ws, "run_menu_item", request_id=label, item_id=item["id"])
+            receive(ws, "action_started")
+            assert factory.only.runs[-1].argv == argv
+            assert factory.only.runs[-1].transport == "web"
+        # Never expose commands outside the configured allowlist.
+        assert not any(item["label"] in {"Restart", "Stop", "Destroy", "Create/update PR"} for item in items)
+        assert len(factory.only.runs) == len(expected)
+
+
 def test_queue_output_delta_and_truncation_replace_without_duplicate_replay():
     from jailbee.state_service.protocol import ActionEntry
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))

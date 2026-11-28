@@ -461,8 +461,14 @@ The title-bar badge opens the shared notification queue with origin, state and
 expandable live output. Commands ask their own confirmations and missing values
 through the prompt-channel dialog; Answer, Cancel and Later mean answer, abort
 and leave pending on this tab. The first answer across dashboards wins. Critical
-merge/pull/PR actions and output actions open expanded. Continue in background
-leaves work running in the state service, even after the browser disconnects.
+actions (`merge`, `git push --merge`, `git pull`, `pr push`) open in an expanded
+dialog with inline command questions. Output actions (`git diff`, `mem`, `job log`,
+`service logs`, `outbox browse`) also open expanded. `mem` retains its CLI meaning:
+choose a memory limit, not a read-only usage query. Running job logs follow live;
+service selection uses the command's question. ANSI colours use theme tokens,
+diffs are highlighted, and outbox proposals are a read-only list. Continue in
+background leaves work running in the state service, even after the browser
+disconnects, and defers a visible question only in this tab.
 E-ink suppresses completion notices and live output repaint, with a new-output
 notice instead. Accounts is read-only. Container egress add requires `network`,
 remove does not widen access, and repository rules stay read-only. Mount and

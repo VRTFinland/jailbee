@@ -261,13 +261,16 @@ def browse(
     path = config if config is not None or ctx is None else ctx.obj
 
     def operation(cfg: Config, incus: Incus) -> int:
-        if not prompting.is_interactive():
+        # A prompt channel can ask questions but cannot host a terminal app.
+        # Return structured rows for the dashboard's expanded output instead.
+        channel = isinstance(prompting.select_backend(), prompting.ChannelBackend)
+        if channel or not prompting.is_interactive():
             return show_overview(
                 cfg,
                 incus,
                 container,
                 all_repos=all_repos,
-                output="table",
+                output="json" if channel else "table",
             )
         if container is not None and all_repos:
             raise OutboxError("pass a container or --all-repos, not both")
