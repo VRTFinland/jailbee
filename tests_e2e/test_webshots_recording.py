@@ -102,7 +102,7 @@ def test_real_recording_has_cfr_and_clip_relative_marks(tmp_path: Path, browser:
     assert (
         0.5
         <= json.loads((tmp_path / "markers.json").read_text())["middle"]
-        < stats["wall_duration"]
+        < stats["playback_duration"]
     )
 
 
@@ -345,6 +345,7 @@ def test_capture_and_encode_delay_cannot_change_scene_frames(
     assert results[0].marks == results[1].marks == {"first": 0, "middle": 0.3, "last": 0.6}
     assert samples[0] == samples[1]
     assert [s["ticks"] for s in samples[0]] == [0, 1, 2, 3, 4, 5, 6]
+    assert [s["x"] for s in samples[0]] == pytest.approx([0, 20, 40, 60, 80, 100, 120])
     assert len(samples[0]) == 7  # Endpoint marker owns a real final frame.
     assert decoded[0] == decoded[1]
 
@@ -361,8 +362,13 @@ def test_question_marker_decodes_at_narrated_word(tmp_path: Path, browser: Brows
         ("mark", "asks"), ("shot", "question"), ("wait", 0.3), ("record_stop", None),
     ])
     clip = tmp_path / "clip.mp4"
+    class QuestionRecorder(FrameRecorder):
+        def step(self, page: Page, kind: str) -> None:
+            if kind == "mark":
+                assert page.locator("article.transcript").get_by_text("How should we handle duplicate email addresses?", exact=False).is_visible()
+                assert page.get_by_role("button", name="Message agent, 1 pending question").is_visible()
     result = run(load_world(fixture), RunOptions(web, tmp_path, browser=browser),
-                 FrameRecorder(clip, fps=10))
+                 QuestionRecorder(clip, fps=10))
     assert result.marks == {"asks": 0.2}
     frame = subprocess.check_output([
         "ffmpeg", "-v", "error", "-ss", "0.2", "-i", str(clip), "-frames:v", "1",
@@ -436,6 +442,11 @@ def test_production_story_pacing_survives_slow_capture(
     assert results[0].marks == results[1].marks
     assert snapshots[0] == snapshots[1]
     assert frames[0] == frames[1]
+    hashes = [subprocess.check_output([
+        "ffmpeg", "-v", "error", "-i", str(tmp_path / str(i) / "clip.mp4"),
+        "-f", "framemd5", "-",
+    ]) for i in (0, 1)]
+    assert hashes[0] == hashes[1]
 
 
 def test_failed_capture_cleans_spool_and_browser(tmp_path: Path, browser: Browser) -> None:
@@ -448,6 +459,7 @@ def test_failed_capture_cleans_spool_and_browser(tmp_path: Path, browser: Browse
             super().start(logical_time)
             assert self._spool is not None
             self.spool_path = Path(self._spool.name)
+    (tmp_path / "clip.mp4").write_bytes(b"stale clip")
     recorder = Failure(tmp_path / "clip.mp4", max_spool_bytes=1)
     with pytest.raises(RuntimeError, match="spool limit"):
         run(load_world(fixture), RunOptions(web, tmp_path, browser=browser), recorder)
@@ -455,6 +467,70 @@ def test_failed_capture_cleans_spool_and_browser(tmp_path: Path, browser: Browse
     assert recorder.session is None
     assert not (tmp_path / "clip.mp4").exists()
     assert browser.contexts == []
+
+
+def test_readiness_waits_for_response_body_without_advancing_time(tmp_path: Path, browser: Browser) -> None:
+    fixture = Path(__file__).resolve().parents[1] / "website/shots/fixtures/web-home.yaml"
+    web = replace(parse_web(yaml.safe_load(fixture.read_text())["web"]), cursor=[],
+                  viewport=(320,200), scale=1, steps=[("goto", "/"), ("record_start", None),
+                      ("mark", "loaded"), ("wait", 0.1), ("record_stop", None)])
+    class SlowBody(FrameRecorder):
+        def ready(self, page: Page) -> None:
+            super().ready(page)
+            page.add_init_script("""(() => {
+                const fetch = window.fetch.bind(window), realTimeout = window.setTimeout;
+                window.fetch = async (...args) => {
+                    if (!String(args[0]).endsWith('/body-probe')) return fetch(...args);
+                    return new Response(new ReadableStream({start(controller) {
+                        // The original timer remains a real readiness delay.
+                        realTimeout(() => {controller.enqueue(new TextEncoder().encode('{"done":true}'));
+                            controller.close();}, 150);
+                    }}), {headers:{'Content-Type':'application/json'}});
+                };
+            })()""")
+        def step(self, page: Page, kind: str) -> None:
+            if kind == "record_start":
+                page.evaluate("""() => {
+                    window.bodyDone = false;
+                    fetch('/body-probe').then(r => r.json()).then(() => {window.bodyDone = true;});
+                }""")
+            if kind == "mark":
+                assert page.evaluate("window.bodyDone") is True
+                assert page.evaluate("performance.now()") == 0
+    result = run(load_world(fixture), RunOptions(web, tmp_path, browser=browser),
+                 SlowBody(tmp_path / "clip.mp4", fps=10))
+    assert result.marks == {"loaded": 0}
+
+
+def test_scroll_frames_follow_visible_viewport(tmp_path: Path, browser: Browser) -> None:
+    fixture = Path(__file__).resolve().parents[1] / "website/shots/fixtures/web-home.yaml"
+    web = replace(parse_web(yaml.safe_load(fixture.read_text())["web"]),
+                  viewport=(320, 200), scale=2, cursor=[], steps=[
+                      ("goto", "/"), ("record_start", None),
+                      ("scroll", {"target": {"css": "#destination"}, "duration": 0.5}),
+                      ("mark", "scrolled"), ("record_stop", None)])
+    class Scroll(FrameRecorder):
+        def step(self, page: Page, kind: str) -> None:
+            if kind == "record_start":
+                page.evaluate("""() => {
+                    const sheet = document.createElement('div');
+                    Object.assign(sheet.style, {position:'absolute',top:0,left:0,
+                        height:'2000px',width:'320px',background:'red',zIndex:999999});
+                    const dest = document.createElement('div'); dest.id='destination';
+                    Object.assign(dest.style, {position:'absolute',top:'500px',
+                        height:'600px',width:'320px',background:'blue'});
+                    sheet.append(dest); document.body.append(sheet);
+                }""")
+    clip = tmp_path / "clip.mp4"
+    result = run(load_world(fixture), RunOptions(web, tmp_path, browser=browser), Scroll(clip, fps=10))
+    assert result.marks == {"scrolled": 0.5}
+    raw = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(clip),
+        "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
+    stride = 640 * 400 * 3
+    first = Image.frombytes("RGB", (640,400), raw[:stride]).getpixel((300,100))
+    last = Image.frombytes("RGB", (640,400), raw[-stride:]).getpixel((300,100))
+    assert first[0] > 200 and first[2] < 40
+    assert last[2] > 200 and last[0] < 40
 
 
 def test_theme_override_keeps_default_output(tmp_path: Path) -> None:

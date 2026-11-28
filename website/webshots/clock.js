@@ -25,7 +25,13 @@
   const fetch = window.fetch.bind(window);
   window.fetch = async (...args) => {
     io.fetches++;
-    try { return await fetch(...args); } finally { io.fetches--; }
+    try {
+      const response = await fetch(...args);
+      // Headers are not readiness: retain the response until its body is fully
+      // available, before the app starts parsing JSON and committing its view.
+      if (response.body) await response.clone().arrayBuffer();
+      return response;
+    } finally { io.fetches--; }
   };
   const key = value => JSON.stringify(value);
   const Socket = window.WebSocket;
@@ -54,7 +60,7 @@
         'requestAnimationFrame', 'cancelAnimationFrame', 'Date']) window[name] = native[name];
       Object.defineProperty(performance, 'now', {configurable: true, value: native.now});
     },
-    sample(time, callbacks = false) {
+    async sample(time, callbacks = false) {
       // A frame's callbacks see one timestamp, including callbacks scheduled by timers.
       now = time;
       let count = 0;
@@ -67,10 +73,14 @@
         if (timer.interval === null) timers.delete(id);
         else timer.at += timer.interval;
         timer.callback(...timer.args);
+        await Promise.resolve();
       }
       if (callbacks) {
-        const batch = [...frames.values()]; frames.clear();
-        for (const callback of batch) callback(now);
+        const batch = [...frames.keys()];
+        for (const id of batch) {
+          const callback = frames.get(id); frames.delete(id);
+          if (callback) { callback(now); await Promise.resolve(); }
+        }
       }
       for (const animation of document.getAnimations()) {
         if (!animations.has(animation)) animations.set(animation, now);

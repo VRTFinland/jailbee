@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 import hashlib
 import json
 import math
@@ -74,6 +73,7 @@ class FrameRecorder:
         self._viewport: tuple[int, int, float] | None = None
         self._wall_started = 0.0
         self._capture_count = 0
+        self._finished = False
 
     def ready(self, page: Page) -> None:
         self.page = page
@@ -88,6 +88,8 @@ class FrameRecorder:
         if not math.isfinite(logical_time):
             raise ValueError("logical time must be finite")
         self.output.parent.mkdir(parents=True, exist_ok=True)
+        self.output.unlink(missing_ok=True)
+        self._finished = False
         self._spool = tempfile.TemporaryDirectory(prefix="webshots-")
         self._frames = []
         self._bytes = self._capture_count = 0
@@ -116,15 +118,11 @@ class FrameRecorder:
         """Capture the next output frame without advancing time."""
         if self.session is None or self._viewport is None:
             raise RuntimeError("recording is not active")
-        width, height, scale = self._viewport
-        data = self.session.send(
-            "Page.captureScreenshot",
-            {
-                "format": "jpeg", "quality": 90,
-                "clip": {"x": 0, "y": 0, "width": width, "height": height, "scale": scale},
-            },
-        )["data"]
-        self._store(self.next_frame, base64.b64decode(data))
+        assert self.page is not None
+        # Playwright's CDP screenshot handles the current visual viewport and
+        # suppresses the native wall-clock caret blink for this capture only.
+        data = self.page.screenshot(type="jpeg", quality=90, caret="hide", scale="device")
+        self._store(self.next_frame, data)
         self._capture_count += 1
 
     def mark(self, name: str, logical_time: float) -> float:
@@ -141,8 +139,7 @@ class FrameRecorder:
         if self.session is None:
             raise RuntimeError("recording is not active")
         try:
-            last_mark = max(self.marks.values(), default=-1)
-            if not self._frames or last_mark >= len(self._frames) / self.fps:
+            if self.needs_endpoint:
                 self.capture()
             wall_duration = time.monotonic() - self._wall_started
             with tempfile.TemporaryFile() as errors:
@@ -152,7 +149,7 @@ class FrameRecorder:
                         "-f", "image2pipe", "-framerate", str(self.fps), "-vcodec", "mjpeg",
                         "-i", "pipe:0", "-an", "-vf", "scale=out_color_matrix=bt709",
                         "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
-                        "-c:v", "libx264", "-threads", "2",
+                        "-c:v", "libx264", "-threads", "2", "-g", "1",
                         "-crf", "16", "-pix_fmt", "yuv420p", "-r", str(self.fps), str(self.output),
                     ], stdin=subprocess.PIPE, stderr=errors,
                 )
@@ -183,6 +180,7 @@ class FrameRecorder:
                 }, indent=2) + "\n"
             )
             (self.output.parent / "markers.json").write_text(json.dumps(self.marks, indent=2) + "\n")
+            self._finished = True
             return dict(self.marks)
         except BaseException:
             self.output.unlink(missing_ok=True)
@@ -190,7 +188,14 @@ class FrameRecorder:
         finally:
             self.close()
 
+    @property
+    def needs_endpoint(self) -> bool:
+        return not self._frames or max(self.marks.values(), default=-1) >= len(self._frames) / self.fps
+
     def close(self) -> None:
+        if self._spool is not None and not self._finished:
+            for name in (self.output.name, "markers.json", "recording.json"):
+                (self.output.parent / name).unlink(missing_ok=True)
         try:
             if self.session is not None:
                 self.session.detach()

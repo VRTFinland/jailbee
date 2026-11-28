@@ -24,11 +24,18 @@ class FrameClock:
         self.session.send("Animation.enable")
         self.session.send("Animation.setPlaybackRate", {"playbackRate": 0})
         script = Path(__file__).with_suffix(".js").read_text()
-        self._script = script + f"\nwindow.__webshotsClock.initialize(0, {epoch_ms!r});"
+        self._script = script + (
+            "\nlet initial = 0; try { initial = Number(sessionStorage.getItem('webshots.time')) || 0; } catch {}"
+            f"\nwindow.__webshotsClock.initialize(initial, {epoch_ms!r} + initial);"
+        )
         page.add_init_script(self._script)
         page.evaluate(self._script)
         self.time = 0.0
         self.epoch_ms = epoch_ms
+
+    def navigating(self) -> None:
+        # Update the upcoming document's bootstrap before application modules run.
+        self.page.evaluate("t => { try { sessionStorage.setItem('webshots.time', String(t)); } catch {} }", self.time * 1000)
 
     def navigated(self) -> None:
         self.page.evaluate(

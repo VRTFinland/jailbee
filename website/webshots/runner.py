@@ -369,6 +369,8 @@ class _Steps:
             page.locator("article.transcript").wait_for(state="attached")
             previous_entries = entries.count()
         if kind == "goto":
+            if self.frame_clock:
+                self.frame_clock.navigating()
             page.goto(self.env.server.url + "/#" + arg)
             page.get_by_role("banner").wait_for()
             if self.frame_clock:
@@ -500,7 +502,13 @@ def run(world: World, options: RunOptions, recorder: Recorder) -> RunResult:
                 elif kind == "record_stop":
                     if not active:
                         raise ValueError("record_stop without record_start")
-                    recorder.stop(state.elapsed)
+                    logical_end = state.elapsed
+                    if isinstance(recorder, FrameRecorder) and recorder.needs_endpoint:
+                        delta = recorder.next_frame - state.elapsed
+                        if delta > 1e-9:
+                            state.advance(delta)
+                        state.settle()
+                    recorder.stop(logical_end)
                     state.recorder = None
                     active = False
                     finished = True
