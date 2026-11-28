@@ -21,7 +21,7 @@ def test_overlay_rows_use_coarse_targets_and_disabled_rows_have_no_state_layer(
     page.emulate_media(reduced_motion="reduce")
     page.goto(f"{page.url.split('#')[0]}#/ui")
     assert page.evaluate("matchMedia('(pointer: coarse)').matches")
-    panel = page.get_by_role("region", name="Light theme, normal profile", exact=True)
+    panel = page.get_by_role("region", name="Blue palette, Light theme, normal profile", exact=True)
     if kind == "menu":
         panel.get_by_role("button", name="Container actions", exact=True).click()
         row = page.get_by_role("menuitem", name="Shell", exact=True)
@@ -39,7 +39,7 @@ def test_overlay_rows_use_coarse_targets_and_disabled_rows_have_no_state_layer(
 def test_select_checked_and_highlighted_rows_are_distinct(logged_in: Page) -> None:
     page = logged_in
     page.goto(f"{page.url.split('#')[0]}#/ui")
-    panel = page.get_by_role("region", name="Light theme, normal profile", exact=True)
+    panel = page.get_by_role("region", name="Blue palette, Light theme, normal profile", exact=True)
     control = panel.get_by_role("combobox", name="Theme", exact=True)
     control.focus()
     page.keyboard.press("Enter")
@@ -55,7 +55,7 @@ def test_select_checked_and_highlighted_rows_are_distinct(logged_in: Page) -> No
 def test_menu_shows_a_leading_icon_and_danger_action(logged_in: Page) -> None:
     page = logged_in
     page.goto(f"{page.url.split('#')[0]}#/ui")
-    page.get_by_role("region", name="Light theme, normal profile", exact=True).get_by_role(
+    page.get_by_role("region", name="Blue palette, Light theme, normal profile", exact=True).get_by_role(
         "button", name="Container actions", exact=True
     ).click()
     danger = page.get_by_role("menuitem", name="Destroy", exact=True)

@@ -47,6 +47,7 @@ def test_auth_controls_match_the_gallery(
             "**/api/auth/methods",
             lambda route: route.fulfill(json={"methods": ["pin", "totp", "fido2"]}),
         )
+    page.add_init_script("localStorage.setItem('jailbee.interfaceScale', '100')")
     page.goto(server.url)
     page.locator("html").evaluate("(element, theme) => element.dataset.theme = theme", theme)
     secret = page.get_by_label("Setup PIN" if view == "setup" else "PIN", exact=True)
@@ -61,11 +62,12 @@ def test_auth_controls_match_the_gallery(
     reference_server = make_server()
     reference = browser.new_page(viewport={"width": width, "height": 900})
     try:
+        reference.add_init_script("localStorage.setItem('jailbee.interfaceScale', '100')")
         log_in_with_pin(reference, reference_server.url, reference_server.pin.current)
         reference.goto(reference_server.url + "/#/ui")
         panel = reference.get_by_role(
             "region",
-            name=f"{'E-ink' if theme == 'eink' else theme.title()} theme, normal profile",
+            name=f"JailBee palette, {'E-ink' if theme == 'eink' else theme.title()} theme, normal profile",
             exact=True,
         )
         field = panel.get_by_label("Container name", exact=True)

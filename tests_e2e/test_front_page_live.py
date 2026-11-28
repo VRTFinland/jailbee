@@ -44,7 +44,7 @@ def test_front_page_rows_match_gallery_primitives(
     )
     page.goto(f"{server.url}/#/ui")
     label = {"light": "Light", "dark": "Dark", "eink": "E-ink"}[theme]
-    panel = page.get_by_role("region", name=f"{label} theme, normal profile", exact=True)
+    panel = page.get_by_role("region", name=f"JailBee palette, {label} theme, normal profile", exact=True)
     reference_row = panel.get_by_role("listitem").filter(has_text="fix-issue-165").first
     assert row_look == reference_row.evaluate(
         "el => { const s = getComputedStyle(el); return [s.borderRadius, "
@@ -118,7 +118,7 @@ def test_dark_eink_gallery_indicators_have_accessible_background(
     server: E2EServer, logged_in: Page
 ) -> None:
     logged_in.goto(f"{server.url}/#/ui")
-    panel = logged_in.get_by_role("region", name="Dark theme, e-ink profile", exact=True)
+    panel = logged_in.get_by_role("region", name="Blue palette, Dark theme, e-ink profile", exact=True)
     for selector in (
         '[data-load="ok"]',
         '[data-load="mid"]',
