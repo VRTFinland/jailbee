@@ -50,6 +50,37 @@ describe("initial session position", () => {
         wrapper.unmount()
     })
 
+    it("opens at a visible pending question and pauses following", async () => {
+        localStorage.setItem("jailbee.composerExpanded", "1")
+        const original = transcript.entries
+        transcript.entries = [{kind: "assistant", id: "q1", html: "<p>❓ <strong>Q1</strong> - <strong>Deploy</strong>: Choose.</p><p>a) Canary</p>", text: "❓ **Q1** - **Deploy**: Choose.\na) Canary"} as typeof original[number]]
+        const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {})
+        try {
+            const {wrapper} = await open()
+            expect(wrapper.find(".question-highlight").exists()).toBe(true)
+            expect(wrapper.find('header button[aria-label="Jump to end, following paused"]').exists()).toBe(true)
+            expect(scroll).toHaveBeenCalledTimes(1)
+            wrapper.unmount()
+        } finally { transcript.entries = original }
+    })
+
+    it("waits until a collapsed composer opens to show its question", async () => {
+        localStorage.setItem("jailbee.composerExpanded", "0")
+        const original = transcript.entries
+        transcript.entries = [{kind: "assistant", id: "q1", html: "<p>❓ <strong>Q1</strong> - <strong>Deploy</strong>: Choose.</p><p>a) Canary</p>", text: "❓ **Q1** - **Deploy**: Choose.\na) Canary"} as typeof original[number]]
+        const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {})
+        try {
+            const {wrapper} = await open()
+            expect(wrapper.find(".question-highlight").exists()).toBe(false)
+            scroll.mockClear()
+            await wrapper.get('[aria-label="Message agent, 1 pending question"]').trigger("click")
+            await flushPromises()
+            expect(wrapper.find(".question-highlight").exists()).toBe(true)
+            expect(scroll).toHaveBeenCalledTimes(1)
+            wrapper.unmount()
+        } finally { transcript.entries = original }
+    })
+
     it("prefers an explicit deep link over the end", async () => {
         const scroll = vi.fn()
         Element.prototype.scrollIntoView = scroll

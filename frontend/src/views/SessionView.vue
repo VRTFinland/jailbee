@@ -269,6 +269,15 @@ async function sendAnswers(text: string) {
     }
 }
 let queuedQuestion: number | null = null
+const shownAnswerSets = new Set<string>()
+function showNewAnswerSet(index: number) {
+    const source = answerSet.value?.questions.find(question => !question.older)?.sourceId
+    if (!source) return
+    const key = JSON.stringify([answerSessionKey.value, source])
+    if (shownAnswerSets.has(key)) return
+    shownAnswerSets.add(key)
+    void showQuestion(index)
+}
 let highlighted: HTMLElement[] = []
 function clearQuestionHighlight() {
     highlighted.forEach(el => el.classList.remove("question-highlight"))
@@ -622,7 +631,7 @@ async function load() {
             const target = hash ? document.getElementById(hash) : null
             if (target) {
                 scrollProgrammatically(() => eink.value ? pager.goToElement(target) : target.scrollIntoView({block: "start"}))
-            } else {
+            } else if (queuedQuestion === null) {
                 scrollToEnd()
             }
             positionReady = true
@@ -768,7 +777,7 @@ watch(
                 <AgentComposer v-if="agentId === null && !chatDisabled" v-model:draft="draft" v-model:attachments="attachments" :max-files="dashboard?.state.uploads?.max_files" :uploads-enabled="dashboard?.state.uploads?.enabled ?? false" :max-file-bytes="(dashboard?.state.uploads?.max_file_mib ?? 0) * 1048576" :max-request-bytes="(dashboard?.state.uploads?.max_request_mib ?? 0) * 1048576" ref="composerEl" class="agent-composer"
                     :available="transcript.chat?.available ?? false" :set="answerSet" :answers="answerSequence?.answers" :newer="newerAnswerMessage" :answer-key="answerSessionKey"
                     :reason="transcript.chat?.message || 'Messaging is unavailable.'"
-                    :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendFreeMessage" @build-answers="captureAnswers" @send-answers="sendAnswers" @update:answers="answerSets.updateAnswers" @show="showQuestion" @discard="answerSets.dismiss()" />
+                    :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendFreeMessage" @build-answers="captureAnswers" @send-answers="sendAnswers" @update:answers="answerSets.updateAnswers" @show="showQuestion" @answer-visible="showNewAnswerSet" @discard="answerSets.dismiss()" />
             </template>
             <ReaderShortcuts v-model:open="shortcutsOpen" @close-auto-focus="restoreShortcutsFocus" />
             <PageNav :pager="pager" />

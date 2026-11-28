@@ -116,6 +116,25 @@ afterEach(() => {
 })
 
 describe("SessionView live follow", () => {
+    it("shows a newly arrived question once while answers are visible", async () => {
+        localStorage.setItem("jailbee.composerExpanded", "1")
+        setPageGeometry(5000, 100)
+        const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {})
+        const {wrapper, append} = await mountLive("/repos/alpha/sessions/claude/s-1")
+        scroll.mockClear()
+        const question: RenderedEntry = {kind: "assistant", id: "q1", timestamp: null, model: "m", html: "<p>❓ <strong>Q1</strong> - <strong>Deploy</strong>: Choose.</p><p>a) Canary</p>", text: "❓ **Q1** - **Deploy**: Choose.\na) Canary"}
+        await append(sessionKey, [question])
+        expect(wrapper.find(".question-highlight").exists()).toBe(true)
+        expect(wrapper.find('header button[aria-label^="Jump to end, following paused"]').exists()).toBe(true)
+        expect(scroll).toHaveBeenCalledTimes(1)
+        scroll.mockClear()
+        await append(sessionKey, [{...question, id: "q1-extra", message_id: "q1", html: "<p>More</p>", text: "More"}])
+        expect(scroll).not.toHaveBeenCalled()
+        await append(sessionKey, [{...question, id: "q2", html: "<p>❓ <strong>Q2</strong> - <strong>Owner</strong>: Who?</p>", text: "❓ **Q2** - **Owner**: Who?"}])
+        expect(scroll).toHaveBeenCalledTimes(1)
+        expect(wrapper.find(".question-highlight").text()).toContain("Owner")
+        localStorage.removeItem("jailbee.composerExpanded")
+    })
     it("shows the live session state and updates it without transcript entries", async () => {
         const {wrapper, state} = await mountLive("/repos/alpha/sessions/claude/s-1")
         await state("busy")
