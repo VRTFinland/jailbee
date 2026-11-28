@@ -679,13 +679,19 @@ def test_upload_spools_close_when_target_resolution_raises(home, monkeypatch):
     snap = snapshot_of(repo_group("alpha", container("alpha-1", agent_status=live(SESSION_A))))
     pin = PinHolder(generate=pin_sequence())
     deps = WebDeps(
-        snapshot_source=FakeSourceFactory(initial=snap), engine=get_engine(), pin=pin,
+        snapshot_source=FakeSourceFactory(initial=snap),
+        engine=get_engine(),
+        pin=pin,
         agent_homes={"alpha": [("claude", home)]}.get,
     )
     with TestClient(create_app(deps), raise_server_exceptions=False) as client:
-        token = client.post("/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "reader"}).json()["token"]
+        token = client.post(
+            "/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "reader"}
+        ).json()["token"]
         client.headers["Authorization"] = f"Bearer {token}"
-        response = client.post(f"/api/repos/alpha/sessions/claude/{SESSION_A}/messages", files={"files": ("a", b"abc")})
+        response = client.post(
+            f"/api/repos/alpha/sessions/claude/{SESSION_A}/messages", files={"files": ("a", b"abc")}
+        )
         assert response.status_code == 500
     assert len(captured) == 1
     assert captured[0].closed

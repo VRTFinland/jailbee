@@ -196,10 +196,14 @@ async def send_message(
                             uploads.write, incus, owner, session_id, files
                         )
                     except Exception:
-                        raise HTTPException(status_code=500, detail="Attachment write failed") from None
+                        raise HTTPException(
+                            status_code=500, detail="Attachment write failed"
+                        ) from None
                     lines = "\n".join(f"[attachment: {item['path']}]" for item in attachments)
                     message = f"{text}\n\n{lines}" if text.strip() else lines
-                    outcome = await run_in_threadpool(chat.send_to_target, target, session_id, message)
+                    outcome = await run_in_threadpool(
+                        chat.send_to_target, target, session_id, message
+                    )
             else:
                 outcome = await run_in_threadpool(chat.send, ctx, prefix, agent, session_id, text)
         finally:
