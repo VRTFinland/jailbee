@@ -258,7 +258,7 @@ describe("App", () => {
             const request = socket.sent.filter(m => m.type === 'run_menu_item').at(-1)!
             expect(request).toMatchObject({item_id: 'new-alpha'})
             push({type: 'action_started', v: 17, request_id: request.request_id, entry_id: 10})
-            push({type: 'action_questions', v: 17, questions: [{entry_id: 10, question_id: 1, prompt: {id: 1, kind: 'text', question: 'Branch to work on', default: '', choices: []}, can_answer: true, reason: null, show_now: true}]})
+            push({type: 'action_questions', v: 17, questions: [{entry_id: 10, question_id: 1, prompt: {id: 1, kind: 'text', question: 'Branch to work on', default: '', options: []}, can_answer: true, reason: null, show_now: true}]})
             await flushPromises()
             expect(wrapper.get('[aria-label="Command question"]').text()).toContain('Branch to work on')
             push({type: 'action_questions', v: 17, questions: []})
@@ -320,7 +320,7 @@ describe("App", () => {
         await wrapper.get('[aria-label="Close Accounts"]').trigger('click')
         await choose('Help')
         expect(wrapper.get('[role="dialog"][aria-label="Help"]').text()).toContain('Keyboard shortcuts')
-        expect(wrapper.get('a[href="https://jailbee.gisgro.io/docs/remote-web/"]').exists()).toBe(true)
+        expect(wrapper.find('a[href="https://jailbee.gisgro.io/docs/remote-web/"]').exists()).toBe(true)
         await wrapper.get('[aria-label="Close Help"]').trigger('click')
         socket.handlers.onMessage({type: 'action_menus', v: 17, disabled: true})
         await choose('Keyboard shortcuts')
