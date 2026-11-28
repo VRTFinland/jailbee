@@ -929,6 +929,7 @@ def test_bulk_intersection_and_one_web_batch_resolve_fresh_targets():
         assert len(factory.only.batches) == 1
         batch = factory.only.batches[0]
         assert isinstance(batch, RunActionBatch)
+        assert batch.mode == "parallel"
         assert [r.target for r in batch.requests] == ["alpha-two", "alpha-one"]
         for request in batch.requests:
             assert request.argv == ["restart", request.target, "--background"]
@@ -983,6 +984,7 @@ def test_bulk_git_runs_once_per_repository_and_routes_every_child_question_to_it
             )
             ack = receive(one, "action_started")
             assert len(factory.only.batches) == 1
+            assert factory.only.batches[0].mode == "sequential"
             requests = factory.only.batches[0].requests
             assert [r.argv for r in requests] == [
                 ["merge", "alpha-two", "alpha-one", "--confirm"],

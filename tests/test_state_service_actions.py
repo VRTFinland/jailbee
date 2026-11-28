@@ -988,7 +988,8 @@ def test_remote_cannot_spoof_registered_repo_scope(runtime_dir, tmp_path, monkey
         client.close()
 
 
-def test_batch_continues_after_origin_dashboard_closes(runtime_dir, tmp_path):
+@pytest.mark.parametrize("mode", ["sequential", "parallel"])
+def test_batch_continues_after_origin_dashboard_closes(runtime_dir, tmp_path, mode):
     from jailbee.state_service import paths
     from jailbee.state_service.protocol import RunActionBatch
 
@@ -1034,10 +1035,13 @@ def test_batch_continues_after_origin_dashboard_closes(runtime_dir, tmp_path):
             RunAction(i, [name], str(tmp_path), "x", "one", "none", str(tmp_path), "repo")
             for i, name in [(101, "first"), (102, "second")]
         ]
-        client.run_action_batch(RunActionBatch(requests))
+        client.run_action_batch(RunActionBatch(requests, mode=mode))
         assert started.wait(10)
         _until(lambda: set(client.action_entries()) >= {101, 102})
-        assert not second.is_set()
+        if mode == "parallel":
+            assert second.wait(3), "second child must start while first is blocked"
+        else:
+            assert not second.is_set()
         client.close()
         release.set()
         assert second.wait(10)

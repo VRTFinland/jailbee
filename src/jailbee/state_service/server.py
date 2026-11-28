@@ -692,6 +692,11 @@ class StateServer:
             self._broadcast_action(entry)
             self._action_changed(entry)
 
+        if batch.mode == "parallel":
+            for request, (entry, policy) in zip(requests, prepared, strict=True):
+                self._launch_action(client, request, entry, policy)
+            return
+
         async def run_batch() -> None:
             for _index, (request, (entry, policy)) in enumerate(
                 zip(requests, prepared, strict=True)

@@ -626,7 +626,11 @@ class BrowserActions:
                 )
             if not requests:
                 raise ValueError("Repository unavailable")
-            self.ctx.hub.source.run_action_batch(RunActionBatch(requests))
+            self.ctx.hub.source.run_action_batch(
+                RunActionBatch(
+                    requests, mode="sequential" if plan.mode == "foreground" else "parallel"
+                )
+            )
             ids = [request.entry_id for request in requests]
             self.runs.update((entry_id, message.request_id) for entry_id in ids)
             self.router.dispatched(ids)

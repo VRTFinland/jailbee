@@ -443,6 +443,16 @@ def test_snapshot_round_trips_sent_counts():
     assert restored.containers[0].sent_count == 3
 
 
+def test_action_batch_execution_mode_roundtrips_and_defaults_to_sequential():
+    from jailbee.state_service.protocol import RunActionBatch
+
+    assert decode(b'{"type":"run_action_batch","requests":[]}\n') == RunActionBatch([])
+    batch = RunActionBatch([], mode="parallel")
+    assert decode(encode(batch)) == batch
+    with pytest.raises(ProtocolError):
+        decode(b'{"type":"run_action_batch","requests":[],"mode":"unknown"}\n')
+
+
 def test_wire_schema_names_every_field_that_crosses_the_wire():
     schema = protocol.wire_schema()
 
@@ -480,7 +490,7 @@ def test_wire_schema_leaves_out_docstrings_and_titles():
 # PROTOCOL fails below: a client of another version would misread it. A pydantic
 # upgrade that only reshapes its schema output trips this too; a bump is then
 # harmless (a protocol mismatch makes the dashboard replace the state service).
-WIRE_SCHEMA = (61, "2a9a06b7085401a17165225e261715bc81ac0c0582b3480b322265762092a74f")
+WIRE_SCHEMA = (62, "4079df8f4da4670b22b2b1f65f014fcfd70ff436bba824feed1b53aa1229b052")
 
 
 def test_a_wire_schema_change_bumps_the_protocol():

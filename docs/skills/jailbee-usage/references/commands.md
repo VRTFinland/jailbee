@@ -1403,8 +1403,11 @@ the transport's host-side policy; a disallowed question is read-only with
 "answer in a local dashboard". When upgrading with live actions in an older
 service, wait and drain is the local dashboard's default; replacement explicitly
 interrupts its action process groups. Remote dashboards cannot replace or drain
-the shared service. Accepted bulk actions are sequenced by the service and keep
-running after the initiating dashboard closes.
+the shared service. Accepted bulk actions keep running after the initiating
+dashboard closes. Git batches run sequentially, once per repository; parallel
+web verbs launch once per container without waiting for other children or their
+questions. Repo-free queue entries and questions are hidden when the action's
+stored exclusions do not cover the viewer's current repository exclusions.
 
 The menu, in order: `Attach tmux`, then `Launch →` with one "Launch
 `<name>`" entry per app the repo's GUI registry declares (browsers, the

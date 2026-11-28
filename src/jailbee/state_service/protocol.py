@@ -85,7 +85,8 @@ from jailbee.update_check import UpdateNotice
 # 59 separates trusted web connection ownership from the displayed device origin.
 # 60 adds scoped read-only accounts and egress queries.
 # 61 carries web-specific mount eligibility separately from SSH mount roots.
-PROTOCOL = 61
+# 62 adds explicit sequential/parallel action batch execution.
+PROTOCOL = 62
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -233,6 +234,7 @@ class RunAction:
 @dataclass(frozen=True)
 class RunActionBatch:
     requests: list[RunAction]
+    mode: Literal["sequential", "parallel"] = "sequential"
 
 
 @dataclass(frozen=True)
