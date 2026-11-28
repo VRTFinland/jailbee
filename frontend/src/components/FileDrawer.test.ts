@@ -1,0 +1,154 @@
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
+import {enableAutoUnmount, flushPromises, mount} from "@vue/test-utils"
+import {getByRole, queryByRole} from "@testing-library/dom"
+import {createMemoryHistory, createRouter} from "vue-router"
+import FileDrawer from "./FileDrawer.vue"
+import {updateSettings} from "../settings"
+
+enableAutoUnmount(afterEach)
+const mounted: ReturnType<typeof mount>[] = []
+async function settle() {
+    await flushPromises()
+    await new Promise(resolve => setTimeout(resolve, 30))
+}
+async function render(url = "/session?file=%2Frepo%2Fone.md&line=42-50") {
+    const router = createRouter({history: createMemoryHistory(), routes: [{path: "/:pathMatch(.*)*", component: {template: "<div />"}}]})
+    await router.push(url)
+    const wrapper = mount(FileDrawer, {props: {container: "alpha-c"}, global: {plugins: [router]}, attachTo: document.body})
+    mounted.push(wrapper)
+    await settle()
+    return {wrapper, router}
+}
+beforeEach(() => {
+    localStorage.removeItem("jailbee.fileDrawerSize")
+    vi.stubGlobal("innerWidth", 1280)
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({path: "/repo/one.md", kind: "text", size: 12, mtime: 0, text: "First file", lines: []}), {headers: {"Content-Type": "application/json"}})))
+})
+afterEach(() => {
+    mounted.splice(0).forEach(wrapper => wrapper.unmount())
+    document.body.innerHTML = ""
+    updateSettings({displayProfile: "normal"})
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+})
+
+describe("FileDrawer navigation", () => {
+    it("restores a minimized drawer for a new link, and Back/Forward walk files before closing", async () => {
+        const {router} = await render("/session?keep=yes")
+        await router.push({query: {keep: "yes", file: "/repo/one.md", line: "42"}})
+        await settle()
+        getByRole(document.body, "button", {name: "Minimize dialog"}).click()
+        await settle()
+        expect(getByRole(document.body, "dialog").getAttribute("aria-modal")).toBeNull()
+        await router.push({query: {keep: "yes", file: "/repo/two.md"}})
+        await settle()
+        expect(getByRole(document.body, "dialog").getAttribute("aria-modal")).toBe("true")
+        expect(getByRole(document.body, "dialog").getAttribute("aria-labelledby")).toBeTruthy()
+        router.back()
+        await settle()
+        expect(getByRole(document.body, "dialog", {name: "/repo/one.md"}).textContent).toContain("42")
+        router.back()
+        await settle()
+        expect(queryByRole(document.body, "dialog")).toBeNull()
+        expect(router.currentRoute.value.query).toEqual({keep: "yes"})
+        router.forward()
+        await settle()
+        expect(getByRole(document.body, "dialog", {name: "/repo/one.md"})).toBeTruthy()
+    })
+
+    it("remembers expanded size but never persists minimization", async () => {
+        const {wrapper} = await render()
+        getByRole(document.body, "button", {name: "Maximize dialog"}).click()
+        await settle()
+        expect(localStorage.getItem("jailbee.fileDrawerSize")).toBe("maximized")
+        getByRole(document.body, "button", {name: "Minimize dialog"}).click()
+        await settle()
+        expect(localStorage.getItem("jailbee.fileDrawerSize")).toBe("maximized")
+        wrapper.unmount()
+        await render()
+        expect(getByRole(document.body, "dialog").getAttribute("data-size")).toBe("maximized")
+    })
+
+    it("opens a maximized phone sheet even when desktop preference is normal", async () => {
+        vi.stubGlobal("innerWidth", 390)
+        localStorage.setItem("jailbee.fileDrawerSize", "normal")
+        await render()
+        const dialog = getByRole(document.body, "dialog")
+        expect(dialog.getAttribute("data-placement")).toBe("sheet")
+        expect(dialog.getAttribute("data-size")).toBe("maximized")
+    })
+
+    it("closes an unattributed deep link with a clear error rather than requesting a container", async () => {
+        const {wrapper} = await render()
+        await wrapper.setProps({container: ""})
+        await settle()
+        expect(getByRole(document.body, "alert").textContent).toBe("This session has no attributed container.")
+    })
+
+    it("keeps working when browser storage is blocked", async () => {
+        vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked") })
+        vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked") })
+        await render()
+        getByRole(document.body, "button", {name: "Maximize dialog"}).click()
+        await settle()
+        expect(getByRole(document.body, "dialog").getAttribute("data-size")).toBe("maximized")
+    })
+
+    it("turns e-ink pages inside the drawer without bubbling transcript scroll keys", async () => {
+        updateSettings({displayProfile: "eink"})
+        await render()
+        const dialog = getByRole(document.body, "dialog")
+        Object.defineProperty(dialog, "clientHeight", {value: 500})
+        const bubbled = vi.fn()
+        window.addEventListener("keydown", bubbled)
+        try {
+            dialog.dispatchEvent(new KeyboardEvent("keydown", {key: "PageDown", bubbles: true, cancelable: true}))
+            expect(dialog.scrollTop).toBe(500)
+            expect(bubbled).not.toHaveBeenCalled()
+            dialog.dispatchEvent(new KeyboardEvent("keydown", {key: "PageUp", bubbles: true, cancelable: true}))
+            expect(dialog.scrollTop).toBe(0)
+            getByRole(dialog, "button", {name: "Next file page"}).click()
+            expect(dialog.scrollTop).toBe(500)
+            getByRole(dialog, "button", {name: "Previous file page"}).click()
+            expect(dialog.scrollTop).toBe(0)
+        } finally { window.removeEventListener("keydown", bubbled) }
+    })
+
+    it("navigates breadcrumbs as file history and closes without losing unrelated query parameters", async () => {
+        const {router} = await render("/session?keep=yes&file=%2Frepo%2Fdocs%2Fone.md&line=7")
+        getByRole(document.body, "link", {name: "docs"}).click()
+        await settle()
+        expect(router.currentRoute.value.query).toEqual({keep: "yes", file: "/repo/docs"})
+        router.back()
+        await settle()
+        expect(router.currentRoute.value.query.line).toBe("7")
+        getByRole(document.body, "button", {name: "Close dialog"}).click()
+        await settle()
+        expect(queryByRole(document.body, "dialog")).toBeNull()
+        expect(router.currentRoute.value.query).toEqual({keep: "yes"})
+    })
+
+    it("uses reader metadata and public controls to refresh and switch Markdown source", async () => {
+        let revision = 0
+        vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({path: "/repo/one.md", kind: "markdown", size: 12, mtime: 0, html: `<h1>Revision ${++revision}</h1>`, lines: ["# Markdown source"]}), {headers: {"Content-Type": "application/json"}})))
+        await render("/session?file=%2Frepo%2Fone.md")
+        expect(getByRole(document.body, "heading", {name: "Revision 1"})).toBeTruthy()
+        getByRole(document.body, "button", {name: "Source"}).click()
+        await settle()
+        expect(queryByRole(document.body, "heading", {name: "Revision 1"})).toBeNull()
+        expect(document.body.textContent).toContain("# Markdown source")
+        getByRole(document.body, "button", {name: "Rendered"}).click()
+        getByRole(document.body, "button", {name: "Refresh file"}).click()
+        await settle()
+        expect(getByRole(document.body, "heading", {name: "Revision 2"})).toBeTruthy()
+    })
+
+    it("opens a deep-linked file and line without changing its session route", async () => {
+        const {router} = await render()
+        const dialog = getByRole(document.body, "dialog", {name: "/repo/one.md"})
+        expect(dialog.getAttribute("data-size")).toBe("normal")
+        expect(dialog.textContent).toContain("42-50")
+        expect(router.currentRoute.value.path).toBe("/session")
+        expect(router.currentRoute.value.query.line).toBe("42-50")
+    })
+})

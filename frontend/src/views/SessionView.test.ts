@@ -108,7 +108,7 @@ describe("SessionView", () => {
         const view = {...transcript, entries: [{kind: "assistant", id: "file", timestamp: null, model: null,
             html: '<p><a data-container-file="/home/dev/repo/spec.md" data-container="alpha-c" href="/#/repos/alpha/sessions/claude/s-1?file=%2Fhome%2Fdev%2Frepo%2Fspec.md">Read spec</a></p>'}]}
         const fetchMock = vi.fn<typeof fetch>(async input => String(input).includes('/files/entry')
-            ? jsonResponse(200, {path: '/home/dev/repo/spec.md', kind: 'text', size: 18, mtime: 0, text: '<script>not HTML</script>'})
+            ? jsonResponse(200, {path: '/home/dev/repo/spec.md', kind: 'text', size: 18, mtime: 0, lines: ['&lt;script&gt;not HTML&lt;/script&gt;']})
             : jsonResponse(200, view))
         const {wrapper, router} = await mountSession(fetchMock)
         await wrapper.get('a[data-container-file]').trigger('click')
@@ -123,7 +123,7 @@ describe("SessionView", () => {
 
     it.each([
         ['not_found', 'File not found.'], ['permission_denied', 'Permission denied.'],
-        ['too_large', 'This file exceeds the view size limit.'], ['container_stopped', 'Container stopped.'],
+        ['too_large', 'This file exceeds the download size limit.'], ['container_stopped', 'Container stopped.'],
     ])('shows the typed %s file error', async (code, message) => {
         const view = {...transcript, entries: [{kind: 'assistant', id: 'file', timestamp: null, model: null,
             html: '<a data-container-file="/file" data-container="alpha-c" href="/#/repos/alpha/sessions/claude/s-1?file=/file">Open file</a>'}]}
