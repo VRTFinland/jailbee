@@ -288,9 +288,9 @@ async def websocket_endpoint(ws: WebSocket) -> None:
     if authed is None:
         return
     token, session = authed
-    await ws.send_text(encode(ServerHello(
-        device_name=session.device_name, uploads=ctx.deps.uploads.model_dump()
-    )))
+    await ws.send_text(
+        encode(ServerHello(device_name=session.device_name, uploads=ctx.deps.uploads.model_dump()))
+    )
     subscriber = ctx.hub.attach()
     outbox = _Outbox(ws)
     authorized = _session_check(ws, ctx, token)

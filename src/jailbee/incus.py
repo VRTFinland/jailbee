@@ -888,7 +888,8 @@ class Incus:
         if input_bytes is not None and input_file is not None:
             raise ValueError("Specify either input_bytes or input_file")
         stdin_kwargs: dict[str, Any] = (
-            {"input": input_bytes} if input_bytes is not None
+            {"input": input_bytes}
+            if input_bytes is not None
             else {"stdin": input_file if input_file is not None else subprocess.DEVNULL}
         )
         bounded_timeout = self._bounded_timeout(timeout, args)

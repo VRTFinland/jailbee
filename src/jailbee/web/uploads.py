@@ -31,13 +31,20 @@ class _LimitedParser(MultiPartParser):
         self.file_limit = limits.max_file_mib * 1024 * 1024
         self.file_size = 0
         self.complete = False
-        super().__init__(request.headers, self._stream(request, limits), max_files=limits.max_files,
-                         max_fields=1, max_part_size=4 * 65536)
+        super().__init__(
+            request.headers,
+            self._stream(request, limits),
+            max_files=limits.max_files,
+            max_fields=1,
+            max_part_size=4 * 65536,
+        )
 
     def on_end(self) -> None:
         self.complete = True
 
-    async def _stream(self, request: Request, limits: RemoteWebUploadsConfig) -> AsyncGenerator[bytes, None]:
+    async def _stream(
+        self, request: Request, limits: RemoteWebUploadsConfig
+    ) -> AsyncGenerator[bytes, None]:
         size = 0
         async for chunk in request.stream():
             size += len(chunk)
@@ -90,7 +97,7 @@ async def parse(request: Request, limits: RemoteWebUploadsConfig) -> tuple[str, 
 
 # The container user opens every component without following symlinks. O_EXCL
 # prevents overwriting an existing file, even if a name is guessed.
-_WRITE = '''import os,sys
+_WRITE = """import os,sys
 root='/tmp'
 fd=os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
 for part in ('jailbee-uploads',sys.argv[1]):
@@ -104,20 +111,22 @@ with os.fdopen(out,'wb') as f:
   chunk=sys.stdin.buffer.read(65536)
   if not chunk: break
   f.write(chunk)
-'''
+"""
 
 
-_CLEANUP = '''import os,sys
+_CLEANUP = """import os,sys
 fd=os.open('/tmp',os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
 for part in ('jailbee-uploads',sys.argv[1]):
  new=os.open(part,os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,dir_fd=fd)
  os.close(fd); fd=new
 try: os.unlink(sys.argv[2],dir_fd=fd)
 except FileNotFoundError: pass
-'''
+"""
 
 
-def write(incus: Incus, owner: str, session_id: str, files: list[Attachment]) -> list[dict[str, object]]:
+def write(
+    incus: Incus, owner: str, session_id: str, files: list[Attachment]
+) -> list[dict[str, object]]:
     session = re.sub(r"[^A-Za-z0-9_-]", "_", session_id)[:128]
     written: list[dict[str, object]] = []
     attempted: list[str] = []
@@ -126,7 +135,14 @@ def write(incus: Incus, owner: str, session_id: str, files: list[Attachment]) ->
             name = re.sub(r"[^A-Za-z0-9._-]", "_", attachment.name).lstrip(".")[:120] or "file"
             filename = f"{time.time_ns()}-{uuid.uuid4().hex[:8]}-{name}"
             path = f"/tmp/jailbee-uploads/{session}/{filename}"
-            cmd = "umask 077; python3 -c " + shlex.quote(_WRITE) + " " + shlex.quote(session) + " " + shlex.quote(filename)
+            cmd = (
+                "umask 077; python3 -c "
+                + shlex.quote(_WRITE)
+                + " "
+                + shlex.quote(session)
+                + " "
+                + shlex.quote(filename)
+            )
             attempted.append(path)
             digest = hashlib.sha256()
             size = 0
@@ -137,13 +153,21 @@ def write(incus: Incus, owner: str, session_id: str, files: list[Attachment]) ->
             result = incus.exec_bytes(owner, runuser(cmd), input_file=attachment.file)
             if result.returncode:
                 raise RuntimeError("Attachment write failed")
-            written.append({"name": attachment.name, "size": size,
-                            "sha256": digest.hexdigest(), "path": path})
+            written.append(
+                {"name": attachment.name, "size": size, "sha256": digest.hexdigest(), "path": path}
+            )
     except Exception:
         for path in attempted:
             try:
                 filename = path.rsplit("/", 1)[-1]
-                cmd = "python3 -c " + shlex.quote(_CLEANUP) + " " + shlex.quote(session) + " " + shlex.quote(filename)
+                cmd = (
+                    "python3 -c "
+                    + shlex.quote(_CLEANUP)
+                    + " "
+                    + shlex.quote(session)
+                    + " "
+                    + shlex.quote(filename)
+                )
                 incus.exec_bytes(owner, runuser(cmd))
             except Exception:
                 pass

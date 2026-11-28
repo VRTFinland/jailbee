@@ -6,8 +6,7 @@ import json
 from collections.abc import Callable
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import ValidationError
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator
 from starlette.concurrency import run_in_threadpool
 
 from jailbee.agent_input import Outcome, sanitize_text
@@ -196,7 +195,9 @@ async def send_message(
             else:
                 _, incus, owner = target
                 try:
-                    attachments = await run_in_threadpool(uploads.write, incus, owner, session_id, files)
+                    attachments = await run_in_threadpool(
+                        uploads.write, incus, owner, session_id, files
+                    )
                 except Exception:
                     raise HTTPException(status_code=500, detail="Attachment write failed") from None
                 finally:
@@ -222,8 +223,13 @@ async def send_message(
         method=outcome.code,
         device_name=auth.session.device_name,
         source=json.dumps(
-            {"prefix": prefix, "agent": agent, "session_id": session_id, "text": text,
-             "attachments": attachments}
+            {
+                "prefix": prefix,
+                "agent": agent,
+                "session_id": session_id,
+                "text": text,
+                "attachments": attachments,
+            }
         ),
     )
     return MessageResponse(code=outcome.code, message=outcome.message)

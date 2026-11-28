@@ -402,7 +402,9 @@ class RemoteWebUploadsConfig(BaseModel):
     enabled: bool = Field(default=True, description="Allow attachments in agent messages.")
     max_file_mib: int = Field(default=25, ge=1, description="Maximum attachment size in MiB.")
     max_files: int = Field(default=10, ge=1, description="Maximum attachments per message.")
-    max_request_mib: int = Field(default=50, ge=1, description="Maximum multipart request size in MiB.")
+    max_request_mib: int = Field(
+        default=50, ge=1, description="Maximum multipart request size in MiB."
+    )
 
     @model_validator(mode="after")
     def _request_covers_file(self) -> Self:
