@@ -129,6 +129,26 @@ and markers use that same timeline. Capture can be slower than the requested
 rate at high resolutions: `recording.json` reports capture count, wall and
 fixture durations, and measured capture rate.
 
+### Capture throughput and pacing
+
+The current recorder captures synchronously. Capture latency can lengthen short
+cursor and typing steps even though explicit waits use wall-clock deadlines.
+Encoded CFR is not a claim that every output frame is a newly captured image.
+On a 16-CPU host, the production stories at 2x and a 30 fps output target measured:
+
+| Fixture | Captured pixels | Real captures / wall time | Actual capture rate | Scripted duration |
+|---|---|---|---|---|
+| `web-phone-story` | 780x1688 | 186 / 24.91 s | 7.47 fps | 9.25 s |
+| `web-desktop-story` | 3840x2160 | 129 / 43.79 s | 2.95 fps | 8.89 s |
+
+These are measurements, not performance guarantees. Isolated two-second changing
+scenes reached 12.22 fps on the phone and 6.16 fps on the desktop; interactions
+add overhead. Both production clips still encode at 30 fps by holding the latest
+real 2x image. Use the actual `markers.json` times when anchoring narration, not
+the sum of scripted waits. Deterministic frame-stepped capture under CDP virtual
+time is the follow-up direction for logical pacing and one real capture per
+output frame.
+
 `--serve` runs the fixture steps without encoding and leaves the seeded server
 open until interrupted. It prints an authenticated, fictional dashboard URL;
 keep the process running while exploring that URL.
