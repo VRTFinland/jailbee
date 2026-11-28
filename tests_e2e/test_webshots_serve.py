@@ -14,7 +14,9 @@ def test_login_url_authenticates_new_context() -> None:
     fixture = Path(__file__).resolve().parents[1] / "website/shots/fixtures/web-home.yaml"
     raw = yaml.safe_load(fixture.read_text())
     with environment(load_world(fixture), RunOptions(parse_web(raw["web"]), Path("."))) as env:
-        fresh = env.page.context.browser.new_context()
+        browser = env.page.context.browser
+        assert browser is not None
+        fresh = browser.new_context()
         try:
             page = fresh.new_page()
             page.goto(env.login_url)
