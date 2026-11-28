@@ -54,7 +54,11 @@ const composerHeight = ref(0)
 const answerJumpSpace = ref(false)
 function measureComposer() {
     const composer = composerEl.value?.$el?.getBoundingClientRect() as DOMRect | undefined
-    composerHeight.value = composer?.height || composerEl.value?.$el?.querySelector('.floating-button button')?.getBoundingClientRect().height || 0
+    // The full-width composer covers the bottom guard that body padding already
+    // reserves; the collapsed floating button sits above it.
+    const guard = parseFloat(getComputedStyle(document.body).paddingBottom) * rootZoom() || 0
+    composerHeight.value = composer?.height ? Math.max(0, composer.height - guard)
+        : composerEl.value?.$el?.querySelector('.floating-button button')?.getBoundingClientRect().height || 0
 }
 const pager = usePager(
     () => readableTop.value,

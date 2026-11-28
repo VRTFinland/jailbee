@@ -11,6 +11,8 @@ import {useRoute, useRouter} from "vue-router"
 import {useDashboard} from "./dashboard"
 import {rememberResumePath, takeResumePath} from "./router"
 import {updateReady} from "./reloadDrafts"
+import {rootZoom} from "./composables/rootZoom"
+import {settings} from "./settings"
 
 const route = useRoute()
 const router = useRouter()
@@ -100,7 +102,7 @@ let bannerObserver: ResizeObserver | null = null
 function publishBannerHeight() {
     const root = document.documentElement.style
     if (banner.value === null) root.removeProperty("--app-banner-height")
-    else root.setProperty("--app-banner-height", `${banner.value.getBoundingClientRect().height}px`)
+    else root.setProperty("--app-banner-height", `${banner.value.getBoundingClientRect().height / rootZoom()}px`)
 }
 watch(banner, (el) => {
     bannerObserver?.disconnect()
@@ -111,6 +113,8 @@ watch(banner, (el) => {
         bannerObserver.observe(el)
     }
 }, {flush: "post"})
+// A scale change resizes the banner without a CSS-pixel resize to observe.
+watch(() => settings.interfaceScale, () => { void nextTick(publishBannerHeight) })
 
 function reload() {
     location.reload()
