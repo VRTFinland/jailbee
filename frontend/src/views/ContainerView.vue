@@ -25,6 +25,11 @@ const name = computed(() => String(route.params.name))
 const dashboard = useDashboard()
 const rows = computed(() => dashboard?.state.view?.repos.flatMap(repo => repo.containers) ?? [])
 const info = computed(() => rows.value.find(row => row.name === name.value))
+const fileRoot = computed(() => dashboard?.state.fileRoots?.find(root => root.name === name.value))
+function openFiles() {
+    if (!fileRoot.value?.path || fileRoot.value.state !== "Running") return
+    void router.push({name: "container-files", params: {name: name.value, path: fileRoot.value.path.split("/").filter(Boolean)}})
+}
 const children = computed(() => rows.value.filter(row => row.child?.orchestrator === name.value))
 const live = ref<ContainerSessionList | null>(null)
 const history = ref<ContainerSessionHistory | null>(null)
@@ -147,6 +152,7 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
     <div>
         <TitleBar @readable-top="readableTop = $event" :title="name" :crumbs="crumbs" />
         <div class="page">
+            <Button v-if="fileRoot" :disabled="fileRoot.state !== 'Running' || !fileRoot.path" :title="fileRoot.state !== 'Running' ? 'Container stopped' : !fileRoot.path ? 'Repository directory unavailable' : 'Browse container files'" @click="openFiles">Files</Button>
             <p v-if="info?.child" class="parent">
                 Child of <router-link v-if="info.child.orchestrator" :to="{name: 'container', params: {name: info.child.orchestrator}}">{{ info.child.orchestrator_short_name }}</router-link><span v-else>{{ info.child.orchestrator_short_name }}</span>
                 · {{ info.child.state }}<template v-if="info.child.runner"> · {{ info.child.runner }}</template>

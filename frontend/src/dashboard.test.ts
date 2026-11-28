@@ -41,6 +41,17 @@ function setup() {
 const key: FollowKey = {prefix: "alpha", agent: "claude", session_id: "s-1", subagent_id: null}
 const entry = {kind: "assistant", id: "a9", timestamp: null, html: "<p>new</p>", model: null} as const
 
+describe("Dashboard file roots", () => {
+    it("shares one roots request and hides files on a disabled server", async () => {
+        const fetchMock = vi.fn(async () => new Response("", {status: 404}))
+        vi.stubGlobal("fetch", fetchMock)
+        const {dashboard} = setup()
+        await Promise.all([dashboard.loadFileRoots(), dashboard.loadFileRoots()])
+        expect(fetchMock).toHaveBeenCalledTimes(1)
+        expect(dashboard.state.fileRoots).toBeNull()
+    })
+})
+
 describe("Dashboard", () => {
     it("opens one socket however often it is started, and tracks the front page", () => {
         const {dashboard, sockets} = setup()

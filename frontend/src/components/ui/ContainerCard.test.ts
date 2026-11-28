@@ -22,6 +22,17 @@ function render(value: ContainerRow) {
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); document.body.innerHTML = "" })
 
+describe("Container card files", () => {
+    it("disables the Files button for a stopped container", () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.fileRoots = [{name: "alpha", path: "/repo", state: "Stopped"}]
+        const card = mount(ContainerCard, {props: {row: {...row, state: "Stopped"}}, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
+        const button = card.get('button[title="Container stopped"]')
+        expect(button.attributes("disabled")).toBeDefined()
+        card.unmount()
+    })
+})
+
 describe("Token display", () => {
     it("formats known totals accessibly and hides unknown totals", () => {
         const card = render({...row, card: {...row.card!, fresh_tokens: 1200000}})

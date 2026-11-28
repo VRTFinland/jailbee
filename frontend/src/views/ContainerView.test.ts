@@ -67,6 +67,19 @@ async function mountContainer(fetchMock: ReturnType<typeof vi.fn<typeof fetch>>,
     return {wrapper, router}
 }
 
+describe("ContainerView files", () => {
+    it("opens files at the repository root", async () => {
+        updateSettings({openOnlyLiveSession: false})
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.fileRoots = [{name: "alpha-1", path: "/home/dev/repo", state: "Running"}]
+        const {wrapper, router} = await mountContainer(serve(), dashboard)
+        await wrapper.get('button[title="Browse container files"]').trigger("click")
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe("/containers/alpha-1/files/home/dev/repo")
+        wrapper.unmount()
+    })
+})
+
 describe("ContainerView", () => {
     it("includes the known repository between the root and container", async () => {
         const {wrapper} = await mountContainer(serve())
