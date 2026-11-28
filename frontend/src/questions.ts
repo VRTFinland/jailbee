@@ -87,7 +87,8 @@ export function initialAnswers(set: QuestionSet): Answer[] {
 export function buildAnswerMessage(set: QuestionSet, answers: Answer[]): string {
   return set.questions.map((q, i) => {
     const answer = answers[i]
-    const value = (answer?.value ?? '').replace(/[\r\n]+/g, ' ')
+    // A spaced en dash separates the note, so one inside the value becomes a hyphen.
+    const value = (answer?.value ?? '').replace(/[\r\n]+/g, ' ').replaceAll(' – ', ' - ')
     const note = (answer?.note ?? '').replace(/[\r\n]+/g, ' ')
     const reused = q.sourceId && set.questions.some(other => other.number === q.number && other.sourceId !== q.sourceId)
     const source = reused && q.sourceLabel ? ` (${q.sourceLabel})` : ''

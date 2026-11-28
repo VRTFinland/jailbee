@@ -2,7 +2,9 @@
 
 Each line is ``Q<number> (optional source): value`` with an optional
 an en dash and note; numbers may contain decimal components. Values and notes are
-single-line text. The shared fixture documents the wire format.
+single-line text; the builder writes a spaced en dash inside a value as a
+hyphen, so the first one always starts the note. The shared fixture documents
+the wire format.
 """
 
 import re

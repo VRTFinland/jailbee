@@ -1,8 +1,10 @@
 {
-  "message": "Q1: yes\nQ12.5: b – after review\nQ13: Platform",
+  "message": "Q1: yes\nQ12.5: b – after review\nQ13: Platform\nQ14: A - B\nQ15: C - D – why – really",
   "answers": [
     {"number": "1", "source": null, "value": "yes", "note": null},
     {"number": "12.5", "source": null, "value": "b", "note": "after review"},
-    {"number": "13", "source": null, "value": "Platform", "note": null}
+    {"number": "13", "source": null, "value": "Platform", "note": null},
+    {"number": "14", "source": null, "value": "A - B", "note": null},
+    {"number": "15", "source": null, "value": "C - D", "note": "why – really"}
   ]
 }
