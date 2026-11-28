@@ -656,9 +656,20 @@ def test_a_running_background_subagent_is_not_clear(tmp_path: Path) -> None:
 
 def test_a_turn_still_in_progress_proves_nothing(tmp_path: Path) -> None:
     paths = _background_session(tmp_path, "idle-after-paused-subagent.jsonl", finished=True)
-    record = {"type": "assistant", "isSidechain": False, "message": {"content": [
-        {"type": "tool_use", "id": "t1", "name": "Agent", "input": {"run_in_background": True}}
-    ]}}
+    record = {
+        "type": "assistant",
+        "isSidechain": False,
+        "message": {
+            "content": [
+                {
+                    "type": "tool_use",
+                    "id": "t1",
+                    "name": "Agent",
+                    "input": {"run_in_background": True},
+                }
+            ]
+        },
+    }
     with paths.transcript.open("a", encoding="utf-8") as out:
         out.write(json.dumps(record) + "\n")
 
