@@ -44,6 +44,18 @@ async def _read(ctx: Context, name: str, path: str, download: bool = False) -> f
         raise HTTPException(exc.status, detail={"code": exc.code}) from exc
 
 
+@router.get("/api/files/roots")
+async def file_roots(ctx: Context, _auth: RequireSession) -> dict[str, object]:
+    if not ctx.deps.files.enabled:
+        raise HTTPException(404, detail={"code": "feature_disabled"})
+    snapshot = await ctx.snapshot()
+    return {"containers": [
+        {"name": container.name, "path": container.repo_dir, "state": container.state}
+        for group in (snapshot.groups if snapshot else []) if ctx.scope.allows(group.prefix)
+        for container in group.containers
+    ]}
+
+
 @router.get("/api/containers/{name}/files/entry")
 async def file_entry(
     name: str,
@@ -98,7 +110,9 @@ async def raw_file(
 ) -> Response:
     from jailbee.web.file_content import image_type
 
-    data = await _read(ctx, name, path, download=True)
+    data = await _read(ctx, name, path, download=not inline)
+    if data.too_large:
+        raise HTTPException(413, detail={"code": "too_large"})
     media_type = image_type(data.path, data.content) if inline else None
     disposition = "inline" if media_type else "attachment"
     filename = quote(data.path.rsplit("/", 1)[-1], safe="")

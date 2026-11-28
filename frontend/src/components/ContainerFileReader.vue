@@ -14,20 +14,47 @@ const image = ref("")
 const hidden = ref(false)
 const root = ref<HTMLElement | null>(null)
 let generation = 0
+const markdownImages: string[] = []
+function clearMarkdownImages() {
+    for (const url of markdownImages.splice(0)) URL.revokeObjectURL(url)
+}
+async function hydrateImages(current: number) {
+    const images = root.value?.querySelectorAll<HTMLImageElement>('img[data-container-image]') ?? []
+    await Promise.all(Array.from(images, async img => {
+        const path = img.dataset.containerImage!
+        try {
+            const query = new URLSearchParams({path})
+            const data = await apiFetch<FileEntry>(`/api/containers/${encodeURIComponent(props.container)}/files/entry?${query}`)
+            if (data.kind !== 'image' || data.too_large) throw new Error('Not a viewable image')
+            const value = await blob(true, path)
+            if (current !== generation || !root.value?.contains(img)) return
+            const url = URL.createObjectURL(value)
+            markdownImages.push(url)
+            img.src = url
+        } catch {
+            if (current !== generation || !root.value?.contains(img)) return
+            const link = document.createElement('a')
+            link.textContent = img.alt || path
+            link.href = '#'
+            link.dataset.containerFile = path
+            img.replaceWith(link)
+        }
+    }))
+}
 const messages: Record<string, string> = {
     not_found: "File not found.", permission_denied: "Permission denied.",
     too_large: "This file exceeds the download size limit.", container_stopped: "Container stopped.",
     feature_disabled: "Container files are disabled.", invalid_path: "Invalid file path.",
     unsupported_type: "This entry is not a regular file.", invalid_output: "The container returned invalid file data.",
 }
-function rawUrl(inline = false) {
-    const query = new URLSearchParams({path: props.path})
+function rawUrl(inline = false, path = props.path) {
+    const query = new URLSearchParams({path})
     if (inline) query.set("inline", "true")
     return `/api/containers/${encodeURIComponent(props.container)}/files/raw?${query}`
 }
-async function blob(inline = false) {
+async function blob(inline = false, path = props.path) {
     const token = getToken()
-    const response = await fetch(rawUrl(inline), {headers: token ? {Authorization: `Bearer ${token}`} : {}})
+    const response = await fetch(rawUrl(inline, path), {headers: token ? {Authorization: `Bearer ${token}`} : {}})
     if (!response.ok) throw new Error(`Download failed (${response.status})`)
     return response.blob()
 }
@@ -48,6 +75,7 @@ async function download() {
 async function refresh() {
     const current = ++generation
     clearImage()
+    clearMarkdownImages()
     entry.value = null
     emit("entry", null)
     error.value = ""
@@ -63,6 +91,7 @@ async function refresh() {
         }
         await nextTick()
         scrollToLine()
+        if (data.kind === 'markdown' && !source.value) void hydrateImages(current)
     } catch (cause) {
         if (current !== generation) return
         const code = /"code"\s*:\s*"([a-z_]+)"/.exec(String(cause))?.[1]
@@ -90,8 +119,8 @@ function navigate(event: MouseEvent) {
 }
 watch(() => [props.container, props.path], () => { source.value = !!props.line; hidden.value = false; void refresh() }, {immediate: true})
 watch(() => props.line, () => { if (props.line) source.value = true; void nextTick(scrollToLine) })
-watch(source, () => { void nextTick(scrollToLine) })
-onBeforeUnmount(() => { generation++; clearImage() })
+watch(source, () => { clearMarkdownImages(); void nextTick(() => { scrollToLine(); if (!source.value) void hydrateImages(generation) }) })
+onBeforeUnmount(() => { generation++; clearImage(); clearMarkdownImages() })
 defineExpose({refresh, download, source})
 </script>
 

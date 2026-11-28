@@ -47,5 +47,5 @@ def render_file(path: str, content: bytes, container: str) -> dict[str, object]:
     result: dict[str, object] = {"kind": "text", "text": text, "lines": lines}
     if PurePosixPath(path).suffix.lower() in (".md", ".markdown"):
         base = LinkBase(str(PurePosixPath(path).parent), "", container)
-        result.update(kind="markdown", html=render_markdown(text, link_base=base))
+        result.update(kind="markdown", html=render_markdown(text, link_base=base, local_images=True))
     return result

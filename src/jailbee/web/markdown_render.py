@@ -51,16 +51,25 @@ def safe_url(url: str) -> str | None:
 
 
 class _LinkSanitiser(Treeprocessor):
-    def __init__(self, md: markdown.Markdown, link_base: LinkBase | None) -> None:
+    def __init__(self, md: markdown.Markdown, link_base: LinkBase | None, local_images: bool) -> None:
         super().__init__(md)
         self.link_base = link_base
+        self.local_images = local_images
 
     def run(self, root: Element) -> None:
         def visit(parent: Element, excluded: bool = False) -> None:
             excluded = excluded or parent.tag in ("a", "pre", "code")
             for index, child in enumerate(list(parent)):
                 if child.tag == "img":
-                    parent[index] = _image_as_link(child)
+                    resolved = (
+                        resolve_file_link(child.get("src", ""), self.link_base)
+                        if self.local_images and self.link_base else None
+                    )
+                    if resolved:
+                        child.attrib.pop("src", None)
+                        child.set("data-container-image", resolved[0])
+                    else:
+                        parent[index] = _image_as_link(child)
                 elif child.tag == "code" and not excluded and self.link_base and child.text:
                     text = child.text
                     path = re.sub(r"(?:#L\d+(?:-L\d+)?|:\d+(?::\d+)?)$", "", text)
@@ -187,9 +196,10 @@ class _BareUrl(InlineProcessor):
 
 
 class _SafeExtension(Extension):
-    def __init__(self, link_base: LinkBase | None = None) -> None:
+    def __init__(self, link_base: LinkBase | None = None, local_images: bool = False) -> None:
         super().__init__()
         self.link_base = link_base
+        self.local_images = local_images
 
     def extendMarkdown(self, md: markdown.Markdown) -> None:  # noqa: N802 - Markdown's API name
         # No raw HTML: deregistered handlers leave the text to be escaped.
@@ -199,7 +209,7 @@ class _SafeExtension(Extension):
         md.inlinePatterns.register(
             _BareUrl(r"(?<![^\s(\[{'\"*_])https?://[^\s<>\"\x02\x03]+", md), "jailbee_bare_url", 105
         )
-        md.treeprocessors.register(_LinkSanitiser(md, self.link_base), "jailbee_links", 1)
+        md.treeprocessors.register(_LinkSanitiser(md, self.link_base, self.local_images), "jailbee_links", 1)
 
 
 _TABLE_RE = re.compile(r"^\s*\|")
@@ -241,7 +251,9 @@ def _ensure_blank_lines(text: str) -> str:
     return "\n".join(result)
 
 
-def render_markdown(text: str, *, link_base: LinkBase | None = None) -> str:
+def render_markdown(
+    text: str, *, link_base: LinkBase | None = None, local_images: bool = False
+) -> str:
     """``text`` as HTML: Markdown structures rendered, raw HTML escaped."""
     md = markdown.Markdown(
         extensions=[
@@ -249,7 +261,7 @@ def render_markdown(text: str, *, link_base: LinkBase | None = None) -> str:
             "codehilite",
             "tables",
             "sane_lists",
-            _SafeExtension(link_base),
+            _SafeExtension(link_base, local_images),
         ],
         extension_configs={
             "codehilite": {"css_class": "highlight", "guess_lang": False},
