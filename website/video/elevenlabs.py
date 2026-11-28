@@ -123,8 +123,12 @@ def _decode_response(payload: dict[str, Any]) -> tuple[bytes, list[Word]]:
         strict=True,
     ):
         for timestamp in (begin, finish):
-            if (isinstance(timestamp, bool) or not isinstance(timestamp, (int, float))
-                    or not math.isfinite(timestamp) or timestamp < 0):
+            if (
+                isinstance(timestamp, bool)
+                or not isinstance(timestamp, (int, float))
+                or not math.isfinite(timestamp)
+                or timestamp < 0
+            ):
                 raise ValueError("invalid alignment timestamp")
         if finish < begin:
             raise ValueError("alignment ends before it starts")
