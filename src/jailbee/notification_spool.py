@@ -1,0 +1,212 @@
+"""Host-visible per-instance notification spools and bounded, untrusted reads."""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import shutil
+import stat
+import time
+import uuid
+from collections import deque
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
+from itertools import islice
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from jailbee.notify import BODY_LIMIT, CONTAINER_SPOOL, MAX_ENTRY_BYTES, TITLE_LIMIT, plain_text
+from jailbee.state_service.notifications import source_key
+from jailbee.state_service.protocol import Snapshot, UserNotification
+
+if TYPE_CHECKING:
+    from jailbee.incus import Incus
+
+log = logging.getLogger(__name__)
+DEVICE = "notification-spool"
+MAX_ENTRIES = 100
+_ID = re.compile(r"[A-Za-z0-9_-]{1,128}\Z")
+
+
+def spool_root() -> Path:
+    from jailbee.db import state_dir
+
+    return state_dir() / "notification-spool"
+
+
+def instance_directory(root: Path, identity: str) -> Path:
+    if not _ID.fullmatch(identity):
+        raise ValueError("invalid notification spool instance identity")
+    return root / identity
+
+
+def ensure_mount(incus: Incus, name: str, *, root: Path | None = None) -> Path | None:
+    """Reconcile the writable mount of this instance only, including copied devices."""
+    identity = incus.config_get(name, "volatile.uuid")
+    if not isinstance(identity, str) or not identity:
+        return None
+    directory = instance_directory(spool_root() if root is None else root, identity)
+    directory.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    directory.mkdir(exist_ok=True, mode=0o700)
+    fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fchmod(fd, 0o700)
+    finally:
+        os.close(fd)
+    props = {"source": str(directory), "path": str(CONTAINER_SPOOL)}
+    if all(incus.config_device_get(name, DEVICE, key) == value for key, value in props.items()) and incus.config_device_get(name, DEVICE, "readonly") in (None, "", "false"):
+        return directory
+    incus.config_device_remove(name, DEVICE, missing_ok=True)
+    incus.config_device_add(name, DEVICE, "disk", props)
+    return directory
+
+
+def cleanup_spool(identity: str) -> None:
+    """Delete only the destroyed instance; fd-safe rmtree never follows symlinks."""
+    directory = instance_directory(spool_root(), identity)
+    if directory.is_symlink():
+        directory.unlink()
+    elif directory.exists():
+        shutil.rmtree(directory)
+
+
+@dataclass
+class _Rate:
+    accepted: deque[float] = field(default_factory=deque)
+    folded: int = 0
+    fold_key: str = ""
+
+
+class SpoolReader:
+    """Read at most 100 small files per container per gather, never following links.
+
+    A verified hook entry bypasses ordinary-message throttling so a pending
+    waiting notice can still be refined. Consumers must refine it, not create
+    an independent delivery. An unverified hook becomes an ordinary message.
+    """
+
+    def __init__(self, *, root: Path | None = None, clock: Callable[[], float] = time.monotonic) -> None:
+        self._root = root
+        self._clock = clock
+        self._rates: dict[str, _Rate] = {}
+
+    def read(self, snapshot: Snapshot) -> list[UserNotification]:
+        root = spool_root() if self._root is None else self._root
+        out: list[UserNotification] = []
+        live: set[str] = set()
+        for group in snapshot.groups:
+            for container in group.containers:
+                identity = container.uuid
+                if not identity or identity in live:
+                    continue
+                live.add(identity)
+                sessions = {session.session_id: summary.agent for summary in container.agent_status for session in summary.sessions if session.session_id}
+                try:
+                    directory = instance_directory(root, identity)
+                    records = self._read_directory(directory)
+                except FileNotFoundError:
+                    continue
+                except (OSError, ValueError):
+                    log.warning("notification spool directory rejected for %s", container.name)
+                    continue
+                for record in records:
+                    session = record["session"]
+                    owned = isinstance(session, str) and session in sessions
+                    source = record["source"]
+                    hook = source == "hook" and owned
+                    entry = UserNotification(
+                        key=source_key("agent", identity, uuid.uuid4().hex),
+                        type="agent",
+                        container=container.name,
+                        session=session if owned else None,
+                        title=f"{container.name}: {record['title']}",
+                        body=record["body"],
+                        created_at=snapshot.gathered_at,
+                        prefix=group.prefix,
+                        repo_root=str(group.repo_root) if group.repo_root else None,
+                        agent=sessions.get(session) if owned and session is not None else None,
+                        source=f"hook:{record['hook_kind'] or 'notification'}" if hook else "notify",
+                    )
+                    if hook:
+                        out.append(entry)
+                    else:
+                        out.append(self._limit(identity, entry))
+        self._rates = {key: rate for key, rate in self._rates.items() if key in live}
+        # Multiple excess files in this pass update the same folded notice once.
+        return list({entry.key: entry for entry in out}.values())
+
+    def _limit(self, identity: str, entry: UserNotification) -> UserNotification:
+        now = self._clock()
+        rate = self._rates.setdefault(identity, _Rate())
+        while rate.accepted and rate.accepted[0] <= now - 3600:
+            rate.accepted.popleft()
+        if len(rate.accepted) < 20 and (not rate.accepted or now - rate.accepted[-1] >= 10):
+            rate.accepted.append(now)
+            rate.folded = 0
+            return entry
+        if not rate.folded:
+            rate.fold_key = source_key("agent-fold", identity, uuid.uuid4().hex)
+        rate.folded += 1
+        return replace(entry, key=rate.fold_key, title=f"{entry.container}: +{rate.folded} more", body=None, session=None, agent=None)
+
+    def _read_directory(self, directory: Path) -> list[dict[str, str | None]]:
+        fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        records: list[dict[str, str | None]] = []
+        try:
+            with os.scandir(fd) as scan:
+                # Bound enumeration too: never materialise a container-controlled listing.
+                names = [entry.name for entry in islice(scan, MAX_ENTRIES)]
+            for name in names:
+                if name.startswith(".") or not name.endswith(".json"):
+                    continue
+                try:
+                    records.append(self._read_entry(fd, name))
+                except (OSError, ValueError, UnicodeError, RecursionError):
+                    log.warning("malformed notification spool entry dropped")
+                finally:
+                    try:
+                        os.unlink(name, dir_fd=fd)
+                    except IsADirectoryError:
+                        # No recursion through hostile directories or nested mount points.
+                        try:
+                            os.rmdir(name, dir_fd=fd)
+                        except OSError:
+                            pass
+                    except OSError:
+                        pass
+        finally:
+            os.close(fd)
+        return records
+
+    @staticmethod
+    def _read_entry(directory_fd: int, name: str) -> dict[str, str | None]:
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory_fd)
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > MAX_ENTRY_BYTES:
+                raise ValueError("not a small regular notification file")
+            with os.fdopen(fd, "rb", closefd=False) as stream:
+                raw = stream.read(MAX_ENTRY_BYTES + 1)
+            if len(raw) > MAX_ENTRY_BYTES:
+                raise ValueError("notification file exceeds size limit")
+        finally:
+            os.close(fd)
+        entry = json.loads(raw)
+        if not isinstance(entry, dict) or set(entry) - {"title", "body", "session", "source", "hook_kind"}:
+            raise ValueError("invalid notification fields")
+        title = plain_text(entry.get("title"), TITLE_LIMIT, required=True)
+        body = entry.get("body")
+        if body is not None:
+            body = plain_text(body, BODY_LIMIT)
+        session = entry.get("session")
+        if session is not None:
+            session = plain_text(session, 200, required=True)
+        source = entry.get("source", "notify")
+        if source not in ("notify", "hook"):
+            raise ValueError("invalid notification source")
+        kind = entry.get("hook_kind")
+        if kind is not None:
+            kind = plain_text(kind, 80, required=True)
+        return {"title": title, "body": body, "session": session, "source": source, "hook_kind": kind}

@@ -479,7 +479,10 @@ def run_apply(
     from jailbee.work_acl import apply_work_container_acl, reconcile_work_acl
     from jailbee.work_network import work_network_lock
 
+    from jailbee.notification_spool import ensure_mount as ensure_notification_spool
+
     for ci in containers:
+        ensure_notification_spool(incus, ci.name)
         # Reconcile forwards first, and for stopped containers too: a proxy
         # device on a stopped container takes effect on its next boot, so
         # skipping it would leave drift that only shows up later. This is

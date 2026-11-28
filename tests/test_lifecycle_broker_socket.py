@@ -34,6 +34,7 @@ def _rig(tmp_path: Path, mocker, make_cfg, events: list[str], *, uuid: str | Non
         "jailbee.agents.ensure_agents", side_effect=lambda *a, **k: events.append("agents")
     )
     mocker.patch("jailbee.orchestration.state.state_root", return_value=tmp_path / "orch")
+    mocker.patch("jailbee.notification_spool.spool_root", return_value=tmp_path / "spool")
     return cfg, incus
 
 
@@ -41,6 +42,20 @@ def _create(cfg, incus) -> None:
     new_container(
         cfg, incus, NewContainerOptions("feat/x", None, "strict", "8GiB", 4, "base", True)
     )
+
+
+def test_notification_spool_is_attached_before_the_first_agent(tmp_path, mocker, make_cfg):
+    from jailbee.notification_spool import DEVICE
+
+    events: list[str] = []
+    cfg, incus = _rig(tmp_path, mocker, make_cfg, events)
+    incus.start.side_effect = lambda *_: events.append("start")
+    incus.config_device_add.side_effect = lambda _n, device, *a, **k: events.append("spool") if device == DEVICE else None
+    _create(cfg, incus)
+    assert events == ["spool", "start", "agents"]
+    props = next(call.args[3] for call in incus.config_device_add.call_args_list if call.args[1] == DEVICE)
+    assert props == {"source": str(tmp_path / "spool" / UUID), "path": "/opt/jailbee/notifications"}
+    assert (tmp_path / "spool" / UUID).stat().st_mode & 0o777 == 0o700
 
 
 def test_socket_device_is_attached_before_the_first_agent(tmp_path, mocker, make_cfg):

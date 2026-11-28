@@ -711,6 +711,14 @@ UPGRADE_NOTES: tuple[UpgradeNote, ...] = (
             "when remote managed settings suppress drop-ins"
         ),
     ),
+    UpgradeNote(
+        version=(1, 8, 10),
+        actions=frozenset({"apply"}),
+        reason=(
+            "attaches per-instance notification spools and stages the notify command and "
+            "Notification hook; restart Claude after apply to load the hook (no base rebuild)"
+        ),
+    ),
 )
 """What each release requires, ascending by version. Maintained by hand.
 

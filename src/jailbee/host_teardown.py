@@ -91,12 +91,20 @@ def cleanup(snap: TeardownSnapshot) -> None:
         ("orchestration state", _drop_orchestration),
         ("outbox proposals and drafts", _delete_outbox_rows),
         ("PR outbox lock", _remove_pr_lock),
+        ("notification spool", _remove_notification_spool),
     )
     for label, step in steps:
         try:
             step(snap)
         except Exception as exc:
             warn(f"Could not clean up {label} for '{snap.name}' (continuing): {exc}")
+
+
+def _remove_notification_spool(snap: TeardownSnapshot) -> None:
+    if snap.uuid is not None:
+        from jailbee.notification_spool import cleanup_spool
+
+        cleanup_spool(snap.uuid)
 
 
 def _remove_job_logs(snap: TeardownSnapshot) -> None:

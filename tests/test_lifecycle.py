@@ -6018,6 +6018,16 @@ def _boot_events(mocker, incus):
     return events
 
 
+def test_boot_attaches_notification_spool_before_start(tmp_path, mocker):
+    cfg = _cfg_for_new(tmp_path)
+    incus = MagicMock()
+    incus.list_containers.return_value = [{"name": "feat-x", "status": "Stopped"}]
+    events = _boot_events(mocker, incus)
+    mocker.patch("jailbee.notification_spool.ensure_mount", side_effect=lambda *a: events.append("spool"))
+    boot_container(cfg, incus, "feat-x", restart=False)
+    assert events == ["spool", "detach", "start", "attach"]
+
+
 def test_boot_container_catches_the_base_anchor_up_forward_only(tmp_path, mocker):
     cfg = _cfg_for_new(tmp_path)
     incus = MagicMock()
