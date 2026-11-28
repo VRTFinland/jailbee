@@ -51,7 +51,9 @@ def logical_timestamps(timestamps: list[float], anchors: list[tuple[float, float
     return result
 
 
-def cache_key(fixture: Path, assets: Path) -> str:
+def cache_key(
+    fixture: Path, assets: Path, *, source_root: Path | None = None, fps: int = 30
+) -> str:
     """Hash file names and contents, not timestamps, including the fixture."""
     digest = hashlib.sha256()
 
@@ -63,8 +65,16 @@ def cache_key(fixture: Path, assets: Path) -> str:
         digest.update(data)
 
     add("fixture", fixture.read_bytes())
+    add("fps", str(fps).encode())
     for path in sorted(p for p in assets.rglob("*") if p.is_file()):
-        add(path.relative_to(assets).as_posix(), path.read_bytes())
+        add("assets/" + path.relative_to(assets).as_posix(), path.read_bytes())
+    source_root = source_root or Path(__file__).resolve().parents[2]
+    paths = [source_root / "website/shots/fixture.py"]
+    paths.extend((source_root / "website/webshots").glob("*.py"))
+    paths.extend((source_root / "website/webshots").glob("*.js"))
+    paths.extend((source_root / "src/jailbee/web").rglob("*.py"))
+    for path in sorted(p for p in paths if p.is_file()):
+        add(path.relative_to(source_root).as_posix(), path.read_bytes())
     return digest.hexdigest()
 
 

@@ -38,6 +38,46 @@ def test_resolve_builds_missing_assets(tmp_path: Path) -> None:
     assert calls == ["build"]
 
 
+def test_resolve_invalidates_when_capture_source_changes(tmp_path: Path, monkeypatch) -> None:
+    source_root = tmp_path / "source"
+    recording = source_root / "website/webshots/recording.py"
+    recording.parent.mkdir(parents=True)
+    recording.write_bytes((webshots.ROOT / "website/webshots/recording.py").read_bytes())
+    runner = recording.parent / "runner.py"
+    runner.write_text("first")
+    monkeypatch.setattr(webshots, "ROOT", source_root)
+    fixtures = tmp_path / "fixtures"
+    fixtures.mkdir()
+    (fixtures / "story.yaml").write_text("web: {}")
+    assets = tmp_path / "assets"
+    assets.mkdir()
+    (assets / "index.html").write_text("app")
+    calls = []
+
+    def regenerate(source: Path, root: Path) -> None:
+        calls.append(source)
+        out = root / source.stem
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "clip.mp4").write_bytes(b"clip")
+        (out / "markers.json").write_text("{}")
+
+    def resolve():
+        return webshots.resolve(
+            "story",
+            fixtures=fixtures,
+            assets=assets,
+            root=tmp_path / "cache",
+            regenerate=regenerate,
+        )
+
+    resolve()
+    resolve()
+    assert len(calls) == 1
+    runner.write_text("second")
+    resolve()
+    assert len(calls) == 2
+
+
 def test_resolve_regenerates_only_for_missing_or_changed_inputs(tmp_path: Path) -> None:
     fixtures = tmp_path / "fixtures"
     assets = tmp_path / "assets"
