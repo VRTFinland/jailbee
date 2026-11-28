@@ -11,6 +11,7 @@ from jailbee.db.models import ViewPrefs
 FIELDS = (
     ("agent", "Agent activity", True, True),
     ("agent_timeline", "Agent timeline", False, True),
+    ("tokens", "Tokens", False, True),
     ("context", "Context window", True, True),
     ("cpu", "CPU", True, True),
     ("memory", "Memory", True, True),

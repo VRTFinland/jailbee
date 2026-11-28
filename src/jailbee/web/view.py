@@ -238,9 +238,14 @@ def _card(info: ContainerInfo, snapshot: Snapshot, now: datetime) -> ContainerCa
         if fullest and fullest.context_tokens is not None and fullest.context_level
         else None
     )
+    marks = [mark for summary in info.agent_status for mark in summary.sessions]
+    fresh = [mark.fresh_tokens for mark in marks if mark.fresh_tokens is not None]
+    cached = [mark.cache_read_tokens for mark in marks if mark.cache_read_tokens is not None]
     return ContainerCard(
         sessions=sessions,
         context=context,
+        fresh_tokens=sum(fresh) if fresh else None,
+        cache_read_tokens=sum(cached) if cached else None,
         history=[
             HistorySample(
                 at=sample.at,

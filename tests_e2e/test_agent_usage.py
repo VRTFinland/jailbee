@@ -101,3 +101,23 @@ def test_timeline_card_and_details(server: E2EServer, browser: Browser, touch: b
         expect(panel.get_by_role("table", name="Agent timeline history")).to_contain_text("Waiting")
     finally:
         context.close()
+
+
+@pytest.mark.parametrize("touch", [False, True])
+def test_token_totals_on_card_and_details(server: E2EServer, browser: Browser, touch: bool) -> None:
+    save(server.engine, ["tokens"], ["tokens"])
+    sessions = (SessionMark("busy", fresh_tokens=700000, cache_read_tokens=200000),
+                SessionMark("idle", fresh_tokens=500000, cache_read_tokens=150000))
+    summary = AgentSummary("claude", "busy", None, None, 2, sessions=sessions)
+    server.push(snapshot_of(repo_group("work", container("work-main", "work", agent_status=(summary,)))))
+    context = browser.new_context(has_touch=touch, viewport={"width": 390 if touch else 1280, "height": 844})
+    try:
+        page = context.new_page()
+        log_in_with_pin(page, server.url, server.pin.current)
+        expect(page.get_by_label("Fresh tokens 1200000")).to_contain_text("1.2M tok")
+        ring = page.get_by_role("button", name="Show details for main", exact=True)
+        ring.tap() if touch else ring.click()
+        panel = page.get_by_role("dialog", name="main", exact=True)
+        expect(panel.get_by_label("Fresh tokens 1200000, cache-read tokens 350000")).to_be_visible()
+    finally:
+        context.close()

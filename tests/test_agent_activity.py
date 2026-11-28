@@ -450,3 +450,61 @@ def test_describe_words_an_api_error_instead_of_its_raw_text() -> None:
         "stopped on an API error (quota) 3m ago · resets 2026-12-01 08:00 UTC",
         "“The usage limit has been reached”",
     )
+
+
+def test_live_claude_session_counts_appended_usage(tmp_path: Path) -> None:
+    import json
+
+    sid = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
+    directory = tmp_path / "projects" / "repo"
+    directory.mkdir(parents=True)
+    transcript = directory / f"{sid}.jsonl"
+    def record(mid: str, output: int) -> str:
+        return json.dumps({"type": "assistant", "message": {"id": mid, "usage": {"input_tokens": 10, "cache_creation_input_tokens": 2, "output_tokens": output, "cache_read_input_tokens": 100}}}) + "\n"
+    transcript.write_text(record("a", 3))
+    reader = aa.ActivityReader()
+    lookup = reader.lookup_for({("c", "claude"): tmp_path}, lambda _: {})
+    first = lookup("c", _session(sid), 1)
+    assert first is not None and (first.fresh_tokens, first.cache_read_tokens) == (15, 100)
+    with transcript.open("a") as stream:
+        stream.write(record("a", 3) + record("b", 5))
+    second = lookup("c", _session(sid), 1)
+    assert second is not None and (second.fresh_tokens, second.cache_read_tokens) == (32, 200)
+
+
+def test_usage_partial_subagents_rotation_and_untrusted_files(tmp_path: Path) -> None:
+    import json
+    import os
+
+    sid = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
+    directory = tmp_path / "projects" / "repo"
+    directory.mkdir(parents=True)
+    transcript = directory / f"{sid}.jsonl"
+    sub = directory / sid / "subagents"
+    sub.mkdir(parents=True)
+    def line(mid: str, count: int, **extra: object) -> str:
+        return json.dumps({"type": "assistant", "message": {"id": mid, "usage": {"input_tokens": count, "cache_creation_input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": count}}, **extra}) + "\n"
+    transcript.write_text(line("a", 10) + line("ignored", 400, isSidechain=True) + line("partial", 20)[:-1])
+    (sub / "agent-one.jsonl").write_text(line("sub", 5))
+    (sub / "agent-link.jsonl").symlink_to(transcript)
+    os.mkfifo(sub / "agent-fifo.jsonl")
+    reader = aa.ActivityReader()
+    lookup = reader.lookup_for({("c", "claude"): tmp_path}, lambda _: {})
+    def total() -> tuple[int | None, int | None]:
+        result = lookup("c", _session(sid), 1)
+        assert result is not None
+        return result.fresh_tokens, result.cache_read_tokens
+    assert total() == (15, 15)
+    assert total() == (15, 15)
+    with transcript.open("a") as stream:
+        stream.write("\n")
+    assert total() == (35, 35)
+    replacement = directory / "replacement"
+    replacement.write_text(line("a", 3))
+    replacement.replace(transcript)
+    assert total() == (8, 8)
+    transcript.write_text(line("a", 0))
+    assert total() == (5, 5)
+    reader.begin()
+    reader.finish()
+    assert total() == (5, 5)

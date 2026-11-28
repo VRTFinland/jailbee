@@ -3,6 +3,7 @@ import type {ContainerDetailsView} from "../../protocol"
 import ResourceSparkline from "./ResourceSparkline.vue"
 import AgentTimeline from "./AgentTimeline.vue"
 import ContextMeter from "./ContextMeter.vue"
+import {compactNumber} from "./context"
 import {agentStatus} from "./status"
 const props = defineProps<{details: ContainerDetailsView; fields?: string[] | null}>()
 function shows(name: string) { return props.fields == null || props.fields.includes(name) }
@@ -27,6 +28,7 @@ const mib = (value: number | null) => value === null ? null : value / 1048576
             :samples="details.history.map(s => ({at: s.at, value: mib(s.memory_bytes)}))" />
         <AgentTimeline v-if="shows('agent_timeline')" :samples="details.history" />
         </div>
+        <p v-if="shows('tokens') && details.card.fresh_tokens != null" :aria-label="`Fresh tokens ${details.card.fresh_tokens}, cache-read tokens ${details.card.cache_read_tokens ?? 'unknown'}`">Tokens: {{ compactNumber(details.card.fresh_tokens) }} fresh · {{ details.card.cache_read_tokens == null ? 'unknown' : compactNumber(details.card.cache_read_tokens) }} cache read</p>
         <p v-if="shows('git')">Git: ahead {{ details.card.git.ahead ?? 'unknown' }}, behind {{ details.card.git.behind ?? 'unknown' }}</p>
         <template v-if="shows('pr')">
             <p v-if="details.card.pr">PR #{{ details.card.pr.number }} · {{ details.card.pr.state ?? 'unknown state' }}</p>

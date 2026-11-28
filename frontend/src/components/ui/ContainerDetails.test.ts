@@ -13,6 +13,15 @@ const details: ContainerDetailsView = {
     ], cpu: {percent: null, limit_cores: null, load_level: 'ok'}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok'}, git: {ahead: null, behind: null}},
 }
 
+describe('container token details', () => {
+    it('shows independent fresh and cache totals when enabled', () => {
+        const value = {...details, card: {...details.card, fresh_tokens: 1200000, cache_read_tokens: 150000}}
+        const view = mount(ContainerDetails, {props: {details: value, fields: ['tokens']}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
+        expect(view.text()).toContain('1.2M fresh · 150k cache read')
+        expect(view.get('[aria-label="Fresh tokens 1200000, cache-read tokens 150000"]').exists()).toBe(true)
+    })
+})
+
 describe('container context details', () => {
     it('shows only known session values even when agent activity is disabled', () => {
         const view = mount(ContainerDetails, {props: {details, fields: ['context']}, global: {plugins: [createAppRouter(createMemoryHistory())]}})

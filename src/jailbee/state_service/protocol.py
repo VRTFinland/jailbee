@@ -80,7 +80,7 @@ from jailbee.update_check import UpdateNotice
 # 55 adds front-page card PR/image facts, per-session task labels, and query-only
 # resource history (volatile in the state service, never snapshot/DB state).
 # 56 coordinates the front-page quiet aggregate and bounded card history.
-# 57 adds per-session context usage and window information and agent state history.
+# 57 adds per-session context, token totals, and agent state history.
 PROTOCOL = 57
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.

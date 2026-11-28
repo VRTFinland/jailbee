@@ -194,6 +194,8 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
                                                 "Review schema",
                                                 context_tokens=140000,
                                                 context_window=200000,
+                                                fresh_tokens=100,
+                                                cache_read_tokens=500,
                                             ),
                                             SessionMark(
                                                 "error:quota",
@@ -202,6 +204,8 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
                                                 "Run tests",
                                                 context_tokens=300000,
                                                 context_window=1000000,
+                                                fresh_tokens=200,
+                                                cache_read_tokens=700,
                                             ),
                                             *(
                                                 SessionMark(
@@ -238,6 +242,8 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
                     [100] if seq == 1 else [100, 200] if seq == 2 else [200, 300]
                 )
                 assert card["history"][-1]["agent_state"] == "waiting"
+                assert card["fresh_tokens"] == 300
+                assert card["cache_read_tokens"] == 1200
                 assert card["context"]["context_tokens"] == 300000
                 assert card["context"]["context_level"] == "high"
                 assert card["sessions"][0]["context_level"] == "warn"

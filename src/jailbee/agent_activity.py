@@ -20,6 +20,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
+from jailbee.accounts.adapters.claude_tokens import TokenReader
 from jailbee.lifecycle import format_duration_short
 from jailbee.procstat import count_children, read_cmdline
 
@@ -41,6 +42,7 @@ class ActivityReader:
         self._clock = clock
         self._paths: dict[tuple[str, str], ActivityPaths] = {}
         self._seen: set[tuple[str, str]] = set()
+        self._tokens: dict[tuple[str, str], TokenReader] = {}
 
     @property
     def cached(self) -> int:
@@ -54,6 +56,7 @@ class ActivityReader:
     def finish(self) -> None:
         """End a tick: forget every session that was not looked up in it."""
         self._paths = {key: paths for key, paths in self._paths.items() if key in self._seen}
+        self._tokens = {key: reader for key, reader in self._tokens.items() if key in self._seen}
 
     def lookup_for(
         self,
@@ -123,6 +126,10 @@ class ActivityReader:
         activity = adapter.read_activity(paths, now=self._clock())
         if activity is None:  # the file may have moved or been rotated: locate it again
             del self._paths[key]
+            self._tokens.pop(key, None)
+        elif session.agent == "claude":
+            fresh, cached = self._tokens.setdefault(key, TokenReader()).read(paths)
+            activity = replace(activity, fresh_tokens=fresh, cache_read_tokens=cached)
         return activity
 
 

@@ -242,6 +242,8 @@ class ContainerCard(BaseModel):
     model_config = ConfigDict(frozen=True)
     sessions: list[CardSession]
     context: CardContext | None = None
+    fresh_tokens: int | None = None
+    cache_read_tokens: int | None = None
     cpu: CardCPU
     memory: CardMemory
     git: CardGit
