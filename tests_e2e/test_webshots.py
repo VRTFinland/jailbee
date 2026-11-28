@@ -1,16 +1,15 @@
 """Every web fixture runs against the real authenticated dashboard."""
 
-from pathlib import Path
 from dataclasses import replace
 from datetime import timedelta
-
-from jailbee.agent_status import SessionMark
+from pathlib import Path
 
 import pytest
 import yaml
 from PIL import Image
 from playwright.sync_api import Browser, Page, expect
 
+from jailbee.agent_status import SessionMark
 from website.shots.fixture import load_world
 from website.webshots.fixture import parse_web
 from website.webshots.runner import NullRecorder, RunOptions, run
@@ -28,12 +27,29 @@ def test_relative_activity_uses_fixture_now(tmp_path: Path, browser: Browser) ->
     group = world.groups[0]
     container = group.containers[0]
     summary = container.agent_status[0]
-    summary = replace(summary, sessions=(SessionMark(
-        state="idle", since=world.now - timedelta(minutes=3),
-    ),))
-    world = replace(world, groups=[replace(group, containers=[replace(
-        container, agent_status=(summary,),
-    )])])
+    summary = replace(
+        summary,
+        sessions=(
+            SessionMark(
+                state="idle",
+                since=world.now - timedelta(minutes=3),
+            ),
+        ),
+    )
+    world = replace(
+        world,
+        groups=[
+            replace(
+                group,
+                containers=[
+                    replace(
+                        container,
+                        agent_status=(summary,),
+                    )
+                ],
+            )
+        ],
+    )
     web = parse_web({"steps": [{"goto": "/"}, {"wait": 60}, {"goto": "/"}]})
 
     class AssertAge(NullRecorder):
@@ -47,10 +63,14 @@ def test_relative_activity_uses_fixture_now(tmp_path: Path, browser: Browser) ->
 
     # Advance the logical clock without a one-minute real sleep.
     from website.webshots.life import AmbientLife
+
     original = AmbientLife.wait
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(AmbientLife, "wait", lambda self, page, seconds:
-                      original(self, page, seconds, sleep=False))
+        patch.setattr(
+            AmbientLife,
+            "wait",
+            lambda self, page, seconds: original(self, page, seconds, sleep=False),
+        )
         run(world, RunOptions(web, tmp_path, browser=browser), AssertAge())
 
 

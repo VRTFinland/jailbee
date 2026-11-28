@@ -61,7 +61,8 @@ class Cursor:
     """
 
     def __init__(
-        self, wait: Callable[[float], None] | None = None,
+        self,
+        wait: Callable[[float], None] | None = None,
         capture_click: Callable[[], None] | None = None,
     ) -> None:
         self._page: Page | None = None

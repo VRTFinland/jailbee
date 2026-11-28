@@ -227,4 +227,3 @@ def test_align_words_drops_words_the_script_lacks() -> None:
 
 def test_align_words_empty_transcript_gives_no_words() -> None:
     assert pipeline.align_words("Hello.", []) == []
-

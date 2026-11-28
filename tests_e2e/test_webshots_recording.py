@@ -170,10 +170,16 @@ def test_click_frame_contains_ring(tmp_path: Path, browser: Browser) -> None:
     fixture = Path(__file__).resolve().parents[1] / "website/shots/fixtures/web-home.yaml"
     web = replace(
         parse_web(yaml.safe_load(fixture.read_text())["web"]),
-        viewport=(640, 360), scale=1, cursor=[],
-        steps=[("goto", "/"), ("record_start", None),
-               ("click", {"role": "button", "name": "Quick settings"}),
-               ("wait", 0.1), ("record_stop", None)],
+        viewport=(640, 360),
+        scale=1,
+        cursor=[],
+        steps=[
+            ("goto", "/"),
+            ("record_start", None),
+            ("click", {"role": "button", "name": "Quick settings"}),
+            ("wait", 0.1),
+            ("record_stop", None),
+        ],
     )
     checked = []
     ring_pixel: list[tuple[int, int]] = []
@@ -198,35 +204,53 @@ def test_click_frame_contains_ring(tmp_path: Path, browser: Browser) -> None:
                 checked.append(True)
 
     clip = tmp_path / "clip.mp4"
-    run(load_world(fixture), RunOptions(web, tmp_path, browser=browser),
-        RingRecorder(clip, fps=10))
+    run(load_world(fixture), RunOptions(web, tmp_path, browser=browser), RingRecorder(clip, fps=10))
     assert checked == [True]
     # Verify the ring survives CFR sampling and H.264 encoding, not just the JPEG spool.
-    frames = subprocess.check_output([
-        "ffmpeg", "-loglevel", "error", "-i", str(clip),
-        "-f", "rawvideo", "-pix_fmt", "rgb24", "-",
-    ])
+    frames = subprocess.check_output(
+        [
+            "ffmpeg",
+            "-loglevel",
+            "error",
+            "-i",
+            str(clip),
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgb24",
+            "-",
+        ]
+    )
     stride = 640 * 360 * 3
-    colors = [Image.frombytes("RGB", (640, 360), frames[start:start + stride])
-              .getpixel(ring_pixel[0]) for start in range(0, len(frames), stride)]
+    colors = [
+        Image.frombytes("RGB", (640, 360), frames[start : start + stride]).getpixel(ring_pixel[0])
+        for start in range(0, len(frames), stride)
+    ]
     assert all(isinstance(color, tuple) and len(color) == 3 for color in colors)
     assert any(
         color[0] > 170 and 50 < color[1] < 160 and color[2] < 100
-        for color in colors if isinstance(color, tuple)
+        for color in colors
+        if isinstance(color, tuple)
     )
 
 
 def test_still_during_recording_hides_then_restores_overlay(
-    tmp_path: Path, browser: Browser, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    browser: Browser,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     fixture = Path(__file__).resolve().parents[1] / "website/shots/fixtures/web-home.yaml"
     web = replace(
         parse_web(yaml.safe_load(fixture.read_text())["web"]),
-        viewport=(640, 360), scale=1, cursor=[],
+        viewport=(640, 360),
+        scale=1,
+        cursor=[],
         steps=[
-            ("goto", "/"), ("record_start", None),
+            ("goto", "/"),
+            ("record_start", None),
             ("click", {"role": "button", "name": "Quick settings"}),
-            ("shot", "still"), ("record_stop", None),
+            ("shot", "still"),
+            ("record_stop", None),
         ],
     )
     screenshot = Page.screenshot
@@ -247,8 +271,11 @@ def test_still_during_recording_hides_then_restores_overlay(
             if kind == "shot":
                 assert page.locator("[data-webshots-cursor]").is_visible()
 
-    result = run(load_world(fixture), RunOptions(web, tmp_path, browser=browser),
-                 ObserveRecorder(tmp_path / "clip.mp4", fps=10))
+    result = run(
+        load_world(fixture),
+        RunOptions(web, tmp_path, browser=browser),
+        ObserveRecorder(tmp_path / "clip.mp4", fps=10),
+    )
     assert observed == [True]
     assert result.stills == [tmp_path / "still.png"]
 
