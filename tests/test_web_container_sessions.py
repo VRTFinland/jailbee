@@ -469,9 +469,12 @@ def test_upload_scripts_enforce_filesystem_boundary(home, monkeypatch, tmp_path,
             paths.append(path)
             if obstacle == "root_symlink":
                 base.symlink_to(outside, target_is_directory=True)
+                (outside / session).mkdir()
+                (outside / session / filename).write_bytes(b"protected")
             elif obstacle == "session_symlink":
                 base.mkdir()
                 (base / session).symlink_to(outside, target_is_directory=True)
+                (outside / filename).write_bytes(b"protected")
             elif obstacle == "existing_file":
                 path.parent.mkdir(parents=True)
                 path.write_bytes(b"original")
@@ -508,7 +511,10 @@ def test_upload_scripts_enforce_filesystem_boundary(home, monkeypatch, tmp_path,
         assert response.status_code == 500
         assert results[0] != 0
         send.assert_not_called()
-        assert list(outside.iterdir()) == []
+        if obstacle in ("root_symlink", "session_symlink"):
+            assert [path.read_bytes() for path in outside.rglob("*") if path.is_file()] == [b"protected"]
+        else:
+            assert list(outside.iterdir()) == []
         if obstacle == "existing_file":
             assert paths[0].read_bytes() == b"original"
         if obstacle == "partial_write":
