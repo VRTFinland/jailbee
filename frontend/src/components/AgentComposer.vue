@@ -6,6 +6,7 @@ import type {Answer, Question} from "../questions"
 import type {AnswerStep} from "../composables/useAnswerSets"
 import Field from "./ui/Field.vue"
 import IconButton from "./ui/IconButton.vue"
+import {focusUnlessCoarseText} from "./ui/focus"
 
 const props = withDefaults(defineProps<{available: boolean, reason?: string, error?: string, sending?: boolean, awaiting?: boolean, status?: string, initialExpanded?: boolean, uploadsEnabled?: boolean, attachments?: File[], maxFiles?: number, maxFileBytes?: number, maxRequestBytes?: number, set?: {questions: (Question & Partial<AnswerStep>)[]} | null, answers?: Answer[], newer?: boolean, answerKey?: string}>(), {initialExpanded: undefined})
 const errorId = useId()
@@ -102,7 +103,7 @@ async function focusMessage() {
     mode.value = 'message'
     if (!expanded.value) await toggle(true)
     await nextTick()
-    root.value?.querySelector<HTMLTextAreaElement>('.composer-controls textarea')?.focus()
+    focusUnlessCoarseText(root.value?.querySelector<HTMLTextAreaElement>('.composer-controls textarea'))
 }
 async function openAnswers() {
     mode.value = 'answer'
@@ -117,7 +118,7 @@ async function toggle(value: boolean) {
     writeItem("jailbee.composerExpanded", value ? "1" : "0")
     await nextTick()
     if (value && mode.value === 'answer') await answerPanel.value?.openAnswers()
-    else root.value?.querySelector<HTMLElement>(value ? '.composer-controls textarea' : '.floating-button button')?.focus()
+    else focusUnlessCoarseText(root.value?.querySelector<HTMLElement>(value ? '.composer-controls textarea' : '.floating-button button'))
 }
 function send() {
     if (props.available && !props.sending && !props.awaiting && !validatingRequest.value && !errors.value.some(Boolean) && (text.value.trim() || files.value.length)) {
@@ -141,7 +142,7 @@ function keydown(event: KeyboardEvent) {
 <template>
     <div ref="root" class="composer" :class="{collapsed: !expanded}" @paste="paste" @dragover="$event.preventDefault()" @drop="drop">
         <div class="composer-input">
-            <AnswerPanel ref="answerPanel" v-if="set" v-show="expanded && mode === 'answer'" :visible="expanded && mode === 'answer'" :key="answerKey" :set="set" :answers="answers" :available="available" :busy="sending || awaiting"
+            <AnswerPanel ref="answerPanel" embedded v-if="set" v-show="expanded && mode === 'answer'" :visible="expanded && mode === 'answer'" :key="answerKey" :set="set" :answers="answers" :available="available" :busy="sending || awaiting"
                 @update:answers="emit('update:answers', $event)" @send="emit('build-answers'); emit('send-answers', $event)" @write-message="focusMessage()" @show="emit('show', $event)" @discard="emit('discard')">
                 <template #header><IconButton icon="collapse-content" target="phone-row" label="Hide composer" @click="toggle(false)" /></template>
                 <template #sets><p v-if="newer" role="status" class="ui-notice">A newer message arrived. These answers still belong to their original questions.</p></template>
@@ -174,7 +175,7 @@ function keydown(event: KeyboardEvent) {
 </template>
 
 <style scoped>
-.composer { background: var(--md-surface); padding: var(--md-space-8) max(var(--md-space-16), env(safe-area-inset-right)) var(--guard-bottom) max(var(--md-space-16), env(safe-area-inset-left)); }
+.composer { background: var(--md-surface-container-low); padding: var(--md-space-8) max(var(--md-space-16), env(safe-area-inset-right)) var(--guard-bottom) max(var(--md-space-16), env(safe-area-inset-left)); }
 .composer.collapsed { height: 0; padding: 0; background: transparent; }
 .collapsed .composer-input { position: absolute; right: max(var(--md-space-16), env(safe-area-inset-right)); bottom: 0; width: auto; }
 .floating-button, .question-button { position: relative; flex: none; }

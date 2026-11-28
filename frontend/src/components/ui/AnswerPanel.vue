@@ -3,13 +3,14 @@ import {computed, nextTick, ref, watch} from "vue"
 import Button from "./Button.vue"
 import IconButton from "./IconButton.vue"
 import Field from "./Field.vue"
+import {focusUnlessCoarseText} from "./focus"
 import {buildAnswerMessage, initialAnswers} from "../../questions"
 import type {Answer, Question} from "../../questions"
 import type {AnswerStep} from "../../composables/useAnswerSets"
 
 type PanelQuestion = Question & Partial<AnswerStep>
 
-const props = withDefaults(defineProps<{set: {questions: PanelQuestion[]}; available: boolean; busy?: boolean; answers?: Answer[]; visible?: boolean}>(), {visible: true})
+const props = withDefaults(defineProps<{set: {questions: PanelQuestion[]}; available: boolean; busy?: boolean; answers?: Answer[]; visible?: boolean; embedded?: boolean}>(), {visible: true})
 const emit = defineEmits<{send: [text: string]; show: [index: number]; discard: []; "write-message": []; "update:answers": [value: Answer[]]}>()
 const localAnswers = ref(initialAnswers(props.set))
 const answers = computed(() => props.answers ?? localAnswers.value)
@@ -55,14 +56,14 @@ async function toggleNote() {
     noteOpen.value = !noteOpen.value
     if (noteOpen.value) {
         await nextTick()
-        content.value?.querySelector<HTMLInputElement>('input[type=text]')?.focus()
+        focusUnlessCoarseText(content.value?.querySelector<HTMLInputElement>('input[type=text]'))
     }
 }
 async function chooseOther() {
     updateAnswer(step.value, 'value', '', true)
     noteOpen.value = true
     await nextTick()
-    content.value?.querySelector<HTMLInputElement>('input[type=text]')?.focus()
+    focusUnlessCoarseText(content.value?.querySelector<HTMLInputElement>('input[type=text]'))
 }
 const preview = computed(() => buildAnswerMessage(props.set, answers.value))
 const root = ref<HTMLElement>()
@@ -70,7 +71,7 @@ const content = ref<HTMLElement>()
 async function focusAnswer() {
     await nextTick()
     const target = content.value?.querySelector<HTMLElement>('input[type=radio]:checked:not(:disabled)') ?? content.value?.querySelector<HTMLElement>('input[type=radio]:not(:disabled), textarea:not(:disabled)') ?? root.value
-    target?.focus()
+    focusUnlessCoarseText(target)
 }
 async function openAnswers() { selectStep(step.value); await focusAnswer() }
 defineExpose({openAnswers, currentStep: () => step.value})
@@ -135,7 +136,7 @@ function answerKey(event: KeyboardEvent) {
 </script>
 
 <template>
-    <aside ref="root" class="answer-panel" aria-label="Answer questions" tabindex="-1" @keydown="answerKey($event)">
+    <aside ref="root" class="answer-panel" :class="{embedded}" aria-label="Answer questions" tabindex="-1" @keydown="answerKey($event)">
         <header class="panel-header">
             <button v-if="question" type="button" class="question-title ui-focus-ring" :aria-label="`Show Q${question.number} in conversation${sourceSuffix}`" :title="`Q${question.number}${sourceSuffix} · ${question.title} — ${question.body}`" @click="emit('show', step)">Q{{ question.number }}{{ question.older ? ' · older' : '' }} · <span v-if="question.titleHtml !== undefined" v-html="question.titleHtml" /><span v-else>{{ question.title }}</span> — {{ question.body }}</button>
             <IconButton target="phone-row" icon="edit-square" label="Write message" @click="emit('write-message')" />
@@ -181,6 +182,7 @@ function answerKey(event: KeyboardEvent) {
 
 <style scoped>
 .answer-panel { display: flex; flex-direction: column; background: var(--md-surface-container-low); color: var(--md-on-surface); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-medium); overflow: hidden; min-height: 0; max-height: var(--md-layout-answer-max); }
+.answer-panel.embedded { border: 0; border-radius: 0; background: transparent; }
 .panel-header, footer { display: flex; align-items: center; gap: var(--md-space-8); }
 .panel-header { flex: none; padding: var(--md-space-8); }
 .panel-header > strong { margin-right: auto; }

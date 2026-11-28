@@ -490,6 +490,8 @@ def test_footer_spans_viewport_and_aligns_content(
     box = footer.bounding_box()
     assert box is not None and box['x'] == pytest.approx(0) and box['width'] == pytest.approx(width)
     assert footer.evaluate("el => parseFloat(getComputedStyle(el).paddingBottom)") >= 20
+    assert panel.evaluate("el => getComputedStyle(el).borderLeftWidth") == '0px'
+    assert panel.evaluate("el => getComputedStyle(el).borderRadius") == '0px'
     panel.get_by_role('button', name='Write message').click()
     field = page.get_by_role('textbox', name='Message agent')
     expect(field).to_have_attribute('placeholder', 'Message agent')
@@ -499,6 +501,28 @@ def test_footer_spans_viewport_and_aligns_content(
         transcript = page.locator('.transcript').bounding_box()
         assert field_box is not None and transcript is not None
         assert field_box['x'] == pytest.approx(transcript['x'], abs=1)
+
+
+def test_touch_does_not_focus_composer_or_answer_text(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tests_e2e.test_answer_panel import open_questions
+
+    page.set_viewport_size({'width': 390, 'height': 800})
+    cdp = page.context.new_cdp_session(page)
+    cdp.send('Emulation.setTouchEmulationEnabled', {'enabled': True, 'maxTouchPoints': 1})
+    open_questions(page, make_server, tmp_path, monkeypatch)
+    page.evaluate("localStorage.setItem('jailbee.composerExpanded', '1')")
+    page.reload()
+    panel = page.get_by_role('complementary', name='Answer questions')
+    expect(panel).to_be_visible()
+    panel.get_by_role('button', name='Write message').click()
+    field = page.get_by_role('textbox', name='Message agent')
+    expect(field).not_to_be_focused()
+    field.click()
+    expect(field).to_be_focused()
+    cdp.detach()
 
 
 @pytest.mark.parametrize("width", [390, 1280])

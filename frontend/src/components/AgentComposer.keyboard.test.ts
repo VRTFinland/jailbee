@@ -1,6 +1,6 @@
 import {mount} from '@vue/test-utils'
 import userEvent from '@testing-library/user-event'
-import {expect, it} from 'vitest'
+import {expect, it, vi} from 'vitest'
 import AgentComposer from './AgentComposer.vue'
 
 it('leaves the message field on Escape without hiding the card', async () => {
@@ -148,6 +148,19 @@ it('keeps focus and draft when a new source merges', async () => {
     expect(document.activeElement).toBe(field.element)
     expect((field.element as HTMLTextAreaElement).value).toBe('draft')
     w.unmount()
+})
+
+it('does not programmatically focus text fields on coarse pointers', async () => {
+    const original = window.matchMedia
+    window.matchMedia = vi.fn().mockReturnValue({matches: true})
+    const set = {questions: [{number: 1, title: 'First', body: 'Who?', options: [], recommendation: null, start: 0, end: 1}]}
+    const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set}})
+    try {
+        await w.vm.openAnswers()
+        expect(document.activeElement).not.toBe(w.get('textarea').element)
+        await w.get('[aria-label="Write message"]').trigger('click')
+        expect(document.activeElement).not.toBe(w.get('.composer-controls textarea').element)
+    } finally { w.unmount(); window.matchMedia = original }
 })
 
 it('supports notes, reverse navigation and escape without hijacking typed letters', async () => {
