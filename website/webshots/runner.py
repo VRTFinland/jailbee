@@ -463,6 +463,8 @@ class _Steps:
                 target = page.get_by_role("button", name="Send message", exact=True)
             if self.cursor:
                 self.cursor.before_target(target, "click", self.visible)
+            entries = page.locator("section.entry.user, section.entry.assistant")
+            previous_entries = entries.count() if viewing_session else 0
             with page.expect_response(
                 lambda response: (
                     response.request.method == "POST" and response.url.endswith("/messages")
@@ -473,9 +475,9 @@ class _Steps:
                 target.click(force=self.frame_clock is not None)
             if not pending.value.ok:
                 raise RuntimeError(f"agent send failed: {pending.value.status}")
-            page.get_by_text("Waiting for transcript", exact=True).wait_for()
             self.env.transcripts.flush_deliveries()
-            page.get_by_text("Waiting for transcript", exact=True).wait_for(state="hidden")
+            if viewing_session:
+                entries.nth(previous_entries).wait_for(state="attached")
         elif kind == "reply":
             self.env.transcripts.reply(
                 arg["session"], arg["messages"], arg["delay"], self.wait, arg["state"]
