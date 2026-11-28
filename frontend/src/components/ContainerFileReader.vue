@@ -106,7 +106,8 @@ function scrollToLine() {
     let parent = target.parentElement
     while (parent && parent.scrollHeight <= parent.clientHeight) parent = parent.parentElement
     if (parent && parent !== document.body && parent !== document.documentElement) {
-        parent.scrollTop += target.getBoundingClientRect().top - parent.getBoundingClientRect().top - parent.clientHeight / 2
+        const zoom = parseFloat(getComputedStyle(document.documentElement).zoom) || 1
+        parent.scrollTop += (target.getBoundingClientRect().top - parent.getBoundingClientRect().top) / zoom - parent.clientHeight / 2
     }
 }
 function navigate(event: MouseEvent) {

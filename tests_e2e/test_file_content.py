@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from pathlib import Path
 
+import pytest
 from playwright.sync_api import Page, expect
 from pytest import MonkeyPatch
 
@@ -10,10 +11,16 @@ from tests_e2e.server import E2EServer
 from tests_e2e.test_file_drawer import open_files
 
 
+@pytest.mark.parametrize("scale", [90, 100])
 def test_cited_line_is_visible(
-    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path, monkeypatch: MonkeyPatch
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+    scale: int,
 ) -> None:
     url = open_files(page, make_server, tmp_path, monkeypatch)
+    page.evaluate("scale => localStorage.setItem('jailbee.interfaceScale', String(scale))", scale)
     lines = [f"line {number}" for number in range(1, 201)]
     page.route(
         "**/api/containers/*/files/entry?*",
