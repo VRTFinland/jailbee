@@ -6,6 +6,7 @@ import DetailsPopover from "./DetailsPopover.vue"
 import Dialog from "./Dialog.vue"
 import ContainerDetails from "./ContainerDetails.vue"
 import ResourceSparkline from "./ResourceSparkline.vue"
+import AgentTimeline from "./AgentTimeline.vue"
 import {compactNumber, contextLabel, contextPercent} from "./context"
 import ListRow from "./ListRow.vue"
 import Icon from "./Icon.vue"
@@ -135,6 +136,7 @@ function bytes(value: number | null): string {
             <template v-if="shows('warnings')"><span v-for="warning in row.card.warnings" :key="warning.kind" class="warning" :aria-label="warning.label">{{ warning.label }}</span></template>
             <span v-if="shows('network') && row.card.network" class="metric network" :aria-label="`Network: ${row.card.network}`"><Icon :name="row.card.network === 'strict' ? 'lock' : 'globe'" size="small" />{{ row.card.network }}</span>
         </div>
+        <AgentTimeline v-if="row.card && shows('agent_timeline')" compact :samples="row.card.history ?? []" />
         <span v-if="row.depth > 0" class="tree-connector" aria-hidden="true"></span>
         <Dialog v-if="sheet" v-model:open="open" :title="row.cells[0]" placement="sheet" close-label="Close container details" @close-auto-focus="restoreFocus">
             <ContainerDetails v-if="details" :details="details" :fields="popupFields" />

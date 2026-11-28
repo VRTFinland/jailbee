@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type {ContainerDetailsView} from "../../protocol"
 import ResourceSparkline from "./ResourceSparkline.vue"
+import AgentTimeline from "./AgentTimeline.vue"
 import ContextMeter from "./ContextMeter.vue"
 import {agentStatus} from "./status"
 const props = defineProps<{details: ContainerDetailsView; fields?: string[] | null}>()
@@ -19,11 +20,12 @@ const mib = (value: number | null) => value === null ? null : value / 1048576
                 <ContextMeter v-if="shows('context') && session.context_tokens != null && session.context_level" :context="{context_tokens: session.context_tokens, context_window: session.context_window ?? null, context_level: session.context_level}" />
             </li></ul>
         </template>
-        <div v-if="shows('cpu') || shows('memory')" class="resources">
+        <div v-if="shows('cpu') || shows('memory') || shows('agent_timeline')" class="resources">
         <ResourceSparkline v-if="shows('cpu')" label="CPU" unit="%" :value="details.card.cpu.percent" :limit="details.card.cpu.limit_cores === null ? null : details.card.cpu.limit_cores * 100"
             :samples="details.history.map(s => ({at: s.at, value: s.cpu_percent}))" />
         <ResourceSparkline v-if="shows('memory')" label="MEM" unit="MiB" :value="mib(details.card.memory.used_bytes)" :limit="mib(details.card.memory.limit_bytes)"
             :samples="details.history.map(s => ({at: s.at, value: mib(s.memory_bytes)}))" />
+        <AgentTimeline v-if="shows('agent_timeline')" :samples="details.history" />
         </div>
         <p v-if="shows('git')">Git: ahead {{ details.card.git.ahead ?? 'unknown' }}, behind {{ details.card.git.behind ?? 'unknown' }}</p>
         <template v-if="shows('pr')">

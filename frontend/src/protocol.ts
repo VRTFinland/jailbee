@@ -41,7 +41,7 @@ export interface Unsubscribe {
 }
 
 export interface ContainerDetailsRequest {type: "container_details"; v: number; request_id: string; name: string}
-export interface HistorySample {at: string; cpu_percent: number | null; memory_bytes: number | null}
+export interface HistorySample {at: string; cpu_percent: number | null; memory_bytes: number | null; agent_state?: string | null}
 export interface ContainerDetailsView {
     name: string; card: ContainerCardData; history: HistorySample[]
     uptime_seconds: number | null; base_image: string | null; mode: string

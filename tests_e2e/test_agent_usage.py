@@ -31,5 +31,6 @@ def test_context_on_card_and_details(server: E2EServer, browser: Browser, touch:
         panel = page.get_by_role("dialog", name="main", exact=True)
         expect(panel.get_by_role("img", name="Context 143k, 72 percent, warn")).to_be_visible()
         expect(panel.get_by_text("143k / 200k")).to_be_visible()
+        expect(panel.get_by_role("img", name="Agent timeline: Working. Use arrow keys to inspect.")).to_be_visible()
     finally:
         context.close()

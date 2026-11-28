@@ -181,7 +181,7 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
                                                 context_window=200000,
                                             ),
                                             SessionMark(
-                                                "busy",
+                                                "error:quota",
                                                 START,
                                                 "two",
                                                 "Run tests",
@@ -222,6 +222,7 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
                 assert [s["cpu_percent"] for s in card["history"]] == (
                     [100] if seq == 1 else [100, 200] if seq == 2 else [200, 300]
                 )
+                assert card["history"][-1]["agent_state"] == "waiting"
                 assert card["context"]["context_tokens"] == 300000
                 assert card["context"]["context_level"] == "high"
                 assert card["sessions"][0]["context_level"] == "warn"
@@ -256,6 +257,7 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
             assert reply["details"]["uptime_seconds"] is not None
             assert [s["cpu_percent"] for s in reply["details"]["history"]] == [200, 300]
             assert [s["memory_bytes"] for s in reply["details"]["history"]] == [2048, 3072]
+            assert [s["agent_state"] for s in reply["details"]["history"]] == ["waiting", "waiting"]
             for name in ("missing", "secret-one"):
                 ws.send_json(
                     {
@@ -293,6 +295,7 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
             )
             fresh = ws.receive_json()["details"]["history"]
             assert len(fresh) == 1 and fresh[0]["cpu_percent"] is None
+            assert fresh[0]["agent_state"] is None
             # Removal also discards a window, even if the same UUID reappears.
             ticks.pending = replace(
                 snapshot_of(repo_group("alpha"), seq=5), gathered_at=START + timedelta(seconds=603)

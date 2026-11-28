@@ -256,6 +256,7 @@ class HistorySample(BaseModel):
     at: datetime
     cpu_percent: float | None
     memory_bytes: int | None
+    agent_state: str | None = None
 
 
 class ContainerDetailsView(BaseModel):
