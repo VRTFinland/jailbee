@@ -5,7 +5,7 @@ import Button from "./ui/Button.vue"
 import ContainerFolderListing from "./ContainerFolderListing.vue"
 
 const props = withDefaults(defineProps<{container: string; path: string; line?: string; controls?: boolean}>(), {controls: true, line: ""})
-export type FileEntry = {path: string; kind: string; size: number; mtime: number; text?: string; html?: string; lines?: string[]; too_large?: boolean; entries?: never[]; total?: number; truncated?: boolean}
+import type {FileEntry} from "../fileTypes"
 const emit = defineEmits<{entry: [FileEntry | null]; navigate: [string, string?]}>()
 const entry = ref<FileEntry | null>(null)
 const source = ref(false)
@@ -25,7 +25,7 @@ async function hydrateImages(current: number) {
         try {
             const query = new URLSearchParams({path})
             const data = await apiFetch<FileEntry>(`/api/containers/${encodeURIComponent(props.container)}/files/entry?${query}`)
-            if (data.kind !== 'image' || data.too_large) throw new Error('Not a viewable image')
+            if (data.kind !== 'image') throw new Error('Not a viewable image')
             const value = await blob(true, path)
             if (current !== generation || !root.value?.contains(img)) return
             const url = URL.createObjectURL(value)
@@ -136,7 +136,7 @@ defineExpose({refresh, download, source})
         </div>
         <p v-if="error" role="alert">{{ error }}</p>
         <p v-else-if="!entry" role="status">Loading file...</p>
-        <ContainerFolderListing v-else-if="entry.kind === 'directory'" :path="entry.path" :entries="entry.entries || []" :total="entry.total || 0" :truncated="entry.truncated || false" @navigate="emit('navigate', $event)" @hidden-change="hidden = $event; refresh()" />
+        <ContainerFolderListing v-else-if="entry.kind === 'directory'" :path="entry.path" :hidden="hidden" :entries="entry.entries || []" :total="entry.total || 0" :truncated="entry.truncated || false" @navigate="emit('navigate', $event)" @hidden-change="hidden = $event; refresh()" />
         <div v-else-if="entry.kind === 'markdown' && !source" class="markdown" @click="navigate" v-html="entry.html" />
         <img v-else-if="entry.kind === 'image' && image" :src="image" :alt="entry.path" class="file-image">
         <div v-else-if="entry.kind === 'text' || entry.kind === 'markdown'" class="file-source">

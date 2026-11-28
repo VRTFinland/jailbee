@@ -675,14 +675,22 @@ async function load() {
     }
 }
 
-onMounted(() => {
-    void load()
+let summaryGeneration = 0
+function loadSummary() {
+    const generation = ++summaryGeneration
+    sessionContainer.value = null
+    fileContainer.value = null
+    parentTitle.value = "Parent session"
     const path = [prefix.value, "sessions", agent.value, sessionId.value].map(encodeURIComponent).join("/")
     void apiFetch<SessionSummary>(`/api/repos/${path}/summary`).then(parent => {
+        if (generation !== summaryGeneration) return
         parentTitle.value = parent.title || "Untitled session"
         sessionContainer.value = parent.container ?? null
     }).catch(() => {})
-})
+}
+onMounted(() => { void load(); loadSummary() })
+watch([prefix, agent, sessionId], loadSummary, {flush: "sync"})
+onBeforeUnmount(() => { summaryGeneration++ })
 watch(() => dashboard?.state.connected, (connected, previous) => {
     if (connected !== previous) chat.reset()
 })

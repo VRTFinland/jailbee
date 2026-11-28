@@ -34,6 +34,26 @@ describe("ContainerFileReader", () => {
         await link.trigger("click")
         expect(wrapper.emitted("navigate")?.[0][0]).toBe("/missing.png")
     })
+    it("keeps hidden files controlled through directory reloads on and off", async () => {
+        vi.mocked(apiFetch).mockImplementation(async (url) => {
+            const hidden = String(url).includes("show_hidden=true")
+            return {path: "/repo", kind: "directory", size: 0, mtime: 0, total: hidden ? 2 : 1, truncated: false,
+                entries: (hidden ? [".hidden", "visible"] : ["visible"]).map(name => ({name, type: "file", size: 0, mtime: 0, symlink_target: null}))} as never
+        })
+        const wrapper = mount(ContainerFileReader, {props: {container: "c", path: "/repo"}})
+        await flushPromises()
+        expect(wrapper.text()).not.toContain(".hidden")
+        await wrapper.get('[role="switch"]').trigger("click")
+        await flushPromises()
+        expect(wrapper.text()).toContain(".hidden")
+        expect(wrapper.get('[role="switch"]').attributes("aria-checked")).toBe("true")
+        await wrapper.get('[role="switch"]').trigger("click")
+        await flushPromises()
+        expect(wrapper.text()).not.toContain(".hidden")
+        expect(wrapper.get('[role="switch"]').attributes("aria-checked")).toBe("false")
+        wrapper.unmount()
+        vi.mocked(apiFetch).mockImplementation(async () => ({path: "/a.md", kind: "markdown", size: 8, mtime: 0, text: "one\ntwo", lines: ["one", "two"], html: "<p>one</p>"}) as never)
+    })
     it("opens a cited markdown line in source and highlights it", async () => {
         const wrapper = mount(ContainerFileReader, {props: {container: "c", path: "/a.md", line: "2"}})
         await flushPromises()

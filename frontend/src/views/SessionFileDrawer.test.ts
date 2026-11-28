@@ -10,6 +10,42 @@ import {withDashboardMode} from "../test-http"
 enableAutoUnmount(afterEach)
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
+it("reloads attribution for reused routes and ignores late summaries before reading the same path", async () => {
+    setToken("tok")
+    const reads: string[] = []
+    let resolveSecond!: (response: Response) => void
+    let resolveThird!: (response: Response) => void
+    vi.stubGlobal("fetch", withDashboardMode(vi.fn(async input => {
+        const url = String(input)
+        if (url.includes("/files/entry")) {
+            reads.push(url)
+            return new Response(JSON.stringify({path: "/same.py", kind: "text", size: 1, mtime: 0, lines: ["x"]}))
+        }
+        if (url.endsWith("s-1/summary")) return new Response(JSON.stringify({title: "One", container: "one-c"}))
+        if (url.endsWith("s-2/summary")) return new Promise<Response>(resolve => { resolveSecond = resolve })
+        if (url.endsWith("s-3/summary")) return new Promise<Response>(resolve => { resolveThird = resolve })
+        return new Response(JSON.stringify({offset: 0, session_id: "s", agent: "claude", title: "Session", last_activity: null, models: [], entries: []}))
+    })))
+    const router = createAppRouter(createMemoryHistory())
+    await router.push("/repos/alpha/sessions/claude/s-1?file=/same.py")
+    mount(SessionView, {global: {plugins: [router]}, attachTo: document.body})
+    await flushPromises()
+    expect(reads).toHaveLength(1)
+    expect(reads[0]).toContain("/containers/one-c/")
+    await router.push("/repos/alpha/sessions/claude/s-2?file=/same.py")
+    await flushPromises()
+    expect(reads).toHaveLength(1)
+    await router.push("/repos/alpha/sessions/claude/s-3?file=/same.py")
+    await flushPromises()
+    resolveSecond(new Response(JSON.stringify({title: "Two", container: "two-c"})))
+    await flushPromises()
+    expect(reads).toHaveLength(1)
+    resolveThird(new Response(JSON.stringify({title: "Three", container: "three-c"})))
+    await flushPromises()
+    expect(reads).toHaveLength(2)
+    expect(reads[1]).toContain("/containers/three-c/")
+})
+
 it("opens a linked line and replaces a minimized file without reloading the transcript", async () => {
     setToken("tok")
     const view = {offset: 0, session_id: "s-1", agent: "claude", title: "Read files", last_activity: null, models: [], entries: [

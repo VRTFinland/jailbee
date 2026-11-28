@@ -2,9 +2,10 @@
 import {computed, ref} from "vue"
 import ListRow from "./ui/ListRow.vue"
 import Switch from "./ui/Switch.vue"
+import Button from "./ui/Button.vue"
+import type {DirectoryEntry} from "../fileTypes"
 
-interface Entry {name: string; type: string; size: number; mtime: number; symlink_target: string | null; navigable?: boolean}
-const props = defineProps<{path: string; entries: Entry[]; total: number; truncated: boolean}>()
+const props = defineProps<{path: string; entries: DirectoryEntry[]; total: number; truncated: boolean; hidden?: boolean}>()
 const emit = defineEmits<{navigate: [path: string]; "hidden-change": [show: boolean]}>()
 const hidden = ref(false)
 const crumbs = computed(() => {
@@ -21,14 +22,14 @@ function age(mtime: number) {
 <template>
     <section class="folder-listing">
         <nav aria-label="Folder path" class="breadcrumbs">
-            <button v-for="crumb in crumbs" :key="crumb.path" type="button" :aria-label="`Open ${crumb.path}`" @click="emit('navigate', crumb.path)">{{ crumb.label }}</button>
+            <Button v-for="crumb in crumbs" :key="crumb.path" variant="text" narrow :aria-label="`Open ${crumb.path}`" @click="emit('navigate', crumb.path)">{{ crumb.label }}</Button>
         </nav>
-        <div class="options"><span>Show hidden files</span><Switch :model-value="hidden" label="Show hidden files" @update:model-value="toggle" /></div>
+        <div class="options"><span>Show hidden files</span><Switch :model-value="props.hidden ?? hidden" label="Show hidden files" @update:model-value="toggle" /></div>
         <p>Folders first, A–Z · {{ total }} items</p>
         <ul class="rows">
-            <ListRow v-for="entry in entries" :key="entry.name" wrap>
+            <ListRow v-for="entry in entries" :key="entry.name" wrap :action="entry.navigable !== false" :link-label="`Open ${entry.name}`" @activate="emit('navigate', (path === '/' ? '' : path) + '/' + entry.name)">
                 <template #title>
-                    <button v-if="entry.navigable !== false" type="button" :aria-label="`Open ${entry.name}`" @click="emit('navigate', (path === '/' ? '' : path) + '/' + entry.name)"><span aria-hidden="true">{{ entry.type === 'directory' ? '▸' : '·' }}</span> {{ entry.name }}</button>
+                    <template v-if="entry.navigable !== false"><span aria-hidden="true">{{ entry.type === 'directory' ? '▸' : '·' }}</span> {{ entry.name }}</template>
                     <span v-else :title="'This name cannot be opened'">{{ entry.name }} (cannot open)</span>
                 </template>
                 <template #secondary>{{ entry.size }} B · {{ age(entry.mtime) }}<span v-if="entry.symlink_target"> → {{ entry.symlink_target }}</span></template>
@@ -41,8 +42,6 @@ function age(mtime: number) {
 <style scoped>
 .folder-listing { padding: var(--md-space-16); color: var(--md-on-surface); }
 .breadcrumbs, .options { display: flex; align-items: center; gap: var(--md-space-8); flex-wrap: wrap; }
-.breadcrumbs button, .rows button { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; padding: 0; overflow-wrap: anywhere; text-align: left; }
-.breadcrumbs button { color: var(--md-primary); min-height: var(--md-target-min); }
 .rows { list-style: none; padding: 0; margin: 0; }
 p { color: var(--md-on-surface-variant); font-size: var(--md-type-body-small-size); }
 </style>

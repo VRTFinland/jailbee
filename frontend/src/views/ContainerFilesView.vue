@@ -2,7 +2,8 @@
 import {computed, ref} from "vue"
 import {useRoute, useRouter} from "vue-router"
 import TitleBar from "../components/TitleBar.vue"
-import ContainerFileReader, {type FileEntry} from "../components/ContainerFileReader.vue"
+import ContainerFileReader from "../components/ContainerFileReader.vue"
+import type {FileEntry} from "../fileTypes"
 import FileDrawer from "../components/FileDrawer.vue"
 
 const route = useRoute()
@@ -24,7 +25,7 @@ const crumbs = computed(() => {
 })
 function navigate(next: string) {
     const directory = next === "/" || next === path.value || path.value.startsWith(next + "/") ||
-        (entry.value?.entries as {name: string; type: string}[] | undefined)?.some(item => item.name === next.slice(next.lastIndexOf("/") + 1) && item.type === "directory")
+        (entry.value?.kind === "directory" && entry.value.entries.some(item => item.name === next.slice(next.lastIndexOf("/") + 1) && item.type === "directory"))
     if (directory) void router.push(target(next))
     else {
         const {line: _line, ...query} = route.query

@@ -17,6 +17,8 @@ defineProps<{
     secondary?: string
     selected?: boolean
     to?: RouteLocationRaw
+    /** Full-row activation for history-aware document navigation. */
+    action?: boolean
     /** Preserve supporting context in the route's accessible name. */
     linkLabel?: string
     /** Visible supporting status announced when the link receives focus. */
@@ -27,15 +29,17 @@ defineProps<{
     context?: boolean
     attention?: boolean
 }>()
+defineEmits<{activate: [event: MouseEvent]}>()
 </script>
 
 <template>
-    <li class="list-row" :class="{selected, wrap, 'filter-context': context, attention, linked: to !== undefined, 'ui-state-layer': to !== undefined}"
+    <li class="list-row" :class="{selected, wrap, 'filter-context': context, attention, linked: to !== undefined || action, 'ui-state-layer': to !== undefined || action}"
         :aria-current="selected && to === undefined ? 'true' : undefined">
         <span v-if="$slots.leading" class="list-row-leading"><slot name="leading" /></span>
         <span class="list-row-title">
             <router-link v-if="to !== undefined" :to="to" class="list-row-link"
                 :aria-label="linkLabel" :aria-describedby="linkDescription" :aria-current="selected ? 'true' : undefined"><slot name="title">{{ title }}</slot></router-link>
+            <button v-else-if="action" type="button" class="list-row-link" :aria-label="linkLabel" :aria-current="selected ? 'true' : undefined" @click="$emit('activate', $event)"><slot name="title">{{ title }}</slot></button>
             <slot v-else name="title">{{ title }}</slot>
         </span>
         <span v-if="secondary || $slots.secondary" class="list-row-secondary"><slot name="secondary">{{
@@ -113,6 +117,15 @@ defineProps<{
 }
 .list-row-link {
     text-decoration: none;
+}
+button.list-row-link {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
 }
 /* The link's hit area is the whole row. */
 .list-row-link::after {

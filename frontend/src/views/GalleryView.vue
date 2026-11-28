@@ -275,6 +275,7 @@ function typeStyle(token: string): Record<string, string> {
                                     <IconButton icon="menu" label="Actions for feat-reader-chrome" />
                                 </template>
                             </ListRow>
+                            <ListRow title="docs" secondary="Folder · full-row action" action link-label="Open docs" />
                             <ListRow title="Follow live">
                                 <template #trailing>
                                     <Switch v-model="followLive[`${theme.id}-${profile.id}`]" label="Follow live" />

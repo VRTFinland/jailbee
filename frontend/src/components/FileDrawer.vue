@@ -8,7 +8,8 @@ import Button from "./ui/Button.vue"
 import IconButton from "./ui/IconButton.vue"
 import Icon from "./ui/Icon.vue"
 import Menu from "./ui/Menu.vue"
-import ContainerFileReader, {type FileEntry} from "./ContainerFileReader.vue"
+import ContainerFileReader from "./ContainerFileReader.vue"
+import type {FileEntry} from "../fileTypes"
 
 const props = defineProps<{container: string; line?: string}>()
 const route = useRoute()
@@ -89,7 +90,7 @@ function action(value: string) {
                     <template v-for="(crumb, index) in crumbs" :key="crumb.path">
                         <Icon v-if="index" name="forward" size="extra-small" />
                         <span v-if="index === crumbs.length - 1" class="file-current" :title="crumb.label">{{ crumb.label }}</span>
-                        <router-link v-else :to="destination(crumb.path)" :title="crumb.path" @click.prevent="navigate(crumb.path)">{{ crumb.label }}</router-link>
+                        <Button v-else variant="text" narrow truncate :title="crumb.path" :aria-label="`Open ${crumb.path}`" @click="navigate(crumb.path)">{{ crumb.label }}</Button>
                     </template>
                 </nav>
                 <div class="file-window-controls">
@@ -148,13 +149,12 @@ function action(value: string) {
     flex: 1;
     font-size: var(--md-type-body-medium-size);
 }
-.file-breadcrumb a, .file-current {
+.file-current {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-.file-breadcrumb a { color: var(--md-primary); }
 .file-current { font-weight: var(--md-type-emphasis-weight); }
 .file-subtitle {
     color: var(--md-on-surface-variant);

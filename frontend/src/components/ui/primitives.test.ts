@@ -193,6 +193,16 @@ describe("StatusChip", () => {
 })
 
 describe("ListRow", () => {
+    it("offers a named full-row action without nesting supporting controls", async () => {
+        const wrapper = mount(ListRow, {props: {title: "docs", action: true, linkLabel: "Open docs"}, slots: {secondary: "12 B", trailing: '<button>Details</button>'}})
+        const action = wrapper.get('button[aria-label="Open docs"]')
+        expect(action.classes()).toContain("list-row-link")
+        expect(action.find("button").exists()).toBe(false)
+        await action.trigger("click")
+        expect(wrapper.emitted("activate")).toHaveLength(1)
+        await wrapper.get(".list-row-trailing button").trigger("click")
+        expect(wrapper.emitted("activate")).toHaveLength(1)
+    })
     it("can mark supporting context without changing its content or selection", async () => {
         const row = mount(ListRow, {props: {title: "Ancestor", context: true, selected: true}})
         expect(row.classes()).toContain("filter-context")
