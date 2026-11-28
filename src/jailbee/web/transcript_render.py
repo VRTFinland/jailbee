@@ -212,7 +212,10 @@ def render_entry(
                 truncated=entry.truncated,
                 full_length=entry.full_length,
                 is_error=entry.is_error,
-                images=[RenderedImage.model_validate(image, from_attributes=True) for image in entry.images],
+                images=[
+                    RenderedImage.model_validate(image, from_attributes=True)
+                    for image in entry.images
+                ],
             )
         case SubagentRef():
             return RenderedSubagent(

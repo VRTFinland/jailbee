@@ -191,8 +191,12 @@ def _tool_call(
 
 
 def _tool_result(
-    block: dict[str, object], record: dict[str, object], entry_id: str, when: datetime | None,
-    offset: int, index: int,
+    block: dict[str, object],
+    record: dict[str, object],
+    entry_id: str,
+    when: datetime | None,
+    offset: int,
+    index: int,
 ) -> list[Entry]:
     call_id = block.get("tool_use_id")
     if not isinstance(call_id, str):
@@ -204,7 +208,9 @@ def _tool_result(
             image = image_data(item)
             if image is not None:
                 media, data = image
-                images.append(ImageRef(offset, index, media, len(data), _image_digest(media, data), nested))
+                images.append(
+                    ImageRef(offset, index, media, len(data), _image_digest(media, data), nested)
+                )
     text, context = split_trailing_reminders(_result_text(content))
     found: list[Entry] = [
         ToolResult(
@@ -261,7 +267,9 @@ def _image_digest(media: str, data: bytes) -> str:
     return hashlib.sha256(media.encode("ascii") + b"\0" + data).hexdigest()
 
 
-def read_image(path: Path, offset: int, index: int, digest: str, nested: int | None = None) -> tuple[str, bytes] | None:
+def read_image(
+    path: Path, offset: int, index: int, digest: str, nested: int | None = None
+) -> tuple[str, bytes] | None:
     if offset < 0 or index < 0 or not re.fullmatch(r"[0-9a-f]{64}", digest):
         return None
     try:

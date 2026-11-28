@@ -299,17 +299,36 @@ def test_pasted_image_and_text_appear_in_transcript(client: TestClient, home: Pa
 
 def test_tool_result_images_and_text_are_served(client: TestClient, home: Path) -> None:
     path = home / "projects" / "-work-repo-other" / f"{SESSION_B}.jsonl"
-    image = {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "aGVsbG8="}}
-    record = {"type": "user", "message": {"role": "user", "content": [
-        {"type": "tool_result", "tool_use_id": "call", "content": [
-            {"type": "text", "text": "Result text"}, image,
-        ]}
-    ]}, "toolUseResult": {"content": [image]}}
+    image = {
+        "type": "image",
+        "source": {"type": "base64", "media_type": "image/png", "data": "aGVsbG8="},
+    }
+    record = {
+        "type": "user",
+        "message": {
+            "role": "user",
+            "content": [
+                {
+                    "type": "tool_result",
+                    "tool_use_id": "call",
+                    "content": [
+                        {"type": "text", "text": "Result text"},
+                        image,
+                    ],
+                }
+            ],
+        },
+        "toolUseResult": {"content": [image]},
+    }
     with path.open("a") as stream:
         stream.write(json.dumps(record) + "\n")
     base = f"/api/repos/alpha/sessions/claude/{SESSION_B}"
     response = client.get(base)
-    result = next(e for e in response.json()["entries"] if e["kind"] == "tool_result" and e["call_id"] == "call")
+    result = next(
+        e
+        for e in response.json()["entries"]
+        if e["kind"] == "tool_result" and e["call_id"] == "call"
+    )
     assert "Result text" in result["html"]
     assert "[image]" not in result["html"]
     assert "aGVsbG8=" not in response.text
