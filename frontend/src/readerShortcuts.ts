@@ -8,6 +8,6 @@ export const readerShortcuts = [
     {key: "Enter", description: "Next question or review answers"},
     {key: "Shift+Enter", description: "Previous question; newline in message or free answer (Esc, then Shift+Enter to go back)"},
     {key: "Tab", description: "Move to the optional note"},
-    {key: "Escape", description: "Leave a field or close a menu"},
+    {key: "Escape", description: "Leave a field or hide composer; back or close in menus"},
     {key: "n / m / PageUp / PageDown", description: "Turn pages in e-ink"},
 ] as const
