@@ -23,6 +23,17 @@ describe("ContainerFileReader", () => {
         wrapper.unmount()
         vi.unstubAllGlobals()
     })
+    it("keeps the document and links a missing image", async () => {
+        vi.mocked(apiFetch).mockResolvedValueOnce({path: "/a.md", kind: "markdown", html: '<p>Text <img alt="missing" data-container-image="/missing.png"></p>'} as never)
+        vi.mocked(apiFetch).mockRejectedValueOnce(new Error("not found"))
+        const wrapper = mount(ContainerFileReader, {props: {container: "c", path: "/a.md"}})
+        await flushPromises()
+        expect(wrapper.text()).toContain("Text")
+        const link = wrapper.get('a[data-container-file="/missing.png"]')
+        expect(link.text()).toBe("missing")
+        await link.trigger("click")
+        expect(wrapper.emitted("navigate")?.[0][0]).toBe("/missing.png")
+    })
     it("opens a cited markdown line in source and highlights it", async () => {
         const wrapper = mount(ContainerFileReader, {props: {container: "c", path: "/a.md", line: "2"}})
         await flushPromises()
