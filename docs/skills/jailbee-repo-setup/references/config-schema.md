@@ -55,6 +55,8 @@ The schema is **fail-closed** — unknown keys are rejected at load. An empty fi
 
 Read-only container files in the web dashboard. This is a block, unlike the
 `remote.ssh.files` SFTP/SCP boolean. Changes require a web server restart.
+Legacy `files: false` and `files: true` are accepted with a deprecation warning
+and map to `files.enabled` with the default limits. Prefer the block below.
 
 ```yaml
 remote:

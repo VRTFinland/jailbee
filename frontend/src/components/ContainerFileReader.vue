@@ -23,10 +23,7 @@ async function hydrateImages(current: number) {
     await Promise.all(Array.from(images, async img => {
         const path = img.dataset.containerImage!
         try {
-            const query = new URLSearchParams({path})
-            const data = await apiFetch<FileEntry>(`/api/containers/${encodeURIComponent(props.container)}/files/entry?${query}`)
-            if (data.kind !== 'image') throw new Error('Not a viewable image')
-            const value = await blob(true, path)
+            const value = await blob(true, path, true)
             if (current !== generation || !root.value?.contains(img)) return
             const url = URL.createObjectURL(value)
             markdownImages.push(url)
@@ -35,7 +32,7 @@ async function hydrateImages(current: number) {
             if (current !== generation || !root.value?.contains(img)) return
             const link = document.createElement('a')
             link.textContent = img.alt || path
-            link.href = '#'
+            link.href = `/#/containers/${encodeURIComponent(props.container)}/files?${new URLSearchParams({file: path})}`
             link.dataset.containerFile = path
             img.replaceWith(link)
         }
@@ -52,10 +49,11 @@ function rawUrl(inline = false, path = props.path) {
     if (inline) query.set("inline", "true")
     return `/api/containers/${encodeURIComponent(props.container)}/files/raw?${query}`
 }
-async function blob(inline = false, path = props.path) {
+async function blob(inline = false, path = props.path, requireImage = false) {
     const token = getToken()
     const response = await fetch(rawUrl(inline, path), {headers: token ? {Authorization: `Bearer ${token}`} : {}})
     if (!response.ok) throw new Error(`Download failed (${response.status})`)
+    if (requireImage && !/^image\//i.test(response.headers.get("Content-Type") ?? "")) throw new Error("Not a viewable image")
     return response.blob()
 }
 function clearImage() {
@@ -113,7 +111,7 @@ function scrollToLine() {
 }
 function navigate(event: MouseEvent) {
     const anchor = (event.target as Element).closest<HTMLAnchorElement>("a[data-container-file]")
-    if (!anchor) return
+    if (!anchor || event.ctrlKey || event.metaKey) return
     event.preventDefault()
     emit("navigate", anchor.dataset.containerFile!, anchor.dataset.line)
 }

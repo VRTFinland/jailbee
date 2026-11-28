@@ -16,7 +16,9 @@ before editing `## Unreleased`.
   becomes a full-height bottom sheet on phones. Folder listings include hidden
   file controls and symlink targets. Reads use the container user and existing
   repository scope, with configurable view, download and listing limits under
-  `remote.web.files`
+  `remote.web.files`. Existing explicit `files: false` / `true` settings remain
+  accepted with a deprecation warning and map to `files.enabled` with default
+  limits, preserving explicit denials
   ([#184](https://github.com/VRTFinland/jailbee/issues/184)).
 - The web dashboard runs policy-filtered container, repository and bulk actions
   through the shared state service, with command questions, live output and a

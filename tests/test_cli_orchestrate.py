@@ -461,7 +461,12 @@ def test_grant_passes_the_remote_policy_in_a_remote_session(patched, mocker, rem
     )
     res = runner.invoke(app, ["orchestrate", "grant", "a"])
     assert res.exit_code == 0, res.output
-    assert patched.grant.call_args.kwargs["remote"] is (policy if remote_session else None)
+    remote = patched.grant.call_args.kwargs["remote"]
+    if remote_session:
+        assert type(remote) is type(policy.policy)
+        assert remote == policy.policy
+    else:
+        assert remote is None
 
 
 def test_adopt_and_release_cli(patched, mocker):

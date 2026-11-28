@@ -117,6 +117,26 @@ def test_tool_file_paths_use_session_base_and_cache() -> None:
             assert "data-container-file" not in render_entries([call], cache)[0].input_html
 
 
+def test_tool_path_with_apostrophe_is_linked() -> None:
+    from jailbee.transcripts.base import ToolCall
+    from jailbee.web.file_links import LinkBase
+
+    call = ToolCall(
+        id="read",
+        timestamp=None,
+        call_id="read",
+        name="Read",
+        summary="Read",
+        input={"file_path": "/r/it's.py"},
+    )
+    rendered = render_entries([call], RenderCache(), link_base=LinkBase("/r", "/s", "c"))[0]
+    root = ET.fromstring("<div>" + rendered.input_html + "</div>")
+    link = root.find(".//a")
+    assert link is not None
+    assert link.get("data-container-file") == "/r/it's.py"
+    assert link.text == "/r/it's.py"
+
+
 def test_relative_filename_with_line_is_a_file_not_a_scheme() -> None:
     from jailbee.web.file_links import LinkBase
 

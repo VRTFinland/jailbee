@@ -40,14 +40,15 @@ try:
                 if not hidden and entry.name.startswith('.'):
                     continue
                 total += 1
+                target = ''
                 try:
+                    target = os.readlink(entry.path) if entry.is_symlink() else ''
                     info = entry.stat(follow_symlinks=True)
                     kind = ('directory' if stat.S_ISDIR(info.st_mode) else
                             'file' if stat.S_ISREG(info.st_mode) else 'other')
-                    target = os.readlink(entry.path) if entry.is_symlink() else ''
                     yield (kind, entry.name, str(info.st_size), str(info.st_mtime), target)
                 except OSError:
-                    yield ('other', entry.name, '0', '0', '')
+                    yield ('other', entry.name, '0', '0', target)
     # nsmallest consumes the scan but retains only limit records in its heap.
     entries = heapq.nsmallest(limit, records(), key=lambda row: (row[0] != 'directory', row[1]))
     out = sys.stdout.buffer

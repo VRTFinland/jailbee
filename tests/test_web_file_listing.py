@@ -53,6 +53,85 @@ def test_listing_selects_global_sorted_top_n_with_bounded_output(
     assert response.json()["truncated"] is True
 
 
+def test_real_listing_preserves_broken_symlink_target(files_client, tmp_path, monkeypatch):
+    import subprocess
+    import sys
+
+    client, fake, _, _ = files_client
+    (tmp_path / "broken").symlink_to("missing")
+    fake.metadata = f"ok\x00{tmp_path}\x00directory\x000\x001\x00".encode()
+    original = fake.exec_capped_bytes
+
+    def execute(name, cmd, **kwargs):
+        if cmd[3].endswith("# metadata"):
+            return original(name, cmd, **kwargs)
+        return subprocess.run(
+            [sys.executable, *cmd[1:]], check=True, capture_output=True, timeout=10
+        ).stdout
+
+    monkeypatch.setattr(fake, "exec_capped_bytes", execute)
+    response = client.get("/api/containers/alpha-c/files/entry", params={"path": str(tmp_path)})
+    assert response.status_code == 200
+    entry = next(e for e in response.json()["entries"] if e["name"] == "broken")
+    assert entry["name"] == "broken"
+    assert entry["type"] == "other"
+    assert entry["symlink_target"] == "missing"
+
+
+def test_real_listing_maps_missing_and_inaccessible_directory(files_client, tmp_path, monkeypatch):
+    import os
+    import subprocess
+    import sys
+
+    client, fake, _, _ = files_client
+    original = fake.exec_capped_bytes
+
+    def execute(name, cmd, **kwargs):
+        if cmd[3].endswith("# metadata"):
+            return original(name, cmd, **kwargs)
+        return subprocess.run(
+            [sys.executable, *cmd[1:]], check=True, capture_output=True, timeout=10
+        ).stdout
+
+    monkeypatch.setattr(fake, "exec_capped_bytes", execute)
+    missing = tmp_path / "missing"
+    fake.metadata = f"ok\x00{missing}\x00directory\x000\x001\x00".encode()
+    url = "/api/containers/alpha-c/files/entry"
+    response = client.get(url, params={"path": str(missing)})
+    assert response.status_code == 404
+    assert response.json()["detail"]["code"] == "not_found"
+    if os.geteuid() != 0:
+        denied = tmp_path / "denied"
+        denied.mkdir(mode=0)
+        try:
+            fake.metadata = f"ok\x00{denied}\x00directory\x000\x001\x00".encode()
+            response = client.get(url, params={"path": str(denied)})
+            assert response.status_code == 403
+            assert response.json()["detail"]["code"] == "permission_denied"
+        finally:
+            denied.chmod(0o700)
+
+
+@pytest.mark.parametrize("identity", [(0, 1000), (-1, 1000), (1000, -1)])
+def test_listing_refuses_invalid_identity_without_listing_execution(
+    files_client, monkeypatch, identity
+):
+    from unittest.mock import Mock
+
+    from jailbee.web import files
+
+    client, fake, _, _ = files_client
+    fake.metadata = b"ok\x00/repo\x00directory\x000\x001\x00"
+    identities = iter([(1000, 1000), identity])
+    monkeypatch.setattr(files, "container_identity", lambda _: next(identities))
+    execute = Mock(wraps=fake.exec_capped_bytes)
+    monkeypatch.setattr(fake, "exec_capped_bytes", execute)
+    response = client.get("/api/containers/alpha-c/files/entry?path=/repo")
+    assert response.status_code == 502
+    assert response.json()["detail"]["code"] == "configuration_error"
+    assert execute.call_count == 1
+
+
 def test_listing_rejects_malformed_container_output(files_client):
     client, fake, _, _ = files_client
     fake.metadata = b"ok\x00/home/dev/repo\x00directory\x000\x001\x00"

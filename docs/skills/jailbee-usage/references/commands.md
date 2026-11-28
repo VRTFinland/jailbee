@@ -492,8 +492,9 @@ rendered and source views; large or binary files can be downloaded within the li
 
 `remote.web.files` is host-global: `enabled` defaults to true, `max_view_mib` to
 2, `max_download_mib` to 50 and `max_dir_entries` to 2000. Limits are positive;
-the download limit must be at least the view limit. Restart the web server after
-changes. Disabling it removes file links and makes endpoints return 404. Reads use
+the download limit must be at least the view limit. Legacy booleans are accepted
+with a deprecation warning and map to `files.enabled` with default limits.
+Restart the web server after changes. Disabling it removes file links and makes endpoints return 404. Reads use
 the container user, existing web authentication and repository scope, and never
 start stopped containers. The full guide covers listing, security and navigation.
 The transcript reader can message its live Claude session when
