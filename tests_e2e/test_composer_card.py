@@ -27,7 +27,10 @@ def test_attachment_chip_retains_file_after_failed_send(
     expect(page.get_by_text("notes.txt (3 bytes)")).to_be_visible()
     browser_errors.expect(
         "console",
-        re.compile(r"Failed to load resource: the server responded with a status of 500 \(Internal Server Error\)"),
+        re.compile(
+            r"Failed to load resource: the server responded with a status of 500 "
+            r"\(Internal Server Error\)"
+        ),
         times=1,
     )
     page.route("**/messages", lambda route: route.fulfill(status=500))
@@ -64,7 +67,10 @@ def test_multiple_attachments_and_drop(
     expect(page.get_by_text("three.txt (5 bytes)")).to_be_visible()
     browser_errors.expect(
         "console",
-        re.compile(r"Failed to load resource: the server responded with a status of 500 \(Internal Server Error\)"),
+        re.compile(
+            r"Failed to load resource: the server responded with a status of 500 "
+            r"\(Internal Server Error\)"
+        ),
         times=1,
     )
     page.route("**/messages", lambda route: route.fulfill(status=500))
