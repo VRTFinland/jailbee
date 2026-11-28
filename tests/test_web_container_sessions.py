@@ -442,6 +442,80 @@ def test_multipart_upload_writes_and_audits_file(home, monkeypatch, original_nam
         assert record["path"] in message
 
 
+@pytest.mark.parametrize("obstacle", ["none", "root_symlink", "session_symlink", "existing_file", "partial_write"])
+def test_upload_scripts_enforce_filesystem_boundary(home, monkeypatch, tmp_path, obstacle):
+    import shlex
+    import stat
+    import subprocess
+    import sys
+    from unittest.mock import Mock
+
+    from jailbee.agent_input import Outcome
+    from jailbee.incus import ExecResult
+
+    root = tmp_path / "container-tmp"
+    root.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    paths = []
+    results = []
+
+    def execute(owner, command, *, input_file=None, timeout=None):
+        script_args = shlex.split(command[-1].removeprefix("umask 077; "))
+        script, session, filename = script_args[2:]
+        base = root / "jailbee-uploads"
+        path = base / session / filename
+        if input_file is not None:
+            paths.append(path)
+            if obstacle == "root_symlink":
+                base.symlink_to(outside, target_is_directory=True)
+            elif obstacle == "session_symlink":
+                base.mkdir()
+                (base / session).symlink_to(outside, target_is_directory=True)
+            elif obstacle == "existing_file":
+                path.parent.mkdir(parents=True)
+                path.write_bytes(b"original")
+        result = subprocess.run(
+            [sys.executable, "-I", "-c", script.replace("'/tmp'", repr(str(root))), session, filename],
+            input=input_file.read() if input_file is not None else b"",
+            capture_output=True, timeout=5,
+        )
+        if input_file is not None and obstacle == "partial_write":
+            assert path.read_bytes() == b"payload"
+            result = subprocess.CompletedProcess(result.args, 1, result.stdout, result.stderr)
+        results.append(result.returncode)
+        return ExecResult(result.returncode, result.stdout, result.stderr)
+
+    incus = Mock()
+    incus.exec_bytes.side_effect = execute
+    monkeypatch.setattr("jailbee.web.chat.target", lambda *args: (None, incus, "alpha-1"))
+    send = Mock(return_value=Outcome("delivered", "Delivered"))
+    monkeypatch.setattr("jailbee.agent_input.send", send)
+    pin = PinHolder(generate=pin_sequence())
+    deps = WebDeps(snapshot_source=FakeSourceFactory(), engine=get_engine(), pin=pin,
+                   agent_homes={"alpha": [("claude", home)]}.get)
+    with TestClient(create_app(deps)) as client:
+        token = client.post("/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "reader"}).json()["token"]
+        response = client.post(f"/api/repos/alpha/sessions/claude/{SESSION_A}/messages",
+                               files={"files": ("a.txt", b"payload")}, headers={"Authorization": f"Bearer {token}"})
+    if obstacle == "none":
+        assert response.json()["code"] == "delivered"
+        assert paths[0].read_bytes() == b"payload"
+        assert stat.S_IMODE(paths[0].stat().st_mode) == 0o600
+        assert stat.S_IMODE(paths[0].parent.stat().st_mode) == 0o700
+        assert stat.S_IMODE(paths[0].parent.parent.stat().st_mode) == 0o700
+    else:
+        assert response.status_code == 500
+        assert results[0] != 0
+        send.assert_not_called()
+        assert list(outside.iterdir()) == []
+        if obstacle == "existing_file":
+            assert paths[0].read_bytes() == b"original"
+        if obstacle == "partial_write":
+            assert results == [1, 0]
+            assert not paths[0].exists()
+
+
 @pytest.mark.parametrize("failure", ["file", "request", "count"])
 @pytest.mark.parametrize("length", ["missing", "dishonest"])
 def test_upload_limits_apply_to_received_bytes(home, monkeypatch, failure, length):

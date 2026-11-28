@@ -112,7 +112,8 @@ for part in ('jailbee-uploads',sys.argv[1]):
  except FileExistsError: pass
  new=os.open(part,os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,dir_fd=fd)
  os.close(fd); fd=new
-out=os.open(sys.argv[2],os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,0o600,dir_fd=fd)
+try: out=os.open(sys.argv[2],os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,0o600,dir_fd=fd)
+except FileExistsError: sys.exit(73)
 with os.fdopen(out,'wb') as f:
  while True:
   chunk=sys.stdin.buffer.read(65536)
@@ -174,6 +175,9 @@ def write(
                 input_file=attachment.file, timeout=30 + (size + 1048575) // 1048576
             )
             if result.returncode:
+                if result.returncode == 73:
+                    # The exclusive open refused a pre-existing file we do not own.
+                    attempted.remove(path)
                 raise RuntimeError("Attachment write failed")
     except Exception as exc:
         for path in attempted:
