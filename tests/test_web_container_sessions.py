@@ -600,6 +600,27 @@ def test_multipart_refusal_and_unexpected_paste_failure_are_audited(home, monkey
     assert incus.exec_bytes.call_count == {"target": 0, "paste": 1, "write": 2}[failure]
 
 
+@pytest.mark.parametrize("body, content_type", [
+    (b"", "multipart/form-data"),
+    (b'--test\r\nContent-Disposition: form-data; filename="a"\r\n\r\nx\r\n--test--\r\n', "multipart/form-data; boundary=test"),
+    (b"invalid framing", "multipart/form-data; boundary=test"),
+])
+def test_malformed_multipart_is_not_reported_as_oversized(home, monkeypatch, body, content_type):
+    from unittest.mock import Mock
+
+    incus = Mock()
+    monkeypatch.setattr("jailbee.web.chat.target", lambda *args: (None, incus, "alpha-1"))
+    pin = PinHolder(generate=pin_sequence())
+    deps = WebDeps(snapshot_source=FakeSourceFactory(), engine=get_engine(), pin=pin,
+                   agent_homes={"alpha": [("claude", home)]}.get)
+    with TestClient(create_app(deps)) as client:
+        token = client.post("/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "reader"}).json()["token"]
+        response = client.post(f"/api/repos/alpha/sessions/claude/{SESSION_A}/messages",
+                               content=body, headers={"Authorization": f"Bearer {token}", "content-type": content_type})
+        assert response.status_code in (400, 422)
+    incus.exec_bytes.assert_not_called()
+
+
 def test_truncated_multipart_never_delivers_completed_first_file(home, monkeypatch):
     from unittest.mock import Mock
 

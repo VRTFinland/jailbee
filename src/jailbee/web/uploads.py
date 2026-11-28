@@ -26,6 +26,10 @@ class Attachment:
     file: BinaryIO
 
 
+class _UploadLimitError(MultiPartException):
+    """The form is valid but exceeds an upload limit."""
+
+
 class _LimitedParser(MultiPartParser):
     def __init__(self, request: Request, limits: RemoteWebUploadsConfig) -> None:
         self.file_limit = limits.max_file_mib * 1024 * 1024
@@ -49,7 +53,7 @@ class _LimitedParser(MultiPartParser):
         async for chunk in request.stream():
             size += len(chunk)
             if size > limits.max_request_mib * 1024 * 1024:
-                raise MultiPartException("Request exceeds upload size limit")
+                raise _UploadLimitError("Request exceeds upload size limit")
             yield chunk
 
     def on_part_begin(self) -> None:
@@ -60,7 +64,7 @@ class _LimitedParser(MultiPartParser):
         if self._current_part.file is not None:
             self.file_size += end - start
             if self.file_size > self.file_limit:
-                raise MultiPartException("File exceeds upload size limit")
+                raise _UploadLimitError("File exceeds upload size limit")
         super().on_part_data(data, start, end)
 
 
@@ -71,7 +75,10 @@ async def parse(request: Request, limits: RemoteWebUploadsConfig) -> tuple[str, 
         parser = _LimitedParser(request, limits)
         form = await parser.parse()
     except MultiPartException as exc:
-        raise HTTPException(status_code=413, detail=str(exc)) from exc
+        limited = isinstance(exc, _UploadLimitError) or str(exc).startswith(
+            ("Too many files.", "Too many fields.", "Part exceeded maximum size")
+        )
+        raise HTTPException(status_code=413 if limited else 400, detail=str(exc)) from exc
     if not parser.complete:
         await form.close()
         for file in parser._files_to_close_on_error:
