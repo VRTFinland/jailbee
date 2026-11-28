@@ -116,6 +116,7 @@ def test_composer_delivery_and_refusal(
     # A dialog opening after availability was checked refuses without any terminal write.
     writes = incus.exec_with_input.call_count
     calls = len(incus.exec.call_args_list)
+
     def open_dialog_on_post(route: Route) -> None:
         (live / "session.json").write_text(
             json.dumps(
