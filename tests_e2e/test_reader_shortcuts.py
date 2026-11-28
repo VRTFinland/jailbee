@@ -38,7 +38,7 @@ def test_keyboard_answer_round_and_shortcut_help(
     page.locator("body").click(position={"x": 1, "y": 100})
     page.keyboard.press("?")
     dialog = page.get_by_role("dialog", name="Keyboard shortcuts")
-    expect(dialog).to_contain_text("Open jump panel")
+    expect(dialog).to_contain_text("Open Jump to menu")
     page.keyboard.press("Escape")
     expect(dialog).to_have_count(0)
     menu = page.get_by_role("button", name="Quick settings")
