@@ -12,9 +12,15 @@ from fastapi.staticfiles import StaticFiles
 
 from jailbee.web.context import WebContext, WebDeps
 from jailbee.web.origin_guard import HostPolicy, OriginGuard
-from jailbee.web.routes import auth_routes, container_routes, file_routes, repo_routes, ws_routes
+from jailbee.web.routes import (
+    auth_routes,
+    container_routes,
+    file_routes,
+    push_routes,
+    repo_routes,
+    ws_routes,
+)
 from jailbee.web.security_headers import SecurityHeaders
-from jailbee.web.routes import push_routes
 
 __all__ = ["WebDeps", "create_app"]
 

@@ -20,9 +20,9 @@ from jailbee.web.auth import Clock, PinHolder, RateLimiter, SessionStore, utcnow
 from jailbee.web.auth_admin import TotpVerifier
 from jailbee.web.fido2_auth import Fido2Auth
 from jailbee.web.notification_settings import NotificationSettingsStore
+from jailbee.web.push_delivery import PushDelivery
 from jailbee.web.push_keys import VapidKeys, default_key_path
 from jailbee.web.push_subscriptions import PushSubscriptionStore
-from jailbee.web.push_delivery import PushDelivery
 from jailbee.web.push_transport import PushSend, send_push
 from jailbee.web.repo_sessions import (
     AgentHomes,

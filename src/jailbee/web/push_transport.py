@@ -1,4 +1,5 @@
 """The only push-provider network boundary: encrypted, bounded, never redirects."""
+
 from __future__ import annotations
 
 import json
@@ -21,7 +22,9 @@ class PushDeliveryError(Exception):
 
 
 class NoRedirectSession(requests.Session):
-    def request(self, method: str, url: str | bytes, *args: Any, **kwargs: Any) -> requests.Response:
+    def request(
+        self, method: str, url: str | bytes, *args: Any, **kwargs: Any
+    ) -> requests.Response:
         validate_endpoint(url.decode("ascii") if isinstance(url, bytes) else url)
         kwargs["allow_redirects"] = False
         return super().request(method, url, *args, **kwargs)
@@ -34,9 +37,12 @@ def send_push(subscription: PushSubscription, payload: dict[str, Any], keys: Vap
             session.trust_env = False
             response = webpush(
                 subscription_info=subscription.model_dump(exclude_none=True),
-                data=json.dumps(payload), vapid_private_key=str(keys.path),
+                data=json.dumps(payload),
+                vapid_private_key=str(keys.path),
                 vapid_claims={"sub": "mailto:notifications@localhost"},
-                content_encoding="aes128gcm", timeout=10, ttl=300,
+                content_encoding="aes128gcm",
+                timeout=10,
+                ttl=300,
                 requests_session=session,
             )
         if not isinstance(response, requests.Response) or not 200 <= response.status_code < 300:

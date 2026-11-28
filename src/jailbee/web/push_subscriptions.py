@@ -1,4 +1,5 @@
 """Validated push addresses and additive per-login storage (never bearer tokens)."""
+
 from __future__ import annotations
 
 import base64
@@ -15,17 +16,29 @@ from jailbee.web.auth import SESSION_TTL
 
 if TYPE_CHECKING:
     from datetime import datetime
+
     from sqlalchemy.engine import Engine
 
 
 def validate_endpoint(value: str) -> str:
     parsed = urlsplit(value)
     host = parsed.hostname or ""
-    allowed = host in {"fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com"}
+    allowed = host in {
+        "fcm.googleapis.com",
+        "updates.push.services.mozilla.com",
+        "web.push.apple.com",
+    }
     allowed = allowed or (host.endswith(".push.apple.com") and host != "push.apple.com")
-    if (parsed.scheme != "https" or not allowed or parsed.username is not None
-            or parsed.password is not None or parsed.port not in (None, 443)
-            or parsed.fragment or not parsed.path or any(ord(c) <= 32 for c in value)):
+    if (
+        parsed.scheme != "https"
+        or not allowed
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.port not in (None, 443)
+        or parsed.fragment
+        or not parsed.path
+        or any(ord(c) <= 32 for c in value)
+    ):
         raise ValueError("Expected a trusted HTTPS push provider endpoint")
     return value
 
@@ -70,34 +83,52 @@ class PushSubscription(BaseModel):
 class PushSubscriptionStore:
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
-        self._table = Table("web_push_subscriptions", MetaData(),
-                            Column("session_id", Integer, primary_key=True),
-                            Column("subscription_json", Text, nullable=False))
+        self._table = Table(
+            "web_push_subscriptions",
+            MetaData(),
+            Column("session_id", Integer, primary_key=True),
+            Column("subscription_json", Text, nullable=False),
+        )
         self._table.create(engine, checkfirst=True)
         # SQLite can reuse deleted session ids: revoke must erase device secrets.
         with engine.begin() as conn:
-            conn.execute(text("CREATE TRIGGER IF NOT EXISTS web_push_session_delete "
-                              "AFTER DELETE ON web_session BEGIN "
-                              "DELETE FROM web_push_subscriptions WHERE session_id = OLD.id; END"))
+            conn.execute(
+                text(
+                    "CREATE TRIGGER IF NOT EXISTS web_push_session_delete "
+                    "AFTER DELETE ON web_session BEGIN "
+                    "DELETE FROM web_push_subscriptions WHERE session_id = OLD.id; END"
+                )
+            )
 
     def get(self, session_id: int) -> PushSubscription | None:
         with self._engine.connect() as conn:
-            raw = conn.execute(select(self._table.c.subscription_json).where(
-                self._table.c.session_id == session_id)).scalar_one_or_none()
+            raw = conn.execute(
+                select(self._table.c.subscription_json).where(
+                    self._table.c.session_id == session_id
+                )
+            ).scalar_one_or_none()
         return PushSubscription.model_validate_json(raw) if raw else None
 
     def put(self, session_id: int, value: PushSubscription) -> None:
         if session_id <= 0:
             raise ValueError("A stored login session is required")
-        statement = insert(self._table).values(session_id=session_id, subscription_json=value.model_dump_json(by_alias=True))
+        statement = insert(self._table).values(
+            session_id=session_id, subscription_json=value.model_dump_json(by_alias=True)
+        )
         with self._engine.begin() as conn:
             # The same browser subscription must not survive under an old login.
-            rows = conn.execute(select(self._table.c.session_id, self._table.c.subscription_json)).all()
+            rows = conn.execute(
+                select(self._table.c.session_id, self._table.c.subscription_json)
+            ).all()
             for owner, raw in rows:
                 if PushSubscription.model_validate_json(raw).endpoint == value.endpoint:
                     conn.execute(self._table.delete().where(self._table.c.session_id == owner))
-            conn.execute(statement.on_conflict_do_update(index_elements=["session_id"],
-                          set_={"subscription_json": statement.excluded.subscription_json}))
+            conn.execute(
+                statement.on_conflict_do_update(
+                    index_elements=["session_id"],
+                    set_={"subscription_json": statement.excluded.subscription_json},
+                )
+            )
 
     def delete(self, session_id: int) -> None:
         with self._engine.begin() as conn:
@@ -107,7 +138,9 @@ class PushSubscriptionStore:
         """Only live logins; never slide expiry because a device received push."""
         table = WebSession.__table__  # type: ignore[attr-defined]  # SQLModel creates the SQLAlchemy table at runtime.
         with self._engine.connect() as conn:
-            rows = conn.execute(select(self._table.c.session_id, self._table.c.subscription_json)
+            rows = conn.execute(
+                select(self._table.c.session_id, self._table.c.subscription_json)
                 .join(table, self._table.c.session_id == table.c.id)
-                .where(table.c.last_used_at >= now - SESSION_TTL)).all()
+                .where(table.c.last_used_at >= now - SESSION_TTL)
+            ).all()
         return [(owner, PushSubscription.model_validate_json(raw)) for owner, raw in rows]

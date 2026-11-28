@@ -1,4 +1,5 @@
 """One background state-service consumer, independent of open browser tabs."""
+
 from __future__ import annotations
 
 import asyncio
@@ -16,16 +17,26 @@ log = logging.getLogger(__name__)
 
 
 def notification_payload(notice: UserNotification) -> dict[str, Any]:
-    if (notice.session and notice.agent and notice.prefix
-            and notice.type in {"waiting", "questions", "agent"}):
-        url = "/#/repos/{}/sessions/{}/{}".format(*(quote(v, safe="") for v in
-                  (notice.prefix, notice.agent, notice.session)))
+    if (
+        notice.session
+        and notice.agent
+        and notice.prefix
+        and notice.type in {"waiting", "questions", "agent"}
+    ):
+        url = "/#/repos/{}/sessions/{}/{}".format(
+            *(quote(v, safe="") for v in (notice.prefix, notice.agent, notice.session))
+        )
         if notice.type == "questions":
             url += "?answers=1"
     else:
         url = "/#/containers/" + quote(notice.container, safe="")
-    return {"kind": "notification", "tag": notice.key, "title": notice.title,
-            "body": notice.body or "", "url": url}
+    return {
+        "kind": "notification",
+        "tag": notice.key,
+        "title": notice.title,
+        "body": notice.body or "",
+        "url": url,
+    }
 
 
 class PushDelivery:
@@ -78,17 +89,25 @@ class PushDelivery:
     async def deliver(self, notice: UserNotification) -> None:
         """Extension seam for close pushes; all provider work is outside DB scopes."""
         visible_at_arrival = {owner for owner, shown in self._presence.values() if shown}
-        subscriptions = await asyncio.to_thread(self.ctx.push_subscriptions.active, self.ctx.deps.clock())
+        subscriptions = await asyncio.to_thread(
+            self.ctx.push_subscriptions.active, self.ctx.deps.clock()
+        )
         for session_id, subscription in subscriptions:
             if session_id in visible_at_arrival:
                 continue
             prefs = await asyncio.to_thread(self.ctx.notification_settings.get, session_id)
-            if not prefs.browser_enabled or notice.type not in prefs.enabled_types or self.visible(session_id):
+            if (
+                not prefs.browser_enabled
+                or notice.type not in prefs.enabled_types
+                or self.visible(session_id)
+            ):
                 continue
             # A failed device must not prevent delivery to the other devices.
             for attempt in range(2):
                 try:
-                    await asyncio.to_thread(self.send, subscription, notification_payload(notice), self.ctx.push_keys)
+                    await asyncio.to_thread(
+                        self.send, subscription, notification_payload(notice), self.ctx.push_keys
+                    )
                     break
                 except PushDeliveryError as exc:
                     if exc.status not in (None, 429) and (exc.status is None or exc.status < 500):

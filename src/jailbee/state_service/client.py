@@ -318,7 +318,11 @@ class StateClient:
     def notification_connection(self) -> int | None:
         """Generation only after the authoritative notification replay arrives."""
         with self._lock:
-            return self._connection_generation if self._sock is not None and self._notifications_synced else None
+            return (
+                self._connection_generation
+                if self._sock is not None and self._notifications_synced
+                else None
+            )
 
     def action_connection(self) -> int | None:
         """Generation of the connected socket after its action replay completes."""

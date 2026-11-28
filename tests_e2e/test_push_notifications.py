@@ -1,6 +1,7 @@
 """Service-worker push through Chrome's local harness, never provider enrollment."""
-from collections.abc import Callable
+
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 from playwright.sync_api import Page, expect
@@ -11,22 +12,35 @@ from tests_e2e.server import E2EServer
 
 
 def test_worker_push_shows_tag_and_click_opens_session(
-    make_server: Callable[..., E2EServer], page: Page, tmp_path: Path,
+    make_server: Callable[..., E2EServer],
+    page: Page,
+    tmp_path: Path,
 ) -> None:
     session_id = "44444444-4444-4444-8444-444444444444"
     home = tmp_path / "agent-home"
     project = home / "projects" / "-repos-alpha"
     project.mkdir(parents=True)
-    (project / f"{session_id}.jsonl").write_text(json.dumps({
-        "uuid": "prompt", "sessionId": session_id, "timestamp": "2026-11-28T00:00:00Z",
-        "type": "user", "message": {"role": "user", "content": "Push target session"},
-    }) + "\n")
+    (project / f"{session_id}.jsonl").write_text(
+        json.dumps(
+            {
+                "uuid": "prompt",
+                "sessionId": session_id,
+                "timestamp": "2026-11-28T00:00:00Z",
+                "type": "user",
+                "message": {"role": "user", "content": "Push target session"},
+            }
+        )
+        + "\n"
+    )
     homes = {"alpha": [("claude", home)]}
     server = make_server(agent_homes=homes.get)
     server.push(snapshot_of(repo_group("alpha", container("alpha-one"))))
     page.context.grant_permissions(["notifications"], origin=server.url)
     # Deny actual enrollment in addition to avoiding subscribe() in this harness.
-    page.add_init_script("PushManager.prototype.subscribe = () => Promise.reject(new Error('No provider enrollment in tests'))")
+    page.add_init_script(
+        "PushManager.prototype.subscribe = () => "
+        "Promise.reject(new Error('No provider enrollment in tests'))"
+    )
     log_in_with_pin(page, server.url, server.pin.current)
     with page.context.expect_service_worker() as started:
         page.evaluate("navigator.serviceWorker.register('./notification-worker.js', {scope:'./'})")
@@ -42,18 +56,39 @@ def test_worker_push_shows_tag_and_click_opens_session(
     }""")
     cdp = page.context.new_cdp_session(page)
     registrations = []
-    cdp.on("ServiceWorker.workerRegistrationUpdated", lambda data: registrations.extend(data["registrations"]))
+    cdp.on(
+        "ServiceWorker.workerRegistrationUpdated",
+        lambda data: registrations.extend(data["registrations"]),
+    )
     cdp.send("ServiceWorker.enable")
     page.wait_for_function("navigator.serviceWorker.controller !== null")
     # Registration events are delivered with the enable response in Chrome.
     registration = next(item for item in registrations if item["scopeURL"] == server.url + "/")
-    cdp.send("ServiceWorker.deliverPushMessage", {
-        "origin": server.url, "registrationId": registration["registrationId"],
-        "data": json.dumps({"kind": "notification", "tag": "waiting:s", "title": "Needs input",
-                            "body": "Ready", "url": f"/#/repos/alpha/sessions/claude/{session_id}"}),
-    })
-    page.wait_for_function("async () => (await (await navigator.serviceWorker.ready).getNotifications()).length === 1")
-    assert page.evaluate("async () => (await (await navigator.serviceWorker.ready).getNotifications())[0].tag") == "waiting:s"
+    cdp.send(
+        "ServiceWorker.deliverPushMessage",
+        {
+            "origin": server.url,
+            "registrationId": registration["registrationId"],
+            "data": json.dumps(
+                {
+                    "kind": "notification",
+                    "tag": "waiting:s",
+                    "title": "Needs input",
+                    "body": "Ready",
+                    "url": f"/#/repos/alpha/sessions/claude/{session_id}",
+                }
+            ),
+        },
+    )
+    page.wait_for_function(
+        "async () => (await (await navigator.serviceWorker.ready).getNotifications()).length === 1"
+    )
+    assert (
+        page.evaluate(
+            "async () => (await (await navigator.serviceWorker.ready).getNotifications())[0].tag"
+        )
+        == "waiting:s"
+    )
     worker.evaluate("""async () => {
         const [notice] = await self.registration.getNotifications();
         self.dispatchEvent(new NotificationEvent('notificationclick', {notification:notice}));
