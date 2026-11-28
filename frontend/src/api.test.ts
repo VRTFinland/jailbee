@@ -1,5 +1,13 @@
 import {describe, expect, it, vi} from "vitest"
-import {getToken, loginWithLink, loginWithPin, loginWithTotp} from "./api"
+import {apiFetch, getToken, loginWithLink, loginWithPin, loginWithTotp} from "./api"
+
+it('lets the browser set the multipart boundary', async () => {
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response('{}', {status: 200}))
+    vi.stubGlobal('fetch', fetcher)
+    await apiFetch('/api/test', {method: 'POST', body: new FormData()})
+    const headers = fetcher.mock.calls[0]![1]!.headers as Headers
+    expect(headers.has('content-type')).toBe(false)
+})
 
 const unavailable = "The server is not accepting logins right now (is it in setup mode?)"
 

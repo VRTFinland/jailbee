@@ -62,7 +62,17 @@ def test_hello_names_the_device(started: tuple[TestClient, str]) -> None:
     client, token = started
     with client.websocket_connect("/api/ws") as ws:
         ws.send_text(auth(token))
-        assert ws.receive_json() == {"type": "hello", "v": PROTOCOL_VERSION, "device_name": "boox"}
+        assert ws.receive_json() == {
+            "type": "hello",
+            "v": PROTOCOL_VERSION,
+            "device_name": "boox",
+            "uploads": {
+                "enabled": True,
+                "max_file_mib": 25,
+                "max_files": 10,
+                "max_request_mib": 50,
+            },
+        }
 
 
 @pytest.mark.parametrize(

@@ -103,6 +103,54 @@ afterEach(() => {
 })
 
 describe("SessionView", () => {
+    it("renders trailing uploaded files as inert filename chips", async () => {
+        const path = "/tmp/jailbee-uploads/s-1/1732800000000000000-deadbeef-2026-report.txt"
+        const view: TranscriptView = {...transcript, entries: [
+            {kind: "user", id: "upload", timestamp: null, html: `<p>Read this</p><p>[attachment: ${path}]</p>`, meta: false, label: null, expandable: false},
+        ]}
+        const fetchMock = vi.fn<typeof fetch>(async () => jsonResponse(200, view))
+        const {wrapper} = await mountSession(fetchMock)
+        expect(wrapper.text()).toContain("Read this")
+        expect(wrapper.text()).toContain("2026-report.txt")
+        expect(wrapper.text()).not.toContain(path)
+        expect(wrapper.find('a[href*="jailbee-uploads"]').exists()).toBe(false)
+        expect(wrapper.find('img').exists()).toBe(false)
+    })
+    it("keeps non-trailing and non-user attachment text literal while grouping consecutive uploads", async () => {
+        const one = "/tmp/jailbee-uploads/s-1/123-deadbeef-123-notes.txt"
+        const two = "/tmp/jailbee-uploads/s-1/456-1234abcd-photo.png"
+        const line = (path: string) => `[attachment: ${path}]`
+        const user = (id: string, html: string) => ({kind: "user" as const, id, timestamp: null, html, meta: false, label: null, expandable: false})
+        const view: TranscriptView = {...transcript, entries: [
+            user("only", `<p>${line(one)}\n${line(two)}</p>`),
+            user("middle", `<p>${line(one)}\nkeep this</p>`),
+            user("code", `<pre><code>${line(one)}</code></pre>`),
+            {kind: "assistant", id: "assistant", timestamp: null, html: `<p>${line(one)}</p>`, model: "m"},
+        ]}
+        const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, view)))
+        const attachments = wrapper.get('[aria-label="Attachments"]')
+        expect(attachments.text()).toContain("123-notes.txt")
+        expect(attachments.text()).toContain("photo.png")
+        expect(wrapper.text().split(line(one))).toHaveLength(4)
+        expect(wrapper.findAll('[aria-label="Attachments"]')).toHaveLength(1)
+    })
+
+    it("keeps inline code literal before a trailing attachment", async () => {
+        const code = "[attachment: /tmp/jailbee-uploads/s-1/111-aaaaaaaa-one.txt]"
+        const upload = "[attachment: /tmp/jailbee-uploads/s-1/222-bbbbbbbb-two.txt]"
+        const view: TranscriptView = {...transcript, entries: [{kind: "user", id: "u", timestamp: null, text: `\`${code}\`\n${upload}`, html: `<p><code>${code}</code>\n${upload}</p>`, meta: false, label: null, expandable: false}]}
+        const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, view)))
+        expect(wrapper.get("code").text()).toBe(code)
+        expect(wrapper.get('[aria-label="Attachments"]').text()).toBe("two.txt")
+    })
+
+    it("preserves underscores in filenames parsed as Markdown emphasis", async () => {
+        const path = "/tmp/jailbee-uploads/s-1/123-deadbeef-_foo_bar_.txt"
+        const view: TranscriptView = {...transcript, entries: [{kind: "user", id: "u", timestamp: null, text: `[attachment: ${path}]`, html: "<p>[attachment: /tmp/jailbee-uploads/s-1/123-deadbeef-<em>foo_bar</em>.txt]</p>", meta: false, label: null, expandable: false}]}
+        const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, view)))
+        expect(wrapper.get('[aria-label="Attachments"]').text()).toBe("_foo_bar_.txt")
+    })
+
     it("hides disabled chat controls and status while retaining questions", async () => {
         const question = "❓ **Q1** - **Deploy**: Choose.\na) Canary\n➡️ a: Safe"
         const view: TranscriptView = {...transcript, chat: {available: false, code: "permission_denied", message: "Agent chat is disabled"}, entries: [{kind: "assistant", id: "question", timestamp: null, model: "m", html: "<p>Deploy: Choose.</p>", text: question}]}
@@ -170,6 +218,30 @@ describe("SessionView", () => {
         expect(document.activeElement).toBe(note)
         expect(note.value).toBe("keep focus")
         expect(queryByRole(wrapper.element, "textbox", {name: "Message agent"})).toBeNull()
+    })
+
+    it('retains ordered attachments on failure and clears them after success', async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.uploads = {enabled: true, max_file_mib: 25, max_files: 10, max_request_mib: 50}
+        const view: TranscriptView = {...transcript, chat: {available: true, code: 'available', message: ''}}
+        let failed = true
+        const fetchMock = vi.fn<typeof fetch>(async (_input, init) => init?.method === 'POST' ? jsonResponse(failed ? 500 : 200, failed ? {} : {code: 'delivered', message: ''}) : jsonResponse(200, view))
+        const {wrapper} = await mountSession(fetchMock, dashboard)
+        const input = wrapper.get('input[type=file]').element as HTMLInputElement
+        Object.defineProperty(input, 'files', {configurable: true, value: [new File(['one'], 'one.txt'), new File(['two'], 'two.txt')]})
+        await wrapper.get('input[type=file]').trigger('change')
+        await vi.waitFor(() => expect(wrapper.get('[aria-label="Send message"]').attributes('disabled')).toBeUndefined())
+        await wrapper.get('[aria-label="Send message"]').trigger('click')
+        await flushPromises()
+        expect(wrapper.text()).toContain('one.txt')
+        expect(wrapper.text()).toContain('two.txt')
+        failed = false
+        await wrapper.get('[aria-label="Send message"]').trigger('click')
+        await flushPromises()
+        expect(wrapper.text()).not.toContain('one.txt')
+        const posts = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')
+        expect(posts).toHaveLength(2)
+        expect(new Headers(posts[1][1]?.headers).get('Content-Type')).toContain('multipart/form-data; boundary=')
     })
 
     it("sends edited built answers without completing a newer question set", async () => {

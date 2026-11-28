@@ -8,7 +8,7 @@ import Field from "./ui/Field.vue"
 import IconButton from "./ui/IconButton.vue"
 import Button from "./ui/Button.vue"
 
-const props = withDefaults(defineProps<{available: boolean, reason?: string, error?: string, sending?: boolean, awaiting?: boolean, status?: string, initialExpanded?: boolean, set?: {questions: (Question & Partial<AnswerStep>)[]} | null, answers?: Answer[], newer?: boolean, answerKey?: string}>(), {initialExpanded: undefined})
+const props = withDefaults(defineProps<{available: boolean, reason?: string, error?: string, sending?: boolean, awaiting?: boolean, status?: string, initialExpanded?: boolean, uploadsEnabled?: boolean, attachments?: File[], maxFiles?: number, maxFileBytes?: number, maxRequestBytes?: number, set?: {questions: (Question & Partial<AnswerStep>)[]} | null, answers?: Answer[], newer?: boolean, answerKey?: string}>(), {initialExpanded: undefined})
 const freshResult = ref(false)
 const resultDismissed = ref(false)
 let resultTimer: ReturnType<typeof setTimeout> | undefined
@@ -26,11 +26,61 @@ const statusText = computed(() => props.sending ? 'Sending…' :
     (freshResult.value ? props.error || props.status : '') ||
     (!props.available ? props.reason : '') || (!resultDismissed.value ? props.error || props.status : ''))
 const statusError = computed(() => !!props.error && statusText.value === props.error)
-const emit = defineEmits<{send: [text: string]; "send-answers": [text: string]; "build-answers": []; "update:answers": [value: Answer[]]; show: [index: number]; discard: []}>()
+const emit = defineEmits<{send: [text: string]; "send-answers": [text: string]; "build-answers": []; "update:answers": [value: Answer[]]; "update:attachments": [value: File[]]; show: [index: number]; discard: []}>()
 const text = defineModel<string>("draft", {default: ""})
 const saved = readItem("jailbee.composerExpanded")
 const expanded = ref(props.initialExpanded ?? (saved === null ? window.innerWidth >= 900 : saved === "1"))
 const root = ref<HTMLElement | null>(null)
+const fileInput = ref<HTMLInputElement | null>(null)
+const files = computed(() => props.uploadsEnabled ? props.attachments ?? [] : [])
+const previews = ref<string[]>([])
+watch(files, (current) => {
+    previews.value.forEach(url => { if (url) URL.revokeObjectURL(url) })
+    previews.value = current.map(file => /^(image\/(png|jpeg|gif|webp))$/.test(file.type) && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file) : '')
+}, {immediate: true})
+onBeforeUnmount(() => previews.value.forEach(url => { if (url) URL.revokeObjectURL(url) }))
+const requestBaseSize = ref(0)
+const validatingRequest = ref(false)
+let validationGeneration = 0
+watch([files, () => props.maxRequestBytes], async ([current, limit]) => {
+    const generation = ++validationGeneration
+    if (!current.length || limit === undefined) { requestBaseSize.value = 0; validatingRequest.value = false; return }
+    validatingRequest.value = true
+    const form = new FormData()
+    form.append('text', '')
+    current.forEach(file => form.append('files', file))
+    const size = (await new Request('http://localhost/', {method: 'POST', body: form}).blob()).size
+    if (generation === validationGeneration) { requestBaseSize.value = size; validatingRequest.value = false }
+}, {immediate: true})
+const textBytes = computed(() => new TextEncoder().encode(text.value.replace(/\r\n|\r|\n/g, '\r\n')).length)
+const requestTooLarge = computed(() => props.maxRequestBytes !== undefined && requestBaseSize.value + textBytes.value > props.maxRequestBytes)
+const errors = computed(() => {
+    let total = textBytes.value
+    return files.value.map((file, index) => {
+        total += file.size
+        if (props.maxFileBytes !== undefined && file.size > props.maxFileBytes) return 'File exceeds upload size limit'
+        if (props.maxFiles !== undefined && index >= props.maxFiles) return 'Too many files'
+        if ((props.maxRequestBytes !== undefined && total > props.maxRequestBytes) || (requestTooLarge.value && index === files.value.length - 1)) return 'Files and message exceed request size limit'
+        return ''
+    })
+})
+function addFiles(incoming: File[]) {
+    if (props.uploadsEnabled && props.available && !props.sending && !props.awaiting && incoming.length) emit('update:attachments', [...files.value, ...incoming])
+}
+function chooseFile(event: Event) {
+    const input = event.target as HTMLInputElement
+    addFiles(Array.from(input.files ?? []))
+    input.value = ''
+}
+function paste(event: ClipboardEvent) {
+    const images = Array.from(event.clipboardData?.items ?? []).filter(item => item.kind === 'file' && item.type.startsWith('image/')).map(item => item.getAsFile()).filter((file): file is File => !!file)
+    addFiles(images)
+}
+function drop(event: DragEvent) {
+    if (event.dataTransfer?.files.length) event.preventDefault()
+    if (!props.uploadsEnabled) return
+    addFiles(Array.from(event.dataTransfer?.files ?? []))
+}
 const mode = ref<'answer' | 'message'>(props.set ? 'answer' : 'message')
 const pendingAnswer = ref(false)
 watch(() => props.set?.questions.find(q => q.sourceId && !q.older)?.sourceId, (id, old) => { if (id && id !== old) { mode.value = 'answer' } })
@@ -60,7 +110,7 @@ async function toggle(value: boolean) {
     else root.value?.querySelector<HTMLElement>(value ? '.composer-controls textarea' : '.floating-button button')?.focus()
 }
 function send() {
-    if (props.available && !props.sending && !props.awaiting && text.value.trim()) {
+    if (props.available && !props.sending && !props.awaiting && !validatingRequest.value && !errors.value.some(Boolean) && (text.value.trim() || files.value.length)) {
         if (pendingAnswer.value) emit("send-answers", text.value)
         else emit("send", text.value)
     }
@@ -79,20 +129,27 @@ function keydown(event: KeyboardEvent) {
 </script>
 
 <template>
-    <div ref="root" class="composer" :class="{collapsed: !expanded}">
+    <div ref="root" class="composer" :class="{collapsed: !expanded}" @paste="paste" @dragover="$event.preventDefault()" @drop="drop">
         <div class="composer-input">
             <AnswerPanel ref="answerPanel" v-if="set" v-show="expanded && mode === 'answer'" initial-open :visible="expanded && mode === 'answer'" :key="answerKey" :set="set" :answers="answers" :available="available" :busy="sending || awaiting"
                 @update:answers="emit('update:answers', $event)" @send="text = $event; pendingAnswer = true; emit('build-answers'); focusMessage()" @write-message="focusMessage()" @show="emit('show', $event)" @discard="emit('discard')">
                 <template #header><IconButton icon="expand" label="Hide composer" @click="toggle(false)" /></template>
                 <template #sets><p v-if="newer" role="status" class="ui-notice">A newer message arrived. These answers still belong to their original questions.</p></template>
             </AnswerPanel>
+            <div v-for="(file, index) in expanded && mode === 'message' ? files : []" :key="index" class="attachment-chip">
+                <img v-if="previews[index]" :src="previews[index]" alt="" class="attachment-preview" />
+                <span>{{ file.name }} ({{ file.size }} bytes) <span v-if="errors[index]" role="alert">{{ errors[index] }}</span></span>
+                <IconButton icon="close" :label="`Remove ${file.name}`" @click="emit('update:attachments', files.filter((_, i) => i !== index))" />
+            </div>
             <div v-if="expanded && mode === 'message'" class="composer-controls">
+                <input v-if="uploadsEnabled" ref="fileInput" type="file" multiple hidden @change="chooseFile" />
+                <IconButton v-if="uploadsEnabled" icon="add" label="Attach file" :disabled="!available || sending || awaiting" @click="fileInput?.click()" />
                 <Button v-if="set" variant="tonal" :aria-label="`${set.questions.length} ${set.questions.length === 1 ? 'question' : 'questions'}`" @click="openAnswers()">❓ {{ set.questions.length }} {{ set.questions.length === 1 ? 'question' : 'questions' }}</Button>
                 <Field class="message-field" v-model="text" label="Message agent" multiline auto-grow enterkeyhint="send" placeholder="Enter to send"
                     :disabled="!available || sending" :readonly="awaiting" @keydown="keydown" />
                 <IconButton icon="expand" label="Hide composer" @click="toggle(false)" />
                 <IconButton icon="page-up" label="Send message" variant="tonal"
-                    :disabled="!available || sending || awaiting || !text.trim()" @click="send" />
+                    :disabled="!available || sending || awaiting || validatingRequest || errors.some(Boolean) || (!text.trim() && !files.length)" @click="send" />
             </div>
             <div v-if="!expanded" class="floating-button">
                 <IconButton icon="edit-square" variant="tonal" target="row" :label="set?.questions.length ? `Message agent, ${set.questions.length} pending ${set.questions.length === 1 ? 'question' : 'questions'}` : 'Message agent'" @click="toggle(true)" />
@@ -110,6 +167,8 @@ function keydown(event: KeyboardEvent) {
 .floating-button { position: relative; }
 .badge { position: absolute; top: 0; right: 0; min-width: var(--md-space-24); text-align: center; border-radius: var(--md-shape-full); background: var(--md-primary); color: var(--md-on-primary); font-size: var(--md-type-label-small-size); pointer-events: none; }
 .composer-input { width: 100%; min-width: 0; }
+.attachment-chip { display: flex; align-items: center; gap: var(--md-space-8); padding: 0 var(--md-space-8); background: var(--md-surface-container); border-radius: var(--md-shape-small); overflow-wrap: anywhere; }
+.attachment-preview { width: var(--md-target-min); height: var(--md-target-min); object-fit: contain; }
 .composer-controls { display: flex; align-items: end; gap: var(--md-space-8); }
 .composer-controls > .message-field { flex: 1; min-width: 0; }
 .composer-status { margin: 0; height: var(--md-type-body-small-line-height); line-height: var(--md-type-body-small-line-height); font-size: var(--md-type-body-small-size); color: var(--md-on-surface-variant); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

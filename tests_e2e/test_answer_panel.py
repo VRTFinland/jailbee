@@ -47,6 +47,7 @@ def open_questions(
     controls: str = "bar",
     latest: str = QUESTIONS,
     blocks: list[dict[str, object]] | None = None,
+    uploads_enabled: bool = True,
 ) -> tuple[E2EServer, Path, Mock]:
     home = tmp_path / "home"
     project = home / "projects" / "-work-repo"
@@ -85,7 +86,14 @@ def open_questions(
 
     incus.exec.side_effect = execute
     homes = {"work": [("claude", home)]}
-    server = make_server(agent_chat=True, incus_factory=lambda: incus, agent_homes=homes.get)
+    from jailbee.config.models_remote import RemoteWebUploadsConfig
+
+    server = make_server(
+        agent_chat=True,
+        incus_factory=lambda: incus,
+        agent_homes=homes.get,
+        uploads=RemoteWebUploadsConfig(enabled=uploads_enabled),
+    )
     summary = AgentSummary("claude", "busy", None, None, 1, session_ids=(SESSION,))
     server.push(snapshot_of(repo_group("work", container("work-1", agent_status=(summary,)))))
     log_in_with_pin(page, server.url, server.pin.current)

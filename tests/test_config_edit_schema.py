@@ -308,7 +308,8 @@ def test_build_specs_covers_every_config_leaf():
     # remote.web adds the ten `RemotePolicy` leaves: 59 + 10 = 69.
     # The web server's `listen`, `port` and `auth.enabled` make 72;
     # `auth.allow_unauthenticated_remote` makes 73.
-    assert len(build_specs(GlobalConfig)) == 75
+    # Upload settings add four editable fields.
+    assert len(build_specs(GlobalConfig)) == 79
 
 
 def test_a_default_factory_field_reports_its_real_default():

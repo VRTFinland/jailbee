@@ -9,6 +9,7 @@ import ReaderShortcuts from "../components/ReaderShortcuts.vue"
 import AgentComposer from "../components/AgentComposer.vue"
 import Disclosure from "../components/ui/Disclosure.vue"
 import TranscriptEntry from "../components/ui/TranscriptEntry.vue"
+import TranscriptAttachments from "../components/ui/TranscriptAttachments.vue"
 import Button from "../components/ui/Button.vue"
 import Dialog from "../components/ui/Dialog.vue"
 import Field from "../components/ui/Field.vue"
@@ -31,6 +32,8 @@ import {rowStatuses} from "../components/ui/status"
 import {ICON_NAMES} from "../components/ui/material-symbols/paths"
 import iconLicence from "../components/ui/material-symbols/LICENSE?url&no-inline"
 import iconNotice from "../components/ui/material-symbols/NOTICE.md?url&no-inline"
+const sampleAttachment = new File(['example'], 'notes.txt')
+const sampleImage = new File([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a6r8AAAAASUVORK5CYII='), c => c.charCodeAt(0))], 'photo.png', {type: 'image/png'})
 const sampleQuestions = {questions: [{number: 1, title: "Choose an approach", body: "Which approach should we take?", options: [{letter: "a", text: "Keep the current approach"}, {letter: "b", text: "Try a new approach"}], recommendation: "a", start: 0, end: 1}]}
 const mergedQuestions = {questions: [
     {...sampleQuestions.questions[0]!, sourceId: 'message-1', sourceIndex: 0, older: true},
@@ -364,11 +367,14 @@ function typeStyle(token: string): Record<string, string> {
                         <AgentComposer :available="true" :initial-expanded="true" :draft="'First line\nSecond line'" />
                         <AgentComposer :available="true" :initial-expanded="true" :draft="'One\nTwo\nThree\nFour\nFive\nSix\nSeven'" />
                         <AgentComposer :available="true" :initial-expanded="true" status="Delivered" />
+                        <AgentComposer :available="true" :initial-expanded="true" :uploads-enabled="true" :attachments="[sampleAttachment, sampleImage]" />
+                        <AgentComposer :available="true" :initial-expanded="true" :uploads-enabled="true" :attachments="[sampleAttachment]" :max-file-bytes="2" />
                         <div class="composer-floating-sample">
                             <AgentComposer :available="true" :initial-expanded="false" status="Delivered" />
                         </div>
                         <AgentComposer :available="true" :initial-expanded="true" :set="sampleQuestions" :sending="true" />
                         <TranscriptEntry kind="user">Make the title bar one row.</TranscriptEntry>
+                        <TranscriptEntry kind="user"><TranscriptAttachments :html="'<p>Review these files.</p><p>[attachment: /tmp/jailbee-uploads/session/123-deadbeef-report.txt]\n[attachment: /tmp/jailbee-uploads/session/124-1234abcd-screen.png]</p>'" /></TranscriptEntry>
                         <TranscriptEntry>I'll update the reader and run the suite.</TranscriptEntry>
                         <TranscriptEntry kind="user" meta>Agent context</TranscriptEntry>
                         <TranscriptEntry kind="thinking">Considering the next step.</TranscriptEntry>

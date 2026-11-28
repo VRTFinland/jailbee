@@ -633,7 +633,10 @@ is not a wrong PIN.
 Config: `remote.web.listen`, `port`, `auth.enabled`,
 `auth.allow_unauthenticated_remote`, `excluded_repos` and the shared remote
 policy. Source addresses are never trusted: behind a proxy or tunnel every
-request is local.
+request is local. `remote.web.uploads` controls agent-message attachments:
+`enabled` defaults true, `max_file_mib` 25, `max_files` 10 and
+`max_request_mib` 50. Limits must be positive and the request limit at least
+the file limit; restart the web server to apply changes.
 
 ## Config
 

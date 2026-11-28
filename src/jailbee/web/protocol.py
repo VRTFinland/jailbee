@@ -478,6 +478,7 @@ class FrontPageView(BaseModel):
 class ServerHello(_Message):
     type: Literal["hello"] = "hello"
     device_name: str
+    uploads: dict[str, bool | int] = Field(default_factory=dict)
 
 
 class FrontPage(_Message):

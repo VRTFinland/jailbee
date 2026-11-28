@@ -4,6 +4,112 @@ import {beforeEach, describe, expect, it, vi} from "vitest"
 beforeEach(() => localStorage.setItem("jailbee.composerExpanded", "1"))
 import AgentComposer from "./AgentComposer.vue"
 
+it("offers multiple file selection", () => {
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true}})
+    expect(w.get('input[type=file]').attributes('multiple')).toBeDefined()
+})
+
+it("adds dropped files in order and ignores drops when disabled", async () => {
+    const files = [new File(['a'], 'first.txt'), new File(['b'], 'second.txt')]
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true}})
+    await w.trigger('drop', {dataTransfer: {files}})
+    expect(w.emitted('update:attachments')?.[0]).toEqual([files])
+    await w.setProps({uploadsEnabled: false})
+    await w.trigger('drop', {dataTransfer: {files}})
+    expect(w.emitted('update:attachments')).toHaveLength(1)
+    expect(w.find('[aria-label="Attach file"]').exists()).toBe(false)
+})
+
+it("counts multipart framing in the total limit", async () => {
+    const file = new File(['a'], 'a.txt')
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true, attachments: [file], maxRequestBytes: 10}})
+    await vi.waitFor(() => expect(w.get('[role=alert]').text()).toContain('request size'))
+    expect(w.get('[aria-label="Send message"]').attributes('disabled')).toBeDefined()
+})
+
+it("previews safe images and revokes object URLs on removal", async () => {
+    const create = vi.fn(() => 'blob:preview')
+    const revoke = vi.fn()
+    vi.stubGlobal('URL', Object.assign(URL, {createObjectURL: create, revokeObjectURL: revoke}))
+    const image = new File(['x'], 'photo.png', {type: 'image/png'})
+    const svg = new File(['x'], 'unsafe.svg', {type: 'image/svg+xml'})
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true, attachments: [image, svg]}})
+    expect(w.findAll('img')).toHaveLength(1)
+    expect(create).toHaveBeenCalledTimes(1)
+    await w.setProps({attachments: []})
+    expect(revoke).toHaveBeenCalledWith('blob:preview')
+    w.unmount()
+    vi.unstubAllGlobals()
+})
+
+it("reuses multipart framing when the draft changes", async () => {
+    const blob = vi.spyOn(Request.prototype, 'blob')
+    const file = new File(['x'], 'a.txt')
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true, attachments: [file], maxRequestBytes: 10000}})
+    await vi.waitFor(() => expect(blob).toHaveBeenCalledTimes(1))
+    await w.get('textarea').setValue('first')
+    await w.get('textarea').setValue('second\nline')
+    expect(blob).toHaveBeenCalledTimes(1)
+    w.unmount()
+    blob.mockRestore()
+})
+
+it("counts CRLF normalization in multipart text", async () => {
+    const file = new File(['x'], 'a.txt')
+    const form = new FormData()
+    form.append('text', '')
+    form.append('files', file)
+    const base = (await new Request('http://localhost/', {method: 'POST', body: form}).blob()).size
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true, attachments: [file], draft: 'a\nb', maxRequestBytes: base + 3}})
+    await vi.waitFor(() => expect(w.get('[role=alert]').text()).toContain('request size'))
+})
+
+it("includes UTF-8 text bytes in the request limit", async () => {
+    const file = new File(['x'], 'a.txt')
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true, attachments: [file], draft: 'éé', maxRequestBytes: 4}})
+    expect(w.get('[role=alert]').text()).toContain('request size')
+})
+
+it("pastes images without intercepting ordinary text", async () => {
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true}})
+    const image = new File(['a'], 'image.png', {type: 'image/png'})
+    const event = new Event('paste', {bubbles: true, cancelable: true})
+    Object.defineProperty(event, 'clipboardData', {value: {items: [{kind: 'file', type: 'image/png', getAsFile: () => image}, {kind: 'string', type: 'text/plain'}]}})
+    w.get('textarea').element.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(false)
+    expect(w.emitted('update:attachments')?.[0]).toEqual([[image]])
+    await w.setProps({uploadsEnabled: false})
+    w.get('textarea').element.dispatchEvent(event)
+    expect(w.emitted('update:attachments')).toHaveLength(1)
+})
+
+it("shows ordered chips and marks the file exceeding the count", async () => {
+    const files = [new File(['a'], 'first.txt'), new File(['b'], 'second.txt')]
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true, attachments: files, maxFiles: 1}})
+    expect(w.text().indexOf('first.txt')).toBeLessThan(w.text().indexOf('second.txt'))
+    expect(w.get('[role=alert]').text()).toContain('Too many')
+    expect(w.get('[aria-label="Send message"]').attributes('disabled')).toBeDefined()
+    await w.get('[aria-label="Remove second.txt"]').trigger('click')
+    expect(w.emitted('update:attachments')?.[0]).toEqual([[files[0]]])
+})
+
+it("blocks an oversized attachment before send", async () => {
+    const file = new File(["abc"], "notes.txt")
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true, attachments: [file], maxFileBytes: 2}})
+    expect(w.text()).toContain("File exceeds")
+    expect(w.get('[aria-label="Send message"]').attributes('disabled')).toBeDefined()
+})
+
+it("allows an attachment-only message and removal", async () => {
+    const file = new File(["abc"], "notes.txt")
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true, attachments: [file]}})
+    expect(w.text()).toContain("notes.txt")
+    await w.get('[aria-label="Send message"]').trigger('click')
+    expect(w.emitted('send')?.[0]).toEqual([""])
+    await w.get('[aria-label="Remove notes.txt"]').trigger('click')
+    expect(w.emitted('update:attachments')?.[0]).toEqual([[]])
+})
+
 describe("agent composer", () => {
     it("shows the current question on opening and navigating answers", async () => {
         const question = {title: 'Choose', body: 'Pick', options: [], recommendation: null, start: 0, end: 1}

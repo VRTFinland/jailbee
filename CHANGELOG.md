@@ -10,6 +10,12 @@ before editing `## Unreleased`.
 
 ### Added
 
+- The web transcript reader displays embedded images as lazy thumbnails with a
+  full-size view. Its composer accepts file attachments through the picker,
+  image paste and drag-and-drop, with removable chips and configurable streaming
+  limits. Files are written as the container user before sending their paths;
+  trailing attachment lines appear as file-name chips in the transcript
+  ([#179](https://github.com/VRTFinland/jailbee/issues/179)).
 - The web transcript reader shows live agent state and a title-bar down arrow
   that indicates follow state and counts unseen or pending messages. Returning
   to the end reveals pending entries and resumes follow; no jump control covers

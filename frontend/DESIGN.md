@@ -28,6 +28,7 @@ All live in `src/components/ui/`.
 |---|---|---|
 | A collapsible tool summary | `Disclosure` | `label`, `error`, `v-model:open`; bundled chevron, monospace summary and tonal surface. |
 | A transcript entry | `TranscriptEntry` | `kind` user/assistant/thinking/orphan and `meta`; user prompts use primary-container, meta uses a quiet hairline. Sanitised Markdown remains document content in its slot, not primitive internals. The containing view owns outer entry spacing. |
+| Sent transcript attachments | `TranscriptAttachments` | Renders trailing upload lines in user-message HTML as inert filename chips; no previews or file requests. Other text and code stay literal. The Reader gallery shows this state. |
 | A command with a text label | `Button` | `variant`: `primary` (one per screen), `tonal`, `text`, `danger`. Optional leading `icon`. `type="submit"` inside a form. |
 | A command shown only as an icon | `IconButton` | `label` is required and becomes the accessible name. The hit target is `--md-target-min`. `variant="text"` is transparent; `variant="tonal"` gives floating controls an opaque surface and an e-ink hairline. In the e-ink theme or profile a disabled icon button keeps its space but draws no glyph or outline. |
 | An on/off setting | `Switch` | `v-model` boolean, `label` required. Not for a one-off action: use a `Button`. |
@@ -98,6 +99,11 @@ polite status line only when it has text. The card has no bottom padding beyond
 the reader's safe-area guard; the reader measures its actual height for trailing
 transcript clearance. Explicit question/reply jumps temporarily reserve header
 alignment space, released on return to the transcript end or session change.
+When uploads are enabled, the message field offers an attach control and a
+removable name-and-size chips above the controls; oversized attachments and
+count or request limit errors appear on the affected chip. Safe raster images
+have previews. A failed send retains both files and draft. The Reader
+gallery shows the attachment state in every theme and profile.
 The Reader gallery includes empty, multiline, overflowing,
 status and collapsed samples in every theme and display profile. Page shortcuts
 `j`, `/`, `.` and `?` open Jump, focus messaging, open answers and show the

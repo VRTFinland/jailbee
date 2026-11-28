@@ -17,7 +17,7 @@ import tempfile
 import time
 from collections.abc import Collection, Generator, Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, BinaryIO
 
 import yaml
 
@@ -862,6 +862,7 @@ class Incus:
         cmd: list[str],
         *,
         input_bytes: bytes | None = None,
+        input_file: BinaryIO | None = None,
         uid: int | None = None,
         gid: int | None = None,
         cwd: str | None = None,
@@ -884,8 +885,12 @@ class Incus:
         )
         if self.dry_run:
             return ExecResult(0, b"", b"")
+        if input_bytes is not None and input_file is not None:
+            raise ValueError("Specify either input_bytes or input_file")
         stdin_kwargs: dict[str, Any] = (
-            {"stdin": subprocess.DEVNULL} if input_bytes is None else {"input": input_bytes}
+            {"input": input_bytes}
+            if input_bytes is not None
+            else {"stdin": input_file if input_file is not None else subprocess.DEVNULL}
         )
         bounded_timeout = self._bounded_timeout(timeout, args)
         try:

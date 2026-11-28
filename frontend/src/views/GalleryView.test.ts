@@ -112,7 +112,8 @@ describe("GalleryView", () => {
             expect(switches.map((s) => [s.attributes("aria-checked"), s.attributes("disabled") !== undefined]))
                 .toEqual([["true", false], ["false", false], ["true", true], ["false", true], ["false", false]])
             const primitives = panel.findAll('.group').filter(group => group.get('.group-title').text() !== 'Container cards')
-            expect(primitives.flatMap(group => group.findAll(".status-chip")).map((c) => c.attributes("data-status"))).toEqual([
+            const statusGroups = primitives.filter(group => ["Status chips", "List rows"].includes(group.get('.group-title').text()))
+            expect(statusGroups.flatMap(group => group.findAll(".status-chip")).map((c) => c.attributes("data-status"))).toEqual([
                 "running", "frozen", "stopped", "booting", "autostart", "job", "failed",
                 "waiting", "busy", "idle", "shell", "error", "error", "unknown", "idle", "busy",
                 "running", "booting", "failed", // the list rows' trailing chips

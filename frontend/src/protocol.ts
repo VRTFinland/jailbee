@@ -119,10 +119,13 @@ export interface FrontPageView {
     filters?: Partial<Record<Exclude<ContainerFilter, "all">, ContainerFilterRows>>
 }
 
+export interface UploadSettings { enabled: boolean; max_file_mib: number; max_files: number; max_request_mib: number }
+
 export interface ServerHello {
     type: "hello"
     v: number
     device_name: string
+    uploads?: UploadSettings
 }
 
 export interface FrontPage {

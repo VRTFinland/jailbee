@@ -3788,6 +3788,13 @@ Server keys:
 | `port` | `8910` | TCP port (1-65535). |
 | `auth.enabled` | `true` | Require a login. `false` serves everything without one; never relaxed based on the request's source address, because a proxy or tunnel makes every request local. |
 | `auth.allow_unauthenticated_remote` | `false` | With `auth.enabled: false`, allow a non-loopback `listen`. Otherwise the server refuses to start. |
+| `uploads.enabled` | `true` | Allow attachments in messages to an agent. |
+| `uploads.max_file_mib` | `25` | Maximum size of each uploaded file in MiB. |
+| `uploads.max_files` | `10` | Maximum number of files per message. |
+| `uploads.max_request_mib` | `50` | Maximum multipart request size in MiB, including form overhead. |
+
+Upload limits must be at least 1, and the request limit must be at least the
+per-file limit. Changes take effect when the web server restarts.
 
 `jb remote web serve --listen/--port` override the first two for one run.
 Login methods are managed with `jb remote web auth`, not in YAML; see

@@ -14,6 +14,7 @@ import {
     type FrontPageView,
     type RenderedEntry,
     type ServerMessage,
+    type UploadSettings,
 } from "./protocol"
 import type {SocketHandlers} from "./socket"
 
@@ -31,6 +32,7 @@ export interface DashboardState {
     connected: boolean
     outdated: boolean
     device: string
+    uploads: UploadSettings | null
     cardSettings: CardSettings | null
     cardSettingsError: string | null
     cardSettingsPending: boolean
@@ -61,6 +63,7 @@ export class Dashboard {
         connected: false,
         outdated: false,
         device: "",
+        uploads: null,
         cardSettings: null,
         cardSettingsError: null,
         cardSettingsPending: false,
@@ -198,6 +201,7 @@ export class Dashboard {
             }
             case "hello":
                 this.state.device = message.device_name
+                this.state.uploads = message.uploads ?? null
                 this.socket?.send({type: "get_card_settings", v: PROTOCOL_VERSION})
                 for (const entry of this.follows.values()) this.subscribe(entry)
                 break
