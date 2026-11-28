@@ -11,11 +11,16 @@ import {useRoute, useRouter} from "vue-router"
 import {useDashboard} from "./dashboard"
 import {rememberResumePath, takeResumePath} from "./router"
 import {createNotificationBadge} from "./notificationBadge"
+import {BrowserNotifications} from './browserNotifications'
 
 const route = useRoute()
 const router = useRouter()
 const dashboard = useDashboard()
 const notificationBadge = createNotificationBadge()
+const browserNotifications = new BrowserNotifications(target => router.push(target), key => dashboard?.resolveNotification(key))
+watch(() => [dashboard?.state.notifications, dashboard?.state.notificationSettings] as const, ([notices, prefs]) => {
+    if (prefs) browserNotifications.update(notices ?? [], prefs)
+}, {deep: true})
 watch(() => dashboard?.state.notifications.filter(entry => !entry.resolved).length ?? 0,
     count => notificationBadge.update(count), {immediate: true})
 const settingsOpen = ref(false)
@@ -91,8 +96,13 @@ watch(
     () => (route.matched.length === 0 ? null : route.meta.public === true),
     (isPublic) => {
         if (isPublic === null || dashboard === null) return
-        if (isPublic) dashboard.stop()
-        else dashboard.start()
+        if (isPublic) {
+            dashboard.stop()
+            browserNotifications.dispose()
+        } else {
+            dashboard.start()
+            void dashboard.loadNotificationSettings()
+        }
     },
     {immediate: true},
 )
@@ -166,6 +176,7 @@ onBeforeUnmount(() => {
     document.removeEventListener("visibilitychange", checkMode)
     dashboard?.stop()
     notificationBadge.dispose()
+    browserNotifications.dispose()
     bannerObserver?.disconnect()
     document.documentElement.style.removeProperty("--app-banner-height")
 })

@@ -4,6 +4,7 @@
 // it with useDashboard().
 import {inject, reactive, type InjectionKey} from "vue"
 import {apiFetch} from "./api"
+import type {NotificationSettings} from './browserNotifications'
 
 export interface FileRoot {name: string; path: string | null; state: string}
 import {
@@ -39,6 +40,9 @@ export type SocketFactory = (handlers: SocketHandlers) => SocketLike
 
 export interface DashboardState {
     notifications: UserNotification[]
+    notificationSettings: NotificationSettings | null
+    notificationSettingsError: string | null
+    notificationSettingsPending: boolean
     bulkActions: BulkVerb[]
     actionsDisabled: boolean
     actionMenus: Record<string, ActionMenuItem[]>
@@ -94,6 +98,9 @@ function opensOutput(argv: string[]): boolean {
 export class Dashboard {
     readonly state = reactive<DashboardState>({
         notifications: [],
+        notificationSettings: null,
+        notificationSettingsError: null,
+        notificationSettingsPending: false,
         bulkActions: [],
         actionsDisabled: true,
         actionMenus: {},
@@ -203,6 +210,11 @@ export class Dashboard {
     stop(): void {
         this.active = false
         this.state.notifications = []
+        this.notificationSettingsEpoch++
+        this.notificationSettingsLoad = null
+        this.state.notificationSettings = null
+        this.state.notificationSettingsError = null
+        this.state.notificationSettingsPending = false
         this.rootsEpoch++
         this.rootsAbort?.abort()
         this.rootsAbort = null
@@ -267,6 +279,41 @@ export class Dashboard {
         if (this.state.activeQuestion?.entry_id === this.state.activeAction) this.answerQuestion('later')
         this.state.activeAction = null
         this.questionAttention({interacted: true, suspended: document.hidden, on_top: true, overlay: 'none'})
+    }
+
+    private notificationSettingsEpoch = 0
+    private notificationSettingsLoad: Promise<void> | null = null
+
+    loadNotificationSettings(): Promise<void> {
+        if (this.state.notificationSettings) return Promise.resolve()
+        if (this.notificationSettingsLoad) return this.notificationSettingsLoad
+        const epoch = this.notificationSettingsEpoch
+        this.notificationSettingsLoad = apiFetch<NotificationSettings>('/api/session/notifications')
+            .then(value => {
+                if (epoch !== this.notificationSettingsEpoch) return
+                this.state.notificationSettings = value
+                this.state.notificationSettingsError = null
+            })
+            .catch(() => {
+                if (epoch === this.notificationSettingsEpoch) this.state.notificationSettingsError = 'Notification settings unavailable. A logged-in device is required.'
+            })
+            .finally(() => { if (epoch === this.notificationSettingsEpoch) this.notificationSettingsLoad = null })
+        return this.notificationSettingsLoad
+    }
+
+    async saveNotificationSettings(value: NotificationSettings): Promise<void> {
+        if (this.state.notificationSettingsPending) return
+        const epoch = this.notificationSettingsEpoch
+        this.state.notificationSettingsPending = true
+        this.state.notificationSettingsError = null
+        try {
+            const saved = await apiFetch<NotificationSettings>('/api/session/notifications', {method: 'PUT', body: JSON.stringify(value)})
+            if (epoch === this.notificationSettingsEpoch) this.state.notificationSettings = saved
+        } catch {
+            if (epoch === this.notificationSettingsEpoch) this.state.notificationSettingsError = 'Notification settings could not be saved. Please try again.'
+        } finally {
+            if (epoch === this.notificationSettingsEpoch) this.state.notificationSettingsPending = false
+        }
     }
 
     resolveNotification(key: string): void {

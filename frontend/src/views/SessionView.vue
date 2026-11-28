@@ -417,6 +417,14 @@ function markScrollKey(event: KeyboardEvent) {
     if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) markScrollIntent(event)
 }
 
+watch([() => route.query.answers, answerSet, composerEl], async ([requested, questions, composer]) => {
+    if (requested !== '1' || !questions || !composer) return
+    await nextTick()
+    void composer.openAnswers()
+    const {answers: _answers, ...query} = route.query
+    await router.replace({query, hash: route.hash})
+}, {flush: 'post'})
+
 watch(answerSet, () => {
     clearQuestionHighlight()
     void nextTick(() => {

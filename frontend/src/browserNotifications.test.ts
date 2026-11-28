@@ -1,0 +1,70 @@
+import {afterEach, beforeEach, expect, it, vi} from 'vitest'
+import {BrowserNotifications, defaultNotificationSettings} from './browserNotifications'
+import type {UserNotification} from './protocol'
+
+const notice = (patch: Partial<UserNotification> = {}): UserNotification => ({key: 'waiting:s', type: 'waiting', container: 'box', session: 's', prefix: 'repo', agent: 'claude', source: null, repo_root: null, title: 'box needs attention', body: 'Permission needed', created_at: '2026-11-28T00:00:00Z', resolved: false, ...patch})
+let shown: FakeNotification[]
+class FakeNotification {
+    static permission = 'granted'
+    onclick: (() => void) | null = null
+    close = vi.fn()
+    constructor(readonly title: string, readonly options: NotificationOptions) { shown.push(this) }
+}
+beforeEach(() => { shown = []; vi.stubGlobal('Notification', FakeNotification); vi.stubGlobal('isSecureContext', true); vi.spyOn(document, 'hidden', 'get').mockReturnValue(true) })
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
+
+it('shows hidden-tab notices with stable tags, replaces updates and closes resolution', () => {
+    const delivery = new BrowserNotifications(vi.fn(), vi.fn())
+    const prefs = {...defaultNotificationSettings(), browser_enabled: true}
+    delivery.update([notice()], prefs)
+    expect(shown).toHaveLength(1)
+    expect(shown[0].title).toBe('box needs attention')
+    expect(shown[0].options).toMatchObject({tag: 'waiting:s', body: 'Permission needed'})
+    delivery.update([notice()], prefs)
+    expect(shown).toHaveLength(1)
+    delivery.update([notice({body: 'Needs Bash'})], prefs)
+    expect(shown).toHaveLength(2)
+    expect(shown[0].close).toHaveBeenCalledOnce()
+    expect(shown[1].options.tag).toBe('waiting:s')
+    delivery.update([notice({resolved: true})], prefs)
+    expect(shown[1].close).toHaveBeenCalledOnce()
+})
+
+it('never alerts for a visible tab or disabled types and never replays on a later state update', () => {
+    const delivery = new BrowserNotifications(vi.fn(), vi.fn())
+    const prefs = {...defaultNotificationSettings(), browser_enabled: true}
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+    delivery.update([notice()], prefs)
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    delivery.update([notice(), notice({key: 'done', type: 'action_succeeded'})], prefs)
+    expect(shown).toHaveLength(0)
+    delivery.update([notice({body: 'Now needs input'})], prefs)
+    expect(shown).toHaveLength(1)
+    delivery.dispose()
+    expect(shown[0].close).toHaveBeenCalledOnce()
+})
+
+it.each([
+    ['questions', 'session', true], ['waiting', 'session', false], ['agent', 'session', false],
+    ['child', 'container', false], ['action_failed', 'container', false],
+] as const)('clicking %s focuses and opens the right view; only one-shot sources acknowledge', (type, name, answers) => {
+    const open = vi.fn(), resolve = vi.fn(), focus = vi.spyOn(window, 'focus').mockImplementation(() => {})
+    const delivery = new BrowserNotifications(open, resolve)
+    delivery.update([notice({type, session: name === 'container' ? null : 's'})], {...defaultNotificationSettings(), browser_enabled: true})
+    shown[0].onclick!()
+    expect(focus).toHaveBeenCalledOnce()
+    expect(open).toHaveBeenCalledWith(name === 'container'
+        ? {name: 'container', params: {name: 'box'}}
+        : {name: 'session', params: {prefix: 'repo', agent: 'claude', sessionId: 's'}, query: answers ? {answers: '1'} : {}})
+    expect(resolve).toHaveBeenCalledTimes(['agent', 'child', 'action_failed'].includes(type) ? 1 : 0)
+})
+
+it('does not throw for unsupported, denied, or failing browser notification implementations', () => {
+    const prefs = {...defaultNotificationSettings(), browser_enabled: true}
+    FakeNotification.permission = 'denied'
+    new BrowserNotifications(vi.fn(), vi.fn()).update([notice()], prefs)
+    expect(shown).toHaveLength(0)
+    FakeNotification.permission = 'granted'
+    vi.stubGlobal('Notification', class { static permission = 'granted'; constructor() { throw new Error('Unsupported platform') } })
+    expect(() => new BrowserNotifications(vi.fn(), vi.fn()).update([notice()], prefs)).not.toThrow()
+})

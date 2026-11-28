@@ -56,6 +56,23 @@ afterEach(() => {
 })
 
 describe("App", () => {
+    it('delivers persisted enabled notifications and closes them when login ends', async () => {
+        setToken('tok')
+        vi.stubGlobal('isSecureContext', true)
+        vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+        const close = vi.fn()
+        const shown = vi.fn()
+        vi.stubGlobal('Notification', class {static permission = 'granted'; close = close; constructor(title: string, options: NotificationOptions) { shown(title, options) }})
+        const {dashboard, sockets, router} = await mountAt('/')
+        dashboard.state.notificationSettings = {browser_enabled: true, enabled_types: ['waiting']}
+        sockets[0].handlers.onMessage({type: 'notifications', v: PROTOCOL_VERSION, entries: [{key: 'wait', type: 'waiting', container: 'alpha-one', session: 's1', title: 'Waiting', body: 'Needs input', created_at: '2026-11-28T12:00:00Z', resolved: false, prefix: 'alpha', repo_root: null, agent: 'claude', source: null}]})
+        await flushPromises()
+        expect(shown).toHaveBeenCalledWith('Waiting', {body: 'Needs input', tag: 'wait'})
+        await router.push('/login')
+        await flushPromises()
+        expect(close).toHaveBeenCalledOnce()
+    })
+
     it("badges the title and favicon from authoritative notifications and clears them on logout", async () => {
         setToken("tok")
         const icon = document.createElement("link")

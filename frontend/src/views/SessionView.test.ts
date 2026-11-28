@@ -84,6 +84,20 @@ async function mountSession(fetchMock: ReturnType<typeof vi.fn<typeof fetch>>, d
     return {wrapper, router}
 }
 
+it('a notification answer link reopens a hidden answer sheet in the current session', async () => {
+    const view = {...transcript, chat: {available: true, code: 'available', message: ''}, entries: [{kind: 'assistant', id: 'q1', timestamp: null, model: 'm', html: '<p>Choose</p>', text: '❓ **Q1** - **Deploy**: Choose.\na) Canary'}]}
+    const fetchMock = vi.fn<typeof fetch>(async () => jsonResponse(200, view))
+    const {router, wrapper} = await mountSession(fetchMock)
+    await wrapper.get('[aria-label="Hide composer"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.composer').classes()).toContain('collapsed')
+    await router.push({query: {answers: '1'}})
+    await flushPromises()
+    expect(wrapper.find('.composer').classes()).not.toContain('collapsed')
+    expect(wrapper.get('[aria-label="Show Q1 in conversation"]').isVisible()).toBe(true)
+    expect(router.currentRoute.value.query.answers).toBeUndefined()
+})
+
 beforeEach(() => {
     localStorage.setItem("jailbee.composerExpanded", "1")
     document.body.innerHTML = ""
