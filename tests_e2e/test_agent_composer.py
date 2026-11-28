@@ -401,14 +401,14 @@ def test_composer_reclaims_phone_width_without_shrinking_touch_targets(
         if width < 600:
             assert panel_box["x"] == pytest.approx(box["x"] + 4)
             assert panel_box["width"] == pytest.approx(box["width"] - 8)
-            for selector in ['.panel-header', '.panel-content', '.steps', 'footer']:
+            for selector in [".panel-header", ".panel-content", ".steps", "footer"]:
                 region = panel.locator(selector).bounding_box()
                 assert region is not None
                 assert region["x"] >= panel_box["x"]
                 assert region["x"] + region["width"] <= panel_box["x"] + panel_box["width"]
-            content = panel.locator('.panel-content').bounding_box()
+            content = panel.locator(".panel-content").bounding_box()
             assert content is not None and content["width"] >= panel_box["width"] - 2
-            for button in panel.locator('button').all():
+            for button in panel.locator("button").all():
                 target = button.bounding_box()
                 assert target is not None and target["width"] >= 48 and target["height"] >= 48
         # Dismiss the offered set so the message-row width is independent of its count chip.

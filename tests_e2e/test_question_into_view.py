@@ -150,15 +150,19 @@ def test_questions_follow_answer_steps_and_reply_is_visible(
 
     def placed(text: str) -> None:
         expect(page.locator(".question-highlight").first).to_contain_text(text)
-        page.wait_for_function("""profile => {
+        page.wait_for_function(
+            """profile => {
             const blocks = [...document.querySelectorAll('.question-highlight')];
             const first = blocks[0].getBoundingClientRect();
             const last = blocks.at(-1).getBoundingClientRect();
             const header = document.querySelector('.title-bar').getBoundingClientRect();
             const composer = document.querySelector('.agent-composer').getBoundingClientRect();
-            if (profile === 'eink') return first.top >= header.bottom - 2 && first.top < composer.top;
+            if (profile === 'eink')
+                return first.top >= header.bottom - 2 && first.top < composer.top;
             return first.top >= header.bottom - 2 && Math.abs(last.bottom - composer.top) <= 3;
-        }""", arg=profile)
+        }""",
+            arg=profile,
+        )
         if profile == "normal":
             spacer = page.evaluate("""() => {
                 const root = document.querySelector('.answer-jump-space');
@@ -167,11 +171,12 @@ def test_questions_follow_answer_steps_and_reply_is_visible(
                 const maximum = document.documentElement.scrollHeight - innerHeight;
                 const blocks = [...document.querySelectorAll('.question-highlight')];
                 const bottom = blocks.at(-1).getBoundingClientRect().bottom + scrollY;
-                const visible = document.querySelector('.agent-composer').getBoundingClientRect().top;
+                const composer = document.querySelector('.agent-composer');
+                const visible = composer.getBoundingClientRect().top;
                 root.classList.add('answer-jump-space');
                 return {destination: bottom - visible, maximum};
             }""")
-            assert spacer is None or spacer['destination'] > spacer['maximum'] + 1, spacer
+            assert spacer is None or spacer["destination"] > spacer["maximum"] + 1, spacer
         expect(page.get_by_role("button", name="Jump to end")).to_have_attribute(
             "data-variant", "tonal"
         )
