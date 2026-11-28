@@ -1,0 +1,17 @@
+# A fictional front page shared with the terminal shots world.
+now: '2026-11-22T12:00:00Z'
+repos:
+  - prefix: harbor
+    containers:
+      - name: studio
+        cpu_percent: 18.0
+        memory_usage: 2147483648
+        agent_status: [{agent: claude, state: idle, since: '2026-11-22T11:57:00Z', count: 1}]
+web:
+  viewport: {width: 960, height: 540}
+  scale: 2
+  theme: light
+  steps:
+    - goto: /
+    - wait: 0.2
+    - shot: home

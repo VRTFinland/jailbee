@@ -21,7 +21,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     fixtures = args.fixtures or sorted((HERE / "fixtures").glob("*.yaml"))
     for fixture in fixtures:
-        for svg in render_world(load_world(fixture), args.out):
+        world = load_world(fixture)
+        if not world.steps:
+            continue
+        for svg in render_world(world, args.out):
             print(svg.relative_to(ROOT) if svg.is_relative_to(ROOT) else svg)
             if not args.no_png:
                 svg_to_png(svg, svg.with_suffix(".png"))
