@@ -58,6 +58,9 @@ if TYPE_CHECKING:
 
     from jailbee.transcripts.base import SessionInfoCache
 
+IMAGE_RECORD_BYTES = 32 * 1024 * 1024
+"""Maximum JSONL record read by an image request, including duplicate tool payloads."""
+
 RESULT_CHARS = 4000
 """A tool result is cut to this many characters; the entry says it was cut."""
 
@@ -281,7 +284,10 @@ def read_image(
                 stream.seek(offset - 1)
                 if stream.read(1) != b"\n":
                     return None
-            record = json.loads(stream.readline())
+            line = stream.readline(IMAGE_RECORD_BYTES + 1)
+            if len(line) > IMAGE_RECORD_BYTES:
+                return None
+            record = json.loads(line)
         if (
             not isinstance(record, dict)
             or record.get("type") != "user"

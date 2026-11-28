@@ -167,7 +167,8 @@ async def session_image(
     )
     image = None
     if located is not None and agent in ("claude", "claude-jb"):
-        image = await run_in_threadpool(read_image, located[1], offset, block, digest, nested)
+        async with ctx.image_reads:
+            image = await run_in_threadpool(read_image, located[1], offset, block, digest, nested)
     if image is None:
         raise HTTPException(status_code=404, detail="Unknown image")
     return Response(

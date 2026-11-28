@@ -396,6 +396,64 @@ def test_image_media_types_and_stale_record(
             assert client.get(url).status_code == 404
 
 
+def test_image_request_refuses_an_oversized_record(client: TestClient, home: Path) -> None:
+    import hashlib
+
+    data = b"\x89PNG\r\n\x1a\nsmall image"
+    import base64
+
+    path = home / "projects" / "-work-repo-other" / f"{SESSION_B}.jsonl"
+    record = {
+        "type": "user",
+        "message": {"content": [{"type": "image", "source": {
+            "type": "base64", "media_type": "image/png",
+            "data": base64.b64encode(data).decode(),
+        }}]},
+        "padding": "x" * (32 * 1024 * 1024),
+    }
+    path.write_text(json.dumps(record) + "\n")
+    digest = hashlib.sha256(b"image/png\0" + data).hexdigest()
+    response = client.get(f"/api/repos/alpha/sessions/claude/{SESSION_B}/images/0/0/{digest}")
+    assert response.status_code == 404
+
+
+def test_image_requests_bound_concurrent_record_reads(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    lock = threading.Lock()
+    active = 0
+    peak = 0
+    two_started = threading.Event()
+    release = threading.Event()
+
+    def read(*args: object) -> tuple[str, bytes]:
+        nonlocal active, peak
+        with lock:
+            active += 1
+            peak = max(peak, active)
+            if active == 2:
+                two_started.set()
+        assert release.wait(10)
+        with lock:
+            active -= 1
+        return "image/png", b"image"
+
+    monkeypatch.setattr("jailbee.web.routes.repo_routes.read_image", read)
+    url = f"/api/repos/alpha/sessions/claude/{SESSION_B}/images/0/0/{'a' * 64}"
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        requests = [pool.submit(client.get, url) for _ in range(6)]
+        try:
+            assert two_started.wait(10)
+            # Let any incorrectly unbounded reads join the blocked pair.
+            assert not release.wait(0.2)
+        finally:
+            release.set()
+        assert all(request.result().status_code == 200 for request in requests)
+    assert peak == 2
+
+
 def test_a_changed_transcript_is_reread(client: TestClient, home: Path) -> None:
     path = home / "projects" / "-work-repo-other" / f"{SESSION_B}.jsonl"
     before = client.get("/api/repos/alpha/sessions").json()["sessions"]
