@@ -33,7 +33,7 @@ web:
         session: 33333333-3333-4333-8333-333333333333
         messages:
           - role: assistant
-            text: "❓ **Q1** - **Signup**: How should we handle duplicate email addresses?\na) Show a helpful sign-in link\nb) Show a generic error\n➡️ a: It helps returning members."
+            text: "❓ **Q1** - **Signup**: How should we handle duplicate email addresses?\na) Show a helpful sign-in link\nb) Show a generic error\n➡️ b: It avoids revealing account details."
     - mark: asks
     - wait: 1.2
     - shot: desktop-signup-question
