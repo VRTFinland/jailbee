@@ -596,7 +596,7 @@ the window unknown unless the >200k rule applies; environment-only overrides are
 not read. Context excludes subagents and falls after compaction.
 Agent timeline defaults to Popup only: a ten-minute state band, or a thin bottom
 strip when enabled on cards. Tokens also defaults to Popup only: fresh-token total,
-separate cache-read total, and a fresh-token rate sparkline; enabling Card shows
+separate cache-read total, and a fresh-token rate sparkline in tokens per second; enabling Card shows
 `1.2M tok`. Fresh means input + cache creation + output, including subagents and
 counting each assistant message once. Totals cover live sessions only; ended
 sessions can lower them, and negative rate steps or missing samples remain gaps.

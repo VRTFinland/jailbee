@@ -155,7 +155,7 @@ Claude sessions also expose agent usage (other agents leave these values absent)
   thin band along the bottom edge. The aggregate uses the same state precedence
   as the status ring, so working wins over idle.
 - **Tokens** defaults to details only. Details show fresh-token and cache-read
-  totals, plus a fresh-token rate plot. Fresh tokens are input, cache creation
+  totals, plus a fresh-token rate plot in tokens per second. Fresh tokens are input, cache creation
   and output; cache reads stay separate so they do not flatten the plot. Totals
   include subagents and count each assistant message once. They sum live sessions,
   so a session ending can lower the total; the plot leaves negative steps and
