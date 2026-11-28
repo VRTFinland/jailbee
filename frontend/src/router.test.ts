@@ -3,6 +3,17 @@ import {createMemoryHistory} from "vue-router"
 import {clearToken, setToken} from "./api"
 import {createAppRouter, takeResumePath} from "./router"
 
+describe("container file routing", () => {
+    it("preserves absolute path segments on a deep link", async () => {
+        setToken("session")
+        vi.stubGlobal("fetch", vi.fn(async () => Response.json({mode: "dashboard"})))
+        const router = createAppRouter(createMemoryHistory())
+        await router.push("/containers/alpha/files/home/dev/my%20repo")
+        expect(router.currentRoute.value.name).toBe("container-files")
+        expect(router.currentRoute.value.params.path).toEqual(["home", "dev", "my repo"])
+    })
+})
+
 describe("server mode routing", () => {
     it.each(["/login", "/", "/repos/alpha", "/containers/alpha-1", "/settings", "/unknown"])(
         "routes %s to setup even with a stored session",

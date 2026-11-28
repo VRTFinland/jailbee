@@ -153,6 +153,37 @@ def test_each_use_slides_the_expiry(client: TestClient, pin: PinHolder, clock: F
     assert me["last_used_at"] > me["created_at"]
 
 
+def test_revocation_wins_while_a_request_is_about_to_slide_expiry(
+    client: TestClient, pin: PinHolder, clock: FakeClock
+) -> None:
+    from sqlalchemy import event
+
+    from jailbee.web.auth import SessionStore
+
+    token = login(client, pin.current)
+    clock.advance(timedelta(seconds=1))
+    engine = client.app.state.web.deps.engine
+    other_process = SessionStore(engine, clock)
+    revoked = False
+
+    def revoke_before_update(conn, cursor, statement, parameters, context, executemany):
+        nonlocal revoked
+        if statement.lstrip().upper().startswith("UPDATE WEB_SESSION") and not revoked:
+            revoked = True
+            # A distinct connection represents a CLI revoke arriving between the
+            # request's credential lookup and its sliding-expiry write.
+            other_process.revoke(token)
+
+    event.listen(engine, "before_cursor_execute", revoke_before_update)
+    try:
+        response = client.get("/api/session", headers=bearer(token))
+    finally:
+        event.remove(engine, "before_cursor_execute", revoke_before_update)
+    assert revoked
+    assert response.status_code == 401
+    assert client.get("/api/session", headers=bearer(token)).status_code == 401
+
+
 def test_logout_ends_the_session(client: TestClient, pin: PinHolder) -> None:
     token = login(client, pin.current)
     other = login(client, pin.current, device="phone")

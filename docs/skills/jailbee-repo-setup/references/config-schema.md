@@ -51,6 +51,25 @@ Both files are deep-merged at load time. Repo wins on scalars, repo list appends
 
 The schema is **fail-closed** — unknown keys are rejected at load. An empty file (`{}`) is valid and yields full defaults.
 
+## `remote.web.files` (host-global)
+
+Read-only container files in the web dashboard. This is a block, unlike the
+`remote.ssh.files` SFTP/SCP boolean. Changes require a web server restart.
+
+```yaml
+remote:
+  web:
+    files:
+      enabled: true
+      max_view_mib: 2
+      max_download_mib: 50
+      max_dir_entries: 2000
+```
+
+Limits are positive integers; `max_download_mib >= max_view_mib`. Reads run as
+the configured `container_user`, never root, and require the web session's
+repository scope. Disabled endpoints return 404 and transcript paths stay inert.
+
 ## `container_user`
 
 ```yaml

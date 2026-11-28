@@ -10,6 +10,7 @@ import {authIsDisabled, fetchServerMode, getToken, NO_LOGIN_TOKEN, setToken} fro
 import FrontPage from "./views/FrontPage.vue"
 import RepoView from "./views/RepoView.vue"
 import ContainerView from "./views/ContainerView.vue"
+import ContainerFilesView from "./views/ContainerFilesView.vue"
 import SessionView from "./views/SessionView.vue"
 import SettingsView from "./views/SettingsView.vue"
 import LoginView from "./views/LoginView.vue"
@@ -22,6 +23,7 @@ export const routes: RouteRecordRaw[] = [
     {path: "/", name: "front", component: FrontPage},
     {path: "/repos/:prefix", name: "repo", component: RepoView},
     {path: "/containers/:name", name: "container", component: ContainerView},
+    {path: "/containers/:name/files/:path(.*)*", name: "container-files", component: ContainerFilesView},
     {path: "/repos/:prefix/sessions/:agent/:sessionId", name: "session", component: SessionView},
     {
         path: "/repos/:prefix/sessions/:agent/:sessionId/subagents/:agentId",

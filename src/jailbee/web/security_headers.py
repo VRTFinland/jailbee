@@ -56,7 +56,21 @@ class SecurityHeaders:
             if message["type"] == "http.response.start":
                 names = {name for name, _ in HEADERS}
                 kept = [(k, v) for k, v in message.get("headers", []) if k.lower() not in names]
-                message = {**message, "headers": [*kept, *HEADERS]}
+                headers = list(HEADERS)
+                # Container bytes must never inherit the app's script/style permissions.
+                if scope.get("path", "").startswith("/api/containers/") and scope["path"].endswith(
+                    "/files/raw"
+                ):
+                    headers = [
+                        (
+                            k,
+                            b"sandbox; default-src 'none'; frame-ancestors 'none'"
+                            if k == b"content-security-policy"
+                            else v,
+                        )
+                        for k, v in headers
+                    ]
+                message = {**message, "headers": [*kept, *headers]}
             await send(message)
 
         await self.app(scope, receive, send_with_headers)

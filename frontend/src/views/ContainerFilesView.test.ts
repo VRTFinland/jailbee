@@ -1,0 +1,27 @@
+import {flushPromises, mount} from "@vue/test-utils"
+import {describe, expect, it, vi} from "vitest"
+import {createMemoryHistory} from "vue-router"
+import {createAppRouter} from "../router"
+import {setToken} from "../api"
+import ContainerFilesView from "./ContainerFilesView.vue"
+
+describe("container file browser", () => {
+    it("navigates folders and opens files in the shared drawer URL", async () => {
+        setToken("session")
+        vi.stubGlobal("fetch", vi.fn(async input => {
+            if (String(input).includes("mode")) return Response.json({mode: "dashboard"})
+            return Response.json({path: "/home/repo", kind: "directory", size: 0, mtime: 1, total: 2, entries: [
+                {name: "docs", type: "directory", size: 0, mtime: 1, symlink_target: null},
+                {name: "readme.txt", type: "file", size: 1, mtime: 1, symlink_target: null},
+            ]})
+        }))
+        const router = createAppRouter(createMemoryHistory())
+        await router.push("/containers/c/files/home/repo")
+        const wrapper = mount(ContainerFilesView, {global: {plugins: [router]}})
+        await flushPromises()
+        await wrapper.get('button[aria-label="Open readme.txt"]').trigger("click")
+        await flushPromises()
+        expect(router.currentRoute.value.query.file).toBe("/home/repo/readme.txt")
+        wrapper.unmount()
+    })
+})

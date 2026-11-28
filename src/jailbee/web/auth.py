@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Literal
 
+from sqlalchemy import case, update
 from sqlmodel import Session, col, delete, select
 
 from jailbee.db.models import WebSession
@@ -132,21 +133,31 @@ class SessionStore:
         if not token:
             return None
         now = self._clock()
+        cutoff = now - self._ttl
+        hashed = token_hash(token)
         with Session(self._engine) as s:
-            row = s.exec(
-                select(WebSession).where(WebSession.token_hash == token_hash(token))
-            ).first()
+            # Authorize and slide expiry in one statement. A concurrent revoke
+            # yields no row, never an ORM write/refresh of a deleted credential.
+            row = s.execute(
+                update(WebSession)
+                .where(col(WebSession.token_hash) == hashed, col(WebSession.last_used_at) >= cutoff)
+                .values(
+                    last_used_at=case(
+                        (col(WebSession.last_used_at) < now, now),
+                        else_=col(WebSession.last_used_at),
+                    )
+                )
+                .returning(WebSession)
+            ).scalar_one_or_none()
+            info = _info(row) if row is not None else None
             if row is None:
-                return None
-            if now - row.last_used_at > self._ttl:
-                s.delete(row)
-                s.commit()
-                return None
-            row.last_used_at = max(now, row.last_used_at)
-            s.add(row)
+                s.exec(
+                    delete(WebSession).where(
+                        col(WebSession.token_hash) == hashed, col(WebSession.last_used_at) < cutoff
+                    )
+                )
             s.commit()
-            s.refresh(row)
-            return _info(row)
+            return info
 
     def rename(self, token: str, device_name: str) -> SessionInfo | None:
         """Give the session ``token`` names a new ``device_name``; None if there is none."""

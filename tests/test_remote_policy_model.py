@@ -37,7 +37,7 @@ def test_web_defaults_to_restrictive_policy_except_agent_chat():
     assert web.mount_roots == []
     assert web.orchestration == "off"
     assert web.network is False
-    assert web.files_enabled() is False
+    assert web.policy.files_enabled() is False
     assert web.agent_chat is True
     assert web.rdp is False
     assert web.excluded_repos == []
@@ -105,13 +105,15 @@ def test_web_server_settings_reject_bad_values(override):
         RemoteWebConfig.model_validate(override)
 
 
-def test_web_files_default_follows_commands_mode_but_stays_off_when_disabled():
+def test_web_file_reader_settings_are_not_the_ssh_transfer_switch():
     full = RemoteWebConfig(commands=RemoteCommandPolicy(mode="full"))
-    assert full.files_enabled() is True
-    assert (
-        RemoteWebConfig(files=False, commands=RemoteCommandPolicy(mode="full")).files_enabled()
-        is False
-    )
+    assert full.files.enabled is True
+    assert full.policy.files is None
+    disabled = RemoteWebConfig.model_validate({"files": {"enabled": False}})
+    assert disabled.files.enabled is False
+    assert disabled.policy.files is None
+    with pytest.raises(ValidationError):
+        RemoteWebConfig.model_validate({"files": False})
 
 
 def test_ssh_keeps_its_own_defaults():

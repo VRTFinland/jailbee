@@ -1,0 +1,58 @@
+"""Browse a container's repository and open a file without leaving the listing."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from playwright.sync_api import expect
+
+from tests.web_fakes import container, repo_group, snapshot_of
+from tests_e2e.flows import log_in_with_pin
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+
+    from playwright.sync_api import Page
+    from pytest import MonkeyPatch
+
+    from tests_e2e.server import E2EServer
+
+
+def test_browser_navigation_and_back(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    from jailbee.config import Config
+    from jailbee.web import files
+
+    monkeypatch.setattr(files, "load_repo_config", lambda path: Config())
+
+    class FileIncus:
+        def exec_capped_bytes(self, name: str, cmd: list[str], **kwargs: object) -> bytes:
+            path = cmd[4]
+            if cmd[3].endswith("# metadata"):
+                kind = b"file" if path.endswith("readme.txt") else b"directory"
+                return b"ok\x00" + path.encode() + b"\x00" + kind + b"\x005\x001\x00"
+            if path.endswith("readme.txt"):
+                return b"hello"
+            if path.endswith("docs"):
+                return b"ok\x001\x00file\x00readme.txt\x005\x001\x00\x001\x00"
+            return b"ok\x001\x00directory\x00docs\x000\x001\x00\x001\x00"
+
+    server = make_server(incus_factory=FileIncus, agent_chat=False)
+    server.push(snapshot_of(repo_group("alpha", container("alpha-c", repo_dir="/home/dev/repo"))))
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.goto(f"{server.url}/#/containers/alpha-c")
+    page.get_by_role("button", name="Files").click()
+    docs = page.get_by_role("button", name="Open docs")
+    expect(docs).to_be_visible()
+    # The whole row, including its supporting size/age region, activates it.
+    row = docs.locator("xpath=ancestor::li")
+    box = row.bounding_box()
+    assert box is not None and box["height"] >= 44
+    row.click(position={"x": box["width"] - 8, "y": box["height"] - 8})
+    page.get_by_role("button", name="Open readme.txt").click()
+    expect(page.get_by_role("dialog")).to_contain_text("hello")
+    page.go_back()
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    expect(page.get_by_role("button", name="Open readme.txt")).to_be_visible()

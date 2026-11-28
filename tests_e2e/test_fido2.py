@@ -128,7 +128,12 @@ def test_open_tab_switches_to_setup_without_a_reload(
     server.push(snapshot_of())
     url = f"http://localhost:{server.port}"
     if signed_in:
-        log_in_with_pin(page, url, server.pin.current)
+        # Finish dashboard capability discovery before deliberately taking its
+        # server offline. A visible title does not imply HTTP initialization is done.
+        with page.expect_response("**/api/files/roots") as roots:
+            log_in_with_pin(page, url, server.pin.current)
+        assert roots.value.status == 200
+        roots.value.finished()
     else:
         page.goto(f"{url}/#/login")
         expect(page.get_by_label("PIN")).to_be_visible()

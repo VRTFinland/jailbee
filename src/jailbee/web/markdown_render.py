@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from xml.etree.ElementTree import Element
 
 import markdown
@@ -21,6 +21,8 @@ from markdown.extensions import Extension
 from markdown.inlinepatterns import InlineProcessor
 from markdown.treeprocessors import Treeprocessor
 from markdown.util import AtomicString
+
+from jailbee.web.file_links import LinkBase, resolve_file_link
 
 _SAFE_SCHEMES = frozenset({"http", "https", "mailto"})
 _CONTROL = re.compile(r"[\x00-\x20\x7f]+")
@@ -49,15 +51,76 @@ def safe_url(url: str) -> str | None:
 
 
 class _LinkSanitiser(Treeprocessor):
+    def __init__(
+        self, md: markdown.Markdown, link_base: LinkBase | None, local_images: bool
+    ) -> None:
+        super().__init__(md)
+        self.link_base = link_base
+        self.local_images = local_images
+
     def run(self, root: Element) -> None:
-        for parent in root.iter():
+        def visit(parent: Element, excluded: bool = False) -> None:
+            excluded = excluded or parent.tag in ("a", "pre", "code")
             for index, child in enumerate(list(parent)):
                 if child.tag == "img":
-                    parent[index] = _image_as_link(child)
+                    resolved = (
+                        resolve_file_link(child.get("src", ""), self.link_base)
+                        if self.local_images and self.link_base
+                        else None
+                    )
+                    if resolved:
+                        child.attrib.pop("src", None)
+                        child.set("data-container-image", resolved[0])
+                    else:
+                        parent[index] = _image_as_link(child)
+                elif child.tag == "code" and not excluded and self.link_base and child.text:
+                    text = child.text
+                    path = re.sub(r"(?:#L\d+(?:-L\d+)?|:\d+(?::\d+)?)$", "", text)
+                    known = re.search(
+                        r"\.(?:py|md|txt|json|yaml|yml|toml|js|ts|tsx|jsx|vue|html|css|sh|rs|go|c|h|cpp|java|xml|sql|log)$",
+                        path,
+                        re.I,
+                    )
+                    if (
+                        ("/" in path or known)
+                        and not re.search(r"[\s;&|<>`$\\\\*?!(){}\[\]'\"]", text)
+                        and not re.fullmatch(r"\d+/\d+", path)
+                    ):
+                        resolved = resolve_file_link(text, self.link_base)
+                        if resolved:
+                            link = Element("a", href=text)
+                            link.tail, child.tail = child.tail, None
+                            link.append(child)
+                            parent[index] = link
+                else:
+                    visit(child, excluded)
+
+        visit(root)
         for a in root.iter("a"):
-            href = safe_url(a.get("href", ""))
+            raw_href = a.get("href", "")
+            resolved = resolve_file_link(raw_href, self.link_base) if self.link_base else None
+            if resolved and self.link_base is not None:
+                path, app_href = resolved
+                a.set("href", app_href)
+                a.set("data-container-file", path)
+                a.set("data-container", self.link_base.container)
+                query = parse_qs(urlsplit(app_href).fragment.partition("?")[2])
+                if query.get("line"):
+                    a.set("data-line", query["line"][0])
+                continue
+            href = safe_url(raw_href)
             if href is None:
                 a.attrib.pop("href", None)
+                continue
+            if not urlsplit(href).scheme and not href.startswith(("#", "//")):
+                resolved = resolve_file_link(href, self.link_base) if self.link_base else None
+                if resolved is None or self.link_base is None:
+                    a.attrib.pop("href", None)
+                else:
+                    path, app_href = resolved
+                    a.set("href", app_href)
+                    a.set("data-container-file", path)
+                    a.set("data-container", self.link_base.container)
                 continue
             a.set("href", href)
             if not href.startswith("#"):
@@ -139,6 +202,11 @@ class _BareUrl(InlineProcessor):
 
 
 class _SafeExtension(Extension):
+    def __init__(self, link_base: LinkBase | None = None, local_images: bool = False) -> None:
+        super().__init__()
+        self.link_base = link_base
+        self.local_images = local_images
+
     def extendMarkdown(self, md: markdown.Markdown) -> None:  # noqa: N802 - Markdown's API name
         # No raw HTML: deregistered handlers leave the text to be escaped.
         md.preprocessors.deregister("html_block")
@@ -147,7 +215,9 @@ class _SafeExtension(Extension):
         md.inlinePatterns.register(
             _BareUrl(r"(?<![^\s(\[{'\"*_])https?://[^\s<>\"\x02\x03]+", md), "jailbee_bare_url", 105
         )
-        md.treeprocessors.register(_LinkSanitiser(md), "jailbee_links", 1)
+        md.treeprocessors.register(
+            _LinkSanitiser(md, self.link_base, self.local_images), "jailbee_links", 1
+        )
 
 
 _TABLE_RE = re.compile(r"^\s*\|")
@@ -189,7 +259,9 @@ def _ensure_blank_lines(text: str) -> str:
     return "\n".join(result)
 
 
-def render_markdown(text: str) -> str:
+def render_markdown(
+    text: str, *, link_base: LinkBase | None = None, local_images: bool = False
+) -> str:
     """``text`` as HTML: Markdown structures rendered, raw HTML escaped."""
     md = markdown.Markdown(
         extensions=[
@@ -197,7 +269,7 @@ def render_markdown(text: str) -> str:
             "codehilite",
             "tables",
             "sane_lists",
-            _SafeExtension(),
+            _SafeExtension(link_base, local_images),
         ],
         extension_configs={
             "codehilite": {"css_class": "highlight", "guess_lang": False},

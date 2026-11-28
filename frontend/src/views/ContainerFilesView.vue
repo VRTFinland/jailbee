@@ -1,0 +1,49 @@
+<script setup lang="ts">
+import {computed, ref} from "vue"
+import {useRoute, useRouter} from "vue-router"
+import TitleBar from "../components/TitleBar.vue"
+import ContainerFileReader from "../components/ContainerFileReader.vue"
+import type {FileEntry} from "../fileTypes"
+import FileDrawer from "../components/FileDrawer.vue"
+
+const route = useRoute()
+const router = useRouter()
+const name = computed(() => String(route.params.name))
+const path = computed(() => "/" + (Array.isArray(route.params.path) ? route.params.path : []).join("/"))
+const entry = ref<FileEntry | null>(null)
+function target(path: string) {
+    return {name: "container-files", params: {name: name.value, path: path.split("/").filter(Boolean)}}
+}
+const crumbs = computed(() => {
+    const parts = path.value.split("/").filter(Boolean)
+    return [
+        {label: "JailBee", to: {name: "front"}},
+        {label: name.value, to: {name: "container", params: {name: name.value}}},
+        {label: "/", to: target("/")},
+        ...parts.slice(0, -1).map((label, index) => ({label, to: target("/" + parts.slice(0, index + 1).join("/"))})),
+    ]
+})
+function navigate(next: string) {
+    const directory = next === "/" || next === path.value || path.value.startsWith(next + "/") ||
+        (entry.value?.kind === "directory" && entry.value.entries.some(item => item.name === next.slice(next.lastIndexOf("/") + 1) && item.type === "directory"))
+    if (directory) void router.push(target(next))
+    else {
+        const {line: _line, ...query} = route.query
+        void router.push({query: {...query, file: next}})
+    }
+}
+</script>
+
+<template>
+    <div>
+        <TitleBar :title="path.split('/').filter(Boolean).at(-1) || '/'" :crumbs="crumbs" />
+        <main class="page">
+            <ContainerFileReader :container="name" :path="path" :controls="false" @entry="entry = $event" @navigate="navigate" />
+        </main>
+        <FileDrawer :container="name" />
+    </div>
+</template>
+
+<style scoped>
+.page { max-width: 64rem; margin: 0 auto; padding: var(--md-space-16); }
+</style>

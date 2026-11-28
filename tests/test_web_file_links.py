@@ -1,0 +1,139 @@
+"""Markdown file links are server-rendered and cache-safe."""
+
+from urllib.parse import parse_qs, urlsplit
+from xml.etree import ElementTree as ET
+
+from jailbee.transcripts.base import AssistantText
+from jailbee.web.markdown_render import render_markdown
+from jailbee.web.transcript_render import RenderCache, render_entries
+
+
+def test_markdown_path_link_resolves_without_navigating_out_of_app() -> None:
+    from jailbee.web.file_links import LinkBase
+
+    base = LinkBase("/home/dev/repo", "/repos/alpha/sessions/claude/s1", "alpha-c")
+    root = ET.fromstring(render_markdown("[spec](docs/x.md)", link_base=base))
+    link = root.find("a")
+    assert link is not None
+    assert link.attrib["data-container-file"] == "/home/dev/repo/docs/x.md"
+    assert link.attrib["data-container"] == "alpha-c"
+    assert parse_qs(urlsplit(link.attrib["href"]).fragment.split("?", 1)[1]) == {
+        "file": ["/home/dev/repo/docs/x.md"]
+    }
+    assert "target" not in link.attrib
+
+
+def test_no_base_never_exposes_a_broken_path_href() -> None:
+    assert 'href="docs/x.md"' not in render_markdown("[spec](docs/x.md)")
+
+
+def test_absolute_home_and_hostile_link_targets() -> None:
+    from jailbee.web.file_links import LinkBase
+
+    base = LinkBase("/work/repo", "/one", "c", "/home/dev")
+    html = render_markdown(
+        "[absolute](/tmp/a.md) [home](~/notes.md) [up](../spec.md) "
+        "[remote](https://example.com/x) [bad](javascript:alert(1)) [fragment](#section)",
+        link_base=base,
+    )
+    assert 'data-container-file="/tmp/a.md"' in html
+    assert 'data-container-file="/home/dev/notes.md"' in html
+    assert 'data-container-file="/work/spec.md"' in html
+    assert 'href="https://example.com/x"' in html
+    assert 'href="javascript:' not in html
+    assert 'href="#section"' in html
+    assert html.count("data-container-file=") == 3
+
+
+def test_cache_keeps_session_link_bases_separate() -> None:
+    from jailbee.web.file_links import LinkBase
+
+    entry = AssistantText(id="a", timestamp=None, text="[spec](x.md)", model=None)
+    cache = RenderCache()
+    first = render_entries([entry], cache, link_base=LinkBase("/a", "/one", "c"))[0]
+    second = render_entries([entry], cache, link_base=LinkBase("/b", "/two", "d"))[0]
+    assert "/a/x.md" in first.html
+    assert "/b/x.md" in second.html
+    assert "data-container-file" not in render_entries([entry], cache)[0].html
+
+
+def test_line_targets_are_separate_from_paths() -> None:
+    from jailbee.web.file_links import LinkBase
+
+    base = LinkBase("/repo", "/session", "c", "/home/dev")
+    for target, path, line in [
+        ("a.py#L42", "/repo/a.py", "42"),
+        ("a.py#L42-L50", "/repo/a.py", "42-50"),
+        ("/tmp/a.py:42", "/tmp/a.py", "42"),
+        ("~/a.py:42:7", "/home/dev/a.py", "42"),
+    ]:
+        link = ET.fromstring(render_markdown(f"[file]({target})", link_base=base)).find("a")
+        assert link is not None
+        assert link.get("data-container-file") == path
+        assert link.get("data-line") == line
+        assert parse_qs(urlsplit(link.attrib["href"]).fragment.split("?", 1)[1]) == {
+            "file": [path],
+            "line": [line],
+        }
+
+
+def test_inline_code_paths_only() -> None:
+    from jailbee.web.file_links import LinkBase
+
+    text = (
+        "`src/main.py:42` `README.md` `a/b` `1/2` `has space.py` "
+        "`https://x/y` `javascript:foo/bar`\n\n```\nsrc/main.py\n```"
+    )
+    html = render_markdown(text, link_base=LinkBase("/repo", "/session", "c"))
+    assert html.count("data-container-file=") == 3
+    assert 'data-container-file="/repo/src/main.py"' in html
+    assert 'data-container-file="/repo/README.md"' in html
+    assert 'data-container-file="/repo/a/b"' in html
+    assert 'data-container-file="/repo/1/2"' not in html
+    assert "data-container-file=" not in render_markdown(text)
+
+
+def test_tool_file_paths_use_session_base_and_cache() -> None:
+    from jailbee.transcripts.base import ToolCall
+    from jailbee.web.file_links import LinkBase
+
+    cache = RenderCache()
+    for name in ("Read", "Edit", "Write", "MultiEdit", "Grep", "Glob"):
+        call = ToolCall(
+            id=name,
+            timestamp=None,
+            call_id=name,
+            name=name,
+            summary=name,
+            input={"file_path": "src/a.py:42"},
+        )
+        first = render_entries([call], cache, link_base=LinkBase("/repo", "/s", "c"))[0]
+        second = render_entries([call], cache, link_base=LinkBase("/other", "/t", "d"))[0]
+        if name in ("Grep", "Glob"):
+            assert "data-container-file" not in first.input_html
+        else:
+            assert 'data-container-file="/repo/src/a.py"' in first.input_html
+            assert 'data-container-file="/other/src/a.py"' in second.input_html
+            assert "data-container-file" not in render_entries([call], cache)[0].input_html
+
+
+def test_relative_filename_with_line_is_a_file_not_a_scheme() -> None:
+    from jailbee.web.file_links import LinkBase
+
+    rendered = render_markdown(
+        "[file](a.py:42) `a.py:42` [mail](mailto:a@example.com) [bad](javascript:alert)",
+        link_base=LinkBase("/repo", "/s", "c"),
+    )
+    assert rendered.count('data-container-file="/repo/a.py"') == 2
+    assert 'href="mailto:a@example.com"' in rendered
+    assert 'href="javascript:' not in rendered
+
+
+def test_unsafe_numeric_schemes_remain_unlinked() -> None:
+    from jailbee.web.file_links import LinkBase
+
+    rendered = render_markdown(
+        "[bad](javascript:42) `data:42`", link_base=LinkBase("/repo", "/s", "c")
+    )
+    assert "data-container-file" not in rendered
+    assert 'href="javascript:' not in rendered

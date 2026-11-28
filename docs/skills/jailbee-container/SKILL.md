@@ -13,6 +13,14 @@ Read `/etc/jailbee/container.json` before naming a target. `name` is the full co
 
 The file is a creation-time snapshot, not live state: a later rename or retarget is not reflected. It may be absent on older containers or if creation could not write it. In that case, `hostname` gives the container name and `$JAILBEE_BRANCH`, when set for a clone, records the creation-time branch rather than live Git state. Run `git branch --show-current` in the repository for the current branch; it prints nothing for a detached HEAD. Confirm other details with the operator. For host commands outside the repo, the root option `jailbee --repo <container_prefix> ...` selects the repo; do not confuse it with an egress subcommand's `--repo` scope flag.
 
+## Cite container files
+
+Cite files in replies using Markdown links with a path relative to the session's
+working directory or an absolute container path, so users can open them in the
+web dashboard. For example: `[line](src/app.py#L42)` and
+`[range](/home/dev/project/src/app.py#L42-L50)`. `~/` paths and `:42` or
+`:42:7` suffixes also work; the column is ignored.
+
 ## Services
 
 Autostart may run configured services at boot, but profiles or other startup choices may skip them. Inspect actual state rather than assuming they are running. From the repository directory:

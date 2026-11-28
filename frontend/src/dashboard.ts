@@ -3,6 +3,9 @@
 // starts it on authenticated routes and stops it on public ones; views reach
 // it with useDashboard().
 import {inject, reactive, type InjectionKey} from "vue"
+import {apiFetch} from "./api"
+
+export interface FileRoot {name: string; path: string | null; state: string}
 import {
     PROTOCOL_VERSION,
     type ChatAvailability,
@@ -28,6 +31,7 @@ export type SocketFactory = (handlers: SocketHandlers) => SocketLike
 
 export interface DashboardState {
     view: FrontPageView | null
+    fileRoots: FileRoot[] | null
     status: string | null
     connected: boolean
     outdated: boolean
@@ -59,6 +63,7 @@ function keyId(key: FollowKey): string {
 export class Dashboard {
     readonly state = reactive<DashboardState>({
         view: null,
+        fileRoots: null,
         status: null,
         connected: false,
         outdated: false,
@@ -68,6 +73,39 @@ export class Dashboard {
         cardSettingsError: null,
         cardSettingsPending: false,
     })
+    private rootsRequest: Promise<void> | null = null
+    private rootsLoaded = false
+    private rootsSignature = ""
+    private rootsVersion = 0
+    private rootsEpoch = 0
+    private rootsAbort: AbortController | null = null
+    private active = false
+    async loadFileRoots(): Promise<void> {
+        if (!this.active || this.rootsLoaded) return
+        if (this.rootsRequest) return this.rootsRequest
+        const version = this.rootsVersion
+        const epoch = this.rootsEpoch
+        this.rootsAbort = new AbortController()
+        this.rootsRequest = apiFetch<{containers: FileRoot[]}>("/api/files/roots", {signal: this.rootsAbort.signal})
+            .then(result => {
+                if (epoch !== this.rootsEpoch || !this.active) return
+                this.state.fileRoots = result.containers
+                this.rootsLoaded = true
+            })
+            .catch(() => {
+                if (epoch !== this.rootsEpoch || !this.active) return
+                this.state.fileRoots = null
+                this.rootsLoaded = true
+            })
+            .finally(() => {
+                if (epoch !== this.rootsEpoch || !this.active) return
+                this.rootsRequest = null
+                this.rootsAbort = null
+                if (version !== this.rootsVersion) { this.rootsLoaded = false; void this.loadFileRoots() }
+            })
+        return this.rootsRequest
+    }
+
     private socket: SocketLike | null = null
     private readonly follows = new Map<string, Follow>()
     private settingsSerial = 0
@@ -92,6 +130,7 @@ export class Dashboard {
 
     start(): void {
         if (this.socket !== null) return
+        this.active = true
         this.socket = this.factory({
             onMessage: (message) => this.handle(message),
             onConnectionChange: (connected) => {
@@ -109,6 +148,14 @@ export class Dashboard {
     }
 
     stop(): void {
+        this.active = false
+        this.rootsEpoch++
+        this.rootsAbort?.abort()
+        this.rootsAbort = null
+        this.rootsRequest = null
+        this.rootsLoaded = false
+        this.rootsSignature = ""
+        this.state.fileRoots = null
         this.socket?.stop()
         this.socket = null
         this.state.connected = false
@@ -181,6 +228,7 @@ export class Dashboard {
     }
 
     private handle(message: ServerMessage): void {
+        if (!this.active) return
         switch (message.type) {
             case "card_settings":
                 this.state.cardSettings = message
@@ -200,14 +248,28 @@ export class Dashboard {
                 break
             }
             case "hello":
+                this.rootsVersion++
+                this.rootsLoaded = false
+                void this.loadFileRoots()
                 this.state.device = message.device_name
                 this.state.uploads = message.uploads ?? null
                 this.socket?.send({type: "get_card_settings", v: PROTOCOL_VERSION})
                 for (const entry of this.follows.values()) this.subscribe(entry)
                 break
-            case "front_page":
+            case "front_page": {
                 this.state.view = message.view
+                const signature = JSON.stringify(message.view.repos.flatMap(repo => repo.containers.map(row => [row.name, row.state])))
+                if (signature !== this.rootsSignature) {
+                    const changed = this.rootsSignature !== ""
+                    this.rootsSignature = signature
+                    if (changed) {
+                        this.rootsVersion++
+                        this.rootsLoaded = false
+                    }
+                    void this.loadFileRoots()
+                }
                 break
+            }
             case "status":
                 this.state.status = message.message
                 break

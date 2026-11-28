@@ -275,6 +275,7 @@ function typeStyle(token: string): Record<string, string> {
                                     <IconButton icon="menu" label="Actions for feat-reader-chrome" />
                                 </template>
                             </ListRow>
+                            <ListRow title="docs" secondary="Folder · full-row action" action link-label="Open docs" />
                             <ListRow title="Follow live">
                                 <template #trailing>
                                     <Switch v-model="followLive[`${theme.id}-${profile.id}`]" label="Follow live" />
@@ -337,6 +338,12 @@ function typeStyle(token: string): Record<string, string> {
                                 <template #trigger><Button>Open drawer</Button></template>
                                 <Field label="Drawer name" model-value="dev-plan" />
                             </Dialog>
+                            <Dialog v-for="placement in (['drawer', 'sheet'] as const)" :key="placement"
+                                :title="`Resizable ${placement}`" :placement="placement" maximizable minimizable>
+                                <template #trigger><Button>Open resizable {{ placement }}</Button></template>
+                                <Field label="Reader note" model-value="Keep this note" />
+                                <p v-for="line in 80" :key="line">Line {{ line }}: mounted content keeps its reading position.</p>
+                            </Dialog>
                             <Dialog title="Quick preferences" placement="popover" preserve-scroll hide-header close-label="Close preferences">
                                 <template #trigger><Button>Open preferences</Button></template>
                                 <MenuRow><Field label="Device name" model-value="Reading tablet" /></MenuRow>
@@ -398,6 +405,7 @@ function typeStyle(token: string): Record<string, string> {
                         <div class="reader-controls">
                             <Button compact variant="text">3 / 18</Button>
                             <Button narrow variant="text">33 / 180</Button>
+                            <Button narrow truncate variant="text" aria-label="Open /repo/docs">docs</Button>
                             <IconButton compact icon="back" label="Previous page (compact)" />
                             <IconButton compact icon="forward" label="Next page (compact)" />
                             <IconButton compact icon="back" label="Previous page (compact, disabled)" disabled />

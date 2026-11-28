@@ -221,7 +221,7 @@ def remote_session_policy(
     if not is_restricted_session(environ):
         return None
     remote = load_remote()
-    return remote.web if policy_transport(environ) == TRANSPORT_WEB else remote.ssh
+    return remote.web.policy if policy_transport(environ) == TRANSPORT_WEB else remote.ssh.policy
 
 
 def is_ssh_session(environ: Mapping[str, str] | None = None) -> bool:

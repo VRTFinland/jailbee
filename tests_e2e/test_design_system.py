@@ -54,6 +54,10 @@ _DECLARED_MOTION_MS = r"""
                                 "animation", "animation-duration", "animation-delay"]) {
                 const value = rule.style.getPropertyValue(prop)
                 if (!value) continue
+                if (value === "none") {
+                    found.push([rule.selectorText || rule.cssText.slice(0, 60), 0])
+                    continue
+                }
                 const resolved = sub(value).replace(
                     /calc\(\s*(\d*\.?\d+)(ms|s)\s*\*\s*(\d*\.?\d+)\s*\)/g,
                     (_m, n, unit, factor) => `${Number(n) * Number(factor)}${unit}`)
@@ -319,7 +323,11 @@ def test_transitions_stay_brief_and_stop_under_reduced_motion_and_eink(logged_in
     assert declared, "no stylesheet declares any motion: the scan found nothing"
     # Sheet travel and its scrim use the explicitly longer M3 entry duration;
     # ordinary state transitions retain their 150ms ceiling.
-    sheet = [(where, ms) for where, ms in declared if "drawer" in where]
+    nonmodal = [(where, ms) for where, ms in declared if "minimized" in where]
+    assert nonmodal and all(ms == 0 for _, ms in nonmodal)
+    sheet = [
+        (where, ms) for where, ms in declared if "drawer" in where and "minimized" not in where
+    ]
     assert sheet and all(250 <= ms <= 300 for _, ms in sheet)
     pulse = [(where, ms) for where, ms in declared if 'data-pulse="true"' in where and ms == 2100]
     assert pulse, "the working-state pulse is missing"

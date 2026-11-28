@@ -931,9 +931,29 @@ class Incus:
         the whole ``timeout``. stderr goes to a temporary file, as in
         ``exec_lines``. Decoded leniently, like ``exec``.
         """
-        args = self._exec_args(name, cmd, uid=uid, gid=None, cwd=None, env=None, init_groups=False)
+        return self.exec_capped_bytes(
+            name, cmd, max_bytes=max_bytes, uid=uid, timeout=timeout
+        ).decode(errors="replace")
+
+    def exec_capped_bytes(
+        self,
+        name: str,
+        cmd: list[str],
+        *,
+        max_bytes: int,
+        uid: int | None = None,
+        gid: int | None = None,
+        init_groups: bool = False,
+        timeout: int | None = None,
+    ) -> bytes:
+        """Binary-safe streaming exec; kill on overflow without buffering the stream."""
+        if max_bytes < 0:
+            raise ValueError("max_bytes must not be negative")
+        args = self._exec_args(
+            name, cmd, uid=uid, gid=gid, cwd=None, env=None, init_groups=init_groups
+        )
         if self.dry_run:
-            return ""
+            return b""
         deadline = None if timeout is None else time.monotonic() + timeout
         if self._deadline is not None:
             self._bounded_timeout(None, args)
@@ -963,7 +983,7 @@ class Incus:
                             )
                         if not sel.select(left):
                             continue
-                        data = os.read(fd, self._EXEC_CAPPED_CHUNK)
+                        data = os.read(fd, min(self._EXEC_CAPPED_CHUNK, max_bytes - size + 1))
                         if not data:
                             break
                         size += len(data)
@@ -986,11 +1006,11 @@ class Incus:
                 proc.stdout.close()
             if returncode != 0:
                 stderr.seek(0)
-                detail = stderr.read().decode(errors="replace").strip()
+                detail = stderr.read(self._EXEC_CAPPED_CHUNK).decode(errors="replace").strip()
                 raise IncusError(
                     f"`incus {_render_args(args)}` failed (exit {returncode}): {detail}"
                 )
-        return b"".join(chunks).decode(errors="replace")
+        return b"".join(chunks)
 
     # How long `exec_lines` lets an abandoned command act on SIGTERM before
     # killing it.

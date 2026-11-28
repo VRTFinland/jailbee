@@ -107,6 +107,7 @@ defineEmits<{click: [event: MouseEvent]}>()
     max-width: 100%;
     justify-content: flex-start;
 }
+.button[data-truncate][data-narrow] { min-width: var(--md-target-min); }
 .button[data-truncate] .button-label {
     overflow: hidden;
     text-overflow: ellipsis;

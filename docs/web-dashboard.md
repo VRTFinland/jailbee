@@ -10,7 +10,8 @@ requires an explicit remote permission.
 Claude user messages show pasted PNG, JPEG, GIF and WebP images as lazy-loaded
 thumbnails. Open a thumbnail to inspect the full image and close it to return to
 the transcript. Image bytes are read from the transcript only after an authenticated
-request; arbitrary container files and SVG are not served.
+request. This transcript-image endpoint does not serve arbitrary container files or SVG;
+the separate read-only [container file reader](#container-files) does.
 
 Which container ran a session is recorded by the shared state service, which
 runs only while some dashboard (terminal, Qt or web) is connected. A session
@@ -50,12 +51,13 @@ the stored rows of the project directories it lists. The server also reads
 every visible repository's sessions in the background when it starts, after
 dropping the stored rows of deleted transcripts; no request waits for it.
 
-Transcript Markdown links and bare `http://` / `https://` URLs open in a new tab.
+Transcript HTTP(S) Markdown links and bare `http://` / `https://` URLs open in a new tab.
 Sentence punctuation stays outside bare links, while balanced parentheses in a URL
 are kept. Surrounding Markdown emphasis stays outside the link, including
 `**see https://example.com**` and `*https://example.com*.`.
-URLs in inline or fenced code remain text; disallowed schemes such as
-`javascript:` and `data:` never become clickable links.
+URLs in inline or fenced code remain text; path-like inline code can open
+container files. Disallowed schemes such as `javascript:` and `data:` never
+become clickable links.
 
 Container and repository session lists default to **Live only**. The visible
 switch changes to **All sessions** for this visit, revealing earlier sessions
@@ -223,6 +225,47 @@ These relationships update with the live snapshot. Indentation and the
 `Child of` label distinguish nesting without colour; phase edge styles remain
 reserved for booting, autostart, background jobs and failures, also on nested
 rows in the e-ink theme.
+
+## Container files
+
+Open a path link in an attributed transcript to read the running container's
+file in a drawer, or choose **Files** on its page or card to browse from its
+checkout. The folder browser shows one level, with breadcrumbs, sizes, ages and
+symlink targets; hidden files are off until enabled. Folders appear first and
+large listings are capped. A stopped container cannot be browsed and is not
+started automatically.
+
+A Markdown path link can be relative to the session working directory, absolute,
+or start with `~/` for the container user's home. Links inside an opened Markdown
+file resolve relative to that file's folder. For example, these links select lines:
+
+```markdown
+[line](src/app.py#L42)
+[range](src/app.py#L42-L50)
+```
+
+The suffixes `:42` and `:42:7`
+also select a line; the column is ignored. Path-like inline code and supported
+file tool calls are linked too. Unattributed sessions have no container file links.
+
+Markdown opens rendered or as source; a line reference opens source. Text and code
+show line numbers; supported images display inline. Binary files and files above
+the view limit can be downloaded up to the download limit. Refresh reloads the file.
+Minimize the drawer to keep the underlying view available, or maximize it for more
+space; the browser remembers the normal/maximized choice. On phones it opens as a
+maximized bottom sheet. Opening files and folders adds browser history entries;
+Back returns through them and the URL can be bookmarked.
+
+The reader is read-only, uses the existing web login and repository scope, and reads
+as the container user, not root. Remote images in Markdown are links rather than
+resources loaded on opening; SVG is served as an isolated image. Anyone with access
+to a repository's web session can read files that its container user can read,
+including outside the checkout. If authentication is disabled, anyone who can reach
+the dashboard has that access. Configure `remote.web.files` in host-global
+[`global.yaml`](config.md#remoteweb): `enabled` defaults to `true`, view and
+download limits to 2 and 50 MiB, and the folder limit to 2000 entries. Set
+`enabled: false` to disable the reader and file links; restart the web server after
+changing settings.
 
 ## Message the agent
 

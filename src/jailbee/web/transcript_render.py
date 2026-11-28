@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 import threading
 from collections import OrderedDict
 from collections.abc import Callable, Iterable
@@ -34,6 +35,7 @@ from jailbee.transcripts.markup import (
     prompt_text,
     split_prompt,
 )
+from jailbee.web.file_links import LinkBase, resolve_file_link
 from jailbee.web.highlight import highlight_json
 from jailbee.web.markdown_render import render_markdown
 from jailbee.web.protocol import (
@@ -64,11 +66,17 @@ class RenderCache:
 
     def __init__(self, limit: int = DEFAULT_CACHE_ENTRIES) -> None:
         self._limit = limit
-        self._items: OrderedDict[tuple[str, str], str] = OrderedDict()
+        self._items: OrderedDict[tuple[str, str, LinkBase | None], str] = OrderedDict()
         self._lock = threading.Lock()
 
-    def get(self, entry_id: str, text: str, render: Callable[[str], str]) -> str:
-        key = (entry_id, text)
+    def get(
+        self,
+        entry_id: str,
+        text: str,
+        render: Callable[[str], str],
+        link_base: LinkBase | None = None,
+    ) -> str:
+        key = (entry_id, text, link_base)
         with self._lock:
             hit = self._items.get(key)
             if hit is not None:
@@ -153,7 +161,7 @@ def entry_content(entries: Iterable[Entry], entry_id: str) -> str | None:
 
 
 def render_entry(
-    entry: Entry, cache: RenderCache, meta: MetaMode = "shown"
+    entry: Entry, cache: RenderCache, meta: MetaMode = "shown", *, link_base: LinkBase | None = None
 ) -> RenderedEntry | None:
     """One entry rendered; None when the Agent context setting leaves it out."""
     match entry:
@@ -163,14 +171,24 @@ def render_entry(
             return RenderedUser(
                 id=entry.id,
                 timestamp=entry.timestamp,
-                html=cache.get(entry.id, entry.text, render_markdown),
+                html=cache.get(
+                    entry.id,
+                    entry.text,
+                    lambda text: render_markdown(text, link_base=link_base),
+                    link_base,
+                ),
                 text=entry.text,
                 image=RenderedImage.model_validate(entry.image, from_attributes=True)
                 if entry.image
                 else None,
             )
         case AssistantText():
-            body = cache.get(entry.id, entry.text, render_markdown)
+            body = cache.get(
+                entry.id,
+                entry.text,
+                lambda text: render_markdown(text, link_base=link_base),
+                link_base,
+            )
             return RenderedAssistant(
                 id=entry.id,
                 timestamp=entry.timestamp,
@@ -180,7 +198,16 @@ def render_entry(
                 message_id=entry.message_id,
             )
         case Thinking():
-            body = cache.get(entry.id, entry.text, render_markdown) if entry.text else ""
+            body = (
+                cache.get(
+                    entry.id,
+                    entry.text,
+                    lambda text: render_markdown(text, link_base=link_base),
+                    link_base,
+                )
+                if entry.text
+                else ""
+            )
             return RenderedThinking(
                 id=entry.id,
                 timestamp=entry.timestamp,
@@ -190,13 +217,43 @@ def render_entry(
             )
         case ToolCall():
             arguments = _input_json(entry.input)
+
+            def render_input(text: str) -> str:
+                rendered = highlight_json(text)
+                target = entry.input.get("file_path")
+                if (
+                    link_base
+                    and entry.name in {"Read", "Edit", "Write", "MultiEdit"}
+                    and isinstance(target, str)
+                ):
+                    resolved = resolve_file_link(target, link_base)
+                    if resolved:
+                        encoded = html.escape(json.dumps(target, ensure_ascii=False)[1:-1])
+                        pattern = (
+                            r'(<span class="nt">&quot;file_path&quot;</span>.*?'
+                            r'<span class="s2">&quot;)(' + re.escape(encoded) + r")(&quot;</span>)"
+                        )
+                        path, href = resolved
+                        anchor = (
+                            f'<a href="{html.escape(href, quote=True)}" '
+                            f'data-container-file="{html.escape(path, quote=True)}" '
+                            f'data-container="{html.escape(link_base.container, quote=True)}">'
+                        )
+                        rendered = re.sub(
+                            pattern,
+                            lambda m: m[1] + anchor + m[2] + "</a>" + m[3],
+                            rendered,
+                            count=1,
+                        )
+                return rendered
+
             return RenderedToolCall(
                 id=entry.id,
                 timestamp=entry.timestamp,
                 call_id=entry.call_id,
                 name=entry.name,
                 summary=entry.summary,
-                input_html=cache.get(entry.id, arguments, highlight_json),
+                input_html=cache.get(entry.id, arguments, render_input, link_base),
                 model=entry.model,
                 message_id=entry.message_id,
             )
@@ -250,7 +307,11 @@ def subagent_descriptions(entries: Iterable[Entry]) -> dict[str, str]:
 
 
 def render_entries(
-    entries: Iterable[Entry], cache: RenderCache, meta: MetaMode = "shown"
+    entries: Iterable[Entry],
+    cache: RenderCache,
+    meta: MetaMode = "shown",
+    *,
+    link_base: LinkBase | None = None,
 ) -> list[RenderedEntry]:
     """Every entry in order, rendered; HTML reused from ``cache`` where it can be.
 
@@ -269,7 +330,7 @@ def render_entries(
         before, after = (split, None) if isinstance(e, UserMessage) else (None, split)
         if isinstance(e, UserMessage) and context is not None and context[0] != e.id:
             e = replace(e, text=prompt_text(e.text))
-        r = render_entry(e, cache, meta)
+        r = render_entry(e, cache, meta, link_base=link_base)
         if r is not None and isinstance(r, RenderedSubagent) and r.description is None:
             r = r.model_copy(update={"description": described.get(r.agent_id)})
         rendered.extend(x for x in (before, r, after) if x is not None)

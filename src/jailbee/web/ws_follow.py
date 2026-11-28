@@ -25,6 +25,8 @@ from jailbee.web.protocol import (
     TranscriptAppend,
     Unsubscribe,
 )
+from jailbee.web.session_file_links import session_link_base
+from jailbee.web.transcript_render import render_entries
 
 if TYPE_CHECKING:
     from jailbee.web.context import WebContext
@@ -111,7 +113,20 @@ class ConnectionFollows:
                 )
             )
 
-        self._followers[key] = ctx.follows.follow(key, source, path, offset, deliver, meta)
+        base = await run_in_threadpool(
+            session_link_base, ctx, key.prefix, key.agent, key.session_id, key.subagent_id
+        )
+        self._followers[key] = ctx.follows.follow(
+            key,
+            source,
+            path,
+            offset,
+            deliver,
+            meta,
+            render=lambda entries, mode: render_entries(
+                entries, ctx.render_cache, mode, link_base=base
+            ),
+        )
         self._states[key] = self._state(key)
         if ctx.deps.agent_chat and key.subagent_id is None:
             self._chat_tasks[key] = asyncio.create_task(self._watch_chat(key))

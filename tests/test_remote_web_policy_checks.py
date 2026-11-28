@@ -95,16 +95,24 @@ def test_remote_transport_only_names_known_transports():
     assert session.policy_transport({session.REMOTE_TRANSPORT_ENV: "carrier-pigeon"}) == "ssh"
 
 
-def test_remote_session_policy_picks_the_policy_of_the_sessions_transport():
-    from types import SimpleNamespace
-
+@pytest.mark.parametrize("transport, expected_files", [("ssh", True), ("web", None)])
+def test_remote_session_policy_picks_the_policy_of_the_sessions_transport(
+    transport: str, expected_files: bool | None
+) -> None:
+    from jailbee.config.models_remote import RemoteConfig
     from jailbee.remote_ssh import session
 
-    remote = SimpleNamespace(ssh="ssh-policy", web="web-policy")
-    restricted = {session.REMOTE_RESTRICTED_ENV: "1"}
-    assert session.remote_session_policy(lambda: remote, restricted) == "ssh-policy"
-    web = {**restricted, session.REMOTE_TRANSPORT_ENV: "web"}
-    assert session.remote_session_policy(lambda: remote, web) == "web-policy"
+    remote = RemoteConfig.model_validate(
+        {
+            "ssh": {"files": True, "excluded_repos": ["ssh-only"]},
+            "web": {"excluded_repos": ["web-only"], "files": {"enabled": True}},
+        }
+    )
+    environ = {session.REMOTE_RESTRICTED_ENV: "1", session.REMOTE_TRANSPORT_ENV: transport}
+    policy = session.remote_session_policy(lambda: remote, environ)
+    assert type(policy) is RemotePolicy
+    assert policy.excluded_repos == [f"{transport}-only"]
+    assert policy.files is expected_files
 
 
 def test_remote_session_policy_is_none_and_unread_when_unrestricted():

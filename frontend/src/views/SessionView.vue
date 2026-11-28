@@ -4,6 +4,7 @@ import Button from "../components/ui/Button.vue"
 import StatusChip from "../components/ui/StatusChip.vue"
 import {agentStatus} from "../components/ui/status"
 import ReaderShortcuts from "../components/ReaderShortcuts.vue"
+import FileDrawer from "../components/FileDrawer.vue"
 import {readerShortcuts} from "../readerShortcuts"
 import {splitAttachments} from "../attachments"
 import {useAnswerSets, type AnswerSequence} from "../composables/useAnswerSets"
@@ -154,6 +155,18 @@ const chatDisabled = computed(() => agentId.value === null && transcript.value?.
 const thinking = computed(() => settings.showThinking)
 const parentTitle = ref("Parent session")
 const sessionContainer = ref<string | null>(null)
+const fileContainer = ref<string | null>(null)
+function openContainerFile(event: MouseEvent) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+    const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[data-container-file][data-container]') : null
+    if (!link) return
+    event.preventDefault()
+    if (loadedAnswerSession.value !== answerSessionKey.value) return
+    fileContainer.value = link.dataset.container!
+    const {line: _line, ...query} = route.query
+    const line = link.dataset.line
+    void router.push({query: {...query, file: link.dataset.containerFile!, ...(line ? {line} : {})}, hash: route.hash})
+}
 const crumbs = computed(() => [
     {label: "JailBee", to: {name: "front"}},
     {label: prefix.value, to: {name: "repo", params: {prefix: prefix.value}}},
@@ -392,13 +405,15 @@ function scrollProgrammatically(scroll: () => void, followAtDestination = false)
     measureVisibility()
 }
 
-function markScrollIntent() {
+function markScrollIntent(event: Event) {
+    // File content has its own scroll; it must not interrupt transcript follow.
+    if (event.target instanceof Element && event.target.closest('[role="dialog"]')) return
     // Real input interrupts a pending jump; every later momentum frame remains
     // a user scroll too, without needing another wheel/touch/key event.
     finishProgrammaticScroll()
 }
 function markScrollKey(event: KeyboardEvent) {
-    if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) markScrollIntent()
+    if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) markScrollIntent(event)
 }
 
 watch(answerSet, () => {
@@ -661,18 +676,26 @@ async function load() {
     }
 }
 
-onMounted(() => {
-    void load()
+let summaryGeneration = 0
+function loadSummary() {
+    const generation = ++summaryGeneration
+    sessionContainer.value = null
+    fileContainer.value = null
+    parentTitle.value = "Parent session"
     const path = [prefix.value, "sessions", agent.value, sessionId.value].map(encodeURIComponent).join("/")
     void apiFetch<SessionSummary>(`/api/repos/${path}/summary`).then(parent => {
+        if (generation !== summaryGeneration) return
         parentTitle.value = parent.title || "Untitled session"
         sessionContainer.value = parent.container ?? null
     }).catch(() => {})
-})
+}
+onMounted(() => { void load(); loadSummary() })
+watch([prefix, agent, sessionId], loadSummary, {flush: "sync"})
+onBeforeUnmount(() => { summaryGeneration++ })
 watch(() => dashboard?.state.connected, (connected, previous) => {
     if (connected !== previous) chat.reset()
 })
-watch([prefix, agent, sessionId, agentId], () => { attachments.value = []; positionReady = false; queuedQuestion = null; answerJumpSpace.value = false; chat.reset({sessionChanged: true}); void load() })
+watch([prefix, agent, sessionId, agentId], () => { fileContainer.value = null; attachments.value = []; positionReady = false; queuedQuestion = null; answerJumpSpace.value = false; chat.reset({sessionChanged: true}); void load() })
 // Changing Agent context re-reads the transcript and resubscribes with the new mode.
 watch(
     () => settings.agentContext,
@@ -701,7 +724,7 @@ watch(
             <p v-else-if="transcript === null" class="muted">Loading…</p>
             <template v-else>
                 <p v-if="transcript.entries.length === 0" class="muted">This session is empty.</p>
-                <article ref="transcriptEl" class="transcript">
+                <article ref="transcriptEl" class="transcript" @click="openContainerFile">
                     <template v-for="e in shown" :key="e.id">
                         <TranscriptEntry
                             v-if="e.kind === 'user'"
@@ -785,6 +808,7 @@ watch(
                     :reason="transcript.chat?.message || 'Messaging is unavailable.'"
                     :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendFreeMessage" @build-answers="captureAnswers" @send-answers="sendAnswers" @update:answers="answerSets.updateAnswers" @show="showQuestion" @answer-visible="showNewAnswerSet" @discard="answerSets.dismiss()" />
             </template>
+            <FileDrawer :container="fileContainer || sessionContainer || ''" />
             <ReaderShortcuts v-model:open="shortcutsOpen" @close-auto-focus="restoreShortcutsFocus" />
             <PageNav :pager="pager" />
         </div>

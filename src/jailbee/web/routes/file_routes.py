@@ -1,0 +1,131 @@
+"""Authenticated, repository-scoped container file endpoints."""
+
+from __future__ import annotations
+
+from typing import Annotated
+from urllib.parse import quote
+
+from fastapi import APIRouter, HTTPException, Query
+from starlette.concurrency import run_in_threadpool
+from starlette.responses import Response
+
+from jailbee.incus import Incus
+from jailbee.web import files
+from jailbee.web.container_sessions import find_container
+from jailbee.web.deps import Context, RequireSession
+
+router = APIRouter()
+
+
+async def _read(ctx: Context, name: str, path: str, download: bool = False) -> files.FileData:
+    if not ctx.deps.files.enabled:
+        raise HTTPException(404, detail={"code": "feature_disabled"})
+    found = find_container(await ctx.snapshot(), name, ctx.scope)
+    if found is None:
+        raise HTTPException(404, detail={"code": "not_found"})
+    group, container = found
+    if container.state != "Running":
+        raise HTTPException(409, detail={"code": "container_stopped"})
+    if group.repo_root is None:
+        raise HTTPException(502, detail={"code": "configuration_error"})
+    try:
+        uid, gid = await run_in_threadpool(files.container_identity, group.repo_root)
+        return await run_in_threadpool(
+            files.read_file,
+            (ctx.deps.incus_factory or Incus)(),
+            name,
+            path,
+            uid=uid,
+            gid=gid,
+            limits=ctx.deps.files,
+            download=download,
+        )
+    except files.FileError as exc:
+        raise HTTPException(exc.status, detail={"code": exc.code}) from exc
+
+
+@router.get("/api/files/roots")
+async def file_roots(ctx: Context, _auth: RequireSession) -> dict[str, object]:
+    if not ctx.deps.files.enabled:
+        raise HTTPException(404, detail={"code": "feature_disabled"})
+    snapshot = await ctx.snapshot()
+    return {
+        "containers": [
+            {"name": container.name, "path": container.repo_dir, "state": container.state}
+            for group in (snapshot.groups if snapshot else [])
+            if ctx.scope.allows(group.prefix)
+            for container in group.containers
+        ]
+    }
+
+
+@router.get("/api/containers/{name}/files/entry")
+async def file_entry(
+    name: str,
+    ctx: Context,
+    _auth: RequireSession,
+    path: Annotated[str, Query(max_length=4096)],
+    show_hidden: bool = False,
+) -> dict[str, object]:
+    data = await _read(ctx, name, path)
+    if data.kind == "directory":
+        from jailbee.web.file_listing import list_directory
+
+        found = find_container(await ctx.snapshot(), name, ctx.scope)
+        if found is None or found[0].repo_root is None:
+            raise HTTPException(404, detail={"code": "not_found"})
+        try:
+            uid, gid = await run_in_threadpool(files.container_identity, found[0].repo_root)
+            listing = await run_in_threadpool(
+                list_directory,
+                (ctx.deps.incus_factory or Incus)(),
+                name,
+                data.path,
+                uid=uid,
+                gid=gid,
+                limits=ctx.deps.files,
+                show_hidden=show_hidden,
+            )
+        except files.FileError as exc:
+            raise HTTPException(exc.status, detail={"code": exc.code}) from exc
+        return {
+            "path": data.path,
+            "kind": "directory",
+            "size": data.size,
+            "mtime": data.mtime,
+            **listing,
+        }
+    from jailbee.web.file_content import render_file
+
+    result: dict[str, object] = {"path": data.path, "size": data.size, "mtime": data.mtime}
+    if data.too_large:
+        return {**result, "kind": "binary", "too_large": True}
+    return {**result, **render_file(data.path, data.content, name)}
+
+
+@router.get("/api/containers/{name}/files/raw")
+async def raw_file(
+    name: str,
+    ctx: Context,
+    _auth: RequireSession,
+    path: Annotated[str, Query(max_length=4096)],
+    inline: bool = False,
+) -> Response:
+    from jailbee.web.file_content import image_type
+
+    data = await _read(ctx, name, path, download=not inline)
+    if data.too_large:
+        raise HTTPException(413, detail={"code": "too_large"})
+    media_type = image_type(data.path, data.content) if inline else None
+    disposition = "inline" if media_type else "attachment"
+    filename = quote(data.path.rsplit("/", 1)[-1], safe="")
+    return Response(
+        data.content,
+        media_type=media_type or "application/octet-stream",
+        headers={
+            "Content-Disposition": f"{disposition}; filename*=UTF-8''{filename}",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "sandbox; default-src 'none'; frame-ancestors 'none'",
+            "Cache-Control": "private, no-store",
+        },
+    )
