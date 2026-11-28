@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 20
+export const PROTOCOL_VERSION = 21
 
 export const CLOSE_UNAUTHORIZED = 4001
 export const CLOSE_PROTOCOL_MISMATCH = 4002
@@ -156,6 +156,7 @@ export interface ServerHello {
     type: "hello"
     v: number
     device_name: string
+    build_id?: string | null
     uploads?: UploadSettings
 }
 
@@ -191,6 +192,7 @@ export interface TranscriptAppend {
     offset: number
     chat?: ChatAvailability | null
     agent_state?: string | null
+    context?: CardContext | null
 }
 
 /** A subscription refused (unknown or hidden session): nothing follows. */
@@ -263,12 +265,20 @@ export interface ImageRef {
     nested?: number | null
 }
 
+export interface RenderedAnswer {
+    number: string
+    source: string | null
+    value: string
+    note: string | null
+}
+
 export interface RenderedUser extends RenderedBase {
     kind: "user"
     html: string
     /** Original text, when provided by the server. */
     text?: string
     image?: ImageRef | null
+    answers?: RenderedAnswer[] | null
     /** An agent's own wrapper text (`<command-name>`, `<system-reminder>`, ...). */
     meta: boolean
     /** What a meta record is ("Task notification", "Command: /model", "Shell: ls"). */
