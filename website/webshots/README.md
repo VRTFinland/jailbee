@@ -137,7 +137,19 @@ timers, rAF, cursor movement, typing, scroll and CSS/Web Animations are sampled
 on logical frame time. The same clock advances the fixture's server clock and
 seeded ambient snapshots. Fetch/WebSocket readiness and transcript delivery are
 awaited in real time without advancing the scene. The application styles and CSP
-are unchanged.
+are unchanged. Recording disables the server's wall-time front-page refresh and
+chat polling; tagged seeded snapshots and transcript watches are the update
+sources. Each frame sets page time first, publishes seeded state, waits for I/O,
+then runs due timers and rAF. Subscribe acknowledgements, card settings, container
+details and each replay row's transcript byte offset are readiness barriers.
+Animation readiness and native compositor waits have real-time deadlines.
+
+`Math.random`, input event `timeStamp` and `requestIdleCallback` are not virtualized.
+Fixtures must not use them to drive visible scene changes. The dashboard's random
+request IDs do not affect rendering; fixture jitter, typing and cursor timing use
+explicit seeded generators. `Date()` and `new Date()` both use logical time;
+throwing timer/rAF callbacks are logged without cancelling the remaining callbacks.
+Application-initiated reloads restore logical time before application bootstrap.
 
 Chrome 157 does not expose `HeadlessExperimental.beginFrame`; CDP virtual-time
 pause also leaves native rAF/CSS animation running and can stall later compositor
@@ -159,7 +171,10 @@ callbacks and animation positions stay on logical time.
 `recording.json` separates `logical_duration` and `playback_duration` from real
 `wall_duration` (capture/interaction) and `render_duration` (including encoding).
 `capture_count` equals encoded frame count; `capture_rate` and `render_rate` are
-measured throughput, not playback fps (`target_fps`).
+measured throughput, not playback fps (`target_fps`). `spool_bytes` measures the
+JPEG spool before encoding; the default limit is 512 MiB and exceeding it fails
+with cleanup rather than silently dropping frames. H.264 uses `-g 1 -crf 16` for
+independent, high-quality marker frames, trading larger clips for reproducibility.
 
 Before frame stepping, the 30 fps production stories captured 186 frames in
 24.91 s (phone, 7.47 captured fps) and 129 in 43.79 s (desktop, 2.95 captured fps),

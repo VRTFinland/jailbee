@@ -6,13 +6,13 @@ import json
 import random
 import shutil
 from collections.abc import Callable, Iterator
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Any, Protocol
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 from sqlalchemy import create_engine
 
 from jailbee.db import _ensure_schema
@@ -223,6 +223,10 @@ def environment(
                 "agent_chat": True,
                 "agent_homes": transcripts.homes,
                 "incus_factory": transcripts.incus_factory,
+                # Source pushes and transcript file watches drive recording updates;
+                # wall-clock polling must not add untagged messages between frames.
+                "front_page_refresh_seconds": None if frame_stepped else 10.0,
+                "chat_poll_seconds": None if frame_stepped else 2.0,
             },
         )
 
@@ -334,12 +338,15 @@ class _Steps:
     def settle(self) -> None:
         if self.frame_clock:
             assert self.env.life.source.initial is not None
-            self.frame_clock.settle(self.env.life.source.initial.seq)
+            seq = self.env.life.source.initial.seq if self.env.page.url.startswith(self.env.server.url) else -1
+            self.frame_clock.settle(seq)
 
     def advance(self, seconds: float) -> None:
         if self.frame_clock:
+            self.frame_clock.advance(seconds, callbacks=False)
             self.env.life.wait(self.env.page, seconds, sleep=False, browser_clock=False)
-            self.frame_clock.advance(seconds)
+            self.settle()
+            self.frame_clock.callbacks()
             self.settle()
         else:
             self.env.life.wait(self.env.page, seconds)
@@ -396,11 +403,15 @@ class _Steps:
             target = _locator(page, arg)
             if self.cursor:
                 self.cursor.before_target(target, "click", self.visible)
+            expect(target).to_be_visible()
+            expect(target).to_be_enabled()
             target.click(force=self.frame_clock is not None)
         elif kind == "type":
             target = _locator(page, arg["target"])
             if self.cursor:
                 self.cursor.before_target(target, "type", self.visible)
+            expect(target).to_be_visible()
+            expect(target).to_be_enabled()
             target.click(force=self.frame_clock is not None)
             rng = random.Random(arg.get("seed", 0))
             for character in arg["text"]:
@@ -419,7 +430,17 @@ class _Steps:
             if viewing_session:
                 entries.nth(previous_entries + len(arg["messages"]) - 1).wait_for(state="attached")
         elif kind == "replay":
-            self.env.transcripts.replay(arg["session"], arg["corpus"], arg["speed"], self.wait)
+            def delivered() -> None:
+                if self.frame_clock:
+                    session = self.env.transcripts.sessions[arg["session"]]
+                    self.frame_clock.expect_transcript(
+                        session.repo, session.session_id, session.transcript.stat().st_size
+                    )
+                    self.settle()
+
+            self.env.transcripts.replay(
+                arg["session"], arg["corpus"], arg["speed"], self.wait, delivered
+            )
         elif kind == "send":
             target = page.get_by_role("button", name="Send message", exact=True)
             if self.cursor:
@@ -429,6 +450,8 @@ class _Steps:
                     response.request.method == "POST" and response.url.endswith("/messages")
                 )
             ) as pending:
+                expect(target).to_be_visible()
+                expect(target).to_be_enabled()
                 target.click(force=self.frame_clock is not None)
             if not pending.value.ok:
                 raise RuntimeError(f"agent send failed: {pending.value.status}")
@@ -536,6 +559,10 @@ def run(world: World, options: RunOptions, recorder: Recorder) -> RunResult:
                     pass
             return RunResult(len(options.web.steps), state.stills, state.marks)
         finally:
-            recorder.close()
-            if state.frame_clock:
-                state.frame_clock.close()
+            try:
+                recorder.close()
+            finally:
+                if state.frame_clock:
+                    # Context teardown owns the page; restoring it is best effort.
+                    with suppress(Exception):
+                        state.frame_clock.close()

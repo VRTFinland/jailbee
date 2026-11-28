@@ -1,5 +1,6 @@
 """Recording output is a playable CFR clip on the logical step timeline."""
 
+import asyncio
 import json
 import subprocess
 import sys
@@ -14,6 +15,7 @@ import yaml
 from PIL import Image, ImageChops, ImageFilter, ImageStat
 from playwright.sync_api import Browser, Page
 
+from jailbee.web.routes.ws_routes import _Outbox
 from website.shots.fixture import load_world
 from website.webshots.fixture import parse_web
 from website.webshots.recording import FrameRecorder
@@ -346,6 +348,13 @@ def test_capture_and_encode_delay_cannot_change_scene_frames(
         return original_popen(*args, **kwargs)
 
     monkeypatch.setattr(subprocess, "Popen", slow_encoder)
+    original_send = _Outbox.send
+
+    async def slow_send(self: Any, message: Any) -> None:
+        await asyncio.sleep(delay * 4)
+        await original_send(self, message)
+
+    monkeypatch.setattr(_Outbox, "send", slow_send)
     results = []
     decoded = []
     for index in range(2):
@@ -367,8 +376,6 @@ def test_capture_and_encode_delay_cannot_change_scene_frames(
                     "error",
                     "-i",
                     str(output / "clip.mp4"),
-                    "-vf",
-                    "crop=280:80:0:0",
                     "-f",
                     "rawvideo",
                     "-pix_fmt",
@@ -479,6 +486,7 @@ def test_production_story_pacing_survives_slow_capture(
     tmp_path: Path,
     browser: Browser,
     story: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     fixture = Path(__file__).resolve().parents[1] / f"website/shots/fixtures/web-{story}-story.yaml"
     web = parse_web(yaml.safe_load(fixture.read_text())["web"])
@@ -502,10 +510,17 @@ def test_production_story_pacing_survives_slow_capture(
                 })""")
                 )
 
+    original_send = _Outbox.send
+
+    async def slow_send(self: Any, message: Any) -> None:
+        await asyncio.sleep(delay)
+        await original_send(self, message)
+
+    monkeypatch.setattr(_Outbox, "send", slow_send)
     results = []
     frames = []
     for index in range(2):
-        delay = index * 0.025
+        delay = index * 0.2
         output = tmp_path / str(index)
         snapshots.append([])
         results.append(
@@ -575,13 +590,24 @@ def test_failed_capture_cleans_spool_and_browser(tmp_path: Path, browser: Browse
             super().start(logical_time)
             assert self._spool is not None
             self.spool_path = Path(self._spool.name)
+            self.closed_active = False
+
+        def capture(self) -> None:
+            super().capture()
+            raise RuntimeError("capture failed after spool write")
+
+        def close(self) -> None:
+            if self._spool is not None:
+                self.closed_active = True
+            super().close()
 
     (tmp_path / "clip.mp4").write_bytes(b"stale clip")
-    recorder = Failure(tmp_path / "clip.mp4", max_spool_bytes=1)
-    with pytest.raises(RuntimeError, match="spool limit"):
+    recorder = Failure(tmp_path / "clip.mp4")
+    with pytest.raises(RuntimeError, match="capture failed"):
         run(load_world(fixture), RunOptions(web, tmp_path, browser=browser), recorder)
     assert not recorder.spool_path.exists()
-    assert recorder.session is None
+    assert recorder.closed_active
+    assert recorder._spool is None
     assert not (tmp_path / "clip.mp4").exists()
     assert browser.contexts == []
 

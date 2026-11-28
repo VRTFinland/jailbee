@@ -8,12 +8,29 @@
   // A native task boundary drains the complete microtask queue, including nested
   // Promise/Vue jobs, without spending any logical scene time.
   const checkpoint = () => new Promise(resolve => native.setTimeout.call(window, resolve, 0));
-  const io = {fetches: 0, subscriptions: new Set(), seq: -1, connected: false};
-  Object.defineProperty(performance, 'now', {configurable: true, value: () => now});
-  window.Date = class extends RealDate {
-    constructor(...args) { super(...(args.length ? args : [epoch + now])); }
-    static now() { return epoch + now; }
+  const io = {fetches: 0, sockets: new Set(), expected: new Map()};
+  const bounded = (promise, label, timeout = 1000) => new Promise((resolve, reject) => {
+    const id = native.setTimeout.call(window,
+      () => reject(new Error(`webshots ${label} did not settle`)), timeout);
+    Promise.resolve(promise).then(value => { native.clearTimeout.call(window, id); resolve(value); },
+      error => { native.clearTimeout.call(window, id); reject(error); });
+  });
+  const invoke = (callback, args) => {
+    try { typeof callback === 'function' ? callback(...args) : (0, eval)(String(callback)); }
+    catch (error) { console.error(error); }
   };
+  Object.defineProperty(performance, 'now', {configurable: true, value: () => now});
+  function SceneDate(...args) {
+    if (!new.target) return new RealDate(epoch + now).toString();
+    return Reflect.construct(RealDate, args.length ? args : [epoch + now], new.target);
+  }
+  Object.setPrototypeOf(SceneDate, RealDate);
+  SceneDate.prototype = RealDate.prototype;
+  SceneDate.now = () => epoch + now;
+  window.Date = SceneDate;
+  addEventListener('pagehide', () => {
+    try { sessionStorage.setItem('webshots.time', String(now)); } catch {}
+  });
   const schedule = (callback, delay = 0, repeat = false, args = []) => {
     const id = ++nextId;
     timers.set(id, {callback, at: now + Math.max(0, Number(delay) || 0),
@@ -36,23 +53,47 @@
       return response;
     } finally { io.fetches--; }
   };
-  const key = value => JSON.stringify(value);
+  const key = value => JSON.stringify([value.prefix, value.agent,
+    value.session_id, value.subagent_id || null]);
   const Socket = window.WebSocket;
   window.WebSocket = class extends Socket {
     constructor(...args) {
       super(...args);
+      this.io = {connected: false, seq: -1, subscriptions: new Map(),
+        offsets: new Map(), settings: [], details: new Set()};
+      io.sockets.add(this.io);
+      this.addEventListener('close', () => {
+        this.io.connected = false; this.io.seq = -1;
+        io.sockets.delete(this.io);
+      });
       this.addEventListener('message', event => {
-        const message = JSON.parse(event.data);
-        if (message.type === 'hello') io.connected = true;
-        if (message.type === 'front_page') io.seq = message.view.seq;
-        if (message.type === 'append' || message.type === 'subscribe_error')
-          io.subscriptions.delete(key(message.key));
+        const message = JSON.parse(event.data), state = this.io;
+        if (message.type === 'hello') state.connected = true;
+        if (message.type === 'front_page') state.seq = message.view.seq;
+        if (message.type === 'card_settings' || message.type === 'card_settings_error') {
+          const index = message.request_id == null ? 0 : state.settings.indexOf(message.request_id);
+          if (index >= 0) state.settings.splice(index, 1);
+        }
+        if (message.type === 'container_details' || message.type === 'container_details_error')
+          state.details.delete(message.request_id);
+        if (message.type === 'append') {
+          state.subscriptions.set(key(message.key), false);
+          state.offsets.set(key(message.key), message.offset);
+        }
+        if (message.type === 'subscribe_error') {
+          state.subscriptions.delete(key(message.key)); state.offsets.delete(key(message.key));
+        }
       });
     }
     send(data) {
-      const message = JSON.parse(data);
-      if (message.type === 'subscribe') io.subscriptions.add(key(message.key));
-      if (message.type === 'unsubscribe') io.subscriptions.delete(key(message.key));
+      const message = JSON.parse(data), state = this.io;
+      if (message.type === 'get_card_settings' || message.type === 'set_card_settings')
+        state.settings.push(message.request_id ?? null);
+      if (message.type === 'container_details') state.details.add(message.request_id);
+      if (message.type === 'subscribe') state.subscriptions.set(key(message.key), true);
+      if (message.type === 'unsubscribe') {
+        state.subscriptions.delete(key(message.key)); state.offsets.delete(key(message.key));
+      }
       super.send(data);
     }
   };
@@ -75,21 +116,21 @@
         const [id, timer] = due;
         if (timer.interval === null) timers.delete(id);
         else timer.at += timer.interval;
-        timer.callback(...timer.args);
+        invoke(timer.callback, timer.args);
         await checkpoint();
       }
       if (callbacks) {
         const batch = [...frames.keys()];
         for (const id of batch) {
           const callback = frames.get(id); frames.delete(id);
-          if (callback) { callback(now); await checkpoint(); }
+          if (callback) { invoke(callback, [now]); await checkpoint(); }
         }
       }
       for (const animation of document.getAnimations()) {
         if (!animations.has(animation)) animations.set(animation, now);
         animation.pause();
         animation.currentTime = now - animations.get(animation);
-        await animation.ready;
+        await bounded(animation.ready, 'animation readiness');
         animation.currentTime = now - animations.get(animation);
       }
       // Force layout so newly-created CSS animations are discovered before capture.
@@ -98,11 +139,17 @@
     async renderReady() {
       // Hover hit-testing and pseudo-element transitions are created by a native
       // rendering update, not by layout alone. Discover them at this scene time.
-      await new Promise(resolve => native.requestAnimationFrame.call(window, resolve));
-      await new Promise(resolve => native.requestAnimationFrame.call(window, resolve));
+      await bounded(new Promise(resolve => native.requestAnimationFrame.call(window, resolve)), 'render');
+      await bounded(new Promise(resolve => native.requestAnimationFrame.call(window, resolve)), 'render');
     },
+    expectTranscript(value, offset) { io.expected.set(key(value), offset); },
     ready(seq) {
-      return io.connected && io.seq >= seq && io.fetches === 0 && io.subscriptions.size === 0;
+      const sockets = [...io.sockets];
+      return io.fetches === 0 && (seq < 0 || sockets.some(s => s.connected && s.seq >= seq)) &&
+        sockets.every(s => s.connected && s.settings.length === 0 && s.details.size === 0 &&
+          [...s.subscriptions.values()].every(pending => !pending)) &&
+        [...io.expected].every(([id, offset]) => !sockets.some(s => s.subscriptions.has(id)) ||
+          sockets.some(s => (s.offsets.get(id) ?? -1) >= offset));
     }
   };
 })();

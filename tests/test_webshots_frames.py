@@ -46,7 +46,8 @@ def test_stop_reports_spool_bytes(recorder, monkeypatch, tmp_path):
 def test_run_settles_endpoint_after_last_mark(tmp_path, monkeypatch):
     page = Page()
     life = SimpleNamespace(source=SimpleNamespace(initial=SimpleNamespace(seq=1)), wait=Mock())
-    env = SimpleNamespace(page=page, life=life, clock=SimpleNamespace(now=datetime.now(UTC)))
+    env = SimpleNamespace(page=page, life=life, clock=SimpleNamespace(now=datetime.now(UTC)),
+                          server=SimpleNamespace(url="http://localhost"))
 
     @contextmanager
     def fake_environment(*args, **kwargs):

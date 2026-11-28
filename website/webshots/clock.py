@@ -52,11 +52,23 @@ class FrameClock:
     def sample(self) -> None:
         self.page.evaluate("t => window.__webshotsClock.sample(t)", self.time * 1000)
 
-    def advance(self, seconds: float) -> None:
+    def advance(self, seconds: float, *, callbacks: bool = True) -> None:
         if seconds <= 0:
             return
         self.time += seconds
+        self.page.evaluate(
+            "([t, callbacks]) => window.__webshotsClock.sample(t, callbacks)",
+            [self.time * 1000, callbacks],
+        )
+
+    def callbacks(self) -> None:
         self.page.evaluate("t => window.__webshotsClock.sample(t, true)", self.time * 1000)
+
+    def expect_transcript(self, prefix: str, session_id: str, offset: int) -> None:
+        self.page.evaluate(
+            "([key, offset]) => window.__webshotsClock.expectTranscript(key, offset)",
+            [{"prefix": prefix, "agent": "claude", "session_id": session_id}, offset],
+        )
 
     def settle(self, seq: int) -> None:
         """Wait for actual socket/fetch delivery, never spend a scene-time budget."""
@@ -69,7 +81,8 @@ class FrameClock:
                 self.page.evaluate("async () => { await Promise.resolve(); }")
                 self.page.evaluate("() => window.__webshotsClock.renderReady()")
                 self.sample()
-                return
+                if self.page.evaluate("seq => window.__webshotsClock.ready(seq)", seq):
+                    return
             if time.monotonic() >= deadline:
                 raise RuntimeError("webshots browser I/O did not settle")
             self.page.wait_for_timeout(5)
