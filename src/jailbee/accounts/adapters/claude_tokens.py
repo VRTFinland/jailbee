@@ -136,18 +136,19 @@ class TokenReader:
     def _large_record(state: _File, *, subagent: bool) -> None:
         decoder = json.JSONDecoder()
 
-        def fields(data: bytes | bytearray) -> dict[str, object]:
+        def fields(data: bytes | bytearray, *, first: bool = False) -> dict[str, object]:
             text = data.decode("utf-8", errors="replace")
             found: dict[str, object] = {}
             for match in _KEY.finditer(text):
                 try:
                     value, _ = decoder.raw_decode(text, match.end())
-                    found[match[1]] = value
+                    if not first or match[1] not in found:
+                        found[match[1]] = value
                 except (ValueError, RecursionError):
                     continue
             return found
 
-        head, tail = fields(state.head), fields(state.pending)
+        head, tail = fields(state.head, first=True), fields(state.pending)
         kind = tail.get("type", head.get("type"))
         if kind is not None and kind != "assistant":
             return

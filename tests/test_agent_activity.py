@@ -686,7 +686,10 @@ def test_usage_recovers_oversized_real_order_lines_across_appends(tmp_path: Path
         return json.dumps({
             "parentUuid": None,
             "isSidechain": side,
-            "message": {"id": mid, "content": [{"type": "text", "text": content}], "usage": usage},
+            "message": {"id": mid, "content": [
+                {"type": "tool_result", "content": content}
+                if kind == "user" else {"type": "text", "text": content}
+            ], "usage": usage},
             "type": kind,
             "uuid": mid,
         })
@@ -723,6 +726,42 @@ def test_usage_recovers_oversized_real_order_lines_across_appends(tmp_path: Path
     subagent.unlink()
     transcript.write_text("".join(line.replace('"one"', f'"m{i}"') + "\n" for i in range(5000)))
     assert TokenReader().read(paths) == (75000, 500000)
+
+
+def test_oversized_tool_blocks_deduplicate_by_message_not_tool_id(tmp_path: Path) -> None:
+    import json
+
+    from jailbee.accounts.adapters.claude_tokens import TokenReader
+    from jailbee.accounts.models import ActivityPaths
+
+    transcript = tmp_path / "session.jsonl"
+    def record(tool: str) -> str:
+        return json.dumps({"parentUuid": None, "isSidechain": False, "message": {
+            "id": "same-message", "content": [{"type": "tool_use", "id": tool,
+                "input": {"text": "x" * (300 * 1024)}}], "usage": {
+                "input_tokens": 10, "cache_creation_input_tokens": 2,
+                "output_tokens": 3, "cache_read_input_tokens": 100,
+            },
+        }, "type": "assistant"}) + "\n"
+    transcript.write_text(record("tool-a") + record("tool-b"))
+    assert TokenReader().read(ActivityPaths(transcript, tmp_path / "subagents")) == (15, 100)
+
+
+def test_oversized_assistant_without_recoverable_usage_stays_unknown(tmp_path: Path) -> None:
+    import json
+
+    from jailbee.accounts.adapters.claude_tokens import TokenReader
+    from jailbee.accounts.models import ActivityPaths
+
+    transcript = tmp_path / "session.jsonl"
+    good = {"input_tokens": 10, "cache_creation_input_tokens": 2,
+            "output_tokens": 3, "cache_read_input_tokens": 100}
+    transcript.write_text(json.dumps({"type": "assistant", "message": {
+        "id": "good", "usage": good,
+    }}) + "\n" + json.dumps({"parentUuid": None, "isSidechain": False, "message": {
+        "id": "bad", "usage": good, "content": [{"type": "text", "text": "x" * (300 * 1024)}],
+    }, "type": "assistant"}) + "\n")
+    assert TokenReader().read(ActivityPaths(transcript, tmp_path / "subagents")) == (None, None)
 
 
 def test_unreadable_or_invalid_usage_is_unknown_and_links_are_not_followed(tmp_path: Path) -> None:
