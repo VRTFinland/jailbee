@@ -13,7 +13,7 @@ defineProps<{answers: RenderedAnswer[]}>()
 </template>
 
 <style scoped>
-.answer-card { border-left: 2px solid var(--md-primary); padding-left: var(--md-space-12); }
+.answer-card { min-width: 0; max-width: 100%; overflow-wrap: anywhere; border-left: 2px solid var(--md-primary); padding-left: var(--md-space-12); }
 .answer-row + .answer-row { margin-top: var(--md-space-8); }
 .answer-note { margin-left: var(--md-space-16); color: var(--md-on-surface-variant); }
 </style>

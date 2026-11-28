@@ -191,7 +191,11 @@ function answerKey(event: KeyboardEvent) {
 .question-title:hover, .question-title:focus-visible { text-decoration: underline; }
 .option input { accent-color: var(--md-primary); }
 .option strong { display: inline-block; padding: 0 var(--md-space-8); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-small); font-size: var(--md-type-label-small-size); }
-.option span { overflow-wrap: anywhere; }
+.option span { overflow-wrap: anywhere; min-width: 0; }
+/* Long URLs and code in rendered Markdown must not widen a phone page. */
+.question-body { min-width: 0; overflow-wrap: anywhere; }
+.question-body :deep(pre) { max-width: 100%; overflow-x: auto; }
+.question-title :deep(code) { overflow-wrap: anywhere; }
 [data-profile="eink"] .answer-panel { border-color: var(--md-on-surface); }
 .panel-content { overflow: auto; padding: var(--md-space-16); min-height: 0; }
 .option { display: flex; width: 100%; gap: var(--md-space-8); padding: var(--md-space-12); margin-bottom: var(--md-space-8); min-height: var(--md-target-row); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-small); }
