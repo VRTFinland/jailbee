@@ -6,6 +6,8 @@ import DetailsPopover from "./DetailsPopover.vue"
 import Dialog from "./Dialog.vue"
 import ContainerDetails from "./ContainerDetails.vue"
 import ResourceSparkline from "./ResourceSparkline.vue"
+import AgentTimeline from "./AgentTimeline.vue"
+import {compactNumber, contextLabel, contextPercent} from "./context"
 import ListRow from "./ListRow.vue"
 import Icon from "./Icon.vue"
 import StatusChip from "./StatusChip.vue"
@@ -29,6 +31,10 @@ let restoringFocus = false
 let openedBy: 'hover' | 'focus' = 'hover'
 let inRow = false
 let inPopup = false
+const popupFields = computed(() => {
+    const prefs = dashboard?.state.cardSettings
+    return prefs?.popup ?? (prefs?.fields.length ? prefs.fields.filter(field => field.popup_default !== false).map(field => field.name) : null)
+})
 let popupElement: HTMLElement | null = null
 function coarse() { return typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches }
 function focus(event: FocusEvent) {
@@ -78,11 +84,11 @@ function focusLeave(event: FocusEvent) {
     const target = event.relatedTarget as Node | null
     if (!pinned.value && openedBy === 'focus' && !ring.value?.closest('li')?.contains(target) && !popupElement?.contains(target)) open.value = false
 }
-function pin() { clearTimer(); sheet.value = coarse(); pinned.value = true; open.value = true; pointerType = undefined }
+function pin() { clearTimer(); if (pinned.value) { open.value = false; pinned.value = false } else { sheet.value = coarse(); pinned.value = true; open.value = true }; pointerType = undefined }
 watch(open, value => {
     clearTimer()
     if (value) { error.value = null; request() }
-    else { pinned.value = false; inPopup = false; popupElement = null; cancel?.(); cancel = undefined; details.value = null; error.value = null }
+    else { if (popupElement?.contains(document.activeElement)) restoreFocus(); pinned.value = false; inPopup = false; popupElement = null; cancel?.(); cancel = undefined; details.value = null; error.value = null }
 })
 watch(() => dashboard?.state.view, () => { if (open.value) request() })
 watch(() => dashboard?.state.connected, () => { if (open.value) request() })
@@ -114,13 +120,15 @@ function bytes(value: number | null): string {
 <template>
     <ListRow wrap :to="{name: 'container', params: {name: row.name}}" :link-label="row.cells[0]" :link-description="descriptionId" :context="false"
         class="row" :class="{nested: row.depth > 0}" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
-        :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
+        :data-timeline="row.card && shows('agent_timeline') || undefined" :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
         @pointerenter="enter" @pointerleave="rowLeave" @pointerdown="pointer" @focusout="focusLeave">
         <template #leading><button ref="ring" type="button" class="ring ui-focus-ring" :data-ring-status="state.status" :aria-label="`Show details for ${row.cells[0]}`" :aria-expanded="open" :aria-pressed="pinned" aria-haspopup="dialog" @focus="focus" @click.stop="pin"><Icon :name="icons[state.status] ?? 'question'" size="small" /></button></template>
         <template #title><span class="heading"><span class="name"><span class="indent">{{ row.indent }}</span>{{ row.cells[0] }}</span><span :id="descriptionId" class="age"><span class="state-word">{{ state.label }}</span><span v-if="shows('agent') && age" :aria-label="`Latest activity ${age} ago`"> · {{ age }}</span></span></span></template>
         <template v-if="chips.length" #trailing><div class="statuses"><StatusChip v-for="(chip, index) in chips" :key="index" v-bind="chip" /></div></template>
         <div v-if="row.card" class="metrics">
             <template v-if="shows('agent')"><span v-for="(session, index) in row.card.sessions" :key="index" class="session-dot" role="img" data-session :data-session-status="agentStatus(session.state)?.status" :aria-label="`${session.agent}: ${agentStatus(session.state)?.label ?? session.state}`" :title="`${session.agent}: ${agentStatus(session.state)?.label ?? session.state}`"><Icon :name="icons[agentStatus(session.state)?.status ?? 'unknown'] ?? 'question'" size="small" /></span></template>
+            <span v-if="shows('tokens') && row.card.fresh_tokens != null" class="metric" :aria-label="`Fresh tokens ${row.card.fresh_tokens}`">{{ compactNumber(row.card.fresh_tokens) }} tok</span>
+            <span v-if="shows('context') && row.card.context" class="metric context" :data-level="row.card.context.context_level" :aria-label="contextLabel(row.card.context)">ctx {{ compactNumber(row.card.context.context_tokens) }}<template v-if="contextPercent(row.card.context) !== null"> · {{ contextPercent(row.card.context) }}%</template></span>
             <div v-if="shows('cpu') || shows('memory')" class="resource-pair"><div v-if="shows('cpu')" class="metric" :data-load="row.card.cpu.load_level"><ResourceSparkline v-if="row.card.history?.length" compact label="CPU" unit="%" :value="row.card.cpu.percent" :limit="row.card.cpu.limit_cores === null ? null : row.card.cpu.limit_cores * 100" :samples="row.card.history.map(s => ({at: s.at, value: s.cpu_percent}))" /><span :aria-label="`CPU ${row.card.cpu.percent === null ? 'unknown' : `${row.card.cpu.percent}%`}: ${cpuLoad}`"><Icon name="cpu" size="small" /> CPU {{ row.card.cpu.percent === null ? '?' : `${Math.round(row.card.cpu.percent)}%` }}<span class="load-word">{{ cpuLoad }}</span></span></div>
             <div v-if="shows('memory')" class="metric" :data-load="row.card.memory.load_level"><ResourceSparkline v-if="row.card.history?.length" compact label="MEM" unit="MiB" :value="row.card.memory.used_bytes === null ? null : row.card.memory.used_bytes / 1048576" :limit="row.card.memory.limit_bytes === null ? null : row.card.memory.limit_bytes / 1048576" :samples="row.card.history.map(s => ({at: s.at, value: s.memory_bytes === null ? null : s.memory_bytes / 1048576}))" /><span :aria-label="`Memory ${bytes(row.card.memory.used_bytes)}: ${memoryLoad}`"><Icon name="memory" size="small" /> MEM {{ bytes(row.card.memory.used_bytes) }}<span class="load-word">{{ memoryLoad }}</span></span></div></div>
             <span v-if="shows('git')" class="metric" :aria-label="`Git: ahead ${row.card.git.ahead ?? 'unavailable'}, behind ${row.card.git.behind ?? 'unavailable'}`"><span class="git-ahead">↑{{ row.card.git.ahead ?? '?' }}</span> <span class="git-behind">↓{{ row.card.git.behind ?? '?' }}</span></span>
@@ -129,13 +137,14 @@ function bytes(value: number | null): string {
             <template v-if="shows('warnings')"><span v-for="warning in row.card.warnings" :key="warning.kind" class="warning" :aria-label="warning.label">{{ warning.label }}</span></template>
             <span v-if="shows('network') && row.card.network" class="metric network" :aria-label="`Network: ${row.card.network}`"><Icon :name="row.card.network === 'strict' ? 'lock' : 'globe'" size="small" />{{ row.card.network }}</span>
         </div>
+        <AgentTimeline v-if="row.card && shows('agent_timeline')" compact :samples="row.card.history ?? []" />
         <span v-if="row.depth > 0" class="tree-connector" aria-hidden="true"></span>
         <Dialog v-if="sheet" v-model:open="open" :title="row.cells[0]" placement="sheet" close-label="Close container details" @close-auto-focus="restoreFocus">
-            <ContainerDetails v-if="details" :details="details" :fields="dashboard?.state.cardSettings?.popup" />
+            <ContainerDetails v-if="details" :details="details" :fields="popupFields" />
             <p v-else role="status">{{ error ?? 'Loading details…' }}</p>
         </Dialog>
-        <DetailsPopover v-else v-model:open="open" :anchor="ring" :title="row.cells[0]" :pinned="pinned" @dismiss="restoreFocus" @enter="popupEnter" @leave="popupLeave" @ready="popupElement = $event" @focus-leave="focusLeave">
-            <ContainerDetails v-if="details" :details="details" :fields="dashboard?.state.cardSettings?.popup" />
+        <DetailsPopover v-else v-model:open="open" :anchor="ring" :title="row.cells[0]" :pinned="pinned" @dismiss="restoreFocus" @enter="popupEnter" @leave="popupLeave" @ready="popupElement = $event" @focus-enter="openedBy = 'focus'; clearTimer()" @focus-leave="focusLeave">
+            <ContainerDetails v-if="details" :details="details" :fields="popupFields" />
             <p v-else role="status">{{ error ?? 'Loading details…' }}</p>
         </DetailsPopover>
         <slot />
@@ -143,6 +152,7 @@ function bytes(value: number | null): string {
 </template>
 
 <style scoped>
+.row[data-timeline] { padding-bottom: var(--md-target-min); }
 .heading, .statuses, .metrics, .metric { display: inline-flex; align-items: center; gap: var(--md-space-8); }
 .heading, .statuses, .metrics { flex-wrap: wrap; }
 .name, .indent, .metrics { font-family: var(--md-font-mono); }
@@ -155,7 +165,7 @@ function bytes(value: number | null): string {
     .row[data-context] { border-style: dashed; }
 }
 .ring { cursor: pointer; position: relative; background: transparent; padding: 0; display: inline-flex; align-items: center; flex: none; width: var(--md-target-min); height: var(--md-target-min); justify-content: center; border: 0; border-radius: var(--md-shape-full); color: var(--md-on-surface-variant); }
-.ring::before { content: ""; position: absolute; width: var(--md-shape-extra-large); height: var(--md-shape-extra-large); border: 1px solid currentColor; border-radius: var(--md-shape-full); pointer-events: none; }
+.ring::before { content: ""; position: absolute; width: var(--md-status-ring-size); height: var(--md-status-ring-size); border: 1px solid currentColor; border-radius: var(--md-shape-full); pointer-events: none; }
 .ring[data-ring-status="waiting"] { color: var(--md-primary); }
 .ring[data-ring-status="busy"] { color: var(--md-phase-job); }
 .ring[data-ring-status="error"], .ring[data-ring-status="failed"] { color: var(--md-error); }
@@ -168,6 +178,8 @@ function bytes(value: number | null): string {
 .metric[data-load="ok"] { color: var(--md-indicator-load-ok); }
 .metric[data-load="mid"] { color: var(--md-indicator-load-mid); }
 .metric[data-load="hi"] { color: var(--md-indicator-load-hi); }
+.context[data-level="warn"] { color: var(--md-indicator-load-mid); }
+.context[data-level="high"] { color: var(--md-indicator-load-hi); }
 .git-ahead { color: var(--md-indicator-git-ahead); }
 .git-behind { color: var(--md-indicator-git-behind); }
 .pr { color: var(--md-indicator-pr); }

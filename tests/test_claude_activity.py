@@ -376,6 +376,35 @@ def test_read_activity_combines_the_tail_and_the_subagent_count(tmp_path: Path) 
     assert (activity.state, activity.since) == (None, None)  # the summary's job
 
 
+def test_context_tracks_latest_main_assistant_usage_after_compaction(tmp_path: Path) -> None:
+    transcript = _transcript(tmp_path)
+    paths = ActivityPaths(transcript, tmp_path / "subagents")
+
+    def record(tokens: int, *, sidechain: bool = False) -> str:
+        return json.dumps(
+            {
+                "type": "assistant",
+                "isSidechain": sidechain,
+                "message": {
+                    "content": [],
+                    "usage": {
+                        "input_tokens": tokens,
+                        "cache_creation_input_tokens": 20,
+                        "cache_read_input_tokens": 30,
+                    },
+                },
+            }
+        )
+
+    transcript.write_text(record(160000) + "\n" + record(900000, sidechain=True) + "\n")
+    activity = ca.read_activity(paths, now=1.0)
+    assert activity is not None and activity.context_tokens == 160050
+    with transcript.open("a") as output:
+        output.write(record(10000) + "\n")
+    activity = ca.read_activity(paths, now=1.0)
+    assert activity is not None and activity.context_tokens == 10050
+
+
 def test_read_activity_without_a_readable_transcript_is_none(tmp_path: Path) -> None:
     paths = ActivityPaths(tmp_path / "gone.jsonl", tmp_path / "subagents")
 

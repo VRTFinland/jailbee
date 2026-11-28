@@ -81,6 +81,30 @@ def first_page(client: TestClient, token: str, factory: FakeSourceFactory, snap:
         return ws.receive_text()
 
 
+@pytest.mark.parametrize("unknown_agent", ["claude", "other"])
+def test_incomplete_claude_session_makes_container_totals_unknown(
+    started: tuple[TestClient, str], factory: FakeSourceFactory, unknown_agent: str
+) -> None:
+    client, token = started
+    summaries = (
+        AgentSummary(
+            "claude",
+            "busy",
+            None,
+            None,
+            1,
+            sessions=(SessionMark("busy", fresh_tokens=50, cache_read_tokens=100),),
+        ),
+        AgentSummary(unknown_agent, "waiting", None, None, 1, sessions=(SessionMark("waiting"),)),
+    )
+    snap = snapshot_of(repo_group("alpha", container("alpha-one", agent_status=summaries)))
+    page = json.loads(first_page(client, token, factory, snap))
+    card = page["view"]["repos"][0]["containers"][0]["card"]
+    assert card["fresh_tokens"] == (None if unknown_agent == "claude" else 50)
+    assert card["cache_read_tokens"] == (None if unknown_agent == "claude" else 100)
+    assert card["history"][-1]["fresh_tokens"] == (None if unknown_agent == "claude" else 50)
+
+
 def test_filtered_repos_account_for_quiet_and_stopped_containers() -> None:
     from jailbee.web.view import front_page_view
 
@@ -159,6 +183,9 @@ def test_card_resource_values_are_independent_of_terminal_cells() -> None:
     )
     card = view.model_dump()["repos"][0]["containers"][0]["card"]
     assert card == {
+        "context": None,
+        "fresh_tokens": None,
+        "cache_read_tokens": None,
         "history": [],
         "sessions": [],
         "cpu": {"percent": 380.0, "limit_cores": 4, "load_level": "hi"},
@@ -248,7 +275,7 @@ def test_card_sessions_preserve_agent_state_and_real_activity_ages() -> None:
     snap = snapshot_of(repo_group("alpha", container("alpha-one", agent_status=summaries)))
     row = front_page_view(snap, RemoteRepoScope(frozenset()), START).repos[0].containers[0]
     assert [
-        {k: v for k, v in session.items() if k not in {"session_id", "latest_task"}}
+        {k: session[k] for k in ("agent", "state", "activity_age_seconds")}
         for session in row.model_dump()["card"]["sessions"]
     ] == [
         {"agent": "claude", "state": "waiting", "activity_age_seconds": 8.0},

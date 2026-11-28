@@ -1101,9 +1101,10 @@ For disabled reasons, delivery status and auditing,
 see [web messaging](references/commands.md#web-dashboard).
 The filtered web front page hides empty repository groups and offers one quiet-count
 footer with **Show all**; repository pages retain local quiet-container expansion.
-For compact cards, load-coloured mini histories, visibly pinned desktop details
-(or a touch sheet), side-by-side history plots and shared Card/Popup settings, read the
-[web dashboard reference](references/commands.md#web-dashboard).
+For compact cards, pinned desktop details (or a touch sheet), shared Card/Popup
+settings, and Claude context meters, agent timelines and token totals/rate plots,
+read the [web dashboard reference](references/commands.md#web-dashboard). Context
+is on by default on both surfaces; timeline and tokens default to Popup only.
 
 ## Port forwarding — `jailbee port`
 

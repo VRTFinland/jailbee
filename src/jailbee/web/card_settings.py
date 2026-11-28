@@ -9,25 +9,33 @@ from jailbee.db.models import ViewPrefs
 
 # Network was already shown on cards before field selection was introduced.
 FIELDS = (
-    ("agent", "Agent activity", True),
-    ("cpu", "CPU", True),
-    ("memory", "Memory", True),
-    ("git", "Git", True),
-    ("pr", "Pull request", True),
-    ("inbox", "Inbox", True),
-    ("warnings", "Warnings", True),
-    ("network", "Network", True),
-    ("metadata", "Metadata", False),
+    ("agent", "Agent activity", True, True),
+    ("agent_timeline", "Agent timeline", False, True),
+    ("tokens", "Tokens", False, True),
+    ("context", "Context window", True, True),
+    ("cpu", "CPU", True, True),
+    ("memory", "Memory", True, True),
+    ("git", "Git", True, True),
+    ("pr", "Pull request", True, True),
+    ("inbox", "Inbox", True, True),
+    ("warnings", "Warnings", True, True),
+    ("network", "Network", True, True),
+    ("metadata", "Metadata", False, True),
 )
-NAMES = tuple(name for name, _, _ in FIELDS)
+# Vocabulary known to selections saved before seen-field tracking was added.
+LEGACY_NAMES = ("agent", "cpu", "memory", "git", "pr", "inbox", "warnings", "network", "metadata")
+
+
+def names() -> tuple[str, ...]:
+    return tuple(field[0] for field in FIELDS)
 
 
 def normalize(value: list[str] | None) -> list[str] | None:
     if value is None:
         return None
-    if len(value) != len(set(value)) or any(name not in NAMES for name in value):
+    if len(value) != len(set(value)) or any(name not in names() for name in value):
         raise ValueError("Unknown or duplicate field")
-    return [name for name in NAMES if name in value]
+    return [name for name in names() if name in value]
 
 
 def _decode(raw: str | None) -> list[str] | None:
@@ -45,7 +53,26 @@ def _decode(raw: str | None) -> list[str] | None:
 def load(engine: Engine) -> tuple[list[str] | None, list[str] | None]:
     with Session(engine) as session:
         row = session.get(ViewPrefs, "web")
-        return (_decode(row.card_fields), _decode(row.popup_fields)) if row else (None, None)
+        if row is None:
+            return None, None
+        seen = (
+            _decode(row.seen_card_fields)
+            if row.seen_card_fields is not None
+            else list(LEGACY_NAMES)
+        )
+        seen = seen if seen is not None else list(LEGACY_NAMES)
+
+        def resolved(raw: str | None, surface: int) -> list[str] | None:
+            selected = _decode(raw)
+            if selected is None:
+                return None
+            return [
+                field[0]
+                for field in FIELDS
+                if field[0] in selected or (field[0] not in seen and field[surface])
+            ]
+
+        return resolved(row.card_fields, 2), resolved(row.popup_fields, 3)
 
 
 def save(engine: Engine, card: list[str] | None, popup: list[str] | None) -> None:
@@ -56,4 +83,5 @@ def save(engine: Engine, card: list[str] | None, popup: list[str] | None) -> Non
             session.add(row)
         row.card_fields = json.dumps(card) if card is not None else None
         row.popup_fields = json.dumps(popup) if popup is not None else None
+        row.seen_card_fields = json.dumps(names())
         session.commit()

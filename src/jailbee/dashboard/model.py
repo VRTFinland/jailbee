@@ -774,6 +774,7 @@ def sample_activity(
                 else reader.lookup_for(
                     {(name, agent): home for name, agent, home in g.agent_config_homes},
                     sampler.processes,
+                    cmdline=sampler.cmdline,
                 )
             )
             try:

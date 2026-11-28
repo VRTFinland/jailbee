@@ -6,6 +6,7 @@ import itertools
 from collections import deque
 from datetime import timedelta
 
+from jailbee.agent_status import AgentSummary
 from jailbee.state_service.protocol import ResourceSample, Snapshot
 
 WINDOW_SECONDS = 600
@@ -14,6 +15,10 @@ WINDOW_SECONDS = 600
 MIN_GATHER_SECONDS = 0.5
 MAX_SAMPLES = int(WINDOW_SECONDS / MIN_GATHER_SECONDS) + 1
 CARD_MAX_SAMPLES = 32
+STATE_URGENCY = ("waiting", "error", "busy", "shell", "idle")
+# A temporal bucket approximates an interval, not concurrent current sessions:
+# retain an incident even if waiting followed it before the bucket ended.
+BUCKET_URGENCY = ("error", "waiting", "busy", "shell", "idle")
 
 
 class ResourceHistory:
@@ -33,7 +38,13 @@ class ResourceHistory:
                 if samples and samples[-1].at >= snapshot.gathered_at:
                     samples.clear()
                 samples.append(
-                    ResourceSample(snapshot.gathered_at, info.cpu_percent, info.memory_usage)
+                    ResourceSample(
+                        snapshot.gathered_at,
+                        info.cpu_percent,
+                        info.memory_usage,
+                        aggregate_state(info.agent_status),
+                        aggregate_fresh_tokens(info.agent_status),
+                    )
                 )
                 while samples and samples[0].at < cutoff:
                     samples.popleft()
@@ -57,12 +68,43 @@ class ResourceHistory:
             result.append(
                 ResourceSample(
                     last.at,
-                    last.cpu_percent
+                    max(s.cpu_percent for s in bucket if s.cpu_percent is not None)
                     if not gap and all(s.cpu_percent is not None for s in bucket)
                     else None,
                     last.memory_bytes
                     if not gap and all(s.memory_bytes is not None for s in bucket)
                     else None,
+                    next(
+                        (
+                            state
+                            for state in BUCKET_URGENCY
+                            if any(s.agent_state == state for s in bucket)
+                        ),
+                        None,
+                    )
+                    if not gap and all(s.agent_state is not None for s in bucket)
+                    else None,
+                    last.fresh_tokens
+                    if not gap and all(s.fresh_tokens is not None for s in bucket)
+                    else None,
                 )
             )
         return result
+
+
+def aggregate_fresh_tokens(summaries: tuple[AgentSummary, ...]) -> int | None:
+    values = [
+        mark.fresh_tokens
+        for summary in summaries
+        if summary.agent == "claude"
+        for mark in summary.sessions
+    ]
+    if not values or any(value is None for value in values):
+        return None
+    return sum(value for value in values if value is not None)
+
+
+def aggregate_state(summaries: tuple[AgentSummary, ...]) -> str | None:
+    states = [s.state for summary in summaries for s in summary.sessions]
+    states = ["error" if state.startswith("error") else state for state in states]
+    return next((state for state in STATE_URGENCY if state in states), None)

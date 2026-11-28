@@ -1,28 +1,38 @@
 <script setup lang="ts">
 import type {ContainerDetailsView} from "../../protocol"
 import ResourceSparkline from "./ResourceSparkline.vue"
+import AgentTimeline from "./AgentTimeline.vue"
+import ContextMeter from "./ContextMeter.vue"
+import {compactNumber} from "./context"
 import {agentStatus} from "./status"
+import {tokenRates} from "./tokenRate"
+import {computed} from "vue"
 const props = defineProps<{details: ContainerDetailsView; fields?: string[] | null}>()
 function shows(name: string) { return props.fields == null || props.fields.includes(name) }
 function age(seconds: number | null) { return seconds === null ? 'unknown age' : seconds < 60 ? `${Math.floor(seconds)}s` : seconds < 3600 ? `${Math.floor(seconds / 60)}m` : `${Math.floor(seconds / 3600)}h` }
 const mib = (value: number | null) => value === null ? null : value / 1048576
+const rates = computed(() => tokenRates(props.details.history))
 </script>
 <template>
     <div class="container-details">
-        <template v-if="shows('agent')">
+        <template v-if="shows('agent') || shows('context')">
             <h4>Agent sessions</h4>
             <p v-if="!details.card.sessions.length">No live sessions</p>
             <ul v-else><li v-for="(session, i) in details.card.sessions" :key="session.session_id ?? i">
                 <strong>{{ session.agent }}</strong> · {{ agentStatus(session.state)?.label ?? session.state }} · {{ age(session.activity_age_seconds) }}
-                <p>{{ session.latest_task ?? 'Latest task unavailable' }}</p>
+                <p v-if="shows('agent')">{{ session.latest_task ?? 'Latest task unavailable' }}</p>
+                <ContextMeter v-if="shows('context') && session.context_tokens != null && session.context_level" :context="{context_tokens: session.context_tokens, context_window: session.context_window ?? null, context_level: session.context_level}" />
             </li></ul>
         </template>
-        <div v-if="shows('cpu') || shows('memory')" class="resources">
+        <div v-if="shows('cpu') || shows('memory') || shows('agent_timeline') || (shows('tokens') && details.card.fresh_tokens != null)" class="resources">
         <ResourceSparkline v-if="shows('cpu')" label="CPU" unit="%" :value="details.card.cpu.percent" :limit="details.card.cpu.limit_cores === null ? null : details.card.cpu.limit_cores * 100"
             :samples="details.history.map(s => ({at: s.at, value: s.cpu_percent}))" />
         <ResourceSparkline v-if="shows('memory')" label="MEM" unit="MiB" :value="mib(details.card.memory.used_bytes)" :limit="mib(details.card.memory.limit_bytes)"
             :samples="details.history.map(s => ({at: s.at, value: mib(s.memory_bytes)}))" />
+        <AgentTimeline v-if="shows('agent_timeline')" :samples="details.history" />
+        <ResourceSparkline v-if="shows('tokens') && details.card.fresh_tokens != null" label="Token rate" unit="tok/s" :value="rates.at(-1)?.value ?? null" :limit="null" :samples="rates" hide-limit />
         </div>
+        <p v-if="shows('tokens') && details.card.fresh_tokens != null" :aria-label="`Fresh tokens ${details.card.fresh_tokens}, cache-read tokens ${details.card.cache_read_tokens ?? 'unknown'}`">Tokens: {{ compactNumber(details.card.fresh_tokens) }} fresh · {{ details.card.cache_read_tokens == null ? 'unknown' : compactNumber(details.card.cache_read_tokens) }} cache read</p>
         <p v-if="shows('git')">Git: ahead {{ details.card.git.ahead ?? 'unknown' }}, behind {{ details.card.git.behind ?? 'unknown' }}</p>
         <template v-if="shows('pr')">
             <p v-if="details.card.pr">PR #{{ details.card.pr.number }} · {{ details.card.pr.state ?? 'unknown state' }}</p>

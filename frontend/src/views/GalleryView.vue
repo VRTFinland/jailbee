@@ -22,6 +22,8 @@ import IconButton from "../components/ui/IconButton.vue"
 import ListRow from "../components/ui/ListRow.vue"
 import ContainerCard from "../components/ui/ContainerCard.vue"
 import ContainerDetails from "../components/ui/ContainerDetails.vue"
+import ContextMeter from "../components/ui/ContextMeter.vue"
+import AgentTimeline from "../components/ui/AgentTimeline.vue"
 import DetailsPopover from "../components/ui/DetailsPopover.vue"
 import type {ContainerDetailsView} from "../protocol"
 import AttentionBanner from "../components/ui/AttentionBanner.vue"
@@ -95,8 +97,10 @@ const CHILD_CHIPS = rowStatuses({state: "Running", phase: "job", agent: "waiting
 const CARD_SAMPLES: ContainerRow[] = ["waiting", "busy", "idle", "shell", "error:quota", null].map(agent => ({
     name: `sample-${agent ?? 'stopped'}`, indent: "", agent, state: agent ? "Running" : "Stopped", phase: null,
     cells: [agent ?? "stopped"], depth: 0, orchestrator: false, child_count: 0, child: null,
-    card: {history: agent ? [0, 20, 40, 60, 80].map((second, i) => ({at: new Date(Date.UTC(2026, 10, 27, 12, 0, second)).toISOString(), cpu_percent: [10, 30, null, 50, 42][i], memory_bytes: [536870912, 805306368, null, 1073741824, 1073741824][i]})) : [],
-        sessions: agent ? [{agent: "agent", state: agent, activity_age_seconds: 120}] : [],
+    card: {history: agent ? [0, 20, 40, 60, 80].map((second, i) => ({at: new Date(Date.UTC(2026, 10, 27, 12, 0, second)).toISOString(), agent_state: ["busy", "waiting", null, "error", "idle"][i], cpu_percent: [10, 30, null, 50, 42][i], memory_bytes: [536870912, 805306368, null, 1073741824, 1073741824][i]})) : [],
+        fresh_tokens: agent ? 1200000 : null, cache_read_tokens: agent ? 350000 : null,
+        context: agent ? {context_tokens: 143000, context_window: 200000, context_level: 'warn'} : null,
+        sessions: agent ? [{agent: "agent", state: agent, activity_age_seconds: 120, context_tokens: 143000, context_window: 200000, context_level: 'warn'}] : [],
         cpu: {percent: agent === "busy" ? 90 : 42, limit_cores: null, load_level: agent === "busy" ? "hi" : "ok"},
         memory: {used_bytes: 1073741824, limit_bytes: null, load_level: "mid"}, git: {ahead: 1, behind: null}, pr: agent === "waiting" ? {number: 42, state: "draft"} : null, inbox_unread: agent === "waiting" ? 3 : 0, warnings: agent === "waiting" ? [{kind: "conflict", label: "Conflict"}, {kind: "failed_job", label: "Failed job"}] : [], network: agent === "waiting" ? "loose" : "strict"},
 }))
@@ -107,12 +111,12 @@ const DETAILS_SAMPLE: ContainerDetailsView = {
     name: 'sample-waiting', mode: 'clone', base_image: 'Ubuntu 24.04', uptime_seconds: 7200,
     card: {...CARD_SAMPLES[0].card!, cpu: {percent: 380, limit_cores: 4, load_level: 'hi'},
         memory: {used_bytes: 1073741824, limit_bytes: 2147483648, load_level: 'mid'},
-        sessions: [{agent: 'agent', state: 'waiting', activity_age_seconds: 120, latest_task: 'Review the migration'},
-            {agent: 'agent', state: 'busy', activity_age_seconds: 10, latest_task: 'Run targeted tests'}]},
-    history: [0, 20, 40, 60, 80].map((second, i) => ({at: new Date(Date.UTC(2026, 10, 27, 12, 0, second)).toISOString(), cpu_percent: [80, 160, null, 320, 380][i], memory_bytes: [536870912, 805306368, null, 1073741824, 1073741824][i]})),
+        sessions: [{agent: 'agent', state: 'waiting', activity_age_seconds: 120, latest_task: 'Review the migration', context_tokens: 143000, context_window: 200000, context_level: 'warn'},
+            {agent: 'agent', state: 'busy', activity_age_seconds: 10, latest_task: 'Run targeted tests', context_tokens: 310000, context_window: 1000000, context_level: 'high'}]},
+    history: [0, 20, 40, 60, 80].map((second, i) => ({at: new Date(Date.UTC(2026, 10, 27, 12, 0, second)).toISOString(), agent_state: ["busy", "waiting", null, "error", "idle"][i], fresh_tokens: [100000, 120000, null, 150000, 180000][i], cpu_percent: [80, 160, null, 320, 380][i], memory_bytes: [536870912, 805306368, null, 1073741824, 1073741824][i]})),
 }
 const EMPTY_DETAILS: ContainerDetailsView = {...DETAILS_SAMPLE, name: 'sample-stopped', base_image: null, uptime_seconds: null,
-    card: {...DETAILS_SAMPLE.card, sessions: [], cpu: {percent: null, limit_cores: null, load_level: 'ok'},
+    card: {...DETAILS_SAMPLE.card, fresh_tokens: null, cache_read_tokens: null, sessions: [], cpu: {percent: null, limit_cores: null, load_level: 'ok'},
         memory: {used_bytes: null, limit_bytes: null, load_level: 'ok'}, git: {ahead: null, behind: null}, pr: null, inbox_unread: null, warnings: [], network: null}, history: []}
 
 function cardDetails(sample: ContainerRow): ContainerDetailsView {
@@ -249,6 +253,10 @@ function typeStyle(token: string): Record<string, string> {
                         </Dialog>
                         <ContainerDetails :details="DETAILS_SAMPLE" />
                         <ContainerDetails :details="EMPTY_DETAILS" />
+                        <p>Unknown context window</p>
+                        <ContextMeter :context="{context_tokens: 160000, context_window: null, context_level: 'warn'}" />
+                        <ContextMeter :context="{context_tokens: 320000, context_window: null, context_level: 'high'}" />
+                        <AgentTimeline :samples="[{at: '2026-11-27T12:00:00Z', agent_state: 'shell'}, {at: '2026-11-27T12:00:20Z', agent_state: 'idle'}]" />
                     </div>
 
                     <div class="group">

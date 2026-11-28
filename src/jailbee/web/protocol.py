@@ -25,7 +25,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
-PROTOCOL_VERSION = 11
+# 12 adds per-surface card defaults, seen fields, and session context usage.
+PROTOCOL_VERSION = 12
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -184,6 +185,13 @@ WarningKind = Literal["conflict", "failed_job"]
 NetworkMode = Literal["strict", "loose"]
 
 
+class CardContext(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    context_tokens: int
+    context_window: int | None
+    context_level: Literal["ok", "warn", "high"]
+
+
 class CardSession(BaseModel):
     model_config = ConfigDict(frozen=True)
     agent: str
@@ -191,6 +199,9 @@ class CardSession(BaseModel):
     activity_age_seconds: float | None
     session_id: str | None = None
     latest_task: str | None = None
+    context_tokens: int | None = None
+    context_window: int | None = None
+    context_level: Literal["ok", "warn", "high"] | None = None
 
 
 class CardCPU(BaseModel):
@@ -230,6 +241,9 @@ class ContainerCard(BaseModel):
 
     model_config = ConfigDict(frozen=True)
     sessions: list[CardSession]
+    context: CardContext | None = None
+    fresh_tokens: int | None = None
+    cache_read_tokens: int | None = None
     cpu: CardCPU
     memory: CardMemory
     git: CardGit
@@ -244,6 +258,8 @@ class HistorySample(BaseModel):
     at: datetime
     cpu_percent: float | None
     memory_bytes: int | None
+    agent_state: str | None = None
+    fresh_tokens: int | None = None
 
 
 class ContainerDetailsView(BaseModel):

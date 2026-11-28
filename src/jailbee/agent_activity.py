@@ -20,8 +20,9 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
+from jailbee.accounts.adapters.claude_tokens import TokenReader
 from jailbee.lifecycle import format_duration_short
-from jailbee.procstat import count_children
+from jailbee.procstat import count_children, read_cmdline
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -41,6 +42,7 @@ class ActivityReader:
         self._clock = clock
         self._paths: dict[tuple[str, str], ActivityPaths] = {}
         self._seen: set[tuple[str, str]] = set()
+        self._tokens: dict[tuple[str, str], TokenReader] = {}
 
     @property
     def cached(self) -> int:
@@ -54,11 +56,14 @@ class ActivityReader:
     def finish(self) -> None:
         """End a tick: forget every session that was not looked up in it."""
         self._paths = {key: paths for key, paths in self._paths.items() if key in self._seen}
+        self._tokens = {key: reader for key, reader in self._tokens.items() if key in self._seen}
 
     def lookup_for(
         self,
         config_homes: Mapping[tuple[str, str], Path],
         processes: Callable[[str], Mapping[int, ProcSample]],
+        *,
+        cmdline: Callable[[int], tuple[str, ...] | None] = read_cmdline,
     ) -> ActivityLookup:
         """An `ActivityLookup` over `config_homes` (container, agent → shared config home).
 
@@ -78,7 +83,16 @@ class ActivityReader:
                 activity = self._read(key, home, session)
                 if activity is None:
                     return None
-                return replace(activity, shells=count_children(processes(container), host_pid))
+                window = None
+                if session.agent == "claude" and activity.context_tokens is not None:
+                    from jailbee.accounts.adapters.claude_activity import context_window
+
+                    window = context_window(activity.context_tokens, cmdline(host_pid))
+                return replace(
+                    activity,
+                    shells=count_children(processes(container), host_pid),
+                    context_window=window,
+                )
             except Exception:  # an undocumented format: never fail the tick over it
                 log.debug("reading %s activity failed", session.agent, exc_info=True)
                 return None
@@ -100,6 +114,10 @@ class ActivityReader:
         activity = adapter.read_activity(paths, now=self._clock())
         if activity is None:  # the file may have moved or been rotated: locate it again
             del self._paths[key]
+            self._tokens.pop(key, None)
+        elif session.agent == "claude":
+            fresh, cached = self._tokens.setdefault(key, TokenReader()).read(paths)
+            activity = replace(activity, fresh_tokens=fresh, cache_read_tokens=cached)
         return activity
 
 

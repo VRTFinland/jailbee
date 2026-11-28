@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 11
+export const PROTOCOL_VERSION = 12
 
 export const CLOSE_UNAUTHORIZED = 4001
 export const CLOSE_PROTOCOL_MISMATCH = 4002
@@ -41,14 +41,14 @@ export interface Unsubscribe {
 }
 
 export interface ContainerDetailsRequest {type: "container_details"; v: number; request_id: string; name: string}
-export interface HistorySample {at: string; cpu_percent: number | null; memory_bytes: number | null}
+export interface HistorySample {at: string; cpu_percent: number | null; memory_bytes: number | null; agent_state?: string | null; fresh_tokens?: number | null}
 export interface ContainerDetailsView {
     name: string; card: ContainerCardData; history: HistorySample[]
     uptime_seconds: number | null; base_image: string | null; mode: string
 }
 export interface ContainerDetails {type: "container_details"; v: number; request_id: string; details: ContainerDetailsView}
 export interface ContainerDetailsError {type: "container_details_error"; v: number; request_id: string; message: string}
-export interface CardField {name: string; label: string; card_default: boolean; card_available?: boolean}
+export interface CardField {name: string; label: string; card_default: boolean; popup_default?: boolean; card_available?: boolean}
 export interface CardSettings {type: "card_settings"; v: number; request_id?: string | null; fields: CardField[]; card: string[] | null; popup: string[] | null}
 export interface CardSettingsError {type: "card_settings_error"; v: number; message: string}
 export interface GetCardSettings {type: "get_card_settings"; v: number}
@@ -61,10 +61,15 @@ export interface ColumnHead {
 }
 
 export type LoadLevel = "ok" | "mid" | "hi"
+export type ContextLevel = "ok" | "warn" | "high"
+export interface CardContext {context_tokens: number; context_window: number | null; context_level: ContextLevel}
 
 export interface ContainerCardData {
     history?: HistorySample[]
-    sessions: {agent: string; state: string; activity_age_seconds: number | null; session_id?: string | null; latest_task?: string | null}[]
+    sessions: {agent: string; state: string; activity_age_seconds: number | null; session_id?: string | null; latest_task?: string | null; context_tokens?: number | null; context_window?: number | null; context_level?: ContextLevel | null}[]
+    context?: CardContext | null
+    fresh_tokens?: number | null
+    cache_read_tokens?: number | null
     cpu: {percent: number | null; limit_cores: number | null; load_level: LoadLevel}
     memory: {used_bytes: number | null; limit_bytes: number | null; load_level: LoadLevel}
     git: {ahead: number | null; behind: number | null}

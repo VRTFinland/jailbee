@@ -259,12 +259,13 @@ def test_web_preferences_migrate_additively_and_old_writes_preserve_them() -> No
         )
         conn.exec_driver_sql("ALTER TABLE view_prefs DROP COLUMN card_fields")
         conn.exec_driver_sql("ALTER TABLE view_prefs DROP COLUMN popup_fields")
+        conn.exec_driver_sql("ALTER TABLE view_prefs DROP COLUMN seen_card_fields")
         columns = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(view_prefs)")}
         assert "card_fields" not in columns and "popup_fields" not in columns
     _ensure_schema(engine)
     with engine.begin() as conn:
         columns = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(view_prefs)")}
-        assert {"card_fields", "popup_fields"} <= columns
+        assert {"card_fields", "popup_fields", "seen_card_fields"} <= columns
         assert conn.exec_driver_sql(
             "SELECT card_fields, popup_fields FROM view_prefs WHERE frontend = 'tui'"
         ).one() == (None, None)

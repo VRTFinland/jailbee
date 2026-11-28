@@ -5284,7 +5284,7 @@ def test_sample_activity_gives_each_group_a_lookup_over_its_own_config_homes(moc
     agents = mocker.patch.object(dmodel, "annotate_agent_status")
     mocker.patch("jailbee.agent_status.read_sessions", return_value={})
     reader = mocker.Mock(spec=ActivityReader)
-    reader.lookup_for.side_effect = lambda homes, processes: ("lookup", dict(homes))
+    reader.lookup_for.side_effect = lambda homes, processes, *, cmdline: ("lookup", dict(homes))
     p_homes = (("p-a", "claude", Path("/s/p/claude")),)
     groups = [
         dmodel.RepoGroup("p", "/p", None, [_ci("p-a", "p")], agent_config_homes=p_homes),
@@ -5301,6 +5301,7 @@ def test_sample_activity_gives_each_group_a_lookup_over_its_own_config_homes(moc
     reader.begin.assert_called_once_with()
     reader.finish.assert_called_once_with()
     assert reader.lookup_for.call_args_list[0].args[1] == sampler.processes
+    assert reader.lookup_for.call_args_list[0].kwargs["cmdline"] == sampler.cmdline
 
 
 def test_sample_activity_without_a_reader_asks_for_no_activity(mocker):

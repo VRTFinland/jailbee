@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from collections import Counter
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from rich.text import Text
 
@@ -30,6 +30,7 @@ from jailbee.lifecycle import (
     format_duration_coarse,
 )
 from jailbee.web.protocol import (
+    CardContext,
     CardCPU,
     CardGit,
     CardMemory,
@@ -154,6 +155,22 @@ def _load_level(value: float | None, capacity: float | None) -> LoadLevel:
     return "mid" if value >= capacity * 0.5 else "ok"
 
 
+CONTEXT_WARN_TOKENS = 150_000
+CONTEXT_HIGH_TOKENS = 300_000
+CONTEXT_WARN_PERCENT = 70
+CONTEXT_HIGH_PERCENT = 90
+
+
+def _context_level(tokens: int | None, window: int | None) -> Literal["ok", "warn", "high"] | None:
+    if tokens is None:
+        return None
+    if tokens >= CONTEXT_HIGH_TOKENS or (window and tokens * 100 >= window * CONTEXT_HIGH_PERCENT):
+        return "high"
+    if tokens >= CONTEXT_WARN_TOKENS or (window and tokens * 100 >= window * CONTEXT_WARN_PERCENT):
+        return "warn"
+    return "ok"
+
+
 def _sessions(info: ContainerInfo, now: datetime) -> list[CardSession]:
     result = []
     for summary in info.agent_status:
@@ -172,6 +189,9 @@ def _sessions(info: ContainerInfo, now: datetime) -> list[CardSession]:
                         state=source.state,
                         session_id=source.session_id,
                         latest_task=source.latest_task,
+                        context_tokens=source.context_tokens,
+                        context_window=source.context_window,
+                        context_level=_context_level(source.context_tokens, source.context_window),
                         activity_age_seconds=max(0.0, (now - stamp).total_seconds())
                         if stamp
                         else None,
@@ -203,11 +223,42 @@ def _card(info: ContainerInfo, snapshot: Snapshot, now: datetime) -> ContainerCa
         if 0 < percentage <= 100:
             memory = host_memory * percentage // 100
     capacity = cores or host_cpus
+    sessions = _sessions(info, now)
+    fullest = max(
+        (s for s in sessions if s.context_tokens is not None),
+        key=lambda s: s.context_tokens or 0,
+        default=None,
+    )
+    context = (
+        CardContext(
+            context_tokens=fullest.context_tokens,
+            context_window=fullest.context_window,
+            context_level=fullest.context_level,
+        )
+        if fullest and fullest.context_tokens is not None and fullest.context_level
+        else None
+    )
+    marks = [
+        mark
+        for summary in info.agent_status
+        if summary.agent == "claude"
+        for mark in summary.sessions
+    ]
+    from jailbee.state_service.history import aggregate_fresh_tokens
+
+    cached = [mark.cache_read_tokens for mark in marks if mark.cache_read_tokens is not None]
     return ContainerCard(
-        sessions=_sessions(info, now),
+        sessions=sessions,
+        context=context,
+        fresh_tokens=aggregate_fresh_tokens(info.agent_status),
+        cache_read_tokens=sum(cached) if cached and len(cached) == len(marks) else None,
         history=[
             HistorySample(
-                at=sample.at, cpu_percent=sample.cpu_percent, memory_bytes=sample.memory_bytes
+                at=sample.at,
+                cpu_percent=sample.cpu_percent,
+                memory_bytes=sample.memory_bytes,
+                agent_state=sample.agent_state,
+                fresh_tokens=sample.fresh_tokens,
             )
             for sample in snapshot.resource_history.get(info.name, [])
         ],

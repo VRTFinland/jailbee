@@ -130,6 +130,10 @@ def _full_snapshot() -> Snapshot:
                     AgentActivity(
                         **_non_defaults(
                             AgentActivity,
+                            fresh_tokens=456,
+                            cache_read_tokens=789,
+                            context_tokens=123456,
+                            context_window=200000,
                             last_tool="Bash  ls <b>",
                             last_message="[red]done[/red]",
                             subagents=2,
@@ -470,7 +474,7 @@ def test_wire_schema_leaves_out_docstrings_and_titles():
 # PROTOCOL fails below: a client of another version would misread it. A pydantic
 # upgrade that only reshapes its schema output trips this too; a bump is then
 # harmless (a protocol mismatch makes the dashboard replace the state service).
-WIRE_SCHEMA = (56, "e722a308b445a1f9389fffe0d3358bc829ade6ea3591d6494a6d0c247b9bb1d8")
+WIRE_SCHEMA = (57, "687a2118d56aaa8eebbc74f7d31f82b12a56eef626173aa8392b94d74a70d23f")
 
 
 def test_a_wire_schema_change_bumps_the_protocol():

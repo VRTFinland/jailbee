@@ -1,0 +1,11 @@
+import {describe, expect, it} from 'vitest'
+import {tokenRates} from './tokenRate'
+
+describe('fresh token rates', () => {
+    it('uses elapsed seconds and breaks on missing, decreasing or invalid intervals', () => {
+        const times = [0, 10, 30, 40, 50, 60, 60, 55, 130]
+        const totals = [100, 200, 200, 50, null, 100, 200, 300, 400]
+        const samples = times.map((seconds, i) => ({at: new Date(Date.UTC(2026, 0, 1, 0, 0, seconds)).toISOString(), fresh_tokens: totals[i]}))
+        expect(tokenRates(samples).map(s => s.value)).toEqual([null, 10, 0, null, null, null, null, null, null])
+    })
+})

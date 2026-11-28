@@ -192,7 +192,13 @@ async def _details(ctx: WebContext, request: ContainerDetailsRequest, outbox: _O
                 name=info.name,
                 card=_card(info, reply.snapshot, ctx.deps.clock()),
                 history=[
-                    HistorySample(at=s.at, cpu_percent=s.cpu_percent, memory_bytes=s.memory_bytes)
+                    HistorySample(
+                        at=s.at,
+                        cpu_percent=s.cpu_percent,
+                        memory_bytes=s.memory_bytes,
+                        agent_state=s.agent_state,
+                        fresh_tokens=s.fresh_tokens,
+                    )
                     for s in reply.samples
                 ],
                 uptime_seconds=uptime,
@@ -246,10 +252,13 @@ async def _receive(
                                     {
                                         "name": n,
                                         "label": label,
-                                        "card_default": default,
+                                        "card_default": card_default,
+                                        "popup_default": popup_default,
                                         "card_available": n != "metadata",
                                     }
-                                    for n, label, default in card_settings.FIELDS
+                                    for n, label, card_default, popup_default in (
+                                        card_settings.FIELDS
+                                    )
                                 ],
                                 card=card,
                                 popup=popup,

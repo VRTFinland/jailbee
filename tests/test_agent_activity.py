@@ -59,6 +59,28 @@ def _lookup(reader: aa.ActivityReader, procs: dict[int, ProcSample] | None = Non
     )
 
 
+@pytest.mark.parametrize(
+    ("args", "tokens", "window"),
+    [
+        (("claude", "--model", "opus[1m]"), 100000, 1000000),
+        (("claude", "--model=opus[1m]"), 100000, 1000000),
+        (("claude", "-p", "use opus[1m]"), 100000, 200000),
+        (("claude",), 200001, 1000000),
+        (None, 100000, None),
+        (None, 200001, 1000000),
+    ],
+)
+def test_session_window_from_process_and_context(
+    adapter: _Adapter, args: tuple[str, ...] | None, tokens: int, window: int | None
+) -> None:
+    adapter.activity = AgentActivity(None, None, context_tokens=tokens)
+    lookup = aa.ActivityReader().lookup_for(
+        {("c", "claude"): HOME}, lambda _: {}, cmdline=lambda _: args
+    )
+    activity = lookup("c", _session(), 1010)
+    assert activity is not None and activity.context_window == window
+
+
 def test_the_shell_count_is_the_session_processs_shell_children(adapter: _Adapter) -> None:
     reader = aa.ActivityReader()
     procs = {
@@ -428,3 +450,281 @@ def test_describe_words_an_api_error_instead_of_its_raw_text() -> None:
         "stopped on an API error (quota) 3m ago · resets 2026-12-01 08:00 UTC",
         "“The usage limit has been reached”",
     )
+
+
+def test_live_claude_session_counts_appended_usage(tmp_path: Path) -> None:
+    import json
+
+    sid = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
+    directory = tmp_path / "projects" / "repo"
+    directory.mkdir(parents=True)
+    transcript = directory / f"{sid}.jsonl"
+
+    def record(mid: str, output: int) -> str:
+        return (
+            json.dumps(
+                {
+                    "type": "assistant",
+                    "message": {
+                        "id": mid,
+                        "usage": {
+                            "input_tokens": 10,
+                            "cache_creation_input_tokens": 2,
+                            "output_tokens": output,
+                            "cache_read_input_tokens": 100,
+                        },
+                    },
+                }
+            )
+            + "\n"
+        )
+
+    transcript.write_text(record("a", 3))
+    reader = aa.ActivityReader()
+    lookup = reader.lookup_for({("c", "claude"): tmp_path}, lambda _: {})
+    first = lookup("c", _session(sid), 1)
+    assert first is not None and (first.fresh_tokens, first.cache_read_tokens) == (15, 100)
+    with transcript.open("a") as stream:
+        stream.write(record("a", 3) + record("b", 5))
+    second = lookup("c", _session(sid), 1)
+    assert second is not None and (second.fresh_tokens, second.cache_read_tokens) == (32, 200)
+
+
+def test_usage_partial_subagents_rotation_and_untrusted_files(tmp_path: Path) -> None:
+    import json
+    import os
+
+    sid = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
+    directory = tmp_path / "projects" / "repo"
+    directory.mkdir(parents=True)
+    transcript = directory / f"{sid}.jsonl"
+    sub = directory / sid / "subagents"
+    sub.mkdir(parents=True)
+
+    def line(mid: str, count: int, **extra: object) -> str:
+        return (
+            json.dumps(
+                {
+                    "type": "assistant",
+                    "message": {
+                        "id": mid,
+                        "usage": {
+                            "input_tokens": count,
+                            "cache_creation_input_tokens": 0,
+                            "output_tokens": 0,
+                            "cache_read_input_tokens": count,
+                        },
+                    },
+                    **extra,
+                }
+            )
+            + "\n"
+        )
+
+    transcript.write_text(
+        line("a", 10) + line("ignored", 400, isSidechain=True) + line("partial", 20)[:-1]
+    )
+    (sub / "agent-one.jsonl").write_text(line("sub", 5))
+    (sub / "agent-link.jsonl").symlink_to(transcript)
+    os.mkfifo(sub / "agent-fifo.jsonl")
+    reader = aa.ActivityReader()
+    lookup = reader.lookup_for({("c", "claude"): tmp_path}, lambda _: {})
+
+    def total() -> tuple[int | None, int | None]:
+        result = lookup("c", _session(sid), 1)
+        assert result is not None
+        return result.fresh_tokens, result.cache_read_tokens
+
+    assert total() == (15, 15)
+    assert total() == (15, 15)
+    with transcript.open("a") as stream:
+        stream.write("\n")
+    assert total() == (35, 35)
+    replacement = directory / "replacement"
+    replacement.write_text(line("a", 3))
+    replacement.replace(transcript)
+    assert total() == (8, 8)
+    transcript.write_text(line("a", 0))
+    assert total() == (5, 5)
+    reader.begin()
+    reader.finish()
+    assert total() == (5, 5)
+
+
+def test_subagent_sidechain_usage_and_repeated_message_updates(tmp_path: Path) -> None:
+    import json
+
+    sid = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
+    directory = tmp_path / "projects" / "repo"
+    sub = directory / sid / "subagents"
+    sub.mkdir(parents=True)
+
+    def line(mid: str, output: object, side: bool = False) -> str:
+        return (
+            json.dumps(
+                {
+                    "type": "assistant",
+                    "isSidechain": side,
+                    "message": {
+                        "id": mid,
+                        "usage": {
+                            "input_tokens": 10,
+                            "cache_creation_input_tokens": 0,
+                            "output_tokens": output,
+                            "cache_read_input_tokens": 20,
+                        },
+                    },
+                }
+            )
+            + "\n"
+        )
+
+    (directory / f"{sid}.jsonl").write_text(
+        line("main", 1) + line("main", 7) + line("ignored", 90, True)
+    )
+    (sub / "agent-x.jsonl").write_text(line("sub", 3, True) + line("bad", -1) + line("bad2", True))
+    reader = aa.ActivityReader()
+    lookup = reader.lookup_for({("c", "claude"): tmp_path}, lambda _: {})
+    result = lookup("c", _session(sid), 1)
+    assert result is not None
+    assert (result.fresh_tokens, result.cache_read_tokens) == (30, 40)
+
+
+def test_unchanged_usage_reads_do_not_enumerate_message_totals(tmp_path: Path) -> None:
+    import sys
+
+    from jailbee.accounts.adapters.claude_tokens import TokenReader
+    from jailbee.accounts.models import ActivityPaths
+
+    transcript = tmp_path / "session.jsonl"
+    transcript.write_text(
+        '{"type":"assistant","message":{"id":"message-one","usage":'
+        '{"input_tokens":10,"cache_creation_input_tokens":2,"output_tokens":3,'
+        '"cache_read_input_tokens":100}}}\n'
+    )
+    paths = ActivityPaths(transcript, tmp_path / "subagents")
+    reader = TokenReader()
+    assert reader.read(paths) == (15, 100)
+    enumerations = []
+
+    def observe(frame, event, function):
+        if event == "c_call" and getattr(function, "__name__", None) in ("values", "items"):
+            owner = getattr(function, "__self__", None)
+            if isinstance(owner, dict) and "message-one" in owner:
+                enumerations.append(function.__name__)
+
+    previous = sys.getprofile()
+    sys.setprofile(observe)
+    try:
+        for _ in range(3):
+            assert reader.read(paths) == (15, 100)
+    finally:
+        sys.setprofile(previous)
+    assert enumerations == []
+    with transcript.open("a") as stream:
+        stream.write(
+            '{"type":"assistant","message":{"id":"message-one","usage":'
+            '{"input_tokens":1,"cache_creation_input_tokens":0,"output_tokens":1,'
+            '"cache_read_input_tokens":5}}}\n'
+        )
+    assert reader.read(paths) == (2, 5)
+
+
+def test_usage_discards_oversized_lines_across_appends_and_recovers(tmp_path: Path) -> None:
+    import json
+    import tracemalloc
+
+    from jailbee.accounts.adapters.claude_tokens import TokenReader
+    from jailbee.accounts.models import ActivityPaths
+
+    transcript = tmp_path / "session.jsonl"
+    usage = {
+        "input_tokens": 10,
+        "cache_creation_input_tokens": 2,
+        "output_tokens": 3,
+        "cache_read_input_tokens": 100,
+    }
+    line = json.dumps({"type": "assistant", "message": {"id": "one", "usage": usage}})
+    transcript.write_text(line[:-1] + ',"padding":"' + "x" * (3 * 1024 * 1024))
+    reader = TokenReader()
+    paths = ActivityPaths(transcript, tmp_path / "subagents")
+    tracemalloc.start()
+    try:
+        assert reader.read(paths) == (None, None)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert peak < 2 * 1024 * 1024
+    with transcript.open("a") as stream:
+        stream.write('more padding"}\n' + line[:-1])
+    assert reader.read(paths) == (None, None)
+    with transcript.open("a") as stream:
+        stream.write("}\n")
+    assert reader.read(paths) == (None, None)
+    assert reader.read(paths) == (None, None)
+    transcript.write_text(line + "\n")
+    assert reader.read(paths) == (15, 100)
+    oversized = line[:-1] + ',"padding":"' + "x" * (300 * 1024) + '"}\n'
+    replacement = tmp_path / "replacement.jsonl"
+    replacement.write_text(oversized + line + "\n")
+    replacement.replace(transcript)
+    assert reader.read(paths) == (None, None)
+    replacement.write_text(line + "\n")
+    replacement.replace(transcript)
+    assert reader.read(paths) == (15, 100)
+    # A skipped subagent record makes the entire session total incomplete too.
+    paths.subagents.mkdir()
+    subagent = paths.subagents / "agent-one.jsonl"
+    subagent.write_text(oversized)
+    assert reader.read(paths) == (None, None)
+    subagent.write_text(line + "\n")
+    assert reader.read(paths) == (30, 200)
+    # The initial scan is complete even when normal history exceeds one chunk.
+    subagent.unlink()
+    transcript.write_text("".join(line.replace('"one"', f'"m{i}"') + "\n" for i in range(5000)))
+    assert TokenReader().read(paths) == (75000, 500000)
+
+
+def test_unreadable_or_invalid_usage_is_unknown_and_links_are_not_followed(tmp_path: Path) -> None:
+    import json
+    import os
+
+    sid = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
+    directory = tmp_path / "projects" / "repo"
+    directory.mkdir(parents=True)
+    transcript = directory / f"{sid}.jsonl"
+
+    def line(usage: object) -> str:
+        return json.dumps({"type": "assistant", "message": {"id": "x", "usage": usage}}) + "\n"
+
+    valid = {
+        "input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_input_tokens": 0,
+    }
+    transcript.write_text(
+        "broken\n"
+        + line({**valid, "input_tokens": -1})
+        + line({**valid, "output_tokens": True})
+        + line({})
+    )
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "agent-out.jsonl").write_text(line({**valid, "input_tokens": 999}))
+    (directory / sid).symlink_to(outside, target_is_directory=True)
+    reader = aa.ActivityReader()
+    lookup = reader.lookup_for({("c", "claude"): tmp_path}, lambda _: {})
+
+    def total() -> tuple[int | None, int | None]:
+        result = lookup("c", _session(sid), 1)
+        assert result is not None
+        return result.fresh_tokens, result.cache_read_tokens
+
+    assert total() == (None, None)
+    with transcript.open("a") as stream:
+        stream.write(line(valid))
+    assert total() == (0, 0)
+    transcript.unlink()
+    os.mkfifo(transcript)
+    assert lookup("c", _session(sid), 1) is None

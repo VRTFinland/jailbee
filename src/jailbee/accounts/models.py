@@ -327,6 +327,11 @@ class AgentActivity:
     """Up to `RECENT_EVENTS` steps, oldest first; `()` for an agent whose adapter reads none."""
     background_clear: bool | None = None
     """Positive adapter evidence of no background agents, not an mtime estimate."""
+    context_tokens: int | None = None
+    """Latest main-session context size, or None when usage is unknown."""
+    context_window: int | None = None
+    fresh_tokens: int | None = None
+    cache_read_tokens: int | None = None
     api_error: AgentApiError | None = None
     """The API error the latest turn ended in, while no progress followed it;
     None for an agent whose adapter does not detect them."""

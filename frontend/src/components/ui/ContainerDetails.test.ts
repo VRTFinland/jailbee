@@ -1,0 +1,48 @@
+import {mount} from '@vue/test-utils'
+import {createMemoryHistory} from 'vue-router'
+import {describe, expect, it} from 'vitest'
+import {createAppRouter} from '../../router'
+import type {ContainerDetailsView} from '../../protocol'
+import ContainerDetails from './ContainerDetails.vue'
+
+const details: ContainerDetailsView = {
+    name: 'one', mode: 'clone', uptime_seconds: null, base_image: null, history: [],
+    card: {sessions: [
+        {agent: 'claude', state: 'busy', activity_age_seconds: 1, context_tokens: 143000, context_window: 200000, context_level: 'warn'},
+        {agent: 'other', state: 'idle', activity_age_seconds: null},
+    ], cpu: {percent: null, limit_cores: null, load_level: 'ok'}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok'}, git: {ahead: null, behind: null}},
+}
+
+describe('container token details', () => {
+    it('renders an inspectable rate in tokens per second', async () => {
+        const value = {...details, history: [
+            {at: '2026-01-01T00:00:00Z', cpu_percent: null, memory_bytes: null, fresh_tokens: 100},
+            {at: '2026-01-01T00:00:10Z', cpu_percent: null, memory_bytes: null, fresh_tokens: 200},
+        ], card: {...details.card, fresh_tokens: 200}}
+        const view = mount(ContainerDetails, {props: {details: value, fields: ['tokens']}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
+        expect(view.find('[aria-label="Token rate history, 2 samples. Use arrow keys to inspect."]').exists()).toBe(true)
+        expect(view.text()).toContain('10 tok/s')
+        expect(view.text()).not.toContain('limit host')
+        await view.get('summary').trigger('click')
+        expect(view.text()).toContain('10 tok/s')
+    })
+    it('shows independent fresh and cache totals when enabled', () => {
+        const value = {...details, card: {...details.card, fresh_tokens: 1200000, cache_read_tokens: 150000}}
+        const view = mount(ContainerDetails, {props: {details: value, fields: ['tokens']}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
+        expect(view.text()).toContain('1.2M fresh · 150k cache read')
+        expect(view.find('[aria-label="Fresh tokens 1200000, cache-read tokens 150000"]').exists()).toBe(true)
+    })
+})
+
+describe('container context details', () => {
+    it('shows only known session values even when agent activity is disabled', () => {
+        const view = mount(ContainerDetails, {props: {details, fields: ['context']}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
+        expect(view.findAll('[role="img"]')).toHaveLength(1)
+        expect(view.get('[role="img"]').attributes('aria-label')).toBe('Context 143k, 72 percent, warn')
+        expect(view.text()).toContain('143k / 200k')
+    })
+    it('hides context independently of agent activity', () => {
+        const view = mount(ContainerDetails, {props: {details, fields: ['agent']}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
+        expect(view.find('[role="img"]').exists()).toBe(false)
+    })
+})

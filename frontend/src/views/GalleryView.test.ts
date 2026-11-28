@@ -17,7 +17,8 @@ function mountGallery() {
 const THEMES = ["Light", "Dark", "E-ink"]
 const PROFILES = ["normal", "e-ink"]
 
-describe("GalleryView", () => {
+// Every mount renders the full six-panel gallery; allow for full-suite contention.
+describe("GalleryView", {timeout: 30_000}, () => {
     it("opens sample card details without querying the live dashboard", async () => {
         const send = vi.fn()
         const dashboard = new Dashboard(handlers => {
@@ -50,6 +51,19 @@ describe("GalleryView", () => {
         } finally {
             wrapper.unmount()
             dashboard.stop()
+        }
+    })
+
+    it("shows unknown-window warning levels and shell timeline marks in every panel", () => {
+        const wrapper = mountGallery()
+        for (const panel of wrapper.findAll('section[aria-label]')) {
+            const warning = panel.get('[aria-label="Context 160k, warn"]')
+            const high = panel.get('[aria-label="Context 320k, high"]')
+            expect(warning.text()).toContain('Warn')
+            expect(high.text()).toContain('High')
+            expect(warning.find('.track').exists()).toBe(false)
+            expect(high.find('.track').exists()).toBe(false)
+            expect(panel.find('rect[data-state="shell"]').exists()).toBe(true)
         }
     })
 
