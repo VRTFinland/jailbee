@@ -83,7 +83,8 @@ from jailbee.update_check import UpdateNotice
 # 57 adds per-session context, token totals, and agent state and token history.
 # 58 adds per-interval fresh token deltas.
 # 59 separates trusted web connection ownership from the displayed device origin.
-PROTOCOL = 59
+# 60 adds scoped read-only accounts and egress queries.
+PROTOCOL = 60
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -187,6 +188,21 @@ class ContainerDetailsReply:
     container: ContainerInfo | None
     samples: list[ResourceSample] = field(default_factory=list)
     snapshot: Snapshot | None = None
+
+
+@dataclass(frozen=True)
+class ActionViewQuery:
+    request_id: str
+    view: Literal["accounts", "egress"]
+    name: str | None = None
+    excluded_prefixes: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class ActionViewReply:
+    request_id: str
+    rows: list[dict[str, Any]] = field(default_factory=list)
+    error: str | None = None
 
 
 @dataclass(frozen=True)
@@ -319,6 +335,8 @@ Message = (
     | GatherError
     | ContainerDetailsQuery
     | ContainerDetailsReply
+    | ActionViewQuery
+    | ActionViewReply
     | RunAction
     | RunActionBatch
     | ActionEntry
@@ -359,6 +377,8 @@ _NAMES: dict[type[Any], str] = {
     GatherError: "error",
     ContainerDetailsQuery: "container_details_query",
     ContainerDetailsReply: "container_details_reply",
+    ActionViewQuery: "action_view_query",
+    ActionViewReply: "action_view_reply",
 }
 _TYPES: dict[str, type[Any]] = {name: cls for cls, name in _NAMES.items()}
 

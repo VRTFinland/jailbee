@@ -47,6 +47,7 @@ class BrowserActions:
     def __init__(self, ctx: WebContext, device: str) -> None:
         self.ctx = ctx
         self.device = device
+        self.egress_choices: dict[str, tuple[str, str | None]] = {}
         self.items: dict[str, tuple[str, str, str]] = {}
         self.ids: dict[tuple[str, str, str], str] = {}
         self.runs: dict[int, str] = {}
@@ -117,6 +118,8 @@ class BrowserActions:
                 view = {"global-accounts": "accounts", "global-queue": "notifications", "global-help": "help"}.get(verb)
                 if kind == "global" and view:
                     item["view"] = view
+                if kind == "container" and verb == "net egress ls":
+                    item["view"] = "egress"
                 items.append(item)
             return items
 
@@ -148,20 +151,116 @@ class BrowserActions:
 
     def globals(self) -> list[tuple[str, str]]:
         snapshot = self.ctx.hub.latest()
-        return self.filtered(global_menu_actions(self.ctx.deps.action_policy, transport="web", frontend="web",
+        leaves = self.filtered(global_menu_actions(self.ctx.deps.action_policy, transport="web", frontend="web",
             remote=True, resumable_repos=[prefix for prefix in snapshot.resumable_repos
                 if prefix is not None and self.ctx.scope.allows(prefix)] if snapshot else []), global_menu=True)
+        from jailbee.state_service.action_views import check_view_policy
+        try:
+            check_view_policy(self.ctx.deps.action_policy, "accounts")
+            if not any(verb == "global-accounts" for _, verb in leaves):
+                leaves.append(("Accounts", "global-accounts"))
+        except RouteError:
+            pass
+        return leaves
+
+    def view_groups(self) -> list[Any]:
+        snapshot = self.ctx.hub.latest()
+        excluded = self.ctx.scope.excluded | frozenset(self.ctx.deps.action_policy.excluded_repos)
+        return [g for g in snapshot.groups if g.prefix not in excluded] if snapshot else []
+
+    async def read_view(self, message: Any) -> Any:
+        import asyncio
+        from jailbee.state_service.action_views import check_view_policy
+        from jailbee.web.protocol import ActionView
+
+        try:
+            check_view_policy(self.ctx.deps.action_policy, message.view)
+            groups = self.view_groups()
+            def scope_key(values: list[Any]) -> list[Any]:
+                return [(g.prefix, g.repo_root, [c.name for c in g.containers]) for g in values]
+            scope_before = scope_key(groups)
+            if message.view == "egress" and not any(c.name == message.name for g in groups for c in g.containers):
+                raise ValueError("Container unavailable or outside repository scope")
+            excluded = sorted(self.ctx.scope.excluded | frozenset(self.ctx.deps.action_policy.excluded_repos))
+            reply = await asyncio.to_thread(self.ctx.hub.source.action_view, message.view, message.name, excluded)
+            if reply.error:
+                raise ValueError(reply.error)
+            check_view_policy(self.ctx.deps.action_policy, message.view)
+            if scope_before != scope_key(self.view_groups()):
+                raise ValueError("Repository scope changed; refresh this view")
+            rows = reply.rows
+            if message.view == "accounts":
+                prefixes = {g.prefix for g in groups}
+                names = {c.name for g in groups for c in g.containers}
+                rows = [{**row, "repos": sorted(set(row.get("repos", [])) & prefixes),
+                    "containers": sorted(set(row.get("containers", [])) & names),
+                    "quota": [q for q in row.get("quota", []) if q.get("container") in names]}
+                    for row in rows if set(row.get("repos", [])) & prefixes or set(row.get("containers", [])) & names]
+            add = None
+            if message.view == "egress":
+                self.egress_choices = {key: choice for key, choice in self.egress_choices.items() if choice[0] != message.name}
+                def choice(entry: str | None) -> dict[str, str | bool] | None:
+                    argv = self.egress_argv(message.name, entry)
+                    try:
+                        check_dashboard_command(argv, self.ctx.deps.action_policy, transport="web", excluded_prefixes=self.ctx.scope.excluded)
+                    except RouteError:
+                        return None
+                    item_id = secrets.token_urlsafe(18)
+                    self.egress_choices[item_id] = (message.name, entry)
+                    return {"id": item_id, "label": "Add rule" if entry is None else "Remove", "section": "Network", "danger": False}
+                rows = [{**row, "remove": choice(row["entry"]) if row["source"] == "container" else None} for row in rows]
+                add = choice(None)
+            return ActionView(request_id=message.request_id, rows=rows, add=add)
+        except Exception as exc:
+            self.audit("action_refused", "view unavailable")
+            return ActionView(request_id=message.request_id, error=str(exc) if isinstance(exc, (ValueError, RouteError)) else "View unavailable; retry when connected")
 
     def audit(self, event: auth_admin.AuthEventKind, source: str) -> None:
         auth_admin.record_event(self.ctx.deps.engine, event, clock=self.ctx.deps.clock,
                                device_name=self.device, source=source)
 
+    @staticmethod
+    def egress_argv(name: str, entry: str | None) -> list[str]:
+        return ["net", "egress", "add", "--container", name] if entry is None else ["net", "egress", "rm", entry, name]
+
+    def run_egress(self, message: RunMenuItem) -> ActionStarted | ActionRejected:
+        try:
+            name, entry = self.egress_choices[message.item_id]
+            group = next((g for g in self.view_groups() if any(c.name == name for c in g.containers)), None)
+            if group is None or group.repo_root is None:
+                raise ValueError("Container unavailable or outside repository scope")
+            argv = self.egress_argv(name, entry)
+            check_dashboard_command(argv, self.ctx.deps.action_policy, transport="web", excluded_prefixes=self.ctx.scope.excluded)
+            reply = self.ctx.hub.source.action_view("egress", name, sorted(self.ctx.scope.excluded))
+            if reply.error or entry is not None and not any(row.get("entry") == entry and row.get("source") == "container" for row in reply.rows):
+                raise ValueError(reply.error or "Rule no longer removable; refresh this view")
+            # Scope/policy must still hold after the state-service read.
+            if group not in self.view_groups():
+                raise ValueError("Repository scope changed")
+            check_dashboard_command(argv, self.ctx.deps.action_policy, transport="web", excluded_prefixes=self.ctx.scope.excluded)
+            entry_id = secrets.randbelow(2**52 - 1) + 1
+            self.ctx.hub.source.run_action(RunAction(entry_id, argv, group.repo_root, name, self.device,
+                "web", group.repo_root, group.prefix, excluded_prefixes=sorted(self.ctx.scope.excluded),
+                owner_id=self.ctx.hub.source.dashboard_id))
+            self.runs[entry_id] = message.request_id
+            self.router.dispatched([entry_id])
+            self.attention = self.attention.model_copy(update={"overlay": "none"})
+            self.audit("action_run", " ".join(argv))
+            return ActionStarted(request_id=message.request_id, entry_id=entry_id)
+        except (ValueError, RouteError, RuntimeError, OSError) as exc:
+            self.audit("action_refused", str(exc))
+            return ActionRejected(request_id=message.request_id, reason=str(exc))
+
     def run(self, message: RunMenuItem) -> ActionStarted | ActionRejected:
+        if message.item_id in self.egress_choices:
+            return self.run_egress(message)
         try:
             choice = self.items.get(message.item_id)
             if choice is None:
                 raise ValueError("Unknown or stale menu item")
             kind, name, verb = choice
+            if verb == "global-accounts" or kind == "container" and verb == "net egress ls":
+                raise ValueError("This menu item opens a scoped browser view")
             leaves = (self.available().get(name, []) if kind == "container" else
                       self.repositories().get(name, []) if kind == "repository" else self.globals())
             if verb not in {v for _, v in leaves}:

@@ -13,6 +13,7 @@ import IconButton from "./ui/IconButton.vue"
 import MenuRow from "./ui/MenuRow.vue"
 import Dialog from "./ui/Dialog.vue"
 import ReaderShortcuts from "./ReaderShortcuts.vue"
+import AccountsView from './AccountsView.vue'
 import type {ActionMenuItem} from "../protocol"
 
 const actionView = ref<'accounts' | 'help' | null>(null)
@@ -254,7 +255,7 @@ onBeforeUnmount(() => {
             </nav>
         </Dialog>
         <Dialog :open="actionView !== null" :title="actionView === 'accounts' ? 'Accounts' : 'Help'" :close-label="actionView === 'accounts' ? 'Close Accounts' : 'Close Help'" :aria-label="actionView === 'accounts' ? 'Accounts' : 'Help'" @update:open="value => { if (!value) actionView = null }">
-            <p v-if="actionView === 'accounts'">Account overview is coming soon.</p>
+            <AccountsView v-if="actionView === 'accounts'" />
             <template v-else>
                 <MenuRow action type="button" @click="actionView = null; shortcutsOpen = true">Keyboard shortcuts</MenuRow>
                 <p><a href="https://jailbee.gisgro.io/docs/remote-web/" target="_blank" rel="noopener noreferrer">Web dashboard documentation</a></p>

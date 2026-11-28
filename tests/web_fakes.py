@@ -13,7 +13,7 @@ from typing import Any
 from jailbee.dashboard.model import RepoGroup
 from jailbee.lifecycle import ContainerInfo
 from jailbee.state_service.history import ResourceHistory
-from jailbee.state_service.protocol import ContainerDetailsReply, Snapshot
+from jailbee.state_service.protocol import ActionViewReply, ContainerDetailsReply, Snapshot
 
 START = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)
 
@@ -58,6 +58,14 @@ class FakeSnapshotSource:
     resolutions: list[Any] = field(default_factory=list)
     answers: list[Any] = field(default_factory=list)
     history: ResourceHistory = field(default_factory=ResourceHistory)
+
+    view_rows: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    view_error: str | None = None
+    view_queries: list[Any] = field(default_factory=list)
+
+    def action_view(self, view: Any, name: str | None = None, excluded_prefixes: list[str] | None = None, timeout: float = 5.0) -> ActionViewReply:
+        self.view_queries.append((view, name, excluded_prefixes))
+        return ActionViewReply("fake", self.view_rows.get(view, []), self.view_error)
 
     def run_action(self, request: Any) -> None:
         self.runs.append(request)

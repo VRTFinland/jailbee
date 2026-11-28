@@ -27,6 +27,88 @@ def send(ws, kind, **fields):
     ws.send_json({"v": PROTOCOL_VERSION, "type": kind, **fields})
 
 
+def test_accounts_query_filters_shared_usage_and_reports_scope_changes():
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = WebDeps(snapshot_source=factory, engine=get_engine(), pin=PinHolder(),
+        auth_enabled=False, allow_unauthenticated_remote=True,
+        repo_scope=RemoteRepoScope(frozenset({"hidden"})),
+        action_policy=RemoteWebConfig(commands={"mode": "full"}))
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        factory.only.view_rows["accounts"] = [{"agent": "claude", "account": "work@example.test", "group": "shared", "state": "live", "repos": ["alpha", "hidden"], "containers": ["alpha-one", "hidden-secret"], "quota": []}, {"agent": "claude", "repos": ["hidden"], "containers": ["hidden-secret"]}]
+        send(ws, "get_action_view", request_id="accounts", view="accounts")
+        reply = receive(ws, "action_view")
+        assert reply["request_id"] == "accounts" and reply["error"] is None
+        assert len(reply["rows"]) == 1
+        assert reply["rows"][0]["repos"] == ["alpha"]
+        assert reply["rows"][0]["containers"] == ["alpha-one"]
+        assert "hidden" not in str(reply)
+        assert factory.only.view_queries[-1][2] == ["hidden"]
+        send(ws, "get_action_menus")
+        assert any(i.get("view") == "accounts" for i in receive(ws, "action_menus")["global_actions"])
+        deps.action_policy.commands.mode = "disabled"
+        send(ws, "get_action_view", request_id="revoked", view="accounts")
+        denied = receive(ws, "action_view")
+        assert denied["error"] and denied["rows"] == []
+
+
+@pytest.mark.parametrize("network", [False, True])
+def test_egress_view_scoped_rows_opaque_actions_and_network_gate(network):
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = WebDeps(snapshot_source=factory, engine=get_engine(), pin=PinHolder(),
+        auth_enabled=False, allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}, network=network))
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        factory.only.view_rows["egress"] = [{"entry": "repo.example", "source": "repo", "redundant": False}, {"entry": "extra.example", "source": "container", "redundant": False}]
+        send(ws, "get_action_menus")
+        menu = receive(ws, "action_menus")
+        item = next(i for i in menu["containers"]["alpha-one"] if i["label"] == "Egress…")
+        assert item["view"] == "egress"
+        send(ws, "get_action_view", request_id="egress", view="egress", name="alpha-one")
+        panel = receive(ws, "action_view")
+        assert panel["error"] is None
+        assert panel["rows"][0].get("remove") is None
+        remove = panel["rows"][1]["remove"]
+        assert bool(panel["add"]) is network
+        # Opaque remove becomes an explicit scoped command through the shared host.
+        send(ws, "run_menu_item", request_id="remove", item_id=remove["id"])
+        receive(ws, "action_started")
+        assert factory.only.runs[-1].argv == ["net", "egress", "rm", "extra.example", "alpha-one"]
+        if network:
+            send(ws, "run_menu_item", request_id="add", item_id=panel["add"]["id"])
+            receive(ws, "action_started")
+            # Missing destination goes to the command's prompt channel, not a web form.
+            assert factory.only.runs[-1].argv == ["net", "egress", "add", "--container", "alpha-one"]
+            deps.action_policy.network = False
+            send(ws, "run_menu_item", request_id="revoked", item_id=panel["add"]["id"])
+            assert receive(ws, "action_rejected")["request_id"] == "revoked"
+        factory.only.view_rows["egress"] = []
+        send(ws, "run_menu_item", request_id="stale", item_id=remove["id"])
+        assert receive(ws, "action_rejected")["request_id"] == "stale"
+        send(ws, "get_action_view", request_id="hidden", view="egress", name="hidden-secret")
+        assert receive(ws, "action_view")["error"]
+        factory.only.view_error = "Rules unavailable"
+        send(ws, "get_action_view", request_id="failure", view="egress", name="alpha-one")
+        assert receive(ws, "action_view")["error"] == "Rules unavailable"
+
+
+def test_egress_unlock_never_bypasses_command_allowlist():
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = WebDeps(snapshot_source=factory, engine=get_engine(), pin=PinHolder(),
+        auth_enabled=False, allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "allowlist", "allow": ["net egress ls", "net egress rm"]}, network=True))
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        factory.only.view_rows["egress"] = [{"entry": "extra.example", "source": "container", "redundant": False}]
+        send(ws, "get_action_view", request_id="limited", view="egress", name="alpha-one")
+        reply = receive(ws, "action_view")
+        assert reply["add"] is None and reply["rows"][0]["remove"]
+
+
 def test_default_policy_sends_only_disabled_flag():
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))
     deps = WebDeps(snapshot_source=factory, engine=get_engine(), pin=PinHolder(), auth_enabled=False, listen="127.0.0.1", allow_unauthenticated_remote=True)

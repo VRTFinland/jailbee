@@ -1,4 +1,5 @@
-import {flushPromises, mount} from "@vue/test-utils"
+import {config, flushPromises, mount} from "@vue/test-utils"
+config.global.stubs.DialogPortal = {template: '<slot />'}
 import {beforeEach, describe, expect, it, vi} from "vitest"
 import {settings, updateSettings} from "../settings"
 import {createMemoryHistory} from "vue-router"
@@ -469,6 +470,68 @@ describe("ContainerView", () => {
     })
 })
 
+
+it('opens scoped egress rules from the container menu and sends remove/add without forms', async () => {
+    updateSettings({liveSessionsOnly: false, openOnlyLiveSession: false})
+    let handlers!: SocketHandlers
+    const sent: import('../protocol').ClientMessage[] = []
+    const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send(m) { sent.push(m) }} })
+    dashboard.start()
+    handlers.onConnectionChange?.(true)
+    handlers.onMessage({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false, containers: {
+        'alpha-1': [{id: 'egress', label: 'Egress…', section: 'Network', danger: false, view: 'egress'}],
+    }})
+    const {wrapper} = await mountContainer(serve(), dashboard)
+    await wrapper.get('header [aria-label="Actions for alpha-1"]').trigger('click')
+    await flushPromises()
+    const network = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent?.includes('Network'))!
+    network.click()
+    await flushPromises()
+    const egress = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent?.includes('Egress'))!
+    egress.click()
+    await flushPromises()
+    const request = sent.find(m => m.type === 'get_action_view')!
+    expect(request).toMatchObject({view: 'egress', name: 'alpha-1'})
+    const remove = {id: 'remove-extra', label: 'Remove', section: 'Network', danger: false}
+    const add = {id: 'add-rule', label: 'Add rule', section: 'Network', danger: false}
+    handlers.onMessage({type: 'action_view', v: PROTOCOL_VERSION, request_id: request.request_id, error: null, add, rows: [
+        {entry: 'repo.example', source: 'repo', redundant: false, remove: null},
+        {entry: 'extra.example', source: 'container', redundant: false, remove},
+    ]})
+    await flushPromises()
+    const panel = wrapper.get('[aria-label="Egress for alpha-1"]')
+    expect(panel.text()).toContain('repo.example')
+    expect(panel.text()).toContain('Repository · read-only')
+    expect(panel.find('form').exists()).toBe(false)
+    handlers.onConnectionChange?.(false)
+    await flushPromises()
+    expect(panel.text()).toContain('disconnected')
+    expect(panel.text()).not.toContain('extra.example')
+    handlers.onConnectionChange?.(true)
+    await flushPromises()
+    const retry = sent.filter(m => m.type === 'get_action_view').at(-1)!
+    handlers.onMessage({type: 'action_view', v: PROTOCOL_VERSION, request_id: retry.request_id, error: null, add: null, rows: [
+        {entry: 'extra.example', source: 'container', redundant: false, remove},
+    ]})
+    await flushPromises()
+    expect(panel.findAll('button').some(button => button.text() === 'Add rule')).toBe(false)
+    await panel.get('[aria-label="Remove extra.example"]').trigger('click')
+    expect(sent.at(-1)).toMatchObject({type: 'run_menu_item', item_id: 'remove-extra'})
+    await flushPromises()
+    expect(wrapper.find('[aria-label="Egress for alpha-1"]').exists()).toBe(false)
+    await wrapper.get('header [aria-label="Actions for alpha-1"]').trigger('click')
+    await flushPromises()
+    ;[...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent?.includes('Network'))!.click()
+    await flushPromises()
+    ;[...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent?.includes('Egress'))!.click()
+    await flushPromises()
+    const next = sent.filter(m => m.type === 'get_action_view').at(-1)!
+    handlers.onMessage({type: 'action_view', v: PROTOCOL_VERSION, request_id: next.request_id, error: null, rows: [], add})
+    await flushPromises()
+    await wrapper.get('[aria-label="Egress for alpha-1"]').findAll('button').find(button => button.text() === 'Add rule')!.trigger('click')
+    expect(sent.at(-1)).toMatchObject({type: 'run_menu_item', item_id: 'add-rule'})
+    wrapper.unmount()
+})
 
 it("offers the same opaque restart action in the container title row", async () => {
     updateSettings({liveSessionsOnly: false, openOnlyLiveSession: false})

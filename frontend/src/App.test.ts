@@ -269,11 +269,12 @@ describe("App", () => {
         expect(wrapper.find('[aria-label="Actions for repository alpha"]').exists()).toBe(false)
     })
 
-    it('offers server global actions, Notifications queue, Accounts placeholder and Help with docs', async () => {
+    it('offers server global actions, Notifications queue, scoped Accounts data and Help with docs', async () => {
         setToken('tok')
         reloadSettings()
         const {wrapper, sockets} = await mountAt('/')
         const socket = sockets[0]
+        socket.handlers.onConnectionChange?.(true)
         socket.handlers.onMessage({type: 'action_menus', v: 17, disabled: false, global_actions: [
             {id: 'stop', label: 'Stop all…', section: '', danger: true},
             {id: 'resume', label: 'Resume…', section: '', danger: false},
@@ -296,7 +297,26 @@ describe("App", () => {
         expect(wrapper.get('[aria-label="Action queue"]').text()).toContain('No actions yet.')
         await wrapper.get('[aria-label="Close action queue"]').trigger('click')
         await choose('Accounts')
-        expect(wrapper.get('[role="dialog"][aria-label="Accounts"]').text()).toContain('Account overview is coming soon.')
+        const request = socket.sent.find(m => m.type === 'get_action_view')!
+        expect(request).toMatchObject({view: 'accounts'})
+        socket.handlers.onMessage({type: 'action_view', v: 19, request_id: request.request_id, rows: [{agent: 'claude', account: 'work@example.test', group: 'shared', state: 'live', repos: ['alpha'], containers: ['alpha-one'], quota: [{container: 'alpha-one', kind: 'quota', detail: 'Limit reached', resets_at: '2026-11-29T00:00:00Z'}]}], error: null, add: null})
+        await flushPromises()
+        const accounts = wrapper.get('[role="dialog"][aria-label="Accounts"]')
+        expect(accounts.text()).toContain('work@example.test')
+        expect(accounts.text()).toContain('shared')
+        expect(accounts.text()).toContain('alpha-one')
+        expect(accounts.text()).toContain('Limit reached')
+        expect(accounts.find('form').exists()).toBe(false)
+        socket.handlers.onConnectionChange?.(false)
+        await flushPromises()
+        expect(accounts.text()).toContain('disconnected')
+        expect(accounts.text()).not.toContain('work@example.test')
+        socket.handlers.onConnectionChange?.(true)
+        await flushPromises()
+        const retry = socket.sent.filter(m => m.type === 'get_action_view').at(-1)!
+        socket.handlers.onMessage({type: 'action_view', v: 19, request_id: retry.request_id, rows: [], error: 'Repository scope changed; refresh this view', add: null})
+        await flushPromises()
+        expect(accounts.text()).toContain('Repository scope changed')
         await wrapper.get('[aria-label="Close Accounts"]').trigger('click')
         await choose('Help')
         expect(wrapper.get('[role="dialog"][aria-label="Help"]').text()).toContain('Keyboard shortcuts')

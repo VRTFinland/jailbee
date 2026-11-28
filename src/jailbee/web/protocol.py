@@ -31,7 +31,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 # 15 adds command questions and tab-local attention.
 # 16 adds output deltas/replay requests and shared finished-entry dismissal.
 # 17 adds repository and global menus, including browser-view destinations.
-PROTOCOL_VERSION = 18
+PROTOCOL_VERSION = 19
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -100,6 +100,21 @@ class ContainerDetailsRequest(_Message):
     type: Literal["container_details"] = "container_details"
     request_id: str = Field(min_length=1, max_length=128)
     name: str = Field(min_length=1, max_length=256)
+
+
+class GetActionView(_Message):
+    type: Literal["get_action_view"] = "get_action_view"
+    request_id: str = Field(min_length=1, max_length=128)
+    view: Literal["accounts", "egress"]
+    name: str | None = Field(default=None, max_length=256)
+
+
+class ActionView(_Message):
+    type: Literal["action_view"] = "action_view"
+    request_id: str
+    rows: list[dict[str, Any]] = Field(default_factory=list)
+    add: dict[str, str | bool] | None = None
+    error: str | None = None
 
 
 class GetActionMenus(_Message):
@@ -239,6 +254,7 @@ ClientMessage = Annotated[
     | GetCardSettings
     | SetCardSettings
     | GetActionMenus
+    | GetActionView
     | DismissActions
     | GetActionState
     | AnswerQuestion
@@ -258,6 +274,7 @@ _CLIENT: TypeAdapter[
     | GetCardSettings
     | SetCardSettings
     | GetActionMenus
+    | GetActionView
     | DismissActions
     | GetActionState
     | AnswerQuestion
@@ -278,6 +295,7 @@ def decode_client(
     | GetCardSettings
     | SetCardSettings
     | GetActionMenus
+    | GetActionView
     | DismissActions
     | GetActionState
     | AnswerQuestion
@@ -678,7 +696,7 @@ class SubscribeError(_Message):
 
 
 ServerMessageType = (
-    BulkActions | ActionMenus | ActionStarted | ActionRejected | ActionState | ActionOutput | ActionQuestions | QuestionResolved | QuestionRefused |
+    ActionView | BulkActions | ActionMenus | ActionStarted | ActionRejected | ActionState | ActionOutput | ActionQuestions | QuestionResolved | QuestionRefused |
     ServerHello
     | FrontPage
     | Status

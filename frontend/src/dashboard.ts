@@ -6,6 +6,7 @@ import {inject, reactive, type InjectionKey} from "vue"
 import {
     PROTOCOL_VERSION,
     type ChatAvailability,
+    type ActionView,
     type ActionMenuItem,
     type BulkVerb,
     type ActionEntry,
@@ -106,6 +107,7 @@ export class Dashboard {
         cardSettingsError: null,
         cardSettingsPending: false,
     })
+    private readonly views = new Map<string, (reply: ActionView) => void>()
     private bulkRequest: string | null = null
     private actionSerial = 0
     private readonly actionRequests = new Set<string>()
@@ -172,6 +174,19 @@ export class Dashboard {
                 this.socket?.send({type: "unsubscribe", v: PROTOCOL_VERSION, key})
             }
         }
+    }
+
+    actionView(view: 'accounts' | 'egress', name: string | undefined, receive: (reply: ActionView) => void): () => void {
+        const request_id = `view-${++this.actionSerial}`
+        const fail = (reason: string) => receive({type: 'action_view', v: PROTOCOL_VERSION, request_id, rows: [], add: null, error: reason})
+        if (!this.socket || !this.state.connected) {
+            fail('View unavailable while disconnected')
+            return () => {}
+        }
+        const timeout = setTimeout(() => { this.views.delete(request_id); fail('View request timed out; refresh to retry') }, 6000)
+        this.views.set(request_id, reply => { clearTimeout(timeout); receive(reply) })
+        this.socket.send({type: 'get_action_view', v: PROTOCOL_VERSION, request_id, view, ...(name ? {name} : {})})
+        return () => { clearTimeout(timeout); this.views.delete(request_id) }
     }
 
     runMenuItem(item_id: string): void {
@@ -295,6 +310,12 @@ export class Dashboard {
 
     private handle(message: ServerMessage): void {
         switch (message.type) {
+            case 'action_view': {
+                const receive = this.views.get(message.request_id)
+                this.views.delete(message.request_id)
+                receive?.(message)
+                break
+            }
             case 'action_questions': {
                 this.state.commandQuestions = message.questions
                 const active = this.state.activeQuestion

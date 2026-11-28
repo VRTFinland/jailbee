@@ -1,0 +1,68 @@
+"""On-demand domain reads owned by the state service, never by a web worker."""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from jailbee.dashboard.model import RepoGroup
+    from jailbee.incus import Incus
+
+
+def check_view_policy(policy: Any, view: str, *, transport: Any = "web") -> None:
+    from jailbee.dashboard.commands import check_dashboard_command
+
+    # account ls is host-wide and rightly refused by the CLI with exclusions.
+    # This dedicated query exposes only scoped holders and sanitised usage.
+    check_dashboard_command(["account", "ls"] if view == "accounts" else ["net", "egress", "ls"],
+        policy.model_copy(update={"excluded_repos": []}), transport=transport,
+        excluded_prefixes=frozenset())
+
+
+def account_rows(groups: list[RepoGroup], incus: Incus) -> list[dict[str, Any]]:
+    from jailbee.accounts.adapters.base import pooled_adapters
+    from jailbee.accounts.overview import build
+    from jailbee.config import load_repo_config
+    from jailbee.global_config import default_global_config_path, load_global_config
+
+    gcfg, _ = load_global_config(default_global_config_path())
+    prefixes = {group.prefix for group in groups}
+    containers = {c.name: c for group in groups for c in group.containers}
+    result: list[dict[str, Any]] = []
+    seen: set[tuple[str, str | None, str | None, str | None]] = set()
+    for group in groups:
+        if group.repo_root is None:
+            continue
+        cfg = load_repo_config(Path(group.repo_root))
+        for adapter in pooled_adapters(cfg):
+            overview = build(adapter, cfg, gcfg, incus)
+            if overview.unreachable or not overview.containers_known:
+                raise ValueError("Account usage unavailable; retry when repository and container state is readable")
+            for row in overview.rows:
+                repos = sorted(set(row.repos) & prefixes)
+                names = sorted(set(row.containers) & containers.keys())
+                if not repos and not names:
+                    continue  # Host-wide parked/unrelated logins are not a scoped account view.
+                key = (row.agent, row.group, row.prefix, row.name)
+                if key in seen:
+                    continue
+                seen.add(key)
+                quota = []
+                for name in names:
+                    for summary in containers[name].agent_status:
+                        error = summary.activity.api_error if summary.activity else None
+                        if summary.agent == row.agent and error and error.kind in {"quota", "rate_limit"}:
+                            quota.append({"container": name, "kind": error.kind,
+                                "detail": error.detail, "resets_at": error.resets_at.isoformat() if error.resets_at else None})
+                result.append({"agent": row.agent, "account": row.account, "group": row.group,
+                    "state": row.state, "repos": repos, "containers": names, "quota": quota})
+    return result
+
+
+def egress_rows(group: RepoGroup, name: str, incus: Incus) -> list[dict[str, Any]]:
+    from jailbee.dashboard.egress_data import load_egress_rows
+
+    if group.repo_root is None:
+        raise ValueError("Repository unavailable")
+    return [{"entry": row.entry, "source": row.source, "redundant": row.redundant}
+        for row in load_egress_rows(Path(group.repo_root), incus, name)]

@@ -41,6 +41,7 @@ from jailbee.web.protocol import (
     FrontPage,
     GetCardSettings,
     GetActionMenus,
+    GetActionView,
     GetBulkActions,
     RunBulkAction,
     GetActionState,
@@ -261,6 +262,10 @@ async def _receive(
                         refusal = actions.answer(message)
                         if refusal is not None:
                             await outbox.send(refusal)
+                elif isinstance(message, GetActionView):
+                    if not await authorized():
+                        return
+                    await outbox.send(await actions.read_view(message))
                 elif isinstance(message, GetActionState):
                     if not await authorized():
                         return
@@ -286,7 +291,7 @@ async def _receive(
                         # Disabled means no action data, not a list of dead controls.
                         await outbox.send(menu_result, exclude_none=True)
                     else:
-                        await outbox.send(actions.run(message))
+                        await outbox.send(await run_in_threadpool(actions.run, message))
                 elif isinstance(message, (GetCardSettings, SetCardSettings)):
                     if not await authorized():
                         return

@@ -39,6 +39,8 @@ from jailbee.state_service.protocol import (
     Active,
     ActivityQuery,
     AnswerActionQuestion,
+    ActionViewQuery,
+    ActionViewReply,
     ContainerDetailsQuery,
     ContainerDetailsReply,
     DismissAction,
@@ -119,7 +121,9 @@ class StateServer:
         clock: Callable[[], float] = time.monotonic,
         action_spawn: Spawner | None = None,
         engine: Engine | None = None,
+        view_incus: Incus | None = None,
     ) -> None:
+        self._view_incus = view_incus
         self._action_spawn = action_spawn
         self._engine = engine
         self._actions: dict[int, ActionEntry] = {}
@@ -319,6 +323,10 @@ class StateServer:
                     await writer.drain()
                 elif client is None:
                     continue
+                elif isinstance(message, ActionViewQuery):
+                    reply = await asyncio.to_thread(self._read_action_view, client, message)
+                    writer.write(encode(reply))
+                    await writer.drain()
                 elif isinstance(message, ContainerDetailsQuery):
                     snapshot = self._latest
                     info = (
@@ -378,6 +386,55 @@ class StateServer:
                 self._drop(client)
             else:
                 writer.close()
+
+    def _view_groups(self, client: _Client, query: ActionViewQuery) -> list[RepoGroup]:
+        from jailbee.state_service.action_views import check_view_policy
+        from jailbee.global_config import default_global_config_path, load_global_config
+
+        if client.transport != "none":
+            config, _ = load_global_config(default_global_config_path())
+            check_view_policy(getattr(config.remote, client.transport), query.view, transport=client.transport)
+        groups = []
+        for group in self._latest.groups if self._latest else []:
+            if group.prefix in client.excluded_prefixes or group.prefix in query.excluded_prefixes or group.repo_root is None:
+                continue
+            if client.transport != "none":
+                try:
+                    _, prefix = self._remote_repo(client, group.repo_root, group.repo_root)
+                except (ValueError, OSError):
+                    continue
+                if prefix != group.prefix:
+                    continue
+            elif client.cwd_root and not Path(group.repo_root).is_relative_to(client.cwd_root):
+                continue
+            groups.append(group)
+        return groups
+
+    def _read_action_view(self, client: _Client, query: ActionViewQuery) -> ActionViewReply:
+        from jailbee.state_service.action_views import account_rows, egress_rows
+
+        try:
+            if self._latest is None or self._view_incus is None:
+                raise ValueError("View unavailable while state service is disconnected")
+            groups = self._view_groups(client, query)
+            def scope_key(values: list[RepoGroup]) -> list[Any]:
+                return [(g.prefix, g.repo_root, [c.name for c in g.containers]) for g in values]
+            scope_before = scope_key(groups)
+            if query.view == "accounts":
+                rows = account_rows(groups, self._view_incus)
+            else:
+                group = next((g for g in groups if any(c.name == query.name for c in g.containers)), None)
+                if group is None or query.name is None:
+                    raise ValueError("Container unavailable or outside repository scope")
+                rows = egress_rows(group, query.name, self._view_incus)
+            # Config can change during a domain read. Never return data acquired
+            # under a wider scope than the policy currently permits.
+            if scope_before != scope_key(self._view_groups(client, query)):
+                raise ValueError("Repository scope changed; refresh this view")
+            return ActionViewReply(query.request_id, rows)
+        except Exception:
+            log.debug("action view query failed", exc_info=True)
+            return ActionViewReply(query.request_id, error="View unavailable or no longer permitted; refresh and check repository scope and command policy")
 
     def _check_policy(self, client: _Client, argv: list[str]) -> Any:
         from jailbee.dashboard.commands import check_dashboard_command
@@ -934,6 +991,7 @@ def run_service(incus: Incus) -> int:
                     services=probe,
                 ),
                 engine=engine,
+                view_incus=incus,
             ).serve(sock)
         )
         return 0

@@ -15,12 +15,12 @@ import asyncio
 import contextlib
 import logging
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 if TYPE_CHECKING:
     from jailbee.state_service.protocol import (
         ActionEntry, ActionQuestion, ActionQuestionResolved, ContainerDetailsReply,
-        RunAction, RunActionBatch, Snapshot,
+        RunAction, RunActionBatch, Snapshot, ActionViewReply,
     )
 
 log = logging.getLogger(__name__)
@@ -60,6 +60,9 @@ class SnapshotSource(Protocol):
     def status(self) -> str | None: ...
 
     def container_details(self, name: str, timeout: float = 5.0) -> ContainerDetailsReply: ...
+
+    def action_view(self, view: Literal["accounts", "egress"], name: str | None = None,
+                    excluded_prefixes: list[str] | None = None, timeout: float = 5.0) -> ActionViewReply: ...
 
     def close(self) -> None: ...
 

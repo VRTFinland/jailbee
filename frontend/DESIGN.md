@@ -229,7 +229,15 @@ and desktop drawers use the shared level-2 elevation in light/dark. Under
   server-owned ids, in both the front page and repository view; no new primitive.
   QuickSettings' Actions group uses `MenuRow` for server global leaves, including
   Notifications (the existing queue drawer) and Help (shortcuts and docs). Repository
-  pages retain local quiet-container expansion. Preserve surviving cards' order
+  Accounts opens a read-only state-service query view using `ListRow`, with visible
+  repository/container usage, credential groups and observed quota/rate-limit errors
+  (unknown is never reported as unused quota). Container Egress opens a `Dialog`
+  drawer of scoped `ListRow` rules: repository rows are read-only, container Remove
+  and network-unlocked Add use server-owned opaque action ids. Launching a mutation
+  closes the drawer so the command's own question can take attention; no web form
+  duplicates its prompt. Disconnect/scope changes clear stale rows and display the
+  query's refusal or failure reason. Both views offer an explicit refresh.
+  Repository pages retain local quiet-container expansion. Preserve surviving cards' order
   across snapshot updates. At 48rem
   (`--md-layout-content-max`; media queries repeat its value because `var()` is
   unavailable there), independent cards use two columns. Tree rows remain
