@@ -8,6 +8,8 @@ import {
     type ChatAvailability,
     type ActionMenuItem,
     type ActionEntry,
+    type PendingCommandQuestion,
+    type QuestionAttention,
     type ContainerDetailsView,
     type CardSettings,
     type ClientMessage,
@@ -32,6 +34,10 @@ export interface DashboardState {
     actionsDisabled: boolean
     actionMenus: Record<string, ActionMenuItem[]>
     actionEntries: ActionEntry[]
+    commandQuestions: PendingCommandQuestion[]
+    activeQuestion: PendingCommandQuestion | null
+    questionQueueOpen: boolean
+    questionSending: boolean
     actionNotice: string | null
     view: FrontPageView | null
     status: string | null
@@ -67,6 +73,10 @@ export class Dashboard {
         actionsDisabled: true,
         actionMenus: {},
         actionEntries: [],
+        commandQuestions: [],
+        activeQuestion: null,
+        questionQueueOpen: false,
+        questionSending: false,
         actionNotice: null,
         view: null,
         status: null,
@@ -150,6 +160,23 @@ export class Dashboard {
         this.socket?.send({type: "run_menu_item", v: PROTOCOL_VERSION, request_id, item_id})
     }
 
+    questionAttention(attention: Omit<QuestionAttention, 'type' | 'v'>): void {
+        this.socket?.send({type: 'question_attention', v: PROTOCOL_VERSION, ...attention})
+    }
+
+    openQuestion(question: PendingCommandQuestion): void {
+        this.state.activeQuestion = question
+        this.state.questionSending = false
+    }
+
+    answerQuestion(disposition: 'answer' | 'cancel' | 'later', value?: boolean | string | string[]): void {
+        const question = this.state.activeQuestion
+        if (!question) return
+        this.socket?.send({type: 'answer_question', v: PROTOCOL_VERSION, entry_id: question.entry_id, question_id: question.question_id, disposition, value})
+        if (disposition === 'later') this.state.activeQuestion = null
+        else this.state.questionSending = true
+    }
+
     /** Cancel removes the callback: late responses cannot resurrect a closed panel. */
     containerDetails(name: string, receive: (details: ContainerDetailsView | null, error?: string) => void): () => void {
         if (!this.socket || !this.state.connected) {
@@ -211,6 +238,32 @@ export class Dashboard {
 
     private handle(message: ServerMessage): void {
         switch (message.type) {
+            case 'action_questions': {
+                this.state.commandQuestions = message.questions
+                const active = this.state.activeQuestion
+                if (active) {
+                    this.state.activeQuestion = message.questions.find(q => q.entry_id === active.entry_id && q.question_id === active.question_id) ?? null
+                    if (!this.state.activeQuestion) this.state.questionSending = false
+                }
+                const question = message.questions.find(q => q.show_now)
+                if (question && !this.state.activeQuestion) this.openQuestion(question)
+                break
+            }
+            case 'question_resolved':
+                this.state.commandQuestions = this.state.commandQuestions.filter(q => q.entry_id !== message.entry_id || q.question_id !== message.question_id)
+                if (this.state.activeQuestion?.entry_id === message.entry_id && this.state.activeQuestion.question_id === message.question_id) {
+                    this.state.activeQuestion = null
+                    this.state.questionSending = false
+                }
+                break
+            case 'question_refused':
+                this.state.questionSending = false
+                this.state.actionNotice = message.reason
+                if (this.state.activeQuestion?.entry_id === message.entry_id && this.state.activeQuestion.question_id === message.question_id) {
+                    this.state.activeQuestion.can_answer = false
+                    this.state.activeQuestion.reason = message.reason
+                }
+                break
             case "action_menus":
                 this.state.actionsDisabled = message.disabled
                 this.state.actionMenus = message.containers ?? {}

@@ -27,6 +27,9 @@ from jailbee.web.protocol import (
     CLOSE_PROTOCOL_MISMATCH,
     CLOSE_UNAUTHORIZED,
     PROTOCOL_VERSION,
+    AnswerQuestion,
+    QuestionAttention,
+    QuestionResolved,
     CardSettings,
     CardSettingsError,
     ClientAuth,
@@ -143,7 +146,13 @@ async def _push(
             last_status = status
             await outbox.send(Status(message=status))
         if actions.ctx.deps.action_policy.commands.mode != "disabled":
-            for update in actions.updates():
+            for resolution in subscriber.resolutions:
+                entry = ctx.hub.source.action_entries().get(resolution.entry_id)
+                if (entry is not None and ctx.scope.allows(entry.prefix)) or resolution.entry_id in actions.visible_entries:
+                    await outbox.send(QuestionResolved(entry_id=resolution.entry_id,
+                        question_id=resolution.question_id, answered_by=resolution.answered_by))
+            subscriber.resolutions.clear()
+            for update in [*actions.updates(), *actions.question_updates()]:
                 await outbox.send(update)
         snapshot = ctx.hub.latest()
         if snapshot is not None:
@@ -239,7 +248,16 @@ async def _receive(
                 except ProtocolError:
                     await ws.close(code=CLOSE_BAD_MESSAGE, reason="Bad message")
                     return
-                if isinstance(message, (GetActionMenus, RunMenuItem)):
+                if isinstance(message, (AnswerQuestion, QuestionAttention)):
+                    if not await authorized():
+                        return
+                    if isinstance(message, QuestionAttention):
+                        actions.set_attention(message)
+                    else:
+                        refusal = actions.answer(message)
+                        if refusal is not None:
+                            await outbox.send(refusal)
+                elif isinstance(message, (GetActionMenus, RunMenuItem)):
                     if not await authorized():
                         return
                     if isinstance(message, GetActionMenus):

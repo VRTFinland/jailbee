@@ -5,6 +5,9 @@ import secrets
 from typing import TYPE_CHECKING
 
 from jailbee.dashboard.commands import check_dashboard_command, dashboard_action_argv
+from jailbee.dashboard.notifications import NotificationQueue, QueueEntry
+from jailbee.dashboard.questions import QuestionRouter
+from jailbee.web.protocol import ActionQuestions, AnswerQuestion, QuestionAttention, QuestionRefused
 from jailbee.dashboard.menus import ATTACH_VERBS, actions_for_container
 from jailbee.remote_ssh.router import RouteError
 from jailbee.state_service.protocol import RunAction
@@ -39,6 +42,15 @@ class BrowserActions:
         self.runs: dict[int, str] = {}
         self.rejections: set[int] = set()
         self.last_state: ActionState | None = None
+        self.queue = NotificationQueue()
+        self.router = QuestionRouter(self.queue)
+        self.attention = QuestionAttention()
+        self.last_questions: ActionQuestions | None = None
+        self.seen_questions: set[tuple[int, int]] = set()
+        self.deferred: set[tuple[int, int]] = set()
+        self.answering: dict[int, int] = {}
+        self.answer_rejections: dict[int, str | None] = {}
+        self.visible_entries: set[int] = set()
 
     def available(self) -> dict[str, list[tuple[str, str]]]:
         snapshot = self.ctx.hub.latest()
@@ -107,15 +119,93 @@ class BrowserActions:
                                 owner_id=self.ctx.hub.source.dashboard_id)
             self.ctx.hub.source.run_action(request)
             self.runs[entry_id] = message.request_id
+            self.router.dispatched([entry_id])
+            # Choosing a command closes its menu; a fast prompt must not race
+            # the browser's overlay-removal observation.
+            self.attention = self.attention.model_copy(update={"overlay": "none"})
             self.audit("action_run", " ".join(argv))
             return ActionStarted(request_id=message.request_id, entry_id=entry_id)
         except (ValueError, RouteError, RuntimeError, OSError) as exc:
             self.audit("action_refused", str(exc))
             return ActionRejected(request_id=message.request_id, reason=str(exc))
 
-    def updates(self) -> list[ActionRejected | ActionState]:
+    def set_attention(self, message: QuestionAttention) -> None:
+        self.attention = message
+        if message.interacted:
+            self.router.interacted()
+
+    def answer(self, message: AnswerQuestion) -> QuestionRefused | None:
+        question = self.ctx.hub.source.action_questions().get(message.entry_id)
+        entry = self.ctx.hub.source.action_entries().get(message.entry_id)
+        reason = None
+        if self.ctx.deps.action_policy.commands.mode == "disabled":
+            reason = "Commands disabled"
+        elif entry is None or not self.ctx.scope.allows(entry.prefix) or question is None or question.question_id != message.question_id:
+            reason = "Question is no longer pending"
+        elif not question.can_answer and message.disposition != "later":
+            reason = question.reason or "Answer in a local dashboard"
+        if reason:
+            self.audit("action_refused", f"question {message.entry_id}/{message.question_id}: {reason}")
+            return QuestionRefused(entry_id=message.entry_id, question_id=message.question_id, reason=reason)
+        event: auth_admin.AuthEventKind
+        key = (message.entry_id, message.question_id)
+        if message.disposition == "later":
+            self.deferred.add(key)
+            self.router.interacted()
+            event = "question_later"
+        else:
+            self.answering[message.entry_id] = message.question_id
+            self.answer_rejections[message.entry_id] = self.ctx.hub.source.action_rejection(message.entry_id)
+            try:
+                self.ctx.hub.source.answer_action_question(message.entry_id, message.question_id,
+                    message.value if message.disposition == "answer" else None)
+            except (RuntimeError, OSError):
+                reason = "Question answer unavailable"
+                self.audit("action_refused", f"question {message.entry_id}/{message.question_id}: {reason}")
+                return QuestionRefused(entry_id=message.entry_id, question_id=message.question_id, reason=reason)
+            self.router.answered(message.entry_id)
+            event = "question_answer" if message.disposition == "answer" else "question_cancel"
+        self.audit(event, f"question {message.entry_id}/{message.question_id}")
+        return None
+
+    def question_updates(self) -> list[ActionQuestions]:
         source = self.ctx.hub.source
-        updates: list[ActionRejected | ActionState] = []
+        entries = {key: entry for key, entry in source.action_entries().items()
+                   if self.ctx.scope.allows(entry.prefix)}
+        self.queue.sync_shared(QueueEntry(id=entry.entry_id, command=" ".join(entry.argv),
+            target=entry.target, state=entry.state) for entry in entries.values())
+        questions = []
+        for question in source.action_questions().values():
+            if question.entry_id not in entries:
+                continue
+            key = (question.entry_id, question.question_id)
+            fresh = key not in self.seen_questions
+            self.seen_questions.add(key)
+            show = self.router.arrived(question.entry_id, question.prompt,
+                on_top=self.attention.on_top, overlay=self.attention.overlay,
+                suspended=self.attention.suspended)
+            questions.append({"entry_id": question.entry_id, "question_id": question.question_id,
+                "prompt": question.prompt.to_json(), "can_answer": question.can_answer,
+                "reason": question.reason, "show_now": fresh and show and key not in self.deferred})
+        state = ActionQuestions(questions=questions)
+        # show_now is an arrival decision, not a periodic reopening instruction.
+        comparable = state.model_copy(deep=True)
+        for payload in comparable.questions:
+            payload["show_now"] = False
+        if comparable == self.last_questions:
+            return []
+        self.last_questions = comparable
+        return [state]
+
+    def updates(self) -> list[ActionRejected | ActionState | QuestionRefused]:
+        source = self.ctx.hub.source
+        updates: list[ActionRejected | ActionState | QuestionRefused] = []
+        for entry_id, question_id in list(self.answering.items()):
+            reason = source.action_rejection(entry_id)
+            if reason and reason != self.answer_rejections.get(entry_id):
+                self.answering.pop(entry_id)
+                self.audit("action_refused", f"question {entry_id}/{question_id}: {reason}")
+                updates.append(QuestionRefused(entry_id=entry_id, question_id=question_id, reason=reason))
         for entry_id, request_id in self.runs.items():
             reason = source.action_rejection(entry_id)
             if reason and entry_id not in self.rejections:
@@ -129,6 +219,8 @@ class BrowserActions:
              "output": entry.output}
             for entry in source.action_entries().values() if self.ctx.scope.allows(entry.prefix)
         ]
+        self.visible_entries.update(entry.entry_id for entry in source.action_entries().values()
+                                    if self.ctx.scope.allows(entry.prefix))
         state = ActionState(entries=entries)
         if state != self.last_state:
             self.last_state = state

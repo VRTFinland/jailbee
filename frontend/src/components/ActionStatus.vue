@@ -3,6 +3,7 @@ import {computed, provide, watch, onBeforeUnmount} from "vue"
 import {useDashboard} from "../dashboard"
 import {settings} from "../settings"
 import StatusChip from "./ui/StatusChip.vue"
+import Button from "./ui/Button.vue"
 provide("titleBarIconStatus", computed(() => false))
 const dashboard = useDashboard()
 let timeout: ReturnType<typeof setTimeout> | undefined
@@ -17,7 +18,9 @@ const attention = computed(() => entries.value.filter(entry => ['awaiting', 'fai
 </script>
 <template>
     <span v-if="dashboard && !dashboard.state.actionsDisabled" class="action-status">
+        <Button aria-label="Pending command questions" @click="dashboard.state.questionQueueOpen = true">
         <StatusChip :label="`${running} running · ${attention} need attention`" :aria-label="`Actions: ${running} running, ${attention} need attention`" :status="attention ? 'error' : 'running'" />
+        </Button>
         <span v-if="dashboard.state.actionNotice && settings.displayProfile !== 'eink'" class="action-notice" role="status">{{ dashboard.state.actionNotice }}</span>
     </span>
 </template>

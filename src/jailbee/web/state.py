@@ -81,6 +81,7 @@ class Subscriber:
 
     def __init__(self) -> None:
         self._changed = asyncio.Event()
+        self.resolutions: list[ActionQuestionResolved] = []
 
     def notify(self) -> None:
         self._changed.set()
@@ -136,10 +137,10 @@ class StateHub:
             source = self._factory(self._on_update)
             source.start()
             self._source = source
+        self._fan_out()
         subscriber = Subscriber()
         self._subscribers.add(subscriber)
-        if self.latest() is not None or self.status() is not None:
-            subscriber.notify()
+        subscriber.notify()
         return subscriber
 
     def detach(self, subscriber: Subscriber) -> None:
@@ -196,5 +197,8 @@ class StateHub:
             loop.call_soon_threadsafe(self._fan_out)
 
     def _fan_out(self) -> None:
+        # Drain exactly once, then retain a copy until each socket consumes it.
+        resolutions = self._source.drain_question_resolutions() if self._source else []
         for subscriber in self._subscribers:
+            subscriber.resolutions.extend(resolutions)
             subscriber.notify()

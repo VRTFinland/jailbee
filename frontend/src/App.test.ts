@@ -12,7 +12,7 @@ import type {SocketHandlers} from "./socket"
 import {reloadSettings, settings} from "./settings"
 
 function harness() {
-    const sockets: {handlers: SocketHandlers; started: boolean}[] = []
+    const sockets: {handlers: SocketHandlers; started: boolean; sent: import('./protocol').ClientMessage[]}[] = []
     const dashboard = new Dashboard((handlers): SocketLike => {
         const socket = {
             handlers,
@@ -23,7 +23,8 @@ function harness() {
             stop() {
                 socket.started = false
             },
-            send() {},
+            sent: [] as import('./protocol').ClientMessage[],
+            send(message: import('./protocol').ClientMessage) { socket.sent.push(message) },
         }
         sockets.push(socket)
         return socket
@@ -163,6 +164,76 @@ describe("App", () => {
         expect(wrapper.find('.title-bar').exists()).toBe(false)
         expect(document.activeElement).toBe(wrapper.get('[aria-label="Quick settings"][aria-haspopup]').element)
         settings.showTitleBar = true
+    })
+
+    it.each(['confirm', 'choose_one', 'choose_many', 'text', 'secret'] as const)('answers a command %s prompt through its own controls', async kind => {
+        setToken('tok')
+        const {wrapper, sockets} = await mountAt('/')
+        const socket = sockets[0]
+        socket.handlers.onMessage({type: 'action_menus', v: 15, disabled: false})
+        socket.handlers.onMessage({type: 'action_questions', v: 15, questions: [{entry_id: 9, question_id: 2, can_answer: true, reason: null, show_now: true,
+            prompt: {id: 2, kind, question: 'Command question?', options: [{id: 'opt', title: 'Target title', label: 'target'}], default: kind === 'confirm' ? true : kind === 'choose_many' ? ['opt'] : kind === 'choose_one' ? 'opt' : 'initial'}}]})
+        await flushPromises()
+        const dialog = wrapper.get('[aria-label="Command question"]')
+        expect(dialog.text()).toContain('Command question?')
+        if (kind === 'secret') expect(dialog.get('input').attributes('type')).toBe('password')
+        await dialog.get('form').trigger('submit')
+        expect(socket.sent.at(-1)).toMatchObject({type: 'answer_question', entry_id: 9, question_id: 2, disposition: 'answer', value: kind === 'confirm' ? true : kind === 'choose_many' ? ['opt'] : kind === 'choose_one' ? 'opt' : 'initial'})
+    })
+
+    it('retains a secret draft when another pending question updates', async () => {
+        setToken('tok')
+        const {wrapper, sockets} = await mountAt('/')
+        const socket = sockets[0]
+        socket.handlers.onMessage({type: 'action_menus', v: 15, disabled: false})
+        const question = {entry_id: 9, question_id: 2, can_answer: true, reason: null, show_now: true, prompt: {id: 2, kind: 'secret' as const, question: 'Token?', options: []}}
+        socket.handlers.onMessage({type: 'action_questions', v: 15, questions: [question]})
+        await flushPromises()
+        await wrapper.get('[aria-label="Command question"] input').setValue('private-draft')
+        socket.handlers.onMessage({type: 'action_questions', v: 15, questions: [{...question, show_now: false, prompt: {...question.prompt}}, {...question, entry_id: 10, show_now: false}]})
+        await flushPromises()
+        expect(wrapper.get('[aria-label="Command question"] input').element).toHaveProperty('value', 'private-draft')
+    })
+
+    it('shows why a question cannot be answered without exposing answer or cancel controls', async () => {
+        setToken('tok')
+        const {wrapper, sockets} = await mountAt('/')
+        sockets[0].handlers.onMessage({type: 'action_menus', v: 15, disabled: false})
+        sockets[0].handlers.onMessage({type: 'action_questions', v: 15, questions: [{entry_id: 9, question_id: 2, can_answer: false, reason: 'Answer locally', show_now: true, prompt: {id: 2, kind: 'text', question: 'Name?', options: []}}]})
+        await flushPromises()
+        const dialog = wrapper.get('[aria-label="Command question"]')
+        expect(dialog.text()).toContain('Answer locally')
+        expect(dialog.get('button[type="submit"]').attributes()).toHaveProperty('disabled')
+        expect(dialog.get('[data-cancel]').attributes()).toHaveProperty('disabled')
+    })
+
+    it('keeps observer questions pending, defers locally, cancels explicitly and closes on another dashboard resolution', async () => {
+        setToken('tok')
+        const {wrapper, sockets} = await mountAt('/')
+        const socket = sockets[0]
+        socket.handlers.onMessage({type: 'action_menus', v: 15, disabled: false})
+        const question = {entry_id: 9, question_id: 2, can_answer: true, reason: null, show_now: false, prompt: {id: 2, kind: 'text' as const, question: 'New name?', options: [], default: 'old'}}
+        socket.handlers.onMessage({type: 'action_questions', v: 15, questions: [question]})
+        await flushPromises()
+        expect(wrapper.find('[aria-label="Command question"]').exists()).toBe(false)
+        await wrapper.get('button[aria-label="Pending command questions"]').trigger('click')
+        await flushPromises()
+        await wrapper.get('[aria-label="Answer pending question: New name?"]').trigger('click')
+        await flushPromises()
+        await wrapper.get('[aria-label="Later question"]').trigger('click')
+        expect(socket.sent.at(-1)).toMatchObject({type: 'answer_question', disposition: 'later'})
+        await flushPromises()
+        expect(wrapper.find('[aria-label="Command question"]').exists()).toBe(false)
+        await wrapper.get('button[aria-label="Pending command questions"]').trigger('click')
+        await flushPromises()
+        await wrapper.get('[aria-label="Answer pending question: New name?"]').trigger('click')
+        await flushPromises()
+        await wrapper.get('[aria-label="Command question"] button[type="button"][data-cancel]').trigger('click')
+        expect(socket.sent.at(-1)).toMatchObject({type: 'answer_question', disposition: 'cancel'})
+        socket.handlers.onMessage({type: 'question_resolved', v: 15, entry_id: 9, question_id: 2, answered_by: 'terminal'})
+        await flushPromises()
+        expect(wrapper.find('[aria-label="Command question"]').exists()).toBe(false)
+        expect(wrapper.find('[aria-label="Answer pending question: New name?"]').exists()).toBe(false)
     })
 
     it("opens the dashboard socket on a deep link to a signed-in page", async () => {

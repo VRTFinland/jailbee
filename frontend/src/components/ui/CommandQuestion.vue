@@ -6,7 +6,8 @@ import Field from './Field.vue'
 const props = withDefaults(defineProps<{prompt: CommandPrompt; canAnswer?: boolean; reason?: string | null; pending?: boolean}>(), {canAnswer: true, reason: null, pending: false})
 const emit = defineEmits<{answer: [value: boolean | string | string[]]; cancel: []; later: []}>()
 const value = ref<boolean | string | string[]>('')
-watch(() => props.prompt, prompt => {
+watch(() => props.prompt.id, () => {
+    const prompt = props.prompt
     value.value = prompt.default ?? (prompt.kind === 'confirm' ? false : prompt.kind === 'choose_many' ? [] : '')
 }, {immediate: true})
 const disabled = computed(() => !props.canAnswer || props.pending)
