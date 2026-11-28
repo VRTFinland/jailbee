@@ -34,6 +34,38 @@ from jailbee.web.transcript_render import entry_content, render_entries
 router = APIRouter()
 
 
+class QuestionMarkdown(BaseModel):
+    title: str
+    body: str
+    options: list[str]
+
+
+class QuestionMarkdownRequest(BaseModel):
+    questions: list[QuestionMarkdown]
+
+
+@router.post("/api/questions/render")
+def render_question_markdown(
+    payload: QuestionMarkdownRequest, _auth: RequireSession
+) -> dict[str, object]:
+    from jailbee.web.markdown_render import render_markdown
+
+    def inline(text: str) -> str:
+        rendered = render_markdown("x " + " ".join(text.splitlines()))
+        return rendered.removeprefix("<p>x ").removesuffix("</p>")
+
+    return {
+        "questions": [
+            {
+                "title_html": inline(q.title),
+                "body_html": render_markdown(q.body),
+                "option_html": [inline(option) for option in q.options],
+            }
+            for q in payload.questions
+        ]
+    }
+
+
 @router.get("/api/repos/{prefix}/sessions")
 async def repo_sessions(prefix: str, ctx: Context, _auth: RequireSession) -> SessionListView:
     # An excluded repository answers exactly as an unknown one does, and its

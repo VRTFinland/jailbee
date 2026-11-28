@@ -15,6 +15,14 @@ function setup(sources = ref<AnswerSource[]>([{id: "old", text}])) {
 
 beforeEach(() => localStorage.clear())
 describe("session answer drafts", () => {
+    it("attaches server-rendered HTML to restored questions", async () => {
+        const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({questions: [{title_html: '<em>Deploy</em>', body_html: '<p>Choose.</p>', option_html: ['<code>Canary</code>', 'All']}]}), {status: 200}))
+        const {state, scope} = setup()
+        await vi.waitFor(() => expect(state.sequence.value?.set.questions[0]?.titleHtml).toBe('<em>Deploy</em>'))
+        expect(state.sequence.value?.set.questions[0]?.options[0]?.html).toBe('<code>Canary</code>')
+        scope.stop()
+        fetchMock.mockRestore()
+    })
     it("restores edited answers when transcript sources load after the draft", async () => {
         const transcript = [{id: 'prompt', text: 'Initial user prompt', kind: 'user' as const}, {id: 'old', text}]
         const first = setup(ref(transcript))

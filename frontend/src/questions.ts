@@ -2,7 +2,9 @@ export interface Question {
   number: number
   title: string
   body: string
-  options: { letter: string; text: string }[]
+  titleHtml?: string
+  bodyHtml?: string
+  options: { letter: string; text: string; html?: string }[]
   recommendation: string | null
   start: number
   end: number
@@ -31,12 +33,17 @@ export function parseQuestionSet(text: string): QuestionSet | null {
     const line = raw.replace(/\r?\n$/, '')
     const marker = line.match(/^ {0,3}(`{3,}|~{3,})/)
     if (marker) {
+      if (current && current.options.length === 0 && current.recommendation === null) current.body += (current.body ? '\n' : '') + line
       if (!fence) fence = { char: marker[1]![0]!, length: marker[1]!.length }
       else if (marker[1]![0] === fence.char && marker[1]!.length >= fence.length && /^ {0,3}(?:`+|~+)\s*$/.test(line)) fence = null
       offset += raw.length
       continue
     }
-    if (fence) { offset += raw.length; continue }
+    if (fence) {
+      if (current && current.options.length === 0 && current.recommendation === null) current.body += (current.body ? '\n' : '') + line
+      offset += raw.length
+      continue
+    }
     if (/[\x00-\x08\x0b-\x1f\x7f]/.test(line)) return null
     if (/^\s*❓/.test(line)) {
       // Every marker ends the previous block, even when its own header is invalid.

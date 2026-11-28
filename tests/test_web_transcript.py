@@ -182,6 +182,34 @@ def of_kind(client: TestClient, kind: str) -> list[dict[str, object]]:
     return [e for e in entries(client) if e["kind"] == kind]
 
 
+def test_question_markdown_payload_is_rendered_safely(client: TestClient) -> None:
+    response = client.post(
+        "/api/questions/render",
+        json={
+            "questions": [
+                {
+                    "title": "Pick `one`",
+                    "body": (
+                        "**Bold**\n\n- item\n\n```\ncode\n```\n\n"
+                        "<script>x</script> [bad](javascript:alert(1))"
+                    ),
+                    "options": ["Use `code`", "- not a list"],
+                }
+            ]
+        },
+    )
+    assert response.status_code == 200
+    question = response.json()["questions"][0]
+    assert "<code>one</code>" in question["title_html"]
+    assert "<strong>Bold</strong>" in question["body_html"]
+    assert "<ul>" in question["body_html"] and "<pre>" in question["body_html"]
+    assert (
+        "<script>" not in question["body_html"] and 'href="javascript:' not in question["body_html"]
+    )
+    assert "<code>code</code>" in question["option_html"][0]
+    assert "<ul>" not in question["option_html"][1]
+
+
 def test_user_prompt_html_is_escaped_and_markdown_rendered(client: TestClient) -> None:
     first = of_kind(client, "user")[0]
     html = str(first["html"])

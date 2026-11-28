@@ -3,6 +3,16 @@ import {mount} from "@vue/test-utils"
 import AnswerPanel from "./AnswerPanel.vue"
 import {ICON_PATHS} from "./material-symbols/paths"
 
+it("renders server Markdown while preserving plain option names", () => {
+    const question = {number: 1, title: 'Pick `one`', titleHtml: 'Pick <code>one</code>', body: '**Bold**', bodyHtml: '<p><strong>Bold</strong></p><ul><li>Item</li></ul><pre><code>Example</code></pre>', options: [{letter: 'a', text: 'Use `code`', html: 'Use <code>code</code>'}], recommendation: null, start: 0, end: 1}
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [question]}, available: true}})
+    expect(wrapper.find('header code').text()).toBe('one')
+    expect(wrapper.find('ul li').text()).toBe('Item')
+    expect(wrapper.find('pre code').text()).toBe('Example')
+    expect(wrapper.find('label code').text()).toBe('code')
+    expect(wrapper.get('input[type=radio]').attributes('aria-label')).toBe('a) Use `code`')
+})
+
 it("groups note and discard opposite previous and next", () => {
     const questions = [1, 2].map(number => ({number, title: 'Choice', body: 'Choose', options: [], recommendation: null, start: 0, end: 1}))
     const wrapper = mount(AnswerPanel, {props: {set: {questions}, available: true}})

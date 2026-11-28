@@ -137,20 +137,22 @@ function answerKey(event: KeyboardEvent) {
 <template>
     <aside ref="root" class="answer-panel" aria-label="Answer questions" tabindex="-1" @keydown="answerKey($event)">
         <header class="panel-header">
-            <button v-if="question" type="button" class="question-title ui-focus-ring" :aria-label="`Show Q${question.number} in conversation${sourceSuffix}`" :title="`Q${question.number}${sourceSuffix} · ${question.title} — ${question.body}`" @click="emit('show', step)">{{ `Q${question.number}${question.older ? ' · older' : ''} · ${question.title} — ${question.body}` }}</button>
+            <button v-if="question" type="button" class="question-title ui-focus-ring" :aria-label="`Show Q${question.number} in conversation${sourceSuffix}`" :title="`Q${question.number}${sourceSuffix} · ${question.title} — ${question.body}`" @click="emit('show', step)">Q{{ question.number }}{{ question.older ? ' · older' : '' }} · <span v-if="question.titleHtml !== undefined" v-html="question.titleHtml" /><span v-else>{{ question.title }}</span> — {{ question.body }}</button>
             <IconButton target="phone-row" icon="edit-square" label="Write message" @click="emit('write-message')" />
             <slot name="header" />
         </header>
         <div ref="content" class="panel-content">
             <slot name="sets" />
             <template v-if="question">
+                <div v-if="question.bodyHtml !== undefined" class="question-body" v-html="question.bodyHtml" />
+                <div v-else-if="question.body" class="question-body">{{ question.body }}</div>
                 <fieldset v-if="question.options.length || question.recommendation === 'yes'">
                     <legend>Answer</legend>
                     <label v-if="question.recommendation === 'yes'" class="option"><input :checked="!isOther" type="radio" value="yes" :disabled="busy" :name="`answer-${question.number}`" @change="updateAnswer(step, 'value', 'yes', false)"> <span>Yes <strong>(recommended)</strong></span></label>
                     <label v-if="yesOnly" class="option"><input :checked="isOther" type="radio" value="other" :disabled="busy" :name="`answer-${question.number}`" @change="chooseOther"> <span>Other</span></label>
                     <label v-for="option in question.options" :key="option.letter" class="option">
-                        <input :checked="answers[step].value === option.letter" type="radio" :value="option.letter" :disabled="busy" :name="`answer-${question.number}`" @change="updateAnswer(step, 'value', option.letter)">
-                        <span>{{ option.letter }}) {{ option.text }} <strong v-if="question.recommendation === option.letter">Recommendation</strong></span>
+                        <input :checked="answers[step].value === option.letter" type="radio" :value="option.letter" :aria-label="`${option.letter}) ${option.text}${question.recommendation === option.letter ? ' Recommendation' : ''}`" :disabled="busy" :name="`answer-${question.number}`" @change="updateAnswer(step, 'value', option.letter)">
+                        <span>{{ option.letter }}) <span v-if="option.html !== undefined" v-html="option.html" /><span v-else>{{ option.text }}</span> <strong v-if="question.recommendation === option.letter">Recommendation</strong></span>
                     </label>
                 </fieldset>
                 <Field v-if="!question.options.length && !yesOnly" :model-value="answers[step].value" label="Answer" multiline placeholder="Enter for next step; Shift+Enter for a new line" enterkeyhint="next" :disabled="busy" @update:model-value="updateAnswer(step, 'value', $event)" />
