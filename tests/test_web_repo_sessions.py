@@ -59,7 +59,7 @@ def open_client(
     *,
     snapshots: FakeSourceFactory | None = None,
     warm: bool = False,
-    agent_chat: bool | None = None,
+    agent_chat: bool = True,
 ) -> Iterator[TestClient]:
     clock = FakeClock()
     pin = PinHolder(generate=pin_sequence())
@@ -72,7 +72,7 @@ def open_client(
         pin=pin,
         repo_scope=RemoteRepoScope(excluded),
         agent_homes=homes,
-        **({"agent_chat": agent_chat} if agent_chat is not None else {}),
+        agent_chat=agent_chat,
     )
     with TestClient(create_app(deps)) as client:
         body = {"method": "pin", "pin": pin.current, "device_name": "boox"}

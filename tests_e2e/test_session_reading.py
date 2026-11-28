@@ -51,7 +51,7 @@ def open_transcript(
         )
     )
     homes = {"work": [("claude", home)]}
-    server = make_server(agent_homes=homes.get)
+    server = make_server(agent_homes=homes.get, agent_chat=True)
     log_in_with_pin(page, server.url, server.pin.current)
     page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION}")
     expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()

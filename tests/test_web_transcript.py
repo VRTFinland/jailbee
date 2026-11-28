@@ -158,6 +158,7 @@ def client(homes: Homes) -> Iterator[TestClient]:
         monotonic=clock.monotonic,
         pin=pin,
         repo_scope=RemoteRepoScope(frozenset({"secret"})),
+        agent_chat=True,
         agent_homes=homes,
     )
     with TestClient(create_app(deps)) as client:
