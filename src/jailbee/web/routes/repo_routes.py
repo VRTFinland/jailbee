@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, ValidationError, field_validator
@@ -35,31 +36,27 @@ router = APIRouter()
 
 
 class QuestionMarkdown(BaseModel):
-    title: str
-    body: str
-    options: list[str]
+    title: str = Field(max_length=4096)
+    body: str = Field(max_length=65536)
+    options: list[Annotated[str, Field(max_length=4096)]] = Field(max_length=26)
 
 
 class QuestionMarkdownRequest(BaseModel):
-    questions: list[QuestionMarkdown]
+    questions: list[QuestionMarkdown] = Field(max_length=100)
 
 
 @router.post("/api/questions/render")
 def render_question_markdown(
     payload: QuestionMarkdownRequest, _auth: RequireSession
 ) -> dict[str, object]:
-    from jailbee.web.markdown_render import render_markdown
-
-    def inline(text: str) -> str:
-        rendered = render_markdown("x " + " ".join(text.splitlines()))
-        return rendered.removeprefix("<p>x ").removesuffix("</p>")
+    from jailbee.web.markdown_render import render_inline_markdown, render_markdown
 
     return {
         "questions": [
             {
-                "title_html": inline(q.title),
+                "title_html": render_inline_markdown(q.title),
                 "body_html": render_markdown(q.body),
-                "option_html": [inline(option) for option in q.options],
+                "option_html": [render_inline_markdown(option) for option in q.options],
             }
             for q in payload.questions
         ]

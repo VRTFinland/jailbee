@@ -259,6 +259,31 @@ def _ensure_blank_lines(text: str) -> str:
     return "\n".join(result)
 
 
+def render_inline_markdown(text: str) -> str:
+    """Render phrasing only, without running Markdown's block parser."""
+    md = markdown.Markdown(extensions=[_SafeExtension()], output_format="html")
+    lines = text.splitlines()
+    # Fence delimiters are block syntax, not inline code delimiters.
+    text = " ".join(re.sub(r"(`|~)", r"\\\1", line) if _FENCED_RE.match(line) else line for line in lines)
+    root = Element("div")
+    paragraph = Element("span")
+    paragraph.text = text
+    root.append(paragraph)
+    md.treeprocessors["inline"].run(root)
+    for parent in root.iter():
+        for child in parent:
+            if child.tag == "img":
+                child.tag = "span"
+                child.text = child.attrib.get("alt", "")
+                child.attrib.clear()
+    md.treeprocessors["jailbee_links"].run(root)
+    md.treeprocessors["unescape"].run(root)
+    rendered = md.serializer(root)
+    for processor in md.postprocessors:
+        rendered = processor.run(rendered)
+    return rendered.removeprefix("<div>").removesuffix("</div>") if rendered != "<div></div>" else ""
+
+
 def render_markdown(
     text: str, *, link_base: LinkBase | None = None, local_images: bool = False
 ) -> str:
