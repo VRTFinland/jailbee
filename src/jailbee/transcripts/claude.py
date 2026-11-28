@@ -238,7 +238,9 @@ def image_data(block: object) -> tuple[str, bytes] | None:
         return None
     media = source.get("media_type")
     data = source.get("data")
-    if media not in ("image/png", "image/jpeg", "image/gif", "image/webp") or not isinstance(data, str):
+    if media not in ("image/png", "image/jpeg", "image/gif", "image/webp") or not isinstance(
+        data, str
+    ):
         return None
     try:
         decoded = base64.b64decode(data, validate=True)
@@ -260,7 +262,11 @@ def read_image(path: Path, offset: int, index: int, digest: str) -> tuple[str, b
                 if stream.read(1) != b"\n":
                     return None
             record = json.loads(stream.readline())
-        if not isinstance(record, dict) or record.get("type") != "user" or record.get("isMeta") is True:
+        if (
+            not isinstance(record, dict)
+            or record.get("type") != "user"
+            or record.get("isMeta") is True
+        ):
             return None
         message = record.get("message")
         content = message.get("content") if isinstance(message, dict) else None
@@ -320,10 +326,20 @@ def _entries(record: dict[str, object], record_id: str, offset: int = -1) -> lis
                 image = image_data(block)
                 if image is not None:
                     media, data = image
-                    found.append(UserMessage(id=entry_id, timestamp=when, text="", image=ImageRef(
-                        offset=offset, block=index, media_type=media, size=len(data),
-                        digest=hashlib.sha256(data).hexdigest(),
-                    )))
+                    found.append(
+                        UserMessage(
+                            id=entry_id,
+                            timestamp=when,
+                            text="",
+                            image=ImageRef(
+                                offset=offset,
+                                block=index,
+                                media_type=media,
+                                size=len(data),
+                                digest=hashlib.sha256(data).hexdigest(),
+                            ),
+                        )
+                    )
             elif block_type == "tool_result":
                 found.extend(_tool_result(block, record, entry_id, when))
     elif kind == "assistant":
