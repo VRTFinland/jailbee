@@ -15,6 +15,12 @@ MAX_RESOLVED_AGE = timedelta(days=7)
 """Also the age at which an unresolved one-shot notice (nothing ever resolves
 its cause) expires."""
 
+MAX_UNRESOLVED_ONE_SHOT_PER_CONTAINER = 20
+MAX_UNRESOLVED_ONE_SHOT = 200
+"""Bounds on live one-shot notices, oldest dropped first: nothing but the user
+resolves one, so a runaway container could otherwise hold thousands, each
+change persisted and shipped in full to every client."""
+
 
 def source_key(source: str, *identity: str) -> str:
     """Unambiguous stable identity, including the container incarnation and agent."""
@@ -55,7 +61,21 @@ class NotificationProducer:
         if entry == held:
             return False
         self.entries[entry.key] = entry
+        if held is None and entry.type in ONE_SHOT_TYPES and not entry.resolved:
+            self._cap_one_shot(entry.container)
         return True
+
+    def _cap_one_shot(self, container: str) -> None:
+        live = sorted(
+            (e for e in self.entries.values() if e.type in ONE_SHOT_TYPES and not e.resolved),
+            key=lambda e: e.created_at,
+        )
+        mine = [e for e in live if e.container == container]
+        for entry in mine[: max(0, len(mine) - MAX_UNRESOLVED_ONE_SHOT_PER_CONTAINER)]:
+            del self.entries[entry.key]
+            live.remove(entry)
+        for entry in live[: max(0, len(live) - MAX_UNRESOLVED_ONE_SHOT)]:
+            del self.entries[entry.key]
 
     def resolve(self, key: str) -> bool:
         held = self.entries.get(key)

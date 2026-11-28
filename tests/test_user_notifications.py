@@ -234,3 +234,39 @@ def test_unresolved_one_shot_notices_expire_after_the_retention_but_waiting_does
     assert producer.observe(gathered.pending.get_nowait())
     assert sorted(entry.type for entry in producer.entries.values()) == ["agent", "waiting"]
     assert "recent-agent" in producer.entries
+
+
+def test_unresolved_one_shot_notices_are_capped_per_container_and_overall():
+    from jailbee.state_service.notifications import (
+        MAX_UNRESOLVED_ONE_SHOT,
+        MAX_UNRESOLVED_ONE_SHOT_PER_CONTAINER,
+        NotificationProducer,
+    )
+    from jailbee.state_service.protocol import UserNotification
+
+    def notice(key, container, index, kind="agent"):
+        return UserNotification(
+            key, kind, container, None, key, None, T0 + timedelta(seconds=index)
+        )
+
+    producer = NotificationProducer()
+    waiting = notice("waiting", "runaway", -1, kind="waiting")
+    producer.publish(waiting)
+    for index in range(MAX_UNRESOLVED_ONE_SHOT_PER_CONTAINER * 3):
+        producer.publish(notice(f"runaway-{index}", "runaway", index))
+    runaway = [e for e in producer.entries.values() if e.type == "agent"]
+    assert len(runaway) == MAX_UNRESOLVED_ONE_SHOT_PER_CONTAINER
+    # The oldest go; the newest and every ongoing (waiting) notice stay.
+    assert f"runaway-{MAX_UNRESOLVED_ONE_SHOT_PER_CONTAINER * 3 - 1}" in producer.entries
+    assert "runaway-0" not in producer.entries
+    assert "waiting" in producer.entries
+
+    containers = MAX_UNRESOLVED_ONE_SHOT // MAX_UNRESOLVED_ONE_SHOT_PER_CONTAINER + 5
+    for container in range(containers):
+        for index in range(MAX_UNRESOLVED_ONE_SHOT_PER_CONTAINER):
+            key = f"c{container}-{index}"
+            producer.publish(notice(key, f"c{container}", 1000 + container * 100 + index, "child"))
+    one_shot = [e for e in producer.entries.values() if e.type != "waiting"]
+    assert len(one_shot) == MAX_UNRESOLVED_ONE_SHOT
+    assert f"c{containers - 1}-{MAX_UNRESOLVED_ONE_SHOT_PER_CONTAINER - 1}" in producer.entries
+    assert len(producer.entries) == MAX_UNRESOLVED_ONE_SHOT + 1
