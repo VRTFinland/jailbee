@@ -15,6 +15,7 @@ import Button from "../components/ui/Button.vue"
 import Dialog from "../components/ui/Dialog.vue"
 import Field from "../components/ui/Field.vue"
 import ActionMenu from "../components/ui/ActionMenu.vue"
+import CommandQuestion from "../components/ui/CommandQuestion.vue"
 import Menu from "../components/ui/Menu.vue"
 import MenuRow from "../components/ui/MenuRow.vue"
 import Select from "../components/ui/Select.vue"
@@ -214,6 +215,9 @@ function typeStyle(token: string): Record<string, string> {
 
                     <div class="group" data-group="actions">
                         <h3 class="group-title">Actions</h3>
+                        <CommandQuestion v-for="kind in (['confirm', 'choose_one', 'choose_many', 'text', 'secret'] as const)" :key="kind"
+                            :prompt="{id: 1, kind, question: kind === 'confirm' ? 'Destroy sample?' : kind === 'secret' ? 'Access token' : 'Choose a target', options: [{id: 'dev', title: 'Development', label: 'dev'}, {id: 'main', title: 'Main', label: 'main'}], default: kind === 'confirm' ? false : kind === 'choose_many' ? ['dev'] : kind === 'secret' ? '' : 'dev', destructive: kind === 'confirm'}" />
+                        <CommandQuestion :prompt="{id: 2, kind: 'text', question: 'New name', options: []}" :can-answer="false" reason="Answer in a local dashboard" />
                         <ActionMenu label="Actions for sample" :items="[
                             {id: 'restart', label: 'Restart', section: 'Lifecycle', danger: false},
                             {id: 'destroy', label: 'Destroy', section: 'Lifecycle', danger: true},

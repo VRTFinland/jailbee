@@ -28,7 +28,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 # 12 adds per-surface card defaults, seen fields, and session context usage.
 # 13 adds per-interval fresh token deltas.
 # 14 adds opaque container action menus, run correlation and shared entry state.
-PROTOCOL_VERSION = 14
+PROTOCOL_VERSION = 15
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -132,6 +132,41 @@ class ActionState(_Message):
     entries: list[dict[str, Any]]
 
 
+class AnswerQuestion(_Message):
+    type: Literal["answer_question"] = "answer_question"
+    entry_id: int
+    question_id: int
+    disposition: Literal["answer", "cancel", "later"]
+    value: Any = None
+
+
+class QuestionAttention(_Message):
+    type: Literal["question_attention"] = "question_attention"
+    interacted: bool = False
+    suspended: bool = False
+    on_top: bool = True
+    overlay: Literal["none", "queue", "other"] = "none"
+
+
+class ActionQuestions(_Message):
+    type: Literal["action_questions"] = "action_questions"
+    questions: list[dict[str, Any]]
+
+
+class QuestionResolved(_Message):
+    type: Literal["question_resolved"] = "question_resolved"
+    entry_id: int
+    question_id: int
+    answered_by: str | None
+
+
+class QuestionRefused(_Message):
+    type: Literal["question_refused"] = "question_refused"
+    entry_id: int
+    question_id: int
+    reason: str
+
+
 class GetCardSettings(_Message):
     type: Literal["get_card_settings"] = "get_card_settings"
 
@@ -164,6 +199,8 @@ ClientMessage = Annotated[
     | GetCardSettings
     | SetCardSettings
     | GetActionMenus
+    | AnswerQuestion
+    | QuestionAttention
     | RunMenuItem,
     Field(discriminator="type"),
 ]
@@ -177,6 +214,8 @@ _CLIENT: TypeAdapter[
     | GetCardSettings
     | SetCardSettings
     | GetActionMenus
+    | AnswerQuestion
+    | QuestionAttention
     | RunMenuItem
 ] = TypeAdapter(ClientMessage)
 
@@ -191,6 +230,8 @@ def decode_client(
     | GetCardSettings
     | SetCardSettings
     | GetActionMenus
+    | AnswerQuestion
+    | QuestionAttention
     | RunMenuItem
 ):
     try:
@@ -585,7 +626,7 @@ class SubscribeError(_Message):
 
 
 ServerMessageType = (
-    ActionMenus | ActionStarted | ActionRejected | ActionState |
+    ActionMenus | ActionStarted | ActionRejected | ActionState | ActionQuestions | QuestionResolved | QuestionRefused |
     ServerHello
     | FrontPage
     | Status
