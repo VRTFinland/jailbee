@@ -6,20 +6,19 @@ from pathlib import Path
 import pytest
 
 from jailbee.web.assets import build_id
-from website.webshots.runner import _prepare_index
-
 from website.shots.fixture import FixtureError
 from website.webshots.fixture import parse_web
+from website.webshots.runner import _prepare_index
 
 
 def test_seeded_index_build_id_matches_served_content(tmp_path: Path) -> None:
     index = tmp_path / "index.html"
-    index.write_text('<head><meta name="jailbee-build" content="' + '0' * 64 + '"></head>')
+    index.write_text('<head><meta name="jailbee-build" content="' + "0" * 64 + '"></head>')
     _prepare_index(index)
     embedded = re.search(r'content="([0-9a-f]{64})"', index.read_text())
     assert embedded is not None
     assert embedded.group(1) == build_id(tmp_path)
-    assert '/webshots-clock.js' in index.read_text()
+    assert "/webshots-clock.js" in index.read_text()
 
 
 def test_interaction_steps_parse() -> None:
