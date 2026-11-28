@@ -638,8 +638,12 @@ def test_usage_discards_oversized_lines_across_appends_and_recovers(tmp_path: Pa
     from jailbee.accounts.models import ActivityPaths
 
     transcript = tmp_path / "session.jsonl"
-    usage = {"input_tokens": 10, "cache_creation_input_tokens": 2,
-             "output_tokens": 3, "cache_read_input_tokens": 100}
+    usage = {
+        "input_tokens": 10,
+        "cache_creation_input_tokens": 2,
+        "output_tokens": 3,
+        "cache_read_input_tokens": 100,
+    }
     line = json.dumps({"type": "assistant", "message": {"id": "one", "usage": usage}})
     transcript.write_text(line[:-1] + ',"padding":"' + "x" * (3 * 1024 * 1024))
     reader = TokenReader()

@@ -58,7 +58,11 @@ class TokenReader:
         self._read_file(paths.transcript)
         self._files = {path: state for path, state in self._files.items() if path in active}
         known = [state for state in self._files.values() if state.messages]
-        return (sum(state.fresh for state in known), sum(state.cached for state in known)) if known else (None, None)
+        return (
+            (sum(state.fresh for state in known), sum(state.cached for state in known))
+            if known
+            else (None, None)
+        )
 
     def _read_file(self, path: Path, directory: int | None = None, name: str | None = None) -> None:
         try:

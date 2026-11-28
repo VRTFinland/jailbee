@@ -80,7 +80,18 @@ def test_details_history_retains_ten_minutes_at_half_second_gather_cadence(tmp_p
                                         None,
                                         None,
                                         1,
-                                        sessions=(SessionMark("error" if seq == 3 else "waiting" if seq == 7 else "idle" if seq == 8 else "busy", fresh_tokens=seq * 10),),
+                                        sessions=(
+                                            SessionMark(
+                                                "error"
+                                                if seq == 3
+                                                else "waiting"
+                                                if seq == 7
+                                                else "idle"
+                                                if seq == 8
+                                                else "busy",
+                                                fresh_tokens=seq * 10,
+                                            ),
+                                        ),
                                     ),
                                 ),
                             ),

@@ -71,7 +71,14 @@ class ResourceHistory:
                     last.memory_bytes
                     if not gap and all(s.memory_bytes is not None for s in bucket)
                     else None,
-                    next((state for state in STATE_URGENCY if any(s.agent_state == state for s in bucket)), None)
+                    next(
+                        (
+                            state
+                            for state in STATE_URGENCY
+                            if any(s.agent_state == state for s in bucket)
+                        ),
+                        None,
+                    )
                     if not gap and all(s.agent_state is not None for s in bucket)
                     else None,
                     last.fresh_tokens
@@ -96,6 +103,4 @@ def aggregate_fresh_tokens(summaries: tuple[AgentSummary, ...]) -> int | None:
 def aggregate_state(summaries: tuple[AgentSummary, ...]) -> str | None:
     states = [s.state for summary in summaries for s in summary.sessions]
     states = ["error" if state.startswith("error") else state for state in states]
-    return next(
-        (state for state in STATE_URGENCY if state in states), None
-    )
+    return next((state for state in STATE_URGENCY if state in states), None)
