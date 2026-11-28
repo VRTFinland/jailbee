@@ -35,8 +35,13 @@ def _mapping(value: Any, path: str, allowed: set[str]) -> dict[str, Any]:
 
 
 def _number(value: Any, path: str, *, positive: bool = False) -> None:
-    if (isinstance(value, bool) or not isinstance(value, (int, float))
-            or not math.isfinite(value) or value < 0 or (positive and value == 0)):
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+        or value < 0
+        or (positive and value == 0)
+    ):
         raise FixtureError(f"invalid {path}")
 
 
@@ -49,8 +54,14 @@ def _target(value: Any, path: str) -> None:
 
 
 def parse_web(value: Any) -> WebFixture:
-    raw = _mapping(value, "web", {"viewport", "scale", "theme", "touch", "ambient", "history", "homes", "steps"})
-    viewport = _mapping(raw.get("viewport", {"width": 1920, "height": 1080}), "web.viewport", {"width", "height"})
+    raw = _mapping(
+        value,
+        "web",
+        {"viewport", "scale", "theme", "touch", "ambient", "history", "homes", "steps"},
+    )
+    viewport = _mapping(
+        raw.get("viewport", {"width": 1920, "height": 1080}), "web.viewport", {"width", "height"}
+    )
     dimensions = []
     for key in ("width", "height"):
         size = viewport.get(key)
@@ -65,7 +76,11 @@ def parse_web(value: Any) -> WebFixture:
     touch = raw.get("touch", False)
     if not isinstance(touch, bool):
         raise FixtureError("invalid web.touch")
-    ambient = _mapping(raw.get("ambient", {}), "web.ambient", {"enabled", "interval", "seed", "cpu_band", "memory_band"})
+    ambient = _mapping(
+        raw.get("ambient", {}),
+        "web.ambient",
+        {"enabled", "interval", "seed", "cpu_band", "memory_band"},
+    )
     if "enabled" in ambient and not isinstance(ambient["enabled"], bool):
         raise FixtureError("invalid web.ambient.enabled")
     for key in ("interval", "cpu_band", "memory_band"):
@@ -91,7 +106,27 @@ def parse_web(value: Any) -> WebFixture:
     cursor = []
     for index, step in enumerate(steps):
         path = f"web.steps[{index}]"
-        item = _mapping(step, path, {"goto", "wait", "shot", "click", "type", "scroll", "set", "mark", "cursor", "append", "replay", "reply", "send", "record_start", "record_stop"})
+        item = _mapping(
+            step,
+            path,
+            {
+                "goto",
+                "wait",
+                "shot",
+                "click",
+                "type",
+                "scroll",
+                "set",
+                "mark",
+                "cursor",
+                "append",
+                "replay",
+                "reply",
+                "send",
+                "record_start",
+                "record_stop",
+            },
+        )
         visible = item.get("cursor", True)
         if not isinstance(visible, bool):
             raise FixtureError(f"invalid {path}.cursor")
@@ -121,16 +156,35 @@ def parse_web(value: Any) -> WebFixture:
             _mapping(arg, p, allowed)
             _target(arg.get("target"), f"{p}.target")
             if kind == "type":
-                if not isinstance(arg.get("text"), str) or isinstance(arg.get("seed", 0), bool) or not isinstance(arg.get("seed", 0), int):
+                if (
+                    not isinstance(arg.get("text"), str)
+                    or isinstance(arg.get("seed", 0), bool)
+                    or not isinstance(arg.get("seed", 0), int)
+                ):
                     raise FixtureError(f"invalid {p}")
             else:
                 _number(arg.get("duration"), f"{p}.duration", positive=True)
         else:
             _mapping(arg, p, {"container", "agent", "patch"})
-            if not isinstance(arg.get("container"), str) or not arg["container"] or ("agent" in arg and (not isinstance(arg["agent"], str) or not arg["agent"])):
+            if (
+                not isinstance(arg.get("container"), str)
+                or not arg["container"]
+                or ("agent" in arg and (not isinstance(arg["agent"], str) or not arg["agent"]))
+            ):
                 raise FixtureError(f"invalid {p}")
-            allowed = ({"state", "waiting_for", "count"} if "agent" in arg else
-                       {"state", "network", "ip", "memory_limit", "cpu_percent", "memory_usage", "alias"})
+            allowed = (
+                {"state", "waiting_for", "count"}
+                if "agent" in arg
+                else {
+                    "state",
+                    "network",
+                    "ip",
+                    "memory_limit",
+                    "cpu_percent",
+                    "memory_usage",
+                    "alias",
+                }
+            )
             patch = _mapping(arg.get("patch"), f"{p}.patch", allowed)
             if not patch:
                 raise FixtureError(f"invalid {p}.patch")
@@ -142,4 +196,14 @@ def parse_web(value: Any) -> WebFixture:
                 elif not isinstance(value, str) and not (value is None and key not in {"state"}):
                     raise FixtureError(f"invalid {p}.patch.{key}")
         parsed.append((kind, arg))
-    return WebFixture((dimensions[0], dimensions[1]), float(scale), theme, parsed, touch, ambient, history, parse_homes(raw.get("homes", [])), cursor)
+    return WebFixture(
+        (dimensions[0], dimensions[1]),
+        float(scale),
+        theme,
+        parsed,
+        touch,
+        ambient,
+        history,
+        parse_homes(raw.get("homes", [])),
+        cursor,
+    )

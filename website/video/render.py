@@ -414,6 +414,7 @@ def part_key(episode: Episode, slot: Slot, clip: float, fmt: str, words: Sequenc
         [(w.text, round(w.start, 3), round(w.end, 3)) for w in words],
     )
     digest.update(repr(timing).encode())
+
     def add_clips(value):
         if isinstance(value, dict):
             if {"src", "markers", "fixture", "key"} <= value.keys():
@@ -424,6 +425,7 @@ def part_key(episode: Episode, slot: Slot, clip: float, fmt: str, words: Sequenc
         elif isinstance(value, list):
             for child in value:
                 add_clips(child)
+
     add_clips(slot.scene.params)
     return digest.hexdigest()[:16]
 
@@ -448,7 +450,9 @@ def command_render(episode: Episode, args: argparse.Namespace) -> None:
     ensure_clips(episode, scenes, dry_run=False)
     ensure_words(episode, scenes)
     clips = durations(episode, scenes)
-    slots = [resolve_slot(slot) for slot in timeline(scenes, clips, pad=episode.pad, fade=episode.fade)]
+    slots = [
+        resolve_slot(slot) for slot in timeline(scenes, clips, pad=episode.pad, fade=episode.fade)
+    ]
     words = {s.id: load_words(episode, s) for s in scenes}
     parts_dir = CACHE / "parts" / args.format
     parts_dir.mkdir(parents=True, exist_ok=True)

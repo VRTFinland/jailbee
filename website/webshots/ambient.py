@@ -1,16 +1,20 @@
 """Pure seeded resource snapshots for the web recording harness."""
 
-from dataclasses import dataclass, replace
-from datetime import timedelta
 import math
 import random
+from dataclasses import dataclass, replace
+from datetime import timedelta
 
 from jailbee.state_service.history import MIN_GATHER_SECONDS, WINDOW_SECONDS
 from jailbee.state_service.protocol import Snapshot
 
 
 def jitter_snapshot(
-    snapshot: Snapshot, *, seed: int, tick: int, cpu_band: float = 5.0,
+    snapshot: Snapshot,
+    *,
+    seed: int,
+    tick: int,
+    cpu_band: float = 5.0,
     memory_band: int = 100 * 1024 * 1024,
 ) -> Snapshot:
     """Return a copy with bounded resource jitter around the supplied levels."""
@@ -48,8 +52,12 @@ class HistorySpike:
 
 
 def history_snapshots(
-    snapshot: Snapshot, *, seed: int, interval: float = 30,
-    cpu_band: float = 5.0, memory_band: int = 100 * 1024 * 1024,
+    snapshot: Snapshot,
+    *,
+    seed: int,
+    interval: float = 30,
+    cpu_band: float = 5.0,
+    memory_band: int = 100 * 1024 * 1024,
     spikes: dict[str, HistorySpike] | None = None,
 ) -> list[Snapshot]:
     """Generate chronological snapshots spanning the resource history window.
@@ -67,7 +75,9 @@ def history_snapshots(
         offset -= interval
     result = []
     for tick, age in enumerate(offsets):
-        sample = jitter_snapshot(snapshot, seed=seed, tick=tick, cpu_band=cpu_band, memory_band=memory_band)
+        sample = jitter_snapshot(
+            snapshot, seed=seed, tick=tick, cpu_band=cpu_band, memory_band=memory_band
+        )
         groups = []
         for group in sample.groups:
             containers = []
@@ -75,8 +85,14 @@ def history_snapshots(
                 spike = hints.get(container.name)
                 cpu = container.cpu_percent
                 if spike is not None and cpu is not None:
-                    cpu += spike.cpu_increase * max(0.0, 1 - abs(age - spike.seconds_ago) / spike.width)
+                    cpu += spike.cpu_increase * max(
+                        0.0, 1 - abs(age - spike.seconds_ago) / spike.width
+                    )
                 containers.append(replace(container, cpu_percent=cpu))
             groups.append(replace(group, containers=containers))
-        result.append(replace(sample, gathered_at=snapshot.gathered_at - timedelta(seconds=age), groups=groups))
+        result.append(
+            replace(
+                sample, gathered_at=snapshot.gathered_at - timedelta(seconds=age), groups=groups
+            )
+        )
     return result

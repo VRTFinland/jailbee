@@ -71,29 +71,31 @@ class Cursor:
 
     def hide(self) -> None:
         if self._page is None:
-            raise RuntimeError('cursor is not ready')
-        self._page.evaluate('() => window.__webshotsCursor.move(0, 0, false)')
+            raise RuntimeError("cursor is not ready")
+        self._page.evaluate("() => window.__webshotsCursor.move(0, 0, false)")
 
     def before_target(self, target: Locator, kind: str, visible: bool = True) -> None:
         if self._page is None:
-            raise RuntimeError('cursor is not ready')
+            raise RuntimeError("cursor is not ready")
         target.scroll_into_view_if_needed()
         box = target.bounding_box()
         if box is None:
-            raise ValueError('cursor target is not visible')
-        x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+            raise ValueError("cursor target is not visible")
+        x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
         viewport = self._page.viewport_size
-        start = self._position or ((viewport['width'] / 2, viewport['height'] / 2) if viewport else (0, 0))
+        start = self._position or (
+            (viewport["width"] / 2, viewport["height"] / 2) if viewport else (0, 0)
+        )
         wait = self._wait or self._page.wait_for_timeout
         if visible:
             for i in range(1, 19):
                 t = i / 18
                 t = t * t * (3 - 2 * t)
                 point = [start[0] + (x - start[0]) * t, start[1] + (y - start[1]) * t, True]
-                self._page.evaluate('p => window.__webshotsCursor.move(...p)', point)
+                self._page.evaluate("p => window.__webshotsCursor.move(...p)", point)
                 wait(20)
         else:
-            self._page.evaluate('p => window.__webshotsCursor.move(...p)', [x, y, False])
+            self._page.evaluate("p => window.__webshotsCursor.move(...p)", [x, y, False])
         self._position = (x, y)
-        if visible and kind == 'click':
-            self._page.evaluate('p => window.__webshotsCursor.click(...p)', [x, y])
+        if visible and kind == "click":
+            self._page.evaluate("p => window.__webshotsCursor.click(...p)", [x, y])

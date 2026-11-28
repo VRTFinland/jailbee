@@ -15,15 +15,25 @@ def test_interaction_steps_parse() -> None:
         {"mark": "done"},
     ]
     assert [kind for kind, _ in parse_web({"steps": steps}).steps] == [
-        "click", "type", "scroll", "set", "mark"
+        "click",
+        "type",
+        "scroll",
+        "set",
+        "mark",
     ]
 
 
-@pytest.mark.parametrize("raw,path", [
-    ({"steps": [], "ambient": {"sead": 1}}, r"web.ambient.sead"),
-    ({"steps": [], "history": {"demo": {"width": 3, "bad": 2}}}, r"web.history.demo.bad"),
-    ({"steps": [{"set": {"container": "x", "patch": {"state": {"bad": 1}}}}]}, r"web.steps\[0\].set.patch.state"),
-])
+@pytest.mark.parametrize(
+    "raw,path",
+    [
+        ({"steps": [], "ambient": {"sead": 1}}, r"web.ambient.sead"),
+        ({"steps": [], "history": {"demo": {"width": 3, "bad": 2}}}, r"web.history.demo.bad"),
+        (
+            {"steps": [{"set": {"container": "x", "patch": {"state": {"bad": 1}}}}]},
+            r"web.steps\[0\].set.patch.state",
+        ),
+    ],
+)
 def test_nested_invalid_input_names_path(raw: object, path: str) -> None:
     with pytest.raises(FixtureError, match=path):
         parse_web(raw)

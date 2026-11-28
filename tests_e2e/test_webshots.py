@@ -12,13 +12,16 @@ from website.webshots.fixture import parse_web
 from website.webshots.runner import NullRecorder, RunOptions, run
 
 FIXTURES = Path(__file__).resolve().parents[1] / "website/shots/fixtures"
-WEB_FIXTURES = [p for p in sorted(FIXTURES.glob("*.yaml")) if "web" in yaml.safe_load(p.read_text())]
+WEB_FIXTURES = [
+    p for p in sorted(FIXTURES.glob("*.yaml")) if "web" in yaml.safe_load(p.read_text())
+]
 
 
 @pytest.mark.parametrize("fixture", WEB_FIXTURES, ids=lambda p: p.stem)
 def test_web_fixture_runs(fixture: Path, tmp_path: Path) -> None:
     raw = yaml.safe_load(fixture.read_text())
     web = parse_web(raw["web"])
+
     class AssertSignedIn(NullRecorder):
         def step(self, page: Page, kind: str) -> None:
             if kind == "goto":

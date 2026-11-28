@@ -21,14 +21,18 @@ def test_interactions_visible_to_multiple_pages(tmp_path: Path) -> None:
 
         def ready(self, page: Page) -> None:
             self.other = page.context.new_page()
-            self.other.goto(page.context.pages[0].url if page.url != "about:blank" else "about:blank")
+            self.other.goto(
+                page.context.pages[0].url if page.url != "about:blank" else "about:blank"
+            )
 
         def step(self, page: Page, kind: str) -> None:
             if kind == "goto" and self.other.url == "about:blank":
                 self.other.goto(page.url)
                 expect(self.other.get_by_role("banner")).to_be_visible()
             if kind == "set":
-                expect(self.other.get_by_role("link", name="studio", exact=True)).to_contain_text("running")
+                expect(self.other.get_by_role("link", name="studio", exact=True)).to_contain_text(
+                    "running"
+                )
             if kind == "type":
                 expect(page.locator('input[type="search"]')).to_have_value("demo")
 

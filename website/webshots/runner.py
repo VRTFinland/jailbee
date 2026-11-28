@@ -19,7 +19,7 @@ from jailbee.db import _ensure_schema
 from jailbee.state_service.protocol import Snapshot
 from jailbee.web import assets
 from jailbee.web.auth import SessionStore
-from tests.web_fakes import FakeClock, START
+from tests.web_fakes import START, FakeClock
 from tests_e2e.server import E2EServer
 from website.shots.fixture import World
 from website.webshots.cursor import Cursor
@@ -102,33 +102,62 @@ def environment(world: World, options: RunOptions) -> Iterator[Environment]:
             raise ValueError(f"unknown web.history.{name}")
     spikes = {}
     for name, hint in options.web.history.items():
-        matches = [c.name for g in world.groups for c in g.containers
-                   if c.name == name or c.name.removeprefix(f'{g.prefix}-') == name]
+        matches = [
+            c.name
+            for g in world.groups
+            for c in g.containers
+            if c.name == name or c.name.removeprefix(f"{g.prefix}-") == name
+        ]
         if len(matches) != 1 or matches[0] in spikes:
-            raise ValueError(f'ambiguous web.history.{name}')
+            raise ValueError(f"ambiguous web.history.{name}")
         spikes[matches[0]] = hint
     life = AmbientLife(initial, clock=clock, spikes=spikes, **options.web.ambient)
     with TemporaryDirectory(prefix="jailbee-webshots-") as temporary:
         root = Path(temporary)
-        engine = create_engine(f"sqlite:///{root / 'state.sqlite'}", connect_args={"check_same_thread": False})
+        engine = create_engine(
+            f"sqlite:///{root / 'state.sqlite'}", connect_args={"check_same_thread": False}
+        )
         _ensure_schema(engine)
         static = root / "static"
         shutil.copytree(assets.default_static_dir(), static)
         # Bootstrap is same-origin and contains no token: the URL fragment supplies it.
-        (static / "webshots-login.html").write_text('<!doctype html><script src="/webshots-login.js"></script>', encoding="utf-8")
-        (static / "webshots-login.js").write_text('localStorage.setItem("jailbee.token", location.hash.slice(1)); localStorage.setItem("webshots.external", "1"); location.replace("/");', encoding="utf-8")
+        (static / "webshots-login.html").write_text(
+            '<!doctype html><script src="/webshots-login.js"></script>', encoding="utf-8"
+        )
+        (static / "webshots-login.js").write_text(
+            'localStorage.setItem("jailbee.token", location.hash.slice(1)); '
+            'localStorage.setItem("webshots.external", "1"); location.replace("/");',
+            encoding="utf-8",
+        )
         # Serve-mode visitors also see fictional time, without changing the app source.
         (static / "webshots-clock.js").write_text(
-            'const RealDate=Date; const fixed=' + json.dumps(int(now.timestamp() * 1000)) + ';'
-            'const start=performance.now(); const now=()=>fixed+performance.now()-start;'
-            'if(localStorage.getItem("webshots.external")) window.Date=class extends RealDate { constructor(...a){super(...(a.length?a:[now()]));} static now(){return now();} };', encoding="utf-8")
+            "const RealDate=Date; const fixed=" + json.dumps(int(now.timestamp() * 1000)) + ";"
+            "const start=performance.now(); const now=()=>fixed+performance.now()-start;"
+            'if(localStorage.getItem("webshots.external")) window.Date=class extends RealDate { '
+            "constructor(...a){super(...(a.length?a:[now()]));} static now(){return now();} };",
+            encoding="utf-8",
+        )
+
         def update_external_clock() -> None:
-            (static / 'webshots-clock.js').write_text(
-                'const RealDate=Date; const fixed=' + json.dumps(int(clock.now.timestamp() * 1000)) + ';'
-                'const start=performance.now(); const now=()=>fixed+performance.now()-start;'
-                'if(localStorage.getItem("webshots.external")) window.Date=class extends RealDate { constructor(...a){super(...(a.length?a:[now()]));} static now(){return now();} };', encoding='utf-8')
+            (static / "webshots-clock.js").write_text(
+                "const RealDate=Date; const fixed="
+                + json.dumps(int(clock.now.timestamp() * 1000))
+                + ";"
+                "const start=performance.now(); const now=()=>fixed+performance.now()-start;"
+                'if(localStorage.getItem("webshots.external")) '
+                "window.Date=class extends RealDate { "
+                "constructor(...a){super(...(a.length?a:[now()]));} static now(){return now();} };",
+                encoding="utf-8",
+            )
+
         index = static / "index.html"
-        index.write_text(index.read_text(encoding="utf-8").replace("</head>", '<script src="/webshots-clock.js"></script></head>'), encoding="utf-8")
+        index.write_text(
+            index.read_text(encoding="utf-8").replace(
+                "</head>", '<script src="/webshots-clock.js"></script></head>'
+            ),
+            encoding="utf-8",
+        )
+
         def update_session(session: Session) -> None:
             groups = []
             found = False
@@ -136,30 +165,65 @@ def environment(world: World, options: RunOptions) -> Iterator[Environment]:
                 containers = []
                 for container in group.containers:
                     if group.prefix == session.repo and container.name == session.container:
-                        sessions = [s for s in transcripts.sessions.values() if s.container == session.container and s.repo == session.repo]
+                        sessions = [
+                            s
+                            for s in transcripts.sessions.values()
+                            if s.container == session.container and s.repo == session.repo
+                        ]
                         summaries = [transcripts.summary(s.session_id) for s in sessions]
                         if summaries:
                             first = summaries[0]
-                            state = 'busy' if any(s.state == 'busy' for s in summaries) else 'idle'
-                            summary = replace(first, state=state, count=len(summaries), session_ids=tuple(s.session_ids[0] for s in summaries), sessions=tuple(s.sessions[0] for s in summaries))
-                            container = replace(container, agent_status=tuple(a for a in container.agent_status if a.agent != 'claude') + (summary,))
+                            state = "busy" if any(s.state == "busy" for s in summaries) else "idle"
+                            summary = replace(
+                                first,
+                                state=state,
+                                count=len(summaries),
+                                session_ids=tuple(s.session_ids[0] for s in summaries),
+                                sessions=tuple(s.sessions[0] for s in summaries),
+                            )
+                            container = replace(
+                                container,
+                                agent_status=(
+                                    *tuple(
+                                        a for a in container.agent_status if a.agent != "claude"
+                                    ),
+                                    summary,
+                                ),
+                            )
                         found = True
                     containers.append(container)
                 groups.append(replace(group, containers=containers))
             if not found:
-                raise ValueError(f'unknown transcript container: {session.repo}/{session.container}')
+                raise ValueError(
+                    f"unknown transcript container: {session.repo}/{session.container}"
+                )
             life.push(replace(life.base, groups=groups))
 
-        transcripts = TranscriptWorld(root / 'transcripts', now=now, on_state=update_session)
+        transcripts = TranscriptWorld(root / "transcripts", now=now, on_state=update_session)
         for home in options.web.homes:
-            session = transcripts.add_session(home['repo'], home['container'], home['session'], home['state'])
-            if home['messages']:
-                transcripts.append(session.session_id, home['messages'])
-        server = E2EServer(engine, static, overrides={"clock": clock, "monotonic": clock.monotonic, "snapshot_source": life.source, "agent_chat": True, "agent_homes": transcripts.homes, "incus_factory": transcripts.incus_factory})
+            session = transcripts.add_session(
+                home["repo"], home["container"], home["session"], home["state"]
+            )
+            if home["messages"]:
+                transcripts.append(session.session_id, home["messages"])
+        server = E2EServer(
+            engine,
+            static,
+            overrides={
+                "clock": clock,
+                "monotonic": clock.monotonic,
+                "snapshot_source": life.source,
+                "agent_chat": True,
+                "agent_homes": transcripts.homes,
+                "incus_factory": transcripts.incus_factory,
+            },
+        )
+
         def notify_transcript(path: Path) -> None:
             for watch in server.watches.open:
                 if watch.path == path:
                     watch.fire()
+
         transcripts.notify = notify_transcript
         patches = transcripts.patches()
         try:
@@ -169,17 +233,37 @@ def environment(world: World, options: RunOptions) -> Iterator[Environment]:
                 browser = playwright.chromium.launch(channel="chrome", headless=True)
                 try:
                     context = browser.new_context(
-                        viewport={"width": options.web.viewport[0], "height": options.web.viewport[1]},
-                        device_scale_factor=options.web.scale, has_touch=options.web.touch,
-                        storage_state={"cookies": [], "origins": [{"origin": server.url, "localStorage": [
-                            {"name": "jailbee.token", "value": token},
-                            {"name": "jailbee.theme", "value": options.web.theme},
-                        ]}]},
+                        viewport={
+                            "width": options.web.viewport[0],
+                            "height": options.web.viewport[1],
+                        },
+                        device_scale_factor=options.web.scale,
+                        has_touch=options.web.touch,
+                        storage_state={
+                            "cookies": [],
+                            "origins": [
+                                {
+                                    "origin": server.url,
+                                    "localStorage": [
+                                        {"name": "jailbee.token", "value": token},
+                                        {"name": "jailbee.theme", "value": options.web.theme},
+                                    ],
+                                }
+                            ],
+                        },
                     )
                     try:
                         page = context.new_page()
                         page.clock.set_fixed_time(now)
-                        yield Environment(server, page, clock, life, f"{server.url}/webshots-login.html#{token}", transcripts, update_external_clock)
+                        yield Environment(
+                            server,
+                            page,
+                            clock,
+                            life,
+                            f"{server.url}/webshots-login.html#{token}",
+                            transcripts,
+                            update_external_clock,
+                        )
                     finally:
                         context.close()
                 finally:
@@ -204,7 +288,10 @@ def _patch(snapshot: Snapshot, arg: dict[str, Any]) -> Snapshot:
     for group in snapshot.groups:
         containers = []
         for container in group.containers:
-            if container.name == arg["container"] or container.name == f"{group.prefix}-{arg['container']}":
+            if (
+                container.name == arg["container"]
+                or container.name == f"{group.prefix}-{arg['container']}"
+            ):
                 if "agent" in arg:
                     agents = []
                     for agent in container.agent_status:
@@ -257,53 +344,67 @@ class _Steps:
         elif kind == "click":
             target = _locator(page, arg)
             if self.cursor:
-                self.cursor.before_target(target, 'click', self.visible)
+                self.cursor.before_target(target, "click", self.visible)
             target.click()
         elif kind == "type":
             target = _locator(page, arg["target"])
             if self.cursor:
-                self.cursor.before_target(target, 'type', self.visible)
+                self.cursor.before_target(target, "type", self.visible)
             target.click()
             rng = random.Random(arg.get("seed", 0))
             for character in arg["text"]:
                 target.press_sequentially(character)
                 self.wait(rng.uniform(0.045, 0.12))
         elif kind == "append":
-            path = self.env.transcripts.sessions[arg['session']].transcript
+            path = self.env.transcripts.sessions[arg["session"]].transcript
             if f"/sessions/claude/{arg['session']}" in page.url:
                 for _ in range(100):
                     if any(w.path == path for w in self.env.server.watches.open):
                         break
                     page.wait_for_timeout(10)
                 else:
-                    raise RuntimeError('transcript watch did not open')
-            self.env.transcripts.append(arg['session'], arg['messages'])
+                    raise RuntimeError("transcript watch did not open")
+            self.env.transcripts.append(arg["session"], arg["messages"])
         elif kind == "replay":
-            self.env.transcripts.replay(arg['session'], arg['corpus'], arg['speed'], self.wait)
+            self.env.transcripts.replay(arg["session"], arg["corpus"], arg["speed"], self.wait)
         elif kind == "send":
-            target = page.get_by_role('button', name='Send message', exact=True)
+            target = page.get_by_role("button", name="Send message", exact=True)
             if self.cursor:
-                self.cursor.before_target(target, 'click', self.visible)
-            with page.expect_response(lambda response: response.request.method == 'POST' and response.url.endswith('/messages')) as pending:
+                self.cursor.before_target(target, "click", self.visible)
+            with page.expect_response(
+                lambda response: (
+                    response.request.method == "POST" and response.url.endswith("/messages")
+                )
+            ) as pending:
                 target.click()
             if not pending.value.ok:
-                raise RuntimeError(f'agent send failed: {pending.value.status}')
-            page.get_by_text('Waiting for transcript', exact=True).wait_for()
+                raise RuntimeError(f"agent send failed: {pending.value.status}")
+            page.get_by_text("Waiting for transcript", exact=True).wait_for()
             self.env.transcripts.flush_deliveries()
         elif kind == "reply":
-            self.env.transcripts.reply(arg['session'], arg['messages'], arg['delay'], self.wait, arg['state'])
+            self.env.transcripts.reply(
+                arg["session"], arg["messages"], arg["delay"], self.wait, arg["state"]
+            )
         elif kind == "scroll":
             target = _locator(page, arg["target"])
-            target.evaluate("""(el, duration) => {
+            target.evaluate(
+                """(el, duration) => {
                 const start = performance.now(); const r = el.getBoundingClientRect();
                 let parent = el.parentElement;
-                while (parent && parent.scrollHeight <= parent.clientHeight) parent = parent.parentElement;
+                while (parent && parent.scrollHeight <= parent.clientHeight)
+                    parent = parent.parentElement;
                 const scroller = parent || document.scrollingElement;
                 const from = scroller.scrollTop;
                 const dest = from + r.top - (parent ? parent.getBoundingClientRect().top : 0);
-                function tick(now) { const p = Math.min(1, (now-start)/duration); scroller.scrollTop = from + (dest-from)*(p*p*(3-2*p)); if (p < 1) requestAnimationFrame(tick); }
+                function tick(now) {
+                    const p = Math.min(1, (now-start)/duration);
+                    scroller.scrollTop = from + (dest-from)*(p*p*(3-2*p));
+                    if (p < 1) requestAnimationFrame(tick);
+                }
                 requestAnimationFrame(tick);
-            }""", arg["duration"] * 1000)
+            }""",
+                arg["duration"] * 1000,
+            )
             self.wait(arg["duration"])
         else:
             raise ValueError(f"unsupported step: {kind}")
@@ -311,9 +412,11 @@ class _Steps:
 
 def run(world: World, options: RunOptions, recorder: Recorder) -> RunResult:
     """Execute steps and return outputs; serve keeps the world alive until interrupted."""
-    recording_steps = [kind for kind, _ in options.web.steps if kind in ('record_start', 'record_stop')]
-    if recording_steps not in ([], ['record_start', 'record_stop']):
-        raise ValueError('recording requires exactly one paired record_start and record_stop')
+    recording_steps = [
+        kind for kind, _ in options.web.steps if kind in ("record_start", "record_stop")
+    ]
+    if recording_steps not in ([], ["record_start", "record_stop"]):
+        raise ValueError("recording requires exactly one paired record_start and record_stop")
     options.output.mkdir(parents=True, exist_ok=True)
     with environment(world, options) as env:
         state = _Steps(env, options, [], {})
@@ -330,21 +433,21 @@ def run(world: World, options: RunOptions, recorder: Recorder) -> RunResult:
                 state.visible = options.web.cursor[index] if options.web.cursor else True
                 if state.cursor and not state.visible:
                     state.cursor.hide()
-                if kind == 'record_start':
+                if kind == "record_start":
                     if started:
-                        raise ValueError('only one recording span is allowed')
+                        raise ValueError("only one recording span is allowed")
                     recorder.start(state.elapsed)
                     clip_start = state.elapsed
                     started = active = True
-                elif kind == 'record_stop':
+                elif kind == "record_stop":
                     if not active:
-                        raise ValueError('record_stop without record_start')
+                        raise ValueError("record_stop without record_start")
                     recorder.stop(state.elapsed)
                     active = False
                     finished = True
-                elif kind == 'mark':
+                elif kind == "mark":
                     if argument in state.marks:
-                        raise ValueError(f'duplicate mark: {argument}')
+                        raise ValueError(f"duplicate mark: {argument}")
                     state.marks[argument] = state.elapsed - clip_start if active else state.elapsed
                     if active:
                         recorder.mark(argument, state.elapsed)
@@ -356,7 +459,7 @@ def run(world: World, options: RunOptions, recorder: Recorder) -> RunResult:
                         recorder.advance(state.elapsed)
                 recorder.step(env.page, kind)
             if started and not finished:
-                raise ValueError('record_start without record_stop')
+                raise ValueError("record_start without record_stop")
             if options.serve:
                 env.update_external_clock()
                 print(env.login_url, flush=True)

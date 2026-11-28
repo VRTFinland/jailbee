@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
+import math
+import threading
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import replace
 from datetime import timedelta
-import math
-import threading
 from typing import TYPE_CHECKING
 
 from jailbee.state_service.history import ResourceHistory
@@ -22,7 +22,9 @@ if TYPE_CHECKING:
 class SeededSourceFactory(FakeSourceFactory):
     """A fake source whose complete history survives disconnected clients."""
 
-    def __init__(self, initial: Snapshot, *, seed: int, spikes: dict[str, HistorySpike] | None = None) -> None:
+    def __init__(
+        self, initial: Snapshot, *, seed: int, spikes: dict[str, HistorySpike] | None = None
+    ) -> None:
         super().__init__()
         self._lock = threading.RLock()
         self._history = ResourceHistory()
@@ -43,7 +45,9 @@ class SeededSourceFactory(FakeSourceFactory):
     def push(self, snapshot: Snapshot) -> None:
         with self._lock:
             if snapshot.gathered_at <= self._recorded_at:
-                snapshot = replace(snapshot, gathered_at=self._recorded_at + timedelta(microseconds=1))
+                snapshot = replace(
+                    snapshot, gathered_at=self._recorded_at + timedelta(microseconds=1)
+                )
             assert self.initial is not None
             snapshot = replace(snapshot, seq=self.initial.seq + 1)
             self._history.record(snapshot)
@@ -58,8 +62,14 @@ class AmbientLife:
     """Advance the fixture clock and publish deterministic snapshots during waits."""
 
     def __init__(
-        self, initial: Snapshot, *, clock: FakeClock, enabled: bool = True,
-        interval: float = 2.0, seed: int = 0, cpu_band: float = 5.0,
+        self,
+        initial: Snapshot,
+        *,
+        clock: FakeClock,
+        enabled: bool = True,
+        interval: float = 2.0,
+        seed: int = 0,
+        cpu_band: float = 5.0,
         memory_band: int = 100 * 1024 * 1024,
         spikes: dict[str, HistorySpike] | None = None,
     ) -> None:
@@ -96,8 +106,16 @@ class AmbientLife:
                 self._until_tick -= step
                 if self._until_tick <= 1e-9:
                     self._tick += 1
-                    snapshot = jitter_snapshot(self.base, seed=self.seed, tick=self._tick,
-                                               cpu_band=self.cpu_band, memory_band=self.memory_band)
-                    self.source.push(replace(snapshot, seq=self.base.seq + self._tick,
-                                             gathered_at=self.clock.now))
+                    snapshot = jitter_snapshot(
+                        self.base,
+                        seed=self.seed,
+                        tick=self._tick,
+                        cpu_band=self.cpu_band,
+                        memory_band=self.memory_band,
+                    )
+                    self.source.push(
+                        replace(
+                            snapshot, seq=self.base.seq + self._tick, gathered_at=self.clock.now
+                        )
+                    )
                     self._until_tick = self.interval

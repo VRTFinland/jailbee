@@ -1,6 +1,7 @@
 """Video webshot cache behavior without starting the browser harness."""
-from pathlib import Path
+
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -26,8 +27,14 @@ def test_resolve_builds_missing_assets(tmp_path: Path) -> None:
         (out / "clip.mp4").write_bytes(b"clip")
         (out / "markers.json").write_text("{}")
 
-    webshots.resolve("story", fixtures=fixtures, assets=assets, root=tmp_path / "cache",
-                     build=build, regenerate=regenerate)
+    webshots.resolve(
+        "story",
+        fixtures=fixtures,
+        assets=assets,
+        root=tmp_path / "cache",
+        build=build,
+        regenerate=regenerate,
+    )
     assert calls == ["build"]
 
 
@@ -51,8 +58,13 @@ def test_resolve_regenerates_only_for_missing_or_changed_inputs(tmp_path: Path) 
         (out / "markers.json").write_text('{"ask": 1.5}')
 
     def resolve():
-        return webshots.resolve("story", fixtures=fixtures, assets=assets,
-                                root=tmp_path / "cache", regenerate=regenerate)
+        return webshots.resolve(
+            "story",
+            fixtures=fixtures,
+            assets=assets,
+            root=tmp_path / "cache",
+            regenerate=regenerate,
+        )
 
     assert resolve()["markers"] == {"ask": 1.5}
     resolve()
@@ -63,7 +75,13 @@ def test_resolve_regenerates_only_for_missing_or_changed_inputs(tmp_path: Path) 
     resolve()
     assert len(calls) == 3
     (tmp_path / "cache/story/markers.json").write_text('{"ask": NaN}')
-    with pytest.raises(ValueError, match="story.*invalid markers"):
+    with pytest.raises(ValueError, match=r"story.*invalid markers"):
         resolve()
     with pytest.raises(ValueError, match="missing"):
-        webshots.resolve("missing", fixtures=fixtures, assets=assets, root=tmp_path / "cache", regenerate=regenerate)
+        webshots.resolve(
+            "missing",
+            fixtures=fixtures,
+            assets=assets,
+            root=tmp_path / "cache",
+            regenerate=regenerate,
+        )

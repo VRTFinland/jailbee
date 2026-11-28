@@ -4,17 +4,33 @@ import pytest
 
 from jailbee.dashboard.model import RepoGroup
 from jailbee.lifecycle import ContainerInfo
-from jailbee.state_service.protocol import Snapshot
 from jailbee.state_service.history import ResourceHistory
+from jailbee.state_service.protocol import Snapshot
 from website.webshots.ambient import HistorySpike, history_snapshots, jitter_snapshot
 
 
 def test_seeded_jitter_is_repeatable_and_bounded():
-    base = Snapshot(1, datetime(2026, 1, 1, tzinfo=UTC), True, [
-        RepoGroup("demo", None, None, [ContainerInfo("one", "Running", None, None, None, cpu_percent=50, memory_usage=1000)])
-    ])
+    base = Snapshot(
+        1,
+        datetime(2026, 1, 1, tzinfo=UTC),
+        True,
+        [
+            RepoGroup(
+                "demo",
+                None,
+                None,
+                [
+                    ContainerInfo(
+                        "one", "Running", None, None, None, cpu_percent=50, memory_usage=1000
+                    )
+                ],
+            )
+        ],
+    )
     first = [jitter_snapshot(base, seed=7, tick=i, cpu_band=5, memory_band=100) for i in range(10)]
-    assert first == [jitter_snapshot(base, seed=7, tick=i, cpu_band=5, memory_band=100) for i in range(10)]
+    assert first == [
+        jitter_snapshot(base, seed=7, tick=i, cpu_band=5, memory_band=100) for i in range(10)
+    ]
     values = [s.groups[0].containers[0] for s in first]
     assert len({c.cpu_percent for c in values}) > 1
     assert all(45 <= c.cpu_percent <= 55 and 900 <= c.memory_usage <= 1100 for c in values)
@@ -23,12 +39,27 @@ def test_seeded_jitter_is_repeatable_and_bounded():
 
 def test_backfill_records_ordered_history_with_a_container_spike():
     now = datetime(2026, 1, 1, tzinfo=UTC)
-    containers = [ContainerInfo(name, "Running", None, None, None, cpu_percent=20, memory_usage=1000) for name in ("one", "two")]
+    containers = [
+        ContainerInfo(name, "Running", None, None, None, cpu_percent=20, memory_usage=1000)
+        for name in ("one", "two")
+    ]
     base = Snapshot(1, now, True, [RepoGroup("demo", None, None, containers)])
-    snapshots = history_snapshots(base, seed=4, interval=30, cpu_band=0, memory_band=0,
-                                  spikes={"one": HistorySpike(seconds_ago=300, width=60, cpu_increase=50)})
-    assert snapshots == history_snapshots(base, seed=4, interval=30, cpu_band=0, memory_band=0,
-                                          spikes={"one": HistorySpike(seconds_ago=300, width=60, cpu_increase=50)})
+    snapshots = history_snapshots(
+        base,
+        seed=4,
+        interval=30,
+        cpu_band=0,
+        memory_band=0,
+        spikes={"one": HistorySpike(seconds_ago=300, width=60, cpu_increase=50)},
+    )
+    assert snapshots == history_snapshots(
+        base,
+        seed=4,
+        interval=30,
+        cpu_band=0,
+        memory_band=0,
+        spikes={"one": HistorySpike(seconds_ago=300, width=60, cpu_increase=50)},
+    )
     history = ResourceHistory()
     for snapshot in snapshots:
         history.record(snapshot)
