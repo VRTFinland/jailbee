@@ -530,6 +530,48 @@ def test_multipart_refusal_and_unexpected_paste_failure_are_audited(home, monkey
     assert incus.exec_bytes.call_count == (0 if failure == "target" else 1)
 
 
+def test_truncated_multipart_never_delivers_completed_first_file(home, monkeypatch):
+    from unittest.mock import Mock
+    from jailbee.incus import ExecResult
+
+    incus = Mock()
+    incus.exec_bytes.return_value = ExecResult(0, b"", b"")
+    monkeypatch.setattr("jailbee.web.chat.target", lambda *args: (None, incus, "alpha-1"))
+    send = Mock()
+    monkeypatch.setattr("jailbee.agent_input.send", send)
+    snap = snapshot_of(repo_group("alpha", container("alpha-1", agent_status=live(SESSION_A))))
+    pin = PinHolder(generate=pin_sequence())
+    deps = WebDeps(snapshot_source=FakeSourceFactory(initial=snap), engine=get_engine(), pin=pin,
+                   agent_homes={"alpha": [("claude", home)]}.get)
+    body = (b'--test\r\nContent-Disposition: form-data; name="files"; filename="a"\r\n\r\nabc\r\n'
+            b'--test\r\nContent-Disposition: form-data; name="files"; filename="b"\r\n\r\nincomplete')
+    with TestClient(create_app(deps)) as client:
+        token = client.post("/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "reader"}).json()["token"]
+        client.headers["Authorization"] = f"Bearer {token}"
+        response = client.post(f"/api/repos/alpha/sessions/claude/{SESSION_A}/messages", content=body,
+                               headers={"content-type": "multipart/form-data; boundary=test"})
+        assert response.status_code == 422
+    send.assert_not_called()
+    incus.exec_bytes.assert_not_called()
+
+
+def test_multipart_unicode_text_has_same_character_limit_as_json(home, monkeypatch):
+    from unittest.mock import Mock
+    from jailbee.agent_input import Outcome
+    send = Mock(return_value=Outcome("delivered", "Delivered"))
+    monkeypatch.setattr("jailbee.web.chat.send", send)
+    snap = snapshot_of(repo_group("alpha", container("alpha-1", agent_status=live(SESSION_A))))
+    pin = PinHolder(generate=pin_sequence())
+    deps = WebDeps(snapshot_source=FakeSourceFactory(initial=snap), engine=get_engine(), pin=pin,
+                   agent_homes={"alpha": [("claude", home)]}.get)
+    with TestClient(create_app(deps)) as client:
+        token = client.post("/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "reader"}).json()["token"]
+        client.headers["Authorization"] = f"Bearer {token}"
+        response = client.post(f"/api/repos/alpha/sessions/claude/{SESSION_A}/messages",
+                               files={"text": (None, "é" * 40000)})
+        assert response.json()["code"] == "delivered"
+
+
 def test_multipart_upload_respects_disabled_setting(home):
     from jailbee.config.models_remote import RemoteWebUploadsConfig
 

@@ -29,8 +29,12 @@ class _LimitedParser(MultiPartParser):
     def __init__(self, request: Request, limits: RemoteWebUploadsConfig) -> None:
         self.file_limit = limits.max_file_mib * 1024 * 1024
         self.file_size = 0
+        self.complete = False
         super().__init__(request.headers, self._stream(request, limits), max_files=limits.max_files,
-                         max_fields=1, max_part_size=65536)
+                         max_fields=1, max_part_size=4 * 65536)
+
+    def on_end(self) -> None:
+        self.complete = True
 
     async def _stream(self, request: Request, limits: RemoteWebUploadsConfig) -> AsyncGenerator[bytes, None]:
         size = 0
@@ -56,9 +60,13 @@ async def parse(request: Request, limits: RemoteWebUploadsConfig) -> tuple[str, 
     if not limits.enabled:
         raise HTTPException(status_code=403, detail="Uploads are disabled")
     try:
-        form = await _LimitedParser(request, limits).parse()
+        parser = _LimitedParser(request, limits)
+        form = await parser.parse()
     except MultiPartException as exc:
         raise HTTPException(status_code=413, detail=str(exc)) from exc
+    if not parser.complete:
+        await form.close()
+        raise HTTPException(status_code=422, detail="Incomplete multipart request")
     try:
         text = form.get("text", "")
         if not isinstance(text, str):
