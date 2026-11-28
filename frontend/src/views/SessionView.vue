@@ -5,6 +5,7 @@ import StatusChip from "../components/ui/StatusChip.vue"
 import {agentStatus} from "../components/ui/status"
 import ReaderShortcuts from "../components/ReaderShortcuts.vue"
 import {readerShortcuts} from "../readerShortcuts"
+import {splitAttachments} from "../attachments"
 import {useAnswerSets, type AnswerSequence} from "../composables/useAnswerSets"
 import {parseQuestionSet} from "../questions"
 import AgentComposer from "../components/AgentComposer.vue"
@@ -207,7 +208,7 @@ const answerSources = computed(() => {
     const messages = answerMessages([...transcript.value?.entries ?? [], ...pending.value])
     const echoes = new Set<string>()
     for (const sent of answerEchoes.value.filter(sent => sent.session === answerSessionKey.value)) {
-        const echo = messages.find(source => source.kind === 'user' && !sent.previousUsers.includes(source.id) && !echoes.has(source.id) && normalizeEcho(source.text) === sent.text)
+        const echo = messages.find(source => source.kind === 'user' && !sent.previousUsers.includes(source.id) && !echoes.has(source.id) && normalizeEcho(splitAttachments(source.text.trim()).text) === sent.text)
         if (echo) echoes.add(echo.id)
     }
     // The completion snapshot, not its transcript echo, owns an answer send's sources.

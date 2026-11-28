@@ -285,6 +285,40 @@ describe("SessionView", () => {
         expect(again.wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
     })
 
+    it('consumes an attachment answer echo once, including across reload', async () => {
+        localStorage.clear()
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.uploads = {enabled: true, max_file_mib: 25, max_files: 10, max_request_mib: 50}
+        const old = {kind: 'assistant' as const, id: 'old', timestamp: null, model: 'm', html: '', text: '❓ **Q1** - **First**: Who?'}
+        let view: TranscriptView = {...transcript, chat: {available: true, code: 'available', message: ''}, entries: [old]}
+        const fetchMock = vi.fn<typeof fetch>(async (_input, init) => jsonResponse(200, init?.method === 'POST' ? {code: 'delivered', message: ''} : view))
+        const {wrapper} = await mountSession(fetchMock, dashboard)
+        await wrapper.get('textarea').setValue('Team')
+        await wrapper.get('[aria-label="Next (Enter)"]').trigger('click')
+        view = {...view, entries: [old, {...old, id: 'new', text: '❓ **Q2** - **Next**: Who?'}]}
+        updateSettings({agentContext: 'collapsed'})
+        await flushPromises()
+        await wrapper.get('[aria-label="Write message"]').trigger('click')
+        const input = wrapper.get('input[type=file]').element as HTMLInputElement
+        Object.defineProperty(input, 'files', {configurable: true, value: [new File(['x'], 'note.txt')]})
+        await wrapper.get('input[type=file]').trigger('change')
+        await vi.waitFor(() => expect(wrapper.get('[aria-label="Send message"]').attributes('disabled')).toBeUndefined())
+        await wrapper.get('[aria-label="Send message"]').trigger('click')
+        await flushPromises()
+        const echo = {kind: 'user' as const, id: 'echo', timestamp: null, html: '', text: 'Q1: Team\n\n[attachment: /tmp/jailbee-uploads/s-1/123-deadbeef-note.txt]', meta: false, label: null, expandable: false}
+        view = {...view, entries: [...view.entries, echo]}
+        updateSettings({agentContext: 'hidden'})
+        await flushPromises()
+        expect(wrapper.find('[aria-label="Question 2, latest message"]').exists()).toBe(true)
+        wrapper.unmount()
+        const reload = await mountSession(fetchMock, dashboard)
+        expect(reload.wrapper.find('[aria-label="Question 2, latest message"]').exists()).toBe(true)
+        view = {...view, entries: [...view.entries, {...echo, id: 'plain', text: 'Q1: Team'}]}
+        updateSettings({agentContext: 'collapsed'})
+        await flushPromises()
+        expect(reload.wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
+    })
+
     it('completes built answers after changing the sheet without rebuilding the message', async () => {
         localStorage.clear()
         const view: TranscriptView = {...transcript, chat: {available: true, code: 'available', message: ''}, entries: [{kind: 'assistant', id: 'question', timestamp: null, model: 'm', html: '', text: '❓ **Q1** - **Choose**: Pick.\na) Alpha\nb) Beta\n➡️ a: Safe'}]}
