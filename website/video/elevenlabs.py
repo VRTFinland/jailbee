@@ -13,6 +13,15 @@ from urllib.parse import quote
 from pipeline import TTS, Word, strip_tags
 
 
+# ElevenLabs model documentation: https://elevenlabs.io/docs/overview/models#character-limits
+V4_CHARACTER_LIMIT = 100_000
+
+
+def validate_length(text: str, settings: TTS, scene_id: str) -> None:
+    if settings.model == "eleven_v4" and len(text) > V4_CHARACTER_LIMIT:
+        raise ValueError(f"TTS for {scene_id} exceeds the 100,000 character limit for eleven_v4")
+
+
 def http_post(url: str, headers: dict[str, str], body: dict[str, Any]) -> dict[str, Any]:
     request = urllib.request.Request(url, data=json.dumps(body).encode(), headers=headers)
     with urllib.request.urlopen(request, timeout=180) as response:
@@ -24,6 +33,7 @@ def synthesize(
     post: Callable[..., dict[str, Any]] = http_post,
     previous_text: str | None = None, next_text: str | None = None,
 ) -> tuple[bytes, list[Word]]:
+    validate_length(text, settings, scene_id)
     url = (f"https://api.elevenlabs.io/v1/text-to-speech/{quote(settings.voice_id, safe='')}"
            f"/with-timestamps?output_format={quote(settings.output_format, safe='')}")
     body: dict[str, Any] = {"text": text, "model_id": settings.model, "seed": settings.seed,

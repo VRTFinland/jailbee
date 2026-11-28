@@ -29,7 +29,7 @@ from urllib.parse import urlencode
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from elevenlabs import synthesize as synthesize_elevenlabs
+from elevenlabs import synthesize as synthesize_elevenlabs, validate_length
 from pipeline import (
     Episode,
     MissingKeyError,
@@ -42,6 +42,7 @@ from pipeline import (
     captions,
     group_words,
     load_episode,
+    strip_tags,
     timeline,
     total_length,
 )
@@ -193,8 +194,19 @@ def ensure_clips(episode: Episode, scenes: Sequence[Scene], *, dry_run: bool) ->
     )]
     chars = sum(len(scene.narration) for scene in missing)
     print(f"tts: {len(scenes) - len(missing)} cached, {len(missing)} missing ({chars} characters)")
-    if dry_run or not missing:
+    if dry_run:
+        for scene in missing:
+            print(f"tts: {scene.id}")
+        if not episode.tts.model.startswith("gpt-"):
+            print(f"tts: approximately {chars * 0.41:.2f} credits")
         return
+    if not missing:
+        return
+    try:
+        for scene in missing:
+            validate_length(scene.narration, episode.tts, scene.id)
+    except ValueError as error:
+        sys.exit(f"render: {error}")
     try:
         key = api_key()
     except MissingKeyError as error:
@@ -205,7 +217,15 @@ def ensure_clips(episode: Episode, scenes: Sequence[Scene], *, dry_run: bool) ->
             synthesize(episode, scene, key, clip_path(episode, scene))
             continue
         try:
-            audio, words = synthesize_elevenlabs(scene.narration, episode.tts, key, scene.id)
+            index = episode.scenes.index(scene)
+            previous = strip_tags(episode.scenes[index - 1].narration)[-100:] if index else ""
+            following = strip_tags(episode.scenes[index + 1].narration)[:100] if index + 1 < len(episode.scenes) else ""
+            context = {}
+            if previous:
+                context["previous_text"] = previous
+            if following:
+                context["next_text"] = following
+            audio, words = synthesize_elevenlabs(scene.narration, episode.tts, key, scene.id, **context)
         except ValueError as error:
             sys.exit(f"render: {error}")
         target = words_path(episode, scene)

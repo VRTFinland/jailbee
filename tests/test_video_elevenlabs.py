@@ -107,6 +107,65 @@ def test_cache_and_preview_synthesis_use_one_response(tmp_path: Path, monkeypatc
     assert calls == ["a"]
 
 
+def test_continuity_uses_episode_neighbours_even_for_single_scene(tmp_path: Path, monkeypatch) -> None:
+    import render
+    import elevenlabs
+
+    monkeypatch.setattr(render, "CACHE", tmp_path)
+    monkeypatch.setattr(render, "api_key", lambda: "secret")
+    bodies = []
+    def post(url, headers, body):
+        bodies.append(body)
+        return {"audio_base64": "", "alignment": {"characters": [],
+                "character_start_times_seconds": [], "character_end_times_seconds": []}}
+    monkeypatch.setattr(render, "synthesize_elevenlabs", lambda *a, **kw: elevenlabs.synthesize(*a, **kw, post=post))
+    scenes = tuple(pipeline.Scene(str(i), tmp_path / "page", text, ("main",)) for i, text in enumerate(
+        ("[tag]" + "a" * 110, "middle", "b" * 110 + "[tag]")))
+    episode = pipeline.Episode("test", pipeline.TTS(), scenes)
+    render.ensure_clips(episode, [scenes[1]], dry_run=False)
+    assert bodies[0]["previous_text"] == "a" * 100
+    assert bodies[0]["next_text"] == "b" * 100
+    render.ensure_clips(episode, [scenes[0], scenes[2]], dry_run=False)
+    assert "previous_text" not in bodies[1]
+    assert "next_text" not in bodies[2]
+
+
+def test_dry_run_lists_missing_scenes_and_estimates_cost(tmp_path: Path, monkeypatch, capsys) -> None:
+    import render
+
+    monkeypatch.setattr(render, "CACHE", tmp_path)
+    monkeypatch.setattr(render, "api_key", lambda: pytest.fail("key must not be read"))
+    scenes = tuple(pipeline.Scene(str(i), tmp_path / "page", text, ("main",)) for i, text in enumerate(
+        ("cached", "[happy] Hello", "world")))
+    episode = pipeline.Episode("test", pipeline.TTS(), scenes)
+    for path in (render.clip_path(episode, scenes[0]), render.words_path(episode, scenes[0])):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("cached")
+    render.command_tts(episode, __import__("argparse").Namespace(dry_run=True))
+    output = capsys.readouterr().out
+    assert "tts: 1" in output and "tts: 2" in output
+    assert "18 characters" in output
+    assert "7.38" in output and "approx" in output.lower()
+
+
+def test_overlong_scene_rejected_before_any_synthesis(tmp_path: Path, monkeypatch) -> None:
+    import elevenlabs
+    import render
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("paid request forbidden")
+    with pytest.raises(ValueError, match="long.*100,000"):
+        elevenlabs.synthesize("x" * 100001, pipeline.TTS(), "key", "long", post=forbidden)
+    monkeypatch.setattr(render, "CACHE", tmp_path)
+    monkeypatch.setattr(render, "api_key", lambda: "key")
+    monkeypatch.setattr(render, "synthesize_elevenlabs", forbidden)
+    scenes = (pipeline.Scene("short", tmp_path / "page", "Hi", ("main",)),
+              pipeline.Scene("long", tmp_path / "page", "x" * 100001, ("main",)))
+    episode = pipeline.Episode("test", pipeline.TTS(), scenes)
+    with pytest.raises(SystemExit, match="long.*100,000"):
+        render.ensure_clips(episode, scenes, dry_run=False)
+
+
 def test_new_cache_key_tracks_each_setting() -> None:
     from dataclasses import replace
 

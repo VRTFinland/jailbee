@@ -83,6 +83,14 @@ as a direction, even if it is not a recognized tag; write spoken bracketed text
 without square brackets. Unmatched brackets are retained; inside nested brackets,
 only the innermost closed, nonnested spans are removed.
 
+For ElevenLabs, `tts --dry-run` lists missing scenes and estimates credits at
+approximately 0.41 per character, including tags. This is an estimate, not a
+quote. Synthesis sends up to 100 characters of tag-stripped neighbouring
+narration as continuity context; context is not part of the cache key. The
+[`eleven_v4` text-to-speech limit](https://elevenlabs.io/docs/overview/models#character-limits)
+is 100,000 characters per request, including tags; longer missing scenes are
+rejected before any synthesis calls.
+
 Write narration as speech: "one point seven", "jailbee dot gisgro dot io",
 "star dot example dot com". The page shows the literal form. The captions are
 the spoken text, so fix anything YouTube's auto-captions would be better at in
