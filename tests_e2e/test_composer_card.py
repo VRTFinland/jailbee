@@ -1,11 +1,13 @@
 """Exercise the unified answer and message card in the reader."""
 
+import re
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 from playwright.sync_api import FilePayload, Page, expect
 
+from tests_e2e.browser_errors import BrowserErrors
 from tests_e2e.server import E2EServer
 from tests_e2e.test_answer_panel import open_questions
 
@@ -15,6 +17,7 @@ def test_attachment_chip_retains_file_after_failed_send(
     make_server: Callable[..., E2EServer],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    browser_errors: BrowserErrors,
 ) -> None:
     open_questions(page, make_server, tmp_path, monkeypatch)
     page.get_by_role("button", name="Write message").click()
@@ -22,8 +25,14 @@ def test_attachment_chip_retains_file_after_failed_send(
         {"name": "notes.txt", "mimeType": "text/plain", "buffer": b"abc"}
     )
     expect(page.get_by_text("notes.txt (3 bytes)")).to_be_visible()
+    browser_errors.expect(
+        "console",
+        re.compile(r"Failed to load resource: the server responded with a status of 500 \(Internal Server Error\)"),
+        times=1,
+    )
     page.route("**/messages", lambda route: route.fulfill(status=500))
     page.get_by_role("button", name="Send message").click()
+    expect(page.locator(".composer-status")).to_contain_text("500")
     expect(page.get_by_text("notes.txt (3 bytes)")).to_be_visible()
     page.get_by_role("button", name="Remove notes.txt").click()
     expect(page.get_by_text("notes.txt (3 bytes)")).to_have_count(0)
@@ -34,6 +43,7 @@ def test_multiple_attachments_and_drop(
     make_server: Callable[..., E2EServer],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    browser_errors: BrowserErrors,
 ) -> None:
     open_questions(page, make_server, tmp_path, monkeypatch)
     page.get_by_role("button", name="Write message").click()
@@ -52,8 +62,14 @@ def test_multiple_attachments_and_drop(
         }));
     }""")
     expect(page.get_by_text("three.txt (5 bytes)")).to_be_visible()
+    browser_errors.expect(
+        "console",
+        re.compile(r"Failed to load resource: the server responded with a status of 500 \(Internal Server Error\)"),
+        times=1,
+    )
     page.route("**/messages", lambda route: route.fulfill(status=500))
     page.get_by_role("button", name="Send message").click()
+    expect(page.locator(".composer-status")).to_contain_text("500")
     expect(page.get_by_text("three.txt (5 bytes)")).to_be_visible()
 
 
