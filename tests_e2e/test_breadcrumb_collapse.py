@@ -20,6 +20,7 @@ SUBAGENT_TITLE = "Authentication review"
 
 @pytest.fixture
 def breadcrumb_page(make_server: Callable[..., E2EServer], page: Page, tmp_path: Path) -> Page:
+    page.add_init_script("localStorage.setItem('jailbee.interfaceScale', '100')")
     home = tmp_path / "claude"
     shutil.copytree(FIXTURES, home)
     parent_path = session_path(home)

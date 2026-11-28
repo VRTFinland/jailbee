@@ -33,18 +33,15 @@ def test_hierarchy_links_counts_and_live_renesting(
     rows = page.locator("li.row")
     expect(rows).to_have_count(3)
     expect(rows.nth(0)).to_have_attribute("data-container", parent.name)
-    expect(rows.nth(0)).to_contain_text("Orchestrator · 2 children")
-    expect(rows.nth(1)).to_have_class(re.compile(r"\bnested\b"))
-    expect(rows.nth(2)).to_have_class(re.compile(r"\bnested\b"))
+    family = page.locator('[data-family="work-orch"]')
+    expect(family.locator('.family-heading')).to_contain_text('orchestrator')
+    expect(family.locator('.family-heading')).to_contain_text('2 children')
+    expect(family.locator('li.row')).to_have_count(3)
     parent_box = rows.nth(0).bounding_box()
     child_box = rows.nth(1).bounding_box()
     assert parent_box is not None and child_box is not None
-    assert child_box["x"] > parent_box["x"]
-    connector = rows.nth(1).locator(".tree-connector")
-    expect(connector).to_be_visible()
-    line = connector.bounding_box()
-    assert line is not None and line["width"] > 0 and line["height"] > 0
-    assert line["x"] < child_box["x"] and line["x"] + line["width"] >= child_box["x"]
+    assert abs(child_box['width'] - parent_box['width']) < 1
+    expect(rows.nth(1).locator('.tree-connector')).to_have_count(0)
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
 
     rows.nth(1).locator(".name").click()
@@ -72,11 +69,11 @@ def test_hierarchy_links_counts_and_live_renesting(
         "link", name="JailBee", exact=True
     ).click()
     page.locator(".repo-heading").get_by_role("link", name="work", exact=True).click()
-    expect(page.locator("li.nested")).to_have_count(2)
+    expect(family.locator("li.row")).to_have_count(3)
     server.push(snapshot_of(repo_group("work", second, parent)))
     expect(page.locator("li.row")).to_have_count(2)
-    expect(page.locator("li.nested")).to_have_count(1)
-    expect(page.locator("li.row").first).to_contain_text("Orchestrator · 1 child")
+    expect(family.locator("li.row")).to_have_count(2)
+    expect(family.locator('.family-heading')).to_contain_text('1 child')
     expect(page.locator("li.row").last).to_have_attribute("data-container", second.name)
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
 
@@ -92,11 +89,11 @@ def test_cross_repo_counts_and_missing_parent_labels_agree_across_views(
     server.push(snapshot_of(repo_group("alpha", parent), repo_group("beta", child)))
     parent_row = page.locator('[data-container="alpha-orch"]')
     child_row = page.locator('[data-container="beta-task"]')
-    expect(parent_row).to_contain_text("Orchestrator · 1 child")
-    expect(child_row).to_contain_text("Child of orch")
-    expect(child_row).not_to_contain_text("orchestrator not listed")
+    expect(parent_row).to_be_visible()
+    expect(child_row).to_be_visible()
+    expect(child_row.locator('.orchestration')).to_have_count(0)
     page.locator('[data-repo="alpha"] .repo-heading a').click()
-    expect(parent_row).to_contain_text("Orchestrator · 1 child")
+    expect(parent_row).to_be_visible()
     parent_row.locator(".name").click()
     expect(page.get_by_role("heading", name="Children (1)")).to_be_visible()
     page.get_by_role("region", name="Children").get_by_role(
@@ -108,11 +105,11 @@ def test_cross_repo_counts_and_missing_parent_labels_agree_across_views(
     page.get_by_role("navigation", name="Breadcrumb").get_by_role(
         "link", name="JailBee", exact=True
     ).click()
-    expect(child_row).to_contain_text("orchestrator not listed")
+    expect(child_row.locator('.orchestration')).to_have_text('child')
     page.locator('[data-repo="beta"] .repo-heading a').click()
-    expect(child_row).to_contain_text("orchestrator not listed")
+    expect(child_row.locator('.orchestration')).to_have_text('child')
     server.push(snapshot_of(repo_group("alpha", parent), repo_group("beta", child)))
-    expect(child_row).not_to_contain_text("orchestrator not listed")
+    expect(child_row.locator('.orchestration')).to_have_count(0)
 
 
 def test_nested_eink_rows_keep_phase_chips_distinct(server: E2EServer, logged_in: Page) -> None:
@@ -154,9 +151,10 @@ def test_nested_eink_rows_keep_phase_chips_distinct(server: E2EServer, logged_in
     for ring in (job.locator(".ring"), boot.locator(".ring")):
         expect(ring).to_have_css("color", "rgb(0, 0, 0)")
         expect(ring).to_have_css("border-top-color", "rgb(0, 0, 0)")
-    for row in (rest, job, boot):
-        expect(row).to_have_class(re.compile(r"\bnested\b"))
-        expect(row).to_contain_text("Child of orch")
+    family = page.locator('[data-family="work-orch"]')
+    expect(family.locator('.family-heading')).to_contain_text('3 children')
+    for name in ('work-rest', 'work-job', 'work-boot'):
+        expect(family.locator(f'[data-container="{name}"]')).to_be_visible()
 
 
 def test_related_container_navigation_resets_eink_page_and_scroll(
