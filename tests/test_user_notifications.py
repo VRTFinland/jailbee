@@ -22,6 +22,9 @@ class Gathered:
         self.pending = queue.Queue()
         self.seq = 0
 
+    def take_notifications(self):  # no notification spool
+        return []
+
     def tick(self, **kwargs):
         try:
             return self.pending.get_nowait()

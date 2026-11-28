@@ -41,6 +41,9 @@ class FakeGatherer:
         self.fasts: list[bool] = []
         self.fail_on = fail_on
 
+    def take_notifications(self):  # no notification spool
+        return []
+
     def tick(self, *, active, refresh, roots, fast=False):
         self.calls.append((active, refresh, tuple(roots)))
         self.fasts.append(fast)
@@ -262,6 +265,9 @@ def test_a_client_that_never_reads_cannot_keep_the_server_alive(sock_path, mocke
     mocker.patch("jailbee.state_service.server.DRAIN_TIMEOUT_SECONDS", 0.3)
 
     class Big(FakeGatherer):
+        def take_notifications(self):  # no notification spool
+            return []
+
         def tick(self, *, active, refresh, roots, fast=False):
             snap = super().tick(active=active, refresh=refresh, roots=roots, fast=fast)
             if isinstance(snap, Snapshot):

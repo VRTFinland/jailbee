@@ -24,6 +24,9 @@ class Ticks:
     def __init__(self):
         self.pending: Snapshot | None = None
 
+    def take_notifications(self):  # no notification spool
+        return []
+
     def tick(self, **kwargs):
         result, self.pending = self.pending, None
         return result

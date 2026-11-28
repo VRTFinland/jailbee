@@ -239,10 +239,8 @@ class StateServer:
                         if entry.key not in self.notifications.entries:
                             changed |= self.notifications.publish(entry)
                     self._notification_cursors.update(cursors)
-                    take = getattr(self._gatherer, "take_notifications", None)
-                    if take is not None:
-                        for entry in take():
-                            changed |= self.notifications.ingest(entry)
+                    for entry in self._gatherer.take_notifications():
+                        changed |= self.notifications.ingest(entry)
                     if changed or cursors:
                         await self.publish_notifications()
                     self._history.record(result)

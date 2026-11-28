@@ -48,6 +48,9 @@ def test_scoped_account_query_rechecks_policy_and_filters_shared_group_usage(
     )
 
     class Gatherer(FakeGatherer):
+        def take_notifications(self):  # no notification spool
+            return []
+
         def tick(self, **kw):
             return initial
 
@@ -131,6 +134,9 @@ def test_egress_read_uses_current_registered_scope_and_rechecks_after_domain_rea
     initial.groups[0].repo_root = str(tmp_path)
 
     class Gatherer(FakeGatherer):
+        def take_notifications(self):  # no notification spool
+            return []
+
         def tick(self, **kw):
             return initial
 
@@ -1911,6 +1917,9 @@ def test_action_does_not_starve_gatherer(runtime_dir, tmp_path):
     gathered_after_start = threading.Event()
 
     class Gatherer(FakeGatherer):
+        def take_notifications(self):  # no notification spool
+            return []
+
         def tick(self, **kwargs):
             if started.is_set():
                 gathered_after_start.set()
