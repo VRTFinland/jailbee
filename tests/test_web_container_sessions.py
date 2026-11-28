@@ -472,14 +472,19 @@ def test_upload_scripts_enforce_filesystem_boundary(home, monkeypatch, tmp_path,
             if obstacle == "root_symlink":
                 base.symlink_to(outside, target_is_directory=True)
                 (outside / session).mkdir()
-                (outside / session / filename).write_bytes(b"protected")
             elif obstacle == "session_symlink":
                 base.mkdir()
                 (base / session).symlink_to(outside, target_is_directory=True)
-                (outside / filename).write_bytes(b"protected")
             elif obstacle == "existing_file":
                 path.parent.mkdir(parents=True)
                 path.write_bytes(b"original")
+        else:
+            # Plant the cleanup target only after the write was refused, so the
+            # write's own no-follow guard must also be what prevents its creation.
+            if obstacle == "root_symlink":
+                (outside / session / filename).write_bytes(b"protected")
+            elif obstacle == "session_symlink":
+                (outside / filename).write_bytes(b"protected")
         result = subprocess.run(
             [
                 sys.executable,
@@ -493,6 +498,8 @@ def test_upload_scripts_enforce_filesystem_boundary(home, monkeypatch, tmp_path,
             capture_output=True,
             timeout=5,
         )
+        if input_file is not None and obstacle in ("root_symlink", "session_symlink"):
+            assert not [path for path in outside.rglob("*") if path.is_file()]
         if input_file is not None and obstacle == "partial_write":
             assert path.read_bytes() == b"payload"
             result = subprocess.CompletedProcess(result.args, 1, result.stdout, result.stderr)
