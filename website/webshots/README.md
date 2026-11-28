@@ -108,11 +108,10 @@ that step, for example `click: {target: {text: Save}, cursor: false}`. The curso
 otherwise glides toward interaction targets and shows a ring for clicks. The
 cursor overlay is injected only for recordings; it does not modify the web app.
 
-The full step table describes the planned integrated fixture syntax; support
-is still being wired across parser and runner. In particular, `send`,
-`append`, `replay`, `reply`, recording boundaries and per-step `cursor: false`
-are not yet available as one complete fixture flow. Treat this reference as
-in progress until production fixtures and smoke coverage land.
+The fixture contract is still in progress: production story fixtures and final
+smoke-test coverage have not landed. Some step kinds are being integrated
+across parser and runner; check the current fixture implementation before
+relying on every listed form.
 
 ## Recording, output and episode clips
 
@@ -132,7 +131,7 @@ An episode references the cached clip from a scene's `params`:
 
 ```yaml
 params:
-  shot: webshot:demo
+  shot: webshot:phone-story
 ```
 
 In the scene page, attach it to a video element and choose a marker and scene
@@ -142,14 +141,15 @@ time (often a spoken-word anchor):
 <video class="shot" muted playsinline></video>
 <script>
   JB.scene(({ webclip, params, word }) => {
-    webclip('.shot', params.shot, { marker: 'question', at: word('asks') });
+    webclip('.shot', params.shot, { marker: 'asks', at: word('asks') });
   });
 </script>
 ```
 
 The renderer resolves the fixture, regenerating a missing or stale clip before
 rendering the episode. `markers.json` maps marker names to times in seconds
-relative to the start of the recorded clip. See
+relative to the start of the recorded clip. `JB.seek(t)` returns a promise;
+await it before taking each frame so video playback is deterministic. See
 [`website/video/README.md`](../video/README.md) for the episode rendering flow.
 
 Keep all seeded repositories, branches, accounts, transcript content and
