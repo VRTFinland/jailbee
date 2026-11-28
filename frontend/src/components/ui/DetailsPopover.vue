@@ -88,7 +88,7 @@ onBeforeUnmount(() => { disposed = true; detach() })
 
 <style scoped>
 .details-popover { position: fixed; z-index: var(--md-layer-popover); width: min(var(--md-layout-details-width), calc(100vw - var(--md-space-32))); max-height: calc(100dvh - var(--md-space-32)); overflow: auto; padding: var(--md-space-16); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-large); background: var(--md-surface-container); color: var(--md-on-surface); font-family: var(--md-font-body); font-size: var(--md-type-body-medium-size); line-height: var(--md-type-body-medium-line-height); }
-.details-popover.maximized { inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none; border-radius: 0; }
+.details-popover.maximized { inset: 0; width: 100%; height: auto; max-width: none; max-height: none; border-radius: 0; }
 header { display: flex; justify-content: space-between; align-items: center; gap: var(--md-space-8); }
 h3 { margin: 0; overflow-wrap: anywhere; font-size: var(--md-type-title-medium-size); }
 </style>

@@ -204,7 +204,7 @@ onBeforeUnmount(() => viewportListeners(place, false))
     box-sizing: border-box;
     inset: 0;
     width: 100%;
-    height: 100dvh;
+    height: auto;
     max-height: none;
     border-radius: var(--md-shape-none);
 }
@@ -247,7 +247,8 @@ onBeforeUnmount(() => viewportListeners(place, false))
     .ui-dialog[data-placement="drawer"][data-size="maximized"] {
         inset: var(--title-bar-height) 0 0;
         width: 100%;
-        height: calc(100dvh - var(--title-bar-height));
+        height: auto;
+        max-height: none;
         border-radius: var(--md-shape-none);
     }
     .ui-dialog-minimized[data-placement="drawer"] {

@@ -82,3 +82,46 @@ def test_quick_settings_fits_simulated_keyboard_viewport(logged_in: Page, width:
     assert box["x"] + box["width"] <= width - 20
     assert box["y"] >= 25
     assert box["y"] + box["height"] <= 205
+
+
+@pytest.mark.parametrize("scale", [0.8, 0.9, 1.2])
+@pytest.mark.parametrize("placement", ["drawer", "sheet"])
+@pytest.mark.parametrize("width", [390, 1280])
+def test_maximized_dialog_fills_scaled_viewport(
+    logged_in: Page, scale: float, placement: str, width: int
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": width, "height": 900})
+    page.emulate_media(reduced_motion="reduce")
+    page.goto(f"{page.url.split('#')[0]}#/ui")
+    page.locator("html").evaluate("(el, scale) => el.style.zoom = scale", scale)
+    panel = page.get_by_role("region", name="Blue palette, Light theme, normal profile", exact=True)
+    panel.get_by_role("button", name=f"Open resizable {placement}", exact=True).click()
+    dialog = page.get_by_role("dialog", name=f"Resizable {placement}", exact=True)
+    dialog.get_by_role("button", name="Maximize dialog", exact=True).click()
+    box = dialog.bounding_box()
+    assert box is not None
+    assert abs(box["x"]) < 2
+    assert abs(box["x"] + box["width"] - width) < 2
+    assert abs(box["y"] + box["height"] - 900) < 2
+    if placement == "sheet" or width < 768:
+        assert abs(box["y"]) < 2
+
+
+@pytest.mark.parametrize("scale", [0.8, 0.9, 1.2])
+def test_maximized_details_fills_scaled_viewport(
+    logged_in: Page, server: E2EServer, scale: float
+) -> None:
+    from tests.web_fakes import container, repo_group, snapshot_of
+
+    page = logged_in
+    page.set_viewport_size({"width": 390, "height": 900})
+    server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
+    page.locator("html").evaluate("(el, scale) => el.style.zoom = scale", scale)
+    page.get_by_role("button", name="Show details for main", exact=True).click()
+    dialog = page.get_by_role("dialog", name="main", exact=True)
+    dialog.get_by_role("button", name="Maximize container details").click()
+    box = dialog.bounding_box()
+    assert box is not None
+    assert abs(box["x"]) < 2 and abs(box["y"]) < 2
+    assert abs(box["width"] - 390) < 2 and abs(box["height"] - 900) < 2
