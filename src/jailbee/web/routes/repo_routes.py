@@ -5,12 +5,14 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import ValidationError
 from pydantic import BaseModel, Field, field_validator
 from starlette.concurrency import run_in_threadpool
 
-from jailbee.agent_input import sanitize_text
-from jailbee.web import auth_admin, chat
+from jailbee import agent_input
+from jailbee.agent_input import Outcome, sanitize_text
+from jailbee.web import auth_admin, chat, uploads
 from jailbee.web.container_sessions import (
     live_session_containers,
     live_session_state,
@@ -166,7 +168,7 @@ async def send_message(
     prefix: str,
     agent: str,
     session_id: str,
-    body: MessageRequest,
+    request: Request,
     ctx: Context,
     auth: RequireSession,
 ) -> MessageResponse:
@@ -178,7 +180,33 @@ async def send_message(
     found = await run_in_threadpool(ctx.repo_sessions.transcript_exists, prefix, agent, session_id)
     if not found:
         raise HTTPException(status_code=404, detail="Unknown session")
-    outcome = await run_in_threadpool(chat.send, ctx, prefix, agent, session_id, body.text)
+    attachments = []
+    if request.headers.get("content-type", "").lower().startswith("multipart/form-data"):
+        text, files = await uploads.parse(request, ctx.deps.uploads)
+        text = sanitize_text(text)
+        if len(text) > 65536 or (not text.strip() and not files):
+            raise HTTPException(status_code=422, detail="Invalid message text")
+        if files:
+            target = await run_in_threadpool(chat.target, ctx, prefix, agent, session_id)
+            if isinstance(target, Outcome):
+                return MessageResponse(code=target.code, message=target.message)
+            cfg, incus, owner = target
+            try:
+                attachments = await run_in_threadpool(uploads.write, incus, owner, session_id, files)
+            except Exception:
+                raise HTTPException(status_code=500, detail="Attachment write failed") from None
+            lines = "\n".join(f"[attachment: {item['path']}]" for item in attachments)
+            message = f"{text}\n\n{lines}" if text.strip() else lines
+            outcome = await run_in_threadpool(agent_input.send, cfg, incus, owner, session_id, message)
+        else:
+            outcome = await run_in_threadpool(chat.send, ctx, prefix, agent, session_id, text)
+    else:
+        try:
+            body = MessageRequest.model_validate(await request.json())
+        except (ValueError, ValidationError):
+            raise HTTPException(status_code=422, detail="Invalid message") from None
+        text = body.text
+        outcome = await run_in_threadpool(chat.send, ctx, prefix, agent, session_id, text)
     await run_in_threadpool(
         auth_admin.record_event,
         ctx.deps.engine,
@@ -187,7 +215,8 @@ async def send_message(
         method=outcome.code,
         device_name=auth.session.device_name,
         source=json.dumps(
-            {"prefix": prefix, "agent": agent, "session_id": session_id, "text": body.text}
+            {"prefix": prefix, "agent": agent, "session_id": session_id, "text": text,
+             "attachments": attachments}
         ),
     )
     return MessageResponse(code=outcome.code, message=outcome.message)

@@ -390,6 +390,59 @@ def test_web_chat_delivers_and_audits_exact_message(home, tmp_path, monkeypatch,
         assert json.loads(event.source)["text"] == "hello\nworld"
 
 
+def test_multipart_upload_writes_and_audits_file(home, monkeypatch):
+    from unittest.mock import Mock
+    from sqlalchemy import select
+    from jailbee.agent_input import Outcome
+    from jailbee.db.models import WebAuthEvent
+    from jailbee.incus import ExecResult
+
+    incus = Mock()
+    incus.exec_bytes.return_value = ExecResult(0, b"", b"")
+    monkeypatch.setattr("jailbee.web.chat.target", lambda *args: (None, incus, "alpha-1"))
+    send = Mock(return_value=Outcome("delivered", "Delivered"))
+    monkeypatch.setattr("jailbee.agent_input.send", send)
+    snap = snapshot_of(repo_group("alpha", container("alpha-1", agent_status=live(SESSION_A))))
+    engine = get_engine()
+    pin = PinHolder(generate=pin_sequence())
+    deps = WebDeps(snapshot_source=FakeSourceFactory(initial=snap), engine=engine, pin=pin,
+                   agent_homes={"alpha": [("claude", home)]}.get)
+    with TestClient(create_app(deps)) as client:
+        token = client.post("/api/auth", json={"method": "pin", "pin": pin.current,
+                                               "device_name": "reader"}).json()["token"]
+        client.headers["Authorization"] = f"Bearer {token}"
+        response = client.post(f"/api/repos/alpha/sessions/claude/{SESSION_A}/messages",
+                               data={"text": "hello"}, files={"files": ("../../evil.txt", b"abc")})
+        assert response.json()["code"] == "delivered"
+    assert incus.exec_bytes.call_args.kwargs["input_bytes"] == b"abc"
+    message = send.call_args.args[-1]
+    assert message.startswith("hello\n\n[attachment: /tmp/jailbee-uploads/")
+    assert "../" not in message
+    with Session(engine) as db:
+        event = db.exec(select(WebAuthEvent).where(WebAuthEvent.event == "agent_message")).first()[0]
+        record = json.loads(event.source)["attachments"][0]
+        assert record["name"] == "../../evil.txt"
+        assert record["size"] == 3
+        assert record["sha256"] == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        assert record["path"] in message
+
+
+def test_multipart_upload_respects_disabled_setting(home):
+    from jailbee.config.models_remote import RemoteWebUploadsConfig
+
+    pin = PinHolder(generate=pin_sequence())
+    deps = WebDeps(snapshot_source=FakeSourceFactory(), engine=get_engine(), pin=pin,
+                   uploads=RemoteWebUploadsConfig(enabled=False),
+                   agent_homes={"alpha": [("claude", home)]}.get)
+    with TestClient(create_app(deps)) as client:
+        token = client.post("/api/auth", json={"method": "pin", "pin": pin.current,
+                                               "device_name": "reader"}).json()["token"]
+        client.headers["Authorization"] = f"Bearer {token}"
+        response = client.post(f"/api/repos/alpha/sessions/claude/{SESSION_A}/messages",
+                               data={"text": "hello"}, files={"files": ("test.txt", b"test")})
+        assert response.status_code == 403
+
+
 def test_message_post_hides_excluded_repo(home):
     for client in open_client(home):
         response = client.post(

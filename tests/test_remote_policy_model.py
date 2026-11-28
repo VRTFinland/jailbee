@@ -48,7 +48,18 @@ def test_web_restrict_host_cannot_be_turned_off():
         RemoteWebConfig(restrict_host=False)
 
 
-WEB_SERVER_KEYS = {"listen", "port", "auth"}
+WEB_SERVER_KEYS = {"listen", "port", "auth", "uploads"}
+
+
+def test_web_upload_limits_have_safe_defaults_and_validation():
+    uploads = RemoteWebConfig().uploads
+    assert (uploads.enabled, uploads.max_file_mib, uploads.max_files, uploads.max_request_mib) == (
+        True, 25, 10, 50
+    )
+    for override in ({"max_file_mib": 0}, {"max_files": 0}, {"max_request_mib": 0},
+                     {"max_file_mib": 2, "max_request_mib": 1}):
+        with pytest.raises(ValidationError):
+            RemoteWebConfig.model_validate({"uploads": override})
 
 
 def test_web_has_policy_fields_plus_server_settings():

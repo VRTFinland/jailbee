@@ -53,6 +53,7 @@ dependencies = [
     "markdown>=3.5",
     "pygments>=2.17",
     "fido2>=2.0",
+    "python-multipart>=0.0.34",
 ]
 
 [project.optional-dependencies]

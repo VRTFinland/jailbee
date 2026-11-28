@@ -395,6 +395,22 @@ class RemoteWebAuthConfig(BaseModel):
     )
 
 
+class RemoteWebUploadsConfig(BaseModel):
+    """Limits on browser uploads to an agent session."""
+
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool = True
+    max_file_mib: int = Field(default=25, ge=1)
+    max_files: int = Field(default=10, ge=1)
+    max_request_mib: int = Field(default=50, ge=1)
+
+    @model_validator(mode="after")
+    def _request_covers_file(self) -> Self:
+        if self.max_request_mib < self.max_file_mib:
+            raise ValueError("max_request_mib must be at least max_file_mib")
+        return self
+
+
 class RemoteWebConfig(RemotePolicy):
     """`remote.web`: the web server settings on top of the shared `RemotePolicy`.
 
@@ -418,6 +434,7 @@ class RemoteWebConfig(RemotePolicy):
         default_factory=RemoteWebAuthConfig,
         description="Browser login settings for the web dashboard.",
     )
+    uploads: RemoteWebUploadsConfig = Field(default_factory=RemoteWebUploadsConfig)
 
     @field_validator("listen")
     @classmethod
