@@ -2613,3 +2613,94 @@ def test_web_origin_names_device_but_owner_must_match_connection(
         assert len(spawned) == 1
     finally:
         client.close()
+
+
+def test_notification_and_action_writes_never_overlap_and_both_survive_restart(
+    runtime_dir, tmp_path, monkeypatch
+):
+    """SQLite takes one writer: a slow notification save must not race an action save."""
+    import time
+
+    from sqlalchemy import create_engine
+
+    from jailbee.db import _ensure_schema
+    from jailbee.db import actions as action_db
+    from jailbee.db import notifications as notification_db
+    from jailbee.state_service import paths
+
+    class Child:
+        stdout = None
+
+        def __init__(self, sock):
+            sock.close()
+
+        def wait(self):
+            return 0
+
+        def kill(self):
+            pass
+
+    writing = threading.Lock()
+    overlaps: list[str] = []
+
+    def exclusive(name, write, pause):
+        def wrapped(*args, **kwargs):
+            if not writing.acquire(blocking=False):
+                overlaps.append(name)
+                with writing:
+                    return write(*args, **kwargs)
+            try:
+                time.sleep(pause)
+                return write(*args, **kwargs)
+            finally:
+                writing.release()
+
+        return wrapped
+
+    monkeypatch.setattr(
+        notification_db, "save", exclusive("notifications", notification_db.save, 0.3)
+    )
+    monkeypatch.setattr(action_db, "save", exclusive("action", action_db.save, 0.05))
+    engine = create_engine(f"sqlite:///{tmp_path / 'state.db'}")
+    _ensure_schema(engine)
+    paths.ensure_runtime_dir()
+    server = StateServer(
+        FakeGatherer(),
+        version="v1",
+        engine=engine,
+        action_spawn=lambda *a, **kw: Child(kw["prompt_sock"]),
+    )
+    thread = threading.Thread(
+        target=lambda: asyncio.run(server.serve(paths.socket_path())), daemon=True
+    )
+    thread.start()
+    track_server(server, thread)
+    _until(paths.socket_path().exists)
+    client = StateClient(
+        None, dashboard_id="dashboard", version="v1", spawn=lambda: None, backoff=(0.05,)
+    )
+    client.start()
+    try:
+        client.wait_first_snapshot(3)
+        for entry_id in (1, 2, 3):
+            client.run_action(
+                RunAction(
+                    entry_id, ["true"], str(tmp_path), "t", "dashboard", "none", str(tmp_path), "r"
+                )
+            )
+            _until(
+                lambda entry_id=entry_id: (
+                    entry_id in client.action_entries()
+                    and client.action_entries()[entry_id].finished
+                )
+            )
+    finally:
+        client.close()
+        server._stopping = True
+        thread.join(timeout=5)
+    assert not thread.is_alive()
+
+    assert overlaps == []
+    # Shutdown drained both queues: every action and its notice reached the database.
+    assert {entry.entry_id for entry in action_db.load(engine)} == {1, 2, 3}
+    assert len(notification_db.load(engine)) == 3

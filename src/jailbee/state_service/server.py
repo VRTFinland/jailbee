@@ -167,6 +167,9 @@ class StateServer:
         self._wake = asyncio.Event()
         self._notification_lock = asyncio.Lock()
         self._notifications_dirty = False
+        # SQLite admits one writer: every database write of the service takes
+        # this lock, so a slow notification save never fails an action save.
+        self._db_write_lock = asyncio.Lock()
 
     async def serve(self, path: Path) -> None:
         """Serve on ``path`` until shut down or idle for ``idle_timeout``."""
@@ -198,6 +201,14 @@ class StateServer:
                 await asyncio.shield(task)
                 if self._persist_task is task:
                     self._persist_task = None
+            # Waits out a publish still writing for a closed client, then
+            # writes a notice no tick got to persist before the stop.
+            if self._notifications_dirty:
+                self._notifications_dirty = False
+                await self.publish_notifications()
+            else:
+                async with self._notification_lock:
+                    pass
             self._persistence_closed = True
 
     async def _schedule(self) -> None:
@@ -263,7 +274,7 @@ class StateServer:
                 from jailbee.db.notifications import save
 
                 try:
-                    await asyncio.to_thread(
+                    await self._write(
                         save,
                         self._engine,
                         list(self.notifications.entries.values()),
@@ -1005,6 +1016,12 @@ class StateServer:
         if self._persist_task is None or self._persist_task.done():
             self._persist_task = asyncio.create_task(self._persist_actions())
 
+    async def _write[**P](
+        self, write: Callable[P, object], *args: P.args, **kwargs: P.kwargs
+    ) -> None:
+        async with self._db_write_lock:
+            await asyncio.to_thread(write, *args, **kwargs)
+
     async def _persist_actions(self) -> None:
         from jailbee.db.actions import delete, save
 
@@ -1016,9 +1033,9 @@ class StateServer:
             for entry_id, entry in pending.items():
                 try:
                     if entry is None:
-                        await asyncio.to_thread(delete, self._engine, entry_id)
+                        await self._write(delete, self._engine, entry_id)
                     else:
-                        await asyncio.to_thread(save, self._engine, entry)
+                        await self._write(save, self._engine, entry)
                 except Exception:
                     log.exception("Could not persist action %s", entry_id)
 
