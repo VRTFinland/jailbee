@@ -33,6 +33,12 @@ pixel origin and its capture dimensions are rounded outward, then its original
 transform is restored. Fractional document offsets therefore cannot shift the
 captured content; a six-case regression checks this across themes and widths.
 No application stylesheet, screenshot tolerance or CSP is changed.
+Portalled overlays are cropped from a viewport screenshot, not a document-space
+CDP clip: at large scroll offsets that clip can capture the underlying gallery.
+Switching capture paths can change Chrome's text rasterization (LCD subpixel
+versus grayscale) on composited sticky headers and focused controls. Review
+those localized pixel differences before regenerating affected references;
+unchanged geometry is not by itself evidence that a snapshot update is safe.
 
 Pillow compares each pixel with the colour range its 3×3 neighbourhood spans
 in the other image, both ways round, in R, G, B and the colour differences
