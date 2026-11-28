@@ -11222,3 +11222,71 @@ def test_stop_captures_before_clean_shutdown_only(mocker, tmp_path, force):
     assert calls == (["stop"] if force else ["exec", "stop"])
     if not force:
         assert incus.exec.call_args.args[1] == ["jailbee", "_agent-snapshot", "--capture"]
+
+
+def test_pull_warns_about_dangling_gitlinks(mocker, tmp_path):
+    """#194: `jailbee git pull` prints the dangling-gitlink warning."""
+    from dataclasses import replace
+
+    from jailbee.submodules import DanglingGitlink
+
+    runner = CliRunner()
+    cfg_mock = mocker.MagicMock()
+    cfg_mock.repo_root = tmp_path
+    cfg_mock.container_prefix = "sampleapp"
+    mocker.patch("jailbee.cli._load_or_exit", return_value=cfg_mock)
+    mocker.patch(
+        "jailbee.cli._resolve_existing_detailed",
+        return_value=(
+            mocker.MagicMock(),
+            ResolvedContainer(name="sampleapp-feat-x", auto_selected=False),
+        ),
+    )
+    mocker.patch("jailbee.lifecycle.short_name", return_value="feat-x")
+    finding = DanglingGitlink("1" * 40, "Bump [sub]", "sub", "a" * 40, "missing")
+    mocker.patch(
+        "jailbee.sync.merge_from_container",
+        return_value=replace(_stub_pull_result(), dangling_gitlinks=(finding,)),
+    )
+    mocker.patch("jailbee.sync.run_post_merge_cleanup", return_value=_stub_cleanup_result())
+    mocker.patch("jailbee.git.log_oneline", return_value=[])
+
+    result = runner.invoke(app, ["git", "pull", "feat-x"])
+
+    assert result.exit_code == 0, result.output
+    out = " ".join(result.output.split())
+    assert "1 superproject commit(s) from feat-x record submodule commits" in out
+    assert '111111111111 "Bump [sub]": sub -> aaaaaaaaaaaa (not on the host)' in out
+
+
+def test_fetch_warns_about_dangling_gitlinks(mocker, tmp_path):
+    from jailbee.submodules import DanglingGitlink
+    from jailbee.sync import BranchPlacement, FetchResult, SyncRefsResult
+
+    runner = CliRunner()
+    cfg_mock = mocker.MagicMock()
+    cfg_mock.repo_root = tmp_path
+    mocker.patch("jailbee.cli._load_or_exit", return_value=cfg_mock)
+    mocker.patch(
+        "jailbee.cli._resolve_existing", return_value=(mocker.MagicMock(), "sampleapp-feat-foo")
+    )
+    mocker.patch("jailbee.lifecycle.short_name", return_value="feat-foo")
+    finding = DanglingGitlink("1" * 40, "Bump sub", "sub", "a" * 40, "unreachable")
+    mocker.patch(
+        "jailbee.sync.sync_refs_from_container",
+        return_value=SyncRefsResult(
+            fetch=FetchResult("feat/foo", "abc1234aa", "def5678bb", "abc1234aa", 2),
+            target="feat/foo",
+            superproject=BranchPlacement(
+                "refs/heads/feat/foo", "up-to-date", "abc1234aa", "abc1234aa"
+            ),
+            submodules=(),
+            dangling_gitlinks=(finding,),
+        ),
+    )
+    mocker.patch("jailbee.git.log_oneline", return_value=[])
+
+    result = runner.invoke(app, ["git", "fetch", "feat-foo"])
+
+    assert result.exit_code == 0, result.output
+    assert "sub -> aaaaaaaaaaaa (on no host ref)" in " ".join(result.output.split())

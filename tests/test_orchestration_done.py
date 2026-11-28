@@ -810,3 +810,23 @@ def test_parked_done_keeps_origin_and_mapped_reply_through_flush(
         "orch-task-1",
         "d1",
     )
+
+
+def test_done_with_dangling_gitlinks_keeps_the_child_and_tells_both_sides(
+    tmp_path: Path, mocker: MockerFixture
+) -> None:
+    """#194: only the child may still hold the old submodule commits."""
+    rig = _make(tmp_path, mocker)
+    _policy(rig, "destroy")
+    warning = "1 superproject commit(s) from fix-1 record submodule commits ..."
+    rig.import_child.return_value = importing.Imported(
+        "refs/jailbee/from/fix-1/fix-1", SHA, warning
+    )
+    out = messages.handle_message(rig.ctx, _done())
+    msg = rig.insert_store.call_args.args[2]
+    assert msg.imported_sha == SHA
+    assert msg.on_done == "keep"
+    assert "submodule gitlinks dangle" in (msg.on_done_reason or "")
+    assert warning in msg.body
+    assert out.state == "done" and warning in out.detail and "is kept" in out.detail
+    assert labels.PENDING_DESTROY not in [c.args[1] for c in rig.incus.config_set.call_args_list]

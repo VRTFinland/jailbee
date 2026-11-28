@@ -50,13 +50,18 @@ def handle_import(ctx: ActionContext, manifest: Manifest) -> Outcome:
     result = import_child(ctx, child, ctx.sender)
     if isinstance(result, str):
         return refused(result)
-    return done(f"imported as {result.ref} at {result.oid[:12]}")
+    text = f"imported as {result.ref} at {result.oid[:12]}"
+    if result.warning is not None:
+        text += f"\n\n{result.warning}"
+    return done(text)
 
 
 @dataclass(frozen=True)
 class Imported:
     ref: str
     oid: str
+    # The dangling-gitlink warning (#194): the child must stay to recover.
+    warning: str | None = None
 
 
 def imported_ref_matches(ctx: ActionContext, orchestrator: Node, ref: str, oid: str) -> bool:
@@ -99,7 +104,12 @@ def import_child(ctx: ActionContext, child: Node, orchestrator: Node) -> Importe
         ctx.incus.config_set(child.full, labels.STATE, labels.STATE_IMPORTED)
     except IncusError as exc:
         return f"imported but could not record the import: {exc}"
-    return Imported(ref, oid)
+    warning = (
+        submodules.format_dangling_gitlinks(list(result.dangling_gitlinks), source=child.short)
+        if result.dangling_gitlinks
+        else None
+    )
+    return Imported(ref, oid, warning)
 
 
 def _update_source(ctx: ActionContext, manifest: UpdateManifest) -> str:

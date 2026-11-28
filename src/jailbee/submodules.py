@@ -2067,6 +2067,125 @@ def transport_submodules_to_host(
     return {path: repo for path, repo in located.items() if path}
 
 
+@dataclass(frozen=True)
+class DanglingGitlink:
+    """An incoming superproject commit whose gitlink the host cannot resolve.
+
+    `state` is `"missing"` when the host sub-repo lacks the commit object, and
+    `"unreachable"` when the object is there but no ref holds it — git gc may
+    drop it, and a relay to another container (which copies refs) never
+    carries it.
+    """
+
+    commit: str
+    subject: str
+    path: str
+    gitlink: str
+    state: Literal["missing", "unreachable"]
+
+
+_RECORD = "\x1e"
+
+
+def find_dangling_gitlinks(
+    repo_root: Path, tip: str, *, run: GitRun = git.run_capture
+) -> list[DanglingGitlink]:
+    """Gitlinks set by commits reachable from `tip` but no host branch (#194).
+
+    Run after the submodule transport: a gitlink an incoming commit (or a
+    merge, against its first parent) records must then name a commit some
+    ref in the host sub-repo holds. A rewritten submodule commit (rebase,
+    amend) that a bump already recorded fails that — the transport carries
+    refs, and no ref holds the old commit any more. Top-level submodules
+    only; a sub-repo the host does not have is skipped, as nothing was
+    transported for it. Each (path, gitlink) is reported once, at the oldest
+    commit that records it. Never raises for an unreadable history: an
+    unknown answer is no finding.
+    """
+    root = str(repo_root)
+    ok, out = run(
+        root,
+        [
+            "-c",
+            "core.quotePath=false",
+            "log",
+            "--reverse",
+            "--no-renames",
+            "--raw",
+            "--no-abbrev",
+            "--diff-merges=first-parent",
+            f"--format={_RECORD}%H %s",
+            tip,
+            "--not",
+            "--branches",
+            "--remotes",
+        ],
+    )
+    if not ok:
+        return []
+    incoming: list[tuple[str, str, str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    commit = subject = ""
+    # Not splitlines(): it also splits on the \x1e record mark.
+    for line in out.split("\n"):
+        if line.startswith(_RECORD):
+            commit, _, subject = line[len(_RECORD) :].partition(" ")
+            continue
+        if not line.startswith(":") or "\t" not in line:
+            continue
+        meta, _, path = line.partition("\t")
+        fields = meta[1:].split()
+        if len(fields) < 5 or fields[1] != "160000" or fields[4][:1] not in {"A", "M", "T"}:
+            continue
+        gitlink = fields[3]
+        if (path, gitlink) not in seen:
+            seen.add((path, gitlink))
+            incoming.append((commit, subject, path, gitlink))
+    found: list[DanglingGitlink] = []
+    superproject = superproject_subrepo(repo_root)
+    subs: dict[tuple[str, str], HostSubRepo | None] = {}
+    for commit, subject, path, gitlink in incoming:
+        names = dict((p, n) for n, p in _gitmodules_paths_at(run, root, commit))
+        name = names.get(path, path)
+        if (path, name) not in subs:
+            try:
+                subs[(path, name)] = locate_host_subrepo(superproject, path, name)
+            except SubmoduleError:
+                subs[(path, name)] = None
+        sub = subs[(path, name)]
+        if sub is None:
+            continue
+        present, unreached = run(str(sub.root), ["rev-list", "-n", "1", gitlink, "--not", "--all"])
+        if present and not unreached.strip():
+            continue
+        state: Literal["missing", "unreachable"] = "unreachable" if present else "missing"
+        found.append(DanglingGitlink(commit, subject, path, gitlink, state))
+    return found
+
+
+def format_dangling_gitlinks(items: list[DanglingGitlink], *, source: str) -> str:
+    """The warning for `find_dangling_gitlinks` findings, with the recovery."""
+    where = {"missing": "not on the host", "unreachable": "on no host ref"}
+    lines = [
+        f"{len(items)} superproject commit(s) from {source} record submodule commits that "
+        f"no transported submodule ref holds:"
+    ]
+    lines += [
+        f'  {d.commit[:12]} "{d.subject}": {d.path} -> {d.gitlink[:12]} ({where[d.state]})'
+        for d in items
+    ]
+    first = items[0]
+    lines += [
+        "Checking out such a commit cannot update its submodule; the usual cause is a "
+        "submodule commit rebased or amended after a superproject commit recorded it.",
+        f"Recover while {source} still has the old commit: in its submodule merge it back "
+        f"(`git -C {first.path} merge {first.gitlink}`) or keep it on a branch "
+        f"(`git -C {first.path} branch keep/{first.gitlink[:12]} {first.gitlink}`), "
+        "then transport again. Never rebase or amend a submodule commit a gitlink names.",
+    ]
+    return "\n".join(lines)
+
+
 def _container_subrepo_exists(
     incus: Incus, container: str, repo_dir: str, subpath: str, *, uid: int
 ) -> bool:

@@ -53,6 +53,7 @@ def complete(
     policy = "keep" if child is None else labels.on_done_of(child.config)
     ref: str | None = None
     oid: str | None = None
+    warning: str | None = None
     if child is None:
         error = (
             f"child {item.child_short} no longer exists; its branch is on the host at "
@@ -88,8 +89,12 @@ def complete(
             ):
                 error = "child branch or HEAD changed during import; send a new done report"
             else:
-                ref, oid = imported.ref, imported.oid
+                ref, oid, warning = imported.ref, imported.oid, imported.warning
     body = item.body
+    if warning is not None:
+        # Only the child may still hold the old submodule commits: keep it.
+        body += "\n\n" + warning
+        kept_reason = "submodule gitlinks dangle; recover them in the child before destroying it"
     if child is not None:
         # The host outbox store answers for a running and a stopped child alike.
         try:
@@ -145,6 +150,8 @@ def complete(
         if kept_reason is not None:
             ending += f" ({kept_reason})"
         summary = f"imported into {orchestrator.short} at {str(oid)[:12]}; this container {ending}"
+        if warning is not None:
+            summary += f"\n\n{warning}"
     return msg, summary
 
 
