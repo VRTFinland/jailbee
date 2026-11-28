@@ -166,6 +166,41 @@ class TailActivity:
     api_error: AgentApiError | None = None
     """The API error the latest turn ended in, unless real progress followed it."""
     context_tokens: int | None = None
+    question_source: str | None = None
+    question_title: str | None = None
+    questions_known: bool = False
+
+
+def _questions(raw: bytes) -> tuple[bool, str | None, str | None]:
+    from jailbee.transcripts.markup import is_interruption, prompt_text
+    from jailbee.transcripts.questions import question_title
+
+    known = False
+    source: str | None = None
+    title: str | None = None
+    for line in raw.splitlines():
+        try:
+            record = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        if not isinstance(record, dict) or not isinstance(message := record.get("message"), dict):
+            continue
+        content = message.get("content")
+        texts = ([content] if isinstance(content, str) else [
+            block["text"] for block in content
+            if isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str)
+        ] if isinstance(content, list) else [])
+        if record.get("type") == "user":
+            if not record.get("isMeta") and not record.get("isCompactSummary") and any(
+                prompt_text(text) and not is_interruption(text) for text in texts
+            ):
+                known, source, title = True, None, None
+        elif record.get("type") == "assistant" and not record.get("isSidechain"):
+            found = question_title("\n".join(texts))
+            identity = message.get("id") or record.get("uuid")
+            if found and isinstance(identity, str):
+                known, source, title = True, identity, found
+    return known, source, title
 
 
 def parse_tail(raw: bytes, *, now: float | None = None) -> TailActivity:
@@ -264,6 +299,7 @@ def parse_tail(raw: bytes, *, now: float | None = None) -> TailActivity:
                 continue
             if len(newest_first) < RECENT_EVENTS:
                 newest_first.append(event)
+    known, source, title = _questions(raw)
     return TailActivity(
         last_tool,
         last_message,
@@ -271,6 +307,9 @@ def parse_tail(raw: bytes, *, now: float | None = None) -> TailActivity:
         tuple(reversed(newest_first)),
         api_error,
         context_tokens,
+        source,
+        title,
+        known,
     )
 
 
@@ -489,4 +528,7 @@ def read_activity(paths: ActivityPaths, *, now: float) -> AgentActivity | None:
         last_event_at=parsed.last_event_at,
         api_error=parsed.api_error,
         context_tokens=parsed.context_tokens,
+        question_source=parsed.question_source,
+        question_title=parsed.question_title,
+        questions_known=parsed.questions_known,
     )

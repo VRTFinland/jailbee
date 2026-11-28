@@ -17,7 +17,7 @@ function validAnswers(set: QuestionSet, answers: Answer[]): boolean {
 }
 
 /** Draft lifetime is independent of the displayed transcript (including e-ink pending entries). */
-export function useAnswerSets(session: () => DraftSession, sources: () => AnswerSource[]) {
+export function useAnswerSets(session: () => DraftSession, sources: () => AnswerSource[], resolved?: (session: DraftSession, sources: string[]) => void) {
     const store = createAnswerDraftStore()
     const history = createCompletionHistory()
     const sets = ref<SessionAnswerSet[]>([])
@@ -145,6 +145,7 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
         dismissed.clear()
         retained.forEach(id => dismissed.add(id))
         sets.value = sets.value.filter(set => !ids.includes(set.id))
+        if (ids.length) resolved?.({...current}, ids)
     }
     const contents = (set: QuestionSet, answers?: Answer[]) => JSON.stringify(set.questions.map((question, index) =>
         ({number: question.number, title: question.title, body: question.body,

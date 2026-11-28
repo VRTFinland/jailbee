@@ -53,6 +53,8 @@ from jailbee.state_service.protocol import (
     ServiceActivity,
     Shutdown,
     Snapshot,
+    Notifications,
+    ResolveNotification,
     decode,
     encode,
 )
@@ -123,6 +125,11 @@ class StateServer:
         engine: Engine | None = None,
         view_incus: Incus | None = None,
     ) -> None:
+        from jailbee.state_service.notifications import NotificationProducer
+
+        from jailbee.db.notifications import load as load_notifications
+
+        self.notifications = NotificationProducer(load_notifications(engine) if engine else ())
         self._view_incus = view_incus
         self._action_spawn = action_spawn
         self._engine = engine
@@ -156,6 +163,7 @@ class StateServer:
         self._draining = False
         self._idle_since = clock()
         self._wake = asyncio.Event()
+        self._notification_lock = asyncio.Lock()
 
     async def serve(self, path: Path) -> None:
         """Serve on ``path`` until shut down or idle for ``idle_timeout``."""
@@ -218,6 +226,8 @@ class StateServer:
             )
             if result is not None:
                 if isinstance(result, Snapshot):
+                    if self.notifications.observe(result):
+                        await self.publish_notifications()
                     self._history.record(result)
                     # Recording happens on the loop; only read-only downsampling
                     # runs in the worker, so concurrent details queries are safe.
@@ -227,6 +237,29 @@ class StateServer:
                 await self._broadcast(encode(result))
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._wake.wait(), TICK_SECONDS)
+
+    async def publish_notifications(self) -> None:
+        """Persist and fan out producer changes; shared by every notification source."""
+        async with self._notification_lock:
+            if self._engine is not None:
+                from jailbee.db.notifications import save
+
+                try:
+                    await asyncio.to_thread(save, self._engine, list(self.notifications.entries.values()))
+                except Exception:
+                    log.exception("Could not persist user notifications")
+            for recipient in list(self._clients):
+                self._send_action(recipient, self._notification_state(recipient))
+
+    def _notification_state(self, client: _Client) -> Notifications:
+        return Notifications([
+            entry for entry in self.notifications.entries.values()
+            if entry.prefix not in client.excluded_prefixes
+            and (client.cwd_root is None or (
+                entry.repo_root is not None
+                and Path(entry.repo_root).is_relative_to(client.cwd_root)
+            ))
+        ])
 
     def _card_history(self, groups: list[RepoGroup]) -> dict[str, list[ResourceSample]]:
         return {
@@ -299,6 +332,8 @@ class StateServer:
                     writer.write(line)
                     await asyncio.wait_for(writer.drain(), DRAIN_TIMEOUT_SECONDS)
                 client.replaying = False
+                if self.notifications.entries:
+                    writer.write(encode(self._notification_state(client)))
                 if self._latest is not None:
                     writer.write(encode(self._latest))
                     await writer.drain()
@@ -323,6 +358,10 @@ class StateServer:
                     await writer.drain()
                 elif client is None:
                     continue
+                elif isinstance(message, ResolveNotification):
+                    if any(entry.key == message.key for entry in self._notification_state(client).entries):
+                        if self.notifications.resolve(message.key):
+                            await self.publish_notifications()
                 elif isinstance(message, ActionViewQuery):
                     reply = await asyncio.to_thread(self._read_action_view, client, message)
                     writer.write(encode(reply))
@@ -949,7 +988,8 @@ class StateServer:
         | ActionSyncStart
         | ActionSyncEnd
         | ActionQuestion
-        | ActionQuestionResolved,
+        | ActionQuestionResolved
+        | Notifications,
         *,
         replay: bool = False,
     ) -> bool:

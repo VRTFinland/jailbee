@@ -46,6 +46,8 @@ from jailbee.web.protocol import (
     ProtocolError,
     QuestionAttention,
     QuestionResolved,
+    UserNotifications,
+    ResolveUserNotification,
     RunBulkAction,
     RunMenuItem,
     ServerHello,
@@ -137,6 +139,7 @@ async def _push(
     """Send what changed on each wake-up; stop once the session is revoked."""
     last_view: FrontPage | None = None
     last_status: str | None = None
+    last_notifications: UserNotifications | None = None
     while True:
         try:
             await asyncio.wait_for(subscriber.wait(), timeout=ctx.deps.front_page_refresh_seconds)
@@ -171,6 +174,13 @@ async def _push(
             if page != last_view:
                 last_view = page
                 await outbox.send(page)
+        notices = UserNotifications(entries=[
+            entry for entry in ctx.hub.source.notifications().values()
+            if ctx.scope.allows(entry.prefix)
+        ])
+        if notices != last_notifications and (notices.entries or last_notifications is not None):
+            await outbox.send(notices)
+        last_notifications = notices
 
 
 async def _details(ctx: WebContext, request: ContainerDetailsRequest, outbox: _Outbox) -> None:
@@ -268,6 +278,12 @@ async def _receive(
                         refusal = actions.answer(message)
                         if refusal is not None:
                             await outbox.send(refusal)
+                elif isinstance(message, ResolveUserNotification):
+                    if not await authorized():
+                        return
+                    entry = ctx.hub.source.notifications().get(message.key)
+                    if entry is not None and ctx.scope.allows(entry.prefix):
+                        await asyncio.to_thread(ctx.hub.source.resolve_notification, entry.key)
                 elif isinstance(message, GetActionView):
                     if not await authorized():
                         return

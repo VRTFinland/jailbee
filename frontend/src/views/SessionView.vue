@@ -242,6 +242,7 @@ const answerSources = computed(() => {
 const answerSets = useAnswerSets(
     () => ({prefix: prefix.value, agent: agent.value, session: sessionId.value}),
     () => answerSources.value,
+    (session, sources) => dashboard?.dismissSessionQuestions(session.prefix, session.agent, session.session, sources),
 )
 const {sequence: answerSequence, hasNewer: newerAnswerMessage} = answerSets
 const answerSet = computed(() => agentId.value === null && loadedAnswerSession.value === answerSessionKey.value ? answerSequence.value?.set ?? null : null)

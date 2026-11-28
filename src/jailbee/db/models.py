@@ -68,6 +68,15 @@ class ActionEntryRow(SQLModel, table=True):
     state: str
 
 
+class UserNotificationRow(SQLModel, table=True):
+    """Durable user notification, separate from the background action queue."""
+
+    __tablename__ = "user_notification"
+
+    key: str = Field(primary_key=True)
+    payload: str
+
+
 class PoolIP(SQLModel, table=True):
     """One IP for one hostname in one repo's ACL pool."""
 

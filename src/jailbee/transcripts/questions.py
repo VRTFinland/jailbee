@@ -1,0 +1,51 @@
+"""Recognise the browser answer-sheet grammar in gathered transcript text."""
+
+import re
+
+_HEADER = re.compile(r"^❓ \*\*Q([1-9]\d*)\*\* [-–—] \*\*(.+?)\*\*(?::\s*|\s+|$)")
+_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+_OPTION = re.compile(r"^([a-z])\)\s+(.+)$")
+_RECOMMENDATION = re.compile(r"^➡️\s*(.*)$")
+
+
+def question_title(text: str) -> str | None:
+    """First valid question, ignoring code fences, prose mentions and invalid blocks."""
+    fence: str | None = None
+    title: str | None = None
+    options: set[str] = set()
+    recommended = False
+    for line in text.splitlines():
+        marker = _FENCE.match(line)
+        if marker:
+            token = marker[1]
+            if fence is None:
+                fence = token
+            elif token[0] == fence[0] and len(token) >= len(fence) and not line.strip().strip(token[0]):
+                fence = None
+            continue
+        if fence is not None:
+            continue
+        if re.search(r"[\x00-\x08\x0b-\x1f\x7f]", line):
+            return None
+        if line.lstrip().startswith("❓"):
+            if title is not None:
+                return title
+            match = _HEADER.match(line)
+            title = match[2].strip()[:300] if match and int(match[1]) <= 9007199254740991 else None
+            options = set()
+            recommended = False
+        elif title is not None:
+            option = _OPTION.match(line)
+            recommendation = _RECOMMENDATION.match(line)
+            if option:
+                if recommended or option[1] in options or not option[2].strip():
+                    title = None
+                else:
+                    options.add(option[1])
+            elif re.match(r"^[A-Za-z]\)", line):
+                title = None
+            elif recommendation:
+                if recommended or not recommendation[1].strip():
+                    title = None
+                recommended = True
+    return title or None

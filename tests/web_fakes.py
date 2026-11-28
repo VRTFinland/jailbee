@@ -57,7 +57,16 @@ class FakeSnapshotSource:
     rejected: dict[int, str] = field(default_factory=dict)
     resolutions: list[Any] = field(default_factory=list)
     answers: list[Any] = field(default_factory=list)
+    user_notifications: dict[str, Any] = field(default_factory=dict)
     history: ResourceHistory = field(default_factory=ResourceHistory)
+
+    def notifications(self) -> dict[str, Any]:
+        return dict(self.user_notifications)
+
+    def resolve_notification(self, key: str) -> None:
+        if key in self.user_notifications:
+            self.user_notifications[key] = replace(self.user_notifications[key], resolved=True)
+            self.on_update()
 
     view_rows: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     view_error: str | None = None

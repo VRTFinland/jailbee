@@ -332,6 +332,9 @@ class AgentActivity:
     context_window: int | None = None
     fresh_tokens: int | None = None
     cache_read_tokens: int | None = None
+    question_source: str | None = None
+    question_title: str | None = None
+    questions_known: bool = False
     api_error: AgentApiError | None = None
     """The API error the latest turn ended in, while no progress followed it;
     None for an agent whose adapter does not detect them."""

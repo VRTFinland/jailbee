@@ -24,6 +24,7 @@ import {
     type RenderedEntry,
     type ServerMessage,
     type UploadSettings,
+    type UserNotification,
 } from "./protocol"
 import type {SocketHandlers} from "./socket"
 import {settings} from './settings'
@@ -37,6 +38,7 @@ export interface SocketLike {
 export type SocketFactory = (handlers: SocketHandlers) => SocketLike
 
 export interface DashboardState {
+    notifications: UserNotification[]
     bulkActions: BulkVerb[]
     actionsDisabled: boolean
     actionMenus: Record<string, ActionMenuItem[]>
@@ -91,6 +93,7 @@ function opensOutput(argv: string[]): boolean {
 
 export class Dashboard {
     readonly state = reactive<DashboardState>({
+        notifications: [],
         bulkActions: [],
         actionsDisabled: true,
         actionMenus: {},
@@ -199,6 +202,7 @@ export class Dashboard {
 
     stop(): void {
         this.active = false
+        this.state.notifications = []
         this.rootsEpoch++
         this.rootsAbort?.abort()
         this.rootsAbort = null
@@ -263,6 +267,19 @@ export class Dashboard {
         if (this.state.activeQuestion?.entry_id === this.state.activeAction) this.answerQuestion('later')
         this.state.activeAction = null
         this.questionAttention({interacted: true, suspended: document.hidden, on_top: true, overlay: 'none'})
+    }
+
+    resolveNotification(key: string): void {
+        this.socket?.send({type: 'resolve_notification', v: PROTOCOL_VERSION, key})
+    }
+
+    dismissSessionQuestions(prefix: string, agent: string, session: string, sources: string[]): void {
+        for (const notice of this.state.notifications) {
+            if (notice.type === 'questions' && !notice.resolved && notice.prefix === prefix
+                && notice.agent === agent && notice.session === session && notice.source && sources.includes(notice.source)) {
+                this.resolveNotification(notice.key)
+            }
+        }
     }
 
     dismissActions(entry_id?: number): void {
@@ -370,6 +387,9 @@ export class Dashboard {
     private handle(message: ServerMessage): void {
         if (!this.active) return
         switch (message.type) {
+            case 'notifications':
+                this.state.notifications = message.entries
+                break
             case 'action_view': {
                 const receive = this.views.get(message.request_id)
                 this.views.delete(message.request_id)
@@ -456,6 +476,7 @@ export class Dashboard {
                 break
             }
             case "hello":
+                this.state.notifications = []
                 this.rootsVersion++
                 this.rootsLoaded = false
                 void this.loadFileRoots()

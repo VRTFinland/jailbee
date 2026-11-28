@@ -56,6 +56,39 @@ afterEach(() => {
 })
 
 describe("App", () => {
+    it("badges the title and favicon from authoritative notifications and clears them on logout", async () => {
+        setToken("tok")
+        const icon = document.createElement("link")
+        icon.rel = "icon"
+        icon.href = "/icon-192.png"
+        document.head.append(icon)
+        const createIcon = vi.fn((_blob: Blob) => 'blob:notification-badge')
+        Object.defineProperty(URL, 'createObjectURL', {value: createIcon, configurable: true})
+        Object.defineProperty(URL, 'revokeObjectURL', {value: vi.fn(), configurable: true})
+        const {sockets, router} = await mountAt("/")
+        const entry = {key: "waiting-1", type: "waiting" as const, container: "alpha-one", session: "s1", title: "Waiting", body: null, created_at: "2026-11-28T12:00:00Z", resolved: false, prefix: "alpha", repo_root: null, agent: "claude", source: null}
+        const publish = async (entries: typeof entry[]) => {
+            sockets[0]!.handlers.onMessage({type: "notifications", v: PROTOCOL_VERSION, entries})
+            await flushPromises()
+        }
+        await publish([entry, {...entry, key: "questions-1", type: "questions" as "waiting"}])
+        expect(document.title).toBe("(2) JailBee")
+        expect(icon.href).toBe('blob:notification-badge')
+        expect(await createIcon.mock.calls.at(-1)![0].text()).toContain('>2</text>')
+        await publish([{...entry, resolved: true}, {...entry, key: "questions-1"}])
+        expect(document.title).toBe("(1) JailBee")
+        expect(await createIcon.mock.calls.at(-1)![0].text()).toContain('>1</text>')
+        await publish([{...entry, resolved: true}])
+        expect(document.title).toBe("JailBee")
+        expect(icon.getAttribute("href")).toBe("/icon-192.png")
+        await publish([entry])
+        await router.push("/login")
+        await flushPromises()
+        expect(document.title).toBe("JailBee")
+        expect(icon.getAttribute("href")).toBe("/icon-192.png")
+        icon.remove()
+    })
+
     it("has quick settings on every route, shares full-page settings and resets context on navigation", async () => {
         reloadSettings()
         setToken("tok")

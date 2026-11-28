@@ -77,6 +77,25 @@ describe("Dashboard file roots", () => {
 })
 
 describe("Dashboard", () => {
+    it('resolves only matching session question sources and clears stale notices on reconnect', () => {
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        const socket = sockets[0]!
+        socket.hello()
+        const notice = {key: 'questions-1', type: 'questions' as const, container: 'alpha-one', session: 's-1', title: 'Questions', body: null, created_at: '2026-11-28T12:00:00Z', resolved: false, prefix: 'alpha', repo_root: null, agent: 'claude', source: 'message-1'}
+        socket.deliver({type: 'notifications', v: PROTOCOL_VERSION, entries: [notice]})
+        dashboard.dismissSessionQuestions('other', 'claude', 's-1', ['message-1'])
+        expect(socket.sent.filter(message => message.type === 'resolve_notification')).toEqual([])
+        dashboard.dismissSessionQuestions('alpha', 'claude', 's-1', ['message-1'])
+        expect(socket.sent.filter(message => message.type === 'resolve_notification')).toEqual([
+            {type: 'resolve_notification', v: PROTOCOL_VERSION, key: 'questions-1'},
+        ])
+        socket.drop()
+        socket.hello()
+        expect(dashboard.state.notifications).toEqual([])
+        dashboard.stop()
+    })
+
     it("opens one socket however often it is started, and tracks the front page", () => {
         const {dashboard, sockets} = setup()
         dashboard.start()

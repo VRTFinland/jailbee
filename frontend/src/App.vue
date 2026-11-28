@@ -10,10 +10,14 @@ import {fetchServerMode, getToken} from "./api"
 import {useRoute, useRouter} from "vue-router"
 import {useDashboard} from "./dashboard"
 import {rememberResumePath, takeResumePath} from "./router"
+import {createNotificationBadge} from "./notificationBadge"
 
 const route = useRoute()
 const router = useRouter()
 const dashboard = useDashboard()
+const notificationBadge = createNotificationBadge()
+watch(() => dashboard?.state.notifications.filter(entry => !entry.resolved).length ?? 0,
+    count => notificationBadge.update(count), {immediate: true})
 const settingsOpen = ref(false)
 let settingsTrigger: HTMLElement | null = null
 let scrollRestoration: ScrollRestoration | null = null
@@ -161,6 +165,7 @@ onBeforeUnmount(() => {
     window.removeEventListener("online", checkMode)
     document.removeEventListener("visibilitychange", checkMode)
     dashboard?.stop()
+    notificationBadge.dispose()
     bannerObserver?.disconnect()
     document.documentElement.style.removeProperty("--app-banner-height")
 })
