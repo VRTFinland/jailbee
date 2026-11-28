@@ -128,6 +128,8 @@ def test_queue_output_delta_and_truncation_replace_without_duplicate_replay():
         factory.only.entries[123] = replace(entry, output="[earlier output dropped]\nlast\n")
         factory.only.push(snapshot("alpha-one", seq=4))
         assert receive(ws, "action_output")["outputs"] == [{"entry_id": 123, "offset": 0, "text": "[earlier output dropped]\nlast\n", "reset": True}]
+        send(ws, "get_action_state")
+        assert receive(ws, "action_state")["entries"][0]["output"] == "[earlier output dropped]\nlast\n"
         with client.websocket_connect("/api/ws") as late:
             send(late, "auth", token="")
             replay = receive(late, "action_state")
@@ -164,6 +166,61 @@ def test_dismiss_one_and_clear_finished_are_scoped_policy_checked_and_audited():
         events = recent_events(deps.engine)
         assert sum(e.event == "action_dismiss" for e in events) == 2
         assert any(e.event == "action_refused" for e in events)
+
+
+def test_queue_waits_for_atomic_source_replay_before_publishing():
+    from jailbee.state_service.protocol import ActionEntry
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = WebDeps(snapshot_source=factory, engine=get_engine(), pin=PinHolder(),
+                   auth_enabled=False, allow_unauthenticated_remote=True,
+                   action_policy=RemoteWebConfig(commands={"mode": "full"}))
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "action_state")
+        factory.only.action_generation = None
+        factory.only.entries[1] = ActionEntry(1, ["restart"], "/repos/alpha", "alpha-one", "Terminal", "none", "/repos/alpha", "alpha")
+        factory.only.push(snapshot("alpha-one", seq=2))
+        # A menu reply is a deterministic socket barrier, with no sleeping or
+        # negative receive timeout. No partial queue can precede it.
+        send(ws, "get_action_menus")
+        pending = []
+        while (message := ws.receive_json())["type"] != "action_menus":
+            pending.append(message)
+        assert not any(m["type"] in {"action_state", "action_output"} for m in pending)
+        factory.only.entries[2] = replace(factory.only.entries[1], entry_id=2)
+        factory.only.action_generation = 2
+        factory.only.push(snapshot("alpha-one", seq=3))
+        assert {e["entry_id"] for e in receive(ws, "action_state")["entries"]} == {1, 2}
+
+
+def test_terminal_64_bit_entry_ids_remain_addressable_from_javascript():
+    from jailbee.state_service.protocol import ActionEntry, ActionQuestion
+    from jailbee.prompt_channel import Prompt
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = WebDeps(snapshot_source=factory, engine=get_engine(), pin=PinHolder(),
+                   auth_enabled=False, allow_unauthenticated_remote=True,
+                   action_policy=RemoteWebConfig(commands={"mode": "full"}))
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "action_state")
+        entry_id = 9223372036854775807
+        entry = ActionEntry(entry_id, ["restart"], "/repos/alpha", "alpha-one", "terminal-id", "none", "/repos/alpha", "alpha", state="awaiting")
+        factory.only.entries[entry_id] = entry
+        factory.only.questions[entry_id] = ActionQuestion(entry_id, 1, Prompt(1, "confirm", "Proceed?"))
+        factory.only.push(snapshot("alpha-one", seq=2))
+        wire_id = receive(ws, "action_state")["entries"][0]["entry_id"]
+        assert 0 < wire_id <= 2**53 - 1
+        assert receive(ws, "action_questions")["questions"][0]["entry_id"] == wire_id
+        send(ws, "answer_question", entry_id=wire_id, question_id=1, disposition="answer", value=True)
+        send(ws, "get_action_menus")
+        receive(ws, "action_menus")
+        assert factory.only.answers == [(entry_id, 1, True)]
+        factory.only.entries[entry_id] = replace(entry, finished=True, state="done")
+        factory.only.push(snapshot("alpha-one", seq=3))
+        receive(ws, "action_state")
+        send(ws, "dismiss_actions", request_id="large-id", entry_id=wire_id)
+        assert receive(ws, "action_state")["entries"] == []
+        assert entry_id not in factory.only.entries
 
 
 def test_queue_replay_and_finishing_entry_reach_both_tabs():

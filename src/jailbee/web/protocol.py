@@ -103,6 +103,10 @@ class GetActionMenus(_Message):
     type: Literal["get_action_menus"] = "get_action_menus"
 
 
+class GetActionState(_Message):
+    type: Literal["get_action_state"] = "get_action_state"
+
+
 class RunMenuItem(_Message):
     type: Literal["run_menu_item"] = "run_menu_item"
     request_id: str = Field(min_length=1, max_length=128)
@@ -211,6 +215,7 @@ ClientMessage = Annotated[
     | SetCardSettings
     | GetActionMenus
     | DismissActions
+    | GetActionState
     | AnswerQuestion
     | QuestionAttention
     | RunMenuItem,
@@ -227,6 +232,7 @@ _CLIENT: TypeAdapter[
     | SetCardSettings
     | GetActionMenus
     | DismissActions
+    | GetActionState
     | AnswerQuestion
     | QuestionAttention
     | RunMenuItem
@@ -244,6 +250,7 @@ def decode_client(
     | SetCardSettings
     | GetActionMenus
     | DismissActions
+    | GetActionState
     | AnswerQuestion
     | QuestionAttention
     | RunMenuItem

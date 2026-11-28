@@ -42,6 +42,7 @@ class BrowserActions:
         self.runs: dict[int, str] = {}
         self.rejections: set[int] = set()
         self.last_state: ActionState | None = None
+        self.action_generation: int | None = None
         self.queue = NotificationQueue()
         self.router = QuestionRouter(self.queue)
         self.attention = QuestionAttention()
@@ -52,6 +53,22 @@ class BrowserActions:
         self.answer_rejections: dict[int, str | None] = {}
         self.visible_entries: set[int] = set()
         self.dismissals: dict[int, tuple[str, str | None]] = {}
+        self.entry_aliases: dict[int, int] = {}
+
+    def wire_id(self, entry_id: int) -> int:
+        """Terminal entries use 63-bit ids; keep browser handles lossless."""
+        if entry_id <= 2**53 - 1:
+            return entry_id
+        if entry_id not in self.entry_aliases:
+            occupied = set(self.ctx.hub.source.action_entries()) | set(self.entry_aliases.values())
+            alias = secrets.randbelow(2**52 - 1) + 1
+            while alias in occupied:
+                alias = secrets.randbelow(2**52 - 1) + 1
+            self.entry_aliases[entry_id] = alias
+        return self.entry_aliases[entry_id]
+
+    def source_id(self, wire_id: int) -> int:
+        return next((source for source, alias in self.entry_aliases.items() if alias == wire_id), wire_id)
 
     def available(self) -> dict[str, list[tuple[str, str]]]:
         snapshot = self.ctx.hub.latest()
@@ -132,6 +149,8 @@ class BrowserActions:
 
     def dismiss(self, message: DismissActions) -> ActionRejected | None:
         source = self.ctx.hub.source
+        if message.entry_id is not None:
+            message = message.model_copy(update={"entry_id": self.source_id(message.entry_id)})
         entries = source.action_entries()
         candidates = ([entries[message.entry_id]] if message.entry_id in entries else []) if message.entry_id is not None else list(entries.values())
         if self.ctx.deps.action_policy.commands.mode == "disabled":
@@ -163,6 +182,11 @@ class BrowserActions:
             self.router.interacted()
 
     def answer(self, message: AnswerQuestion) -> QuestionRefused | None:
+        source_id = self.source_id(message.entry_id)
+        refusal = self._answer_source(message.model_copy(update={"entry_id": source_id}))
+        return refusal.model_copy(update={"entry_id": self.wire_id(refusal.entry_id)}) if refusal else None
+
+    def _answer_source(self, message: AnswerQuestion) -> QuestionRefused | None:
         question = self.ctx.hub.source.action_questions().get(message.entry_id)
         entry = self.ctx.hub.source.action_entries().get(message.entry_id)
         reason = None
@@ -198,6 +222,8 @@ class BrowserActions:
 
     def question_updates(self) -> list[ActionQuestions]:
         source = self.ctx.hub.source
+        if source.action_connection() is None:
+            return []
         entries = {key: entry for key, entry in source.action_entries().items()
                    if self.ctx.scope.allows(entry.prefix)}
         self.queue.sync_shared(QueueEntry(id=entry.entry_id, command=" ".join(entry.argv),
@@ -212,7 +238,7 @@ class BrowserActions:
             show = self.router.arrived(question.entry_id, question.prompt,
                 on_top=self.attention.on_top, overlay=self.attention.overlay,
                 suspended=self.attention.suspended)
-            questions.append({"entry_id": question.entry_id, "question_id": question.question_id,
+            questions.append({"entry_id": self.wire_id(question.entry_id), "question_id": question.question_id,
                 "prompt": question.prompt.to_json(), "can_answer": question.can_answer,
                 "reason": question.reason, "show_now": fresh and show and key not in self.deferred})
         state = ActionQuestions(questions=questions)
@@ -228,6 +254,12 @@ class BrowserActions:
     def updates(self) -> list[ActionRejected | ActionState | ActionOutput | QuestionRefused]:
         source = self.ctx.hub.source
         updates: list[ActionRejected | ActionState | ActionOutput | QuestionRefused] = []
+        generation = source.action_connection()
+        if generation is None:
+            return updates
+        if generation != self.action_generation:
+            self.action_generation = generation
+            self.last_state = None
         for entry_id, (request_id, before) in list(self.dismissals.items()):
             reason = source.action_rejection(entry_id)
             if reason and reason != before:
@@ -241,7 +273,7 @@ class BrowserActions:
             if reason and reason != self.answer_rejections.get(entry_id):
                 self.answering.pop(entry_id)
                 self.audit("action_refused", f"question {entry_id}/{question_id}: {reason}")
-                updates.append(QuestionRefused(entry_id=entry_id, question_id=question_id, reason=reason))
+                updates.append(QuestionRefused(entry_id=self.wire_id(entry_id), question_id=question_id, reason=reason))
         for entry_id, request_id in self.runs.items():
             reason = source.action_rejection(entry_id)
             if reason and entry_id not in self.rejections:
@@ -250,14 +282,14 @@ class BrowserActions:
                 updates.append(ActionRejected(request_id=request_id, reason=reason))
         shared = source.action_entries()
         entries = [
-            {"entry_id": entry.entry_id, "argv": entry.argv, "target": entry.target,
+            {"entry_id": self.wire_id(entry.entry_id), "argv": entry.argv, "target": entry.target,
              "origin": entry.origin, "transport": entry.transport,
              "state": entry.state, "finished": entry.finished,
              "status": entry.status, "refused": entry.refused, "error": entry.error,
              "output": entry.output}
             for entry in shared.values() if self.ctx.scope.allows(entry.prefix)
         ]
-        self.visible_entries.update(entry["entry_id"] for entry in entries)
+        self.visible_entries.update(entry.entry_id for entry in shared.values() if self.ctx.scope.allows(entry.prefix))
         state = ActionState(entries=entries)
         previous = self.last_state
         if state != previous:

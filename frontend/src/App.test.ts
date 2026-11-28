@@ -216,7 +216,7 @@ describe("App", () => {
         socket.handlers.onMessage({type: 'action_questions', v: 15, questions: [question]})
         await flushPromises()
         expect(wrapper.find('[aria-label="Command question"]').exists()).toBe(false)
-        await wrapper.get('button[aria-label="Pending command questions"]').trigger('click')
+        await wrapper.get('button[aria-label="Open action queue"]').trigger('click')
         await flushPromises()
         await wrapper.get('[aria-label="Answer pending question: New name?"]').trigger('click')
         await flushPromises()
@@ -224,7 +224,7 @@ describe("App", () => {
         expect(socket.sent.at(-1)).toMatchObject({type: 'answer_question', disposition: 'later'})
         await flushPromises()
         expect(wrapper.find('[aria-label="Command question"]').exists()).toBe(false)
-        await wrapper.get('button[aria-label="Pending command questions"]').trigger('click')
+        await wrapper.get('button[aria-label="Open action queue"]').trigger('click')
         await flushPromises()
         await wrapper.get('[aria-label="Answer pending question: New name?"]').trigger('click')
         await flushPromises()
@@ -234,6 +234,133 @@ describe("App", () => {
         await flushPromises()
         expect(wrapper.find('[aria-label="Command question"]').exists()).toBe(false)
         expect(wrapper.find('[aria-label="Answer pending question: New name?"]').exists()).toBe(false)
+    })
+
+    it('opens the shared queue from its badge, follows output and forwards finished dismissals', async () => {
+        setToken('tok')
+        settings.displayProfile = 'normal'
+        const {wrapper, sockets} = await mountAt('/')
+        const socket = sockets[0]
+        const push = socket.handlers.onMessage
+        push({type: 'action_menus', v: 16, disabled: false})
+        push({type: 'action_state', v: 16, entries: [
+            {entry_id: 1, argv: ['restart', 'alpha'], target: 'alpha', origin: 'Terminal dashboard', transport: 'none', state: 'running', finished: false, output: 'first\n'},
+            {entry_id: 2, argv: ['stop', 'beta'], target: 'beta', origin: 'Boox', transport: 'web', state: 'failed', finished: true, output: 'failure\n'},
+        ]})
+        await flushPromises()
+        expect(wrapper.find('[aria-label="Actions: 1 running, 1 need attention"]').exists()).toBe(true)
+        await wrapper.get('button[aria-label="Open action queue"]').trigger('click')
+        await flushPromises()
+        const queue = wrapper.get('[role="dialog"][aria-label="Action queue"]')
+        expect(queue.attributes('data-placement')).toBe('drawer')
+        expect(queue.text()).toContain('From Terminal dashboard')
+        expect(queue.text()).toContain('From Boox')
+        await queue.get('[aria-label="Show output for restart alpha"]').trigger('click')
+        push({type: 'action_output', v: 16, outputs: [{entry_id: 1, offset: 6, text: 'second\n', reset: false}]})
+        await flushPromises()
+        expect(queue.get('[aria-label="Output for restart alpha"]').text()).toBe('first\nsecond')
+        await queue.get('[aria-label="Dismiss stop beta"]').trigger('click')
+        expect(socket.sent.at(-1)).toMatchObject({type: 'dismiss_actions', entry_id: 2})
+        await queue.findAll('button').find(b => b.text() === 'Clear finished')!.trigger('click')
+        expect(socket.sent.at(-1)).toMatchObject({type: 'dismiss_actions'})
+        expect(socket.sent.at(-1)).not.toHaveProperty('entry_id')
+        // A full replay replaces the retained state atomically, not additively.
+        push({type: 'action_state', v: 16, entries: []})
+        await flushPromises()
+        expect(queue.text()).toContain('No actions yet.')
+        expect(queue.text()).not.toContain('restart alpha')
+    })
+
+    it('freezes e-ink queue output until explicit update and suppresses completion notices', async () => {
+        setToken('tok')
+        settings.displayProfile = 'eink'
+        const {wrapper, sockets, dashboard} = await mountAt('/')
+        const socket = sockets[0]
+        const push = socket.handlers.onMessage
+        push({type: 'action_menus', v: 16, disabled: false})
+        dashboard.runMenuItem('restart')
+        const request = socket.sent.find(m => m.type === 'run_menu_item')!
+        push({type: 'action_started', v: 16, request_id: request.request_id, entry_id: 1})
+        const entry = {entry_id: 1, argv: ['restart'], target: 'alpha', origin: 'Phone', transport: 'web' as const, state: 'running', finished: false, output: 'old\n'}
+        push({type: 'action_state', v: 16, entries: [entry]})
+        await flushPromises()
+        await wrapper.get('button[aria-label="Open action queue"]').trigger('click')
+        await flushPromises()
+        const queue = wrapper.get('[aria-label="Action queue"]')
+        await queue.get('[aria-label="Show output for restart"]').trigger('click')
+        expect(queue.text()).toContain('From this browser')
+        push({type: 'action_output', v: 16, outputs: [{entry_id: 1, offset: 4, text: 'new\n', reset: false}]})
+        await flushPromises()
+        expect(queue.get('pre').text()).toBe('old')
+        const refresh = queue.findAll('button').find(b => b.text() === 'New output - update')!
+        expect(refresh).toBeDefined()
+        await refresh.trigger('click')
+        expect(queue.get('pre').text()).toBe('old\nnew')
+        // Finish metadata includes a fresh full output, but must not repaint it.
+        push({type: 'action_state', v: 16, entries: [{...entry, state: 'done', finished: true, output: 'old\nnew\nlast\n'}]})
+        await flushPromises()
+        expect(queue.get('pre').text()).toBe('old\nnew')
+        expect(wrapper.find('.action-notice').exists()).toBe(false)
+        expect(dashboard.state.actionNotice).toBeNull()
+        await wrapper.get('[aria-label="Close action queue"]').trigger('click')
+        await flushPromises()
+        await wrapper.get('button[aria-label="Open action queue"]').trigger('click')
+        await flushPromises()
+        expect(wrapper.get('[aria-label="Action queue"] pre').text()).toBe('old\nnew')
+        settings.displayProfile = 'normal'
+    })
+
+    it('does not duplicate output deltas and replaces truncated output after replay', async () => {
+        setToken('tok')
+        settings.displayProfile = 'normal'
+        const {wrapper, sockets} = await mountAt('/')
+        const push = sockets[0].handlers.onMessage
+        push({type: 'action_menus', v: 16, disabled: false})
+        const entry = {entry_id: 1, argv: ['logs'], target: 'alpha', origin: 'Boox', state: 'running', finished: false, output: 'start\n'}
+        push({type: 'action_state', v: 16, entries: [entry]})
+        await flushPromises()
+        await wrapper.get('button[aria-label="Open action queue"]').trigger('click')
+        await flushPromises()
+        const queue = wrapper.get('[aria-label="Action queue"]')
+        await queue.get('[aria-label="Show output for logs"]').trigger('click')
+        const delta = {type: 'action_output' as const, v: 16, outputs: [{entry_id: 1, offset: 6, text: 'next\n', reset: false}]}
+        push(delta)
+        push(delta)
+        await flushPromises()
+        expect(queue.get('pre').text()).toBe('start\nnext')
+        push({type: 'action_output', v: 16, outputs: [{entry_id: 1, offset: 0, text: '[earlier output dropped]\nlast\n', reset: true}]})
+        await flushPromises()
+        expect(queue.get('pre').text()).toBe('[earlier output dropped]\nlast')
+        push({type: 'action_state', v: 16, entries: [{...entry, output: 'reconnected\n'}]})
+        await flushPromises()
+        expect(queue.get('pre').text()).toBe('reconnected')
+        // A lost predecessor must request an authoritative replay, not silently
+        // drop every subsequent delta forever.
+        push({type: 'action_output', v: 16, outputs: [{entry_id: 1, offset: 90, text: 'gap\n', reset: false}]})
+        expect(sockets[0].sent.at(-1)).toMatchObject({type: 'get_action_state'})
+    })
+
+    it('counts an awaiting observer entry as attention only and answers it from the queue', async () => {
+        setToken('tok')
+        settings.displayProfile = 'normal'
+        const {wrapper, sockets} = await mountAt('/')
+        const socket = sockets[0]
+        socket.handlers.onMessage({type: 'action_menus', v: 16, disabled: false})
+        socket.handlers.onMessage({type: 'action_state', v: 16, entries: [{entry_id: 9, argv: ['merge'], target: 'alpha', origin: 'Desktop', transport: 'web', state: 'awaiting', finished: false}]})
+        socket.handlers.onMessage({type: 'action_questions', v: 16, questions: [{entry_id: 9, question_id: 1, can_answer: true, reason: null, show_now: false, prompt: {id: 1, kind: 'confirm', question: 'Merge now?', options: [], default: true}}]})
+        await flushPromises()
+        expect(wrapper.find('[aria-label="Command question"]').exists()).toBe(false)
+        expect(wrapper.find('[aria-label="Actions: 0 running, 1 need attention"]').exists()).toBe(true)
+        await wrapper.get('button[aria-label="Open action queue"]').trigger('click')
+        await flushPromises()
+        await wrapper.get('[aria-label="Answer pending question: Merge now?"]').trigger('click')
+        await flushPromises()
+        expect(wrapper.find('[aria-label="Action queue"]').exists()).toBe(false)
+        await wrapper.get('[aria-label="Command question"] form').trigger('submit')
+        expect(socket.sent.at(-1)).toMatchObject({type: 'answer_question', entry_id: 9, question_id: 1, value: true})
+        socket.handlers.onMessage({type: 'question_resolved', v: 16, entry_id: 9, question_id: 1, answered_by: 'terminal'})
+        await flushPromises()
+        expect(wrapper.find('[aria-label="Command question"]').exists()).toBe(false)
     })
 
     it("opens the dashboard socket on a deep link to a signed-in page", async () => {

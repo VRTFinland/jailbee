@@ -65,6 +65,11 @@ class FakeSnapshotSource:
         for item in request.requests:
             self.run_action(item)
 
+    action_generation: int | None = 1
+
+    def action_connection(self) -> int | None:
+        return self.action_generation
+
     def action_entries(self) -> dict[int, Any]:
         return dict(self.entries)
 

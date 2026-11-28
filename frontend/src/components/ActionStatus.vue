@@ -13,12 +13,12 @@ watch(() => dashboard?.state.actionNotice, notice => {
 })
 onBeforeUnmount(() => clearTimeout(timeout))
 const entries = computed(() => dashboard?.state.actionEntries ?? [])
-const running = computed(() => entries.value.filter(entry => !entry.finished).length)
+const running = computed(() => entries.value.filter(entry => entry.state === 'running').length)
 const attention = computed(() => entries.value.filter(entry => ['awaiting', 'failed', 'interrupted'].includes(entry.state)).length)
 </script>
 <template>
     <span v-if="dashboard && !dashboard.state.actionsDisabled" class="action-status">
-        <Button aria-label="Pending command questions" @click="dashboard.state.questionQueueOpen = true">
+        <Button aria-label="Open action queue" @click="dashboard.state.questionQueueOpen = true">
         <StatusChip :label="`${running} running · ${attention} need attention`" :aria-label="`Actions: ${running} running, ${attention} need attention`" :status="attention ? 'error' : 'running'" />
         </Button>
         <span v-if="dashboard.state.actionNotice && settings.displayProfile !== 'eink'" class="action-notice" role="status">{{ dashboard.state.actionNotice }}</span>

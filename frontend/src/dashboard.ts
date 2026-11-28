@@ -21,6 +21,7 @@ import {
     type UploadSettings,
 } from "./protocol"
 import type {SocketHandlers} from "./socket"
+import {settings} from './settings'
 
 export interface SocketLike {
     start(): void
@@ -160,6 +161,18 @@ export class Dashboard {
         this.socket?.send({type: "run_menu_item", v: PROTOCOL_VERSION, request_id, item_id})
     }
 
+    dismissActions(entry_id?: number): void {
+        const request_id = `dismiss-${++this.actionSerial}`
+        this.actionRequests.add(request_id)
+        this.socket?.send({type: 'dismiss_actions', v: PROTOCOL_VERSION, request_id, ...(entry_id === undefined ? {} : {entry_id})})
+    }
+
+    actionOrigin(entry: ActionEntry): string {
+        if (this.actionRuns.has(entry.entry_id)) return 'this browser'
+        if (entry.transport === 'none') return 'Terminal dashboard'
+        return entry.origin || 'Terminal dashboard'
+    }
+
     questionAttention(attention: Omit<QuestionAttention, 'type' | 'v'>): void {
         this.socket?.send({type: 'question_attention', v: PROTOCOL_VERSION, ...attention})
     }
@@ -231,7 +244,7 @@ export class Dashboard {
         for (const entry of this.state.actionEntries) {
             if (entry.finished && this.actionRuns.has(entry.entry_id) && !this.actionFinished.has(entry.entry_id)) {
                 this.actionFinished.add(entry.entry_id)
-                this.state.actionNotice = `${entry.argv.join(" ")} ${entry.state === "done" ? "completed" : "failed"}`
+                if (settings.displayProfile !== 'eink') this.state.actionNotice = `${entry.argv.join(" ")} ${entry.state === "done" ? "completed" : "failed"}`
             }
         }
     }
@@ -276,6 +289,16 @@ export class Dashboard {
                 break
             case "action_rejected":
                 if (this.actionRequests.has(message.request_id)) this.state.actionNotice = message.reason
+                break
+            case 'action_output':
+                for (const delta of message.outputs) {
+                    const entry = this.state.actionEntries.find(e => e.entry_id === delta.entry_id)
+                    if (!entry) continue
+                    const output = entry.output ?? ''
+                    if (delta.reset) entry.output = delta.text
+                    else if (delta.offset === output.length) entry.output = output + delta.text
+                    else if (delta.offset + delta.text.length > output.length) this.socket?.send({type: 'get_action_state', v: PROTOCOL_VERSION})
+                }
                 break
             case "action_state":
                 this.state.actionEntries = message.entries

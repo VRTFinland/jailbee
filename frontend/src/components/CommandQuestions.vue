@@ -2,7 +2,7 @@
 import {onMounted, onBeforeUnmount, watch} from 'vue'
 import {useDashboard} from '../dashboard'
 import Dialog from './ui/Dialog.vue'
-import Button from './ui/Button.vue'
+import ActionQueue from './ActionQueue.vue'
 import CommandQuestion from './ui/CommandQuestion.vue'
 const dashboard = useDashboard()
 let observer: MutationObserver | undefined
@@ -39,11 +39,7 @@ watch(() => dashboard?.state.activeQuestion, () => {
 </script>
 <template>
     <template v-if="dashboard && !dashboard.state.actionsDisabled">
-        <Dialog v-model:open="dashboard.state.questionQueueOpen" title="Pending questions" placement="drawer" aria-label="Pending command questions" data-command-surface>
-            <Button v-for="question in dashboard.state.commandQuestions" :key="`${question.entry_id}/${question.question_id}`"
-                :aria-label="`Answer pending question: ${question.prompt.question}`" @click="dashboard.openQuestion(question)">{{ question.prompt.question }}</Button>
-            <p v-if="!dashboard.state.commandQuestions.length">No pending questions.</p>
-        </Dialog>
+        <ActionQueue />
         <Dialog :open="!!dashboard.state.activeQuestion" title="Command question" aria-label="Command question" data-command-surface close-label="Later question"
             @update:open="open => { if (!open) dashboard?.answerQuestion('later') }">
             <CommandQuestion v-if="dashboard.state.activeQuestion" :key="`${dashboard.state.activeQuestion.entry_id}/${dashboard.state.activeQuestion.question_id}`"

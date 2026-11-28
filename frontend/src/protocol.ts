@@ -53,6 +53,7 @@ export interface CardSettings {type: "card_settings"; v: number; request_id?: st
 export interface CardSettingsError {type: "card_settings_error"; v: number; message: string}
 export interface GetCardSettings {type: "get_card_settings"; v: number}
 export interface SetCardSettings {type: "set_card_settings"; v: number; request_id?: string; card: string[] | null; popup: string[] | null}
+export interface GetActionState {type: 'get_action_state'; v: number}
 export interface GetActionMenus {type: "get_action_menus"; v: number}
 export interface RunMenuItem {type: "run_menu_item"; v: number; request_id: string; item_id: string}
 export interface ActionMenuItem {id: string; label: string; section: string; danger: boolean}
@@ -70,7 +71,7 @@ export interface AnswerQuestion {type: 'answer_question'; v: number; entry_id: n
 export interface QuestionAttention {type: 'question_attention'; v: number; interacted: boolean; suspended: boolean; on_top: boolean; overlay: 'none' | 'queue' | 'other'}
 export interface QuestionResolved {type: 'question_resolved'; v: number; entry_id: number; question_id: number; answered_by: string | null}
 export interface QuestionRefused {type: 'question_refused'; v: number; entry_id: number; question_id: number; reason: string}
-export type ClientMessage = DismissActions | AnswerQuestion | QuestionAttention | GetActionMenus | RunMenuItem | ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | GetCardSettings | SetCardSettings
+export type ClientMessage = GetActionState | DismissActions | AnswerQuestion | QuestionAttention | GetActionMenus | RunMenuItem | ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | GetCardSettings | SetCardSettings
 
 export interface ColumnHead {
     name: string

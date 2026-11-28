@@ -41,6 +41,7 @@ from jailbee.web.protocol import (
     FrontPage,
     GetCardSettings,
     GetActionMenus,
+    GetActionState,
     RunMenuItem,
     HistorySample,
     ProtocolError,
@@ -150,7 +151,7 @@ async def _push(
             for resolution in subscriber.resolutions:
                 entry = ctx.hub.source.action_entries().get(resolution.entry_id)
                 if (entry is not None and ctx.scope.allows(entry.prefix)) or resolution.entry_id in actions.visible_entries:
-                    await outbox.send(QuestionResolved(entry_id=resolution.entry_id,
+                    await outbox.send(QuestionResolved(entry_id=actions.wire_id(resolution.entry_id),
                         question_id=resolution.question_id, answered_by=resolution.answered_by))
             subscriber.resolutions.clear()
             for update in [*actions.updates(), *actions.question_updates()]:
@@ -258,6 +259,13 @@ async def _receive(
                         refusal = actions.answer(message)
                         if refusal is not None:
                             await outbox.send(refusal)
+                elif isinstance(message, GetActionState):
+                    if not await authorized():
+                        return
+                    if ctx.deps.action_policy.commands.mode != "disabled":
+                        actions.last_state = None
+                        for update in actions.updates():
+                            await outbox.send(update)
                 elif isinstance(message, DismissActions):
                     if not await authorized():
                         return
