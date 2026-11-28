@@ -2019,9 +2019,11 @@ def _with_anchors(
     cfg: Config,
     incus: Incus,
     result: MergeResult,
-    dangling: tuple[DanglingGitlink, ...] = (),
+    dangling: tuple[DanglingGitlink, ...],
 ) -> MergeResult:
-    """Re-anchor every container based on the branch the merge landed in."""
+    """Attach the dangling-gitlink findings, then re-anchor every container
+    based on the branch the merge landed in. `dangling` has no default so
+    every return path of `merge_from_container` has to pass it."""
     result = replace(result, dangling_gitlinks=dangling)
     if result.into_branch is None:
         return result

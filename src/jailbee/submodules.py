@@ -2174,15 +2174,19 @@ def format_dangling_gitlinks(items: list[DanglingGitlink], *, source: str) -> st
         f'  {d.commit[:12]} "{d.subject}": {d.path} -> {d.gitlink[:12]} ({where[d.state]})'
         for d in items
     ]
-    first = items[0]
     lines += [
         "Checking out such a commit cannot update its submodule; the usual cause is a "
         "submodule commit rebased or amended after a superproject commit recorded it.",
-        f"Recover while {source} still has the old commit: in its submodule merge it back "
-        f"(`git -C {first.path} merge {first.gitlink}`) or keep it on a branch "
-        f"(`git -C {first.path} branch keep/{first.gitlink[:12]} {first.gitlink}`), "
-        "then transport again. Never rebase or amend a submodule commit a gitlink names.",
+        f"Recover while {source} still has the old commits: in {source}, merge each back "
+        "into its submodule branch or keep it on a branch, commit, and transfer again "
+        "(a child sends a new `done`):",
     ]
+    lines += [
+        f"  git -C {d.path} merge {d.gitlink}   "
+        f"# or: git -C {d.path} branch keep/{d.gitlink[:12]} {d.gitlink}"
+        for d in items
+    ]
+    lines.append("Never rebase or amend a submodule commit a gitlink names; merge instead.")
     return "\n".join(lines)
 
 

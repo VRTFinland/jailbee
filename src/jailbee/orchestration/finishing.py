@@ -91,10 +91,14 @@ def complete(
             else:
                 ref, oid, warning = imported.ref, imported.oid, imported.warning
     body = item.body
+    dangling_reason: str | None = None
     if warning is not None:
         # Only the child may still hold the old submodule commits: keep it.
         body += "\n\n" + warning
-        kept_reason = "submodule gitlinks dangle; recover them in the child before destroying it"
+        dangling_reason = (
+            "submodule gitlinks dangle; recover them in the child before destroying it"
+        )
+        kept_reason = dangling_reason
     if child is not None:
         # The host outbox store answers for a running and a stopped child alike.
         try:
@@ -106,6 +110,9 @@ def complete(
                 kept_reason = child_outbox.describe(child.short, pending)
                 if pending.summaries:
                     body += "\n\n" + "\n".join(pending.summaries)
+    if dangling_reason is not None and kept_reason != dangling_reason:
+        # Another reason (e.g. the child outbox) must not hide this one.
+        kept_reason = f"{dangling_reason}; {kept_reason}"
     if kept_reason is not None:
         body += "\n\n" + kept_reason
         policy = "keep"

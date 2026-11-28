@@ -199,3 +199,6 @@ def test_warning_names_commit_submodule_gitlink_and_recovery() -> None:
     assert "rebased or amended" in text
     assert "git -C sub merge " + "a" * 40 in text
     assert "git -C sub branch keep/aaaaaaaaaaaa " + "a" * 40 in text
+    assert "git -C lib merge " + "b" * 40 in text
+    assert "git -C lib branch keep/bbbbbbbbbbbb " + "b" * 40 in text
+    assert "sends a new `done`" in text

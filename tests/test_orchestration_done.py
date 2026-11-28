@@ -830,3 +830,21 @@ def test_done_with_dangling_gitlinks_keeps_the_child_and_tells_both_sides(
     assert warning in msg.body
     assert out.state == "done" and warning in out.detail and "is kept" in out.detail
     assert labels.PENDING_DESTROY not in [c.args[1] for c in rig.incus.config_set.call_args_list]
+
+
+def test_done_dangling_reason_survives_a_pending_child_outbox(
+    tmp_path: Path, mocker: MockerFixture
+) -> None:
+    from jailbee.orchestration.child_outbox import ChildOutboxError
+
+    rig = _make(tmp_path, mocker)
+    _policy(rig, "destroy")
+    rig.import_child.return_value = importing.Imported(
+        "refs/jailbee/from/fix-1/fix-1", SHA, "dangling warning"
+    )
+    mocker.patch("jailbee.orchestration.child_outbox.probe", side_effect=ChildOutboxError("read"))
+    messages.handle_message(rig.ctx, _done())
+    msg = rig.insert_store.call_args.args[2]
+    assert msg.on_done == "keep"
+    assert "submodule gitlinks dangle" in (msg.on_done_reason or "")
+    assert "outbox could not be checked" in (msg.on_done_reason or "")
