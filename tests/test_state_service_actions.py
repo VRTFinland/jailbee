@@ -1153,7 +1153,8 @@ def test_batch_continues_after_nonzero_exit(runtime_dir, tmp_path):
         client.close()
 
 
-def test_batch_rejects_duplicate_ids_without_starting_any_action(runtime_dir, tmp_path):
+@pytest.mark.parametrize("mode", ["sequential", "parallel"])
+def test_batch_rejects_duplicate_ids_without_starting_any_action(runtime_dir, tmp_path, mode):
     from jailbee.state_service import paths
     from jailbee.state_service.protocol import RunActionBatch
 
@@ -1175,7 +1176,7 @@ def test_batch_rejects_duplicate_ids_without_starting_any_action(runtime_dir, tm
     try:
         client.wait_first_snapshot(3)
         request = RunAction(101, ["ls"], str(tmp_path), "x", "one", "none", str(tmp_path), "repo")
-        client.run_action_batch(RunActionBatch([request, request]))
+        client.run_action_batch(RunActionBatch([request, request], mode=mode))
         _until(lambda: client.action_rejection(101) is not None)
         assert not spawned
         assert not client.action_entries()
@@ -2331,8 +2332,9 @@ def test_naive_persisted_timestamp_does_not_prevent_service_start(runtime_dir, t
 
 
 @pytest.mark.parametrize("stored", [[], ["private"], ["private", "extra"]])
+@pytest.mark.parametrize("live", [False, True])
 def test_global_action_replay_and_answers_require_receivers_full_scope(
-    runtime_dir, monkeypatch, stored
+    runtime_dir, monkeypatch, stored, live
 ):
     from pathlib import Path
 
@@ -2377,16 +2379,21 @@ def test_global_action_replay_and_answers_require_receivers_full_scope(
     local.start()
     try:
         local.wait_first_snapshot(3)
+        if live:
+            remote.start()
+            remote.wait_first_snapshot(3)
+            _until(lambda: remote.action_connection() is not None)
         home = str(Path.home().resolve())
         local.run_action(RunAction(
             191, ["stop", "--all"], home, "Host", "local", "none", home, "",
             excluded_prefixes=stored,
         ))
         _until(lambda: 191 in local.action_questions())
-        # A late connection exercises retained replay, not only live broadcasting.
-        remote.start()
-        remote.wait_first_snapshot(3)
-        _until(lambda: remote.action_connection() is not None)
+        if not live:
+            remote.start()
+            remote.wait_first_snapshot(3)
+            _until(lambda: remote.action_connection() is not None)
+        remote.action_view("accounts")  # Drain live broadcasts before checking visibility.
         question = local.action_questions()[191]
         if "private" in stored:
             assert 191 in remote.action_entries()
