@@ -664,3 +664,18 @@ def test_non_question_examples_do_not_create_notification_sources(tmp_path, ques
     )
     activity = ca.read_activity(ActivityPaths(path, tmp_path / "subagents"), now=1800000000)
     assert activity.question_source is None
+
+
+def test_an_absurd_question_number_is_ignored_without_aborting_the_tail(tmp_path):
+    from jailbee.transcripts.questions import question_title
+
+    huge = "❓ **Q" + "9" * 5000 + "** - **Huge**: Ignore\na) Yes"
+    valid = "❓ **Q2** - **Deploy?**: Ship it?\na) Deploy"
+    assert question_title(huge) is None
+    assert question_title(huge + "\n" + valid) == "Deploy?"
+    assert question_title("❓ **Q" + "1" * 17 + "** - **Long**: Ignore") is None
+    path = tmp_path / "session.jsonl"
+    record = {"type": "assistant", "uuid": "r", "message": {"id": "m", "content": [_text(huge)]}}
+    path.write_text(json.dumps(record) + "\n")
+    activity = ca.read_activity(ActivityPaths(path, tmp_path / "subagents"), now=1800000000)
+    assert activity.question_title is None

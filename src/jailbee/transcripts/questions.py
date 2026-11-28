@@ -3,7 +3,9 @@
 import re
 
 # All three dash characters belong to the answer-sheet grammar.
-_HEADER = re.compile(r"^❓ \*\*Q([1-9]\d*)\*\* [-–—] \*\*(.+?)\*\*(?::\s*|\s+|$)")  # noqa: RUF001
+# At most 16 digits: `int()` refuses more than 4300, and no real question
+# number comes near the 2**53 - 1 cap below.
+_HEADER = re.compile(r"^❓ \*\*Q([1-9]\d{0,15})\*\* [-–—] \*\*(.+?)\*\*(?::\s*|\s+|$)")  # noqa: RUF001
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 _OPTION = re.compile(r"^([a-z])\)\s+(.+)$")
 _RECOMMENDATION = re.compile(r"^➡️\s*(.*)$")
