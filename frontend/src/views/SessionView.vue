@@ -11,9 +11,11 @@ import {useAnswerSets, type AnswerSequence} from "../composables/useAnswerSets"
 import {parseQuestionSet} from "../questions"
 import AgentComposer from "../components/AgentComposer.vue"
 import TranscriptEntry from "../components/ui/TranscriptEntry.vue"
+import AnswerCard from "../components/ui/AnswerCard.vue"
 import TranscriptAttachments from "../components/ui/TranscriptAttachments.vue"
 import TranscriptImage from "../components/ui/TranscriptImage.vue"
-import type {ImageRef} from "../protocol"
+import type {CardContext, ImageRef} from "../protocol"
+import ContextBar from "../components/ui/ContextBar.vue"
 import TitleBar from "../components/TitleBar.vue"
 // One agent session as a readable document. Every `html` field is rendered
 // and sanitised by the server; it is inserted as is.
@@ -42,6 +44,7 @@ import {readItem, writeItem} from "../storage"
 import {recordSession} from "../recentSessions"
 
 // The sticky header's bottom edge: below an app banner, not just its height.
+const sessionContext = ref<CardContext | null>(null)
 const readableTop = ref(0)
 const transcriptEl = ref<HTMLElement | null>(null)
 const composerEl = ref<InstanceType<typeof AgentComposer> | null>(null)
@@ -533,7 +536,8 @@ function startFollowing(view: TranscriptView) {
         },
         view.offset,
         settings.agentContext,
-        {onAppend: (entries, availability, state) => {
+        {onAppend: (entries, availability, state, context) => {
+            if (transcript.value === activeTranscript && context !== undefined) sessionContext.value = context
             if (transcript.value === activeTranscript && transcript.value && state !== undefined) transcript.value.agent_state = state
             if (transcript.value === activeTranscript && transcript.value && availability) transcript.value.chat = availability
             if (transcript.value === activeTranscript) chat.observe(entries)
@@ -636,6 +640,7 @@ async function load() {
         contentFailed.value = {}
         pending.value = []
         unseenMessages.value.clear()
+        sessionContext.value = null
         transcript.value = view
         loadedAnswerSession.value = sourceSession
         startFollowing(view)
@@ -719,6 +724,7 @@ watch(
                 <span v-if="followCount" class="follow-count" aria-hidden="true">{{ followCount }}</span>
             </span>
         </TitleBar>
+        <ContextBar :context="sessionContext" />
         <div class="page">
             <p v-if="dashboard && !dashboard.state.connected" class="notice ui-notice">Connecting…</p>
             <p v-if="error" class="notice ui-notice">{{ error }}</p>
@@ -753,6 +759,7 @@ watch(
                             <template v-else>
                                 <p v-if="e.meta && e.label" class="meta-label">{{ e.label }}</p>
                                 <div v-if="e.meta && e.html" class="prose" v-html="e.html" />
+                                <AnswerCard v-else-if="e.answers?.length" :answers="e.answers" />
                                 <TranscriptAttachments v-else-if="e.html" :html="e.html" :text="e.text" />
                                 <TranscriptImage v-if="e.image" :url="imageUrl(e.image)" />
                             </template>
@@ -839,24 +846,12 @@ watch(
 }
 .agent-composer {
     position: fixed;
-    left: max(var(--md-space-16), env(safe-area-inset-left));
-    right: max(var(--md-space-16), env(safe-area-inset-right));
-    bottom: var(--guard-bottom);
-    max-width: var(--md-layout-content-max);
-    margin: 0 auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
     z-index: var(--md-layer-sticky);
 }
-@media (width < 600px) {
-    .agent-composer:not(.collapsed) {
-        left: env(safe-area-inset-left);
-        right: env(safe-area-inset-right);
-    }
-}
-[data-profile="eink"] .agent-composer {
-    left: max(var(--md-layout-page-tap-zone), var(--md-space-16), env(safe-area-inset-left));
-    right: max(var(--md-layout-page-tap-zone), var(--md-space-16), env(safe-area-inset-right));
-    bottom: var(--guard-bottom);
-}
+.agent-composer.collapsed { bottom: var(--guard-bottom); }
 .muted {
     color: var(--md-on-surface-variant);
 }
