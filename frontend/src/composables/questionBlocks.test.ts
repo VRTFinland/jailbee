@@ -37,6 +37,13 @@ describe("questionBlocks", () => {
         expect(questionBlocks(prose, set, 0).map(el => el.textContent)).toEqual(["❓ Q2 - Good: Keep"])
     })
 
+    it("locates a line-leading question after bold prose", () => {
+        const set = parseQuestionSet("See **this**\n❓ **Q1** - **A**: x")!
+        const prose = document.createElement("div")
+        prose.innerHTML = '<p>See <strong>this</strong>\n❓ <strong>Q1</strong> - <strong>A</strong>: x</p>'
+        expect(questionBlocks(prose, set, 0).map(el => el.textContent)).toEqual(["❓ Q1 - A: x"])
+    })
+
     it("does not turn an inline marker after emphasis into a block boundary", () => {
         const set = parseQuestionSet("❓ **Q1** - **First**: Keep **inline**❓ text\n❓ **Q2** - **Last**: End")!
         const prose = document.createElement("div")

@@ -60,8 +60,8 @@ export function parseQuestionSet(text: string): QuestionSet | null {
       } else if (recommendation) {
         if (current.recommendation !== null || !recommendation[1]!.trim()) current = null
         else {
-          const letter = recommendation[1]!.match(/^([a-z])\s*(?::|$)/)
-          current.recommendation = letter ? letter[1]! : 'yes'
+          const letter = recommendation[1]!.match(/^([a-z])(?=[:\-–—\s]|$)/)
+          current.recommendation = current.options.find(o => o.letter === letter?.[1])?.letter ?? 'yes'
         }
       } else if (current.options.length === 0 && current.recommendation === null) {
         current.body += (current.body ? '\n' : '') + line

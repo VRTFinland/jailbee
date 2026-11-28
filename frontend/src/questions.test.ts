@@ -46,10 +46,25 @@ describe('question sets', () => {
     expect(parseQuestionSet('❓ **Q3** - **Deploy?**Choose')).toBeNull()
   })
 
+  it.each([': rationale', '- rationale', '– rationale', '— rationale', ' rationale', '\t rationale', ''])('recommends an available option with suffix %j', suffix => {
+    const set = parseQuestionSet(`❓ **Q1** - **Deploy**: Choose\na) Now\nb) Later\n➡️ b${suffix}`)!
+    expect(initialAnswers(set)).toEqual([{ value: 'b', note: '' }])
+    expect(buildAnswerMessage(set, initialAnswers(set))).toBe('Q1: b')
+  })
+
+  it.each(['a good idea', 'a: rationale', 'a-rationale', 'a–rationale', 'a—rationale', 'a'])('keeps an open recommendation as yes for %j', recommendation => {
+    const set = parseQuestionSet(`❓ **Q1** - **Proceed**: Continue?\n➡️ ${recommendation}`)!
+    expect(initialAnswers(set)).toEqual([{ value: 'yes', note: '' }])
+  })
+
+  it.each(['b: missing', 'b-rationale', 'b–rationale', 'b—rationale', 'b rationale', 'b', 'another idea'])('does not recommend an unavailable option for %j', recommendation => {
+    const set = parseQuestionSet(`❓ **Q1** - **Proceed**: Continue?\na) Now\n➡️ ${recommendation}`)!
+    expect(initialAnswers(set)).toEqual([{ value: 'yes', note: '' }])
+  })
+
   it('recognises a recommendation letter without a rationale separator', () => {
     const set = parseQuestionSet('❓ **Q7** - **Account**: Ready?\na) Yes\nb) No\n➡️ b')!
     expect(initialAnswers(set)).toEqual([{ value: 'b', note: '' }])
-    expect(parseQuestionSet('❓ **Q7** - **Account**: Ready?\na) Yes\n➡️ b')).toBeNull()
   })
 
   it('keeps answers on one line per question', () => {
@@ -76,7 +91,6 @@ describe('question sets', () => {
     '❓ **Q1** - **Duplicate**: Leaked body\na) Leaked choice',
     '❓ **Q2** - **Bad option**: Text\na) One\na) Duplicate',
     '❓ **Q2** - **Missing option**: Text\nb)',
-    '❓ **Q2** - **Unknown recommendation**: Text\na) One\n➡️ b: missing',
     '❓ **Q2** - **Repeated recommendation**: Text\n➡️ yes\n➡️ yes',
     '❓ **Q2** - **Empty recommendation**: Text\n➡️ ',
     '❓ **Q2** - **Option after recommendation**: Text\n➡️ yes\na) Late',
@@ -99,7 +113,6 @@ describe('question sets', () => {
 
   it('ignores fenced examples and rejects malformed standalone blocks', () => {
     expect(parseQuestionSet('```md\n❓ **Q1** - **Example**: Sample\n```')).toBeNull()
-    expect(parseQuestionSet('❓ **Q1** - **Valid**: Text\na) One\n➡️ b: missing')).toBeNull()
     expect(parseQuestionSet('❓ **Q1** - **One**: Text\na) One\na) Duplicate')).toBeNull()
     expect(parseQuestionSet('❓ **Q1** - **One**: Text\n```\n❓ Q2: example\n```\nMore context')?.questions[0]?.body).toBe('Text\nMore context')
     expect(parseQuestionSet('❓ **Q1** - **One**: Text\n❓ Q2: broken\nBad\u0000control\n❓ **Q3** - **Three**: Text')).toBeNull()
