@@ -60,7 +60,7 @@ def history_snapshots(
     if not math.isfinite(interval) or not MIN_GATHER_SECONDS <= interval <= WINDOW_SECONDS:
         raise ValueError("interval must be within the history resolution and window")
     hints = spikes or {}
-    offsets = [WINDOW_SECONDS]
+    offsets: list[float] = [WINDOW_SECONDS]
     offset = WINDOW_SECONDS - interval
     while offset > 0:
         offsets.append(offset)
