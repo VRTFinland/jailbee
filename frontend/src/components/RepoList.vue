@@ -171,7 +171,7 @@ function counts(rows: ContainerRow[]) {
         <ul v-else class="rows">
             <template v-for="group in families(repo.containers)" :key="group.row.name">
                 <li v-if="group.children.length" class="family" :data-family="group.row.name">
-                    <div class="family-heading"><strong :title="group.row.cells[0]">{{ group.row.cells[0] }}</strong> · {{ group.row.child_count }} {{ group.row.child_count === 1 ? 'child' : 'children' }}</div>
+                    <div class="family-heading"><span class="family-badge">orchestrator</span><strong :title="group.row.cells[0]">{{ group.row.cells[0] }}</strong><span>· {{ group.row.child_count }} {{ group.row.child_count === 1 ? 'child' : 'children' }}</span></div>
                     <ul class="family-rows">
                         <ContainerCard v-for="c in [group.row, ...group.children]" :key="c.name" :row="c" :context="context.has(c.name)" :selection-enabled="dashboard?.state.actionsDisabled === false" :selecting="selecting" :selected="selected.includes(c.name)" @select="selectCard(c.name, $event)" />
                     </ul>
@@ -213,8 +213,10 @@ function counts(rows: ContainerRow[]) {
     .rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .family-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-.family { grid-column: 1 / -1; min-width: 0; list-style: none; }
-.family-heading { padding: var(--md-space-8); background: var(--md-surface-container-high); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.family { grid-column: 1 / -1; min-width: 0; list-style: none; padding: var(--md-space-8); margin-inline: calc(var(--md-space-4) - var(--md-space-12)); background: color-mix(in srgb, var(--md-primary-container) 35%, transparent); border-radius: var(--md-shape-medium); }
+.family-heading { display: flex; align-items: center; gap: var(--md-space-8); margin-bottom: var(--md-space-8); color: var(--md-on-surface-variant); font-size: var(--md-type-label-medium-size); white-space: nowrap; }
+.family-heading strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.family-badge { flex: none; padding: 0 var(--md-space-8); border-radius: var(--md-shape-full); background: var(--md-primary); color: var(--md-on-primary); font-weight: var(--md-type-emphasis-weight); }
 .family-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--md-space-8); padding: 0; margin: 0; list-style: none; }
 @media (min-width: 48rem) { .family-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .statuses { display: flex; flex-wrap: wrap; gap: var(--md-space-8); }
