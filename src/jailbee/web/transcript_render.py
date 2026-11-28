@@ -35,6 +35,7 @@ from jailbee.transcripts.markup import (
     prompt_text,
     split_prompt,
 )
+from jailbee.web.answer_message import parse_answers
 from jailbee.web.file_links import LinkBase, resolve_file_link
 from jailbee.web.highlight import highlight_json
 from jailbee.web.markdown_render import render_markdown
@@ -178,6 +179,7 @@ def render_entry(
                     link_base,
                 ),
                 text=entry.text,
+                answers=parse_answers(entry.text) if not entry.image else None,
                 image=RenderedImage.model_validate(entry.image, from_attributes=True)
                 if entry.image
                 else None,

@@ -1,0 +1,8 @@
+{
+  "message": "Q1: yes\nQ12.5: b – after review\nQ13: Platform",
+  "answers": [
+    {"number": "1", "source": null, "value": "yes", "note": null},
+    {"number": "12.5", "source": null, "value": "b", "note": "after review"},
+    {"number": "13", "source": null, "value": "Platform", "note": null}
+  ]
+}
