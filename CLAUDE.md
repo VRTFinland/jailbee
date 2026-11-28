@@ -306,6 +306,21 @@ simply never arrives.
 - If you find yourself wanting to run a real `incus` command in a test, that
   test belongs in a future integration test suite, not the unit suite.
 
+## Test strength
+
+- **Every new test must fail when the behaviour it covers is broken.** A test
+  that still passes with its implementation removed or inverted is not done.
+  For guards, authorization, scope and other safety checks, demonstrate this
+  by mutation (break the check, see the test fail, restore from a copy).
+- **A test must fail by assertion, not by hanging.** A mutant caught only
+  through a timeout needs an explicit assertion on the refusal or error.
+- **Fixtures reflect real formats.** Parsers of agent transcripts, tool output
+  or protocol messages are tested with realistic records, including trailing,
+  interleaved and unknown ones, not only the minimal happy shape.
+- **Code that runs elsewhere is executed in tests.** Scripts sent into a
+  container are run against `tmp_path` (with `sys.executable` or `bash`), not
+  only replaced by canned output.
+
 ## Manual testing
 
 End-to-end smoke-test recipes (require a real Incus daemon) live in
