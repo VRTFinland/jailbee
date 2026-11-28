@@ -157,6 +157,7 @@ async def session_image(
     ctx: Context,
     _auth: RequireSession,
     subagent: str | None = None,
+    nested: int | None = None,
 ) -> Response:
     if not ctx.scope.allows(prefix):
         raise HTTPException(status_code=404, detail="Unknown image")
@@ -166,7 +167,7 @@ async def session_image(
     )
     image = None
     if located is not None and agent in ("claude", "claude-jb"):
-        image = await run_in_threadpool(read_image, located[1], offset, block, digest)
+        image = await run_in_threadpool(read_image, located[1], offset, block, digest, nested)
     if image is None:
         raise HTTPException(status_code=404, detail="Unknown image")
     return Response(

@@ -206,3 +206,41 @@ def test_every_shape_the_walks_depend_on_was_recorded() -> None:
     assert SESSIONS and TOOLS and THINKING and SUBAGENTS and CONTEXT
     shapes = {shape for s in SESSIONS for shape in s["shapes"]}
     assert {"tool_error", "long_output"} <= shapes
+
+
+def test_reader_loads_pasted_and_expanded_tool_images(
+    make_server: Callable[..., E2EServer], tmp_path: Path, page: Page
+) -> None:
+    session = "33333333-3333-4333-8333-333333333333"
+    project = tmp_path / "home" / "projects" / "-work"
+    project.mkdir(parents=True)
+    image = {"type": "image", "source": {"type": "base64", "media_type": "image/png",
+        "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aN8AAAAASUVORK5CYII="}}
+    records = [
+        {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "Image prompt"}, image]}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "call", "name": "Read", "input": {"file_path": "image.png"}}]}},
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "call", "content": [{"type": "text", "text": "tool text"}, image]}]}},
+    ]
+    (project / f"{session}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in records))
+    server = make_server(agent_homes={"work": [("claude", tmp_path / "home")]}.get)
+    log_in_with_pin(page, server.url, server.pin.current)
+    requests = []
+    page.on("response", lambda response: requests.append(response) if "/images/" in response.url else None)
+    page.goto(f"{server.url}/#/repos/work/sessions/claude/{session}")
+    call = page.locator(".tool-call")
+    expect(call).to_be_visible()
+    pasted = page.get_by_role("button", name="Open image full size")
+    expect(pasted).to_be_visible()
+    assert len(requests) == 1 and requests[0].status == 200
+    before = page.evaluate("window.scrollY")
+    pasted.click()
+    dialog = page.get_by_role("dialog", name="Image")
+    expect(dialog).to_be_visible()
+    dialog.get_by_role("button", name="Close image").click()
+    expect(dialog).to_have_count(0)
+    assert page.evaluate("window.scrollY") == before
+    assert len(requests) == 1
+    call.locator(".tool-summary").click()
+    expect(call.get_by_text("tool text")).to_be_visible()
+    expect(call.get_by_role("button", name="Open image full size")).to_be_visible()
+    assert len(requests) == 2 and requests[1].status == 200

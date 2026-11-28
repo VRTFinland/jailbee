@@ -106,7 +106,11 @@ const agentId = computed(() =>
 )
 function imageUrl(image: ImageRef): string {
     const base = `/api/repos/${encodeURIComponent(prefix.value)}/sessions/${encodeURIComponent(agent.value)}/${encodeURIComponent(sessionId.value)}/images/${image.offset}/${image.block}/${image.digest}`
-    return agentId.value ? `${base}?subagent=${encodeURIComponent(agentId.value)}` : base
+    const params = new URLSearchParams()
+    if (agentId.value) params.set("subagent", agentId.value)
+    if (image.nested != null) params.set("nested", String(image.nested))
+    const query = params.toString()
+    return query ? `${base}?${query}` : base
 }
 const sessionRef = computed(() => ({
     prefix: prefix.value,
@@ -668,6 +672,7 @@ watch(
                             :result="byCall.results.get(e.call_id) ?? null"
                             :subagents="byCall.subagents.get(e.call_id) ?? []"
                             :session-ref="sessionRef"
+                            :image-url="imageUrl"
                         />
                         <TranscriptEntry
                             v-else-if="e.kind === 'tool_result'"
@@ -675,6 +680,7 @@ watch(
                             kind="orphan"
                         >
                             <div class="prose" v-html="e.html" />
+                            <TranscriptImage v-for="image in e.images" :key="`${image.block}:${image.nested}`" :url="imageUrl(image)" />
                         </TranscriptEntry>
                         <TranscriptEntry
                             v-else-if="e.kind === 'subagent'"

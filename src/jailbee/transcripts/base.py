@@ -29,6 +29,7 @@ class ImageRef:
     media_type: str
     size: int
     digest: str
+    nested: int | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -102,6 +103,7 @@ class ToolResult:
     full_length: int = 0
     """Length of the untruncated text, in characters."""
     is_error: bool = False
+    images: tuple[ImageRef, ...] = ()
     context: str = ""
     """Agent context Claude Code appended to the result (``<system-reminder>``
     blocks), kept apart from ``text``; cut to the same limit."""

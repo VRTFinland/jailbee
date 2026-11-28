@@ -338,6 +338,7 @@ class RenderedImage(BaseModel):
     media_type: str
     size: int
     digest: str
+    nested: int | None = None
 
 
 class RenderedUser(_Rendered):
@@ -397,6 +398,7 @@ class RenderedToolResult(_Rendered):
     truncated: bool
     full_length: int
     is_error: bool
+    images: list[RenderedImage] = []
 
 
 class RenderedSubagent(_Rendered):

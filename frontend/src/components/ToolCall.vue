@@ -4,7 +4,8 @@
 // sanitised rendering.
 import {ref} from "vue"
 import Disclosure from "./ui/Disclosure.vue"
-import type {RenderedSubagent, RenderedToolCall, RenderedToolResult} from "../protocol"
+import TranscriptImage from "./ui/TranscriptImage.vue"
+import type {ImageRef, RenderedSubagent, RenderedToolCall, RenderedToolResult} from "../protocol"
 
 const props = withDefaults(
     defineProps<{
@@ -13,6 +14,7 @@ const props = withDefaults(
         subagents?: RenderedSubagent[]
         /** The session this call belongs to; subagents link to their own view when given. */
         sessionRef?: {prefix: string; agent: string; sessionId: string}
+        imageUrl?: (image: ImageRef) => string
     }>(),
     {subagents: () => [], sessionRef: undefined},
 )
@@ -42,6 +44,7 @@ const open = ref(false)
             <div class="label">Result</div>
             <div v-if="props.result" class="tool-result" :class="{error: props.result.is_error}">
                 <div v-html="props.result.html" />
+                <TranscriptImage v-for="image in props.result.images" :key="`${image.block}:${image.nested}`" :url="props.imageUrl?.(image) ?? ''" />
                 <p v-if="props.result.truncated" class="muted truncated">
                     Truncated; the full result has {{ props.result.full_length }} characters.
                 </p>

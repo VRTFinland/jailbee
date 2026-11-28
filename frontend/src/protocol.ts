@@ -225,6 +225,7 @@ export interface ImageRef {
     media_type: string
     size: number
     digest: string
+    nested?: number | null
 }
 
 export interface RenderedUser extends RenderedBase {
@@ -277,6 +278,7 @@ export interface RenderedToolResult extends RenderedBase {
     truncated: boolean
     full_length: number
     is_error: boolean
+    images?: ImageRef[]
 }
 
 export interface RenderedSubagent extends RenderedBase {
