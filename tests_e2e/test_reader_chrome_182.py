@@ -19,7 +19,7 @@ def test_settings_drawer_elevation(logged_in: Page, theme: str, profile: str) ->
     page.set_viewport_size({"width": 1280, "height": 800})
     page.evaluate(
         "([t, p]) => { localStorage.setItem('jailbee.theme', t); "
-        "localStorage.setItem('jailbee.displayProfile', p) }",
+        "localStorage.setItem('jailbee.displayProfile', p); localStorage.setItem('jailbee.interfaceScale', '100') }",
         [theme, profile],
     )
     page.reload()

@@ -187,7 +187,7 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
         if name == "Blue palette, Dark theme, e-ink profile":
             for icon in panel.locator("svg.icon").all():
                 if (
-                    icon.locator("path").evaluate("el => getComputedStyle(el).fill")
+                    icon.locator("path").first.evaluate("el => getComputedStyle(el).fill")
                     != "rgb(0, 0, 0)"
                 ):
                     continue
@@ -436,7 +436,7 @@ def test_primitives_draw_material_states_from_tokens(logged_in: Page) -> None:
 
         selected = light.locator('li[aria-current="true"]')
         expect(selected).to_have_css("background-color", "rgb(213, 227, 255)")
-        expect(selected).to_have_css("outline-color", "rgba(0, 0, 0, 0)")
+        expect(selected).to_have_css("outline-color", "rgb(196, 198, 207)")
 
         # E-ink: no tints, no greys, hairlines and outlines instead.
         eink_tonal = eink.get_by_role("button", name="tonal", exact=True)

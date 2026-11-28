@@ -27,6 +27,7 @@ def test_floating_trigger_has_opaque_surface_and_panel_tracks_its_target_size(
         """theme => {
         localStorage.setItem('jailbee.showTitleBar', '0');
         localStorage.setItem('jailbee.theme', theme);
+        localStorage.setItem('jailbee.interfaceScale', '100');
     }""",
         theme,
     )
