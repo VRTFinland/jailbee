@@ -15,7 +15,7 @@ export function questionBlocks(prose: Element | Element[], set: QuestionSet, ind
             const preceding = Array.from(paragraph.childNodes).slice(0, Array.from(paragraph.childNodes).indexOf(node)).map(sibling => sibling.textContent).join("")
             const markers = Array.from(node.textContent!.matchAll(/(?:^|\n)([ \t]*❓)/g)).reverse()
             for (const marker of markers) {
-                if (marker.index === 0 && preceding && !/\n[ \t]*$/.test(preceding)) continue
+                if (marker.index === 0 && !marker[0].startsWith("\n") && preceding && !/\n[ \t]*$/.test(preceding)) continue
                 const offset = marker.index + marker[0].length - marker[1]!.length
                 if (node === paragraph.firstChild && offset === 0) continue
                 const range = document.createRange()
