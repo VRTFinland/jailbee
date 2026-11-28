@@ -582,8 +582,25 @@ subscriptions. History is kept for ~10 minutes in state-service memory, never in
 the database. Restarting the service clears it.
 Settings > Container cards stores independent Card and Popup field toggles on the
 server, shared by every signed-in web user and device; Reset to defaults restores
-the fixed-order defaults.
+the fixed-order per-surface defaults. Newly introduced fields take their defaults
+for saved selections too; a field the user has already seen keeps its saved choice.
 These choices never change terminal columns.
+
+Claude-only usage fields share these settings. Context window defaults on for both
+surfaces: the card shows the fullest live session (`ctx 143k · 72%`), details show
+each session's size/window and meter. Amber starts at 150k or 70%, red at 300k or
+90%, whichever is stricter. A process model suffix `[1m]` or context above 200k
+implies 1M; otherwise a readable process means 200k. An unreadable process leaves
+the window unknown unless the >200k rule applies; environment-only overrides are
+not read. Context excludes subagents and falls after compaction.
+Agent timeline defaults to Popup only: a ten-minute state band, or a thin bottom
+strip when enabled on cards. Tokens also defaults to Popup only: fresh-token total,
+separate cache-read total, and a fresh-token rate sparkline; enabling Card shows
+`1.2M tok`. Fresh means input + cache creation + output, including subagents and
+counting each assistant message once. Totals cover live sessions only; ended
+sessions can lower them, and negative rate steps or missing samples remain gaps.
+Other agents show no invented zero. Usage history is in-memory, like CPU/memory;
+transcript totals are read incrementally.
 The front page and repository menus have three container filters: All,
 Running (Incus state Running), and Active (the terminal dashboard's non-grey
 agent marks, including idle sessions with an event less than 30 minutes old,

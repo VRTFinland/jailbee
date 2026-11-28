@@ -131,8 +131,37 @@ are open, without per-card details subscriptions.
 **Settings > Container cards** has separate **Card** and **Popup** switches for each
 field, in a fixed order. The choices are server-wide: every signed-in web user
 and device shares the same selections, independently of terminal dashboard columns. **Reset to defaults** restores the
-compact card fields and all details fields; PR and inbox stay conditional on a
-value.
+per-surface defaults; PR and inbox stay conditional on a value. Newly introduced
+fields take their defaults even when a selection was saved previously; once a
+field has been seen, its saved on/off choice is preserved.
+
+Claude sessions also expose agent usage (other agents leave these values absent):
+
+- **Context window** is on by default on cards and in details. The card shows the
+  fullest live session, for example `ctx 143k · 72%`; each details session row
+  shows its context and window with a thin meter. The absolute size is always
+  shown, even for a 1M window. Amber means at least 150k tokens or 70% full;
+  red means at least 300k tokens or 90% full, whichever threshold is stricter.
+  A `[1m]` model suffix on the process command line selects 1M; otherwise the
+  window is 200k, with a context above 200k implying 1M. If the process cannot
+  be read, only the size is shown unless that inference applies. Environment-only
+  window overrides are not read. Compaction lowers the current context; subagents'
+  contexts are not added to the parent conversation.
+- **Agent timeline** defaults to details only. A state band covers the same
+  ten-minute window as resource history, with the existing waiting/error/working/
+  shell/idle states and gaps when no session exists. Enabling it on cards adds a
+  thin band along the bottom edge. The aggregate uses the same state precedence
+  as the status ring, so working wins over idle.
+- **Tokens** defaults to details only. Details show fresh-token and cache-read
+  totals, plus a fresh-token rate plot. Fresh tokens are input, cache creation
+  and output; cache reads stay separate so they do not flatten the plot. Totals
+  include subagents and count each assistant message once. They sum live sessions,
+  so a session ending can lower the total; the plot leaves negative steps and
+  missing readings as gaps. Enabling the card field shows a compact total such
+  as `1.2M tok`.
+
+Usage history is volatile like CPU/memory history. Transcript totals are read
+incrementally rather than rescanning long sessions on every update.
 
 The right-edge **⋮** (Quick settings) menu filters front-page and repository container lists
 by **All**, **Running** (Incus state Running), or **Active** (a non-grey

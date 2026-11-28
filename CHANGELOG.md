@@ -10,6 +10,12 @@ before editing `## Unreleased`.
 
 ### Added
 
+- Web container cards and details show Claude context sizes and window fullness,
+  with warnings for large contexts. Details add a ten-minute agent-state timeline,
+  fresh-token rate plot and live-session token totals including subagents, with
+  cache reads counted separately. Card and Popup fields have independent defaults;
+  new fields receive those defaults without overriding existing choices
+  ([#178](https://github.com/VRTFinland/jailbee/issues/178)).
 - The web transcript reader shows live agent state and a title-bar down arrow
   that indicates follow state and counts unseen or pending messages. Returning
   to the end reveals pending entries and resumes follow; no jump control covers
