@@ -302,6 +302,7 @@ def test_transport_encrypts_and_never_follows_redirects(
 
 def _payload_url(**changes: object) -> str:
     from dataclasses import replace
+
     from jailbee.state_service.protocol import UserNotification
     from jailbee.web.push_delivery import notification_payload
     from tests.web_fakes import START

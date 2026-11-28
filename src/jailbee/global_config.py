@@ -201,8 +201,6 @@ class DashboardRefresh(BaseModel):
     )
 
 
-
-
 class TerminalNotificationConfig(BaseModel):
     """Host user's terminal dashboard delivery preferences."""
 
@@ -212,7 +210,9 @@ class TerminalNotificationConfig(BaseModel):
     )
     method: Literal["auto", "dbus", "osc", "off"] = Field(
         default="auto",
-        description="Auto: notify-send with a local display and session bus; OSC otherwise or over SSH.",
+        description=(
+            "Auto: notify-send with a local display and session bus; OSC otherwise or over SSH."
+        ),
     )
     osc9: bool = Field(
         default=False, description="Use OSC 9 instead of OSC 777 for terminal delivery."

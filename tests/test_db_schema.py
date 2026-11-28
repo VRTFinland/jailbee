@@ -1555,7 +1555,11 @@ def test_v30_database_preserves_existing_data_and_adds_action_entries() -> None:
         assert session.get(SchemaMeta, 1).version == CURRENT_SCHEMA_VERSION
 
 
-_WEB_NOTIFICATION_TABLES = ("web_notification_settings", "web_push_subscriptions", "web_push_receipts")
+_WEB_NOTIFICATION_TABLES = (
+    "web_notification_settings",
+    "web_push_subscriptions",
+    "web_push_receipts",
+)
 
 
 def _web_notification_rows(engine) -> dict[str, int]:  # type: ignore[no-untyped-def]

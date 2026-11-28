@@ -22,6 +22,7 @@ from jailbee.notification_types import (
 if TYPE_CHECKING:
     from sqlalchemy.engine import Engine
 
+
 class NotificationSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     browser_enabled: bool = False

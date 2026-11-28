@@ -197,7 +197,7 @@ def test_a_runaway_container_updates_its_fold_at_most_once_a_minute(tmp_path, mo
         folds += [n for n in tick(g) if "more" in n.title]
     # Created at once, then one count update a minute later; 9 entries got through.
     assert len({n.key for n in folds}) == 1
-    assert [n.title for n in folds][0] == "alpha-work: +1 more"
+    assert folds[0].title == "alpha-work: +1 more"
     assert len(folds) == 2
     clock[0] = 200
     assert [n.title for n in tick(g)] == ["alpha-work: +190 more"]
