@@ -36,6 +36,7 @@ def open_files(
     from jailbee.web import files
 
     cfg = Config()
+    cfg = cfg.model_copy(update={"container_user": cfg.container_user.model_copy(update={"uid": 1000, "gid": 1000})})
     monkeypatch.setattr(files, "load_repo_config", lambda path: cfg)
     home = tmp_path / "agent-home"
     project = home / "projects" / "-home-dev-repo"
@@ -95,6 +96,9 @@ def test_minimize_next_link_history_and_deep_link(
     page.get_by_role("link", name="First file", exact=True).click()
     first = page.get_by_role("dialog", name=f"{ROOT}/docs/one.md", exact=True)
     expect(first).to_be_visible()
+    for control in first.get_by_role("navigation", name="File breadcrumb").get_by_role("button").all():
+        box = control.bounding_box()
+        assert box is not None and box["width"] >= 44 and box["height"] >= 44
     expect(first).to_have_attribute("data-placement", "sheet" if width == 390 else "drawer")
     expect(first).to_have_attribute("data-size", "maximized" if width == 390 else "normal")
     first.get_by_role("button", name="Minimize dialog").click()

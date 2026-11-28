@@ -6,13 +6,15 @@ from pathlib import Path
 from playwright.sync_api import Page, expect
 
 from tests_e2e.server import E2EServer
-from tests_e2e.test_session_reading import SESSION, open_transcript
+from pytest import MonkeyPatch
+
+from tests_e2e.test_file_drawer import open_files
 
 
 def test_cited_line_is_visible(
-    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path, monkeypatch: MonkeyPatch
 ) -> None:
-    server, _ = open_transcript(page, make_server, tmp_path)
+    url = open_files(page, make_server, tmp_path, monkeypatch)
     lines = [f"line {number}" for number in range(1, 201)]
     page.route(
         "**/api/containers/*/files/entry?*",
@@ -28,7 +30,7 @@ def test_cited_line_is_visible(
         ),
     )
     page.goto(
-        f"{server.url}/#/repos/work/sessions/claude/{SESSION}?file=%2Frepo%2Fexample.py&line=150"
+        url + "?file=%2Frepo%2Fexample.py&line=150"
     )
     selected = page.locator('[data-line="150"].selected')
     expect(selected).to_be_visible()

@@ -7,13 +7,15 @@ from pathlib import Path
 from playwright.sync_api import Page, Route, expect
 
 from tests_e2e.server import E2EServer
-from tests_e2e.test_session_reading import SESSION, open_transcript
+from pytest import MonkeyPatch
+
+from tests_e2e.test_file_drawer import open_files
 
 
 def test_markdown_sibling_and_image(
-    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path, monkeypatch: MonkeyPatch
 ) -> None:
-    server, _ = open_transcript(page, make_server, tmp_path)
+    url = open_files(page, make_server, tmp_path, monkeypatch)
 
     def entry(route: Route) -> None:
         path = route.request.url
@@ -47,7 +49,7 @@ def test_markdown_sibling_and_image(
             content_type="image/png", body=bytes.fromhex("89504e470d0a1a0a")
         ),
     )
-    page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION}?file=%2Frepo%2Freadme.md")
+    page.goto(url + "?file=%2Frepo%2Freadme.md")
     image = page.get_by_alt_text("diagram")
     expect(image).to_have_attribute("src", re.compile(r"^blob:"))
     page.get_by_role("link", name="Sibling").click()

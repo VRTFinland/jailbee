@@ -44,7 +44,13 @@ def test_browser_navigation_and_back(
     log_in_with_pin(page, server.url, server.pin.current)
     page.goto(f"{server.url}/#/containers/alpha-c")
     page.get_by_role("button", name="Files").click()
-    page.get_by_role("button", name="Open docs").click()
+    docs = page.get_by_role("button", name="Open docs")
+    expect(docs).to_be_visible()
+    # The whole row, including its supporting size/age region, activates it.
+    row = docs.locator("xpath=ancestor::li")
+    box = row.bounding_box()
+    assert box is not None and box["height"] >= 44
+    row.click(position={"x": box["width"] - 8, "y": box["height"] - 8})
     page.get_by_role("button", name="Open readme.txt").click()
     expect(page.get_by_role("dialog")).to_contain_text("hello")
     page.go_back()
