@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.types import Scope
 
 from jailbee.web.context import WebContext, WebDeps
 from jailbee.web.origin_guard import HostPolicy, OriginGuard
@@ -15,6 +17,16 @@ from jailbee.web.routes import auth_routes, container_routes, file_routes, repo_
 from jailbee.web.security_headers import SecurityHeaders
 
 __all__ = ["WebDeps", "create_app"]
+
+
+class DashboardStaticFiles(StaticFiles):
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        response = await super().get_response(path, scope)
+        if path in ("", ".", "index.html"):
+            response.headers["Cache-Control"] = "no-cache"
+        elif re.fullmatch(r"assets/.+-[A-Za-z0-9_-]{8,}\.[A-Za-z0-9]+", path):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
 
 
 def create_app(deps: WebDeps) -> FastAPI:
@@ -67,5 +79,5 @@ def create_app(deps: WebDeps) -> FastAPI:
     app.include_router(container_routes.router)
     app.include_router(file_routes.router)
     if deps.static_dir is not None:
-        app.mount("/", StaticFiles(directory=deps.static_dir, html=True), name="static")
+        app.mount("/", DashboardStaticFiles(directory=deps.static_dir, html=True), name="static")
     return app
