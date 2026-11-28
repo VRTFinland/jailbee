@@ -35,6 +35,8 @@ class WebServiceStatus:
     listen: str
     port: int
     problems: tuple[Problem, ...]
+    notes: tuple[str, ...] = ()
+    """Conditional advice, never a failure."""
 
 
 def enable() -> None:
@@ -94,13 +96,13 @@ def status() -> WebServiceStatus:
         loopback = ip_address(web.listen).is_loopback
     except ValueError:
         loopback = web.listen.rstrip(".").lower() == "localhost"
+    notes: list[str] = []
     if not loopback:
-        problems.append(
-            Problem(
-                "Browser notifications over plain remote HTTP are unavailable: "
-                "Needs HTTPS or localhost. Use an HTTPS reverse proxy: "
-                "https://jailbee.gisgro.io/docs/web-dashboard/#behind-a-reverse-proxy"
-            )
+        # Advice, not a problem: an HTTPS reverse proxy in front is the usual setup.
+        notes.append(
+            "Browser notifications need HTTPS or localhost. If browsers reach this "
+            f"{web.listen} listener over plain HTTP, put it behind an HTTPS reverse proxy: "
+            "https://jailbee.gisgro.io/docs/web-dashboard/#behind-a-reverse-proxy"
         )
     return WebServiceStatus(
         unit_path=unit_path,
@@ -110,4 +112,5 @@ def status() -> WebServiceStatus:
         listen=web.listen,
         port=web.port,
         problems=tuple(problems),
+        notes=tuple(notes),
     )

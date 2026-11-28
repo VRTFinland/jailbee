@@ -480,6 +480,8 @@ def remote_web_status_cmd() -> None:
     typer.echo(f"listen: {status.listen}:{status.port}")
     for problem in status.problems:
         typer.echo(f"problem: {problem.message}")
+    for note in status.notes:
+        typer.echo(f"note: {note}")
     linger_tip()
 
 

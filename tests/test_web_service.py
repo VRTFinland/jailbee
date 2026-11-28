@@ -130,20 +130,34 @@ def test_status_of_a_running_unit_has_no_problems(web_home: Path, mocker: Mocker
     assert result.problems == ()
 
 
-def test_status_warns_about_insecure_remote_browser_notifications(
+def test_status_advises_on_notifications_for_a_remote_listener_without_a_problem(
     web_home: Path, mocker: MockerFixture
 ) -> None:
-    from jailbee.web.service import status
+    from jailbee.systemd import systemd_user_dir
+    from jailbee.web.service import WEB_SERVICE, status
 
+    systemd_user_dir().mkdir(parents=True)
+    (systemd_user_dir() / WEB_SERVICE).write_text("[Unit]\n")
     _probe(mocker, enabled=True, active=True)
     mocker.patch(
         "jailbee.web.service.load_global_config",
         return_value=(GlobalConfig(remote=RemoteConfig(web=RemoteWebConfig(listen="0.0.0.0"))), []),
     )
-    messages = " ".join(problem.message for problem in status().problems)
-    assert "Browser notifications" in messages
-    assert "Needs HTTPS or localhost" in messages
-    assert "reverse proxy" in messages
+    result = status()
+    # A reverse proxy may well terminate HTTPS in front of it: not a failure.
+    assert result.problems == ()
+    advice = " ".join(result.notes)
+    assert "Browser notifications need HTTPS or localhost" in advice
+    assert "HTTPS reverse proxy" in advice
+
+
+def test_status_gives_no_notification_advice_for_a_loopback_listener(
+    web_home: Path, mocker: MockerFixture
+) -> None:
+    from jailbee.web.service import status
+
+    _probe(mocker, enabled=True, active=True)
+    assert status().notes == ()
 
 
 def test_cli_enable_disable_report_failures_as_exit_1(mocker: MockerFixture) -> None:
@@ -175,6 +189,7 @@ def test_cli_status_prints_stable_lines_and_the_linger_tip(mocker: MockerFixture
             listen="127.0.0.1",
             port=8910,
             problems=(Problem("The web service is not active."),),
+            notes=("Browser notifications need HTTPS or localhost.",),
         ),
     )
     tip = mocker.patch("jailbee.setup_command.linger_tip")
@@ -188,6 +203,7 @@ def test_cli_status_prints_stable_lines_and_the_linger_tip(mocker: MockerFixture
         "active: no",
         "listen: 127.0.0.1:8910",
         "problem: The web service is not active.",
+        "note: Browser notifications need HTTPS or localhost.",
     ]
     tip.assert_called_once_with()
 

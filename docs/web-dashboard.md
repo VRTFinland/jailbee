@@ -355,7 +355,9 @@ applicable, or the container view when there is no session.
 
 Browser notifications and Web Push require **HTTPS or localhost**. Over plain
 HTTP on another machine, Settings explains the restriction and disables the
-controls; `jb remote web status` also reports it. See the
+controls. For a non-loopback `listen`, `jb remote web status` prints this as a
+`note:` (advice, not a problem): a plain-HTTP listener reached from other
+machines needs an HTTPS reverse proxy for notifications. See the
 [reverse proxy setup](#behind-a-reverse-proxy) for HTTPS access. On iOS Safari, install
 the dashboard to the home screen and open that installed app to enable push;
 Settings says so when it is opened in Safari instead.
