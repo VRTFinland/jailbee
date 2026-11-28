@@ -22,12 +22,13 @@ if TYPE_CHECKING:
 
 
 def test_transcript_file_link_opens_without_leaving_reader(
-    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path,
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
     monkeypatch: MonkeyPatch,
 ) -> None:
-    from jailbee.web import files
-
     from jailbee.config import Config
+    from jailbee.web import files
 
     cfg = Config()
     monkeypatch.setattr(files, "load_repo_config", lambda path: cfg)
@@ -37,9 +38,20 @@ def test_transcript_file_link_opens_without_leaving_reader(
     project.mkdir(parents=True)
     records = [
         {"uuid": "u", "type": "user", "message": {"role": "user", "content": "Read the spec"}},
-        {"uuid": "a", "type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "[Open spec](docs/spec.md)"}]}},
+        {
+            "uuid": "a",
+            "type": "assistant",
+            "message": {
+                "role": "assistant",
+                "content": [{"type": "text", "text": "[Open spec](docs/spec.md)"}],
+            },
+        },
     ]
-    (project / f"{sid}.jsonl").write_text("".join(json.dumps({**r, "sessionId": sid, "cwd": "/home/dev/repo"}) + "\n" for r in records))
+    (project / f"{sid}.jsonl").write_text(
+        "".join(
+            json.dumps({**r, "sessionId": sid, "cwd": "/home/dev/repo"}) + "\n" for r in records
+        )
+    )
 
     class FileIncus:
         def exec_capped_bytes(self, name: str, cmd: list[str], **kwargs: object) -> bytes:
@@ -48,8 +60,22 @@ def test_transcript_file_link_opens_without_leaving_reader(
                 return b"ok\x00/home/dev/repo/docs/spec.md\x00file\x0014\x001700000000\x00"
             return b"The spec text."
 
-    server = make_server(agent_homes=lambda prefix: [("claude", home)], incus_factory=FileIncus, agent_chat=False)
-    server.push(snapshot_of(repo_group("alpha", container("alpha-c", agent_status=(AgentSummary("claude", "busy", None, None, 1, session_ids=(sid,)),)))))
+    server = make_server(
+        agent_homes=lambda prefix: [("claude", home)], incus_factory=FileIncus, agent_chat=False
+    )
+    server.push(
+        snapshot_of(
+            repo_group(
+                "alpha",
+                container(
+                    "alpha-c",
+                    agent_status=(
+                        AgentSummary("claude", "busy", None, None, 1, session_ids=(sid,)),
+                    ),
+                ),
+            )
+        )
+    )
     log_in_with_pin(page, server.url, server.pin.current)
     page.goto(f"{server.url}/#/repos/alpha/sessions/claude/{sid}")
     page.get_by_role("link", name="Open spec").click()

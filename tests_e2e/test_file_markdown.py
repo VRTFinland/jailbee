@@ -1,18 +1,18 @@
 """Markdown file links navigate within the drawer and local images load."""
 
 import re
-
 from collections.abc import Callable
 from pathlib import Path
 
 from playwright.sync_api import Page, Route, expect
 
 from tests_e2e.server import E2EServer
-
 from tests_e2e.test_session_reading import SESSION, open_transcript
 
 
-def test_markdown_sibling_and_image(page: Page, make_server: Callable[..., E2EServer], tmp_path: Path) -> None:
+def test_markdown_sibling_and_image(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
+) -> None:
     server, _ = open_transcript(page, make_server, tmp_path)
 
     def entry(route: Route) -> None:

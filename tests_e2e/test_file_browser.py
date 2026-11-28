@@ -22,8 +22,8 @@ if TYPE_CHECKING:
 def test_browser_navigation_and_back(
     page: Page, make_server: Callable[..., E2EServer], tmp_path: Path, monkeypatch: MonkeyPatch
 ) -> None:
-    from jailbee.web import files
     from jailbee.config import Config
+    from jailbee.web import files
 
     monkeypatch.setattr(files, "load_repo_config", lambda path: Config())
 

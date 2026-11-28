@@ -32,8 +32,8 @@ def open_files(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
 ) -> str:
-    from jailbee.web import files
     from jailbee.config import Config
+    from jailbee.web import files
 
     cfg = Config()
     monkeypatch.setattr(files, "load_repo_config", lambda path: cfg)
