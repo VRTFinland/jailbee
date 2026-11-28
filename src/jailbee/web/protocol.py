@@ -36,7 +36,8 @@ from jailbee.state_service.protocol import UserNotification
 # 17 adds repository and global menus, including browser-view destinations.
 # 20 adds slash-separated grouped sections within the container More menu.
 # 21 adds service-produced user notifications and scoped resolution.
-PROTOCOL_VERSION = 21
+# 22 adds generic per-connection notification visibility.
+PROTOCOL_VERSION = 22
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -232,6 +233,11 @@ class UserNotifications(_Message):
     entries: list[UserNotification]
 
 
+class NotificationVisibility(_Message):
+    type: Literal["notification_visibility"] = "notification_visibility"
+    visible: bool
+
+
 class ResolveUserNotification(_Message):
     type: Literal["resolve_notification"] = "resolve_notification"
     key: str = Field(max_length=2048)
@@ -275,6 +281,7 @@ ClientMessage = Annotated[
     | AnswerQuestion
     | QuestionAttention
     | ResolveUserNotification
+    | NotificationVisibility
     | GetBulkActions
     | RunBulkAction
     | RunMenuItem,
@@ -296,6 +303,7 @@ _CLIENT: TypeAdapter[
     | AnswerQuestion
     | QuestionAttention
     | ResolveUserNotification
+    | NotificationVisibility
     | GetBulkActions
     | RunBulkAction
     | RunMenuItem
@@ -318,6 +326,7 @@ def decode_client(
     | AnswerQuestion
     | QuestionAttention
     | ResolveUserNotification
+    | NotificationVisibility
     | GetBulkActions
     | RunBulkAction
     | RunMenuItem

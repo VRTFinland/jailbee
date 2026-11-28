@@ -60,6 +60,11 @@ class FakeSnapshotSource:
     user_notifications: dict[str, Any] = field(default_factory=dict)
     history: ResourceHistory = field(default_factory=ResourceHistory)
 
+    notification_generation: int | None = 1
+
+    def notification_connection(self) -> int | None:
+        return self.notification_generation
+
     def notifications(self) -> dict[str, Any]:
         return dict(self.user_notifications)
 

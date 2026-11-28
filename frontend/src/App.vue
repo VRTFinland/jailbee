@@ -12,14 +12,28 @@ import {useDashboard} from "./dashboard"
 import {rememberResumePath, takeResumePath} from "./router"
 import {createNotificationBadge} from "./notificationBadge"
 import {BrowserNotifications} from './browserNotifications'
+import {restorePush} from './pushNotifications'
 
 const route = useRoute()
 const router = useRouter()
 const dashboard = useDashboard()
 const notificationBadge = createNotificationBadge()
+const pushActive = ref(false)
+let pushEpoch = 0
+watch(() => dashboard?.state.notificationSettings?.browser_enabled, async enabled => {
+    const epoch = ++pushEpoch
+    pushActive.value = false
+    if (enabled) {
+        try { const active = await restorePush(); if (epoch === pushEpoch) pushActive.value = active } catch { /* Native fallback remains available. */ }
+    }
+})
+function publishVisibility() { dashboard?.notificationVisibility(!document.hidden) }
+watch(() => dashboard?.state.connected, connected => { if (connected) publishVisibility() })
+onMounted(() => document.addEventListener('visibilitychange', publishVisibility))
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', publishVisibility))
 const browserNotifications = new BrowserNotifications(target => router.push(target), key => dashboard?.resolveNotification(key))
-watch(() => [dashboard?.state.notifications, dashboard?.state.notificationSettings] as const, ([notices, prefs]) => {
-    if (prefs) browserNotifications.update(notices ?? [], prefs)
+watch(() => [dashboard?.state.notifications, dashboard?.state.notificationSettings, pushActive.value] as const, ([notices, prefs, active]) => {
+    if (prefs) browserNotifications.update(notices ?? [], prefs, active)
 }, {deep: true})
 watch(() => dashboard?.state.notifications.filter(entry => !entry.resolved).length ?? 0,
     count => notificationBadge.update(count), {immediate: true})

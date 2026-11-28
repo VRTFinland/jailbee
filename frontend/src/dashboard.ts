@@ -316,6 +316,10 @@ export class Dashboard {
         }
     }
 
+    notificationVisibility(visible: boolean): void {
+        this.socket?.send({type: 'notification_visibility', v: PROTOCOL_VERSION, visible})
+    }
+
     resolveNotification(key: string): void {
         this.socket?.send({type: 'resolve_notification', v: PROTOCOL_VERSION, key})
     }

@@ -47,6 +47,7 @@ from jailbee.web.protocol import (
     QuestionAttention,
     QuestionResolved,
     ResolveUserNotification,
+    NotificationVisibility,
     RunBulkAction,
     RunMenuItem,
     ServerHello,
@@ -262,6 +263,7 @@ async def _receive(
     authorized: Authorized,
     outbox: _Outbox,
     actions: BrowserActions,
+    session_id: int,
 ) -> None:
     """Dispatch client messages until the browser disconnects.
 
@@ -286,6 +288,10 @@ async def _receive(
                         refusal = actions.answer(message)
                         if refusal is not None:
                             await outbox.send(refusal)
+                elif isinstance(message, NotificationVisibility):
+                    if not await authorized():
+                        return
+                    ctx.push_delivery.set_visible(outbox, session_id, message.visible)
                 elif isinstance(message, ResolveUserNotification):
                     if not await authorized():
                         return
@@ -409,7 +415,7 @@ async def websocket_endpoint(ws: WebSocket) -> None:
     actions = BrowserActions(ctx, session.device_name)
     tasks = [
         asyncio.create_task(_push(ctx, subscriber, authorized, outbox, follows, actions)),
-        asyncio.create_task(_receive(ws, follows, ctx, authorized, outbox, actions)),
+        asyncio.create_task(_receive(ws, follows, ctx, authorized, outbox, actions, session.id)),
     ]
     try:
         done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
@@ -423,5 +429,6 @@ async def websocket_endpoint(ws: WebSocket) -> None:
                 task.result()  # a send to a closed socket ends the push loop
     finally:
         ctx.card_listeners.pop(outbox, None)
+        ctx.push_delivery.disconnect(outbox)
         follows.close()
         ctx.hub.detach(subscriber)

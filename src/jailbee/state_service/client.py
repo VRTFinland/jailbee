@@ -156,6 +156,7 @@ class StateClient:
         self._sock: socket.socket | None = None
         self._latest: Snapshot | None = None
         self._notifications: dict[str, UserNotification] = {}
+        self._notifications_synced = False
         self._action_entries: dict[int, ActionEntry] = {}
         self._action_questions: dict[int, ActionQuestion] = {}
         self._replay_questions: dict[int, ActionQuestion] | None = None
@@ -314,6 +315,11 @@ class StateClient:
                 raise StateServiceUnavailable("state service disconnected")
             self._sock.sendall(encode(request))
 
+    def notification_connection(self) -> int | None:
+        """Generation only after the authoritative notification replay arrives."""
+        with self._lock:
+            return self._connection_generation if self._sock is not None and self._notifications_synced else None
+
     def action_connection(self) -> int | None:
         """Generation of the connected socket after its action replay completes."""
         with self._lock:
@@ -417,6 +423,7 @@ class StateClient:
                 self._sock = sock
                 self._connection_generation += 1
                 self._action_synced = False
+                self._notifications_synced = False
                 # Replayed under the lock, so a concurrent `set_active` lands
                 # wholly before this send (and is what we replay) or after it.
                 if not self._active:
@@ -455,6 +462,7 @@ class StateClient:
         if isinstance(message, Notifications):
             with self._lock:
                 self._notifications = {entry.key: entry for entry in message.entries}
+                self._notifications_synced = True
             self._notify()
             return False
         if isinstance(message, ActionViewReply):
@@ -476,6 +484,7 @@ class StateClient:
                 self._replay_entries = {}
                 self._replay_questions = {}
                 self._notifications = {}
+                self._notifications_synced = False
             return False
         if isinstance(message, ActionSyncEnd):
             with self._lock:

@@ -26,7 +26,7 @@ export class BrowserNotifications {
     private shown = new Map<string, Notification>()
     constructor(private open: (target: RouteLocationRaw) => unknown, private resolve: (key: string) => void) {}
 
-    update(notices: UserNotification[], settings: NotificationSettings): void {
+    update(notices: UserNotification[], settings: NotificationSettings, pushActive = false): void {
         const active = new Set(notices.filter(n => !n.resolved).map(n => n.key))
         for (const [key, notification] of this.shown) {
             if (!active.has(key) || !settings.browser_enabled || !settings.enabled_types.includes(notices.find(n => n.key === key)!.type)) {
@@ -38,7 +38,7 @@ export class BrowserNotifications {
             const signature = JSON.stringify([notice.title, notice.body, notice.created_at, notice.resolved])
             if (this.seen.get(notice.key) === signature) continue
             this.seen.set(notice.key, signature)
-            if (notice.resolved || !settings.browser_enabled || !settings.enabled_types.includes(notice.type)
+            if (pushActive || notice.resolved || !settings.browser_enabled || !settings.enabled_types.includes(notice.type)
                 || !document.hidden || !globalThis.isSecureContext || typeof Notification === 'undefined' || Notification.permission !== 'granted') continue
             try {
                 this.shown.get(notice.key)?.close()

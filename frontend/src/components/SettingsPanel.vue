@@ -3,6 +3,7 @@
 // login session, which lives on the server (`GET/PUT /api/session`).
 import {computed, onMounted, ref} from "vue"
 import {notificationTypes} from '../browserNotifications'
+import {enablePush, disablePush} from '../pushNotifications'
 import {useRouter} from "vue-router"
 import {fetchSession, logout, renameSession} from "../api"
 import {useDashboard} from "../dashboard"
@@ -68,9 +69,11 @@ async function enableBrowserNotifications(enabled: boolean) {
             notificationPermissionError.value = 'Notification permission was not granted. Allow notifications in your browser site settings to enable them.'
             return
         }
+        if (enabled) await enablePush()
+        else await disablePush()
         await dashboard.saveNotificationSettings({...dashboard.state.notificationSettings, browser_enabled: enabled})
     } catch {
-        notificationPermissionError.value = 'Notification permission could not be requested in this browser.'
+        notificationPermissionError.value = 'Notifications could not be enabled. Check browser permission and the connection, then try again.'
     } finally { permissionPending.value = false }
 }
 function toggleNotificationType(type: import('../protocol').UserNotificationType, enabled: boolean) {
