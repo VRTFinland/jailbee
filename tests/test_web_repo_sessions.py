@@ -490,7 +490,9 @@ def test_image_requests_bound_concurrent_record_reads(
     active = 0
     peak = 0
     two_started = threading.Event()
+    third_started = threading.Event()
     release = threading.Event()
+    ready = threading.Barrier(6)
 
     def read(*args: object) -> tuple[str, bytes]:
         nonlocal active, peak
@@ -499,6 +501,8 @@ def test_image_requests_bound_concurrent_record_reads(
             peak = max(peak, active)
             if active == 2:
                 two_started.set()
+            if active > 2:
+                third_started.set()
         assert release.wait(10)
         with lock:
             active -= 1
@@ -506,15 +510,20 @@ def test_image_requests_bound_concurrent_record_reads(
 
     monkeypatch.setattr("jailbee.web.routes.repo_routes.read_image", read)
     url = f"/api/repos/alpha/sessions/claude/{SESSION_B}/images/0/0/{'a' * 64}"
+
+    def request() -> int:
+        ready.wait(timeout=10)
+        return client.get(url).status_code
+
     with ThreadPoolExecutor(max_workers=6) as pool:
-        requests = [pool.submit(client.get, url) for _ in range(6)]
+        requests = [pool.submit(request) for _ in range(6)]
         try:
             assert two_started.wait(10)
-            # Let any incorrectly unbounded reads join the blocked pair.
-            assert not release.wait(0.2)
+            # Synchronized callers get time to expose an unbounded third read.
+            assert not third_started.wait(1)
         finally:
             release.set()
-        assert all(request.result().status_code == 200 for request in requests)
+        assert all(request.result() == 200 for request in requests)
     assert peak == 2
 
 
