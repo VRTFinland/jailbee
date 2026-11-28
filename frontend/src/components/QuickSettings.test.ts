@@ -115,6 +115,62 @@ describe("Quick settings", () => {
         }
     })
 
+    it("repaginates when menu rows appear while open on e-ink", async () => {
+        vi.stubGlobal("innerHeight", 180)
+        const geometry = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+            return {top: this.classList.contains("quick-panel") ? 50 : 0, height: 50} as DOMRect
+        })
+        try {
+            settings.displayProfile = "eink"
+            settings.showTitleBar = false
+            const wrapper = await menu("session")
+            await wrapper.setProps({canJumpToEnd: true})
+            await flushPromises()
+            expect((wrapper.get('[aria-label="Jump to end"]').element as HTMLElement).hidden).toBe(true)
+        } finally { geometry.mockRestore(); vi.unstubAllGlobals() }
+    })
+
+    it("repaginates live session changes in More sessions on e-ink", async () => {
+        vi.stubGlobal("innerHeight", 180)
+        const geometry = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+            return {top: this.classList.contains("quick-panel") ? 50 : 0, height: 50} as DOMRect
+        })
+        try {
+            settings.displayProfile = "eink"
+            const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+            const sessions = [{agent: "claude", state: "idle", session_id: "one", latest_task: "First", activity_age_seconds: 4}]
+            dashboard.state.view = {seq: 1, gathered_at: "", columns: [], repos: [{prefix: "repo", containers: [{name: "box", state: "Running", phase: null, card: {sessions}} as never]}]}
+            const router = createRouter({history: createMemoryHistory(), routes: [{path: "/", component: {template: "<div />"}}]})
+            await router.push("/")
+            const wrapper = mount(QuickSettings, {props: {context: "session"}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+            mounted.push(wrapper)
+            await wrapper.get('[aria-label="Quick settings"]').trigger("click")
+            await wrapper.get('[data-action="sessions"]').trigger("click")
+            dashboard.state.view.repos[0]!.containers[0]!.card!.sessions!.push({agent: "claude", state: "waiting", session_id: "two", latest_task: "Second", activity_age_seconds: 1} as never)
+            await flushPromises()
+            const second = wrapper.findAll('.session-row').find(row => row.text().includes("Second"))!
+            expect((second.element as HTMLElement).hidden).toBe(true)
+        } finally { geometry.mockRestore(); vi.unstubAllGlobals() }
+    })
+
+    it("returns to the visible origin page from a submenu on e-ink", async () => {
+        vi.stubGlobal("innerHeight", 180)
+        const geometry = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+            return {top: this.classList.contains("quick-panel") ? 50 : 0, height: 50} as DOMRect
+        })
+        try {
+            settings.displayProfile = "eink"
+            const wrapper = await menu("session")
+            await wrapper.get('[role="dialog"]').trigger("keydown", {key: "PageDown"})
+            await wrapper.get('[data-action="jump"]').trigger("click")
+            await wrapper.get('[data-action="back"]').trigger("click")
+            await flushPromises()
+            const jump = wrapper.get('[data-action="jump"]').element as HTMLElement
+            expect(jump.hidden).toBe(false)
+            expect(document.activeElement).toBe(jump)
+        } finally { geometry.mockRestore(); vi.unstubAllGlobals() }
+    })
+
     it("does not restore trigger focus on navigation", async () => {
         const wrapper = await menu()
         const icon = wrapper.get('button[aria-label="Quick settings"]')

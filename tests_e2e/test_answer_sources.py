@@ -154,7 +154,7 @@ def test_reused_question_numbers_keep_source_order_and_qualified_send_after_relo
     with transcript.open("a") as stream:
         stream.write(record(3, "assistant", "❓ **Q1** - **Second owner**: Who?"))
     server.watches.open[-1].fire()
-    expect(panel.get_by_role("button", name="Show Q1 in conversation")).to_contain_text("older")
+    expect(panel.get_by_role("button", name=re.compile(r"^Show Q1 in conversation"))).to_contain_text("older")
     panel.get_by_role("button", name="Next (Enter)").click()
     panel.get_by_role("textbox", name="Answer", exact=True).fill("Second team")
     panel.get_by_role("button", name="Previous (Shift+Enter)").click()

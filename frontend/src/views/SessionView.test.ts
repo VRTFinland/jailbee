@@ -239,7 +239,7 @@ describe("SessionView", () => {
         updateSettings({agentContext: "collapsed"})
         await flushPromises()
         expect(queryByRole(wrapper.element, "button", {name: "Expand answers"})).toBeNull()
-        expect(wrapper.get('[aria-label="Show Q12 in conversation"]').text()).toContain("older")
+        expect(wrapper.get('[aria-label^="Show Q12 in conversation"]').text()).toContain("older")
         expect(document.activeElement).toBe(note)
         expect(note.value).toBe("keep focus")
         expect(queryByRole(wrapper.element, "textbox", {name: "Message agent"})).toBeNull()

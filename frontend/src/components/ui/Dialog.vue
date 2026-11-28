@@ -95,6 +95,8 @@ onBeforeUnmount(() => window.removeEventListener("resize", place))
 }
 .ui-dialog[data-placement="popover"] {
     inset: auto;
+    box-sizing: border-box;
+    overflow-y: auto;
     width: min(22rem, calc(100vw - var(--md-space-32)));
     max-height: none;
     padding: var(--md-space-8);

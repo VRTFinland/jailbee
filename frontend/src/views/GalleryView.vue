@@ -355,16 +355,16 @@ function typeStyle(token: string): Record<string, string> {
 
                     <div class="group">
                         <h3 class="group-title">Answer open</h3>
-                        <AnswerPanel :set="sampleQuestions" :available="true" initial-open />
+                        <AnswerPanel :set="sampleQuestions" :available="true" />
                     </div>
                     <div class="group">
                         <h3 class="group-title">Answer unavailable</h3>
-                        <AnswerPanel :set="sampleQuestions" :available="false" initial-open />
+                        <AnswerPanel :set="sampleQuestions" :available="false" />
                     </div>
 
                     <div class="group">
                         <h3 class="group-title">Answer merged sources</h3>
-                        <AnswerPanel :set="mergedQuestions" :available="true" initial-open />
+                        <AnswerPanel :set="mergedQuestions" :available="true" />
                     </div>
                     <div class="group">
                         <h3 class="group-title">Images</h3>
@@ -427,7 +427,7 @@ function typeStyle(token: string): Record<string, string> {
                     </div>
                     <div class="group">
                         <h3 class="group-title">Answer discard confirmation</h3>
-                        <AnswerPanel :set="sampleQuestions" :available="true" initial-open />
+                        <AnswerPanel :set="sampleQuestions" :available="true" />
                     </div>
                 </section>
             </template>

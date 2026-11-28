@@ -46,7 +46,12 @@ async function setView(next: "main" | "jump" | "sessions") {
     page.value = 0
     await nextTick()
     paginate()
-    panel()?.querySelector<HTMLElement>(next !== "main" ? '[data-action="back"]' : returning === "sessions" ? '[data-action="sessions"]' : '[data-action="jump"]')?.focus()
+    const target = panel()?.querySelector<HTMLElement>(next !== "main" ? '[data-action="back"]' : returning === "sessions" ? '[data-action="sessions"]' : '[data-action="jump"]')
+    if (next === "main" && target) {
+        const originPage = pages.findIndex(rows => rows.includes(target))
+        if (originPage >= 0) { page.value = originPage; showPage() }
+    }
+    target?.focus()
 }
 function selectJump(target: string) {
     void close()
@@ -122,6 +127,9 @@ function turn(delta: number) {
     showPage()
     panel()?.focus({preventScroll: true})
 }
+watch(() => [live.value, prompts.value, props.canJumpToEnd, props.followCount, props.followAttention, settings.showTitleBar], () => {
+    if (open.value) void nextTick(paginate)
+}, {flush: "post"})
 watch(() => [props.context, settings.bodyFontSize, settings.displayProfile], () => {
     page.value = 0
     void nextTick(paginate)
@@ -240,7 +248,6 @@ onBeforeUnmount(() => {
 .follow-count { position: absolute; top: 0; right: 0; pointer-events: none; min-width: var(--md-space-16); text-align: center; border-radius: var(--md-shape-full); background: var(--md-surface-container-highest); color: var(--md-on-surface); font-size: var(--md-type-label-small-size); }
 .follow-count.attention { min-height: var(--md-space-16); border: 1px solid var(--md-on-surface); background: var(--md-primary); color: var(--md-on-primary); }
 .menu-row[hidden], .menu-pages[hidden] { display: none; }
-:deep(.quick-panel[data-placement="popover"]) { box-sizing: border-box; overflow-y: auto; }
 .session-row { gap: var(--md-space-8); }
 .session-row > span:last-child { min-width: 0; flex: 1; }
 .session-row > span:last-child > span, .session-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

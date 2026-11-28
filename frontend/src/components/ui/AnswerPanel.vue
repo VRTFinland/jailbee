@@ -9,7 +9,7 @@ import type {AnswerStep} from "../../composables/useAnswerSets"
 
 type PanelQuestion = Question & Partial<AnswerStep>
 
-const props = withDefaults(defineProps<{set: {questions: PanelQuestion[]}; available: boolean; busy?: boolean; answers?: Answer[]; initialOpen?: boolean; visible?: boolean}>(), {initialOpen: false, visible: true})
+const props = withDefaults(defineProps<{set: {questions: PanelQuestion[]}; available: boolean; busy?: boolean; answers?: Answer[]; visible?: boolean}>(), {visible: true})
 const emit = defineEmits<{send: [text: string]; show: [index: number]; discard: []; "write-message": []; "update:answers": [value: Answer[]]}>()
 const localAnswers = ref(initialAnswers(props.set))
 const answers = computed(() => props.answers ?? localAnswers.value)
@@ -128,7 +128,7 @@ function answerKey(event: KeyboardEvent) {
 <template>
     <aside ref="root" class="answer-panel" aria-label="Answer questions" tabindex="-1" @keydown="answerKey($event)">
         <header class="panel-header">
-            <button v-if="question" type="button" class="question-title ui-focus-ring" :aria-label="`Show Q${question.number} in conversation`" :title="`Q${question.number} · ${question.title} — ${question.body}`" @click="emit('show', step)">{{ `Q${question.number}${question.older ? ' · older' : ''} · ${question.title} — ${question.body}` }}</button>
+            <button v-if="question" type="button" class="question-title ui-focus-ring" :aria-label="`Show Q${question.number} in conversation${question.sourceLabel && (question.older || set.questions.filter(q => q.number === question.number).length > 1) ? ` · ${question.sourceLabel}` : ''}`" :title="`Q${question.number}${question.sourceLabel && (question.older || set.questions.filter(q => q.number === question.number).length > 1) ? ` · ${question.sourceLabel}` : ''} · ${question.title} — ${question.body}`" @click="emit('show', step)">{{ `Q${question.number}${question.older ? ' · older' : ''} · ${question.title} — ${question.body}` }}</button>
             <IconButton target="phone-row" icon="edit-square" label="Write message" @click="emit('write-message')" />
             <slot name="header" />
         </header>
