@@ -132,7 +132,7 @@ status and collapsed samples in every theme and display profile. Page shortcuts
 `j`, `/`, `.` and `?` open the quick menu's Jump to submenu, focus messaging, open answers and show the
 shortcut reference. The reference uses `Dialog` and the same registry as the
 page handler; QuickSettings offers it too. In answers, letters and arrows select,
-`y` accepts a yes recommendation, Enter advances or fills the message draft, Shift+Enter
+`y` accepts a yes recommendation, Enter advances or sends on the last step, Shift+Enter
 goes back, and Tab reaches the note. Shift+Enter inserts a newline in a free
 answer; Esc, then Shift+Enter goes back. Escape from a note returns to its answer
 control; from a free answer it focuses the section; elsewhere it collapses the composer.

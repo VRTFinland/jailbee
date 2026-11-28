@@ -525,13 +525,13 @@ chip switches back, retaining drafts.
 Reader keyboard shortcuts: `j` opens Jump, `/` focuses the message field on fine-pointer devices, `.`
 opens answers, and `?` opens the shortcut reference (also in quick settings).
 In answers, option letters or arrow keys select, `y` accepts a yes recommendation,
-Enter advances or fills the message field at the last step, Shift+Enter goes back, Tab reaches the
+Enter advances or sends on the last step, Shift+Enter goes back, Tab reaches the
 note, and Escape leaves a text field or folds answers. In e-ink, `n`/`m` and
 PageUp/PageDown turn pages; use arrows for options labelled `n` or `m`. Page
 shortcuts do not run while typing, during composition, or over a dialog.
 
-Delivered appears only when the ordinary user entry reaches the followed
-transcript. A send while Claude waits at a terminal dialog is refused with `waiting_at_dialog`
+Delivery is confirmed when the ordinary user entry reaches the followed
+transcript; no separate Delivered status is shown in the composer. A send while Claude waits at a terminal dialog is refused with `waiting_at_dialog`
 and the message `The agent is waiting at a dialog in the terminal; answer it there first.`
 No paste or Enter is sent; the CLI exits nonzero. Claude queues sends while busy
 and replaces its ghost suggestion; pasted text joins real text already typed in
