@@ -694,7 +694,7 @@ def test_multipart_refusal_and_unexpected_paste_failure_are_audited(home, monkey
         url = f"/api/repos/alpha/sessions/claude/{SESSION_A}/messages"
         json_response = client.post(url, json={"text": "hello"})
         multipart_response = client.post(
-            url, data={"text": "hello"}, files={"files": ("a", b"abc")}
+            url, data={"text": "hello"}, files=[("files", ("a", b"abc")), ("files", ("b", b"more"))]
         )
         assert json_response.json()["code"] == ("no_live_session" if failure == "target" else "delivery_error")
         if failure == "write":
@@ -707,11 +707,11 @@ def test_multipart_refusal_and_unexpected_paste_failure_are_audited(home, monkey
         assert events[0][0].method == ("no_live_session" if failure == "target" else "delivery_error")
         assert events[-1][0].method == {"target": "no_live_session", "paste": "delivery_error", "write": "upload_error"}[failure]
         records = json.loads(events[-1][0].source)["attachments"]
-        assert len(records) == (0 if failure == "target" else 1)
+        assert len(records) == (0 if failure == "target" else 2)
         if failure == "write":
-            assert records[0]["name"] == "a"
-            assert records[0]["size"] == 3
-    assert incus.exec_bytes.call_count == {"target": 0, "paste": 1, "write": 2}[failure]
+            assert [record["name"] for record in records] == ["a", "b"]
+            assert [record["size"] for record in records] == [3, 4]
+    assert incus.exec_bytes.call_count == {"target": 0, "paste": 2, "write": 2}[failure]
 
 
 @pytest.mark.parametrize("body, content_type", [

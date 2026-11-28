@@ -151,15 +151,6 @@ def write(
             name = re.sub(r"[^A-Za-z0-9._-]", "_", attachment.name).lstrip(".")[:120] or "file"
             filename = f"{time.time_ns()}-{uuid.uuid4().hex[:8]}-{name}"
             path = f"/tmp/jailbee-uploads/{session}/{filename}"
-            cmd = (
-                "umask 077; python3 -c "
-                + shlex.quote(_WRITE)
-                + " "
-                + shlex.quote(session)
-                + " "
-                + shlex.quote(filename)
-            )
-            attempted.append(path)
             digest = hashlib.sha256()
             size = 0
             while chunk := attachment.file.read(65536):
@@ -169,6 +160,20 @@ def write(
             written.append(
                 {"name": attachment.name[:255], "size": size, "sha256": digest.hexdigest(), "path": path}
             )
+        for attachment, record in zip(files, written, strict=True):
+            path = str(record["path"])
+            filename = path.rsplit("/", 1)[-1]
+            size = record["size"]
+            assert isinstance(size, int)
+            cmd = (
+                "umask 077; python3 -c "
+                + shlex.quote(_WRITE)
+                + " "
+                + shlex.quote(session)
+                + " "
+                + shlex.quote(filename)
+            )
+            attempted.append(path)
             # Allow startup plus one second per MiB; even a stalled exec must finish.
             result = incus.exec_bytes(
                 owner, ["runuser", "-u", CONTAINER_USERNAME, "--", "bash", "-c", cmd],
