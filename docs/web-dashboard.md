@@ -259,7 +259,9 @@ text and secrets. **Cancel** aborts the question; **Later** leaves it waiting
 in the queue on this tab. Questions from an action started here open while you
 are with that action. Questions from another tab or terminal dashboard wait in
 the queue instead. Any permitted dashboard can answer; the first answer wins.
-A read-only question explains why it cannot be answered here.
+A read-only question explains why it cannot be answered here. Repo-free actions
+such as Stop all are hidden entirely if they could touch repositories excluded
+from this browser's current scope, including their output and questions.
 
 The title-bar badge counts running actions and actions needing attention.
 Open it for the shared notification queue, a desktop drawer or phone sheet.
@@ -273,6 +275,8 @@ Closing the browser never aborts a running action or answers its question.
 Shift-click, Ctrl-click or long-press a card to enter selection mode. Click to
 toggle cards, Shift-click to select a range, then choose a bulk action from
 the bottom bar. Only actions allowed for every selected container appear.
+Git actions run sequentially once per repository; parallel lifecycle actions
+launch once per container without waiting for another container's question.
 Escape or the close button clears selection.
 
 Accounts is read-only: login management stays on the host. The egress panel
