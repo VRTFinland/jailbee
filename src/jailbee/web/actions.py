@@ -2,13 +2,21 @@
 from __future__ import annotations
 
 import secrets
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from jailbee.dashboard.commands import check_dashboard_command, dashboard_action_argv
+from jailbee.dashboard.menus import (
+    ATTACH_VERBS,
+    actions_for_container,
+    global_action_argv,
+    global_menu_actions,
+    repository_action_argv,
+    repository_menu_actions,
+)
 from jailbee.dashboard.notifications import NotificationQueue, QueueEntry
 from jailbee.dashboard.questions import QuestionRouter
 from jailbee.web.protocol import ActionQuestions, AnswerQuestion, QuestionAttention, QuestionRefused
-from jailbee.dashboard.menus import ATTACH_VERBS, actions_for_container
 from jailbee.remote_ssh.router import RouteError
 from jailbee.state_service.protocol import RunAction
 from jailbee.web import auth_admin
@@ -37,8 +45,8 @@ class BrowserActions:
     def __init__(self, ctx: WebContext, device: str) -> None:
         self.ctx = ctx
         self.device = device
-        self.items: dict[str, tuple[str, str]] = {}
-        self.ids: dict[tuple[str, str], str] = {}
+        self.items: dict[str, tuple[str, str, str]] = {}
+        self.ids: dict[tuple[str, str, str], str] = {}
         self.runs: dict[int, str] = {}
         self.rejections: set[int] = set()
         self.last_state: ActionState | None = None
@@ -93,22 +101,54 @@ class BrowserActions:
     def menus(self) -> ActionMenus:
         if self.ctx.deps.action_policy.commands.mode == "disabled":
             return ActionMenus(disabled=True)
-        containers: dict[str, list[dict[str, str | bool]]] = {}
-        live = set()
-        for name, leaves in self.available().items():
+        live: set[tuple[str, str, str]] = set()
+
+        def wire(kind: str, name: str, leaves: list[tuple[str, str]]) -> list[dict[str, str | bool]]:
             items: list[dict[str, str | bool]] = []
             for label, verb in leaves:
-                key = (name, verb)
+                key = (kind, name, verb)
                 live.add(key)
                 item_id = self.ids.setdefault(key, secrets.token_urlsafe(18))
-                self.items[item_id] = key
-                items.append({"id": item_id, "label": label, "section": section(verb),
-                              "danger": verb == "destroy"})
-            if items:
-                containers[name] = items
+                item: dict[str, str | bool] = {"id": item_id, "label": label,
+                    "section": section(verb) if kind == "container" else "",
+                    "danger": verb in {"destroy", "prune", "global-stop-all"}}
+                view = {"global-accounts": "accounts", "global-queue": "notifications", "global-help": "help"}.get(verb)
+                if kind == "global" and view:
+                    item["view"] = view
+                items.append(item)
+            return items
+
+        containers = {name: wire("container", name, leaves) for name, leaves in self.available().items() if leaves}
+        repositories = {prefix: wire("repository", prefix, leaves) for prefix, leaves in self.repositories().items() if leaves}
+        global_actions = wire("global", "", self.globals())
         self.ids = {key: value for key, value in self.ids.items() if key in live}
         self.items = {value: key for key, value in self.ids.items()}
-        return ActionMenus(disabled=False, containers=containers or None)
+        return ActionMenus(disabled=False, containers=containers or None,
+                           repositories=repositories or None, global_actions=global_actions or None)
+
+    def filtered(self, leaves: list[tuple[str, str]], *, global_menu: bool = False) -> list[tuple[str, str]]:
+        allowed = []
+        for label, verb in leaves:
+            argv = global_action_argv(verb) if global_menu else repository_action_argv(verb)
+            try:
+                if argv is not None:
+                    check_dashboard_command(argv, self.ctx.deps.action_policy, transport="web",
+                                            excluded_prefixes=self.ctx.scope.excluded)
+            except RouteError:
+                continue
+            allowed.append((label, verb))
+        return allowed
+
+    def repositories(self) -> dict[str, list[tuple[str, str]]]:
+        snapshot = self.ctx.hub.latest()
+        return {group.prefix: self.filtered(repository_menu_actions(group, self.ctx.deps.action_policy, transport="web"))
+                for group in snapshot.groups if self.ctx.scope.allows(group.prefix)} if snapshot else {}
+
+    def globals(self) -> list[tuple[str, str]]:
+        snapshot = self.ctx.hub.latest()
+        return self.filtered(global_menu_actions(self.ctx.deps.action_policy, transport="web", frontend="web",
+            remote=True, resumable_repos=[prefix for prefix in snapshot.resumable_repos
+                if prefix is not None and self.ctx.scope.allows(prefix)] if snapshot else []), global_menu=True)
 
     def audit(self, event: auth_admin.AuthEventKind, source: str) -> None:
         auth_admin.record_event(self.ctx.deps.engine, event, clock=self.ctx.deps.clock,
@@ -119,20 +159,31 @@ class BrowserActions:
             choice = self.items.get(message.item_id)
             if choice is None:
                 raise ValueError("Unknown or stale menu item")
-            name, verb = choice
-            if verb not in {v for _, v in self.available().get(name, [])}:
+            kind, name, verb = choice
+            leaves = (self.available().get(name, []) if kind == "container" else
+                      self.repositories().get(name, []) if kind == "repository" else self.globals())
+            if verb not in {v for _, v in leaves}:
                 raise ValueError("Unknown or stale menu item")
             snapshot = self.ctx.hub.latest()
-            assert snapshot is not None
-            group = next(g for g in snapshot.groups if any(c.name == name for c in g.containers))
-            if group.repo_root is None:
-                raise ValueError("Repository unavailable")
-            argv = dashboard_action_argv(verb, name)
+            if kind == "global":
+                argv = global_action_argv(verb)
+                if argv is None:
+                    raise ValueError("This menu item opens a browser view")
+                root, prefix = str(Path.home()), ""
+                name = "Host"
+            else:
+                assert snapshot is not None
+                group = next(g for g in snapshot.groups if
+                    (g.prefix == name if kind == "repository" else any(c.name == name for c in g.containers)))
+                if group.repo_root is None:
+                    raise ValueError("Repository unavailable")
+                root, prefix = group.repo_root, group.prefix
+                argv = repository_action_argv(verb) if kind == "repository" else dashboard_action_argv(verb, name)
             check_dashboard_command(argv, self.ctx.deps.action_policy, transport="web",
                                     excluded_prefixes=self.ctx.scope.excluded)
             entry_id = secrets.randbelow(2**52 - 1) + 1
-            request = RunAction(entry_id, argv, group.repo_root, name, self.device, "web",
-                                group.repo_root, group.prefix,
+            request = RunAction(entry_id, argv, root, name, self.device, "web",
+                                root, prefix,
                                 excluded_prefixes=sorted(self.ctx.scope.excluded),
                                 owner_id=self.ctx.hub.source.dashboard_id)
             self.ctx.hub.source.run_action(request)

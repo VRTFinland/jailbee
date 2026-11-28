@@ -797,7 +797,7 @@ Reachable from both dashboards: `e` (repo) and `E` (global) in
 
 ### `jailbee new [NAME] [BASE]`
 
-`NAME` left out (without `--current`/`--pr`) is asked for on a terminal; without one it exits 2 — always pass it.
+`NAME` left out (without `--current`/`--pr`) is asked for on a terminal or dashboard prompt channel; without either it exits 2. `--pr 0` asks for a positive PR number through the same prompt channel (used by the web repository menu's New from PR). Scripts should pass a positive number directly.
 
 `BASE` names the container's **base branch** (`user.jailbee.base_branch`):
 `jailbee git pull` merges into it, and status resolves the corresponding live

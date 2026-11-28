@@ -396,7 +396,9 @@ class StateServer:
     def _repo_free_action(argv: list[str]) -> bool:
         from jailbee.remote_ssh.router import command_path
 
-        return command_path(argv).startswith("orphan ")
+        path = command_path(argv)
+        return (path.startswith("orphan ") or path in {"resume", "account ls"}
+                or path == "stop" and "--all" in argv[:argv.index("--") if "--" in argv else len(argv)])
 
     def _remote_repo(self, client: _Client, root: str, cwd: str) -> tuple[str, str]:
         from jailbee.global_config import default_global_config_path, load_global_config

@@ -222,7 +222,12 @@ and desktop drawers use the shared level-2 elevation in light/dark. Under
 - Container-card context ancestors keep normal prominence. Use the card's tree
   connectors and nesting, plus the e-ink context hairline, rather than `ListRow`'s
   dimmed `context` treatment. Filtered front pages omit repositories without visible
-  containers and show one quiet/stopped aggregate footer with Show all. Repository
+  containers and show one quiet/stopped aggregate footer with Show all. An empty
+  repository with server-offered actions retains its heading so New container
+  remains reachable. Repository heading menus reuse `Menu` + `IconButton` with
+  server-owned ids, in both the front page and repository view; no new primitive.
+  QuickSettings' Actions group uses `MenuRow` for server global leaves, including
+  Notifications (the existing queue drawer) and Help (shortcuts and docs). Repository
   pages retain local quiet-container expansion. Preserve surviving cards' order
   across snapshot updates. At 48rem
   (`--md-layout-content-max`; media queries repeat its value because `var()` is

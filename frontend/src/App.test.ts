@@ -236,6 +236,78 @@ describe("App", () => {
         expect(wrapper.find('[aria-label="Answer pending question: New name?"]').exists()).toBe(false)
     })
 
+    it('starts New from an empty repository heading and opens its command question on front and repo pages', async () => {
+        setToken('tok')
+        reloadSettings()
+        settings.containerFilter = 'active'
+        const {wrapper, router, sockets} = await mountAt('/')
+        const socket = sockets[0]
+        const push = socket.handlers.onMessage
+        push({type: 'front_page', v: 17, view: {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: []}]}})
+        push({type: 'action_menus', v: 17, disabled: false, repositories: {alpha: [{id: 'new-alpha', label: 'New container…', section: '', danger: false}]}})
+        await flushPromises()
+        for (const path of ['/', '/repos/alpha']) {
+            await router.push(path)
+            await flushPromises()
+            await wrapper.get('[aria-label="Actions for repository alpha"]').trigger('click')
+            await flushPromises()
+            const item = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(item => item.textContent?.trim() === 'New container…')!
+            expect(item).toBeDefined()
+            item.click()
+            await flushPromises()
+            const request = socket.sent.filter(m => m.type === 'run_menu_item').at(-1)!
+            expect(request).toMatchObject({item_id: 'new-alpha'})
+            push({type: 'action_started', v: 17, request_id: request.request_id, entry_id: 10})
+            push({type: 'action_questions', v: 17, questions: [{entry_id: 10, question_id: 1, prompt: {id: 1, kind: 'text', question: 'Branch to work on', default: '', choices: []}, can_answer: true, reason: null, show_now: true}]})
+            await flushPromises()
+            expect(wrapper.get('[aria-label="Command question"]').text()).toContain('Branch to work on')
+            push({type: 'action_questions', v: 17, questions: []})
+            await flushPromises()
+        }
+        push({type: 'action_menus', v: 17, disabled: true})
+        await flushPromises()
+        expect(wrapper.find('[aria-label="Actions for repository alpha"]').exists()).toBe(false)
+    })
+
+    it('offers server global actions, Notifications queue, Accounts placeholder and Help with docs', async () => {
+        setToken('tok')
+        reloadSettings()
+        const {wrapper, sockets} = await mountAt('/')
+        const socket = sockets[0]
+        socket.handlers.onMessage({type: 'action_menus', v: 17, disabled: false, global_actions: [
+            {id: 'stop', label: 'Stop all…', section: '', danger: true},
+            {id: 'resume', label: 'Resume…', section: '', danger: false},
+            {id: 'accounts', label: 'Accounts', section: '', danger: false, view: 'accounts'},
+            {id: 'queue', label: 'Notifications', section: '', danger: false, view: 'notifications'},
+            {id: 'help', label: 'Help', section: '', danger: false, view: 'help'},
+        ]})
+        await flushPromises()
+        const open = async () => { await wrapper.get('[aria-label="Quick settings"][aria-haspopup]').trigger('click'); await flushPromises() }
+        const choose = async (label: string) => {
+            await open()
+            await wrapper.findAll('.quick-panel button').find(button => button.text() === label)!.trigger('click')
+            await flushPromises()
+        }
+        await choose('Resume…')
+        expect(socket.sent.filter(m => m.type === 'run_menu_item').at(-1)).toMatchObject({type: 'run_menu_item', item_id: 'resume'})
+        await choose('Stop all…')
+        expect(socket.sent.filter(m => m.type === 'run_menu_item').at(-1)).toMatchObject({type: 'run_menu_item', item_id: 'stop'})
+        await choose('Notifications')
+        expect(wrapper.get('[aria-label="Action queue"]').text()).toContain('No actions yet.')
+        await wrapper.get('[aria-label="Close action queue"]').trigger('click')
+        await choose('Accounts')
+        expect(wrapper.get('[role="dialog"][aria-label="Accounts"]').text()).toContain('Account overview is coming soon.')
+        await wrapper.get('[aria-label="Close Accounts"]').trigger('click')
+        await choose('Help')
+        expect(wrapper.get('[role="dialog"][aria-label="Help"]').text()).toContain('Keyboard shortcuts')
+        expect(wrapper.get('a[href="https://jailbee.gisgro.io/docs/remote-web/"]').exists()).toBe(true)
+        await wrapper.get('[aria-label="Close Help"]').trigger('click')
+        socket.handlers.onMessage({type: 'action_menus', v: 17, disabled: true})
+        await choose('Keyboard shortcuts')
+        // Command controls are hidden, without removing the existing reader shortcut entry.
+        expect(wrapper.find('[role="group"][aria-label="Actions"]').exists()).toBe(false)
+    })
+
     it('opens the shared queue from its badge, follows output and forwards finished dismissals', async () => {
         setToken('tok')
         settings.displayProfile = 'normal'

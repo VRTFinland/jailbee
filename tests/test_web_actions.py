@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 from fastapi.testclient import TestClient
+import pytest
 
 from jailbee.config.models_remote import RemoteWebConfig
 from jailbee.db import get_engine
@@ -267,6 +268,73 @@ def test_queue_remains_available_after_last_container_disappears():
         receive(ws, "hello")
         send(ws, "get_action_menus")
         assert receive(ws, "action_menus")["disabled"] is False
+
+
+@pytest.mark.parametrize("excluded", [False, True])
+def test_full_policy_repository_menu_contains_maintenance_but_no_host_editors(excluded):
+    factory = FakeSourceFactory(initial=snapshot())
+    deps = WebDeps(snapshot_source=factory, engine=get_engine(), pin=PinHolder(),
+                   auth_enabled=False, allow_unauthenticated_remote=True,
+                   repo_scope=RemoteRepoScope(frozenset({"hidden"}) if excluded else frozenset()),
+                   action_policy=RemoteWebConfig(commands={"mode": "full"}))
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        menus = receive(ws, "action_menus")
+        labels = {item["label"] for item in menus["repositories"]["alpha"]}
+        assert {"New container…", "New from PR…", "Prune stale containers…"} <= labels
+        assert ("Doctor" in labels) is not excluded
+        assert ("Disk usage" in labels) is not excluded
+        assert not {"Config", "Shell", "Global config"} & labels
+        global_views = {item.get("view") for item in menus["global_actions"]}
+        assert {"notifications", "help"} <= global_views
+        assert not any(item["label"] in {"Quit", "Settings", "Global config", "Resume…"} for item in menus["global_actions"])
+
+
+def test_repository_and_global_menus_are_scoped_filtered_and_fresh():
+    from tests.web_fakes import repo_group, snapshot_of
+
+    initial = snapshot_of(repo_group("alpha"), repo_group("hidden"))
+    initial = replace(initial, resumable_repos=["hidden", None])
+    factory = FakeSourceFactory(initial=initial)
+    deps = WebDeps(snapshot_source=factory, engine=get_engine(), pin=PinHolder(),
+                   auth_enabled=False, allow_unauthenticated_remote=True,
+                   repo_scope=RemoteRepoScope(frozenset({"hidden"})),
+                   action_policy=RemoteWebConfig(commands={"mode": "allowlist", "allow": ["new", "stop", "resume"]}))
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        menus = receive(ws, "action_menus")
+        assert menus["disabled"] is False
+        assert set(menus["repositories"]) == {"alpha"}
+        assert [item["label"] for item in menus["repositories"]["alpha"]] == ["New container…", "New from PR…"]
+        assert [item["label"] for item in menus["global_actions"]] == ["Stop all…", "Notifications", "Help"]
+        new = menus["repositories"]["alpha"][0]
+        assert "argv" not in new
+        # Resolve the working directory again, not from the menu's old snapshot.
+        updated = snapshot_of(replace(initial.groups[0], repo_root="/moved/alpha"), initial.groups[1], seq=2)
+        updated = replace(updated, resumable_repos=["alpha"])
+        factory.only.push(updated)
+        send(ws, "run_menu_item", request_id="new", item_id=new["id"])
+        receive(ws, "action_started")
+        assert factory.only.runs[-1].argv == ["new"]
+        assert factory.only.runs[-1].cwd == "/moved/alpha"
+        send(ws, "get_action_menus")
+        menus = receive(ws, "action_menus")
+        resume = next(item for item in menus["global_actions"] if item["label"] == "Resume…")
+        for item in (menus["global_actions"][0], resume):
+            send(ws, "run_menu_item", request_id=item["label"], item_id=item["id"])
+            receive(ws, "action_started")
+            request = factory.only.runs[-1]
+            assert request.argv in (["stop", "--all"], ["resume"])
+            assert request.prefix == ""
+            assert request.excluded_prefixes == ["hidden"]
+        factory.only.push(initial)
+        send(ws, "run_menu_item", request_id="stale-resume", item_id=resume["id"])
+        assert "stale" in receive(ws, "action_rejected")["reason"]
+        assert len(factory.only.runs) == 3
 
 
 def test_queue_replay_and_finishing_entry_reach_both_tabs():

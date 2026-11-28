@@ -34,6 +34,8 @@ export type SocketFactory = (handlers: SocketHandlers) => SocketLike
 export interface DashboardState {
     actionsDisabled: boolean
     actionMenus: Record<string, ActionMenuItem[]>
+    repositoryMenus: Record<string, ActionMenuItem[]>
+    globalActions: ActionMenuItem[]
     actionEntries: ActionEntry[]
     commandQuestions: PendingCommandQuestion[]
     activeQuestion: PendingCommandQuestion | null
@@ -81,6 +83,8 @@ export class Dashboard {
     readonly state = reactive<DashboardState>({
         actionsDisabled: true,
         actionMenus: {},
+        repositoryMenus: {},
+        globalActions: [],
         actionEntries: [],
         commandQuestions: [],
         activeQuestion: null,
@@ -303,6 +307,8 @@ export class Dashboard {
             case "action_menus":
                 this.state.actionsDisabled = message.disabled
                 this.state.actionMenus = message.containers ?? {}
+                this.state.repositoryMenus = message.repositories ?? {}
+                this.state.globalActions = message.global_actions ?? []
                 break
             case "action_started":
                 if (this.actionRequests.has(message.request_id)) {

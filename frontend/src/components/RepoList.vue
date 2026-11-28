@@ -8,6 +8,14 @@ import AttentionBanner from "./ui/AttentionBanner.vue"
 import RepoCounts from "./ui/RepoCounts.vue"
 import {cardStatus} from "./ui/status"
 import type {ContainerRow} from "../protocol"
+import {useDashboard} from "../dashboard"
+import Menu from "./ui/Menu.vue"
+import IconButton from "./ui/IconButton.vue"
+
+const dashboard = useDashboard()
+function repoItems(prefix: string) {
+    return (dashboard?.state.repositoryMenus[prefix] ?? []).map(item => ({value: item.id, label: item.label, variant: item.danger ? 'danger' as const : undefined}))
+}
 
 const props = withDefaults(defineProps<{
     view: FrontPageView
@@ -79,7 +87,9 @@ const repos = computed(() => {
         containers: repo.containers.filter(row => (!props.showHeadings && expanded.value[repo.prefix]) || visible.has(row.name)).map(row => ({...row,
             indent: !props.showHeadings && expanded.value[repo.prefix] ? row.indent : selection.value?.indents?.[row.name] ?? row.indent,
         })),
-    })).filter(repo => repo.containers.length > 0 || (!props.showHeadings && quiet.value[repo.prefix].count > 0))
+    })).filter(repo => repo.containers.length > 0 || (!props.showHeadings && quiet.value[repo.prefix].count > 0)
+        || (ordered.value.find(original => original.prefix === repo.prefix)?.containers.length === 0
+            && !dashboard?.state.actionsDisabled && repoItems(repo.prefix).length > 0))
 })
 const waitingRows = computed(() => ordered.value.flatMap(repo => repo.containers.filter(row => cardStatus(row).status === 'waiting')))
 function counts(rows: ContainerRow[]) {
@@ -98,6 +108,9 @@ function counts(rows: ContainerRow[]) {
         <h2 v-if="showHeadings" class="repo-heading">
             <router-link :to="{name: 'repo', params: {prefix: repo.prefix}}">{{ repo.prefix }}</router-link>
             <RepoCounts v-bind="counts(repo.containers)" />
+            <Menu v-if="dashboard && !dashboard.state.actionsDisabled && repoItems(repo.prefix).length" :label="`Actions for repository ${repo.prefix}`" :items="repoItems(repo.prefix)" @select="dashboard.runMenuItem($event)">
+                <template #trigger><IconButton icon="menu" :label="`Actions for repository ${repo.prefix}`" /></template>
+            </Menu>
         </h2>
         <p v-if="repo.containers.length === 0 && !quiet[repo.prefix]?.count" class="muted empty">No containers.</p>
         <ul v-else class="rows">

@@ -64,6 +64,11 @@ inline command questions; output actions show retained output with theme-token
 ANSI colours and diff highlighting. Running job logs follow through the shared
 action host. Outbox browse is a read-only proposal list, not a terminal app.
 `mem` asks for a memory limit as on the CLI. E-ink output updates only on request.
+Repository headings offer creation and policy-permitted maintenance commands;
+New from PR runs `new --pr 0`, asking for the number through the command's prompt
+channel. Quick settings offers scoped Stop all and Resume (only for a visible
+resumable repository), Notifications and Help; Accounts is a placeholder until
+the read-only overview is available.
 
 ## Remote agent chat
 

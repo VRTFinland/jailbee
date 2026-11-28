@@ -2152,6 +2152,57 @@ def test_naive_persisted_timestamp_does_not_prevent_service_start(runtime_dir, t
         client.close()
 
 
+@pytest.mark.parametrize("argv", [["stop", "--all"], ["resume"]])
+def test_web_global_action_is_repo_free_and_retains_excluded_scope(runtime_dir, tmp_path, monkeypatch, argv):
+    from pathlib import Path
+
+    from jailbee import global_config
+    from jailbee.config.models_remote import RemoteCommandPolicy
+    from jailbee.state_service import paths
+
+    config = global_config.GlobalConfig()
+    config.remote.web.commands = RemoteCommandPolicy(mode="full")
+    config.remote.web.excluded_repos = ["private"]
+    monkeypatch.setattr(global_config, "load_global_config", lambda path: (config, []))
+    spawned = []
+
+    class Child:
+        stdout = None
+        def __init__(self, sock):
+            sock.close()
+        def wait(self):
+            return 0
+        def kill(self):
+            pass
+
+    def spawn(*args, **kwargs):
+        spawned.append(kwargs)
+        return Child(kwargs["prompt_sock"])
+
+    paths.ensure_runtime_dir()
+    server = StateServer(FakeGatherer(), version="v1", action_spawn=spawn)
+    thread = threading.Thread(target=lambda: asyncio.run(server.serve(paths.socket_path())), daemon=True)
+    thread.start()
+    track_server(server, thread)
+    _until(paths.socket_path().exists)
+    client = StateClient(None, dashboard_id="web", transport="web", version="v1", spawn=lambda: None)
+    client.start()
+    try:
+        client.wait_first_snapshot(3)
+        client.run_action(RunAction(116, argv, "/untrusted/cwd", "Host", "Phone", "web",
+                                   "/not-a-repo", "private", owner_id="web", excluded_prefixes=["hidden"]))
+        _until(lambda: client.action_rejection(116) is not None or
+               116 in client.action_entries() and client.action_entries()[116].finished)
+        assert client.action_rejection(116) is None
+        entry = client.action_entries()[116]
+        assert entry.prefix == ""
+        assert entry.cwd == str(Path.home().resolve())
+        import json
+        assert set(json.loads(spawned[0]["env"]["JAILBEE_REMOTE_EXCLUDED_REPOS"])) == {"private", "hidden"}
+    finally:
+        client.close()
+
+
 def test_web_origin_names_device_but_owner_must_match_connection(runtime_dir, tmp_path, monkeypatch):
     from jailbee import global_config
     from jailbee.config.models_remote import RemoteCommandPolicy

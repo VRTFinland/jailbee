@@ -2592,7 +2592,7 @@ def new_cmd(
         typer.Option(
             "--pr",
             help=(
-                "GitHub PR number to fetch and check out. The PR's head is "
+                "GitHub PR number to fetch and check out (0 asks for the number). The PR's head is "
                 "fetched into the source repo (as refs/jailbee/pr/<N>/head, "
                 "leaving your branches untouched) and the container's clone "
                 "is checked out at that exact commit. Requires the 'gh' CLI."
@@ -2935,6 +2935,10 @@ def new_cmd(
     # The PR head commit the container's clone is pinned to; see
     # `pr.pr_head_ref` for why a branch name would not do.
     pr_clone_commit: str | None = None
+    if pr == 0:
+        from jailbee import prompting
+
+        pr = int(prompting.ask_text("PR number", validate=lambda value: None if value.isascii() and value.isdigit() and int(value) > 0 else "enter a positive PR number"))
     if pr is not None:
         if container_branch is not None:
             error("--pr derives the branch from the PR; do not also pass a positional NAME.")

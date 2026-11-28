@@ -94,6 +94,18 @@ def test_prepare_pr_shares_fetched_head_and_base(tmp_path, mocker):
     assert "main" in warnings[0]
 
 
+def test_new_pr_zero_asks_for_number_through_command_prompt(tmp_path, mocker):
+    _setup(tmp_path, mocker)
+    mocker.patch("jailbee.prompting.is_interactive", return_value=True)
+    ask = mocker.patch("jailbee.prompting._ask", return_value="1234")
+    resolve = mocker.patch("jailbee.pr.resolve_pr", return_value=_open_pr_info())
+    mocker.patch("jailbee.pr.fetch_pr_head", return_value=_fetch_result())
+    result = _run(["new", "--pr", "0", "--no-autostart"])
+    assert result.exit_code == 0, result.output
+    assert ask.call_args.args[0] == "PR number"
+    assert resolve.call_args.args[1] == 1234
+
+
 def test_new_pr_happy_path_delegates_to_new_container(tmp_path, mocker):
     _, new_container = _setup(tmp_path, mocker)
     resolve = mocker.patch("jailbee.pr.resolve_pr", return_value=_open_pr_info())

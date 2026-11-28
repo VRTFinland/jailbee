@@ -30,7 +30,8 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 # 14 adds opaque container action menus, run correlation and shared entry state.
 # 15 adds command questions and tab-local attention.
 # 16 adds output deltas/replay requests and shared finished-entry dismissal.
-PROTOCOL_VERSION = 16
+# 17 adds repository and global menus, including browser-view destinations.
+PROTOCOL_VERSION = 17
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -125,6 +126,8 @@ class ActionMenus(_Message):
     type: Literal["action_menus"] = "action_menus"
     disabled: bool
     containers: dict[str, list[dict[str, str | bool]]] | None = None
+    repositories: dict[str, list[dict[str, str | bool]]] | None = None
+    global_actions: list[dict[str, str | bool]] | None = None
 
 
 class ActionStarted(_Message):

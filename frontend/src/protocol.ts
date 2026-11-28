@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 16
+export const PROTOCOL_VERSION = 17
 
 export const CLOSE_UNAUTHORIZED = 4001
 export const CLOSE_PROTOCOL_MISMATCH = 4002
@@ -56,8 +56,8 @@ export interface SetCardSettings {type: "set_card_settings"; v: number; request_
 export interface GetActionState {type: 'get_action_state'; v: number}
 export interface GetActionMenus {type: "get_action_menus"; v: number}
 export interface RunMenuItem {type: "run_menu_item"; v: number; request_id: string; item_id: string}
-export interface ActionMenuItem {id: string; label: string; section: string; danger: boolean}
-export interface ActionMenus {type: "action_menus"; v: number; disabled: boolean; containers?: Record<string, ActionMenuItem[]>}
+export interface ActionMenuItem {id: string; label: string; section: string; danger: boolean; view?: 'accounts' | 'notifications' | 'help'}
+export interface ActionMenus {type: "action_menus"; v: number; disabled: boolean; containers?: Record<string, ActionMenuItem[]>; repositories?: Record<string, ActionMenuItem[]>; global_actions?: ActionMenuItem[]}
 export interface ActionStarted {type: "action_started"; v: number; request_id: string; entry_id: number}
 export interface ActionRejected {type: "action_rejected"; v: number; request_id: string; reason: string}
 export interface ActionEntry {entry_id: number; argv: string[]; target: string; origin: string; transport?: 'none' | 'ssh' | 'web'; output?: string; state: string; finished: boolean; status?: number | null; refused?: string | null; error?: string | null}
