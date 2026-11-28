@@ -61,7 +61,7 @@ def test_title_indicator_opens_jump_at_tablet_width(
         expect(indicator).to_be_hidden()
         page.get_by_role("button", name="Quick settings").click()
         page.get_by_role("button", name="Jump to…").click()
-    expect(page.get_by_role("dialog", name="Jump to")).to_be_visible()
+    expect(page.get_by_role("dialog", name="Quick settings")).to_be_visible()
 
 
 def test_old_controls_setting_is_not_offered(

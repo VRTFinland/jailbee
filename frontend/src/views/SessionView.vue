@@ -20,7 +20,6 @@ import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch} fro
 import {useRoute, useRouter} from "vue-router"
 import {apiFetch, Unauthorized} from "../api"
 import PageNav from "../components/PageNav.vue"
-import JumpPanel from "../components/JumpPanel.vue"
 import ToolCall from "../components/ToolCall.vue"
 import {readableBottom} from "../composables/readableBottom"
 import {questionBlocks} from "../composables/questionBlocks"
@@ -61,14 +60,15 @@ const pager = usePager(
 const eink = computed(() => settings.displayProfile === "eink")
 /** E-ink: live entries wait here until the reader taps the notice. */
 const pending = ref<RenderedEntry[]>([])
-const jumpPanelOpen = ref(false)
-const jumpOrigin = ref<HTMLElement | null>(null)
+let quickJumpOpener: ((origin: HTMLElement | null) => void) | null = null
 function openJump(origin: HTMLElement | null = document.activeElement as HTMLElement | null) {
-    if (jumpPanelOpen.value) return
-    jumpOrigin.value = origin
-    jumpPanelOpen.value = true
+    quickJumpOpener?.(origin)
 }
-provide("open-jump", openJump)
+provide("quick-jump", {
+    entries: () => shown.value,
+    select: (target: string) => selectJump(target),
+    register: (opener: ((origin: HTMLElement | null) => void) | null) => { quickJumpOpener = opener },
+})
 const shortcutsOpen = ref(false)
 const shortcutsOrigin = ref<HTMLElement | null>(null)
 function openShortcuts(origin: HTMLElement | null = document.activeElement as HTMLElement | null) {
@@ -532,7 +532,6 @@ onBeforeUnmount(() => {
 })
 
 function selectJump(target: string) {
-    jumpPanelOpen.value = false
     void jump(target as "start" | "latest" | "end" | `entry:${string}`)
 }
 
@@ -781,7 +780,6 @@ watch(
             </template>
             <ReaderShortcuts v-model:open="shortcutsOpen" @close-auto-focus="restoreShortcutsFocus" />
             <PageNav :pager="pager" />
-            <JumpPanel v-if="jumpPanelOpen" :entries="shown" :origin="jumpOrigin" @close="jumpPanelOpen = false" @select="selectJump" />
         </div>
     </div>
 </template>

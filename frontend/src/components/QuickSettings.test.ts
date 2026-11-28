@@ -47,6 +47,25 @@ describe("Quick settings", () => {
         expect(wrapper.text()).toMatch(/Keyboard shortcutsSettings/)
     })
 
+    it("opens Jump to in place and returns focus to its row", async () => {
+        const wrapper = await menu("session")
+        const jump = wrapper.get('[data-action="jump"]')
+        await jump.trigger("click")
+        expect(wrapper.text()).toContain("Latest answer")
+        expect(wrapper.text()).not.toContain("Keyboard shortcuts")
+        await wrapper.get('[role="dialog"]').trigger("keydown", {key: "Escape"})
+        await flushPromises()
+        expect(wrapper.text()).toContain("Keyboard shortcuts")
+        expect(document.activeElement).toBe(wrapper.get('[data-action="jump"]').element)
+        await wrapper.get('[data-action="jump"]').trigger("click")
+        await wrapper.get('[role="dialog"]').trigger("keydown", {key: "Escape"})
+        await wrapper.get('[role="dialog"]').trigger("keydown", {key: "Escape"})
+        await flushPromises()
+        await wrapper.get('[aria-label="Quick settings"]').trigger("click")
+        expect(wrapper.text()).toContain("Keyboard shortcuts")
+        expect(wrapper.text()).not.toContain("Latest answer")
+    })
+
     it("offers jump to end only when the title bar is hidden", async () => {
         const wrapper = await menu("session")
         await wrapper.setProps({canJumpToEnd: true, followCount: 2})

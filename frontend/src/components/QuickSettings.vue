@@ -2,6 +2,8 @@
 import {computed, inject, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from "vue"
 import {useRoute, type RouteLocationRaw} from "vue-router"
 import {CONTAINER_FILTERS as filters} from "../containerFilters"
+import type {RenderedEntry} from "../protocol"
+import Icon from "./ui/Icon.vue"
 import {settings, updateSettings} from "../settings"
 import IconButton from "./ui/IconButton.vue"
 import MenuRow from "./ui/MenuRow.vue"
@@ -14,15 +16,37 @@ const triggerLabel = computed(() => props.followCount ? `Quick settings, ${count
 const jumpEndLabel = computed(() => props.followCount ? `Jump to end, ${countLabel.value}` : "Jump to end")
 const route = useRoute()
 const openSettings = inject<(trigger: HTMLElement | null) => void>("open-settings", () => {})
-const openJump = inject<(origin: HTMLElement | null) => void>("open-jump", () => {})
+const jumpContext = inject<{entries: () => RenderedEntry[]; select: (target: string) => void; register: (opener: ((origin: HTMLElement | null) => void) | null) => void} | null>("quick-jump", null)
+const view = ref<"main" | "jump">("main")
+const prompts = computed(() => (jumpContext?.entries() ?? []).filter(e => e.kind === "user" && !e.meta).map(e => {
+    const node = document.createElement("template")
+    node.innerHTML = e.kind === "user" ? e.html : ""
+    return {id: e.id, text: (node.content.textContent ?? "").replace(/\s+/g, " ").trim() || (e.kind === "user" && e.image ? "Image" : "(empty prompt)")}
+}))
+let openingOrigin: HTMLElement | null = null
+async function setView(next: "main" | "jump") {
+    view.value = next
+    page.value = 0
+    await nextTick()
+    paginate()
+    panel()?.querySelector<HTMLElement>(next === "jump" ? '[data-action="back"]' : '[data-action="jump"]')?.focus()
+}
+function selectJump(target: string) {
+    void close()
+    jumpContext?.select(target)
+}
+function openJumpView(origin: HTMLElement | null) {
+    openingOrigin = origin
+    view.value = "jump"
+    open.value = true
+}
 const openShortcuts = inject<(origin: HTMLElement | null) => void>("open-shortcuts", () => {})
 function showShortcuts() {
     void close(false)
     openShortcuts(trigger.value)
 }
 function showJump() {
-    void close(false)
-    openJump(trigger.value)
+    void setView("jump")
 }
 function showSettings() {
     void close(false)
@@ -92,14 +116,16 @@ function panel() { return document.getElementById(panelId) }
 let restoreOnClose = true
 function returnFocus(event: Event) {
     event.preventDefault()
-    if (restoreOnClose) trigger.value?.focus({preventScroll: true})
+    if (restoreOnClose) (openingOrigin ?? trigger.value)?.focus({preventScroll: true})
+    openingOrigin = null
 }
 watch(open, async value => {
-    if (!value) return
+    if (!value) { view.value = "main"; return }
     restoreOnClose = true
     page.value = 0
     await nextTick()
     paginate()
+    if (view.value === "jump") panel()?.querySelector<HTMLElement>('[data-action="back"]')?.focus()
 })
 
 async function close(restoreFocus = true) {
@@ -107,12 +133,18 @@ async function close(restoreFocus = true) {
     open.value = false
     if (restoreFocus) {
         await nextTick()
-        trigger.value?.focus({preventScroll: true})
+        ;(openingOrigin ?? trigger.value)?.focus({preventScroll: true})
     }
 }
 watch(() => route.path, () => { if (open.value) void close(false) })
 function onKey(event: KeyboardEvent) {
     if (!open.value) return
+    if (event.key === "Escape" && view.value !== "main") {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        void setView("main")
+        return
+    }
     if (settings.displayProfile === "eink" && ["PageDown", "PageUp", "n", "m"].includes(event.key)) {
         event.preventDefault()
         event.stopImmediatePropagation()
@@ -121,10 +153,12 @@ function onKey(event: KeyboardEvent) {
 
 }
 onMounted(() => {
+    jumpContext?.register(openJumpView)
     window.addEventListener("keydown", onKey, true)
     window.addEventListener("resize", paginate)
 })
 onBeforeUnmount(() => {
+    jumpContext?.register(null)
     window.removeEventListener("keydown", onKey, true)
     window.removeEventListener("resize", paginate)
 })
@@ -137,6 +171,7 @@ onBeforeUnmount(() => {
         <template #trigger><IconButton ref="triggerButton" icon="menu" :label="triggerLabel" class="quick-trigger"
             :variant="settings.showTitleBar ? 'text' : 'tonal'" aria-haspopup="dialog" :aria-expanded="open" /></template>
 
+            <template v-if="view === 'main'">
             <template v-if="context">
                 <div v-if="context === 'containers'" role="group" aria-label="Container filter">
                     <MenuRow action v-for="filter in filters" :key="filter.value" type="button" class="menu-row" :selected="settings.containerFilter === filter.value"
@@ -150,6 +185,14 @@ onBeforeUnmount(() => {
             </template>
             <MenuRow action type="button" class="menu-row" @click="showShortcuts">Keyboard shortcuts</MenuRow>
             <MenuRow action type="button" class="menu-row settings-action" @click="showSettings">Settings</MenuRow>
+            </template>
+            <template v-else>
+                <MenuRow action type="button" class="menu-row" data-action="back" @click="setView('main')"><Icon name="back" /> Jump to</MenuRow>
+                <MenuRow action type="button" class="menu-row" @click="selectJump('start')">Start</MenuRow>
+                <MenuRow action type="button" class="menu-row" @click="selectJump('latest')">Latest answer</MenuRow>
+                <MenuRow action type="button" class="menu-row" @click="selectJump('end')">End</MenuRow>
+                <MenuRow v-for="prompt in prompts" :key="prompt.id" action type="button" class="menu-row prompt-row" :title="prompt.text" @click="selectJump(`entry:${prompt.id}`)"><span>{{ prompt.text }}</span></MenuRow>
+            </template>
             <nav class="menu-pages" hidden aria-label="Settings pages">
                 <IconButton label="Previous settings page" :disabled="page === 0" @click="turn(-1)" icon="page-up" />
                 <span role="status">{{ page + 1 }} / {{ pageCount }}</span>
@@ -166,6 +209,7 @@ onBeforeUnmount(() => {
 .follow-count { position: absolute; top: 0; right: 0; pointer-events: none; min-width: var(--md-space-16); text-align: center; border-radius: var(--md-shape-full); background: var(--md-surface-container-highest); color: var(--md-on-surface); font-size: var(--md-type-label-small-size); }
 .follow-count.attention { min-height: var(--md-space-16); border: 1px solid var(--md-on-surface); background: var(--md-primary); color: var(--md-on-primary); }
 .menu-row[hidden], .menu-pages[hidden] { display: none; }
-:deep(.quick-panel[data-placement="popover"]) { max-height: calc(100dvh - var(--app-banner-height, 0px) - var(--quick-trigger-top) - var(--quick-trigger-size, var(--md-target-min)) - var(--guard-bottom)); overflow-y: auto; }
+:deep(.quick-panel[data-placement="popover"]) { max-height: calc(100dvh - var(--app-banner-height, 0) - var(--quick-trigger-top) - var(--quick-trigger-size, var(--md-target-min)) - var(--guard-bottom)); overflow-y: auto; }
+.prompt-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-pages { display: flex; align-items: center; justify-content: space-between; padding-top: var(--md-space-8); }
 </style>
