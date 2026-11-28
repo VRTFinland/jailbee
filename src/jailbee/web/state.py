@@ -47,9 +47,11 @@ which may be called from any thread."""
 
 def state_client_source(on_update: Callable[[], None]) -> SnapshotSource:
     """The real source: a host-global `StateClient` (no repo of its own)."""
+    from uuid import uuid4
+
     from jailbee.state_service.client import StateClient
 
-    return StateClient(None, on_update=on_update)
+    return StateClient(None, on_update=on_update, dashboard_id=str(uuid4()), transport="web")
 
 
 class Subscriber:
