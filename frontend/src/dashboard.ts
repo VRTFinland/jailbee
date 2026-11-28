@@ -77,15 +77,30 @@ export class Dashboard {
     private rootsLoaded = false
     private rootsSignature = ""
     private rootsVersion = 0
+    private rootsEpoch = 0
+    private rootsAbort: AbortController | null = null
+    private active = false
     async loadFileRoots(): Promise<void> {
-        if (this.rootsLoaded) return
+        if (!this.active || this.rootsLoaded) return
         if (this.rootsRequest) return this.rootsRequest
         const version = this.rootsVersion
-        this.rootsRequest = apiFetch<{containers: FileRoot[]}>("/api/files/roots")
-            .then(result => { this.state.fileRoots = result.containers; this.rootsLoaded = true })
-            .catch(() => { this.state.fileRoots = null; this.rootsLoaded = true })
+        const epoch = this.rootsEpoch
+        this.rootsAbort = new AbortController()
+        this.rootsRequest = apiFetch<{containers: FileRoot[]}>("/api/files/roots", {signal: this.rootsAbort.signal})
+            .then(result => {
+                if (epoch !== this.rootsEpoch || !this.active) return
+                this.state.fileRoots = result.containers
+                this.rootsLoaded = true
+            })
+            .catch(() => {
+                if (epoch !== this.rootsEpoch || !this.active) return
+                this.state.fileRoots = null
+                this.rootsLoaded = true
+            })
             .finally(() => {
+                if (epoch !== this.rootsEpoch || !this.active) return
                 this.rootsRequest = null
+                this.rootsAbort = null
                 if (version !== this.rootsVersion) { this.rootsLoaded = false; void this.loadFileRoots() }
             })
         return this.rootsRequest
@@ -115,6 +130,7 @@ export class Dashboard {
 
     start(): void {
         if (this.socket !== null) return
+        this.active = true
         this.socket = this.factory({
             onMessage: (message) => this.handle(message),
             onConnectionChange: (connected) => {
@@ -132,6 +148,14 @@ export class Dashboard {
     }
 
     stop(): void {
+        this.active = false
+        this.rootsEpoch++
+        this.rootsAbort?.abort()
+        this.rootsAbort = null
+        this.rootsRequest = null
+        this.rootsLoaded = false
+        this.rootsSignature = ""
+        this.state.fileRoots = null
         this.socket?.stop()
         this.socket = null
         this.state.connected = false
@@ -204,6 +228,7 @@ export class Dashboard {
     }
 
     private handle(message: ServerMessage): void {
+        if (!this.active) return
         switch (message.type) {
             case "card_settings":
                 this.state.cardSettings = message
@@ -235,9 +260,12 @@ export class Dashboard {
                 this.state.view = message.view
                 const signature = JSON.stringify(message.view.repos.flatMap(repo => repo.containers.map(row => [row.name, row.state])))
                 if (signature !== this.rootsSignature) {
+                    const changed = this.rootsSignature !== ""
                     this.rootsSignature = signature
-                    this.rootsVersion++
-                    this.rootsLoaded = false
+                    if (changed) {
+                        this.rootsVersion++
+                        this.rootsLoaded = false
+                    }
                     void this.loadFileRoots()
                 }
                 break

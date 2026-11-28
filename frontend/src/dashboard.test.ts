@@ -42,10 +42,34 @@ const key: FollowKey = {prefix: "alpha", agent: "claude", session_id: "s-1", sub
 const entry = {kind: "assistant", id: "a9", timestamp: null, html: "<p>new</p>", model: null} as const
 
 describe("Dashboard file roots", () => {
+    it("discards pending roots and queued refreshes after stop, then fetches fresh roots on restart", async () => {
+        let finish!: (response: Response) => void
+        const fetchMock = vi.fn(() => new Promise<Response>(resolve => { finish = resolve }))
+        vi.stubGlobal("fetch", fetchMock)
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        sockets[0].hello()
+        sockets[0].deliver({type: "front_page", v: PROTOCOL_VERSION, view: {repos: [], updated_at: null} as never})
+        sockets[0].deliver({type: "front_page", v: PROTOCOL_VERSION, view: {repos: [{containers: [{name: "new", state: "Running"}]}]} as never})
+        dashboard.stop()
+        finish(new Response(JSON.stringify({containers: [{name: "old", path: "/old", state: "Running"}]})))
+        await new Promise(resolve => setTimeout(resolve, 0))
+        expect(dashboard.state.fileRoots).toBeNull()
+        expect(fetchMock).toHaveBeenCalledTimes(1)
+        dashboard.start()
+        sockets[1].hello()
+        finish(new Response(JSON.stringify({containers: [{name: "new", path: "/new", state: "Running"}]})))
+        await new Promise(resolve => setTimeout(resolve, 0))
+        expect(dashboard.state.fileRoots?.[0].name).toBe("new")
+        expect(fetchMock).toHaveBeenCalledTimes(2)
+        dashboard.stop()
+        vi.unstubAllGlobals()
+    })
     it("shares one roots request and hides files on a disabled server", async () => {
         const fetchMock = vi.fn(async () => new Response("", {status: 404}))
         vi.stubGlobal("fetch", fetchMock)
         const {dashboard} = setup()
+        dashboard.start()
         await Promise.all([dashboard.loadFileRoots(), dashboard.loadFileRoots()])
         expect(fetchMock).toHaveBeenCalledTimes(1)
         expect(dashboard.state.fileRoots).toBeNull()
