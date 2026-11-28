@@ -29,6 +29,7 @@ from urllib.parse import urlencode
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from elevenlabs import synthesize as synthesize_elevenlabs
 from pipeline import (
     Episode,
     MissingKeyError,
@@ -66,7 +67,8 @@ def chrome() -> str:
 
 
 def clip_path(episode: Episode, scene: Scene) -> Path:
-    return CACHE / "tts" / f"{cache_key(episode.tts, scene.narration)}.wav"
+    extension = "wav" if episode.tts.model.startswith("gpt-") else "mp3"
+    return CACHE / "tts" / f"{cache_key(episode.tts, scene.narration)}.{extension}"
 
 
 def words_path(episode: Episode, scene: Scene) -> Path:
@@ -114,6 +116,9 @@ def transcribe(scene: Scene, clip: Path, key: str) -> list[Word]:
 
 def ensure_words(episode: Episode, scenes: Sequence[Scene]) -> None:
     """Transcribe every clip that has no cached word timings yet."""
+    if not episode.tts.model.startswith("gpt-"):
+        ensure_clips(episode, scenes, dry_run=False)
+        return
     missing = [
         s
         for s in scenes
@@ -183,7 +188,9 @@ def synthesize(episode: Episode, scene: Scene, key: str, target: Path) -> None:
 
 
 def ensure_clips(episode: Episode, scenes: Sequence[Scene], *, dry_run: bool) -> None:
-    missing = [scene for scene in scenes if not clip_path(episode, scene).is_file()]
+    missing = [scene for scene in scenes if not clip_path(episode, scene).is_file() or (
+        not episode.tts.model.startswith("gpt-") and not words_path(episode, scene).is_file()
+    )]
     chars = sum(len(scene.narration) for scene in missing)
     print(f"tts: {len(scenes) - len(missing)} cached, {len(missing)} missing ({chars} characters)")
     if dry_run or not missing:
@@ -194,7 +201,23 @@ def ensure_clips(episode: Episode, scenes: Sequence[Scene], *, dry_run: bool) ->
         sys.exit(f"render: {error}")
     for scene in missing:
         print(f"tts: {scene.id}")
-        synthesize(episode, scene, key, clip_path(episode, scene))
+        if episode.tts.model.startswith("gpt-"):
+            synthesize(episode, scene, key, clip_path(episode, scene))
+            continue
+        try:
+            audio, words = synthesize_elevenlabs(scene.narration, episode.tts, key, scene.id)
+        except ValueError as error:
+            sys.exit(f"render: {error}")
+        target = words_path(episode, scene)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        partial = target.with_suffix(".part")
+        partial.write_text(json.dumps([[w.text, w.start, w.end] for w in words]))
+        partial.replace(target)
+        target = clip_path(episode, scene)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        partial = target.with_suffix(".part")
+        partial.write_bytes(audio)
+        partial.replace(target)
 
 
 def durations(
@@ -368,6 +391,8 @@ def command_preview(episode: Episode, args: argparse.Namespace) -> None:
         sys.exit(
             f"render: no scene {args.scene}; scenes: {', '.join(s.id for s in episode.scenes)}"
         )
+    if not episode.tts.model.startswith("gpt-"):
+        ensure_clips(episode, [scene], dry_run=False)
     clip = durations(episode, [scene], estimate=True)
     slot = timeline([scene], clip, pad=episode.pad, fade=0.0)[0]
     words = load_words(episode, scene)

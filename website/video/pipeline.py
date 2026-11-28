@@ -36,9 +36,14 @@ class MissingKeyError(Exception):
 
 @dataclass(frozen=True)
 class TTS:
-    model: str
-    voice: str
-    instructions: str
+    model: str = "eleven_v4"
+    voice_id: str = "8GmsjNWRZ3Rk8VmRpvBZ"
+    stability: float = 0.5
+    similarity: float = 0.75
+    seed: int = 42
+    output_format: str = "mp3_44100_128"
+    voice: str = ""
+    instructions: str = ""
 
 
 @dataclass(frozen=True)
@@ -87,14 +92,18 @@ def load_episode(path: Path) -> Episode:
     """Read and validate an episode's script.yaml; ValueError names the problem."""
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     tts_data = data.get("tts") or {}
-    for key in ("model", "voice", "instructions"):
-        if not str(tts_data.get(key) or "").strip():
-            raise ValueError(f"{path}: tts.{key} is required")
-    tts = TTS(
-        model=str(tts_data["model"]),
-        voice=str(tts_data["voice"]),
-        instructions=str(tts_data["instructions"]).strip(),
-    )
+    legacy = str(tts_data.get("model", "")).startswith("gpt-")
+    if legacy:
+        for key in ("model", "voice", "instructions"):
+            if not str(tts_data.get(key) or "").strip():
+                raise ValueError(f"{path}: tts.{key} is required")
+        tts = TTS(model=str(tts_data["model"]), voice=str(tts_data["voice"]),
+                  instructions=str(tts_data["instructions"]).strip())
+    else:
+        for key, replacement in (("voice", "voice_id"), ("instructions", "audio tags")):
+            if key in tts_data:
+                raise ValueError(f"{path}: tts.{key} is not supported; use {replacement}")
+        tts = TTS(**tts_data)
     scenes: list[Scene] = []
     seen: set[str] = set()
     for raw in data.get("scenes") or []:
@@ -132,21 +141,25 @@ def load_episode(path: Path) -> Episode:
 def cache_key(tts: TTS, text: str) -> str:
     """The clip's cache name: changes with anything the audio depends on."""
     digest = hashlib.sha256()
-    for part in (tts.model, tts.voice, tts.instructions, text):
+    parts = (tts.model, tts.voice, tts.instructions, text) if tts.model.startswith("gpt-") else (
+        tts.model, tts.voice_id, str(tts.stability), str(tts.similarity), str(tts.seed),
+        tts.output_format, text,
+    )
+    for part in parts:
         encoded = part.encode("utf-8")
         digest.update(len(encoded).to_bytes(8, "big") + encoded)
     return digest.hexdigest()
 
 
 def key_file(home: Path) -> Path:
-    return home / ".config" / "openai" / "api-key"
+    return home / ".config" / "elevenlabs" / "api-key"
 
 
 def api_key(environ: Mapping[str, str] | None = None, home: Path | None = None) -> str:
-    """OPENAI_API_KEY, else ~/.config/openai/api-key. Never logged."""
+    """ELEVENLABS_API_KEY, else ~/.config/elevenlabs/api-key. Never logged."""
     environ = os.environ if environ is None else environ
     home = Path.home() if home is None else home
-    value = environ.get("OPENAI_API_KEY", "").strip()
+    value = environ.get("ELEVENLABS_API_KEY", "").strip()
     if value:
         return value
     path = key_file(home)
@@ -154,7 +167,7 @@ def api_key(environ: Mapping[str, str] | None = None, home: Path | None = None) 
         value = path.read_text(encoding="utf-8").strip()
         if value:
             return value
-    raise MissingKeyError(f"no OpenAI API key: set OPENAI_API_KEY or write it to {path}")
+    raise MissingKeyError(f"no ElevenLabs API key: set ELEVENLABS_API_KEY or write it to {path}")
 
 
 def timeline(

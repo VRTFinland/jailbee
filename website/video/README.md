@@ -44,8 +44,13 @@ yourself before destroying the container.
 `episodes/<name>/script.yaml` lists the scenes in order. Each has an `id`, a
 `page`, its `narration` and the `formats` it appears in (`main` 1920×1080,
 `short` 1080×1920); `params` are passed to the page. Episode-level keys set the
-voice (`tts.model`, `tts.voice`, `tts.instructions`), `fps`, `pad` (silence
+voice (for new ElevenLabs episodes: `tts.model`, `tts.voice_id`, `tts.stability`,
+`tts.similarity`, `tts.seed`, `tts.output_format`), `fps`, `pad` (silence
 either side of a scene's narration) and `fade` (the cross-fade between scenes).
+The ElevenLabs defaults are `eleven_v4`, voice ID `8GmsjNWRZ3Rk8VmRpvBZ`,
+`0.5` stability, `0.75` similarity, seed `42`, and `mp3_44100_128`. Use
+`ELEVENLABS_API_KEY` or `~/.config/elevenlabs/api-key`. Legacy OpenAI episodes
+retain their old `voice` and `instructions` fields and cache hashes.
 
 1. **Narration.** One TTS call per scene, cached under a hash of the model,
    voice, instructions and text. Re-rendering costs nothing; editing one
