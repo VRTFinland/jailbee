@@ -13,6 +13,9 @@ following links and only when they are regular files.
 
 from __future__ import annotations
 
+import base64
+import binascii
+import hashlib
 import json
 import os
 import re
@@ -31,6 +34,7 @@ from jailbee.accounts.adapters.claude_activity import (
 from jailbee.transcripts.base import (
     AssistantText,
     Entry,
+    ImageRef,
     ReadResult,
     SessionFiles,
     SessionInfo,
@@ -163,8 +167,6 @@ def _result_text(content: object) -> str:
             continue
         if block.get("type") == "text" and isinstance(block.get("text"), str):
             parts.append(block["text"])
-        elif block.get("type") == "image":
-            parts.append("[image]")
     return "\n".join(parts)
 
 
@@ -189,12 +191,27 @@ def _tool_call(
 
 
 def _tool_result(
-    block: dict[str, object], record: dict[str, object], entry_id: str, when: datetime | None
+    block: dict[str, object],
+    record: dict[str, object],
+    entry_id: str,
+    when: datetime | None,
+    offset: int,
+    index: int,
 ) -> list[Entry]:
     call_id = block.get("tool_use_id")
     if not isinstance(call_id, str):
         return []
-    text, context = split_trailing_reminders(_result_text(block.get("content")))
+    content = block.get("content")
+    images = []
+    if offset >= 0 and isinstance(content, list):
+        for nested, item in enumerate(content):
+            image = image_data(item)
+            if image is not None:
+                media, data = image
+                images.append(
+                    ImageRef(offset, index, media, len(data), _image_digest(media, data), nested)
+                )
+    text, context = split_trailing_reminders(_result_text(content))
     found: list[Entry] = [
         ToolResult(
             id=entry_id,
@@ -204,6 +221,7 @@ def _tool_result(
             truncated=len(text) > RESULT_CHARS,
             full_length=len(text),
             is_error=block.get("is_error") is True,
+            images=tuple(images),
             context=context[:RESULT_CHARS],
         )
     ]
@@ -226,7 +244,71 @@ def _tool_result(
     return found
 
 
-def _entries(record: dict[str, object], record_id: str) -> list[Entry]:
+def image_data(block: object) -> tuple[str, bytes] | None:
+    if not isinstance(block, dict) or block.get("type") != "image":
+        return None
+    source = block.get("source")
+    if not isinstance(source, dict) or source.get("type") != "base64":
+        return None
+    media = source.get("media_type")
+    data = source.get("data")
+    if media not in ("image/png", "image/jpeg", "image/gif", "image/webp") or not isinstance(
+        data, str
+    ):
+        return None
+    try:
+        decoded = base64.b64decode(data, validate=True)
+    except (ValueError, binascii.Error):
+        return None
+    return (media, decoded) if decoded else None
+
+
+def _image_digest(media: str, data: bytes) -> str:
+    return hashlib.sha256(media.encode("ascii") + b"\0" + data).hexdigest()
+
+
+def read_image(
+    path: Path, offset: int, index: int, digest: str, nested: int | None = None
+) -> tuple[str, bytes] | None:
+    if offset < 0 or index < 0 or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        return None
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC)
+        with os.fdopen(fd, "rb") as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                return None
+            if offset:
+                stream.seek(offset - 1)
+                if stream.read(1) != b"\n":
+                    return None
+            record = json.loads(stream.readline())
+        if (
+            not isinstance(record, dict)
+            or record.get("type") != "user"
+            or record.get("isMeta") is True
+        ):
+            return None
+        message = record.get("message")
+        content = message.get("content") if isinstance(message, dict) else None
+        if not isinstance(content, list) or index >= len(content):
+            return None
+        block = content[index]
+        if nested is not None:
+            if nested < 0 or not isinstance(block, dict) or block.get("type") != "tool_result":
+                return None
+            items = block.get("content")
+            if not isinstance(items, list) or nested >= len(items):
+                return None
+            block = items[nested]
+        image = image_data(block)
+        if image is None or _image_digest(*image) != digest:
+            return None
+        return image
+    except (OSError, ValueError, OverflowError):
+        return None
+
+
+def _entries(record: dict[str, object], record_id: str, offset: int = -1) -> list[Entry]:
     """The normalised entries of one JSONL record."""
     message = record.get("message")
     if not isinstance(message, dict):
@@ -268,8 +350,26 @@ def _entries(record: dict[str, object], record_id: str) -> list[Entry]:
                         meta=meta or is_interruption(block["text"]),
                     )
                 )
+            elif block_type == "image" and offset >= 0:
+                image = image_data(block)
+                if image is not None:
+                    media, data = image
+                    found.append(
+                        UserMessage(
+                            id=entry_id,
+                            timestamp=when,
+                            text="",
+                            image=ImageRef(
+                                offset=offset,
+                                block=index,
+                                media_type=media,
+                                size=len(data),
+                                digest=_image_digest(media, data),
+                            ),
+                        )
+                    )
             elif block_type == "tool_result":
-                found.extend(_tool_result(block, record, entry_id, when))
+                found.extend(_tool_result(block, record, entry_id, when, offset, index))
     elif kind == "assistant":
         model = _model_name(message.get("model"))
         if not isinstance(content, list):
@@ -323,7 +423,7 @@ def _parse(data: bytes, base_offset: int) -> list[Entry]:
             continue
         uuid = record.get("uuid")
         record_id = uuid if isinstance(uuid, str) and uuid else f"@{start}"
-        found.extend(_entries(record, record_id))
+        found.extend(_entries(record, record_id, start))
     return found
 
 

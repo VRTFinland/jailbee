@@ -86,6 +86,22 @@ def _open_gallery(page: Page) -> None:
     expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible()
 
 
+def test_image_gallery_opens_and_preserves_scroll(logged_in: Page) -> None:
+    page = logged_in
+    _open_gallery(page)
+    panel = page.get_by_role("region", name="Light theme, normal profile")
+    panel.get_by_role("heading", name="Images", exact=True).scroll_into_view_if_needed()
+    button = panel.get_by_role("button", name="Open image full size")
+    expect(button).to_be_visible()
+    before = page.evaluate("window.scrollY")
+    button.click()
+    dialog = page.get_by_role("dialog", name="Image")
+    expect(dialog.get_by_alt_text("Pasted image full size")).to_be_visible()
+    dialog.get_by_role("button", name="Close image").click()
+    expect(dialog).to_have_count(0)
+    assert abs(page.evaluate("window.scrollY") - before) < 2
+
+
 def test_gallery_shows_every_theme_and_profile_after_login(logged_in: Page) -> None:
     page = logged_in
     _open_gallery(page)

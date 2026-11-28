@@ -22,6 +22,16 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
+@dataclass(frozen=True)
+class ImageRef:
+    offset: int
+    block: int
+    media_type: str
+    size: int
+    digest: str
+    nested: int | None = None
+
+
 @dataclass(frozen=True, kw_only=True)
 class UserMessage:
     """What the person typed (not tool results, not injected meta text)."""
@@ -31,6 +41,7 @@ class UserMessage:
     was read whole or incrementally."""
     timestamp: datetime | None
     text: str
+    image: ImageRef | None = None
     meta: bool = False
     """The agent wrote this into the person's turn (a compaction summary or an
     interruption notice), so it is shown as context and never becomes a session
@@ -92,6 +103,7 @@ class ToolResult:
     full_length: int = 0
     """Length of the untruncated text, in characters."""
     is_error: bool = False
+    images: tuple[ImageRef, ...] = ()
     context: str = ""
     """Agent context Claude Code appended to the result (``<system-reminder>``
     blocks), kept apart from ``text``; cut to the same limit."""

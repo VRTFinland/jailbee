@@ -7,6 +7,11 @@ agent session. It runs on the host as the current user and comes with every
 install. Reading is available by default; messaging a live Claude session
 requires an explicit remote permission.
 
+Claude user messages show pasted PNG, JPEG, GIF and WebP images as lazy-loaded
+thumbnails. Open a thumbnail to inspect the full image and close it to return to
+the transcript. Image bytes are read from the transcript only after an authenticated
+request; arbitrary container files and SVG are not served.
+
 Which container ran a session is recorded by the shared state service, which
 runs only while some dashboard (terminal, Qt or web) is connected. A session
 it never saw (one that started and ended with no dashboard open, or predates

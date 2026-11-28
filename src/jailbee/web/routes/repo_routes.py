@@ -8,8 +8,10 @@ from collections.abc import Callable
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from starlette.concurrency import run_in_threadpool
+from starlette.responses import Response
 
 from jailbee.agent_input import Outcome, sanitize_text
+from jailbee.transcripts.claude import read_image
 from jailbee.web import auth_admin, chat, uploads
 from jailbee.web.container_sessions import (
     live_session_containers,
@@ -141,6 +143,40 @@ async def session_transcript(
 ) -> TranscriptView:
     return await _transcript_view(
         ctx, prefix, lambda: ctx.repo_sessions.transcript(prefix, agent, session_id), meta
+    )
+
+
+@router.get("/api/repos/{prefix}/sessions/{agent}/{session_id}/images/{offset}/{block}/{digest}")
+async def session_image(
+    prefix: str,
+    agent: str,
+    session_id: str,
+    offset: int,
+    block: int,
+    digest: str,
+    ctx: Context,
+    _auth: RequireSession,
+    subagent: str | None = None,
+    nested: int | None = None,
+) -> Response:
+    if not ctx.scope.allows(prefix):
+        raise HTTPException(status_code=404, detail="Unknown image")
+    await ctx.homes_ready()
+    located = await run_in_threadpool(
+        ctx.repo_sessions.transcript_file, prefix, agent, session_id, subagent
+    )
+    image = None
+    if located is not None and agent in ("claude", "claude-jb"):
+        image = await run_in_threadpool(read_image, located[1], offset, block, digest, nested)
+    if image is None:
+        raise HTTPException(status_code=404, detail="Unknown image")
+    return Response(
+        image[1],
+        media_type=image[0],
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-cache",
+        },
     )
 
 

@@ -1028,7 +1028,10 @@ dialog, sending is refused with `waiting_at_dialog` and the message `The agent i
 waiting at a dialog in the terminal; answer it there first.` No paste or Enter is
 sent; the command exits nonzero. A busy Claude queues the message as the next turn. A paste joins real text already
 typed in the terminal; Claude replaces its ghost suggestion. The web transcript
-reader uses the same send when
+reader displays pasted Claude user images as lazy thumbnails; open one to see
+it full size and close it to return to the same place. PNG, JPEG, GIF and WebP
+transcript images are supported, not SVG or arbitrary container files. The reader
+uses the same send when
 `remote.web.agent_chat` is enabled (the default); `remote.ssh.agent_chat` separately
 gates the command over SSH and also defaults to true. Set either to false to opt out. Controls except newline/tab are stripped; leading
 `/` and `!` invoke Claude command and shell modes as at the terminal. The web

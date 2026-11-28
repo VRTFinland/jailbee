@@ -223,11 +223,21 @@ interface RenderedBase {
     message_id?: string | null
 }
 
+export interface ImageRef {
+    offset: number
+    block: number
+    media_type: string
+    size: number
+    digest: string
+    nested?: number | null
+}
+
 export interface RenderedUser extends RenderedBase {
     kind: "user"
     html: string
     /** Original text, when provided by the server. */
     text?: string
+    image?: ImageRef | null
     /** An agent's own wrapper text (`<command-name>`, `<system-reminder>`, ...). */
     meta: boolean
     /** What a meta record is ("Task notification", "Command: /model", "Shell: ls"). */
@@ -272,6 +282,7 @@ export interface RenderedToolResult extends RenderedBase {
     truncated: boolean
     full_length: number
     is_error: boolean
+    images?: ImageRef[]
 }
 
 export interface RenderedSubagent extends RenderedBase {

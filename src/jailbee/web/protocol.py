@@ -333,6 +333,15 @@ class _Rendered(BaseModel):
     """Original assistant record id, shared across its rendered content blocks."""
 
 
+class RenderedImage(BaseModel):
+    offset: int
+    block: int
+    media_type: str
+    size: int
+    digest: str
+    nested: int | None = None
+
+
 class RenderedUser(_Rendered):
     """A prompt. ``meta`` marks an agent's own wrapper text (``<command-name>``,
     ``<system-reminder>``, ...). A meta record carries a short ``label`` ("Task
@@ -346,6 +355,7 @@ class RenderedUser(_Rendered):
     kind: Literal["user"] = "user"
     html: str
     text: str | None = None
+    image: RenderedImage | None = None
     meta: bool = False
     label: str | None = None
     expandable: bool = False
@@ -389,6 +399,7 @@ class RenderedToolResult(_Rendered):
     truncated: bool
     full_length: int
     is_error: bool
+    images: list[RenderedImage] = []
 
 
 class RenderedSubagent(_Rendered):

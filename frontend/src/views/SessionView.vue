@@ -10,6 +10,8 @@ import {parseQuestionSet} from "../questions"
 import AgentComposer from "../components/AgentComposer.vue"
 import TranscriptEntry from "../components/ui/TranscriptEntry.vue"
 import TranscriptAttachments from "../components/ui/TranscriptAttachments.vue"
+import TranscriptImage from "../components/ui/TranscriptImage.vue"
+import type {ImageRef} from "../protocol"
 import TitleBar from "../components/TitleBar.vue"
 // One agent session as a readable document. Every `html` field is rendered
 // and sanitised by the server; it is inserted as is.
@@ -104,6 +106,14 @@ const sessionId = computed(() => String(route.params.sessionId))
 const agentId = computed(() =>
     route.params.agentId === undefined ? null : String(route.params.agentId),
 )
+function imageUrl(image: ImageRef): string {
+    const base = `/api/repos/${encodeURIComponent(prefix.value)}/sessions/${encodeURIComponent(agent.value)}/${encodeURIComponent(sessionId.value)}/images/${image.offset}/${image.block}/${image.digest}`
+    const params = new URLSearchParams()
+    if (agentId.value) params.set("subagent", agentId.value)
+    if (image.nested != null) params.set("nested", String(image.nested))
+    const query = params.toString()
+    return query ? `${base}?${query}` : base
+}
 const sessionRef = computed(() => ({
     prefix: prefix.value,
     agent: agent.value,
@@ -686,8 +696,9 @@ watch(
                             <p v-else-if="e.meta && !e.html" class="meta-label">{{ e.label || 'Agent context' }}</p>
                             <template v-else>
                                 <p v-if="e.meta && e.label" class="meta-label">{{ e.label }}</p>
-                                <div v-if="e.meta" class="prose" v-html="e.html" />
-                                <TranscriptAttachments v-else :html="e.html" :text="e.text" />
+                                <div v-if="e.meta && e.html" class="prose" v-html="e.html" />
+                                <TranscriptAttachments v-else-if="e.html" :html="e.html" :text="e.text" />
+                                <TranscriptImage v-if="e.image" :url="imageUrl(e.image)" />
                             </template>
                         </TranscriptEntry>
                         <TranscriptEntry
@@ -714,6 +725,7 @@ watch(
                             :result="byCall.results.get(e.call_id) ?? null"
                             :subagents="byCall.subagents.get(e.call_id) ?? []"
                             :session-ref="sessionRef"
+                            :image-url="imageUrl"
                         />
                         <TranscriptEntry
                             v-else-if="e.kind === 'tool_result'"
@@ -721,6 +733,7 @@ watch(
                             kind="orphan"
                         >
                             <div class="prose" v-html="e.html" />
+                            <TranscriptImage v-for="image in e.images" :key="`${image.block}:${image.nested}`" :url="imageUrl(image)" />
                         </TranscriptEntry>
                         <TranscriptEntry
                             v-else-if="e.kind === 'subagent'"
