@@ -69,7 +69,3 @@ class NotificationSettingsStore:
                 )
             )
         return settings.model_copy(deep=True)
-
-    def delete(self, session_id: int) -> None:
-        with self._engine.begin() as conn:
-            conn.execute(self._table.delete().where(self._table.c.session_id == session_id))

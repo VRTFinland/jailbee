@@ -89,3 +89,23 @@ def test_notification_settings_require_a_stored_login_when_auth_is_disabled() ->
             ).status_code
             == 409
         )
+
+
+def test_logout_clears_the_login_preferences() -> None:
+    from jailbee.web.notification_settings import NotificationSettings
+
+    pin = PinHolder(generate=pin_sequence())
+    app = create_app(WebDeps(snapshot_source=FakeSourceFactory(), engine=get_engine(), pin=pin))
+    ctx = app.state.web
+    token = ctx.sessions.create("phone")
+    session_id = ctx.sessions.validate(token).id
+    headers = {"Authorization": f"Bearer {token}"}
+    with TestClient(app) as client:
+        client.put(
+            "/api/session/notifications",
+            headers=headers,
+            json={"browser_enabled": True, "enabled_types": ["child"]},
+        )
+        assert ctx.notification_settings.get(session_id).enabled_types == ["child"]
+        assert client.post("/api/logout", headers=headers).status_code == 200
+    assert ctx.notification_settings.get(session_id) == NotificationSettings()

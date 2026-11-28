@@ -254,8 +254,9 @@ def save_notification_settings(
 
 @router.post("/logout")
 def logout(authed: RequireSession, ctx: Context, request: Request) -> dict[str, bool]:
+    # Revocation deletes the login row; a schema trigger deletes its
+    # notification preferences and push subscription with it.
     ctx.sessions.revoke(authed.token)
-    ctx.notification_settings.delete(authed.session.id)
     auth_admin.record_event(
         ctx.deps.engine,
         "logout",
