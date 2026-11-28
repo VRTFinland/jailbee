@@ -30,6 +30,8 @@ def test_ready_waits_for_delayed_server_replies(
 
     async def delayed(self: Any, message: Any) -> None:
         if message.type == reply:
+            if reply == "container_details_error" and message.request_id == "superseded":
+                await asyncio.sleep(1)
             await asyncio.sleep(0.3)
         await send(self, message)
         if message.type == reply:
@@ -55,8 +57,12 @@ def test_ready_waits_for_delayed_server_replies(
                         token:localStorage.getItem('jailbee.token')}));
                     socket.onmessage = event => {
                         const m = JSON.parse(event.data);
-                        if (m.type === 'hello') socket.send(JSON.stringify({
-                            type:'container_details', v:m.v, request_id:'probe', name:'missing'}));
+                        if (m.type === 'hello') {
+                            socket.send(JSON.stringify({type:'container_details', v:m.v,
+                                request_id:'superseded', name:'missing'}));
+                            socket.send(JSON.stringify({type:'container_details', v:m.v,
+                                request_id:'probe', name:'missing'}));
+                        }
                     };
                     window.replySocket = socket;
                 }""", PROTOCOL_VERSION)
@@ -151,6 +157,46 @@ def test_frame_callbacks_observe_delayed_server_state_at_frame_time(
         Observe(tmp_path / "clip.mp4", fps=10))
 
 
+def test_readiness_waits_for_delayed_chat_availability(
+    tmp_path: Path, browser: Browser, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from jailbee.web import chat
+
+    availability = chat.availability
+    checked = threading.Event()
+
+    def delayed(*args: Any) -> Any:
+        time.sleep(3)
+        result = availability(*args)
+        checked.set()
+        return result
+
+    monkeypatch.setattr(chat, "availability", delayed)
+    send = _Outbox.send
+
+    async def observe(self: Any, message: Any) -> None:
+        if message.type == "append" and message.chat is not None:
+            if message.chat.code == "checking":
+                checked.clear()
+            else:
+                checked.set()
+        await send(self, message)
+
+    monkeypatch.setattr(_Outbox, "send", observe)
+    fixture = Path("website/shots/fixtures/web-agent-tracer.yaml")
+    web = parse_web(yaml.safe_load(fixture.read_text())["web"])
+    web = replace(web, viewport=(320, 200), scale=1, cursor=[],
+        steps=[web.steps[0], ("record_start", None), ("mark", "ready"), ("record_stop", None)])
+
+    class Observe(FrameRecorder):
+        def step(self, page: Page, kind: str) -> None:
+            if kind == "mark":
+                assert checked.is_set(), "chat availability is still checking"
+
+    run(load_world(fixture), RunOptions(web, tmp_path, browser=browser),
+        Observe(tmp_path / "clip.mp4", fps=10))
+
+
 def test_reload_restores_logical_time_before_application_boot(
     tmp_path: Path, browser: Browser
 ) -> None:
@@ -166,6 +212,8 @@ def test_reload_restores_logical_time_before_application_boot(
             page.add_init_script("document.addEventListener('DOMContentLoaded', () => {window.bootTime = performance.now()})")
 
         def step(self, page: Page, kind: str) -> None:
+            if kind == "goto":
+                assert page.evaluate("bootTime") == pytest.approx(100)
             if kind == "mark":
                 page.reload()
                 page.get_by_role("banner").wait_for()

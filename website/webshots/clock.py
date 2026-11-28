@@ -21,21 +21,33 @@ class FrameClock:
     def __init__(self, page: Page, epoch_ms: float) -> None:
         self.page = page
         self.session = page.context.new_cdp_session(page)
+        self.session.send("Page.enable")
         self.session.send("Animation.enable")
         self.session.send("Animation.setPlaybackRate", {"playbackRate": 0})
         script = Path(__file__).with_suffix(".js").read_text()
-        self._script = script + (
-            "\nlet initial = 0; try { "
-            "initial = Number(sessionStorage.getItem('webshots.time')) || 0; } catch {}"
-            f"\nwindow.__webshotsClock.initialize(initial, {epoch_ms!r} + initial);"
-        )
-        page.add_init_script(self._script)
-        page.evaluate(self._script)
+        self._script = script
         self.time = 0.0
         self.epoch_ms = epoch_ms
+        self._bootstrap_id = ""
+        page.evaluate(self._bootstrap())
+
+    def _bootstrap(self) -> str:
+        if self._bootstrap_id:
+            self.session.send("Page.removeScriptToEvaluateOnNewDocument", {"identifier": self._bootstrap_id})
+        script = self._script + (
+            f"\nlet initial = {self.time * 1000!r}; try {{ "
+            "const saved = sessionStorage.getItem('webshots.time'); "
+            "if (saved !== null) initial = Number(saved); } catch {}"
+            f"\nwindow.__webshotsClock.initialize(initial, {self.epoch_ms!r} + initial);"
+        )
+        self._bootstrap_id = self.session.send(
+            "Page.addScriptToEvaluateOnNewDocument", {"source": script}
+        )["identifier"]
+        return script
 
     def navigating(self) -> None:
-        # Update the upcoming document's bootstrap before application modules run.
+        # The fallback also covers the first navigation from originless about:blank.
+        self._bootstrap()
         self.page.evaluate(
             "t => { try { sessionStorage.setItem('webshots.time', String(t)); } catch {} }",
             self.time * 1000,

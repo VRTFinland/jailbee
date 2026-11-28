@@ -60,7 +60,7 @@
     constructor(...args) {
       super(...args);
       this.io = {connected: false, seq: -1, subscriptions: new Map(),
-        offsets: new Map(), settings: [], details: new Set()};
+        offsets: new Map(), settings: [], details: new Set(), checking: new Set()};
       io.sockets.add(this.io);
       this.addEventListener('close', () => {
         this.io.connected = false; this.io.seq = -1;
@@ -79,9 +79,14 @@
         if (message.type === 'append') {
           state.subscriptions.set(key(message.key), false);
           state.offsets.set(key(message.key), message.offset);
+          if (message.chat) {
+            if (message.chat.code === 'checking') state.checking.add(key(message.key));
+            else state.checking.delete(key(message.key));
+          }
         }
         if (message.type === 'subscribe_error') {
           state.subscriptions.delete(key(message.key)); state.offsets.delete(key(message.key));
+          state.checking.delete(key(message.key));
         }
       });
     }
@@ -89,10 +94,14 @@
       const message = JSON.parse(data), state = this.io;
       if (message.type === 'get_card_settings' || message.type === 'set_card_settings')
         state.settings.push(message.request_id ?? null);
-      if (message.type === 'container_details') state.details.add(message.request_id);
+      if (message.type === 'container_details') {
+        // The server cancels the previous panel request without a reply.
+        state.details.clear(); state.details.add(message.request_id);
+      }
       if (message.type === 'subscribe') state.subscriptions.set(key(message.key), true);
       if (message.type === 'unsubscribe') {
         state.subscriptions.delete(key(message.key)); state.offsets.delete(key(message.key));
+        state.checking.delete(key(message.key));
       }
       super.send(data);
     }
@@ -146,7 +155,7 @@
     ready(seq) {
       const sockets = [...io.sockets];
       return io.fetches === 0 && (seq < 0 || sockets.some(s => s.connected && s.seq >= seq)) &&
-        sockets.every(s => s.connected && s.settings.length === 0 && s.details.size === 0 &&
+        sockets.every(s => s.connected && s.settings.length === 0 && s.details.size === 0 && s.checking.size === 0 &&
           [...s.subscriptions.values()].every(pending => !pending)) &&
         [...io.expected].every(([id, offset]) => !sockets.some(s => s.subscriptions.has(id)) ||
           sockets.some(s => (s.offsets.get(id) ?? -1) >= offset));
