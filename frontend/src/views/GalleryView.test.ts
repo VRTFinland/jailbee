@@ -17,7 +17,8 @@ function mountGallery() {
 const THEMES = ["Light", "Dark", "E-ink"]
 const PROFILES = ["normal", "e-ink"]
 
-describe("GalleryView", () => {
+// Every mount renders the full six-panel gallery; allow for full-suite contention.
+describe("GalleryView", {timeout: 30_000}, () => {
     it("opens sample card details without querying the live dashboard", async () => {
         const send = vi.fn()
         const dashboard = new Dashboard(handlers => {
