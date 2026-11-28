@@ -339,3 +339,25 @@ def test_push_urls_are_relative_to_the_worker_scope_for_sub_path_proxies() -> No
         {"type": "action_failed", "container": ""},
     ):
         assert _payload_url(**changes).startswith("./#/")
+
+
+@pytest.mark.parametrize("mode", [0o640, 0o604, 0o644])
+def test_a_vapid_key_others_can_read_is_refused_and_never_signs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: int
+) -> None:
+    import requests
+
+    from jailbee.web.push_keys import VapidKeys
+    from jailbee.web.push_subscriptions import PushSubscription
+    from jailbee.web.push_transport import send_push
+
+    keys = VapidKeys(tmp_path / "key")
+    keys.public_key()  # a valid, private key
+    keys.path.chmod(mode)
+    sent: list[object] = []
+    monkeypatch.setattr(requests.Session, "send", lambda self, request, **kw: sent.append(request))
+    with pytest.raises(ValueError, match="private"):
+        keys.public_key()
+    with pytest.raises(ValueError, match="private"):
+        send_push(PushSubscription.model_validate(subscription()), {"title": "t"}, keys)
+    assert sent == []
