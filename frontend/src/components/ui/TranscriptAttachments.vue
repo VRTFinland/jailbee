@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed} from "vue"
 import StatusChip from "./StatusChip.vue"
+import {splitAttachments} from "../../attachments"
 
 const props = defineProps<{html: string; text?: string | null}>()
 
@@ -17,20 +18,11 @@ const content = computed(() => {
             const value = textNode.textContent ?? ""
             text += textNode.parentElement?.closest("code") ? "\0".repeat(value.length) : value
         }
-        const line = /(?:^|\n)\[attachment: \/tmp\/jailbee-uploads\/[^/\]\n]+\/\d+-[0-9a-f]{8}-([^/\]\n]+)\]$/
-        let match: RegExpMatchArray | null
-        while ((match = text.match(line))) {
-            names.unshift(match[1]!)
-            text = text.slice(0, match.index)
-        }
+        const parsed = splitAttachments(text)
+        text = parsed.text
+        names.push(...parsed.names)
         if (names.length && props.text) {
-            const sourceNames: string[] = []
-            let source = props.text
-            let sourceMatch: RegExpMatchArray | null
-            while ((sourceMatch = source.match(line))) {
-                sourceNames.unshift(sourceMatch[1]!)
-                source = source.slice(0, sourceMatch.index)
-            }
+            const sourceNames = splitAttachments(props.text).names
             if (sourceNames.length === names.length) names.splice(0, names.length, ...sourceNames)
         }
         if (names.length) {

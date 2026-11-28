@@ -15,15 +15,19 @@ from fastapi import HTTPException, Request
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 
+from jailbee.config import CONTAINER_USERNAME
 from jailbee.config.models_remote import RemoteWebUploadsConfig
 from jailbee.incus import Incus
-from jailbee.tmux import runuser
 
 
 @dataclass
 class Attachment:
     name: str
     file: BinaryIO
+
+
+class _UploadLimitError(MultiPartException):
+    """The form is valid but exceeds an upload limit."""
 
 
 class _LimitedParser(MultiPartParser):
@@ -49,7 +53,7 @@ class _LimitedParser(MultiPartParser):
         async for chunk in request.stream():
             size += len(chunk)
             if size > limits.max_request_mib * 1024 * 1024:
-                raise MultiPartException("Request exceeds upload size limit")
+                raise _UploadLimitError("Request exceeds upload size limit")
             yield chunk
 
     def on_part_begin(self) -> None:
@@ -60,7 +64,7 @@ class _LimitedParser(MultiPartParser):
         if self._current_part.file is not None:
             self.file_size += end - start
             if self.file_size > self.file_limit:
-                raise MultiPartException("File exceeds upload size limit")
+                raise _UploadLimitError("File exceeds upload size limit")
         super().on_part_data(data, start, end)
 
 
@@ -71,7 +75,10 @@ async def parse(request: Request, limits: RemoteWebUploadsConfig) -> tuple[str, 
         parser = _LimitedParser(request, limits)
         form = await parser.parse()
     except MultiPartException as exc:
-        raise HTTPException(status_code=413, detail=str(exc)) from exc
+        limited = isinstance(exc, _UploadLimitError) or str(exc).startswith(
+            ("Too many files.", "Too many fields.", "Part exceeded maximum size")
+        )
+        raise HTTPException(status_code=413 if limited else 400, detail=str(exc)) from exc
     if not parser.complete:
         await form.close()
         for file in parser._files_to_close_on_error:
@@ -105,7 +112,8 @@ for part in ('jailbee-uploads',sys.argv[1]):
  except FileExistsError: pass
  new=os.open(part,os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,dir_fd=fd)
  os.close(fd); fd=new
-out=os.open(sys.argv[2],os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,0o600,dir_fd=fd)
+try: out=os.open(sys.argv[2],os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,0o600,dir_fd=fd)
+except FileExistsError: sys.exit(73)
 with os.fdopen(out,'wb') as f:
  while True:
   chunk=sys.stdin.buffer.read(65536)
@@ -124,6 +132,14 @@ except FileNotFoundError: pass
 """
 
 
+class UploadWriteError(Exception):
+    """A rolled-back write, retaining metadata for the audit trail."""
+
+    def __init__(self, attachments: list[dict[str, object]]) -> None:
+        super().__init__("Attachment write failed")
+        self.attachments = attachments
+
+
 def write(
     incus: Incus, owner: str, session_id: str, files: list[Attachment]
 ) -> list[dict[str, object]]:
@@ -135,6 +151,25 @@ def write(
             name = re.sub(r"[^A-Za-z0-9._-]", "_", attachment.name).lstrip(".")[:120] or "file"
             filename = f"{time.time_ns()}-{uuid.uuid4().hex[:8]}-{name}"
             path = f"/tmp/jailbee-uploads/{session}/{filename}"
+            digest = hashlib.sha256()
+            size = 0
+            while chunk := attachment.file.read(65536):
+                digest.update(chunk)
+                size += len(chunk)
+            attachment.file.seek(0)
+            written.append(
+                {
+                    "name": attachment.name[:255],
+                    "size": size,
+                    "sha256": digest.hexdigest(),
+                    "path": path,
+                }
+            )
+        for attachment, record in zip(files, written, strict=True):
+            path = str(record["path"])
+            filename = path.rsplit("/", 1)[-1]
+            byte_size = record["size"]
+            assert isinstance(byte_size, int)
             cmd = (
                 "umask 077; python3 -c "
                 + shlex.quote(_WRITE)
@@ -144,19 +179,19 @@ def write(
                 + shlex.quote(filename)
             )
             attempted.append(path)
-            digest = hashlib.sha256()
-            size = 0
-            while chunk := attachment.file.read(65536):
-                digest.update(chunk)
-                size += len(chunk)
-            attachment.file.seek(0)
-            result = incus.exec_bytes(owner, runuser(cmd), input_file=attachment.file)
-            if result.returncode:
-                raise RuntimeError("Attachment write failed")
-            written.append(
-                {"name": attachment.name, "size": size, "sha256": digest.hexdigest(), "path": path}
+            # Allow startup plus one second per MiB; even a stalled exec must finish.
+            result = incus.exec_bytes(
+                owner,
+                ["runuser", "-u", CONTAINER_USERNAME, "--", "bash", "-c", cmd],
+                input_file=attachment.file,
+                timeout=30 + (byte_size + 1048575) // 1048576,
             )
-    except Exception:
+            if result.returncode:
+                if result.returncode == 73:
+                    # The exclusive open refused a pre-existing file we do not own.
+                    attempted.remove(path)
+                raise RuntimeError("Attachment write failed")
+    except Exception as exc:
         for path in attempted:
             try:
                 filename = path.rsplit("/", 1)[-1]
@@ -168,8 +203,12 @@ def write(
                     + " "
                     + shlex.quote(filename)
                 )
-                incus.exec_bytes(owner, runuser(cmd))
+                incus.exec_bytes(
+                    owner,
+                    ["runuser", "-u", CONTAINER_USERNAME, "--", "bash", "-c", cmd],
+                    timeout=30,
+                )
             except Exception:
                 pass
-        raise
+        raise UploadWriteError(written) from exc
     return written

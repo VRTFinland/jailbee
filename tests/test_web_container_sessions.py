@@ -390,7 +390,8 @@ def test_web_chat_delivers_and_audits_exact_message(home, tmp_path, monkeypatch,
         assert json.loads(event.source)["text"] == "hello\nworld"
 
 
-def test_multipart_upload_writes_and_audits_file(home, monkeypatch):
+@pytest.mark.parametrize("original_name", ["../../evil.txt", "x" * 300 + ".txt"])
+def test_multipart_upload_writes_and_audits_file(home, monkeypatch, original_name):
     from unittest.mock import Mock
 
     from sqlalchemy import select
@@ -421,7 +422,7 @@ def test_multipart_upload_writes_and_audits_file(home, monkeypatch):
         response = client.post(
             f"/api/repos/alpha/sessions/claude/{SESSION_A}/messages",
             data={"text": "hello"},
-            files={"files": ("../../evil.txt", b"abc")},
+            files={"files": (original_name, b"abc")},
         )
         assert response.json()["code"] == "delivered"
     assert incus.exec_bytes.call_args.kwargs["input_file"] is not None
@@ -433,12 +434,120 @@ def test_multipart_upload_writes_and_audits_file(home, monkeypatch):
             0
         ]
         record = json.loads(event.source)["attachments"][0]
-        assert record["name"] == "../../evil.txt"
+        assert record["name"] == original_name[:255]
         assert record["size"] == 3
         assert (
             record["sha256"] == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         )
         assert record["path"] in message
+
+
+@pytest.mark.parametrize(
+    "obstacle", ["none", "root_symlink", "session_symlink", "existing_file", "partial_write"]
+)
+def test_upload_scripts_enforce_filesystem_boundary(home, monkeypatch, tmp_path, obstacle):
+    import shlex
+    import stat
+    import subprocess
+    import sys
+    from unittest.mock import Mock
+
+    from jailbee.agent_input import Outcome
+    from jailbee.incus import ExecResult
+
+    root = tmp_path / "container-tmp"
+    root.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    paths = []
+    results = []
+
+    def execute(owner, command, *, input_file=None, timeout=None):
+        script_args = shlex.split(command[-1].removeprefix("umask 077; "))
+        script, session, filename = script_args[2:]
+        base = root / "jailbee-uploads"
+        path = base / session / filename
+        if input_file is not None:
+            paths.append(path)
+            if obstacle == "root_symlink":
+                base.symlink_to(outside, target_is_directory=True)
+                (outside / session).mkdir()
+            elif obstacle == "session_symlink":
+                base.mkdir()
+                (base / session).symlink_to(outside, target_is_directory=True)
+            elif obstacle == "existing_file":
+                path.parent.mkdir(parents=True)
+                path.write_bytes(b"original")
+        else:
+            # Plant the cleanup target only after the write was refused, so the
+            # write's own no-follow guard must also be what prevents its creation.
+            if obstacle == "root_symlink":
+                (outside / session / filename).write_bytes(b"protected")
+            elif obstacle == "session_symlink":
+                (outside / filename).write_bytes(b"protected")
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                "-c",
+                script.replace("'/tmp'", repr(str(root))),
+                session,
+                filename,
+            ],
+            input=input_file.read() if input_file is not None else b"",
+            capture_output=True,
+            timeout=5,
+        )
+        if input_file is not None and obstacle in ("root_symlink", "session_symlink"):
+            assert not [path for path in outside.rglob("*") if path.is_file()]
+        if input_file is not None and obstacle == "partial_write":
+            assert path.read_bytes() == b"payload"
+            result = subprocess.CompletedProcess(result.args, 1, result.stdout, result.stderr)
+        results.append(result.returncode)
+        return ExecResult(result.returncode, result.stdout, result.stderr)
+
+    incus = Mock()
+    incus.exec_bytes.side_effect = execute
+    monkeypatch.setattr("jailbee.web.chat.target", lambda *args: (None, incus, "alpha-1"))
+    send = Mock(return_value=Outcome("delivered", "Delivered"))
+    monkeypatch.setattr("jailbee.agent_input.send", send)
+    pin = PinHolder(generate=pin_sequence())
+    deps = WebDeps(
+        snapshot_source=FakeSourceFactory(),
+        engine=get_engine(),
+        pin=pin,
+        agent_homes={"alpha": [("claude", home)]}.get,
+    )
+    with TestClient(create_app(deps)) as client:
+        token = client.post(
+            "/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "reader"}
+        ).json()["token"]
+        response = client.post(
+            f"/api/repos/alpha/sessions/claude/{SESSION_A}/messages",
+            files={"files": ("a.txt", b"payload")},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+    if obstacle == "none":
+        assert response.json()["code"] == "delivered"
+        assert paths[0].read_bytes() == b"payload"
+        assert stat.S_IMODE(paths[0].stat().st_mode) == 0o600
+        assert stat.S_IMODE(paths[0].parent.stat().st_mode) == 0o700
+        assert stat.S_IMODE(paths[0].parent.parent.stat().st_mode) == 0o700
+    else:
+        assert response.status_code == 500
+        assert results[0] != 0
+        send.assert_not_called()
+        if obstacle in ("root_symlink", "session_symlink"):
+            assert [path.read_bytes() for path in outside.rglob("*") if path.is_file()] == [
+                b"protected"
+            ]
+        else:
+            assert list(outside.iterdir()) == []
+        if obstacle == "existing_file":
+            assert paths[0].read_bytes() == b"original"
+        if obstacle == "partial_write":
+            assert results == [1, 0]
+            assert not paths[0].exists()
 
 
 @pytest.mark.parametrize("failure", ["file", "request", "count"])
@@ -492,16 +601,73 @@ def test_upload_limits_apply_to_received_bytes(home, monkeypatch, failure, lengt
     incus.exec_bytes.assert_not_called()
 
 
-@pytest.mark.parametrize("fail_write", [True, False])
+@pytest.mark.parametrize("limit", ["file", "request"])
+def test_upload_stream_stops_before_reading_beyond_limit(home, monkeypatch, limit):
+    import asyncio
+    from unittest.mock import Mock
+
+    import httpx
+
+    from jailbee.config.models_remote import RemoteWebUploadsConfig
+
+    incus = Mock()
+    monkeypatch.setattr("jailbee.web.chat.target", lambda *args: (None, incus, "alpha-1"))
+    pin = PinHolder(generate=pin_sequence())
+    deps = WebDeps(
+        snapshot_source=FakeSourceFactory(),
+        engine=get_engine(),
+        pin=pin,
+        uploads=RemoteWebUploadsConfig(max_file_mib=1, max_request_mib=2 if limit == "file" else 1),
+        agent_homes={"alpha": [("claude", home)]}.get,
+    )
+    app = create_app(deps)
+    chunks_read = 0
+
+    async def body():
+        nonlocal chunks_read
+        yield b'--test\r\nContent-Disposition: form-data; name="files"; filename="a"\r\n\r\n'
+        for _ in range(17):
+            chunks_read += 1
+            yield b"x" * 65536
+        raise AssertionError("Read beyond the first chunk exceeding the upload limit")
+
+    async def post(token):
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://testserver"
+        ) as async_client:
+            return await async_client.post(
+                f"/api/repos/alpha/sessions/claude/{SESSION_A}/messages",
+                content=body(),
+                headers={
+                    "Authorization": f"Bearer {token}",
+                    "content-type": "multipart/form-data; boundary=test",
+                },
+            )
+
+    with TestClient(app) as client:
+        token = client.post(
+            "/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "reader"}
+        ).json()["token"]
+        response = asyncio.run(post(token))
+    assert response.status_code == 413
+    assert chunks_read <= 17
+    incus.exec_bytes.assert_not_called()
+
+
+@pytest.mark.parametrize("fail_write", [True, False, "timeout"])
 def test_upload_failure_cleanup_and_paste_semantics(home, monkeypatch, fail_write):
     from unittest.mock import Mock
 
     from jailbee.agent_input import Outcome
-    from jailbee.incus import ExecResult
+    from jailbee.incus import ExecResult, IncusTimeoutError
 
     incus = Mock()
     ok = ExecResult(0, b"", b"")
-    bad = ExecResult(1, b"", b"error")
+    bad = (
+        IncusTimeoutError("deadline expired")
+        if fail_write == "timeout"
+        else ExecResult(1, b"", b"error")
+    )
     incus.exec_bytes.side_effect = [ok, bad, ok, ok] if fail_write else [ok, ok]
     monkeypatch.setattr("jailbee.web.chat.target", lambda *args: (None, incus, "alpha-1"))
     send = Mock(return_value=Outcome("delivery_error", "Paste failed"))
@@ -536,10 +702,16 @@ def test_upload_failure_cleanup_and_paste_semantics(home, monkeypatch, fail_writ
             assert incus.exec_bytes.call_count == 2
             send.assert_called_once()
     assert "runuser" in incus.exec_bytes.call_args_list[0].args[1]
+    assert incus.exec_bytes.call_args_list[0].args[1][-2] == "-c"
     assert "umask 077" in incus.exec_bytes.call_args_list[0].args[1][-1]
+    assert 0 < incus.exec_bytes.call_args_list[0].kwargs.get("timeout", 0) <= 60
+    if fail_write:
+        assert all(
+            0 < call.kwargs.get("timeout", 0) <= 60 for call in incus.exec_bytes.call_args_list[2:]
+        )
 
 
-@pytest.mark.parametrize("failure", ["target", "paste"])
+@pytest.mark.parametrize("failure", ["target", "paste", "write"])
 def test_multipart_refusal_and_unexpected_paste_failure_are_audited(home, monkeypatch, failure):
     from unittest.mock import Mock
 
@@ -550,7 +722,7 @@ def test_multipart_refusal_and_unexpected_paste_failure_are_audited(home, monkey
     from jailbee.incus import ExecResult
 
     incus = Mock()
-    incus.exec_bytes.return_value = ExecResult(0, b"", b"")
+    incus.exec_bytes.return_value = ExecResult(1 if failure == "write" else 0, b"", b"")
     target = (
         Outcome("no_live_session", "No live session")
         if failure == "target"
@@ -576,24 +748,69 @@ def test_multipart_refusal_and_unexpected_paste_failure_are_audited(home, monkey
         url = f"/api/repos/alpha/sessions/claude/{SESSION_A}/messages"
         json_response = client.post(url, json={"text": "hello"})
         multipart_response = client.post(
-            url, data={"text": "hello"}, files={"files": ("a", b"abc")}
+            url, data={"text": "hello"}, files=[("files", ("a", b"abc")), ("files", ("b", b"more"))]
         )
-        assert (
-            json_response.json()["code"]
-            == multipart_response.json()["code"]
-            == ("no_live_session" if failure == "target" else "delivery_error")
+        assert json_response.json()["code"] == (
+            "no_live_session" if failure == "target" else "delivery_error"
         )
+        if failure == "write":
+            assert multipart_response.status_code == 500
+        else:
+            assert multipart_response.json()["code"] == json_response.json()["code"]
     with Session(engine) as db:
         events = db.exec(select(WebAuthEvent).where(WebAuthEvent.event == "agent_message")).all()
         assert len(events) == 2
-        assert all(
-            event[0].method == ("no_live_session" if failure == "target" else "delivery_error")
-            for event in events
+        assert events[0][0].method == (
+            "no_live_session" if failure == "target" else "delivery_error"
         )
-        assert len(json.loads(events[-1][0].source)["attachments"]) == (
-            0 if failure == "target" else 1
+        assert (
+            events[-1][0].method
+            == {"target": "no_live_session", "paste": "delivery_error", "write": "upload_error"}[
+                failure
+            ]
         )
-    assert incus.exec_bytes.call_count == (0 if failure == "target" else 1)
+        records = json.loads(events[-1][0].source)["attachments"]
+        assert len(records) == (0 if failure == "target" else 2)
+        if failure == "write":
+            assert [record["name"] for record in records] == ["a", "b"]
+            assert [record["size"] for record in records] == [3, 4]
+    assert incus.exec_bytes.call_count == {"target": 0, "paste": 2, "write": 2}[failure]
+
+
+@pytest.mark.parametrize(
+    "body, content_type",
+    [
+        (b"", "multipart/form-data"),
+        (
+            b'--test\r\nContent-Disposition: form-data; filename="a"\r\n\r\nx\r\n--test--\r\n',
+            "multipart/form-data; boundary=test",
+        ),
+        (b"invalid framing", "multipart/form-data; boundary=test"),
+    ],
+)
+def test_malformed_multipart_is_not_reported_as_oversized(home, monkeypatch, body, content_type):
+    from unittest.mock import Mock
+
+    incus = Mock()
+    monkeypatch.setattr("jailbee.web.chat.target", lambda *args: (None, incus, "alpha-1"))
+    pin = PinHolder(generate=pin_sequence())
+    deps = WebDeps(
+        snapshot_source=FakeSourceFactory(),
+        engine=get_engine(),
+        pin=pin,
+        agent_homes={"alpha": [("claude", home)]}.get,
+    )
+    with TestClient(create_app(deps)) as client:
+        token = client.post(
+            "/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "reader"}
+        ).json()["token"]
+        response = client.post(
+            f"/api/repos/alpha/sessions/claude/{SESSION_A}/messages",
+            content=body,
+            headers={"Authorization": f"Bearer {token}", "content-type": content_type},
+        )
+        assert response.status_code in (400, 422)
+    incus.exec_bytes.assert_not_called()
 
 
 def test_truncated_multipart_never_delivers_completed_first_file(home, monkeypatch):
@@ -639,7 +856,8 @@ def test_multipart_unicode_text_has_same_character_limit_as_json(home, monkeypat
     from jailbee.agent_input import Outcome
 
     send = Mock(return_value=Outcome("delivered", "Delivered"))
-    monkeypatch.setattr("jailbee.web.chat.send", send)
+    monkeypatch.setattr("jailbee.web.chat.target", lambda *args: (None, Mock(), "alpha-1"))
+    monkeypatch.setattr("jailbee.web.chat.send_to_target", send)
     snap = snapshot_of(repo_group("alpha", container("alpha-1", agent_status=live(SESSION_A))))
     pin = PinHolder(generate=pin_sequence())
     deps = WebDeps(
@@ -660,7 +878,7 @@ def test_multipart_unicode_text_has_same_character_limit_as_json(home, monkeypat
         assert response.json()["code"] == "delivered"
 
 
-def test_upload_spools_close_when_target_resolution_raises(home, monkeypatch):
+def test_upload_body_is_not_spooled_when_target_resolution_raises(home, monkeypatch):
     from jailbee.web import uploads
 
     captured = []
@@ -693,8 +911,7 @@ def test_upload_spools_close_when_target_resolution_raises(home, monkeypatch):
             f"/api/repos/alpha/sessions/claude/{SESSION_A}/messages", files={"files": ("a", b"abc")}
         )
         assert response.status_code == 500
-    assert len(captured) == 1
-    assert captured[0].closed
+    assert captured == []
 
 
 def test_multipart_upload_respects_disabled_setting(home):

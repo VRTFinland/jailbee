@@ -41,6 +41,39 @@ def test_attachment_chip_retains_file_after_failed_send(
     expect(page.get_by_text("notes.txt (3 bytes)")).to_have_count(0)
 
 
+@pytest.mark.parametrize("theme", ["light", "dark", "eink"])
+def test_attachment_chip_theme_and_error_styles(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    theme: str,
+) -> None:
+    open_questions(page, make_server, tmp_path, monkeypatch)
+    page.evaluate("theme => document.documentElement.dataset.theme = theme", theme)
+    page.get_by_role("button", name="Write message").click()
+    page.locator('input[type="file"]').set_input_files(
+        {"name": "large.txt", "mimeType": "text/plain", "buffer": b"x" * (26 * 1048576)}
+    )
+    chip = page.locator(".attachment-chip")
+    expect(chip.get_by_role("alert")).to_have_text("File exceeds upload size limit")
+    assert chip.get_by_role("alert").evaluate("el => getComputedStyle(el).color") == chip.evaluate(
+        """el => {
+            const probe = document.createElement('span');
+            probe.style.color = 'var(--md-error)';
+            el.append(probe);
+            const color = getComputedStyle(probe).color;
+            probe.remove();
+            return color;
+        }"""
+    )
+    if theme == "eink":
+        style = chip.evaluate(
+            "el => { const s = getComputedStyle(el); return [s.backgroundColor, s.borderTopColor, s.borderTopWidth] }"
+        )
+        assert style == ["rgba(0, 0, 0, 0)", "rgb(0, 0, 0)", "1px"]
+
+
 def test_multiple_attachments_and_drop(
     page: Page,
     make_server: Callable[..., E2EServer],

@@ -216,35 +216,35 @@ async def send_message(
         raise HTTPException(status_code=404, detail="Unknown session")
     attachments = []
     if request.headers.get("content-type", "").lower().startswith("multipart/form-data"):
-        text, files = await uploads.parse(request, ctx.deps.uploads)
-        try:
-            text = sanitize_text(text)
-            if len(text) > 65536 or (not text.strip() and not files):
-                raise HTTPException(status_code=422, detail="Invalid message text")
-            if files:
-                target = await run_in_threadpool(chat.target, ctx, prefix, agent, session_id)
-                if isinstance(target, Outcome):
-                    outcome = target
+        if not ctx.deps.uploads.enabled:
+            raise HTTPException(status_code=403, detail="Uploads are disabled")
+        target = await run_in_threadpool(chat.target, ctx, prefix, agent, session_id)
+        if isinstance(target, Outcome):
+            outcome = target
+            text = ""
+        else:
+            text, files = await uploads.parse(request, ctx.deps.uploads)
+            try:
+                text = sanitize_text(text)
+                if len(text) > 65536 or (not text.strip() and not files):
+                    raise HTTPException(status_code=422, detail="Invalid message text")
+                _, incus, owner = target
+                try:
+                    attachments = await run_in_threadpool(
+                        uploads.write, incus, owner, session_id, files
+                    )
+                except uploads.UploadWriteError as exc:
+                    attachments = exc.attachments
+                    outcome = Outcome("upload_error", "Attachment write failed")
                 else:
-                    _, incus, owner = target
-                    try:
-                        attachments = await run_in_threadpool(
-                            uploads.write, incus, owner, session_id, files
-                        )
-                    except Exception:
-                        raise HTTPException(
-                            status_code=500, detail="Attachment write failed"
-                        ) from None
                     lines = "\n".join(f"[attachment: {item['path']}]" for item in attachments)
-                    message = f"{text}\n\n{lines}" if text.strip() else lines
+                    message = f"{text}\n\n{lines}" if lines and text.strip() else lines or text
                     outcome = await run_in_threadpool(
                         chat.send_to_target, target, session_id, message
                     )
-            else:
-                outcome = await run_in_threadpool(chat.send, ctx, prefix, agent, session_id, text)
-        finally:
-            for file in files:
-                file.file.close()
+            finally:
+                for file in files:
+                    file.file.close()
     else:
         try:
             body = MessageRequest.model_validate(await request.json())
@@ -269,6 +269,8 @@ async def send_message(
             }
         ),
     )
+    if outcome.code == "upload_error":
+        raise HTTPException(status_code=500, detail=outcome.message)
     return MessageResponse(code=outcome.code, message=outcome.message)
 
 

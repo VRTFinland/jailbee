@@ -83,6 +83,17 @@ it("pastes images without intercepting ordinary text", async () => {
     expect(w.emitted('update:attachments')).toHaveLength(1)
 })
 
+it("ignores pasted and dropped files while answering questions", async () => {
+    const set = {questions: [{number: 1, title: 'Choose', body: 'Pick', options: [], recommendation: null, start: 0, end: 1}]}
+    const w = mount(AgentComposer, {props: {available: true, uploadsEnabled: true, set}})
+    const image = new File(['a'], 'image.png', {type: 'image/png'})
+    const event = new Event('paste', {bubbles: true, cancelable: true})
+    Object.defineProperty(event, 'clipboardData', {value: {items: [{kind: 'file', type: 'image/png', getAsFile: () => image}]}})
+    w.get('textarea').element.dispatchEvent(event)
+    await w.trigger('drop', {dataTransfer: {files: [image]}})
+    expect(w.emitted('update:attachments')).toBeUndefined()
+})
+
 it("shows ordered chips and marks the file exceeding the count", async () => {
     const files = [new File(['a'], 'first.txt'), new File(['b'], 'second.txt')]
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true, attachments: files, maxFiles: 1}})
@@ -96,6 +107,7 @@ it("shows ordered chips and marks the file exceeding the count", async () => {
 it("blocks an oversized attachment before send", async () => {
     const file = new File(["abc"], "notes.txt")
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true, attachments: [file], maxFileBytes: 2}})
+    expect(w.get('[role="alert"]').classes()).toContain('ui-field-error')
     expect(w.text()).toContain("File exceeds")
     expect(w.get('[aria-label="Send message"]').attributes('disabled')).toBeDefined()
 })
