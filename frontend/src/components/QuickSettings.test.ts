@@ -65,6 +65,65 @@ describe("Quick settings", () => {
         expect(wrapper.text().indexOf("Needs answer")).toBeLessThan(wrapper.text().indexOf("First task"))
     })
 
+    it("marks the current session and navigates to another session", async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.view = {seq: 1, gathered_at: "", columns: [], repos: [{prefix: "repo", containers: [{name: "box", state: "Running", phase: null, card: {sessions: [
+            {agent: "claude", state: "waiting", session_id: "one", latest_task: "Current task", activity_age_seconds: 4},
+            {agent: "claude", state: "idle", session_id: "two", latest_task: "Other task", activity_age_seconds: 2},
+        ]}} as never]}]}
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: "/:prefix/:agent/:sessionId", name: "session", component: {template: "<div />"}}]})
+        await router.push("/repo/claude/one")
+        const wrapper = mount(QuickSettings, {props: {context: "session"}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        mounted.push(wrapper)
+        await wrapper.get('[aria-label="Quick settings"]').trigger("click")
+        await wrapper.get('[data-action="sessions"]').trigger("click")
+        const current = wrapper.findAll("button").find(button => button.text().includes("Current task"))!
+        expect(current.attributes("aria-current")).toBe("true")
+        expect(current.attributes("aria-pressed")).toBeUndefined()
+        expect(current.attributes("data-state")).toBe("checked")
+        expect(wrapper.get('[role="heading"]').text()).toBe("Waiting")
+        expect(current.get('[role="img"]').attributes("aria-hidden")).toBe("true")
+        await wrapper.findAll("button").find(button => button.text().includes("Other task"))!.trigger("click")
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe("/repo/claude/two")
+        expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    })
+
+    it("keeps focus without remeasuring unchanged sessions on dashboard updates", async () => {
+        settings.displayProfile = "eink"
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        const snapshot = () => ({seq: 1, gathered_at: "", columns: [], repos: [{prefix: "repo", containers: [{name: "box", state: "Running", phase: null, card: {sessions: [{agent: "claude", state: "idle", session_id: "one", latest_task: "Task", activity_age_seconds: 4}]}} as never]}]})
+        dashboard.state.view = snapshot()
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: "/", component: {template: "<div />"}}]})
+        await router.push("/")
+        const wrapper = mount(QuickSettings, {props: {context: "session"}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        mounted.push(wrapper)
+        await wrapper.get('[aria-label="Quick settings"]').trigger("click")
+        await wrapper.get('[data-action="sessions"]').trigger("click")
+        await flushPromises()
+        const row = wrapper.findAll("button").find(button => button.text().includes("Task"))!.element as HTMLElement
+        row.focus()
+        const measure = vi.spyOn(row, "getBoundingClientRect")
+        dashboard.state.view = snapshot()
+        await flushPromises()
+        expect(document.activeElement).toBe(row)
+        expect(measure).not.toHaveBeenCalled()
+        measure.mockRestore()
+    })
+
+    it("reads prompt HTML only while the Jump submenu is open", async () => {
+        const entries = vi.fn(() => [{kind: "user", id: "one", html: "<b>Hello</b>", meta: false}])
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: "/", component: {template: "<div />"}}]})
+        await router.push("/")
+        const wrapper = mount(QuickSettings, {props: {context: "session"}, attachTo: document.body, global: {plugins: [router], provide: {"quick-jump": {entries, select() {}, register() {}}}}})
+        mounted.push(wrapper)
+        await wrapper.get('[aria-label="Quick settings"]').trigger("click")
+        await flushPromises()
+        expect(entries).not.toHaveBeenCalled()
+        await wrapper.get('[data-action="jump"]').trigger("click")
+        expect(wrapper.text()).toContain("Hello")
+    })
+
     it("opens Jump to in place and returns focus to its row", async () => {
         const wrapper = await menu("session")
         const jump = wrapper.get('[data-action="jump"]')

@@ -79,7 +79,7 @@ def test_authenticator_code_signs_in(make_server: Callable[..., E2EServer], page
 
     expect(page.get_by_role("heading", name="JailBee", exact=True)).to_be_visible()
     open_settings_overlay(page)
-    expect(page.get_by_label("Name shown in quick settings")).to_have_value(
+    expect(page.get_by_label("Name shown in Settings")).to_have_value(
         re.compile(r"^Chrome on ")
     )
     page.keyboard.press("Escape")
@@ -117,7 +117,7 @@ def test_one_time_link_signs_in_only_while_fresh(
     if link_state == "fresh":
         expect(page.get_by_role("heading", name="JailBee", exact=True)).to_be_visible()
         open_settings_overlay(page)
-        expect(page.get_by_label("Name shown in quick settings")).to_have_value(
+        expect(page.get_by_label("Name shown in Settings")).to_have_value(
             re.compile(r"^Chrome on ")
         )
         page.keyboard.press("Escape")
@@ -148,7 +148,7 @@ def test_a_fresh_link_signs_in_when_the_login_page_is_already_open(
     assert page.evaluate("performance.timeOrigin") == document_started
 
 
-def test_login_asks_for_no_name_and_quick_settings_shows_the_derived_one(
+def test_login_asks_for_no_name_and_settings_shows_the_derived_one(
     server: E2EServer, page: Page
 ) -> None:
     page.goto(server.url)
@@ -158,19 +158,19 @@ def test_login_asks_for_no_name_and_quick_settings_shows_the_derived_one(
     log_in_with_pin(page, server.url, server.pin.current)
 
     open_settings_overlay(page)
-    expect(page.get_by_label("Name shown in quick settings")).to_have_value(
+    expect(page.get_by_label("Name shown in Settings")).to_have_value(
         re.compile(r"^Chrome on ")
     )
     page.keyboard.press("Escape")
 
 
-def test_renaming_the_session_in_settings_updates_quick_settings_and_the_listing(
+def test_renaming_the_session_updates_settings_and_the_listing(
     server: E2EServer, page: Page
 ) -> None:
     log_in_with_pin(page, server.url, server.pin.current)
 
     open_settings(page)
-    name = page.get_by_label("Name shown in quick settings")
+    name = page.get_by_label("Name shown in Settings")
     expect(name).to_have_value(re.compile(r"^Chrome on "))
     name.fill("reading room tablet")
     page.get_by_role("button", name="Save name").click()
@@ -178,7 +178,7 @@ def test_renaming_the_session_in_settings_updates_quick_settings_and_the_listing
     expect(page.get_by_text("Saved.")).to_be_visible()
     page.get_by_role("link", name="JailBee").click()
     open_settings_overlay(page)
-    expect(page.get_by_label("Name shown in quick settings")).to_have_value("reading room tablet")
+    expect(page.get_by_label("Name shown in Settings")).to_have_value("reading room tablet")
     (session,) = list_sessions(server.engine)
     assert session.device_name == "reading room tablet"
 
@@ -203,6 +203,29 @@ def test_logout_returns_to_login_and_invalidates_the_old_token(
     expect(page).to_have_url(server.url + "/#/login")
 
 
+def test_drawer_logout_failure_can_be_retried_without_a_stale_history_entry(
+    server: E2EServer, page: Page, browser_errors: BrowserErrors
+) -> None:
+    log_in_with_pin(page, server.url, server.pin.current)
+    open_settings_overlay(page)
+    browser_errors.expect(
+        "console", "Failed to load resource: the server responded with a status of 503"
+    )
+    page.route("**/api/logout", lambda route: route.fulfill(status=503, json={"error": "unavailable"}))
+    drawer = page.get_by_role("dialog", name="Settings", exact=True)
+    drawer.get_by_role("button", name="Log out", exact=True).click()
+    expect(drawer.get_by_role("alert")).to_have_text("Could not log out. Please try again.")
+    expect(drawer.get_by_role("button", name="Log out", exact=True)).to_be_enabled()
+    expect(page).to_have_url(server.url + "/#/")
+    page.unroute("**/api/logout")
+    drawer.get_by_role("button", name="Log out", exact=True).click()
+    expect(page).to_have_url(server.url + "/#/login")
+    assert page.evaluate("history.state?.jailbeeSettings") is None
+    page.go_back()
+    expect(page.get_by_role("dialog", name="Settings", exact=True)).to_have_count(0)
+    expect(page.get_by_role("button", name="Log in", exact=True)).to_be_visible()
+
+
 def test_admin_revocation_closes_the_live_socket_and_returns_to_login(
     server: E2EServer, page: Page
 ) -> None:
@@ -220,7 +243,7 @@ def test_admin_revocation_closes_the_live_socket_and_returns_to_login(
     """)
     log_in_with_pin(page, server.url, server.pin.current)
     open_settings_overlay(page)
-    expect(page.get_by_label("Name shown in quick settings")).to_have_value(
+    expect(page.get_by_label("Name shown in Settings")).to_have_value(
         re.compile(r"^Chrome on ")
     )
     page.keyboard.press("Escape")

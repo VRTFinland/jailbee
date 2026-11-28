@@ -702,7 +702,7 @@ def test_protocol_mismatch_on_reconnect_reloads_the_page(server: E2EServer, page
     expect(page.get_by_role("link", name="before", exact=True)).to_be_visible()
     expect(page.get_by_text("Connecting…", exact=True)).to_have_count(0)
     open_settings_overlay(page)
-    expect(page.get_by_label("Name shown in quick settings")).to_have_value(
+    expect(page.get_by_label("Name shown in Settings")).to_have_value(
         re.compile(r"^Chrome on ")
     )
     page.keyboard.press("Escape")

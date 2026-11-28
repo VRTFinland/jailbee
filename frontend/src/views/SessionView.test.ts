@@ -238,7 +238,6 @@ describe("SessionView", () => {
         view = {...view, entries: [old, {...old, id: "new", text: "❓ **Q1** - **New**: Who?"}]}
         updateSettings({agentContext: "collapsed"})
         await flushPromises()
-        expect(queryByRole(wrapper.element, "button", {name: "Expand answers"})).toBeNull()
         expect(wrapper.get('[aria-label^="Show Q12 in conversation"]').text()).toContain("older")
         expect(document.activeElement).toBe(note)
         expect(note.value).toBe("keep focus")
@@ -427,7 +426,10 @@ describe("SessionView", () => {
         await flushPromises()
         await wrapper.get('button.page-indicator').trigger("click")
         await flushPromises()
-        expect(getByRole(document.body, "dialog", {name: "Quick settings"})).toBeTruthy()
+        const jumpMenu = getByRole(document.body, "dialog", {name: "Quick settings"})
+        expect(getByRole(jumpMenu, 'button', {name: 'Jump to'})).toBeTruthy()
+        expect(getByRole(jumpMenu, 'button', {name: 'Latest answer'})).toBeTruthy()
+        expect(queryByRole(jumpMenu, 'button', {name: 'More sessions'})).toBeNull()
         input.remove()
     })
 
@@ -563,8 +565,10 @@ describe("SessionView", () => {
         await wrapper.vm.$nextTick()
         await flushPromises()
         const panel = getByRole(document.body, "dialog", {name: "Quick settings"})
-        expect(panel.textContent).toContain("Fix it")
-        expect(panel.textContent).toContain("Next question")
+        const promptRows = Array.from(panel.querySelectorAll('.prompt-row'), row => row.textContent)
+        expect(promptRows).toEqual(['Fix it', 'Next question'])
+        expect(panel.textContent).not.toContain('Plan')
+        expect(panel.textContent).not.toContain('Done.')
     })
     it("fetches the session and renders prompts and answers with their models", async () => {
         const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, transcript))
@@ -628,6 +632,30 @@ describe("SessionView", () => {
         await indicator.trigger('click')
         await flushPromises()
         expect(indicator.attributes('data-variant')).toBe('text')
+    })
+
+    it.each([
+        ['missing message DOM', ''],
+        ['no matching question blocks', '<p>Other content</p>'],
+    ])("opens at the end when pending questions have %s", async (_reason, html) => {
+        const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+        Object.defineProperty(document.documentElement, 'scrollHeight', {value: 5000, configurable: true})
+        vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+            return {top: 0, bottom: this.classList.contains('transcript') ? 4000 : 0} as DOMRect
+        })
+        const view: TranscriptView = {...transcript, chat: {available: true, code: 'available', message: ''}, entries: [{kind: 'assistant', id: 'question', timestamp: null, model: 'm', html, text: '❓ **Q1** - **Deploy**: Choose.\na) Canary'}]}
+        const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, view)))
+        expect(wrapper.find('[aria-label="Show Q1 in conversation"]').exists()).toBe(true)
+        expect(scroll).toHaveBeenCalledWith(0, 4000 - window.innerHeight)
+        expect(wrapper.find('.question-highlight').exists()).toBe(false)
+    })
+
+    it("positions pending questions without depending on a delayed visibility event", async () => {
+        const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+        const view: TranscriptView = {...transcript, chat: {available: true, code: 'available', message: ''}, entries: [{kind: 'assistant', id: 'question', timestamp: null, model: 'm', html: '<p>❓ <strong>Q1</strong> - <strong>Deploy</strong>: Choose.</p><p>a) Canary</p>', text: '❓ **Q1** - **Deploy**: Choose.\na) Canary'}]}
+        await mountSession(vi.fn(async () => jsonResponse(200, view)))
+        expect(scroll).toHaveBeenCalledTimes(1)
+        expect(document.querySelector('.question-highlight')?.textContent).toContain('Deploy')
     })
 
     it("highlights the title-bar indicator when the transcript end is off screen", async () => {

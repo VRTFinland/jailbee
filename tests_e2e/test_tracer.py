@@ -22,6 +22,6 @@ def test_pin_login_lands_on_a_front_page_listing_the_repo_and_container(
     expect(repo).to_be_visible()
     expect(repo.get_by_role("link", name="main", exact=True)).to_be_visible()
     open_settings_overlay(page)
-    expect(page.get_by_label("Name shown in quick settings")).to_have_value(
+    expect(page.get_by_label("Name shown in Settings")).to_have_value(
         re.compile(r"^Chrome on ")
     )

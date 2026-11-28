@@ -31,10 +31,10 @@ describe("TitleBar breadcrumbs", () => {
     it("shows a named icon-only status in the session title bar", async () => {
         const {default: StatusChip} = await import("./ui/StatusChip.vue")
         const wrapper = mount(TitleBar, {props: {title: "Session", context: "session"},
-            slots: {default: () => h(StatusChip, {status: "waiting"})},
+            slots: {default: ({iconOnlyStatus}: {iconOnlyStatus: boolean}) => h(StatusChip, {status: "waiting", iconOnly: iconOnlyStatus})},
             global: {stubs: {QuickSettings: true, RouterLink: true}}})
         mounted.push(wrapper)
-        const status = wrapper.get('[aria-label="waiting for you"]')
+        const status = wrapper.get('[role="img"][aria-label="waiting for you"]')
         expect(status.attributes("title")).toBe("waiting for you")
         expect(status.text()).toBe("")
     })
