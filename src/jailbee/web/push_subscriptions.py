@@ -8,10 +8,10 @@ from urllib.parse import urlsplit
 
 from cryptography.hazmat.primitives.asymmetric import ec
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import Column, Integer, MetaData, Table, Text, select, text
+from sqlalchemy import Table, select
 from sqlalchemy.dialects.sqlite import insert
 
-from jailbee.db.models import WebSession
+from jailbee.db.models import WebPushReceipt, WebPushSubscriptionRow, WebSession
 from jailbee.web.auth import SESSION_TTL
 
 if TYPE_CHECKING:
@@ -92,37 +92,12 @@ class PushTarget(NamedTuple):
 class PushSubscriptionStore:
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
-        metadata = MetaData()
-        self._table = Table(
-            "web_push_subscriptions",
-            metadata,
-            Column("session_id", Integer, primary_key=True),
-            Column("subscription_json", Text, nullable=False),
-        )
-        # Which tags each device was pushed, so a resolution closes exactly those.
-        self._receipts = Table(
-            "web_push_receipts",
-            metadata,
-            Column("session_id", Integer, primary_key=True),
-            Column("endpoint", Text, primary_key=True),
-            Column("tag", Text, primary_key=True),
-        )
-        metadata.create_all(engine, checkfirst=True)
-        # SQLite can reuse deleted session ids: revoke must erase device secrets
-        # and receipts, and a removed subscription takes its receipts along.
-        with engine.begin() as conn:
-            for statement in (
-                "CREATE TRIGGER IF NOT EXISTS web_push_session_delete "
-                "AFTER DELETE ON web_session BEGIN "
-                "DELETE FROM web_push_subscriptions WHERE session_id = OLD.id; END",
-                "CREATE TRIGGER IF NOT EXISTS web_push_receipts_session_delete "
-                "AFTER DELETE ON web_session BEGIN "
-                "DELETE FROM web_push_receipts WHERE session_id = OLD.id; END",
-                "CREATE TRIGGER IF NOT EXISTS web_push_receipts_subscription_delete "
-                "AFTER DELETE ON web_push_subscriptions BEGIN "
-                "DELETE FROM web_push_receipts WHERE session_id = OLD.session_id; END",
-            ):
-                conn.execute(text(statement))
+        # Tables and their cleanup triggers (a login's subscription and
+        # receipts go with it; a removed subscription takes its receipts)
+        # belong to the versioned schema in `jailbee.db.models`.
+        # SQLModel creates the SQLAlchemy tables at runtime.
+        self._table: Table = WebPushSubscriptionRow.__table__  # type: ignore[attr-defined]
+        self._receipts: Table = WebPushReceipt.__table__  # type: ignore[attr-defined]
 
     def get(self, session_id: int) -> PushSubscription | None:
         with self._engine.connect() as conn:

@@ -1,7 +1,8 @@
 """Per-login notification preferences, shared by browser delivery and Web Push.
 
-The key is WebSession.id, never the bearer secret. This additive table is
-owned here so notification preferences need no alteration of login rows.
+The key is WebSession.id, never the bearer secret. The table and the trigger
+that deletes a login's row with the login are part of the versioned schema
+(`jailbee.db.models.WebNotificationSettingsRow`).
 """
 
 from __future__ import annotations
@@ -9,7 +10,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import Column, Integer, MetaData, Table, Text, select, text
+from sqlalchemy import Table, select
+
+from jailbee.db.models import WebNotificationSettingsRow
 
 if TYPE_CHECKING:
     from sqlalchemy.engine import Engine
@@ -44,23 +47,8 @@ class NotificationSettingsStore:
 
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
-        self._table = Table(
-            "web_notification_settings",
-            MetaData(),
-            Column("session_id", Integer, primary_key=True),
-            Column("settings_json", Text, nullable=False),
-        )
-        self._table.create(engine, checkfirst=True)
-        # CLI revocation and expiry also delete login rows. A DB trigger covers
-        # every deletion path and prevents SQLite's reused ids inheriting settings.
-        with engine.begin() as conn:
-            conn.execute(
-                text(
-                    "CREATE TRIGGER IF NOT EXISTS web_notification_settings_revoke "
-                    "AFTER DELETE ON web_session BEGIN "
-                    "DELETE FROM web_notification_settings WHERE session_id = OLD.id; END"
-                )
-            )
+        # SQLModel creates the SQLAlchemy table at runtime.
+        self._table: Table = WebNotificationSettingsRow.__table__  # type: ignore[attr-defined]
 
     def get(self, session_id: int) -> NotificationSettings:
         if session_id <= 0:

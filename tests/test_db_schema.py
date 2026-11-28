@@ -1553,3 +1553,65 @@ def test_v30_database_preserves_existing_data_and_adds_action_entries() -> None:
         assert conn.exec_driver_sql("SELECT count(*) FROM action_entry").scalar_one() == 0
     with Session(engine) as session:
         assert session.get(SchemaMeta, 1).version == CURRENT_SCHEMA_VERSION
+
+
+_WEB_NOTIFICATION_TABLES = ("web_notification_settings", "web_push_subscriptions", "web_push_receipts")
+
+
+def _web_notification_rows(engine) -> dict[str, int]:  # type: ignore[no-untyped-def]
+    with engine.connect() as conn:
+        return {
+            table: conn.exec_driver_sql(f"SELECT count(*) FROM {table}").scalar_one()
+            for table in _WEB_NOTIFICATION_TABLES
+        }
+
+
+def _add_login_with_notification_state(engine) -> None:  # type: ignore[no-untyped-def]
+    with engine.begin() as conn:
+        conn.exec_driver_sql(
+            "INSERT INTO web_session (id, token_hash, device_name, created_at, last_used_at) "
+            "VALUES (7, 'h', 'phone', '2026-11-28 00:00:00', '2026-11-28 00:00:00')"
+        )
+        conn.exec_driver_sql("INSERT INTO web_notification_settings VALUES (7, '{}')")
+        conn.exec_driver_sql("INSERT INTO web_push_subscriptions VALUES (7, '{}')")
+        conn.exec_driver_sql("INSERT INTO web_push_receipts VALUES (7, 'https://e', 'tag')")
+
+
+@pytest.mark.parametrize("start", ["fresh", 35])
+def test_schema_owns_web_notification_tables_and_login_cleanup(start) -> None:  # type: ignore[no-untyped-def]
+    """The stores create no schema: the versioned schema does, triggers included."""
+    from jailbee.db import _ensure_schema
+    from jailbee.db.models import SchemaMeta
+
+    engine = create_engine("sqlite:///:memory:")
+    if start != "fresh":
+        SQLModel.metadata.create_all(engine)
+        with engine.begin() as conn:
+            for table in _WEB_NOTIFICATION_TABLES:
+                conn.exec_driver_sql(f"DROP TABLE IF EXISTS {table}")
+            for trigger in conn.exec_driver_sql(
+                "SELECT name FROM sqlite_master WHERE type = 'trigger'"
+            ).scalars():
+                conn.exec_driver_sql(f"DROP TRIGGER {trigger}")
+        with Session(engine) as session:
+            session.add(SchemaMeta(id=1, version=start))
+            session.commit()
+    _ensure_schema(engine)
+    _add_login_with_notification_state(engine)
+    with engine.begin() as conn:
+        conn.exec_driver_sql("DELETE FROM web_session WHERE id = 7")
+    assert _web_notification_rows(engine) == dict.fromkeys(_WEB_NOTIFICATION_TABLES, 0)
+    with Session(engine) as session:
+        meta = session.get(SchemaMeta, 1)
+        assert meta is not None and meta.version == CURRENT_SCHEMA_VERSION >= 36
+
+
+def test_removing_a_push_subscription_removes_its_receipts() -> None:
+    from jailbee.db import _ensure_schema
+
+    engine = create_engine("sqlite:///:memory:")
+    _ensure_schema(engine)
+    _add_login_with_notification_state(engine)
+    with engine.begin() as conn:
+        conn.exec_driver_sql("DELETE FROM web_push_subscriptions WHERE session_id = 7")
+    assert _web_notification_rows(engine)["web_push_receipts"] == 0
