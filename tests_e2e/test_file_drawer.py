@@ -33,7 +33,6 @@ def open_files(
     monkeypatch: MonkeyPatch,
 ) -> str:
     from jailbee.web import files
-
     from tests.conftest import make_config
 
     cfg = make_config(tmp_path)
@@ -48,7 +47,12 @@ def open_files(
             "type": "assistant",
             "message": {
                 "role": "assistant",
-                "content": [{"type": "text", "text": "[First file](docs/one.md) [Second file](docs/two.md#L42)"}],
+                "content": [
+                    {
+                        "type": "text",
+                        "text": "[First file](docs/one.md) [Second file](docs/two.md#L42)",
+                    }
+                ],
             },
         },
     ]
@@ -61,10 +65,14 @@ def open_files(
         def exec_capped_bytes(self, name: str, cmd: list[str], **kwargs: object) -> bytes:
             assert kwargs["uid"] != 0
             if cmd[3].endswith("# metadata"):
-                return "\0".join(["ok", cmd[4], "file", str(len(content)), "1700000000", ""]).encode()
+                return "\0".join(
+                    ["ok", cmd[4], "file", str(len(content)), "1700000000", ""]
+                ).encode()
             return content
 
-    server = make_server(agent_homes=lambda prefix: [("claude", home)], incus_factory=FileIncus, agent_chat=False)
+    server = make_server(
+        agent_homes=lambda prefix: [("claude", home)], incus_factory=FileIncus, agent_chat=False
+    )
     summary = AgentSummary("claude", "busy", None, None, 1, session_ids=(SID,))
     server.push(snapshot_of(repo_group("alpha", container("alpha-c", agent_status=(summary,)))))
     log_in_with_pin(page, server.url, server.pin.current)
@@ -76,8 +84,11 @@ def open_files(
 
 @pytest.mark.parametrize("width", [1280, 390], ids=["desktop", "phone"])
 def test_minimize_next_link_history_and_deep_link(
-    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path,
-    monkeypatch: MonkeyPatch, width: int,
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+    width: int,
 ) -> None:
     page.set_viewport_size({"width": width, "height": 800})
     url = open_files(page, make_server, tmp_path, monkeypatch)
@@ -110,7 +121,9 @@ def test_minimize_next_link_history_and_deep_link(
 
 
 def test_eink_file_pages_preserve_transcript_and_restore_scroll(
-    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path,
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
     monkeypatch: MonkeyPatch,
 ) -> None:
     open_files(page, make_server, tmp_path, monkeypatch)
@@ -121,7 +134,9 @@ def test_eink_file_pages_preserve_transcript_and_restore_scroll(
     expect(drawer.get_by_role("heading", name="File heading")).to_be_visible()
     transcript_y = page.evaluate("window.scrollY")
     drawer.get_by_role("button", name="Next file page").click()
-    page.wait_for_function("() => document.querySelector('[role=dialog][aria-modal=true]').scrollTop > 0")
+    page.wait_for_function(
+        "() => document.querySelector('[role=dialog][aria-modal=true]').scrollTop > 0"
+    )
     first_page_y = drawer.evaluate("el => el.scrollTop")
     drawer.press("PageDown")
     assert drawer.evaluate("el => el.scrollTop") > first_page_y
