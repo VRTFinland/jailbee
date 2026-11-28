@@ -111,6 +111,25 @@ describe("Dashboard question attention over the authenticated socket", () => {
     })
 })
 
+describe("build updates", () => {
+    it("defers a mismatched build while a draft exists and preserves the reload guard", async () => {
+        const {hasUnsentWork} = await import("./reloadDrafts")
+        const meta = document.createElement("meta")
+        meta.name = "jailbee-build"
+        meta.content = "old"
+        document.head.append(meta)
+        hasUnsentWork.value = true
+        const {handlers} = connect()
+        FakeWebSocket.last.deliver({type: "hello", v: PROTOCOL_VERSION, device_name: "boox", build_id: "new"})
+        expect(handlers.onOutdated).not.toHaveBeenCalled()
+        expect(sessionStorage.getItem("jailbee.protocolReload")).toBeNull()
+        sessionStorage.setItem("jailbee.protocolReload", String(Date.now()))
+        hasUnsentWork.value = false
+        expect(handlers.onOutdated).toHaveBeenCalledTimes(1)
+        meta.remove()
+    })
+})
+
 describe("DashboardSocket close codes", () => {
     it("4003 opens setup mode, not the outdated notice or login", () => {
         const {handlers, close} = connect()

@@ -58,6 +58,32 @@ def auth(token: str, v: int = PROTOCOL_VERSION) -> str:
     return json.dumps({"type": "auth", "v": v, "token": token})
 
 
+def test_hello_build_id_tracks_entry_point(tmp_path, factory: FakeSourceFactory) -> None:
+    from hashlib import sha256
+
+    index = tmp_path / "index.html"
+    index.write_text("first")
+    clock = FakeClock()
+    pin = PinHolder(generate=pin_sequence())
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        clock=clock,
+        monotonic=clock.monotonic,
+        pin=pin,
+        static_dir=tmp_path,
+    )
+    with TestClient(create_app(deps)) as client:
+        token = client.post(
+            "/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "test"}
+        ).json()["token"]
+        for content in ("first", "second"):
+            index.write_text(content)
+            with client.websocket_connect("/api/ws") as ws:
+                ws.send_text(auth(token))
+                assert ws.receive_json()["build_id"] == sha256(content.encode()).hexdigest()
+
+
 def test_hello_names_the_device(started: tuple[TestClient, str]) -> None:
     client, token = started
     with client.websocket_connect("/api/ws") as ws:
@@ -66,6 +92,7 @@ def test_hello_names_the_device(started: tuple[TestClient, str]) -> None:
             "type": "hello",
             "v": PROTOCOL_VERSION,
             "device_name": "boox",
+            "build_id": None,
             "uploads": {
                 "enabled": True,
                 "max_file_mib": 25,

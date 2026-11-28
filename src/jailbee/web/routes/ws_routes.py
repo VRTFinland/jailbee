@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from starlette.concurrency import run_in_threadpool
 
-from jailbee.web import card_settings
+from jailbee.web import assets, card_settings
 from jailbee.web.actions import BrowserActions
 from jailbee.web.auth import SessionInfo
 from jailbee.web.context import WebContext
@@ -375,7 +375,13 @@ async def websocket_endpoint(ws: WebSocket) -> None:
         return
     token, session = authed
     await ws.send_text(
-        encode(ServerHello(device_name=session.device_name, uploads=ctx.deps.uploads.model_dump()))
+        encode(
+            ServerHello(
+                device_name=session.device_name,
+                build_id=assets.build_id(ctx.deps.static_dir),
+                uploads=ctx.deps.uploads.model_dump(),
+            )
+        )
     )
     subscriber = ctx.hub.attach()
     outbox = _Outbox(ws)

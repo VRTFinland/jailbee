@@ -1,5 +1,6 @@
 import {computed, ref} from "vue"
 import type {MessageOutcome, RenderedEntry} from "../protocol"
+import {trackUnsentWork} from "../reloadDrafts"
 
 const WAIT_MS = 30000
 // Claude's terminal editor expands pasted tabs before writing the user turn.
@@ -9,6 +10,7 @@ const normalize = (text: string) => text.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/
 export function useAgentChat(available: () => boolean, deliver: (text: string) => Promise<MessageOutcome>) {
     const draft = ref("")
     const sending = ref(false)
+    trackUnsentWork(computed(() => draft.value.length > 0 || sending.value))
     const awaiting = ref(false)
     const error = ref("")
     const status = ref("")

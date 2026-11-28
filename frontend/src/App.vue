@@ -10,6 +10,7 @@ import {fetchServerMode, getToken} from "./api"
 import {useRoute, useRouter} from "vue-router"
 import {useDashboard} from "./dashboard"
 import {rememberResumePath, takeResumePath} from "./router"
+import {updateReady} from "./reloadDrafts"
 
 const route = useRoute()
 const router = useRouter()
@@ -170,6 +171,9 @@ onBeforeUnmount(() => {
     <aside v-if="dashboard?.state.outdated" ref="banner" class="outdated">
         <p role="alert">This page is out of date; reload.</p>
         <Button variant="tonal" @click="reload">Reload</Button>
+    </aside>
+    <aside v-else-if="updateReady" ref="banner" class="outdated" role="status">
+        A new version is ready; it will load when your draft is sent or cleared.
     </aside>
     <!-- Route-specific documents must reload and release their live follow on navigation. -->
     <div :inert="settingsOpen || undefined"><router-view :key="route.path" /></div>
