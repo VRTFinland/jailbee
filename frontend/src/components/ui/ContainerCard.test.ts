@@ -23,6 +23,31 @@ function render(value: ContainerRow) {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); document.body.innerHTML = "" })
 
 describe("ContainerCard details", () => {
+    it('keeps a hover-open popover while focus is inside and restores focus on dismissal', async () => {
+        vi.useFakeTimers()
+        vi.stubGlobal('matchMedia', vi.fn((query: string) => ({matches: query === '(pointer: fine)'})))
+        const card = mount(ContainerCard, {props: {row}, attachTo: document.body, global: {plugins: [createAppRouter(createMemoryHistory())]}})
+        await card.trigger('pointerenter', {pointerType: 'mouse'})
+        await vi.advanceTimersByTimeAsync(400)
+        const close = document.querySelector('[aria-label="Close container details"]') as HTMLButtonElement
+        close.focus()
+        await card.trigger('pointerleave')
+        await vi.advanceTimersByTimeAsync(250)
+        expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+        close.click()
+        await vi.advanceTimersByTimeAsync(0)
+        expect(document.activeElement).toBe(card.get('button[aria-label="Show details for alpha"]').element)
+        card.unmount()
+    })
+    it('toggles the pressed ring off', async () => {
+        const card = render(row)
+        const ring = card.get('button[aria-label="Show details for alpha"]')
+        await ring.trigger('click')
+        expect(ring.attributes('aria-pressed')).toBe('true')
+        await ring.trigger('click')
+        expect(ring.attributes('aria-pressed')).toBe('false')
+        card.unmount()
+    })
     it('closes a hover-open popover after pointer leave despite focus in the row', async () => {
         vi.useFakeTimers()
         vi.stubGlobal('matchMedia', vi.fn((query: string) => ({matches: query === '(pointer: fine)'})))
@@ -258,6 +283,12 @@ describe("ContainerCard details", () => {
 })
 
 describe("ContainerCard", () => {
+    it.each([undefined, []])('shows current values without sparkline controls for missing history', history => {
+        const card = render({...row, card: {...row.card!, cpu: {...row.card!.cpu, percent: 42}, history}})
+        expect(card.text()).toContain('CPU 42%')
+        expect(card.find('[aria-label^="CPU history"]').exists()).toBe(false)
+        card.unmount()
+    })
     it.each(['normal', 'eink'])('distinguishes live session states by accessible glyphs in the %s profile', profile => {
         const sessions = ['waiting', 'busy', 'idle', 'shell', 'error:quota'].map(state => ({agent: state, state, activity_age_seconds: 1}))
         const card = mount(ContainerCard, {props: {row: {...row, card: {...row.card!, sessions}}}, attrs: {'data-profile': profile}, global: {plugins: [createAppRouter(createMemoryHistory())]}})

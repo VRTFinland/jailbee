@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from dataclasses import replace
 from datetime import timedelta
 
@@ -37,7 +38,17 @@ def test_details_history_retains_ten_minutes_at_half_second_gather_cadence(tmp_p
     # Accelerate wall time only; snapshots retain the supported 0.5-second cadence.
     monkeypatch.setattr("jailbee.state_service.server.TICK_SECONDS", 0.001)
     ticks = Ticks()
-    Running(ticks, path, engine=get_engine())
+    running = Running(ticks, path, engine=get_engine())
+    from jailbee.state_service.history import ResourceHistory
+
+    worker_threads = set()
+    original = ResourceHistory.card_samples
+
+    def observed(self, name, uuid):
+        worker_threads.add(threading.get_ident())
+        return original(self, name, uuid)
+
+    monkeypatch.setattr(ResourceHistory, "card_samples", observed)
     deps = WebDeps(
         snapshot_source=lambda on_update: StateClient(
             None, on_update=on_update, version="v1", spawn=lambda: None
@@ -55,7 +66,7 @@ def test_details_history_retains_ten_minutes_at_half_second_gather_cadence(tmp_p
             def gather(seq, second):
                 ticks.pending = replace(
                     snapshot_of(
-                        repo_group("alpha", container("alpha-one", uuid="one", cpu_percent=seq)),
+                        repo_group("alpha", container("alpha-one", uuid="one", cpu_percent=9000 if seq == 2 else seq)),
                         seq=seq,
                     ),
                     gathered_at=START + timedelta(seconds=second),
@@ -80,7 +91,9 @@ def test_details_history_retains_ten_minutes_at_half_second_gather_cadence(tmp_p
             for index in range(1201):
                 card_history = gather(index + 1, index / 2)
             assert len(card_history) == 32
+            assert worker_threads and running.thread.ident not in worker_threads
             assert card_history[-1]["cpu_percent"] == 1201
+            assert any(sample["cpu_percent"] == 9000 for sample in card_history)
             samples = history()
             assert len(samples) == 1201
             assert samples[0]["cpu_percent"] == 1

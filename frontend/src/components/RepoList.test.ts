@@ -126,6 +126,14 @@ describe("RepoList", () => {
         expect(wrapper.find('footer').exists()).toBe(false)
     })
 
+    it.each([{hidden_repositories: 1, quiet_containers: 0, stopped: 0}, {hidden_repositories: 0, quiet_containers: 2, stopped: 0}])('omits zero aggregate terms', async aggregate => {
+        updateSettings({containerFilter: 'active'})
+        const wrapper = mountList()
+        await wrapper.setProps({view: {...view, filters: {active: {visible: ['alpha-1'], context: [], aggregate}}}})
+        expect(wrapper.get('footer').text()).not.toMatch(/0 (quiet|repositor|stopped)/)
+        wrapper.unmount()
+    })
+
     it("expands quiet containers locally on the repository page", async () => {
         updateSettings({containerFilter: "active"})
         const local = {...view, repos: [view.repos[0]], filters: {active: {visible: [], context: []}}}

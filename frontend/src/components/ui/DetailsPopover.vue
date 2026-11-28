@@ -6,7 +6,7 @@ import Icon from "./Icon.vue"
 
 const props = defineProps<{anchor: HTMLElement | null; title: string; pinned?: boolean}>()
 const open = defineModel<boolean>("open", {default: false})
-const emit = defineEmits<{enter: [element: HTMLElement]; leave: []; ready: [element: HTMLElement]; focusLeave: [event: FocusEvent]; dismiss: []}>()
+const emit = defineEmits<{enter: [element: HTMLElement]; leave: []; ready: [element: HTMLElement]; focusLeave: [event: FocusEvent]; focusEnter: []; dismiss: []}>()
 function dismiss() { open.value = false; emit('dismiss') }
 const content = ref<HTMLElement>()
 const scopeAnchor = ref<HTMLElement>()
@@ -73,7 +73,7 @@ onBeforeUnmount(() => { disposed = true; detach() })
 <template>
     <Teleport to="body" v-if="open">
         <section ref="content" v-bind="scope" class="details-popover" :style="position" role="dialog" :aria-labelledby="titleId" aria-modal="false"
-            @pointerenter="enter" @pointerleave="emit('leave')" @focusout="blur">
+            @pointerenter="enter" @pointerleave="emit('leave')" @focusin="emit('focusEnter')" @focusout="blur">
             <header><h3 :id="titleId">{{ title }}</h3><Icon v-if="pinned" name="pin" size="small" label="Pinned" /><IconButton icon="close" label="Close container details" @click="dismiss" /></header>
             <slot />
         </section>

@@ -213,14 +213,16 @@ class StateServer:
             if result is not None:
                 if isinstance(result, Snapshot):
                     self._history.record(result)
-                    result = replace(
-                        result,
-                        resource_history={
+                    # Recording happens on the loop; only read-only downsampling
+                    # runs in the worker, so concurrent details queries are safe.
+                    history = await asyncio.to_thread(
+                        lambda: {
                             info.name: self._history.card_samples(info.name, info.uuid)
                             for group in result.groups
                             for info in group.containers
-                        },
+                        }
                     )
+                    result = replace(result, resource_history=history)
                     self._latest = result
                 await self._broadcast(encode(result))
             with contextlib.suppress(TimeoutError):

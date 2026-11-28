@@ -3,6 +3,23 @@ import {describe, expect, it} from 'vitest'
 import ResourceSparkline from './ResourceSparkline.vue'
 
 describe('resource history', () => {
+    it('keeps the full-size sample table open on an outside press', async () => {
+        const plot = mount(ResourceSparkline, {attachTo: document.body, props: {label: 'CPU', unit: '%', value: 1, limit: 100, samples: [{at: '2026-11-27T12:00:00Z', value: 1}]}})
+        ;(plot.get('details').element as HTMLDetailsElement).open = true
+        await plot.get('details').trigger('toggle')
+        document.body.dispatchEvent(new Event('pointerdown', {bubbles: true}))
+        await plot.vm.$nextTick()
+        expect(plot.find('table').exists()).toBe(true)
+        plot.unmount()
+    })
+    it('does not announce shifted samples until inspection changes', async () => {
+        const samples = Array.from({length: 32}, (_, i) => ({at: new Date(1764244800000 + i * 1000).toISOString(), value: i}))
+        const plot = mount(ResourceSparkline, {props: {label: 'CPU', unit: '%', value: 1, limit: 100, compact: true, samples}})
+        await plot.get('svg').trigger('focus')
+        const before = plot.get('output').text()
+        await plot.setProps({samples: [...samples.slice(1), {at: '2026-11-27T12:01:00Z', value: 32}]})
+        expect(plot.get('output').text()).toBe(before)
+    })
     it('keeps null gaps in compact history', async () => {
         const plot = mount(ResourceSparkline, {props: {label: 'CPU', unit: '%', value: 30, limit: 100, compact: true,
             samples: [{at: '2026-11-27T12:00:00Z', value: 10}, {at: '2026-11-27T12:00:20Z', value: 20}, {at: '2026-11-27T12:00:40Z', value: null}, {at: '2026-11-27T12:01:00Z', value: 30}],

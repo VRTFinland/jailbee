@@ -82,11 +82,11 @@ function focusLeave(event: FocusEvent) {
     const target = event.relatedTarget as Node | null
     if (!pinned.value && openedBy === 'focus' && !ring.value?.closest('li')?.contains(target) && !popupElement?.contains(target)) open.value = false
 }
-function pin() { clearTimer(); sheet.value = coarse(); pinned.value = true; open.value = true; pointerType = undefined }
+function pin() { clearTimer(); if (pinned.value) { open.value = false; pinned.value = false } else { sheet.value = coarse(); pinned.value = true; open.value = true }; pointerType = undefined }
 watch(open, value => {
     clearTimer()
     if (value) { error.value = null; request() }
-    else { pinned.value = false; inPopup = false; popupElement = null; cancel?.(); cancel = undefined; details.value = null; error.value = null }
+    else { if (popupElement?.contains(document.activeElement)) restoreFocus(); pinned.value = false; inPopup = false; popupElement = null; cancel?.(); cancel = undefined; details.value = null; error.value = null }
 })
 watch(() => dashboard?.state.view, () => { if (open.value) request() })
 watch(() => dashboard?.state.connected, () => { if (open.value) request() })
@@ -138,7 +138,7 @@ function bytes(value: number | null): string {
             <ContainerDetails v-if="details" :details="details" :fields="popupFields" />
             <p v-else role="status">{{ error ?? 'Loading details…' }}</p>
         </Dialog>
-        <DetailsPopover v-else v-model:open="open" :anchor="ring" :title="row.cells[0]" :pinned="pinned" @dismiss="restoreFocus" @enter="popupEnter" @leave="popupLeave" @ready="popupElement = $event" @focus-leave="focusLeave">
+        <DetailsPopover v-else v-model:open="open" :anchor="ring" :title="row.cells[0]" :pinned="pinned" @dismiss="restoreFocus" @enter="popupEnter" @leave="popupLeave" @ready="popupElement = $event" @focus-enter="openedBy = 'focus'; clearTimer()" @focus-leave="focusLeave">
             <ContainerDetails v-if="details" :details="details" :fields="popupFields" />
             <p v-else role="status">{{ error ?? 'Loading details…' }}</p>
         </DetailsPopover>
@@ -159,7 +159,7 @@ function bytes(value: number | null): string {
     .row[data-context] { border-style: dashed; }
 }
 .ring { cursor: pointer; position: relative; background: transparent; padding: 0; display: inline-flex; align-items: center; flex: none; width: var(--md-target-min); height: var(--md-target-min); justify-content: center; border: 0; border-radius: var(--md-shape-full); color: var(--md-on-surface-variant); }
-.ring::before { content: ""; position: absolute; width: var(--md-shape-extra-large); height: var(--md-shape-extra-large); border: 1px solid currentColor; border-radius: var(--md-shape-full); pointer-events: none; }
+.ring::before { content: ""; position: absolute; width: var(--md-status-ring-size); height: var(--md-status-ring-size); border: 1px solid currentColor; border-radius: var(--md-shape-full); pointer-events: none; }
 .ring[data-ring-status="waiting"] { color: var(--md-primary); }
 .ring[data-ring-status="busy"] { color: var(--md-phase-job); }
 .ring[data-ring-status="error"], .ring[data-ring-status="failed"] { color: var(--md-error); }

@@ -85,6 +85,8 @@ def capture_group(page: Page, group: Locator) -> bytes:
         }""",
             group.element_handle(),
         )
+        # This transform makes the group a containing block for fixed children;
+        # popovers are teleported outside it, so their placement is unaffected.
         original_style = group.evaluate("el => el.style.transform")
         aligned = group.evaluate(
             """(el, clip) => {

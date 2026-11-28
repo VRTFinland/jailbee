@@ -57,7 +57,7 @@ class ResourceHistory:
             result.append(
                 ResourceSample(
                     last.at,
-                    last.cpu_percent
+                    max(s.cpu_percent for s in bucket if s.cpu_percent is not None)
                     if not gap and all(s.cpu_percent is not None for s in bucket)
                     else None,
                     last.memory_bytes
