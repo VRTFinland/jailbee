@@ -14,6 +14,8 @@ import {
     DISPLAY_PROFILES,
     FONT_SIZE_RANGE,
     PAGE_STEPS,
+    PALETTES,
+    PALETTE_LABELS,
     type PageStep,
     settings,
     THEMES,
@@ -146,6 +148,15 @@ function number(event: Event): number {
                     @change="updateSettings({theme: t})"
                 />
                 {{ THEME_LABELS[t] }}
+            </label>
+        </fieldset>
+
+        <fieldset>
+            <legend>Palette</legend>
+            <label v-for="p in PALETTES" :key="p" class="choice">
+                <input type="radio" name="palette" :value="p" :checked="settings.palette === p"
+                    @change="updateSettings({palette: p})" />
+                {{ PALETTE_LABELS[p] }}
             </label>
         </fieldset>
 

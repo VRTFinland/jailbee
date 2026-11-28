@@ -17,6 +17,16 @@ describe("settings", () => {
         reloadSettings()
     })
 
+    it("defaults to JailBee and remembers the selected palette independently of theme", () => {
+        startSettings()
+        expect(settings.palette).toBe("jailbee")
+        updateSettings({palette: "blue", theme: "dark"})
+        expect(document.documentElement.dataset.palette).toBe("blue")
+        reloadSettings()
+        expect(settings.palette).toBe("blue")
+        expect(document.documentElement.dataset.theme).toBe("dark")
+    })
+
     it("defaults the theme to the device's colour scheme", () => {
         stubScheme(true)
         reloadSettings()

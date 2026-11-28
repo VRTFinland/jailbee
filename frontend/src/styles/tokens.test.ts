@@ -56,7 +56,9 @@ function topLevelRules(css: string): Rule[] {
 
 const RULES = topLevelRules(source)
 
+let palette: "blue" | "jailbee" = "blue"
 function appliesTo(selector: string, theme: Theme): boolean {
+    if (selector === `[data-theme="${theme}"][data-palette="${palette}"]`) return true
     if (selector === ":root" || selector === "[data-theme]") return true
     return selector === `[data-theme="${theme}"]`
 }
@@ -134,6 +136,17 @@ const PAIRS: [string, string][] = [
 ]
 
 describe("design tokens", () => {
+    it.each(["blue", "jailbee"] as const)("keeps %s palette readable", (choice) => {
+        palette = choice
+        try {
+            for (const theme of ["light", "dark"] as const) {
+                for (const [fg, bg] of PAIRS.filter(([fg]) => !fg.includes("phase-"))) {
+                    const ratio = contrast(resolve(theme, fg), resolve(theme, bg))
+                    expect(ratio, `${choice} ${theme}: ${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5)
+                }
+            }
+        } finally { palette = "blue" }
+    })
     it.each(["light", "dark"] as const)("separates %s cards from the page with an outline", (theme) => {
         expect(resolve(theme, "--md-surface")).not.toBe(resolve(theme, "--md-surface-container-lowest"))
         expect(resolve(theme, "--md-hairline")).toBe(resolve(theme, "--md-outline-variant"))
@@ -272,9 +285,11 @@ describe("design tokens", () => {
     it("keeps the page and app-manifest colours in step with the surfaces", () => {
         const html = readFileSync("index.html", "utf8")
         const manifest = JSON.parse(readFileSync("public/manifest.webmanifest", "utf8")) as Record<string, string>
+        palette = "jailbee"
         expect(html).toContain(`<meta name="theme-color" content="${resolve("light", "--md-surface")}" />`)
         expect(manifest.theme_color).toBe(resolve("dark", "--md-surface"))
         expect(manifest.background_color).toBe(resolve("dark", "--md-surface"))
+        palette = "blue"
     })
 
     it("caps motion at 150ms", () => {

@@ -9,6 +9,9 @@ import {reactive, watch} from "vue"
 import type {ContainerFilter, MetaMode} from "./protocol"
 import {readItem, writeItem} from "./storage"
 
+export type Palette = "jailbee" | "blue"
+export const PALETTES: readonly Palette[] = ["jailbee", "blue"]
+export const PALETTE_LABELS: Record<Palette, string> = {jailbee: "JailBee", blue: "Blue"}
 export type Theme = "auto" | "light" | "dark" | "eink"
 export const THEMES: readonly Theme[] = ["auto", "light", "dark", "eink"]
 export const THEME_LABELS: Record<Theme, string> = {auto: "Auto", light: "Light", dark: "Dark", eink: "E-ink"}
@@ -23,6 +26,7 @@ export type PageStep = (typeof PAGE_STEPS)[number]
 
 export interface Settings {
     theme: Theme
+    palette: Palette
     displayProfile: DisplayProfile
     pageStep: PageStep
     bodyFontSize: number
@@ -88,6 +92,12 @@ const FIELDS: {[K in keyof Settings]: Field<K>} = {
         serialize: String,
         fallback: () => "all",
     },
+    palette: {
+        key: "jailbee.palette",
+        parse: (raw) => PALETTES.find((p) => p === raw),
+        serialize: String,
+        fallback: () => "jailbee",
+    },
     theme: {
         key: "jailbee.theme",
         parse: (raw) => THEMES.find((t) => t === raw),
@@ -148,6 +158,7 @@ function load<K extends keyof Settings>(name: K): Settings[K] {
 function loadAll(): Settings {
     return {
         theme: load("theme"),
+        palette: load("palette"),
         displayProfile: load("displayProfile"),
         pageStep: load("pageStep"),
         bodyFontSize: load("bodyFontSize"),
@@ -195,6 +206,7 @@ export function startSettings(root: HTMLElement = document.documentElement): voi
         () => ({...settings}),
         (s) => {
             applyTheme()
+            root.dataset.palette = s.palette
             root.dataset.profile = s.displayProfile
             root.style.setProperty("--font-size-body", `${s.bodyFontSize}px`)
             root.style.setProperty("--font-size-code", `${s.codeFontSize}px`)

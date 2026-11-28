@@ -1,6 +1,6 @@
 /* JailBee's design tokens (#167, ADR 0007): Material 3 role names under the
-   `md` prefix. Colours are the Material 3 tonal palette of one blue seed, for
-   both the light and dark themes; the e-ink theme is black on white. Themes
+   `md` prefix. JailBee amber is the default palette; Blue preserves the
+   original tonal palette. The e-ink theme is black on white. Themes
    are selectors, not only `:root`, so the /ui gallery can scope one to a panel.
    No component library and no third-party font host: Inter is bundled.
    Only custom property declarations (and @font-face) belong here: Stylelint
@@ -220,6 +220,44 @@
     --md-phase-failed: #ffb4ab;
     --md-phase-failed-container: #93000a;
     --md-on-phase-failed-container: #ffdad6;
+}
+
+/* JailBee's warm palette; scoped panels override the page palette. */
+[data-theme="light"][data-palette="jailbee"],
+:root:not([data-theme]) {
+    --md-surface: #ece8df;
+    --md-surface-container-lowest: #fffdf9;
+    --md-surface-container-low: #f0ede6;
+    --md-surface-container: #e9e5dc;
+    --md-surface-container-high: #e2ddd2;
+    --md-surface-container-highest: #d6d0c4;
+    --md-on-surface: #1c1b18;
+    --md-on-surface-variant: #55524b;
+    --md-outline-variant: #d6d0c4;
+    --md-primary: #805000;
+    --md-on-primary: #ffffff;
+    --md-primary-container: #ffdea6;
+    --md-on-primary-container: #2c1900;
+    --md-error: #b3261e;
+    --md-error-container: #f9dedc;
+}
+[data-theme="dark"][data-palette="jailbee"] {
+    --md-surface: #0b0c0e;
+    --md-surface-container-lowest: #14161a;
+    --md-surface-container-low: #14161a;
+    --md-surface-container: #1b1e24;
+    --md-surface-container-high: #262a32;
+    --md-surface-container-highest: #30343c;
+    --md-on-surface: #e8e6e3;
+    --md-on-surface-variant: #a2a7b0;
+    --md-outline-variant: #262a32;
+    --md-primary: #f0a92b;
+    --md-on-primary: #1a1200;
+    --md-primary-container: #4a3307;
+    --md-on-primary-container: #ffdea6;
+    --md-error: #e06c6c;
+    --md-on-error: #280000;
+    --md-error-container: #5c1a1a;
 }
 
 /* E-ink: pure black on white, no greys for text, hairline borders only,
