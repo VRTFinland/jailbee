@@ -8,8 +8,8 @@ from playwright.sync_api import Page, expect
 
 from tests_e2e.server import E2EServer
 from tests_e2e.test_answer_panel import open_questions
-from tests_e2e.test_session_reading import record, wait_for_scroll_settled
 from tests_e2e.test_reading_position import assert_at_transcript_end
+from tests_e2e.test_session_reading import record, wait_for_scroll_settled
 
 
 @pytest.mark.parametrize("profile", ["normal", "eink"])
