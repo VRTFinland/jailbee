@@ -29,26 +29,27 @@ class Listing(TypedDict):
 
 
 _LISTING = r"""
-import os, stat, sys
+import heapq, os, stat, sys
 path, limit, hidden = sys.argv[1], int(sys.argv[2]), sys.argv[3] == "1"
 try:
-    entries = []
     total = 0
-    with os.scandir(path) as scan:
-        for entry in scan:
-            if not hidden and entry.name.startswith('.'):
-                continue
-            total += 1
-            if len(entries) >= limit:
-                continue
-            try:
-                info = entry.stat(follow_symlinks=True)
-                kind = ('directory' if stat.S_ISDIR(info.st_mode) else
-                        'file' if stat.S_ISREG(info.st_mode) else 'other')
-                target = os.readlink(entry.path) if entry.is_symlink() else ''
-                entries.append((kind, entry.name, str(info.st_size), str(info.st_mtime), target))
-            except OSError:
-                entries.append(('other', entry.name, '0', '0', ''))
+    def records():
+        global total
+        with os.scandir(path) as scan:
+            for entry in scan:
+                if not hidden and entry.name.startswith('.'):
+                    continue
+                total += 1
+                try:
+                    info = entry.stat(follow_symlinks=True)
+                    kind = ('directory' if stat.S_ISDIR(info.st_mode) else
+                            'file' if stat.S_ISREG(info.st_mode) else 'other')
+                    target = os.readlink(entry.path) if entry.is_symlink() else ''
+                    yield (kind, entry.name, str(info.st_size), str(info.st_mtime), target)
+                except OSError:
+                    yield ('other', entry.name, '0', '0', '')
+    # nsmallest consumes the scan but retains only limit records in its heap.
+    entries = heapq.nsmallest(limit, records(), key=lambda row: (row[0] != 'directory', row[1]))
     out = sys.stdout.buffer
     def field(value):
         out.write(value.encode('utf-8', 'backslashreplace') + b'\0')

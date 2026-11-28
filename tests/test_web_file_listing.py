@@ -20,6 +20,35 @@ def test_directory_lists_folders_before_files(files_client):
     assert [e["name"] for e in response.json()["entries"]] == ["docs", "a.txt", "z.txt"]
 
 
+def test_listing_selects_global_sorted_top_n_with_bounded_output(files_client, tmp_path, monkeypatch):
+    import subprocess
+    import sys
+
+    client, fake, ctx, _ = files_client
+    directory = tmp_path / "listing"
+    directory.mkdir()
+    for name in ("z.txt", "a.txt", ".hidden"):
+        (directory / name).write_text(name)
+    (directory / "docs").mkdir()
+    (directory / "books").mkdir()
+    ctx.deps = replace(ctx.deps, files=RemoteWebFilesConfig(max_dir_entries=2))
+    fake.metadata = f"ok\x00{directory}\x00directory\x000\x001\x00".encode()
+    original = fake.exec_capped_bytes
+
+    def execute(name, cmd, **kwargs):
+        if cmd[3].endswith("# metadata"):
+            return original(name, cmd, **kwargs)
+        # Execute the actual container program against an isolated temporary folder.
+        return subprocess.run([sys.executable, *cmd[1:]], check=True, capture_output=True, timeout=10).stdout
+
+    monkeypatch.setattr(fake, "exec_capped_bytes", execute)
+    response = client.get("/api/containers/alpha-c/files/entry", params={"path": str(directory)})
+    assert response.status_code == 200
+    assert [entry["name"] for entry in response.json()["entries"]] == ["books", "docs"]
+    assert response.json()["total"] == 4
+    assert response.json()["truncated"] is True
+
+
 def test_listing_rejects_malformed_container_output(files_client):
     client, fake, _, _ = files_client
     fake.metadata = b"ok\x00/home/dev/repo\x00directory\x000\x001\x00"

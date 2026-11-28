@@ -70,6 +70,7 @@ def test_line_targets_are_separate_from_paths() -> None:
         link = ET.fromstring(render_markdown(f"[file]({target})", link_base=base)).find("a")
         assert link is not None
         assert link.get("data-container-file") == path
+        assert link.get("data-line") == line
         assert parse_qs(urlsplit(link.attrib["href"]).fragment.split("?", 1)[1]) == {
             "file": [path],
             "line": [line],

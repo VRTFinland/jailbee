@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from xml.etree.ElementTree import Element
 
 import markdown
@@ -104,6 +104,9 @@ class _LinkSanitiser(Treeprocessor):
                 a.set("href", app_href)
                 a.set("data-container-file", path)
                 a.set("data-container", self.link_base.container)
+                query = parse_qs(urlsplit(app_href).fragment.partition("?")[2])
+                if query.get("line"):
+                    a.set("data-line", query["line"][0])
                 continue
             href = safe_url(raw_href)
             if href is None:

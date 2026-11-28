@@ -39,9 +39,9 @@ def render_file(path: str, content: bytes, container: str) -> dict[str, object]:
     except (UnicodeDecodeError, ValueError):
         return {"kind": "binary"}
     try:
-        lexer = get_lexer_for_filename(path, text)
+        lexer = get_lexer_for_filename(path, text, stripnl=False, ensurenl=False)
     except ClassNotFound:
-        lexer = TextLexer()
+        lexer = TextLexer(stripnl=False, ensurenl=False)
     # nowrap permits the frontend to wrap each source line with its line number.
     lines = highlight(text, lexer, HtmlFormatter(nowrap=True)).splitlines()
     result: dict[str, object] = {"kind": "text", "text": text, "lines": lines}

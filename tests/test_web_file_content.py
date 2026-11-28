@@ -17,6 +17,19 @@ def test_markdown_is_rendered_safely(files_client):
     assert "<script>" not in response.json()["html"]
 
 
+@pytest.mark.parametrize("content", [b"\n\nx = 1\n\n\n", b"x = 1", b"\n\n"])
+def test_source_lines_preserve_blank_lines(files_client, content):
+    from html import unescape
+    import re
+
+    client, fake, _, _ = files_client
+    fake.content = content
+    response = client.get("/api/containers/alpha-c/files/entry?path=/a.py")
+    assert response.status_code == 200
+    lines = [unescape(re.sub(r"<[^>]+>", "", line)) for line in response.json()["lines"]]
+    assert lines == content.decode().splitlines()
+
+
 def test_binary_and_large_files_are_info_panels(files_client):
     client, fake, _, _ = files_client
     fake.metadata = b"ok\x00/file.bin\x00file\x003\x000\x00"
