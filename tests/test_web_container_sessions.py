@@ -492,16 +492,16 @@ def test_upload_limits_apply_to_received_bytes(home, monkeypatch, failure, lengt
     incus.exec_bytes.assert_not_called()
 
 
-@pytest.mark.parametrize("fail_write", [True, False])
+@pytest.mark.parametrize("fail_write", [True, False, "timeout"])
 def test_upload_failure_cleanup_and_paste_semantics(home, monkeypatch, fail_write):
     from unittest.mock import Mock
 
     from jailbee.agent_input import Outcome
-    from jailbee.incus import ExecResult
+    from jailbee.incus import ExecResult, IncusTimeoutError
 
     incus = Mock()
     ok = ExecResult(0, b"", b"")
-    bad = ExecResult(1, b"", b"error")
+    bad = IncusTimeoutError("deadline expired") if fail_write == "timeout" else ExecResult(1, b"", b"error")
     incus.exec_bytes.side_effect = [ok, bad, ok, ok] if fail_write else [ok, ok]
     monkeypatch.setattr("jailbee.web.chat.target", lambda *args: (None, incus, "alpha-1"))
     send = Mock(return_value=Outcome("delivery_error", "Paste failed"))
@@ -537,6 +537,9 @@ def test_upload_failure_cleanup_and_paste_semantics(home, monkeypatch, fail_writ
             send.assert_called_once()
     assert "runuser" in incus.exec_bytes.call_args_list[0].args[1]
     assert "umask 077" in incus.exec_bytes.call_args_list[0].args[1][-1]
+    assert 0 < incus.exec_bytes.call_args_list[0].kwargs.get("timeout", 0) <= 60
+    if fail_write:
+        assert all(0 < call.kwargs.get("timeout", 0) <= 60 for call in incus.exec_bytes.call_args_list[2:])
 
 
 @pytest.mark.parametrize("failure", ["target", "paste", "write"])

@@ -161,7 +161,10 @@ def write(
             written.append(
                 {"name": attachment.name, "size": size, "sha256": digest.hexdigest(), "path": path}
             )
-            result = incus.exec_bytes(owner, runuser(cmd), input_file=attachment.file)
+            # Allow startup plus one second per MiB; even a stalled exec must finish.
+            result = incus.exec_bytes(
+                owner, runuser(cmd), input_file=attachment.file, timeout=30 + size / (1024 * 1024)
+            )
             if result.returncode:
                 raise RuntimeError("Attachment write failed")
     except Exception as exc:
@@ -176,7 +179,7 @@ def write(
                     + " "
                     + shlex.quote(filename)
                 )
-                incus.exec_bytes(owner, runuser(cmd))
+                incus.exec_bytes(owner, runuser(cmd), timeout=30)
             except Exception:
                 pass
         raise UploadWriteError(written) from exc
