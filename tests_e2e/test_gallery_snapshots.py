@@ -177,7 +177,9 @@ def test_gallery_snapshot(
     page.locator("html").evaluate(
         "el => el.style.setProperty('--md-font-mono', '\"DejaVu Sans Mono\"')"
     )
-    panel = page.get_by_role("region", name=f"{palette} palette, {theme} theme, {profile} profile", exact=True)
+    panel = page.get_by_role(
+        "region", name=f"{palette} palette, {theme} theme, {profile} profile", exact=True
+    )
     # One reference per gallery group, so a single recoloured chip or icon is
     # a large share of its image and a design change rewrites only its group.
     groups = panel.locator(".group")
@@ -310,7 +312,9 @@ def test_group_capture_is_stable_at_fractional_document_offsets(
     expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible()
     page.evaluate("document.fonts.ready")
     page.locator(".bottom-guard").evaluate("el => el.style.visibility = 'hidden'")
-    panel = page.get_by_role("region", name=f"Blue palette, {theme} theme, normal profile", exact=True)
+    panel = page.get_by_role(
+        "region", name=f"Blue palette, {theme} theme, normal profile", exact=True
+    )
     group = panel.locator(".group").filter(
         has=page.get_by_role("heading", name="Answer open", exact=True)
     )

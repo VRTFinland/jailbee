@@ -55,9 +55,9 @@ def test_select_checked_and_highlighted_rows_are_distinct(logged_in: Page) -> No
 def test_menu_shows_a_leading_icon_and_danger_action(logged_in: Page) -> None:
     page = logged_in
     page.goto(f"{page.url.split('#')[0]}#/ui")
-    page.get_by_role("region", name="Blue palette, Light theme, normal profile", exact=True).get_by_role(
-        "button", name="Container actions", exact=True
-    ).click()
+    page.get_by_role(
+        "region", name="Blue palette, Light theme, normal profile", exact=True
+    ).get_by_role("button", name="Container actions", exact=True).click()
     danger = page.get_by_role("menuitem", name="Destroy", exact=True)
     expect(danger).to_be_visible()
     expect(danger.locator("svg")).to_have_count(1)

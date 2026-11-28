@@ -96,7 +96,10 @@ def _open_gallery(page: Page) -> None:
 def test_eink_card_context_and_timeline_marks(logged_in: Page) -> None:
     page = logged_in
     _open_gallery(page)
-    for name in ("Blue palette, E-ink theme, normal profile", "Blue palette, Dark theme, e-ink profile"):
+    for name in (
+        "Blue palette, E-ink theme, normal profile",
+        "Blue palette, Dark theme, e-ink profile",
+    ):
         panel = page.get_by_role("region", name=name)
         expect(
             panel.locator('.context[data-level="warn"]').first.get_by_text("Warn")
@@ -136,15 +139,15 @@ def test_gallery_shows_every_theme_and_profile_after_login(logged_in: Page) -> N
         expect(panel.get_by_text("--md-primary-container", exact=True)).to_be_visible()
         expect(panel.get_by_text("Title large", exact=False)).to_be_visible()
     # Each panel scopes its own palette, whatever the page's theme.
-    expect(page.get_by_role("region", name="Blue palette, Light theme, normal profile")).to_have_css(
-        "background-color", "rgb(237, 237, 244)"
-    )
+    expect(
+        page.get_by_role("region", name="Blue palette, Light theme, normal profile")
+    ).to_have_css("background-color", "rgb(237, 237, 244)")
     expect(page.get_by_role("region", name="Blue palette, Dark theme, normal profile")).to_have_css(
         "background-color", "rgb(12, 14, 19)"
     )
-    expect(page.get_by_role("region", name="Blue palette, E-ink theme, normal profile")).to_have_css(
-        "background-color", "rgb(255, 255, 255)"
-    )
+    expect(
+        page.get_by_role("region", name="Blue palette, E-ink theme, normal profile")
+    ).to_have_css("background-color", "rgb(255, 255, 255)")
 
 
 # Every icon's painted fill and the text colour of the element it sits in.
@@ -200,9 +203,9 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
                     return false;
                 }""")
 
-    sizes = page.get_by_role("region", name="Blue palette, Light theme, normal profile").get_by_label(
-        "Icon sizes", exact=True
-    )
+    sizes = page.get_by_role(
+        "region", name="Blue palette, Light theme, normal profile"
+    ).get_by_label("Icon sizes", exact=True)
     assert sizes.locator("svg").evaluate_all(
         "els => els.map(el => el.getBoundingClientRect().width)"
     ) == [16, 24, 32]
@@ -264,7 +267,11 @@ def test_gallery_panels_follow_their_own_theme_and_profile_not_the_page(logged_i
     expected = {
         f"{palette} palette, {theme} theme, {profile} profile": [
             "0s" if profile == "e-ink" else "0.15s",
-            {"E-ink": "rgb(0, 0, 0)", "Light": "rgb(214, 208, 196)" if palette == "JailBee" else "rgb(196, 198, 207)", "Dark": "rgb(38, 42, 50)" if palette == "JailBee" else "rgb(67, 71, 78)"}[theme],
+            {
+                "E-ink": "rgb(0, 0, 0)",
+                "Light": "rgb(214, 208, 196)" if palette == "JailBee" else "rgb(196, 198, 207)",
+                "Dark": "rgb(38, 42, 50)" if palette == "JailBee" else "rgb(67, 71, 78)",
+            }[theme],
         ]
         for palette in ("JailBee", "Blue")
         for theme in ("Light", "Dark", "E-ink")
@@ -283,7 +290,9 @@ def test_disabled_icon_keeps_an_empty_slot_in_eink(logged_in: Page) -> None:
     page = logged_in
     _open_gallery(page)
     for theme, profile in (("E-ink", "normal"), ("Light", "e-ink"), ("E-ink", "e-ink")):
-        panel = page.get_by_role("region", name=f"Blue palette, {theme} theme, {profile} profile", exact=True)
+        panel = page.get_by_role(
+            "region", name=f"Blue palette, {theme} theme, {profile} profile", exact=True
+        )
         button = panel.locator('button[aria-label="Settings (tonal, disabled)"]')
         expect(button).to_have_css("visibility", "hidden")
         expect(button).to_have_css("outline-style", "none")
@@ -297,7 +306,9 @@ def test_card_indicator_colours_follow_gallery_theme_and_profile(logged_in: Page
     _open_gallery(page)
     for theme in ("Light", "Dark", "E-ink"):
         for profile in ("normal", "e-ink"):
-            panel = page.get_by_role("region", name=f"Blue palette, {theme} theme, {profile} profile", exact=True)
+            panel = page.get_by_role(
+                "region", name=f"Blue palette, {theme} theme, {profile} profile", exact=True
+            )
             card = panel.locator('[data-container="sample-waiting"]')
             for label, token in (
                 ("CPU 42%: normal load", "load-ok"),
@@ -397,8 +408,12 @@ def test_primitives_draw_material_states_from_tokens(logged_in: Page) -> None:
             " document.documentElement.dataset.profile = p }",
             [root_theme, root_profile],
         )
-        light = page.get_by_role("region", name="Blue palette, Light theme, normal profile", exact=True)
-        eink = page.get_by_role("region", name="Blue palette, E-ink theme, e-ink profile", exact=True)
+        light = page.get_by_role(
+            "region", name="Blue palette, Light theme, normal profile", exact=True
+        )
+        eink = page.get_by_role(
+            "region", name="Blue palette, E-ink theme, e-ink profile", exact=True
+        )
 
         for panel in (light, eink):
             shadows = panel.evaluate(_PRIMITIVES)
@@ -466,7 +481,9 @@ def test_context_rows_and_emphasized_chips_are_primitive_variants(logged_in: Pag
         ("Dark", "0.5", "solid"),
         ("E-ink", "1", "dashed"),
     ):
-        panel = page.get_by_role("region", name=f"Blue palette, {theme} theme, normal profile", exact=True)
+        panel = page.get_by_role(
+            "region", name=f"Blue palette, {theme} theme, normal profile", exact=True
+        )
         row = panel.get_by_role("listitem").filter(
             has_text="A long container name that wraps instead of truncating"
         )

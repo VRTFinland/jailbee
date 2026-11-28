@@ -82,7 +82,10 @@ def test_reader_prompt_uses_primary_container_and_jump_uses_shared_button(
 ) -> None:
     page.set_viewport_size({"width": 390, "height": 800})
     server, _ = open_transcript(page, make_server, tmp_path)
-    page.evaluate("theme => { localStorage.setItem('jailbee.theme', theme); localStorage.setItem('jailbee.interfaceScale', '100') }", theme)
+    page.evaluate(
+        "theme => { localStorage.setItem('jailbee.theme', theme); localStorage.setItem('jailbee.interfaceScale', '100') }",
+        theme,
+    )
     page.reload()
     expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
     prompt = page.locator(".entry.user").first

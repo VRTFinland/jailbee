@@ -28,7 +28,9 @@ def test_portalled_overlays_keep_the_panel_theme_and_profile(
     page.goto(f"{page.url.split('#')[0]}#/ui")
     # An inner normal panel must override even an e-ink page profile.
     page.locator("html").evaluate("el => el.dataset.profile = 'eink'")
-    panel = page.get_by_role("region", name=f"Blue palette, {theme} theme, {profile} profile", exact=True)
+    panel = page.get_by_role(
+        "region", name=f"Blue palette, {theme} theme, {profile} profile", exact=True
+    )
     panel.get_by_role("button", name="Open centred dialog", exact=True).click()
     dialog = page.get_by_role("dialog", name="Destroy dev-plan?")
     expect(dialog).to_be_visible()
@@ -72,7 +74,9 @@ def test_gallery_details_sheet_keeps_scoped_theme_profile_and_bottom_edge(
     page.locator("html").evaluate(
         "el => { el.dataset.theme = 'light'; el.dataset.profile = 'eink' }"
     )
-    panel = page.get_by_role("region", name=f"Blue palette, {theme} theme, {profile} profile", exact=True)
+    panel = page.get_by_role(
+        "region", name=f"Blue palette, {theme} theme, {profile} profile", exact=True
+    )
     opener = panel.get_by_role("button", name="Open details sheet", exact=True)
     opener.click()
     sheet = page.get_by_role("dialog", name="Container sheet details", exact=True)
@@ -110,7 +114,9 @@ def test_dialog_size_states_use_eink_hairlines_without_motion_or_shadow(
     page.set_viewport_size({"width": 1280, "height": 844})
     page.emulate_media(reduced_motion="no-preference")
     page.goto(f"{page.url.split('#')[0]}#/ui")
-    panel = page.get_by_role("region", name=f"Blue palette, {theme} theme, {profile} profile", exact=True)
+    panel = page.get_by_role(
+        "region", name=f"Blue palette, {theme} theme, {profile} profile", exact=True
+    )
     panel.get_by_role("button", name="Open resizable drawer", exact=True).click()
     for size in ("normal", "maximized", "minimized"):
         dialog = page.get_by_role("dialog", name="Resizable drawer", exact=True)

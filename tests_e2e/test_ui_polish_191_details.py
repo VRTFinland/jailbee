@@ -2,9 +2,8 @@
 
 from playwright.sync_api import Browser, Page, expect
 
-from tests_e2e.flows import log_in_with_pin
-
 from tests.web_fakes import container, repo_group, snapshot_of
+from tests_e2e.flows import log_in_with_pin
 from tests_e2e.server import E2EServer
 
 
