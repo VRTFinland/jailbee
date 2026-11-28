@@ -75,7 +75,10 @@ def test_answer_retry_keeps_geometry_and_exposes_reason(
 ) -> None:
     page.set_viewport_size({"width": width, "height": 844})
     open_questions(
-        page, make_server, tmp_path, monkeypatch,
+        page,
+        make_server,
+        tmp_path,
+        monkeypatch,
         latest="❓ **Q1** - **Deploy**: Choose.\na) Canary\nb) All\n➡️ a: Safe",
     )
     panel = page.get_by_role("complementary", name="Answer questions")
@@ -86,7 +89,12 @@ def test_answer_retry_keeps_geometry_and_exposes_reason(
         payload = route.request.post_data_json
         assert isinstance(payload, dict)
         posts.append(payload)
-        route.fulfill(json={"code": "busy" if len(posts) == 1 else "delivered", "message": "Agent terminal is busy" if len(posts) == 1 else ""})
+        route.fulfill(
+            json={
+                "code": "busy" if len(posts) == 1 else "delivered",
+                "message": "Agent terminal is busy" if len(posts) == 1 else "",
+            }
+        )
 
     page.route("**/messages", deliver)
     send = panel.get_by_role("button", name="Send (Enter)", exact=True)
@@ -116,23 +124,38 @@ def test_context_has_full_target_without_intercepting_neighbour_controls(
 ) -> None:
     page.set_viewport_size({"width": width, "height": 844})
     open_questions(page, make_server, tmp_path, monkeypatch)
-    page.evaluate("value => localStorage.setItem('jailbee.showTitleBar', value)", "1" if titlebar else "0")
+    page.evaluate(
+        "value => localStorage.setItem('jailbee.showTitleBar', value)", "1" if titlebar else "0"
+    )
     connections = intercept_socket(page)
     wait_until(lambda: bool(connections) and "key" in connections[-1][1])
     route, subscription = connections[-1]
-    route.send(json.dumps({
-        "type": "append", "v": subscription["v"], "key": subscription["key"],
-        "offset": 0, "entries": [],
-        "context": {"context_tokens": 124000, "context_window": 200000, "context_level": "ok"},
-    }))
+    route.send(
+        json.dumps(
+            {
+                "type": "append",
+                "v": subscription["v"],
+                "key": subscription["key"],
+                "offset": 0,
+                "entries": [],
+                "context": {
+                    "context_tokens": 124000,
+                    "context_window": 200000,
+                    "context_level": "ok",
+                },
+            }
+        )
+    )
     trigger = page.get_by_role("button", name="Context usage details", exact=True)
     expect(trigger).to_be_visible()
     box = trigger.bounding_box()
     assert box is not None
     # Scale=90% is intentional on desktop; compare the unzoomed design target too.
     assert trigger.evaluate("el => el.offsetWidth >= 44 && el.offsetHeight >= 44")
-    assert trigger.evaluate("el => { const r = el.getBoundingClientRect(); "
-        "return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) }")
+    assert trigger.evaluate(
+        "el => { const r = el.getBoundingClientRect(); "
+        "return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) }"
+    )
     trigger.click()
     expect(page.get_by_role("tooltip")).to_have_text("Context 124k / 200k · 62 % · ok")
     trigger.press("Escape")
@@ -143,7 +166,9 @@ def test_context_has_full_target_without_intercepting_neighbour_controls(
     expect(page.get_by_role("tooltip")).to_be_visible()
     # The context hit area must not cover existing header or transcript targets.
     settings = page.get_by_role("button", name="Quick settings", exact=True)
-    assert settings.evaluate("el => { const r = el.getBoundingClientRect(); "
-        "return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) }")
+    assert settings.evaluate(
+        "el => { const r = el.getBoundingClientRect(); "
+        "return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) }"
+    )
     settings.click()
     expect(page.get_by_role("dialog", name="Quick settings", exact=True)).to_be_visible()
