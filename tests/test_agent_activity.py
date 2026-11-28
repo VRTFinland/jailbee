@@ -499,15 +499,41 @@ def test_context_survives_large_tool_results_and_still_tracks_compaction(tmp_pat
     transcript = directory / f"{sid}.jsonl"
 
     def record(tokens: int, **extra: object) -> str:
-        return json.dumps({"type": "assistant", "message": {
-            "id": str(tokens), "usage": {"input_tokens": tokens,
-                "cache_creation_input_tokens": 20, "cache_read_input_tokens": 30,
-                "output_tokens": 1},
-        }, **extra}) + "\n"
+        return (
+            json.dumps(
+                {
+                    "type": "assistant",
+                    "message": {
+                        "id": str(tokens),
+                        "usage": {
+                            "input_tokens": tokens,
+                            "cache_creation_input_tokens": 20,
+                            "cache_read_input_tokens": 30,
+                            "output_tokens": 1,
+                        },
+                    },
+                    **extra,
+                }
+            )
+            + "\n"
+        )
 
-    tool = json.dumps({"type": "user", "message": {"content": [{
-        "type": "tool_result", "content": "x" * (100 * 1024),
-    }]}}) + "\n"
+    tool = (
+        json.dumps(
+            {
+                "type": "user",
+                "message": {
+                    "content": [
+                        {
+                            "type": "tool_result",
+                            "content": "x" * (100 * 1024),
+                        }
+                    ]
+                },
+            }
+        )
+        + "\n"
+    )
     transcript.write_text(record(150000) + tool)
     reader = aa.ActivityReader()
     lookup = reader.lookup_for({("c", "claude"): tmp_path}, lambda _: {}, cmdline=lambda _: ())
@@ -681,18 +707,26 @@ def test_usage_recovers_oversized_real_order_lines_across_appends(tmp_path: Path
         "output_tokens": 3,
         "cache_read_input_tokens": 100,
     }
+
     def record(kind: str, mid: str, content: str = "", *, side: bool = False) -> str:
         # Claude places type after the potentially huge message, not before it.
-        return json.dumps({
-            "parentUuid": None,
-            "isSidechain": side,
-            "message": {"id": mid, "content": [
-                {"type": "tool_result", "content": content}
-                if kind == "user" else {"type": "text", "text": content}
-            ], "usage": usage},
-            "type": kind,
-            "uuid": mid,
-        })
+        return json.dumps(
+            {
+                "parentUuid": None,
+                "isSidechain": side,
+                "message": {
+                    "id": mid,
+                    "content": [
+                        {"type": "tool_result", "content": content}
+                        if kind == "user"
+                        else {"type": "text", "text": content}
+                    ],
+                    "usage": usage,
+                },
+                "type": kind,
+                "uuid": mid,
+            }
+        )
 
     line = record("assistant", "one")
     oversized_user = record("user", "tool", "x" * (3 * 1024 * 1024))
@@ -735,14 +769,31 @@ def test_oversized_tool_blocks_deduplicate_by_message_not_tool_id(tmp_path: Path
     from jailbee.accounts.models import ActivityPaths
 
     transcript = tmp_path / "session.jsonl"
+
     def record(tool: str) -> str:
-        return json.dumps({"parentUuid": None, "isSidechain": False, "message": {
-            "id": "same-message", "content": [{"type": "tool_use", "id": tool,
-                "input": {"text": "x" * (300 * 1024)}}], "usage": {
-                "input_tokens": 10, "cache_creation_input_tokens": 2,
-                "output_tokens": 3, "cache_read_input_tokens": 100,
-            },
-        }, "type": "assistant"}) + "\n"
+        return (
+            json.dumps(
+                {
+                    "parentUuid": None,
+                    "isSidechain": False,
+                    "message": {
+                        "id": "same-message",
+                        "content": [
+                            {"type": "tool_use", "id": tool, "input": {"text": "x" * (300 * 1024)}}
+                        ],
+                        "usage": {
+                            "input_tokens": 10,
+                            "cache_creation_input_tokens": 2,
+                            "output_tokens": 3,
+                            "cache_read_input_tokens": 100,
+                        },
+                    },
+                    "type": "assistant",
+                }
+            )
+            + "\n"
+        )
+
     transcript.write_text(record("tool-a") + record("tool-b"))
     assert TokenReader().read(ActivityPaths(transcript, tmp_path / "subagents")) == (15, 100)
 
@@ -754,17 +805,34 @@ def test_oversized_nested_types_never_override_record_type(tmp_path: Path, kind:
     from jailbee.accounts.adapters.claude_tokens import TokenReader
     from jailbee.accounts.models import ActivityPaths
 
-    usage = {"input_tokens": 10, "cache_creation_input_tokens": 2,
-             "output_tokens": 3, "cache_read_input_tokens": 100}
+    usage = {
+        "input_tokens": 10,
+        "cache_creation_input_tokens": 2,
+        "output_tokens": 3,
+        "cache_read_input_tokens": 100,
+    }
     normal = {"type": "assistant", "message": {"id": "one", "usage": usage}}
-    huge = {"parentUuid": None, "isSidechain": False, "message": {
-        "id": "two", "content": [{"type": "tool_use", "input": {
-            "payload": "x" * 300000, "type": "text",
-        }}], "usage": usage,
-    }, "type": kind, "toolUseResult": {"type": "assistant"}}
+    huge = {
+        "parentUuid": None,
+        "isSidechain": False,
+        "message": {
+            "id": "two",
+            "content": [
+                {
+                    "type": "tool_use",
+                    "input": {
+                        "payload": "x" * 300000,
+                        "type": "text",
+                    },
+                }
+            ],
+            "usage": usage,
+        },
+        "type": kind,
+        "toolUseResult": {"type": "assistant"},
+    }
     if kind == "assistant":
-        huge = {"parentUuid": None, "isSidechain": False, "type": kind,
-                "message": huge["message"]}
+        huge = {"parentUuid": None, "isSidechain": False, "type": kind, "message": huge["message"]}
     transcript = tmp_path / "session.jsonl"
     transcript.write_text(json.dumps(normal) + "\n" + json.dumps(huge) + "\n")
     assert TokenReader().read(ActivityPaths(transcript, tmp_path / "subagents")) == (
@@ -779,13 +847,37 @@ def test_oversized_assistant_without_recoverable_usage_stays_unknown(tmp_path: P
     from jailbee.accounts.models import ActivityPaths
 
     transcript = tmp_path / "session.jsonl"
-    good = {"input_tokens": 10, "cache_creation_input_tokens": 2,
-            "output_tokens": 3, "cache_read_input_tokens": 100}
-    transcript.write_text(json.dumps({"type": "assistant", "message": {
-        "id": "good", "usage": good,
-    }}) + "\n" + json.dumps({"parentUuid": None, "isSidechain": False, "message": {
-        "id": "bad", "usage": good, "content": [{"type": "text", "text": "x" * (300 * 1024)}],
-    }, "type": "assistant"}) + "\n")
+    good = {
+        "input_tokens": 10,
+        "cache_creation_input_tokens": 2,
+        "output_tokens": 3,
+        "cache_read_input_tokens": 100,
+    }
+    transcript.write_text(
+        json.dumps(
+            {
+                "type": "assistant",
+                "message": {
+                    "id": "good",
+                    "usage": good,
+                },
+            }
+        )
+        + "\n"
+        + json.dumps(
+            {
+                "parentUuid": None,
+                "isSidechain": False,
+                "message": {
+                    "id": "bad",
+                    "usage": good,
+                    "content": [{"type": "text", "text": "x" * (300 * 1024)}],
+                },
+                "type": "assistant",
+            }
+        )
+        + "\n"
+    )
     assert TokenReader().read(ActivityPaths(transcript, tmp_path / "subagents")) == (None, None)
 
 
