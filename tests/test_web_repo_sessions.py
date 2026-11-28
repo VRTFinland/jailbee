@@ -272,7 +272,11 @@ def test_pasted_image_and_text_appear_in_transcript(client: TestClient, home: Pa
                 {"type": "text", "text": "See screenshot"},
                 {
                     "type": "image",
-                    "source": {"type": "base64", "media_type": "image/png", "data": base64.b64encode(PNG).decode()},
+                    "source": {
+                        "type": "base64",
+                        "media_type": "image/png",
+                        "data": base64.b64encode(PNG).decode(),
+                    },
                 },
             ],
         },
@@ -304,7 +308,11 @@ def test_tool_result_images_and_text_are_served(client: TestClient, home: Path) 
     path = home / "projects" / "-work-repo-other" / f"{SESSION_B}.jsonl"
     image = {
         "type": "image",
-        "source": {"type": "base64", "media_type": "image/png", "data": base64.b64encode(PNG).decode()},
+        "source": {
+            "type": "base64",
+            "media_type": "image/png",
+            "data": base64.b64encode(PNG).decode(),
+        },
     }
     record = {
         "type": "user",
@@ -374,7 +382,11 @@ def test_image_media_types_and_stale_record(
             "content": [
                 {
                     "type": "image",
-                    "source": {"type": "base64", "media_type": media, "data": base64.b64encode(data).decode()},
+                    "source": {
+                        "type": "base64",
+                        "media_type": media,
+                        "data": base64.b64encode(data).decode(),
+                    },
                 }
             ],
         },
@@ -396,7 +408,11 @@ def test_image_media_types_and_stale_record(
         )
         assert client.get(url).headers["content-type"] == media
         for source in (
-            {"type": "base64", "media_type": "image/svg+xml", "data": base64.b64encode(PNG).decode()},
+            {
+                "type": "base64",
+                "media_type": "image/svg+xml",
+                "data": base64.b64encode(PNG).decode(),
+            },
             {"type": "file", "path": "/etc/passwd"},
             {"type": "base64", "media_type": media, "data": "not base64!"},
         ):
@@ -410,12 +426,22 @@ def test_image_media_types_and_stale_record(
 
 def test_subagent_image_requires_its_valid_subagent_id(client: TestClient, home: Path) -> None:
     agent_id = "a1b2c3d4e5f6a7b8c"
-    path = (home / "projects" / "-work-repo" / SESSION_A / "subagents"
-            / f"agent-{agent_id}.jsonl")
-    record = {"type": "user", "message": {"content": [{
-        "type": "image", "source": {"type": "base64", "media_type": "image/png",
-                                   "data": base64.b64encode(PNG).decode()},
-    }]}}
+    path = home / "projects" / "-work-repo" / SESSION_A / "subagents" / f"agent-{agent_id}.jsonl"
+    record = {
+        "type": "user",
+        "message": {
+            "content": [
+                {
+                    "type": "image",
+                    "source": {
+                        "type": "base64",
+                        "media_type": "image/png",
+                        "data": base64.b64encode(PNG).decode(),
+                    },
+                }
+            ]
+        },
+    }
     path.write_text(json.dumps(record) + "\n")
     base = f"/api/repos/alpha/sessions/claude/{SESSION_A}"
     response = client.get(f"{base}/subagents/{agent_id}")
@@ -435,10 +461,18 @@ def test_image_request_refuses_an_oversized_record(client: TestClient, home: Pat
     path = home / "projects" / "-work-repo-other" / f"{SESSION_B}.jsonl"
     record = {
         "type": "user",
-        "message": {"content": [{"type": "image", "source": {
-            "type": "base64", "media_type": "image/png",
-            "data": base64.b64encode(data).decode(),
-        }}]},
+        "message": {
+            "content": [
+                {
+                    "type": "image",
+                    "source": {
+                        "type": "base64",
+                        "media_type": "image/png",
+                        "data": base64.b64encode(data).decode(),
+                    },
+                }
+            ]
+        },
         "padding": "x" * (32 * 1024 * 1024),
     }
     path.write_text(json.dumps(record) + "\n")
