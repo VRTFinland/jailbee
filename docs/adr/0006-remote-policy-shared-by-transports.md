@@ -24,3 +24,10 @@ All authenticated SSH keys and all logged-in web devices have the same rights wi
 
 - The YAML keys of `remote.ssh` are unchanged, so no config migration is needed.
 - SSH-only behaviour, such as waypipe, gpg and console hardening, keys off the transport name.
+- Web menus and the state-service action host apply `remote.web` independently:
+  hiding a menu item is presentation, not authorization. Web actions never accept
+  a browser-supplied command line or working directory, and attach-style commands
+  and host editors are absent even when the command policy otherwise allows them.
+- Unset `agent_chat` follows `commands.mode`: disabled commands disable chat, and
+  other command modes enable it. An explicit boolean overrides that derivation.
+  The default web policy is therefore fully read-only; SSH keeps chat enabled.

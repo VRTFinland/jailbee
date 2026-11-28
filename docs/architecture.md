@@ -411,9 +411,10 @@ a separate retirement protocol and is not performed.
 
 ## Dashboard state service
 
-The terminal dashboard (`dashboard/tui/`, built with Textual) and optional Qt
-frontend (`qtui/`) consume snapshots through `state_service/client.py`'s
-`StateClient`; neither runs its own status-gathering loop. One on-demand
+The terminal dashboard (`dashboard/tui/`, built with Textual), web dashboard
+(`web/` and `frontend/`) and optional Qt frontend (`qtui/`) consume snapshots
+through `state_service/client.py`'s `StateClient`; none runs its own
+status-gathering loop. One on-demand
 service per host user gathers container state and broadcasts snapshots over a
 Unix socket. Its `Gatherer`
 uses separate cadences for base state and more expensive Git status, avoiding
@@ -448,6 +449,17 @@ never resolves a service-owned question. Interaction-based question routing stay
 in the frontend-agnostic `dashboard/` core and is applied only by the originating
 dashboard. Other dashboards keep the question pending until explicitly opened.
 Questions and answers, including secrets, are never written to the action store.
+
+The web server is an action client, not another action host. Its state-service
+connection identifies itself as transport `web`. It relays entries, output and
+questions through the existing authenticated WebSocket. Menus are built on the
+server from the shared dashboard menu builders and the web remote policy; the
+browser sends opaque item identities, never argv or a working directory. The
+server resolves the target and repository scope again for a run, and the state
+service rechecks authorization before starting it. The device identifies the
+origin in the queue and web audit log. Browser tabs retain only presentation
+state: selection, expanded output, deferred questions and which action the user
+is with. A browser closing never owns cancellation of service-hosted work.
 
 A connection establishes the requesting transport. The service resolves that
 transport's host-side remote policy and repository visibility before starting an

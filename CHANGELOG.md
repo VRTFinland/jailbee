@@ -10,6 +10,14 @@ before editing `## Unreleased`.
 
 ### Added
 
+- The web dashboard runs policy-filtered container, repository and bulk actions
+  through the shared state service, with command questions, live output and a
+  shared notification queue. Card menus, repository menus and quick settings
+  expose permitted actions; critical actions open their output immediately.
+  Accounts are read-only, and container egress changes follow the network unlock.
+  Web commands remain disabled by default; unset agent chat follows the command
+  switch, while an explicit chat setting overrides it
+  ([#163](https://github.com/VRTFinland/jailbee/issues/163)).
 - The web transcript reader's quick menu offers three recent live sessions on
   this device, an all-live-session list grouped by state with a waiting count,
   and an in-place Jump to submenu. Normal menus scroll; e-ink keeps paging.
@@ -77,8 +85,9 @@ before editing `## Unreleased`.
   blocks sending on agent state; no screen parsing or busy/draft checks are used.
   A reported terminal dialog returns `waiting_at_dialog`: "The agent is waiting
   at a dialog in the terminal; answer it there first." No paste or Enter is sent
-  and the CLI exits nonzero. Chat is on by default for web and SSH, with `remote.web.agent_chat: false`
-  and `remote.ssh.agent_chat: false` as separate opt-outs. Web chat follows
+  and the CLI exits nonzero. Chat follows each transport's command mode unless
+  `remote.web.agent_chat` or `remote.ssh.agent_chat` explicitly overrides it;
+  the defaults leave web chat off and SSH chat on. Web chat follows
   repository visibility and records sends in the device audit log. Composer Enter
   sends and Shift+Enter adds a line, with a keyboard Enter hint of Send. The field
   starts at one row, grows to six rows, then scrolls inside; deleting text shrinks
