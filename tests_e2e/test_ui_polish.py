@@ -35,7 +35,8 @@ def test_preferences_have_menu_surface_and_spaced_rows(
     page.set_viewport_size({"width": 360, "height": 800})
     page.evaluate(
         "([theme, profile]) => { localStorage.setItem('jailbee.theme', theme); "
-        "localStorage.setItem('jailbee.displayProfile', profile) }",
+        "localStorage.setItem('jailbee.displayProfile', profile); "
+        "localStorage.setItem('jailbee.interfaceScale', '100') }",
         [theme, profile],
     )
     page.reload()
