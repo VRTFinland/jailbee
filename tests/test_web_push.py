@@ -295,3 +295,28 @@ def test_transport_encrypts_and_never_follows_redirects(
     assert request.headers["Content-Encoding"] == "aes128gcm"
     assert b"private message" not in request.body
     assert request.headers["Authorization"].startswith("vapid ")
+
+
+def _payload_url(**changes: object) -> str:
+    from dataclasses import replace
+    from jailbee.state_service.protocol import UserNotification
+    from jailbee.web.push_delivery import notification_payload
+    from tests.web_fakes import START
+
+    notice = UserNotification(
+        '["agent","x"]', "waiting", "alpha-one", None, "T", None, START, prefix="alpha"
+    )
+    return str(notification_payload(replace(notice, **changes))["url"])
+
+
+def test_one_shot_push_urls_carry_their_notice_key_for_the_app_to_resolve() -> None:
+    key = "%5B%22agent%22%2C%22x%22%5D"
+    assert _payload_url(type="agent", session="s", agent="claude").endswith(
+        f"/#/repos/alpha/sessions/claude/s?notice={key}"
+    )
+    assert _payload_url(type="child").endswith(f"/#/containers/alpha-one?notice={key}")
+    assert _payload_url(type="action_failed").endswith(f"/#/containers/alpha-one?notice={key}")
+    assert _payload_url(type="waiting", session="s", agent="claude").endswith(
+        "/#/repos/alpha/sessions/claude/s"
+    )
+    assert _payload_url(type="questions", session="s", agent="claude").endswith("?answers=1")

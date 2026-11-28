@@ -8,6 +8,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
+from jailbee.state_service.notifications import ONE_SHOT_TYPES
 from jailbee.web.push_transport import PushDeliveryError, PushSend, send_push
 
 if TYPE_CHECKING:
@@ -32,6 +33,10 @@ def notification_payload(notice: UserNotification) -> dict[str, Any]:
             url += "?answers=1"
     else:
         url = "/#/containers/" + quote(notice.container, safe="")
+    if notice.type in ONE_SHOT_TYPES:
+        # Nothing else resolves a one-shot notice: the app resolves this key
+        # once it is open and authenticated.
+        url += ("&" if "?" in url else "?") + "notice=" + quote(notice.key, safe="")
     return {
         "kind": "notification",
         "tag": notice.key,
