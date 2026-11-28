@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 import threading
 from collections import OrderedDict
 from collections.abc import Callable, Iterable
@@ -34,7 +35,7 @@ from jailbee.transcripts.markup import (
     prompt_text,
     split_prompt,
 )
-from jailbee.web.file_links import LinkBase
+from jailbee.web.file_links import LinkBase, resolve_file_link
 from jailbee.web.highlight import highlight_json
 from jailbee.web.markdown_render import render_markdown
 from jailbee.web.protocol import (
@@ -194,13 +195,25 @@ def render_entry(
             )
         case ToolCall():
             arguments = _input_json(entry.input)
+            def render_input(text: str) -> str:
+                rendered = highlight_json(text)
+                target = entry.input.get("file_path")
+                if link_base and entry.name in {"Read", "Edit", "Write", "MultiEdit"} and isinstance(target, str):
+                    resolved = resolve_file_link(target, link_base)
+                    if resolved:
+                        encoded = html.escape(json.dumps(target, ensure_ascii=False)[1:-1])
+                        pattern = r'(<span class="nt">&quot;file_path&quot;</span>.*?<span class="s2">&quot;)(' + re.escape(encoded) + r')(&quot;</span>)'
+                        path, href = resolved
+                        anchor = f'<a href="{html.escape(href, quote=True)}" data-container-file="{html.escape(path, quote=True)}" data-container="{html.escape(link_base.container, quote=True)}">'
+                        rendered = re.sub(pattern, lambda m: m[1] + anchor + m[2] + '</a>' + m[3], rendered, count=1)
+                return rendered
             return RenderedToolCall(
                 id=entry.id,
                 timestamp=entry.timestamp,
                 call_id=entry.call_id,
                 name=entry.name,
                 summary=entry.summary,
-                input_html=cache.get(entry.id, arguments, highlight_json),
+                input_html=cache.get(entry.id, arguments, render_input, link_base),
                 model=entry.model,
                 message_id=entry.message_id,
             )

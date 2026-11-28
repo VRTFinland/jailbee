@@ -59,8 +59,10 @@ composer Attach, Hide and Send controls use it without changing desktop geometry
 The Buttons and Reader gallery groups show these targets.
 
 Transcript Markdown is rendered and sanitised on the server, including bare
-HTTP(S) URLs. Non-fragment links open in a new tab with `noopener noreferrer nofollow`; code
-stays unlinked. Bare links leave closing emphasis and sentence punctuation outside
+HTTP(S) URLs and container file links in Markdown, path-like inline code and supported
+file tool calls when a session link base is available. External non-fragment links open
+in a new tab with `noopener noreferrer nofollow`; fenced code stays unlinked.
+Bare links leave closing emphasis and sentence punctuation outside
 the URL. Scheme checks inspect only the preceding token, never rescan all earlier prose.
 The browser renders that HTML without a second linkification pass.
 

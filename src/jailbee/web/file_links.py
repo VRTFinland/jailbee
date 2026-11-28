@@ -22,12 +22,25 @@ def valid_path(path: str) -> bool:
 
 def resolve_file_link(target: str, base: LinkBase) -> tuple[str, str] | None:
     """Return (absolute path, app href), never a host path or external URL."""
+    line = None
+    suffix = re.search(r":([1-9][0-9]*)(?::[1-9][0-9]*)?$", target)
+    if suffix:
+        candidate = target[:suffix.start()]
+        if "/" not in candidate and "." not in candidate:
+            return None
+        line = suffix.group(1)
+        target = candidate
     try:
         parts = urlsplit(target)
     except ValueError:
         return None
     if parts.scheme or parts.netloc or not parts.path or parts.query:
         return None
+    if parts.fragment:
+        match = re.fullmatch(r"L([1-9][0-9]*)(?:-L([1-9][0-9]*))?", parts.fragment)
+        if not match or line:
+            return None
+        line = match.group(1) + (f"-{match.group(2)}" if match.group(2) else "")
     path = unquote(parts.path)
     if not valid_path(path):
         return None
@@ -42,4 +55,7 @@ def resolve_file_link(target: str, base: LinkBase) -> tuple[str, str] | None:
     path = posixpath.normpath(path)
     if not path.startswith("/"):
         return None
-    return path, f"/#{base.route}?{urlencode({'file': path})}"
+    query = {'file': path}
+    if line:
+        query['line'] = line
+    return path, f"/#{base.route}?{urlencode(query)}"

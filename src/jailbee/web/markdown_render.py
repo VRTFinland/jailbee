@@ -56,12 +56,35 @@ class _LinkSanitiser(Treeprocessor):
         self.link_base = link_base
 
     def run(self, root: Element) -> None:
-        for parent in root.iter():
+        def visit(parent: Element, excluded: bool = False) -> None:
+            excluded = excluded or parent.tag in ("a", "pre", "code")
             for index, child in enumerate(list(parent)):
                 if child.tag == "img":
                     parent[index] = _image_as_link(child)
+                elif child.tag == "code" and not excluded and self.link_base and child.text:
+                    text = child.text
+                    path = re.sub(r"(?:#L\d+(?:-L\d+)?|:\d+(?::\d+)?)$", "", text)
+                    known = re.search(r"\.(?:py|md|txt|json|yaml|yml|toml|js|ts|tsx|jsx|vue|html|css|sh|rs|go|c|h|cpp|java|xml|sql|log)$", path, re.I)
+                    if ("/" in path or known) and not re.search(r"[\s;&|<>`$\\\\*?!(){}\[\]'\"]", text) and not re.fullmatch(r"\d+/\d+", path):
+                        resolved = resolve_file_link(text, self.link_base)
+                        if resolved:
+                            link = Element("a", href=text)
+                            link.tail, child.tail = child.tail, None
+                            link.append(child)
+                            parent[index] = link
+                else:
+                    visit(child, excluded)
+        visit(root)
         for a in root.iter("a"):
-            href = safe_url(a.get("href", ""))
+            raw_href = a.get("href", "")
+            resolved = resolve_file_link(raw_href, self.link_base) if self.link_base else None
+            if resolved:
+                path, app_href = resolved
+                a.set("href", app_href)
+                a.set("data-container-file", path)
+                a.set("data-container", self.link_base.container)
+                continue
+            href = safe_url(raw_href)
             if href is None:
                 a.attrib.pop("href", None)
                 continue
