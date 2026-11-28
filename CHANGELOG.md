@@ -87,7 +87,7 @@ before editing `## Unreleased`.
   The answer sheet shares the status line, hides optional notes behind an icon,
   offers Yes/Other for recommendation-only questions, and uses compact footer
   icons with shortcut tooltips. Opening it or changing steps reveals the question
-  below the title bar and pauses follow. **Discard answers** requires inline confirmation
+  above the composer (or via the e-ink pager) and pauses follow. **Discard answers** requires inline confirmation
   (**Keep answers** / **Confirm discard answers**). The reader opens at the latest
   messages (the last page on e-ink), except when a message anchor is specified;
   reading positions are not remembered. Numbered questions open a non-modal answer
