@@ -640,6 +640,14 @@ def test_a_finished_subagent_and_the_inbox_monitor_leave_background_clear(
     assert ca.read_activity(paths, now=1_000_000).background_clear is True
 
 
+def test_a_prerelease_version_suffix_still_counts(tmp_path: Path) -> None:
+    paths = _background_session(tmp_path, "idle-after-paused-subagent.jsonl", finished=True)
+    text = paths.transcript.read_text(encoding="utf-8")
+    paths.transcript.write_text(text.replace('"2.1.332"', '"2.1.340-beta.1"'))
+
+    assert ca.read_activity(paths, now=1_000_000).background_clear is True
+
+
 def test_a_running_background_subagent_is_not_clear(tmp_path: Path) -> None:
     paths = _background_session(tmp_path, "idle-with-running-subagent.jsonl", finished=False)
 
@@ -657,7 +665,7 @@ def test_a_turn_still_in_progress_proves_nothing(tmp_path: Path) -> None:
     assert ca.read_activity(paths, now=1_000_000).background_clear is None
 
 
-@pytest.mark.parametrize("version", [None, "2.1.159", "x"])
+@pytest.mark.parametrize("version", [None, "2.1.159", "x", "2.1"])
 def test_a_turn_end_from_an_unknown_claude_version_proves_nothing(
     tmp_path: Path, version: str | None
 ) -> None:

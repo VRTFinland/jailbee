@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
@@ -884,9 +885,7 @@ def test_api_error_read_failure_is_unknown_not_progress(tmp_path, mocker):
     assert api_error(make_config(tmp_path), "kid", status, now=NOW) is UNKNOWN
 
 
-BACKGROUND_FIXTURES = (
-    __import__("pathlib").Path(__file__).parent / "fixtures" / "transcripts" / "claude-background"
-)
+BACKGROUND_FIXTURES = Path(__file__).parent / "fixtures" / "transcripts" / "claude-background"
 SID = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
 
 

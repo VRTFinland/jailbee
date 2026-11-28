@@ -460,12 +460,8 @@ writer cannot tell zero from not counted."""
 
 
 def _counts_background(version: object) -> bool:
-    if not isinstance(version, str):
-        return False
-    try:
-        return tuple(int(part) for part in version.split(".")) >= TURN_COUNT_SINCE
-    except ValueError:
-        return False
+    match = re.match(r"(\d+)\.(\d+)\.(\d+)", version) if isinstance(version, str) else None
+    return match is not None and tuple(map(int, match.groups())) >= TURN_COUNT_SINCE
 
 
 def turn_end_background(raw: bytes) -> bool | None:
