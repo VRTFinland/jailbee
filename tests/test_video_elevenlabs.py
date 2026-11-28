@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import socket
 import sys
 import urllib.request
 from pathlib import Path
@@ -20,6 +21,8 @@ def deny_network(monkeypatch):
         pytest.fail("network forbidden")
 
     monkeypatch.setattr(urllib.request, "urlopen", deny)
+    monkeypatch.setattr(socket.socket, "connect", deny)
+    monkeypatch.setattr(socket.socket, "connect_ex", deny)
 
 
 def test_tagged_srt_and_rendered_words_exclude_directions(tmp_path: Path, monkeypatch) -> None:
@@ -89,7 +92,6 @@ def test_recorded_synthesis_returns_audio_and_words() -> None:
 def test_cache_and_preview_synthesis_use_one_response(tmp_path: Path, monkeypatch) -> None:
     import render
 
-    monkeypatch.setattr(render.urllib.request, "urlopen", lambda *a, **kw: pytest.fail("network forbidden"))
     monkeypatch.setattr(render, "CACHE", tmp_path)
     monkeypatch.setattr(render, "api_key", lambda: "secret")
     calls = []
@@ -200,3 +202,35 @@ def test_new_schema_defaults_and_rejects_old_fields(tmp_path: Path) -> None:
     path.write_text(path.read_text().replace("tts: {}", "tts: {voice: marin}"))
     with pytest.raises(ValueError, match="voice_id"):
         pipeline.load_episode(path)
+
+
+def test_removed_provider_cache_miss_fails_before_key(tmp_path: Path, monkeypatch) -> None:
+    import render
+
+    monkeypatch.setattr(render, "CACHE", tmp_path)
+    monkeypatch.setattr(render, "api_key", lambda: pytest.fail("key must not be read"))
+    scene = pipeline.Scene("hook", tmp_path / "page", "Hello", ("main",))
+    for model in ("gpt-legacy", "other-provider"):
+        episode = pipeline.Episode("test", pipeline.TTS(model=model), (scene,))
+        with pytest.raises(SystemExit, match="(?i)hook.*removed"):
+            render.ensure_clips(episode, [scene], dry_run=False)
+
+
+def test_legacy_cached_audio_and_words_work_offline(tmp_path: Path, monkeypatch) -> None:
+    import render
+
+    monkeypatch.setattr(render, "CACHE", tmp_path)
+    scene = pipeline.Scene("hook", tmp_path / "page", "Hello", ("main",))
+    episode = pipeline.Episode("test", pipeline.TTS(model="gpt-old", voice="v", instructions="i"), (scene,))
+    clip = render.clip_path(episode, scene)
+    assert clip.suffix == ".wav"
+    clip.parent.mkdir(parents=True)
+    clip.write_bytes(b"old audio")
+    words = render.words_path(episode, scene)
+    words.parent.mkdir(parents=True)
+    words.write_text(json.dumps([["Hello", 0.1, 0.5]]))
+    render.ensure_clips(episode, [scene], dry_run=False)
+    assert render.load_words(episode, scene) == [pipeline.Word("Hello", 0.1, 0.5)]
+    words.unlink()
+    with pytest.raises(SystemExit, match="hook.*word timings missing"):
+        render.load_words(episode, scene)

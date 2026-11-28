@@ -10,7 +10,7 @@
 // `JB.at(x)` maps a fraction of the narration (0 = first word, 1 = last) to
 // one, so animations follow the voice when the text is edited. `JB.word("some
 // words")` is finer: the scene time that phrase starts being spoken, from
-// Whisper's word timestamps (see render.py), for a highlight that must land on
+// Cached word timestamps (see render.py), for a highlight that must land on
 // one word. In the short format every scene also gets burned-in captions built
 // from the same timestamps; a scene opts out with `params.captions: false`, or lifts them with
 // `params.caption_bottom` (a CSS length) when its own text sits low.

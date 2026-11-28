@@ -31,7 +31,7 @@ CAPTION_CHARS = 18
 
 
 class MissingKeyError(Exception):
-    """No OpenAI API key in the environment or in the key file."""
+    """No ElevenLabs API key in the environment or in the key file."""
 
 
 @dataclass(frozen=True)
@@ -92,7 +92,7 @@ def load_episode(path: Path) -> Episode:
     """Read and validate an episode's script.yaml; ValueError names the problem."""
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     tts_data = data.get("tts") or {}
-    legacy = str(tts_data.get("model", "")).startswith("gpt-")
+    legacy = bool(tts_data.get("model")) and not str(tts_data["model"]).startswith("eleven_")
     if legacy:
         for key in ("model", "voice", "instructions"):
             if not str(tts_data.get(key) or "").strip():
@@ -141,7 +141,7 @@ def load_episode(path: Path) -> Episode:
 def cache_key(tts: TTS, text: str) -> str:
     """The clip's cache name: changes with anything the audio depends on."""
     digest = hashlib.sha256()
-    parts = (tts.model, tts.voice, tts.instructions, text) if tts.model.startswith("gpt-") else (
+    parts = (tts.model, tts.voice, tts.instructions, text) if not tts.model.startswith("eleven_") else (
         tts.model, tts.voice_id, str(tts.stability), str(tts.similarity), str(tts.seed),
         tts.output_format, text,
     )
@@ -263,9 +263,9 @@ def _norm(token: str) -> str:
 
 
 def align_words(narration: str, heard: Sequence[Word]) -> list[Word]:
-    """Whisper's timings on the script's own words.
+    """Align provider timings to the script's own words.
 
-    Whisper writes "12" for "twelve" and drops every full stop, so its text is
+    A provider may write "12" for "twelve" and drops every full stop, so its text is
     no caption. The narration's tokens keep their spelling and punctuation and
     take the timing of the heard words they match; a stretch that does not
     match one to one ("one point seven" heard as "1.7") is spread evenly over
