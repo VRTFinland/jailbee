@@ -1,5 +1,5 @@
-import {mount} from "@vue/test-utils"
-import {describe, expect, it} from "vitest"
+import {flushPromises, mount} from "@vue/test-utils"
+import {afterEach, describe, expect, it, vi} from "vitest"
 import type {RenderedSubagent, RenderedToolCall, RenderedToolResult} from "../protocol"
 import ToolCall from "./ToolCall.vue"
 
@@ -25,7 +25,32 @@ const result: RenderedToolResult = {
     is_error: false,
 }
 
+afterEach(() => vi.unstubAllGlobals())
+
 describe("ToolCall", () => {
+    it("describes a tool result image", async () => {
+        vi.stubGlobal("IntersectionObserver", undefined)
+        vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ok: true, blob: () => Promise.resolve(new Blob(["image"]))}))
+        vi.stubGlobal("URL", {createObjectURL: () => "blob:test", revokeObjectURL: vi.fn()})
+        const wrapper = mount(ToolCall, {props: {call, result: {...result, images: [{offset: 0, block: 0, digest: "abc"}]}, imageUrl: () => "/image"}})
+        await wrapper.get("button.tool-summary").trigger("click")
+        await flushPromises()
+        expect(wrapper.get("img").attributes("alt")).toBe("Tool result image")
+        wrapper.unmount()
+    })
+
+    it("does not request a result image without an image URL resolver", async () => {
+        vi.stubGlobal("IntersectionObserver", undefined)
+        const fetchImage = vi.fn()
+        vi.stubGlobal("fetch", fetchImage)
+        const wrapper = mount(ToolCall, {props: {call, result: {...result, images: [{offset: 0, block: 0, digest: "abc"}]}}})
+        await wrapper.get("button.tool-summary").trigger("click")
+        await flushPromises()
+        expect(fetchImage).not.toHaveBeenCalled()
+        expect(wrapper.text()).not.toContain("Loading image")
+        wrapper.unmount()
+    })
+
     it("is folded to its one-line summary", () => {
         const wrapper = mount(ToolCall, {props: {call, result}})
         const toggle = wrapper.get("button.tool-summary")

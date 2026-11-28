@@ -103,6 +103,18 @@ afterEach(() => {
 })
 
 describe("SessionView", () => {
+    it("renders an image-only user entry without an empty prose box", async () => {
+        const view: TranscriptView = {...transcript, entries: [
+            {kind: "user", id: "image", timestamp: null, html: "", meta: false, label: null, expandable: false, image: {offset: 0, block: 0, digest: "abc"}},
+        ]}
+        vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} })
+        const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, view)))
+        const entry = wrapper.get("#entry-image")
+        expect(entry.text()).toContain("Loading image")
+        expect(entry.find(".prose").exists()).toBe(false)
+        expect(entry.find(".transcript-attachments").exists()).toBe(false)
+    })
+
     it("renders trailing uploaded files as inert filename chips", async () => {
         const path = "/tmp/jailbee-uploads/s-1/1732800000000000000-deadbeef-2026-report.txt"
         const view: TranscriptView = {...transcript, entries: [

@@ -24,6 +24,18 @@ it("extracts prompt text without activating elements in the live document", asyn
     wrapper.unmount()
 })
 
+it("labels image-only user entries in the jump list", async () => {
+    const wrapper = mount(JumpPanel, {props: {entries: [
+        {kind: "user", id: "text", timestamp: null, html: "Hello", meta: false, label: null, expandable: false},
+        {kind: "user", id: "image", timestamp: null, html: "", meta: false, label: null, expandable: false, image: {offset: 0, block: 0, digest: "abc"}},
+    ]}})
+    await flushPromises()
+    expect(getByRole(document.body, "button", {name: "Hello"})).toBeTruthy()
+    getByRole(document.body, "button", {name: "Image"}).click()
+    expect(wrapper.emitted("select")).toEqual([["entry:image"]])
+    wrapper.unmount()
+})
+
 it("traps focus and restores the opening control on Escape", async () => {
     const origin = document.createElement("button")
     document.body.append(origin)
