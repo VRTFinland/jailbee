@@ -96,16 +96,20 @@ card is used at every width. Recommendation-only questions offer Yes (recommende
 and Other; Other focuses the note and uses it as the answer. Optional notes stay
 collapsed behind an active-when-filled icon. Footer icons have accessible names
 and native shortcut tooltips. User-initiated sheet opening and step changes place and
-highlight the question below the title bar, pausing follow. Arriving question sets
+highlight the question, pausing follow. In normal scrolling its full source block
+ends just above the composer, retaining context above it; a block taller than the
+reading area starts below the title bar instead. E-ink keeps pager placement. Arriving question sets
 and initially open sheets never move the reading position. The expanded composer uses `Field` with `multiline auto-grow`: one initial row,
 six visible rows maximum, no manual resize or insert-newline button. Enter sends,
 Shift+Enter inserts a newline and `enterkeyhint="send"` stays. Render the narrow
 polite status line only when it has text. Below 600px, the card reaches the safe-area edges with 4px inner side padding
-and control gaps; e-ink keeps its page tap-zone offsets. Larger screens keep
+and control gaps. Answer-panel headers and bodies use the same compact side
+padding, with full-size step/header/footer targets; e-ink keeps its page tap-zone offsets. Larger screens keep
 16px outer offsets and 8px inner padding/gaps. The card has no bottom padding beyond
 the reader's safe-area guard; the reader measures its actual height for trailing
 transcript clearance. Explicit question/reply jumps temporarily reserve header
-alignment space, released on return to the transcript end or session change.
+alignment space only when needed to reach their destination, released on return
+to the transcript end or session change.
 When uploads are enabled, the message field offers an attach control and a
 removable name-and-size chips above the controls; oversized attachments and
 count or request limit errors appear on the affected chip. Safe raster images

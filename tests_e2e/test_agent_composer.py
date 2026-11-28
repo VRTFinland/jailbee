@@ -369,9 +369,12 @@ def test_composer_reclaims_phone_width_without_shrinking_touch_targets(
     left: int,
     right: int,
     coarse: bool,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from tests_e2e.test_answer_panel import open_questions
+
     page.set_viewport_size({"width": width, "height": 800})
-    open_transcript(page, make_server, tmp_path)
+    open_questions(page, make_server, tmp_path, monkeypatch, profile=profile)
     page.evaluate(
         """profile => {
         localStorage.setItem('jailbee.displayProfile', profile);
@@ -389,9 +392,30 @@ def test_composer_reclaims_phone_width_without_shrinking_touch_targets(
     )
     try:
         page.reload()
+        composer = page.locator(".agent-composer")
+        panel = page.get_by_role("complementary", name="Answer questions")
+        expect(panel).to_be_visible()
+        box = composer.bounding_box()
+        panel_box = panel.bounding_box()
+        assert box is not None and panel_box is not None
+        if width < 600:
+            assert panel_box["x"] == pytest.approx(box["x"] + 4)
+            assert panel_box["width"] == pytest.approx(box["width"] - 8)
+            for selector in ['.panel-header', '.panel-content', '.steps', 'footer']:
+                region = panel.locator(selector).bounding_box()
+                assert region is not None
+                assert region["x"] >= panel_box["x"]
+                assert region["x"] + region["width"] <= panel_box["x"] + panel_box["width"]
+            content = panel.locator('.panel-content').bounding_box()
+            assert content is not None and content["width"] >= panel_box["width"] - 2
+            for button in panel.locator('button').all():
+                target = button.bounding_box()
+                assert target is not None and target["width"] >= 48 and target["height"] >= 48
+        # Dismiss the offered set so the message-row width is independent of its count chip.
+        panel.get_by_role("button", name="Discard answers", exact=True).click()
+        panel.get_by_role("button", name="Confirm discard answers").click()
         field = page.get_by_role("textbox", name="Message agent")
         expect(field).to_be_visible()
-        composer = page.locator(".agent-composer")
         box = composer.bounding_box()
         field_box = field.bounding_box()
         assert box is not None and field_box is not None

@@ -350,7 +350,10 @@ answers; discarding is separate. The conversation remains scrollable, and e-ink
 uses hairlines without animation.
 
 The sheet shows one question at a time. Opening it yourself and moving between questions
-places the question below the title bar and highlights it, pausing follow. A newly
+highlights the full question block, pausing follow. In normal scrolling the block's
+bottom sits just above the composer so earlier context stays visible; a question
+taller than the reading area starts below the title bar instead. E-ink keeps its
+pager placement. A newly
 arriving question set or an initially open sheet never moves your reading position. Use
 the title-bar down arrow to return to the live end. Recommended lettered choices
 are preselected; a recommendation-only question offers **Yes (recommended)** and
