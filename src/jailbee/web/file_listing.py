@@ -136,7 +136,11 @@ def list_directory(
             ):
                 raise ValueError("listing entry")
             if not show_hidden and name.startswith("."):
-                raise ValueError("unexpected hidden entry")
+                # A truncated, inconsistent response cannot yield an accurate visible total.
+                if total > count:
+                    raise ValueError("unexpected hidden entry in truncated listing")
+                total -= 1
+                continue
             entries.append(
                 {
                     "name": name,

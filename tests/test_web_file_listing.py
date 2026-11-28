@@ -44,6 +44,24 @@ def test_hostile_display_names_do_not_replace_safe_neighbor(files_client):
     assert entries["good"]["navigable"] and entries[names[2]]["navigable"]
 
 
+def test_hidden_entries_are_filtered_by_default_and_included_on_request(files_client):
+    client, fake, _, _ = files_client
+    fake.metadata = b"ok\x00/repo\x00directory\x000\x001\x00"
+    fake.content = (
+        b"ok\x002\x00file\x00.hidden\x001\x001\x00\x001\x00"
+        b"file\x00visible\x001\x001\x00\x001\x00"
+    )
+    url = "/api/containers/alpha-c/files/entry"
+    hidden = client.get(url, params={"path": "/repo"})
+    assert hidden.status_code == 200
+    assert [e["name"] for e in hidden.json()["entries"]] == ["visible"]
+    assert hidden.json()["total"] == 1
+    shown = client.get(url, params={"path": "/repo", "show_hidden": "true"})
+    assert shown.status_code == 200
+    assert [e["name"] for e in shown.json()["entries"]] == [".hidden", "visible"]
+    assert shown.json()["total"] == 2
+
+
 def test_hidden_truncation_and_symlink_metadata(files_client):
     client, fake, ctx, _ = files_client
     ctx.deps = replace(ctx.deps, files=RemoteWebFilesConfig(max_dir_entries=1))
