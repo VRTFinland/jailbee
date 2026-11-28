@@ -133,8 +133,8 @@ export class DashboardSocket {
             if (event.code === CLOSE_PROTOCOL_MISMATCH) {
                 // Retry fresh assets once, but stop if a cache keeps serving
                 // the stale client (or tab storage cannot guard the retry).
-                if (mayReload()) location.reload()
-                else this.handlers.onOutdated?.()
+                this.pendingUpdate = true
+                this.updateReload()
                 return
             }
             const delay = BACKOFF_MS[Math.min(this.attempt, BACKOFF_MS.length - 1)]

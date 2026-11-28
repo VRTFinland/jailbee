@@ -176,7 +176,7 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
     }
     const contents = (set: QuestionSet, answers?: Answer[]) => JSON.stringify(set.questions.map((question, index) =>
         ({number: question.number, title: question.title, body: question.body,
-            options: question.options, recommendation: question.recommendation, answer: answers?.[index]})).sort((a, b) => a.number - b.number))
+            options: question.options.map(({letter, text}) => ({letter, text})), recommendation: question.recommendation, answer: answers?.[index]})).sort((a, b) => a.number - b.number))
     const sourceContents = (value: AnswerSequence, id: string, includeAnswers = true) => {
         const indices = value.set.questions.flatMap((question, index) => question.sourceId === id ? [index] : [])
         return contents({questions: indices.map(index => value.set.questions[index]!)}, includeAnswers ? indices.map(index => value.answers[index]!) : undefined)

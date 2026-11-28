@@ -23,6 +23,22 @@ describe("session answer drafts", () => {
         scope.stop()
         fetchMock.mockRestore()
     })
+    it("completes unchanged answers when delayed Markdown rendering finishes during delivery", async () => {
+        let render!: (response: Response) => void
+        const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(resolve => { render = resolve }))
+        const {state, scope} = setup()
+        state.updateAnswers([{value: 'b', note: 'send these answers'}])
+        const sent = JSON.parse(JSON.stringify(state.sequence.value!))
+        await nextTick()
+        render(new Response(JSON.stringify({questions: [{title_html: '<em>Deploy</em>', body_html: '<p>Choose.</p>', option_html: ['<code>Canary</code>', 'All']}]}), {status: 200}))
+        await vi.waitFor(() => expect(state.sequence.value?.set.questions[0]?.options[0]?.html).toBe('<code>Canary</code>'))
+        state.complete(sent)
+        expect(state.sequence.value).toBeNull()
+        expect(createAnswerDraftStore().list(session)).toEqual([])
+        scope.stop()
+        fetchMock.mockRestore()
+    })
+
     it("restores edited answers when transcript sources load after the draft", async () => {
         const transcript = [{id: 'prompt', text: 'Initial user prompt', kind: 'user' as const}, {id: 'old', text}]
         const first = setup(ref(transcript))
@@ -211,6 +227,16 @@ describe("session answer drafts", () => {
         const reloaded = setup(sources)
         expect(reloaded.state.sequence.value?.sourceIds).toEqual(["new"])
         reloaded.scope.stop()
+    })
+
+    it("retains a real option text change made while answers are sending", async () => {
+        const {state, sources, scope} = setup()
+        const sent = JSON.parse(JSON.stringify(state.sequence.value!))
+        sources.value = [{id: 'old', text: text.replace('Canary', 'Staged rollout')}]
+        await nextTick()
+        state.complete(sent)
+        expect(state.sequence.value?.set.questions[0]?.options[0]?.text).toBe('Staged rollout')
+        scope.stop()
     })
 
     it("keeps questions appended to a source while its earlier answers are sending", async () => {

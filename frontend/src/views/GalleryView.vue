@@ -12,6 +12,7 @@ import TranscriptEntry from "../components/ui/TranscriptEntry.vue"
 import TranscriptAttachments from "../components/ui/TranscriptAttachments.vue"
 import TranscriptImage from "../components/ui/TranscriptImage.vue"
 import Button from "../components/ui/Button.vue"
+import SendControl from "../components/ui/SendControl.vue"
 import Dialog from "../components/ui/Dialog.vue"
 import Field from "../components/ui/Field.vue"
 import SelectionBar from "../components/ui/SelectionBar.vue"
@@ -87,7 +88,7 @@ const TYPE_ROLES = ["title", "body", "label"].flatMap((role) =>
     })),
 )
 
-const BUTTON_VARIANTS = ["primary", "tonal", "text", "danger"] as const
+const BUTTON_VARIANTS = ["primary", "tonal", "text", "danger", "error"] as const
 
 /** The one live sample switch of each panel, keyed by panel. */
 const followLive = reactive<Record<string, boolean>>(Object.fromEntries(
@@ -219,6 +220,16 @@ function typeStyle(token: string): Record<string, string> {
                             <IconButton icon="settings" label="Settings (tonal, disabled)" variant="tonal" disabled />
                             <IconButton icon="settings" label="Settings (disabled)" disabled />
                             <IconButton icon="chat" label="Message agent (row target)" variant="tonal" target="row" />
+                        </div>
+                    </div>
+
+                    <div class="group">
+                        <h3 class="group-title">Send controls</h3>
+                        <div class="samples">
+                            <SendControl label="Send answers sample" />
+                            <SendControl label="Retry answers sample" error="Agent terminal is busy" />
+                            <SendControl label="Sending answers sample" busy disabled />
+                            <SendControl label="Retry message sample" icon-only error="Agent terminal is busy" />
                         </div>
                     </div>
 

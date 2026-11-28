@@ -34,6 +34,27 @@ it("opens the failure explanation on touch long press without sending", async ()
     vi.useRealTimers()
 })
 
+it("exposes answer failures on long press, retries on tap and clears them on edit", async () => {
+    vi.useFakeTimers()
+    const set = {questions: [{number: 1, title: 'Choose', body: 'Pick', options: [{letter: 'a', text: 'Alpha'}, {letter: 'b', text: 'Beta'}], recommendation: 'a', start: 0, end: 1}]}
+    const w = mount(AgentComposer, {props: {available: true, set, error: 'Agent busy'}})
+    const button = w.get('[aria-label="Send (Enter)"]')
+    expect(button.attributes('aria-describedby')).toBeTruthy()
+    await button.trigger('pointerdown', {pointerType: 'touch'})
+    await vi.advanceTimersByTimeAsync(500)
+    expect(w.get('[role="tooltip"]').text()).toBe('Agent busy')
+    await button.trigger('pointerup', {pointerType: 'touch'})
+    await button.trigger('click')
+    expect(w.emitted('send-answers')).toBeUndefined()
+    await button.trigger('click')
+    expect(w.emitted('send-answers')?.[0]).toEqual(['Q1: a'])
+    await w.get('input[value="b"]').setValue()
+    expect(button.attributes('aria-describedby')).toBeUndefined()
+    expect(w.find('[role="tooltip"]').exists()).toBe(false)
+    w.unmount()
+    vi.useRealTimers()
+})
+
 it("offers multiple file selection", () => {
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true}})
     expect(w.get('input[type=file]').attributes('multiple')).toBeDefined()

@@ -112,6 +112,27 @@ describe("Dashboard question attention over the authenticated socket", () => {
 })
 
 describe("build updates", () => {
+    it("defers a protocol mismatch until the draft clears, then tries fresh assets only once", async () => {
+        const {hasUnsentWork, updateReady} = await import("./reloadDrafts")
+        const reload = vi.fn()
+        vi.stubGlobal("location", {...location, reload})
+        hasUnsentWork.value = true
+        const {handlers, close, socket} = connect()
+        close(4002)
+        expect(reload).not.toHaveBeenCalled()
+        expect(updateReady.value).toBe(true)
+        expect(sessionStorage.getItem("jailbee.protocolReload")).toBeNull()
+        expect(getToken()).toBe("tok")
+        expect(handlers.onUnauthorized).not.toHaveBeenCalled()
+        hasUnsentWork.value = false
+        expect(reload).toHaveBeenCalledTimes(1)
+        expect(updateReady.value).toBe(false)
+        close(4002)
+        expect(reload).toHaveBeenCalledTimes(1)
+        expect(handlers.onOutdated).toHaveBeenCalledTimes(1)
+        socket.stop()
+    })
+
     it("defers a mismatched build while a draft exists and preserves the reload guard", async () => {
         const {hasUnsentWork} = await import("./reloadDrafts")
         const meta = document.createElement("meta")

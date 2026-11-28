@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed, nextTick, ref, watch} from "vue"
 import Button from "./Button.vue"
+import SendControl from "./SendControl.vue"
 import IconButton from "./IconButton.vue"
 import Field from "./Field.vue"
 import {focusUnlessCoarseText} from "./focus"
@@ -10,7 +11,7 @@ import type {AnswerStep} from "../../composables/useAnswerSets"
 
 type PanelQuestion = Question & Partial<AnswerStep>
 
-const props = withDefaults(defineProps<{set: {questions: PanelQuestion[]}; available: boolean; busy?: boolean; answers?: Answer[]; visible?: boolean; embedded?: boolean}>(), {visible: true})
+const props = withDefaults(defineProps<{set: {questions: PanelQuestion[]}; available: boolean; busy?: boolean; error?: string; answers?: Answer[]; visible?: boolean; embedded?: boolean}>(), {visible: true})
 const emit = defineEmits<{send: [text: string]; show: [index: number]; discard: []; "write-message": []; "update:answers": [value: Answer[]]}>()
 const localAnswers = ref(initialAnswers(props.set))
 const answers = computed(() => props.answers ?? localAnswers.value)
@@ -172,7 +173,7 @@ function answerKey(event: KeyboardEvent) {
                     </div>
                     <div class="footer-group" role="group" aria-label="Question navigation">
                         <IconButton icon="back" label="Previous (Shift+Enter)" :disabled="step === 0 || busy" @click="selectStep(step - 1); focusAnswer()" />
-                        <Button v-if="question && lastStep" variant="primary" :aria-label="nextLabel" :title="nextLabel" :disabled="!!nextReason" @click="next()">Send</Button>
+                        <SendControl v-if="question && lastStep" :label="nextLabel" :error="error" :busy="busy" :disabled="!!nextReason" @click="next()" />
                         <IconButton v-else-if="question" icon="forward" variant="tonal" :label="nextLabel" :disabled="!!nextReason" @click="next(); focusAnswer()" />
                     </div>
                 </template>

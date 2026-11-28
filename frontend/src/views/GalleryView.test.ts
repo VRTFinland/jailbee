@@ -57,6 +57,19 @@ describe("GalleryView", {timeout: 30_000}, () => {
         }
     })
 
+    it("shows ready, busy and failed send controls under every theme and profile", () => {
+        const wrapper = mountGallery()
+        for (const panel of wrapper.findAll('section[data-palette][aria-label]')) {
+            expect(panel.get('button[aria-label="Send answers sample"]').attributes('disabled')).toBeUndefined()
+            expect(panel.get('button[aria-label="Sending answers sample"]').attributes('aria-busy')).toBe('true')
+            for (const label of ['Retry answers sample', 'Retry message sample']) {
+                const button = panel.get(`button[aria-label="${label}"]`)
+                const tooltip = panel.get(`[id="${button.attributes('aria-describedby')}"]`)
+                expect(tooltip.text()).toBe('Agent terminal is busy')
+            }
+        }
+    })
+
     it("shows unknown-window warning levels and shell timeline marks in every panel", () => {
         const wrapper = mountGallery()
         for (const panel of wrapper.findAll('section[data-palette][aria-label]')) {
@@ -128,7 +141,7 @@ describe("GalleryView", {timeout: 30_000}, () => {
             const buttonGroup = panel.findAll('.group').find((group) => group.get('.group-title').text() === 'Buttons')!
             const buttons = buttonGroup.findAll('.button')
             expect(buttons.map((b) => [b.attributes("data-variant"), b.attributes("disabled") !== undefined]))
-                .toEqual([...["primary", "tonal", "text", "danger"].flatMap((v) => [[v, false], [v, true]]),
+                .toEqual([...["primary", "tonal", "text", "danger", "error"].flatMap((v) => [[v, false], [v, true]]),
                     ["primary", false], ["tonal", false]])
             expect(buttons.slice(-2).map((b) => [b.text(), b.find("svg").exists()]))
                 .toEqual([["New container", true], ["Settings", true]])

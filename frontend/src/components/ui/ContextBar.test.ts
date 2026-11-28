@@ -3,6 +3,15 @@ import {describe, expect, it} from 'vitest'
 import ContextBar from './ContextBar.vue'
 
 describe('ContextBar', () => {
+    it('provides a native keyboard-operable detail trigger as well as the thin progress bar', async () => {
+        const wrapper = mount(ContextBar, {props: {context: {context_tokens: 124000, context_window: 200000, context_level: 'ok'}}})
+        const trigger = wrapper.get('button[aria-label="Context usage details"]')
+        await trigger.trigger('click')
+        expect(wrapper.get('[role="tooltip"]').text()).toBe('Context 124k / 200k · 62 % · ok')
+        expect(trigger.attributes('aria-describedby')).toBe(wrapper.get('[role="tooltip"]').attributes('id'))
+        await trigger.trigger('keydown', {key: 'Escape'})
+        expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
+    })
     it('hides missing or unknown usage', async () => {
         const wrapper = mount(ContextBar, {props: {context: null}})
         expect(wrapper.find('[role="progressbar"]').exists()).toBe(false)

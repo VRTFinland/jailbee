@@ -303,6 +303,38 @@ describe("SessionView", () => {
         expect(queryByRole(wrapper.element, "textbox", {name: "Message agent"})).toBeNull()
     })
 
+    it.each(['remove', 'send', 'unmount'] as const)('holds a build update for an attachment-only draft until %s', async action => {
+        const {hasUnsentWork, updateReady} = await import('../reloadDrafts')
+        const {DashboardSocket} = await import('../socket')
+        const reload = vi.fn()
+        vi.stubGlobal('location', {...location, reload})
+        class Socket { static last: Socket; onclose?: (event: CloseEvent) => void; close() {} }
+        class ConnectedSocket extends Socket { constructor() { super(); Socket.last = this } }
+        vi.stubGlobal('WebSocket', ConnectedSocket)
+        sessionStorage.clear()
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.uploads = {enabled: true, max_file_mib: 25, max_files: 10, max_request_mib: 50}
+        const view: TranscriptView = {...transcript, chat: {available: true, code: 'available', message: ''}}
+        const {wrapper} = await mountSession(vi.fn(async (_input, init) => jsonResponse(200, init?.method === 'POST' ? {code: 'delivered', message: ''} : view)), dashboard)
+        const input = wrapper.get('input[type=file]').element as HTMLInputElement
+        Object.defineProperty(input, 'files', {value: [new File(['one'], 'one.txt')]})
+        await wrapper.get('input[type=file]').trigger('change')
+        await vi.waitFor(() => expect(wrapper.get('[aria-label="Send message"]').attributes('disabled')).toBeUndefined())
+        const socket = new DashboardSocket({onMessage() {}, onUnauthorized() {}})
+        socket.start()
+        Socket.last.onclose?.({code: 4002} as CloseEvent)
+        expect(reload).not.toHaveBeenCalled()
+        expect(updateReady.value).toBe(true)
+        expect(wrapper.text()).toContain('one.txt')
+        if (action === 'remove') await wrapper.get('[aria-label="Remove one.txt"]').trigger('click')
+        else if (action === 'send') { await wrapper.get('[aria-label="Send message"]').trigger('click'); await flushPromises() }
+        else wrapper.unmount()
+        expect(hasUnsentWork.value).toBe(false)
+        expect(reload).toHaveBeenCalledTimes(1)
+        socket.stop()
+        sessionStorage.clear()
+    })
+
     it('retains ordered attachments on failure and clears them after success', async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         dashboard.state.uploads = {enabled: true, max_file_mib: 25, max_files: 10, max_request_mib: 50}
@@ -400,6 +432,29 @@ describe("SessionView", () => {
         updateSettings({agentContext: 'collapsed'})
         await flushPromises()
         expect(reload.wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
+    })
+
+    it('shows a failed direct answer send and retries the same answers without a status line', async () => {
+        localStorage.clear()
+        const view: TranscriptView = {...transcript, chat: {available: true, code: 'available', message: ''}, entries: [{kind: 'assistant', id: 'question', timestamp: null, model: 'm', html: '', text: '❓ **Q1** - **Choose**: Pick.\na) Alpha\nb) Beta\n➡️ a: Safe'}]}
+        let fail = true
+        const fetchMock = vi.fn<typeof fetch>(async (input, init) => jsonResponse(200, init?.method === 'POST' && String(input).endsWith('/messages') ? {code: fail ? 'busy' : 'delivered', message: fail ? 'Agent terminal is busy' : ''} : view))
+        const {wrapper} = await mountSession(fetchMock)
+        await wrapper.get('input[value="b"]').setValue()
+        await wrapper.get('[aria-label="Send (Enter)"]').trigger('click')
+        await flushPromises()
+        const send = getByRole(wrapper.element, 'button', {name: 'Send (Enter)'})
+        const description = document.getElementById(send.getAttribute('aria-describedby') ?? '')
+        expect(description?.textContent).toBe('Agent terminal is busy')
+        expect(queryByRole(wrapper.element, 'status')).toBeNull()
+        expect((wrapper.get('input[value="b"]').element as HTMLInputElement).checked).toBe(true)
+        fail = false
+        await wrapper.get('[aria-label="Send (Enter)"]').trigger('click')
+        await flushPromises()
+        const posts = fetchMock.mock.calls.filter(([input, init]) => init?.method === 'POST' && String(input).endsWith('/messages'))
+        expect(posts.map(([, init]) => init?.body)).toEqual([JSON.stringify({text: 'Q1: b'}), JSON.stringify({text: 'Q1: b'})])
+        expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
+        expect(queryByRole(wrapper.element, 'tooltip')).toBeNull()
     })
 
     it('sends the currently selected answer', async () => {
