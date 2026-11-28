@@ -349,7 +349,7 @@ def test_old_subagent_transcript_does_not_prove_background_work_finished(tmp_pat
     _subagent(paths.subagents, "agent-silent.jsonl", 3600, 1_000_000)
     activity = ca.read_activity(paths, now=1_000_000)
     assert activity.subagents == 0
-    assert activity.background_clear is False
+    assert activity.background_clear is None
 
 
 def test_read_activity_combines_the_tail_and_the_subagent_count(tmp_path: Path) -> None:
@@ -611,3 +611,84 @@ def test_strict_adapter_rejects_invalid_session_records(tmp_path, kind):
     assert adapter.read_sessions(tmp_path) == []
     with pytest.raises((OSError, ValueError)):
         adapter.read_sessions_strict(tmp_path)
+
+
+BACKGROUND_FIXTURES = Path(__file__).parent / "fixtures" / "transcripts" / "claude-background"
+"""Sanitized excerpts of a real Claude Code 2.1.332 session: a background subagent
+paused on request and finished, then the agent stopped while the JailBee inbox
+monitor kept running; and a later turn that resumed that subagent."""
+
+
+def _background_session(tmp_path: Path, fixture: str, *, finished: bool) -> ActivityPaths:
+    transcript = _transcript(tmp_path)
+    transcript.write_bytes((BACKGROUND_FIXTURES / fixture).read_bytes())
+    subagents = transcript.parent / SID / "subagents"
+    subagents.mkdir(parents=True)
+    (subagents / "agent-a908c8b45f399c921.jsonl").write_text("{}\n", encoding="utf-8")
+    meta = {"agentType": "general-purpose", "requestShape": "background", "spawnDepth": 1}
+    if finished:
+        meta["finished"] = True
+    (subagents / "agent-a908c8b45f399c921.meta.json").write_text(json.dumps(meta))
+    return ActivityPaths(transcript, subagents)
+
+
+def test_a_finished_subagent_and_the_inbox_monitor_leave_background_clear(
+    tmp_path: Path,
+) -> None:
+    paths = _background_session(tmp_path, "idle-after-paused-subagent.jsonl", finished=True)
+
+    assert ca.read_activity(paths, now=1_000_000).background_clear is True
+
+
+def test_a_prerelease_version_suffix_still_counts(tmp_path: Path) -> None:
+    paths = _background_session(tmp_path, "idle-after-paused-subagent.jsonl", finished=True)
+    text = paths.transcript.read_text(encoding="utf-8")
+    paths.transcript.write_text(text.replace('"2.1.332"', '"2.1.340-beta.1"'))
+
+    assert ca.read_activity(paths, now=1_000_000).background_clear is True
+
+
+def test_a_running_background_subagent_is_not_clear(tmp_path: Path) -> None:
+    paths = _background_session(tmp_path, "idle-with-running-subagent.jsonl", finished=False)
+
+    assert ca.read_activity(paths, now=1_000_000).background_clear is False
+
+
+def test_a_turn_still_in_progress_proves_nothing(tmp_path: Path) -> None:
+    paths = _background_session(tmp_path, "idle-after-paused-subagent.jsonl", finished=True)
+    record = {
+        "type": "assistant",
+        "isSidechain": False,
+        "message": {
+            "content": [
+                {
+                    "type": "tool_use",
+                    "id": "t1",
+                    "name": "Agent",
+                    "input": {"run_in_background": True},
+                }
+            ]
+        },
+    }
+    with paths.transcript.open("a", encoding="utf-8") as out:
+        out.write(json.dumps(record) + "\n")
+
+    assert ca.read_activity(paths, now=1_000_000).background_clear is None
+
+
+@pytest.mark.parametrize("version", [None, "2.1.159", "x", "2.1"])
+def test_a_turn_end_from_an_unknown_claude_version_proves_nothing(
+    tmp_path: Path, version: str | None
+) -> None:
+    # Before 2.1.160 an omitted pendingBackgroundAgentCount need not mean zero.
+    paths = _background_session(tmp_path, "idle-after-paused-subagent.jsonl", finished=True)
+    lines = paths.transcript.read_text(encoding="utf-8").splitlines()
+    last = json.loads(lines[-1])
+    assert last["subtype"] == "turn_duration"
+    if version is None:
+        del last["version"]
+    else:
+        last["version"] = version
+    paths.transcript.write_text("\n".join([*lines[:-1], json.dumps(last)]) + "\n")
+
+    assert ca.read_activity(paths, now=1_000_000).background_clear is None

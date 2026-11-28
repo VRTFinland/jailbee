@@ -452,17 +452,73 @@ def count_fresh_subagents(
     return count
 
 
-def _background_clear(directory: Path) -> bool | None:
-    """A stale transcript does not prove completion; only no history is clear."""
+TURN_COUNT_SINCE = (2, 1, 160)
+"""The oldest Claude Code version seen writing `pendingBackgroundAgentCount`.
+
+The field is omitted at zero, so a turn end from an older or unversioned
+writer cannot tell zero from not counted."""
+
+
+def _counts_background(version: object) -> bool:
+    match = re.match(r"(\d+)\.(\d+)\.(\d+)", version) if isinstance(version, str) else None
+    return match is not None and tuple(map(int, match.groups())) >= TURN_COUNT_SINCE
+
+
+def turn_end_background(raw: bytes) -> bool | None:
+    """Whether the last finished turn left no background subagent running.
+
+    Claude Code ends every main-session turn with a `system`/`turn_duration`
+    record whose `pendingBackgroundAgentCount` counts the background subagents
+    still running. Finished or paused subagents and Monitor tasks (the JailBee
+    inbox monitor among them) are not in it. A subagent can only be started
+    or resumed by a turn, and one that finishes starts a turn, so the count
+    at the latest turn end stands until a new turn begins.
+
+    True for a zero count, False for a positive one. None (unknown) when a
+    user or assistant record follows it (a turn is under way or ended without
+    a record, e.g. interrupted), when the tail holds no turn end, or when the
+    record's version predates the field.
+    """
+    for line in reversed(raw.splitlines()):
+        try:
+            record = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        if not isinstance(record, dict):
+            continue
+        kind = record.get("type")
+        if kind in ("user", "assistant"):
+            return None
+        if kind != "system" or record.get("subtype") != "turn_duration":
+            continue
+        if not _counts_background(record.get("version")):
+            return None
+        count = record.get("pendingBackgroundAgentCount", 0)
+        if type(count) is not int or count < 0:
+            return None
+        return count == 0
+    return None
+
+
+def _background_clear(directory: Path, turn_end: bool | None) -> bool | None:
+    """The latest turn end decides; without one, only no subagent history is clear.
+
+    A stale subagent transcript does not prove completion, and a finished
+    subagent leaves its transcript behind, so file presence alone can only
+    ever prove "none was started".
+    """
+    if turn_end is not None:
+        return turn_end
     try:
         with os.scandir(directory) as entries:
-            return not any(
+            started = any(
                 e.name.startswith("agent-") and e.name.endswith(".jsonl") for e in entries
             )
     except FileNotFoundError:
         return True
     except OSError:
         return None
+    return None if started else True
 
 
 def read_activity(paths: ActivityPaths, *, now: float) -> AgentActivity | None:
@@ -483,7 +539,7 @@ def read_activity(paths: ActivityPaths, *, now: float) -> AgentActivity | None:
         last_tool=parsed.last_tool,
         last_message=parsed.last_message,
         subagents=count_fresh_subagents(paths.subagents, now),
-        background_clear=_background_clear(paths.subagents),
+        background_clear=_background_clear(paths.subagents, turn_end_background(tail)),
         modified=modified,
         recent=parsed.recent,
         last_event_at=parsed.last_event_at,
