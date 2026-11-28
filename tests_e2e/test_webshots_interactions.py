@@ -36,3 +36,45 @@ def test_interactions_visible_to_multiple_pages(tmp_path: Path) -> None:
     assert result.completed == len(web.steps)
     assert result.marks["start"] == 0
     assert result.marks["end"] > 0.2
+
+
+def test_seeded_typing_has_reproducible_logical_duration(tmp_path: Path) -> None:
+    raw = yaml.safe_load(FIXTURE.read_text())
+    world = load_world(FIXTURE)
+    web = parse_web(raw["web"])
+    first = run(world, RunOptions(web, tmp_path), NullRecorder())
+    second = run(world, RunOptions(web, tmp_path), NullRecorder())
+    assert first.marks == second.marks
+    raw["web"]["steps"][-2]["type"]["seed"] = 8
+    changed = run(world, RunOptions(parse_web(raw["web"]), tmp_path), NullRecorder())
+    assert changed.marks["end"] != first.marks["end"]
+
+
+def test_scroll_moves_through_intermediate_positions(tmp_path: Path) -> None:
+    raw = yaml.safe_load(FIXTURE.read_text())
+    raw["web"]["steps"] = [
+        {"goto": "/"},
+        {"scroll": {"target": {"css": "#scroll-destination"}, "duration": 0.3}},
+    ]
+
+    class ObserveScroll(NullRecorder):
+        def step(self, page: Page, kind: str) -> None:
+            if kind == "goto":
+                page.evaluate("""() => {
+                    const box = document.createElement('div');
+                    box.style.cssText = 'height:100px;overflow:auto;position:fixed;top:0;left:0';
+                    const spacer = document.createElement('div');
+                spacer.style.height = '500px';
+                const end = document.createElement('div');
+                end.id = 'scroll-destination'; end.textContent = 'end';
+                box.append(spacer, end);
+                    document.body.append(box);
+                    window.scrollSamples = [];
+                    box.addEventListener('scroll', () => window.scrollSamples.push(box.scrollTop));
+                }""")
+            if kind == "scroll":
+                samples = page.evaluate("window.scrollSamples")
+                assert len(set(samples)) >= 3
+                assert samples[0] < samples[-1]
+
+    run(load_world(FIXTURE), RunOptions(parse_web(raw["web"]), tmp_path), ObserveScroll())
