@@ -21,7 +21,7 @@ function viewWith(name: string, seq: number): FrontPageView {
     }
 }
 
-function setup(refreshMs = 60_000) {
+function setup(refreshMs = 60_000, openSettings = vi.fn()) {
     let handlers: SocketHandlers | null = null
     const dashboard = new Dashboard((h): SocketLike => {
         handlers = h
@@ -42,7 +42,7 @@ function setup(refreshMs = 60_000) {
         props: {refreshMs},
         global: {
             plugins: [router],
-            provide: {[DASHBOARD]: dashboard},
+            provide: {[DASHBOARD]: dashboard, "open-settings": openSettings},
         },
     })
     return {wrapper, push}
@@ -123,9 +123,10 @@ describe("FrontPage", () => {
         expect(wrapper.text()).toContain("Orchestrator · 1 child")
     })
 
-    it("starts with the list, keeps the filter in the title bar and device/logout in the menu", async () => {
+    it("starts with the list and opens settings from the lean menu", async () => {
         updateSettings({containerFilter: "active"})
-        const {wrapper} = setup()
+        const openSettings = vi.fn()
+        const {wrapper} = setup(60_000, openSettings)
         await flushPromises()
         expect(wrapper.get('header [aria-label="Container filter: Active"]').text()).toContain("Active")
         expect(wrapper.find(".bar").exists()).toBe(false)
@@ -133,7 +134,9 @@ describe("FrontPage", () => {
         expect(wrapper.text()).not.toContain("Log out")
         expect(wrapper.find(".filter-marker").exists()).toBe(false)
         await wrapper.get('[aria-label="Quick settings"]').trigger("click")
-        expect(wrapper.text()).toContain("Log out")
+        expect(wrapper.text()).not.toContain("Log out")
+        await wrapper.get('.settings-action').trigger("click")
+        expect(openSettings).toHaveBeenCalledOnce()
         wrapper.unmount()
     })
 

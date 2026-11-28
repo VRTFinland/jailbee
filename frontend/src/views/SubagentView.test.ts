@@ -140,15 +140,15 @@ describe("subagent transcripts", () => {
         wrapper.unmount()
     })
 
-    it("shows the subagent metadata in its menu", async () => {
+    it("shows the subagent metadata in the title tooltip", async () => {
         const {wrapper} = await mountAt(
             "/repos/alpha/sessions/claude/s-1/subagents/a1b2c3",
             vi.fn().mockResolvedValue(jsonResponse(200, child)),
         )
-        await wrapper.get('[aria-label="Quick settings"]').trigger("click")
-        expect(wrapper.get('[aria-label="Session"]').text()).toContain("claude")
-        expect(wrapper.get('[aria-label="Session"]').text()).toContain("claude-haiku-5")
-        expect(wrapper.get('[aria-label="Session"]').text()).toContain("s-1")
+        const tooltip = wrapper.get("h1").attributes("title")
+        expect(tooltip).toContain("Agent: claude")
+        expect(tooltip).toContain("Models: claude-haiku-5")
+        expect(tooltip).toContain("Session ID: s-1")
         wrapper.unmount()
     })
 
