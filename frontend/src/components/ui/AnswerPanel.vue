@@ -186,6 +186,7 @@ fieldset { border: 0; padding: 0; }
 footer { flex: none; justify-content: space-between; padding: var(--md-space-8) var(--md-space-16); }
 @media (width < 600px) {
     .panel-header { padding-inline: var(--md-space-4); gap: var(--md-space-4); }
+    .question-title { min-height: var(--md-target-row); }
     .panel-content { padding-inline: var(--md-space-4); }
     footer { gap: var(--md-space-4); padding-inline: var(--md-space-4); }
 }
