@@ -15,10 +15,9 @@ from jailbee.web.login_link import mint
 from tests.web_fakes import FakeClock, snapshot_of
 from tests_e2e.browser_errors import BrowserErrors
 from tests_e2e.flows import (
-    DERIVED_DEVICE,
     log_in_with_pin,
-    open_quick_settings,
     open_settings,
+    open_settings_overlay,
     reveal_setting,
 )
 from tests_e2e.server import E2EServer
@@ -79,8 +78,10 @@ def test_authenticator_code_signs_in(make_server: Callable[..., E2EServer], page
     page.get_by_role("button", name="Log in", exact=True).click()
 
     expect(page.get_by_role("heading", name="JailBee", exact=True)).to_be_visible()
-    open_quick_settings(page)
-    expect(page.get_by_label("This device")).to_contain_text(DERIVED_DEVICE)
+    open_settings_overlay(page)
+    expect(page.get_by_label("Name shown in quick settings")).to_have_value(
+        re.compile(r"^Chrome on ")
+    )
     page.keyboard.press("Escape")
     expect(page.get_by_text("No repositories.")).to_be_visible()
 
@@ -115,8 +116,10 @@ def test_one_time_link_signs_in_only_while_fresh(
 
     if link_state == "fresh":
         expect(page.get_by_role("heading", name="JailBee", exact=True)).to_be_visible()
-        open_quick_settings(page)
-        expect(page.get_by_label("This device")).to_contain_text(DERIVED_DEVICE)
+        open_settings_overlay(page)
+        expect(page.get_by_label("Name shown in quick settings")).to_have_value(
+            re.compile(r"^Chrome on ")
+        )
         page.keyboard.press("Escape")
         expect(page.get_by_text("No repositories.")).to_be_visible()
         expect(page).to_have_url(server.url + "/#/")
@@ -154,8 +157,10 @@ def test_login_asks_for_no_name_and_quick_settings_shows_the_derived_one(
 
     log_in_with_pin(page, server.url, server.pin.current)
 
-    open_quick_settings(page)
-    expect(page.get_by_label("This device")).to_contain_text(DERIVED_DEVICE)
+    open_settings_overlay(page)
+    expect(page.get_by_label("Name shown in quick settings")).to_have_value(
+        re.compile(r"^Chrome on ")
+    )
     page.keyboard.press("Escape")
 
 
@@ -172,8 +177,8 @@ def test_renaming_the_session_in_settings_updates_quick_settings_and_the_listing
 
     expect(page.get_by_text("Saved.")).to_be_visible()
     page.get_by_role("link", name="JailBee").click()
-    open_quick_settings(page)
-    expect(page.get_by_label("This device")).to_contain_text("reading room tablet")
+    open_settings_overlay(page)
+    expect(page.get_by_label("Name shown in quick settings")).to_have_value("reading room tablet")
     (session,) = list_sessions(server.engine)
     assert session.device_name == "reading room tablet"
 
@@ -214,8 +219,10 @@ def test_admin_revocation_closes_the_live_socket_and_returns_to_login(
         };
     """)
     log_in_with_pin(page, server.url, server.pin.current)
-    open_quick_settings(page)
-    expect(page.get_by_label("This device")).to_contain_text(DERIVED_DEVICE)
+    open_settings_overlay(page)
+    expect(page.get_by_label("Name shown in quick settings")).to_have_value(
+        re.compile(r"^Chrome on ")
+    )
     page.keyboard.press("Escape")
     (session,) = list_sessions(server.engine)
     document_started = page.evaluate("performance.timeOrigin")

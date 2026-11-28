@@ -2,7 +2,8 @@
 // Per-device display settings, kept in this browser, plus the name of this
 // login session, which lives on the server (`GET/PUT /api/session`).
 import {onMounted, ref} from "vue"
-import {fetchSession, renameSession} from "../api"
+import {useRouter} from "vue-router"
+import {fetchSession, logout, renameSession} from "../api"
 import {useDashboard} from "../dashboard"
 import type {MetaMode} from "../protocol"
 import Button from "./ui/Button.vue"
@@ -28,6 +29,12 @@ const PROFILE_LABELS: Record<DisplayProfile, string> = {
 
 const props = defineProps<{inDrawer?: boolean}>()
 const dashboard = useDashboard()
+const router = useRouter()
+async function signOut() {
+    dashboard?.stop()
+    await logout()
+    await router.push({name: "login"})
+}
 const deviceName = ref("")
 const deviceError = ref("")
 const deviceSaved = ref(false)
@@ -88,6 +95,7 @@ function number(event: Event): number {
                 <Button type="submit" variant="primary">Save name</Button>
             </form>
             <p v-if="deviceSaved" class="muted" role="status">Saved.</p>
+            <Button @click="signOut">Log out</Button>
         </fieldset>
 
         <fieldset>

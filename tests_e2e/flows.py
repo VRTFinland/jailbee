@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 
 
 DERIVED_DEVICE = "Chrome on"
-"""The e2e browser's session name in quick settings, derived from its User-Agent."""
+"""The e2e browser's session name, derived from its User-Agent."""
 
 
 def log_in_with_pin(page: Page, url: str, pin: str) -> None:
@@ -59,7 +59,14 @@ def open_quick_settings(page: Page) -> None:
 
 
 def reveal_setting(page: Page, role: str, name: str) -> None:
-    """Page through the menu, including on a short e-ink screen."""
+    """Reveal a settings drawer control or page through the quick menu."""
+    if (role, name) == ("button", "Log out"):
+        drawer = page.get_by_role("dialog", name="Settings", exact=True)
+        if not drawer.is_visible():
+            open_settings_overlay(page)
+        target = drawer.get_by_role(role, name=name, exact=True)  # type: ignore[arg-type]  # Shared role-based step.
+        expect(target).to_be_visible()
+        return
     open_quick_settings(page)
     panel = page.get_by_role("dialog", name="Quick settings")
     previous = panel.get_by_role("button", name="Previous settings page")

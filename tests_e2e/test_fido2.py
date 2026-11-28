@@ -15,7 +15,7 @@ from jailbee.db.models import WebFido2Key
 from jailbee.web import auth_admin
 from tests.web_fakes import snapshot_of
 from tests_e2e.browser_errors import BrowserErrors
-from tests_e2e.flows import DERIVED_DEVICE, log_in_with_pin, open_quick_settings, reveal_setting
+from tests_e2e.flows import DERIVED_DEVICE, log_in_with_pin, open_settings_overlay, reveal_setting
 from tests_e2e.server import E2EServer
 
 if TYPE_CHECKING:
@@ -210,8 +210,10 @@ def test_registered_security_key_updates_its_counter_and_refuses_a_clone(
         page.get_by_role("button", name="Use security key", exact=True).click()
 
         expect(page.get_by_role("heading", name="JailBee", exact=True)).to_be_visible()
-        open_quick_settings(page)
-        expect(page.get_by_label("This device")).to_contain_text(DERIVED_DEVICE)
+        open_settings_overlay(page)
+        expect(page.get_by_label("Name shown in quick settings")).to_have_value(
+            re.compile(r"^Chrome on ")
+        )
         page.keyboard.press("Escape")
         expect(page.get_by_text("No repositories.", exact=True)).to_be_visible()
         (key,) = auth_admin.list_fido2_keys(server.engine)
