@@ -1,17 +1,29 @@
 import {expect, it} from "vitest"
 import {mount} from "@vue/test-utils"
 import AnswerPanel from "./AnswerPanel.vue"
+import {ICON_PATHS} from "./material-symbols/paths"
 
 it("keeps the question title and actions in one compact header with a discard footer", () => {
     const set = {questions: [{number: 1, title: "Deploy", body: "Choose the safest route", options: [], recommendation: null, start: 0, end: 1}]}
-    const wrapper = mount(AnswerPanel, {props: {set, available: true, initialOpen: true}})
+    const wrapper = mount(AnswerPanel, {props: {set, available: true}})
     const header = wrapper.get('header')
     expect(header.text()).toContain('Q1 · Deploy')
     expect(header.text()).toContain('Choose the safest route')
-    expect(header.find('[aria-label="Answer steps"]').exists()).toBe(true)
-    expect(wrapper.find('footer [aria-label="Show in conversation"]').exists()).toBe(true)
+    expect(header.find('[aria-label="Answer steps"]').exists()).toBe(false)
+    expect(wrapper.find('footer [aria-label="Show in conversation"]').exists()).toBe(false)
+    expect(header.get('button[aria-label="Show Q1 in conversation"]').attributes('title')).toContain('Choose the safest route')
+    expect(wrapper.get('textarea').element.parentElement?.parentElement?.contains(wrapper.get('footer').element)).toBe(false)
+    expect(wrapper.get('button[aria-label="Discard answers"] path').attributes('d')).toBe(ICON_PATHS.delete)
     expect(wrapper.get('button[aria-label="Discard answers"]').attributes('data-variant')).toBe('text')
     expect(wrapper.get('button[aria-label^="Next (Enter)"]').attributes('data-variant')).toBe('tonal')
+})
+
+it("identifies the source of an older question in its accessible name and tooltip", () => {
+    const question = {number: 2, title: "Old", body: "Earlier question", options: [], recommendation: null, start: 0, end: 1, older: true, sourceLabel: "earlier message 1"}
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [question]}, available: true}})
+    const title = wrapper.get('button[aria-label^="Show Q2 in conversation"]')
+    expect(title.attributes('aria-label')).toContain('earlier message 1')
+    expect(title.attributes('title')).toContain('earlier message 1')
 })
 
 it("marks merged steps with their source and sends the entire sequence", async () => {
@@ -19,11 +31,8 @@ it("marks merged steps with their source and sends the entire sequence", async (
         {number: 2, title: "Old", body: "Earlier question", options: [], recommendation: null, start: 0, end: 1, sourceId: "old-message", sourceIndex: 0, older: true},
         {number: 12, title: "New", body: "Latest question", options: [], recommendation: null, start: 0, end: 1, sourceId: "new-message", sourceIndex: 0, older: false},
     ]
-    const wrapper = mount(AnswerPanel, {props: {set: {questions}, answers: [{value: "Operations", note: ""}, {value: "Platform", note: ""}], available: true, initialOpen: true}})
-    const old = wrapper.get('button[aria-label="Question 2, earlier message"]')
-    expect(old.text()).toContain("Older")
-    expect(old.attributes("title")).toBe("Question 2, earlier message")
-    expect(wrapper.get('button[aria-label="Question 12, latest message"]').attributes("title")).toBe("Question 12, latest message")
+    const wrapper = mount(AnswerPanel, {props: {set: {questions}, answers: [{value: "Operations", note: ""}, {value: "Platform", note: ""}], available: true}})
+    expect(wrapper.get('button[aria-label="Show Q2 in conversation"]').text()).toContain("older")
     await wrapper.get('[aria-label="Next (Enter)"]').trigger("click")
     await wrapper.get('[aria-label="Next (Enter)"]').trigger("click")
     expect(wrapper.emitted("send")?.[0]).toEqual(["Q2: Operations\nQ12: Platform"])
@@ -36,14 +45,12 @@ it("keeps the open state, current source question and note focus when earlier st
         answers: [{value: "first", note: ""}, {value: "second", note: "keep"}],
     }})
     try {
-        await wrapper.get('[aria-label="Expand answers"]').trigger("click")
-        await wrapper.get('[aria-label="Question 12, latest message"]').trigger("click")
+        await wrapper.get('[aria-label="Next (Enter)"]').trigger("click")
         const note = wrapper.get('input[type="text"]').element as HTMLInputElement
         note.focus()
         await wrapper.setProps({set: {questions: [{...current, number: 1, sourceId: "new"}, {...current, number: 3}, current]},
             answers: [{value: "", note: ""}, {value: "first", note: ""}, {value: "second", note: "keep"}]})
-        expect(wrapper.find('[aria-label="Fold answers"]').exists()).toBe(true)
-        expect(wrapper.get('[aria-current="step"]').attributes("aria-label")).toBe("Question 12, latest message")
+        expect(wrapper.find('[aria-label="Show Q12 in conversation"]').exists()).toBe(true)
         expect(document.activeElement).toBe(note)
         expect(note.value).toBe("keep")
     } finally { wrapper.unmount() }
@@ -51,16 +58,16 @@ it("keeps the open state, current source question and note focus when earlier st
 
 it("opens a completely new source on its first question instead of the previous summary", async () => {
     const question = {number: 1, title: "Old", body: "Who?", options: [], recommendation: null, start: 0, end: 1, sourceId: "old"}
-    const wrapper = mount(AnswerPanel, {props: {set: {questions: [question]}, available: true, initialOpen: true}})
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [question]}, available: true}})
     await wrapper.setProps({set: {questions: [{...question, sourceId: "new", title: "New"}]}})
-    expect(wrapper.get('[aria-current="step"]').attributes("aria-label")).toBe("Question 1, latest message")
+    expect(wrapper.find('[aria-label="Show Q1 in conversation"]').exists()).toBe(true)
     expect(wrapper.get('header').text()).toContain("Q1 · New")
     expect(wrapper.find('textarea').exists()).toBe(true)
 })
 
 it("places questions only on user open or step actions, not initial display or source arrival", async () => {
     const question = {number: 1, title: "Choice", body: "Choose", options: [], recommendation: null, start: 0, end: 1, sourceId: "old"}
-    const wrapper = mount(AnswerPanel, {props: {set: {questions: [question]}, available: true, initialOpen: true}})
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [question]}, available: true}})
     await wrapper.vm.$nextTick()
     expect(wrapper.emitted('show')).toBeUndefined()
     await wrapper.setProps({set: {questions: [{...question, sourceId: 'new'}, {...question, number: 2, sourceId: 'new'}]}})
@@ -68,28 +75,17 @@ it("places questions only on user open or step actions, not initial display or s
     await wrapper.setProps({visible: false})
     await wrapper.setProps({visible: true})
     expect(wrapper.emitted('show')).toBeUndefined()
-    await wrapper.get('[aria-label="Fold answers"]').trigger('click')
-    await wrapper.get('[aria-label="Expand answers"]').trigger('click')
+    await wrapper.vm.openAnswers()
     expect(wrapper.emitted('show')).toEqual([[0]])
-    await wrapper.get('[aria-label="Question 2, latest message"]').trigger('click')
+    await wrapper.get('[aria-label="Next (Enter)"]').trigger('click')
     await wrapper.get('[aria-label="Previous (Shift+Enter)"]').trigger('click')
     await wrapper.get('[aria-label="Next (Enter)"]').trigger('click')
     expect(wrapper.emitted('show')).toEqual([[0], [1], [0], [1]])
 })
 
-it("folds and unfolds the answer content", async () => {
-    const set = {questions: [{number: 1, title: "Choice", body: "Choose", options: [], recommendation: null, start: 0, end: 1}]}
-    const wrapper = mount(AnswerPanel, {props: {set, available: true}})
-    expect(wrapper.find('[aria-label^="Next (Enter)"]').exists()).toBe(false)
-    await wrapper.get('[aria-label="Expand answers"]').trigger('click')
-    expect(wrapper.find('[aria-label^="Next (Enter)"]').exists()).toBe(true)
-    await wrapper.get('[aria-label="Fold answers"]').trigger('click')
-    expect(wrapper.find('[aria-label^="Next (Enter)"]').exists()).toBe(false)
-})
-
 it("advances free-text Enter through questions to the summary without sending", async () => {
     const set = {questions: [1, 2].map(number => ({number, title: "Choice", body: "Choose", options: [], recommendation: number === 2 ? "yes" : null, start: 0, end: 1}))}
-    const wrapper = mount(AnswerPanel, {props: {set, available: true, initialOpen: true}})
+    const wrapper = mount(AnswerPanel, {props: {set, available: true}})
     for (const options of [{shiftKey: true}, {isComposing: true}, {keyCode: 229}]) {
         const event = new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true, ...options})
         wrapper.get('textarea').element.dispatchEvent(event)
@@ -100,7 +96,7 @@ it("advances free-text Enter through questions to the summary without sending", 
     expect(wrapper.emitted("send")).toBeUndefined()
     await wrapper.get('input[value="yes"]').trigger("keydown", {key: "Enter"})
     expect(wrapper.emitted("send")).toBeUndefined()
-    await wrapper.get('[aria-label="Question 1"]').trigger('click')
+    await wrapper.get('[aria-label="Previous (Shift+Enter)"]').trigger('click')
     await wrapper.get('textarea').setValue("hello")
     await wrapper.get('textarea').trigger('keydown', {key: 'Enter'})
     await wrapper.get('input[value="yes"]').trigger('keydown', {key: 'Enter'})
@@ -110,11 +106,8 @@ it("advances free-text Enter through questions to the summary without sending", 
 it("keeps an answer when collapsed and offers send only in the summary", async () => {
     const wrapper = mount(AnswerPanel, {props: {set: {questions: [{number: 1, title: "Choice", body: "Choose", options: [{letter: "a", text: "First"}, {letter: "b", text: "Second"}], recommendation: "a", start: 0, end: 1}]}, available: true}})
     expect(wrapper.text()).toContain("Q1 · Choice")
-    await wrapper.get('button[aria-label="Expand answers"]').trigger("click")
     expect(wrapper.find('button[aria-label="Send answers"]').exists()).toBe(false)
     await wrapper.get('input[value="b"]').setValue()
-    await wrapper.get('button[aria-label="Fold answers"]').trigger("click")
-    await wrapper.get('button[aria-label="Expand answers"]').trigger("click")
     expect((wrapper.get('input[value="b"]').element as HTMLInputElement).checked).toBe(true)
     await wrapper.get('button[aria-label="Next (Enter)"]').trigger("click")
     expect(wrapper.emitted("send")?.[0]).toEqual(["Q1: b"])
@@ -122,7 +115,7 @@ it("keeps an answer when collapsed and offers send only in the summary", async (
 
 it("requires confirmation before discarding the answer set and lets the user keep it", async () => {
     const set = {questions: [{number: 1, title: "Choice", body: "Choose", options: [], recommendation: null, start: 0, end: 1}]}
-    const wrapper = mount(AnswerPanel, {props: {set, available: true, initialOpen: true}})
+    const wrapper = mount(AnswerPanel, {props: {set, available: true}})
     await wrapper.get('textarea').setValue('keep this')
     await wrapper.get('[aria-label="Discard answers"]').trigger('click')
     expect(wrapper.emitted('discard')).toBeUndefined()
@@ -136,7 +129,7 @@ it("requires confirmation before discarding the answer set and lets the user kee
 
 it("opens Other as a focused answer and builds its text without a duplicate note", async () => {
     const set = {questions: [{number: 2, title: "Confirm", body: "Proceed?", options: [], recommendation: "yes", start: 0, end: 1}]}
-    const wrapper = mount(AnswerPanel, {attachTo: document.body, props: {set, available: true, initialOpen: true}})
+    const wrapper = mount(AnswerPanel, {attachTo: document.body, props: {set, available: true}})
     try {
         expect(wrapper.find('textarea').exists()).toBe(false)
         expect(wrapper.find('input[type="text"]').exists()).toBe(false)
@@ -151,7 +144,7 @@ it("opens Other as a focused answer and builds its text without a duplicate note
 
 it("toggles notes, retains them across steps and exposes footer tooltips", async () => {
     const questions = [1, 2].map(number => ({number, title: 'Choice', body: 'Choose', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}))
-    const wrapper = mount(AnswerPanel, {props: {set: {questions}, available: true, initialOpen: true}})
+    const wrapper = mount(AnswerPanel, {props: {set: {questions}, available: true}})
     const footer = wrapper.get('footer')
     for (const button of footer.findAll('button')) expect(button.attributes('title')).toBe(button.attributes('aria-label'))
     expect(wrapper.find('input[type="text"]').exists()).toBe(false)
@@ -167,18 +160,19 @@ it("toggles notes, retains them across steps and exposes footer tooltips", async
 
 it("last Next returns to the first unanswered question and places it", async () => {
     const questions = [1, 2, 3].map(number => ({number, title: 'Who', body: 'Choose', options: [], recommendation: null, start: 0, end: 1}))
-    const wrapper = mount(AnswerPanel, {props: {set: {questions}, available: true, initialOpen: true,
+    const wrapper = mount(AnswerPanel, {props: {set: {questions}, available: true,
         answers: [{value: '', note: ''}, {value: 'filled', note: ''}, {value: 'last', note: ''}]}})
-    await wrapper.get('[aria-label="Question 3"]').trigger('click')
     await wrapper.get('[aria-label="Next (Enter)"]').trigger('click')
-    expect(wrapper.get('[aria-current="step"]').attributes('aria-label')).toBe('Question 1')
+    await wrapper.get('[aria-label="Next (Enter)"]').trigger('click')
+    await wrapper.get('[aria-label="Next (Enter)"]').trigger('click')
+    expect(wrapper.find('[aria-label="Show Q1 in conversation"]').exists()).toBe(true)
     expect(wrapper.emitted('show')?.at(-1)).toEqual([0])
     expect(wrapper.emitted('send')).toBeUndefined()
 })
 
 it("disables last Next with a reason while chat is unavailable", async () => {
     const question = {number: 1, title: 'Who', body: 'Choose', options: [], recommendation: 'yes', start: 0, end: 1}
-    const wrapper = mount(AnswerPanel, {props: {set: {questions: [question]}, available: false, initialOpen: true}})
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [question]}, available: false}})
     const next = wrapper.get('footer button:last-child')
     expect(next.attributes('disabled')).toBeDefined()
     expect(next.attributes('aria-label')).toContain('Messaging is unavailable')
@@ -187,7 +181,7 @@ it("disables last Next with a reason while chat is unavailable", async () => {
 
 it("keeps Other selected when its text is yes and explains why empty text cannot advance", async () => {
     const set = {questions: [{number: 2, title: "Confirm", body: "Proceed?", options: [], recommendation: "yes", start: 0, end: 1}]}
-    const wrapper = mount(AnswerPanel, {props: {set, available: true, initialOpen: true}})
+    const wrapper = mount(AnswerPanel, {props: {set, available: true}})
     await wrapper.get('input[value="other"]').setValue()
     const next = wrapper.get('footer button:last-child')
     expect(next.attributes('disabled')).toBeDefined()
@@ -202,12 +196,12 @@ it("keeps Other selected when its text is yes and explains why empty text cannot
 
 it("offers yes and open answers and reports external draft changes", async () => {
     const set = {questions: [{number: 2, title: "Open", body: "Explain", options: [], recommendation: "yes", start: 0, end: 1}]}
-    const wrapper = mount(AnswerPanel, {props: {set, available: false, initialOpen: true, answers: [{value: "yes", note: ""}]}})
+    const wrapper = mount(AnswerPanel, {props: {set, available: false, answers: [{value: "yes", note: ""}]}})
     expect((wrapper.get('input[value="yes"]').element as HTMLInputElement).checked).toBe(true)
     await wrapper.get('input[value="other"]').setValue()
     await wrapper.setProps({answers: [{value: "", note: ""}]})
     await wrapper.get('input[type="text"]').setValue("A custom answer")
     expect(wrapper.emitted("update:answers")?.at(-1)).toEqual([[{value: "A custom answer", note: ""}]])
-    await wrapper.get('[aria-label="Show in conversation"]').trigger("click")
+    await wrapper.get('[aria-label="Show Q2 in conversation"]').trigger("click")
     expect(wrapper.emitted("show")?.[0]).toEqual([0])
 })

@@ -14,7 +14,7 @@ from tests_e2e.test_session_reading import record, wait_for_scroll_settled
 
 
 @pytest.mark.parametrize("profile", ["normal", "eink"])
-def test_arriving_questions_preserve_reading_position(
+def test_arriving_questions_show_current_question(
     page: Page,
     make_server: Callable[..., E2EServer],
     tmp_path: Path,
@@ -32,24 +32,16 @@ def test_arriving_questions_preserve_reading_position(
     page.evaluate("window.scrollTo(0, 200)")
     page.wait_for_function("() => window.scrollY === 200")
     wait_for_scroll_settled(page)
-    position = page.evaluate("window.scrollY")
-    indicator = page.get_by_role("button", name="Jump to page", exact=True)
-    page_number = indicator.inner_text().split("/")[0] if profile == "eink" else None
     with transcript.open("a") as stream:
         stream.write(
             record(3, "assistant", "❓ **Q30** - **Arrival**: Do not move me.\n➡️ Recommended")
         )
     server.watches.open[-1].fire()
     expect(panel).to_contain_text("Q30")
-    expect(page.locator(".follow-count")).to_have_text("1")
-    wait_for_scroll_settled(page)
-    assert page.evaluate("window.scrollY") == position
-    if profile == "eink":
-        assert indicator.inner_text().split("/")[0] == page_number
-        expect(page.locator(".transcript")).not_to_contain_text("Do not move me")
-    panel.get_by_role("button", name="Fold answers").click()
-    panel.get_by_role("button", name="Expand answers").click()
     expect(page.locator(".question-highlight").first).to_contain_text("Do not move me")
+    expect(
+        page.get_by_role("button", name="Jump to end, following paused", exact=True)
+    ).to_have_attribute("data-variant", "tonal")
 
 
 @pytest.mark.parametrize("width", [390, 1280])
@@ -64,7 +56,7 @@ def test_tall_question_jump_keeps_the_start_readable(
     latest = "❓ **Q1** - **Long question**: Read the context.\n\n" + "Important context.\n\n" * 40
     open_questions(page, make_server, tmp_path, monkeypatch, latest=latest)
     panel = page.get_by_role("complementary", name="Answer questions")
-    panel.get_by_role("button", name="Show in conversation").click()
+    panel.locator(".question-title").click()
     page.wait_for_function("""() => {
         const blocks = [...document.querySelectorAll('.question-highlight')];
         if (!blocks.length) return false;
@@ -91,6 +83,7 @@ def test_terminal_reply_ends_offered_questions(
     panel = page.get_by_role("complementary", name="Answer questions")
     # Interrupt the initial end jump as a reader would. A bare scrollTo during
     # its settling frames is still classified as programmatic, not paused follow.
+    page.get_by_role("button", name="Jump to end").click()
     assert_at_transcript_end(page)
     page.mouse.wheel(0, -100000)
     expect(
@@ -118,7 +111,7 @@ def test_terminal_reply_ends_offered_questions(
 
 
 @pytest.mark.parametrize("profile", ["normal", "eink"])
-def test_reload_with_questions_keeps_initial_end_position(
+def test_reload_with_questions_shows_current_question(
     page: Page,
     make_server: Callable[..., E2EServer],
     tmp_path: Path,
@@ -128,8 +121,7 @@ def test_reload_with_questions_keeps_initial_end_position(
     open_questions(page, make_server, tmp_path, monkeypatch, profile=profile)
     page.reload()
     expect(page.get_by_role("complementary", name="Answer questions")).to_be_visible()
-    assert_at_transcript_end(page)
-    expect(page.locator(".question-highlight")).to_have_count(0)
+    expect(page.locator(".question-highlight").first).to_contain_text("Who should own this?")
 
 
 @pytest.mark.parametrize("width", [390, 1280])
@@ -183,21 +175,20 @@ def test_questions_follow_answer_steps_and_reply_is_visible(
             "data-variant", "tonal"
         )
 
-    panel.get_by_role("button", name="Fold answers").click()
-    panel.get_by_role("button", name="Expand answers").click()
+    panel.locator(".question-title").click()
     placed("Who should own this?")
     panel.get_by_role("textbox", name="Answer").fill("Operations")
     panel.get_by_role("button", name="Next (Enter)").click()
     placed("Choose a deployment.")
     panel.get_by_role("button", name="Previous (Shift+Enter)").click()
     placed("Who should own this?")
-    panel.get_by_role("button", name="Question 12").click()
+    panel.get_by_role("button", name="Next (Enter)").click()
     placed("Choose a deployment.")
     page.evaluate("window.scrollTo(0, 0)")
     page.wait_for_function("() => window.scrollY === 0")
     wait_for_scroll_settled(page)
     expect(page.locator(".question-highlight").first).not_to_be_in_viewport()
-    panel.get_by_role("button", name="Show in conversation").click()
+    panel.locator(".question-title").click()
     placed("Choose a deployment.")
     panel.get_by_role("button", name="Next (Enter)").click()
     page.get_by_role("button", name="Send message").click()

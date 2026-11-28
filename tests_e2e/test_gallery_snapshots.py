@@ -269,7 +269,7 @@ def test_group_capture_is_stable_at_fractional_document_offsets(
     page.locator(".bottom-guard").evaluate("el => el.style.visibility = 'hidden'")
     panel = page.get_by_role("region", name=f"{theme} theme, normal profile", exact=True)
     group = panel.locator(".group").filter(
-        has=page.get_by_role("heading", name="Answer folded", exact=True)
+        has=page.get_by_role("heading", name="Answer open", exact=True)
     )
     original = group.evaluate("el => el.style.translate")
     # Exercise both sides of the half-pixel boundary even if earlier gallery

@@ -229,6 +229,7 @@ function typeStyle(token: string): Record<string, string> {
                             <StatusChip status="unknown" label="Error" />
                             <StatusChip status="idle" label="idle 5m" emphasis />
                             <StatusChip status="busy" label="working" pulse />
+                            <StatusChip status="waiting" icon-only />
                         </div>
                     </div>
 
@@ -353,21 +354,17 @@ function typeStyle(token: string): Record<string, string> {
                     </div>
 
                     <div class="group">
-                        <h3 class="group-title">Answer folded</h3>
+                        <h3 class="group-title">Answer open</h3>
                         <AnswerPanel :set="sampleQuestions" :available="true" />
                     </div>
                     <div class="group">
-                        <h3 class="group-title">Answer open</h3>
-                        <AnswerPanel :set="sampleQuestions" :available="true" initial-open />
-                    </div>
-                    <div class="group">
                         <h3 class="group-title">Answer unavailable</h3>
-                        <AnswerPanel :set="sampleQuestions" :available="false" initial-open />
+                        <AnswerPanel :set="sampleQuestions" :available="false" />
                     </div>
 
                     <div class="group">
                         <h3 class="group-title">Answer merged sources</h3>
-                        <AnswerPanel :set="mergedQuestions" :available="true" initial-open />
+                        <AnswerPanel :set="mergedQuestions" :available="true" />
                     </div>
                     <div class="group">
                         <h3 class="group-title">Images</h3>
@@ -385,6 +382,7 @@ function typeStyle(token: string): Record<string, string> {
                         <div class="composer-floating-sample">
                             <AgentComposer :available="true" :initial-expanded="false" status="Delivered" />
                         </div>
+                        <AgentComposer :available="true" :initial-expanded="true" :set="sampleQuestions" />
                         <AgentComposer :available="true" :initial-expanded="true" :set="sampleQuestions" :sending="true" />
                         <TranscriptEntry kind="user">Make the title bar one row.</TranscriptEntry>
                         <TranscriptEntry kind="user"><TranscriptAttachments :html="'<p>Review these files.</p><p>[attachment: /tmp/jailbee-uploads/session/123-deadbeef-report.txt]\n[attachment: /tmp/jailbee-uploads/session/124-1234abcd-screen.png]</p>'" /></TranscriptEntry>
@@ -429,7 +427,7 @@ function typeStyle(token: string): Record<string, string> {
                     </div>
                     <div class="group">
                         <h3 class="group-title">Answer discard confirmation</h3>
-                        <AnswerPanel :set="sampleQuestions" :available="true" initial-open />
+                        <AnswerPanel :set="sampleQuestions" :available="true" />
                     </div>
                 </section>
             </template>

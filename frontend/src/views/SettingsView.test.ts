@@ -92,6 +92,33 @@ describe("SettingsView", () => {
         expect(document.documentElement.dataset.profile).toBe("normal")
     })
 
+    it("signs out from settings and disconnects the dashboard", async () => {
+        const fetchMock = vi.fn(async (url: string) => url === "/api/session"
+            ? new Response(JSON.stringify({device_name: "Reader"}), {status: 200})
+            : new Response(null, {status: 204}))
+        vi.stubGlobal("fetch", fetchMock)
+        const {createMemoryHistory, createRouter} = await import("vue-router")
+        const router = createRouter({history: createMemoryHistory(), routes: [
+            {path: "/", name: "front", component: {template: "<div />"}},
+            {path: "/settings", component: SettingsView},
+            {path: "/login", name: "login", component: {template: "<div>Login</div>"}},
+        ]})
+        await router.push("/settings")
+        const stop = vi.fn()
+        const dashboard = new Dashboard((): SocketLike => ({start() {}, stop, send() {}}))
+        dashboard.start()
+        const wrapper = mount(SettingsView, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}, stubs: {QuickSettings: true}}})
+        await flushPromises()
+        const button = wrapper.findAll("button").find(item => item.text() === "Log out")!
+        expect(button).toBeDefined()
+        await button.trigger("click")
+        await flushPromises()
+        expect(fetchMock.mock.calls.some(([url]) => url === "/api/logout")).toBe(true)
+        expect(stop).toHaveBeenCalled()
+        expect(router.currentRoute.value.name).toBe("login")
+        wrapper.unmount()
+    })
+
     describe("session name", () => {
         function stubSessionFetch(name: string) {
             const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {

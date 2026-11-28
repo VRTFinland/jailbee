@@ -91,9 +91,11 @@ def test_eink_card_context_and_timeline_marks(logged_in: Page) -> None:
     _open_gallery(page)
     for name in ("E-ink theme, normal profile", "Dark theme, e-ink profile"):
         panel = page.get_by_role("region", name=name)
-        expect(panel.locator('.context[data-level="warn"]').first.get_by_text("Warn")).to_be_visible()
+        expect(
+            panel.locator('.context[data-level="warn"]').first.get_by_text("Warn")
+        ).to_be_visible()
         timeline = panel.locator('figure:has(rect[data-state="shell"])').last
-        patterns = timeline.locator('line').evaluate_all("""lines => lines.map(line => {
+        patterns = timeline.locator("line").evaluate_all("""lines => lines.map(line => {
             const style = getComputedStyle(line)
             return [style.display, style.strokeDasharray]
         })""")
@@ -157,7 +159,8 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
         # History plots also expose role=img; only the bundled icon catalogue
         # has labelled Icon SVGs. Check every icon's ink separately below.
         icons = panel.locator("svg.icon").and_(panel.get_by_role("img"))
-        expect(icons).to_have_count(37)
+        expect(icons).to_have_count(38)
+        expect(icons.and_(panel.get_by_role("img", name="delete", exact=True))).to_have_count(1)
         for icon in icons.all():
             expect(icon).to_be_visible()
             # A real vector with painted geometry, not a missing font glyph or external image.

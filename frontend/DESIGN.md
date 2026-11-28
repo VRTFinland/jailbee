@@ -2,7 +2,7 @@
 
 For agents and contributors building or changing a screen of the browser app.
 The decisions behind it are in [ADR 0007](../docs/adr/0007-web-dashboard-design-system.md):
-Material 3 with tonal surfaces (menu surfaces alone use level-2 shadow elevation), one blue seed, Reka UI as a
+Material 3 with tonal surfaces (menu surfaces and desktop drawers use level-2 shadow elevation), one blue seed, Reka UI as a
 headless behaviour library only inside the primitives, Inter and Material
 Symbols bundled. The `/ui` gallery (logged in, linked from no menu) shows every
 token and primitive under each theme and display profile. It is the visual
@@ -47,7 +47,7 @@ All live in `src/components/ui/`.
 | A modal question or form, or a side drawer | `Dialog` | `title` required, `description` optional, `placement="drawer"` for a side panel; `placement="sheet"` stays at the bottom even on wide coarse-pointer devices. Body in the default slot; buttons in the `#actions` slot, whose `close` slot prop closes it. A trigger in `#trigger`, or drive `v-model:open`. `placement="popover"` anchors a paginated preferences form below its trigger (it remains a focus-trapped dialog, not an action menu); `hideHeader` keeps its accessible title without a visible header. `preserveScroll` lets a live document keep following beneath an overlay. `closeLabel` names the dismissal icon; `positioned` lets measured pagination run after placement. |
 | A row in a preferences popover | `MenuRow` | `action` for a button, `to` for a route link, `as="label"` for an embedded switch; `selected` exposes pressed state and a tonal selection, `sectionStart` separates groups. Uses the same padded `--md-target-row` geometry as Menu, without menu-role keyboard semantics. |
 | A list of actions behind a button | `Menu` | `label`, `items` (`MenuItem`: `value`, `label`, optional `icon`, `disabled`, `variant: "danger"`), `select` event with the value. The trigger goes in `#trigger`. |
-| A non-modal question set | `AnswerPanel` | Content-height sheet capped by `--md-layout-answer-max`; one step per question, option rows, collapsed optional notes and icon footer controls. Last Next builds the normal message draft for review; there is no summary or separate Send action. `v-model:answers` supports externally owned drafts. The reader supplies one number-ordered sequence over the latest source and edited drafts; source-aware steps mark older questions with readable message labels in tooltips and accessible labels, never raw ids. Equal numbers sort earlier-source first and qualify only duplicate-number lines in the send preview. Merge updates retain open state, the current source/number step and input focus; never key the component by sequence membership. Send and confirmed Discard cover the whole sequence; persistence stays per source. The composer owns placement and the reader reserves transcript space; this primitive never traps focus. |
+| A non-modal question set | `AnswerPanel` | Content-height sheet with a fixed header and footer around the question-only scroll area, capped by `--md-layout-answer-max`; one step per question, option rows, collapsed optional notes and icon footer controls. The title is the Show Q<n> in conversation action, with full question tooltip and older-source marker; no step dots or folded header-only state. Discard uses the trash icon and inline confirmation. Last Next builds the normal message draft for review; there is no summary or separate Send action. `v-model:answers` supports externally owned drafts. The reader supplies one number-ordered sequence over the latest source and edited drafts; source-aware steps mark older questions with readable message labels in tooltips and accessible labels, never raw ids. Equal numbers sort earlier-source first and qualify only duplicate-number lines in the send preview. Merge updates retain open state, the current source/number step and input focus; never key the component by sequence membership. Send and confirmed Discard cover the whole sequence; persistence stays per source. The composer owns placement and the reader reserves transcript space; this primitive never traps focus. |
 | A text input | `Field` | `v-model`, `label`, `help`, `error`, `type`. Error text is announced and wires `aria-invalid`. With `multiline auto-grow`, starts at one row, grows to six rows, then scrolls internally; resizing or deleting text remeasures it. |
 | A choice from a fixed list | `Select` | `v-model`, `label`, `options` (`SelectOption`), `placeholder`, `help`, `error`. `native` keeps the platform picker for measured preference pages, with the same field visuals and label/error wiring. |
 | A label, help and error around another control | `FieldFrame` | The frame `Field` and `Select` are built on. Bind the default slot's `controlAttrs(attrs)` onto the control; it sets the id, `aria-labelledby`, `aria-describedby` and `aria-invalid`. Never hand-roll label/help/error markup. |
@@ -87,10 +87,10 @@ opened from a gallery panel keeps that panel's look.
 The composer card shows one explicit mode at a time: the answer sheet or the message
 field. A new active question source selects answer mode. The sheet's Write message
 icon and the field's pending-question chip switch modes without losing drafts.
-Both modes use the existing `close` icon for **Hide composer**; hiding preserves drafts. The hidden floating edit button retains its pending-count badge. Opening answers
+Both modes use the `collapse-content` icon for **Hide composer**; hiding preserves drafts. The pending-question mode switch is a question icon with a count badge and the accessible name **Back to questions (N)**. The hidden floating edit button retains its pending-count badge. Opening answers
 focuses the selected option or free answer; option letters and arrows select,
 Enter advances and last Next builds the editable message draft, Shift+Enter goes
-back, and Escape leaves a field or folds the sheet. There is no summary step or
+back, and Escape leaves a field or hides the composer. There is no summary step or
 answer-page pagination. E-ink reserves n and m for the transcript pager. The same
 card is used at every width. Recommendation-only questions offer Yes (recommended)
 and Other; Other focuses the note and uses it as the answer. Optional notes stay
@@ -98,8 +98,7 @@ collapsed behind an active-when-filled icon. Footer icons have accessible names
 and native shortcut tooltips. User-initiated sheet opening and step changes place and
 highlight the question, pausing follow. In normal scrolling its full source block
 ends just above the composer, retaining context above it; a block taller than the
-reading area starts below the title bar instead. E-ink keeps pager placement. Arriving question sets
-and initially open sheets never move the reading position. The expanded composer uses `Field` with `multiline auto-grow`: one initial row,
+reading area starts below the title bar instead. E-ink keeps pager placement. The first visible appearance of each answer set per page view also shows its current question and pauses follow, including session open with pending questions; collapsed composers wait until answers open. Updates to the same set do not repeat that automatic jump. The expanded composer uses `Field` with `multiline auto-grow`: one initial row,
 six visible rows maximum, no manual resize or insert-newline button. Enter sends,
 Shift+Enter inserts a newline and `enterkeyhint="send"` stays. Render the narrow
 polite status line only when it has text. Below 600px, the card reaches the safe-area edges with 4px inner side padding
@@ -118,13 +117,13 @@ have previews. A failed send retains both files and draft. The Reader
 gallery shows the attachment state in every theme and profile.
 The Reader gallery includes empty, multiline, overflowing,
 status and collapsed samples in every theme and display profile. Page shortcuts
-`j`, `/`, `.` and `?` open Jump, focus messaging, open answers and show the
+`j`, `/`, `.` and `?` open the quick menu's Jump to submenu, focus messaging, open answers and show the
 shortcut reference. The reference uses `Dialog` and the same registry as the
 page handler; QuickSettings offers it too. In answers, letters and arrows select,
 `y` accepts a yes recommendation, Enter advances or fills the message draft, Shift+Enter
 goes back, and Tab reaches the note. Shift+Enter inserts a newline in a free
 answer; Esc, then Shift+Enter goes back. Escape from a note returns to its answer
-control; from a free answer it focuses the section; elsewhere it folds answers.
+control; from a free answer it focuses the section; elsewhere it collapses the composer.
 During discard confirmation Escape keeps answers. Message-field Escape focuses
 Hide composer; hiding focuses the floating button; successful answer send focuses
 the message field. While waiting for transcript confirmation the message field
@@ -166,7 +165,7 @@ a component. The names are Material 3 roles under the `md` prefix.
 | Disabled | `--md-disabled-*` (`content-opacity`, `container-opacity`) | Material 3 fading; none in e-ink (no greys). |
 | Focus ring | `--md-focus-ring-*` (`width`, `offset`) | Through `ui-focus-ring`; kept in every theme. |
 | Motion | `--md-motion-*` (`duration`, `sheet-duration`, `easing`) | State transitions: 150ms; drawer entry and scrim fade: 280ms with emphasized easing. Both durations are 0ms in the e-ink profile and under reduced motion. |
-| Menu elevation | `--md-elevation-level-2` | Shared menu/select/preferences surface shadow; none in the e-ink theme. The e-ink profile drops shadows and adds a hairline too. No other surface draws a shadow. |
+| Menu elevation | `--md-elevation-level-2` | Shared menu/select/preferences surface shadow; none in the e-ink theme. The e-ink profile drops shadows and adds a hairline too. Desktop drawers share this elevation; other surfaces draw no shadow. |
 | Switch geometry | `--md-switch-*` (`track-width`, `track-height`, `handle-inset`) | `Switch` only. |
 
 Only `--md-*` design tokens are supported; the migration aliases have been
@@ -196,7 +195,7 @@ carry over unchanged. The e-ink profile never animates (`--md-motion-duration` i
 0ms), turns pages instead of scrolling, and has no dimming backdrops: the
 overlay primitives drop the scrim and draw a hairline border instead. No
 component draws a shadow in the e-ink theme or profile. Menu-family surfaces
-alone use the shared level-2 elevation in light/dark. Under
+and desktop drawers use the shared level-2 elevation in light/dark. Under
 `prefers-reduced-motion` nothing moves either; `base.css` stops every transition.
 
 ### Chrome and pagination
@@ -208,9 +207,14 @@ alone use the shared level-2 elevation in light/dark. Under
 - The transcript reader places a down-arrow follow indicator in the title bar: quiet while following, tonal when paused or away or messages are unseen or held, with a count badge. It jumps to the end and applies held entries. Never float separate jump controls over transcript text. When the title bar is hidden, reuse the floating Quick settings trigger for the highlight/count and expose Jump to end with its count in the menu; keep the hide-title preference. The live agent-state chip and page indicator are title-bar-only and are omitted when the title bar is hidden.
 - The front page supplies `ContainerFilter` in the title bar's default slot:
   a labelled icon-and-word menu using the same browser preference as the View
-  controls in QuickSettings. Other pages leave that slot empty. QuickSettings
-  starts with the signed-in device name and ends with Log out; neither appears
-  on public routes. Hidden title bars keep these actions in the floating menu.
+  controls in QuickSettings. Other pages leave that slot empty. QuickSettings puts context rows first, then
+  plain Keyboard shortcuts and Settings rows. Reader context is three recent live
+  sessions (browser-local history, activity fallback), More sessions grouped by
+  waiting/working/idle with a waiting badge, and Jump to. In-place submenus have
+  a back row; Escape backs out one level and closing resets the view. Entering
+  focuses the first row; returning restores the originating row. Normal menus
+  scroll; e-ink uses measured whole-row pagination for each view. Settings alone
+  holds fonts, theme, follow, thinking, agent context, device name and log out.
 - Container-card context ancestors keep normal prominence. Use the card's tree
   connectors and nesting, plus the e-ink context hairline, rather than `ListRow`'s
   dimmed `context` treatment. Filtered front pages omit repositories without visible
@@ -241,15 +245,19 @@ alone use the shared level-2 elevation in light/dark. Under
   queries: compact history stays bounded to 32 samples. Unknown data stays absent.
 - Keep every breadcrumb level: root, repo, known container, session, subagent.
   Use the session summary's optional `container`, not a guessed route/name.
-  Labels ellipsize with a three-character minimum (at least 1rem in a narrow
-  bar, where separator padding also contracts); the root stays visible.
-  The current title is a short, body-sized final crumb; tooltip and accessible
-  name retain the complete prompt (the tooltip also retains session metadata).
+  Labels have natural widths when space permits and share shrinking space evenly
+  with ellipsis, including the root and current title. No segment gets a special
+  larger width budget. The current title stays bold and body-sized; tooltip and
+  accessible name retain the complete prompt (the tooltip also retains session
+  metadata). Only the title-bar agent StatusChip is icon-only, with state words
+  in its tooltip and accessible name; status chips elsewhere keep their words.
 - Menu, Select and preferences use extra-small corners, level-2 elevation and
   8px list padding; rows share padded `--md-target-row` geometry. Preferences
   remain a dialog because they contain form controls, not menu actions.
-- Drawers use large (16px) inner corners, slide from their edge over 280ms and
-  fade the scrim. Mobile drawers remain bottom sheets. Dismissal stays immediate:
+- Desktop drawers use medium (12px) inner corners, an outline-variant open-edge
+  border and level-2 elevation, slide from their edge over 280ms and fade the
+  scrim. E-ink uses a hairline and no shadow. Mobile drawers remain unchanged
+  bottom sheets with large corners. Dismissal stays immediate:
   the history-driven reader closes and restores focus without an exit delay.
 - List pagination is a centred flex row with `--md-space-16` gaps: back/forward
   tonal `IconButton`s, a live `Page N of M` counter between, and descriptive
@@ -257,7 +265,7 @@ alone use the shared level-2 elevation in light/dark. Under
   group is the reference. E-ink `PageNav` uses margin taps and keyboard shortcuts
   without side or bar controls. The reader's title bar shows a page counter at
   viewport widths of at least 600px; activating it opens Jump to. The menu keeps
-  Jump to available at every width. QuickSettings keeps its own page turner.
+  Jump to available at every width. QuickSettings keeps its own page turner only on the e-ink display profile; normal menus scroll. The page indicator and Jump shortcut open the quick menu directly at its Jump to view, not a separate dialog.
 
 ### Scoping convention
 

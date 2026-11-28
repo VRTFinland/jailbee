@@ -1037,11 +1037,11 @@ gates the command over SSH and also defaults to true. Set either to false to opt
 `/` and `!` invoke Claude command and shell modes as at the terminal. The web
 reader also offers numbered questions in a non-modal answer sheet, with
 recommendations and browser-local drafts per source message. It shows either the
-sheet or the message field: **Write message** switches to text and the pending-question
-chip switches back. Last Next fills the field for review and normal Send; edits
+sheet or the message field: **Write message** switches to text and the **Back to
+questions (N)** question icon with its count badge switches back. Last Next fills the field for review and normal Send; edits
 to that built text still complete its sources. There is no separate summary.
-New questions merge with edited drafts into one number-ordered sequence; the step
-row marks older sources with readable message labels, never raw message ids. Equal
+New questions merge with edited drafts into one number-ordered sequence; the title
+marks older sources with readable message labels, never raw message ids. Equal
 question numbers are ordered earlier-source first, including after reload, and
 qualified with message labels in the outgoing text. A merge preserves the section's
 open state, current question and input focus. Send answers every source at once; confirmed Discard dismisses them all. Reload
@@ -1061,14 +1061,20 @@ edit icon with a pending-question badge, without a bar or status row. Expand to 
 a send result that is still fresh (five seconds); no toast is shown.
 The sheet and message field share the card but are mutually exclusive modes.
 Hiding the card or switching modes preserves answers and the message draft.
-Opening the sheet and changing its step places and highlights the question below
-the title bar, pausing follow. Recommendation-only questions offer **Yes
-(recommended)** / **Other**; Other opens the note and uses it as the answer.
+Both composer modes have one collapse-content **Hide composer** control. The first
+time a question set becomes visible per page view, including on session open, it
+shows and highlights the current question and pauses follow. A collapsed composer
+waits until answers open; later edits/merges to the same set do not scroll again.
+The question title also shows its source when activated, as do explicit opening
+and step changes. Short blocks end above the composer, tall blocks start below
+the title bar; e-ink turns to the question's page. Recommendation-only questions
+offer **Yes (recommended)** / **Other**; Other opens the note and uses it as the answer.
 Optional notes otherwise stay behind an icon, active when they contain text.
-Footer icons provide discard, note, show-in-conversation, previous and next with
-shortcut tooltips. **Discard answers** requires inline confirmation with **Keep
-answers** or **Confirm discard answers**. The step dots remain; answer status
-shares the composer row.
+Only the question area scrolls; header and footer stay visible. Footer icons
+provide trash discard, note, previous and next with shortcut tooltips.
+**Discard answers** requires inline confirmation with **Keep answers** or
+**Confirm discard answers**. There are no step dots or separate fold control;
+answer status shares the composer row.
 
 Reader keyboard shortcuts: `j` opens Jump, `/` focuses the message field, `.`
 opens answers, and `?` opens the shortcut reference (also in quick settings).
@@ -1076,7 +1082,7 @@ In answers, option letters or arrow keys select, `y` accepts a yes recommendatio
 Enter advances or fills the message field on the last step, Shift+Enter goes back, and Tab reaches
 the note. In a free-text answer, Shift+Enter inserts a newline: press Esc, then
 Shift+Enter to go back. Escape from a note focuses its question's answer control;
-from a free answer it leaves the field, and elsewhere it folds answers. During
+from a free answer it leaves the field, and elsewhere it hides the composer. During
 discard confirmation, Escape means **Keep answers**. Escape from **Message agent**
 focuses **Hide composer**. Hiding the card focuses the floating button; successful
 answer sends focus the message field, which stays read-only and focusable while
@@ -1086,17 +1092,27 @@ an enabled target. In e-ink, `n`/`m` and PageUp/PageDown turn pages even with an
 option focused; use arrows for options labelled `n` or `m`. Page shortcuts do not
 run while typing, during composition, or over a dialog.
 
-The reader opens at the bottom (last page on e-ink), unless a message anchor is
-specified, and preserves the usual follow behaviour afterwards. Its title-bar
+The reader opens at the bottom (last page on e-ink), or at the current question
+when an answer set is visible. An explicit message anchor takes precedence;
+usual follow behaviour applies afterwards. Its title-bar
 down arrow is quiet while following, highlighted off the end and badged for
 unseen/pending messages; tapping reveals pending entries and resumes follow at
 the end. No jump control floats over transcript text. The live session's agent
-state appears beside the title (static on e-ink/reduced motion); past sessions
-have no live state. E-ink uses margin taps and page keys without side/bar buttons.
-At 600 px and wider a title-bar page counter opens Jump; the menu and `j` work
-at every width. With the title bar hidden, the existing floating Quick settings
-trigger carries the follow highlight/count and its Jump to end action includes
-the count; no separate floating jump control is added.
+state appears as an icon beside the title, with words in its tooltip and
+accessible name (static on e-ink/reduced motion); past sessions have no live state.
+Breadcrumb segments shrink evenly, keeping the current title bold. E-ink uses
+margin taps and page keys without side/bar buttons. At 600 px and wider the
+page counter, like `j`, opens the quick menu directly at its **Jump to** submenu.
+The menu offers up to three other recently opened live sessions on this device,
+filling from recent activity, plus **More sessions** grouped waiting/working/idle
+with a waiting count and current-session highlight. Session rows navigate directly.
+Its other daily rows are **Jump to**, **Keyboard shortcuts** and **Settings**;
+container-list filters stay. Normal menus scroll; e-ink menus/submenus page.
+Back or Escape returns from a submenu; Escape in the main view closes it.
+Font sizes, theme, follow, thinking, agent context, device name and log out live
+only in Settings. With the title bar hidden, the floating Quick settings trigger
+carries the follow highlight/count and the menu additionally offers **Jump to end**
+with the count; no separate floating jump control is added.
 For disabled reasons, delivery status and auditing,
 see [web messaging](references/commands.md#web-dashboard).
 The filtered web front page hides empty repository groups and offers one quiet-count

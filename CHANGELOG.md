@@ -10,12 +10,23 @@ before editing `## Unreleased`.
 
 ### Added
 
+- The web transcript reader's quick menu offers three recent live sessions on
+  this device, an all-live-session list grouped by state with a waiting count,
+  and an in-place Jump to submenu. Normal menus scroll; e-ink keeps paging.
+  Settings-only controls leave the quick menu, while container filters stay.
+  Title-bar status is icon-only, breadcrumbs shrink evenly, and desktop Settings
+  drawers gain a border and shadow. The answer sheet has one collapse control,
+  a tappable question title, fixed header/footer and a question-only scroll area;
+  trash discard keeps confirmation, and the message-mode question switch uses a
+  compact count badge. Each answer set shows its current question once when first
+  visible, including on session open, and pauses follow
+  ([#182](https://github.com/VRTFinland/jailbee/issues/182)).
 - The web transcript reader displays embedded images as lazy thumbnails with a
   full-size view. Its composer accepts file attachments through the picker,
   image paste and drag-and-drop, with removable chips and configurable streaming
   limits. Files are written as the container user before sending their paths;
   trailing attachment lines appear as file-name chips in the transcript. Both
-  composer modes use a close icon for **Hide composer**, preserving drafts.
+  composer modes preserve drafts when hidden.
   Phone composers reclaim side space for the message while keeping safe-area
   insets, e-ink page-turn margins and full-size touch targets in message and
   answer modes. Question jumps align the complete source block above the composer
@@ -33,8 +44,8 @@ before editing `## Unreleased`.
   transcript text. E-ink paging uses margin taps and keys without side or bar
   buttons; a title-bar page counter opens Jump on screens at least 600 px wide.
   Disabled e-ink icon buttons keep an empty slot rather than a dashed ring.
-  Question placement is user-triggered, terminal replies end earlier question
-  sets, and the last answer step guides users back to missing answers
+  Terminal replies end earlier question sets, and the last answer step guides
+  users back to missing answers
   ([#177](https://github.com/VRTFinland/jailbee/issues/177)).
 - The web dashboard front page has compact container cards with agent-state
   rings with full-size tap targets, per-session state icons, activity age,
@@ -55,7 +66,7 @@ before editing `## Unreleased`.
   separate Card/Popup field choices shared by every web user and device. PR state
   refreshes follow `pr.autofetch` and its interval. The title-bar filter offers All / Running /
   Active; the old device bar, filter notice and menu dot are gone, while Quick
-  settings keeps the filters, device name and Log out
+  settings keeps the filters
   ([#175](https://github.com/VRTFinland/jailbee/issues/175)).
 - Message a live Claude session with `jailbee agent say` or from the web
   dashboard's transcript reader. Messages arrive as ordinary user turns through
@@ -76,7 +87,7 @@ before editing `## Unreleased`.
   the safe-area guard. Transcript trailing space follows the card's measured height.
   In answer-section free text, Enter advances to the next step; last Next fills
   the normal message field for review and Send. Option letters and arrows select
-  answers, Shift+Enter goes back, and Escape folds the section. A fresh send
+  answers, Shift+Enter goes back, and Escape hides the composer. A fresh send
   result takes precedence over an availability reason for five seconds. Disabling
   web chat hides its send controls. The composer starts collapsed on mobile and
   expanded on desktop, remembers explicit visibility choices on the device, and
@@ -89,12 +100,12 @@ before editing `## Unreleased`.
   icons with shortcut tooltips. Opening it or changing steps reveals the question
   above the composer (or via the e-ink pager) and pauses follow. **Discard answers** requires inline confirmation
   (**Keep answers** / **Confirm discard answers**). The reader opens at the latest
-  messages (the last page on e-ink), except when a message anchor is specified;
+  messages (the last page on e-ink), except when pending answers are visible or a message anchor is specified;
   reading positions are not remembered. Numbered questions open a non-modal answer
   sheet with recommended choices and per-message drafts that survive reloads;
   questionless follow-ups no longer hide unanswered sets. New question sets keep edited drafts
   merged with the latest questions in question-number order, with older sources
-  marked in the steps with readable labels. Reused numbers retain earlier-source
+  marked in the question title with readable labels. Reused numbers retain earlier-source
   order after reload and get message-qualified answer lines. Merging preserves the
   open section, current question and input focus. One send or confirmed discard handles
   the whole sequence; a newer parsed set replaces untouched older questions, and

@@ -95,6 +95,8 @@ onBeforeUnmount(() => window.removeEventListener("resize", place))
 }
 .ui-dialog[data-placement="popover"] {
     inset: auto;
+    box-sizing: border-box;
+    overflow-y: auto;
     width: min(22rem, calc(100vw - var(--md-space-32)));
     max-height: none;
     padding: var(--md-space-8);
@@ -154,8 +156,18 @@ onBeforeUnmount(() => window.removeEventListener("resize", place))
         inset: 0 0 0 auto;
         width: min(28rem, 90vw);
         max-height: 100dvh;
-        border-radius: var(--md-shape-large) 0 0 var(--md-shape-large);
+        border-left: 1px solid var(--md-outline-variant);
+        border-radius: var(--md-shape-medium) 0 0 var(--md-shape-medium);
+        box-shadow: var(--md-elevation-level-2);
         animation-name: ui-sheet-in;
+    }
+    [data-theme="eink"] .ui-dialog[data-placement="drawer"] {
+        border-left-color: var(--md-hairline);
+        box-shadow: none;
+    }
+    [data-profile="eink"] .ui-dialog[data-placement="drawer"] {
+        border-left-color: var(--md-on-surface);
+        box-shadow: none;
     }
 }
 </style>

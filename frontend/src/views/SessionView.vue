@@ -20,7 +20,6 @@ import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch} fro
 import {useRoute, useRouter} from "vue-router"
 import {apiFetch, Unauthorized} from "../api"
 import PageNav from "../components/PageNav.vue"
-import JumpPanel from "../components/JumpPanel.vue"
 import ToolCall from "../components/ToolCall.vue"
 import {readableBottom} from "../composables/readableBottom"
 import {questionBlocks} from "../composables/questionBlocks"
@@ -39,6 +38,7 @@ import type {
 } from "../protocol"
 import {settings} from "../settings"
 import {readItem, writeItem} from "../storage"
+import {recordSession} from "../recentSessions"
 
 // The sticky header's bottom edge: below an app banner, not just its height.
 const readableTop = ref(0)
@@ -61,14 +61,15 @@ const pager = usePager(
 const eink = computed(() => settings.displayProfile === "eink")
 /** E-ink: live entries wait here until the reader taps the notice. */
 const pending = ref<RenderedEntry[]>([])
-const jumpPanelOpen = ref(false)
-const jumpOrigin = ref<HTMLElement | null>(null)
+let quickJumpOpener: ((origin: HTMLElement | null) => void) | null = null
 function openJump(origin: HTMLElement | null = document.activeElement as HTMLElement | null) {
-    if (jumpPanelOpen.value) return
-    jumpOrigin.value = origin
-    jumpPanelOpen.value = true
+    quickJumpOpener?.(origin)
 }
-provide("open-jump", openJump)
+provide("quick-jump", {
+    entries: () => shown.value,
+    select: (target: string) => selectJump(target),
+    register: (opener: ((origin: HTMLElement | null) => void) | null) => { quickJumpOpener = opener },
+})
 const shortcutsOpen = ref(false)
 const shortcutsOrigin = ref<HTMLElement | null>(null)
 function openShortcuts(origin: HTMLElement | null = document.activeElement as HTMLElement | null) {
@@ -103,6 +104,7 @@ const router = useRouter()
 const prefix = computed(() => String(route.params.prefix))
 const agent = computed(() => String(route.params.agent))
 const sessionId = computed(() => String(route.params.sessionId))
+watch([prefix, agent, sessionId], ([prefix, agent, id]) => recordSession({prefix, agent, id}), {immediate: true})
 /** Set on the subagent route: this view then shows that subagent's transcript. */
 const agentId = computed(() =>
     route.params.agentId === undefined ? null : String(route.params.agentId),
@@ -269,6 +271,16 @@ async function sendAnswers(text: string) {
     }
 }
 let queuedQuestion: number | null = null
+const shownAnswerSets = new Set<string>()
+function showNewAnswerSet(index: number) {
+    const questions = answerSet.value?.questions
+    const source = questions?.find(question => !question.older)?.sourceId ?? questions?.[index]?.sourceId
+    if (!source) return
+    const key = JSON.stringify([answerSessionKey.value, source])
+    if (shownAnswerSets.has(key)) return
+    shownAnswerSets.add(key)
+    void showQuestion(index)
+}
 let highlighted: HTMLElement[] = []
 function clearQuestionHighlight() {
     highlighted.forEach(el => el.classList.remove("question-highlight"))
@@ -523,7 +535,6 @@ onBeforeUnmount(() => {
 })
 
 function selectJump(target: string) {
-    jumpPanelOpen.value = false
     void jump(target as "start" | "latest" | "end" | `entry:${string}`)
 }
 
@@ -621,8 +632,9 @@ async function load() {
             const hash = route.hash ? route.hash.slice(1) : null
             const target = hash ? document.getElementById(hash) : null
             if (target) {
+                queuedQuestion = null
                 scrollProgrammatically(() => eink.value ? pager.goToElement(target) : target.scrollIntoView({block: "start"}))
-            } else {
+            } else if (queuedQuestion === null) {
                 scrollToEnd()
             }
             positionReady = true
@@ -768,11 +780,10 @@ watch(
                 <AgentComposer v-if="agentId === null && !chatDisabled" v-model:draft="draft" v-model:attachments="attachments" :max-files="dashboard?.state.uploads?.max_files" :uploads-enabled="dashboard?.state.uploads?.enabled ?? false" :max-file-bytes="(dashboard?.state.uploads?.max_file_mib ?? 0) * 1048576" :max-request-bytes="(dashboard?.state.uploads?.max_request_mib ?? 0) * 1048576" ref="composerEl" class="agent-composer"
                     :available="transcript.chat?.available ?? false" :set="answerSet" :answers="answerSequence?.answers" :newer="newerAnswerMessage" :answer-key="answerSessionKey"
                     :reason="transcript.chat?.message || 'Messaging is unavailable.'"
-                    :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendFreeMessage" @build-answers="captureAnswers" @send-answers="sendAnswers" @update:answers="answerSets.updateAnswers" @show="showQuestion" @discard="answerSets.dismiss()" />
+                    :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendFreeMessage" @build-answers="captureAnswers" @send-answers="sendAnswers" @update:answers="answerSets.updateAnswers" @show="showQuestion" @answer-visible="showNewAnswerSet" @discard="answerSets.dismiss()" />
             </template>
             <ReaderShortcuts v-model:open="shortcutsOpen" @close-auto-focus="restoreShortcutsFocus" />
             <PageNav :pager="pager" />
-            <JumpPanel v-if="jumpPanelOpen" :entries="shown" :origin="jumpOrigin" @close="jumpPanelOpen = false" @select="selectJump" />
         </div>
     </div>
 </template>

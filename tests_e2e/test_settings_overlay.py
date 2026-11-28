@@ -66,7 +66,9 @@ def test_settings_keeps_active_follow_at_the_live_end(
 ) -> None:
     server, transcript = open_transcript(page, make_server, tmp_path)
     page.keyboard.press("j")
-    page.get_by_role("dialog", name="Jump to").get_by_role("button", name="End", exact=True).click()
+    page.get_by_role("dialog", name="Quick settings").get_by_role(
+        "button", name="End", exact=True
+    ).click()
     assert_at_transcript_end(page)
     open_settings_overlay(page)
     with transcript.open("a") as stream:

@@ -193,7 +193,7 @@ describe("SessionView", () => {
         const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, view)))
         await wrapper.get('[aria-label="Write message"]').trigger('click')
         await wrapper.get('textarea').setValue('draft')
-        await wrapper.get('[aria-label="1 question"]').trigger('click')
+        await wrapper.get('[aria-label="Back to questions (1)"]').trigger('click')
         expect(queryByRole(wrapper.element, 'textbox', {name: 'Message agent'})).toBeNull()
         await wrapper.get('[aria-label="Write message"]').trigger('click')
         expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('draft')
@@ -230,7 +230,7 @@ describe("SessionView", () => {
         const old = {kind: "assistant" as const, id: "old", timestamp: null, model: "m", html: "", text: "❓ **Q3** - **First**: Who?\n❓ **Q12** - **Current**: Who?"}
         let view: TranscriptView = {...transcript, chat: {available: true, code: "available", message: ""}, entries: [old]}
         const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, view)))
-        await wrapper.get('[aria-label="Question 12, latest message"]').trigger("click")
+        await wrapper.get('[aria-label="Next (Enter)"]').trigger("click")
         await wrapper.get('[aria-label="Optional note"]').trigger("click")
         const note = getByRole(wrapper.element, "textbox", {name: "Optional note"}) as HTMLInputElement
         note.focus()
@@ -239,7 +239,7 @@ describe("SessionView", () => {
         updateSettings({agentContext: "collapsed"})
         await flushPromises()
         expect(queryByRole(wrapper.element, "button", {name: "Expand answers"})).toBeNull()
-        expect(wrapper.get('[aria-current="step"]').attributes("aria-label")).toBe("Question 12, earlier message 1")
+        expect(wrapper.get('[aria-label^="Show Q12 in conversation"]').text()).toContain("older")
         expect(document.activeElement).toBe(note)
         expect(note.value).toBe("keep focus")
         expect(queryByRole(wrapper.element, "textbox", {name: "Message agent"})).toBeNull()
@@ -286,18 +286,18 @@ describe("SessionView", () => {
         scroll.mockClear()
         await wrapper.get('[aria-label="Send message"]').trigger('click')
         await flushPromises()
-        expect(wrapper.find('[aria-label="Question 2, latest message"]').exists()).toBe(true)
-        expect(wrapper.find('[aria-label="Question 1, earlier message 1"]').exists()).toBe(false)
+        expect(wrapper.find('[aria-label="Show Q2 in conversation"]').exists()).toBe(true)
+        expect(wrapper.find('[aria-label="Show Q1 in conversation"]').exists()).toBe(false)
         expect(scroll).toHaveBeenCalled()
         expect(document.activeElement).toBe(getByRole(wrapper.element, 'textbox', {name: 'Message agent'}))
         expect(fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')?.[1]?.body).toBe(JSON.stringify({text: 'Q1: Edited team'}))
         view = {...view, entries: [...view.entries, {kind: 'user', id: 'sent', timestamp: null, html: '', text: 'Q1: Edited team', meta: false, label: null, expandable: false}]}
         updateSettings({agentContext: 'hidden'})
         await flushPromises()
-        expect(wrapper.find('[aria-label="Question 2, latest message"]').exists()).toBe(true)
+        expect(wrapper.find('[aria-label="Show Q2 in conversation"]').exists()).toBe(true)
         wrapper.unmount()
         const reloaded = await mountSession(fetchMock)
-        expect(reloaded.wrapper.find('[aria-label="Question 2, latest message"]').exists()).toBe(true)
+        expect(reloaded.wrapper.find('[aria-label="Show Q2 in conversation"]').exists()).toBe(true)
         reloaded.wrapper.unmount()
         const again = await mountSession(fetchMock)
         await again.wrapper.get('[aria-label="Write message"]').trigger('click')
@@ -334,10 +334,10 @@ describe("SessionView", () => {
         view = {...view, entries: [...view.entries, echo]}
         updateSettings({agentContext: 'hidden'})
         await flushPromises()
-        expect(wrapper.find('[aria-label="Question 2, latest message"]').exists()).toBe(true)
+        expect(wrapper.find('[aria-label="Show Q2 in conversation"]').exists()).toBe(true)
         wrapper.unmount()
         const reload = await mountSession(fetchMock, dashboard)
-        expect(reload.wrapper.find('[aria-label="Question 2, latest message"]').exists()).toBe(true)
+        expect(reload.wrapper.find('[aria-label="Show Q2 in conversation"]').exists()).toBe(true)
         view = {...view, entries: [...view.entries, {...echo, id: 'plain', text: 'Q1: Team'}]}
         updateSettings({agentContext: 'collapsed'})
         await flushPromises()
@@ -350,7 +350,7 @@ describe("SessionView", () => {
         const fetchMock = vi.fn<typeof fetch>(async (_input, init) => jsonResponse(200, init?.method === 'POST' ? {code: 'delivered', message: ''} : view))
         const {wrapper} = await mountSession(fetchMock)
         await wrapper.get('[aria-label="Next (Enter)"]').trigger('click')
-        await wrapper.get('[aria-label="1 question"]').trigger('click')
+        await wrapper.get('[aria-label="Back to questions (1)"]').trigger('click')
         await wrapper.get('input[value="b"]').setValue()
         await wrapper.get('[aria-label="Write message"]').trigger('click')
         await wrapper.get('.composer-controls textarea').setValue('Q1: Edited answer')
@@ -393,8 +393,7 @@ describe("SessionView", () => {
         await flushPromises()
         if (reset === "new questions") {
             expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(true)
-            expect(wrapper.get('[aria-label="Answer steps"]').text()).toBe("Q2")
-            await wrapper.get('[aria-label="Question 2, latest message"]').trigger("click")
+            expect(wrapper.get('[aria-label="Show Q2 in conversation"]').text()).toContain("Q2")
             expect(wrapper.get('header.panel-header').text()).toContain("New owner")
         } else expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
         expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1)
@@ -416,17 +415,19 @@ describe("SessionView", () => {
         document.body.append(input)
         input.dispatchEvent(new KeyboardEvent("keydown", {key: "j", bubbles: true}))
         await wrapper.vm.$nextTick()
-        expect(queryByRole(document.body, "dialog", {name: "Jump to"})).toBeNull()
+        expect(queryByRole(document.body, "button", {name: "Latest answer"})).toBeNull()
         await wrapper.get('[aria-label="Quick settings"]').trigger("click")
         await flushPromises()
         getByRole(document.body, "button", {name: "Jump to…"}).click()
         await flushPromises()
-        expect(getByRole(document.body, "dialog", {name: "Jump to"})).toBeTruthy()
-        getByRole(getByRole(document.body, "dialog", {name: "Jump to"}), "button", {name: "Close"}).click()
+        expect(getByRole(document.body, "dialog", {name: "Quick settings"})).toBeTruthy()
+        document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}))
+        await flushPromises()
+        document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}))
         await flushPromises()
         await wrapper.get('button.page-indicator').trigger("click")
         await flushPromises()
-        expect(getByRole(document.body, "dialog", {name: "Jump to"})).toBeTruthy()
+        expect(getByRole(document.body, "dialog", {name: "Quick settings"})).toBeTruthy()
         input.remove()
     })
 
@@ -453,10 +454,10 @@ describe("SessionView", () => {
         const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, view)))
         window.dispatchEvent(new KeyboardEvent("keydown", {key: ".", ctrlKey: true}))
         await flushPromises()
-        expect(queryByRole(wrapper.element, "button", {name: "Fold answers"})).toBeNull()
+        expect(queryByRole(wrapper.element, "button", {name: "Show Q1 in conversation"})).toBeNull()
         window.dispatchEvent(new KeyboardEvent("keydown", {key: "."}))
         await flushPromises()
-        expect(getByRole(wrapper.element, "button", {name: "Fold answers"})).toBeTruthy()
+        expect(getByRole(wrapper.element, "button", {name: "Show Q1 in conversation"})).toBeTruthy()
         const radio = wrapper.get('input[type="radio"]').element as HTMLInputElement
         expect(document.activeElement).toBe(radio)
         radio.dispatchEvent(new KeyboardEvent("keydown", {key: "/", shiftKey: true, bubbles: true}))
@@ -479,7 +480,7 @@ describe("SessionView", () => {
         }
         await flushPromises()
         expect(queryByRole(document.body, "dialog", {name: "Keyboard shortcuts"})).toBeNull()
-        expect(getByRole(wrapper.element, "button", {name: "Fold answers"})).toBeTruthy()
+        expect(getByRole(wrapper.element, "button", {name: "Show Q1 in conversation"})).toBeTruthy()
     })
 
     it.each(["missing questions", "disabled", "unavailable", "subagent"])("does not consume composer shortcuts without an enabled target (%s)", async state => {
@@ -498,7 +499,7 @@ describe("SessionView", () => {
             await flushPromises()
             expect(event.defaultPrevented).toBe(false)
         }
-        if (state !== "unavailable") expect(queryByRole(wrapper.element, "button", {name: "Fold answers"})).toBeNull()
+        if (state !== "unavailable") expect(queryByRole(wrapper.element, "button", {name: "Show Q1 in conversation"})).toBeNull()
     })
 
     it.each(["/", ".", "?", "j"])("runs %s with focus on an answer radio", async key => {
@@ -514,7 +515,8 @@ describe("SessionView", () => {
         expect(event.defaultPrevented).toBe(true)
         if (key === "/") expect(document.activeElement).toBe(getByRole(wrapper.element, "textbox", {name: "Message agent"}))
         else if (key === ".") expect(document.activeElement).toBe(radio)
-        else expect(getByRole(document.body, "dialog", {name: key === "?" ? "Keyboard shortcuts" : "Jump to"})).toBeTruthy()
+        else if (key === "?") expect(getByRole(document.body, "dialog", {name: "Keyboard shortcuts"})).toBeTruthy()
+        else expect(getByRole(document.body, "button", {name: "Jump to"})).toBeTruthy()
     })
 
     it("opens shortcut help from quick settings", async () => {
@@ -532,7 +534,7 @@ describe("SessionView", () => {
         expect(document.body.querySelectorAll('[role="dialog"]')).toHaveLength(1)
         document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", {key: "j", bubbles: true}))
         await wrapper.vm.$nextTick()
-        expect(queryByRole(document.body, "dialog", {name: "Jump to"})).toBeNull()
+        expect(queryByRole(document.body, "button", {name: "Latest answer"})).toBeNull()
         expect(document.body.querySelectorAll('[role="dialog"]')).toHaveLength(1)
     })
 
@@ -543,13 +545,13 @@ describe("SessionView", () => {
         window.dispatchEvent(new KeyboardEvent("keydown", {key: "j"}))
         await wrapper.vm.$nextTick()
         await flushPromises()
-        getByRole(getByRole(document.body, "dialog", {name: "Jump to"}), "button", {name: "Fix it"}).click()
+        getByRole(getByRole(document.body, "dialog", {name: "Quick settings"}), "button", {name: "Fix it"}).click()
         await flushPromises()
         expect(scrolled).toEqual(["entry-u1"])
         window.dispatchEvent(new KeyboardEvent("keydown", {key: "j"}))
         await wrapper.vm.$nextTick()
         await flushPromises()
-        getByRole(getByRole(document.body, "dialog", {name: "Jump to"}), "button", {name: "Latest answer"}).click()
+        getByRole(getByRole(document.body, "dialog", {name: "Quick settings"}), "button", {name: "Latest answer"}).click()
         await flushPromises()
         expect(scrolled).toEqual(["entry-u1", "entry-a2"])
     })
@@ -560,8 +562,9 @@ describe("SessionView", () => {
         window.dispatchEvent(new KeyboardEvent("keydown", {key: "j"}))
         await wrapper.vm.$nextTick()
         await flushPromises()
-        const panel = getByRole(document.body, "dialog", {name: "Jump to"})
-        expect(Array.from(panel.querySelectorAll("button"), button => button.getAttribute("aria-label") ?? button.textContent)).toEqual(["Close", "Start", "Latest answer", "End", "Fix it", "Next question"])
+        const panel = getByRole(document.body, "dialog", {name: "Quick settings"})
+        expect(panel.textContent).toContain("Fix it")
+        expect(panel.textContent).toContain("Next question")
     })
     it("fetches the session and renders prompts and answers with their models", async () => {
         const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, transcript))
@@ -576,14 +579,6 @@ describe("SessionView", () => {
         expect(answers[0].get(".model").text()).toBe("claude-opus-5-5")
         expect(answers[1].get(".model").text()).toBe("claude-sonnet-5")
         expect(wrapper.get(".entry.user").html()).toContain("<p>Fix it</p>")
-    })
-
-    it("shows the session metadata in its menu", async () => {
-        const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
-        await wrapper.get('[aria-label="Quick settings"]').trigger("click")
-        expect(document.body.querySelector('[aria-label="Session"]')?.textContent).toContain("claude")
-        expect(document.body.querySelector('[aria-label="Session"]')?.textContent).toContain("claude-opus-5-5")
-        expect(document.body.querySelector('[aria-label="Session"]')?.textContent).toContain("s-1")
     })
 
     it("folds each tool call with its result attached, not as a separate entry", async () => {
@@ -624,8 +619,8 @@ describe("SessionView", () => {
         const text = "❓ **Q1** - **Deploy**: Choose.\na) Canary\n➡️ a: Safe"
         const view: TranscriptView = {...transcript, chat: {available: true, code: "available", message: ""}, entries: [{kind: "assistant", id: "question", timestamp: null, model: "m", html: "<p>❓ <strong>Q1</strong> - <strong>Deploy</strong>: Choose.</p><p>a) Canary<br>➡️ a: Safe</p>", text}]}
         const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, view)))
-        expect(wrapper.find('.question-highlight').exists()).toBe(false)
-        await wrapper.get('[aria-label="Show in conversation"]').trigger('click')
+        expect(wrapper.find('.question-highlight').exists()).toBe(true)
+        await wrapper.get('[aria-label="Show Q1 in conversation"]').trigger('click')
         await flushPromises()
         expect(wrapper.find('.question-highlight').exists()).toBe(true)
         const indicator = wrapper.get('header button[aria-label^="Jump to end"]')

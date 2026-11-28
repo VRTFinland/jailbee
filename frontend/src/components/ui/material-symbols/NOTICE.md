@@ -27,6 +27,7 @@ external sprite or runtime request to Google is used.
 | back | chevron_left |
 | forward | chevron_right |
 | close | close |
+| delete | delete |
 | expand | expand_more |
 | collapse | expand_less |
 | page-up | arrow_upward |

@@ -96,7 +96,7 @@ def test_jump_panel_prompt_anchor_and_end_follow(
     page.reload()
     expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
     page.keyboard.press("j")
-    panel = page.get_by_role("dialog", name="Jump to")
+    panel = page.get_by_role("dialog", name="Quick settings")
     expect(panel).to_be_visible()
     panel.get_by_role("button", name=TITLE, exact=True).click()
     page.wait_for_function("""() => {
@@ -282,7 +282,9 @@ def test_long_answer_jump_does_not_follow_away_from_its_start(
     wait_for_scroll_settled(page)
     page.get_by_role("button", name="Quick settings").click()
     page.get_by_role("button", name="Jump to…").click()
-    page.get_by_role("dialog", name="Jump to").get_by_role("button", name="Latest answer").click()
+    page.get_by_role("dialog", name="Quick settings").get_by_role(
+        "button", name="Latest answer"
+    ).click()
     assert_latest_starts_below_header(page)
     position = page.evaluate("window.scrollY")
     with transcript.open("a") as stream:
@@ -447,7 +449,9 @@ def test_out_of_date_banner_leaves_the_session_title_bar_visible(
     # The readable area now starts below banner and header together.
     page.get_by_role("button", name="Quick settings").click()
     page.get_by_role("button", name="Jump to…").click()
-    page.get_by_role("dialog", name="Jump to").get_by_role("button", name="Latest answer").click()
+    page.get_by_role("dialog", name="Quick settings").get_by_role(
+        "button", name="Latest answer"
+    ).click()
     assert_latest_starts_below_header(page)
     page.wait_for_function(title_bar_clear)
     if profile == "eink":

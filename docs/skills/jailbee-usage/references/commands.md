@@ -494,20 +494,24 @@ stripped before paste and auditing; text blank after stripping is refused.
 Same-pane sends are serialized, not terminal typing. Transcript confirmation has
 a bounded wait and resets on reconnect/reload, without cancelling in-flight sends.
 
-Numbered questions open an answer sheet with one step per question. Opening it or
-changing steps places and highlights the current question below the title bar,
-pausing follow. Recommendation-only questions offer Yes (recommended) and Other;
+Numbered questions open an answer sheet with one step per question. The first
+visible appearance of each set per page view shows its current question and pauses
+follow, including opening a session with pending questions. A collapsed composer
+waits until answers open; edits and merges to the same set do not repeat the jump.
+Explicit opening, title activation and step changes also place and highlight the
+question: short blocks end above the composer, tall blocks start below the title
+bar, and e-ink turns to the question's page. Recommendation-only questions offer Yes (recommended) and Other;
 Other opens and focuses the note and uses its text as the answer. Optional notes
 otherwise stay behind an active-when-filled icon. Open questions retain a visible
-text field. The footer icons provide discard, note, show-in-conversation,
-previous and next, with shortcut tooltips; step dots remain. Last Next builds
+text field. The question title shows the question in the conversation; the footer offers
+discard, notes, previous and next controls. Last Next builds
 the outgoing message in the normal field, editable before Send. That send still
 completes its sources after edits. There is no summary or answer-page pagination.
 Discard requires inline confirmation with **Keep answers** or **Confirm discard
 answers**. Answer status and warnings share the composer's status row.
 Edited answers persist in this browser per session and source message;
 a newer reply merges its questions and edited drafts into one question-number-ordered
-sequence, with older sources marked by readable message labels in the step row,
+sequence, with older sources marked in the title and readable message labels in
 tooltips and accessible labels (never raw ids). Reused numbers sort earlier-source
 first after reload and carry message labels in the outgoing text; unique numbers
 keep plain `Q<n>:` lines. Merging retains the section open state, current question and
@@ -517,9 +521,10 @@ confirmed Discard or sending a free message dismisses them all. Reload restores 
 **Show in conversation** reveals the current question's own source, including
 buffered e-ink entries. Storage history is bounded; blocked storage degrades to
 an in-memory draft. Older questions remain answerable by number in free text.
-The reader opens at the transcript bottom (the last e-ink page) on navigation or
-reload, unless a message anchor is specified. Thereafter it follows new messages
-at the bottom without pulling the reader away when scrolled up.
+The reader opens at the transcript bottom (the last e-ink page), or at the current
+question when answers are visible. Explicit message anchors take precedence.
+It does not pull the reader away
+when scrolled up; e-ink follow remains opt-in.
 
 Session lists are titled by the first typed prompt, ignoring agent wrappers and
 injected context (including task notifications, `!`-mode input/output and prompt
@@ -533,29 +538,27 @@ restores it. The title-bar down arrow is quiet while following, highlighted off
 the end and badged for unseen/pending entries. It reveals pending entries and
 resumes follow at the end; no jump button floats over transcript text.
 Question/answer-start jumps leave long replies in place to read. The live session's
-agent state is labelled beside the title, static on e-ink/reduced motion and
+agent state is shown as an icon beside the title, static on e-ink/reduced motion and
 absent for past sessions.
-The right-edge ⋮ (Quick settings) menu is available on every page, with live body/code
-font-size steppers and an Auto / Light / Dark / E-ink theme cycler. Its Settings
+The right-edge ⋮ (Quick settings) menu is available on every page. Its Settings
 link opens an overlay (drawer on wide screens, bottom sheet on phones); Escape,
 × or browser Back closes it without leaving the current transcript. `/settings`
-remains available as a direct page. Both edit per-device preferences without Save. Session/subagent menus add Follow new messages (normal
-on by default, e-ink opt-in), Show thinking and Agent context; container pages add
-no contextual controls. Escape or an outside click closes the menu and restores
-focus to its icon; Escape on the native Agent context select is left to that control.
-Navigation closes the menu without restoring icon focus. Short screens paginate whole menu rows with up/down buttons,
+remains available as a direct page. Both edit per-device preferences without Save,
+including fonts, theme, follow, thinking and agent context. Session menus offer
+recent sessions, More sessions and Jump to; container pages offer filters. Escape
+or an outside click closes the menu and restores focus to its icon.
+Navigation closes the menu without restoring icon focus. On e-ink, short screens paginate whole menu rows with up/down buttons,
 PageUp/PageDown (also n/m on e-ink), never a scrolling popover; e-ink has no shadow.
-Breadcrumbs link to parent views; session menus and title tooltips expose the
-agent, models and session ID. E-ink pages through margin taps and keys, without
+Breadcrumbs link to parent views; title tooltips expose the agent, models and
+session ID. E-ink pages through margin taps and keys, without
 side or bar buttons. Page step offers 100, 90, 75, 66 or 50 percent, with an overlap
 marker on forward turns; the bottom guard remains. Jump to… or `j` lists prompts
 and links to Start, Latest answer and End. A title-bar page indicator also opens
-it on screens at least 600 px wide, hidden on narrower screens. Opening a transcript starts at its end (last e-ink
-page); explicit message anchors take precedence. Reading positions are not
-remembered. Show title bar hides the bar while leaving a floating
-⋮ and parent navigation available. That trigger then carries the follow highlight
-and unseen-count badge; its Jump to end action includes the count. No separate
-floating jump control is shown.
+the quick menu directly at that submenu on screens at least 600 px wide, hidden
+on narrower screens. Reading positions are not remembered. Show title bar hides
+the bar while leaving a floating ⋮ available. That trigger then carries the follow
+highlight and unseen-count badge; only with the bar hidden does the menu offer
+Jump to end, including its count. No separate floating jump control is shown.
 Front-page and repository container cards show an agent-state ring with words,
 one state icon per live session (also in e-ink), activity age when known, CPU (top-style percent), memory
 in use and git ahead/behind counts. Compact rings keep full-size tap targets.

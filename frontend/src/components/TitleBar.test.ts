@@ -1,3 +1,4 @@
+import {h} from "vue"
 import {config} from "@vue/test-utils"
 config.global.stubs.DialogPortal = {template: "<slot />"}
 import {flushPromises, mount} from "@vue/test-utils"
@@ -27,6 +28,16 @@ async function titleBar() {
 }
 
 describe("TitleBar breadcrumbs", () => {
+    it("shows a named icon-only status in the session title bar", async () => {
+        const {default: StatusChip} = await import("./ui/StatusChip.vue")
+        const wrapper = mount(TitleBar, {props: {title: "Session", context: "session"},
+            slots: {default: () => h(StatusChip, {status: "waiting"})},
+            global: {stubs: {QuickSettings: true, RouterLink: true}}})
+        mounted.push(wrapper)
+        const status = wrapper.get('[aria-label="waiting for you"]')
+        expect(status.attributes("title")).toBe("waiting for you")
+        expect(status.text()).toBe("")
+    })
     it("indicates paused following even without unseen messages", async () => {
         reloadSettings()
         updateSettings({showTitleBar: false})
@@ -89,15 +100,14 @@ describe("TitleBar breadcrumbs", () => {
         await wrapper.setProps({title: "Updated subagent"})
         expect(wrapper.findAll("h1").map(heading => heading.text())).toEqual(["Updated subagent"])
     })
-    it("keeps the menu and parent navigation when the bar is hidden", async () => {
+    it("keeps the lean menu when the bar is hidden", async () => {
         reloadSettings()
         updateSettings({showTitleBar: false})
-        const {wrapper, router} = await titleBar()
+        const {wrapper} = await titleBar()
         expect(wrapper.find("header").exists()).toBe(false)
         await wrapper.get('[aria-label="Quick settings"]').trigger("click")
-        await wrapper.get("a").trigger("click")
-        await flushPromises()
-        expect(router.currentRoute.value.path).toBe("/parent")
+        expect(wrapper.get('[role="dialog"]').text()).toContain("Settings")
+        expect(wrapper.find("a").exists()).toBe(false)
         updateSettings({showTitleBar: true})
     })
     it("links each named ancestor to its route and updates the current title", async () => {

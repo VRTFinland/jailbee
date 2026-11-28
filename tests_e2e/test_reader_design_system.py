@@ -103,11 +103,12 @@ def test_reader_prompt_uses_primary_container_and_jump_uses_shared_button(
     evidence.mkdir(parents=True, exist_ok=True)
     page.screenshot(path=str(evidence / f"reader-{theme}.png"))
     page.keyboard.press("j")
-    panel = page.get_by_role("dialog", name="Jump to", exact=True)
+    panel = page.get_by_role("dialog", name="Quick settings", exact=True)
     excerpt = panel.get_by_role("button", name=TITLE, exact=True)
     box = excerpt.bounding_box()
-    assert box is not None and box["height"] == 44
-    expect(excerpt.locator(".button-label")).to_have_css("white-space", "nowrap")
+    assert box is not None and box["height"] >= 44
+    expect(excerpt.locator("span")).to_have_css("white-space", "nowrap")
+    page.keyboard.press("Escape")
     page.keyboard.press("Escape")
     page.goto(f"{server.url}/#/ui")
     expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible()

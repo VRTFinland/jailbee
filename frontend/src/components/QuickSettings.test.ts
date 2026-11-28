@@ -3,13 +3,11 @@ config.global.stubs.DialogPortal = {template: "<slot />"}
 import {flushPromises, mount} from "@vue/test-utils"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 import {createMemoryHistory, createRouter} from "vue-router"
-import {reloadSettings, settings, startSettings} from "../settings"
+import {reloadSettings, settings} from "../settings"
 import QuickSettings from "./QuickSettings.vue"
-import IconButton from "./ui/IconButton.vue"
 import {DASHBOARD, Dashboard} from "../dashboard"
+import IconButton from "./ui/IconButton.vue"
 
-vi.mock("../api", () => ({logout: vi.fn().mockResolvedValue(undefined)}))
-import {logout} from "../api"
 
 const mounted: {unmount(): void}[] = []
 beforeEach(() => reloadSettings())
@@ -29,155 +27,148 @@ async function menu(context: "containers" | "session" | null = null) {
 }
 
 describe("Quick settings", () => {
-    it("offers the parent link when the title bar is hidden", async () => {
-        settings.showTitleBar = false
-        const wrapper = await menu()
-        await wrapper.setProps({parent: {label: "work", to: "/"}} as never)
-        expect(wrapper.get("a").text()).toBe("Back to work")
-    })
-    it("shows session metadata only when supplied", async () => {
+    it("keeps only daily actions in the session menu", async () => {
         const wrapper = await menu("session")
-        await wrapper.setProps({session: {agent: "codex", models: ["model-a", "model-b"], id: "session-123"}} as never)
-        expect(wrapper.get('[aria-label="Session"]').text()).toContain("codex")
-        expect(wrapper.get('[aria-label="Session"]').text()).toContain("model-a, model-b")
-        expect(wrapper.get('[aria-label="Session"]').text()).toContain("session-123")
-        await wrapper.setProps({session: null} as never)
-        expect(wrapper.find('[aria-label="Session"]').exists()).toBe(false)
-    })
-    it("edits shared persisted font sizes live and cycles Auto, Light, Dark and E-ink", async () => {
-        startSettings()
-        const wrapper = await menu()
-        await wrapper.get('[aria-label="Increase body font size"]').trigger("click")
-        await wrapper.get('[aria-label="Decrease code font size"]').trigger("click")
-        expect(settings.bodyFontSize).toBe(17)
-        expect(localStorage.getItem("jailbee.bodyFontSize")).toBe("17")
-        expect(document.documentElement.style.getPropertyValue("--font-size-code")).toBe("13px")
-        const cycle = () => wrapper.get('[aria-label^="Theme:"]')
-        expect(cycle().text()).toContain("Auto")
-        for (const theme of ["light", "dark", "eink", "auto"]) {
-            await cycle().trigger("click")
-            expect(settings.theme).toBe(theme)
-            expect(localStorage.getItem("jailbee.theme")).toBe(theme)
+        expect(wrapper.text()).toContain("Keyboard shortcuts")
+        expect(wrapper.text()).toContain("Settings")
+        for (const label of ["Body:", "Code:", "Theme:", "Follow new messages", "Show thinking", "Agent context", "Log out"]) {
+            expect(wrapper.text()).not.toContain(label)
         }
     })
 
-    it.each([true, false])("puts the signed-in device first and Log out last, including hidden title bars (%s)", async (showTitleBar) => {
+    it.each([true, false])("keeps filters and removes device and parent rows with title bar %s", async (showTitleBar) => {
         settings.showTitleBar = showTitleBar
-        settings.displayProfile = "eink"
-        const stop = vi.fn()
-        const dashboard = new Dashboard(() => ({start() {}, stop, send() {}}))
-        dashboard.start()
-        dashboard.state.device = "Reading tablet"
-        const router = createRouter({history: createMemoryHistory(), routes: [
-            {path: "/", component: {template: "<div />"}},
-            {path: "/login", name: "login", meta: {public: true}, component: {template: "<div />"}},
-        ]})
-        await router.push("/")
-        const wrapper = mount(QuickSettings, {props: {context: "containers"}, attachTo: document.body,
-            global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
-        mounted.push(wrapper)
-        await wrapper.get('[aria-label="Quick settings"]').trigger("click")
-        const rows = wrapper.findAll(".menu-row")
-        expect(rows[0].text()).toBe("Reading tablet")
-        expect(rows.at(-1)!.text()).toBe("Log out")
+        const wrapper = await menu("containers")
+        await wrapper.setProps({parent: {label: "work", to: "/"}, session: {agent: "codex", models: [], id: "123"}} as never)
+        expect(wrapper.text()).not.toContain("Back to work")
+        expect(wrapper.text()).not.toContain("Session")
+        expect(wrapper.find('[aria-label="This device"]').exists()).toBe(false)
         await wrapper.get('[aria-label="Active"]').trigger("click")
         expect(settings.containerFilter).toBe("active")
-        await rows.at(-1)!.trigger("click")
-        await flushPromises()
-        expect(logout).toHaveBeenCalled()
-        expect(stop).toHaveBeenCalled()
-        expect(router.currentRoute.value.name).toBe("login")
+        expect(wrapper.text()).toMatch(/Keyboard shortcutsSettings/)
+    })
+
+    it("shows live sessions and groups all sessions by state", async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.view = {seq: 1, gathered_at: "", columns: [], repos: [{prefix: "repo", containers: [{name: "box", state: "Running", phase: null, card: {sessions: [
+            {agent: "claude", state: "idle", session_id: "one", latest_task: "First task", activity_age_seconds: 4},
+            {agent: "claude", state: "waiting", session_id: "two", latest_task: "Needs answer", activity_age_seconds: 2},
+        ]}} as never]}]}
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: "/", component: {template: "<div />"}}]})
+        await router.push("/")
+        const wrapper = mount(QuickSettings, {props: {context: "session"}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        mounted.push(wrapper)
         await wrapper.get('[aria-label="Quick settings"]').trigger("click")
-        expect(wrapper.text()).not.toContain("Reading tablet")
-        expect(wrapper.text()).not.toContain("Log out")
+        expect(wrapper.text()).toContain("Needs answer")
+        expect(wrapper.text()).toContain("1 waiting")
+        await wrapper.findAll("button").find(button => button.text().includes("More sessions"))!.trigger("click")
+        expect(wrapper.text().indexOf("Needs answer")).toBeLessThan(wrapper.text().indexOf("First task"))
     })
 
-    it("offers only the current view's controls without a filter-enabled marker", async () => {
-        const wrapper = await menu("containers")
-        await wrapper.get('[aria-label="Active"]').trigger("click")
-        expect(localStorage.getItem("jailbee.containerFilter")).toBe("active")
-        const icon = wrapper.get('button[aria-label="Quick settings"]')
-        expect(icon.attributes("aria-describedby")).toBeUndefined()
-        expect(wrapper.text()).not.toContain("Container filter enabled")
-        expect(wrapper.get('[role="group"][aria-label="Container filter"]').findAll('button')).toHaveLength(3)
-        expect(wrapper.find('[aria-label="Show thinking"]').exists()).toBe(false)
-        await wrapper.setProps({context: "session"})
-        expect(wrapper.find('[aria-label="Active"]').exists()).toBe(false)
-        await wrapper.get('[aria-label="Show thinking"]').trigger("click")
-        expect(settings.showThinking).toBe(true)
-        await wrapper.get('[aria-label="Agent context"]').setValue("collapsed")
-        expect(settings.agentContext).toBe("collapsed")
-        await wrapper.get('[aria-label="Follow new messages"]').trigger("click")
-        expect(localStorage.getItem("jailbee.followNewMessages")).toBe("0")
-        await wrapper.setProps({context: null})
-        expect(wrapper.find(".view-heading").exists()).toBe(false)
-    })
-
-    it("activates a preference through its visible text label", async () => {
+    it("opens Jump to in place and returns focus to its row", async () => {
         const wrapper = await menu("session")
-        const label = wrapper.findAll("label").find(label => label.text() === "Show thinking")!
-        ;(label.element as HTMLLabelElement).click()
+        const jump = wrapper.get('[data-action="jump"]')
+        await jump.trigger("click")
+        expect(wrapper.text()).toContain("Latest answer")
+        expect(wrapper.text()).not.toContain("Keyboard shortcuts")
+        await wrapper.get('[role="dialog"]').trigger("keydown", {key: "Escape"})
         await flushPromises()
-        expect(settings.showThinking).toBe(true)
+        expect(wrapper.text()).toContain("Keyboard shortcuts")
+        expect(document.activeElement).toBe(wrapper.get('[data-action="jump"]').element)
+        await wrapper.get('[data-action="jump"]').trigger("click")
+        await wrapper.get('[role="dialog"]').trigger("keydown", {key: "Escape"})
+        await wrapper.get('[role="dialog"]').trigger("keydown", {key: "Escape"})
+        await flushPromises()
+        await wrapper.get('[aria-label="Quick settings"]').trigger("click")
+        expect(wrapper.text()).toContain("Keyboard shortcuts")
+        expect(wrapper.text()).not.toContain("Latest answer")
     })
 
-    it("edits the existing e-ink follow preference independently of normal follow", async () => {
-        settings.displayProfile = "eink"
+    it("offers jump to end only when the title bar is hidden", async () => {
         const wrapper = await menu("session")
-        await wrapper.get('[aria-label="Follow new messages"]').trigger("click")
-        expect(localStorage.getItem("jailbee.einkFollow")).toBe("1")
-        expect(settings.followNewMessages).toBe(true)
-        await wrapper.get('[aria-label="Follow new messages"]').trigger("click")
-        expect(settings.einkFollow).toBe(false)
+        await wrapper.setProps({canJumpToEnd: true, followCount: 2})
+        expect(wrapper.find('[aria-label="Jump to end, 2 new messages"]').exists()).toBe(false)
+        settings.showTitleBar = false
+        await flushPromises()
+        await wrapper.get('[aria-label="Jump to end, 2 new messages"]').trigger("click")
+        expect(wrapper.emitted("jump-to-end")).toHaveLength(1)
     })
 
-    it("opens with focus inside even when the first font stepper is disabled", async () => {
-        settings.bodyFontSize = 12
-        const wrapper = await menu()
-        expect(document.activeElement).toBe(wrapper.get('[aria-label="Increase body font size"]').element)
-        await wrapper.get('[aria-label="Increase body font size"]').trigger("keydown", {key: "Tab", shiftKey: true})
-        expect(document.activeElement?.textContent?.trim()).toBe("Log out")
-    })
-
-    it("paginates whole rows on a short e-ink screen and keeps keyboard focus inside", async () => {
-        settings.displayProfile = "eink"
-        vi.stubGlobal("innerHeight", 350)
-        vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-            return {top: this.classList.contains("quick-panel") ? 50 : 0, height: 50} as DOMRect
-        })
-        const wrapper = await menu("session")
-        expect(wrapper.get('[aria-label="Settings pages"]').text()).toContain("1 / 3")
-        expect(wrapper.get('[aria-label="Show thinking"]').element.closest("[hidden]")).not.toBeNull()
-        await wrapper.get('[aria-label="Next settings page"]').trigger("click")
-        expect(wrapper.get('[aria-label="Show thinking"]').element.closest("[hidden]")).toBeNull()
-        const next = wrapper.get('[aria-label="Next settings page"]')
-        await next.trigger("click")
-        expect(next.attributes("disabled")).toBeDefined()
-        await wrapper.get('[role="dialog"]').trigger("keydown", {key: "PageUp"})
-        await wrapper.get('[role="dialog"]').trigger("keydown", {key: "PageUp"})
-        expect(wrapper.get('[aria-label="Settings pages"]').text()).toContain("1 / 3")
-        ;(wrapper.get('[aria-label="Next settings page"]').element as HTMLButtonElement).focus()
-        await wrapper.get('[aria-label="Next settings page"]').trigger("keydown", {key: "Tab"})
-        expect(document.activeElement).toBe(wrapper.get('[aria-label="Decrease body font size"]').element)
-    })
-
-    it("repaginates when session metadata arrives after opening", async () => {
-        vi.stubGlobal("innerHeight", 350)
-        const styles = vi.spyOn(window, "getComputedStyle").mockReturnValue({getPropertyValue: () => "4px", paddingTop: "8px", paddingBottom: "8px", borderTopWidth: "1px", borderBottomWidth: "1px"} as unknown as CSSStyleDeclaration)
+    it("pages rows only on e-ink", async () => {
+        vi.stubGlobal("innerHeight", 180)
         const geometry = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
             return {top: this.classList.contains("quick-panel") ? 50 : 0, height: 50} as DOMRect
         })
         try {
-            const wrapper = await menu("session")
-            await wrapper.setProps({session: {agent: "codex", models: ["model"], id: "session-123"}} as never)
+            const wrapper = await menu("containers")
+            expect(wrapper.get('[aria-label="Settings pages"]').attributes("hidden")).toBeDefined()
+            settings.displayProfile = "eink"
             await flushPromises()
-            expect(wrapper.get('.view-heading').element.closest('[hidden]')).not.toBeNull()
-            expect(wrapper.get('[aria-label="Session"]').element.closest('[hidden]')).toBeNull()
+            expect(wrapper.get('[aria-label="Settings pages"]').text()).toContain("1 / ")
+            await wrapper.get('[role="dialog"]').trigger("keydown", {key: "PageDown"})
+            expect(wrapper.get('[aria-label="Settings pages"]').text()).toContain("2 / ")
+            await wrapper.get('[role="dialog"]').trigger("keydown", {key: "PageUp"})
+            expect(wrapper.get('[aria-label="Settings pages"]').text()).toContain("1 / ")
         } finally {
             geometry.mockRestore()
-            styles.mockRestore()
             vi.unstubAllGlobals()
         }
+    })
+
+    it("repaginates when menu rows appear while open on e-ink", async () => {
+        vi.stubGlobal("innerHeight", 180)
+        const geometry = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+            return {top: this.classList.contains("quick-panel") ? 50 : 0, height: 50} as DOMRect
+        })
+        try {
+            settings.displayProfile = "eink"
+            settings.showTitleBar = false
+            const wrapper = await menu("session")
+            await wrapper.setProps({canJumpToEnd: true})
+            await flushPromises()
+            expect((wrapper.get('[aria-label="Jump to end"]').element as HTMLElement).hidden).toBe(true)
+        } finally { geometry.mockRestore(); vi.unstubAllGlobals() }
+    })
+
+    it("repaginates live session changes in More sessions on e-ink", async () => {
+        vi.stubGlobal("innerHeight", 180)
+        const geometry = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+            return {top: this.classList.contains("quick-panel") ? 50 : 0, height: 50} as DOMRect
+        })
+        try {
+            settings.displayProfile = "eink"
+            const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+            const sessions = [{agent: "claude", state: "idle", session_id: "one", latest_task: "First", activity_age_seconds: 4}]
+            dashboard.state.view = {seq: 1, gathered_at: "", columns: [], repos: [{prefix: "repo", containers: [{name: "box", state: "Running", phase: null, card: {sessions}} as never]}]}
+            const router = createRouter({history: createMemoryHistory(), routes: [{path: "/", component: {template: "<div />"}}]})
+            await router.push("/")
+            const wrapper = mount(QuickSettings, {props: {context: "session"}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+            mounted.push(wrapper)
+            await wrapper.get('[aria-label="Quick settings"]').trigger("click")
+            await wrapper.get('[data-action="sessions"]').trigger("click")
+            dashboard.state.view.repos[0]!.containers[0]!.card!.sessions!.push({agent: "claude", state: "waiting", session_id: "two", latest_task: "Second", activity_age_seconds: 1} as never)
+            await flushPromises()
+            const second = wrapper.findAll('.session-row').find(row => row.text().includes("Second"))!
+            expect((second.element as HTMLElement).hidden).toBe(true)
+        } finally { geometry.mockRestore(); vi.unstubAllGlobals() }
+    })
+
+    it("returns to the visible origin page from a submenu on e-ink", async () => {
+        vi.stubGlobal("innerHeight", 180)
+        const geometry = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+            return {top: this.classList.contains("quick-panel") ? 50 : 0, height: 50} as DOMRect
+        })
+        try {
+            settings.displayProfile = "eink"
+            const wrapper = await menu("session")
+            await wrapper.get('[role="dialog"]').trigger("keydown", {key: "PageDown"})
+            await wrapper.get('[data-action="jump"]').trigger("click")
+            await wrapper.get('[data-action="back"]').trigger("click")
+            await flushPromises()
+            const jump = wrapper.get('[data-action="jump"]').element as HTMLElement
+            expect(jump.hidden).toBe(false)
+            expect(document.activeElement).toBe(jump)
+        } finally { geometry.mockRestore(); vi.unstubAllGlobals() }
     })
 
     it("does not restore trigger focus on navigation", async () => {
@@ -220,12 +211,6 @@ describe("Quick settings", () => {
         await flushPromises()
         await wrapper.get('.settings-action').trigger("click")
         expect(openSettings).toHaveBeenCalledWith(wrapper.get('button[aria-label="Quick settings"]').element)
-    })
-
-    it("closes on Escape from a focused select", async () => {
-        const wrapper = await menu("session")
-        await wrapper.get('select').trigger('keydown', {key: 'Escape'})
-        expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
     })
 
     it("opens from the icon, closes by icon, Escape and backdrop, and restores focus", async () => {

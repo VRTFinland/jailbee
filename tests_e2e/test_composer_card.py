@@ -69,7 +69,8 @@ def test_attachment_chip_theme_and_error_styles(
     )
     if theme == "eink":
         style = chip.evaluate(
-            "el => { const s = getComputedStyle(el); return [s.backgroundColor, s.borderTopColor, s.borderTopWidth] }"
+            "el => { const s = getComputedStyle(el); "
+            "return [s.backgroundColor, s.borderTopColor, s.borderTopWidth] }"
         )
         assert style == ["rgba(0, 0, 0, 0)", "rgb(0, 0, 0)", "1px"]
 
@@ -186,7 +187,11 @@ def test_open_answers_allow_message_and_keep_reader_geometry(
     composer = page.get_by_role("textbox", name="Message agent")
     composer.fill("Independent message")
     expect(panel).to_be_hidden()
-    page.get_by_role("button", name="2 questions").click()
+    back = page.get_by_role("button", name="Back to questions (2)")
+    expect(back).to_be_visible()
+    back_box = back.bounding_box()
+    assert back_box is not None and back_box["width"] < 70
+    back.click()
     expect(panel.get_by_role("textbox", name="Answer", exact=True)).to_have_value("Saved answer")
     panel.get_by_role("button", name="Write message").click()
     expect(composer).to_have_value("Independent message")
