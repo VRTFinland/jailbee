@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests_e2e.flows import pause_reader_follow
 from tests_e2e.server import E2EServer
 from tests_e2e.test_session_reading import TITLE, open_transcript, wait_for_scroll_settled
 
@@ -32,7 +33,7 @@ def test_margin_taps_and_keys_work_without_page_chrome(
     open_transcript(page, make_server, tmp_path)
     use_eink(page, old_mode)
     expect(page.get_by_role("navigation", name="Pages")).to_have_count(0)
-    page.evaluate("window.scrollTo(0, 0)")
+    pause_reader_follow(page)
     wait_for_scroll_settled(page)
     page.locator(".tap-zone.forward").click(position={"x": 5, "y": 150})
     page.wait_for_function("window.scrollY > 0")

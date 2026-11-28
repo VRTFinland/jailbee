@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests_e2e.flows import pause_reader_follow
 from tests_e2e.server import E2EServer
 from tests_e2e.test_session_reading import TITLE, open_transcript, record, wait_for_scroll_settled
 
@@ -44,7 +45,9 @@ def test_opens_and_reloads_at_end_even_after_reading_earlier_content(
             const [current, total] = text.split('/').map(Number);
             return current > 1 && current === total;
         }""")
+    pause_reader_follow(page)
     page.evaluate("window.scrollTo(0, 500)")
+    page.wait_for_function("() => window.scrollY === 500")
     wait_for_scroll_settled(page)
     page.evaluate("window.dispatchEvent(new Event('pagehide'))")
     page.reload()

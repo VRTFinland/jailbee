@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests_e2e.flows import pause_reader_follow
 from tests_e2e.server import E2EServer
 from tests_e2e.test_answer_panel import open_questions
 from tests_e2e.test_reading_position import assert_at_transcript_end
@@ -27,7 +28,9 @@ def test_arriving_questions_preserve_reading_position(
     panel = page.get_by_role("complementary", name="Answer questions")
     panel.get_by_role("button", name="Discard answers", exact=True).click()
     panel.get_by_role("button", name="Confirm discard answers").click()
+    pause_reader_follow(page, from_end=False)
     page.evaluate("window.scrollTo(0, 200)")
+    page.wait_for_function("() => window.scrollY === 200")
     wait_for_scroll_settled(page)
     position = page.evaluate("window.scrollY")
     indicator = page.get_by_role("button", name="Jump to page", exact=True)

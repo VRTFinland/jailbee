@@ -11,6 +11,7 @@ from playwright.sync_api import Page, expect
 
 from jailbee.orchestration.view import ChildView
 from tests.web_fakes import container, repo_group, snapshot_of
+from tests_e2e.flows import pause_reader_follow
 from tests_e2e.server import E2EServer
 from tests_e2e.test_session_reading import TITLE, open_transcript, wait_for_scroll_settled
 
@@ -47,7 +48,7 @@ def open_paged_transcript(
     )
     page.reload()
     expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
-    page.evaluate("window.scrollTo(0, 0)")
+    pause_reader_follow(page)
     wait_for_scroll_settled(page)
 
 
@@ -143,7 +144,7 @@ def test_hidden_session_title_keeps_page_turns_contiguous(
     page.reload()
     expect(page.locator(".title-bar")).to_have_count(0)
     expect(page.locator(".entry.assistant")).to_have_count(24)
-    page.evaluate("window.scrollTo(0, 0)")
+    pause_reader_follow(page, title_visible=False)
     wait_for_scroll_settled(page)
     before = reading_area(page)
     assert before["top"] == 0

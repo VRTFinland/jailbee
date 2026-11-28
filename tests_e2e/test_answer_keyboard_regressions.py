@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests_e2e.flows import pause_reader_follow
 from tests_e2e.server import E2EServer
 from tests_e2e.test_answer_panel import open_questions
 from tests_e2e.test_session_reading import record
@@ -86,7 +87,7 @@ def test_eink_page_letters_with_focused_radio(
     page.keyboard.press(".")
     radio = page.get_by_role("radio", name="a) Canary")
     expect(radio).to_be_focused()
-    page.evaluate("window.scrollTo(0, 0)")
+    pause_reader_follow(page, from_end=False)
     before = page.evaluate("window.scrollY")
     page.keyboard.press("m")
     page.wait_for_function("before => window.scrollY > before", arg=before)

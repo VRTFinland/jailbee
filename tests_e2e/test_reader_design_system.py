@@ -8,6 +8,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from tests_e2e.server import E2EServer
+from tests_e2e.flows import pause_reader_follow
 from tests_e2e.test_session_reading import TITLE, open_transcript
 
 
@@ -94,8 +95,7 @@ def test_reader_prompt_uses_primary_container_and_jump_uses_shared_button(
         probe.remove();
         return style.backgroundColor === expected;
     }""")
-    page.evaluate("window.scrollTo(0, 0)")
-    page.wait_for_function("window.scrollY === 0")
+    pause_reader_follow(page)
     jump = page.get_by_role("button", name="Jump to end, following paused", exact=True)
     expect(jump).to_have_attribute("data-variant", "tonal")
     expect(jump.locator("svg[aria-hidden='true']")).to_have_count(1)
