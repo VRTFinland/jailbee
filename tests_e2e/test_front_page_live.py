@@ -702,9 +702,7 @@ def test_protocol_mismatch_on_reconnect_reloads_the_page(server: E2EServer, page
     expect(page.get_by_role("link", name="before", exact=True)).to_be_visible()
     expect(page.get_by_text("Connecting…", exact=True)).to_have_count(0)
     open_settings_overlay(page)
-    expect(page.get_by_label("Name shown in Settings")).to_have_value(
-        re.compile(r"^Chrome on ")
-    )
+    expect(page.get_by_label("Name shown in Settings")).to_have_value(re.compile(r"^Chrome on "))
     page.keyboard.press("Escape")
     server.push(snapshot_of(repo_group("work", container("work-live-after-reload", "work"))))
     expect(page.get_by_role("link", name="live-after-reload", exact=True)).to_be_visible()

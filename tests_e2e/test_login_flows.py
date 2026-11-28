@@ -79,9 +79,7 @@ def test_authenticator_code_signs_in(make_server: Callable[..., E2EServer], page
 
     expect(page.get_by_role("heading", name="JailBee", exact=True)).to_be_visible()
     open_settings_overlay(page)
-    expect(page.get_by_label("Name shown in Settings")).to_have_value(
-        re.compile(r"^Chrome on ")
-    )
+    expect(page.get_by_label("Name shown in Settings")).to_have_value(re.compile(r"^Chrome on "))
     page.keyboard.press("Escape")
     expect(page.get_by_text("No repositories.")).to_be_visible()
 
@@ -158,9 +156,7 @@ def test_login_asks_for_no_name_and_settings_shows_the_derived_one(
     log_in_with_pin(page, server.url, server.pin.current)
 
     open_settings_overlay(page)
-    expect(page.get_by_label("Name shown in Settings")).to_have_value(
-        re.compile(r"^Chrome on ")
-    )
+    expect(page.get_by_label("Name shown in Settings")).to_have_value(re.compile(r"^Chrome on "))
     page.keyboard.press("Escape")
 
 
@@ -211,7 +207,9 @@ def test_drawer_logout_failure_can_be_retried_without_a_stale_history_entry(
     browser_errors.expect(
         "console", "Failed to load resource: the server responded with a status of 503"
     )
-    page.route("**/api/logout", lambda route: route.fulfill(status=503, json={"error": "unavailable"}))
+    page.route(
+        "**/api/logout", lambda route: route.fulfill(status=503, json={"error": "unavailable"})
+    )
     drawer = page.get_by_role("dialog", name="Settings", exact=True)
     drawer.get_by_role("button", name="Log out", exact=True).click()
     expect(drawer.get_by_role("alert")).to_have_text("Could not log out. Please try again.")
@@ -243,9 +241,7 @@ def test_admin_revocation_closes_the_live_socket_and_returns_to_login(
     """)
     log_in_with_pin(page, server.url, server.pin.current)
     open_settings_overlay(page)
-    expect(page.get_by_label("Name shown in Settings")).to_have_value(
-        re.compile(r"^Chrome on ")
-    )
+    expect(page.get_by_label("Name shown in Settings")).to_have_value(re.compile(r"^Chrome on "))
     page.keyboard.press("Escape")
     (session,) = list_sessions(server.engine)
     document_started = page.evaluate("performance.timeOrigin")
