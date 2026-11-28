@@ -271,7 +271,8 @@ async function sendAnswers(text: string) {
 let queuedQuestion: number | null = null
 const shownAnswerSets = new Set<string>()
 function showNewAnswerSet(index: number) {
-    const source = answerSet.value?.questions.find(question => !question.older)?.sourceId
+    const questions = answerSet.value?.questions
+    const source = questions?.find(question => !question.older)?.sourceId ?? questions?.[index]?.sourceId
     if (!source) return
     const key = JSON.stringify([answerSessionKey.value, source])
     if (shownAnswerSets.has(key)) return
@@ -629,6 +630,7 @@ async function load() {
             const hash = route.hash ? route.hash.slice(1) : null
             const target = hash ? document.getElementById(hash) : null
             if (target) {
+                queuedQuestion = null
                 scrollProgrammatically(() => eink.value ? pager.goToElement(target) : target.scrollIntoView({block: "start"}))
             } else if (queuedQuestion === null) {
                 scrollToEnd()
