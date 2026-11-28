@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable
 from dataclasses import replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from jailbee.state_service.protocol import Snapshot, UserNotification
 
@@ -21,6 +21,25 @@ def source_key(source: str, *identity: str) -> str:
 class NotificationProducer:
     def __init__(self, entries: Iterable[UserNotification] = ()) -> None:
         self.entries = {entry.key: entry for entry in entries}
+        self._hook_bodies: dict[str, str] = {}
+        self._pending_hooks: dict[str, tuple[datetime, str]] = {}
+        self._session_keys: dict[tuple[str, str | None, str | None, str, str | None], str] = {}
+
+    def ingest(self, entry: UserNotification) -> bool:
+        """Consume a host-validated spool entry without duplicating waiting notices."""
+        if entry.source and entry.source.startswith("hook:") and entry.session:
+            identity = (entry.container, entry.session, entry.agent, entry.prefix, entry.repo_root)
+            key = self._session_keys.get(identity)
+            if key is not None:
+                body = entry.body or entry.title
+                waiting = self.entries.get(key)
+                if waiting is not None and not waiting.resolved:
+                    self._hook_bodies[key] = body
+                    return self.publish(replace(waiting, body=body))
+                # Gathered waiting can lag the hook. Stale attention wording is not a new message.
+                self._pending_hooks[key] = (entry.created_at + timedelta(seconds=30), body)
+                return False
+        return self.publish(entry)
 
     def publish(self, entry: UserNotification) -> bool:
         """Insert or refine a source; preserve the original creation time while pending."""
@@ -37,11 +56,17 @@ class NotificationProducer:
         if held is None or held.resolved:
             return False
         self.entries[key] = replace(held, resolved=True)
+        self._hook_bodies.pop(key, None)
         return True
 
     def observe(self, snapshot: Snapshot) -> bool:
         active: set[str] = set()
         changed = False
+        self._pending_hooks = {
+            key: pending for key, pending in self._pending_hooks.items()
+            if pending[0] > snapshot.gathered_at
+        }
+        self._session_keys.clear()
         for group in snapshot.groups:
             for container in group.containers:
                 for summary in container.agent_status:
@@ -54,6 +79,9 @@ class NotificationProducer:
                             summary.agent,
                             session.session_id,
                         )
+                        waiting_key = source_key("waiting", *identity)
+                        self._session_keys[(container.name, session.session_id, summary.agent, group.prefix,
+                                            str(group.repo_root) if group.repo_root else None)] = waiting_key
                         template = UserNotification(
                             key="",
                             type="waiting",
@@ -67,7 +95,10 @@ class NotificationProducer:
                             agent=summary.agent,
                         )
                         if session.state == "waiting":
-                            key = source_key("waiting", *identity)
+                            key = waiting_key
+                            pending = self._pending_hooks.pop(key, None)
+                            if pending is not None:
+                                self._hook_bodies[key] = pending[1]
                             active.add(key)
                             changed |= self.publish(
                                 replace(
@@ -77,7 +108,7 @@ class NotificationProducer:
                                     title=(
                                         f"{container.name}: session {session.session_id} is waiting"
                                     ),
-                                    body=session.latest_task,
+                                    body=self._hook_bodies.get(key, session.latest_task),
                                 )
                             )
                         if session.questions_known:

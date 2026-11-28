@@ -6,6 +6,9 @@
     "SessionEnd": [
       {"hooks": [{"type": "command", "command": "jailbee inbox hook session-end"}]}
     ],
+    "Notification": [
+      {"hooks": [{"type": "command", "command": "jailbee hook notification"}]}
+    ],
     "PermissionRequest": [
       {"hooks": [{"type": "command", "command": "jailbee inbox hook permission-request"}]}
     ],
