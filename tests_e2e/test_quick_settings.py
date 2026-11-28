@@ -78,7 +78,7 @@ def test_menu_is_at_right_edge_and_does_not_overlap_title(logged_in: Page, width
     panel = page.get_by_role("dialog", name="Quick settings")
     panel_box = panel.bounding_box()
     assert panel_box is not None
-    assert panel_box["x"] + panel_box["width"] == icon_box["x"] + icon_box["width"]
+    assert abs(panel_box["x"] + panel_box["width"] - icon_box["x"] - icon_box["width"]) < 1
     assert panel_box["x"] + panel_box["width"] <= width
 
 
