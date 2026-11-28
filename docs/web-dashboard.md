@@ -292,7 +292,7 @@ The composer starts collapsed on mobile widths and expanded on desktop. Use
 draft. An explicit show/hide choice is remembered on this device when browser
 storage is available. The card shows either the answer sheet or the message field,
 never both. **Write message** switches to the field without losing answers;
-the pending-question chip switches back. A new active set opens answer mode.
+the **Back to questions (N)** question icon and count badge switch back. A new active set opens answer mode.
 When collapsed, only a floating edit icon remains at the reader's bottom-right,
 with a badge counting pending questions; there is no bar or reserved status row. Unavailability reasons appear on expansion. If you hide the composer
 during a send, expanding again shows its result only while it is still fresh
@@ -305,10 +305,10 @@ In answers, option letters or arrow keys select, `y` accepts a yes recommendatio
 Enter advances (the last Next fills the message field), Shift+Enter goes back, and Tab reaches
 the note. In a free-text answer, Shift+Enter inserts a newline instead: press
 Esc, then Shift+Enter to go back. Escape from a note returns to that question's
-answer control; from a free answer it leaves the field, and elsewhere it folds
-answers. During discard confirmation, Escape means **Keep answers**. Escape from
+answer control; from a free answer it leaves the field, and elsewhere it hides
+the composer. During discard confirmation, Escape means **Keep answers**. Escape from
 **Message agent** moves to **Hide composer** without losing the draft. Both modes
-use a close (×) icon for **Hide composer**; hiding keeps the draft. On phones,
+use a collapse-content icon for **Hide composer**; hiding keeps the draft. On phones,
 the composer reaches the safe-area edges with tighter inner padding and gaps to
 leave more room for the message; touch targets stay at least 48px. E-ink retains
 its page-turn margins, and tablet/desktop spacing is unchanged. Hiding the
@@ -349,22 +349,27 @@ offers an answer sheet. Switch to **Write message** or hide the entire card to r
 answers; discarding is separate. The conversation remains scrollable, and e-ink
 uses hairlines without animation.
 
-The sheet shows one question at a time. Opening it yourself and moving between questions
-highlights the full question block, pausing follow. In normal scrolling the block's
-bottom sits just above the composer so earlier context stays visible; a question
-taller than the reading area starts below the title bar instead. E-ink keeps its
-pager placement. A newly
-arriving question set or an initially open sheet never moves your reading position. Use
-the title-bar down arrow to return to the live end. Recommended lettered choices
+The sheet shows one question at a time. The first time an answer set is visible
+in this page view, its current question is highlighted in the conversation and
+following pauses. This also applies when opening a session with pending questions;
+a collapsed composer waits until answers are opened. Updates to the same set do
+not pull you back. Opening the sheet yourself and moving between questions also
+shows the current question. In normal scrolling the full block's bottom sits just
+above the composer so earlier context stays visible; a question taller than the
+reading area starts below the title bar instead. E-ink turns to the question's page.
+Use the title-bar down arrow to return to the live end. Recommended lettered choices
 are preselected; a recommendation-only question offers **Yes (recommended)** and
 **Other**. Other opens and focuses the note, whose text becomes the answer.
 Questions without options or a recommendation keep a visible answer field.
 The optional note is otherwise collapsed behind its icon; an existing note opens
 automatically and marks the icon active.
 
-The compact title row and step dots retain question and source context. Footer
-icons offer **Discard answers**, note, **Show in conversation**, **Previous** and
-**Next**, with accessible names and shortcut tooltips. Discarding requires inline
+The compact question title is a button: activate it to show the current question
+in the conversation. Its tooltip retains the full question text, and earlier
+sources are marked **older**. There are no step dots or separate fold control.
+Only the question and its options scroll; the header and footer stay visible.
+Footer icons offer **Discard answers** (trash), note, **Previous** and **Next**,
+with accessible names and shortcut tooltips. Discarding requires inline
 confirmation with **Keep answers** or **Confirm discard answers**. On the last
 question, Next first returns to any unanswered question. When all answers are filled,
 it fills the normal message field with one `Q12: a` line per question
@@ -386,7 +391,7 @@ into one sequence, ordered by question number and then source age (earlier first
 agent reuses a number across messages, only those outgoing answer lines include
 an earlier/latest-message label to disambiguate them. Untouched older sets drop out.
 Merging preserves the section's open state, current question and input focus. The
-step row marks older questions with readable message labels, never raw message ids. **Show in conversation** reveals the current question's own source, including
+title marks older questions with readable message labels, never raw message ids. Activating the question title reveals its own source, including
 entries waiting in the e-ink new-message buffer. A newer-message notice warns that
 the context may have moved on. One Send answers the whole sequence in one message;
 confirmed Discard removes every source draft. Sending a free message also dismisses
@@ -743,13 +748,26 @@ allowed, so the current dashboard only reads.
 ## Themes and display profile
 
 Open **Quick settings** from the **⋮** menu at the right edge of the title bar on any page.
-Body and code font-size steppers apply immediately; the theme button cycles
-**Auto / Light / Dark / E-ink**. Auto follows the device's colour scheme, including
-changes while the page is open. Theme colours and display profile remain independent.
-The front-page and repository menus offer container filters; session and subagent
-menus offer **Follow new messages**, **Show thinking**, and **Agent context**.
-Container pages have no contextual section. Follow edits the preference for the
-current display profile: on by default for normal displays, opt-in for e-ink.
+It contains daily navigation, then plain **Keyboard shortcuts** and **Settings** rows.
+Front-page and repository menus retain their container filters. In the transcript
+reader it starts with up to three other live sessions most recently opened on
+this device, filled by recent activity when needed. Ended sessions are omitted.
+Each row shows the task (or agent name), container and state; selecting it opens
+that transcript. **More sessions** lists every live session, grouped waiting,
+working and idle, highlights the current session and counts waiting sessions.
+This bounded recent history stays in this browser only; blocked storage still
+allows the activity-based list.
+
+**Jump to** opens an in-place submenu with Start, Latest answer, End and user
+prompts. A back row or Escape returns to the main menu; Escape there closes it.
+Closing resets the menu. Normal displays scroll long menus; e-ink pages each view
+with whole-row pages, up/down buttons, PageUp/PageDown and **n**/**m**.
+
+Font sizes, theme, follow, show thinking, agent context, device name and log out
+live only in Settings. Theme **Auto** follows the device's colour scheme,
+including changes while the page is open. Theme colours and display profile
+remain independent. Follow edits the preference for the current display profile:
+on by default for normal displays, opt-in for e-ink.
 
 **Settings** opens a drawer on wide screens or a bottom sheet on phones without
 leaving the current view. Close it with ×, Escape or browser Back; the transcript
@@ -757,13 +775,12 @@ and live follow remain in place. A direct `/settings` link still opens the setti
 page. Settings include display profile and the login session's name.
 Both surfaces edit one live settings store; display choices need no Save and are
 stored in per-device localStorage (in memory when storage is blocked). Existing
-container filter preferences are preserved. Escape, the icon, or a click outside
-the popover closes it and returns focus to the icon. Escape on a closed Agent
-context select also dismisses the menu; an open native select handles Escape first.
-Navigation closes the menu without returning focus to the icon. Tab stays inside the open
-popover. Short screens split the menu into whole-row pages with up/down buttons
-and PageUp/PageDown; e-ink also supports **n** (previous) and **m** (next). There is
-no scrolling popover. E-ink uses large touch targets and no shadow.
+container filter preferences are preserved. The desktop drawer has medium corners,
+a quiet open-edge border and a level-2 shadow; e-ink uses a hairline and no shadow.
+The phone bottom sheet is unchanged. Escape, the icon, or a click outside the quick
+menu closes it and returns focus to the icon. Navigation closes it without returning
+focus to the icon. Tab stays inside the open popover. Entering a submenu focuses
+its first row; going back restores focus to its originating row.
 
 **Agent context** controls the agent's own wrapper records in a transcript:
 task notifications, system reminders (including the ones Claude Code appends to
@@ -792,14 +809,16 @@ the transcript's end, using the pager's last content page rather than continuous
 scrolling. It is off by default and remembered on this device. The front page refreshes every
 minute, or immediately when you tap **Refresh**.
 
-Opening, navigating to or reloading a session transcript starts at the bottom;
-e-ink starts on the last page. An explicit message anchor takes precedence.
+Opening, navigating to or reloading a session transcript starts at the bottom
+(the last page on e-ink), unless an answer set is visible: then it shows the current
+question. An explicit message anchor takes precedence.
 After opening, the usual follow behaviour applies: new messages stay in view at
 the end without pulling the reader down when they have scrolled up.
 
 Session transcripts keep their title in a compact sticky breadcrumb bar while you
-read. The title tooltip and the menu's Session section show the agent, all models
-and session ID. Breadcrumb links return to the repository or parent session.
+read. The title tooltip shows the agent, all models and session ID. Breadcrumb
+segments share shrinking space evenly and ellipsize; the current title stays bold.
+Breadcrumb links return to the repository or parent session.
 A down-arrow icon in the title bar shows the follow state without covering the
 transcript. It is quiet at the end while following, highlighted when the end is
 off-screen, and carries a count badge for unseen or held-back messages. Activating
@@ -809,9 +828,10 @@ and multi-frame touch or trackpad gestures follow the same rule. Blank jump-alig
 space is not unread content and is cleared on send or return to the end.
 **Latest answer** remains available in **Jump to…**.
 
-The title bar also shows the live agent session's state as a labelled chip:
-working, waiting, idle, shell or error. Working pulses gently except with the
-e-ink profile or reduced motion. Past sessions have no live-state chip.
+The title bar also shows the live agent session's state as an icon-only chip;
+its tooltip and accessible name retain the state words. Other status chips keep
+their words. Working pulses gently except with the e-ink profile or reduced
+motion. Past sessions have no live-state chip.
 
 A truncated title retains its accessible heading name.
 Page turns reserve the header, bottom controls and device safe-area inset, even
@@ -827,12 +847,13 @@ bar opens **Jump to…**; narrower screens omit the counter. **Page step** selec
 100, 90, 75, 66 or 50 percent of the readable height; overlapping forward turns
 briefly mark the previous page boundary with a hairline.
 
-**Jump to…** in the menu or the `j` key opens a list of user prompts, with links
-to Start, Latest answer and End. Opening a transcript starts at its end (the last page on e-ink); an explicit
-message anchor takes precedence. Reading positions are not remembered. **Show title bar** can hide the bar for more reading space; the
-floating ⋮ remains available and offers a way back to the parent. With the title
-bar hidden, that existing menu trigger shows the follow highlight and unseen-count
-badge; its **Jump to end** action includes the count and restores follow. There is
+**Jump to** in the menu, the page counter or the `j` key opens the quick menu's
+Jump to submenu, with user prompts and Start, Latest answer and End. There is no
+separate Jump dialog. Reading positions are not remembered. **Show title bar**
+can hide the bar for more reading space; the floating ⋮ remains available.
+Only with the title bar hidden does the menu offer **Jump to end**; its trigger
+shows the follow highlight and unseen-count badge, and the action includes the
+count and restores follow. There is
 no separate floating jump control. The live agent-state chip and page indicator
 are omitted while the title bar is hidden.
 
@@ -888,4 +909,5 @@ Keep authentication on behind a proxy. Every request the server sees comes
 from the proxy, which is why [source addresses are never trusted](security.md#web-dashboard-authentication).
 An SSH tunnel (`ssh -L 8910:127.0.0.1:8910 host`) works the same way.
 
-The compact title bar provides breadcrumb links to parent views. In a transcript, the title tooltip and the Session section of Quick settings show the agent, models and session ID.
+The compact title bar provides breadcrumb links to parent views. In a transcript,
+the title tooltip shows the agent, models and session ID.
