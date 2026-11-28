@@ -642,7 +642,8 @@ def test_multipart_unicode_text_has_same_character_limit_as_json(home, monkeypat
     from jailbee.agent_input import Outcome
 
     send = Mock(return_value=Outcome("delivered", "Delivered"))
-    monkeypatch.setattr("jailbee.web.chat.send", send)
+    monkeypatch.setattr("jailbee.web.chat.target", lambda *args: (None, Mock(), "alpha-1"))
+    monkeypatch.setattr("jailbee.web.chat.send_to_target", send)
     snap = snapshot_of(repo_group("alpha", container("alpha-1", agent_status=live(SESSION_A))))
     pin = PinHolder(generate=pin_sequence())
     deps = WebDeps(
@@ -663,7 +664,7 @@ def test_multipart_unicode_text_has_same_character_limit_as_json(home, monkeypat
         assert response.json()["code"] == "delivered"
 
 
-def test_upload_spools_close_when_target_resolution_raises(home, monkeypatch):
+def test_upload_body_is_not_spooled_when_target_resolution_raises(home, monkeypatch):
     from jailbee.web import uploads
 
     captured = []
@@ -696,8 +697,7 @@ def test_upload_spools_close_when_target_resolution_raises(home, monkeypatch):
             f"/api/repos/alpha/sessions/claude/{SESSION_A}/messages", files={"files": ("a", b"abc")}
         )
         assert response.status_code == 500
-    assert len(captured) == 1
-    assert captured[0].closed
+    assert captured == []
 
 
 def test_multipart_upload_respects_disabled_setting(home):
