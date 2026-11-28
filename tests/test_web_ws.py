@@ -247,7 +247,9 @@ def test_card_settings_adds_unseen_surface_defaults(started, monkeypatch) -> Non
         ws.receive_json()
         ws.send_json({"type": "set_card_settings", "v": PROTOCOL_VERSION, "card": [], "popup": []})
         assert ws.receive_json()["card"] == []
-        monkeypatch.setattr(card_settings, "FIELDS", card_settings.FIELDS + (("future", "Future", False, True),))
+        monkeypatch.setattr(
+            card_settings, "FIELDS", (*card_settings.FIELDS, ("future", "Future", False, True))
+        )
         ws.send_json({"type": "get_card_settings", "v": PROTOCOL_VERSION})
         result = ws.receive_json()
         assert result["card"] == []

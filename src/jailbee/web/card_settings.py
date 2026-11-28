@@ -52,14 +52,22 @@ def load(engine: Engine) -> tuple[list[str] | None, list[str] | None]:
         row = session.get(ViewPrefs, "web")
         if row is None:
             return None, None
-        seen = _decode(row.seen_card_fields) if row.seen_card_fields is not None else list(LEGACY_NAMES)
+        seen = (
+            _decode(row.seen_card_fields)
+            if row.seen_card_fields is not None
+            else list(LEGACY_NAMES)
+        )
         seen = seen if seen is not None else list(LEGACY_NAMES)
 
         def resolved(raw: str | None, surface: int) -> list[str] | None:
             selected = _decode(raw)
             if selected is None:
                 return None
-            return [field[0] for field in FIELDS if field[0] in selected or (field[0] not in seen and field[surface])]
+            return [
+                field[0]
+                for field in FIELDS
+                if field[0] in selected or (field[0] not in seen and field[surface])
+            ]
 
         return resolved(row.card_fields, 2), resolved(row.popup_fields, 3)
 

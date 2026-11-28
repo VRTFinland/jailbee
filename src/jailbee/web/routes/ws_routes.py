@@ -245,7 +245,9 @@ async def _receive(
                                         "popup_default": popup_default,
                                         "card_available": n != "metadata",
                                     }
-                                    for n, label, card_default, popup_default in card_settings.FIELDS
+                                    for n, label, card_default, popup_default in (
+                                        card_settings.FIELDS
+                                    )
                                 ],
                                 card=card,
                                 popup=popup,
