@@ -559,11 +559,16 @@ and that bump can never be checked out with its submodule. After the
 transport, `fetch`, `checkout`, `pull` and `merge` check the gitlinks of every
 incoming superproject commit (those on no host branch yet; a merge is compared
 with its first parent) and warn, naming the commit, the submodule path and the
-gitlink, when the host sub-repo lacks that commit or holds it on no ref. The
-transfer itself goes ahead. `pull` then keeps the container instead of
-destroying it, because the container may be the last place holding the old
-commit: recover there by merging it back into the submodule branch (`git -C
-<path> merge <sha>`) or keeping it on a branch (`git -C <path> branch keep/<sha>
+gitlink, when the host sub-repo lacks that commit or holds it on no ref. A
+commit on one of the container's remote-tracking refs is published upstream
+and is not reported. The transfer itself goes ahead. The findings are recorded
+on the container (`user.jailbee.dangling_gitlinks`) and rechecked by every
+later transport from it, so a `pull` after a `fetch` that already placed the
+host branch still reports them; a transport that brings the commits clears
+the record. While it is set, `pull` keeps the container instead of destroying
+it, because the container may be the last place holding the old commit:
+recover there by merging it back into the submodule branch (`git -C <path>
+merge <sha>`) or keeping it on a branch (`git -C <path> branch keep/<sha>
 <sha>`), then transport again. Never rebase or amend a submodule commit a
 gitlink already names; join parallel submodule lines with a merge instead.
 Only top-level submodules are checked.

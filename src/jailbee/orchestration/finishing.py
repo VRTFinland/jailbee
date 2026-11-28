@@ -42,7 +42,7 @@ def complete(
     ctx: ActionContext, child: Node | None, orchestrator: Node, item: PendingFinish
 ) -> tuple[InboxMessage, str]:
     """Import and mark for later cleanup; never write to an inbox here."""
-    from jailbee import lifecycle, sync
+    from jailbee import lifecycle, submodules, sync
     from jailbee.git import GitError
     from jailbee.orchestration import child_outbox, importing
     from jailbee.orchestration.actions import CHILD_EXEC_TIMEOUT_S, _child_head
@@ -61,8 +61,14 @@ def complete(
         )
     elif child.config.get(labels.SPAWNED_BY) != orchestrator.full:
         error = f"stale done report: {item.child_short} is no longer this orchestrator's child"
-    elif child.config.get(labels.LAST_IMPORT) == item.done_sha and importing.imported_ref_matches(
-        ctx, orchestrator, f"refs/jailbee/from/{item.child_short}/{item.branch}", item.done_sha
+    elif (
+        child.config.get(labels.LAST_IMPORT) == item.done_sha
+        # Open dangling gitlinks (#194) are rechecked by a new transport: the
+        # recovery (a submodule branch) leaves the superproject SHA unchanged.
+        and not child.config.get(submodules.DANGLING_GITLINKS_LABEL)
+        and importing.imported_ref_matches(
+            ctx, orchestrator, f"refs/jailbee/from/{item.child_short}/{item.branch}", item.done_sha
+        )
     ):
         ref = f"refs/jailbee/from/{item.child_short}/{item.branch}"
         oid = item.done_sha

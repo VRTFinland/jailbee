@@ -271,3 +271,38 @@ def test_import_reports_dangling_gitlinks_found_after_the_transport(
     assert order.find.call_args.args == (ctx.cfg.repo_root, SHA)
     expected = submodules.format_dangling_gitlinks([finding], source="fix-1")
     assert out == done(f"imported as {REF} at {'b' * 12}\n\n{expected}")
+
+
+@pytest.mark.parametrize("host_has_target_head", [True, False])
+def test_import_check_skips_the_orchestrators_own_history(
+    tmp_path: Path, mocker: MockerFixture, host_has_target_head: bool
+) -> None:
+    """#194 review: only the child's new commits are this import's to check."""
+    from jailbee import sync
+
+    ctx = _ctx(tmp_path)
+    prefix = ctx.cfg.container_prefix
+    mocker.patch(
+        "jailbee.lifecycle.resolve_container_name",
+        side_effect=lambda c, i, s: f"{prefix}-{s}",
+    )
+    mocker.patch("jailbee.lifecycle.container_repo_dir", return_value="/repo")
+    ctx.incus.with_exec_timeout.return_value.config_get.return_value = None  # type: ignore[attr-defined]
+    mocker.patch("jailbee.sync._container_is_running", return_value=True)
+    mocker.patch("jailbee.sync._container_head_oid", return_value="c" * 40)
+    mocker.patch("jailbee.sync.git.has_commit", return_value=host_has_target_head)
+    mocker.patch(
+        "jailbee.sync.fetch_from_container",
+        return_value=sync.FetchResult(
+            branch="fix-1", old_oid="d" * 40, new_oid=SHA, base_oid=None, commits_added=1
+        ),
+    )
+    mocker.patch("jailbee.submodules.transport_submodules_to_host", return_value={})
+    mocker.patch("jailbee.submodules._container_submodule_paths", return_value=[])
+    find = mocker.patch("jailbee.submodules.find_dangling_gitlinks", return_value=[])
+    mocker.patch("jailbee.sync.push_to_container", return_value=_result().push)
+
+    importing.handle_import(ctx, _manifest())
+
+    expected = ("d" * 40, "c" * 40) if host_has_target_head else ("d" * 40,)
+    assert find.call_args.kwargs["exclude"] == expected

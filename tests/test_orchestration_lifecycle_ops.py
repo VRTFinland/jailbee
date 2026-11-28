@@ -1418,3 +1418,29 @@ def test_stop_end_to_end_does_not_force_other_errors(
     assert out.state == "refused"
     assert "storage failure" in out.detail
     assert rig.incus.stop.call_count == 1
+
+
+@pytest.mark.parametrize("force", [False, True])
+def test_destroy_guard_keeps_a_child_with_open_dangling_gitlinks(
+    tmp_path: Path, seams: dict[str, MagicMock], force: bool
+) -> None:
+    """#194: the child may be the last holder of the old submodule commits."""
+    from jailbee.submodules import DANGLING_GITLINKS_LABEL
+
+    rig = Rig(
+        tmp_path,
+        running=True,
+        config={
+            labels.LAST_IMPORT: "aaa",
+            DANGLING_GITLINKS_LABEL: '[["c","s","sub","g","missing"]]',
+        },
+    )
+    out = actions.handle_destroy(rig.ctx(), _destroy(force=force))
+    if force:
+        assert out == Outcome("done", "child `c1` destroyed")
+        seams["destroy"].assert_called_once()
+    else:
+        assert out.state == "refused"
+        assert "holds submodule commits that imported gitlinks name" in out.detail
+        assert "use force: true" in out.detail
+        seams["destroy"].assert_not_called()

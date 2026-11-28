@@ -16,6 +16,7 @@ chooses loud failure over silent drift.
 
 from __future__ import annotations
 
+import json
 import posixpath
 import re
 from collections.abc import Callable
@@ -2067,6 +2068,12 @@ def transport_submodules_to_host(
     return {path: repo for path, repo in located.items() if path}
 
 
+#: Source-container label holding the dangling-gitlink findings still open
+#: (JSON). Rechecked on every later transport from that container and cleared
+#: once they resolve; while set, the container must not be cleaned up (#194).
+DANGLING_GITLINKS_LABEL = "user.jailbee.dangling_gitlinks"
+
+
 @dataclass(frozen=True)
 class DanglingGitlink:
     """An incoming superproject commit whose gitlink the host cannot resolve.
@@ -2084,31 +2091,52 @@ class DanglingGitlink:
     state: Literal["missing", "unreachable"]
 
 
+def dangling_to_label(items: list[DanglingGitlink]) -> str:
+    """Serialize findings for `DANGLING_GITLINKS_LABEL` ("" when none)."""
+    if not items:
+        return ""
+    return json.dumps(
+        [[d.commit, d.subject, d.path, d.gitlink, d.state] for d in items],
+        separators=(",", ":"),
+    )
+
+
+def dangling_from_label(value: object) -> list[DanglingGitlink]:
+    """Parse `DANGLING_GITLINKS_LABEL`; unset or unreadable entries are dropped."""
+    if not isinstance(value, str) or not value.strip():
+        return []
+    try:
+        rows = json.loads(value)
+    except ValueError:
+        return []
+    found: list[DanglingGitlink] = []
+    for row in rows if isinstance(rows, list) else []:
+        if (
+            isinstance(row, list)
+            and len(row) == 5
+            and all(isinstance(v, str) for v in row)
+            and row[4] in ("missing", "unreachable")
+        ):
+            found.append(DanglingGitlink(row[0], row[1], row[2], row[3], row[4]))
+    return found
+
+
 _RECORD = "\x1e"
 
 
-def find_dangling_gitlinks(
-    repo_root: Path, tip: str, *, run: GitRun = git.run_capture
-) -> list[DanglingGitlink]:
-    """Gitlinks set by commits reachable from `tip` but no host branch (#194).
+def _incoming_gitlinks(
+    run: GitRun, root: str, tip: str, exclude: tuple[str, ...]
+) -> list[tuple[str, str, str, str]]:
+    """(commit, subject, path, gitlink) set by commits in `tip --not ...`.
 
-    Run after the submodule transport: a gitlink an incoming commit (or a
-    merge, against its first parent) records must then name a commit some
-    ref in the host sub-repo holds. A rewritten submodule commit (rebase,
-    amend) that a bump already recorded fails that — the transport carries
-    refs, and no ref holds the old commit any more. Top-level submodules
-    only; a sub-repo the host does not have is skipped, as nothing was
-    transported for it. Each (path, gitlink) is reported once, at the oldest
-    commit that records it. Never raises for an unreadable history: an
-    unknown answer is no finding.
+    Merges count against their first parent; each (path, gitlink) once, at
+    the oldest commit. `-z` keeps paths unquoted whatever they contain.
     """
-    root = str(repo_root)
     ok, out = run(
         root,
         [
-            "-c",
-            "core.quotePath=false",
             "log",
+            "-z",
             "--reverse",
             "--no-renames",
             "--raw",
@@ -2119,6 +2147,7 @@ def find_dangling_gitlinks(
             "--not",
             "--branches",
             "--remotes",
+            *exclude,
         ],
     )
     if not ok:
@@ -2126,31 +2155,65 @@ def find_dangling_gitlinks(
     incoming: list[tuple[str, str, str, str]] = []
     seen: set[tuple[str, str]] = set()
     commit = subject = ""
-    # Not splitlines(): it also splits on the \x1e record mark.
-    for line in out.split("\n"):
-        if line.startswith(_RECORD):
-            commit, _, subject = line[len(_RECORD) :].partition(" ")
+    tokens = iter(out.split("\0"))
+    for token in tokens:
+        token = token.lstrip("\n")
+        if token.startswith(_RECORD):
+            commit, _, subject = token[len(_RECORD) :].partition(" ")
             continue
-        if not line.startswith(":") or "\t" not in line:
+        if not token.startswith(":"):
             continue
-        meta, _, path = line.partition("\t")
-        fields = meta[1:].split()
+        path = next(tokens, "")
+        fields = token[1:].split()
         if len(fields) < 5 or fields[1] != "160000" or fields[4][:1] not in {"A", "M", "T"}:
             continue
-        gitlink = fields[3]
-        if (path, gitlink) not in seen:
-            seen.add((path, gitlink))
-            incoming.append((commit, subject, path, gitlink))
+        if (path, fields[3]) not in seen:
+            seen.add((path, fields[3]))
+            incoming.append((commit, subject, path, fields[3]))
+    return incoming
+
+
+def find_dangling_gitlinks(
+    repo_root: Path,
+    tip: str,
+    *,
+    exclude: tuple[str, ...] = (),
+    recheck: tuple[DanglingGitlink, ...] = (),
+    published: Callable[[str, str], bool] | None = None,
+    run: GitRun = git.run_capture,
+) -> list[DanglingGitlink]:
+    """Gitlinks the host sub-repos cannot resolve after a transport (#194).
+
+    Checks the gitlinks set by commits reachable from `tip` but from no host
+    branch, remote-tracking ref or `exclude` commit (already checked), plus
+    every finding in `recheck` (an earlier transport's, from the source's
+    label), so a finding stays open until a transport resolves it. A gitlink
+    must name a commit some ref in the host sub-repo holds: a rewritten
+    submodule commit (rebase, amend) that a bump already recorded fails that,
+    as the transport carries refs and no ref holds the old commit any more.
+    `published(path, sha)` asks the source whether the commit is on one of
+    its remote-tracking refs: an upstream commit is fetched from upstream,
+    not carried, so it is no finding.
+
+    Top-level submodules only; a sub-repo the host does not have is skipped,
+    as nothing was transported for it. An unreadable history is no finding.
+    """
+    root = str(repo_root)
+    candidates = [(d.commit, d.subject, d.path, d.gitlink) for d in recheck]
+    known = {(path, gitlink) for _, _, path, gitlink in candidates}
+    candidates += [
+        c for c in _incoming_gitlinks(run, root, tip, exclude) if (c[2], c[3]) not in known
+    ]
     found: list[DanglingGitlink] = []
     superproject = superproject_subrepo(repo_root)
     subs: dict[tuple[str, str], HostSubRepo | None] = {}
-    for commit, subject, path, gitlink in incoming:
-        names = dict((p, n) for n, p in _gitmodules_paths_at(run, root, commit))
+    for commit, subject, path, gitlink in candidates:
+        names = {p: n for n, p in _gitmodules_paths_at(run, root, commit)}
         name = names.get(path, path)
         if (path, name) not in subs:
             try:
                 subs[(path, name)] = locate_host_subrepo(superproject, path, name)
-            except SubmoduleError:
+            except (SubmoduleError, OSError):
                 subs[(path, name)] = None
         sub = subs[(path, name)]
         if sub is None:
@@ -2158,9 +2221,28 @@ def find_dangling_gitlinks(
         present, unreached = run(str(sub.root), ["rev-list", "-n", "1", gitlink, "--not", "--all"])
         if present and not unreached.strip():
             continue
+        if published is not None and published(path, gitlink):
+            continue
         state: Literal["missing", "unreachable"] = "unreachable" if present else "missing"
         found.append(DanglingGitlink(commit, subject, path, gitlink, state))
     return found
+
+
+def published_in_container(
+    incus: Incus, container: str, repo_dir: str, *, uid: int
+) -> Callable[[str, str], bool]:
+    """`published` for `find_dangling_gitlinks`: is `sha` on a remote-tracking
+    ref of the container's sub-repo at `path`? Unknown counts as no."""
+    run = _container_runner(incus, container, uid=uid)
+
+    def published(path: str, sha: str) -> bool:
+        ok, out = run(
+            posixpath.join(repo_dir, path),
+            ["for-each-ref", "--count=1", "--contains", sha, "refs/remotes"],
+        )
+        return ok and bool(out.strip())
+
+    return published
 
 
 def format_dangling_gitlinks(items: list[DanglingGitlink], *, source: str) -> str:

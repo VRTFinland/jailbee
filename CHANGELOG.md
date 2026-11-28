@@ -14,9 +14,12 @@ before editing `## Unreleased`.
   import, warn when an incoming superproject commit records a submodule commit
   the host does not hold on a ref — typically one rebased or amended after the
   bump — naming the commit, submodule and gitlink and how to recover it.
-  `pull` and a child's `done` keep the source container so the old commit can
-  still be recovered there. The orchestration skills now forbid rewriting
-  submodule commits a gitlink names
+  Commits published on the source's remote-tracking refs are not reported.
+  The findings stay recorded on the source container and are rechecked by
+  every later transfer until resolved; meanwhile `pull` cleanup, a child's
+  `done` and an orchestrator `destroy` (without `force`) keep the container
+  so the old commit can still be recovered there. The orchestration skills
+  now forbid rewriting submodule commits a gitlink names
   ([#194](https://github.com/VRTFinland/jailbee/issues/194)).
 - Open container files from transcript links and the container's Files browser.
   The file drawer renders Markdown, highlighted source and images, supports

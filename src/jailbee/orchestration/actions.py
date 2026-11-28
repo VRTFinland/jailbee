@@ -1457,9 +1457,17 @@ def _handle_restart_locked(ctx: ActionContext, m: Manifest) -> Outcome:
 
 
 def destroy_guard(ctx: ActionContext, child: Node) -> str | None:
-    """Keep unimported commits, dirty trees and staged GitHub writes."""
+    """Keep unimported commits, dirty trees, staged GitHub writes and the
+    submodule commits only this child may still hold (#194)."""
+    from jailbee import submodules
     from jailbee.orchestration import child_outbox
 
+    if child.config.get(submodules.DANGLING_GITLINKS_LABEL):
+        return (
+            f"child `{child.short}` holds submodule commits that imported gitlinks name "
+            "but the host lacks; recover them in the child and import again "
+            "(use force: true to destroy anyway)"
+        )
     reason = (
         f"child `{child.short}` has commits that were never imported "
         "(use force: true to destroy anyway)"

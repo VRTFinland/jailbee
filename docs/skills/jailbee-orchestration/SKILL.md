@@ -699,8 +699,9 @@ jailbee inbox send message --to fix-issue-12 --reply-to h-3fa9c012 --text "Use t
    Submodule commits are already local; run `git submodule update` after
    merging so the working trees match their gitlinks.
    A report warning that superproject commits record submodule commits the
-   host lacks keeps the child: have it merge or branch the named commits and
-   send `done` again before you merge. When you join submodule lines
+   host lacks keeps the child, and `destroy` refuses it without `force`: have
+   it merge or branch the named commits and send `done` again (the same SHA
+   is fine) before you merge. When you join submodule lines
    yourself, merge; never rebase or amend a submodule commit that a gitlink
    (yours or a child's) already names.
    Before reusing an imported `refs/jailbee/from/<child>/<branch>`, merge it

@@ -848,3 +848,30 @@ def test_done_dangling_reason_survives_a_pending_child_outbox(
     assert msg.on_done == "keep"
     assert "submodule gitlinks dangle" in (msg.on_done_reason or "")
     assert "outbox could not be checked" in (msg.on_done_reason or "")
+
+
+def test_same_sha_done_with_open_dangling_gitlinks_imports_again(
+    tmp_path: Path, mocker: MockerFixture
+) -> None:
+    """#194: a recovery on a submodule branch leaves the superproject SHA as it
+    was, so a same-SHA `done` must transport and recheck, not take the shortcut."""
+    from jailbee.submodules import DANGLING_GITLINKS_LABEL
+
+    rig = _make(tmp_path, mocker)
+    rig.ctx.sender = Node(
+        CHILD,
+        "fix-1",
+        True,
+        {
+            **rig.ctx.sender.config,
+            labels.ON_DONE: "destroy",
+            labels.LAST_IMPORT: SHA,
+            DANGLING_GITLINKS_LABEL: '[["c","s","sub","g","missing"]]',
+        },
+    )
+    mocker.patch("jailbee.sync._container_ref_oid", return_value=SHA)
+    out = messages.handle_message(rig.ctx, _done())
+    rig.import_child.assert_called_once()
+    msg = rig.insert_store.call_args.args[2]
+    assert msg.imported_sha == SHA and msg.on_done == "destroy"
+    assert out.state == "done" and "will be destroyed" in out.detail

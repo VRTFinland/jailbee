@@ -1563,7 +1563,7 @@ def sync_refs_from_container(
         submodules.transport_submodules_to_host(cfg, incus, full_name, short, repo_dir=repo_dir)
     except submodules.SubmoduleError as exc:
         raise SyncError(str(exc)) from exc
-    dangling = _dangling_gitlinks(cfg, fetch_result.new_oid)
+    dangling = _dangling_gitlinks(cfg, incus, full_name, repo_dir, fetch_result)
 
     target = as_name or _container_pr_branch(incus, full_name) or fetch_result.branch
     fetched_ref = f"refs/jailbee/{short}/{fetch_result.branch}"
@@ -2010,9 +2010,42 @@ def checkout_submodules_in_container(
     return resolved, report
 
 
-def _dangling_gitlinks(cfg: Config, tip: str) -> tuple[DanglingGitlink, ...]:
-    """Check the gitlinks just fetched with `tip`, after the submodule transport."""
-    return tuple(submodules.find_dangling_gitlinks(Path(cfg.repo_root), tip))
+def _dangling_gitlinks(
+    cfg: Config,
+    incus: Incus,
+    container: str,
+    repo_dir: str,
+    fetch_result: FetchResult,
+    *,
+    exclude: tuple[str | None, ...] = (),
+) -> tuple[DanglingGitlink, ...]:
+    """Check the gitlinks just fetched from `container`, after the submodule
+    transport, and keep its `DANGLING_GITLINKS_LABEL` in step (#194).
+
+    The label carries open findings across transports: each one is rechecked
+    until a transport resolves it, however the range of new commits moves
+    (a host branch placed by `fetch`, a later `pull`, a same-SHA `done`).
+    The previous fetch of the same ref (`fetch_result.old_oid`) and the
+    `exclude` commits bound the range of new commits to check.
+    """
+    label = submodules.DANGLING_GITLINKS_LABEL
+    current = incus.config_get(container, label)
+    found = submodules.find_dangling_gitlinks(
+        Path(cfg.repo_root),
+        fetch_result.new_oid,
+        exclude=tuple(x for x in (fetch_result.old_oid, *exclude) if x),
+        recheck=tuple(submodules.dangling_from_label(current)),
+        published=submodules.published_in_container(
+            incus, container, repo_dir, uid=cfg.container_user.uid
+        ),
+    )
+    value = submodules.dangling_to_label(found)
+    if value != (current if isinstance(current, str) else ""):
+        if value:
+            incus.config_set(container, label, value)
+        else:
+            incus.config_unset(container, label)
+    return tuple(found)
 
 
 def _with_anchors(
@@ -2107,7 +2140,7 @@ def merge_from_container(
         submodules.transport_submodules_to_host(cfg, incus, full_name, short, repo_dir=repo_dir)
     except submodules.SubmoduleError as exc:
         raise SyncError(str(exc)) from exc
-    dangling = _dangling_gitlinks(cfg, fetch_result.new_oid)
+    dangling = _dangling_gitlinks(cfg, incus, full_name, repo_dir, fetch_result)
 
     if target == current:
         # In-place path: HEAD IS the target branch.
@@ -3428,7 +3461,17 @@ def merge_container_into_container(
             )
     except submodules.SubmoduleError as exc:
         raise SyncError(str(exc)) from exc
-    dangling = _dangling_gitlinks(cfg, fetch_result.new_oid)
+    # The target's own history was checked when it arrived; only the
+    # source's new commits are this transport's to check.
+    target_head = _container_head_oid(incus, target_full, target_repo_dir, uid=uid)
+    dangling = _dangling_gitlinks(
+        cfg,
+        incus,
+        source_full,
+        source_repo_dir,
+        fetch_result,
+        exclude=(target_head if git.has_commit(cfg.repo_root, target_head) else None,),
+    )
 
     push_result = push_to_container(
         cfg,

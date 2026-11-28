@@ -10062,7 +10062,7 @@ def test_merge_from_container_reports_dangling_gitlinks_of_the_fetched_tip(
 
     result = sync.merge_from_container(cfg, incus, "feat-x")
 
-    find.assert_called_once_with(cfg.repo_root, "new")
+    assert find.call_args.args == (cfg.repo_root, "new")
     assert result.dangling_gitlinks == (_DANGLING,)
 
 
@@ -10081,3 +10081,72 @@ def test_cleanup_keeps_a_container_whose_merged_gitlinks_dangle(mocker, make_cfg
     destroy.assert_not_called()
     assert result.destroyed is False
     assert "submodule commits the host lacks" in (result.skipped_reason or "")
+
+
+def test_pull_fast_forward_path_carries_the_dangling_gitlinks(mocker, make_cfg, tmp_path):
+    cfg = make_cfg(tmp_path)
+    incus = mocker.MagicMock()
+    incus.config_get.side_effect = lambda n, k: {"user.jailbee.base_branch": "dev"}.get(k)
+    mocker.patch("jailbee.sync.fetch_from_container", return_value=_fake_fetch("feat/x"))
+    mocker.patch("jailbee.lifecycle.resolve_container_name", return_value="p-feat-x")
+    mocker.patch("jailbee.lifecycle.container_repo_dir", return_value="/repo")
+    mocker.patch("jailbee.sync.submodules.transport_submodules_to_host")
+    mocker.patch("jailbee.sync.submodules.place_branches_from_commit")
+    mocker.patch("jailbee.sync.git.get_current_branch", return_value="main")
+    mocker.patch("jailbee.sync.git.rev_parse", side_effect=["aaa", "bbb"])
+    mocker.patch("jailbee.sync.git.fast_forward_branch", return_value=True)
+    mocker.patch("jailbee.sync.refresh_bases_for", return_value=())
+    mocker.patch("jailbee.submodules.find_dangling_gitlinks", return_value=[_DANGLING])
+
+    result = sync.merge_from_container(cfg, incus, "feat-x")
+
+    assert result.dangling_gitlinks == (_DANGLING,)
+
+
+def test_pull_checkout_path_carries_the_dangling_gitlinks(mocker, make_cfg, tmp_path):
+    mocker.patch("jailbee.git.merge_ref")
+    mocker.patch("jailbee.lifecycle.container_repo_dir", return_value="/repo")
+    mocker.patch("jailbee.sync.submodules.transport_submodules_to_host")
+    mocker.patch("jailbee.sync._move_host_head", side_effect=lambda cfg, *, op, **kw: op())
+    mocker.patch("jailbee.submodules.find_dangling_gitlinks", return_value=[_DANGLING])
+
+    result = _drive_merge_via_checkout(mocker, tmp_path, make_cfg, ff="auto")
+
+    assert result.dangling_gitlinks == (_DANGLING,)
+
+
+def test_dangling_label_is_written_and_cleared_on_the_source(mocker, make_cfg, tmp_path):
+    cfg = make_cfg(tmp_path)
+    incus = mocker.MagicMock()
+    stored = submodules.dangling_to_label([_DANGLING])
+    incus.config_get.return_value = stored
+    find = mocker.patch("jailbee.submodules.find_dangling_gitlinks", return_value=[])
+    fetched = sync.FetchResult("b", "old", "new", "old", 1)
+
+    assert sync._dangling_gitlinks(cfg, incus, "p-c", "/repo", fetched, exclude=("t", None)) == ()
+
+    assert find.call_args.kwargs["recheck"] == (_DANGLING,)
+    assert find.call_args.kwargs["exclude"] == ("old", "t")
+    incus.config_unset.assert_called_once_with("p-c", submodules.DANGLING_GITLINKS_LABEL)
+    incus.config_set.assert_not_called()
+
+    incus.config_get.return_value = None
+    find.return_value = [_DANGLING]
+    sync._dangling_gitlinks(cfg, incus, "p-c", "/repo", fetched)
+    incus.config_set.assert_called_once_with("p-c", submodules.DANGLING_GITLINKS_LABEL, stored)
+
+
+def test_published_asks_the_containers_remote_tracking_refs(mocker):
+    incus = mocker.MagicMock()
+    incus.exec.return_value = "refs/remotes/origin/main\n"
+    published = submodules.published_in_container(incus, "p-c", "/repo", uid=1000)
+
+    assert published("deps/lib", "a" * 40) is True
+    args = incus.exec.call_args
+    assert args.args[0] == "p-c"
+    assert args.args[1] == [
+        "git", "-C", "/repo/deps/lib", "for-each-ref", "--count=1", "--contains", "a" * 40,
+        "refs/remotes",
+    ]  # fmt: skip
+    incus.exec.return_value = ""
+    assert published("deps/lib", "a" * 40) is False
