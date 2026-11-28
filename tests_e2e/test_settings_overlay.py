@@ -87,9 +87,16 @@ def test_settings_preserves_reader_and_live_updates(
 ) -> None:
     page.set_viewport_size({"width": width, "height": 800})
     server, transcript = open_transcript(page, make_server, tmp_path)
-    page.evaluate("window.scrollTo(0, 600)")
+    # Interrupt the initial end jump with reader input, not a scrollTo that can
+    # still be classified as part of the programmatic jump's settling frames.
+    assert_at_transcript_end(page)
+    page.mouse.wheel(0, -1500)
+    expect(
+        page.get_by_role("button", name="Jump to end, following paused", exact=True)
+    ).to_have_attribute("data-variant", "tonal")
     wait_for_scroll_settled(page)
     position = page.evaluate("window.scrollY")
+    assert position > 0
     url = page.url
     open_settings_overlay(page)
     dialog = page.get_by_role("dialog", name="Settings", exact=True)
