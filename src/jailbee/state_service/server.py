@@ -562,7 +562,11 @@ class StateServer:
             owner_id=client.dashboard_id,
             cwd_root=(root if client.transport != "none" else request.cwd_root or root),
             excluded_prefixes=(
-                sorted(client.excluded_prefixes | frozenset(request.excluded_prefixes))
+                sorted(
+                    client.excluded_prefixes
+                    | frozenset(request.excluded_prefixes)
+                    | frozenset(policy.excluded_repos)
+                )
                 if client.transport != "none"
                 else list(request.excluded_prefixes)
             ),
@@ -761,6 +765,8 @@ class StateServer:
     def _in_scope(self, entry: ActionEntry, client: _Client) -> bool:
         # Output bursts reuse a read-scope decision. Refresh/reconnect or the
         # short TTL revalidates changed policy/registrations; writes never cache.
+        if client.transport != "none" and self._repo_free_action(entry.argv):
+            return self._resolve_action_scope(entry, client)
         now = self._clock()
         if now >= client.action_scope_until:
             client.action_scope.clear()
@@ -773,9 +779,20 @@ class StateServer:
         if client.transport != "none":
             try:
                 if self._repo_free_action(entry.argv):
+                    from jailbee.global_config import (
+                        default_global_config_path,
+                        load_global_config,
+                    )
+
+                    config, _ = load_global_config(default_global_config_path())
+                    policy = getattr(config.remote, client.transport)
+                    excluded = client.excluded_prefixes | frozenset(policy.excluded_repos)
+                    # Repo-free output/questions may name every repository the
+                    # command could touch. Never replay a broader action scope.
                     return (
                         client.cwd_root is None
                         and Path(entry.cwd).resolve() == Path.home().resolve()
+                        and excluded.issubset(entry.excluded_prefixes)
                     )
                 root, prefix = self._remote_repo(client, entry.repo_root, entry.cwd)
             except (ValueError, OSError):

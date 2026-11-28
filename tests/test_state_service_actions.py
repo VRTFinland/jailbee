@@ -2326,6 +2326,90 @@ def test_naive_persisted_timestamp_does_not_prevent_service_start(runtime_dir, t
         client.close()
 
 
+@pytest.mark.parametrize("stored", [[], ["private"], ["private", "extra"]])
+def test_global_action_replay_and_answers_require_receivers_full_scope(
+    runtime_dir, monkeypatch, stored
+):
+    from pathlib import Path
+
+    from jailbee.global_config import GlobalConfig
+    from jailbee.prompt_channel import CommandEnd, Prompt
+    from jailbee.state_service import paths
+    from tests.test_state_server import Running
+
+    config = GlobalConfig(remote={"web": {"commands": {"mode": "full"}}})
+    monkeypatch.setattr("jailbee.global_config.load_global_config", lambda *a: (config, []))
+    answers = []
+
+    class Child:
+        stdout = None
+
+        def __init__(self, sock):
+            def ask():
+                channel = CommandEnd(sock)
+                answers.append(channel.ask(lambda n: Prompt(n, "confirm", "Stop private-one?")))
+                channel.close()
+
+            self.thread = threading.Thread(target=ask, daemon=True)
+            self.thread.start()
+
+        def wait(self):
+            self.thread.join(10)
+            return 0
+
+        def kill(self):
+            pass
+
+    paths.ensure_runtime_dir()
+    Running(
+        FakeGatherer(), paths.socket_path(),
+        action_spawn=lambda *a, **kw: Child(kw["prompt_sock"]),
+    )
+    local = StateClient(None, dashboard_id="local", version="v1", spawn=lambda: None)
+    remote = StateClient(
+        None, dashboard_id="web", transport="web", excluded_prefixes=("private",),
+        version="v1", spawn=lambda: None,
+    )
+    local.start()
+    try:
+        local.wait_first_snapshot(3)
+        home = str(Path.home().resolve())
+        local.run_action(RunAction(
+            191, ["stop", "--all"], home, "Host", "local", "none", home, "",
+            excluded_prefixes=stored,
+        ))
+        _until(lambda: 191 in local.action_questions())
+        # A late connection exercises retained replay, not only live broadcasting.
+        remote.start()
+        remote.wait_first_snapshot(3)
+        _until(lambda: remote.action_connection() is not None)
+        question = local.action_questions()[191]
+        if "private" in stored:
+            assert 191 in remote.action_entries()
+            assert remote.action_questions()[191].can_answer
+            # Writes must revalidate a policy narrowed after a permitted replay.
+            config.remote.web.excluded_repos = ["newly-private"]
+        else:
+            assert 191 not in remote.action_entries()
+            assert not remote.action_questions()
+        remote.answer_action_question(191, question.question_id, True)
+        remote.action_view("accounts")  # Ordered socket boundary after the answer attempt.
+        assert not answers
+        assert 191 in local.action_questions()
+        local.answer_action_question(191, question.question_id, True)
+        _until(lambda: bool(answers))
+        _until(lambda: local.action_entries()[191].finished)
+        remote.dismiss_action(191)
+        remote.action_view("accounts")
+        assert 191 in local.action_entries()
+    finally:
+        pending = local.action_questions().get(191)
+        if pending:
+            local.answer_action_question(191, pending.question_id, True)
+        local.close()
+        remote.close()
+
+
 @pytest.mark.parametrize("argv", [["stop", "--all"], ["resume"]])
 def test_web_global_action_is_repo_free_and_retains_excluded_scope(
     runtime_dir, tmp_path, monkeypatch, argv
