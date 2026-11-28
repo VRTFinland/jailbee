@@ -1,26 +1,30 @@
 """Desktop delivery at the terminal dashboard's notifier/output boundary."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from io import StringIO
 
 from jailbee.dashboard.desktop_notifications import TerminalNotifier
-from jailbee.state_service.protocol import UserNotification
 from jailbee.global_config import TerminalNotificationConfig
+from jailbee.state_service.protocol import UserNotification
 
 
 def test_forced_osc9_sanitizes_untrusted_terminal_controls():
     stream = StringIO()
-    notifier = TerminalNotifier(settings=TerminalNotificationConfig(method="osc", osc9=True), stream=stream)
+    notifier = TerminalNotifier(
+        settings=TerminalNotificationConfig(method="osc", osc9=True), stream=stream
+    )
     notifier.update({"key": notice(title="Bad\x1b]2;title\x07\nnext", body="body;\x9c\x1b\\end")})
     assert stream.getvalue() == "\x1b]9;Bad ]2 title next: body end\x07"
     notifier.close()
 
 
 def test_disabled_types_and_off_emit_nothing():
-    for settings in (TerminalNotificationConfig(enabled=False),
-                     TerminalNotificationConfig(method="off"),
-                     TerminalNotificationConfig(types=[]),
-                     TerminalNotificationConfig()):
+    for settings in (
+        TerminalNotificationConfig(enabled=False),
+        TerminalNotificationConfig(method="off"),
+        TerminalNotificationConfig(types=[]),
+        TerminalNotificationConfig(),
+    ):
         stream = StringIO()
         notifier = TerminalNotifier(settings=settings, stream=stream)
         notifier.update({"key": notice(type="action_succeeded")})
@@ -30,32 +34,48 @@ def test_disabled_types_and_off_emit_nothing():
         assert stream.getvalue() == ""
 
 
-
 def test_auto_local_display_uses_notify_send_with_plain_text_and_app_name(monkeypatch, mocker):
     import subprocess
 
     monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1000/bus")
-    run = mocker.patch("jailbee.dashboard.notify_send.subprocess.run", return_value=subprocess.CompletedProcess([], 0, "41\n", ""))
+    run = mocker.patch(
+        "jailbee.dashboard.notify_send.subprocess.run",
+        return_value=subprocess.CompletedProcess([], 0, "41\n", ""),
+    )
     stream = StringIO()
     notifier = TerminalNotifier(stream=stream)
     notifier.update({"key": notice(title="--not-an-option <tag>")})
     notifier.close()
     commands = [call.args[0] for call in run.call_args_list]
-    assert ["notify-send", "--app-name=JailBee", "--print-id", "--", "--not-an-option <tag>", "Permission needed"] in commands
+    assert [
+        "notify-send",
+        "--app-name=JailBee",
+        "--print-id",
+        "--",
+        "--not-an-option <tag>",
+        "Permission needed",
+    ] in commands
     assert stream.getvalue() == ""
 
 
 def test_forced_dbus_without_display_closes_resolved_notification(monkeypatch, mocker):
     import subprocess
+
     monkeypatch.delenv("DISPLAY", raising=False)
     monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
-    run = mocker.patch("jailbee.dashboard.notify_send.subprocess.run", return_value=subprocess.CompletedProcess([], 0, "42\n", ""))
+    run = mocker.patch(
+        "jailbee.dashboard.notify_send.subprocess.run",
+        return_value=subprocess.CompletedProcess([], 0, "42\n", ""),
+    )
     notifier = TerminalNotifier(settings=TerminalNotificationConfig(method="dbus"))
     notifier.update({"key": notice()})
     notifier.update({"key": notice(resolved=True)})
     notifier.close()
-    assert any(call.args[0][-2:] == ["org.freedesktop.Notifications.CloseNotification", "42"] for call in run.call_args_list)
+    assert any(
+        call.args[0][-2:] == ["org.freedesktop.Notifications.CloseNotification", "42"]
+        for call in run.call_args_list
+    )
 
 
 def test_missing_desktop_tools_do_not_break_dashboard(monkeypatch, mocker):
@@ -67,6 +87,7 @@ def test_missing_desktop_tools_do_not_break_dashboard(monkeypatch, mocker):
 
 def test_session_consumes_notifications_on_ticks_without_redelivery(mocker):
     from tests.dashboard_pilot import bare_session
+
     session, _ = bare_session(mocker, [])
     emitted = mocker.patch.object(session.desktop_notifier, "stream", StringIO())
     session.client.notifications = {"key": notice()}
@@ -82,6 +103,7 @@ def test_session_consumes_notifications_on_ticks_without_redelivery(mocker):
 def test_settings_overlay_changes_host_config_and_live_delivery(mocker, monkeypatch, tmp_path):
     from jailbee.global_config import load_global_config
     from tests.dashboard_pilot import bare_session
+
     config_home = tmp_path / "config"
     monkeypatch.setenv("XDG_CONFIG_HOME", str(config_home))
     session, _ = bare_session(mocker, [])
@@ -98,6 +120,7 @@ def test_settings_overlay_changes_host_config_and_live_delivery(mocker, monkeypa
 def test_dbus_action_focuses_terminal_and_resolution_reaps_waiter(monkeypatch, mocker):
     import os
     import subprocess
+
     from jailbee.dashboard.notify_send import NotifySend
 
     monkeypatch.setenv("WINDOWID", "1234")
@@ -109,14 +132,17 @@ def test_dbus_action_focuses_terminal_and_resolution_reaps_waiter(monkeypatch, m
     process.poll.return_value = None
     spawn = mocker.patch("jailbee.dashboard.notify_send.subprocess.Popen", return_value=process)
     calls = []
+
     def run(argv, **kwargs):
         calls.append(argv)
         return subprocess.CompletedProcess(argv, 0, "(['actions'],)", "")
+
     mocker.patch("jailbee.dashboard.notify_send.subprocess.run", side_effect=run)
     adapter = NotifySend()
     adapter.show("k", "Title", "<b>literal</b>")
-    import time
     import threading
+    import time
+
     deadline = time.monotonic() + 2
     while not any(argv[:1] == ["wmctrl"] for argv in calls) and time.monotonic() < deadline:
         adapter.poll()
@@ -127,7 +153,9 @@ def test_dbus_action_focuses_terminal_and_resolution_reaps_waiter(monkeypatch, m
     assert "--action=default=Open dashboard" in spawn.call_args.args[0]
     assert spawn.call_args.args[0][-1] == "&lt;b&gt;literal&lt;/b&gt;"
     assert ["wmctrl", "-ia", "0x4d2"] in calls
-    assert any(argv[-2:] == ["org.freedesktop.Notifications.CloseNotification", "73"] for argv in calls)
+    assert any(
+        argv[-2:] == ["org.freedesktop.Notifications.CloseNotification", "73"] for argv in calls
+    )
     process.terminate.assert_called_once()
     process.wait.assert_called_once()
     assert output.closed
@@ -135,6 +163,7 @@ def test_dbus_action_focuses_terminal_and_resolution_reaps_waiter(monkeypatch, m
 
 def test_remote_settings_cannot_change_host_config(mocker, monkeypatch, tmp_path):
     from tests.dashboard_pilot import bare_session
+
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     session, _ = bare_session(mocker, [], remote=True, transport="ssh")
     session.overlay = session.open_settings_overlay()
@@ -147,6 +176,7 @@ def test_remote_settings_cannot_change_host_config(mocker, monkeypatch, tmp_path
 def test_overlay_method_osc_variant_and_type_choices_persist(mocker, monkeypatch, tmp_path):
     from jailbee.global_config import load_global_config
     from tests.dashboard_pilot import bare_session
+
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     session, _ = bare_session(mocker, [])
     session.overlay = session.open_settings_overlay()
@@ -162,6 +192,7 @@ def test_overlay_method_osc_variant_and_type_choices_persist(mocker, monkeypatch
 
 def test_settings_write_failure_preserves_effective_preferences(mocker):
     from tests.dashboard_pilot import bare_session
+
     session, _ = bare_session(mocker, [])
     session.overlay = session.open_settings_overlay()
     mocker.patch("jailbee.config_writer.patch_file", side_effect=OSError("read-only"))
@@ -187,6 +218,7 @@ def test_old_notify_send_falls_back_to_informational_delivery(monkeypatch, mocke
     import subprocess
     import threading
     import time
+
     from jailbee.dashboard.notify_send import NotifySend
 
     read_fd, write_fd = os.pipe()
@@ -196,9 +228,13 @@ def test_old_notify_send_falls_back_to_informational_delivery(monkeypatch, mocke
     process.poll.return_value = 1  # notify-send too old for --action
     mocker.patch("jailbee.dashboard.notify_send.subprocess.Popen", return_value=process)
     calls = []
+
     def run(argv, **kwargs):
         calls.append(argv)
-        return subprocess.CompletedProcess(argv, 0, "(['actions'],)" if argv[0] == "gdbus" else "84\n", "")
+        return subprocess.CompletedProcess(
+            argv, 0, "(['actions'],)" if argv[0] == "gdbus" else "84\n", ""
+        )
+
     mocker.patch("jailbee.dashboard.notify_send.subprocess.run", side_effect=run)
     adapter = NotifySend()
     adapter.show("k", "Title", "Body")
@@ -212,8 +248,15 @@ def test_old_notify_send_falls_back_to_informational_delivery(monkeypatch, mocke
 
 
 def notice(**changes):
-    values = dict(key="waiting:alpha:s1", type="waiting", container="alpha", session="s1",
-                  title="alpha needs input", body="Permission needed", created_at=datetime(2026, 11, 28, tzinfo=timezone.utc))
+    values = dict(
+        key="waiting:alpha:s1",
+        type="waiting",
+        container="alpha",
+        session="s1",
+        title="alpha needs input",
+        body="Permission needed",
+        created_at=datetime(2026, 11, 28, tzinfo=UTC),
+    )
     values.update(changes)
     return UserNotification(**values)
 

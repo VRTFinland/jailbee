@@ -37,11 +37,19 @@ class NotifySend:
         try:
             if self._actions is None:
                 try:
-                    result = self._call([
-                        "gdbus", "call", "--session", "--dest", "org.freedesktop.Notifications",
-                        "--object-path", "/org/freedesktop/Notifications",
-                        "--method", "org.freedesktop.Notifications.GetCapabilities",
-                    ])
+                    result = self._call(
+                        [
+                            "gdbus",
+                            "call",
+                            "--session",
+                            "--dest",
+                            "org.freedesktop.Notifications",
+                            "--object-path",
+                            "/org/freedesktop/Notifications",
+                            "--method",
+                            "org.freedesktop.Notifications.GetCapabilities",
+                        ]
+                    )
                     self._actions = result.returncode == 0 and "'actions'" in result.stdout
                 except (OSError, subprocess.SubprocessError):
                     self._actions = False
@@ -49,15 +57,19 @@ class NotifySend:
             if self._actions:
                 argv += ["--action=default=Open dashboard", "--wait"]
                 process = subprocess.Popen(
-                    [*argv, "--", title, escape(body)], stdout=subprocess.PIPE,
-                    stderr=subprocess.DEVNULL, text=True,
+                    [*argv, "--", title, escape(body)],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    text=True,
                 )
                 assert process.stdout is not None
                 os.set_blocking(process.stdout.fileno(), False)
                 return _Delivery(process=process, title=title, body=body)
             result = self._call([*argv, "--", title, escape(body)])
             identity = result.stdout.strip()
-            return _Delivery(id=identity if result.returncode == 0 and identity.isdecimal() else None)
+            return _Delivery(
+                id=identity if result.returncode == 0 and identity.isdecimal() else None
+            )
         except (OSError, subprocess.SubprocessError):
             self._actions = False
             return _Delivery()
@@ -67,11 +79,20 @@ class NotifySend:
 
     def _close_id(self, identity: str) -> None:
         try:
-            self._call([
-                "gdbus", "call", "--session", "--dest", "org.freedesktop.Notifications",
-                "--object-path", "/org/freedesktop/Notifications",
-                "--method", "org.freedesktop.Notifications.CloseNotification", identity,
-            ])
+            self._call(
+                [
+                    "gdbus",
+                    "call",
+                    "--session",
+                    "--dest",
+                    "org.freedesktop.Notifications",
+                    "--object-path",
+                    "/org/freedesktop/Notifications",
+                    "--method",
+                    "org.freedesktop.Notifications.CloseNotification",
+                    identity,
+                ]
+            )
         except (OSError, subprocess.SubprocessError):
             pass
 

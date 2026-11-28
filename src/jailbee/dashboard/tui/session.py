@@ -75,6 +75,7 @@ from jailbee.dashboard.commands import (
     remote_unlocks,
 )
 from jailbee.dashboard.create import start_create
+from jailbee.dashboard.desktop_notifications import TerminalNotifier
 from jailbee.dashboard.dispatch import (
     DispatchStyle,
     _dispatch_action,
@@ -197,7 +198,6 @@ from jailbee.dashboard.tui.overlay import (
     overlay_key,
 )
 from jailbee.dashboard.tui.terminal import terminal_title
-from jailbee.dashboard.desktop_notifications import TerminalNotifier
 from jailbee.dashboard.visibility import visible_repo_groups
 from jailbee.db.view_prefs import FRONTEND_TUI, ViewState, save_view_state
 from jailbee.lifecycle import ContainerInfo
@@ -4255,9 +4255,15 @@ class DashboardSession:
                 from jailbee.global_config import default_global_config_path
 
                 try:
-                    patch_file(default_global_config_path(), [YamlChange(
-                        ("dashboard", "notifications"), overlay.notifications.model_dump(mode="json")
-                    )])
+                    patch_file(
+                        default_global_config_path(),
+                        [
+                            YamlChange(
+                                ("dashboard", "notifications"),
+                                overlay.notifications.model_dump(mode="json"),
+                            )
+                        ],
+                    )
                 except Exception:
                     log.debug("failed to save desktop notification settings", exc_info=True)
                     self.set_notice("could not save notification settings")

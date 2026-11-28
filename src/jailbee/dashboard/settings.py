@@ -16,9 +16,9 @@ shows the effect immediately.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+from typing import Literal
 
 from jailbee.global_config import TerminalNotificationConfig
-from typing import Literal
 
 Tab = Literal["fields", "repos", "visibility", "notifications"]
 
@@ -113,14 +113,22 @@ def setting_rows(state: SettingsState, tab: Tab) -> tuple[SettingRow, ...]:
         suffix = " (host settings; read-only remotely)" if not state.notifications_editable else ""
         return (
             SettingRow("enabled", "Desktop notifications" + suffix, config.enabled),
-            *(SettingRow("method:" + method, "Method: " + method, config.method == method)
-              for method in ("auto", "dbus", "osc", "off")),
+            *(
+                SettingRow("method:" + method, "Method: " + method, config.method == method)
+                for method in ("auto", "dbus", "osc", "off")
+            ),
             SettingRow("osc9", "Use OSC 9 instead of OSC 777", config.osc9),
-            *(SettingRow("type:" + kind, label, kind in config.types) for kind, label in (
-                ("waiting", "Agent waiting"), ("questions", "Questions"),
-                ("child", "Child done or blocked"), ("action_failed", "Failed actions"),
-                ("action_succeeded", "Successful actions"), ("agent", "Agent messages"),
-            )),
+            *(
+                SettingRow("type:" + kind, label, kind in config.types)
+                for kind, label in (
+                    ("waiting", "Agent waiting"),
+                    ("questions", "Questions"),
+                    ("child", "Child done or blocked"),
+                    ("action_failed", "Failed actions"),
+                    ("action_succeeded", "Successful actions"),
+                    ("agent", "Agent messages"),
+                )
+            ),
         )
     if tab == "fields":
         enabled = [n for n in state.enabled if n in state.field_names]
@@ -147,7 +155,9 @@ def toggle_setting(state: SettingsState, tab: Tab, key: str) -> SettingsState:
     stay on screen, so nothing becomes unreachable.
     """
     if tab == "notifications":
-        if not state.notifications_editable or key not in {row.key for row in setting_rows(state, tab)}:
+        if not state.notifications_editable or key not in {
+            row.key for row in setting_rows(state, tab)
+        }:
             return state
         config = state.notifications
         values = config.model_dump()
@@ -157,8 +167,11 @@ def toggle_setting(state: SettingsState, tab: Tab, key: str) -> SettingsState:
             values["method"] = key.removeprefix("method:")
         else:
             kind = key.removeprefix("type:")
-            values["types"] = ([item for item in config.types if item != kind]
-                               if kind in config.types else [*config.types, kind])
+            values["types"] = (
+                [item for item in config.types if item != kind]
+                if kind in config.types
+                else [*config.types, kind]
+            )
         return replace(state, notifications=TerminalNotificationConfig.model_validate(values))
     if tab == "fields":
         if key not in state.field_names or key == LOCKED_FIELD:

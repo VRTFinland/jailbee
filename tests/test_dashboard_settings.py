@@ -67,7 +67,12 @@ def test_an_unknown_key_changes_nothing():
 
 
 def test_next_tab_cycles():
-    assert [ds.next_tab(t) for t, _ in ds.TABS] == ["repos", "visibility", "notifications", "fields"]
+    assert [ds.next_tab(t) for t, _ in ds.TABS] == [
+        "repos",
+        "visibility",
+        "notifications",
+        "fields",
+    ]
 
 
 def test_show_empty_can_never_be_a_repo_prefix():
