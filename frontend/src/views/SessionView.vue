@@ -734,7 +734,7 @@ watch(
                             kind="orphan"
                         >
                             <div class="prose" v-html="e.html" />
-                            <TranscriptImage v-for="image in e.images" :key="`${image.block}:${image.nested}`" :url="imageUrl(image)" />
+                            <TranscriptImage v-for="image in e.images" :key="`${image.block}:${image.nested}`" :url="imageUrl(image)" alt="Tool result image" />
                         </TranscriptEntry>
                         <TranscriptEntry
                             v-else-if="e.kind === 'subagent'"

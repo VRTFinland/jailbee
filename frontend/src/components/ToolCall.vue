@@ -44,7 +44,9 @@ const open = ref(false)
             <div class="label">Result</div>
             <div v-if="props.result" class="tool-result" :class="{error: props.result.is_error}">
                 <div v-html="props.result.html" />
-                <TranscriptImage v-for="image in props.result.images" :key="`${image.block}:${image.nested}`" :url="props.imageUrl?.(image) ?? ''" />
+                <template v-if="props.imageUrl">
+                    <TranscriptImage v-for="image in props.result.images" :key="`${image.block}:${image.nested}`" :url="props.imageUrl(image)" alt="Tool result image" />
+                </template>
                 <p v-if="props.result.truncated" class="muted truncated">
                     Truncated; the full result has {{ props.result.full_length }} characters.
                 </p>

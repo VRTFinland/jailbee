@@ -96,6 +96,7 @@ class WebContext:
     deps: WebDeps
     card_listeners: dict[Any, Any] = field(default_factory=dict)
     card_settings_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    image_reads: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(2))
     sessions: SessionStore = field(init=False)
     limiter: RateLimiter = field(init=False)
     totp: TotpVerifier = field(init=False)

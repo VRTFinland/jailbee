@@ -10,7 +10,7 @@ const open = ref(true)
 const prompts = computed(() => props.entries.filter(e => e.kind === "user" && !e.meta).map(e => {
     const node = document.createElement("template")
     node.innerHTML = e.kind === "user" ? e.html : ""
-    return {id: e.id, text: (node.content.textContent ?? "").replace(/\s+/g, " ").trim() || "(empty prompt)"}
+    return {id: e.id, text: (node.content.textContent ?? "").replace(/\s+/g, " ").trim() || (e.kind === "user" && e.image ? "Image" : "(empty prompt)")}
 }))
 function restoreFocus(event?: Event) {
     event?.preventDefault()

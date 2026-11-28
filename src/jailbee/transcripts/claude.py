@@ -58,6 +58,9 @@ if TYPE_CHECKING:
 
     from jailbee.transcripts.base import SessionInfoCache
 
+IMAGE_RECORD_BYTES = 32 * 1024 * 1024
+"""Maximum JSONL record read by an image request, including duplicate tool payloads."""
+
 RESULT_CHARS = 4000
 """A tool result is cut to this many characters; the entry says it was cut."""
 
@@ -260,7 +263,13 @@ def image_data(block: object) -> tuple[str, bytes] | None:
         decoded = base64.b64decode(data, validate=True)
     except (ValueError, binascii.Error):
         return None
-    return (media, decoded) if decoded else None
+    valid = {
+        "image/png": decoded.startswith(b"\x89PNG\r\n\x1a\n"),
+        "image/jpeg": decoded.startswith(b"\xff\xd8\xff"),
+        "image/gif": decoded.startswith((b"GIF87a", b"GIF89a")),
+        "image/webp": decoded.startswith(b"RIFF") and decoded[8:12] == b"WEBP",
+    }
+    return (media, decoded) if valid[media] else None
 
 
 def _image_digest(media: str, data: bytes) -> str:
@@ -281,7 +290,10 @@ def read_image(
                 stream.seek(offset - 1)
                 if stream.read(1) != b"\n":
                     return None
-            record = json.loads(stream.readline())
+            line = stream.readline(IMAGE_RECORD_BYTES + 1)
+            if len(line) > IMAGE_RECORD_BYTES:
+                return None
+            record = json.loads(line)
         if (
             not isinstance(record, dict)
             or record.get("type") != "user"

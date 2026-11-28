@@ -6,6 +6,8 @@ transcripts; the home resolver is injected, so no host config is read.
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import os
 import shutil
@@ -29,6 +31,7 @@ from tests.web_fakes import FakeClock, FakeSourceFactory, pin_sequence
 FIXTURES = Path(__file__).parent / "fixtures" / "transcripts" / "claude"
 SESSION_A = "11111111-1111-4111-8111-111111111111"
 SESSION_B = "22222222-2222-4222-8222-222222222222"
+PNG = b"\x89PNG\r\n\x1a\nfixture"
 
 
 class Homes:
@@ -269,7 +272,11 @@ def test_pasted_image_and_text_appear_in_transcript(client: TestClient, home: Pa
                 {"type": "text", "text": "See screenshot"},
                 {
                     "type": "image",
-                    "source": {"type": "base64", "media_type": "image/png", "data": "aGVsbG8="},
+                    "source": {
+                        "type": "base64",
+                        "media_type": "image/png",
+                        "data": base64.b64encode(PNG).decode(),
+                    },
                 },
             ],
         },
@@ -280,17 +287,17 @@ def test_pasted_image_and_text_appear_in_transcript(client: TestClient, home: Pa
     assert response.status_code == 200
     assert "See screenshot" in response.text
     assert "image/png" in response.text
-    assert "aGVsbG8=" not in response.text
+    assert base64.b64encode(PNG).decode() not in response.text
     image = next(entry["image"] for entry in response.json()["entries"] if entry.get("image"))
     url = (
         f"/api/repos/alpha/sessions/claude/{SESSION_B}/images/"
         f"{image['offset']}/{image['block']}/{image['digest']}"
     )
     result = client.get(url)
-    assert result.content == b"hello"
+    assert result.content == PNG
     assert result.headers["content-type"] == "image/png"
     assert result.headers["x-content-type-options"] == "nosniff"
-    assert "private" in result.headers["cache-control"]
+    assert result.headers["cache-control"] == "private, max-age=31536000, immutable"
     assert client.get(url.replace("/alpha/", "/secret/")).status_code == 404
     assert client.get(url[:-1] + ("0" if url[-1] != "0" else "1")).status_code == 404
     client.headers.pop("Authorization")
@@ -301,7 +308,11 @@ def test_tool_result_images_and_text_are_served(client: TestClient, home: Path) 
     path = home / "projects" / "-work-repo-other" / f"{SESSION_B}.jsonl"
     image = {
         "type": "image",
-        "source": {"type": "base64", "media_type": "image/png", "data": "aGVsbG8="},
+        "source": {
+            "type": "base64",
+            "media_type": "image/png",
+            "data": base64.b64encode(PNG).decode(),
+        },
     }
     record = {
         "type": "user",
@@ -331,12 +342,12 @@ def test_tool_result_images_and_text_are_served(client: TestClient, home: Path) 
     )
     assert "Result text" in result["html"]
     assert "[image]" not in result["html"]
-    assert "aGVsbG8=" not in response.text
+    assert base64.b64encode(PNG).decode() not in response.text
     assert len(result["images"]) == 1
     ref = result["images"][0]
     url = f"{base}/images/{ref['offset']}/{ref['block']}/{ref['digest']}?nested={ref['nested']}"
     fetched = client.get(url)
-    assert fetched.content == b"hello"
+    assert fetched.content == PNG
     assert fetched.headers["content-type"] == "image/png"
     assert fetched.headers["x-content-type-options"] == "nosniff"
     assert client.get(url.replace("/alpha/", "/secret/")).status_code == 404
@@ -346,17 +357,22 @@ def test_tool_result_images_and_text_are_served(client: TestClient, home: Path) 
 
 
 @pytest.mark.parametrize(
-    "media,allowed",
+    "media,data,allowed",
     [
-        ("image/png", True),
-        ("image/jpeg", True),
-        ("image/gif", True),
-        ("image/webp", True),
-        ("image/svg+xml", False),
+        ("image/png", PNG, True),
+        ("image/jpeg", b"\xff\xd8\xfffixture", True),
+        ("image/gif", b"GIF89afixture", True),
+        ("image/gif", b"GIF87afixture", True),
+        ("image/webp", b"RIFF\x08\x00\x00\x00WEBPfixture", True),
+        ("image/svg+xml", b"<svg xmlns='http://www.w3.org/2000/svg'/>", False),
+        ("image/png", b"<svg/>", False),
+        ("image/jpeg", PNG, False),
+        ("image/gif", b"not a gif", False),
+        ("image/webp", b"RIFF\x00\x00\x00\x00WAVEaudio", False),
     ],
 )
 def test_image_media_types_and_stale_record(
-    client: TestClient, home: Path, media: str, allowed: bool
+    client: TestClient, home: Path, media: str, data: bytes, allowed: bool
 ) -> None:
     path = home / "projects" / "-work-repo-other" / f"{SESSION_B}.jsonl"
     record = {
@@ -366,15 +382,23 @@ def test_image_media_types_and_stale_record(
             "content": [
                 {
                     "type": "image",
-                    "source": {"type": "base64", "media_type": media, "data": "aGVsbG8="},
+                    "source": {
+                        "type": "base64",
+                        "media_type": media,
+                        "data": base64.b64encode(data).decode(),
+                    },
                 }
             ],
         },
     }
+    offset = path.stat().st_size
     with path.open("a") as stream:
         stream.write(json.dumps(record) + "\n")
     entries = client.get(f"/api/repos/alpha/sessions/claude/{SESSION_B}").json()["entries"]
     images = [entry["image"] for entry in entries if entry.get("image")]
+    digest = hashlib.sha256(media.encode() + b"\0" + data).hexdigest()
+    url = f"/api/repos/alpha/sessions/claude/{SESSION_B}/images/{offset}/0/{digest}"
+    assert client.get(url).status_code == (200 if allowed else 404)
     assert bool(images) is allowed
     if allowed:
         image = images[0]
@@ -384,7 +408,11 @@ def test_image_media_types_and_stale_record(
         )
         assert client.get(url).headers["content-type"] == media
         for source in (
-            {"type": "base64", "media_type": "image/svg+xml", "data": "aGVsbG8="},
+            {
+                "type": "base64",
+                "media_type": "image/svg+xml",
+                "data": base64.b64encode(PNG).decode(),
+            },
             {"type": "file", "path": "/etc/passwd"},
             {"type": "base64", "media_type": media, "data": "not base64!"},
         ):
@@ -394,6 +422,109 @@ def test_image_media_types_and_stale_record(
                 stream.truncate()
                 stream.write((json.dumps(record) + "\n").encode())
             assert client.get(url).status_code == 404
+
+
+def test_subagent_image_requires_its_valid_subagent_id(client: TestClient, home: Path) -> None:
+    agent_id = "a1b2c3d4e5f6a7b8c"
+    path = home / "projects" / "-work-repo" / SESSION_A / "subagents" / f"agent-{agent_id}.jsonl"
+    record = {
+        "type": "user",
+        "message": {
+            "content": [
+                {
+                    "type": "image",
+                    "source": {
+                        "type": "base64",
+                        "media_type": "image/png",
+                        "data": base64.b64encode(PNG).decode(),
+                    },
+                }
+            ]
+        },
+    }
+    path.write_text(json.dumps(record) + "\n")
+    base = f"/api/repos/alpha/sessions/claude/{SESSION_A}"
+    response = client.get(f"{base}/subagents/{agent_id}")
+    assert response.status_code == 200
+    image = next(entry["image"] for entry in response.json()["entries"] if entry.get("image"))
+    url = f"{base}/images/{image['offset']}/{image['block']}/{image['digest']}"
+    fetched = client.get(url, params={"subagent": agent_id})
+    assert fetched.status_code == 200
+    assert fetched.content == PNG
+    assert client.get(url).status_code == 404
+    assert client.get(url, params={"subagent": "../invalid"}).status_code == 404
+
+
+def test_image_request_refuses_an_oversized_record(client: TestClient, home: Path) -> None:
+    data = b"\x89PNG\r\n\x1a\nsmall image"
+
+    path = home / "projects" / "-work-repo-other" / f"{SESSION_B}.jsonl"
+    record = {
+        "type": "user",
+        "message": {
+            "content": [
+                {
+                    "type": "image",
+                    "source": {
+                        "type": "base64",
+                        "media_type": "image/png",
+                        "data": base64.b64encode(data).decode(),
+                    },
+                }
+            ]
+        },
+        "padding": "x" * (32 * 1024 * 1024),
+    }
+    path.write_text(json.dumps(record) + "\n")
+    digest = hashlib.sha256(b"image/png\0" + data).hexdigest()
+    response = client.get(f"/api/repos/alpha/sessions/claude/{SESSION_B}/images/0/0/{digest}")
+    assert response.status_code == 404
+
+
+def test_image_requests_bound_concurrent_record_reads(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    lock = threading.Lock()
+    active = 0
+    peak = 0
+    two_started = threading.Event()
+    third_started = threading.Event()
+    release = threading.Event()
+    ready = threading.Barrier(6)
+
+    def read(*args: object) -> tuple[str, bytes]:
+        nonlocal active, peak
+        with lock:
+            active += 1
+            peak = max(peak, active)
+            if active == 2:
+                two_started.set()
+            if active > 2:
+                third_started.set()
+        assert release.wait(10)
+        with lock:
+            active -= 1
+        return "image/png", b"image"
+
+    monkeypatch.setattr("jailbee.web.routes.repo_routes.read_image", read)
+    url = f"/api/repos/alpha/sessions/claude/{SESSION_B}/images/0/0/{'a' * 64}"
+
+    def request() -> int:
+        ready.wait(timeout=10)
+        return client.get(url).status_code
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        requests = [pool.submit(request) for _ in range(6)]
+        try:
+            assert two_started.wait(10)
+            # Synchronized callers get time to expose an unbounded third read.
+            assert not third_started.wait(1)
+        finally:
+            release.set()
+        assert all(request.result() == 200 for request in requests)
+    assert peak == 2
 
 
 def test_a_changed_transcript_is_reread(client: TestClient, home: Path) -> None:
