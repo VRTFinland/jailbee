@@ -70,7 +70,12 @@ def send(ctx: WebContext, prefix: str, agent: str, session_id: str, text: str) -
     result = target(ctx, prefix, agent, session_id)
     if isinstance(result, Outcome):
         return result
-    cfg, incus, owner = result
+    return send_to_target(result, session_id, text)
+
+
+def send_to_target(target: tuple[Config, Incus, str], session_id: str, text: str) -> Outcome:
+    """Deliver to an already resolved owner with the usual error handling."""
+    cfg, incus, owner = target
     try:
         return agent_input.send(cfg, incus, owner, session_id, text)
     except Exception:

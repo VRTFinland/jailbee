@@ -10,7 +10,6 @@ from pydantic import ValidationError
 from pydantic import BaseModel, Field, field_validator
 from starlette.concurrency import run_in_threadpool
 
-from jailbee import agent_input
 from jailbee.agent_input import Outcome, sanitize_text
 from jailbee.web import auth_admin, chat, uploads
 from jailbee.web.container_sessions import (
@@ -189,15 +188,16 @@ async def send_message(
         if files:
             target = await run_in_threadpool(chat.target, ctx, prefix, agent, session_id)
             if isinstance(target, Outcome):
-                return MessageResponse(code=target.code, message=target.message)
-            cfg, incus, owner = target
-            try:
-                attachments = await run_in_threadpool(uploads.write, incus, owner, session_id, files)
-            except Exception:
-                raise HTTPException(status_code=500, detail="Attachment write failed") from None
-            lines = "\n".join(f"[attachment: {item['path']}]" for item in attachments)
-            message = f"{text}\n\n{lines}" if text.strip() else lines
-            outcome = await run_in_threadpool(agent_input.send, cfg, incus, owner, session_id, message)
+                outcome = target
+            else:
+                _, incus, owner = target
+                try:
+                    attachments = await run_in_threadpool(uploads.write, incus, owner, session_id, files)
+                except Exception:
+                    raise HTTPException(status_code=500, detail="Attachment write failed") from None
+                lines = "\n".join(f"[attachment: {item['path']}]" for item in attachments)
+                message = f"{text}\n\n{lines}" if text.strip() else lines
+                outcome = await run_in_threadpool(chat.send_to_target, target, session_id, message)
         else:
             outcome = await run_in_threadpool(chat.send, ctx, prefix, agent, session_id, text)
     else:

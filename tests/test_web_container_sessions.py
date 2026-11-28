@@ -494,6 +494,42 @@ def test_upload_failure_cleanup_and_paste_semantics(home, monkeypatch, fail_writ
     assert "umask 077" in incus.exec_bytes.call_args_list[0].args[1][-1]
 
 
+@pytest.mark.parametrize("failure", ["target", "paste"])
+def test_multipart_refusal_and_unexpected_paste_failure_are_audited(home, monkeypatch, failure):
+    from unittest.mock import Mock
+    from sqlalchemy import select
+    from jailbee.agent_input import Outcome
+    from jailbee.db.models import WebAuthEvent
+    from jailbee.incus import ExecResult
+
+    incus = Mock()
+    incus.exec_bytes.return_value = ExecResult(0, b"", b"")
+    target = Outcome("no_live_session", "No live session") if failure == "target" else (None, incus, "alpha-1")
+    monkeypatch.setattr("jailbee.web.chat.target", lambda *args: target)
+    send = Mock(side_effect=RuntimeError("private error"))
+    monkeypatch.setattr("jailbee.agent_input.send", send)
+    snap = snapshot_of(repo_group("alpha", container("alpha-1", agent_status=live(SESSION_A))))
+    engine = get_engine()
+    pin = PinHolder(generate=pin_sequence())
+    deps = WebDeps(snapshot_source=FakeSourceFactory(initial=snap), engine=engine, pin=pin,
+                   agent_homes={"alpha": [("claude", home)]}.get)
+    with TestClient(create_app(deps)) as client:
+        token = client.post("/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "reader"}).json()["token"]
+        client.headers["Authorization"] = f"Bearer {token}"
+        url = f"/api/repos/alpha/sessions/claude/{SESSION_A}/messages"
+        json_response = client.post(url, json={"text": "hello"})
+        multipart_response = client.post(url, data={"text": "hello"}, files={"files": ("a", b"abc")})
+        assert json_response.json()["code"] == multipart_response.json()["code"] == (
+            "no_live_session" if failure == "target" else "delivery_error"
+        )
+    with Session(engine) as db:
+        events = db.exec(select(WebAuthEvent).where(WebAuthEvent.event == "agent_message")).all()
+        assert len(events) == 2
+        assert all(event[0].method == ("no_live_session" if failure == "target" else "delivery_error") for event in events)
+        assert len(json.loads(events[-1][0].source)["attachments"]) == (0 if failure == "target" else 1)
+    assert incus.exec_bytes.call_count == (0 if failure == "target" else 1)
+
+
 def test_multipart_upload_respects_disabled_setting(home):
     from jailbee.config.models_remote import RemoteWebUploadsConfig
 
