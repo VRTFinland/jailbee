@@ -414,7 +414,6 @@ function typeStyle(token: string): Record<string, string> {
                     <div class="group">
                         <h3 class="group-title">Images</h3>
                         <TranscriptImage url="/icon-192.png" />
-                        <TranscriptImage url="/missing-gallery-image.png" />
                     </div>
                 </section>
             </template>
