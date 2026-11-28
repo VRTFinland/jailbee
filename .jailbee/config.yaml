@@ -59,6 +59,16 @@ optional_mounts:
     readonly: true
     description: "OpenAI API key for website/video TTS"
     auto_unmount_after: 1h
+  # The ElevenLabs API key for the narration move (#181): ELEVENLABS_API_KEY or
+  # ~/.config/elevenlabs/api-key. Same pattern as `openai` above: host-only,
+  # attached with `jailbee mount elevenlabs <container>`, read-only, detached
+  # after an hour; the directory, not the file.
+  elevenlabs:
+    host: ~/.config/elevenlabs
+    container: /home/dev/.config/elevenlabs
+    readonly: true
+    description: "ElevenLabs API key for website/video TTS"
+    auto_unmount_after: 1h
 
 # Egress allowlist applied in strict mode. Each entry is either a literal
 # IP/CIDR (e.g. 10.0.0.0/8) or a hostname optionally followed by :PORT
@@ -115,6 +125,9 @@ egress_allow:
   # OpenAI's /v1/audio/speech. The key is the maintainer's own and never lives
   # in the repo; see website/video/README.md.
   - api.openai.com:443
+  # ElevenLabs text to speech with timestamps (#181); the key never lives in
+  # the repo either.
+  - api.elevenlabs.io:443
 
 
 # Container resource defaults applied at create time.
