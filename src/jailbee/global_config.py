@@ -218,8 +218,8 @@ class TerminalNotificationConfig(BaseModel):
     osc9: bool = Field(
         default=False, description="Use OSC 9 instead of OSC 777 for terminal delivery."
     )
-    types: tuple[NotificationType, ...] = Field(
-        default=("waiting", "questions", "child", "action_failed", "agent"),
+    types: list[NotificationType] = Field(
+        default_factory=lambda: ["waiting", "questions", "child", "action_failed", "agent"],
         description="Enabled notification types; successful actions are opt-in.",
     )
 
