@@ -48,9 +48,11 @@ def test_saving_one_change_among_many_writes_only_that_row(engine):
     event.listen(
         engine,
         "before_cursor_execute",
-        lambda _conn, _cursor, statement, *_: writes.append(statement)
-        if statement.lstrip().upper().startswith(("INSERT", "UPDATE", "DELETE"))
-        else None,
+        lambda _conn, _cursor, statement, *_: (
+            writes.append(statement)
+            if statement.lstrip().upper().startswith(("INSERT", "UPDATE", "DELETE"))
+            else None
+        ),
     )
 
     save(engine, [replace(entries[0], resolved=True), *entries[1:]], {"spool": 1})
