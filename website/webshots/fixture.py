@@ -142,4 +142,4 @@ def parse_web(value: Any) -> WebFixture:
                 elif not isinstance(value, str) and not (value is None and key not in {"state"}):
                     raise FixtureError(f"invalid {p}.patch.{key}")
         parsed.append((kind, arg))
-    return WebFixture(tuple(dimensions), float(scale), theme, parsed, touch, ambient, history, parse_homes(raw.get("homes", [])), cursor)
+    return WebFixture((dimensions[0], dimensions[1]), float(scale), theme, parsed, touch, ambient, history, parse_homes(raw.get("homes", [])), cursor)

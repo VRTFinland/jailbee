@@ -69,6 +69,11 @@ class Cursor:
         page.add_init_script(_SCRIPT)
         page.evaluate(_SCRIPT)
 
+    def hide(self) -> None:
+        if self._page is None:
+            raise RuntimeError('cursor is not ready')
+        self._page.evaluate('() => window.__webshotsCursor.move(0, 0, false)')
+
     def before_target(self, target: Locator, kind: str, visible: bool = True) -> None:
         if self._page is None:
             raise RuntimeError('cursor is not ready')

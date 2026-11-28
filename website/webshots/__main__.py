@@ -46,7 +46,9 @@ def main() -> None:
         recording = any(kind == "record_start" for kind, _ in web.steps) and not args.serve
         recorder = ScreencastRecorder(output / "clip.mp4", fps=args.fps) if recording else NullRecorder()
         if recording:
-            (output / "cache-key").unlink(missing_ok=True)
+            output.mkdir(parents=True, exist_ok=True)
+            for name in ("cache-key", "clip.mp4", "markers.json"):
+                (output / name).unlink(missing_ok=True)
         result = run(load_world(fixture), RunOptions(web, output, serve=args.serve), recorder)
         if recording and (output / "clip.mp4").is_file() and (output / "markers.json").is_file():
             from jailbee.web.assets import default_static_dir

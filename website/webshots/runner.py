@@ -22,6 +22,7 @@ from jailbee.web.auth import SessionStore
 from tests.web_fakes import FakeClock, START
 from tests_e2e.server import E2EServer
 from website.shots.fixture import World
+from website.webshots.cursor import Cursor
 from website.webshots.fixture import WebFixture
 from website.webshots.life import AmbientLife
 from website.webshots.transcripts import Session, TranscriptWorld
@@ -47,6 +48,11 @@ class RunResult:
 class Recorder(Protocol):
     def ready(self, page: Page) -> None: ...
     def step(self, page: Page, kind: str) -> None: ...
+    def start(self, logical_time: float) -> None: ...
+    def advance(self, logical_time: float) -> None: ...
+    def mark(self, name: str, logical_time: float) -> float: ...
+    def stop(self, logical_time: float) -> dict[str, float]: ...
+    def close(self) -> None: ...
 
 
 class NullRecorder:
@@ -54,6 +60,21 @@ class NullRecorder:
         pass
 
     def step(self, page: Page, kind: str) -> None:
+        pass
+
+    def start(self, logical_time: float) -> None:
+        pass
+
+    def advance(self, logical_time: float) -> None:
+        pass
+
+    def mark(self, name: str, logical_time: float) -> float:
+        return logical_time
+
+    def stop(self, logical_time: float) -> dict[str, float]:
+        return {}
+
+    def close(self) -> None:
         pass
 
 
@@ -79,7 +100,14 @@ def environment(world: World, options: RunOptions) -> Iterator[Environment]:
     for name in options.web.history:
         if name not in names and name not in short_names:
             raise ValueError(f"unknown web.history.{name}")
-    life = AmbientLife(initial, clock=clock, spikes=options.web.history, **options.web.ambient)
+    spikes = {}
+    for name, hint in options.web.history.items():
+        matches = [c.name for g in world.groups for c in g.containers
+                   if c.name == name or c.name.removeprefix(f'{g.prefix}-') == name]
+        if len(matches) != 1 or matches[0] in spikes:
+            raise ValueError(f'ambiguous web.history.{name}')
+        spikes[matches[0]] = hint
+    life = AmbientLife(initial, clock=clock, spikes=spikes, **options.web.ambient)
     with TemporaryDirectory(prefix="jailbee-webshots-") as temporary:
         root = Path(temporary)
         engine = create_engine(f"sqlite:///{root / 'state.sqlite'}", connect_args={"check_same_thread": False})
@@ -128,7 +156,11 @@ def environment(world: World, options: RunOptions) -> Iterator[Environment]:
             if home['messages']:
                 transcripts.append(session.session_id, home['messages'])
         server = E2EServer(engine, static, overrides={"clock": clock, "monotonic": clock.monotonic, "snapshot_source": life.source, "agent_chat": True, "agent_homes": transcripts.homes, "incus_factory": transcripts.incus_factory})
-        transcripts.notify = lambda path: [watch.fire() for watch in server.watches.open if watch.path == path]
+        def notify_transcript(path: Path) -> None:
+            for watch in server.watches.open:
+                if watch.path == path:
+                    watch.fire()
+        transcripts.notify = notify_transcript
         patches = transcripts.patches()
         try:
             server.start()
@@ -198,6 +230,8 @@ class _Steps:
     stills: list[Path]
     marks: dict[str, float]
     elapsed: float = 0.0
+    cursor: Cursor | None = None
+    visible: bool = True
 
     def wait(self, seconds: float) -> None:
         self.env.life.wait(self.env.page, seconds)
@@ -221,9 +255,14 @@ class _Steps:
         elif kind == "set":
             self.env.life.push(_patch(self.env.life.base, arg))
         elif kind == "click":
-            _locator(page, arg).click()
+            target = _locator(page, arg)
+            if self.cursor:
+                self.cursor.before_target(target, 'click', self.visible)
+            target.click()
         elif kind == "type":
             target = _locator(page, arg["target"])
+            if self.cursor:
+                self.cursor.before_target(target, 'type', self.visible)
             target.click()
             rng = random.Random(arg.get("seed", 0))
             for character in arg["text"]:
@@ -242,8 +281,11 @@ class _Steps:
         elif kind == "replay":
             self.env.transcripts.replay(arg['session'], arg['corpus'], arg['speed'], self.wait)
         elif kind == "send":
+            target = page.get_by_role('button', name='Send message', exact=True)
+            if self.cursor:
+                self.cursor.before_target(target, 'click', self.visible)
             with page.expect_response(lambda response: response.request.method == 'POST' and response.url.endswith('/messages')) as pending:
-                page.get_by_role('button', name='Send message', exact=True).click()
+                target.click()
             if not pending.value.ok:
                 raise RuntimeError(f'agent send failed: {pending.value.status}')
             page.get_by_text('Waiting for transcript', exact=True).wait_for()
@@ -269,19 +311,60 @@ class _Steps:
 
 def run(world: World, options: RunOptions, recorder: Recorder) -> RunResult:
     """Execute steps and return outputs; serve keeps the world alive until interrupted."""
+    recording_steps = [kind for kind, _ in options.web.steps if kind in ('record_start', 'record_stop')]
+    if recording_steps not in ([], ['record_start', 'record_stop']):
+        raise ValueError('recording requires exactly one paired record_start and record_stop')
     options.output.mkdir(parents=True, exist_ok=True)
     with environment(world, options) as env:
         state = _Steps(env, options, [], {})
-        recorder.ready(env.page)
-        for kind, argument in options.web.steps:
-            state.dispatch(kind, argument)
-            recorder.step(env.page, kind)
-        if options.serve:
-            env.update_external_clock()
-            print(env.login_url, flush=True)
-            try:
-                while True:
-                    env.life.wait(env.page, 1)
-            except KeyboardInterrupt:
-                pass
-        return RunResult(len(options.web.steps), state.stills, state.marks)
+        active = False
+        started = False
+        finished = False
+        clip_start = 0.0
+        try:
+            recorder.ready(env.page)
+            if recording_steps and not isinstance(recorder, NullRecorder):
+                state.cursor = Cursor(wait=lambda ms: state.wait(ms / 1000))
+                state.cursor.ready(env.page)
+            for index, (kind, argument) in enumerate(options.web.steps):
+                state.visible = options.web.cursor[index] if options.web.cursor else True
+                if state.cursor and not state.visible:
+                    state.cursor.hide()
+                if kind == 'record_start':
+                    if started:
+                        raise ValueError('only one recording span is allowed')
+                    recorder.start(state.elapsed)
+                    clip_start = state.elapsed
+                    started = active = True
+                elif kind == 'record_stop':
+                    if not active:
+                        raise ValueError('record_stop without record_start')
+                    recorder.stop(state.elapsed)
+                    active = False
+                    finished = True
+                elif kind == 'mark':
+                    if argument in state.marks:
+                        raise ValueError(f'duplicate mark: {argument}')
+                    state.marks[argument] = state.elapsed - clip_start if active else state.elapsed
+                    if active:
+                        recorder.mark(argument, state.elapsed)
+                else:
+                    if active:
+                        recorder.advance(state.elapsed)
+                    state.dispatch(kind, argument)
+                    if active:
+                        recorder.advance(state.elapsed)
+                recorder.step(env.page, kind)
+            if started and not finished:
+                raise ValueError('record_start without record_stop')
+            if options.serve:
+                env.update_external_clock()
+                print(env.login_url, flush=True)
+                try:
+                    while True:
+                        env.life.wait(env.page, 1)
+                except KeyboardInterrupt:
+                    pass
+            return RunResult(len(options.web.steps), state.stills, state.marks)
+        finally:
+            recorder.close()

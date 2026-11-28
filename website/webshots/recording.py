@@ -87,6 +87,7 @@ class ScreencastRecorder:
         self._started = 0.0
         self._anchors: list[tuple[float, float]] = []
         self.marks: dict[str, float] = {}
+        self._size: tuple[int, int] | None = None
 
     def ready(self, page: Page) -> None:
         self.page = page
@@ -108,6 +109,8 @@ class ScreencastRecorder:
         self._bytes = 0
         self._error = None
         self.marks = {}
+        dimensions = self.page.evaluate('() => [Math.round(innerWidth * devicePixelRatio), Math.round(innerHeight * devicePixelRatio)]')
+        self._size = (int(dimensions[0]), int(dimensions[1]))
         self._started = logical_time
         self._anchors = [(time.time(), 0.0)]
         try:
@@ -172,11 +175,13 @@ class ScreencastRecorder:
                 raise RuntimeError('screencast failed') from self._error
             timestamps = logical_timestamps([t for t, _ in self._frames], self._anchors)
             indices = resample_indices(timestamps, duration=duration, fps=self.fps)
+            assert self._size is not None
             with tempfile.TemporaryFile() as errors:
                 process = subprocess.Popen(
                     ['ffmpeg', '-y', '-loglevel', 'error', '-f', 'image2pipe',
                      '-framerate', str(self.fps), '-vcodec', 'mjpeg', '-i', 'pipe:0',
-                     '-an', '-c:v', 'libx264', '-crf', '16', '-pix_fmt', 'yuv420p',
+                     '-an', '-vf', f'scale={self._size[0]}:{self._size[1]}',
+                     '-c:v', 'libx264', '-crf', '16', '-pix_fmt', 'yuv420p',
                      '-r', str(self.fps), str(self.output)],
                     stdin=subprocess.PIPE, stderr=errors,
                 )
@@ -188,7 +193,8 @@ class ScreencastRecorder:
                     if process.wait() != 0:
                         raise RuntimeError('ffmpeg failed')
                 except BaseException:
-                    process.kill()
+                    if process.poll() is None:
+                        process.kill()
                     process.wait()
                     raise
             (self.output.parent / 'markers.json').write_text(json.dumps(self.marks, indent=2) + '\n')
