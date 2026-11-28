@@ -103,8 +103,10 @@ def test_remote_session_policy_picks_the_policy_of_the_sessions_transport(
     from jailbee.remote_ssh import session
 
     remote = RemoteConfig.model_validate(
-        {"ssh": {"files": True, "excluded_repos": ["ssh-only"]},
-         "web": {"excluded_repos": ["web-only"], "files": {"enabled": True}}}
+        {
+            "ssh": {"files": True, "excluded_repos": ["ssh-only"]},
+            "web": {"excluded_repos": ["web-only"], "files": {"enabled": True}},
+        }
     )
     environ = {session.REMOTE_RESTRICTED_ENV: "1", session.REMOTE_TRANSPORT_ENV: transport}
     policy = session.remote_session_policy(lambda: remote, environ)
