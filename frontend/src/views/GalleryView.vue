@@ -16,6 +16,7 @@ import Dialog from "../components/ui/Dialog.vue"
 import Field from "../components/ui/Field.vue"
 import ActionMenu from "../components/ui/ActionMenu.vue"
 import CommandQuestion from "../components/ui/CommandQuestion.vue"
+import QueueEntry from "../components/ui/QueueEntry.vue"
 import Menu from "../components/ui/Menu.vue"
 import MenuRow from "../components/ui/MenuRow.vue"
 import Select from "../components/ui/Select.vue"
@@ -214,6 +215,12 @@ function typeStyle(token: string): Record<string, string> {
                     </div>
 
                     <div class="group" data-group="actions">
+                        <h3 class="group-title">Queue entries</h3>
+                        <QueueEntry v-for="(state, index) in ['running', 'awaiting', 'done', 'failed', 'interrupted']" :key="state"
+                            :entry="{entry_id: index, argv: ['jailbee', 'restart', 'sample'], target: 'sample', origin: 'Terminal dashboard', state, finished: index > 1, output: index === 2 ? '' : 'Preparing workspace\nStarting container\nWaiting for service\nService ready\n', error: state === 'failed' ? 'Service failed to start' : null}"
+                            origin-label="Terminal dashboard" :question="state === 'awaiting' ? 'Restart container?' : undefined" :expanded="state === 'failed'" :new-output="state === 'running'" />
+                    </div>
+                    <div class="group">
                         <h3 class="group-title">Actions</h3>
                         <CommandQuestion v-for="kind in (['confirm', 'choose_one', 'choose_many', 'text', 'secret'] as const)" :key="kind"
                             :prompt="{id: 1, kind, question: kind === 'confirm' ? 'Destroy sample?' : kind === 'secret' ? 'Access token' : 'Choose a target', options: [{id: 'dev', title: 'Development', label: 'dev'}, {id: 'main', title: 'Main', label: 'main'}], default: kind === 'confirm' ? false : kind === 'choose_many' ? ['dev'] : kind === 'secret' ? '' : 'dev', destructive: kind === 'confirm'}" />
