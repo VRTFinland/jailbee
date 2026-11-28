@@ -7,6 +7,7 @@ import {
     PROTOCOL_VERSION,
     type ChatAvailability,
     type ActionMenuItem,
+    type BulkVerb,
     type ActionEntry,
     type PendingCommandQuestion,
     type QuestionAttention,
@@ -32,6 +33,7 @@ export interface SocketLike {
 export type SocketFactory = (handlers: SocketHandlers) => SocketLike
 
 export interface DashboardState {
+    bulkActions: BulkVerb[]
     actionsDisabled: boolean
     actionMenus: Record<string, ActionMenuItem[]>
     repositoryMenus: Record<string, ActionMenuItem[]>
@@ -81,6 +83,7 @@ function opensOutput(argv: string[]): boolean {
 
 export class Dashboard {
     readonly state = reactive<DashboardState>({
+        bulkActions: [],
         actionsDisabled: true,
         actionMenus: {},
         repositoryMenus: {},
@@ -103,6 +106,7 @@ export class Dashboard {
         cardSettingsError: null,
         cardSettingsPending: false,
     })
+    private bulkRequest: string | null = null
     private actionSerial = 0
     private readonly actionRequests = new Set<string>()
     private readonly actionRuns = new Set<number>()
@@ -174,6 +178,19 @@ export class Dashboard {
         const request_id = `action-${++this.actionSerial}`
         this.actionRequests.add(request_id)
         this.socket?.send({type: "run_menu_item", v: PROTOCOL_VERSION, request_id, item_id})
+    }
+
+    getBulkActions(targets: string[]): void {
+        this.state.bulkActions = []
+        const request_id = `bulk-menu-${++this.actionSerial}`
+        this.bulkRequest = request_id
+        this.socket?.send({type: 'get_bulk_actions', v: PROTOCOL_VERSION, request_id, targets})
+    }
+
+    runBulkAction(verb: string, targets: string[]): void {
+        const request_id = `bulk-${++this.actionSerial}`
+        this.actionRequests.add(request_id)
+        this.socket?.send({type: 'run_bulk_action', v: PROTOCOL_VERSION, request_id, verb, targets})
     }
 
     backgroundAction(): void {
@@ -304,6 +321,9 @@ export class Dashboard {
                     this.state.activeQuestion.reason = message.reason
                 }
                 break
+            case 'bulk_actions':
+                if (message.request_id === this.bulkRequest) this.state.bulkActions = message.actions
+                break
             case "action_menus":
                 this.state.actionsDisabled = message.disabled
                 this.state.actionMenus = message.containers ?? {}
@@ -312,7 +332,7 @@ export class Dashboard {
                 break
             case "action_started":
                 if (this.actionRequests.has(message.request_id)) {
-                    this.actionRuns.add(message.entry_id)
+                    for (const id of message.entry_ids ?? [message.entry_id]) this.actionRuns.add(id)
                     this.reportActionFinishes()
                 }
                 break

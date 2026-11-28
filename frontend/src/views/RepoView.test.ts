@@ -143,6 +143,29 @@ describe("RepoView", () => {
         expect(wrapper.text()).toContain("Orchestrator · 1 child")
     })
 
+    it('selects the visible repository range without navigating and resets mode when changing repositories', async () => {
+        updateSettings({containerFilter: 'all', displayProfile: 'normal'})
+        const send = vi.fn()
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send}))
+        dashboard.start()
+        dashboard.state.actionsDisabled = false
+        const view = orchestrationView()
+        const rows = view.repos[0]!.containers
+        view.repos.push({prefix: 'beta', containers: rows.map(row => ({...row, name: row.name.replace('alpha', 'beta')}))})
+        dashboard.state.view = view
+        const {wrapper, router} = await mountRepo(vi.fn().mockResolvedValue(jsonResponse(200, {sessions: []})), dashboard)
+        try {
+            await wrapper.get('[data-container="alpha-orch"] .list-row-link').trigger('click', {ctrlKey: true})
+            await wrapper.get('[data-container="alpha-task-b"] .list-row-link').trigger('click', {shiftKey: true})
+            expect(wrapper.get('[role="toolbar"]').text()).toContain('3 selected')
+            expect(router.currentRoute.value.path).toBe('/repos/alpha')
+            expect(send.mock.calls.at(-1)![0]).toMatchObject({type: 'get_bulk_actions', targets: ['alpha-orch', 'alpha-task-a', 'alpha-task-b']})
+            await router.push('/repos/beta')
+            await flushPromises()
+            expect(wrapper.find('[role="toolbar"]').exists()).toBe(false)
+        } finally { wrapper.unmount() }
+    })
+
     it("offers page turns instead of scrolling in the e-ink profile", async () => {
         updateSettings({displayProfile: "eink"})
         const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, {sessions}))

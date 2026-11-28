@@ -383,6 +383,45 @@ def test_bulk_intersection_and_one_web_batch_resolve_fresh_targets():
         assert len(factory.only.batches) == 1
 
 
+def test_bulk_git_runs_once_per_repository_and_routes_every_child_question_to_its_tab():
+    from jailbee.prompt_channel import Prompt
+    from jailbee.state_service.protocol import ActionEntry, ActionQuestion
+    from tests.web_fakes import container, repo_group, snapshot_of
+
+    initial = snapshot_of(repo_group("alpha", container("alpha-one"), container("alpha-two")),
+                          repo_group("beta", container("beta-one", repo="beta")))
+    factory = FakeSourceFactory(initial=initial)
+    pin = PinHolder()
+    deps = WebDeps(snapshot_source=factory, engine=get_engine(), pin=pin,
+                   action_policy=RemoteWebConfig(commands={"mode": "allowlist", "allow": ["git merge", "git push"]}))
+    with TestClient(create_app(deps)) as client:
+        token = client.post("/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "Tablet"}).json()["token"]
+        with client.websocket_connect("/api/ws") as one, client.websocket_connect("/api/ws") as two:
+            for ws in (one, two):
+                send(ws, "auth", token=token)
+                receive(ws, "hello")
+            send(one, "run_bulk_action", request_id="merge-many", verb="merge", targets=["alpha-two", "beta-one", "alpha-one", "alpha-two"])
+            ack = receive(one, "action_started")
+            assert len(factory.only.batches) == 1
+            requests = factory.only.batches[0].requests
+            assert [r.argv for r in requests] == [["merge", "alpha-two", "alpha-one", "--confirm"], ["merge", "beta-one", "--confirm"]]
+            assert [r.cwd for r in requests] == ["/repos/alpha", "/repos/beta"]
+            assert ack["entry_ids"] == [r.entry_id for r in requests]
+            assert all(r.origin == "Tablet" and r.owner_id == factory.only.dashboard_id for r in requests)
+            for request in requests:
+                factory.only.entries[request.entry_id] = ActionEntry(request.entry_id, request.argv, request.cwd, request.target, request.origin,
+                    request.transport, request.repo_root, request.prefix, state="awaiting", output="merge progress")
+                factory.only.questions[request.entry_id] = ActionQuestion(request.entry_id, 1, Prompt(1, "text", "Target branch?"))
+            factory.only.push(replace(initial, seq=2))
+            assert all(q["show_now"] for q in receive(one, "action_questions")["questions"])
+            assert not any(q["show_now"] for q in receive(two, "action_questions")["questions"])
+            send(one, "run_bulk_action", request_id="push-many", verb="git push", targets=["alpha-one", "alpha-two", "beta-one"])
+            receive(one, "action_started")
+            assert [r.argv for r in factory.only.batches[-1].requests] == [["git", "push", "alpha-one", "alpha-two"], ["git", "push", "beta-one"]]
+            # Command-owned questions remain active, never bypassed by terminal confirmation flags.
+            assert all("--no-confirm" not in r.argv for r in factory.only.batches[-1].requests)
+
+
 def test_queue_replay_and_finishing_entry_reach_both_tabs():
     from jailbee.state_service.protocol import ActionEntry
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))

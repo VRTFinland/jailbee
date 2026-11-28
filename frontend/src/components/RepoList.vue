@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import {computed, ref, watch} from "vue"
+import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue"
+import SelectionBar from './ui/SelectionBar.vue'
 import type {FrontPageView} from "../protocol"
 import {settings, updateSettings} from "../settings"
 import Button from "./ui/Button.vue"
@@ -91,6 +92,33 @@ const repos = computed(() => {
         || (ordered.value.find(original => original.prefix === repo.prefix)?.containers.length === 0
             && !dashboard?.state.actionsDisabled && repoItems(repo.prefix).length > 0))
 })
+const selecting = ref(false)
+const selected = ref<string[]>([])
+let anchor: string | null = null
+const visibleNames = computed(() => repos.value.flatMap(repo => repo.containers.map(row => row.name)))
+function closeSelection() { selecting.value = false; if (selected.value.length) selected.value = []; anchor = null }
+function selectCard(name: string, gesture: {shiftKey: boolean; ctrlKey: boolean}) {
+    selecting.value = true
+    const names = visibleNames.value
+    if (gesture.shiftKey && anchor && names.includes(anchor)) {
+        const first = names.indexOf(anchor), last = names.indexOf(name)
+        selected.value = names.filter(candidate => selected.value.includes(candidate) || names.slice(Math.min(first, last), Math.max(first, last) + 1).includes(candidate))
+    } else {
+        selected.value = selected.value.includes(name) ? selected.value.filter(value => value !== name) : [...selected.value, name]
+        anchor = name
+    }
+}
+watch([selected, visibleNames, () => props.view.seq, () => dashboard?.state.actionsDisabled], () => {
+    if (dashboard?.state.actionsDisabled) { closeSelection(); return }
+    const retained = selected.value.filter(name => visibleNames.value.includes(name))
+    if (retained.length !== selected.value.length) { selected.value = retained; return }
+    dashboard?.getBulkActions(selected.value)
+})
+function escapeSelection(event: KeyboardEvent) {
+    if (event.key === 'Escape' && selecting.value) { event.preventDefault(); closeSelection() }
+}
+onMounted(() => window.addEventListener('keydown', escapeSelection))
+onBeforeUnmount(() => window.removeEventListener('keydown', escapeSelection))
 const waitingRows = computed(() => ordered.value.flatMap(repo => repo.containers.filter(row => cardStatus(row).status === 'waiting')))
 function counts(rows: ContainerRow[]) {
     const states = rows.map(row => cardStatus(row).status)
@@ -114,7 +142,7 @@ function counts(rows: ContainerRow[]) {
         </h2>
         <p v-if="repo.containers.length === 0 && !quiet[repo.prefix]?.count" class="muted empty">No containers.</p>
         <ul v-else class="rows">
-            <ContainerCard v-for="c in repo.containers" :key="c.name" :row="c" :context="context.has(c.name)">
+            <ContainerCard v-for="c in repo.containers" :key="c.name" :row="c" :context="context.has(c.name)" :selection-enabled="dashboard?.state.actionsDisabled === false" :selecting="selecting" :selected="selected.includes(c.name)" @select="selectCard(c.name, $event)">
                 <p v-if="c.orchestrator || c.child_count" class="orchestration">
                     Orchestrator · {{ c.child_count }} {{ c.child_count === 1 ? 'child' : 'children' }}
                 </p>
@@ -132,9 +160,12 @@ function counts(rows: ContainerRow[]) {
     <footer v-if="showHeadings && selection?.aggregate && (selection.aggregate.hidden_repositories || selection.aggregate.quiet_containers)" class="muted">
         <template v-if="selection.aggregate.hidden_repositories">{{ selection.aggregate.hidden_repositories }} {{ selection.aggregate.hidden_repositories === 1 ? 'repository' : 'repositories' }} hidden</template><template v-if="selection.aggregate.quiet_containers"><template v-if="selection.aggregate.hidden_repositories"> · </template>{{ selection.aggregate.quiet_containers }} quiet {{ selection.aggregate.quiet_containers === 1 ? 'container' : 'containers' }}</template><template v-if="selection.aggregate.stopped"> · {{ selection.aggregate.stopped }} stopped</template> · <Button variant="text" @click="updateSettings({containerFilter: 'all'})">show all</Button>
     </footer>
+    <div v-if="selecting && dashboard && !dashboard.state.actionsDisabled" class="selection-space"><SelectionBar class="floating-selection" :count="selected.length" :actions="dashboard.state.bulkActions" @close="closeSelection" @select="dashboard.runBulkAction($event, selected)" /></div>
 </template>
 
 <style scoped>
+.selection-space { min-height: calc(var(--md-target-row) * 4); }
+.floating-selection { position: fixed; bottom: max(var(--md-space-16), env(safe-area-inset-bottom)); left: var(--md-space-16); right: var(--md-space-16); max-width: var(--md-layout-content-max); margin-inline: auto; z-index: var(--md-layer-sticky); max-height: calc(var(--md-target-row) * 4); overflow-y: auto; }
 .filter-notice { margin: var(--md-space-8) 0 0; font-size: var(--md-type-body-medium-size); }
 .repo { margin: var(--md-space-24) 0; }
 .repo-heading {

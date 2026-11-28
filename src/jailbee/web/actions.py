@@ -19,7 +19,7 @@ from jailbee.dashboard.questions import QuestionRouter
 from jailbee.web.protocol import ActionQuestions, AnswerQuestion, QuestionAttention, QuestionRefused
 from jailbee.remote_ssh.router import RouteError
 from jailbee.state_service.protocol import RunAction, RunActionBatch
-from jailbee.dashboard.bulk import BULK_LABELS, BULK_VERBS, TRACKED_VERBS, bulk_actions, foreground_runs
+from jailbee.dashboard.bulk import BULK_LABELS, BULK_VERBS, TRACKED_VERBS, BulkAction, bulk_actions, foreground_runs
 from jailbee.web.protocol import BulkActions, GetBulkActions, RunBulkAction
 from jailbee.web import auth_admin
 from jailbee.web.protocol import ActionMenus, ActionOutput, ActionRejected, ActionStarted, ActionState
@@ -200,7 +200,7 @@ class BrowserActions:
             self.audit("action_refused", str(exc))
             return ActionRejected(request_id=message.request_id, reason=str(exc))
 
-    def bulk_plans(self, targets: list[str]) -> list[Any]:
+    def bulk_plans(self, targets: list[str]) -> list[BulkAction]:
         snapshot = self.ctx.hub.latest()
         available = self.available()
         names = list(dict.fromkeys(targets))

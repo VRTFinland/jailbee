@@ -50,6 +50,76 @@ function setup(refreshMs = 60_000, openSettings = vi.fn()) {
 }
 
 describe("FrontPage", () => {
+    it.each(['shift', 'ctrl', 'long'] as const)('starts selection by %s, toggles, selects visible ranges, runs a bulk verb and resets', async gesture => {
+        updateSettings({containerFilter: 'all'})
+        const {wrapper, push, send, message} = setup()
+        const view = viewWith('alpha-1', 2)
+        const row = view.repos[0]!.containers[0]!
+        view.repos[0]!.containers = [row, {...row, name: 'alpha-2', cells: ['alpha-2']}, {...row, name: 'alpha-3', cells: ['alpha-3']}]
+        push(view)
+        message({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false})
+        await nextTick()
+        const link = (name: string) => wrapper.get(`[data-container="${name}"] .list-row-link`)
+        if (gesture === 'long') {
+            await link('alpha-1').trigger('pointerdown', {pointerType: 'touch', button: 0})
+            await vi.advanceTimersByTimeAsync(600)
+            await link('alpha-1').trigger('pointerup')
+            await link('alpha-1').trigger('click')
+        } else await link('alpha-1').trigger('click', {shiftKey: gesture === 'shift', ctrlKey: gesture === 'ctrl'})
+        expect(wrapper.get('[role="toolbar"]').text()).toContain('1 selected')
+        expect(wrapper.get('[data-container="alpha-1"]').classes()).toContain('selected')
+        expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+        expect(wrapper.find('[role="toolbar"] [role="status"]').text()).toBe('1 selected')
+        await link('alpha-3').trigger('click', {shiftKey: true})
+        expect(wrapper.get('[role="toolbar"]').text()).toContain('3 selected')
+        await link('alpha-2').trigger('click', {ctrlKey: true})
+        expect(wrapper.get('[role="toolbar"]').text()).toContain('2 selected')
+        await wrapper.get('[data-container="alpha-3"] button.ring').trigger('click')
+        expect(wrapper.get('[role="toolbar"]').text()).toContain('1 selected')
+        expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+        const requests = send.mock.calls.map(call => call[0]).filter(m => m.type === 'get_bulk_actions')
+        const current = requests.at(-1)
+        expect(current.targets).toEqual(['alpha-1'])
+        // A late intersection for an older selection must never replace the current one.
+        message({type: 'bulk_actions', v: PROTOCOL_VERSION, request_id: current.request_id, actions: [{verb: 'restart', label: 'Restart'}]})
+        message({type: 'bulk_actions', v: PROTOCOL_VERSION, request_id: requests[0].request_id, actions: [{verb: 'destroy', label: 'Destroy…'}]})
+        await nextTick()
+        expect(wrapper.get('[role="toolbar"]').text()).not.toContain('Destroy')
+        await wrapper.get('[role="toolbar"] .verbs button').trigger('click')
+        expect(send.mock.calls.at(-1)![0]).toMatchObject({type: 'run_bulk_action', verb: 'restart', targets: ['alpha-1']})
+        window.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}))
+        await nextTick()
+        expect(wrapper.find('[role="toolbar"]').exists()).toBe(false)
+        await link('alpha-2').trigger('click', {ctrlKey: true})
+        expect(wrapper.get('[role="toolbar"]').text()).toContain('1 selected')
+        await wrapper.get('button[aria-label="Close selection"]').trigger('click')
+        expect(wrapper.find('[role="toolbar"]').exists()).toBe(false)
+        wrapper.unmount()
+    })
+
+    it('cancels a departing long press and prunes hidden cards when the filter changes', async () => {
+        updateSettings({containerFilter: 'all'})
+        const {wrapper, push, message} = setup()
+        const view = viewWith('alpha-1', 2)
+        const row = view.repos[0]!.containers[0]!
+        view.repos[0]!.containers.push({...row, name: 'alpha-2', cells: ['alpha-2']})
+        view.filters = {active: {visible: ['alpha-2'], context: []}}
+        push(view)
+        message({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false})
+        await nextTick()
+        const card = wrapper.get('[data-container="alpha-1"]')
+        await card.get('.list-row-link').trigger('pointerdown', {pointerType: 'touch', button: 0})
+        await card.trigger('pointerleave')
+        await vi.advanceTimersByTimeAsync(600)
+        expect(wrapper.find('[role="toolbar"]').exists()).toBe(false)
+        await card.get('.list-row-link').trigger('click', {ctrlKey: true})
+        expect(wrapper.get('[role="toolbar"]').text()).toContain('1 selected')
+        updateSettings({containerFilter: 'active'})
+        await nextTick()
+        expect(wrapper.get('[role="toolbar"]').text()).toContain('0 selected')
+        wrapper.unmount()
+    })
+
     it("starts the navigation hierarchy at JailBee without duplicate ancestor levels", () => {
         const {wrapper} = setup()
         expect(wrapper.findAll('nav[aria-label="Breadcrumb"] a')).toHaveLength(0)

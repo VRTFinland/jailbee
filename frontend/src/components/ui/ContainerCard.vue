@@ -17,7 +17,40 @@ import type {IconName} from "./material-symbols/paths"
 
 const HOVER_OPEN_DELAY_MS = 800
 
-const props = defineProps<{row: ContainerRow; context?: boolean; details?: ContainerDetailsView}>()
+const props = defineProps<{row: ContainerRow; context?: boolean; details?: ContainerDetailsView; selectionEnabled?: boolean; selecting?: boolean; selected?: boolean}>()
+const emit = defineEmits<{select: [gesture: {shiftKey: boolean; ctrlKey: boolean}]}>()
+let pressTimer: ReturnType<typeof setTimeout> | undefined
+let pressStart: {x: number; y: number} | undefined
+let suppressClick = false
+function cancelPress() { clearTimeout(pressTimer); pressTimer = undefined; pressStart = undefined }
+function selectClick(event: MouseEvent) {
+    if (suppressClick) {
+        suppressClick = false
+        event.preventDefault(); event.stopImmediatePropagation()
+    } else if (props.selectionEnabled && (props.selecting || event.shiftKey || event.ctrlKey || event.metaKey)) {
+        event.preventDefault(); event.stopImmediatePropagation()
+        emit('select', {shiftKey: event.shiftKey, ctrlKey: event.ctrlKey || event.metaKey})
+    }
+}
+function beginPress(event: PointerEvent) {
+    suppressClick = false
+    if (!props.selectionEnabled || event.button !== 0) return
+    const target = event.target as HTMLElement
+    if (target.closest('button, input, a') && !target.closest('.list-row-link, .ring')) return
+    cancelPress()
+    pressStart = {x: event.clientX, y: event.clientY}
+    pressTimer = setTimeout(() => {
+        suppressClick = true
+        open.value = false
+        actionOpen.value = false
+        emit('select', {shiftKey: false, ctrlKey: false})
+    }, 550)
+}
+function movePress(event: PointerEvent) {
+    if (pressStart && Math.hypot(event.clientX - pressStart.x, event.clientY - pressStart.y) > 10) cancelPress()
+}
+watch(() => props.selecting, selecting => { if (selecting) { open.value = false; actionOpen.value = false; clearTimer() } })
+onBeforeUnmount(cancelPress)
 const descriptionId = useId()
 const dashboard = useDashboard()
 function shows(name: string): boolean {
@@ -27,6 +60,7 @@ function shows(name: string): boolean {
 }
 const actionOpen = ref(false)
 function contextMenu(event: MouseEvent) {
+    if (props.selecting || suppressClick) { event.preventDefault(); return }
     if (dashboard?.state.actionsDisabled !== false || !dashboard.state.actionMenus[props.row.name]?.length) return
     event.preventDefault()
     actionOpen.value = true
@@ -47,7 +81,7 @@ const popupFields = computed(() => {
 let popupElement: HTMLElement | null = null
 function coarse() { return typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches }
 function focus(event: FocusEvent) {
-    if (!restoringFocus && !coarse() && pointerType !== 'touch' && !(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node) && !open.value) { openedBy = 'focus'; show() }
+    if (!props.selecting && !restoringFocus && !coarse() && pointerType !== 'touch' && !(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node) && !open.value) { openedBy = 'focus'; show() }
 }
 function pointer(event: PointerEvent) { pointerType = event.pointerType }
 function restoreFocus(event?: Event) {
@@ -77,6 +111,7 @@ function show() { clearTimer(); sheet.value = false; open.value = true }
 function enter(event?: PointerEvent) {
     inRow = true
     clearTimer()
+    if (props.selecting) return
     if (event?.pointerType === 'touch' || (typeof matchMedia !== 'undefined' && !matchMedia('(pointer: fine)').matches)) return
     if (!open.value) timer = setTimeout(() => { openedBy = 'hover'; show() }, HOVER_OPEN_DELAY_MS)
 }
@@ -86,7 +121,7 @@ function leave() {
         if (!inRow && !inPopup) open.value = false
     }, 250)
 }
-function rowLeave() { inRow = false; leave() }
+function rowLeave() { cancelPress(); inRow = false; leave() }
 function popupEnter(element: HTMLElement) { popupElement = element; inPopup = true; clearTimer() }
 function popupLeave() { inPopup = false; leave() }
 function focusLeave(event: FocusEvent) {
@@ -127,7 +162,7 @@ function bytes(value: number | null): string {
 </script>
 
 <template>
-    <ListRow @contextmenu="contextMenu" wrap :to="{name: 'container', params: {name: row.name}}" :link-label="row.cells[0]" :link-description="descriptionId" :context="false"
+    <ListRow :selected="selected" @click.capture="selectClick" @pointerdown.capture="beginPress" @pointermove="movePress" @pointerup="cancelPress" @pointercancel="cancelPress" @contextmenu="contextMenu" wrap :to="{name: 'container', params: {name: row.name}}" :link-label="row.cells[0]" :link-description="descriptionId" :context="false"
         class="row" :class="{nested: row.depth > 0}" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
         :data-timeline="row.card && shows('agent_timeline') || undefined" :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
         @pointerenter="enter" @pointerleave="rowLeave" @pointerdown="pointer" @focusout="focusLeave">

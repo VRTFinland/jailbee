@@ -94,6 +94,36 @@ def test_action_host_policy_refusal_is_shown_without_success_notice(make_server:
     expect(page.get_by_text("restart alpha-one completed", exact=True)).to_have_count(0)
 
 
+def test_card_selection_runs_one_bulk_batch_through_real_socket(make_server: Callable[..., E2EServer], page: Page) -> None:
+    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="allowlist", allow=["restart"])))
+    server.push(snapshot("alpha-one", "alpha-two"))
+    page.set_viewport_size({"width": 390, "height": 844})
+    log_in_with_pin(page, server.url, server.pin.current)
+    first = page.locator('[data-container="alpha-one"] .list-row-link')
+    second = page.locator('[data-container="alpha-two"] .list-row-link')
+    first.click(modifiers=["Control"])
+    second.click()
+    bar = page.get_by_role("toolbar", name="Selected containers")
+    expect(bar).to_contain_text("2 selected")
+    assert page.url.rstrip("/") == server.url.rstrip("/")
+    bar.get_by_role("button", name="Restart", exact=True).click()
+    wait_until(lambda: bool(server.snapshots.only.batches))
+    assert len(server.snapshots.only.batches) == 1
+    requests = server.snapshots.only.batches[0].requests
+    assert [request.argv for request in requests] == [["restart", "alpha-one", "--background"], ["restart", "alpha-two", "--background"]]
+    assert all(request.transport == "web" and request.owner_id == server.snapshots.only.dashboard_id for request in requests)
+    for request in requests:
+        server.snapshots.only.entries[request.entry_id] = ActionEntry(request.entry_id, request.argv, request.cwd, request.target,
+            request.origin, request.transport, request.repo_root, request.prefix, finished=True, state="done", status=0)
+    server.push(snapshot("alpha-one", "alpha-two", seq=2))
+    page.get_by_role("button", name="Close selection", exact=True).click()
+    expect(bar).to_have_count(0)
+    page.get_by_role("button", name="Open action queue", exact=True).click()
+    queue = page.get_by_role("dialog", name="Action queue", exact=True)
+    expect(queue.get_by_text("alpha-one · From this browser", exact=True)).to_be_visible()
+    expect(queue.get_by_text("alpha-two · From this browser", exact=True)).to_be_visible()
+
+
 def test_default_policy_hides_card_actions(server: E2EServer, page: Page) -> None:
     server.push(snapshot("alpha-one"))
     log_in_with_pin(page, server.url, server.pin.current)

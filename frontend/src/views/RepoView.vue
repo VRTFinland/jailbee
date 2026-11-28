@@ -87,7 +87,7 @@ watch(prefix, async (selected, _previous, onCleanup) => {
                         <template #trigger><IconButton icon="menu" :label="`Actions for repository ${prefix}`" /></template>
                     </Menu>
                 </div>
-                <RepoList :view="containers" :show-headings="false" :listed-containers="listedContainers" />
+                <RepoList :key="prefix" :view="containers" :show-headings="false" :listed-containers="listedContainers" />
             </section>
             <h2>Sessions</h2>
             <label class="session-filter">
