@@ -1,7 +1,7 @@
 import io
 import json
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -46,7 +46,7 @@ def test_stop_reports_spool_bytes(recorder, monkeypatch, tmp_path):
 def test_run_settles_endpoint_after_last_mark(tmp_path, monkeypatch):
     page = Page()
     life = SimpleNamespace(source=SimpleNamespace(initial=SimpleNamespace(seq=1)), wait=Mock())
-    env = SimpleNamespace(page=page, life=life, clock=SimpleNamespace(now=datetime.now(timezone.utc)))
+    env = SimpleNamespace(page=page, life=life, clock=SimpleNamespace(now=datetime.now(UTC)))
 
     @contextmanager
     def fake_environment(*args, **kwargs):
@@ -59,10 +59,14 @@ def test_run_settles_endpoint_after_last_mark(tmp_path, monkeypatch):
     process = Mock(stdin=io.BytesIO())
     process.wait.return_value = 0
     monkeypatch.setattr("website.webshots.recording.subprocess.Popen", lambda *a, **kw: process)
-    options = SimpleNamespace(output=tmp_path, serve=False, web=SimpleNamespace(
-        steps=[("record_start", None), ("wait", 0.05), ("mark", "end"), ("record_stop", None)],
-        cursor=None,
-    ))
+    options = SimpleNamespace(
+        output=tmp_path,
+        serve=False,
+        web=SimpleNamespace(
+            steps=[("record_start", None), ("wait", 0.05), ("mark", "end"), ("record_stop", None)],
+            cursor=None,
+        ),
+    )
     result = run(None, options, FrameRecorder(tmp_path / "video.mp4", fps=10))
     assert result.marks == {"end": 0.1}
     assert clock.advance.call_args_list[-1].args[0] == pytest.approx(0.05)
