@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import re
+from io import BytesIO
 from pathlib import Path
 from typing import Literal
 
@@ -14,41 +15,49 @@ from tests_e2e.image_snapshots import assert_image_matches
 
 
 def capture_overlay(page: Page, overlay: Locator) -> bytes:
-    """Capture the visible portal without triggering Playwright's element scroll."""
-    page.evaluate("""() => new Promise(resolve => requestAnimationFrame(() =>
-        requestAnimationFrame(resolve)))""")
-    box = overlay.bounding_box()
-    assert box is not None
-    scroll = page.evaluate("() => ({x: scrollX, y: scrollY})")
-    cdp = page.context.new_cdp_session(page)
-    try:
-        image = cdp.send(
-            "Page.captureScreenshot",
-            {
-                "format": "png",
-                "captureBeyondViewport": True,
-                "clip": {
-                    "x": box["x"] + scroll["x"],
-                    "y": box["y"] + scroll["y"],
-                    "width": box["width"],
-                    "height": box["height"],
-                    "scale": 1,
-                },
-            },
-        )
+    """Crop a visible portal from the viewport without moving fixed layers."""
+    from PIL import Image
+
+    viewport = page.viewport_size
+    assert viewport is not None
+    for _attempt in range(5):
+        page.evaluate("""() => new Promise(resolve => requestAnimationFrame(() =>
+            requestAnimationFrame(resolve)))""")
+        box = overlay.bounding_box()
+        assert box is not None
+        # A document-space CDP clip with captureBeyondViewport can capture the
+        # underlying gallery instead of its fixed portal at large scroll offsets.
+        # Capture the actual viewport first, then crop its pixels without scrolling.
+        screenshot = page.screenshot(full_page=False, scale="css")
         after = overlay.bounding_box()
-        assert after is not None and all(
-            abs(before - current) < 1
-            for before, current in (
-                (box["x"], after["x"]),
-                (box["y"], after["y"]),
-                (box["width"], after["width"]),
-                (box["height"], after["height"]),
-            )
-        )
-        return base64.b64decode(image["data"])
-    finally:
-        cdp.detach()
+        if after is None or any(
+            abs(box[key] - after[key]) >= 1 for key in ("x", "y", "width", "height")
+        ):
+            continue
+        assert (
+            box["x"] >= -1
+            and box["y"] >= -1
+            and box["x"] + box["width"] <= viewport["width"] + 1
+            and box["y"] + box["height"] <= viewport["height"] + 1
+        ), box
+        with Image.open(BytesIO(screenshot)) as image:
+            # Preserve the existing integer output dimensions without clipping
+            # outside the viewport at fractional portal offsets.
+            width, height = round(box["width"]), round(box["height"])
+            x = max(0, min(round(box["x"]), image.width - width))
+            y = max(0, min(round(box["y"]), image.height - height))
+            cropped = image.crop((x, y, x + width, y + height))
+            # DOM visibility/RAF do not guarantee compositor pixels after a
+            # beyond-viewport group capture. Every sample portal contains text;
+            # require painted contrasting ink before allowing a reference write.
+            histogram = cropped.convert("L").histogram()
+            shades = [shade for shade, count in enumerate(histogram) if count]
+            if shades[-1] - shades[0] < 32 or sum(histogram) - max(histogram) < 20:
+                continue
+            result = BytesIO()
+            cropped.save(result, format="PNG")
+            return result.getvalue()
+    pytest.fail("Gallery overlay geometry or painted text did not settle during viewport capture")
 
 
 def capture_group(page: Page, group: Locator) -> bytes:
@@ -319,6 +328,40 @@ def test_group_capture_is_stable_at_fractional_document_offsets(
             "(el, value) => el.style.translate = value",
             original,
         )
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_overlay_capture_matches_visible_portal_after_long_gallery_scroll(
+    logged_in: Page, width: int
+) -> None:
+    from PIL import Image
+
+    page = logged_in
+    page.set_viewport_size({"width": width, "height": 844})
+    page.emulate_media(reduced_motion="reduce", color_scheme="light")
+    page.goto(f"{page.url.split('#')[0]}#/ui")
+    expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible()
+    page.evaluate("document.fonts.ready")
+    panel = page.get_by_role("region", name="E-ink theme, e-ink profile", exact=True)
+    for group in panel.locator(".group").all():
+        capture_group(page, group)
+    trigger = panel.get_by_role("button", name="Open centred dialog", exact=True)
+    trigger.scroll_into_view_if_needed()
+    assert page.evaluate("scrollY") > 844
+    trigger.click()
+    overlay = page.get_by_role("dialog", name="Destroy dev-plan?", exact=True)
+    expect(overlay).to_be_visible()
+    captured = capture_overlay(page, overlay)
+    box = overlay.bounding_box()
+    assert box is not None
+    # The independent viewport screenshot must show the same pixels as the
+    # helper, not a document group at an equally sized but unrelated clip.
+    with Image.open(BytesIO(page.screenshot(full_page=False, scale="css"))) as viewport:
+        x, y = round(box["x"]), round(box["y"])
+        expected = viewport.crop((x, y, x + round(box["width"]), y + round(box["height"])))
+        with Image.open(BytesIO(captured)) as actual:
+            assert actual.size == expected.size
+            assert actual.tobytes() == expected.tobytes()
 
 
 @pytest.mark.parametrize(("width", "interaction"), [(1280, "hover"), (1280, "pin"), (390, "pin")])

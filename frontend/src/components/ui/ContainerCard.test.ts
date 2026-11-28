@@ -4,7 +4,7 @@ import {Dashboard, DASHBOARD} from "../../dashboard"
 import type {SocketHandlers} from "../../socket"
 import {createMemoryHistory, createRouter} from "vue-router"
 import {createAppRouter} from "../../router"
-import {PROTOCOL_VERSION, type ContainerRow} from "../../protocol"
+import {PROTOCOL_VERSION, type ClientMessage, type ContainerRow} from "../../protocol"
 import ContainerCard from "./ContainerCard.vue"
 import SettingsPanel from "../SettingsPanel.vue"
 
@@ -200,7 +200,9 @@ describe("ContainerCard details", () => {
         vi.useFakeTimers()
         vi.stubGlobal('matchMedia', vi.fn((query: string) => ({matches: query === '(pointer: fine)'})))
         let handlers!: SocketHandlers
-        const send = vi.fn()
+        const send = vi.fn<(message: ClientMessage) => void>()
+        const detailsRequests = () => send.mock.calls.map(([message]) => message).filter(message => message.type === 'container_details')
+        const menuRequests = () => send.mock.calls.map(([message]) => message).filter(message => message.type === 'get_action_menus')
         const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send} })
         dashboard.start()
         handlers.onConnectionChange?.(true)
@@ -217,8 +219,8 @@ describe("ContainerCard details", () => {
         expect(document.querySelector('[role="dialog"]')).toBeNull()
         await vi.advanceTimersByTimeAsync(1)
         expect(document.querySelector('[role="dialog"]')).not.toBeNull()
-        expect(send).toHaveBeenCalledTimes(1)
-        const request = send.mock.calls[0][0]
+        expect(detailsRequests()).toHaveLength(1)
+        const request = detailsRequests()[0]!
         handlers.onMessage({type: 'container_details', v: PROTOCOL_VERSION, request_id: request.request_id,
             details: {name: 'alpha', card: {...row.card!, sessions: [{agent: 'one', state: 'waiting', activity_age_seconds: 300, latest_task: 'Review migrations'}]}, history: [], uptime_seconds: 90, base_image: 'Ubuntu', mode: 'clone'}})
         await vi.advanceTimersByTimeAsync(0)
@@ -226,7 +228,8 @@ describe("ContainerCard details", () => {
         expect(document.body.textContent).toContain('Ubuntu')
         handlers.onMessage({type: 'front_page', v: PROTOCOL_VERSION, view: {seq: 2, gathered_at: '', columns: [], repos: []}})
         await vi.advanceTimersByTimeAsync(0)
-        expect(send).toHaveBeenCalledTimes(2)
+        expect(detailsRequests()).toHaveLength(2)
+        expect(menuRequests()).toHaveLength(1)
         await ring.trigger('click')
         await card.trigger('pointerleave')
         await vi.advanceTimersByTimeAsync(500)
@@ -236,7 +239,8 @@ describe("ContainerCard details", () => {
         expect(document.querySelector('[role="dialog"]')).toBeNull()
         handlers.onMessage({type: 'front_page', v: PROTOCOL_VERSION, view: {seq: 3, gathered_at: '', columns: [], repos: []}})
         await vi.advanceTimersByTimeAsync(0)
-        expect(send).toHaveBeenCalledTimes(2)
+        expect(detailsRequests()).toHaveLength(2)
+        expect(menuRequests()).toHaveLength(2)
         handlers.onMessage({type: 'container_details', v: PROTOCOL_VERSION, request_id: request.request_id, details: {name: 'alpha', card: row.card!, history: [], uptime_seconds: null, base_image: null, mode: 'clone'}})
         await vi.advanceTimersByTimeAsync(0)
         expect(document.querySelector('[role="dialog"]')).toBeNull()
@@ -251,7 +255,9 @@ describe("ContainerCard details", () => {
     it.each([false, true])('applies Popup selections live to %s coarse details without trimming the payload', async coarse => {
         vi.stubGlobal('matchMedia', vi.fn((query: string) => ({matches: query === (coarse ? '(pointer: coarse)' : '(pointer: fine)')})))
         let handlers!: SocketHandlers
-        const send = vi.fn()
+        const send = vi.fn<(message: ClientMessage) => void>()
+        const detailsRequests = () => send.mock.calls.map(([message]) => message).filter(message => message.type === 'container_details')
+        const menuRequests = () => send.mock.calls.map(([message]) => message).filter(message => message.type === 'get_action_menus')
         const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send} })
         dashboard.start()
         handlers.onConnectionChange?.(true)
@@ -259,7 +265,8 @@ describe("ContainerCard details", () => {
             plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD as symbol]: dashboard},
         }})
         await card.get('button[aria-label="Show details for alpha"]').trigger('click')
-        const request = send.mock.calls[0][0]
+        expect(detailsRequests()).toHaveLength(1)
+        const request = detailsRequests()[0]!
         handlers.onMessage({type: 'container_details', v: PROTOCOL_VERSION, request_id: request.request_id,
             details: {name: 'alpha', card: {...row.card!, network: 'strict', pr: {number: 42, state: 'draft'}, inbox_unread: 2, warnings: [{kind: 'conflict', label: 'Conflict'}]}, history: [], uptime_seconds: 90, base_image: 'Ubuntu', mode: 'clone'}})
         await flushPromises()
@@ -270,7 +277,7 @@ describe("ContainerCard details", () => {
         handlers.onMessage({type: 'card_settings', v: PROTOCOL_VERSION, fields, card: null, popup: null})
         const settings = mount(SettingsPanel, {global: {provide: {[DASHBOARD as symbol]: dashboard}}})
         await settings.get('[aria-label="CPU in Popup"]').trigger('click')
-        const saved = send.mock.calls[1][0]
+        const saved = send.mock.calls.map(([message]) => message).filter(message => message.type === 'set_card_settings')[0]!
         expect(saved.card).toBeNull()
         expect(saved.popup).not.toContain('cpu')
         handlers.onMessage({type: 'card_settings', v: PROTOCOL_VERSION, fields, card: saved.card, popup: saved.popup, request_id: saved.request_id})
@@ -309,15 +316,19 @@ describe("ContainerCard details", () => {
         // A refresh request supersedes the first; closing cancels it too.
         handlers.onMessage({type: 'front_page', v: PROTOCOL_VERSION, view: {seq: 2, gathered_at: '', columns: [], repos: []}})
         await flushPromises()
-        const cancelled = send.mock.calls[0][0]
+        expect(detailsRequests()).toHaveLength(1)
+        expect(menuRequests()).toHaveLength(1)
+        const cancelled = detailsRequests()[0]!
         ;(panel().querySelector('button[aria-label="Close container details"]') as HTMLButtonElement).click()
         await flushPromises()
         expect(document.querySelector('[role="dialog"]')).toBeNull()
         handlers.onMessage({type: 'front_page', v: PROTOCOL_VERSION, view: {seq: 3, gathered_at: '', columns: [], repos: []}})
         await flushPromises()
-        expect(send).toHaveBeenCalledTimes(1)
+        expect(detailsRequests()).toHaveLength(1)
+        expect(menuRequests()).toHaveLength(2)
         await card.get('button[aria-label="Show details for alpha"]').trigger('click')
         await flushPromises()
+        expect(detailsRequests()).toHaveLength(2)
         handlers.onMessage({type: 'container_details', v: PROTOCOL_VERSION, request_id: cancelled.request_id,
             details: {name: 'alpha', card: row.card!, history: [], uptime_seconds: 1, base_image: 'Stale image', mode: 'clone'}})
         await flushPromises()

@@ -17,6 +17,12 @@ A dashboard runs an action by starting JailBee's own CLI as a child process. Unt
   and interaction tracking are frontend-agnostic dashboard core components.
   The service publishes pending questions to dashboards and arbitrates the first
   answer. Pending questions are never persisted with action entries.
+- The web server is a transport-`web` state-service client. It relays command
+  questions over the authenticated WebSocket; browser dialogs render the prompt's
+  text, choices and defaults, rather than adding forms or confirmations before
+  running a command. The originating tab applies the shared show-now rule;
+  observers leave questions in the queue. Secret answers stay transient and are
+  never copied into audit rows or notification output.
 - A test forbids prompt libraries outside `prompting`. The exceptions are named.
 - The terminal dashboard stops releasing the terminal for non-attach actions. Their output is shown by the dashboard instead.
 - Owning a question includes deciding when to show it. A question from a background action waits in the notification queue as a pending question, while the command's prompt handler stays blocked; answering the entry resolves only that command's question. It opens at once only when the user is with that action. The show-now decision is a pure function in the frontend-agnostic dashboard core, so every dashboard applies it the same way. The session owns question arrival and queue mutation; entry ownership travels with the question, not through frontend state. The frontend reports user interaction, overlay visibility and suspension explicitly. Dispatch or an answer grants immediate follow-up questions only until the next interaction; suspension always defers them. Later leaves the answer future unresolved, explicit abort resolves it with cancellation, and channel EOF removes a dead command's pending question. The originating dashboard applies this routing decision; other dashboards keep the question pending. Any dashboard can answer or abort, and the first answer wins. Later is local to the dashboard that chose it.

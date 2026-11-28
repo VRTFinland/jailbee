@@ -416,7 +416,7 @@ class DashboardApp(App[int], inherit_bindings=False):
             self._shared_questions[entry_id] = question.question_id
             answer = asyncio.get_running_loop().create_future()
             self._answers.register(entry_id, answer)
-            origin = item.origin == client.dashboard_id
+            origin = (item.owner_id or item.origin) == client.dashboard_id
             on_top = origin and not self.modal_open
             show = self.session.question_arrived(
                 entry_id, question.prompt, on_top=on_top, queue_key="Q"

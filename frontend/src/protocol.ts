@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 13
+export const PROTOCOL_VERSION = 20
 
 export const CLOSE_UNAUTHORIZED = 4001
 export const CLOSE_PROTOCOL_MISMATCH = 4002
@@ -53,7 +53,33 @@ export interface CardSettings {type: "card_settings"; v: number; request_id?: st
 export interface CardSettingsError {type: "card_settings_error"; v: number; message: string}
 export interface GetCardSettings {type: "get_card_settings"; v: number}
 export interface SetCardSettings {type: "set_card_settings"; v: number; request_id?: string; card: string[] | null; popup: string[] | null}
-export type ClientMessage = ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | GetCardSettings | SetCardSettings
+export interface GetActionState {type: 'get_action_state'; v: number}
+export interface GetActionMenus {type: "get_action_menus"; v: number}
+export interface RunMenuItem {type: "run_menu_item"; v: number; request_id: string; item_id: string}
+export interface ActionMenuItem {id: string; label: string; section: string; danger: boolean; view?: 'accounts' | 'notifications' | 'help' | 'egress'}
+export interface ActionMenus {type: "action_menus"; v: number; disabled: boolean; containers?: Record<string, ActionMenuItem[]>; repositories?: Record<string, ActionMenuItem[]>; global_actions?: ActionMenuItem[]}
+export interface BulkVerb {verb: string; label: string; danger?: boolean}
+export interface GetBulkActions {type: 'get_bulk_actions'; v: number; request_id: string; targets: string[]}
+export interface RunBulkAction {type: 'run_bulk_action'; v: number; request_id: string; targets: string[]; verb: string}
+export interface BulkActions {type: 'bulk_actions'; v: number; request_id: string; actions: BulkVerb[]}
+export interface ActionStarted {type: "action_started"; v: number; request_id: string; entry_id: number; entry_ids?: number[] | null}
+export interface ActionRejected {type: "action_rejected"; v: number; request_id: string; reason: string}
+export interface ActionEntry {entry_id: number; argv: string[]; target: string; origin: string; transport?: 'none' | 'ssh' | 'web'; output?: string; state: string; finished: boolean; status?: number | null; refused?: string | null; error?: string | null}
+export interface ActionState {type: "action_state"; v: number; entries: ActionEntry[]}
+export interface ActionOutput {type: 'action_output'; v: number; outputs: {entry_id: number; offset: number; text: string; reset: boolean}[]}
+export interface DismissActions {type: 'dismiss_actions'; v: number; request_id: string; entry_id?: number}
+export interface CommandPrompt {id: number; kind: 'confirm' | 'choose_one' | 'choose_many' | 'text' | 'secret'; question: string; options: {id: string; title: string; label: string; description?: string}[]; default?: boolean | string | string[] | null; destructive?: boolean; detail?: string | null; error?: string | null; context?: {repo?: string | null; container?: string | null} | null}
+export interface PendingCommandQuestion {entry_id: number; question_id: number; prompt: CommandPrompt; can_answer: boolean; reason: string | null; show_now: boolean}
+export interface ActionQuestions {type: 'action_questions'; v: number; questions: PendingCommandQuestion[]}
+export interface AnswerQuestion {type: 'answer_question'; v: number; entry_id: number; question_id: number; disposition: 'answer' | 'cancel' | 'later'; value?: boolean | string | string[] | null}
+export interface QuestionAttention {type: 'question_attention'; v: number; interacted: boolean; suspended: boolean; on_top: boolean; overlay: 'none' | 'queue' | 'other'}
+export interface QuestionResolved {type: 'question_resolved'; v: number; entry_id: number; question_id: number; answered_by: string | null}
+export interface QuestionRefused {type: 'question_refused'; v: number; entry_id: number; question_id: number; reason: string}
+export interface GetActionView {type: 'get_action_view'; v: number; request_id: string; view: 'accounts' | 'egress'; name?: string}
+export interface AccountRow {agent: string; account: string | null; group: string | null; state: string; repos: string[]; containers: string[]; quota: {container: string; kind: string; detail: string; resets_at: string | null}[]}
+export interface EgressRow {entry: string; source: string; redundant: boolean; remove?: ActionMenuItem | null}
+export interface ActionView {type: 'action_view'; v: number; request_id: string; rows: (AccountRow | EgressRow)[]; error: string | null; add: ActionMenuItem | null}
+export type ClientMessage = GetActionView | GetBulkActions | RunBulkAction | GetActionState | DismissActions | AnswerQuestion | QuestionAttention | GetActionMenus | RunMenuItem | ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | GetCardSettings | SetCardSettings
 
 export interface ColumnHead {
     name: string
@@ -175,7 +201,7 @@ export interface SubscribeError {
     message: string
 }
 
-export type ServerMessage = ServerHello | FrontPage | Status | TranscriptAppend | SubscribeError | ContainerDetails | ContainerDetailsError | CardSettings | CardSettingsError
+export type ServerMessage = ActionView | BulkActions | ActionOutput | ActionQuestions | QuestionResolved | QuestionRefused | ActionMenus | ActionStarted | ActionRejected | ActionState | ServerHello | FrontPage | Status | TranscriptAppend | SubscribeError | ContainerDetails | ContainerDetailsError | CardSettings | CardSettingsError
 
 /** One row of `GET /api/repos/{prefix}/sessions` (REST, not the WebSocket). */
 export interface SessionSummary {

@@ -231,6 +231,7 @@ def _full_snapshot() -> Snapshot:
             optional_mounts=("ssh", "gpg"),
             mount_ttl_defaults={"ssh": "15m", "gpg": None},
             remote_mountable=("data",),
+            web_mountable=("web-data",),
             checkout="feat-1",
             advisories=(
                 RepoAdvisory("apply", "alpha", ("l1", "l2"), "1.7.3", "owed", "apply"),
@@ -290,10 +291,15 @@ def test_snapshot_preserves_mount_ttl_defaults():
 def test_snapshot_preserves_remote_mountable():
     snapshot = _full_snapshot()
     snapshot.groups[0] = snapshot.groups[0].__class__(
-        **{**snapshot.groups[0].__dict__, "remote_mountable": ("data",)}
+        **{
+            **snapshot.groups[0].__dict__,
+            "remote_mountable": ("data",),
+            "web_mountable": ("web-data",),
+        }
     )
     restored = decode(encode(snapshot))
     assert restored.groups[0].remote_mountable == ("data",)
+    assert restored.groups[0].web_mountable == ("web-data",)
 
 
 def test_a_snapshot_decodes_to_the_real_types():
@@ -437,6 +443,16 @@ def test_snapshot_round_trips_sent_counts():
     assert restored.containers[0].sent_count == 3
 
 
+def test_action_batch_execution_mode_roundtrips_and_defaults_to_sequential():
+    from jailbee.state_service.protocol import RunActionBatch
+
+    assert decode(b'{"type":"run_action_batch","requests":[]}\n') == RunActionBatch([])
+    batch = RunActionBatch([], mode="parallel")
+    assert decode(encode(batch)) == batch
+    with pytest.raises(ProtocolError):
+        decode(b'{"type":"run_action_batch","requests":[],"mode":"unknown"}\n')
+
+
 def test_wire_schema_names_every_field_that_crosses_the_wire():
     schema = protocol.wire_schema()
 
@@ -474,7 +490,7 @@ def test_wire_schema_leaves_out_docstrings_and_titles():
 # PROTOCOL fails below: a client of another version would misread it. A pydantic
 # upgrade that only reshapes its schema output trips this too; a bump is then
 # harmless (a protocol mismatch makes the dashboard replace the state service).
-WIRE_SCHEMA = (58, "01079581ef95c70dfe8ddcfe8561efdf20f592cad2f5946f0c5a35de78fa5e3a")
+WIRE_SCHEMA = (62, "4079df8f4da4670b22b2b1f65f014fcfd70ff436bba824feed1b53aa1229b052")
 
 
 def test_a_wire_schema_change_bumps_the_protocol():

@@ -149,16 +149,16 @@ class _RemotePolicyBase(BaseModel):
     """Transport-agnostic remote permissions: what a remote session may do.
 
     Shared by every remote transport (`remote.ssh`, `remote.web`). The defaults
-    here are restrictive except for agent chat; `RemoteSSHConfig` keeps its
-    historical looser ones. `restrict_host` is forced on for the web.
+    here are restrictive; `RemoteSSHConfig` keeps its historical looser ones.
+    `restrict_host` is forced on for the web.
     """
 
     model_config = ConfigDict(extra="forbid")
     _label: ClassVar[str] = "remote"
 
-    agent_chat: bool = Field(
-        default=True,
-        description="Allow remote sessions to send messages to live agents.",
+    agent_chat: bool | None = Field(
+        default=None,
+        description="Allow messages to live agents; unset follows the command policy.",
     )
     commands: RemoteCommandPolicy = Field(
         default_factory=RemoteCommandPolicy,
@@ -230,6 +230,12 @@ class _RemotePolicyBase(BaseModel):
         if isinstance(value, bool):
             return "ssh" if value else "off"
         return value
+
+    def agent_chat_enabled(self) -> bool:
+        """Resolve the explicit setting against the current command policy."""
+        if self.agent_chat is not None:
+            return self.agent_chat
+        return self.commands.mode != "disabled"
 
     @property
     def policy(self) -> RemotePolicy:

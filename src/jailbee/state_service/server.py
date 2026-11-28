@@ -36,6 +36,8 @@ from jailbee.state_service.protocol import (
     ActionRejected,
     ActionSyncEnd,
     ActionSyncStart,
+    ActionViewQuery,
+    ActionViewReply,
     Active,
     ActivityQuery,
     AnswerActionQuestion,
@@ -119,7 +121,9 @@ class StateServer:
         clock: Callable[[], float] = time.monotonic,
         action_spawn: Spawner | None = None,
         engine: Engine | None = None,
+        view_incus: Incus | None = None,
     ) -> None:
+        self._view_incus = view_incus
         self._action_spawn = action_spawn
         self._engine = engine
         self._actions: dict[int, ActionEntry] = {}
@@ -319,6 +323,10 @@ class StateServer:
                     await writer.drain()
                 elif client is None:
                     continue
+                elif isinstance(message, ActionViewQuery):
+                    reply = await asyncio.to_thread(self._read_action_view, client, message)
+                    writer.write(encode(reply))
+                    await writer.drain()
                 elif isinstance(message, ContainerDetailsQuery):
                     snapshot = self._latest
                     info = (
@@ -379,6 +387,71 @@ class StateServer:
             else:
                 writer.close()
 
+    def _view_groups(self, client: _Client, query: ActionViewQuery) -> list[RepoGroup]:
+        from jailbee.global_config import default_global_config_path, load_global_config
+        from jailbee.state_service.action_views import check_view_policy
+
+        if client.transport != "none":
+            config, _ = load_global_config(default_global_config_path())
+            check_view_policy(
+                getattr(config.remote, client.transport), query.view, transport=client.transport
+            )
+        groups = []
+        for group in self._latest.groups if self._latest else []:
+            if (
+                group.prefix in client.excluded_prefixes
+                or group.prefix in query.excluded_prefixes
+                or group.repo_root is None
+            ):
+                continue
+            if client.transport != "none":
+                try:
+                    _, prefix = self._remote_repo(client, group.repo_root, group.repo_root)
+                except (ValueError, OSError):
+                    continue
+                if prefix != group.prefix:
+                    continue
+            elif client.cwd_root and not Path(group.repo_root).is_relative_to(client.cwd_root):
+                continue
+            groups.append(group)
+        return groups
+
+    def _read_action_view(self, client: _Client, query: ActionViewQuery) -> ActionViewReply:
+        from jailbee.state_service.action_views import account_rows, egress_rows
+
+        try:
+            if self._latest is None or self._view_incus is None:
+                raise ValueError("View unavailable while state service is disconnected")
+            groups = self._view_groups(client, query)
+
+            def scope_key(values: list[RepoGroup]) -> list[Any]:
+                return [(g.prefix, g.repo_root, [c.name for c in g.containers]) for g in values]
+
+            scope_before = scope_key(groups)
+            if query.view == "accounts":
+                rows = account_rows(groups, self._view_incus)
+            else:
+                group = next(
+                    (g for g in groups if any(c.name == query.name for c in g.containers)), None
+                )
+                if group is None or query.name is None:
+                    raise ValueError("Container unavailable or outside repository scope")
+                rows = egress_rows(group, query.name, self._view_incus)
+            # Config can change during a domain read. Never return data acquired
+            # under a wider scope than the policy currently permits.
+            if scope_before != scope_key(self._view_groups(client, query)):
+                raise ValueError("Repository scope changed; refresh this view")
+            return ActionViewReply(query.request_id, rows)
+        except Exception:
+            log.debug("action view query failed", exc_info=True)
+            return ActionViewReply(
+                query.request_id,
+                error=(
+                    "View unavailable or no longer permitted; refresh and check "
+                    "repository scope and command policy"
+                ),
+            )
+
     def _check_policy(self, client: _Client, argv: list[str]) -> Any:
         from jailbee.dashboard.commands import check_dashboard_command
         from jailbee.global_config import default_global_config_path, load_global_config
@@ -396,7 +469,15 @@ class StateServer:
     def _repo_free_action(argv: list[str]) -> bool:
         from jailbee.remote_ssh.router import command_path
 
-        return command_path(argv).startswith("orphan ")
+        path = command_path(argv)
+        return (
+            path.startswith("orphan ")
+            or path in {"resume", "account ls"}
+            or (
+                path == "stop"
+                and "--all" in argv[: argv.index("--") if "--" in argv else len(argv)]
+            )
+        )
 
     def _remote_repo(self, client: _Client, root: str, cwd: str) -> tuple[str, str]:
         from jailbee.global_config import default_global_config_path, load_global_config
@@ -432,7 +513,19 @@ class StateServer:
         if self._draining:
             self._send_action(client, ActionRejected(request.entry_id, "state service is draining"))
             return None
-        if not client.dashboard_id or request.origin != client.dashboard_id:
+        owner = request.owner_id if client.transport == "web" else request.origin
+        if (
+            not client.dashboard_id
+            or owner != client.dashboard_id
+            or (
+                client.transport == "web"
+                and (
+                    not request.origin
+                    or len(request.origin) > 128
+                    or any(ord(c) < 32 for c in request.origin)
+                )
+            )
+        ):
             self._send_action(
                 client, ActionRejected(request.entry_id, "dashboard identity mismatch")
             )
@@ -466,9 +559,14 @@ class StateServer:
         )
         entry = replace(
             entry,
+            owner_id=client.dashboard_id,
             cwd_root=(root if client.transport != "none" else request.cwd_root or root),
             excluded_prefixes=(
-                list(client.excluded_prefixes)
+                sorted(
+                    client.excluded_prefixes
+                    | frozenset(request.excluded_prefixes)
+                    | frozenset(policy.excluded_repos)
+                )
                 if client.transport != "none"
                 else list(request.excluded_prefixes)
             ),
@@ -512,6 +610,14 @@ class StateServer:
             loop.call_soon_threadsafe(self._resolve_question, request.entry_id, None, None)
 
         def run() -> None:
+            environment = dict(request.environment)
+            if client.transport == "web":
+                import json
+
+                from jailbee.remote_ssh.session import REMOTE_EXCLUDED_REPOS_ENV, REMOTE_SESSION_ENV
+
+                environment[REMOTE_SESSION_ENV] = "1"
+                environment[REMOTE_EXCLUDED_REPOS_ENV] = json.dumps(entry.excluded_prefixes)
             try:
                 result = run_action(
                     request.argv,
@@ -524,7 +630,7 @@ class StateServer:
                     on_output=send_output,
                     address_flags=request.address_flags,
                     cancellation=cancellation,
-                    environment=request.environment,
+                    environment=environment,
                 )
                 finish = ActionFinish(
                     request.entry_id,
@@ -585,6 +691,11 @@ class StateServer:
             self._actions[entry.entry_id] = entry
             self._broadcast_action(entry)
             self._action_changed(entry)
+
+        if batch.mode == "parallel":
+            for request, (entry, policy) in zip(requests, prepared, strict=True):
+                self._launch_action(client, request, entry, policy)
+            return
 
         async def run_batch() -> None:
             for _index, (request, (entry, policy)) in enumerate(
@@ -659,6 +770,8 @@ class StateServer:
     def _in_scope(self, entry: ActionEntry, client: _Client) -> bool:
         # Output bursts reuse a read-scope decision. Refresh/reconnect or the
         # short TTL revalidates changed policy/registrations; writes never cache.
+        if client.transport != "none" and self._repo_free_action(entry.argv):
+            return self._resolve_action_scope(entry, client)
         now = self._clock()
         if now >= client.action_scope_until:
             client.action_scope.clear()
@@ -668,12 +781,29 @@ class StateServer:
         return client.action_scope[entry.entry_id]
 
     def _resolve_action_scope(self, entry: ActionEntry, client: _Client) -> bool:
+        if (
+            client.excluded_prefixes
+            and not client.excluded_prefixes.issubset(entry.excluded_prefixes)
+            and self._repo_free_action(entry.argv)
+        ):
+            return False
         if client.transport != "none":
             try:
                 if self._repo_free_action(entry.argv):
+                    from jailbee.global_config import (
+                        default_global_config_path,
+                        load_global_config,
+                    )
+
+                    config, _ = load_global_config(default_global_config_path())
+                    policy = getattr(config.remote, client.transport)
+                    excluded = client.excluded_prefixes | frozenset(policy.excluded_repos)
+                    # Repo-free output/questions may name every repository the
+                    # command could touch. Never replay a broader action scope.
                     return (
                         client.cwd_root is None
                         and Path(entry.cwd).resolve() == Path.home().resolve()
+                        and excluded.issubset(entry.excluded_prefixes)
                     )
                 root, prefix = self._remote_repo(client, entry.repo_root, entry.cwd)
             except (ValueError, OSError):
@@ -918,6 +1048,7 @@ def run_service(incus: Incus) -> int:
                     services=probe,
                 ),
                 engine=engine,
+                view_incus=incus,
             ).serve(sock)
         )
         return 0

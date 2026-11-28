@@ -1,0 +1,1069 @@
+"""Browser actions through the authenticated WebSocket boundary."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+
+import pytest
+from fastapi.testclient import TestClient
+
+from jailbee.config.models_remote import RemoteWebConfig
+from jailbee.db import get_engine
+from jailbee.remote_ssh.repo_scope import RemoteRepoScope
+from jailbee.web.app import WebDeps, create_app
+from jailbee.web.auth import PinHolder
+from jailbee.web.protocol import PROTOCOL_VERSION
+from tests.web_fakes import FakeSourceFactory, snapshot
+
+
+def receive(ws, kind):
+    for _ in range(20):
+        message = ws.receive_json()
+        if message["type"] == kind:
+            return message
+    raise AssertionError(f"No {kind}")
+
+
+def send(ws, kind, **fields):
+    ws.send_json({"v": PROTOCOL_VERSION, "type": kind, **fields})
+
+
+def test_accounts_query_filters_shared_usage_and_reports_scope_changes():
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        repo_scope=RemoteRepoScope(frozenset({"hidden"})),
+        action_policy=RemoteWebConfig(commands={"mode": "full"}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        factory.only.view_rows["accounts"] = [
+            {
+                "agent": "claude",
+                "account": "work@example.test",
+                "group": "shared",
+                "state": "live",
+                "repos": ["alpha", "hidden"],
+                "containers": ["alpha-one", "hidden-secret"],
+                "quota": [],
+            },
+            {"agent": "claude", "repos": ["hidden"], "containers": ["hidden-secret"]},
+        ]
+        send(ws, "get_action_view", request_id="accounts", view="accounts")
+        reply = receive(ws, "action_view")
+        assert reply["request_id"] == "accounts" and reply["error"] is None
+        assert len(reply["rows"]) == 1
+        assert reply["rows"][0]["repos"] == ["alpha"]
+        assert reply["rows"][0]["containers"] == ["alpha-one"]
+        assert "hidden" not in str(reply)
+        assert factory.only.view_queries[-1][2] == ["hidden"]
+        send(ws, "get_action_menus")
+        assert any(
+            i.get("view") == "accounts" for i in receive(ws, "action_menus")["global_actions"]
+        )
+        deps.action_policy.commands.mode = "disabled"
+        send(ws, "get_action_view", request_id="revoked", view="accounts")
+        denied = receive(ws, "action_view")
+        assert denied["error"] and denied["rows"] == []
+
+
+@pytest.mark.parametrize("network", [False, True])
+def test_egress_view_scoped_rows_opaque_actions_and_network_gate(network):
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}, network=network),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        factory.only.view_rows["egress"] = [
+            {"entry": "repo.example", "source": "repo", "redundant": False},
+            {"entry": "extra.example", "source": "container", "redundant": False},
+        ]
+        send(ws, "get_action_menus")
+        menu = receive(ws, "action_menus")
+        item = next(i for i in menu["containers"]["alpha-one"] if i["label"] == "Egress…")
+        assert item["view"] == "egress"
+        send(ws, "get_action_view", request_id="egress", view="egress", name="alpha-one")
+        panel = receive(ws, "action_view")
+        assert panel["error"] is None
+        assert panel["rows"][0].get("remove") is None
+        remove = panel["rows"][1]["remove"]
+        assert bool(panel["add"]) is network
+        # Opaque remove becomes an explicit scoped command through the shared host.
+        send(ws, "run_menu_item", request_id="remove", item_id=remove["id"])
+        receive(ws, "action_started")
+        assert factory.only.runs[-1].argv == ["net", "egress", "rm", "extra.example", "alpha-one"]
+        if network:
+            send(ws, "run_menu_item", request_id="add", item_id=panel["add"]["id"])
+            receive(ws, "action_started")
+            # Missing destination goes to the command's prompt channel, not a web form.
+            assert factory.only.runs[-1].argv == [
+                "net",
+                "egress",
+                "add",
+                "--container",
+                "alpha-one",
+            ]
+            deps.action_policy.network = False
+            send(ws, "run_menu_item", request_id="revoked", item_id=panel["add"]["id"])
+            assert receive(ws, "action_rejected")["request_id"] == "revoked"
+        factory.only.view_rows["egress"] = []
+        send(ws, "run_menu_item", request_id="stale", item_id=remove["id"])
+        assert receive(ws, "action_rejected")["request_id"] == "stale"
+        send(ws, "get_action_view", request_id="hidden", view="egress", name="hidden-secret")
+        assert receive(ws, "action_view")["error"]
+        factory.only.view_error = "Rules unavailable"
+        send(ws, "get_action_view", request_id="failure", view="egress", name="alpha-one")
+        assert receive(ws, "action_view")["error"] == "Rules unavailable"
+
+
+def test_egress_unlock_never_bypasses_command_allowlist():
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(
+            commands={"mode": "allowlist", "allow": ["net egress ls", "net egress rm"]},
+            network=True,
+        ),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        factory.only.view_rows["egress"] = [
+            {"entry": "extra.example", "source": "container", "redundant": False}
+        ]
+        send(ws, "get_action_view", request_id="limited", view="egress", name="alpha-one")
+        reply = receive(ws, "action_view")
+        assert reply["add"] is None and reply["rows"][0]["remove"]
+
+
+@pytest.mark.parametrize(
+    "mounts,orchestration", [(False, "off"), (True, "off"), (False, "ssh"), (True, "ssh")]
+)
+def test_extra_actions_resolve_opaque_commands_and_obey_unlocks(mounts, orchestration):
+    from jailbee.lifecycle import ServiceState
+
+    initial = snapshot("alpha-one")
+    group = initial.groups[0]
+    group.optional_mounts = ("aws",)
+    group.autostart_services = ("api",)
+    group.orchestration_profiles = ("worker",)
+    container = group.containers[0]
+    container.services = (ServiceState("api", "ready"),)
+    container.pr_number = 42
+    factory = FakeSourceFactory(initial=initial)
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(
+            commands={"mode": "full"}, mounts=mounts, orchestration=orchestration
+        ),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        items = receive(ws, "action_menus")["containers"]["alpha-one"]
+        expected = {
+            "List snapshots": ["snapshot", "ls", "alpha-one"],
+            "Create snapshot": ["snapshot", "create", "alpha-one"],
+            "Restore snapshot…": ["snapshot", "restore", "alpha-one"],
+            "Delete snapshot…": ["snapshot", "delete", "alpha-one"],
+            "List services": ["service", "ls", "alpha-one"],
+            "Start services…": ["service", "start", "alpha-one"],
+            "Stop services…": ["service", "stop", "alpha-one"],
+            "Restart services…": ["service", "restart", "alpha-one"],
+            "Service logs…": ["service", "logs", "alpha-one"],
+            "Follow service logs…": ["service", "logs", "--follow", "alpha-one"],
+            "Agent for this container…": ["agent", "use", "--container", "alpha-one"],
+            "Bind to PR…": ["pr", "bind", "alpha-one"],
+            "Unbind PR #42": ["pr", "unbind", "alpha-one"],
+            "Refresh PR head": ["pr", "fetch", "alpha-one"],
+        }
+        if mounts:
+            expected["Mount aws…"] = ["mount", "--", "aws", "alpha-one"]
+        if orchestration != "off":
+            expected["Grant orchestration with defaults"] = [
+                "orchestrate",
+                "grant",
+                "--",
+                "alpha-one",
+            ]
+            expected["Grant orchestration profile worker"] = [
+                "orchestrate",
+                "grant",
+                "--profile",
+                "worker",
+                "--",
+                "alpha-one",
+            ]
+        labels = {item["label"] for item in items}
+        assert ("Mount aws…" in labels) is mounts
+        assert ("Grant orchestration with defaults" in labels) is (orchestration != "off")
+        assert any(i["section"] == "More/Orchestration" for i in items) is (orchestration != "off")
+        assert "Credential group…" not in labels  # Host-only under today's policy.
+        assert not labels & {"Open shell", "Attach tmux", "Open PR", "Open a new agent window now"}
+        for label, argv in expected.items():
+            item = next((i for i in items if i["label"] == label), None)
+            assert item is not None, label
+            assert "argv" not in item
+            if label in {"Restore snapshot…", "Delete snapshot…"}:
+                assert item["danger"] is True
+            if not label.startswith(("Bind", "Unbind", "Refresh PR")):
+                assert item["section"] == "More" or item["section"].startswith("More/")
+            send(ws, "run_menu_item", request_id=label, item_id=item["id"])
+            receive(ws, "action_started")
+            assert factory.only.runs[-1].argv == argv
+            assert factory.only.runs[-1].cwd == "/repos/alpha"
+        # A previously issued handle cannot survive unlock revocation or scope changes.
+        guarded = next(i for i in items if i["label"] == "Mount aws…") if mounts else None
+        if guarded:
+            deps.action_policy.mounts = False
+            send(ws, "run_menu_item", request_id="revoked", item_id=guarded["id"])
+            assert receive(ws, "action_rejected")["request_id"] == "revoked"
+        stale = next(i for i in items if i["label"] == "List snapshots")
+        deps.action_policy.excluded_repos.append("alpha")
+        send(ws, "run_menu_item", request_id="excluded", item_id=stale["id"])
+        assert receive(ws, "action_rejected")["request_id"] == "excluded"
+        deps.action_policy.excluded_repos.clear()
+        factory.only.push(snapshot(seq=2))
+        send(ws, "run_menu_item", request_id="gone", item_id=stale["id"])
+        assert receive(ws, "action_rejected")["request_id"] == "gone"
+
+
+def test_web_mount_roots_use_only_web_gathered_kinds_not_ssh(tmp_path, mocker, make_cfg):
+    from jailbee.dashboard import model as dmodel
+    from jailbee.global_config import GlobalConfig
+
+    web_root, ssh_root = tmp_path / "web", tmp_path / "ssh"
+    web_root.mkdir()
+    ssh_root.mkdir()
+    cfg = make_cfg(
+        tmp_path / "alpha",
+        optional_mounts={
+            "web-data": {"host": str(web_root), "container": "/web"},
+            "ssh-only": {"host": str(ssh_root), "container": "/ssh"},
+        },
+    )
+    policy = RemoteWebConfig(commands={"mode": "full"}, mount_roots=[{"path": web_root}])
+    global_cfg = GlobalConfig(remote={"web": policy, "ssh": {"mount_roots": [{"path": ssh_root}]}})
+    initial = snapshot("alpha-one")
+    mocker.patch.object(dmodel, "global_config_or_defaults", return_value=global_cfg)
+    mocker.patch.object(dmodel, "load_repo_config", return_value=cfg)
+    mocker.patch.object(dmodel, "list_containers", return_value=initial.groups[0].containers)
+    groups = dmodel.gather_rows(mocker.MagicMock(), [cfg.repo_root], with_git=False)
+    assert groups[0].remote_mountable == ("ssh-only",)
+    assert groups[0].web_mountable == ("web-data",)
+    factory = FakeSourceFactory(initial=replace(initial, groups=groups))
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=policy,
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        items = receive(ws, "action_menus")["containers"]["alpha-one"]
+        labels = {i["label"] for i in items}
+        assert "Mount web-data…" in labels, ", ".join(sorted(labels))
+        assert "Mount ssh-only…" not in labels
+        item = next(i for i in items if i["label"] == "Mount web-data…")
+        assert str(web_root) not in str(items)
+        send(ws, "run_menu_item", request_id="mount", item_id=item["id"])
+        receive(ws, "action_started")
+        assert factory.only.runs[-1].argv == ["mount", "--", "web-data", "alpha-one"]
+        policy.mount_roots.clear()
+        send(ws, "run_menu_item", request_id="revoked", item_id=item["id"])
+        assert receive(ws, "action_rejected")["request_id"] == "revoked"
+
+
+def test_existing_grant_mount_and_autostart_narrowing_remain_independently_permitted():
+    from jailbee import background
+    from jailbee.orchestration.view import GrantView
+    from tests.web_fakes import container
+
+    initial = snapshot("alpha-one")
+    group = initial.groups[0]
+    group.optional_mounts = ("aws",)
+    info = group.containers[0]
+    info.optional_mounts = ("aws",)
+    info.grant = GrantView(4, (), (), False, ())
+    info.job_kind = background.JOB_AUTOSTART
+    info.job_phase = "autostart:setup"
+    info.job_pid = 123
+    info.job_live = True
+    group.containers.append(container("alpha-other"))
+    factory = FakeSourceFactory(initial=initial)
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}, orchestration="ssh"),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        items = receive(ws, "action_menus")["containers"]["alpha-one"]
+        expected = {
+            "Unmount aws": ["unmount", "--", "aws", "alpha-one"],
+            "Cancel autostart…": ["autostart", "cancel", "alpha-one"],
+            "Revoke orchestration": ["orchestrate", "revoke", "--", "alpha-one"],
+            "Save orchestration profile…": ["orchestrate", "profile", "save", "alpha-one"],
+            "Adopt container…": ["orchestrate", "adopt", "alpha-one"],
+        }
+        for label, argv in expected.items():
+            item = next(i for i in items if i["label"] == label)
+            send(ws, "run_menu_item", request_id=label, item_id=item["id"])
+            receive(ws, "action_started")
+            assert factory.only.runs[-1].argv == argv
+        grant = next(i for i in items if i["label"] == "Grant orchestration with defaults")
+        deps.action_policy.orchestration = "off"
+        send(ws, "run_menu_item", request_id="revoked", item_id=grant["id"])
+        assert receive(ws, "action_rejected")["request_id"] == "revoked"
+        send(ws, "get_action_menus")
+        labels = {i["label"] for i in receive(ws, "action_menus")["containers"]["alpha-one"]}
+        assert "Revoke orchestration" in labels and "Unmount aws" in labels
+        assert "Mount aws…" not in labels
+
+
+def test_extra_lifecycle_autostart_and_memory_are_reachable_and_allowlist_filtered():
+    from jailbee import background
+
+    initial = snapshot("alpha-one")
+    group = initial.groups[0]
+    group.autostart_profiles = ("all", "none")
+    container = group.containers[0]
+    container.autostart_rerunnable = True
+    container.job_kind = background.JOB_AUTOSTART
+    container.job_phase = "failed"
+    container.job_live = False
+    factory = FakeSourceFactory(initial=initial)
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(
+            commands={
+                "mode": "allowlist",
+                "allow": [
+                    "restart",
+                    "autostart run",
+                    "autostart status",
+                    "autostart profile",
+                    "mem",
+                ],
+            }
+        ),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        items = receive(ws, "action_menus")["containers"]["alpha-one"]
+        expected = {
+            "Restart with…": ["restart", "--choose-options", "alpha-one"],
+            "Profile…": ["autostart", "profile", "--choose", "alpha-one"],
+            "Re-run…": ["autostart", "run", "alpha-one"],
+            "Autostart status": ["autostart", "status", "alpha-one"],
+            "Show memory": ["mem", "--show", "alpha-one"],
+        }
+        for label, argv in expected.items():
+            item = next((i for i in items if i["label"] == label), None)
+            assert item is not None, label
+            send(ws, "run_menu_item", request_id=label, item_id=item["id"])
+            receive(ws, "action_started")
+            assert factory.only.runs[-1].argv == argv
+        assert not any(
+            "snapshot" in i["label"].lower() or "orchestration" in i["label"].lower() for i in items
+        )
+        deps.action_policy.commands.allow = ["autostart status"]
+        send(ws, "run_menu_item", request_id="revoked", item_id=items[0]["id"])
+        assert receive(ws, "action_rejected")["request_id"] == "revoked"
+
+
+def test_default_policy_sends_only_disabled_flag():
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        listen="127.0.0.1",
+        allow_unauthenticated_remote=True,
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        assert receive(ws, "action_menus") == {
+            "type": "action_menus",
+            "v": PROTOCOL_VERSION,
+            "disabled": True,
+        }
+
+
+def test_restart_menu_resolves_current_target_and_audits_device():
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    pin = PinHolder()
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=pin,
+        action_policy=RemoteWebConfig(commands={"mode": "allowlist", "allow": ["restart"]}),
+        repo_scope=RemoteRepoScope(frozenset({"hidden"})),
+    )
+    with TestClient(create_app(deps)) as client:
+        token = client.post(
+            "/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "Phone"}
+        ).json()["token"]
+        with client.websocket_connect("/api/ws") as ws:
+            send(ws, "auth", token=token)
+            receive(ws, "hello")
+            send(ws, "get_action_menus")
+            menu = receive(ws, "action_menus")
+            items = menu["containers"]["alpha-one"]
+            assert [item["label"] for item in items] == ["Restart", "Restart with…"]
+            assert items[0]["section"] == "Lifecycle"
+            assert all("argv" not in item for item in items)
+            send(ws, "run_menu_item", request_id="restart-1", item_id=items[0]["id"])
+            accepted = receive(ws, "action_started")
+            assert accepted["request_id"] == "restart-1"
+            request = factory.only.runs[0]
+            assert request.argv == ["restart", "alpha-one"]
+            assert request.transport == "web"
+            assert request.origin == "Phone"
+            assert request.owner_id == factory.only.dashboard_id
+            assert request.cwd == request.repo_root == "/repos/alpha"
+            assert request.excluded_prefixes == ["hidden"]
+            send(ws, "run_menu_item", request_id="bad", item_id="invented")
+            assert receive(ws, "action_rejected")["request_id"] == "bad"
+        from jailbee.web.auth_admin import recent_events
+
+        rows = recent_events(deps.engine)
+        assert any(row.event == "action_run" and row.device_name == "Phone" for row in rows)
+        assert any(row.event == "action_refused" and row.device_name == "Phone" for row in rows)
+
+
+def test_stale_choice_is_refused_and_runs_belong_to_the_requesting_tab():
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "allowlist", "allow": ["restart"]}),
+    )
+    with (
+        TestClient(create_app(deps)) as client,
+        client.websocket_connect("/api/ws") as one,
+        client.websocket_connect("/api/ws") as two,
+    ):
+        for ws in (one, two):
+            send(ws, "auth", token="")
+            receive(ws, "hello")
+            send(ws, "get_action_menus")
+        menu_one = receive(one, "action_menus")
+        menu_two = receive(two, "action_menus")
+        id_one = menu_one["containers"]["alpha-one"][0]["id"]
+        id_two = menu_two["containers"]["alpha-one"][0]["id"]
+        assert id_one != id_two
+        send(two, "run_menu_item", request_id="foreign", item_id=id_one)
+        assert "stale" in receive(two, "action_rejected")["reason"]
+        send(one, "run_menu_item", request_id="own", item_id=id_one)
+        receive(one, "action_started")
+        request = factory.only.runs[0]
+        factory.only.rejected[request.entry_id] = "policy changed"
+        factory.only.push(snapshot("alpha-one", seq=2))
+        assert receive(one, "action_rejected")["request_id"] == "own"
+        # The observer receives shared entries, not the other tab's run acknowledgement/refusal.
+        send(two, "get_action_menus")
+        assert receive(two, "action_menus")["containers"]
+        factory.only.push(snapshot(seq=3))
+        send(one, "run_menu_item", request_id="stale", item_id=id_one)
+        assert "stale" in receive(one, "action_rejected")["reason"]
+        assert len(factory.only.runs) == 1
+
+
+def test_web_output_and_merge_actions_resolve_policy_checked_streaming_commands():
+    from jailbee.lifecycle import ServiceState
+
+    initial = snapshot("alpha-one")
+    container = initial.groups[0].containers[0]
+    container.services = (ServiceState("api", "ready"),)
+    container.job_phase = "creating"
+    factory = FakeSourceFactory(initial=initial)
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(
+            commands={
+                "mode": "allowlist",
+                "allow": [
+                    "git push",
+                    "git diff",
+                    "service logs",
+                    "job log",
+                    "mem",
+                    "outbox browse",
+                ],
+            }
+        ),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        items = receive(ws, "action_menus")["containers"]["alpha-one"]
+        expected = {
+            "Update and merge from base (git push --merge)": [
+                "git",
+                "push",
+                "--merge",
+                "alpha-one",
+            ],
+            "Service logs…": ["service", "logs", "alpha-one"],
+            "Job log": ["job", "log", "--follow", "alpha-one"],
+            "Show diff (git diff)": ["git", "diff", "alpha-one"],
+        }
+        for label, argv in expected.items():
+            item = next((item for item in items if item["label"] == label), None)
+            assert item is not None, label
+            send(ws, "run_menu_item", request_id=label, item_id=item["id"])
+            receive(ws, "action_started")
+            assert factory.only.runs[-1].argv == argv
+            assert factory.only.runs[-1].transport == "web"
+        # Never expose commands outside the configured allowlist.
+        assert not any(
+            item["label"] in {"Restart", "Stop", "Destroy", "Create/update PR"} for item in items
+        )
+        assert len(factory.only.runs) == len(expected)
+
+
+def test_queue_output_delta_and_truncation_replace_without_duplicate_replay():
+    from jailbee.state_service.protocol import ActionEntry
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "action_state")
+        entry = ActionEntry(
+            123,
+            ["restart", "alpha-one"],
+            "/repos/alpha",
+            "alpha-one",
+            "Terminal dashboard",
+            "none",
+            "/repos/alpha",
+            "alpha",
+            output="first\n",
+        )
+        factory.only.entries[123] = entry
+        factory.only.push(snapshot("alpha-one", seq=2))
+        assert receive(ws, "action_state")["entries"][0]["output"] == "first\n"
+        factory.only.entries[123] = replace(entry, output="first\nsecond\n")
+        factory.only.push(snapshot("alpha-one", seq=3))
+        update = ws.receive_json()
+        while update["type"] == "front_page":
+            update = ws.receive_json()
+        assert update["type"] == "action_output"
+        assert update["outputs"] == [
+            {"entry_id": 123, "offset": 6, "text": "second\n", "reset": False}
+        ]
+        factory.only.entries[123] = replace(entry, output="[earlier output dropped]\nlast\n")
+        factory.only.push(snapshot("alpha-one", seq=4))
+        assert receive(ws, "action_output")["outputs"] == [
+            {
+                "entry_id": 123,
+                "offset": 0,
+                "text": "[earlier output dropped]\nlast\n",
+                "reset": True,
+            }
+        ]
+        send(ws, "get_action_state")
+        assert (
+            receive(ws, "action_state")["entries"][0]["output"]
+            == "[earlier output dropped]\nlast\n"
+        )
+        with client.websocket_connect("/api/ws") as late:
+            send(late, "auth", token="")
+            replay = receive(late, "action_state")
+            assert len(replay["entries"]) == 1
+            assert replay["entries"][0]["output"] == "[earlier output dropped]\nlast\n"
+
+
+def test_dismiss_one_and_clear_finished_are_scoped_policy_checked_and_audited():
+    from jailbee.state_service.protocol import ActionEntry
+    from jailbee.web.auth_admin import recent_events
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        repo_scope=RemoteRepoScope(frozenset({"hidden"})),
+        action_policy=RemoteWebConfig(commands={"mode": "allowlist", "allow": ["restart"]}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "action_state")
+        entry = ActionEntry(
+            1,
+            ["restart", "alpha-one"],
+            "/repos/alpha",
+            "alpha-one",
+            "Desktop",
+            "web",
+            "/repos/alpha",
+            "alpha",
+            finished=True,
+            state="done",
+        )
+        factory.only.entries.update(
+            {
+                1: entry,
+                2: replace(entry, entry_id=2),
+                3: replace(entry, entry_id=3, finished=False, state="running"),
+                4: replace(entry, entry_id=4, prefix="hidden"),
+                5: replace(entry, entry_id=5, argv=["destroy", "alpha-one"]),
+            }
+        )
+        factory.only.push(snapshot("alpha-one", seq=2))
+        assert len(receive(ws, "action_state")["entries"]) == 4
+        for entry_id in (3, 4, 5):
+            send(ws, "dismiss_actions", request_id=f"denied-{entry_id}", entry_id=entry_id)
+            assert receive(ws, "action_rejected")["request_id"] == f"denied-{entry_id}"
+        send(ws, "dismiss_actions", request_id="one", entry_id=1)
+        assert {e["entry_id"] for e in receive(ws, "action_state")["entries"]} == {2, 3, 5}
+        send(ws, "dismiss_actions", request_id="finished")
+        assert {e["entry_id"] for e in receive(ws, "action_state")["entries"]} == {3, 5}
+        assert set(factory.only.entries) == {3, 4, 5}
+        events = recent_events(deps.engine)
+        assert sum(e.event == "action_dismiss" for e in events) == 2
+        assert any(e.event == "action_refused" for e in events)
+
+
+def test_queue_waits_for_atomic_source_replay_before_publishing():
+    from jailbee.state_service.protocol import ActionEntry
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "action_state")
+        factory.only.action_generation = None
+        factory.only.entries[1] = ActionEntry(
+            1, ["restart"], "/repos/alpha", "alpha-one", "Terminal", "none", "/repos/alpha", "alpha"
+        )
+        factory.only.push(snapshot("alpha-one", seq=2))
+        # A menu reply is a deterministic socket barrier, with no sleeping or
+        # negative receive timeout. No partial queue can precede it.
+        send(ws, "get_action_menus")
+        pending = []
+        while (message := ws.receive_json())["type"] != "action_menus":
+            pending.append(message)
+        assert not any(m["type"] in {"action_state", "action_output"} for m in pending)
+        factory.only.entries[2] = replace(factory.only.entries[1], entry_id=2)
+        factory.only.action_generation = 2
+        factory.only.push(snapshot("alpha-one", seq=3))
+        assert {e["entry_id"] for e in receive(ws, "action_state")["entries"]} == {1, 2}
+
+
+def test_terminal_64_bit_entry_ids_remain_addressable_from_javascript():
+    from jailbee.prompt_channel import Prompt
+    from jailbee.state_service.protocol import ActionEntry, ActionQuestion
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "action_state")
+        entry_id = 9223372036854775807
+        entry = ActionEntry(
+            entry_id,
+            ["restart"],
+            "/repos/alpha",
+            "alpha-one",
+            "terminal-id",
+            "none",
+            "/repos/alpha",
+            "alpha",
+            state="awaiting",
+        )
+        factory.only.entries[entry_id] = entry
+        factory.only.questions[entry_id] = ActionQuestion(
+            entry_id, 1, Prompt(1, "confirm", "Proceed?")
+        )
+        factory.only.push(snapshot("alpha-one", seq=2))
+        wire_id = receive(ws, "action_state")["entries"][0]["entry_id"]
+        assert 0 < wire_id <= 2**53 - 1
+        assert receive(ws, "action_questions")["questions"][0]["entry_id"] == wire_id
+        send(
+            ws, "answer_question", entry_id=wire_id, question_id=1, disposition="answer", value=True
+        )
+        send(ws, "get_action_menus")
+        receive(ws, "action_menus")
+        assert factory.only.answers == [(entry_id, 1, True)]
+        factory.only.entries[entry_id] = replace(entry, finished=True, state="done")
+        factory.only.push(snapshot("alpha-one", seq=3))
+        receive(ws, "action_state")
+        send(ws, "dismiss_actions", request_id="large-id", entry_id=wire_id)
+        assert receive(ws, "action_state")["entries"] == []
+        assert entry_id not in factory.only.entries
+
+
+def test_queue_remains_available_after_last_container_disappears():
+    factory = FakeSourceFactory(initial=snapshot())
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        assert receive(ws, "action_menus")["disabled"] is False
+
+
+@pytest.mark.parametrize("excluded", [False, True])
+def test_full_policy_repository_menu_contains_maintenance_but_no_host_editors(excluded):
+    factory = FakeSourceFactory(initial=snapshot())
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        repo_scope=RemoteRepoScope(frozenset({"hidden"}) if excluded else frozenset()),
+        action_policy=RemoteWebConfig(commands={"mode": "full"}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        menus = receive(ws, "action_menus")
+        labels = {item["label"] for item in menus["repositories"]["alpha"]}
+        assert {"New container…", "New from PR…", "Prune stale containers…"} <= labels
+        assert ("Doctor" in labels) is not excluded
+        assert ("Disk usage" in labels) is not excluded
+        assert not {"Config", "Shell", "Global config"} & labels
+        global_views = {item.get("view") for item in menus["global_actions"]}
+        assert {"notifications", "help"} <= global_views
+        assert not any(
+            item["label"] in {"Quit", "Settings", "Global config", "Resume…"}
+            for item in menus["global_actions"]
+        )
+
+
+def test_repository_and_global_menus_are_scoped_filtered_and_fresh():
+    from tests.web_fakes import repo_group, snapshot_of
+
+    initial = snapshot_of(repo_group("alpha"), repo_group("hidden"))
+    initial = replace(initial, resumable_repos=["hidden", None])
+    factory = FakeSourceFactory(initial=initial)
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        repo_scope=RemoteRepoScope(frozenset({"hidden"})),
+        action_policy=RemoteWebConfig(
+            commands={"mode": "allowlist", "allow": ["new", "stop", "resume"]}
+        ),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        menus = receive(ws, "action_menus")
+        assert menus["disabled"] is False
+        assert set(menus["repositories"]) == {"alpha"}
+        assert [item["label"] for item in menus["repositories"]["alpha"]] == [
+            "New container…",
+            "New from PR…",
+        ]
+        assert [item["label"] for item in menus["global_actions"]] == [
+            "Stop all…",
+            "Notifications",
+            "Help",
+        ]
+        new = menus["repositories"]["alpha"][0]
+        assert "argv" not in new
+        # Resolve the working directory again, not from the menu's old snapshot.
+        updated = snapshot_of(
+            replace(initial.groups[0], repo_root="/moved/alpha"), initial.groups[1], seq=2
+        )
+        updated = replace(updated, resumable_repos=["alpha"])
+        factory.only.push(updated)
+        send(ws, "run_menu_item", request_id="new", item_id=new["id"])
+        receive(ws, "action_started")
+        assert factory.only.runs[-1].argv == ["new"]
+        assert factory.only.runs[-1].cwd == "/moved/alpha"
+        send(ws, "get_action_menus")
+        menus = receive(ws, "action_menus")
+        resume = next(item for item in menus["global_actions"] if item["label"] == "Resume…")
+        for item in (menus["global_actions"][0], resume):
+            send(ws, "run_menu_item", request_id=item["label"], item_id=item["id"])
+            receive(ws, "action_started")
+            request = factory.only.runs[-1]
+            assert request.argv in (["stop", "--all"], ["resume"])
+            assert request.prefix == ""
+            assert request.excluded_prefixes == ["hidden"]
+        factory.only.push(initial)
+        send(ws, "run_menu_item", request_id="stale-resume", item_id=resume["id"])
+        assert "stale" in receive(ws, "action_rejected")["reason"]
+        assert len(factory.only.runs) == 3
+
+
+def test_bulk_intersection_and_one_web_batch_resolve_fresh_targets():
+    from jailbee.state_service.protocol import RunActionBatch
+    from tests.web_fakes import container, repo_group, snapshot_of
+
+    initial = snapshot_of(
+        repo_group("alpha", container("alpha-one"), container("alpha-two")),
+        repo_group("beta", container("beta-one", state="Stopped")),
+        repo_group("hidden", container("hidden-one")),
+    )
+    factory = FakeSourceFactory(initial=initial)
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        repo_scope=RemoteRepoScope(frozenset({"hidden"})),
+        action_policy=RemoteWebConfig(
+            commands={"mode": "allowlist", "allow": ["restart", "start", "stop"]}
+        ),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_bulk_actions", request_id="mixed", targets=["alpha-one", "beta-one"])
+        assert receive(ws, "bulk_actions") == {
+            "type": "bulk_actions",
+            "v": PROTOCOL_VERSION,
+            "request_id": "mixed",
+            "actions": [],
+        }
+        send(ws, "get_bulk_actions", request_id="running", targets=["alpha-one", "alpha-two"])
+        actions = receive(ws, "bulk_actions")["actions"]
+        assert [item["verb"] for item in actions] == ["restart", "stop"]
+        assert all("argv" not in item for item in actions)
+        factory.only.push(
+            snapshot_of(
+                replace(initial.groups[0], repo_root="/moved/alpha"), *initial.groups[1:], seq=2
+            )
+        )
+        send(
+            ws,
+            "run_bulk_action",
+            request_id="bulk-run",
+            verb="restart",
+            targets=["alpha-two", "alpha-one"],
+        )
+        accepted = receive(ws, "action_started")
+        assert accepted["request_id"] == "bulk-run"
+        assert len(accepted["entry_ids"]) == 2
+        assert len(set(accepted["entry_ids"])) == 2
+        assert all(0 < entry_id <= 2**53 - 1 for entry_id in accepted["entry_ids"])
+        assert len(factory.only.batches) == 1
+        batch = factory.only.batches[0]
+        assert isinstance(batch, RunActionBatch)
+        assert batch.mode == "parallel"
+        assert [r.target for r in batch.requests] == ["alpha-two", "alpha-one"]
+        for request in batch.requests:
+            assert request.argv == ["restart", request.target, "--background"]
+            assert request.cwd == request.repo_root == "/moved/alpha"
+            assert request.transport == "web"
+            assert request.owner_id == factory.only.dashboard_id
+            assert request.excluded_prefixes == ["hidden"]
+        for targets in (
+            ["alpha-one", "hidden-one"],
+            ["alpha-one", "missing"],
+            ["alpha-one", "beta-one"],
+            [],
+        ):
+            send(ws, "run_bulk_action", request_id="invalid", verb="restart", targets=targets)
+            assert receive(ws, "action_rejected")["request_id"] == "invalid"
+        assert len(factory.only.batches) == 1
+
+
+def test_bulk_git_runs_once_per_repository_and_routes_every_child_question_to_its_tab():
+    from jailbee.prompt_channel import Prompt
+    from jailbee.state_service.protocol import ActionEntry, ActionQuestion
+    from tests.web_fakes import container, repo_group, snapshot_of
+
+    initial = snapshot_of(
+        repo_group("alpha", container("alpha-one"), container("alpha-two")),
+        repo_group("beta", container("beta-one", repo="beta")),
+    )
+    factory = FakeSourceFactory(initial=initial)
+    pin = PinHolder()
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=pin,
+        action_policy=RemoteWebConfig(
+            commands={"mode": "allowlist", "allow": ["git merge", "git push"]}
+        ),
+    )
+    with TestClient(create_app(deps)) as client:
+        token = client.post(
+            "/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "Tablet"}
+        ).json()["token"]
+        with client.websocket_connect("/api/ws") as one, client.websocket_connect("/api/ws") as two:
+            for ws in (one, two):
+                send(ws, "auth", token=token)
+                receive(ws, "hello")
+            send(
+                one,
+                "run_bulk_action",
+                request_id="merge-many",
+                verb="merge",
+                targets=["alpha-two", "beta-one", "alpha-one", "alpha-two"],
+            )
+            ack = receive(one, "action_started")
+            assert len(factory.only.batches) == 1
+            assert factory.only.batches[0].mode == "sequential"
+            requests = factory.only.batches[0].requests
+            assert [r.argv for r in requests] == [
+                ["merge", "alpha-two", "alpha-one", "--confirm"],
+                ["merge", "beta-one", "--confirm"],
+            ]
+            assert [r.cwd for r in requests] == ["/repos/alpha", "/repos/beta"]
+            assert ack["entry_ids"] == [r.entry_id for r in requests]
+            assert all(
+                r.origin == "Tablet" and r.owner_id == factory.only.dashboard_id for r in requests
+            )
+            for request in requests:
+                factory.only.entries[request.entry_id] = ActionEntry(
+                    request.entry_id,
+                    request.argv,
+                    request.cwd,
+                    request.target,
+                    request.origin,
+                    request.transport,
+                    request.repo_root,
+                    request.prefix,
+                    state="awaiting",
+                    output="merge progress",
+                )
+                factory.only.questions[request.entry_id] = ActionQuestion(
+                    request.entry_id, 1, Prompt(1, "text", "Target branch?")
+                )
+            factory.only.push(replace(initial, seq=2))
+            assert all(q["show_now"] for q in receive(one, "action_questions")["questions"])
+            assert not any(q["show_now"] for q in receive(two, "action_questions")["questions"])
+            send(
+                one,
+                "run_bulk_action",
+                request_id="push-many",
+                verb="git push",
+                targets=["alpha-one", "alpha-two", "beta-one"],
+            )
+            receive(one, "action_started")
+            assert [r.argv for r in factory.only.batches[-1].requests] == [
+                ["git", "push", "alpha-one", "alpha-two"],
+                ["git", "push", "beta-one"],
+            ]
+            # Command-owned questions remain active, never bypassed by terminal confirmation flags.
+            assert all("--no-confirm" not in r.argv for r in factory.only.batches[-1].requests)
+
+
+def test_queue_replay_and_finishing_entry_reach_both_tabs():
+    from jailbee.state_service.protocol import ActionEntry
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "allowlist", "allow": ["restart"]}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as one:
+        send(one, "auth", token="")
+        receive(one, "hello")
+        assert receive(one, "action_state")["entries"] == []
+        entry = ActionEntry(
+            123,
+            ["restart", "alpha-one"],
+            "/repos/alpha",
+            "alpha-one",
+            "Phone",
+            "web",
+            "/repos/alpha",
+            "alpha",
+        )
+        factory.only.entries[123] = entry
+        factory.only.push(snapshot("alpha-one", seq=2))
+        assert receive(one, "action_state")["entries"][0]["origin"] == "Phone"
+        with client.websocket_connect("/api/ws") as two:
+            send(two, "auth", token="")
+            receive(two, "hello")
+            assert receive(two, "action_state")["entries"][0]["entry_id"] == 123
+            factory.only.entries[123] = replace(entry, finished=True, state="done", status=0)
+            factory.only.push(snapshot("alpha-one", seq=3))
+            for ws in (one, two):
+                assert receive(ws, "action_state")["entries"][0]["finished"] is True

@@ -70,6 +70,33 @@ Limits are positive integers; `max_download_mib >= max_view_mib`. Reads run as
 the configured `container_user`, never root, and require the web session's
 repository scope. Disabled endpoints return 404 and transcript paths stay inert.
 
+## Remote web actions
+
+`remote.web` is host-global and always restricts host-only operations. Its
+`commands.mode` defaults to `disabled`, hiding browser action controls. A
+non-disabled policy enables server-built menus and state-service actions,
+subject to command checks, repository exclusions and the separate `network`,
+`mounts` and `orchestration` unlocks. Browser requests never supply argv or a
+working directory. Attach-style commands and config editors remain unavailable.
+Restart the web server after policy changes. Critical actions open expanded with
+inline command questions; output actions show retained output with theme-token
+ANSI colours and diff highlighting. Running job logs follow through the shared
+action host. Outbox browse is a read-only proposal list, not a terminal app.
+`mem` asks for a memory limit as on the CLI. E-ink output updates only on request.
+Repository headings offer creation and policy-permitted maintenance commands;
+New from PR runs `new --pr 0`, asking for the number through the command's prompt
+channel. Quick settings offers scoped Stop all and Resume (only for a visible
+resumable repository), Notifications and Help; Accounts is a placeholder until
+the read-only overview is available.
+
+## Remote agent chat
+
+Host-global `remote.web.agent_chat` and `remote.ssh.agent_chat` are optional
+booleans. Unset, chat follows `commands.mode`: disabled means off, all other
+modes mean on. Web defaults to disabled commands and SSH to full commands.
+An explicit true or false overrides this default; SSH also requires the
+command policy to permit `agent say`. Restart the web server after changes.
+
 ## `container_user`
 
 ```yaml
@@ -551,6 +578,13 @@ switches it later, starting missing one-shot stages and newly selected start
 stages on a running container. Attempted one-shot stages are never rerun,
 even on failure; a lighter profile stops nothing. Agent/app autostart stays
 independent. Repos without profiles behave as before.
+`restart C --choose-options` asks for a profile or custom services through the
+same prompt backend as the terminal/dashboard; a profile choice resets explicit
+services, while custom services retain the stored profile. This is opt-in and
+cannot accompany explicit autostart choices. `autostart profile C --choose`
+opens the profile picker without changing the default show-only meaning of an
+omitted profile. `mem C --show` is read-only usage/limit output; it does not
+change `defaults.memory` or a container override.
 
 ```yaml
 autostart:

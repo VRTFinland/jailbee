@@ -15,6 +15,32 @@ from jailbee.memory_limit import (
 GiB = 1024**3
 
 
+@pytest.mark.parametrize(
+    "usage,limit,expected",
+    [
+        (3 * GiB, "8GiB", "box: memory usage 3.0 GiB; limit 8GiB"),
+        (None, None, "box: memory usage unknown; limit unknown"),
+    ],
+)
+def test_memory_report_uses_current_observation_without_writes(
+    mocker, make_cfg, tmp_path, usage, limit, expected
+):
+    from types import SimpleNamespace
+
+    from jailbee.memory_limit import memory_report
+
+    incus = Mock()
+    mocker.patch(
+        "jailbee.lifecycle.list_containers",
+        return_value=[
+            SimpleNamespace(name="box", memory_usage=usage, memory_limit=limit),
+        ],
+    )
+    assert memory_report(make_cfg(tmp_path), incus, "box") == expected
+    incus.config_set.assert_not_called()
+    incus.config_unset_checked.assert_not_called()
+
+
 @pytest.mark.parametrize("failure", [RuntimeError("usage unavailable"), None])
 def test_run_mem_does_not_write_when_usage_gather_fails(mocker, make_cfg, tmp_path, failure):
     from jailbee.memory_limit import run_mem

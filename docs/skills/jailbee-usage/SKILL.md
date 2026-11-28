@@ -1007,6 +1007,20 @@ Full setup and limits:
 [LiteLLM](../../litellm.md); exact CLI flags:
 [commands](references/commands.md#litellm-proxy).
 
+## Web dashboard actions
+
+The web dashboard is read-only until host-global `remote.web.commands` allows
+commands. Its card and repository menus and quick-settings Actions section are
+server-built from that policy. The title-bar badge opens the shared action
+queue; command questions use a dialog, with Cancel to abort and Later to leave
+pending on this tab. Any permitted dashboard can answer, first answer wins.
+Critical actions open expanded output; closing the browser leaves work running.
+Shift/Ctrl-click or long-press selects cards for permitted bulk actions.
+Accounts is read-only; egress additions, mounts and orchestration keep their
+separate unlocks. Attach-style shell/tmux/GUI actions and host editors stay
+terminal-only. For policy setup, queue behaviour and e-ink details see
+[web dashboard commands](references/commands.md#web-dashboard).
+
 ## The repo's default agent — `jailbee agent`
 
 `jailbee agent use [PROFILE[/MODEL]] [--clear]` sets `agents.default_runner` in the
@@ -1034,8 +1048,9 @@ transcript images are supported. Separately, the web file reader opens container
 files from transcript links or the **Files** button; see the
 [web dashboard reference](references/commands.md#web-dashboard). The reader
 uses the same send when
-`remote.web.agent_chat` is enabled (the default); `remote.ssh.agent_chat` separately
-gates the command over SSH and also defaults to true. Set either to false to opt out. Controls except newline/tab are stripped; leading
+`remote.web.agent_chat` is enabled. Unset, it follows `commands.mode` (off for
+default web, on for default SSH); explicit true or false overrides this.
+`remote.ssh.agent_chat` separately gates the command over SSH. Controls except newline/tab are stripped; leading
 `/` and `!` invoke Claude command and shell modes as at the terminal. The web
 reader also offers numbered questions in a non-modal answer sheet, with
 recommendations and browser-local drafts per source message. It shows either the

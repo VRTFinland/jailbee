@@ -93,7 +93,9 @@ class Overview:
     """False when `incus list` failed; every `Row.containers` is then empty."""
 
 
-def _config_homes(adapter: AccountAdapter, cfg: Config) -> tuple[dict[str, Path], list[str]]:
+def _config_homes(
+    adapter: AccountAdapter, cfg: Config, allowed_prefixes: frozenset[str] | None = None
+) -> tuple[dict[str, Path], list[str]]:
     """The config home of every registered repo, and the unreadable ones.
 
     The calling repo is included whether or not it is registered: it is the
@@ -105,6 +107,8 @@ def _config_homes(adapter: AccountAdapter, cfg: Config) -> tuple[dict[str, Path]
     homes: dict[str, Path] = {}
     unreachable: list[str] = []
     for prefix, repo_root in engine.registered_repos():
+        if allowed_prefixes is not None and prefix not in allowed_prefixes:
+            continue
         if prefix == cfg.container_prefix:
             continue
         if not repo_root.is_dir():
@@ -117,7 +121,8 @@ def _config_homes(adapter: AccountAdapter, cfg: Config) -> tuple[dict[str, Path]
             homes[prefix] = adapter.config_home(load_repo_config(repo_root))
         except Exception:  # ConfigError, OSError, YAML/Pydantic — all mean "unreadable"
             unreachable.append(prefix)
-    homes[cfg.container_prefix] = adapter.config_home(cfg)
+    if allowed_prefixes is None or cfg.container_prefix in allowed_prefixes:
+        homes[cfg.container_prefix] = adapter.config_home(cfg)
     return homes, sorted(unreachable)
 
 
@@ -170,16 +175,26 @@ def _identity_at(
     return None if account is None else account.identity
 
 
-def build(adapter: AccountAdapter, cfg: Config, gcfg: GlobalConfig, incus: Incus) -> Overview:
+def build(
+    adapter: AccountAdapter,
+    cfg: Config,
+    gcfg: GlobalConfig,
+    incus: Incus,
+    *,
+    allowed_prefixes: frozenset[str] | None = None,
+    allowed_containers: frozenset[str] | None = None,
+) -> Overview:
     """Every login on this host, from the point of view of `cfg`'s repo.
 
     `cfg` must be the repo's own config, never a `-g` holder view: the view
     keeps the calling repo's config home while pointing elsewhere, and this
-    reads both. Filtering to one group is the caller's job.
+    reads both. Filtering to one group is the caller's job. A scoped query
+    supplies allowed prefixes and container names before any credential read;
+    it never scans unrelated holders or the host-wide parked store.
     """
     from jailbee.incus import IncusError
 
-    homes, unreachable = _config_homes(adapter, cfg)
+    homes, unreachable = _config_homes(adapter, cfg, allowed_prefixes)
     prefixes = sorted(homes)
     try:
         raw = incus.list_containers()
@@ -188,16 +203,18 @@ def build(adapter: AccountAdapter, cfg: Config, gcfg: GlobalConfig, incus: Incus
         # Best-effort: a listing must still list. Every container column goes
         # empty, and `containers_known` tells the caller to say so.
         raw, containers_known = [], False
+    if allowed_containers is not None:
+        raw = [row for row in raw if row.get("name") in allowed_containers]
     triples = groups.container_groups(gcfg, raw, prefixes)
     by_prefix = groups.groups_by_prefix_from(gcfg, raw, prefixes)
 
     mine = engine.holder_dir(adapter, cfg)
-    parked = engine.parked_slots(adapter)
+    parked = engine.parked_slots(adapter) if allowed_prefixes is None else []
     taken = {s.name for s in parked}
     rows: list[Row] = []
 
     group_names = sorted(
-        {*_existing_group_dirs(adapter)}
+        (set(_existing_group_dirs(adapter)) if allowed_prefixes is None else set())
         | {g for _, _, g in triples if g is not None}
         | {g for p in prefixes if (g := _resolved_group(gcfg, p)) is not None}
     )

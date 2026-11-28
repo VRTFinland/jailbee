@@ -852,6 +852,96 @@ def container_extras(
     return ContainerExtras(tuple(after_job), tuple(before))
 
 
+def container_prompt_commands(
+    container: ContainerInfo, group: RepoGroup, policy: RemotePolicy | None, *, transport: Transport
+) -> dict[str, tuple[str, list[str]]]:
+    """Extra menu leaves whose missing values are supplied by the CLI prompt channel.
+
+    Keys are server-side verbs, not command text: configured mount/profile names
+    remain individual argv values even when they contain spaces or punctuation.
+    """
+    name = container.name
+    commands: dict[str, tuple[str, list[str]]] = {}
+
+    def add(key: str, label: str, argv: list[str]) -> None:
+        if permitted(argv, policy, transport=transport):
+            commands["extra:" + key] = (label, argv)
+
+    if container.state not in _EXISTING_STATES:
+        return commands
+    add("restart-with", "Restart with…", ["restart", "--choose-options", name])
+    add("memory", "Show memory", ["mem", "--show", name])
+    if group.autostart_profiles:
+        add("autostart-profile", "Profile…", ["autostart", "profile", "--choose", name])
+    for op, label in (
+        ("ls", "List snapshots"),
+        ("create", "Create snapshot"),
+        ("restore", "Restore snapshot…"),
+        ("delete", "Delete snapshot…"),
+    ):
+        add("snapshot:" + op, label, ["snapshot", op, name])
+    if container.state == "Running" and (container.services or group.autostart_services):
+        for op, label in (
+            ("ls", "List services"),
+            ("start", "Start services…"),
+            ("stop", "Stop services…"),
+            ("restart", "Restart services…"),
+            ("logs", "Service logs…"),
+        ):
+            add("service:" + op, label, ["service", op, name])
+        add("service:follow", "Follow service logs…", ["service", "logs", "--follow", name])
+    for kind in group.optional_mounts:
+        # Each direction retains its own policy: revocation remains possible
+        # without the widening unlock, just as in the terminal dashboard.
+        if transport != "web" or (
+            policy is not None and (policy.mounts or kind in group.web_mountable)
+        ):
+            add("mount:" + kind, f"Mount {kind}…", mount_argv(kind, name))
+        if kind in container.optional_mounts:
+            add("unmount:" + kind, f"Unmount {kind}", unmount_argv(kind, name))
+    if orchestration_offered(container, policy, transport=transport, rows=group.containers):
+        add("orchestration:show", "Show orchestration", ["orchestrate", "show", name])
+        add(
+            "orchestration:grant", "Grant orchestration with defaults", orchestrate_grant_argv(name)
+        )
+        for profile in group.orchestration_profiles:
+            add(
+                "orchestration:profile:" + profile,
+                f"Grant orchestration profile {profile}",
+                orchestrate_grant_argv(name, profile=profile),
+            )
+        if container.grant is not None:
+            add("orchestration:revoke", "Revoke orchestration", orchestrate_revoke_argv(name))
+            add(
+                "orchestration:save",
+                "Save orchestration profile…",
+                ["orchestrate", "profile", "save", name],
+            )
+            if adoptable_rows(group.containers, name):
+                add("orchestration:adopt", "Adopt container…", ["orchestrate", "adopt", name])
+    if container.child is not None:
+        add("orchestration:release", "Release child", orchestrate_release_argv(name))
+    add("agent", "Agent for this container…", container_agent_argv(name))
+    # Credential group mutations are host-only under the current web policy;
+    # do not turn the terminal's picker into a restricted-host exception.
+    extras = container_extras(
+        container,
+        group.optional_mounts,
+        policy,
+        transport=transport,
+        rows=group.containers,
+        services=group.autostart_services,
+    )
+    argv_for = {
+        AUTOSTART_RERUN: autostart_rerun_argv(name),
+        AUTOSTART_STATUS: autostart_status_argv(name),
+        AUTOSTART_CANCEL: autostart_cancel_argv(name),
+    }
+    for label, verb in extras.after_job:
+        add(verb, label, argv_for[verb])
+    return commands
+
+
 _MOUNT_VALUE = "mount:"
 _UNMOUNT_VALUE = "unmount:"
 

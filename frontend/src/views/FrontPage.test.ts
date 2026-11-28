@@ -1,6 +1,8 @@
 import {config} from "@vue/test-utils"
 config.global.stubs.DialogPortal = {template: "<slot />"}
 import {flushPromises, mount} from "@vue/test-utils"
+import {getByRole} from "@testing-library/dom"
+import userEvent from "@testing-library/user-event"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 import {nextTick} from "vue"
 import {createMemoryHistory, createRouter} from "vue-router"
@@ -23,9 +25,10 @@ function viewWith(name: string, seq: number): FrontPageView {
 
 function setup(refreshMs = 60_000, openSettings = vi.fn()) {
     let handlers: SocketHandlers | null = null
+    const send = vi.fn()
     const dashboard = new Dashboard((h): SocketLike => {
         handlers = h
-        return {start() {}, stop() {}, send() {}}
+        return {start() {}, stop() {}, send}
     })
     dashboard.start()
     const push = (view: FrontPageView) => {
@@ -45,10 +48,99 @@ function setup(refreshMs = 60_000, openSettings = vi.fn()) {
             provide: {[DASHBOARD]: dashboard, "open-settings": openSettings},
         },
     })
-    return {wrapper, push}
+    return {wrapper, push, send, message: (message: any) => handlers!.onMessage(message)}
 }
 
 describe("FrontPage", () => {
+    it.each(['shift', 'ctrl', 'long'] as const)('starts selection by %s, toggles, selects visible ranges, runs a bulk verb and resets', async gesture => {
+        updateSettings({containerFilter: 'all'})
+        const {wrapper, push, send, message} = setup()
+        const view = viewWith('alpha-1', 2)
+        const row = view.repos[0]!.containers[0]!
+        view.repos[0]!.containers = [row, {...row, name: 'alpha-2', cells: ['alpha-2']}, {...row, name: 'alpha-3', cells: ['alpha-3']}]
+        push(view)
+        message({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false})
+        await nextTick()
+        const link = (name: string) => wrapper.get(`[data-container="${name}"] .list-row-link`)
+        if (gesture === 'long') {
+            await link('alpha-1').trigger('pointerdown', {pointerType: 'touch', button: 0})
+            await vi.advanceTimersByTimeAsync(600)
+            await link('alpha-1').trigger('pointerup')
+            await link('alpha-1').trigger('click')
+        } else await link('alpha-1').trigger('click', {shiftKey: gesture === 'shift', ctrlKey: gesture === 'ctrl'})
+        expect(wrapper.vm.$route.path).toBe('/')
+        expect(wrapper.get('[role="toolbar"]').text()).toContain('1 selected')
+        expect(wrapper.get('[data-container="alpha-1"]').classes()).toContain('selected')
+        expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+        expect(wrapper.find('[role="toolbar"] [role="status"]').text()).toBe('1 selected')
+        await link('alpha-3').trigger('click', {shiftKey: true})
+        expect(wrapper.get('[role="toolbar"]').text()).toContain('3 selected')
+        await link('alpha-2').trigger('click', {ctrlKey: true})
+        expect(wrapper.get('[role="toolbar"]').text()).toContain('2 selected')
+        await wrapper.get('[data-container="alpha-3"] button.ring').trigger('click')
+        expect(wrapper.get('[role="toolbar"]').text()).toContain('1 selected')
+        expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+        const requests = send.mock.calls.map(call => call[0]).filter(m => m.type === 'get_bulk_actions')
+        const current = requests.at(-1)
+        expect(current.targets).toEqual(['alpha-1'])
+        // A late intersection for an older selection must never replace the current one.
+        message({type: 'bulk_actions', v: PROTOCOL_VERSION, request_id: current.request_id, actions: [{verb: 'restart', label: 'Restart'}]})
+        message({type: 'bulk_actions', v: PROTOCOL_VERSION, request_id: requests[0].request_id, actions: [{verb: 'destroy', label: 'Destroy…'}]})
+        await nextTick()
+        expect(wrapper.get('[role="toolbar"]').text()).not.toContain('Destroy')
+        await wrapper.get('[role="toolbar"] .verbs button').trigger('click')
+        expect(send.mock.calls.at(-1)![0]).toMatchObject({type: 'run_bulk_action', verb: 'restart', targets: ['alpha-1']})
+        window.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}))
+        await nextTick()
+        expect(wrapper.find('[role="toolbar"]').exists()).toBe(false)
+        await link('alpha-2').trigger('click', {ctrlKey: true})
+        expect(wrapper.get('[role="toolbar"]').text()).toContain('1 selected')
+        await wrapper.get('button[aria-label="Close selection"]').trigger('click')
+        expect(wrapper.find('[role="toolbar"]').exists()).toBe(false)
+        wrapper.unmount()
+    })
+
+    it('keeps native touch context menus and hover details out of a pending long press', async () => {
+        updateSettings({containerFilter: 'all'})
+        const {wrapper, send, message} = setup()
+        message({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false, containers: {'alpha-1': [{id: 'restart', label: 'Restart', section: 'Lifecycle', danger: false}]}})
+        await nextTick()
+        const link = wrapper.get('[data-container="alpha-1"] .list-row-link')
+        await link.trigger('pointerdown', {pointerType: 'touch', button: 0})
+        await link.trigger('contextmenu')
+        await nextTick()
+        expect(wrapper.get('button[aria-label="Actions for alpha-1"]').attributes('aria-expanded')).toBe('false')
+        await vi.advanceTimersByTimeAsync(600)
+        await link.trigger('pointerup')
+        await link.trigger('click')
+        expect(wrapper.get('[role="toolbar"]').text()).toContain('1 selected')
+        expect(send.mock.calls.map(call => call[0].type)).not.toContain('container_details')
+        wrapper.unmount()
+    })
+
+    it('cancels a departing long press and prunes hidden cards when the filter changes', async () => {
+        updateSettings({containerFilter: 'all'})
+        const {wrapper, push, message} = setup()
+        const view = viewWith('alpha-1', 2)
+        const row = view.repos[0]!.containers[0]!
+        view.repos[0]!.containers.push({...row, name: 'alpha-2', cells: ['alpha-2']})
+        view.filters = {active: {visible: ['alpha-2'], context: []}}
+        push(view)
+        message({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false})
+        await nextTick()
+        const card = wrapper.get('[data-container="alpha-1"]')
+        await card.get('.list-row-link').trigger('pointerdown', {pointerType: 'touch', button: 0})
+        await card.trigger('pointerleave')
+        await vi.advanceTimersByTimeAsync(600)
+        expect(wrapper.find('[role="toolbar"]').exists()).toBe(false)
+        await card.get('.list-row-link').trigger('click', {ctrlKey: true})
+        expect(wrapper.get('[role="toolbar"]').text()).toContain('1 selected')
+        updateSettings({containerFilter: 'active'})
+        await nextTick()
+        expect(wrapper.get('[role="toolbar"]').text()).toContain('0 selected')
+        wrapper.unmount()
+    })
+
     it("starts the navigation hierarchy at JailBee without duplicate ancestor levels", () => {
         const {wrapper} = setup()
         expect(wrapper.findAll('nav[aria-label="Breadcrumb"] a')).toHaveLength(0)
@@ -190,4 +282,111 @@ describe("FrontPage", () => {
         expect(wrapper.text()).toContain("alpha-3")
         expect(vi.getTimerCount()).toBe(0)
     })
+})
+
+
+describe("browser container actions", () => {
+    it("keeps nested More menus open when the pointer moves directly into them", async () => {
+        const {wrapper, message, send} = setup()
+        document.body.append(wrapper.element)
+        const user = userEvent.setup()
+        try {
+            message({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, containers: {
+                "alpha-1": [{id: "opaque-snapshot", label: "Restore snapshot…", section: "More/Snapshots", danger: true}],
+            }})
+            await nextTick()
+            await user.click(getByRole(document.body, "button", {name: "Actions for alpha-1"}))
+            await flushPromises()
+            await user.click(getByRole(document.body, "menuitem", {name: "More"}))
+            await flushPromises()
+            await user.click(getByRole(document.body, "menuitem", {name: "Snapshots"}))
+            await flushPromises()
+            expect(getByRole(document.body, "menuitem", {name: "More"}).getAttribute("aria-expanded")).toBe("true")
+            expect(getByRole(document.body, "menuitem", {name: "Snapshots"}).getAttribute("aria-expanded")).toBe("true")
+            await user.click(getByRole(document.body, "menuitem", {name: "Restore snapshot…"}))
+            await flushPromises()
+            expect(send.mock.calls.map(call => call[0]).find(m => m.type === "run_menu_item"))
+                .toMatchObject({item_id: "opaque-snapshot"})
+        } finally {
+            wrapper.unmount()
+            wrapper.element.remove()
+        }
+    })
+
+    it("opens More groups and sends their opaque extra-action ids", async () => {
+        const {wrapper, message, send} = setup()
+        message({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, containers: {
+            "alpha-1": [{id: "opaque-snapshot", label: "Restore snapshot…", section: "More/Snapshots", danger: true}],
+        }})
+        await nextTick()
+        await wrapper.get('[aria-label="Actions for alpha-1"]').trigger("click")
+        await flushPromises()
+        const menuItem = (label: string) => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+            .find(el => el.textContent?.trim() === label)
+        const more = menuItem("More")
+        expect(more).toBeDefined()
+        more!.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowRight", bubbles: true}))
+        await flushPromises()
+        const snapshots = menuItem("Snapshots")
+        expect(snapshots).toBeDefined()
+        snapshots!.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowRight", bubbles: true}))
+        await flushPromises()
+        menuItem("Restore snapshot…")!.click()
+        await flushPromises()
+        const request = send.mock.calls.map(call => call[0]).find(m => m.type === "run_menu_item")
+        expect(request.item_id).toBe("opaque-snapshot")
+        expect(request.argv).toBeUndefined()
+        wrapper.unmount()
+    })
+
+    it("renders server choices, sends only their id, and reports its completed run", async () => {
+        const {wrapper, message, send} = setup()
+        message({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, containers: {
+            "alpha-1": [{id: "opaque-restart", label: "Restart", section: "Lifecycle", danger: false}],
+        }})
+        await nextTick()
+        await wrapper.get('[aria-label="Actions for alpha-1"]').trigger("click")
+        await flushPromises()
+        const item = document.querySelector<HTMLElement>('[role="menuitem"]')
+            ?? wrapper.find('[role="menuitem"]').element as HTMLElement
+        expect(item.textContent).toContain("Restart")
+        item.click()
+        await flushPromises()
+        const request = send.mock.calls.map(call => call[0]).find(m => m.type === "run_menu_item")
+        expect(request.item_id).toBe("opaque-restart")
+        expect(request.argv).toBeUndefined()
+        message({type: "action_started", v: PROTOCOL_VERSION, request_id: request.request_id, entry_id: 123})
+        message({type: "action_state", v: PROTOCOL_VERSION, entries: [{entry_id: 123, argv: ["restart", "alpha-1"], target: "alpha-1", origin: "Phone", state: "running", finished: false}]})
+        await nextTick()
+        expect(wrapper.find('[aria-label="Actions: 1 running, 0 need attention"]').exists()).toBe(true)
+        message({type: "action_state", v: PROTOCOL_VERSION, entries: [{entry_id: 123, argv: ["restart", "alpha-1"], target: "alpha-1", origin: "Phone", state: "done", finished: true, status: 0}]})
+        await nextTick()
+        expect(wrapper.text()).toContain("restart alpha-1 completed")
+        message({type: "action_menus", v: PROTOCOL_VERSION, disabled: true})
+        await nextTick()
+        expect(wrapper.find('[aria-label="Actions for alpha-1"]').exists()).toBe(false)
+        expect(wrapper.find('[aria-label^="Actions:"]').exists()).toBe(false)
+        wrapper.unmount()
+    })
+})
+
+
+it("opens actions on desktop right-click without navigating and suppresses e-ink notices", async () => {
+    updateSettings({displayProfile: "eink"})
+    const {wrapper, message} = setup()
+    message({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, containers: {
+        "alpha-1": [{id: "restart", label: "Restart", section: "Lifecycle", danger: false}],
+    }})
+    await nextTick()
+    await wrapper.get('[data-container="alpha-1"]').trigger("contextmenu")
+    await flushPromises()
+    expect(document.querySelector('[role="menuitem"]')?.textContent ?? wrapper.find('[role="menuitem"]').text()).toContain("Restart")
+    message({type: "action_state", v: PROTOCOL_VERSION, entries: [{entry_id: 42, argv: ["restart"], target: "alpha-1", origin: "Phone", state: "failed", finished: true}]})
+    message({type: "action_rejected", v: PROTOCOL_VERSION, request_id: "other-tab", reason: "Do not interrupt"})
+    await nextTick()
+    expect(wrapper.find('[aria-label="Actions: 0 running, 1 need attention"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain("Do not interrupt")
+    expect(wrapper.find('.action-notice').exists()).toBe(false)
+    wrapper.unmount()
+    updateSettings({displayProfile: "normal"})
 })

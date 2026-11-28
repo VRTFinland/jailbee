@@ -37,6 +37,8 @@ from jailbee.state_service.protocol import (
     ActionRejected,
     ActionSyncEnd,
     ActionSyncStart,
+    ActionViewQuery,
+    ActionViewReply,
     Active,
     ActivityQuery,
     AnswerActionQuestion,
@@ -145,6 +147,7 @@ class StateClient:
         self._connect_timeout = connect_timeout
         self._backoff = backoff
         self._details: dict[str, tuple[threading.Event, list[ContainerDetailsReply]]] = {}
+        self._views: dict[str, tuple[threading.Event, list[ActionViewReply]]] = {}
         self._details_serial = 0
         self._lock = threading.Lock()
         self._sock: socket.socket | None = None
@@ -243,6 +246,30 @@ class StateClient:
         finally:
             with self._lock:
                 self._details.pop(request_id, None)
+
+    def action_view(
+        self,
+        view: Literal["accounts", "egress"],
+        name: str | None = None,
+        excluded_prefixes: list[str] | None = None,
+        timeout: float = 5.0,
+    ) -> ActionViewReply:
+        event = threading.Event()
+        replies: list[ActionViewReply] = []
+        with self._lock:
+            if self._sock is None:
+                raise StateServiceUnavailable("state service disconnected")
+            self._details_serial += 1
+            request_id = f"view-{self._details_serial}"
+            self._views[request_id] = (event, replies)
+        try:
+            self._send(ActionViewQuery(request_id, view, name, excluded_prefixes or []))
+            if not event.wait(timeout):
+                raise StateServiceUnavailable("view query timed out")
+            return replies[0]
+        finally:
+            with self._lock:
+                self._views.pop(request_id, None)
 
     def status(self) -> str | None:
         """None while healthy; otherwise what is wrong, ready to show."""
@@ -410,6 +437,13 @@ class StateClient:
 
     def _dispatch(self, message: Message) -> bool:
         """Apply ``message``; True when it was a snapshot."""
+        if isinstance(message, ActionViewReply):
+            with self._lock:
+                pending_view = self._views.get(message.request_id)
+                if pending_view:
+                    pending_view[1].append(message)
+                    pending_view[0].set()
+            return False
         if isinstance(message, ContainerDetailsReply):
             with self._lock:
                 pending = self._details.get(message.request_id)

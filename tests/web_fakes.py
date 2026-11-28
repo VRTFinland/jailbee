@@ -13,7 +13,7 @@ from typing import Any
 from jailbee.dashboard.model import RepoGroup
 from jailbee.lifecycle import ContainerInfo
 from jailbee.state_service.history import ResourceHistory
-from jailbee.state_service.protocol import ContainerDetailsReply, Snapshot
+from jailbee.state_service.protocol import ActionViewReply, ContainerDetailsReply, Snapshot
 
 START = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)
 
@@ -49,7 +49,62 @@ class FakeSnapshotSource:
     closed: bool = False
     _latest: Snapshot | None = None
     _status: str | None = None
+    dashboard_id: str = "web-source"
+    runs: list[Any] = field(default_factory=list)
+    batches: list[Any] = field(default_factory=list)
+    entries: dict[int, Any] = field(default_factory=dict)
+    questions: dict[int, Any] = field(default_factory=dict)
+    rejected: dict[int, str] = field(default_factory=dict)
+    resolutions: list[Any] = field(default_factory=list)
+    answers: list[Any] = field(default_factory=list)
     history: ResourceHistory = field(default_factory=ResourceHistory)
+
+    view_rows: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    view_error: str | None = None
+    view_queries: list[Any] = field(default_factory=list)
+
+    def action_view(
+        self,
+        view: Any,
+        name: str | None = None,
+        excluded_prefixes: list[str] | None = None,
+        timeout: float = 5.0,
+    ) -> ActionViewReply:
+        self.view_queries.append((view, name, excluded_prefixes))
+        return ActionViewReply("fake", self.view_rows.get(view, []), self.view_error)
+
+    def run_action(self, request: Any) -> None:
+        self.runs.append(request)
+
+    def run_action_batch(self, request: Any) -> None:
+        self.batches.append(request)
+        for item in request.requests:
+            self.run_action(item)
+
+    action_generation: int | None = 1
+
+    def action_connection(self) -> int | None:
+        return self.action_generation
+
+    def action_entries(self) -> dict[int, Any]:
+        return dict(self.entries)
+
+    def action_questions(self) -> dict[int, Any]:
+        return dict(self.questions)
+
+    def action_rejection(self, entry_id: int) -> str | None:
+        return self.rejected.get(entry_id)
+
+    def drain_question_resolutions(self) -> list[Any]:
+        values, self.resolutions = self.resolutions, []
+        return values
+
+    def answer_action_question(self, entry_id: int, question_id: int, value: Any) -> None:
+        self.answers.append((entry_id, question_id, value))
+
+    def dismiss_action(self, entry_id: int) -> None:
+        self.entries.pop(entry_id, None)
+        self.on_update()
 
     def __post_init__(self) -> None:
         if self._latest and not self._latest.resource_history:

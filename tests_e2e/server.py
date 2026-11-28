@@ -71,6 +71,7 @@ class E2EServer:
             pin=self.pin,
             static_dir=self.static_dir,
             file_watch=self.watches,
+            agent_chat=False,
         )
         return replace(base, **self.overrides)
 

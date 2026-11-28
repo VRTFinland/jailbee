@@ -22,13 +22,18 @@ then on every change), or
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 # 12 adds per-surface card defaults, seen fields, and session context usage.
 # 13 adds per-interval fresh token deltas.
-PROTOCOL_VERSION = 13
+# 14 adds opaque container action menus, run correlation and shared entry state.
+# 15 adds command questions and tab-local attention.
+# 16 adds output deltas/replay requests and shared finished-entry dismissal.
+# 17 adds repository and global menus, including browser-view destinations.
+# 20 adds slash-separated grouped sections within the container More menu.
+PROTOCOL_VERSION = 20
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -99,6 +104,126 @@ class ContainerDetailsRequest(_Message):
     name: str = Field(min_length=1, max_length=256)
 
 
+class GetActionView(_Message):
+    type: Literal["get_action_view"] = "get_action_view"
+    request_id: str = Field(min_length=1, max_length=128)
+    view: Literal["accounts", "egress"]
+    name: str | None = Field(default=None, max_length=256)
+
+
+class ActionView(_Message):
+    type: Literal["action_view"] = "action_view"
+    request_id: str
+    rows: list[dict[str, Any]] = Field(default_factory=list)
+    add: dict[str, str | bool] | None = None
+    error: str | None = None
+
+
+class GetActionMenus(_Message):
+    type: Literal["get_action_menus"] = "get_action_menus"
+
+
+class GetActionState(_Message):
+    type: Literal["get_action_state"] = "get_action_state"
+
+
+class RunMenuItem(_Message):
+    type: Literal["run_menu_item"] = "run_menu_item"
+    request_id: str = Field(min_length=1, max_length=128)
+    item_id: str = Field(min_length=1, max_length=128)
+
+
+class GetBulkActions(_Message):
+    type: Literal["get_bulk_actions"] = "get_bulk_actions"
+    request_id: str = Field(min_length=1, max_length=128)
+    targets: list[str] = Field(max_length=1000)
+
+
+class RunBulkAction(_Message):
+    type: Literal["run_bulk_action"] = "run_bulk_action"
+    request_id: str = Field(min_length=1, max_length=128)
+    targets: list[str] = Field(max_length=1000)
+    verb: str = Field(min_length=1, max_length=128)
+
+
+class BulkActions(_Message):
+    type: Literal["bulk_actions"] = "bulk_actions"
+    request_id: str
+    actions: list[dict[str, str | bool]]
+
+
+class DismissActions(_Message):
+    type: Literal["dismiss_actions"] = "dismiss_actions"
+    request_id: str = Field(min_length=1, max_length=128)
+    entry_id: int | None = None
+
+
+class ActionMenus(_Message):
+    type: Literal["action_menus"] = "action_menus"
+    disabled: bool
+    containers: dict[str, list[dict[str, str | bool]]] | None = None
+    repositories: dict[str, list[dict[str, str | bool]]] | None = None
+    global_actions: list[dict[str, str | bool]] | None = None
+
+
+class ActionStarted(_Message):
+    type: Literal["action_started"] = "action_started"
+    request_id: str
+    entry_id: int
+    entry_ids: list[int] | None = None
+
+
+class ActionRejected(_Message):
+    type: Literal["action_rejected"] = "action_rejected"
+    request_id: str
+    reason: str
+
+
+class ActionState(_Message):
+    type: Literal["action_state"] = "action_state"
+    entries: list[dict[str, Any]]
+
+
+class ActionOutput(_Message):
+    type: Literal["action_output"] = "action_output"
+    outputs: list[dict[str, Any]]
+
+
+class AnswerQuestion(_Message):
+    type: Literal["answer_question"] = "answer_question"
+    entry_id: int
+    question_id: int
+    disposition: Literal["answer", "cancel", "later"]
+    value: Any = None
+
+
+class QuestionAttention(_Message):
+    type: Literal["question_attention"] = "question_attention"
+    interacted: bool = False
+    suspended: bool = False
+    on_top: bool = True
+    overlay: Literal["none", "queue", "other"] = "none"
+
+
+class ActionQuestions(_Message):
+    type: Literal["action_questions"] = "action_questions"
+    questions: list[dict[str, Any]]
+
+
+class QuestionResolved(_Message):
+    type: Literal["question_resolved"] = "question_resolved"
+    entry_id: int
+    question_id: int
+    answered_by: str | None
+
+
+class QuestionRefused(_Message):
+    type: Literal["question_refused"] = "question_refused"
+    entry_id: int
+    question_id: int
+    reason: str
+
+
 class GetCardSettings(_Message):
     type: Literal["get_card_settings"] = "get_card_settings"
 
@@ -129,7 +254,16 @@ ClientMessage = Annotated[
     | Unsubscribe
     | ContainerDetailsRequest
     | GetCardSettings
-    | SetCardSettings,
+    | SetCardSettings
+    | GetActionMenus
+    | GetActionView
+    | DismissActions
+    | GetActionState
+    | AnswerQuestion
+    | QuestionAttention
+    | GetBulkActions
+    | RunBulkAction
+    | RunMenuItem,
     Field(discriminator="type"),
 ]
 """Every client message type."""
@@ -141,6 +275,15 @@ _CLIENT: TypeAdapter[
     | ContainerDetailsRequest
     | GetCardSettings
     | SetCardSettings
+    | GetActionMenus
+    | GetActionView
+    | DismissActions
+    | GetActionState
+    | AnswerQuestion
+    | QuestionAttention
+    | GetBulkActions
+    | RunBulkAction
+    | RunMenuItem
 ] = TypeAdapter(ClientMessage)
 
 
@@ -153,6 +296,15 @@ def decode_client(
     | ContainerDetailsRequest
     | GetCardSettings
     | SetCardSettings
+    | GetActionMenus
+    | GetActionView
+    | DismissActions
+    | GetActionState
+    | AnswerQuestion
+    | QuestionAttention
+    | GetBulkActions
+    | RunBulkAction
+    | RunMenuItem
 ):
     try:
         return _CLIENT.validate_json(text)
@@ -546,7 +698,17 @@ class SubscribeError(_Message):
 
 
 ServerMessageType = (
-    ServerHello
+    ActionView
+    | BulkActions
+    | ActionMenus
+    | ActionStarted
+    | ActionRejected
+    | ActionState
+    | ActionOutput
+    | ActionQuestions
+    | QuestionResolved
+    | QuestionRefused
+    | ServerHello
     | FrontPage
     | Status
     | TranscriptAppend

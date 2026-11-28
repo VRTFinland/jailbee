@@ -18,6 +18,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from starlette.concurrency import run_in_threadpool
 
 from jailbee.web import card_settings
+from jailbee.web.actions import BrowserActions
 from jailbee.web.auth import SessionInfo
 from jailbee.web.context import WebContext
 from jailbee.web.deps import anonymous_session, get_context
@@ -26,6 +27,7 @@ from jailbee.web.protocol import (
     CLOSE_PROTOCOL_MISMATCH,
     CLOSE_UNAUTHORIZED,
     PROTOCOL_VERSION,
+    AnswerQuestion,
     CardSettings,
     CardSettingsError,
     ClientAuth,
@@ -33,10 +35,19 @@ from jailbee.web.protocol import (
     ContainerDetailsError,
     ContainerDetailsRequest,
     ContainerDetailsView,
+    DismissActions,
     FrontPage,
+    GetActionMenus,
+    GetActionState,
+    GetActionView,
+    GetBulkActions,
     GetCardSettings,
     HistorySample,
     ProtocolError,
+    QuestionAttention,
+    QuestionResolved,
+    RunBulkAction,
+    RunMenuItem,
     ServerHello,
     SetCardSettings,
     Status,
@@ -88,9 +99,9 @@ class _Outbox:
         self._ws = ws
         self._lock = asyncio.Lock()
 
-    async def send(self, message: _Message) -> None:
+    async def send(self, message: _Message, *, exclude_none: bool = False) -> None:
         async with self._lock:
-            await self._ws.send_text(encode(message))
+            await self._ws.send_text(message.model_dump_json(exclude_none=exclude_none))
 
     async def send_quietly(self, message: _Message) -> None:
         """For background senders: a socket already gone is not an error."""
@@ -121,6 +132,7 @@ async def _push(
     authorized: Authorized,
     outbox: _Outbox,
     follows: ConnectionFollows,
+    actions: BrowserActions,
 ) -> None:
     """Send what changed on each wake-up; stop once the session is revoked."""
     last_view: FrontPage | None = None
@@ -137,6 +149,22 @@ async def _push(
         if status != last_status:
             last_status = status
             await outbox.send(Status(message=status))
+        if actions.ctx.deps.action_policy.commands.mode != "disabled":
+            for resolution in subscriber.resolutions:
+                entry = ctx.hub.source.action_entries().get(resolution.entry_id)
+                if (
+                    entry is not None and ctx.scope.allows(entry.prefix)
+                ) or resolution.entry_id in actions.visible_entries:
+                    await outbox.send(
+                        QuestionResolved(
+                            entry_id=actions.wire_id(resolution.entry_id),
+                            question_id=resolution.question_id,
+                            answered_by=resolution.answered_by,
+                        )
+                    )
+            subscriber.resolutions.clear()
+            for update in [*actions.updates(), *actions.question_updates()]:
+                await outbox.send(update)
         snapshot = ctx.hub.latest()
         if snapshot is not None:
             page = FrontPage(view=front_page_view(snapshot, ctx.scope, ctx.deps.clock()))
@@ -215,6 +243,7 @@ async def _receive(
     ctx: WebContext,
     authorized: Authorized,
     outbox: _Outbox,
+    actions: BrowserActions,
 ) -> None:
     """Dispatch client messages until the browser disconnects.
 
@@ -230,7 +259,50 @@ async def _receive(
                 except ProtocolError:
                     await ws.close(code=CLOSE_BAD_MESSAGE, reason="Bad message")
                     return
-                if isinstance(message, (GetCardSettings, SetCardSettings)):
+                if isinstance(message, (AnswerQuestion, QuestionAttention)):
+                    if not await authorized():
+                        return
+                    if isinstance(message, QuestionAttention):
+                        actions.set_attention(message)
+                    else:
+                        refusal = actions.answer(message)
+                        if refusal is not None:
+                            await outbox.send(refusal)
+                elif isinstance(message, GetActionView):
+                    if not await authorized():
+                        return
+                    await outbox.send(await actions.read_view(message))
+                elif isinstance(message, GetActionState):
+                    if not await authorized():
+                        return
+                    if ctx.deps.action_policy.commands.mode != "disabled":
+                        actions.last_state = None
+                        for update in actions.updates():
+                            await outbox.send(update)
+                elif isinstance(message, DismissActions):
+                    if not await authorized():
+                        return
+                    dismiss_refusal = actions.dismiss(message)
+                    if dismiss_refusal is not None:
+                        await outbox.send(dismiss_refusal)
+                elif isinstance(message, (GetBulkActions, RunBulkAction)):
+                    if not await authorized():
+                        return
+                    await outbox.send(
+                        actions.run_bulk(message)
+                        if isinstance(message, RunBulkAction)
+                        else actions.bulk_menu(message)
+                    )
+                elif isinstance(message, (GetActionMenus, RunMenuItem)):
+                    if not await authorized():
+                        return
+                    if isinstance(message, GetActionMenus):
+                        menu_result = actions.menus()
+                        # Disabled means no action data, not a list of dead controls.
+                        await outbox.send(menu_result, exclude_none=True)
+                    else:
+                        await outbox.send(await run_in_threadpool(actions.run, message))
+                elif isinstance(message, (GetCardSettings, SetCardSettings)):
                     if not await authorized():
                         return
                     async with ctx.card_settings_lock:
@@ -310,9 +382,10 @@ async def websocket_endpoint(ws: WebSocket) -> None:
     authorized = _session_check(ws, ctx, token)
     ctx.card_listeners[outbox] = authorized
     follows = ConnectionFollows(ctx, outbox.send_quietly, authorized)
+    actions = BrowserActions(ctx, session.device_name)
     tasks = [
-        asyncio.create_task(_push(ctx, subscriber, authorized, outbox, follows)),
-        asyncio.create_task(_receive(ws, follows, ctx, authorized, outbox)),
+        asyncio.create_task(_push(ctx, subscriber, authorized, outbox, follows, actions)),
+        asyncio.create_task(_receive(ws, follows, ctx, authorized, outbox, actions)),
     ]
     try:
         done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)

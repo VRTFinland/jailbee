@@ -39,6 +39,31 @@ def validate_profile_name(autostart: Autostart, name: str) -> None:
         raise ProfileError(f"autostart profile `{name}` is not defined")
 
 
+def choose_restart_options(
+    cfg: Config, incus: Incus, container: str
+) -> tuple[str | None, str | None, bool]:
+    """Ask for effective restart choices through the shared prompt backend.
+
+    Return profile, comma-separated services, and whether to reset services.
+    Selection itself is read-only; the caller stores it before restarting.
+    """
+    from jailbee import prompting
+    from jailbee.branch_config import effective_autostart_config
+
+    effective = effective_autostart_config(cfg, incus, container)
+    custom_services = "\x00custom-services"
+    choices = [prompting.Option(p, p, p) for p in profile_names(effective.autostart)]
+    if effective.services:
+        choices.append(prompting.Option(custom_services, "Custom services…", "custom"))
+    selected = prompting.choose_one("Autostart for restart", choices)
+    if selected == custom_services:
+        picked = prompting.choose_many(
+            "Services for restart", [prompting.Option(s, s, s) for s in effective.services]
+        )
+        return None, ",".join(picked), False
+    return selected, None, True
+
+
 def store_choice(
     cfg: Config,
     incus: Incus,

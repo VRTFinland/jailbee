@@ -28,7 +28,19 @@ POLICY_KEYS = {
 }
 
 
-def test_web_defaults_to_restrictive_policy_except_agent_chat():
+@pytest.mark.parametrize("config_type", [RemoteWebConfig, RemoteSSHConfig])
+@pytest.mark.parametrize(
+    "mode, expected", [("disabled", False), ("allowlist", True), ("full", True)]
+)
+@pytest.mark.parametrize("explicit", [None, False, True])
+def test_agent_chat_follows_command_mode_unless_explicit(config_type, mode, expected, explicit):
+    commands = RemoteCommandPolicy(mode=mode, allow=["ls"] if mode == "allowlist" else [])
+    policy = config_type(commands=commands, agent_chat=explicit)
+    assert policy.agent_chat_enabled() is (expected if explicit is None else explicit)
+    assert policy.policy.agent_chat_enabled() is (expected if explicit is None else explicit)
+
+
+def test_web_defaults_to_restrictive_policy():
     web = GlobalConfig().remote.web
     assert web.commands.mode == "disabled"
     assert web.commands.allow == []
@@ -38,7 +50,7 @@ def test_web_defaults_to_restrictive_policy_except_agent_chat():
     assert web.orchestration == "off"
     assert web.network is False
     assert web.policy.files_enabled() is False
-    assert web.agent_chat is True
+    assert web.agent_chat_enabled() is False
     assert web.rdp is False
     assert web.excluded_repos == []
 
@@ -118,7 +130,7 @@ def test_web_file_reader_settings_are_not_the_ssh_transfer_switch():
 
 def test_ssh_keeps_its_own_defaults():
     ssh = RemoteSSHConfig()
-    assert ssh.agent_chat is True
+    assert ssh.agent_chat_enabled() is True
     assert RemoteSSHConfig(agent_chat=False).policy.agent_chat is False
     assert RemoteWebConfig(agent_chat=False).policy.agent_chat is False
     assert ssh.commands.mode == "full"

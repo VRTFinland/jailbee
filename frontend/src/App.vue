@@ -3,6 +3,7 @@
 // reload of any view is live), and closed on public pages such as login.
 import {nextTick, onBeforeUnmount, onMounted, provide, ref, watch} from "vue"
 import SettingsPanel from "./components/SettingsPanel.vue"
+import CommandQuestions from "./components/CommandQuestions.vue"
 import Button from "./components/ui/Button.vue"
 import Dialog from "./components/ui/Dialog.vue"
 import {fetchServerMode, getToken} from "./api"
@@ -172,6 +173,7 @@ onBeforeUnmount(() => {
     </aside>
     <!-- Route-specific documents must reload and release their live follow on navigation. -->
     <div :inert="settingsOpen || undefined"><router-view :key="route.path" /></div>
+    <CommandQuestions v-if="route.meta.public !== true" />
     <Dialog :open="settingsOpen" title="Settings" placement="drawer" close-label="Close settings" preserve-scroll
         aria-label="Settings" @update:open="value => { if (!value) dismissSettings() }"
         @close-auto-focus="settingsFocus">

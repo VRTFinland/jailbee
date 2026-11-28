@@ -15,10 +15,19 @@ import asyncio
 import contextlib
 import logging
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 if TYPE_CHECKING:
-    from jailbee.state_service.protocol import ContainerDetailsReply, Snapshot
+    from jailbee.state_service.protocol import (
+        ActionEntry,
+        ActionQuestion,
+        ActionQuestionResolved,
+        ActionViewReply,
+        ContainerDetailsReply,
+        RunAction,
+        RunActionBatch,
+        Snapshot,
+    )
 
 log = logging.getLogger(__name__)
 
@@ -29,6 +38,27 @@ DEFAULT_SNAPSHOT_WAIT_SECONDS = 5.0
 class SnapshotSource(Protocol):
     """What the hub needs of a `StateClient`."""
 
+    @property
+    def dashboard_id(self) -> str | None: ...
+
+    def run_action(self, request: RunAction) -> None: ...
+
+    def run_action_batch(self, request: RunActionBatch) -> None: ...
+
+    def action_connection(self) -> int | None: ...
+
+    def action_entries(self) -> dict[int, ActionEntry]: ...
+
+    def action_questions(self) -> dict[int, ActionQuestion]: ...
+
+    def action_rejection(self, entry_id: int) -> str | None: ...
+
+    def drain_question_resolutions(self) -> list[ActionQuestionResolved]: ...
+
+    def answer_action_question(self, entry_id: int, question_id: int, value: Any) -> None: ...
+
+    def dismiss_action(self, entry_id: int) -> None: ...
+
     def start(self) -> None: ...
 
     def latest(self) -> Snapshot | None: ...
@@ -36,6 +66,14 @@ class SnapshotSource(Protocol):
     def status(self) -> str | None: ...
 
     def container_details(self, name: str, timeout: float = 5.0) -> ContainerDetailsReply: ...
+
+    def action_view(
+        self,
+        view: Literal["accounts", "egress"],
+        name: str | None = None,
+        excluded_prefixes: list[str] | None = None,
+        timeout: float = 5.0,
+    ) -> ActionViewReply: ...
 
     def close(self) -> None: ...
 
@@ -47,9 +85,11 @@ which may be called from any thread."""
 
 def state_client_source(on_update: Callable[[], None]) -> SnapshotSource:
     """The real source: a host-global `StateClient` (no repo of its own)."""
+    from uuid import uuid4
+
     from jailbee.state_service.client import StateClient
 
-    return StateClient(None, on_update=on_update)
+    return StateClient(None, on_update=on_update, dashboard_id=str(uuid4()), transport="web")
 
 
 class Subscriber:
@@ -57,6 +97,7 @@ class Subscriber:
 
     def __init__(self) -> None:
         self._changed = asyncio.Event()
+        self.resolutions: list[ActionQuestionResolved] = []
 
     def notify(self) -> None:
         self._changed.set()
@@ -84,6 +125,12 @@ class StateHub:
     def connected(self) -> bool:
         return self._source is not None
 
+    @property
+    def source(self) -> SnapshotSource:
+        if self._source is None:
+            raise RuntimeError("State service disconnected")
+        return self._source
+
     def latest(self) -> Snapshot | None:
         return self._source.latest() if self._source is not None else None
 
@@ -106,10 +153,10 @@ class StateHub:
             source = self._factory(self._on_update)
             source.start()
             self._source = source
+        self._fan_out()
         subscriber = Subscriber()
         self._subscribers.add(subscriber)
-        if self.latest() is not None or self.status() is not None:
-            subscriber.notify()
+        subscriber.notify()
         return subscriber
 
     def detach(self, subscriber: Subscriber) -> None:
@@ -166,5 +213,8 @@ class StateHub:
             loop.call_soon_threadsafe(self._fan_out)
 
     def _fan_out(self) -> None:
+        # Drain exactly once, then retain a copy until each socket consumes it.
+        resolutions = self._source.drain_question_resolutions() if self._source else []
         for subscriber in self._subscribers:
+            subscriber.resolutions.extend(resolutions)
             subscriber.notify()

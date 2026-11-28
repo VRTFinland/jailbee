@@ -68,6 +68,20 @@ describe("GalleryView", {timeout: 30_000}, () => {
         }
     })
 
+    it("shows pending, validation-error and refused action samples in every panel", () => {
+        const wrapper = mountGallery()
+        for (const panel of wrapper.findAll('section[aria-label]')) {
+            const pending = panel.findAll('form').find(form => form.text().includes('Waiting for answer acceptance'))!
+            expect(pending).toBeDefined()
+            expect(pending.get('fieldset').attributes('disabled')).toBeDefined()
+            expect(pending.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+            expect(panel.get('[role="alert"]').text()).toBe('Enter a valid container name')
+            const refused = panel.get('article[aria-label="stop sample-refused"]')
+            expect(refused.text()).toContain('Command refused by remote policy')
+            expect(refused.find('button[aria-label="Dismiss stop sample-refused"]').exists()).toBe(true)
+        }
+    })
+
     it("shows one panel per theme and display profile", () => {
         const wrapper = mountGallery()
         const names = wrapper.findAll("section[aria-label]").map((s) => s.attributes("aria-label"))
@@ -108,17 +122,20 @@ describe("GalleryView", {timeout: 30_000}, () => {
     it("shows every primitive in every variant and state in each panel", async () => {
         const wrapper = mountGallery()
         for (const panel of wrapper.findAll("section[aria-label]")) {
-            const buttons = panel.findAll('.group')
-                .find((group) => group.get('.group-title').text() === 'Buttons')!.findAll('.button')
+            const buttonGroup = panel.findAll('.group').find((group) => group.get('.group-title').text() === 'Buttons')!
+            const buttons = buttonGroup.findAll('.button')
             expect(buttons.map((b) => [b.attributes("data-variant"), b.attributes("disabled") !== undefined]))
                 .toEqual([...["primary", "tonal", "text", "danger"].flatMap((v) => [[v, false], [v, true]]),
                     ["primary", false], ["tonal", false]])
             expect(buttons.slice(-2).map((b) => [b.text(), b.find("svg").exists()]))
                 .toEqual([["New container", true], ["Settings", true]])
-            const iconButtons = panel.findAll(".icon-button")
-            expect(iconButtons.slice(0, 8).map((b) => b.attributes("aria-label"))).toEqual(["Menu", "Close", "Menu (tonal)", "Settings (tonal, disabled)", "Settings (disabled)", "Message agent (row target)", "Actions for feat-reader-chrome", "Actions for dev-ork"])
+            const iconButtons = buttonGroup.findAll('.icon-button')
+            expect(iconButtons.map((b) => b.attributes("aria-label"))).toEqual(["Menu", "Close", "Menu (tonal)", "Settings (tonal, disabled)", "Settings (disabled)", "Message agent (row target)"])
+            const actionGroup = panel.findAll('.group').find((group) => group.get('.group-title').text() === 'Actions')!
+            expect(actionGroup.findAll('.icon-button').map((b) => b.attributes('aria-label')))
+                .toEqual(['Close selection', 'Close selection', 'Actions for sample'])
             for (const name of ["Discard answers", "Optional note", "Previous (Shift+Enter)", "Next (Enter)"]) {
-                expect(iconButtons.some(button => button.attributes("aria-label") === name)).toBe(true)
+                expect(panel.findAll('.icon-button').some(button => button.attributes("aria-label") === name)).toBe(true)
             }
             expect(iconButtons[2].attributes("data-variant")).toBe("tonal")
             expect(iconButtons[3].attributes("disabled")).toBeDefined()
@@ -135,8 +152,16 @@ describe("GalleryView", {timeout: 30_000}, () => {
                 "running", "busy", "booting", "job", "waiting", // linked and wrapping rows
             ])
             expect(panel.text()).toContain("API error: overloaded")
-            const rows = primitives.flatMap(group => group.findAll(".list-row"))
+            const rows = primitives.filter(group => group.get('.group-title').text() === 'List rows').flatMap(group => group.findAll(".list-row"))
+            const output = panel.get('[data-group="command-output"]')
+            expect(output.get('.ui-output-red').text()).toBe('Conflict')
+            expect(output.get('.ui-output-bg-blue').text()).toBe('Highlighted output')
+            expect(output.get('.ui-output-added').text()).toBe('+new value')
+            expect(output.get('[aria-label="Outbox proposals"]').findAll('li')).toHaveLength(2)
+            expect(output.text()).toContain('The merge stopped on a conflict. What now?')
             expect(rows.map((r) => r.attributes("aria-current") ?? null)).toEqual(["true", null, null, null, null, null, null])
+            expect(rows.flatMap(row => row.findAll('.icon-button')).map(button => button.attributes('aria-label')))
+                .toEqual(['Actions for feat-reader-chrome', 'Actions for dev-ork'])
             expect(rows[0].find(".status-chip").exists()).toBe(true)
             expect(rows[3].find('[role="switch"]').exists()).toBe(true)
             // The linked rows (to the gallery itself: sample names are no real containers).

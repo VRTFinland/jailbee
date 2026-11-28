@@ -15,6 +15,162 @@ from tests.test_state_client import _until
 from tests.test_state_server import FakeGatherer, reap_servers, track_server  # noqa: F401
 
 
+def test_scoped_account_query_rechecks_policy_and_filters_shared_group_usage(
+    runtime_dir, tmp_path, monkeypatch, make_cfg
+):
+    from jailbee.accounts.models import AgentActivity, AgentApiError, Slot
+    from jailbee.accounts.overview import Overview, Row
+    from jailbee.agent_status import AgentSummary
+    from jailbee.dashboard.model import RepoGroup
+    from jailbee.global_config import GlobalConfig
+    from jailbee.remote_ssh.repo_scope import RepoChoice
+    from tests.test_state_server import Running
+    from tests.web_fakes import container, snapshot
+
+    alpha = tmp_path / "alpha"
+    hidden = tmp_path / "hidden"
+    alpha.mkdir()
+    hidden.mkdir()
+    initial = snapshot("alpha-one")
+    initial.groups[0].repo_root = str(alpha)
+    initial.groups[0].containers[0].agent_status = (
+        AgentSummary(
+            "claude",
+            "error:quota",
+            None,
+            None,
+            1,
+            AgentActivity(None, None, api_error=AgentApiError("quota", None, 429, "Limit reached")),
+        ),
+    )
+    initial.groups.append(
+        RepoGroup("hidden", str(hidden), None, [container("hidden-secret", repo="hidden")])
+    )
+
+    class Gatherer(FakeGatherer):
+        def tick(self, **kw):
+            return initial
+
+    policy = GlobalConfig(
+        remote={"web": {"commands": {"mode": "full"}, "excluded_repos": ["hidden"]}}
+    )
+    monkeypatch.setattr("jailbee.global_config.load_global_config", lambda *a: (policy, None))
+    monkeypatch.setattr(
+        "jailbee.remote_ssh.repo_scope.registered_repos",
+        lambda **kw: [RepoChoice("alpha", alpha), RepoChoice("hidden", hidden)],
+    )
+    cfg = make_cfg(tmp_path)
+    monkeypatch.setattr("jailbee.config.load_repo_config", lambda root: cfg)
+    from jailbee.accounts.adapters.base import get_adapter
+
+    monkeypatch.setattr(
+        "jailbee.accounts.adapters.base.pooled_adapters", lambda cfg: [get_adapter("claude")]
+    )
+    monkeypatch.setattr(
+        "jailbee.accounts.overview.build",
+        lambda *a, **kw: Overview(
+            (
+                Row(
+                    "claude",
+                    Slot("work@example.test", tmp_path / "secret.json", True),
+                    "shared",
+                    None,
+                    None,
+                    ("alpha", "hidden"),
+                    ("alpha-one", "hidden-secret"),
+                ),
+                Row("claude", None, "private", None, None, ("hidden",), ("hidden-secret",)),
+            ),
+            (),
+            True,
+        ),
+    )
+    from jailbee.state_service import paths
+
+    paths.ensure_runtime_dir()
+    sock_path = paths.socket_path()
+    Running(Gatherer(), sock_path, view_incus=object())
+    client = StateClient(None, version="v1", transport="web", spawn=lambda: None, backoff=(0.05,))
+    client.start()
+    client.wait_first_snapshot(3)
+
+    def query():
+        return client.action_view("accounts")
+
+    reply = query()
+    assert reply.error is None
+    assert len(reply.rows) == 1
+    assert reply.rows[0]["group"] == "shared"
+    assert reply.rows[0]["account"] == "work@example.test"
+    assert reply.rows[0]["quota"] == [
+        {"container": "alpha-one", "kind": "quota", "detail": "Limit reached", "resets_at": None}
+    ]
+    assert "secret.json" not in json.dumps(reply.rows)
+    assert reply.rows[0]["repos"] == ["alpha"]
+    assert reply.rows[0]["containers"] == ["alpha-one"]
+    assert "hidden" not in json.dumps(reply.rows)
+    policy.remote.web.excluded_repos.append("alpha")
+    assert query().rows == []
+    policy.remote.web.commands.mode = "disabled"
+    denied = query()
+    assert denied.error and denied.rows == []
+    client.close()
+
+
+def test_egress_read_uses_current_registered_scope_and_rechecks_after_domain_read(
+    runtime_dir, tmp_path, monkeypatch
+):
+    from jailbee.egress_scope import EntryRow
+    from jailbee.global_config import GlobalConfig
+    from jailbee.remote_ssh.repo_scope import RepoChoice
+    from jailbee.state_service import paths
+    from tests.test_state_server import Running
+    from tests.web_fakes import snapshot
+
+    initial = snapshot("alpha-one")
+    initial.groups[0].repo_root = str(tmp_path)
+
+    class Gatherer(FakeGatherer):
+        def tick(self, **kw):
+            return initial
+
+    policy = GlobalConfig(remote={"web": {"commands": {"mode": "full"}}})
+    monkeypatch.setattr("jailbee.global_config.load_global_config", lambda *a: (policy, []))
+    monkeypatch.setattr(
+        "jailbee.remote_ssh.repo_scope.registered_repos",
+        lambda **kw: [RepoChoice("alpha", tmp_path)],
+    )
+
+    def rows(*a):
+        return (EntryRow("repo.example", "repo"), EntryRow("extra.example", "container"))
+
+    monkeypatch.setattr("jailbee.dashboard.egress_data.load_egress_rows", rows)
+    paths.ensure_runtime_dir()
+    Running(Gatherer(), paths.socket_path(), view_incus=object())
+    client = StateClient(None, version="v1", transport="web", spawn=lambda: None, backoff=(0.05,))
+    client.start()
+    try:
+        client.wait_first_snapshot(3)
+        reply = client.action_view("egress", "alpha-one")
+        assert reply.error is None
+        assert [row["source"] for row in reply.rows] == ["repo", "container"]
+        assert client.action_view("egress", "hidden-secret").error
+        assert client.action_view("egress", "alpha-one", ["alpha"]).error
+
+        def revoke(*a):
+            policy.remote.web.excluded_repos.append("alpha")
+            return rows()
+
+        monkeypatch.setattr("jailbee.dashboard.egress_data.load_egress_rows", revoke)
+        denied = client.action_view("egress", "alpha-one")
+        assert denied.error and denied.rows == []
+        policy.remote.web.excluded_repos.clear()
+        policy.remote.web.commands.mode = "disabled"
+        assert client.action_view("egress", "alpha-one").error
+    finally:
+        client.close()
+
+
 def test_running_action_keeps_server_alive_until_idle_after_completion(runtime_dir, tmp_path):
     from jailbee.state_service import paths
 
@@ -280,6 +436,62 @@ def test_service_action_uses_request_environment_not_server_environment(
         assert "JAILBEE_REMOTE_SESSION" not in captured
         assert "JAILBEE_REMOTE_TRANSPORT" not in captured
         assert client.action_entries()[777].excluded_prefixes == ["secret-repo"]
+    finally:
+        client.close()
+
+
+@pytest.mark.parametrize(
+    "argv, policy, reason",
+    [
+        (["restart", "x"], {}, "disabled"),
+        (["mount", "--", "aws", "x"], {"commands": {"mode": "full"}}, "host"),
+        (["orchestrate", "grant", "x"], {"commands": {"mode": "full"}}, "orchestration is off"),
+        (["account", "group", "use", "shared", "x"], {"commands": {"mode": "full"}}, "host"),
+        (["net", "egress", "add", "--container", "x"], {"commands": {"mode": "full"}}, "host"),
+        (
+            ["net", "egress", "rm", "repo.example", "--repo"],
+            {"commands": {"mode": "full"}, "network": True},
+            "may not set --repo",
+        ),
+    ],
+)
+def test_default_web_policy_refuses_actions_before_spawn(
+    runtime_dir, tmp_path, monkeypatch, argv, policy, reason
+):
+    from jailbee import global_config
+    from jailbee.state_service import paths
+
+    monkeypatch.setattr(
+        global_config,
+        "load_global_config",
+        lambda path: (global_config.GlobalConfig(remote={"web": policy}), []),
+    )
+    spawned = []
+    paths.ensure_runtime_dir()
+    server = StateServer(
+        FakeGatherer(), version="v1", action_spawn=lambda *a, **kw: spawned.append(True)
+    )
+    thread = threading.Thread(
+        target=lambda: asyncio.run(server.serve(paths.socket_path())), daemon=True
+    )
+    thread.start()
+    track_server(server, thread)
+    _until(paths.socket_path().exists)
+    client = StateClient(
+        None, dashboard_id="web", transport="web", version="v1", spawn=lambda: None
+    )
+    client.start()
+    try:
+        client.wait_first_snapshot(3)
+        client.run_action(
+            RunAction(
+                111, argv, str(tmp_path), "x", "web", "web", str(tmp_path), "repo", owner_id="web"
+            )
+        )
+        _until(lambda: client.action_rejection(111) is not None)
+        assert reason in client.action_rejection(111)
+        assert not spawned
+        assert 111 not in client.action_entries()
     finally:
         client.close()
 
@@ -776,7 +988,8 @@ def test_remote_cannot_spoof_registered_repo_scope(runtime_dir, tmp_path, monkey
         client.close()
 
 
-def test_batch_continues_after_origin_dashboard_closes(runtime_dir, tmp_path):
+@pytest.mark.parametrize("mode", ["sequential", "parallel"])
+def test_batch_continues_after_origin_dashboard_closes(runtime_dir, tmp_path, mode):
     from jailbee.state_service import paths
     from jailbee.state_service.protocol import RunActionBatch
 
@@ -822,10 +1035,13 @@ def test_batch_continues_after_origin_dashboard_closes(runtime_dir, tmp_path):
             RunAction(i, [name], str(tmp_path), "x", "one", "none", str(tmp_path), "repo")
             for i, name in [(101, "first"), (102, "second")]
         ]
-        client.run_action_batch(RunActionBatch(requests))
+        client.run_action_batch(RunActionBatch(requests, mode=mode))
         assert started.wait(10)
         _until(lambda: set(client.action_entries()) >= {101, 102})
-        assert not second.is_set()
+        if mode == "parallel":
+            assert second.wait(3), "second child must start while first is blocked"
+        else:
+            assert not second.is_set()
         client.close()
         release.set()
         assert second.wait(10)
@@ -937,7 +1153,8 @@ def test_batch_continues_after_nonzero_exit(runtime_dir, tmp_path):
         client.close()
 
 
-def test_batch_rejects_duplicate_ids_without_starting_any_action(runtime_dir, tmp_path):
+@pytest.mark.parametrize("mode", ["sequential", "parallel"])
+def test_batch_rejects_duplicate_ids_without_starting_any_action(runtime_dir, tmp_path, mode):
     from jailbee.state_service import paths
     from jailbee.state_service.protocol import RunActionBatch
 
@@ -959,7 +1176,7 @@ def test_batch_rejects_duplicate_ids_without_starting_any_action(runtime_dir, tm
     try:
         client.wait_first_snapshot(3)
         request = RunAction(101, ["ls"], str(tmp_path), "x", "one", "none", str(tmp_path), "repo")
-        client.run_action_batch(RunActionBatch([request, request]))
+        client.run_action_batch(RunActionBatch([request, request], mode=mode))
         _until(lambda: client.action_rejection(101) is not None)
         assert not spawned
         assert not client.action_entries()
@@ -1477,45 +1694,44 @@ def test_slow_action_reader_is_dropped_without_blocking_other_client(
     )
     thread.start()
     track_server(server, thread)
-    _until(paths.socket_path().exists)
     slow = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     slow.settimeout(5)
     slow.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
-    slow.connect(str(paths.socket_path()))
-    slow.sendall(encode(Hello(PROTOCOL, "v1", None, "slow")))
-    reader = slow.makefile("rb")
-    assert reader.readline()
     healthy = StateClient(
         None, dashboard_id="healthy", version="v1", spawn=lambda: None, backoff=(0.05,)
     )
     healthy.start()
     try:
+        # A completed handshake proves the service listens; the socket path alone does not.
         healthy.wait_first_snapshot(3)
-        slow.sendall(
-            encode(
-                RunAction(
-                    441,
-                    ["ls"],
-                    str(tmp_path),
-                    "target",
-                    "slow",
-                    "none",
-                    str(tmp_path),
-                    "repo",
+        slow.connect(str(paths.socket_path()))
+        slow.sendall(encode(Hello(PROTOCOL, "v1", None, "slow")))
+        with slow.makefile("rb") as reader:
+            assert reader.readline()
+            slow.sendall(
+                encode(
+                    RunAction(
+                        441,
+                        ["ls"],
+                        str(tmp_path),
+                        "target",
+                        "slow",
+                        "none",
+                        str(tmp_path),
+                        "repo",
+                    )
                 )
             )
-        )
-        # Wait until output has saturated the receiver without consuming it.
-        _until(lambda: server._actions.get(441) is not None and server._actions[441].finished)
-        healthy.refresh()
-        assert healthy.latest() is not None
-        total = 0
-        while chunk := reader.read(65536):
-            total += len(chunk)
-            assert total < 2 * 1024 * 1024
+            # Wait until output has saturated the receiver without consuming it.
+            _until(lambda: server._actions.get(441) is not None and server._actions[441].finished)
+            healthy.refresh()
+            assert healthy.latest() is not None
+            total = 0
+            while chunk := reader.read(65536):
+                total += len(chunk)
+                assert total < 2 * 1024 * 1024
     finally:
         healthy.close()
-        reader.close()
         slow.close()
 
 
@@ -2110,5 +2326,281 @@ def test_naive_persisted_timestamp_does_not_prevent_service_start(runtime_dir, t
         client.wait_first_snapshot(3)
         _until(lambda: 124 in client.action_entries())
         assert 123 not in client.action_entries()
+    finally:
+        client.close()
+
+
+@pytest.mark.parametrize("stored", [[], ["private"], ["private", "extra"]])
+@pytest.mark.parametrize("live", [False, True])
+def test_global_action_replay_and_answers_require_receivers_full_scope(
+    runtime_dir, monkeypatch, stored, live
+):
+    from pathlib import Path
+
+    from jailbee.global_config import GlobalConfig
+    from jailbee.prompt_channel import CommandEnd, Prompt
+    from jailbee.state_service import paths
+    from tests.test_state_server import Running
+
+    config = GlobalConfig(remote={"web": {"commands": {"mode": "full"}}})
+    monkeypatch.setattr("jailbee.global_config.load_global_config", lambda *a: (config, []))
+    answers = []
+
+    class Child:
+        stdout = None
+
+        def __init__(self, sock):
+            def ask():
+                channel = CommandEnd(sock)
+                answers.append(channel.ask(lambda n: Prompt(n, "confirm", "Stop private-one?")))
+                channel.close()
+
+            self.thread = threading.Thread(target=ask, daemon=True)
+            self.thread.start()
+
+        def wait(self):
+            self.thread.join(10)
+            return 0
+
+        def kill(self):
+            pass
+
+    paths.ensure_runtime_dir()
+    Running(
+        FakeGatherer(),
+        paths.socket_path(),
+        action_spawn=lambda *a, **kw: Child(kw["prompt_sock"]),
+    )
+    local = StateClient(None, dashboard_id="local", version="v1", spawn=lambda: None)
+    remote = StateClient(
+        None,
+        dashboard_id="web",
+        transport="web",
+        excluded_prefixes=("private",),
+        version="v1",
+        spawn=lambda: None,
+    )
+    local.start()
+    try:
+        local.wait_first_snapshot(3)
+        if live:
+            remote.start()
+            remote.wait_first_snapshot(3)
+            _until(lambda: remote.action_connection() is not None)
+        home = str(Path.home().resolve())
+        local.run_action(
+            RunAction(
+                191,
+                ["stop", "--all"],
+                home,
+                "Host",
+                "local",
+                "none",
+                home,
+                "",
+                excluded_prefixes=stored,
+            )
+        )
+        _until(lambda: 191 in local.action_questions())
+        if not live:
+            remote.start()
+            remote.wait_first_snapshot(3)
+            _until(lambda: remote.action_connection() is not None)
+        remote.action_view("accounts")  # Drain live broadcasts before checking visibility.
+        question = local.action_questions()[191]
+        if "private" in stored:
+            assert 191 in remote.action_entries()
+            assert remote.action_questions()[191].can_answer
+            # Writes must revalidate a policy narrowed after a permitted replay.
+            config.remote.web.excluded_repos = ["newly-private"]
+        else:
+            assert 191 not in remote.action_entries()
+            assert not remote.action_questions()
+        remote.answer_action_question(191, question.question_id, True)
+        remote.action_view("accounts")  # Ordered socket boundary after the answer attempt.
+        assert not answers
+        assert 191 in local.action_questions()
+        local.answer_action_question(191, question.question_id, True)
+        _until(lambda: bool(answers))
+        _until(lambda: local.action_entries()[191].finished)
+        remote.dismiss_action(191)
+        remote.action_view("accounts")
+        assert 191 in local.action_entries()
+    finally:
+        pending = local.action_questions().get(191)
+        if pending:
+            local.answer_action_question(191, pending.question_id, True)
+        local.close()
+        remote.close()
+
+
+@pytest.mark.parametrize("argv", [["stop", "--all"], ["resume"]])
+def test_web_global_action_is_repo_free_and_retains_excluded_scope(
+    runtime_dir, tmp_path, monkeypatch, argv
+):
+    from pathlib import Path
+
+    from jailbee import global_config
+    from jailbee.config.models_remote import RemoteCommandPolicy
+    from jailbee.state_service import paths
+
+    config = global_config.GlobalConfig()
+    config.remote.web.commands = RemoteCommandPolicy(mode="full")
+    config.remote.web.excluded_repos = ["private"]
+    monkeypatch.setattr(global_config, "load_global_config", lambda path: (config, []))
+    spawned = []
+
+    class Child:
+        stdout = None
+
+        def __init__(self, sock):
+            sock.close()
+
+        def wait(self):
+            return 0
+
+        def kill(self):
+            pass
+
+    def spawn(*args, **kwargs):
+        spawned.append(kwargs)
+        return Child(kwargs["prompt_sock"])
+
+    paths.ensure_runtime_dir()
+    server = StateServer(FakeGatherer(), version="v1", action_spawn=spawn)
+    thread = threading.Thread(
+        target=lambda: asyncio.run(server.serve(paths.socket_path())), daemon=True
+    )
+    thread.start()
+    track_server(server, thread)
+    _until(paths.socket_path().exists)
+    client = StateClient(
+        None, dashboard_id="web", transport="web", version="v1", spawn=lambda: None
+    )
+    client.start()
+    try:
+        client.wait_first_snapshot(3)
+        client.run_action(
+            RunAction(
+                116,
+                argv,
+                "/untrusted/cwd",
+                "Host",
+                "Phone",
+                "web",
+                "/not-a-repo",
+                "private",
+                owner_id="web",
+                excluded_prefixes=["hidden"],
+            )
+        )
+        _until(
+            lambda: (
+                client.action_rejection(116) is not None
+                or (116 in client.action_entries() and client.action_entries()[116].finished)
+            )
+        )
+        assert client.action_rejection(116) is None
+        entry = client.action_entries()[116]
+        assert entry.prefix == ""
+        assert entry.cwd == str(Path.home().resolve())
+        import json
+
+        assert set(json.loads(spawned[0]["env"]["JAILBEE_REMOTE_EXCLUDED_REPOS"])) == {
+            "private",
+            "hidden",
+        }
+    finally:
+        client.close()
+
+
+def test_web_origin_names_device_but_owner_must_match_connection(
+    runtime_dir, tmp_path, monkeypatch
+):
+    from jailbee import global_config
+    from jailbee.config.models_remote import RemoteCommandPolicy
+    from jailbee.state_service import paths
+
+    config = global_config.GlobalConfig()
+    config.remote.web.commands = RemoteCommandPolicy(mode="allowlist", allow=["ls"])
+    monkeypatch.setattr(global_config, "load_global_config", lambda path: (config, []))
+    from jailbee.remote_ssh import repo_scope
+
+    monkeypatch.setattr(
+        repo_scope, "registered_repos", lambda **kwargs: [repo_scope.RepoChoice("repo", tmp_path)]
+    )
+    monkeypatch.setenv("JAILBEE_REMOTE_SESSION", "1")
+    monkeypatch.setenv("JAILBEE_REMOTE_TRANSPORT", "ssh")
+    monkeypatch.delenv("JAILBEE_REMOTE_EXCLUDED_REPOS", raising=False)
+    spawned = []
+
+    class Child:
+        stdout = None
+
+        def __init__(self, sock):
+            sock.close()
+
+        def wait(self):
+            return 0
+
+        def kill(self):
+            pass
+
+    def spawn(*args, **kwargs):
+        spawned.append(kwargs["env"])
+        return Child(kwargs["prompt_sock"])
+
+    paths.ensure_runtime_dir()
+    server = StateServer(FakeGatherer(), version="v1", action_spawn=spawn)
+    thread = threading.Thread(
+        target=lambda: asyncio.run(server.serve(paths.socket_path())), daemon=True
+    )
+    thread.start()
+    track_server(server, thread)
+    _until(paths.socket_path().exists)
+    client = StateClient(
+        None, dashboard_id="remote", transport="web", version="v1", spawn=lambda: None
+    )
+    client.start()
+    try:
+        client.wait_first_snapshot(3)
+        client.run_action(
+            RunAction(
+                114,
+                ["ls"],
+                str(tmp_path),
+                "x",
+                "Phone",
+                "web",
+                str(tmp_path),
+                "repo",
+                environment={"PATH": "/bin"},
+                owner_id="remote",
+                excluded_prefixes=["hidden"],
+            )
+        )
+        _until(lambda: 114 in client.action_entries() and client.action_entries()[114].finished)
+        assert client.action_entries()[114].status == 0
+        assert client.action_entries()[114].origin == "Phone"
+        assert client.action_entries()[114].transport == "web"
+        import json
+
+        assert json.loads(spawned[0]["JAILBEE_REMOTE_EXCLUDED_REPOS"]) == ["hidden"]
+        client.run_action(
+            RunAction(
+                115,
+                ["ls"],
+                str(tmp_path),
+                "x",
+                "Phone",
+                "web",
+                str(tmp_path),
+                "repo",
+                owner_id="other-tab",
+            )
+        )
+        _until(lambda: client.action_rejection(115) is not None)
+        assert "identity mismatch" in client.action_rejection(115)
+        assert len(spawned) == 1
     finally:
         client.close()

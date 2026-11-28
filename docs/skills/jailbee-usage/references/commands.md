@@ -449,6 +449,38 @@ suggestions, in its own style, instead of a generic router message.
 
 Host-side only; included in every install. Full guide: `docs/web-dashboard.md`.
 
+Actions require `remote.web.commands.mode` other than `disabled` (the default).
+Enable a suitable command policy in host-global configuration, then restart the
+web server. This also enables chat unless `agent_chat` explicitly overrides it.
+The server builds policy-filtered card, container, repository and global menus;
+there is no browser command line. Right-click or the card menu opens container
+actions. Shift/Ctrl-click or long-press enters bulk selection; Escape clears it.
+The bottom bar offers only verbs permitted for every selected container.
+
+The title-bar badge opens the shared notification queue with origin, state and
+expandable live output. Commands ask their own confirmations and missing values
+through the prompt-channel dialog; Answer, Cancel and Later mean answer, abort
+and leave pending on this tab. The first answer across dashboards wins. Critical
+actions (`merge`, `git push --merge`, `git pull`, `pr push`) open in an expanded
+dialog with inline command questions. Output actions (`git diff`, `mem`, `job log`,
+`service logs`, `outbox browse`, snapshot/service listings and autostart status)
+also open expanded. Show memory uses read-only `mem --show`; the separate Memory
+limit entry retains its CLI picker. Running job logs follow live;
+service selection uses the command's question. ANSI colours use theme tokens,
+diffs are highlighted, and outbox proposals are a read-only list. Continue in
+background leaves work running in the state service, even after the browser
+disconnects, and defers a visible question only in this tab.
+E-ink suppresses completion notices and live output repaint, with a new-output
+notice instead. Accounts is read-only. Container egress add requires `network`,
+remove does not widen access, and repository rules stay read-only. Mount and
+orchestration widening requires its unlock; mounts also support exact permitted
+`mount_roots`. Independently allowed unmount/revoke actions remain available.
+More groups snapshots, services, mounts, orchestration and autostart; their missing
+values use CLI questions. Per-container Agent is available when allowed, while
+credential-group mutation stays hidden as a host-only command under today's
+policy. Shell, tmux, IDE, browser,
+app launches, config editors and host-browser PR opening remain terminal-only.
+
 HTTP(S) links open in a new tab. In an attributed transcript, path links and
 path-like inline code open container files in a drawer. Relative paths use the
 session working directory; absolute and `~/` paths work too. Markdown file links
@@ -465,7 +497,8 @@ changes. Disabling it removes file links and makes endpoints return 404. Reads u
 the container user, existing web authentication and repository scope, and never
 start stopped containers. The full guide covers listing, security and navigation.
 The transcript reader can message its live Claude session when
-`remote.web.agent_chat` is enabled (the default; set it to false to opt out). Messages use the same tmux paste
+`remote.web.agent_chat` is enabled. Unset, it follows `commands.mode` and is off
+under the default web policy; explicit true or false overrides it. Messages use the same tmux paste
 boundary as `jailbee agent say`, including multi-line text and busy sessions.
 The composer field starts at one row, grows to six rows, then scrolls inside;
 deleting text shrinks it. Enter sends and Shift+Enter adds a line. There is no
@@ -499,7 +532,7 @@ No paste or Enter is sent; the CLI exits nonzero. Claude queues sends while busy
 and replaces its ghost suggestion; pasted text joins real text already typed in
 the terminal.
 Repository visibility applies, and the audit log records the message and device name.
-`remote.ssh.agent_chat` separately gates the host command over SSH and also defaults to true. A leading
+`remote.ssh.agent_chat` separately gates the host command over SSH and is on by default because SSH commands default to full. A leading
 `/` or `!` enters Claude command or shell mode; controls except newline/tab are
 stripped before paste and auditing; text blank after stripping is refused.
 Same-pane sends are serialized, not terminal typing. Transcript confirmation has
@@ -781,7 +814,7 @@ Reachable from both dashboards: `e` (repo) and `E` (global) in
 
 ### `jailbee new [NAME] [BASE]`
 
-`NAME` left out (without `--current`/`--pr`) is asked for on a terminal; without one it exits 2 — always pass it.
+`NAME` left out (without `--current`/`--pr`) is asked for on a terminal or dashboard prompt channel; without either it exits 2. `--pr 0` asks for a positive PR number through the same prompt channel (used by the web repository menu's New from PR). Scripts should pass a positive number directly.
 
 `BASE` names the container's **base branch** (`user.jailbee.base_branch`):
 `jailbee git pull` merges into it, and status resolves the corresponding live
@@ -898,6 +931,14 @@ visible repositories; excluded repos and orphans are untouched. Remote resume
 preserves out-of-scope saved entries for a local resume. Allowlists must name
 `stop` / `resume`; local invocations remain host-wide.
 
+`jailbee mem [NAME] --show` prints current usage and the configured limit without
+asking for a new size or changing it. Plain `mem [NAME]` remains the interactive
+limit editor. `autostart profile [CONTAINER] --choose` asks for a profile even
+when the container is explicit; without `--choose` an omitted profile still
+shows the current selection. `--no-run` stores a chosen profile without running
+stages. The browser's Restart with and Profile actions use these opt-in CLI
+questions, never a separate web form.
+
 ### `jailbee start|stop|restart [NAME]`
 
 `start` and `restart` re-run autostart (`on_start`). Only `restart` can store
@@ -922,6 +963,7 @@ steps. Restricted SSH refuses stage or legacy-step network/mount changes;
 
 | Flag (`restart` only) | Effect |
 |---|---|
+| `--choose-options` | Ask for an autostart profile or Custom services before restarting (also through dashboard prompt channels). Choosing a profile resets the remembered service override; custom services preserve the stored profile. Cannot be combined with explicit autostart choices. |
 | `--autostart-profile NAME` | Store a profile for this and later boots. `none` selects no configured repository stages or profile services, while the generated `agents` stage remains selected. An explicit service selection also remains in effect unless cleared. `all` selects every configured stage. |
 | `--services NAMES` | Explicit service selection (comma-separated; `''` selects none), overriding the profile's service set. Cannot be combined with `--reset-services`. |
 | `--reset-services` | Clear the remembered explicit service selection so the selected profile controls services. |
@@ -1372,8 +1414,11 @@ the transport's host-side policy; a disallowed question is read-only with
 "answer in a local dashboard". When upgrading with live actions in an older
 service, wait and drain is the local dashboard's default; replacement explicitly
 interrupts its action process groups. Remote dashboards cannot replace or drain
-the shared service. Accepted bulk actions are sequenced by the service and keep
-running after the initiating dashboard closes.
+the shared service. Accepted bulk actions keep running after the initiating
+dashboard closes. Git batches run sequentially, once per repository; parallel
+web verbs launch once per container without waiting for other children or their
+questions. Repo-free queue entries and questions are hidden when the action's
+stored exclusions do not cover the viewer's current repository exclusions.
 
 The menu, in order: `Attach tmux`, then `Launch →` with one "Launch
 `<name>`" entry per app the repo's GUI registry declares (browsers, the

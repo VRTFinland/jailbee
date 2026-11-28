@@ -14,6 +14,10 @@ import {useSessionList} from "../composables/useSessionList"
 import {useDashboard} from "../dashboard"
 import {usePager} from "../composables/usePager"
 import type {SessionList, SessionSummary} from "../protocol"
+import Menu from "../components/ui/Menu.vue"
+import IconButton from "../components/ui/IconButton.vue"
+
+const repoItems = computed(() => (dashboard?.state.repositoryMenus[prefix.value] ?? []).map(item => ({value: item.id, label: item.label, variant: item.danger ? 'danger' as const : undefined})))
 
 const readableTop = ref(0)
 const pager = usePager(() => readableTop.value)
@@ -78,8 +82,12 @@ watch(prefix, async (selected, _previous, onCleanup) => {
         <TitleBar @readable-top="readableTop = $event" :title="prefix" :crumbs="[{label: 'JailBee', to: {name: 'front'}}]" context="containers" />
         <div class="page">
             <section v-if="containers && containers.repos.length" aria-label="Containers">
-                <h2>Containers</h2>
-                <RepoList :view="containers" :show-headings="false" :listed-containers="listedContainers" />
+                <div class="repo-heading"><h2>Containers</h2>
+                    <Menu v-if="dashboard && !dashboard.state.actionsDisabled && repoItems.length" :label="`Actions for repository ${prefix}`" :items="repoItems" @select="dashboard.runMenuItem($event)">
+                        <template #trigger><IconButton icon="menu" :label="`Actions for repository ${prefix}`" /></template>
+                    </Menu>
+                </div>
+                <RepoList :key="prefix" :view="containers" :show-headings="false" :listed-containers="listedContainers" />
             </section>
             <h2>Sessions</h2>
             <label class="session-filter">
@@ -131,6 +139,7 @@ h2 {
 .muted {
     color: var(--md-on-surface-variant);
 }
+.repo-heading { display: flex; align-items: center; gap: var(--md-space-12); }
 .session-filter {
     display: flex;
     align-items: center;

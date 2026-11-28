@@ -1,0 +1,892 @@
+"""Server-resolved browser menu choices; execution stays in the state service."""
+
+from __future__ import annotations
+
+import secrets
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from jailbee.dashboard import actions as dact
+from jailbee.dashboard.bulk import (
+    BULK_LABELS,
+    BULK_VERBS,
+    TRACKED_VERBS,
+    BulkAction,
+    bulk_actions,
+    foreground_runs,
+)
+from jailbee.dashboard.commands import check_dashboard_command, dashboard_action_argv
+from jailbee.dashboard.menus import (
+    ATTACH_VERBS,
+    actions_for_container,
+    global_action_argv,
+    global_menu_actions,
+    repository_action_argv,
+    repository_menu_actions,
+)
+from jailbee.dashboard.notifications import NotificationQueue, QueueEntry
+from jailbee.dashboard.questions import QuestionRouter
+from jailbee.remote_ssh.router import RouteError
+from jailbee.state_service.protocol import RunAction, RunActionBatch
+from jailbee.web import auth_admin
+from jailbee.web.protocol import (
+    ActionMenus,
+    ActionOutput,
+    ActionQuestions,
+    ActionRejected,
+    ActionStarted,
+    ActionState,
+    AnswerQuestion,
+    BulkActions,
+    GetBulkActions,
+    QuestionAttention,
+    QuestionRefused,
+    RunBulkAction,
+)
+
+if TYPE_CHECKING:
+    from jailbee.web.context import WebContext
+    from jailbee.web.protocol import DismissActions, RunMenuItem
+
+
+def section(verb: str) -> str:
+    if verb == "extra:restart-with":
+        return "Lifecycle"
+    if verb.startswith("extra:"):
+        group = verb.split(":")[1]
+        label = {
+            "snapshot": "Snapshots",
+            "service": "Services",
+            "mount": "Mounts",
+            "unmount": "Mounts",
+            "orchestration": "Orchestration",
+            "autostart-profile": "Autostart",
+            "autostart-rerun": "Autostart",
+            "autostart-status": "Autostart",
+            "autostart-cancel": "Autostart",
+        }.get(group)
+        return f"More/{label}" if label else "More"
+    if verb in {"start", "restart", "stop", "destroy", "freeze", "unfreeze"}:
+        return "Lifecycle"
+    if verb.startswith(("git ", "merge", "fork")):
+        return "Git"
+    if verb.startswith("pr "):
+        return "PR"
+    if verb.startswith("net "):
+        return "Network"
+    return "More"
+
+
+class BrowserActions:
+    """One tab's opaque choices and request/run correlation, never shared by tabs."""
+
+    def __init__(self, ctx: WebContext, device: str) -> None:
+        self.ctx = ctx
+        self.device = device
+        self.egress_choices: dict[str, tuple[str, str | None]] = {}
+        self.items: dict[str, tuple[str, str, str]] = {}
+        self.ids: dict[tuple[str, str, str], str] = {}
+        self.runs: dict[int, str] = {}
+        self.rejections: set[int] = set()
+        self.last_state: ActionState | None = None
+        self.action_generation: int | None = None
+        self.queue = NotificationQueue()
+        self.router = QuestionRouter(self.queue)
+        self.attention = QuestionAttention()
+        self.last_questions: ActionQuestions | None = None
+        self.seen_questions: set[tuple[int, int]] = set()
+        self.deferred: set[tuple[int, int]] = set()
+        self.answering: dict[int, int] = {}
+        self.answer_rejections: dict[int, str | None] = {}
+        self.visible_entries: set[int] = set()
+        self.dismissals: dict[int, tuple[str, str | None]] = {}
+        self.entry_aliases: dict[int, int] = {}
+
+    def wire_id(self, entry_id: int) -> int:
+        """Terminal entries use 63-bit ids; keep browser handles lossless."""
+        if entry_id <= 2**53 - 1:
+            return entry_id
+        if entry_id not in self.entry_aliases:
+            occupied = set(self.ctx.hub.source.action_entries()) | set(self.entry_aliases.values())
+            alias = secrets.randbelow(2**52 - 1) + 1
+            while alias in occupied:
+                alias = secrets.randbelow(2**52 - 1) + 1
+            self.entry_aliases[entry_id] = alias
+        return self.entry_aliases[entry_id]
+
+    def source_id(self, wire_id: int) -> int:
+        return next(
+            (source for source, alias in self.entry_aliases.items() if alias == wire_id), wire_id
+        )
+
+    def available(self) -> dict[str, list[tuple[str, str]]]:
+        snapshot = self.ctx.hub.latest()
+        result: dict[str, list[tuple[str, str]]] = {}
+        if snapshot is None:
+            return result
+        for group in snapshot.groups:
+            if (
+                not self.ctx.scope.allows(group.prefix)
+                or group.prefix in self.ctx.deps.action_policy.excluded_repos
+            ):
+                continue
+            for container in group.containers:
+                leaves = actions_for_container(
+                    snapshot.groups,
+                    container.name,
+                    remote=True,
+                    ssh_policy=self.ctx.deps.action_policy.policy,
+                    transport="web",
+                )
+                result[container.name] = []
+                commands = dact.container_prompt_commands(
+                    container, group, self.ctx.deps.action_policy.policy, transport="web"
+                )
+                for label, verb in leaves:
+                    if (
+                        verb in ATTACH_VERBS
+                        or verb.startswith("apps ")
+                        or verb in {"config edit", "pr open", "agent open"}
+                    ):
+                        continue
+                    argv = (
+                        commands[verb][1]
+                        if verb in commands
+                        else dashboard_action_argv(verb, container.name)
+                    )
+                    try:
+                        check_dashboard_command(
+                            argv,
+                            self.ctx.deps.action_policy.policy,
+                            transport="web",
+                            excluded_prefixes=self.ctx.scope.excluded,
+                        )
+                    except RouteError:
+                        continue
+                    result[container.name].append((label, verb))
+        return result
+
+    def menus(self) -> ActionMenus:
+        if self.ctx.deps.action_policy.commands.mode == "disabled":
+            return ActionMenus(disabled=True)
+        live: set[tuple[str, str, str]] = set()
+
+        def wire(
+            kind: str, name: str, leaves: list[tuple[str, str]]
+        ) -> list[dict[str, str | bool]]:
+            items: list[dict[str, str | bool]] = []
+            for label, verb in leaves:
+                key = (kind, name, verb)
+                live.add(key)
+                item_id = self.ids.setdefault(key, secrets.token_urlsafe(18))
+                item: dict[str, str | bool] = {
+                    "id": item_id,
+                    "label": label,
+                    "section": section(verb) if kind == "container" else "",
+                    "danger": verb
+                    in {
+                        "destroy",
+                        "prune",
+                        "global-stop-all",
+                        "outbox clear",
+                        "extra:snapshot:restore",
+                        "extra:snapshot:delete",
+                        "extra:autostart-cancel",
+                        "extra:orchestration:revoke",
+                    },
+                }
+                view = {
+                    "global-accounts": "accounts",
+                    "global-queue": "notifications",
+                    "global-help": "help",
+                }.get(verb)
+                if kind == "global" and view:
+                    item["view"] = view
+                if kind == "container" and verb == "net egress ls":
+                    item["view"] = "egress"
+                items.append(item)
+            return items
+
+        containers = {
+            name: wire("container", name, leaves)
+            for name, leaves in self.available().items()
+            if leaves
+        }
+        repositories = {
+            prefix: wire("repository", prefix, leaves)
+            for prefix, leaves in self.repositories().items()
+            if leaves
+        }
+        global_actions = wire("global", "", self.globals())
+        self.ids = {key: value for key, value in self.ids.items() if key in live}
+        self.items = {value: key for key, value in self.ids.items()}
+        return ActionMenus(
+            disabled=False,
+            containers=containers or None,
+            repositories=repositories or None,
+            global_actions=global_actions or None,
+        )
+
+    def filtered(
+        self, leaves: list[tuple[str, str]], *, global_menu: bool = False
+    ) -> list[tuple[str, str]]:
+        allowed = []
+        for label, verb in leaves:
+            argv = global_action_argv(verb) if global_menu else repository_action_argv(verb)
+            try:
+                if argv is not None:
+                    check_dashboard_command(
+                        argv,
+                        self.ctx.deps.action_policy.policy,
+                        transport="web",
+                        excluded_prefixes=self.ctx.scope.excluded,
+                    )
+            except RouteError:
+                continue
+            allowed.append((label, verb))
+        return allowed
+
+    def repositories(self) -> dict[str, list[tuple[str, str]]]:
+        snapshot = self.ctx.hub.latest()
+        return (
+            {
+                group.prefix: self.filtered(
+                    repository_menu_actions(
+                        group, self.ctx.deps.action_policy.policy, transport="web"
+                    )
+                )
+                for group in snapshot.groups
+                if self.ctx.scope.allows(group.prefix)
+            }
+            if snapshot
+            else {}
+        )
+
+    def globals(self) -> list[tuple[str, str]]:
+        snapshot = self.ctx.hub.latest()
+        leaves = self.filtered(
+            global_menu_actions(
+                self.ctx.deps.action_policy.policy,
+                transport="web",
+                frontend="web",
+                remote=True,
+                resumable_repos=[
+                    prefix
+                    for prefix in snapshot.resumable_repos
+                    if prefix is not None and self.ctx.scope.allows(prefix)
+                ]
+                if snapshot
+                else [],
+            ),
+            global_menu=True,
+        )
+        from jailbee.state_service.action_views import check_view_policy
+
+        try:
+            check_view_policy(self.ctx.deps.action_policy.policy, "accounts")
+            if not any(verb == "global-accounts" for _, verb in leaves):
+                leaves.append(("Accounts", "global-accounts"))
+        except RouteError:
+            pass
+        return leaves
+
+    def view_groups(self) -> list[Any]:
+        snapshot = self.ctx.hub.latest()
+        excluded = self.ctx.scope.excluded | frozenset(self.ctx.deps.action_policy.excluded_repos)
+        return [g for g in snapshot.groups if g.prefix not in excluded] if snapshot else []
+
+    async def read_view(self, message: Any) -> Any:
+        import asyncio
+
+        from jailbee.state_service.action_views import check_view_policy
+        from jailbee.web.protocol import ActionView
+
+        try:
+            check_view_policy(self.ctx.deps.action_policy.policy, message.view)
+            groups = self.view_groups()
+
+            def scope_key(values: list[Any]) -> list[Any]:
+                return [(g.prefix, g.repo_root, [c.name for c in g.containers]) for g in values]
+
+            scope_before = scope_key(groups)
+            if message.view == "egress" and not any(
+                c.name == message.name for g in groups for c in g.containers
+            ):
+                raise ValueError("Container unavailable or outside repository scope")
+            excluded = sorted(
+                self.ctx.scope.excluded | frozenset(self.ctx.deps.action_policy.excluded_repos)
+            )
+            reply = await asyncio.to_thread(
+                self.ctx.hub.source.action_view, message.view, message.name, excluded
+            )
+            if reply.error:
+                raise ValueError(reply.error)
+            check_view_policy(self.ctx.deps.action_policy.policy, message.view)
+            if scope_before != scope_key(self.view_groups()):
+                raise ValueError("Repository scope changed; refresh this view")
+            rows = reply.rows
+            if message.view == "accounts":
+                prefixes = {g.prefix for g in groups}
+                names = {c.name for g in groups for c in g.containers}
+                rows = [
+                    {
+                        **row,
+                        "repos": sorted(set(row.get("repos", [])) & prefixes),
+                        "containers": sorted(set(row.get("containers", [])) & names),
+                        "quota": [q for q in row.get("quota", []) if q.get("container") in names],
+                    }
+                    for row in rows
+                    if set(row.get("repos", [])) & prefixes
+                    or set(row.get("containers", [])) & names
+                ]
+            add = None
+            if message.view == "egress":
+                self.egress_choices = {
+                    key: choice
+                    for key, choice in self.egress_choices.items()
+                    if choice[0] != message.name
+                }
+
+                def choice(entry: str | None) -> dict[str, str | bool] | None:
+                    argv = self.egress_argv(message.name, entry)
+                    try:
+                        check_dashboard_command(
+                            argv,
+                            self.ctx.deps.action_policy.policy,
+                            transport="web",
+                            excluded_prefixes=self.ctx.scope.excluded,
+                        )
+                    except RouteError:
+                        return None
+                    item_id = secrets.token_urlsafe(18)
+                    self.egress_choices[item_id] = (message.name, entry)
+                    return {
+                        "id": item_id,
+                        "label": "Add rule" if entry is None else "Remove",
+                        "section": "Network",
+                        "danger": False,
+                    }
+
+                rows = [
+                    {
+                        **row,
+                        "remove": choice(row["entry"]) if row["source"] == "container" else None,
+                    }
+                    for row in rows
+                ]
+                add = choice(None)
+            return ActionView(request_id=message.request_id, rows=rows, add=add)
+        except Exception as exc:
+            self.audit("action_refused", "view unavailable")
+            return ActionView(
+                request_id=message.request_id,
+                error=str(exc)
+                if isinstance(exc, (ValueError, RouteError))
+                else "View unavailable; retry when connected",
+            )
+
+    def audit(self, event: auth_admin.AuthEventKind, source: str) -> None:
+        auth_admin.record_event(
+            self.ctx.deps.engine,
+            event,
+            clock=self.ctx.deps.clock,
+            device_name=self.device,
+            source=source,
+        )
+
+    @staticmethod
+    def egress_argv(name: str, entry: str | None) -> list[str]:
+        return (
+            ["net", "egress", "add", "--container", name]
+            if entry is None
+            else ["net", "egress", "rm", entry, name]
+        )
+
+    def run_egress(self, message: RunMenuItem) -> ActionStarted | ActionRejected:
+        try:
+            name, entry = self.egress_choices[message.item_id]
+            group = next(
+                (g for g in self.view_groups() if any(c.name == name for c in g.containers)), None
+            )
+            if group is None or group.repo_root is None:
+                raise ValueError("Container unavailable or outside repository scope")
+            argv = self.egress_argv(name, entry)
+            check_dashboard_command(
+                argv,
+                self.ctx.deps.action_policy.policy,
+                transport="web",
+                excluded_prefixes=self.ctx.scope.excluded,
+            )
+            reply = self.ctx.hub.source.action_view("egress", name, sorted(self.ctx.scope.excluded))
+            if reply.error or (
+                entry is not None
+                and not any(
+                    row.get("entry") == entry and row.get("source") == "container"
+                    for row in reply.rows
+                )
+            ):
+                raise ValueError(reply.error or "Rule no longer removable; refresh this view")
+            # Scope/policy must still hold after the state-service read.
+            if group not in self.view_groups():
+                raise ValueError("Repository scope changed")
+            check_dashboard_command(
+                argv,
+                self.ctx.deps.action_policy.policy,
+                transport="web",
+                excluded_prefixes=self.ctx.scope.excluded,
+            )
+            entry_id = secrets.randbelow(2**52 - 1) + 1
+            self.ctx.hub.source.run_action(
+                RunAction(
+                    entry_id,
+                    argv,
+                    group.repo_root,
+                    name,
+                    self.device,
+                    "web",
+                    group.repo_root,
+                    group.prefix,
+                    excluded_prefixes=sorted(self.ctx.scope.excluded),
+                    owner_id=self.ctx.hub.source.dashboard_id,
+                )
+            )
+            self.runs[entry_id] = message.request_id
+            self.router.dispatched([entry_id])
+            self.attention = self.attention.model_copy(update={"overlay": "none"})
+            self.audit("action_run", " ".join(argv))
+            return ActionStarted(request_id=message.request_id, entry_id=entry_id)
+        except (ValueError, RouteError, RuntimeError, OSError) as exc:
+            self.audit("action_refused", str(exc))
+            return ActionRejected(request_id=message.request_id, reason=str(exc))
+
+    def run(self, message: RunMenuItem) -> ActionStarted | ActionRejected:
+        if message.item_id in self.egress_choices:
+            return self.run_egress(message)
+        try:
+            choice = self.items.get(message.item_id)
+            if choice is None:
+                raise ValueError("Unknown or stale menu item")
+            kind, name, verb = choice
+            if verb == "global-accounts" or (kind == "container" and verb == "net egress ls"):
+                raise ValueError("This menu item opens a scoped browser view")
+            leaves = (
+                self.available().get(name, [])
+                if kind == "container"
+                else self.repositories().get(name, [])
+                if kind == "repository"
+                else self.globals()
+            )
+            if verb not in {v for _, v in leaves}:
+                raise ValueError("Unknown or stale menu item")
+            snapshot = self.ctx.hub.latest()
+            if kind == "global":
+                argv = global_action_argv(verb)
+                if argv is None:
+                    raise ValueError("This menu item opens a browser view")
+                root, prefix = str(Path.home()), ""
+                name = "Host"
+            else:
+                assert snapshot is not None
+                group = next(
+                    g
+                    for g in snapshot.groups
+                    if (
+                        g.prefix == name
+                        if kind == "repository"
+                        else any(c.name == name for c in g.containers)
+                    )
+                )
+                if group.repo_root is None:
+                    raise ValueError("Repository unavailable")
+                root, prefix = group.repo_root, group.prefix
+                if kind == "repository":
+                    argv = repository_action_argv(verb)
+                else:
+                    container = next(c for c in group.containers if c.name == name)
+                    commands = dact.container_prompt_commands(
+                        container, group, self.ctx.deps.action_policy.policy, transport="web"
+                    )
+                    argv = (
+                        commands[verb][1] if verb in commands else dashboard_action_argv(verb, name)
+                    )
+            check_dashboard_command(
+                argv,
+                self.ctx.deps.action_policy.policy,
+                transport="web",
+                excluded_prefixes=self.ctx.scope.excluded,
+            )
+            entry_id = secrets.randbelow(2**52 - 1) + 1
+            request = RunAction(
+                entry_id,
+                argv,
+                root,
+                name,
+                self.device,
+                "web",
+                root,
+                prefix,
+                excluded_prefixes=sorted(self.ctx.scope.excluded),
+                owner_id=self.ctx.hub.source.dashboard_id,
+            )
+            self.ctx.hub.source.run_action(request)
+            self.runs[entry_id] = message.request_id
+            self.router.dispatched([entry_id])
+            # Choosing a command closes its menu; a fast prompt must not race
+            # the browser's overlay-removal observation.
+            self.attention = self.attention.model_copy(update={"overlay": "none"})
+            self.audit("action_run", " ".join(argv))
+            return ActionStarted(request_id=message.request_id, entry_id=entry_id)
+        except (ValueError, RouteError, RuntimeError, OSError) as exc:
+            self.audit("action_refused", str(exc))
+            return ActionRejected(request_id=message.request_id, reason=str(exc))
+
+    def bulk_plans(self, targets: list[str]) -> list[BulkAction]:
+        snapshot = self.ctx.hub.latest()
+        available = self.available()
+        names = list(dict.fromkeys(targets))
+        if not snapshot or not names or any(name not in available for name in names):
+            return []
+        return [
+            plan
+            for plan in bulk_actions(
+                snapshot.groups,
+                names,
+                remote=True,
+                ssh_policy=self.ctx.deps.action_policy.policy,
+                transport="web",
+            )
+            if not plan.skipped
+            and all(plan.verb in {verb for _, verb in available[name]} for name in names)
+        ]
+
+    def bulk_menu(self, message: GetBulkActions) -> BulkActions:
+        return BulkActions(
+            request_id=message.request_id,
+            actions=[
+                {
+                    "verb": plan.verb,
+                    "label": BULK_LABELS[plan.verb],
+                    "danger": plan.verb == "destroy",
+                }
+                for plan in self.bulk_plans(message.targets)
+            ],
+        )
+
+    def run_bulk(self, message: RunBulkAction) -> ActionStarted | ActionRejected:
+        try:
+            plan = next(
+                (plan for plan in self.bulk_plans(message.targets) if plan.verb == message.verb),
+                None,
+            )
+            if plan is None or message.verb not in BULK_VERBS:
+                raise ValueError("Selection unavailable or bulk action no longer allowed")
+            snapshot = self.ctx.hub.latest()
+            assert snapshot is not None
+            resolved: list[tuple[list[str], str, str, str]] = []
+            if plan.mode == "foreground":
+                for run in foreground_runs(snapshot.groups, plan):
+                    # The CLI, not a browser confirmation, owns all questions.
+                    argv = [arg for arg in run.argv if arg != "--no-confirm"]
+                    resolved.append((argv, str(run.target.cwd()), run.prefix, ", ".join(run.names)))
+            else:
+                for name in plan.eligible:
+                    group = next(
+                        g for g in snapshot.groups if any(c.name == name for c in g.containers)
+                    )
+                    if group.repo_root is None:
+                        raise ValueError("Repository unavailable")
+                    argv = dashboard_action_argv(plan.verb, name)
+                    if plan.verb in TRACKED_VERBS:
+                        argv.append("--background")
+                    resolved.append((argv, group.repo_root, group.prefix, name))
+            requests = []
+            occupied = set(self.ctx.hub.source.action_entries()) | set(self.runs)
+            for argv, root, prefix, name in resolved:
+                check_dashboard_command(
+                    argv,
+                    self.ctx.deps.action_policy.policy,
+                    transport="web",
+                    excluded_prefixes=self.ctx.scope.excluded,
+                )
+                entry_id = secrets.randbelow(2**52 - 1) + 1
+                while entry_id in occupied:
+                    entry_id = secrets.randbelow(2**52 - 1) + 1
+                occupied.add(entry_id)
+                requests.append(
+                    RunAction(
+                        entry_id,
+                        argv,
+                        root,
+                        name,
+                        self.device,
+                        "web",
+                        root,
+                        prefix,
+                        excluded_prefixes=sorted(self.ctx.scope.excluded),
+                        owner_id=self.ctx.hub.source.dashboard_id,
+                    )
+                )
+            if not requests:
+                raise ValueError("Repository unavailable")
+            self.ctx.hub.source.run_action_batch(
+                RunActionBatch(
+                    requests, mode="sequential" if plan.mode == "foreground" else "parallel"
+                )
+            )
+            ids = [request.entry_id for request in requests]
+            self.runs.update((entry_id, message.request_id) for entry_id in ids)
+            self.router.dispatched(ids)
+            self.attention = self.attention.model_copy(update={"overlay": "none"})
+            for request in requests:
+                self.audit("action_run", " ".join(request.argv))
+            return ActionStarted(request_id=message.request_id, entry_id=ids[0], entry_ids=ids)
+        except (ValueError, RouteError, RuntimeError, OSError) as exc:
+            self.audit("action_refused", str(exc))
+            return ActionRejected(request_id=message.request_id, reason=str(exc))
+
+    def dismiss(self, message: DismissActions) -> ActionRejected | None:
+        source = self.ctx.hub.source
+        if message.entry_id is not None:
+            message = message.model_copy(update={"entry_id": self.source_id(message.entry_id)})
+        entries = source.action_entries()
+        candidates = (
+            ([entries[message.entry_id]] if message.entry_id in entries else [])
+            if message.entry_id is not None
+            else list(entries.values())
+        )
+        if self.ctx.deps.action_policy.commands.mode == "disabled":
+            candidates = []
+        dismissed = 0
+        for entry in candidates:
+            try:
+                if not entry.finished or not self.ctx.scope.allows(entry.prefix):
+                    raise ValueError("Entry unavailable or still running")
+                check_dashboard_command(
+                    entry.argv,
+                    self.ctx.deps.action_policy.policy,
+                    transport="web",
+                    excluded_prefixes=self.ctx.scope.excluded,
+                )
+                self.dismissals[entry.entry_id] = (
+                    message.request_id,
+                    source.action_rejection(entry.entry_id),
+                )
+                source.dismiss_action(entry.entry_id)
+                self.audit("action_dismiss", f"entry {entry.entry_id}")
+                dismissed += 1
+            except (ValueError, RouteError, RuntimeError, OSError) as exc:
+                self.audit("action_refused", f"dismiss {entry.entry_id}: {exc}")
+                if message.entry_id is not None:
+                    return ActionRejected(request_id=message.request_id, reason=str(exc))
+        if (
+            not dismissed and message.entry_id is not None
+        ) or self.ctx.deps.action_policy.commands.mode == "disabled":
+            reason = "Entry unavailable or commands disabled"
+            self.audit("action_refused", reason)
+            return ActionRejected(request_id=message.request_id, reason=reason)
+        return None
+
+    def set_attention(self, message: QuestionAttention) -> None:
+        self.attention = message
+        if message.interacted:
+            self.router.interacted()
+
+    def answer(self, message: AnswerQuestion) -> QuestionRefused | None:
+        source_id = self.source_id(message.entry_id)
+        refusal = self._answer_source(message.model_copy(update={"entry_id": source_id}))
+        return (
+            refusal.model_copy(update={"entry_id": self.wire_id(refusal.entry_id)})
+            if refusal
+            else None
+        )
+
+    def _answer_source(self, message: AnswerQuestion) -> QuestionRefused | None:
+        question = self.ctx.hub.source.action_questions().get(message.entry_id)
+        entry = self.ctx.hub.source.action_entries().get(message.entry_id)
+        reason = None
+        if self.ctx.deps.action_policy.commands.mode == "disabled":
+            reason = "Commands disabled"
+        elif (
+            entry is None
+            or not self.ctx.scope.allows(entry.prefix)
+            or question is None
+            or question.question_id != message.question_id
+        ):
+            reason = "Question is no longer pending"
+        elif not question.can_answer and message.disposition != "later":
+            reason = question.reason or "Answer in a local dashboard"
+        if reason:
+            self.audit(
+                "action_refused", f"question {message.entry_id}/{message.question_id}: {reason}"
+            )
+            return QuestionRefused(
+                entry_id=message.entry_id, question_id=message.question_id, reason=reason
+            )
+        event: auth_admin.AuthEventKind
+        key = (message.entry_id, message.question_id)
+        if message.disposition == "later":
+            self.deferred.add(key)
+            self.router.interacted()
+            event = "question_later"
+        else:
+            self.answering[message.entry_id] = message.question_id
+            self.answer_rejections[message.entry_id] = self.ctx.hub.source.action_rejection(
+                message.entry_id
+            )
+            try:
+                self.ctx.hub.source.answer_action_question(
+                    message.entry_id,
+                    message.question_id,
+                    message.value if message.disposition == "answer" else None,
+                )
+            except (RuntimeError, OSError):
+                reason = "Question answer unavailable"
+                self.audit(
+                    "action_refused", f"question {message.entry_id}/{message.question_id}: {reason}"
+                )
+                return QuestionRefused(
+                    entry_id=message.entry_id, question_id=message.question_id, reason=reason
+                )
+            self.router.answered(message.entry_id)
+            event = "question_answer" if message.disposition == "answer" else "question_cancel"
+        self.audit(event, f"question {message.entry_id}/{message.question_id}")
+        return None
+
+    def question_updates(self) -> list[ActionQuestions]:
+        source = self.ctx.hub.source
+        if source.action_connection() is None:
+            return []
+        entries = {
+            key: entry
+            for key, entry in source.action_entries().items()
+            if self.ctx.scope.allows(entry.prefix)
+        }
+        self.queue.sync_shared(
+            QueueEntry(
+                id=entry.entry_id,
+                command=" ".join(entry.argv),
+                target=entry.target,
+                state=entry.state,
+            )
+            for entry in entries.values()
+        )
+        questions = []
+        for question in source.action_questions().values():
+            if question.entry_id not in entries:
+                continue
+            key = (question.entry_id, question.question_id)
+            fresh = key not in self.seen_questions
+            self.seen_questions.add(key)
+            show = self.router.arrived(
+                question.entry_id,
+                question.prompt,
+                on_top=self.attention.on_top,
+                overlay=self.attention.overlay,
+                suspended=self.attention.suspended,
+            )
+            questions.append(
+                {
+                    "entry_id": self.wire_id(question.entry_id),
+                    "question_id": question.question_id,
+                    "prompt": question.prompt.to_json(),
+                    "can_answer": question.can_answer,
+                    "reason": question.reason,
+                    "show_now": fresh and show and key not in self.deferred,
+                }
+            )
+        state = ActionQuestions(questions=questions)
+        # show_now is an arrival decision, not a periodic reopening instruction.
+        comparable = state.model_copy(deep=True)
+        for payload in comparable.questions:
+            payload["show_now"] = False
+        if comparable == self.last_questions:
+            return []
+        self.last_questions = comparable
+        return [state]
+
+    def updates(self) -> list[ActionRejected | ActionState | ActionOutput | QuestionRefused]:
+        source = self.ctx.hub.source
+        updates: list[ActionRejected | ActionState | ActionOutput | QuestionRefused] = []
+        generation = source.action_connection()
+        if generation is None:
+            return updates
+        if generation != self.action_generation:
+            self.action_generation = generation
+            self.last_state = None
+        for entry_id, (request_id, before) in list(self.dismissals.items()):
+            reason = source.action_rejection(entry_id)
+            if reason and reason != before:
+                self.dismissals.pop(entry_id)
+                self.audit("action_refused", f"dismiss {entry_id}: {reason}")
+                updates.append(ActionRejected(request_id=request_id, reason=reason))
+            elif entry_id not in source.action_entries():
+                self.dismissals.pop(entry_id)
+        for entry_id, question_id in list(self.answering.items()):
+            reason = source.action_rejection(entry_id)
+            if reason and reason != self.answer_rejections.get(entry_id):
+                self.answering.pop(entry_id)
+                self.audit("action_refused", f"question {entry_id}/{question_id}: {reason}")
+                updates.append(
+                    QuestionRefused(
+                        entry_id=self.wire_id(entry_id), question_id=question_id, reason=reason
+                    )
+                )
+        for entry_id, request_id in self.runs.items():
+            reason = source.action_rejection(entry_id)
+            if reason and entry_id not in self.rejections:
+                self.rejections.add(entry_id)
+                self.audit("action_refused", reason)
+                updates.append(ActionRejected(request_id=request_id, reason=reason))
+        shared = source.action_entries()
+        entries: list[dict[str, Any]] = [
+            {
+                "entry_id": self.wire_id(entry.entry_id),
+                "argv": entry.argv,
+                "target": entry.target,
+                "origin": entry.origin,
+                "transport": entry.transport,
+                "state": entry.state,
+                "finished": entry.finished,
+                "status": entry.status,
+                "refused": entry.refused,
+                "error": entry.error,
+                "output": entry.output,
+            }
+            for entry in shared.values()
+            if self.ctx.scope.allows(entry.prefix)
+        ]
+        self.visible_entries.update(
+            entry.entry_id for entry in shared.values() if self.ctx.scope.allows(entry.prefix)
+        )
+        state = ActionState(entries=entries)
+        previous = self.last_state
+        if state != previous:
+            self.last_state = state
+
+            # A full replacement is the atomic connect/reconnect and metadata
+            # boundary. Output-only wakes can be much smaller; a changed retained
+            # prefix (truncation or source replay) must replace, never append.
+            def metadata(value: ActionState) -> list[dict[str, object]]:
+                return [
+                    {key: item for key, item in entry.items() if key != "output"}
+                    for entry in value.entries
+                ]
+
+            if previous is None or metadata(previous) != metadata(state):
+                updates.append(state)
+            else:
+                outputs = []
+                for old, new in zip(previous.entries, entries, strict=True):
+                    before, after = old["output"], new["output"]
+                    if before != after:
+                        append = after.startswith(before)
+                        outputs.append(
+                            {
+                                "entry_id": new["entry_id"],
+                                "offset": len(before.encode("utf-16-le")) // 2 if append else 0,
+                                "text": after[len(before) :] if append else after,
+                                "reset": not append,
+                            }
+                        )
+                updates.append(ActionOutput(outputs=outputs))
+        return updates

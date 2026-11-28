@@ -40,6 +40,15 @@ def test_mem_sets_or_clears_override(rig, size):
         assert "feat-1: memory limit 24GiB (override)" in result.output
 
 
+def test_mem_show_prints_usage_and_limit_without_prompt_or_write(rig):
+    _, incus, _, _, _, _ = rig
+    result = runner.invoke(app, ["mem", "feat-1", "--show"])
+    assert result.exit_code == 0, result.output
+    assert "5.0 GiB" in result.output and "24GiB" in result.output
+    incus.config_set.assert_not_called()
+    incus.config_unset_checked.assert_not_called()
+
+
 def test_mem_invalid_size_exits_two_without_writing(rig):
     _, incus, _, _, _, _ = rig
     result = runner.invoke(app, ["mem", "feat-1", "lots"])

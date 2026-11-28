@@ -2592,7 +2592,7 @@ def new_cmd(
         typer.Option(
             "--pr",
             help=(
-                "GitHub PR number to fetch and check out. The PR's head is "
+                "GitHub PR number to fetch and check out (0 asks for the number). The PR's head is "
                 "fetched into the source repo (as refs/jailbee/pr/<N>/head, "
                 "leaving your branches untouched) and the container's clone "
                 "is checked out at that exact commit. Requires the 'gh' CLI."
@@ -2935,6 +2935,19 @@ def new_cmd(
     # The PR head commit the container's clone is pinned to; see
     # `pr.pr_head_ref` for why a branch name would not do.
     pr_clone_commit: str | None = None
+    if pr == 0:
+        from jailbee import prompting
+
+        pr = int(
+            prompting.ask_text(
+                "PR number",
+                validate=lambda value: (
+                    None
+                    if value.isascii() and value.isdigit() and int(value) > 0
+                    else "enter a positive PR number"
+                ),
+            )
+        )
     if pr is not None:
         if container_branch is not None:
             error("--pr derives the branch from the PR; do not also pass a positional NAME.")
@@ -5445,6 +5458,10 @@ def resume_cmd(config: ConfigOption = None) -> None:
 @app.command("mem")
 def mem_cmd(
     name: ContainerArg = None,
+    show: Annotated[
+        bool,
+        typer.Option("--show", help="Print current memory usage and limit without changing it."),
+    ] = False,
     size: Annotated[
         str | None,
         typer.Argument(help="Memory limit (e.g. 24GiB), or 'default' to clear the override."),
@@ -5465,10 +5482,22 @@ def mem_cmd(
     """Set a container's memory limit, or follow the repository default."""
     from jailbee import prompting, sysstat
     from jailbee.lifecycle import list_containers
-    from jailbee.memory_limit import OTHER_VALUE, run_mem, size_options, validate_size
+    from jailbee.memory_limit import (
+        OTHER_VALUE,
+        memory_report,
+        run_mem,
+        size_options,
+        validate_size,
+    )
 
     cfg = _load_or_exit(config)
     incus, full = _resolve_existing(cfg, name)
+    if show:
+        if size is not None or force or confirmed_target is not None:
+            error("--show cannot be combined with a memory limit or mutation options")
+            raise typer.Exit(2)
+        info(memory_report(cfg, incus, full))
+        return
     if size is None:
         container = next((row for row in list_containers(cfg, incus) if row.name == full), None)
         host = sysstat.read_memory()
@@ -5658,6 +5687,13 @@ def _stop_job_row(cfg: "Config", full_name: str) -> Iterator[None]:
 @app.command()
 def restart(
     name: ContainerArg = None,
+    choose_options: Annotated[
+        bool,
+        typer.Option(
+            "--choose-options",
+            help="Ask for an autostart profile or custom services before restarting.",
+        ),
+    ] = False,
     autostart_profile: Annotated[
         str | None,
         typer.Option("--autostart-profile", help="Store this autostart profile, then restart."),
@@ -5717,7 +5753,7 @@ def restart(
     config: ConfigOption = None,
 ) -> None:
     """Restart a container, then run autostart."""
-    from jailbee.autostart_profiles import store_choice
+    from jailbee.autostart_profiles import choose_restart_options, store_choice
     from jailbee.config.models_agents import BUILTIN_PROFILES
     from jailbee.create_flow import CreateError
     from jailbee.incus import IncusError
@@ -5742,6 +5778,11 @@ def restart(
     except ValueError as exc:
         error_plain(str(exc))
         raise typer.Exit(1) from exc
+    if choose_options:
+        if autostart_profile is not None or services is not None or reset_services or no_autostart:
+            error("--choose-options cannot be combined with explicit autostart choices")
+            raise typer.Exit(2)
+        autostart_profile, services, reset_services = choose_restart_options(cfg, incus, name)
     builtin = autostart_profile if autostart_profile in BUILTIN_PROFILES else None
     custom = autostart_profile if autostart_profile is not None and builtin is None else None
     selected_services = (
@@ -11278,6 +11319,9 @@ def autostart_profile_cmd(
     no_run: Annotated[
         bool, typer.Option("--no-run", help="Store without starting stages.")
     ] = False,
+    choose: Annotated[
+        bool, typer.Option("--choose", help="Ask for a profile even with an explicit container.")
+    ] = False,
     config: ConfigOption = None,
 ) -> None:
     """Show or switch a container's autostart profile."""
@@ -11288,7 +11332,7 @@ def autostart_profile_cmd(
     missing_container = container is None
     incus, full = _resolve_existing(cfg, container)
     try:
-        if profile is None and missing_container:
+        if profile is None and (missing_container or choose):
             profile = prompting.choose_one(
                 "autostart profile",
                 [prompting.Option(p, p, p) for p in profile_names(cfg.autostart)],

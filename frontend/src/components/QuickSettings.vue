@@ -12,6 +12,18 @@ import {settings, updateSettings} from "../settings"
 import IconButton from "./ui/IconButton.vue"
 import MenuRow from "./ui/MenuRow.vue"
 import Dialog from "./ui/Dialog.vue"
+import ReaderShortcuts from "./ReaderShortcuts.vue"
+import AccountsView from './AccountsView.vue'
+import type {ActionMenuItem} from "../protocol"
+
+const actionView = ref<'accounts' | 'help' | null>(null)
+const shortcutsOpen = ref(false)
+function globalAction(item: ActionMenuItem) {
+    void close(false)
+    if (item.view === 'notifications' && dashboard) dashboard.state.questionQueueOpen = true
+    else if (item.view === 'accounts' || item.view === 'help') actionView.value = item.view
+    else dashboard?.runMenuItem(item.id)
+}
 
 const props = defineProps<{context?: "containers" | "session" | null; session?: {agent: string; models: string[]; id: string} | null; parent?: {label: string; to: RouteLocationRaw}; followCount?: number; followAttention?: boolean; canJumpToEnd?: boolean}>()
 const emit = defineEmits<{"jump-to-end": []}>()
@@ -215,6 +227,10 @@ onBeforeUnmount(() => {
                     <MenuRow action type="button" class="menu-row" data-action="jump" @click="showJump">Jump to…</MenuRow>
                 </template>
             </template>
+            <div v-if="dashboard && !dashboard.state.actionsDisabled" role="group" aria-label="Actions">
+                <MenuRow class="menu-row" section-start>Actions</MenuRow>
+                <MenuRow v-for="item in dashboard.state.globalActions" :key="item.id" action type="button" class="menu-row" @click="globalAction(item)">{{ item.label }}</MenuRow>
+            </div>
             <MenuRow action type="button" class="menu-row" @click="showShortcuts">Keyboard shortcuts</MenuRow>
             <MenuRow action type="button" class="menu-row settings-action" @click="showSettings">Settings</MenuRow>
             </template>
@@ -240,6 +256,14 @@ onBeforeUnmount(() => {
                 <IconButton label="Next settings page" :disabled="page === pageCount - 1" @click="turn(1)" icon="page-down" />
             </nav>
         </Dialog>
+        <Dialog :open="actionView !== null" :title="actionView === 'accounts' ? 'Accounts' : 'Help'" :close-label="actionView === 'accounts' ? 'Close Accounts' : 'Close Help'" :aria-label="actionView === 'accounts' ? 'Accounts' : 'Help'" @update:open="value => { if (!value) actionView = null }">
+            <AccountsView v-if="actionView === 'accounts'" />
+            <template v-else>
+                <MenuRow action type="button" @click="actionView = null; shortcutsOpen = true">Keyboard shortcuts</MenuRow>
+                <p><a href="https://jailbee.gisgro.io/docs/web-dashboard/" target="_blank" rel="noopener noreferrer">Web dashboard documentation</a></p>
+            </template>
+        </Dialog>
+        <ReaderShortcuts v-model:open="shortcutsOpen" />
         <span v-if="!settings.showTitleBar && canJumpToEnd && (followCount || followAttention)" class="follow-count" :class="{attention: followAttention}" aria-hidden="true">{{ followCount || "" }}</span>
     </div>
 </template>

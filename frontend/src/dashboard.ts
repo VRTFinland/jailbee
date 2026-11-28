@@ -9,6 +9,12 @@ export interface FileRoot {name: string; path: string | null; state: string}
 import {
     PROTOCOL_VERSION,
     type ChatAvailability,
+    type ActionView,
+    type ActionMenuItem,
+    type BulkVerb,
+    type ActionEntry,
+    type PendingCommandQuestion,
+    type QuestionAttention,
     type ContainerDetailsView,
     type CardSettings,
     type ClientMessage,
@@ -20,6 +26,7 @@ import {
     type UploadSettings,
 } from "./protocol"
 import type {SocketHandlers} from "./socket"
+import {settings} from './settings'
 
 export interface SocketLike {
     start(): void
@@ -30,6 +37,19 @@ export interface SocketLike {
 export type SocketFactory = (handlers: SocketHandlers) => SocketLike
 
 export interface DashboardState {
+    bulkActions: BulkVerb[]
+    actionsDisabled: boolean
+    actionMenus: Record<string, ActionMenuItem[]>
+    repositoryMenus: Record<string, ActionMenuItem[]>
+    globalActions: ActionMenuItem[]
+    actionEntries: ActionEntry[]
+    commandQuestions: PendingCommandQuestion[]
+    activeQuestion: PendingCommandQuestion | null
+    questionQueueOpen: boolean
+    questionSending: boolean
+    actionNotice: string | null
+    activeAction: number | null
+    expandedActions: Record<number, boolean>
     view: FrontPageView | null
     fileRoots: FileRoot[] | null
     status: string | null
@@ -60,8 +80,30 @@ function keyId(key: FollowKey): string {
     return JSON.stringify([key.prefix, key.agent, key.session_id, key.subagent_id])
 }
 
+function opensOutput(argv: string[]): boolean {
+    return argv[0] === 'merge' || argv[0] === 'mem'
+        || ['snapshot', 'service'].includes(argv[0]) && argv[1] === 'ls'
+        || argv[0] === 'autostart' && argv[1] === 'status'
+        || argv[0] === 'orchestrate' && argv[1] === 'show'
+        || argv[0] === 'git' && (['pull', 'diff'].includes(argv[1]) || argv[1] === 'push' && argv.includes('--merge'))
+        || ['pr', 'job', 'service', 'outbox'].includes(argv[0]) && ({pr: 'push', job: 'log', service: 'logs', outbox: 'browse'}[argv[0]] === argv[1])
+}
+
 export class Dashboard {
     readonly state = reactive<DashboardState>({
+        bulkActions: [],
+        actionsDisabled: true,
+        actionMenus: {},
+        repositoryMenus: {},
+        globalActions: [],
+        actionEntries: [],
+        commandQuestions: [],
+        activeQuestion: null,
+        questionQueueOpen: false,
+        questionSending: false,
+        actionNotice: null,
+        activeAction: null,
+        expandedActions: {},
         view: null,
         fileRoots: null,
         status: null,
@@ -106,7 +148,15 @@ export class Dashboard {
         return this.rootsRequest
     }
 
+    private readonly views = new Map<string, (reply: ActionView) => void>()
+    private bulkRequest: string | null = null
+    private actionSerial = 0
+    private readonly actionRequests = new Set<string>()
+    private readonly actionRuns = new Set<number>()
+    private readonly actionFinished = new Set<number>()
+    private readonly actionOpened = new Set<number>()
     private socket: SocketLike | null = null
+    private attention: Omit<QuestionAttention, 'type' | 'v'> | null = null
     private readonly follows = new Map<string, Follow>()
     private settingsSerial = 0
     private pendingSettings: string | null = null
@@ -177,6 +227,81 @@ export class Dashboard {
         }
     }
 
+    actionView(view: 'accounts' | 'egress', name: string | undefined, receive: (reply: ActionView) => void): () => void {
+        const request_id = `view-${++this.actionSerial}`
+        const fail = (reason: string) => receive({type: 'action_view', v: PROTOCOL_VERSION, request_id, rows: [], add: null, error: reason})
+        if (!this.socket || !this.state.connected) {
+            fail('View unavailable while disconnected')
+            return () => {}
+        }
+        const timeout = setTimeout(() => { this.views.delete(request_id); fail('View request timed out; refresh to retry') }, 6000)
+        this.views.set(request_id, reply => { clearTimeout(timeout); receive(reply) })
+        this.socket.send({type: 'get_action_view', v: PROTOCOL_VERSION, request_id, view, ...(name ? {name} : {})})
+        return () => { clearTimeout(timeout); this.views.delete(request_id) }
+    }
+
+    runMenuItem(item_id: string): void {
+        const request_id = `action-${++this.actionSerial}`
+        this.actionRequests.add(request_id)
+        this.socket?.send({type: "run_menu_item", v: PROTOCOL_VERSION, request_id, item_id})
+    }
+
+    getBulkActions(targets: string[]): void {
+        this.state.bulkActions = []
+        const request_id = `bulk-menu-${++this.actionSerial}`
+        this.bulkRequest = request_id
+        this.socket?.send({type: 'get_bulk_actions', v: PROTOCOL_VERSION, request_id, targets})
+    }
+
+    runBulkAction(verb: string, targets: string[]): void {
+        const request_id = `bulk-${++this.actionSerial}`
+        this.actionRequests.add(request_id)
+        this.socket?.send({type: 'run_bulk_action', v: PROTOCOL_VERSION, request_id, verb, targets})
+    }
+
+    backgroundAction(): void {
+        if (this.state.activeQuestion?.entry_id === this.state.activeAction) this.answerQuestion('later')
+        this.state.activeAction = null
+        this.questionAttention({interacted: true, suspended: document.hidden, on_top: true, overlay: 'none'})
+    }
+
+    dismissActions(entry_id?: number): void {
+        const request_id = `dismiss-${++this.actionSerial}`
+        this.actionRequests.add(request_id)
+        this.socket?.send({type: 'dismiss_actions', v: PROTOCOL_VERSION, request_id, ...(entry_id === undefined ? {} : {entry_id})})
+    }
+
+    actionOrigin(entry: ActionEntry): string {
+        if (this.actionRuns.has(entry.entry_id)) return 'this browser'
+        if (entry.transport === 'none') return 'Terminal dashboard'
+        return entry.origin || 'Terminal dashboard'
+    }
+
+    questionAttention(attention: Omit<QuestionAttention, 'type' | 'v'>): void {
+        // Coalesce disconnected updates without losing an interaction that revoked follow-up attention.
+        this.attention = {...attention, interacted: attention.interacted || !!this.attention?.interacted}
+        if (this.state.connected) this.sendQuestionAttention()
+    }
+
+    private sendQuestionAttention(): void {
+        if (!this.socket || !this.attention) return
+        this.socket.send({type: 'question_attention', v: PROTOCOL_VERSION, ...this.attention})
+        this.attention = {...this.attention, interacted: false}
+    }
+
+    openQuestion(question: PendingCommandQuestion): void {
+        this.state.activeQuestion = question
+        this.state.questionSending = false
+    }
+
+    answerQuestion(disposition: 'answer' | 'cancel' | 'later', value?: boolean | string | string[]): void {
+        const question = this.state.activeQuestion
+        if (!question) return
+        this.socket?.send({type: 'answer_question', v: PROTOCOL_VERSION, entry_id: question.entry_id, question_id: question.question_id, disposition, value})
+        if (disposition === 'later') this.state.activeQuestion = null
+        else this.state.questionSending = true
+    }
+
     /** Cancel removes the callback: late responses cannot resurrect a closed panel. */
     containerDetails(name: string, receive: (details: ContainerDetailsView | null, error?: string) => void): () => void {
         if (!this.socket || !this.state.connected) {
@@ -227,9 +352,92 @@ export class Dashboard {
         })
     }
 
+    private reportActionFinishes(): void {
+        for (const entry of this.state.actionEntries) {
+            if (this.actionRuns.has(entry.entry_id) && opensOutput(entry.argv) && !this.actionOpened.has(entry.entry_id)) {
+                this.actionOpened.add(entry.entry_id)
+                this.state.expandedActions[entry.entry_id] = true
+                this.state.activeAction = entry.entry_id
+                this.state.questionQueueOpen = false
+            }
+            if (entry.finished && this.actionRuns.has(entry.entry_id) && !this.actionFinished.has(entry.entry_id)) {
+                this.actionFinished.add(entry.entry_id)
+                if (settings.displayProfile !== 'eink' && !opensOutput(entry.argv)) this.state.actionNotice = `${entry.argv.join(" ")} ${entry.state === "done" ? "completed" : "failed"}`
+            }
+        }
+    }
+
     private handle(message: ServerMessage): void {
         if (!this.active) return
         switch (message.type) {
+            case 'action_view': {
+                const receive = this.views.get(message.request_id)
+                this.views.delete(message.request_id)
+                receive?.(message)
+                break
+            }
+            case 'action_questions': {
+                this.state.commandQuestions = message.questions
+                const active = this.state.activeQuestion
+                if (active) {
+                    this.state.activeQuestion = message.questions.find(q => q.entry_id === active.entry_id && q.question_id === active.question_id) ?? null
+                    if (!this.state.activeQuestion) this.state.questionSending = false
+                }
+                const question = message.questions.find(q => q.show_now)
+                if (question && !this.state.activeQuestion) this.openQuestion(question)
+                break
+            }
+            case 'question_resolved':
+                this.state.commandQuestions = this.state.commandQuestions.filter(q => q.entry_id !== message.entry_id || q.question_id !== message.question_id)
+                if (this.state.activeQuestion?.entry_id === message.entry_id && this.state.activeQuestion.question_id === message.question_id) {
+                    this.state.activeQuestion = null
+                    this.state.questionSending = false
+                }
+                break
+            case 'question_refused':
+                this.state.questionSending = false
+                this.state.actionNotice = message.reason
+                if (this.state.activeQuestion?.entry_id === message.entry_id && this.state.activeQuestion.question_id === message.question_id) {
+                    this.state.activeQuestion.can_answer = false
+                    this.state.activeQuestion.reason = message.reason
+                }
+                break
+            case 'bulk_actions':
+                if (message.request_id === this.bulkRequest) this.state.bulkActions = message.actions
+                break
+            case "action_menus":
+                this.state.actionsDisabled = message.disabled
+                this.state.actionMenus = message.containers ?? {}
+                this.state.repositoryMenus = message.repositories ?? {}
+                this.state.globalActions = message.global_actions ?? []
+                break
+            case "action_started":
+                if (this.actionRequests.has(message.request_id)) {
+                    for (const id of message.entry_ids ?? [message.entry_id]) this.actionRuns.add(id)
+                    this.reportActionFinishes()
+                }
+                break
+            case "action_rejected":
+                if (this.actionRequests.has(message.request_id)) this.state.actionNotice = message.reason
+                break
+            case 'action_output':
+                for (const delta of message.outputs) {
+                    const entry = this.state.actionEntries.find(e => e.entry_id === delta.entry_id)
+                    if (!entry) continue
+                    const output = entry.output ?? ''
+                    if (delta.reset) entry.output = delta.text
+                    else if (delta.offset === output.length) entry.output = output + delta.text
+                    else if (delta.offset + delta.text.length > output.length) this.socket?.send({type: 'get_action_state', v: PROTOCOL_VERSION})
+                }
+                break
+            case "action_state":
+                this.state.actionEntries = message.entries
+                if (!message.entries.some(entry => entry.entry_id === this.state.activeAction)) this.state.activeAction = null
+                for (const id of Object.keys(this.state.expandedActions)) {
+                    if (!message.entries.some(entry => entry.entry_id === Number(id))) delete this.state.expandedActions[Number(id)]
+                }
+                this.reportActionFinishes()
+                break
             case "card_settings":
                 this.state.cardSettings = message
                 this.state.cardSettingsError = null
@@ -253,7 +461,9 @@ export class Dashboard {
                 void this.loadFileRoots()
                 this.state.device = message.device_name
                 this.state.uploads = message.uploads ?? null
+                this.sendQuestionAttention()
                 this.socket?.send({type: "get_card_settings", v: PROTOCOL_VERSION})
+                this.socket?.send({type: "get_action_menus", v: PROTOCOL_VERSION})
                 for (const entry of this.follows.values()) this.subscribe(entry)
                 break
             case "front_page": {
@@ -268,6 +478,7 @@ export class Dashboard {
                     }
                     void this.loadFileRoots()
                 }
+                this.socket?.send({type: "get_action_menus", v: PROTOCOL_VERSION})
                 break
             }
             case "status":

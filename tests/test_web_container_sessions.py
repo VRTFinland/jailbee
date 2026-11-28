@@ -90,6 +90,7 @@ def open_client(home: Path, *recorded: ContainerSession) -> Iterator[TestClient]
         monotonic=clock.monotonic,
         pin=pin,
         repo_scope=RemoteRepoScope(frozenset({"secret"})),
+        agent_chat=True,
         agent_homes=homes_table.get,
     )
     with TestClient(create_app(deps)) as client:
@@ -356,8 +357,8 @@ def test_web_chat_delivers_and_audits_exact_message(home, tmp_path, monkeypatch,
         snapshot_source=FakeSourceFactory(initial=snap),
         engine=engine,
         pin=pin,
-        agent_chat=True,
         incus_factory=lambda: incus,
+        agent_chat=True,
         agent_homes={"alpha": [("claude", home)]}.get,
     )
     with TestClient(create_app(deps)) as client:
@@ -412,6 +413,7 @@ def test_multipart_upload_writes_and_audits_file(home, monkeypatch, original_nam
         snapshot_source=FakeSourceFactory(initial=snap),
         engine=engine,
         pin=pin,
+        agent_chat=True,
         agent_homes={"alpha": [("claude", home)]}.get,
     )
     with TestClient(create_app(deps)) as client:
@@ -516,6 +518,7 @@ def test_upload_scripts_enforce_filesystem_boundary(home, monkeypatch, tmp_path,
         snapshot_source=FakeSourceFactory(),
         engine=get_engine(),
         pin=pin,
+        agent_chat=True,
         agent_homes={"alpha": [("claude", home)]}.get,
     )
     with TestClient(create_app(deps)) as client:
@@ -566,6 +569,7 @@ def test_upload_limits_apply_to_received_bytes(home, monkeypatch, failure, lengt
         engine=get_engine(),
         pin=pin,
         uploads=RemoteWebUploadsConfig(max_file_mib=1, max_request_mib=1, max_files=1),
+        agent_chat=True,
         agent_homes={"alpha": [("claude", home)]}.get,
     )
     boundary = "test-boundary"
@@ -618,6 +622,7 @@ def test_upload_stream_stops_before_reading_beyond_limit(home, monkeypatch, limi
         engine=get_engine(),
         pin=pin,
         uploads=RemoteWebUploadsConfig(max_file_mib=1, max_request_mib=2 if limit == "file" else 1),
+        agent_chat=True,
         agent_homes={"alpha": [("claude", home)]}.get,
     )
     app = create_app(deps)
@@ -678,6 +683,7 @@ def test_upload_failure_cleanup_and_paste_semantics(home, monkeypatch, fail_writ
         snapshot_source=FakeSourceFactory(initial=snap),
         engine=get_engine(),
         pin=pin,
+        agent_chat=True,
         agent_homes={"alpha": [("claude", home)]}.get,
     )
     with TestClient(create_app(deps)) as client:
@@ -738,6 +744,7 @@ def test_multipart_refusal_and_unexpected_paste_failure_are_audited(home, monkey
         snapshot_source=FakeSourceFactory(initial=snap),
         engine=engine,
         pin=pin,
+        agent_chat=True,
         agent_homes={"alpha": [("claude", home)]}.get,
     )
     with TestClient(create_app(deps)) as client:
@@ -798,6 +805,7 @@ def test_malformed_multipart_is_not_reported_as_oversized(home, monkeypatch, bod
         snapshot_source=FakeSourceFactory(),
         engine=get_engine(),
         pin=pin,
+        agent_chat=True,
         agent_homes={"alpha": [("claude", home)]}.get,
     )
     with TestClient(create_app(deps)) as client:
@@ -829,6 +837,7 @@ def test_truncated_multipart_never_delivers_completed_first_file(home, monkeypat
         snapshot_source=FakeSourceFactory(initial=snap),
         engine=get_engine(),
         pin=pin,
+        agent_chat=True,
         agent_homes={"alpha": [("claude", home)]}.get,
     )
     body = (
@@ -864,6 +873,7 @@ def test_multipart_unicode_text_has_same_character_limit_as_json(home, monkeypat
         snapshot_source=FakeSourceFactory(initial=snap),
         engine=get_engine(),
         pin=pin,
+        agent_chat=True,
         agent_homes={"alpha": [("claude", home)]}.get,
     )
     with TestClient(create_app(deps)) as client:
@@ -900,6 +910,7 @@ def test_upload_body_is_not_spooled_when_target_resolution_raises(home, monkeypa
         snapshot_source=FakeSourceFactory(initial=snap),
         engine=get_engine(),
         pin=pin,
+        agent_chat=True,
         agent_homes={"alpha": [("claude", home)]}.get,
     )
     with TestClient(create_app(deps), raise_server_exceptions=False) as client:
@@ -923,6 +934,7 @@ def test_multipart_upload_respects_disabled_setting(home):
         engine=get_engine(),
         pin=pin,
         uploads=RemoteWebUploadsConfig(enabled=False),
+        agent_chat=True,
         agent_homes={"alpha": [("claude", home)]}.get,
     )
     with TestClient(create_app(deps)) as client:
@@ -951,6 +963,7 @@ def test_message_post_requires_authentication(home):
         snapshot_source=FakeSourceFactory(),
         engine=get_engine(),
         pin=PinHolder(generate=pin_sequence()),
+        agent_chat=True,
         agent_homes={"alpha": [("claude", home)]}.get,
     )
     with TestClient(create_app(deps)) as client:

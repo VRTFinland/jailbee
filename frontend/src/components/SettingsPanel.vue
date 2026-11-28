@@ -102,6 +102,7 @@ function number(event: Event): number {
 </script>
 
 <template>
+    <p v-if="dashboard?.state.actionsDisabled" role="note">Browser actions are read-only. Enable commands in remote.web.commands on the host to show action menus.</p>
     <div class="settings-panel" :class="{'settings-panel-drawer': props.inDrawer}">
         <p class="muted">Display choices below are kept on this device unless noted.</p>
 

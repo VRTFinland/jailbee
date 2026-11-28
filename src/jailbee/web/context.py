@@ -11,7 +11,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from jailbee.config.models_remote import RemoteWebFilesConfig, RemoteWebUploadsConfig
+from jailbee.config.models_remote import (
+    RemoteWebConfig,
+    RemoteWebFilesConfig,
+    RemoteWebUploadsConfig,
+)
 from jailbee.web.auth import Clock, PinHolder, RateLimiter, SessionStore, utcnow
 from jailbee.web.auth_admin import TotpVerifier
 from jailbee.web.fido2_auth import Fido2Auth
@@ -84,6 +88,7 @@ class WebDeps:
     """Periodic front-page refresh interval; None disables time-based refreshes."""
     chat_poll_seconds: float | None = 2.0
     """Chat availability polling interval; None disables repeated polls."""
+    action_policy: RemoteWebConfig = field(default_factory=RemoteWebConfig)
     agent_chat: bool = True
     uploads: RemoteWebUploadsConfig = field(default_factory=RemoteWebUploadsConfig)
     files: RemoteWebFilesConfig = field(default_factory=RemoteWebFilesConfig)

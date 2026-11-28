@@ -82,7 +82,11 @@ from jailbee.update_check import UpdateNotice
 # 56 coordinates the front-page quiet aggregate and bounded card history.
 # 57 adds per-session context, token totals, and agent state and token history.
 # 58 adds per-interval fresh token deltas.
-PROTOCOL = 58
+# 59 separates trusted web connection ownership from the displayed device origin.
+# 60 adds scoped read-only accounts and egress queries.
+# 61 carries web-specific mount eligibility separately from SSH mount roots.
+# 62 adds explicit sequential/parallel action batch execution.
+PROTOCOL = 62
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -189,6 +193,21 @@ class ContainerDetailsReply:
 
 
 @dataclass(frozen=True)
+class ActionViewQuery:
+    request_id: str
+    view: Literal["accounts", "egress"]
+    name: str | None = None
+    excluded_prefixes: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class ActionViewReply:
+    request_id: str
+    rows: list[dict[str, Any]] = field(default_factory=list)
+    error: str | None = None
+
+
+@dataclass(frozen=True)
 class GatherError:
     """The last gather failed; the previous snapshot is still the latest."""
 
@@ -209,11 +228,13 @@ class RunAction:
     cwd_root: str | None = None
     excluded_prefixes: list[str] = field(default_factory=list)
     environment: dict[str, str] = field(default_factory=dict)
+    owner_id: str | None = None
 
 
 @dataclass(frozen=True)
 class RunActionBatch:
     requests: list[RunAction]
+    mode: Literal["sequential", "parallel"] = "sequential"
 
 
 @dataclass(frozen=True)
@@ -237,6 +258,7 @@ class ActionEntry:
     cwd_root: str | None = None
     excluded_prefixes: list[str] = field(default_factory=list)
     finished_at: datetime | None = None
+    owner_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -316,6 +338,8 @@ Message = (
     | GatherError
     | ContainerDetailsQuery
     | ContainerDetailsReply
+    | ActionViewQuery
+    | ActionViewReply
     | RunAction
     | RunActionBatch
     | ActionEntry
@@ -356,6 +380,8 @@ _NAMES: dict[type[Any], str] = {
     GatherError: "error",
     ContainerDetailsQuery: "container_details_query",
     ContainerDetailsReply: "container_details_reply",
+    ActionViewQuery: "action_view_query",
+    ActionViewReply: "action_view_reply",
 }
 _TYPES: dict[str, type[Any]] = {name: cls for cls, name in _NAMES.items()}
 

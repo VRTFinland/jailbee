@@ -411,9 +411,10 @@ a separate retirement protocol and is not performed.
 
 ## Dashboard state service
 
-The terminal dashboard (`dashboard/tui/`, built with Textual) and optional Qt
-frontend (`qtui/`) consume snapshots through `state_service/client.py`'s
-`StateClient`; neither runs its own status-gathering loop. One on-demand
+The terminal dashboard (`dashboard/tui/`, built with Textual), web dashboard
+(`web/` and `frontend/`) and optional Qt frontend (`qtui/`) consume snapshots
+through `state_service/client.py`'s `StateClient`; none runs its own
+status-gathering loop. One on-demand
 service per host user gathers container state and broadcasts snapshots over a
 Unix socket. Its `Gatherer`
 uses separate cadences for base state and more expensive Git status, avoiding
@@ -428,9 +429,12 @@ terminal UI. This split keeps status collection separate from rendering.
 The service also owns background dashboard actions. A dashboard sends the
 command, target, origin identity, transport and repository scope; the service
 uses `dashboard/runner.py` rather than adding another subprocess boundary.
-A bulk request hands the entire sequential batch to the service before waiting
-for results; dashboard shutdown cannot abandon its remaining actions. Refusals
-and startup errors stop the batch, while an ordinary nonzero exit does not.
+A bulk request hands the entire batch to the service atomically before waiting
+for results; dashboard shutdown cannot abandon its remaining actions. The batch
+execution mode defaults to sequential: Git operations run once per repository,
+with refusals and startup errors stopping later children but ordinary nonzero
+exits allowing them to continue. Parallel verbs run once per container and launch
+all children without waiting for another child's completion or question.
 Entry updates, output chunks and final results travel back over the state
 protocol. Entries are shared with dashboards in scope and stored in the host
 state database. Finished history is limited per repository to the newest 100
@@ -449,13 +453,29 @@ in the frontend-agnostic `dashboard/` core and is applied only by the originatin
 dashboard. Other dashboards keep the question pending until explicitly opened.
 Questions and answers, including secrets, are never written to the action store.
 
+The web server is an action client, not another action host. Its state-service
+connection identifies itself as transport `web`. It relays entries, output and
+questions through the existing authenticated WebSocket. Menus are built on the
+server from the shared dashboard menu builders and the web remote policy; the
+browser sends opaque item identities, never argv or a working directory. The
+server resolves the target and repository scope again for a run, and the state
+service rechecks authorization before starting it. The device identifies the
+origin in the queue and web audit log. Browser tabs retain only presentation
+state: selection, expanded output, deferred questions and which action the user
+is with. A browser closing never owns cancellation of service-hosted work.
+
 A connection establishes the requesting transport. The service resolves that
 transport's host-side remote policy and repository visibility before starting an
 action, accepting an answer, aborting a question or dismissing a finished entry.
 Read visibility follows scope, not command permission: a disallowed question
 remains visible read-only. Each connection caches read-scope decisions for at
 most five seconds; refresh and reconnect invalidate them immediately. Mutations
-always revalidate current scope and policy. Action environments come from each
+always revalidate current scope and policy. Repo-free actions such as `stop --all`
+are visible only when their stored exclusions cover every connection and current
+remote-policy exclusion; replay, output, questions, answers and dismissals share
+that guard. Their visibility is checked fresh rather than cached. Scoped account
+queries select allowed repositories and holders before reading credentials, never
+filter a host-wide scan after the read. Action environments come from each
 request, not the service's startup shell.
 
 Version replacement queries live work first. Waiting drains the old service:

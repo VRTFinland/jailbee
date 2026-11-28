@@ -4,8 +4,9 @@ The web dashboard is a browser view of the same host state the terminal
 dashboard shows: the front page of repositories and containers, per-repo and
 per-container session lists, and a readable, live-following transcript of an
 agent session. It runs on the host as the current user and comes with every
-install. Reading is available by default; messaging a live Claude session
-requires an explicit remote permission.
+install. Reading is available by default. A host-enabled remote command policy
+adds container, repository and bulk actions; agent chat follows that policy
+unless explicitly configured separately.
 
 Claude user messages show pasted PNG, JPEG, GIF and WebP images as lazy-loaded
 thumbnails. Open a thumbnail to inspect the full image and close it to return to
@@ -267,18 +268,88 @@ download limits to 2 and 50 MiB, and the folder limit to 2000 entries. Set
 `enabled: false` to disable the reader and file links; restart the web server after
 changing settings.
 
-## Message the agent
+## Run actions
 
-Messaging is on by default. To disable it, set this in the host-global
+Web commands are disabled by default. Enable them in the host-global
 configuration and restart the web server:
 
 ```yaml
 remote:
   web:
-    agent_chat: false
+    commands:
+      mode: full
 ```
 
-This right is independent of command-running rights and
+Use a narrower command policy if devices should have fewer rights; the same
+[remote policy](security.md#remote-policy) applies to menus and to execution.
+Enabling commands also enables agent chat unless `agent_chat` is explicitly
+set. While commands are disabled, action controls are hidden and Settings
+explains the switch. Repository exclusions and the `network`, `mounts` and
+`orchestration` unlocks still apply. There is no free-form web command line.
+
+Open a container card's action menu, or right-click it on desktop, to start a
+permitted action. The container page has the same menu in its title row.
+Repository headings offer repository actions, including creating a container,
+Apply, Doctor, Disk usage and Prune. Quick settings adds global actions,
+Accounts, Notifications and Help. Resume appears only when recovery candidates
+exist. Shell, tmux, IDE, browser and app launches, config editors and opening
+PRs in a host browser stay terminal-only.
+
+Commands ask their own questions: destroy confirms, rename asks for a name,
+and merge asks for a target through the same prompt channel the terminal
+dashboard uses. The dialog supports confirmation, choices, multiple choices,
+text and secrets. **Cancel** aborts the question; **Later** leaves it waiting
+in the queue on this tab. Questions from an action started here open while you
+are with that action. Questions from another tab or terminal dashboard wait in
+the queue instead. Any permitted dashboard can answer; the first answer wins.
+A read-only question explains why it cannot be answered here. Repo-free actions
+such as Stop all are hidden entirely if they could touch repositories excluded
+from this browser's current scope, including their output and questions.
+
+The title-bar badge counts running actions and actions needing attention.
+Open it for the shared notification queue, a desktop drawer or phone sheet.
+Each entry names its command, target, origin device and state. Expand it for
+live output; dismiss a finished entry or clear finished entries together.
+Merge, push-and-merge, pull and PR push open their expanded output immediately;
+**Continue in background** returns them to the queue. Diff, memory and log
+actions open their output too. Failures remain marked as needing attention.
+Closing the browser never aborts a running action or answers its question.
+
+Shift-click, Ctrl-click or long-press a card to enter selection mode. Click to
+toggle cards, Shift-click to select a range, then choose a bulk action from
+the bottom bar. Only actions allowed for every selected container appear.
+Git actions run sequentially once per repository; parallel lifecycle actions
+launch once per container without waiting for another container's question.
+Escape or the close button clears selection.
+
+Accounts is read-only: login management stays on the host. The egress panel
+shows each rule's scope; container rules can be removed, while adding a rule
+requires the network unlock. Repository rules are read-only. Snapshot,
+service, mount, orchestration and per-container agent actions appear only when
+the policy permits them. Mount-root allowances use the web policy independently
+of SSH; host paths are not sent to the browser. Credential-group changes remain
+host-only under the current remote policy. Outbox browsing shows a read-only
+proposal list in expanded output, not a separate outbox management view.
+
+The e-ink display profile keeps the queue still: new output raises a notice
+instead of repainting expanded output live, and completion notices are
+suppressed. The badge still updates. ANSI and diff colours follow the theme,
+including black-on-white e-ink output.
+
+## Message the agent
+
+Messaging follows `remote.web.commands.mode`: it is off by default and on when
+commands are enabled. To allow messaging without commands, set this in the host-global
+configuration and restart the web server:
+
+```yaml
+remote:
+  web:
+    agent_chat: true
+```
+
+An explicit `agent_chat: false` disables messaging even when commands are enabled.
+This right applies independently of command-running rights when explicitly set and
 applies to every logged-in device. With login disabled, anyone who can reach the
 server has it too. Repository visibility still applies: an excluded repository's
 sessions cannot be messaged.
@@ -381,7 +452,7 @@ typing cannot be locked out.
 session, outcome and sanitized text in the local state database. Messages have
 separate retention and listing budgets so they cannot hide security events. Message text is not
 printed to the server's audit logger. Treat that database as private transcript
-data. `remote.ssh.agent_chat` is a separate, also default-on right for
+data. `remote.ssh.agent_chat` is a separate right, on by default because SSH commands default to `full`, for
 `jailbee agent say` over SSH.
 
 ### Answer numbered questions
