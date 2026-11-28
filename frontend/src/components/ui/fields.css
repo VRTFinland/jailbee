@@ -24,6 +24,11 @@
     font-size: var(--md-type-body-large-size);
     line-height: var(--md-type-body-large-line-height);
 }
+@media (pointer: coarse) {
+    .ui-input {
+        font-size: max(var(--md-type-body-large-size), calc(var(--input-min-font-size) / var(--interface-scale)));
+    }
+}
 .ui-input-auto-grow {
     max-height: calc(6 * var(--md-type-body-large-line-height) + 2 * var(--md-space-8) + 2px);
     overflow-y: auto;

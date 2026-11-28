@@ -20,6 +20,8 @@ export type DisplayProfile = "normal" | "eink"
 export const DISPLAY_PROFILES: readonly DisplayProfile[] = ["normal", "eink"]
 /** Agent context: what transcripts show of the agent's own wrapper records. */
 export const AGENT_CONTEXT_MODES: readonly MetaMode[] = ["hidden", "collapsed", "shown"]
+export const INTERFACE_SCALES = [80, 90, 100, 110, 120] as const
+export type InterfaceScale = (typeof INTERFACE_SCALES)[number]
 export const FONT_SIZE_RANGE = {min: 12, max: 28} as const
 export const PAGE_STEPS = [100, 90, 75, 66, 50] as const
 export type PageStep = (typeof PAGE_STEPS)[number]
@@ -29,6 +31,7 @@ export interface Settings {
     palette: Palette
     displayProfile: DisplayProfile
     pageStep: PageStep
+    interfaceScale: InterfaceScale
     bodyFontSize: number
     codeFontSize: number
     showThinking: boolean
@@ -110,6 +113,15 @@ const FIELDS: {[K in keyof Settings]: Field<K>} = {
         serialize: String,
         fallback: () => "normal",
     },
+    interfaceScale: {
+        key: "jailbee.interfaceScale",
+        parse: (raw) => INTERFACE_SCALES.find((scale) => String(scale) === raw),
+        serialize: String,
+        fallback: () => {
+            try { return window.matchMedia("(pointer: coarse)").matches ? 100 : 90 }
+            catch { return 90 }
+        },
+    },
     pageStep: {
         key: "jailbee.pageStep",
         parse: (raw) => PAGE_STEPS.find((step) => String(step) === raw),
@@ -161,6 +173,7 @@ function loadAll(): Settings {
         palette: load("palette"),
         displayProfile: load("displayProfile"),
         pageStep: load("pageStep"),
+        interfaceScale: load("interfaceScale"),
         bodyFontSize: load("bodyFontSize"),
         codeFontSize: load("codeFontSize"),
         showThinking: load("showThinking"),
@@ -208,6 +221,7 @@ export function startSettings(root: HTMLElement = document.documentElement): voi
             applyTheme()
             root.dataset.palette = s.palette
             root.dataset.profile = s.displayProfile
+            root.style.setProperty("--interface-scale", String(s.interfaceScale / 100))
             root.style.setProperty("--font-size-body", `${s.bodyFontSize}px`)
             root.style.setProperty("--font-size-code", `${s.codeFontSize}px`)
         },

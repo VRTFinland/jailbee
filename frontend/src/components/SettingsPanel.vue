@@ -13,6 +13,8 @@ import Switch from "./ui/Switch.vue"
 import {
     DISPLAY_PROFILES,
     FONT_SIZE_RANGE,
+    INTERFACE_SCALES,
+    type InterfaceScale,
     PAGE_STEPS,
     PALETTES,
     PALETTE_LABELS,
@@ -189,6 +191,13 @@ function number(event: Event): number {
             <Select native label="Page step" aria-label="Page step" class="setting-field" :model-value="String(settings.pageStep)"
                 :options="PAGE_STEPS.map(step => ({value: String(step), label: `${step} %`}))"
                 @update:model-value="updateSettings({pageStep: Number($event) as PageStep})" />
+        </fieldset>
+
+        <fieldset>
+            <legend>Interface scale</legend>
+            <Select native label="Interface scale" aria-label="Interface scale" class="setting-field" :model-value="String(settings.interfaceScale)"
+                :options="INTERFACE_SCALES.map(scale => ({value: String(scale), label: `${scale} %`}))"
+                @update:model-value="updateSettings({interfaceScale: Number($event) as InterfaceScale})" />
         </fieldset>
 
         <fieldset>

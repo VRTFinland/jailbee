@@ -325,6 +325,8 @@
 :root {
     --font-size-body: 16px;
     --font-size-code: 14px;
+    --input-min-font-size: 16px;
+    --interface-scale: 1;
     /* Bottom guard: nothing interactive in the lowest strip, so Android's
        gesture area and screen-edge swipes never trigger a control. */
     --guard-bottom: calc(32px + env(safe-area-inset-bottom, 0px));

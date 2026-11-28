@@ -21,6 +21,7 @@
 }
 
 html {
+    zoom: var(--interface-scale, 1);
     font-size: var(--font-size-body);
 }
 
