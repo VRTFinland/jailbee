@@ -62,7 +62,7 @@ function selected(where: "card" | "popup", name: string): boolean {
     const prefs = dashboard?.state.cardSettings
     if (!prefs) return false
     const chosen = prefs[where]
-    return chosen === null ? (where === "popup" || !!prefs.fields.find(f => f.name === name)?.card_default) : chosen.includes(name)
+    return chosen === null ? (where === "popup" ? prefs.fields.find(f => f.name === name)?.popup_default !== false : !!prefs.fields.find(f => f.name === name)?.card_default) : chosen.includes(name)
 }
 function toggleField(where: "card" | "popup", name: string, checked: boolean) {
     const prefs = dashboard?.state.cardSettings

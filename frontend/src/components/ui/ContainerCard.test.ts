@@ -402,6 +402,24 @@ it('renders several server defaults and explicit selections independently of Pop
     dashboard.stop()
 })
 
+it("settings display independent surface defaults", async () => {
+    let handlers!: SocketHandlers
+    const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send() {}} })
+    dashboard.start()
+    handlers.onConnectionChange?.(true)
+    handlers.onMessage({type: "card_settings", v: PROTOCOL_VERSION, fields: [
+        {name: "cpu", label: "CPU", card_default: true, popup_default: false},
+        {name: "memory", label: "Memory", card_default: false, popup_default: true},
+    ], card: null, popup: null})
+    const panel = mount(SettingsPanel, {global: {provide: {[DASHBOARD as symbol]: dashboard}}})
+    expect(panel.get('[aria-label="CPU on Card"]').attributes('aria-checked')).toBe('true')
+    expect(panel.get('[aria-label="CPU in Popup"]').attributes('aria-checked')).toBe('false')
+    expect(panel.get('[aria-label="Memory on Card"]').attributes('aria-checked')).toBe('false')
+    expect(panel.get('[aria-label="Memory in Popup"]').attributes('aria-checked')).toBe('true')
+    panel.unmount()
+    dashboard.stop()
+})
+
 it("settings toggle sends independent lists and reset restores defaults", async () => {
     let handlers!: SocketHandlers
     const send = vi.fn()

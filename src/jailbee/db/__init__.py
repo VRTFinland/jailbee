@@ -28,7 +28,7 @@ from jailbee.db.models import SchemaMeta
 
 log = logging.getLogger(__name__)
 
-CURRENT_SCHEMA_VERSION = 32
+CURRENT_SCHEMA_VERSION = 33
 
 
 def state_dir() -> Path:
@@ -385,6 +385,13 @@ def _migrate_to_v32(conn: Connection) -> None:
             conn.exec_driver_sql(f"ALTER TABLE view_prefs ADD COLUMN {name} VARCHAR")
 
 
+def _migrate_to_v33(conn: Connection) -> None:
+    """Remember the card vocabulary used for saved web preferences."""
+    cols = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(view_prefs)")}
+    if "seen_card_fields" not in cols:
+        conn.exec_driver_sql("ALTER TABLE view_prefs ADD COLUMN seen_card_fields VARCHAR")
+
+
 # target_version -> non-destructive migration step
 _MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     2: _migrate_to_v2,
@@ -418,6 +425,7 @@ _MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     30: _migrate_to_v30,
     31: _migrate_to_v31,
     32: _migrate_to_v32,
+    33: _migrate_to_v33,
 }
 
 

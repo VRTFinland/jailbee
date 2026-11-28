@@ -241,10 +241,11 @@ async def _receive(
                                     {
                                         "name": n,
                                         "label": label,
-                                        "card_default": default,
+                                        "card_default": card_default,
+                                        "popup_default": popup_default,
                                         "card_available": n != "metadata",
                                     }
-                                    for n, label, default in card_settings.FIELDS
+                                    for n, label, card_default, popup_default in card_settings.FIELDS
                                 ],
                                 card=card,
                                 popup=popup,

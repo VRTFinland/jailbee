@@ -250,6 +250,7 @@ class ViewPrefs(SQLModel, table=True):
     frontend: str = Field(primary_key=True)
     card_fields: str | None = None
     popup_fields: str | None = None
+    seen_card_fields: str | None = None
     columns: str | None = None
     folded_repos: str | None = None
     show_empty_repos: bool = Field(

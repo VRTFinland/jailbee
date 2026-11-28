@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 11
+export const PROTOCOL_VERSION = 12
 
 export const CLOSE_UNAUTHORIZED = 4001
 export const CLOSE_PROTOCOL_MISMATCH = 4002
@@ -48,7 +48,7 @@ export interface ContainerDetailsView {
 }
 export interface ContainerDetails {type: "container_details"; v: number; request_id: string; details: ContainerDetailsView}
 export interface ContainerDetailsError {type: "container_details_error"; v: number; request_id: string; message: string}
-export interface CardField {name: string; label: string; card_default: boolean; card_available?: boolean}
+export interface CardField {name: string; label: string; card_default: boolean; popup_default?: boolean; card_available?: boolean}
 export interface CardSettings {type: "card_settings"; v: number; request_id?: string | null; fields: CardField[]; card: string[] | null; popup: string[] | null}
 export interface CardSettingsError {type: "card_settings_error"; v: number; message: string}
 export interface GetCardSettings {type: "get_card_settings"; v: number}

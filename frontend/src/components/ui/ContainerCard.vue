@@ -29,6 +29,10 @@ let restoringFocus = false
 let openedBy: 'hover' | 'focus' = 'hover'
 let inRow = false
 let inPopup = false
+const popupFields = computed(() => {
+    const prefs = dashboard?.state.cardSettings
+    return prefs?.popup ?? (prefs?.fields.length ? prefs.fields.filter(field => field.popup_default !== false).map(field => field.name) : null)
+})
 let popupElement: HTMLElement | null = null
 function coarse() { return typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches }
 function focus(event: FocusEvent) {
@@ -131,11 +135,11 @@ function bytes(value: number | null): string {
         </div>
         <span v-if="row.depth > 0" class="tree-connector" aria-hidden="true"></span>
         <Dialog v-if="sheet" v-model:open="open" :title="row.cells[0]" placement="sheet" close-label="Close container details" @close-auto-focus="restoreFocus">
-            <ContainerDetails v-if="details" :details="details" :fields="dashboard?.state.cardSettings?.popup" />
+            <ContainerDetails v-if="details" :details="details" :fields="popupFields" />
             <p v-else role="status">{{ error ?? 'Loading details…' }}</p>
         </Dialog>
         <DetailsPopover v-else v-model:open="open" :anchor="ring" :title="row.cells[0]" :pinned="pinned" @dismiss="restoreFocus" @enter="popupEnter" @leave="popupLeave" @ready="popupElement = $event" @focus-leave="focusLeave">
-            <ContainerDetails v-if="details" :details="details" :fields="dashboard?.state.cardSettings?.popup" />
+            <ContainerDetails v-if="details" :details="details" :fields="popupFields" />
             <p v-else role="status">{{ error ?? 'Loading details…' }}</p>
         </DetailsPopover>
         <slot />
