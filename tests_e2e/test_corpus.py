@@ -214,6 +214,7 @@ def test_every_shape_the_walks_depend_on_was_recorded() -> None:
 def test_reader_loads_pasted_and_expanded_tool_images(
     make_server: Callable[..., E2EServer], tmp_path: Path, page: Page
 ) -> None:
+    page.set_viewport_size({"width": 1280, "height": 844})
     session = "33333333-3333-4333-8333-333333333333"
     project = tmp_path / "home" / "projects" / "-work"
     project.mkdir(parents=True)
@@ -315,6 +316,7 @@ def test_reader_loads_pasted_and_expanded_tool_images(
     assert page.evaluate("window.scrollY") == before
     large_button = page.get_by_role("button", name="Open image full size").nth(1)
     expect(large_button.locator("img")).to_have_js_property("naturalWidth", 1600)
+    thumbnail_height = large_button.locator("img").evaluate("e => e.clientHeight")
     large_button.click()
     viewport = dialog.get_by_role("region", name="Original size image, scroll to inspect")
     full = viewport.locator("img")
@@ -322,10 +324,11 @@ def test_reader_loads_pasted_and_expanded_tool_images(
     full_box = full.bounding_box()
     assert full_box is not None and full_box["width"] == 1600
     assert viewport.evaluate("e => e.scrollWidth > e.clientWidth")
+    assert viewport.evaluate("e => e.clientHeight") > thumbnail_height
     dialog.get_by_role("button", name="Close image").click()
     assert len(requests) == 2
     call.locator(".tool-summary").click()
     expect(call.get_by_text("tool text")).to_be_visible()
-    call.get_by_text("Loading image...").scroll_into_view_if_needed()
+    call.locator(".tool-result").scroll_into_view_if_needed()
     expect(call.get_by_role("button", name="Open image full size")).to_be_visible()
     assert len(requests) == 3 and requests[2].status == 200

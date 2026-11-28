@@ -59,6 +59,6 @@ onBeforeUnmount(() => {
 .transcript-image { max-width: 100%; }
 .image-trigger { display: block; min-width: var(--md-target-min); min-height: var(--md-target-min); max-width: 100%; padding: 0; border: 0; background: transparent; cursor: pointer; }
 .image-trigger img { display: block; max-width: 100%; max-height: var(--md-layout-image-height); object-fit: contain; }
-.image-viewport { overflow: auto; max-height: var(--md-layout-image-height); }
+.image-viewport { overflow: auto; max-height: var(--md-layout-image-full-height); }
 .full-image { display: block; max-width: none; height: auto; }
 </style>

@@ -19,6 +19,7 @@
 :root {
     --md-layout-content-max: 48rem;
     --md-layout-image-height: 20rem;
+    --md-layout-image-full-height: 70dvh;
     --md-layout-details-width: 24rem;
     --md-chart-height: 4rem;
     --md-chart-stroke: 2px;
