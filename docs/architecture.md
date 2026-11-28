@@ -500,7 +500,8 @@ each frontend.
 
 Containers enqueue bounded plain-text JSON messages with `jailbee notify`.
 The host supplies container identity and verifies any session target against
-that container; it validates and consumes spool entries, drops malformed input,
+that container; it validates and consumes spool entries, truncates over-long
+titles (80) and bodies (300), drops malformed input,
 and folds rate-limited messages into a summary. Each gather reads at most 100
 entries and looks at at most 1000 directory entries per container; anything that
 is not an entry (dotfiles, other names, directories, FIFOs, links) is removed

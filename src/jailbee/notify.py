@@ -16,7 +16,12 @@ BODY_LIMIT = 300
 MAX_ENTRY_BYTES = 8192
 
 
-def plain_text(value: object, limit: int, *, required: bool = False) -> str:
+def plain_text(
+    value: object, limit: int, *, required: bool = False, truncate: bool = False
+) -> str:
+    """Validated plain text; over ``limit`` it is cut with ``truncate``, else refused."""
+    if isinstance(value, str) and truncate:
+        value = value[:limit]
     if not isinstance(value, str) or (required and not value.strip()):
         raise ValueError(
             "notification text must be a nonempty string"

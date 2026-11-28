@@ -253,10 +253,11 @@ class SpoolReader:
             "hook_kind",
         }:
             raise ValueError("invalid notification fields")
-        title = plain_text(entry.get("title"), TITLE_LIMIT, required=True)
+        # Over-long text is cut, as `jailbee notify` does; anything else invalid is dropped.
+        title = plain_text(entry.get("title"), TITLE_LIMIT, required=True, truncate=True)
         body = entry.get("body")
         if body is not None:
-            body = plain_text(body, BODY_LIMIT)
+            body = plain_text(body, BODY_LIMIT, truncate=True)
         session = entry.get("session")
         if session is not None:
             session = plain_text(session, 200, required=True)

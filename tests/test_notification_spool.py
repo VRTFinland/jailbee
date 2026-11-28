@@ -122,7 +122,7 @@ def test_gather_consumes_attributed_plain_text_once_and_checks_session(tmp_path,
         "invalid-json",
         "oversize",
         "control",
-        "long-title",
+        "non-text",
         "symlink",
         "fifo",
         "hardlink",
@@ -154,8 +154,8 @@ def test_bad_spool_entry_is_dropped_without_failing_gather(tmp_path, mocker, cap
             **(
                 {"title": "\u001b[31m"}
                 if kind == "control"
-                else {"title": "x" * 81}
-                if kind == "long-title"
+                else {"title": ["not", "text"]}
+                if kind == "non-text"
                 else {"container": "forged"}
             ),
         )
@@ -304,3 +304,11 @@ def test_json_named_directory_trees_are_drained(tmp_path, mocker):
     write(directory, "real")
     assert len(tick(g)) == 1
     assert list(directory.iterdir()) == []
+
+
+def test_over_long_text_is_truncated_by_the_host_not_dropped(tmp_path, mocker):
+    g, directory, _ = rig(tmp_path, mocker)
+    write(directory, title="t" * 200, body="b" * 1000)
+    [notice] = tick(g)
+    assert notice.title == "alpha-work: " + "t" * 80
+    assert notice.body == "b" * 300
