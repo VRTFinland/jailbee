@@ -230,7 +230,12 @@ class TranscriptWorld:
             )
 
     def replay(
-        self, session_id: str, corpus: str, speed: float, wait: Callable[[float], None]
+        self,
+        session_id: str,
+        corpus: str,
+        speed: float,
+        wait: Callable[[float], None],
+        delivered: Callable[[], None] | None = None,
     ) -> None:
         _duration(speed, "speed", positive=True)
         manifest = json.loads((CORPUS / "corpus.json").read_text())
@@ -255,6 +260,8 @@ class TranscriptWorld:
             for key in ("cwd", "gitBranch", "sessionId", "timestamp", "uuid"):
                 row.pop(key, None)
             self._write(self.sessions[session_id], row)
+            if delivered is not None:
+                delivered()
 
     def flush_deliveries(self) -> None:
         """Publish pastes after the browser has received its send response."""

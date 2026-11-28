@@ -13,7 +13,8 @@ the state service's health changes.
 
 Live transcript follow: the browser sends `Subscribe` with the byte offset
 its REST `TranscriptView` was read to; the server answers `TranscriptAppend`
-with the entries written since (at once if any, then on every change), or
+with the entries written since (an initial catch-up acknowledgement, even empty,
+then on every change), or
 `SubscribeError` for a session the REST endpoint would answer 404.
 `Unsubscribe` (or closing the socket) stops it.
 """

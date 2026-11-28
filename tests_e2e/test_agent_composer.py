@@ -76,10 +76,29 @@ def test_composer_delivery_and_refusal(
     }""",
         profile,
     )
+    page.add_init_script("""(() => {
+        const Socket = WebSocket;
+        window.WebSocket = class extends Socket {
+            constructor(...args) {
+                super(...args);
+                this.addEventListener('message', event => {
+                    const message = JSON.parse(event.data);
+                    if (message.type === 'append' && message.chat &&
+                        message.chat.code !== 'checking')
+                        window.initialChatReady = true;
+                });
+            }
+        };
+    })()""")
     page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION}")
     page.reload()
     field = page.get_by_role("textbox", name="Message agent")
+    # REST can enable the field before subscribe's checking/available appends.
+    # Measure the empty baseline only after that handshake has finished.
+    page.wait_for_function("() => window.initialChatReady === true")
     expect(field).to_be_enabled()
+    expect(page.get_by_role("status")).to_have_count(0)
+    page.evaluate("() => document.fonts.ready.then(() => undefined)")
     wait_until(lambda: len(server.watches.open) == 1)
     message = "  **bold**\nsecond\tline  "
     empty_composer = page.locator(".agent-composer").bounding_box()

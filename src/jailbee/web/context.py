@@ -80,6 +80,10 @@ class WebDeps:
     file_watch: WatchFactory | None = None
     """Starts a watch on a followed transcript; None uses inotify (polling
     where it is unavailable)."""
+    front_page_refresh_seconds: float | None = 10.0
+    """Periodic front-page refresh interval; None disables time-based refreshes."""
+    chat_poll_seconds: float | None = 2.0
+    """Chat availability polling interval; None disables repeated polls."""
     agent_chat: bool = True
     uploads: RemoteWebUploadsConfig = field(default_factory=RemoteWebUploadsConfig)
     incus_factory: Callable[[], Incus] | None = None

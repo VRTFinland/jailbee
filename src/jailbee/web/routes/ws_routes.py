@@ -53,7 +53,6 @@ if TYPE_CHECKING:
 router = APIRouter()
 
 AUTH_TIMEOUT_SECONDS = 10.0
-TIME_REFRESH_SECONDS = 10.0
 
 
 async def _authenticate(ws: WebSocket, ctx: WebContext) -> tuple[str, SessionInfo] | None:
@@ -128,7 +127,7 @@ async def _push(
     last_status: str | None = None
     while True:
         try:
-            await asyncio.wait_for(subscriber.wait(), timeout=TIME_REFRESH_SECONDS)
+            await asyncio.wait_for(subscriber.wait(), timeout=ctx.deps.front_page_refresh_seconds)
         except TimeoutError:
             pass
         if not await authorized():

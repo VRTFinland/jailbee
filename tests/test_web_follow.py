@@ -165,6 +165,7 @@ def test_an_appended_entry_arrives_rendered(
     offset = rest_offset(client)
     with connect(client, token) as ws:
         subscribe(ws, offset)
+        assert ws.receive_json()["offset"] == offset
         wait_until(lambda: len(watches.open) == 1)
         assert watches.open[0].path == transcript
 
@@ -206,6 +207,7 @@ def test_live_appends_follow_the_agent_context_setting(
     offset = rest_offset(client)
     with connect(client, token) as ws:
         subscribe(ws, offset, meta=mode)
+        assert ws.receive_json()["offset"] == offset
         wait_until(lambda: len(watches.open) == 1)
 
         append(transcript, record(2, "user", "<task-notification>Job done</task-notification>"))
@@ -234,6 +236,7 @@ def test_a_partial_line_is_delivered_only_once_complete(
     offset = rest_offset(client)
     with connect(client, token) as ws:
         subscribe(ws, offset)
+        assert ws.receive_json()["offset"] == offset
         wait_until(lambda: len(watches.open) == 1)
         line = record(2, "assistant", "Half and half")
         append(transcript, line[:20])
@@ -268,6 +271,7 @@ def test_after_unsubscribe_nothing_is_sent_and_the_watch_is_gone(
     offset = rest_offset(client)
     with connect(client, token) as ws:
         subscribe(ws, offset)
+        assert ws.receive_json()["offset"] == offset
         wait_until(lambda: len(watches.open) == 1)
         watch = watches.open[0]
 
@@ -286,6 +290,7 @@ def test_a_disconnect_removes_the_watch(
     offset = rest_offset(client)
     with connect(client, token) as ws:
         subscribe(ws, offset)
+        assert ws.receive_json()["offset"] == offset
         wait_until(lambda: len(watches.open) == 1)
     wait_until(lambda: watches.open == [])
 
@@ -299,6 +304,8 @@ def test_two_browsers_share_one_watch_until_the_last_leaves(
         with connect(client, token) as ws_a:
             subscribe(ws_a, offset)
             subscribe(ws_b, offset)
+            assert ws_a.receive_json()["offset"] == offset
+            assert ws_b.receive_json()["offset"] == offset
             expect_no_append(ws_a)
             expect_no_append(ws_b)
             assert len(watches.open) == 1
@@ -345,6 +352,7 @@ def test_a_subagent_transcript_can_be_followed(
     offset = rest_offset(client, url)
     with connect(client, token) as ws:
         subscribe(ws, offset, session_id=FIXTURE_SESSION, subagent_id=SUBAGENT)
+        assert ws.receive_json()["offset"] == offset
         wait_until(lambda: len(watches.open) == 1)
         path = watches.open[0].path
         assert path.name == f"agent-{SUBAGENT}.jsonl"
@@ -376,6 +384,7 @@ def test_a_revoked_session_gets_no_more_appends_and_is_closed(
     offset = rest_offset(client)
     with connect(client, token) as ws:
         subscribe(ws, offset)
+        assert ws.receive_json()["offset"] == offset
         wait_until(lambda: len(watches.open) == 1)
         assert client.post("/api/logout").status_code == 200
 
@@ -408,6 +417,45 @@ def test_subscriptions_per_socket_are_capped(
         # Re-subscribing an existing key is not a new subscription.
         subscribe(ws, 0, session_id=ids[0])
         assert ws.receive_json()["type"] == "append"
+
+
+@pytest.mark.timeout(3)
+def test_caught_up_subagent_subscription_acknowledges_offset(started):
+    client, token = started
+    url = f"/api/repos/alpha/sessions/claude/{FIXTURE_SESSION}/subagents/{SUBAGENT}"
+    offset = rest_offset(client, url)
+    with connect(client, token) as ws:
+        subscribe(ws, offset, session_id=FIXTURE_SESSION, subagent_id=SUBAGENT)
+        message = ws.receive_json()
+        assert message["type"] == "append"
+        assert message["entries"] == []
+        assert message["offset"] == offset
+        assert message["chat"]["code"] == "unsupported_agent"
+
+
+def test_chat_polling_can_be_disabled(started, monkeypatch):
+    import time
+
+    from jailbee.web.protocol import ChatAvailability
+
+    client, token = started
+    deps = client.app.state.web.deps
+    object.__setattr__(deps, "agent_chat", True)
+    object.__setattr__(deps, "chat_poll_seconds", None)
+    offset = rest_offset(client)
+    calls = []
+
+    def availability(*args):
+        calls.append(1)
+        return ChatAvailability(available=True, code="available", message="Available")
+
+    monkeypatch.setattr("jailbee.web.chat.availability", availability)
+    with connect(client, token) as ws:
+        subscribe(ws, offset)
+        while (ws.receive_json().get("chat") or {}).get("code") != "available":
+            pass
+        time.sleep(0.1)
+        assert len(calls) == 1
 
 
 def test_a_failing_read_is_logged_not_lost(
@@ -453,6 +501,7 @@ def test_a_batch_of_only_hidden_records_still_advances_the_offset(
     offset = rest_offset(client)
     with connect(client, token) as ws:
         subscribe(ws, offset, meta="hidden")
+        assert ws.receive_json()["offset"] == offset
         wait_until(lambda: len(watches.open) == 1)
 
         append(transcript, record(2, "user", "<task-notification>Job done</task-notification>"))
@@ -492,13 +541,12 @@ def test_chat_disabled_follow_sends_current_state_before_next_snapshot(started, 
         while ws.receive_json()["type"] != "front_page":
             pass
         subscribe(ws, offset)
-        wait_until(lambda: len(watches.open) == 1)
-        subscribe(ws, 0, prefix="secret")
         message = ws.receive_json()
         assert message["type"] == "append", message
+        assert message["offset"] == offset
         assert message["entries"] == []
         assert message["agent_state"] == state
-        assert message["chat"] is None
+        assert message["chat"]["code"] == "permission_denied"
 
 
 @pytest.mark.parametrize("subagent", [False, True])
@@ -533,13 +581,13 @@ def test_follow_reports_chat_changes_without_transcript_writes(started, monkeypa
     offset = rest_offset(client)
     with connect(client, token) as ws:
         subscribe(ws, offset)
-        while (message := ws.receive_json())["type"] != "append":
+        while (message := ws.receive_json()).get("chat", {}).get("code") != "available":
             pass
         assert message["chat"]["available"] is True
         status[0] = ChatAvailability(
             available=False, code="no_live_session", message="No live session"
         )
-        while (message := ws.receive_json())["type"] != "append":
+        while (message := ws.receive_json()).get("chat", {}).get("code") != "no_live_session":
             pass
         assert message["entries"] == []
         assert message["chat"]["code"] == "no_live_session"
@@ -551,6 +599,7 @@ def test_user_raw_text_matches_in_rest_and_live_follow(started, transcript, watc
     offset = rest_offset(client)
     with connect(client, token) as ws:
         subscribe(ws, offset)
+        assert ws.receive_json()["offset"] == offset
         wait_until(lambda: len(watches.open) == 1)
         append(transcript, record(2, "user", text))
         watches.open[0].fire()

@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from playwright.sync_api import CDPSession, Page
+    from playwright.sync_api import Page
 
 
 def cache_key(
@@ -64,7 +64,6 @@ class FrameRecorder:
         self.fps = fps
         self.max_spool_bytes = max_spool_bytes
         self.page: Page | None = None
-        self.session: CDPSession | None = None
         self._spool: tempfile.TemporaryDirectory[str] | None = None
         self._frames: list[Path] = []
         self._bytes = 0
@@ -83,7 +82,7 @@ class FrameRecorder:
             raise ValueError("recorder attached to a different page")
 
     def start(self, logical_time: float = 0.0) -> None:
-        if self.page is None or self.session is not None:
+        if self.page is None or self._spool is not None:
             raise RuntimeError("recorder is not ready or is already recording")
         if not math.isfinite(logical_time):
             raise ValueError("logical time must be finite")
@@ -98,7 +97,6 @@ class FrameRecorder:
         self._viewport = (int(dimensions[0]), int(dimensions[1]), float(dimensions[2]))
         self._started = logical_time
         self._wall_started = time.monotonic()
-        self.session = self.page.context.new_cdp_session(self.page)
 
     def _store(self, timestamp: float, data: bytes) -> None:
         if self._spool is None:
@@ -116,7 +114,7 @@ class FrameRecorder:
 
     def capture(self) -> None:
         """Capture the next output frame without advancing time."""
-        if self.session is None or self._viewport is None:
+        if self._spool is None or self._viewport is None:
             raise RuntimeError("recording is not active")
         assert self.page is not None
         # Playwright's CDP screenshot handles the current visual viewport and
@@ -126,7 +124,7 @@ class FrameRecorder:
         self._capture_count += 1
 
     def mark(self, name: str, logical_time: float) -> float:
-        if self.session is None:
+        if self._spool is None:
             raise RuntimeError("recording is not active")
         if name in self.marks:
             raise ValueError(f"duplicate marker: {name}")
@@ -136,7 +134,7 @@ class FrameRecorder:
         return value
 
     def stop(self, logical_time: float) -> dict[str, float]:
-        if self.session is None:
+        if self._spool is None:
             raise RuntimeError("recording is not active")
         try:
             if self.needs_endpoint:
@@ -209,6 +207,7 @@ class FrameRecorder:
                         "logical_duration": logical_time - self._started,
                         "playback_duration": len(self._frames) / self.fps,
                         "capture_count": self._capture_count,
+                        "spool_bytes": self._bytes,
                         "capture_rate": self._capture_count / wall_duration,
                         "render_rate": self._capture_count / render_duration,
                         "target_fps": self.fps,
@@ -238,11 +237,6 @@ class FrameRecorder:
         if self._spool is not None and not self._finished:
             for name in (self.output.name, "markers.json", "recording.json"):
                 (self.output.parent / name).unlink(missing_ok=True)
-        try:
-            if self.session is not None:
-                self.session.detach()
-        finally:
-            self.session = None
-            if self._spool is not None:
-                self._spool.cleanup()
-                self._spool = None
+        if self._spool is not None:
+            self._spool.cleanup()
+            self._spool = None
