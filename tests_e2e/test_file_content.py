@@ -8,11 +8,22 @@ from tests_e2e.test_session_reading import SESSION, open_transcript
 def test_cited_line_is_visible(page: Page, make_server, tmp_path) -> None:
     server, _ = open_transcript(page, make_server, tmp_path)
     lines = [f"line {number}" for number in range(1, 201)]
-    page.route("**/api/containers/*/files/entry?*", lambda route: route.fulfill(json={
-        "path": "/repo/example.py", "kind": "text", "size": 1000,
-        "mtime": 0, "text": "\n".join(lines), "lines": lines,
-    }))
-    page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION}?file=%2Frepo%2Fexample.py&line=150")
+    page.route(
+        "**/api/containers/*/files/entry?*",
+        lambda route: route.fulfill(
+            json={
+                "path": "/repo/example.py",
+                "kind": "text",
+                "size": 1000,
+                "mtime": 0,
+                "text": "\n".join(lines),
+                "lines": lines,
+            }
+        ),
+    )
+    page.goto(
+        f"{server.url}/#/repos/work/sessions/claude/{SESSION}?file=%2Frepo%2Fexample.py&line=150"
+    )
     selected = page.locator('[data-line="150"].selected')
     expect(selected).to_be_visible()
     page.wait_for_function("""() => {

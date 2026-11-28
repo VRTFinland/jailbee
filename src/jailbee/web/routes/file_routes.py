@@ -31,8 +31,14 @@ async def _read(ctx: Context, name: str, path: str, download: bool = False) -> f
     try:
         uid, gid = await run_in_threadpool(files.container_identity, group.repo_root)
         return await run_in_threadpool(
-            files.read_file, (ctx.deps.incus_factory or Incus)(), name, path,
-            uid=uid, gid=gid, limits=ctx.deps.files, download=download,
+            files.read_file,
+            (ctx.deps.incus_factory or Incus)(),
+            name,
+            path,
+            uid=uid,
+            gid=gid,
+            limits=ctx.deps.files,
+            download=download,
         )
     except files.FileError as exc:
         raise HTTPException(exc.status, detail={"code": exc.code}) from exc
@@ -40,7 +46,9 @@ async def _read(ctx: Context, name: str, path: str, download: bool = False) -> f
 
 @router.get("/api/containers/{name}/files/entry")
 async def file_entry(
-    name: str, ctx: Context, _auth: RequireSession,
+    name: str,
+    ctx: Context,
+    _auth: RequireSession,
     path: Annotated[str, Query(max_length=4096)],
     show_hidden: bool = False,
 ) -> dict[str, object]:
@@ -54,13 +62,24 @@ async def file_entry(
         try:
             uid, gid = await run_in_threadpool(files.container_identity, found[0].repo_root)
             listing = await run_in_threadpool(
-                list_directory, (ctx.deps.incus_factory or Incus)(), name, data.path,
-                uid=uid, gid=gid, limits=ctx.deps.files, show_hidden=show_hidden,
+                list_directory,
+                (ctx.deps.incus_factory or Incus)(),
+                name,
+                data.path,
+                uid=uid,
+                gid=gid,
+                limits=ctx.deps.files,
+                show_hidden=show_hidden,
             )
         except files.FileError as exc:
             raise HTTPException(exc.status, detail={"code": exc.code}) from exc
-        return {"path": data.path, "kind": "directory", "size": data.size,
-                "mtime": data.mtime, **listing}
+        return {
+            "path": data.path,
+            "kind": "directory",
+            "size": data.size,
+            "mtime": data.mtime,
+            **listing,
+        }
     from jailbee.web.file_content import render_file
 
     result: dict[str, object] = {"path": data.path, "size": data.size, "mtime": data.mtime}
@@ -71,7 +90,9 @@ async def file_entry(
 
 @router.get("/api/containers/{name}/files/raw")
 async def raw_file(
-    name: str, ctx: Context, _auth: RequireSession,
+    name: str,
+    ctx: Context,
+    _auth: RequireSession,
     path: Annotated[str, Query(max_length=4096)],
     inline: bool = False,
 ) -> Response:
@@ -80,9 +101,14 @@ async def raw_file(
     data = await _read(ctx, name, path, download=True)
     media_type = image_type(data.path, data.content) if inline else None
     disposition = "inline" if media_type else "attachment"
-    return Response(data.content, media_type=media_type or "application/octet-stream", headers={
-        "Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(data.path.rsplit('/', 1)[-1], safe='')}",
-        "X-Content-Type-Options": "nosniff",
-        "Content-Security-Policy": "sandbox; default-src 'none'; frame-ancestors 'none'",
-        "Cache-Control": "private, no-store",
-    })
+    filename = quote(data.path.rsplit("/", 1)[-1], safe="")
+    return Response(
+        data.content,
+        media_type=media_type or "application/octet-stream",
+        headers={
+            "Content-Disposition": f"{disposition}; filename*=UTF-8''{filename}",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "sandbox; default-src 'none'; frame-ancestors 'none'",
+            "Cache-Control": "private, no-store",
+        },
+    )

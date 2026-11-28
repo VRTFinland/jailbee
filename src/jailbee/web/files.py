@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from jailbee.config.models_remote import RemoteWebFilesConfig
 
 # Python's isolated mode avoids imports from a hostile cwd or PYTHONPATH.
-_METADATA = r'''
+_METADATA = r"""
 import os, pwd, stat, sys
 try:
     path = sys.argv[1]
@@ -37,9 +37,9 @@ except PermissionError:
     print("permission_denied", end="\0")
 except OSError:
     print("read_error", end="\0")
-# metadata'''
+# metadata"""
 
-_CONTENT = r'''
+_CONTENT = r"""
 import os, stat, sys
 fd = os.open(sys.argv[1], os.O_RDONLY | os.O_NONBLOCK)
 if not stat.S_ISREG(os.fstat(fd).st_mode):
@@ -52,7 +52,7 @@ while left:
     sys.stdout.buffer.write(data)
     left -= len(data)
 os.close(fd)
-'''
+"""
 
 
 class FileError(Exception):
@@ -92,8 +92,13 @@ def read_file(
     def execute(script: str, args: list[str], cap: int) -> bytes:
         try:
             return incus.exec_capped_bytes(
-                container, ["python3", "-I", "-c", script, *args],
-                uid=uid, gid=gid, init_groups=True, max_bytes=cap, timeout=10,
+                container,
+                ["python3", "-I", "-c", script, *args],
+                uid=uid,
+                gid=gid,
+                init_groups=True,
+                max_bytes=cap,
+                timeout=10,
             )
         except IncusError as exc:
             raise FileError("read_error") from exc
@@ -107,10 +112,20 @@ def read_file(
             raise FileError(fields[0], 404 if fields[0] == "not_found" else 403)
         if fields in (["unsupported_type", ""], ["read_error", ""]):
             raise FileError(fields[0], 422 if fields[0] == "unsupported_type" else 502)
-        if len(fields) != 6 or fields[0] != "ok" or fields[2] not in ("file", "directory") or fields[5]:
+        if (
+            len(fields) != 6
+            or fields[0] != "ok"
+            or fields[2] not in ("file", "directory")
+            or fields[5]
+        ):
             raise ValueError("metadata shape")
         resolved, size, mtime = fields[1], int(fields[3]), float(fields[4])
-        if not valid_path(resolved) or not resolved.startswith("/") or size < 0 or not math.isfinite(mtime):
+        if (
+            not valid_path(resolved)
+            or not resolved.startswith("/")
+            or size < 0
+            or not math.isfinite(mtime)
+        ):
             raise ValueError("metadata values")
     except (UnicodeError, ValueError) as exc:
         raise FileError("invalid_output") from exc
