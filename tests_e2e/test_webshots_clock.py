@@ -87,13 +87,13 @@ def test_ready_waits_for_delayed_server_replies(
     )
 
 
-def test_closed_socket_cannot_satisfy_snapshot_readiness(
-    tmp_path: Path, browser: Browser
-) -> None:
+def test_closed_socket_cannot_satisfy_snapshot_readiness(tmp_path: Path, browser: Browser) -> None:
     fixture = Path("website/shots/fixtures/web-home.yaml")
     web = replace(
         parse_web(yaml.safe_load(fixture.read_text())["web"]),
-        viewport=(320, 200), scale=1, cursor=[],
+        viewport=(320, 200),
+        scale=1,
+        cursor=[],
         steps=[("goto", "/"), ("record_start", None), ("wait", 0.1), ("record_stop", None)],
     )
 
@@ -115,8 +115,11 @@ def test_closed_socket_cannot_satisfy_snapshot_readiness(
 
     # No further frame is allowed to use the closed connection's cached sequence.
     with pytest.raises(RuntimeError, match="I/O did not settle"):
-        run(load_world(fixture), RunOptions(web, tmp_path, browser=browser),
-            Observe(tmp_path / "clip.mp4", fps=10))
+        run(
+            load_world(fixture),
+            RunOptions(web, tmp_path, browser=browser),
+            Observe(tmp_path / "clip.mp4", fps=10),
+        )
 
 
 def test_replay_waits_for_every_delayed_append(
