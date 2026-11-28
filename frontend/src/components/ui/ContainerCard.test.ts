@@ -9,7 +9,7 @@ import ContainerCard from "./ContainerCard.vue"
 import SettingsPanel from "../SettingsPanel.vue"
 
 const row: ContainerRow = {
-    name: "alpha", indent: "", agent: "waiting", state: "Running", phase: null,
+    name: "alpha", agent: "waiting", state: "Running", phase: null,
     cells: ["alpha"], depth: 0, orchestrator: false, child_count: 0, child: null,
     card: {sessions: [{agent: "one", state: "waiting", activity_age_seconds: 300},
         {agent: "two", state: "busy", activity_age_seconds: 10}],

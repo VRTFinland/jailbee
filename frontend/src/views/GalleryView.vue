@@ -104,7 +104,7 @@ const ORCHESTRATOR_CHIPS = rowStatuses({state: "Running", phase: null, agent: "b
 const CHILD_CHIPS = rowStatuses({state: "Running", phase: "job", agent: "waiting"})
 
 const CARD_SAMPLES: ContainerRow[] = ["waiting", "busy", "idle", "shell", "error:quota", null].map(agent => ({
-    name: `sample-${agent ?? 'stopped'}`, indent: "", agent, state: agent ? "Running" : "Stopped", phase: null,
+    name: `sample-${agent ?? 'stopped'}`, agent, state: agent ? "Running" : "Stopped", phase: null,
     cells: [agent ?? "stopped"], depth: 0, orchestrator: false, child_count: 0, child: null,
     card: {history: agent ? [0, 20, 40, 60, 80].map((second, i) => ({at: new Date(Date.UTC(2026, 10, 27, 12, 0, second)).toISOString(), agent_state: ["busy", "waiting", null, "error", "idle"][i], cpu_percent: [10, 30, null, 50, 42][i], memory_bytes: [536870912, 805306368, null, 1073741824, 1073741824][i]})) : [],
         fresh_tokens: agent ? 1200000 : null, cache_read_tokens: agent ? 350000 : null,

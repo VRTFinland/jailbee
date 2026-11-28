@@ -28,7 +28,7 @@ from jailbee.web.protocol import (
 )
 from jailbee.web.session_file_links import session_link_base
 from jailbee.web.transcript_render import render_entries
-from jailbee.web.view import _context_level
+from jailbee.web.view import context_level
 
 if TYPE_CHECKING:
     from jailbee.web.context import WebContext
@@ -179,7 +179,7 @@ class ConnectionFollows:
         tokens = mark.context_tokens
         if tokens is None:
             return None
-        level = _context_level(tokens, mark.context_window)
+        level = context_level(tokens, mark.context_window)
         if level is None:
             return None
         return CardContext(

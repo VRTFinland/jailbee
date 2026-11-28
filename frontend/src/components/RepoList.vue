@@ -88,9 +88,7 @@ const repos = computed(() => {
     const visible = new Set(selection.value.visible)
     if (typeof route.query.details === 'string') visible.add(route.query.details)
     return ordered.value.map(repo => ({...repo,
-        containers: repo.containers.filter(row => (!props.showHeadings && expanded.value[repo.prefix]) || visible.has(row.name)).map(row => ({...row,
-            indent: !props.showHeadings && expanded.value[repo.prefix] ? row.indent : selection.value?.indents?.[row.name] ?? row.indent,
-        })),
+        containers: repo.containers.filter(row => (!props.showHeadings && expanded.value[repo.prefix]) || visible.has(row.name)),
     })).filter(repo => repo.containers.length > 0 || (!props.showHeadings && quiet.value[repo.prefix].count > 0)
         || (ordered.value.find(original => original.prefix === repo.prefix)?.containers.length === 0
             && !dashboard?.state.actionsDisabled && repoItems(repo.prefix).length > 0))
@@ -225,8 +223,7 @@ function counts(rows: ContainerRow[]) {
 .statuses { display: flex; flex-wrap: wrap; gap: var(--md-space-8); }
 .orchestration { margin: var(--md-space-8) 0 0; overflow-wrap: anywhere; }
 .orchestration a { color: inherit; }
-.name, .indent { font-family: var(--md-font-mono); }
-.indent { white-space: pre; color: var(--md-on-surface-variant); }
+.name { font-family: var(--md-font-mono); }
 .cells { display: flex; flex-wrap: wrap; gap: var(--md-space-4) var(--md-space-16); margin: var(--md-space-8) 0 0; }
 .cell { display: flex; gap: var(--md-space-4); max-width: 100%; }
 dt { color: var(--md-on-surface-variant); flex-shrink: 0; }

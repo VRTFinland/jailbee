@@ -107,7 +107,6 @@ export interface ContainerCardData {
 
 export interface ContainerRow {
     name: string
-    indent: string
     agent: string | null
     /** Age of a recently active idle session, independent of the compact cell width. */
     agent_recent_idle?: string | null
@@ -138,7 +137,6 @@ export type ContainerFilter = "all" | "running" | "active"
 export interface ContainerFilterRows {
     visible: string[]
     context: string[]
-    indents?: Record<string, string>
     aggregate?: {hidden_repositories: number; quiet_containers: number; stopped: number}
 }
 

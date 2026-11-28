@@ -23,8 +23,8 @@ const view: FrontPageView = {
         {
             prefix: "alpha",
             containers: [
-                {name: "alpha-1", indent: "", agent: "waiting", state: "Running", phase: "booting", depth: 0, orchestrator: false, child_count: 0, child: null, cells: ["1", "▶", "◆ 5m", ""]},
-                {name: "alpha-2", indent: "└ ", agent: null, state: "Stopped", phase: null, depth: 0, orchestrator: false, child_count: 0, child: null, cells: ["2", "■", "—", "#7"]},
+                {name: "alpha-1", agent: "waiting", state: "Running", phase: "booting", depth: 0, orchestrator: false, child_count: 0, child: null, cells: ["1", "▶", "◆ 5m", ""]},
+                {name: "alpha-2", agent: null, state: "Stopped", phase: null, depth: 0, orchestrator: false, child_count: 0, child: null, cells: ["2", "■", "—", "#7"]},
             ],
         },
         {prefix: "empty", containers: []},
@@ -125,11 +125,11 @@ describe("RepoList", () => {
     it("keeps arriving descendants contiguous while preserving root and sibling reading order", async () => {
         const wrapper = mountList()
         const base = view.repos[0].containers[0]
-        const parent = {...base, name: "parent", depth: 0, indent: ""}
-        const unrelated = {...base, name: "unrelated", depth: 0, indent: ""}
-        const child = {...base, name: "child", depth: 1, indent: "└ "}
+        const parent = {...base, name: "parent", depth: 0}
+        const unrelated = {...base, name: "unrelated", depth: 0}
+        const child = {...base, name: "child", depth: 1}
         const sibling = {...child, name: "sibling"}
-        const grandchild = {...child, name: "grandchild", depth: 2, indent: "  └ "}
+        const grandchild = {...child, name: "grandchild", depth: 2}
         const snapshot = (containers: typeof base[]) => ({...view, repos: [{prefix: "alpha", containers}]})
         const names = () => wrapper.findAll("li.row").map(row => row.attributes("data-container"))
         await wrapper.setProps({view: snapshot([parent, unrelated])})
@@ -265,11 +265,10 @@ describe("RepoList", () => {
         const wrapper = mountList()
         const parent = view.repos[0].containers[0]
         const children = ["a", "b", "c"].map(suffix => ({...view.repos[0].containers[1],
-            name: `alpha-${suffix}`, indent: suffix === "c" ? "└ " : "├ ", depth: 1,
+            name: `alpha-${suffix}`, depth: 1,
             child: {orchestrator: parent.name, orchestrator_short_name: "1", state: "working", runner: null}}))
         await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [parent, ...children]}],
-            filters: {active: {visible: [parent.name, "alpha-b"], context: [parent.name],
-                indents: {[parent.name]: "", "alpha-b": "└ "}}}}})
+            filters: {active: {visible: [parent.name, "alpha-b"], context: [parent.name]}}}})
         await wrapper.get('button[aria-label="Quick settings"]').trigger("click")
         await wrapper.get('button[aria-label="Active"]').trigger("click")
         expect(wrapper.get('[data-family] [data-container="alpha-b"]').text()).not.toMatch(/[└├⑂]/)

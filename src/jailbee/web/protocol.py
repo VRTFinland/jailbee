@@ -452,7 +452,6 @@ class ContainerRow(BaseModel):
 
     model_config = ConfigDict(frozen=True)
     name: str
-    indent: str
     agent: str | None
     agent_recent_idle: str | None = None
     """Age of an emphasized idle session, even if another session is more urgent."""
@@ -651,7 +650,6 @@ class ContainerFilterRows(BaseModel):
     model_config = ConfigDict(frozen=True)
     visible: list[str]
     context: list[str]
-    indents: dict[str, str] = Field(default_factory=dict)
     aggregate: QuietAggregate
 
 

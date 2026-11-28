@@ -93,7 +93,6 @@ def front_page_view(snapshot: Snapshot, scope: RemoteRepoScope, now: datetime) -
                     quiet_containers=len(hidden),
                     stopped=sum(c.state.lower() == "stopped" for c in hidden),
                 ),
-                indents={c.name: "" for group in filtered.groups for c in group.containers},
             )
             for mode in ("running", "active")
             for filtered in [filter_repo_groups(groups, mode, now=now)]
@@ -156,7 +155,7 @@ CONTEXT_WARN_PERCENT = 70
 CONTEXT_HIGH_PERCENT = 90
 
 
-def _context_level(tokens: int | None, window: int | None) -> Literal["ok", "warn", "high"] | None:
+def context_level(tokens: int | None, window: int | None) -> Literal["ok", "warn", "high"] | None:
     if tokens is None:
         return None
     if tokens >= CONTEXT_HIGH_TOKENS or (window and tokens * 100 >= window * CONTEXT_HIGH_PERCENT):
@@ -186,7 +185,7 @@ def _sessions(info: ContainerInfo, now: datetime) -> list[CardSession]:
                         latest_task=source.latest_task,
                         context_tokens=source.context_tokens,
                         context_window=source.context_window,
-                        context_level=_context_level(source.context_tokens, source.context_window),
+                        context_level=context_level(source.context_tokens, source.context_window),
                         activity_age_seconds=max(0.0, (now - stamp).total_seconds())
                         if stamp
                         else None,
@@ -313,7 +312,6 @@ def _rows(
     return [
         ContainerRow(
             name=info.name,
-            indent="",
             agent=agent_state(info),
             agent_recent_idle=next(
                 (
