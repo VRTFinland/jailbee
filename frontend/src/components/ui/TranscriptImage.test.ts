@@ -1,0 +1,27 @@
+import {afterEach, expect, it, vi} from "vitest"
+import {flushPromises, mount} from "@vue/test-utils"
+import TranscriptImage from "./TranscriptImage.vue"
+
+afterEach(() => vi.unstubAllGlobals())
+
+it("loads only when visible and exposes an image control", async () => {
+    let visible: IntersectionObserverCallback | undefined
+    const observe = vi.fn()
+    const disconnect = vi.fn()
+    vi.stubGlobal("IntersectionObserver", class {
+        constructor(callback: IntersectionObserverCallback) { visible = callback }
+        observe = observe
+        disconnect = disconnect
+    })
+    const fetchImage = vi.fn().mockResolvedValue({ok: true, blob: () => Promise.resolve(new Blob(["image"]))})
+    vi.stubGlobal("fetch", fetchImage)
+    vi.stubGlobal("URL", {createObjectURL: () => "blob:test", revokeObjectURL: vi.fn()})
+    const wrapper = mount(TranscriptImage, {props: {url: "/image"}})
+    expect(fetchImage).not.toHaveBeenCalled()
+    visible?.([{isIntersecting: true} as IntersectionObserverEntry], {} as IntersectionObserver)
+    await flushPromises()
+    expect(fetchImage).toHaveBeenCalledOnce()
+    expect(wrapper.get('button[aria-label="Open image full size"]').exists()).toBe(true)
+    wrapper.unmount()
+    expect(disconnect).toHaveBeenCalled()
+})

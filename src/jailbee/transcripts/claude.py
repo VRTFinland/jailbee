@@ -13,6 +13,9 @@ following links and only when they are regular files.
 
 from __future__ import annotations
 
+import base64
+import binascii
+import hashlib
 import json
 import os
 import re
@@ -31,6 +34,7 @@ from jailbee.accounts.adapters.claude_activity import (
 from jailbee.transcripts.base import (
     AssistantText,
     Entry,
+    ImageRef,
     ReadResult,
     SessionFiles,
     SessionInfo,
@@ -226,7 +230,51 @@ def _tool_result(
     return found
 
 
-def _entries(record: dict[str, object], record_id: str) -> list[Entry]:
+def image_data(block: object) -> tuple[str, bytes] | None:
+    if not isinstance(block, dict) or block.get("type") != "image":
+        return None
+    source = block.get("source")
+    if not isinstance(source, dict) or source.get("type") != "base64":
+        return None
+    media = source.get("media_type")
+    data = source.get("data")
+    if media not in ("image/png", "image/jpeg", "image/gif", "image/webp") or not isinstance(data, str):
+        return None
+    try:
+        decoded = base64.b64decode(data, validate=True)
+    except (ValueError, binascii.Error):
+        return None
+    return (media, decoded) if decoded else None
+
+
+def read_image(path: Path, offset: int, index: int, digest: str) -> tuple[str, bytes] | None:
+    if offset < 0 or index < 0 or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        return None
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC)
+        with os.fdopen(fd, "rb") as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                return None
+            if offset:
+                stream.seek(offset - 1)
+                if stream.read(1) != b"\n":
+                    return None
+            record = json.loads(stream.readline())
+        if not isinstance(record, dict) or record.get("type") != "user" or record.get("isMeta") is True:
+            return None
+        message = record.get("message")
+        content = message.get("content") if isinstance(message, dict) else None
+        if not isinstance(content, list) or index >= len(content):
+            return None
+        image = image_data(content[index])
+        if image is None or hashlib.sha256(image[1]).hexdigest() != digest:
+            return None
+        return image
+    except (OSError, ValueError, OverflowError):
+        return None
+
+
+def _entries(record: dict[str, object], record_id: str, offset: int = -1) -> list[Entry]:
     """The normalised entries of one JSONL record."""
     message = record.get("message")
     if not isinstance(message, dict):
@@ -268,6 +316,14 @@ def _entries(record: dict[str, object], record_id: str) -> list[Entry]:
                         meta=meta or is_interruption(block["text"]),
                     )
                 )
+            elif block_type == "image" and offset >= 0:
+                image = image_data(block)
+                if image is not None:
+                    media, data = image
+                    found.append(UserMessage(id=entry_id, timestamp=when, text="", image=ImageRef(
+                        offset=offset, block=index, media_type=media, size=len(data),
+                        digest=hashlib.sha256(data).hexdigest(),
+                    )))
             elif block_type == "tool_result":
                 found.extend(_tool_result(block, record, entry_id, when))
     elif kind == "assistant":
@@ -323,7 +379,7 @@ def _parse(data: bytes, base_offset: int) -> list[Entry]:
             continue
         uuid = record.get("uuid")
         record_id = uuid if isinstance(uuid, str) and uuid else f"@{start}"
-        found.extend(_entries(record, record_id))
+        found.extend(_entries(record, record_id, start))
     return found
 
 

@@ -40,6 +40,7 @@ from jailbee.web.protocol import (
     MetaMode,
     RenderedAssistant,
     RenderedEntry,
+    RenderedImage,
     RenderedSubagent,
     RenderedThinking,
     RenderedToolCall,
@@ -164,6 +165,7 @@ def render_entry(
                 timestamp=entry.timestamp,
                 html=cache.get(entry.id, entry.text, render_markdown),
                 text=entry.text,
+                image=RenderedImage.model_validate(entry.image, from_attributes=True) if entry.image else None,
             )
         case AssistantText():
             body = cache.get(entry.id, entry.text, render_markdown)

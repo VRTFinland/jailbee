@@ -9,6 +9,8 @@ import {useAnswerSets, type AnswerSequence} from "../composables/useAnswerSets"
 import {parseQuestionSet} from "../questions"
 import AgentComposer from "../components/AgentComposer.vue"
 import TranscriptEntry from "../components/ui/TranscriptEntry.vue"
+import TranscriptImage from "../components/ui/TranscriptImage.vue"
+import type {ImageRef} from "../protocol"
 import TitleBar from "../components/TitleBar.vue"
 // One agent session as a readable document. Every `html` field is rendered
 // and sanitised by the server; it is inserted as is.
@@ -102,6 +104,10 @@ const sessionId = computed(() => String(route.params.sessionId))
 const agentId = computed(() =>
     route.params.agentId === undefined ? null : String(route.params.agentId),
 )
+function imageUrl(image: ImageRef): string {
+    const base = `/api/repos/${encodeURIComponent(prefix.value)}/sessions/${encodeURIComponent(agent.value)}/${encodeURIComponent(sessionId.value)}/images/${image.offset}/${image.block}/${image.digest}`
+    return agentId.value ? `${base}?subagent=${encodeURIComponent(agentId.value)}` : base
+}
 const sessionRef = computed(() => ({
     prefix: prefix.value,
     agent: agent.value,
@@ -634,7 +640,8 @@ watch(
                             <p v-else-if="e.meta && !e.html" class="meta-label">{{ e.label || 'Agent context' }}</p>
                             <template v-else>
                                 <p v-if="e.meta && e.label" class="meta-label">{{ e.label }}</p>
-                                <div class="prose" v-html="e.html" />
+                                <div v-if="e.html" class="prose" v-html="e.html" />
+                                <TranscriptImage v-if="e.image" :url="imageUrl(e.image)" />
                             </template>
                         </TranscriptEntry>
                         <TranscriptEntry

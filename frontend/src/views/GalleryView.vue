@@ -9,6 +9,7 @@ import ReaderShortcuts from "../components/ReaderShortcuts.vue"
 import AgentComposer from "../components/AgentComposer.vue"
 import Disclosure from "../components/ui/Disclosure.vue"
 import TranscriptEntry from "../components/ui/TranscriptEntry.vue"
+import TranscriptImage from "../components/ui/TranscriptImage.vue"
 import Button from "../components/ui/Button.vue"
 import Dialog from "../components/ui/Dialog.vue"
 import Field from "../components/ui/Field.vue"
@@ -354,6 +355,10 @@ function typeStyle(token: string): Record<string, string> {
                     <div class="group">
                         <h3 class="group-title">Answer merged sources</h3>
                         <AnswerPanel :set="mergedQuestions" :available="true" initial-open />
+                    </div>
+                    <div class="group">
+                        <h3 class="group-title">Images</h3>
+                        <TranscriptImage url="/icon-192.png" />
                     </div>
                     <div class="group">
                         <h3 class="group-title">Reader</h3>

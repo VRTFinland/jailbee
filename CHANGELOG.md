@@ -10,6 +10,9 @@ before editing `## Unreleased`.
 
 ### Added
 
+- The web transcript reader displays pasted Claude images as lazy thumbnails with
+  a full-size view ([#179](https://github.com/VRTFinland/jailbee/issues/179)).
+
 - The web transcript reader shows live agent state and a title-bar down arrow
   that indicates follow state and counts unseen or pending messages. Returning
   to the end reveals pending entries and resumes follow; no jump control covers

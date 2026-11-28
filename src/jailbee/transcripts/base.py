@@ -22,6 +22,15 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
+@dataclass(frozen=True)
+class ImageRef:
+    offset: int
+    block: int
+    media_type: str
+    size: int
+    digest: str
+
+
 @dataclass(frozen=True, kw_only=True)
 class UserMessage:
     """What the person typed (not tool results, not injected meta text)."""
@@ -31,6 +40,7 @@ class UserMessage:
     was read whole or incrementally."""
     timestamp: datetime | None
     text: str
+    image: ImageRef | None = None
     meta: bool = False
     """The agent wrote this into the person's turn (a compaction summary or an
     interruption notice), so it is shown as context and never becomes a session
