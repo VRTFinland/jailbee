@@ -66,8 +66,13 @@ def test_broker_reports_are_observed_without_consuming_and_opening_stays_resolve
     store.insert_item(
         parent.uuid,
         parent.name,
-        {"id": "historical", "type": "message", "kind": "done", "from": "worker",
-         "on_done": "destroy"},
+        {
+            "id": "historical",
+            "type": "message",
+            "kind": "done",
+            "from": "worker",
+            "on_done": "destroy",
+        },
         now=datetime.now(UTC).timestamp() - 60,
         acked=True,
     )
@@ -249,6 +254,7 @@ def test_a_repo_free_action_notice_follows_the_action_s_own_visibility(
 ):
     """`stop --all` may touch every repo: a client scoped away from some repo
     sees neither the action nor its notice, and cannot resolve it."""
+
     class Child:
         stdout = None
 

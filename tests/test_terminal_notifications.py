@@ -321,9 +321,10 @@ def test_auto_in_a_jailbee_remote_ssh_session_uses_osc_not_the_host_desktop(monk
     from jailbee.remote_ssh.session import TRANSPORT_SSH, child_environment
 
     run = mocker.patch("jailbee.dashboard.notify_send.subprocess.run")
-    base = {
-        k: v for k, v in os.environ.items() if k not in ("SSH_CONNECTION", "SSH_TTY")
-    } | {"DISPLAY": ":0", "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus"}
+    base = {k: v for k, v in os.environ.items() if k not in ("SSH_CONNECTION", "SSH_TTY")} | {
+        "DISPLAY": ":0",
+        "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus",
+    }
     for restricted in (True, False):
         env = child_environment(base, transport=TRANSPORT_SSH, restricted=restricted)
         monkeypatch.setattr(os, "environ", env)
@@ -376,7 +377,9 @@ def test_body_is_escaped_only_for_a_server_that_renders_markup(mocker, capabilit
     sent: list[list[str]] = []
     while not sent and time.monotonic() < deadline:
         adapter.poll()
-        sent = [a for a in calls if a[0] == "notify-send"] + [c.args[0] for c in popen.call_args_list]
+        sent = [a for a in calls if a[0] == "notify-send"] + [
+            c.args[0] for c in popen.call_args_list
+        ]
         time.sleep(0.001)
     os.close(write_fd)
     process.poll.return_value = 0

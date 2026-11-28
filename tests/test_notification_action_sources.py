@@ -107,7 +107,9 @@ def _broker_snapshot(tmp_path, gathered_at):
         uuid="child-uuid",
         child=ChildView("alpha-parent", "working", (), False, ()),
     )
-    return Snapshot(1, gathered_at, False, [RepoGroup("alpha", str(tmp_path), None, [parent, child])])
+    return Snapshot(
+        1, gathered_at, False, [RepoGroup("alpha", str(tmp_path), None, [parent, child])]
+    )
 
 
 def _report(store, ident, kind, *, now, on_done=None):

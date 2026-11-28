@@ -306,9 +306,7 @@ def test_a_notice_for_an_excluded_repo_is_never_pushed(tmp_path: Path) -> None:
     from tests.web_fakes import wait_until
 
     sent: list[dict[str, Any]] = []
-    app, factory = _replayed_app(
-        tmp_path, sent, repo_scope=RemoteRepoScope(frozenset({"secret"}))
-    )
+    app, factory = _replayed_app(tmp_path, sent, repo_scope=RemoteRepoScope(frozenset({"secret"})))
     token = app.state.web.sessions.create("phone")
     with TestClient(app) as client:
         _enroll(client, token, "https://fcm.googleapis.com/fcm/send/phone")
