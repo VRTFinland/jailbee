@@ -118,8 +118,8 @@ wide layouts use two card columns. These summaries count containers, not session
 The ring and summaries share waiting-first precedence: waiting for the user,
 error, working, shell, then idle.
 
-Hover a card for about 400 ms or focus its status ring to inspect its full status
-without leaving the list. Click the ring to toggle pinning of the desktop popover:
+Hover a card for 800 ms or focus its status ring to inspect its full status
+immediately without leaving the list. Click the ring to toggle pinning of the desktop popover:
 a pin indicator and the ring's pressed state identify it. Hover-open details close
 when the pointer leaves both card and popover, even if focus remains in the card.
 Moving keyboard focus into the popover keeps it open until focus leaves both;
