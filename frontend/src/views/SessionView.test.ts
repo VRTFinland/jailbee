@@ -172,6 +172,30 @@ describe("SessionView", () => {
         expect(queryByRole(wrapper.element, "textbox", {name: "Message agent"})).toBeNull()
     })
 
+    it('retains ordered attachments on failure and clears them after success', async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.uploads = {enabled: true, max_file_mib: 25, max_files: 10, max_request_mib: 50}
+        const view: TranscriptView = {...transcript, chat: {available: true, code: 'available', message: ''}}
+        let failed = true
+        const fetchMock = vi.fn<typeof fetch>(async (_input, init) => init?.method === 'POST' ? jsonResponse(failed ? 500 : 200, failed ? {} : {code: 'delivered', message: ''}) : jsonResponse(200, view))
+        const {wrapper} = await mountSession(fetchMock, dashboard)
+        const input = wrapper.get('input[type=file]').element as HTMLInputElement
+        Object.defineProperty(input, 'files', {configurable: true, value: [new File(['one'], 'one.txt'), new File(['two'], 'two.txt')]})
+        await wrapper.get('input[type=file]').trigger('change')
+        await vi.waitFor(() => expect(wrapper.get('[aria-label="Send message"]').attributes('disabled')).toBeUndefined())
+        await wrapper.get('[aria-label="Send message"]').trigger('click')
+        await flushPromises()
+        expect(wrapper.text()).toContain('one.txt')
+        expect(wrapper.text()).toContain('two.txt')
+        failed = false
+        await wrapper.get('[aria-label="Send message"]').trigger('click')
+        await flushPromises()
+        expect(wrapper.text()).not.toContain('one.txt')
+        const posts = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')
+        expect(posts).toHaveLength(2)
+        expect(new Headers(posts[1][1]?.headers).get('Content-Type')).toContain('multipart/form-data; boundary=')
+    })
+
     it("sends edited built answers without completing a newer question set", async () => {
         localStorage.clear()
         const old = {kind: "assistant" as const, id: "old", timestamp: null, model: "m", html: "", text: "❓ **Q1** - **First**: Who?"}

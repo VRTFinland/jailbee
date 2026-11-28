@@ -117,12 +117,17 @@ const attachments = ref<File[]>([])
 const dashboard = useDashboard()
 const chat = useAgentChat(
     () => !!transcript.value?.chat?.available && agentId.value === null,
-    text => {
+    async text => {
         if (attachments.value.length) {
             const form = new FormData()
             form.append('text', text)
             for (const file of attachments.value) form.append('files', file)
-            return apiFetch<MessageOutcome>(`/api/repos/${transcriptPath.value}/messages`, {method: 'POST', body: form})
+            const path = `/api/repos/${transcriptPath.value}/messages`
+            const request = new Request(new URL(path, location.href), {method: 'POST', body: form})
+            const body = await request.blob()
+            const limit = dashboard?.state.uploads?.max_request_mib
+            if (limit !== undefined && body.size > limit * 1048576) throw new Error('Files and message exceed request size limit')
+            return apiFetch<MessageOutcome>(path, {method: 'POST', body, headers: {'Content-Type': request.headers.get('Content-Type')!}})
         }
         return apiFetch<MessageOutcome>(`/api/repos/${transcriptPath.value}/messages`, {
             method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({text}),

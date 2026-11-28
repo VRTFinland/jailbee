@@ -39,13 +39,26 @@ watch(files, (current) => {
     previews.value = current.map(file => /^(image\/(png|jpeg|gif|webp))$/.test(file.type) && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file) : '')
 }, {immediate: true})
 onBeforeUnmount(() => previews.value.forEach(url => { if (url) URL.revokeObjectURL(url) }))
+const requestTooLarge = ref(false)
+const validatingRequest = ref(false)
+let validationGeneration = 0
+watch([files, text, () => props.maxRequestBytes], async ([current, draft, limit]) => {
+    const generation = ++validationGeneration
+    if (!current.length || limit === undefined) { requestTooLarge.value = false; validatingRequest.value = false; return }
+    validatingRequest.value = true
+    const form = new FormData()
+    form.append('text', draft)
+    current.forEach(file => form.append('files', file))
+    const size = (await new Request('http://localhost/', {method: 'POST', body: form}).blob()).size
+    if (generation === validationGeneration) { requestTooLarge.value = size > limit; validatingRequest.value = false }
+}, {immediate: true})
 const errors = computed(() => {
     let total = new TextEncoder().encode(text.value).length
     return files.value.map((file, index) => {
         total += file.size
         if (props.maxFileBytes !== undefined && file.size > props.maxFileBytes) return 'File exceeds upload size limit'
         if (props.maxFiles !== undefined && index >= props.maxFiles) return 'Too many files'
-        if (props.maxRequestBytes !== undefined && total >= props.maxRequestBytes) return 'Files and message exceed request size limit'
+        if ((props.maxRequestBytes !== undefined && total > props.maxRequestBytes) || (requestTooLarge.value && index === files.value.length - 1)) return 'Files and message exceed request size limit'
         return ''
     })
 })
@@ -95,7 +108,7 @@ async function toggle(value: boolean) {
     else root.value?.querySelector<HTMLElement>(value ? '.composer-controls textarea' : '.floating-button button')?.focus()
 }
 function send() {
-    if (props.available && !props.sending && !props.awaiting && !errors.value.some(Boolean) && (text.value.trim() || files.value.length)) {
+    if (props.available && !props.sending && !props.awaiting && !validatingRequest.value && !errors.value.some(Boolean) && (text.value.trim() || files.value.length)) {
         if (pendingAnswer.value) emit("send-answers", text.value)
         else emit("send", text.value)
     }
@@ -134,7 +147,7 @@ function keydown(event: KeyboardEvent) {
                     :disabled="!available || sending" :readonly="awaiting" @keydown="keydown" />
                 <IconButton icon="expand" label="Hide composer" @click="toggle(false)" />
                 <IconButton icon="page-up" label="Send message" variant="tonal"
-                    :disabled="!available || sending || awaiting || errors.some(Boolean) || (!text.trim() && !files.length)" @click="send" />
+                    :disabled="!available || sending || awaiting || validatingRequest || errors.some(Boolean) || (!text.trim() && !files.length)" @click="send" />
             </div>
             <div v-if="!expanded" class="floating-button">
                 <IconButton icon="edit-square" variant="tonal" target="row" :label="set?.questions.length ? `Message agent, ${set.questions.length} pending ${set.questions.length === 1 ? 'question' : 'questions'}` : 'Message agent'" @click="toggle(true)" />

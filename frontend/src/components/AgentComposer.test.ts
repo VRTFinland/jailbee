@@ -20,6 +20,41 @@ it("adds dropped files in order and ignores drops when disabled", async () => {
     expect(w.find('[aria-label="Attach file"]').exists()).toBe(false)
 })
 
+it("counts multipart framing in the total limit", async () => {
+    const file = new File(['a'], 'a.txt')
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true, attachments: [file], maxRequestBytes: 10}})
+    await vi.waitFor(() => expect(w.get('[role=alert]').text()).toContain('request size'))
+    expect(w.get('[aria-label="Send message"]').attributes('disabled')).toBeDefined()
+})
+
+it("previews safe images and revokes object URLs on removal", async () => {
+    const create = vi.fn(() => 'blob:preview')
+    const revoke = vi.fn()
+    vi.stubGlobal('URL', Object.assign(URL, {createObjectURL: create, revokeObjectURL: revoke}))
+    const image = new File(['x'], 'photo.png', {type: 'image/png'})
+    const svg = new File(['x'], 'unsafe.svg', {type: 'image/svg+xml'})
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true, attachments: [image, svg]}})
+    expect(w.findAll('img')).toHaveLength(1)
+    expect(create).toHaveBeenCalledTimes(1)
+    await w.setProps({attachments: []})
+    expect(revoke).toHaveBeenCalledWith('blob:preview')
+    w.unmount()
+    vi.unstubAllGlobals()
+})
+
+it("pastes images without intercepting ordinary text", async () => {
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true}})
+    const image = new File(['a'], 'image.png', {type: 'image/png'})
+    const event = new Event('paste', {bubbles: true, cancelable: true})
+    Object.defineProperty(event, 'clipboardData', {value: {items: [{kind: 'file', type: 'image/png', getAsFile: () => image}, {kind: 'string', type: 'text/plain'}]}})
+    w.get('textarea').element.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(false)
+    expect(w.emitted('update:attachments')?.[0]).toEqual([[image]])
+    await w.setProps({uploadsEnabled: false})
+    w.get('textarea').element.dispatchEvent(event)
+    expect(w.emitted('update:attachments')).toHaveLength(1)
+})
+
 it("shows ordered chips and marks the file exceeding the count", async () => {
     const files = [new File(['a'], 'first.txt'), new File(['b'], 'second.txt')]
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true, attachments: files, maxFiles: 1}})

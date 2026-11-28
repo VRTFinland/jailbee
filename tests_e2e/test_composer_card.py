@@ -21,8 +21,43 @@ def test_attachment_chip_retains_file_after_failed_send(
     page.route("**/messages", lambda route: route.fulfill(status=500))
     page.get_by_role("button", name="Send message").click()
     expect(page.get_by_text("notes.txt (3 bytes)")).to_be_visible()
-    page.get_by_role("button", name="Remove attachment").click()
+    page.get_by_role("button", name="Remove notes.txt").click()
     expect(page.get_by_text("notes.txt (3 bytes)")).to_have_count(0)
+
+
+def test_multiple_attachments_and_drop(page: Page, make_server: Callable[..., E2EServer], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    open_questions(page, make_server, tmp_path, monkeypatch)
+    page.get_by_role("button", name="Write message").click()
+    page.locator('input[type="file"]').set_input_files([
+        {"name": "one.txt", "mimeType": "text/plain", "buffer": b"one"},
+        {"name": "two.txt", "mimeType": "text/plain", "buffer": b"two"},
+    ])
+    expect(page.get_by_text("one.txt (3 bytes)")).to_be_visible()
+    expect(page.get_by_text("two.txt (3 bytes)")).to_be_visible()
+    page.locator('.composer').evaluate('''el => {
+        const dt = new DataTransfer();
+        dt.items.add(new File(['three'], 'three.txt', {type: 'text/plain'}));
+        el.dispatchEvent(new DragEvent('drop', {bubbles: true, cancelable: true, dataTransfer: dt}));
+    }''')
+    expect(page.get_by_text("three.txt (5 bytes)")).to_be_visible()
+    page.route("**/messages", lambda route: route.fulfill(status=500))
+    page.get_by_role("button", name="Send message").click()
+    expect(page.get_by_text("three.txt (5 bytes)")).to_be_visible()
+
+
+def test_image_paste_keeps_text_paste_unblocked(page: Page, make_server: Callable[..., E2EServer], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    open_questions(page, make_server, tmp_path, monkeypatch)
+    page.get_by_role("button", name="Write message").click()
+    field = page.get_by_role("textbox", name="Message agent")
+    field.evaluate('''el => {
+        const dt = new DataTransfer();
+        dt.items.add(new File(['image'], 'paste.png', {type: 'image/png'}));
+        dt.setData('text/plain', 'ordinary text');
+        el.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData: dt}));
+    }''')
+    expect(page.get_by_text("paste.png (5 bytes)")).to_be_visible()
+    field.fill("ordinary text")
+    expect(field).to_have_value("ordinary text")
 
 
 @pytest.mark.parametrize("width", [390, 1280])
