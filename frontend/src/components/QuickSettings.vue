@@ -258,7 +258,7 @@ onBeforeUnmount(() => {
             <AccountsView v-if="actionView === 'accounts'" />
             <template v-else>
                 <MenuRow action type="button" @click="actionView = null; shortcutsOpen = true">Keyboard shortcuts</MenuRow>
-                <p><a href="https://jailbee.gisgro.io/docs/remote-web/" target="_blank" rel="noopener noreferrer">Web dashboard documentation</a></p>
+                <p><a href="https://jailbee.gisgro.io/docs/web-dashboard/" target="_blank" rel="noopener noreferrer">Web dashboard documentation</a></p>
             </template>
         </Dialog>
         <ReaderShortcuts v-model:open="shortcutsOpen" />

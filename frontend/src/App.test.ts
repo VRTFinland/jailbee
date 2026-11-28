@@ -320,7 +320,7 @@ describe("App", () => {
         await wrapper.get('[aria-label="Close Accounts"]').trigger('click')
         await choose('Help')
         expect(wrapper.get('[role="dialog"][aria-label="Help"]').text()).toContain('Keyboard shortcuts')
-        expect(wrapper.find('a[href="https://jailbee.gisgro.io/docs/remote-web/"]').exists()).toBe(true)
+        expect(wrapper.find('a[href="https://jailbee.gisgro.io/docs/web-dashboard/"]').exists()).toBe(true)
         await wrapper.get('[aria-label="Close Help"]').trigger('click')
         socket.handlers.onMessage({type: 'action_menus', v: 17, disabled: true})
         await choose('Keyboard shortcuts')
