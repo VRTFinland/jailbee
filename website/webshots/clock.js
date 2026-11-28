@@ -60,7 +60,7 @@
     constructor(...args) {
       super(...args);
       this.io = {connected: false, seq: -1, subscriptions: new Map(),
-        offsets: new Map(), settings: [], details: new Set(), checking: new Set()};
+        offsets: new Map(), settings: [], menus: 0, details: new Set(), checking: new Set()};
       io.sockets.add(this.io);
       this.addEventListener('close', () => {
         this.io.connected = false; this.io.seq = -1;
@@ -70,6 +70,7 @@
         const message = JSON.parse(event.data), state = this.io;
         if (message.type === 'hello') state.connected = true;
         if (message.type === 'front_page') state.seq = message.view.seq;
+        if (message.type === 'action_menus') state.menus = Math.max(0, state.menus - 1);
         if (message.type === 'card_settings' || message.type === 'card_settings_error') {
           const index = message.request_id == null ? 0 : state.settings.indexOf(message.request_id);
           if (index >= 0) state.settings.splice(index, 1);
@@ -92,6 +93,7 @@
     }
     send(data) {
       const message = JSON.parse(data), state = this.io;
+      if (message.type === 'get_action_menus') state.menus++;
       if (message.type === 'get_card_settings' || message.type === 'set_card_settings')
         state.settings.push(message.request_id ?? null);
       if (message.type === 'container_details') {
@@ -155,7 +157,7 @@
     ready(seq) {
       const sockets = [...io.sockets];
       return io.fetches === 0 && (seq < 0 || sockets.some(s => s.connected && s.seq >= seq)) &&
-        sockets.every(s => s.connected && s.settings.length === 0 && s.details.size === 0 && s.checking.size === 0 &&
+        sockets.every(s => s.connected && s.settings.length === 0 && s.menus === 0 && s.details.size === 0 && s.checking.size === 0 &&
           [...s.subscriptions.values()].every(pending => !pending)) &&
         [...io.expected].every(([id, offset]) => !sockets.some(s => s.subscriptions.has(id)) ||
           sockets.some(s => (s.offsets.get(id) ?? -1) >= offset));

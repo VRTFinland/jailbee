@@ -350,9 +350,9 @@ def test_capture_and_encode_delay_cannot_change_scene_frames(
     monkeypatch.setattr(subprocess, "Popen", slow_encoder)
     original_send = _Outbox.send
 
-    async def slow_send(self: Any, message: Any) -> None:
+    async def slow_send(self: Any, message: Any, *, exclude_none: bool = False) -> None:
         await asyncio.sleep(delay * 4)
-        await original_send(self, message)
+        await original_send(self, message, exclude_none=exclude_none)
 
     monkeypatch.setattr(_Outbox, "send", slow_send)
     results = []
@@ -512,9 +512,9 @@ def test_production_story_pacing_survives_slow_capture(
 
     original_send = _Outbox.send
 
-    async def slow_send(self: Any, message: Any) -> None:
+    async def slow_send(self: Any, message: Any, *, exclude_none: bool = False) -> None:
         await asyncio.sleep(delay)
-        await original_send(self, message)
+        await original_send(self, message, exclude_none=exclude_none)
 
     monkeypatch.setattr(_Outbox, "send", slow_send)
     results = []
