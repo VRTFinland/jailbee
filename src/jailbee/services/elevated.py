@@ -68,7 +68,9 @@ def pause_agent(
             f"the agent in {full} is running but its session id is unknown, "
             "so it could not be resumed — refresh refused"
         )
-    if not force and agent_watch.idle_signal(cfg, full, status, now=now) is None:
+    if not force and (
+        agent_watch.idle_signal(cfg, full, status, now=now, background_clear=True) is None
+    ):
         raise RefreshError(
             f"the agent in {full} is working (not idle); refresh again when it waits for input, "
             "or pass force if it has said its work is paused"

@@ -135,8 +135,18 @@ def current_session(cfg: Config, name: str, status: AgentStatus) -> str | None:
         return None
 
 
-def idle_signal(cfg: Config, name: str, status: AgentStatus, *, now: datetime) -> str | None:
+def idle_signal(
+    cfg: Config,
+    name: str,
+    status: AgentStatus,
+    *,
+    now: datetime,
+    background_clear: bool = False,
+) -> str | None:
     """Adapter evidence for this prompted process only; unknown is never idle.
+
+    `background_clear` also requires a waiting session to prove no background
+    work runs, for callers that kill the session rather than report it.
 
     Do not infer idleness from an unchanged pane: long-running tool calls can
     be silent. The adapter owns all agent-specific session/transcript formats.
@@ -152,7 +162,8 @@ def idle_signal(cfg: Config, name: str, status: AgentStatus, *, now: datetime) -
         activity = adapter.read_activity(paths, now=now.timestamp()) if paths is not None else None
         # Waiting means input is required, even if background work exists.
         # Idle without readable activity cannot rule out a running subagent.
-        if session.state == "idle" and (activity is None or activity.background_clear is not True):
+        needs_clear = background_clear or session.state == "idle"
+        if needs_clear and (activity is None or activity.background_clear is not True):
             return None
         return json.dumps(
             [

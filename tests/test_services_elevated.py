@@ -451,6 +451,12 @@ def test_pause_confirms_original_process_exit(paused_setup, mocker, states, rais
         assert elevated.pause_agent(cfg, incus, "box", now=now).session == SID
 
 
+def test_pause_requires_no_background_work_even_while_waiting(paused_setup):
+    cfg, incus, _, idle, _, _, now, elevated = paused_setup
+    elevated.pause_agent(cfg, incus, "box", now=now)
+    assert idle.call_args.kwargs.get("background_clear") is True
+
+
 def test_pause_kills_window_and_remembers_session(paused_setup):
     cfg, incus, _, _, _, kill, now, elevated = paused_setup
     paused = elevated.pause_agent(cfg, incus, "box", now=now)

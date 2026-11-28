@@ -125,8 +125,9 @@ start|stop|restart|refresh [CONTAINER] [SERVICE...]`, and `jb service logs
 Start includes dependencies; restart cascades only on `restart: true`;
 refresh prepares named services only. Elevated refresh requires the host or
 orchestrator; container refusal exits 3. It pauses an idle managed agent and
-resumes its session after confirmed restoration. `--force` skips only the idle
-check; host `--yes` consents only to foreign agents remaining active. Restricted
+resumes its session after confirmed restoration; background commands other
+than inbox waiters refuse it. `--force` skips only the idle and
+background-command checks; host `--yes` consents only to foreign agents remaining active. Restricted
 SSH cannot run refresh, even with network and mount unlocks. The dashboard's
 Services menu appears only for running containers in repos with configured
 services; it uses gathered service choices without reading configuration in the

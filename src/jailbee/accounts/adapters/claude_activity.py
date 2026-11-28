@@ -480,7 +480,7 @@ PENDING_COUNT = re.compile(r"pending[A-Za-z]*Count")
 
 
 def turn_end_background(raw: bytes) -> bool | None:
-    """Whether the last finished turn left no background subagent running.
+    """Whether the last finished turn left no background work running.
 
     Claude Code ends every main-session turn with a `system`/`turn_duration`
     record whose `pendingBackgroundAgentCount` counts the background subagents
