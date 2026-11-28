@@ -1694,45 +1694,44 @@ def test_slow_action_reader_is_dropped_without_blocking_other_client(
     )
     thread.start()
     track_server(server, thread)
-    _until(paths.socket_path().exists)
     slow = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     slow.settimeout(5)
     slow.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
-    slow.connect(str(paths.socket_path()))
-    slow.sendall(encode(Hello(PROTOCOL, "v1", None, "slow")))
-    reader = slow.makefile("rb")
-    assert reader.readline()
     healthy = StateClient(
         None, dashboard_id="healthy", version="v1", spawn=lambda: None, backoff=(0.05,)
     )
     healthy.start()
     try:
+        # A completed handshake proves the service listens; the socket path alone does not.
         healthy.wait_first_snapshot(3)
-        slow.sendall(
-            encode(
-                RunAction(
-                    441,
-                    ["ls"],
-                    str(tmp_path),
-                    "target",
-                    "slow",
-                    "none",
-                    str(tmp_path),
-                    "repo",
+        slow.connect(str(paths.socket_path()))
+        slow.sendall(encode(Hello(PROTOCOL, "v1", None, "slow")))
+        with slow.makefile("rb") as reader:
+            assert reader.readline()
+            slow.sendall(
+                encode(
+                    RunAction(
+                        441,
+                        ["ls"],
+                        str(tmp_path),
+                        "target",
+                        "slow",
+                        "none",
+                        str(tmp_path),
+                        "repo",
+                    )
                 )
             )
-        )
-        # Wait until output has saturated the receiver without consuming it.
-        _until(lambda: server._actions.get(441) is not None and server._actions[441].finished)
-        healthy.refresh()
-        assert healthy.latest() is not None
-        total = 0
-        while chunk := reader.read(65536):
-            total += len(chunk)
-            assert total < 2 * 1024 * 1024
+            # Wait until output has saturated the receiver without consuming it.
+            _until(lambda: server._actions.get(441) is not None and server._actions[441].finished)
+            healthy.refresh()
+            assert healthy.latest() is not None
+            total = 0
+            while chunk := reader.read(65536):
+                total += len(chunk)
+                assert total < 2 * 1024 * 1024
     finally:
         healthy.close()
-        reader.close()
         slow.close()
 
 

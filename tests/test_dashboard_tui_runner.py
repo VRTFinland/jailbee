@@ -492,7 +492,11 @@ def test_refused_action_shows_the_refusal_and_starts_nothing(mocker, tmp_path):
     seen: dict[str, Any] = {}
 
     async def script(app, pilot):
-        await _until(pilot, lambda: app.session.notice is not None, "the notice")
+        await _until(
+            pilot,
+            lambda: "not allowed" in (app.session.notice or ""),
+            "the refusal notice",
+        )
         seen["notice"] = app.session.notice
         await pilot.press("ctrl+c")
 
