@@ -15,6 +15,7 @@ it("reloads attribution for reused routes and ignores late summaries before read
     const reads: string[] = []
     let resolveSecond!: (response: Response) => void
     let resolveThird!: (response: Response) => void
+    let resolveTranscript!: (response: Response) => void
     vi.stubGlobal("fetch", withDashboardMode(vi.fn(async input => {
         const url = String(input)
         if (url.includes("/files/entry")) {
@@ -24,17 +25,23 @@ it("reloads attribution for reused routes and ignores late summaries before read
         if (url.endsWith("s-1/summary")) return new Response(JSON.stringify({title: "One", container: "one-c"}))
         if (url.endsWith("s-2/summary")) return new Promise<Response>(resolve => { resolveSecond = resolve })
         if (url.endsWith("s-3/summary")) return new Promise<Response>(resolve => { resolveThird = resolve })
-        return new Response(JSON.stringify({offset: 0, session_id: "s", agent: "claude", title: "Session", last_activity: null, models: [], entries: []}))
+        if (url.includes("/s-2?")) return new Promise<Response>(resolve => { resolveTranscript = resolve })
+        return new Response(JSON.stringify({offset: 0, session_id: "s", agent: "claude", title: "Session", last_activity: null, models: [], entries: url.includes("/s-1?") ? [{kind: "assistant", id: "old", timestamp: null, model: null, html: '<a data-container-file="/same.py" data-container="one-c" href="#">Old file</a>'}] : []}))
     })))
     const router = createAppRouter(createMemoryHistory())
     await router.push("/repos/alpha/sessions/claude/s-1?file=/same.py")
-    mount(SessionView, {global: {plugins: [router]}, attachTo: document.body})
+    const wrapper = mount(SessionView, {global: {plugins: [router]}, attachTo: document.body})
     await flushPromises()
     expect(reads).toHaveLength(1)
     expect(reads[0]).toContain("/containers/one-c/")
     await router.push("/repos/alpha/sessions/claude/s-2?file=/same.py")
     await flushPromises()
+    const oldLink = wrapper.find('[data-container-file="/same.py"]')
+    if (oldLink.exists()) await oldLink.trigger("click")
+    await flushPromises()
     expect(reads).toHaveLength(1)
+    resolveTranscript(new Response(JSON.stringify({offset: 0, session_id: "s-2", agent: "claude", title: "Two", last_activity: null, models: [], entries: []})))
+    await flushPromises()
     await router.push("/repos/alpha/sessions/claude/s-3?file=/same.py")
     await flushPromises()
     resolveSecond(new Response(JSON.stringify({title: "Two", container: "two-c"})))

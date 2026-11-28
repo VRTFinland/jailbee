@@ -161,6 +161,7 @@ function openContainerFile(event: MouseEvent) {
     const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[data-container-file][data-container]') : null
     if (!link) return
     event.preventDefault()
+    if (loadedAnswerSession.value !== answerSessionKey.value) return
     fileContainer.value = link.dataset.container!
     const {line: _line, ...query} = route.query
     const line = link.dataset.line

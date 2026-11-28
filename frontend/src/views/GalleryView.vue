@@ -405,6 +405,7 @@ function typeStyle(token: string): Record<string, string> {
                         <div class="reader-controls">
                             <Button compact variant="text">3 / 18</Button>
                             <Button narrow variant="text">33 / 180</Button>
+                            <Button narrow truncate variant="text" aria-label="Open /repo/docs">docs</Button>
                             <IconButton compact icon="back" label="Previous page (compact)" />
                             <IconButton compact icon="forward" label="Next page (compact)" />
                             <IconButton compact icon="back" label="Previous page (compact, disabled)" disabled />
