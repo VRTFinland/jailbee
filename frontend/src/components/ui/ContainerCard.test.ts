@@ -22,6 +22,17 @@ function render(value: ContainerRow) {
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); document.body.innerHTML = "" })
 
+describe("Token display", () => {
+    it("formats known totals accessibly and hides unknown totals", () => {
+        const card = render({...row, card: {...row.card!, fresh_tokens: 1200000}})
+        expect(card.get('[aria-label="Fresh tokens 1200000"]').text()).toBe('1.2M tok')
+        card.unmount()
+        const unknown = render({...row, card: {...row.card!, fresh_tokens: null}})
+        expect(unknown.text()).not.toContain(' tok')
+        unknown.unmount()
+    })
+})
+
 describe("Context display", () => {
     it("shows the fullest context with an accessible warning", () => {
         const card = render({...row, card: {...row.card!, context: {context_tokens: 143000, context_window: 200000, context_level: 'warn'}}})

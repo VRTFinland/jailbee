@@ -181,7 +181,7 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
                                 start_identity=START.isoformat(),
                                 agent_status=(
                                     AgentSummary(
-                                        "agent",
+                                        "claude",
                                         "waiting",
                                         START,
                                         None,
@@ -197,7 +197,7 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
                                                 fresh_tokens=100,
                                                 cache_read_tokens=500,
                                             ),
-                                            SessionMark(
+                                            *([SessionMark(
                                                 "error:quota",
                                                 START,
                                                 "two",
@@ -206,7 +206,7 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
                                                 context_window=1000000,
                                                 fresh_tokens=200,
                                                 cache_read_tokens=700,
-                                            ),
+                                            )] if seq == 1 else []),
                                             *(
                                                 SessionMark(
                                                     "busy",
@@ -242,12 +242,12 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
                     [100] if seq == 1 else [100, 200] if seq == 2 else [200, 300]
                 )
                 assert card["history"][-1]["agent_state"] == "waiting"
-                assert card["fresh_tokens"] == 300
-                assert card["cache_read_tokens"] == 1200
+                assert card["fresh_tokens"] == (300 if seq == 1 else 100)
+                assert card["cache_read_tokens"] == (1200 if seq == 1 else 500)
                 assert card["context"]["context_tokens"] == 300000
                 assert card["context"]["context_level"] == "high"
                 assert card["sessions"][0]["context_level"] == "warn"
-                assert [s["context_level"] for s in card["sessions"][2:]] == [
+                assert [s["context_level"] for s in card["sessions"][2 if seq == 1 else 1:]] == [
                     "ok",
                     "warn",
                     "warn",
@@ -270,10 +270,8 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
             assert reply["type"] == "container_details"
             assert reply["request_id"] == "details-1"
             assert reply["details"]["card"]["cpu"]["percent"] == 300
-            assert [s["latest_task"] for s in reply["details"]["card"]["sessions"][:2]] == [
-                "Review schema",
-                "Run tests",
-            ]
+            assert reply["details"]["card"]["sessions"][0]["latest_task"] == "Review schema"
+            assert reply["details"]["card"]["fresh_tokens"] == 100
             assert reply["details"]["base_image"] == "test image"
             assert reply["details"]["uptime_seconds"] is not None
             assert [s["cpu_percent"] for s in reply["details"]["history"]] == [200, 300]
@@ -296,12 +294,15 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
             # Same name, new instance: no samples from the old UUID survive.
             ticks.pending = replace(
                 snapshot_of(
-                    repo_group("alpha", container("alpha-one", uuid="new", cpu_percent=None)), seq=4
+                    repo_group("alpha", container("alpha-one", uuid="new", cpu_percent=None,
+                        agent_status=(AgentSummary("other", "idle", None, None, 1,
+                            sessions=(SessionMark("idle", fresh_tokens=999, cache_read_tokens=999),)),))), seq=4
                 ),
                 gathered_at=START + timedelta(seconds=602),
             )
             while (page := ws.receive_json())["type"] != "front_page":
                 pass
+            assert page["view"]["repos"][0]["containers"][0]["card"]["fresh_tokens"] is None
             assert [
                 s["cpu_percent"]
                 for s in page["view"]["repos"][0]["containers"][0]["card"]["history"]
@@ -316,7 +317,7 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
             )
             fresh = ws.receive_json()["details"]["history"]
             assert len(fresh) == 1 and fresh[0]["cpu_percent"] is None
-            assert fresh[0]["agent_state"] is None
+            assert fresh[0]["agent_state"] == "idle"
             # Removal also discards a window, even if the same UUID reappears.
             ticks.pending = replace(
                 snapshot_of(repo_group("alpha"), seq=5), gathered_at=START + timedelta(seconds=603)

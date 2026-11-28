@@ -18,7 +18,7 @@ describe('container token details', () => {
         const value = {...details, card: {...details.card, fresh_tokens: 1200000, cache_read_tokens: 150000}}
         const view = mount(ContainerDetails, {props: {details: value, fields: ['tokens']}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
         expect(view.text()).toContain('1.2M fresh · 150k cache read')
-        expect(view.get('[aria-label="Fresh tokens 1200000, cache-read tokens 150000"]').exists()).toBe(true)
+        expect(view.find('[aria-label="Fresh tokens 1200000, cache-read tokens 150000"]').exists()).toBe(true)
     })
 })
 

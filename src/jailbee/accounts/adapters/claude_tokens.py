@@ -87,20 +87,20 @@ class TokenReader:
                 lines = (state.pending + chunk).split(b"\n")
                 state.pending = lines.pop()
                 for line in lines:
-                    self._record(state, line)
+                    self._record(state, line, subagent=directory is not None)
         except OSError:
             self._files.pop(path, None)
         finally:
             os.close(fd)
 
     @staticmethod
-    def _record(state: _File, line: bytes) -> None:
+    def _record(state: _File, line: bytes, *, subagent: bool) -> None:
         try:
             record = json.loads(line)
             if (
                 not isinstance(record, dict)
                 or record.get("type") != "assistant"
-                or record.get("isSidechain")
+                or (record.get("isSidechain") and not subagent)
             ):
                 return
             message = record.get("message")
