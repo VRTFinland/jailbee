@@ -96,6 +96,95 @@ def test_gallery_details_sheet_keeps_scoped_theme_profile_and_bottom_edge(
     expect(opener).to_be_focused()
 
 
+@pytest.mark.parametrize("theme,profile", [("E-ink", "normal"), ("Light", "e-ink")])
+def test_dialog_size_states_use_eink_hairlines_without_motion_or_shadow(
+    logged_in: Page, theme: str, profile: str
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1280, "height": 844})
+    page.emulate_media(reduced_motion="no-preference")
+    page.goto(f"{page.url.split('#')[0]}#/ui")
+    panel = page.get_by_role("region", name=f"{theme} theme, {profile} profile", exact=True)
+    panel.get_by_role("button", name="Open resizable drawer", exact=True).click()
+    for size in ("normal", "maximized", "minimized"):
+        dialog = page.get_by_role("dialog", name="Resizable drawer", exact=True)
+        expect(dialog).to_have_attribute("data-size", size)
+        expect(dialog).to_have_css("animation-name", "none")
+        expect(dialog).to_have_css("box-shadow", "none")
+        expect(dialog).to_have_css("border-left-width", "1px")
+        expect(dialog).to_have_css("border-left-color", "rgb(0, 0, 0)" if theme == "E-ink" else "rgb(25, 28, 32)")
+        if size != "minimized":
+            dialog.get_by_role(
+                "button", name="Maximize dialog" if size == "normal" else "Minimize dialog", exact=True
+            ).click()
+
+
+@pytest.mark.parametrize("placement", ["drawer", "sheet"])
+@pytest.mark.parametrize("width", [390, 1280])
+def test_dialog_size_states_keep_scroll_and_release_the_page(
+    logged_in: Page, placement: str, width: int
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": width, "height": 844})
+    page.emulate_media(reduced_motion="reduce")
+    page.goto(f"{page.url.split('#')[0]}#/ui")
+    panel = page.get_by_role("region", name="Light theme, normal profile", exact=True)
+    opener = panel.get_by_role("button", name=f"Open resizable {placement}", exact=True)
+    opener.click()
+    dialog = page.get_by_role("dialog", name=f"Resizable {placement}", exact=True)
+    expect(dialog).to_be_visible()
+    normal = dialog.bounding_box()
+    assert normal
+    dialog.get_by_role("button", name="Maximize dialog", exact=True).click()
+    expect(dialog).to_have_attribute("data-size", "maximized")
+    maximum = dialog.bounding_box()
+    assert maximum
+    title_height = page.locator("html").evaluate(
+        "el => parseFloat(getComputedStyle(el).getPropertyValue('--title-bar-height'))"
+    )
+    expected_top = title_height if width >= 768 and placement == "drawer" else 0
+    assert abs(maximum["y"] - expected_top) < 2
+    assert abs(maximum["height"] - (844 - expected_top)) < 2
+    assert abs(maximum["width"] - width) < 2
+    dialog.evaluate("el => el.scrollTop = 300")
+    scroll = dialog.evaluate("el => el.scrollTop")
+    assert scroll >= 300
+    # Controls remain on screen while the file itself is scrolled.
+    dialog.get_by_role("button", name="Minimize dialog", exact=True).click()
+    bar = page.get_by_role("dialog", name=f"Resizable {placement}", exact=True)
+    expect(bar).not_to_have_attribute("aria-modal", "true")
+    expect(page.locator(".ui-dialog-scrim")).to_have_count(0)
+    expect(page.get_by_role("textbox", name="Reader note")).to_have_count(0)
+    expect(bar.get_by_role("button", name="Restore dialog", exact=True)).to_be_focused()
+    minimum = bar.bounding_box()
+    assert minimum
+    if width >= 768 and placement == "drawer":
+        assert abs(minimum["x"] + minimum["width"] - width) < 2
+        assert minimum["width"] < 160 and minimum["height"] < 844
+    else:
+        assert abs(minimum["y"] + minimum["height"] - 844) < 2
+        assert minimum["height"] < 100 and abs(minimum["width"] - width) < 2
+    # Use the opener to prove the underlying page is keyboard reachable; it is
+    # outside the minimized edge and need not scroll the document to another group.
+    opener.focus()
+    expect(opener).to_be_focused()
+    panel.get_by_role("button", name="Container actions", exact=True).click()
+    menu = page.get_by_role("menu", name="Container actions", exact=True)
+    expect(menu).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(bar).to_be_visible()
+    bar.get_by_role("button", name="Restore dialog", exact=True).click()
+    expect(dialog).to_have_attribute("data-size", "maximized")
+    assert dialog.evaluate("el => el.scrollTop") == scroll
+    expect(dialog.get_by_role("textbox", name="Reader note")).to_have_value("Keep this note")
+    dialog.get_by_role("button", name="Restore dialog size", exact=True).click()
+    expect(dialog).to_have_attribute("data-size", "normal")
+    restored = dialog.bounding_box()
+    assert restored and abs(restored["width"] - normal["width"]) < 2
+    page.keyboard.press("Escape")
+    expect(opener).to_be_focused()
+
+
 def test_gallery_overlay_keyboard_and_outside_dismissal(logged_in: Page) -> None:
     page = logged_in
     page.goto(f"{page.url.split('#')[0]}#/ui")

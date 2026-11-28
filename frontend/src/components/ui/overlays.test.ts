@@ -188,6 +188,97 @@ describe("Menu", () => {
 })
 
 describe("Dialog", () => {
+    it.each(["drawer", "sheet"])("round-trips %s size through named controls and v-model without remounting content", async (placement) => {
+        const user = userEvent.setup()
+        const wrapper = render(defineComponent({components: {Dialog, Button, Field}, data: () => ({size: "normal", placement}), template: `
+            <Dialog title="File reader" :placement="placement" maximizable v-model:size="size">
+                <template #trigger><Button>Read file</Button></template>
+                <Field label="Draft note" /><div role="region" aria-label="File content" style="overflow: auto; height: 100px"><p>Long file</p></div>
+            </Dialog><output>{{ size }}</output>`,
+        }))
+        await user.click(getByRole(document.body, "button", {name: "Read file"}))
+        await settle()
+        const dialog = getByRole(document.body, "dialog", {name: "File reader"})
+        const input = getByRole(dialog, "textbox", {name: "Draft note"})
+        const content = getByRole(dialog, "region", {name: "File content"})
+        await user.type(input, "Keep this note")
+        content.scrollTop = 240
+        await user.click(getByRole(dialog, "button", {name: "Maximize dialog"}))
+        expect(wrapper.get("output").text()).toBe("maximized")
+        expect(dialog.getAttribute("data-size")).toBe("maximized")
+        await user.click(getByRole(dialog, "button", {name: "Restore dialog size"}))
+        expect(wrapper.get("output").text()).toBe("normal")
+        expect(dialog.getAttribute("data-size")).toBe("normal")
+        expect(getByRole(dialog, "textbox", {name: "Draft note"})).toBe(input)
+        expect((input as HTMLInputElement).value).toBe("Keep this note")
+        expect(content.scrollTop).toBe(240)
+        await wrapper.setData({size: "maximized"})
+        expect(dialog.getAttribute("data-size")).toBe("maximized")
+    })
+    it.each(["drawer", "sheet"])("minimizes %s without blocking the page and restores mounted content and its previous size", async (placement) => {
+        const user = userEvent.setup()
+        const wrapper = render(defineComponent({components: {Dialog, Button, Field}, data: () => ({size: "maximized", placement, clicks: 0}), template: `
+            <Dialog title="File reader" :placement="placement" maximizable minimizable v-model:size="size">
+                <template #trigger><Button>Read file</Button></template><Field label="Draft note" />
+                <div role="region" aria-label="File content" style="overflow: auto; height: 100px"><p>Long file</p></div>
+                <template #actions><Button>Save note</Button></template>
+            </Dialog><Button @click="clicks++">Outside</Button><output>{{ size }} / {{ clicks }}</output>`,
+        }))
+        await user.click(getByRole(document.body, "button", {name: "Read file"}))
+        await settle()
+        const dialog = getByRole(document.body, "dialog", {name: "File reader"})
+        const input = getByRole(dialog, "textbox", {name: "Draft note"})
+        const content = getByRole(dialog, "region", {name: "File content"})
+        await user.type(input, "Keep this note")
+        content.scrollTop = 240
+        await user.click(getByRole(dialog, "button", {name: "Minimize dialog"}))
+        await settle()
+        expect(wrapper.get("output").text()).toBe("minimized / 0")
+        const bar = getByRole(document.body, "dialog", {name: "File reader"})
+        expect(bar.hasAttribute("aria-modal")).toBe(false)
+        expect(document.querySelector(".ui-dialog-scrim")).toBeNull()
+        expect(document.querySelector('[aria-modal="true"]')).toBeNull()
+        expect(queryByRole(document.body, "textbox")).toBeNull()
+        expect(queryByRole(document.body, "button", {name: "Save note"})).toBeNull()
+        const restore = getByRole(bar, "button", {name: "Restore dialog"})
+        expect(document.activeElement).toBe(restore)
+        const outside = getByRole(document.body, "button", {name: "Outside"})
+        await user.click(outside)
+        await settle()
+        expect(document.activeElement).toBe(outside)
+        expect(wrapper.get("output").text()).toBe("minimized / 1")
+        // Tabbing out of the bar must not wrap within the dialog.
+        getByRole(bar, "button", {name: "Close dialog"}).focus()
+        await user.tab()
+        expect(bar.contains(document.activeElement)).toBe(false)
+        restore.focus()
+        await user.keyboard("{Enter}")
+        await settle()
+        expect(wrapper.get("output").text()).toBe("maximized / 1")
+        expect(getByRole(document.body, "dialog", {name: "File reader"})).toBe(dialog)
+        expect(dialog.getAttribute("aria-modal")).toBe("true")
+        expect(getByRole(dialog, "textbox", {name: "Draft note"})).toBe(input)
+        expect((input as HTMLInputElement).value).toBe("Keep this note")
+        expect(content.scrollTop).toBe(240)
+        outside.focus()
+        expect(dialog.contains(document.activeElement)).toBe(true)
+    })
+    it.each(["dialog", "popover"])("ignores size controls and model for %s placement", async (placement) => {
+        const user = userEvent.setup()
+        const wrapper = render(defineComponent({components: {Dialog, Button}, data: () => ({placement, size: "minimized"}), template: `
+            <Dialog title="Settings" :placement="placement" maximizable minimizable v-model:size="size">
+                <template #trigger><Button>Open settings</Button></template><Button>Save settings</Button>
+            </Dialog>`,
+        }))
+        await user.click(getByRole(document.body, "button", {name: "Open settings"}))
+        await settle()
+        const dialog = getByRole(document.body, "dialog", {name: "Settings"})
+        expect(dialog.getAttribute("aria-modal")).toBe("true")
+        expect(getByRole(dialog, "button", {name: "Save settings"})).toBeTruthy()
+        expect(queryByRole(dialog, "button", {name: /Maximize|Minimize|Restore/})).toBeNull()
+        await wrapper.setData({size: "maximized"})
+        expect(dialog.getAttribute("data-size")).toBe("normal")
+    })
     it("supports a labelled anchored preferences form without freezing the live document", async () => {
         const user = userEvent.setup()
         render(defineComponent({components: {Dialog, Button, Field}, template: `

@@ -242,6 +242,34 @@ def test_gallery_snapshot(
             failures.append(str(error))
         page.keyboard.press("Escape")
         expect(overlay).not_to_be_visible()
+    for placement in ("drawer", "sheet"):
+        panel.get_by_role(
+            "button", name=f"Open resizable {placement}", exact=True
+        ).click()
+        for size in ("normal", "maximized", "minimized"):
+            overlay = page.get_by_role("dialog", name=f"Resizable {placement}", exact=True)
+            expect(overlay).to_be_visible()
+            expect(overlay).to_have_attribute("data-size", size)
+            name = f"{placement}-{size}"
+            reference = references / f"{stem}-open-{name}.png"
+            expected.add(reference)
+            try:
+                assert_image_matches(
+                    capture_overlay(page, overlay),
+                    reference=reference,
+                    output=Path(output_path) / f"open-{name}",
+                    update=update,
+                )
+            except AssertionError as error:
+                failures.append(str(error))
+            if size != "minimized":
+                overlay.get_by_role(
+                    "button",
+                    name="Maximize dialog" if size == "normal" else "Minimize dialog",
+                    exact=True,
+                ).click()
+        overlay.get_by_role("button", name="Close dialog", exact=True).click()
+        expect(overlay).not_to_be_visible()
     # A reference of a removed or renamed group is dead weight in the repo.
     for orphan in sorted(set(references.glob(f"{stem}-*.png")) - expected):
         if update:

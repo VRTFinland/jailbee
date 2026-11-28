@@ -337,6 +337,12 @@ function typeStyle(token: string): Record<string, string> {
                                 <template #trigger><Button>Open drawer</Button></template>
                                 <Field label="Drawer name" model-value="dev-plan" />
                             </Dialog>
+                            <Dialog v-for="placement in (['drawer', 'sheet'] as const)" :key="placement"
+                                :title="`Resizable ${placement}`" :placement="placement" maximizable minimizable>
+                                <template #trigger><Button>Open resizable {{ placement }}</Button></template>
+                                <Field label="Reader note" model-value="Keep this note" />
+                                <p v-for="line in 80" :key="line">Line {{ line }}: mounted content keeps its reading position.</p>
+                            </Dialog>
                             <Dialog title="Quick preferences" placement="popover" preserve-scroll hide-header close-label="Close preferences">
                                 <template #trigger><Button>Open preferences</Button></template>
                                 <MenuRow><Field label="Device name" model-value="Reading tablet" /></MenuRow>

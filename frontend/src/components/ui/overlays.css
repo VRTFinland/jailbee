@@ -10,6 +10,11 @@
 .ui-overlay-scope[data-profile="eink"] .ui-dialog-scrim {
     background: transparent;
 }
+.ui-overlay-scope[data-theme="eink"] .ui-dialog-scrim,
+.ui-overlay-scope[data-theme="eink"] .ui-dialog[data-size] {
+    animation: none;
+    box-shadow: none;
+}
 .ui-overlay-scope[data-profile="eink"] .ui-dialog,
 .ui-overlay-scope[data-profile="eink"] .ui-popup,
 .ui-popup.ui-overlay-scope[data-profile="eink"] {
