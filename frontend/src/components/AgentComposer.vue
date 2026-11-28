@@ -75,8 +75,8 @@ function paste(event: ClipboardEvent) {
     addFiles(images)
 }
 function drop(event: DragEvent) {
+    if (event.dataTransfer?.files.length) event.preventDefault()
     if (!props.uploadsEnabled) return
-    event.preventDefault()
     addFiles(Array.from(event.dataTransfer?.files ?? []))
 }
 const mode = ref<'answer' | 'message'>(props.set ? 'answer' : 'message')
@@ -127,7 +127,7 @@ function keydown(event: KeyboardEvent) {
 </script>
 
 <template>
-    <div ref="root" class="composer" :class="{collapsed: !expanded}" @paste="paste" @dragover="uploadsEnabled && $event.preventDefault()" @drop="drop">
+    <div ref="root" class="composer" :class="{collapsed: !expanded}" @paste="paste" @dragover="$event.preventDefault()" @drop="drop">
         <div class="composer-input">
             <AnswerPanel ref="answerPanel" v-if="set" v-show="expanded && mode === 'answer'" initial-open :visible="expanded && mode === 'answer'" :key="answerKey" :set="set" :answers="answers" :available="available" :busy="sending || awaiting"
                 @update:answers="emit('update:answers', $event)" @send="text = $event; pendingAnswer = true; emit('build-answers'); focusMessage()" @write-message="focusMessage()" @show="emit('show', $event)" @discard="emit('discard')">

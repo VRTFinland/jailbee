@@ -42,6 +42,12 @@ it("previews safe images and revokes object URLs on removal", async () => {
     vi.unstubAllGlobals()
 })
 
+it("includes UTF-8 text bytes in the request limit", async () => {
+    const file = new File(['x'], 'a.txt')
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true, attachments: [file], draft: 'éé', maxRequestBytes: 4}})
+    expect(w.get('[role=alert]').text()).toContain('request size')
+})
+
 it("pastes images without intercepting ordinary text", async () => {
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true}})
     const image = new File(['a'], 'image.png', {type: 'image/png'})
