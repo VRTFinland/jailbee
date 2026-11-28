@@ -48,21 +48,8 @@ shared_caches:
 
 # Named optional mounts — selectable per-container with `jailbee new --mount NAME`.
 optional_mounts:
-  # The OpenAI API key for the narrated videos' TTS (website/video/render.py
-  # reads ~/.config/openai/api-key). It stays on the host: attach it for a
-  # render with `jailbee mount openai <container>`, read-only, and it detaches
-  # itself after an hour. The whole directory, not the file: a bind-mounted
-  # file loses an editor's atomic replace on the host.
-  openai:
-    host: ~/.config/openai
-    container: /home/dev/.config/openai
-    readonly: true
-    description: "OpenAI API key for website/video TTS"
-    auto_unmount_after: 1h
-  # The ElevenLabs API key for the narration move (#181): ELEVENLABS_API_KEY or
-  # ~/.config/elevenlabs/api-key. Same pattern as `openai` above: host-only,
-  # attached with `jailbee mount elevenlabs <container>`, read-only, detached
-  # after an hour; the directory, not the file.
+  # The ElevenLabs key directory is attached read-only for one hour.
+  # Attach with `jailbee mount elevenlabs <container>`.
   elevenlabs:
     host: ~/.config/elevenlabs
     container: /home/dev/.config/elevenlabs
@@ -121,10 +108,6 @@ egress_allow:
   - files.pythonhosted.org:443
   # npm packages for the web dashboard's Vue app (`make web`, #109).
   - registry.npmjs.org:443
-  # Narration for the narrated feature videos (website/video/render.py):
-  # OpenAI's /v1/audio/speech. The key is the maintainer's own and never lives
-  # in the repo; see website/video/README.md.
-  - api.openai.com:443
   # ElevenLabs text to speech with timestamps (#181); the key never lives in
   # the repo either.
   - api.elevenlabs.io:443

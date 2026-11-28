@@ -2,7 +2,7 @@
 
 The YouTube videos — a main video and a Short per episode — are rendered here
 from sources: a script, one HTML page per scene, and the screenshots and
-illustrations those pages show. Narration is OpenAI text-to-speech. Nothing is
+illustrations those pages show. Narration is ElevenLabs text-to-speech. Nothing is
 screen-recorded, and the finished videos are not committed: they go to
 YouTube, and the site embeds them from there.
 
@@ -32,23 +32,26 @@ yourself before destroying the container.
 - **Playwright and PyYAML**: declared inline at the top of `render.py`, so
   `uv run` fetches them into its own cache. The project's dependencies are
   untouched.
-- **An OpenAI API key** for narration and word timings: `OPENAI_API_KEY`, or the file
-  `~/.config/openai/api-key`. It is never written to the repo, a log or the
-  cache. Keep it on the host, in that same file, and attach it to the
-  container for a render with `jailbee mount openai <container>` (an optional
-  mount in `.jailbee/config.yaml`: read-only, detached again after an hour).
-  `api.openai.com:443` is in the same file's `egress_allow`.
+- **An ElevenLabs API key**: set `ELEVENLABS_API_KEY` or write it to
+  `~/.config/elevenlabs/api-key`. Keep the key on the host; attach the optional
+  read-only directory mount with `jailbee mount elevenlabs <container>`. It
+  detaches after one hour. `api.elevenlabs.io:443` is allowed in strict mode.
 
 ## How an episode works
 
 `episodes/<name>/script.yaml` lists the scenes in order. Each has an `id`, a
 `page`, its `narration` and the `formats` it appears in (`main` 1920×1080,
 `short` 1080×1920); `params` are passed to the page. Episode-level keys set the
-voice (`tts.model`, `tts.voice`, `tts.instructions`), `fps`, `pad` (silence
+voice (for new ElevenLabs episodes: `tts.model`, `tts.voice_id`, `tts.stability`,
+`tts.similarity`, `tts.seed`, `tts.output_format`), `fps`, `pad` (silence
 either side of a scene's narration) and `fade` (the cross-fade between scenes).
+The ElevenLabs defaults are `eleven_v4`, voice ID `8GmsjNWRZ3Rk8VmRpvBZ`,
+`0.5` stability, `0.75` similarity, seed `42`, and `mp3_44100_128`. Use
+`ELEVENLABS_API_KEY` or `~/.config/elevenlabs/api-key`. Legacy OpenAI episodes
+retain their old `voice` and `instructions` fields and cache hashes.
 
 1. **Narration.** One TTS call per scene, cached under a hash of the model,
-   voice, instructions and text. Re-rendering costs nothing; editing one
+   voice ID, settings, seed, output format and tagged text. Re-rendering costs nothing; editing one
    scene's narration regenerates that scene's clip only.
 2. **Timing.** A scene lasts its clip plus `pad` either side. Pages pin each
    beat to the phrase it illustrates, `JB.word("green dot")` (see step 5 and
@@ -62,14 +65,33 @@ either side of a scene's narration) and `fade` (the cross-fade between scenes).
 4. **Assembly.** Scenes are joined with cross-fades, the clips are laid under
    them at their offsets and loudness-normalised, and an SRT is written with
    one cue per sentence.
-5. **Word timings and burned-in captions.** `render.py tts` also sends each
-   clip to Whisper (`whisper-1`, word timestamps) once and caches the result
-   next to the clip, keyed by the same hash. The script's own words, with
-   their spelling and punctuation, are aligned to those timings
-   (`pipeline.align_words`). The short format gets them burned in: two or
-   three words at a time, the spoken one in amber (`runtime.js`'s `captions()`,
-   styled in `base.css`). A scene opts out with `params: {captions: false}`.
-   The main video has none, and the SRT files are unchanged.
+5. **Word timings and burned-in captions.** The synthesis response supplies
+   word timings alongside the audio; both are cached under the same hash.
+   The script's own spelling and punctuation are aligned to those timings
+   (`pipeline.align_words`). Shorts burn in two or three words at a time,
+   highlighting the spoken word. Set `params: {captions: false}` to opt out.
+   The main video has no burned-in captions; SRT files remain separate.
+
+Legacy episodes retain their original cache hashes, WAV clips and word files.
+They render and preview offline when both files are cached. Missing narration
+for a removed provider cannot be regenerated; migrate the episode to ElevenLabs.
+Missing legacy word timings also fail clearly; no transcription is available.
+The seed is best effort, not a guarantee of identical regenerated audio.
+
+ElevenLabs narration can include delivery directions such as `[excited]` and
+`[whispers]`. They are sent unchanged to synthesis but omitted from captions,
+SRT and phrase matching. Every closed, nonnested square-bracket span is treated
+as a direction, even if it is not a recognized tag; write spoken bracketed text
+without square brackets. Unmatched brackets are retained; inside nested brackets,
+only the innermost closed, nonnested spans are removed.
+
+For ElevenLabs, `tts --dry-run` lists missing scenes and estimates credits at
+approximately 0.41 per character, including tags. This is an estimate, not a
+quote. Synthesis sends up to 100 characters of tag-stripped neighbouring
+narration as continuity context; context is not part of the cache key. The
+[`eleven_v4` text-to-speech limit](https://elevenlabs.io/docs/overview/models#character-limits)
+is 100,000 characters per request, including tags; longer missing scenes are
+rejected before any synthesis calls.
 
 Write narration as speech: "one point seven", "jailbee dot gisgro dot io",
 "star dot example dot com". The page shows the literal form. The captions are
@@ -144,7 +166,7 @@ layout around them:
 
 1. Write `script.yaml` (scenes, narration as speech) and the pages, with
    phrase anchors from the start.
-2. `render.py tts`: narration and word timings (needs the OpenAI mount).
+2. `render.py tts`: narration and word timings (needs the ElevenLabs mount or key environment variable).
 3. For each scene, `render.py preview <scene> [--format short] --at <t> --scale 0.35`
    at the moment *after* each anchor and again when everything is on screen.
    Check the right element is on screen at the right word, and in a short that

@@ -79,40 +79,42 @@ def test_a_broken_episode_is_refused_naming_the_problem(
 
 
 def test_the_cache_key_follows_everything_the_audio_depends_on() -> None:
-    tts = pipeline.TTS(model="m", voice="v", instructions="i")
+    tts = pipeline.TTS(model="gpt-m", voice="v", instructions="i")
     key = pipeline.cache_key(tts, "Hello.")
 
-    assert key == pipeline.cache_key(pipeline.TTS(model="m", voice="v", instructions="i"), "Hello.")
+    assert key == pipeline.cache_key(
+        pipeline.TTS(model="gpt-m", voice="v", instructions="i"), "Hello."
+    )
     assert len(key) == 64
     others = {
-        pipeline.cache_key(pipeline.TTS(model="m2", voice="v", instructions="i"), "Hello."),
-        pipeline.cache_key(pipeline.TTS(model="m", voice="v2", instructions="i"), "Hello."),
-        pipeline.cache_key(pipeline.TTS(model="m", voice="v", instructions="i2"), "Hello."),
+        pipeline.cache_key(pipeline.TTS(model="gpt-m2", voice="v", instructions="i"), "Hello."),
+        pipeline.cache_key(pipeline.TTS(model="gpt-m", voice="v2", instructions="i"), "Hello."),
+        pipeline.cache_key(pipeline.TTS(model="gpt-m", voice="v", instructions="i2"), "Hello."),
         pipeline.cache_key(tts, "Hello!"),
     }
     assert key not in others and len(others) == 4
     # Field boundaries matter: moving a character between fields is a new key.
     assert pipeline.cache_key(
-        pipeline.TTS(model="ab", voice="c", instructions="i"), "x"
-    ) != pipeline.cache_key(pipeline.TTS(model="a", voice="bc", instructions="i"), "x")
+        pipeline.TTS(model="gpt-ab", voice="c", instructions="i"), "x"
+    ) != pipeline.cache_key(pipeline.TTS(model="gpt-a", voice="bc", instructions="i"), "x")
 
 
 def test_the_key_comes_from_the_environment_before_the_file(tmp_path: Path) -> None:
-    keyfile = tmp_path / ".config" / "openai" / "api-key"
+    keyfile = tmp_path / ".config" / "elevenlabs" / "api-key"
     keyfile.parent.mkdir(parents=True)
     keyfile.write_text("sk-file\n")
 
-    assert pipeline.api_key({"OPENAI_API_KEY": "sk-env"}, tmp_path) == "sk-env"
+    assert pipeline.api_key({"ELEVENLABS_API_KEY": "sk-env"}, tmp_path) == "sk-env"
     assert pipeline.api_key({}, tmp_path) == "sk-file"
-    assert pipeline.api_key({"OPENAI_API_KEY": "  "}, tmp_path) == "sk-file"
+    assert pipeline.api_key({"ELEVENLABS_API_KEY": "  "}, tmp_path) == "sk-file"
 
 
 def test_no_key_names_both_places_to_put_one(tmp_path: Path) -> None:
     with pytest.raises(pipeline.MissingKeyError) as caught:
         pipeline.api_key({}, tmp_path)
 
-    assert "OPENAI_API_KEY" in str(caught.value)
-    assert str(tmp_path / ".config" / "openai" / "api-key") in str(caught.value)
+    assert "ELEVENLABS_API_KEY" in str(caught.value)
+    assert str(tmp_path / ".config" / "elevenlabs" / "api-key") in str(caught.value)
 
 
 def test_the_timeline_lays_scenes_end_to_end_with_overlapping_fades(tmp_path: Path) -> None:

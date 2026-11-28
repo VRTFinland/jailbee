@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import difflib
 import hashlib
+import math
 import os
 import re
 from collections.abc import Mapping, Sequence
@@ -31,14 +32,19 @@ CAPTION_CHARS = 18
 
 
 class MissingKeyError(Exception):
-    """No OpenAI API key in the environment or in the key file."""
+    """No ElevenLabs API key in the environment or in the key file."""
 
 
 @dataclass(frozen=True)
 class TTS:
-    model: str
-    voice: str
-    instructions: str
+    model: str = "eleven_v4"
+    voice_id: str = "8GmsjNWRZ3Rk8VmRpvBZ"
+    stability: float = 0.5
+    similarity: float = 0.75
+    seed: int = 42
+    output_format: str = "mp3_44100_128"
+    voice: str = ""
+    instructions: str = ""
 
 
 @dataclass(frozen=True)
@@ -86,15 +92,61 @@ class Slot:
 def load_episode(path: Path) -> Episode:
     """Read and validate an episode's script.yaml; ValueError names the problem."""
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    tts_data = data.get("tts") or {}
-    for key in ("model", "voice", "instructions"):
-        if not str(tts_data.get(key) or "").strip():
-            raise ValueError(f"{path}: tts.{key} is required")
-    tts = TTS(
-        model=str(tts_data["model"]),
-        voice=str(tts_data["voice"]),
-        instructions=str(tts_data["instructions"]).strip(),
+    tts_data = data.get("tts", {})
+    if not isinstance(tts_data, dict):
+        raise ValueError(f"{path}: tts must be a mapping")
+    model = tts_data.get("model", TTS.model)
+    if not isinstance(model, str) or not model.strip():
+        raise ValueError(f"{path}: tts.model must be a nonblank string")
+    legacy = not model.startswith("eleven_")
+    allowed = (
+        {"model", "voice", "instructions"}
+        if legacy
+        else {"model", "voice_id", "stability", "similarity", "seed", "output_format"}
     )
+    if not legacy:
+        for key, replacement in (("voice", "voice_id"), ("instructions", "audio tags")):
+            if key in tts_data:
+                raise ValueError(f"{path}: tts.{key} is not supported; use {replacement}")
+    for key in tts_data:
+        if key not in allowed:
+            raise ValueError(f"{path}: unknown tts.{key}")
+    if legacy:
+        for key in ("voice", "instructions"):
+            if not isinstance(tts_data.get(key), str) or not tts_data[key].strip():
+                raise ValueError(f"{path}: tts.{key} is required")
+        tts = TTS(
+            model=model, voice=tts_data["voice"], instructions=tts_data["instructions"].strip()
+        )
+    else:
+        tts = TTS(**tts_data)
+        if not isinstance(tts.voice_id, str) or not tts.voice_id.strip():
+            raise ValueError(f"{path}: tts.voice_id must be a nonblank string")
+        for key in ("stability", "similarity"):
+            value = getattr(tts, key)
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+                or not 0 <= value <= 1
+            ):
+                raise ValueError(f"{path}: tts.{key} must be a finite number between 0 and 1")
+        if (
+            isinstance(tts.seed, bool)
+            or not isinstance(tts.seed, int)
+            or not 0 <= tts.seed <= 4294967295
+        ):
+            raise ValueError(f"{path}: tts.seed must be an integer between 0 and 4294967295")
+        if not isinstance(tts.output_format, str) or tts.output_format not in {
+            "mp3_22050_32",
+            "mp3_24000_48",
+            "mp3_44100_32",
+            "mp3_44100_64",
+            "mp3_44100_96",
+            "mp3_44100_128",
+            "mp3_44100_192",
+        }:
+            raise ValueError(f"{path}: tts.output_format must be a supported MP3 format")
     scenes: list[Scene] = []
     seen: set[str] = set()
     for raw in data.get("scenes") or []:
@@ -132,21 +184,34 @@ def load_episode(path: Path) -> Episode:
 def cache_key(tts: TTS, text: str) -> str:
     """The clip's cache name: changes with anything the audio depends on."""
     digest = hashlib.sha256()
-    for part in (tts.model, tts.voice, tts.instructions, text):
+    parts = (
+        (tts.model, tts.voice, tts.instructions, text)
+        if not tts.model.startswith("eleven_")
+        else (
+            tts.model,
+            tts.voice_id,
+            str(tts.stability),
+            str(tts.similarity),
+            str(tts.seed),
+            tts.output_format,
+            text,
+        )
+    )
+    for part in parts:
         encoded = part.encode("utf-8")
         digest.update(len(encoded).to_bytes(8, "big") + encoded)
     return digest.hexdigest()
 
 
 def key_file(home: Path) -> Path:
-    return home / ".config" / "openai" / "api-key"
+    return home / ".config" / "elevenlabs" / "api-key"
 
 
 def api_key(environ: Mapping[str, str] | None = None, home: Path | None = None) -> str:
-    """OPENAI_API_KEY, else ~/.config/openai/api-key. Never logged."""
+    """ELEVENLABS_API_KEY, else ~/.config/elevenlabs/api-key. Never logged."""
     environ = os.environ if environ is None else environ
     home = Path.home() if home is None else home
-    value = environ.get("OPENAI_API_KEY", "").strip()
+    value = environ.get("ELEVENLABS_API_KEY", "").strip()
     if value:
         return value
     path = key_file(home)
@@ -154,7 +219,7 @@ def api_key(environ: Mapping[str, str] | None = None, home: Path | None = None) 
         value = path.read_text(encoding="utf-8").strip()
         if value:
             return value
-    raise MissingKeyError(f"no OpenAI API key: set OPENAI_API_KEY or write it to {path}")
+    raise MissingKeyError(f"no ElevenLabs API key: set ELEVENLABS_API_KEY or write it to {path}")
 
 
 def timeline(
@@ -178,6 +243,12 @@ def total_length(slots: Sequence[Slot]) -> float:
 
 
 _SENTENCE = re.compile(r"(?<=[.!?])\s+")
+_TAG = re.compile(r"\[[^\[\]]*\]")
+
+
+def strip_tags(text: str, *, preserve_positions: bool = False) -> str:
+    """Remove closed, nonnested square spans, optionally masking their positions."""
+    return _TAG.sub(lambda match: "\0" * len(match.group()) if preserve_positions else "", text)
 
 
 def wrap_caption(text: str) -> str:
@@ -205,7 +276,9 @@ def captions(slots: Sequence[Slot], durations: Mapping[str, float]) -> str:
     proportion to its length."""
     cues: list[str] = []
     for slot in slots:
-        sentences = [s for s in _SENTENCE.split(slot.scene.narration) if s]
+        sentences = [
+            s for s in _SENTENCE.split(strip_tags(slot.scene.narration).strip()) if s.strip()
+        ]
         total = sum(len(s) for s in sentences)
         at = slot.speech_at
         for sentence in sentences:
@@ -244,14 +317,14 @@ def _norm(token: str) -> str:
 
 
 def align_words(narration: str, heard: Sequence[Word]) -> list[Word]:
-    """Whisper's timings on the script's own words.
+    """Align provider timings to the script's own words.
 
-    Whisper writes "12" for "twelve" and drops every full stop, so its text is
+    A provider may write "12" for "twelve" and drops every full stop, so its text is
     no caption. The narration's tokens keep their spelling and punctuation and
     take the timing of the heard words they match; a stretch that does not
     match one to one ("one point seven" heard as "1.7") is spread evenly over
     the heard span, and a heard word the script lacks is dropped."""
-    tokens = narration.split()
+    tokens = strip_tags(narration).split()
     if not heard:
         return []
     matcher = difflib.SequenceMatcher(
