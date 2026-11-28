@@ -186,11 +186,8 @@ export async function renameSession(deviceName: string): Promise<string> {
     return data.device_name
 }
 
+/** Keep the session usable if the server could not revoke it. */
 export async function logout(): Promise<void> {
-    try {
-        await apiFetch("/api/logout", {method: "POST"})
-    } catch {
-        // the token is dropped regardless
-    }
+    await apiFetch("/api/logout", {method: "POST"})
     clearToken()
 }

@@ -2,6 +2,7 @@ import {enableAutoUnmount, flushPromises, mount} from "@vue/test-utils"
 import {getByRole, queryByRole} from "@testing-library/dom"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 import {createMemoryHistory} from "vue-router"
+import {defineComponent, h, type Component} from "vue"
 import {Dashboard, DASHBOARD} from "../dashboard"
 import {setToken} from "../api"
 import type {TranscriptView} from "../protocol"
@@ -72,13 +73,13 @@ const transcript: TranscriptView = {
     ],
 }
 
-async function mountSession(fetchMock: ReturnType<typeof vi.fn<typeof fetch>>, dashboard?: Dashboard) {
+async function mountSession(fetchMock: ReturnType<typeof vi.fn<typeof fetch>>, dashboard?: Dashboard, composer?: Component) {
     setToken("tok")
     vi.stubGlobal("fetch", withDashboardMode(fetchMock))
     const router = createAppRouter(createMemoryHistory())
     await router.push("/repos/alpha/sessions/claude/s-1")
     await router.isReady()
-    const wrapper = mount(SessionView, {global: {plugins: [router], provide: dashboard ? {[DASHBOARD as symbol]: dashboard} : {}}, attachTo: document.body})
+    const wrapper = mount(SessionView, {global: {plugins: [router], provide: dashboard ? {[DASHBOARD as symbol]: dashboard} : {}, stubs: composer ? {AgentComposer: composer} : {}}, attachTo: document.body})
     await flushPromises()
     return {wrapper, router}
 }
@@ -651,9 +652,16 @@ describe("SessionView", () => {
     })
 
     it("positions pending questions without depending on a delayed visibility event", async () => {
+        const quietComposer = defineComponent({
+            setup(_props, {expose}) {
+                // A visible composer whose post-flush notification has not arrived yet.
+                expose({visibleQuestion: () => 0})
+                return () => h('div')
+            },
+        })
         const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
         const view: TranscriptView = {...transcript, chat: {available: true, code: 'available', message: ''}, entries: [{kind: 'assistant', id: 'question', timestamp: null, model: 'm', html: '<p>❓ <strong>Q1</strong> - <strong>Deploy</strong>: Choose.</p><p>a) Canary</p>', text: '❓ **Q1** - **Deploy**: Choose.\na) Canary'}]}
-        await mountSession(vi.fn(async () => jsonResponse(200, view)))
+        await mountSession(vi.fn(async () => jsonResponse(200, view)), undefined, quietComposer)
         expect(scroll).toHaveBeenCalledTimes(1)
         expect(document.querySelector('.question-highlight')?.textContent).toContain('Deploy')
     })

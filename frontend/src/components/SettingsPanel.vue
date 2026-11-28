@@ -3,7 +3,7 @@
 // login session, which lives on the server (`GET/PUT /api/session`).
 import {onMounted, ref} from "vue"
 import {useRouter} from "vue-router"
-import {apiFetch, clearToken, fetchSession, renameSession} from "../api"
+import {fetchSession, logout, renameSession} from "../api"
 import {useDashboard} from "../dashboard"
 import type {MetaMode} from "../protocol"
 import Button from "./ui/Button.vue"
@@ -37,8 +37,7 @@ async function signOut() {
     logoutPending.value = true
     logoutError.value = ""
     try {
-        await apiFetch("/api/logout", {method: "POST"})
-        clearToken()
+        await logout()
         dashboard?.stop()
         if (props.inDrawer) {
             const state = {...history.state}

@@ -110,7 +110,7 @@ beforeEach(() => localStorage.removeItem("jailbee.readingPositions"))
 
 afterEach(() => {
     localStorage.removeItem("jailbee.readingPositions")
-    updateSettings({displayProfile: "normal", einkFollow: false, showTitleBar: true})
+    updateSettings({displayProfile: "normal", einkFollow: false, showTitleBar: true, agentContext: 'hidden'})
     document.body.innerHTML = ""
     vi.restoreAllMocks()
 })
@@ -145,13 +145,23 @@ describe("SessionView live follow", () => {
         localStorage.setItem("jailbee.composerExpanded", "1")
         setPageGeometry(5000, 100)
         const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {})
-        const {wrapper, append} = await mountLive("/repos/alpha/sessions/claude/s-1")
+        const {wrapper, append, fetchMock} = await mountLive("/repos/alpha/sessions/claude/s-1")
         const question: RenderedEntry = {kind: "assistant", id: "q1", timestamp: null, model: "m", html: "<p>❓ <strong>Q1</strong> - <strong>Deploy</strong>: Choose.</p><p>a) Canary</p>", text: "❓ **Q1** - **Deploy**: Choose.\na) Canary"}
         await append(sessionKey, [question])
         await wrapper.get('input[type="radio"]').setValue()
         scroll.mockClear()
         await append(sessionKey, [{...question, id: "q2", html: "<p>❓ <strong>Q2</strong> - <strong>Owner</strong>: Who?</p>", text: "❓ **Q2** - **Owner**: Who?"}])
         expect(wrapper.get('[aria-label^="Show Q1 in conversation"]').text()).toContain('older')
+        expect(scroll).not.toHaveBeenCalled()
+        // A corrected transcript removes Q1, leaving the already-seen merged source alone.
+        fetchMock.mockImplementation(async () => new Response(JSON.stringify({...transcript, entries: [
+            {...question, id: 'q1', html: '<p>Superseded</p>', text: 'Superseded'},
+            {...question, id: 'q2', html: '<p>❓ <strong>Q2</strong> - <strong>Owner</strong>: Who?</p>', text: '❓ **Q2** - **Owner**: Who?'},
+        ]}), {status: 200, headers: {'Content-Type': 'application/json'}}))
+        updateSettings({agentContext: 'collapsed'})
+        await flushPromises()
+        expect(wrapper.find('[aria-label="Show Q2 in conversation"]').exists()).toBe(true)
+        expect(wrapper.find('[aria-label^="Show Q1 in conversation"]').exists()).toBe(false)
         expect(scroll).not.toHaveBeenCalled()
         localStorage.removeItem("jailbee.composerExpanded")
     })
