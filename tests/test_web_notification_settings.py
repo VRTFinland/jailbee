@@ -22,7 +22,7 @@ def test_notification_settings_persist_per_login_across_app_restarts() -> None:
         assert defaults.status_code == 200
         assert defaults.json() == {
             "browser_enabled": False,
-            "enabled_types": ["waiting", "questions", "agent", "child", "action_failed"],
+            "enabled_types": ["waiting", "questions", "child", "action_failed", "agent"],
         }
         saved = client.put(
             "/api/session/notifications",

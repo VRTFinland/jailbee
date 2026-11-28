@@ -24,6 +24,7 @@ from jailbee.dashboard.system import PoolStatus, SystemStatus
 from jailbee.git_status import GitStatus, OtherBranch, SubmoduleChange
 from jailbee.host_target import SyncTarget
 from jailbee.lifecycle import ContainerInfo, ServiceState
+from jailbee.notification_types import NotificationType
 from jailbee.orchestration.view import ChildView, GrantView
 from jailbee.procstat import ProcessActivity, ProcessMemory
 from jailbee.prompt_channel import Prompt
@@ -218,7 +219,7 @@ class GatherError:
 @dataclass(frozen=True)
 class UserNotification:
     key: str
-    type: Literal["waiting", "questions", "child", "action_failed", "action_succeeded", "agent"]
+    type: NotificationType
     container: str
     session: str | None
     title: str

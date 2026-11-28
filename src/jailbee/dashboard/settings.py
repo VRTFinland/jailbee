@@ -19,6 +19,16 @@ from dataclasses import dataclass, field, replace
 from typing import Literal
 
 from jailbee.global_config import TerminalNotificationConfig
+from jailbee.notification_types import NOTIFICATION_TYPES, NotificationType
+
+_NOTIFICATION_LABELS: dict[NotificationType, str] = {
+    "waiting": "Agent waiting",
+    "questions": "Questions",
+    "child": "Child done or blocked",
+    "action_failed": "Failed actions",
+    "action_succeeded": "Successful actions",
+    "agent": "Agent messages",
+}
 
 Tab = Literal["fields", "repos", "visibility", "notifications"]
 
@@ -119,15 +129,8 @@ def setting_rows(state: SettingsState, tab: Tab) -> tuple[SettingRow, ...]:
             ),
             SettingRow("osc9", "Use OSC 9 instead of OSC 777", config.osc9),
             *(
-                SettingRow("type:" + kind, label, kind in config.types)
-                for kind, label in (
-                    ("waiting", "Agent waiting"),
-                    ("questions", "Questions"),
-                    ("child", "Child done or blocked"),
-                    ("action_failed", "Failed actions"),
-                    ("action_succeeded", "Successful actions"),
-                    ("agent", "Agent messages"),
-                )
+                SettingRow("type:" + kind, _NOTIFICATION_LABELS[kind], kind in config.types)
+                for kind in NOTIFICATION_TYPES
             ),
         )
     if tab == "fields":

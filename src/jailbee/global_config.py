@@ -44,6 +44,7 @@ from jailbee.config.common import (
 from jailbee.config.models_litellm import LiteLLMConfig
 from jailbee.config.models_orchestration import OrchestrationHostConfig
 from jailbee.config.models_remote import RemoteConfig
+from jailbee.notification_types import DEFAULT_NOTIFICATION_TYPES, NotificationType
 from jailbee.paths import expand_path, xdg_data_home
 
 
@@ -200,18 +201,6 @@ class DashboardRefresh(BaseModel):
     )
 
 
-NotificationType = Literal[
-    "waiting", "questions", "child", "action_failed", "action_succeeded", "agent"
-]
-
-
-DEFAULT_NOTIFICATION_TYPES: tuple[NotificationType, ...] = (
-    "waiting",
-    "questions",
-    "child",
-    "action_failed",
-    "agent",
-)
 
 
 class TerminalNotificationConfig(BaseModel):

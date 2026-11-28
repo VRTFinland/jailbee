@@ -7,14 +7,13 @@ from collections.abc import Iterable
 from dataclasses import replace
 from datetime import datetime, timedelta
 
+from jailbee.notification_types import ONE_SHOT_TYPES
 from jailbee.state_service.protocol import Snapshot, UserNotification
 
 MAX_RESOLVED = 100
 MAX_RESOLVED_AGE = timedelta(days=7)
 """Also the age at which an unresolved one-shot notice (nothing ever resolves
 its cause) expires."""
-ONE_SHOT_TYPES = frozenset({"agent", "child", "action_succeeded", "action_failed"})
-"""Notices with no ongoing cause: they resolve when the user opens the item."""
 
 
 def source_key(source: str, *identity: str) -> str:

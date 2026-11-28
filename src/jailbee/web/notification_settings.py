@@ -7,33 +7,27 @@ that deletes a login's row with the login are part of the versioned schema
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Table, select
 
 from jailbee.db.models import WebNotificationSettingsRow
+from jailbee.notification_types import (
+    DEFAULT_NOTIFICATION_TYPES,
+    NOTIFICATION_TYPES,
+    NotificationType,
+)
 
 if TYPE_CHECKING:
     from sqlalchemy.engine import Engine
-
-NotificationType = Literal[
-    "waiting", "questions", "agent", "child", "action_failed", "action_succeeded"
-]
-DEFAULT_TYPES: tuple[NotificationType, ...] = (
-    "waiting",
-    "questions",
-    "agent",
-    "child",
-    "action_failed",
-)
-
 
 class NotificationSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     browser_enabled: bool = False
     enabled_types: list[NotificationType] = Field(
-        default_factory=lambda: list(DEFAULT_TYPES), max_length=6
+        default_factory=lambda: list(DEFAULT_NOTIFICATION_TYPES),
+        max_length=len(NOTIFICATION_TYPES),
     )
 
 

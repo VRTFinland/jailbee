@@ -8,7 +8,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
-from jailbee.state_service.notifications import ONE_SHOT_TYPES
+from jailbee.notification_types import ONE_SHOT_TYPES
 from jailbee.web.push_transport import PushDeliveryError, PushSend, send_push
 
 if TYPE_CHECKING:
