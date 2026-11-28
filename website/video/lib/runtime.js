@@ -22,6 +22,19 @@
   };
   const builders = [];
   const videos = [];
+  function mediaEvent(video, event) {
+    return new Promise((resolve, reject) => {
+      const cleanup = () => {
+        video.removeEventListener(event, done);
+        video.removeEventListener("error", failed);
+      };
+      const done = () => { cleanup(); resolve(); };
+      const failed = () => { cleanup(); reject(new Error(`webshot video failed: ${video.src}`)); };
+      video.addEventListener(event, done);
+      video.addEventListener("error", failed);
+      if (video.error) failed();
+    });
+  }
   const JB = {
     duration: num("duration", 6),
     speech: num("speech", 0.6),
@@ -121,19 +134,15 @@
         animation.currentTime = t * 1000;
       }
       await Promise.all(videos.map(async ({ video, marker, at }) => {
-        if (video.readyState < 1) await new Promise((resolve, reject) => {
-          video.addEventListener("loadedmetadata", resolve, { once: true });
-          video.addEventListener("error", () => reject(new Error(`webshot video failed: ${video.src}`)), { once: true });
-        });
+        if (video.readyState < 1) await mediaEvent(video, "loadedmetadata");
         // Seeking exactly to duration can leave no decodable frame.
         const time = Math.max(0, Math.min(Math.max(0, video.duration - 0.001), t - at + marker));
-        if (Math.abs(video.currentTime - time) > 0.00001 || video.readyState < 2) {
-          await new Promise((resolve, reject) => {
-            video.addEventListener("seeked", resolve, { once: true });
-            video.addEventListener("error", () => reject(new Error(`webshot seek failed: ${video.src}`)), { once: true });
-            video.currentTime = time;
-          });
+        if (Math.abs(video.currentTime - time) > 0.00001) {
+          const done = mediaEvent(video, "seeked");
+          video.currentTime = time;
+          await done;
         }
+        if (video.readyState < 2) await mediaEvent(video, "loadeddata");
       }));
     },
   };

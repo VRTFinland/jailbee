@@ -26,7 +26,7 @@ markers: {{ask: 1.5}}, fixture: 'story'}}, {{marker: 'ask', at: word('asks')}}))
         page = browser.new_page()
         page.goto(url)
         page.wait_for_function("JB.isReady")
-        page.evaluate("async () => await JB.seek(2.5)")
+        page.evaluate("async () => { await JB.seek(0); await JB.seek(0); await JB.seek(2.5); await JB.seek(0); await JB.seek(2.5); await JB.seek(2.5); }")
         assert page.evaluate("document.querySelector('video').currentTime") == pytest.approx(1.5)
         image = tmp_path / "frame.png"
         page.locator("video").screenshot(path=str(image))
