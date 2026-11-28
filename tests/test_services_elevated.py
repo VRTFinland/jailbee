@@ -389,7 +389,9 @@ def paused_setup(tmp_path, mocker):
 
     cfg, incus = make_config(tmp_path, agents={"claude": {"enabled": True}}), mocker.Mock()
     incus.config_get_checked.return_value = None
-    status = agent_watch.AgentStatus(True, "claude", pid=42, proc_start=77)
+    status = agent_watch.AgentStatus(
+        True, "claude", pid=42, proc_start=77, processes_clear=True, waiters_only=False
+    )
     mocker.patch.object(agent_watch, "probe", return_value=status)
     mocker.patch.object(agent_watch, "process_identity_alive", return_value=False)
     current = mocker.patch.object(agent_watch, "current_session", return_value=SID)
@@ -447,6 +449,12 @@ def test_pause_confirms_original_process_exit(paused_setup, mocker, states, rais
             elevated.pause_agent(cfg, incus, "box", now=now)
     else:
         assert elevated.pause_agent(cfg, incus, "box", now=now).session == SID
+
+
+def test_pause_requires_no_background_work_even_while_waiting(paused_setup):
+    cfg, incus, _, idle, _, _, now, elevated = paused_setup
+    elevated.pause_agent(cfg, incus, "box", now=now)
+    assert idle.call_args.kwargs.get("background_clear") is True
 
 
 def test_pause_kills_window_and_remembers_session(paused_setup):
@@ -546,6 +554,52 @@ def test_pause_refuses_busy_agent(paused_setup):
     with pytest.raises(RefreshError, match="force"):
         elevated.pause_agent(cfg, incus, "box", now=now)
     kill.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("processes_clear", "waiters_only"), [(False, False), (None, None), (False, None)]
+)
+def test_pause_refuses_idle_agent_with_background_commands(
+    paused_setup, mocker, processes_clear, waiters_only
+):
+    from jailbee.orchestration import agent_watch
+
+    cfg, incus, _, _, _, kill, now, elevated = paused_setup
+    status = agent_watch.AgentStatus(
+        True,
+        "claude",
+        pid=42,
+        proc_start=77,
+        processes_clear=processes_clear,
+        waiters_only=waiters_only,
+    )
+    probe = mocker.patch.object(agent_watch, "probe", return_value=status)
+    with pytest.raises(RefreshError, match="background"):
+        elevated.pause_agent(cfg, incus, "box", now=now)
+    kill.assert_not_called()
+    assert probe.call_args.kwargs.get("background") is True
+
+
+def test_pause_accepts_an_agent_whose_only_children_are_inbox_waiters(paused_setup, mocker):
+    from jailbee.orchestration import agent_watch
+
+    cfg, incus, _, _, _, kill, now, elevated = paused_setup
+    status = agent_watch.AgentStatus(
+        True, "claude", pid=42, proc_start=77, processes_clear=False, waiters_only=True
+    )
+    mocker.patch.object(agent_watch, "probe", return_value=status)
+    assert elevated.pause_agent(cfg, incus, "box", now=now).session == SID
+    kill.assert_called_once()
+
+
+def test_pause_force_skips_background_gate(paused_setup, mocker):
+    from jailbee.orchestration import agent_watch
+
+    cfg, incus, _, _, _, kill, now, elevated = paused_setup
+    status = agent_watch.AgentStatus(True, "claude", pid=42, proc_start=77)
+    mocker.patch.object(agent_watch, "probe", return_value=status)
+    assert elevated.pause_agent(cfg, incus, "box", now=now, force=True).session == SID
+    kill.assert_called_once()
 
 
 def test_pause_force_skips_idle_gate(paused_setup):

@@ -644,8 +644,8 @@ a status state and cannot be sent as a manifest kind.
 Idle detection begins after readiness and uses the prompted process's exact
 PID/start identity and adapter session/activity signal. Claude `waiting`
 means input is required; `idle` counts only when the transcript's latest
-turn-end record counts no running background subagent, or none was ever
-started. An old subagent transcript is not completion evidence, so without
+turn-end record counts no running background subagent or workflow, or none
+was ever started. An old subagent transcript is not completion evidence, so without
 that record plain idle after any subagent history is conservatively unknown;
 genuine waiting still reports.
 Busy/shell, unknown signals and agents without adapter support do not count;

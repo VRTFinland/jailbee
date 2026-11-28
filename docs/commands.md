@@ -163,8 +163,9 @@ only named services before restarting them and their cascaded dependents;
 start and restart never prepare. An elevated container refresh exits 3: ask the
 orchestrator or run `jb service refresh CONTAINER SERVICE...` on the host.
 Elevated refresh pauses an idle managed agent and resumes its session after
-restoration, including after an ordinary prepare failure. `--force` skips only
-the idle check; use it only when work has stopped. Host `--yes` consents to
+restoration, including after an ordinary prepare failure. The agent must also
+have no background commands besides inbox waiters. `--force` skips only the
+idle and background-command checks; use it only when work has stopped. Host `--yes` consents to
 foreign agents remaining active during elevation, not to interrupting work.
 Restricted SSH cannot run service refresh, even with network and mount unlocks;
 run it on the host. Logs use tmux scrollback, not durable or

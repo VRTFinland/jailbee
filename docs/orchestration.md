@@ -517,10 +517,13 @@ If a managed agent is running, an elevated refresh requires its known session an
 idle state, pauses it, restores the network and mounts, then resumes the same
 session, even if prepare failed. A failed prepare skips later prepares and the
 restart; the resumed agent receives the outcomes and a continuation prompt.
-Unknown agent state or session, insufficient rights, a busy child or a foreign
-live agent causes refusal. Use `--force` only after the child confirms
-its work is paused or stopped; it bypasses only the idle check. It never permits
-interrupting a working child. On the host `--yes` only consents to foreign
+Unknown agent state or session, insufficient rights, a busy child, background
+commands other than inbox waiters or a foreign live agent causes refusal. A
+waiting agent (for example at a permission prompt) is refused too unless its
+transcript proves no background subagent or workflow runs, so one with
+subagent or workflow history usually needs `--force`. Use `--force` only after
+the child confirms its work is paused or stopped; it bypasses only the idle and
+background-command checks. It never permits interrupting a working child. On the host `--yes` only consents to foreign
 agents remaining active during elevation; it does not force the idle check.
 
 If restoration cannot be confirmed, resume is withheld and the failure reports
@@ -574,10 +577,13 @@ functions or aliases named `jailbee` or `eval` could hide work after the waiter.
 The probe does not inspect sourced function bodies, verify executable paths or
 symlink targets named `jailbee`/`python*`, or detect processes forging their own
 command lines. Each waiter must have no descendants, and both cases require
-readable activity proving no subagents remain: for Claude, the latest
-turn-end record's background-agent count is zero (finished or paused
-subagents and the inbox monitor are not counted), or the session never
-started a subagent. Process identities,
+readable activity proving no subagents remain: for Claude, every
+background-work count on the latest turn-end record (background agents,
+workflows) is zero (finished or paused subagents and the inbox monitor are
+not counted), or the session never started a subagent or workflow. Only
+known session metadata may follow that record; any other record, including a
+metadata type a newer Claude Code adds, makes the evidence unknown and the
+restart refuses until JailBee learns the type (workaround: exit the agent). Process identities,
 child sets, commands and matching session/activity evidence are checked again
 immediately before killing the old window; changed or unreadable evidence
 refuses relaunch. `busy`, `waiting` (including permission
@@ -728,8 +734,8 @@ or restart authorization. Agent-only restart independently checks the stricter
 The broker matches its prompted PID and process start to the account
 adapter's session, currently Claude. `waiting` is input required; `idle`
 counts only with readable transcript evidence that no background subagent
-is running: the transcript's latest turn-end record counts none (Claude Code
-2.1.160 or later), or the session never started one. A turn under way, an
+or workflow is running: the transcript's latest turn-end record counts none
+(Claude Code 2.1.160 or later), or the session never started one. A turn under way, an
 interrupted turn or an older Claude version is unknown and suppresses plain
 `idle`; a genuine `waiting` state still reports input required.
 `busy` and `shell` do not count. Adapter or probe failures and unsupported

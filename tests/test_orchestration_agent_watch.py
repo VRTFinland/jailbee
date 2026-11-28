@@ -948,3 +948,33 @@ def test_restart_refuses_while_a_background_command_runs(tmp_path, mocker):
     evidence = restart_idle_evidence(cfg, "kid", status, now=NOW)
 
     assert evidence == "background commands running or process state unknown"
+
+
+@pytest.mark.parametrize(
+    "state,background_clear,expected",
+    [
+        ("waiting", True, True),
+        ("waiting", False, False),
+        ("waiting", None, False),
+        ("idle", True, True),
+        ("idle", False, False),
+    ],
+)
+def test_idle_signal_can_require_no_background_work_while_waiting(
+    tmp_path, mocker, state, background_clear, expected
+):
+    # A relaunch kills a waiting session too, with any in-process workflow.
+    from jailbee.accounts.models import AgentActivity, AgentSession
+    from jailbee.orchestration.agent_watch import AgentStatus, idle_signal
+    from tests.conftest import make_config
+
+    adapter = MagicMock()
+    adapter.read_sessions.return_value = [AgentSession("claude", 123, 42, state, None, NOW, 1)]
+    adapter.read_activity.return_value = AgentActivity(
+        None, "last", subagents=0, background_clear=background_clear
+    )
+    mocker.patch("jailbee.accounts.adapters.base.get_adapter", return_value=adapter)
+    status = AgentStatus(True, "claude", pid=123, proc_start=42)
+    cfg = make_config(tmp_path)
+    result = idle_signal(cfg, "kid", status, now=NOW, background_clear=True)
+    assert (result is not None) is expected
