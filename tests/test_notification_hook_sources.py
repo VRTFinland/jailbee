@@ -7,8 +7,10 @@ from datetime import timedelta
 
 from jailbee.state_service.protocol import UserNotification
 from tests.test_state_server import T0, Running, reap_servers, wait_until  # noqa: F401
-from tests.test_state_server import sock_path as notification_socket
+from tests.test_state_server import sock_path as _socket_fixture
 from tests.test_user_notifications import Gathered, connect
+
+notification_socket = _socket_fixture
 
 
 class HookGathered(Gathered):
@@ -28,11 +30,20 @@ class HookGathered(Gathered):
         return entries
 
     def hook(self, body, *, session="session-1", source="hook:permission_prompt"):
-        self.messages.append(UserNotification(
-            key="hook-message", type="agent", container="alpha-one", session=session,
-            title="alpha-one: Claude notification", body=body, created_at=T0 + timedelta(seconds=self.seq),
-            prefix="alpha", agent="claude", source=source,
-        ))
+        self.messages.append(
+            UserNotification(
+                key="hook-message",
+                type="agent",
+                container="alpha-one",
+                session=session,
+                title="alpha-one: Claude notification",
+                body=body,
+                created_at=T0 + timedelta(seconds=self.seq),
+                prefix="alpha",
+                agent="claude",
+                source=source,
+            )
+        )
 
 
 def test_pending_hook_expires_and_does_not_cross_container_incarnation(notification_socket):
@@ -49,7 +60,9 @@ def test_pending_hook_expires_and_does_not_cross_container_incarnation(notificat
         wait_until(lambda: bool(client.notifications()), "wait after TTL")
         assert next(iter(client.notifications().values())).body == "New operation"
         gathered.push("busy")
-        wait_until(lambda: all(n.resolved for n in client.notifications().values()), "resolved wait")
+        wait_until(
+            lambda: all(n.resolved for n in client.notifications().values()), "resolved wait"
+        )
         gathered.hook("Old instance permission")
         gathered.push("busy")
         wait_until(lambda: client.latest().seq == 35, "second cached hook")
@@ -108,15 +121,26 @@ def test_hook_refines_same_waiting_key_and_survives_next_tick(notification_socke
         original = next(iter(client.notifications().values()))
         gathered.hook("Claude needs your permission to use Bash")
         gathered.push("waiting", latest_task="Deploy")
-        wait_until(lambda: client.notifications()[original.key].body == "Claude needs your permission to use Bash", "hook refinement")
+        wait_until(
+            lambda: (
+                client.notifications()[original.key].body
+                == "Claude needs your permission to use Bash"
+            ),
+            "hook refinement",
+        )
         gathered.push("waiting", latest_task="Still deploying")
         wait_until(lambda: client.latest().seq == 3, "next observation")
         assert list(client.notifications()) == [original.key]
-        assert client.notifications()[original.key].body == "Claude needs your permission to use Bash"
+        assert (
+            client.notifications()[original.key].body == "Claude needs your permission to use Bash"
+        )
         assert client.notifications()[original.key].created_at == original.created_at
         gathered.hook("Now needs permission to use Read")
         gathered.push("waiting")
-        wait_until(lambda: client.notifications()[original.key].body == "Now needs permission to use Read", "second refinement")
+        wait_until(
+            lambda: client.notifications()[original.key].body == "Now needs permission to use Read",
+            "second refinement",
+        )
         assert list(client.notifications()) == [original.key]
         gathered.push("busy")
         wait_until(lambda: client.notifications()[original.key].resolved, "waiting resolves")

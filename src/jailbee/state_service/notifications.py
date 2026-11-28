@@ -63,7 +63,8 @@ class NotificationProducer:
         active: set[str] = set()
         changed = False
         self._pending_hooks = {
-            key: pending for key, pending in self._pending_hooks.items()
+            key: pending
+            for key, pending in self._pending_hooks.items()
             if pending[0] > snapshot.gathered_at
         }
         self._session_keys.clear()
@@ -80,8 +81,15 @@ class NotificationProducer:
                             session.session_id,
                         )
                         waiting_key = source_key("waiting", *identity)
-                        self._session_keys[(container.name, session.session_id, summary.agent, group.prefix,
-                                            str(group.repo_root) if group.repo_root else None)] = waiting_key
+                        self._session_keys[
+                            (
+                                container.name,
+                                session.session_id,
+                                summary.agent,
+                                group.prefix,
+                                str(group.repo_root) if group.repo_root else None,
+                            )
+                        ] = waiting_key
                         template = UserNotification(
                             key="",
                             type="waiting",

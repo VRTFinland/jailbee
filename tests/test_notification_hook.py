@@ -7,16 +7,23 @@ import subprocess
 import sys
 
 import pytest
-
 from typer.testing import CliRunner
 
 from jailbee.container_cli import container_app
 
 
-@pytest.mark.parametrize("payload", [
-    "{", "[]", "{}", '{"message": 12}', '{"message": ""}',
-    " " * 65537, '{"message": "bad\\u0000text"}',
-])
+@pytest.mark.parametrize(
+    "payload",
+    [
+        "{",
+        "[]",
+        "{}",
+        '{"message": 12}',
+        '{"message": ""}',
+        " " * 65537,
+        '{"message": "bad\\u0000text"}',
+    ],
+)
 def test_hook_swallows_bad_input_without_output_or_spool(payload, tmp_path, monkeypatch):
     monkeypatch.setattr("jailbee.notify.CONTAINER_SPOOL", tmp_path)
     result = CliRunner().invoke(container_app, ["hook", "notification"], input=payload)
@@ -27,18 +34,26 @@ def test_hook_swallows_bad_input_without_output_or_spool(payload, tmp_path, monk
 
 def test_hook_swallows_spool_errors(tmp_path, monkeypatch):
     monkeypatch.setattr("jailbee.notify.CONTAINER_SPOOL", tmp_path / "missing")
-    result = CliRunner().invoke(container_app, ["hook", "notification"], input='{"message":"Hello"}')
+    result = CliRunner().invoke(
+        container_app, ["hook", "notification"], input='{"message":"Hello"}'
+    )
     assert result.exit_code == 0
     assert result.output == ""
 
 
 def test_hook_truncates_text_and_invalid_metadata_does_not_drop_message(tmp_path, monkeypatch):
     monkeypatch.setattr("jailbee.notify.CONTAINER_SPOOL", tmp_path)
-    result = CliRunner().invoke(container_app, ["hook", "notification"], input=json.dumps({
-        "message": "x" * 400,
-        "session_id": "x" * 300,
-        "notification_type": "k" * 90,
-    }))
+    result = CliRunner().invoke(
+        container_app,
+        ["hook", "notification"],
+        input=json.dumps(
+            {
+                "message": "x" * 400,
+                "session_id": "x" * 300,
+                "notification_type": "k" * 90,
+            }
+        ),
+    )
     assert result.exit_code == 0
     assert result.output == ""
     files = list(tmp_path.glob("*.json"))
@@ -51,8 +66,16 @@ def test_hook_truncates_text_and_invalid_metadata_does_not_drop_message(tmp_path
 
 def test_notification_hook_imports_only_stdlib():
     result = subprocess.run(
-        [sys.executable, "-c", "import jailbee.notification_hook; import sys; print(sorted(m for m in sys.modules if m.split('.')[0] in {'typer', 'pydantic', 'rich', 'yaml', 'click'}))"],
-        capture_output=True, text=True, timeout=10,
+        [
+            sys.executable,
+            "-c",
+            "import jailbee.notification_hook; import sys; "
+            "print(sorted(m for m in sys.modules "
+            "if m.split('.')[0] in {'typer', 'pydantic', 'rich', 'yaml', 'click'}))",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=10,
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "[]"
@@ -63,11 +86,13 @@ def test_notification_hook_queues_claude_message_and_session(tmp_path, monkeypat
     result = CliRunner().invoke(
         container_app,
         ["hook", "notification"],
-        input=json.dumps({
-            "message": "Claude needs your permission to use Bash",
-            "session_id": "session-1",
-            "notification_type": "permission_prompt",
-        }),
+        input=json.dumps(
+            {
+                "message": "Claude needs your permission to use Bash",
+                "session_id": "session-1",
+                "notification_type": "permission_prompt",
+            }
+        ),
     )
     assert result.exit_code == 0
     assert result.output == ""
