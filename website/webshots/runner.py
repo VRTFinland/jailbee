@@ -347,9 +347,7 @@ class _Steps:
     def dispatch(self, kind: str, arg: Any) -> None:
         page = self.env.page
         session_id = arg.get("session") if isinstance(arg, dict) else None
-        viewing_session = (
-            session_id is not None and f"/sessions/claude/{session_id}" in page.url
-        )
+        viewing_session = session_id is not None and f"/sessions/claude/{session_id}" in page.url
         entries = page.locator("section.entry.user, section.entry.assistant")
         previous_entries = 0
         if viewing_session and kind in ("append", "reply"):

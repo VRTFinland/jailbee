@@ -50,7 +50,9 @@ def test_seeded_typing_has_reproducible_logical_duration(tmp_path: Path, browser
     second = run(world, RunOptions(web, tmp_path, browser=browser), NullRecorder())
     assert first.marks == second.marks
     raw["web"]["steps"][-2]["type"]["seed"] = 8
-    changed = run(world, RunOptions(parse_web(raw["web"]), tmp_path, browser=browser), NullRecorder())
+    changed = run(
+        world, RunOptions(parse_web(raw["web"]), tmp_path, browser=browser), NullRecorder()
+    )
     assert changed.marks["end"] != first.marks["end"]
 
 
@@ -81,4 +83,8 @@ def test_scroll_moves_through_intermediate_positions(tmp_path: Path, browser: Br
                 assert len(set(samples)) >= 3
                 assert samples[0] < samples[-1]
 
-    run(load_world(FIXTURE), RunOptions(parse_web(raw["web"]), tmp_path, browser=browser), ObserveScroll())
+    run(
+        load_world(FIXTURE),
+        RunOptions(parse_web(raw["web"]), tmp_path, browser=browser),
+        ObserveScroll(),
+    )

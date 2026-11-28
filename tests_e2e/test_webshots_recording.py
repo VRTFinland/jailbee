@@ -5,13 +5,12 @@ import subprocess
 import sys
 import time
 from dataclasses import replace
+from io import BytesIO
 from pathlib import Path
 
-from playwright.sync_api import Browser, Page
-from PIL import Image
-from io import BytesIO
-
 import yaml
+from PIL import Image
+from playwright.sync_api import Browser, Page
 
 from website.shots.fixture import load_world
 from website.webshots.fixture import parse_web
@@ -39,6 +38,7 @@ def test_real_recording_has_cfr_and_clip_relative_marks(tmp_path: Path, browser:
         ],
     )
     clip = tmp_path / "clip.mp4"
+
     class TimedRecorder(ScreencastRecorder):
         def __init__(self, output: Path, *, fps: int) -> None:
             super().__init__(output, fps=fps)
@@ -89,29 +89,69 @@ def test_real_recording_has_cfr_and_clip_relative_marks(tmp_path: Path, browser:
     assert len(recorder.sizes) > 1
     assert all(size == (1280, 720) for size in recorder.sizes)
     assert (info["width"], info["height"]) == (1280, 720)
-    assert 0.5 <= json.loads((tmp_path / "markers.json").read_text())["middle"] < stats["wall_duration"]
+    assert (
+        0.5
+        <= json.loads((tmp_path / "markers.json").read_text())["middle"]
+        < stats["wall_duration"]
+    )
 
 
 def test_marker_frame_contains_delivered_change(tmp_path: Path, browser: Browser) -> None:
     fixture = Path(__file__).resolve().parents[1] / "website/shots/fixtures/web-home.yaml"
-    web = replace(parse_web(yaml.safe_load(fixture.read_text())["web"]), viewport=(320, 200), scale=2,
-                  steps=[("goto", "/"), ("record_start", None), ("mark", "changed"),
-                         ("wait", 0.3), ("record_stop", None)], cursor=[])
+    web = replace(
+        parse_web(yaml.safe_load(fixture.read_text())["web"]),
+        viewport=(320, 200),
+        scale=2,
+        steps=[
+            ("goto", "/"),
+            ("record_start", None),
+            ("mark", "changed"),
+            ("wait", 0.3),
+            ("record_stop", None),
+        ],
+        cursor=[],
+    )
 
     class ChangeRecorder(ScreencastRecorder):
         def step(self, page: Page, kind: str) -> None:
             super().step(page, kind)
             if kind == "record_start":
-                page.evaluate("""() => { const el = document.createElement('div');
-                    Object.assign(el.style, {position: 'fixed', inset: '0', background: 'red', zIndex: '999999'});
-                    document.body.appendChild(el); }""")
+                page.evaluate("""() => {
+                    const el = document.createElement('div');
+                    Object.assign(el.style, {
+                        position: 'fixed', inset: '0', background: 'red', zIndex: '999999'
+                    });
+                    document.body.appendChild(el);
+                }""")
 
     clip = tmp_path / "clip.mp4"
-    result = run(load_world(fixture), RunOptions(web, tmp_path, browser=browser), ChangeRecorder(clip, fps=10))
+    result = run(
+        load_world(fixture),
+        RunOptions(web, tmp_path, browser=browser),
+        ChangeRecorder(clip, fps=10),
+    )
     marker = json.loads((tmp_path / "markers.json").read_text())["changed"]
     assert result.marks["changed"] == marker
     import math
-    frame = subprocess.check_output(["ffmpeg", "-loglevel", "error", "-ss", str(math.ceil(marker * 10) / 10), "-i", str(clip), "-frames:v", "1", "-f", "image2pipe", "-vcodec", "png", "-"])
+
+    frame = subprocess.check_output(
+        [
+            "ffmpeg",
+            "-loglevel",
+            "error",
+            "-ss",
+            str(math.ceil(marker * 10) / 10),
+            "-i",
+            str(clip),
+            "-frames:v",
+            "1",
+            "-f",
+            "image2pipe",
+            "-vcodec",
+            "png",
+            "-",
+        ]
+    )
     pixel = Image.open(BytesIO(frame)).convert("RGB").getpixel((10, 10))
     assert isinstance(pixel, tuple) and len(pixel) == 3
     red, green, blue = pixel

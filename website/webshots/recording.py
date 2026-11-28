@@ -128,7 +128,10 @@ class ScreencastRecorder:
         self.marks = {}
         dimensions = self.page.evaluate("() => [innerWidth, innerHeight, devicePixelRatio]")
         self._viewport = (int(dimensions[0]), int(dimensions[1]), float(dimensions[2]))
-        self._size = (round(self._viewport[0] * self._viewport[2]), round(self._viewport[1] * self._viewport[2]))
+        self._size = (
+            round(self._viewport[0] * self._viewport[2]),
+            round(self._viewport[1] * self._viewport[2]),
+        )
         self._started = logical_time
         self._anchors = [(time.monotonic(), 0.0)]
         self._wall_started = self._anchors[0][0]
@@ -174,10 +177,14 @@ class ScreencastRecorder:
         started = time.monotonic()
         self._dirty = False
         width, height, scale = self._viewport
-        data = self.session.send("Page.captureScreenshot", {
-            "format": "jpeg", "quality": 90,
-            "clip": {"x": 0, "y": 0, "width": width, "height": height, "scale": scale},
-        })["data"]
+        data = self.session.send(
+            "Page.captureScreenshot",
+            {
+                "format": "jpeg",
+                "quality": 90,
+                "clip": {"x": 0, "y": 0, "width": width, "height": height, "scale": scale},
+            },
+        )["data"]
         self._store(time.monotonic(), base64.b64decode(data))
         self._capture_count += 1
         self._next_capture = started + 1 / self.fps
@@ -256,13 +263,19 @@ class ScreencastRecorder:
                         process.kill()
                     process.wait()
                     raise
-            (self.output.parent / "recording.json").write_text(json.dumps({
-                "wall_duration": wall_duration,
-                "logical_duration": logical_time - self._started,
-                "capture_count": self._capture_count,
-                "capture_rate": self._capture_count / wall_duration,
-                "target_fps": self.fps,
-            }, indent=2) + "\n")
+            (self.output.parent / "recording.json").write_text(
+                json.dumps(
+                    {
+                        "wall_duration": wall_duration,
+                        "logical_duration": logical_time - self._started,
+                        "capture_count": self._capture_count,
+                        "capture_rate": self._capture_count / wall_duration,
+                        "target_fps": self.fps,
+                    },
+                    indent=2,
+                )
+                + "\n"
+            )
             (self.output.parent / "markers.json").write_text(
                 json.dumps(self.marks, indent=2) + "\n"
             )

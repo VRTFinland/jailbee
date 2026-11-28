@@ -13,7 +13,9 @@ from website.webshots.runner import RunOptions, environment
 def test_login_url_authenticates_new_context(browser: Browser) -> None:
     fixture = Path(__file__).resolve().parents[1] / "website/shots/fixtures/web-home.yaml"
     raw = yaml.safe_load(fixture.read_text())
-    with environment(load_world(fixture), RunOptions(parse_web(raw["web"]), Path("."), browser=browser)) as env:
+    with environment(
+        load_world(fixture), RunOptions(parse_web(raw["web"]), Path("."), browser=browser)
+    ) as env:
         assert env.page.context.browser == browser
         fresh = browser.new_context()
         try:
