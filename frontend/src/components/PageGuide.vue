@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import type {Pager} from "../composables/usePager"
+import {rootZoom} from "../composables/rootZoom"
 
 defineProps<{pager: Pager}>()
 </script>
 
 <template>
     <div v-if="pager.guideTop.value !== null" class="page-guide" aria-hidden="true"
-        :style="{top: `${pager.guideTop.value}px`}" />
+        :style="{top: `${pager.guideTop.value / rootZoom()}px`}" />
 </template>
 
 <style scoped>

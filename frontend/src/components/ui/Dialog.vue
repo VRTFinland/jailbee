@@ -140,6 +140,7 @@ onBeforeUnmount(() => viewportListeners(place, false))
     box-sizing: border-box;
     overflow-y: auto;
     min-width: 0;
+    max-width: none;
     width: min(22rem, calc(100vw - var(--md-space-32)));
     max-height: none;
     padding: var(--md-space-8);
