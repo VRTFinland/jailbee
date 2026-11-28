@@ -64,6 +64,7 @@ describe("GalleryView", {timeout: 30_000}, () => {
             expect(warning.find('.track').exists()).toBe(false)
             expect(high.find('.track').exists()).toBe(false)
             expect(panel.find('rect[data-state="shell"]').exists()).toBe(true)
+            expect(panel.text()).toContain('Token rate: 1500 tok/s')
         }
     })
 
