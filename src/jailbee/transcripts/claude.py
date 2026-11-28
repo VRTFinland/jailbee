@@ -249,6 +249,10 @@ def image_data(block: object) -> tuple[str, bytes] | None:
     return (media, decoded) if decoded else None
 
 
+def _image_digest(media: str, data: bytes) -> str:
+    return hashlib.sha256(media.encode("ascii") + b"\0" + data).hexdigest()
+
+
 def read_image(path: Path, offset: int, index: int, digest: str) -> tuple[str, bytes] | None:
     if offset < 0 or index < 0 or not re.fullmatch(r"[0-9a-f]{64}", digest):
         return None
@@ -273,7 +277,7 @@ def read_image(path: Path, offset: int, index: int, digest: str) -> tuple[str, b
         if not isinstance(content, list) or index >= len(content):
             return None
         image = image_data(content[index])
-        if image is None or hashlib.sha256(image[1]).hexdigest() != digest:
+        if image is None or _image_digest(*image) != digest:
             return None
         return image
     except (OSError, ValueError, OverflowError):
@@ -336,7 +340,7 @@ def _entries(record: dict[str, object], record_id: str, offset: int = -1) -> lis
                                 block=index,
                                 media_type=media,
                                 size=len(data),
-                                digest=hashlib.sha256(data).hexdigest(),
+                                digest=_image_digest(media, data),
                             ),
                         )
                     )
