@@ -6,6 +6,8 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
+from playwright.sync_api import Browser
+
 import yaml
 
 from website.shots.fixture import load_world
@@ -14,7 +16,7 @@ from website.webshots.recording import ScreencastRecorder
 from website.webshots.runner import RunOptions, run
 
 
-def test_real_recording_has_cfr_and_clip_relative_marks(tmp_path: Path) -> None:
+def test_real_recording_has_cfr_and_clip_relative_marks(tmp_path: Path, browser: Browser) -> None:
     fixture = Path(__file__).resolve().parents[1] / "website/shots/fixtures/web-home.yaml"
     web = parse_web(yaml.safe_load(fixture.read_text())["web"])
     web = replace(
@@ -34,7 +36,7 @@ def test_real_recording_has_cfr_and_clip_relative_marks(tmp_path: Path) -> None:
         ],
     )
     clip = tmp_path / "clip.mp4"
-    run(load_world(fixture), RunOptions(web, tmp_path), ScreencastRecorder(clip, fps=10))
+    run(load_world(fixture), RunOptions(web, tmp_path, browser=browser), ScreencastRecorder(clip, fps=10))
     info = json.loads(
         subprocess.check_output(
             [

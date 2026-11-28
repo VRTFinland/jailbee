@@ -3,7 +3,7 @@
 from pathlib import Path
 
 import yaml
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Browser, Page, expect
 
 from website.shots.fixture import load_world
 from website.webshots.fixture import parse_web
@@ -12,7 +12,7 @@ from website.webshots.runner import NullRecorder, RunOptions, run
 FIXTURE = Path(__file__).resolve().parents[1] / "website/shots/fixtures/web-agent-tracer.yaml"
 
 
-def test_question_answer_and_reply(tmp_path: Path) -> None:
+def test_question_answer_and_reply(tmp_path: Path, browser: Browser) -> None:
     raw = yaml.safe_load(FIXTURE.read_text())
 
     class CheckStory(NullRecorder):
@@ -28,11 +28,29 @@ def test_question_answer_and_reply(tmp_path: Path) -> None:
             if kind == "goto" and page.url.endswith("/#/"):
                 expect(page.locator('[data-session-status="idle"]')).to_be_visible()
 
-    result = run(load_world(FIXTURE), RunOptions(parse_web(raw["web"]), tmp_path), CheckStory())
+    result = run(load_world(FIXTURE), RunOptions(parse_web(raw["web"]), tmp_path, browser=browser), CheckStory())
     assert result.completed == len(raw["web"]["steps"])
 
 
-def test_replay_advances_clip_time(tmp_path: Path) -> None:
+def test_mark_follows_visible_append(tmp_path: Path, browser: Browser) -> None:
+    raw = yaml.safe_load(FIXTURE.read_text())
+    raw['web']['steps'] = [raw['web']['steps'][0], {'record_start': {}}, {
+        'append': {'session': '33333333-3333-4333-8333-333333333333',
+                   'messages': [{'role': 'assistant', 'text': 'Unique marker text'}]},
+    }, {'mark': 'visible'}, {'wait': 0.1}, {'record_stop': {}}]
+
+    class Observe(NullRecorder):
+        def ready(self, page: Page) -> None:
+            self.page = page
+
+        def mark(self, name: str, logical_time: float) -> float:
+            assert self.page.get_by_text('Unique marker text').count() == 1
+            return logical_time
+
+    run(load_world(FIXTURE), RunOptions(parse_web(raw['web']), tmp_path, browser=browser), Observe())
+
+
+def test_replay_advances_clip_time(tmp_path: Path, browser: Browser) -> None:
     raw = yaml.safe_load(FIXTURE.read_text())
     raw["web"]["steps"] = [
         {
@@ -44,5 +62,5 @@ def test_replay_advances_clip_time(tmp_path: Path) -> None:
         },
         {"mark": "replayed"},
     ]
-    result = run(load_world(FIXTURE), RunOptions(parse_web(raw["web"]), tmp_path), NullRecorder())
+    result = run(load_world(FIXTURE), RunOptions(parse_web(raw["web"]), tmp_path, browser=browser), NullRecorder())
     assert result.marks["replayed"] > 0

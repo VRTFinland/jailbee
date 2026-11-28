@@ -16,6 +16,13 @@ def test_transcript_recording_and_cursor_steps():
     assert web.cursor == [True, False, True, True]
 
 
+@pytest.mark.parametrize('kind', ['record_start', 'record_stop'])
+def test_record_step_accepts_empty_mapping_and_rejects_fields(kind):
+    assert parse_web({'steps': [{kind: {}}]}).steps == [(kind, {})]
+    with pytest.raises(FixtureError):
+        parse_web({'steps': [{kind: {'unexpected': True}}]})
+
+
 def test_cursor_must_be_boolean():
     with pytest.raises(FixtureError, match='cursor'):
         parse_web({'steps': [{'wait': 1, 'cursor': 'false'}]})

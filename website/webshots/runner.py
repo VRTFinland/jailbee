@@ -6,7 +6,7 @@ import json
 import random
 import shutil
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -28,7 +28,7 @@ from website.webshots.life import AmbientLife
 from website.webshots.transcripts import Session, TranscriptWorld
 
 if TYPE_CHECKING:
-    from playwright.sync_api import Locator, Page
+    from playwright.sync_api import Browser, Locator, Page
 
 
 @dataclass(frozen=True)
@@ -36,6 +36,7 @@ class RunOptions:
     web: WebFixture
     output: Path
     serve: bool = False
+    browser: Browser | None = None
 
 
 @dataclass(frozen=True)
@@ -229,45 +230,46 @@ def environment(world: World, options: RunOptions) -> Iterator[Environment]:
         try:
             server.start()
             token = SessionStore(engine, clock).create("Web shots")
-            with sync_playwright() as playwright:
-                browser = playwright.chromium.launch(channel="chrome", headless=True)
+            with ExitStack() as stack:
+                browser = options.browser
+                if browser is None:
+                    playwright = stack.enter_context(sync_playwright())
+                    browser = playwright.chromium.launch(channel="chrome", headless=True)
+                    stack.callback(browser.close)
+                context = browser.new_context(
+                    viewport={
+                        "width": options.web.viewport[0],
+                        "height": options.web.viewport[1],
+                    },
+                    device_scale_factor=options.web.scale,
+                    has_touch=options.web.touch,
+                    storage_state={
+                        "cookies": [],
+                        "origins": [
+                            {
+                                "origin": server.url,
+                                "localStorage": [
+                                    {"name": "jailbee.token", "value": token},
+                                    {"name": "jailbee.theme", "value": options.web.theme},
+                                ],
+                            }
+                        ],
+                    },
+                )
                 try:
-                    context = browser.new_context(
-                        viewport={
-                            "width": options.web.viewport[0],
-                            "height": options.web.viewport[1],
-                        },
-                        device_scale_factor=options.web.scale,
-                        has_touch=options.web.touch,
-                        storage_state={
-                            "cookies": [],
-                            "origins": [
-                                {
-                                    "origin": server.url,
-                                    "localStorage": [
-                                        {"name": "jailbee.token", "value": token},
-                                        {"name": "jailbee.theme", "value": options.web.theme},
-                                    ],
-                                }
-                            ],
-                        },
+                    page = context.new_page()
+                    page.clock.set_fixed_time(now)
+                    yield Environment(
+                        server,
+                        page,
+                        clock,
+                        life,
+                        f"{server.url}/webshots-login.html#{token}",
+                        transcripts,
+                        update_external_clock,
                     )
-                    try:
-                        page = context.new_page()
-                        page.clock.set_fixed_time(now)
-                        yield Environment(
-                            server,
-                            page,
-                            clock,
-                            life,
-                            f"{server.url}/webshots-login.html#{token}",
-                            transcripts,
-                            update_external_clock,
-                        )
-                    finally:
-                        context.close()
                 finally:
-                    browser.close()
+                    context.close()
         finally:
             server.stop()
             patches.close()
@@ -326,6 +328,15 @@ class _Steps:
 
     def dispatch(self, kind: str, arg: Any) -> None:
         page = self.env.page
+        session_id = arg.get("session") if isinstance(arg, dict) else None
+        viewing_session = (
+            session_id is not None and f"/sessions/claude/{session_id}" in page.url
+        )
+        entries = page.locator("section.entry.user, section.entry.assistant")
+        previous_entries = 0
+        if viewing_session and kind in ("append", "reply"):
+            page.locator("article.transcript").wait_for(state="attached")
+            previous_entries = entries.count()
         if kind == "goto":
             page.goto(self.env.server.url + "/#" + arg)
             page.get_by_role("banner").wait_for()
@@ -365,6 +376,8 @@ class _Steps:
                 else:
                     raise RuntimeError("transcript watch did not open")
             self.env.transcripts.append(arg["session"], arg["messages"])
+            if viewing_session:
+                entries.nth(previous_entries + len(arg["messages"]) - 1).wait_for(state="attached")
         elif kind == "replay":
             self.env.transcripts.replay(arg["session"], arg["corpus"], arg["speed"], self.wait)
         elif kind == "send":
@@ -381,10 +394,13 @@ class _Steps:
                 raise RuntimeError(f"agent send failed: {pending.value.status}")
             page.get_by_text("Waiting for transcript", exact=True).wait_for()
             self.env.transcripts.flush_deliveries()
+            page.get_by_text("Waiting for transcript", exact=True).wait_for(state="hidden")
         elif kind == "reply":
             self.env.transcripts.reply(
                 arg["session"], arg["messages"], arg["delay"], self.wait, arg["state"]
             )
+            if viewing_session:
+                entries.nth(previous_entries + len(arg["messages"]) - 1).wait_for(state="attached")
         elif kind == "scroll":
             target = _locator(page, arg["target"])
             target.evaluate(

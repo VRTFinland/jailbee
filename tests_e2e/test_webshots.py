@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 import yaml
 from PIL import Image
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Browser, Page, expect
 
 from website.shots.fixture import load_world
 from website.webshots.fixture import parse_web
@@ -18,7 +18,7 @@ WEB_FIXTURES = [
 
 
 @pytest.mark.parametrize("fixture", WEB_FIXTURES, ids=lambda p: p.stem)
-def test_web_fixture_runs(fixture: Path, tmp_path: Path) -> None:
+def test_web_fixture_runs(fixture: Path, tmp_path: Path, browser: Browser) -> None:
     raw = yaml.safe_load(fixture.read_text())
     web = parse_web(raw["web"])
 
@@ -33,7 +33,7 @@ def test_web_fixture_runs(fixture: Path, tmp_path: Path) -> None:
             if kind == "wait" and fixture.stem == "web-home":
                 assert page.evaluate("Date.now()") == 1795348800200
 
-    result = run(load_world(fixture), RunOptions(web, tmp_path), AssertSignedIn())
+    result = run(load_world(fixture), RunOptions(web, tmp_path, browser=browser), AssertSignedIn())
     assert result.completed == len(web.steps)
     assert len(result.stills) == sum(kind == "shot" for kind, _ in web.steps)
     for path in result.stills:

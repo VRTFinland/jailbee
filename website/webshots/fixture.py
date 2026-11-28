@@ -140,7 +140,7 @@ def parse_web(value: Any) -> WebFixture:
             arg = parse_step(kind, arg, path)
         elif kind in ("record_start", "record_stop"):
             if arg is not None:
-                raise FixtureError(f"invalid {p}")
+                _mapping(arg, p, set())
         elif kind == "goto":
             if not isinstance(arg, str) or not arg.startswith("/") or arg.startswith("//"):
                 raise FixtureError(f"invalid {p}")
