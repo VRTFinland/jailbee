@@ -132,6 +132,7 @@ def test_reload_with_questions_keeps_initial_end_position(
     expect(page.locator(".question-highlight")).to_have_count(0)
 
 
+@pytest.mark.parametrize("width", [390, 1280])
 @pytest.mark.parametrize("profile", ["normal", "eink"])
 def test_questions_follow_answer_steps_and_reply_is_visible(
     page: Page,
@@ -139,8 +140,9 @@ def test_questions_follow_answer_steps_and_reply_is_visible(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     profile: str,
+    width: int,
 ) -> None:
-    page.set_viewport_size({"width": 390, "height": 800})
+    page.set_viewport_size({"width": width, "height": 800})
     # E-ink deliberately holds new messages by default; exercise the opt-in follow path.
     page.add_init_script("localStorage.setItem('jailbee.einkFollow', '1')")
     server, transcript, _ = open_questions(
@@ -191,6 +193,10 @@ def test_questions_follow_answer_steps_and_reply_is_visible(
     placed("Who should own this?")
     panel.get_by_role("button", name="Question 12").click()
     placed("Choose a deployment.")
+    page.evaluate("window.scrollTo(0, 0)")
+    page.wait_for_function("() => window.scrollY === 0")
+    wait_for_scroll_settled(page)
+    expect(page.locator(".question-highlight").first).not_to_be_in_viewport()
     panel.get_by_role("button", name="Show in conversation").click()
     placed("Choose a deployment.")
     panel.get_by_role("button", name="Next (Enter)").click()

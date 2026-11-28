@@ -808,7 +808,7 @@ watch(
     z-index: var(--md-layer-sticky);
 }
 @media (width < 600px) {
-    .agent-composer {
+    .agent-composer:not(.collapsed) {
         left: env(safe-area-inset-left);
         right: env(safe-area-inset-right);
     }
