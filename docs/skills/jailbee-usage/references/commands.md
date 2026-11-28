@@ -493,9 +493,13 @@ stripped before paste and auditing; text blank after stripping is refused.
 Same-pane sends are serialized, not terminal typing. Transcript confirmation has
 a bounded wait and resets on reconnect/reload, without cancelling in-flight sends.
 
-Numbered questions open an answer sheet with one step per question. Opening it or
-changing steps places and highlights the current question below the title bar,
-pausing follow. Recommendation-only questions offer Yes (recommended) and Other;
+Numbered questions open an answer sheet with one step per question. The first
+visible appearance of each set per page view shows its current question and pauses
+follow, including opening a session with pending questions. A collapsed composer
+waits until answers open; edits and merges to the same set do not repeat the jump.
+Explicit opening, title activation and step changes also place and highlight the
+question: short blocks end above the composer, tall blocks start below the title
+bar, and e-ink turns to the question's page. Recommendation-only questions offer Yes (recommended) and Other;
 Other opens and focuses the note and uses its text as the answer. Optional notes
 otherwise stay behind an active-when-filled icon. Open questions retain a visible
 text field. The question title shows the question in the conversation; the footer offers
@@ -516,8 +520,9 @@ confirmed Discard or sending a free message dismisses them all. Reload restores 
 **Show in conversation** reveals the current question's own source, including
 buffered e-ink entries. Storage history is bounded; blocked storage degrades to
 an in-memory draft. Older questions remain answerable by number in free text.
-The reader opens at the transcript bottom (the last e-ink page) on navigation or
-reload, unless a message anchor is specified. It does not pull the reader away
+The reader opens at the transcript bottom (the last e-ink page), or at the current
+question when answers are visible. Explicit message anchors take precedence.
+It does not pull the reader away
 when scrolled up; e-ink follow remains opt-in.
 
 Session lists are titled by the first typed prompt, ignoring agent wrappers and
@@ -548,12 +553,11 @@ session ID. E-ink pages through margin taps and keys, without
 side or bar buttons. Page step offers 100, 90, 75, 66 or 50 percent, with an overlap
 marker on forward turns; the bottom guard remains. Jump to… or `j` lists prompts
 and links to Start, Latest answer and End. A title-bar page indicator also opens
-it on screens at least 600 px wide, hidden on narrower screens. Opening a transcript starts at its end (last e-ink
-page); explicit message anchors take precedence. Reading positions are not
-remembered. Show title bar hides the bar while leaving a floating
-⋮ and parent navigation available. That trigger then carries the follow highlight
-and unseen-count badge; its Jump to end action includes the count. No separate
-floating jump control is shown.
+the quick menu directly at that submenu on screens at least 600 px wide, hidden
+on narrower screens. Reading positions are not remembered. Show title bar hides
+the bar while leaving a floating ⋮ available. That trigger then carries the follow
+highlight and unseen-count badge; only with the bar hidden does the menu offer
+Jump to end, including its count. No separate floating jump control is shown.
 Front-page and repository container cards show an agent-state ring with words,
 one state icon per live session (also in e-ink), activity age when known, CPU (top-style percent), memory
 in use and git ahead/behind counts. Compact rings keep full-size tap targets.
