@@ -192,6 +192,14 @@ If real text is already typed in the terminal, the paste joins that text.
 There is no web marker in the transcript. Only Claude is supported, including
 `claude-jb`; subagent transcripts cannot be messaged.
 
+Use **Attach file** to add a file, with or without message text. The agent
+receives its path under `/tmp/jailbee-uploads/` and can read it as the container
+user. A failed send keeps the draft and attachment for retry. The server logs
+the original filename, size, SHA-256 and container path, not file contents.
+The host can disable uploads or change their limits in
+[`remote.web.uploads`](config.md#remoteweb); restart the web server afterwards.
+Files remain until the container's `/tmp` is cleared.
+
 The composer field starts at one row, grows with text up to six rows, then scrolls
 inside; deleting text shrinks it again. Enter sends and Shift+Enter adds a line.
 There is no insert-newline button; the phone keyboard's Enter key is labelled Send.

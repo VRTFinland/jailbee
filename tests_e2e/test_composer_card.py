@@ -10,6 +10,21 @@ from tests_e2e.server import E2EServer
 from tests_e2e.test_answer_panel import open_questions
 
 
+def test_attachment_chip_retains_file_after_failed_send(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    open_questions(page, make_server, tmp_path, monkeypatch)
+    page.get_by_role("button", name="Write message").click()
+    page.locator('input[type="file"]').set_input_files({"name": "notes.txt", "mimeType": "text/plain", "buffer": b"abc"})
+    expect(page.get_by_text("notes.txt (3 bytes)")).to_be_visible()
+    page.route("**/messages", lambda route: route.fulfill(status=500))
+    page.get_by_role("button", name="Send message").click()
+    expect(page.get_by_text("notes.txt (3 bytes)")).to_be_visible()
+    page.get_by_role("button", name="Remove attachment").click()
+    expect(page.get_by_text("notes.txt (3 bytes)")).to_have_count(0)
+
+
 @pytest.mark.parametrize("width", [390, 1280])
 @pytest.mark.parametrize("profile", ["normal", "eink"])
 def test_open_answers_allow_message_and_keep_reader_geometry(
