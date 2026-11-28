@@ -1,4 +1,13 @@
-from website.webshots.recording import cache_key, output_directory, resample_indices
+from website.webshots.recording import cache_key, logical_timestamps, output_directory, resample_indices
+
+
+def test_irregular_and_static_capture_resamples_at_cfr():
+    assert resample_indices([0.0], duration=1, fps=4) == [0, 0, 0, 0]
+    assert resample_indices([0.0, 0.24, 0.81], duration=1, fps=4) == [0, 1, 1, 1]
+
+
+def test_capture_timestamps_follow_explicit_step_timeline():
+    assert logical_timestamps([100, 101, 102, 103], [(100, 0), (102, 1), (103, 1)]) == [0, 0.5, 1, 1]
 
 
 def test_cache_tracks_content_and_theme_directories(tmp_path):

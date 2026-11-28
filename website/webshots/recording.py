@@ -11,7 +11,7 @@ import tempfile
 import time
 from bisect import bisect_right
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from playwright.sync_api import CDPSession, Page
@@ -25,6 +25,25 @@ def resample_indices(timestamps: list[float], *, duration: float, fps: int) -> l
         raise ValueError("frame timestamps must be ordered")
     return [max(0, bisect_right(timestamps, n / fps) - 1)
             for n in range(max(1, math.ceil(duration * fps)))]
+
+
+def logical_timestamps(timestamps: list[float], anchors: list[tuple[float, float]]) -> list[float]:
+    """Map CDP wall timestamps onto the runner's piecewise-linear timeline."""
+    if not anchors or any(b[0] < a[0] or b[1] < a[1] for a, b in zip(anchors, anchors[1:])):
+        raise ValueError('timeline anchors must be ordered')
+    walls = [anchor[0] for anchor in anchors]
+    result = []
+    for timestamp in timestamps:
+        i = bisect_right(walls, timestamp) - 1
+        if i < 0:
+            result.append(anchors[0][1])
+        elif i >= len(anchors) - 1:
+            result.append(anchors[-1][1])
+        else:
+            wall, logical = anchors[i]
+            next_wall, next_logical = anchors[i + 1]
+            result.append(logical + (next_logical - logical) * (timestamp - wall) / (next_wall - wall))
+    return result
 
 
 def cache_key(fixture: Path, assets: Path) -> str:
@@ -53,7 +72,7 @@ def output_directory(root: Path, fixture: str, theme: str | None = None) -> Path
 class ScreencastRecorder:
     """Record one clip. Call ready before start; stop while the page is alive."""
 
-    def __init__(self, output: Path, *, fps: int = 30, max_spool_bytes: int = 512 * 1024 * 1024):
+    def __init__(self, output: Path, *, fps: int = 30, max_spool_bytes: int = 512 * 1024 * 1024) -> None:
         if fps <= 0 or max_spool_bytes <= 0:
             raise ValueError('fps and spool limit must be positive')
         self.output = output
@@ -66,6 +85,7 @@ class ScreencastRecorder:
         self._bytes = 0
         self._error: Exception | None = None
         self._started = 0.0
+        self._anchors: list[tuple[float, float]] = []
         self.marks: dict[str, float] = {}
 
     def ready(self, page: Page) -> None:
@@ -77,18 +97,21 @@ class ScreencastRecorder:
         if self._error:
             raise RuntimeError('screencast failed') from self._error
 
-    def start(self) -> None:
+    def start(self, logical_time: float = 0.0) -> None:
         if self.page is None or self.session is not None:
             raise RuntimeError('recorder is not ready or is already recording')
+        if not math.isfinite(logical_time):
+            raise ValueError('logical time must be finite')
         self.output.parent.mkdir(parents=True, exist_ok=True)
         self._spool = tempfile.TemporaryDirectory(prefix='webshots-')
         self._frames = []
         self._bytes = 0
         self._error = None
         self.marks = {}
-        self._started = time.time()
+        self._started = logical_time
+        self._anchors = [(time.time(), 0.0)]
         try:
-            self._store(self._started, self.page.screenshot(type='jpeg', quality=90))
+            self._store(self._anchors[0][0], self.page.screenshot(type='jpeg', quality=90))
             self.session = self.page.context.new_cdp_session(self.page)
             self.session.on('Page.screencastFrame', self._on_frame)
             self.session.send('Page.startScreencast', {'format': 'jpeg', 'quality': 90})
@@ -106,7 +129,7 @@ class ScreencastRecorder:
         self._bytes += len(data)
         self._frames.append((max(timestamp, self._frames[-1][0]) if self._frames else timestamp, path))
 
-    def _on_frame(self, event: dict) -> None:
+    def _on_frame(self, event: dict[str, Any]) -> None:
         try:
             if self._error is None:
                 self._store(float(event['metadata']['timestamp']), base64.b64decode(event['data']))
@@ -119,24 +142,35 @@ class ScreencastRecorder:
             except Exception as exc:
                 self._error = self._error or exc
 
-    def mark(self, name: str) -> float:
+    def advance(self, logical_time: float) -> None:
+        """Anchor a step boundary in the runner's absolute logical timeline."""
+        if self.session is None:
+            raise RuntimeError('recording is not active')
+        relative = logical_time - self._started
+        if not math.isfinite(relative) or relative < self._anchors[-1][1]:
+            raise ValueError('logical time must be finite and nondecreasing')
+        self._anchors.append((max(time.time(), self._anchors[-1][0]), relative))
+
+    def mark(self, name: str, logical_time: float) -> float:
         if self.session is None:
             raise RuntimeError('recording is not active')
         if name in self.marks:
             raise ValueError(f'duplicate marker: {name}')
-        value = max(0.0, time.time() - self._started)
+        self.advance(logical_time)
+        value = logical_time - self._started
         self.marks[name] = value
         return value
 
-    def stop(self) -> dict[str, float]:
+    def stop(self, logical_time: float) -> dict[str, float]:
         if self.session is None:
             raise RuntimeError('recording is not active')
-        duration = max(time.time() - self._started, 1 / self.fps)
         try:
+            self.advance(logical_time)
+            duration = max(logical_time - self._started, 1 / self.fps)
             self.session.send('Page.stopScreencast')
             if self._error:
                 raise RuntimeError('screencast failed') from self._error
-            timestamps = [t - self._started for t, _ in self._frames]
+            timestamps = logical_timestamps([t for t, _ in self._frames], self._anchors)
             indices = resample_indices(timestamps, duration=duration, fps=self.fps)
             with tempfile.TemporaryFile() as errors:
                 process = subprocess.Popen(
