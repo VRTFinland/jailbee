@@ -110,8 +110,17 @@ class PushDelivery:
                     ]
                 seen, generation = notices, current_generation
                 for notice in changed:
-                    if self.ctx.scope.allows(notice.prefix):
+                    if not self.ctx.scope.allows(notice.prefix):
+                        continue
+                    try:
                         await self.deliver(notice)
+                    except Exception as exc:
+                        # One failed notice (a locked database, say) must not
+                        # end Web Push for the server's lifetime. The type
+                        # only: a message could carry endpoint or key details.
+                        log.warning(
+                            "Could not deliver a web push notification (%s)", type(exc).__name__
+                        )
         finally:
             self.ctx.hub.detach(subscriber)
 

@@ -273,3 +273,92 @@ def test_state_service_resolution_reaches_the_device_as_a_close(tmp_path: Path) 
         source.resolve_notification(NOTICE.key)
         wait_until(lambda: len(sent) == 2)
     assert sent[1] == {"kind": "close", "tag": "waiting:s"}
+
+
+def _replayed_app(tmp_path: Path, sent: list[dict[str, Any]], **deps: Any) -> tuple[Any, Any]:
+    class ReplayedFactory(FakeSourceFactory):
+        def __call__(self, callback):  # type: ignore[no-untyped-def]
+            source = super().__call__(callback)
+            source.notification_generation = 1  # the service's replay is in
+            return source
+
+    from tests.web_fakes import snapshot
+
+    factory = ReplayedFactory(initial=snapshot("alpha-one"))
+    app = create_app(
+        WebDeps(
+            snapshot_source=factory,
+            engine=get_engine(),
+            clock=FakeClock(),
+            pin=PinHolder(generate=pin_sequence()),
+            push_key_path=tmp_path / "key",
+            push_send=lambda sub, payload, keys: sent.append(payload),
+            **deps,
+        )
+    )
+    return app, factory
+
+
+def test_a_notice_for_an_excluded_repo_is_never_pushed(tmp_path: Path) -> None:
+    import asyncio
+
+    from jailbee.remote_ssh.repo_scope import RemoteRepoScope
+    from tests.web_fakes import wait_until
+
+    sent: list[dict[str, Any]] = []
+    app, factory = _replayed_app(
+        tmp_path, sent, repo_scope=RemoteRepoScope(frozenset({"secret"}))
+    )
+    token = app.state.web.sessions.create("phone")
+    with TestClient(app) as client:
+        _enroll(client, token, "https://fcm.googleapis.com/fcm/send/phone")
+        wait_until(lambda: len(factory.made) == 1)
+        source = factory.only
+        source.on_update()  # Baseline replay: nothing announced.
+        source.user_notifications["hidden"] = replace(NOTICE, key="hidden", prefix="secret")
+        source.on_update()
+        source.user_notifications["shown"] = replace(NOTICE, key="shown", prefix="alpha")
+        source.on_update()
+        wait_until(lambda: len(sent) == 1)
+        client.portal.call(asyncio.sleep, 0.1)
+    assert [payload["tag"] for payload in sent] == ["shown"]
+
+
+def test_a_failed_delivery_does_not_end_web_push(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    import asyncio
+    import sqlite3
+
+    from tests.web_fakes import wait_until
+
+    sent: list[dict[str, Any]] = []
+    app, factory = _replayed_app(tmp_path, sent)
+    ctx = app.state.web
+    token = ctx.sessions.create("phone")
+    with TestClient(app) as client:
+        _enroll(client, token, "https://fcm.googleapis.com/fcm/send/phone")
+        wait_until(lambda: len(factory.made) == 1)
+        source = factory.only
+        source.on_update()  # Baseline replay: nothing announced.
+        store = ctx.push_subscriptions
+        active = store.active
+        raised: list[Exception] = []
+
+        def flaky(now):  # type: ignore[no-untyped-def]
+            if not raised:
+                raised.append(sqlite3.OperationalError("database is locked"))
+                raise raised[0]
+            return active(now)
+
+        store.active = flaky
+        source.user_notifications["first"] = replace(NOTICE, key="first", prefix="alpha")
+        source.on_update()
+        wait_until(lambda: bool(raised))
+        client.portal.call(asyncio.sleep, 0.1)
+        source.user_notifications["second"] = replace(NOTICE, key="second", prefix="alpha")
+        source.on_update()
+        wait_until(lambda: len(sent) == 1)
+    assert [payload["tag"] for payload in sent] == ["second"]
+    assert "Could not deliver" in caplog.text
+    assert "fcm.googleapis.com" not in caplog.text
