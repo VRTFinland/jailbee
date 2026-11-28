@@ -14,7 +14,11 @@ if TYPE_CHECKING:
 
 
 def session_link_base(
-    ctx: WebContext, prefix: str, agent: str, session_id: str, subagent_id: str | None = None,
+    ctx: WebContext,
+    prefix: str,
+    agent: str,
+    session_id: str,
+    subagent_id: str | None = None,
 ) -> LinkBase | None:
     if not ctx.deps.files.enabled or not ctx.scope.allows(prefix):
         return None
@@ -27,7 +31,10 @@ def session_link_base(
     )
     if container is None:
         return None
-    route = f"/repos/{quote(prefix, safe='')}/sessions/{quote(agent, safe='')}/{quote(session_id, safe='')}"
+    route = (
+        f"/repos/{quote(prefix, safe='')}/sessions/"
+        f"{quote(agent, safe='')}/{quote(session_id, safe='')}"
+    )
     if subagent_id:
         route += f"/subagents/{quote(subagent_id, safe='')}"
     return LinkBase(row.cwd, route, container, f"/home/{CONTAINER_USERNAME}")

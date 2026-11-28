@@ -3,16 +3,15 @@
 from __future__ import annotations
 
 import pytest
+from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from jailbee.config.models_remote import RemoteWebConfig
-from fastapi.testclient import TestClient
+from jailbee.config.models_remote import RemoteWebConfig, RemoteWebFilesConfig
 from jailbee.db import get_engine
+from jailbee.remote_ssh.repo_scope import RemoteRepoScope
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from tests.web_fakes import FakeSourceFactory, container, repo_group, snapshot_of
-from jailbee.remote_ssh.repo_scope import RemoteRepoScope
-from jailbee.config.models_remote import RemoteWebFilesConfig
 
 
 class FileIncus:
@@ -32,12 +31,22 @@ def files_client(tmp_path, monkeypatch, make_cfg):
     from jailbee.web import files
 
     cfg = make_cfg(tmp_path)
-    cfg = cfg.model_copy(update={"container_user": cfg.container_user.model_copy(update={"uid": 1000, "gid": 1000})})
+    cfg = cfg.model_copy(
+        update={"container_user": cfg.container_user.model_copy(update={"uid": 1000, "gid": 1000})}
+    )
     monkeypatch.setattr(files, "load_repo_config", lambda path: cfg)
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     fake = FileIncus()
-    source = FakeSourceFactory(initial=snapshot_of(repo_group("alpha", container("alpha-c", repo_dir="/home/dev/repo"))))
-    deps = WebDeps(snapshot_source=source, engine=get_engine(), pin=PinHolder(), auth_enabled=False, incus_factory=lambda: fake)
+    source = FakeSourceFactory(
+        initial=snapshot_of(repo_group("alpha", container("alpha-c", repo_dir="/home/dev/repo")))
+    )
+    deps = WebDeps(
+        snapshot_source=source,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        incus_factory=lambda: fake,
+    )
     app = create_app(deps)
     with TestClient(app, base_url="http://localhost") as client:
         yield client, fake, app.state.web, source
@@ -46,6 +55,7 @@ def files_client(tmp_path, monkeypatch, make_cfg):
 
 def test_session_links_use_attributed_container_for_rest_and_live(files_client, tmp_path):
     import json
+
     from jailbee.agent_status import AgentSummary
     from jailbee.web.protocol import PROTOCOL_VERSION
 
@@ -55,30 +65,73 @@ def test_session_links_use_attributed_container_for_rest_and_live(files_client, 
     project = home / "projects" / "-home-dev-repo"
     project.mkdir(parents=True)
     transcript = project / f"{sid}.jsonl"
+
     def record(n):
-        return json.dumps({"uuid": str(n), "sessionId": sid, "type": "assistant", "cwd": "/home/dev/repo", "message": {"role": "assistant", "content": [{"type": "text", "text": "[spec](spec.md)"}]}}) + "\n"
+        return (
+            json.dumps(
+                {
+                    "uuid": str(n),
+                    "sessionId": sid,
+                    "type": "assistant",
+                    "cwd": "/home/dev/repo",
+                    "message": {
+                        "role": "assistant",
+                        "content": [{"type": "text", "text": "[spec](spec.md)"}],
+                    },
+                }
+            )
+            + "\n"
+        )
+
     transcript.write_text(record(1))
     from jailbee.web.repo_sessions import RepoSessions
+
     ctx.repo_sessions = RepoSessions(lambda prefix: [("claude", home)])
-    source.push(snapshot_of(repo_group("alpha", container("alpha-c", repo_dir="/home/dev/repo", agent_status=[AgentSummary("claude", "busy", None, None, 1, session_ids=(sid,))]))))
+    source.push(
+        snapshot_of(
+            repo_group(
+                "alpha",
+                container(
+                    "alpha-c",
+                    repo_dir="/home/dev/repo",
+                    agent_status=[
+                        AgentSummary("claude", "busy", None, None, 1, session_ids=(sid,))
+                    ],
+                ),
+            )
+        )
+    )
     response = client.get(f"/api/repos/alpha/sessions/claude/{sid}")
     assert response.status_code == 200
     assert 'data-container-file="/home/dev/repo/spec.md"' in response.json()["entries"][0]["html"]
     transcript.write_text(record(1) + record(2))
-    with client.websocket_connect("ws://localhost/api/ws", headers={"Origin": "http://localhost"}) as ws:
+    with client.websocket_connect(
+        "ws://localhost/api/ws", headers={"Origin": "http://localhost"}
+    ) as ws:
         ws.send_json({"type": "auth", "v": PROTOCOL_VERSION, "token": ""})
         ws.receive_json()
-        ws.send_json({"type": "subscribe", "v": PROTOCOL_VERSION, "key": {"prefix": "alpha", "agent": "claude", "session_id": sid}, "offset": response.json()["offset"]})
+        ws.send_json(
+            {
+                "type": "subscribe",
+                "v": PROTOCOL_VERSION,
+                "key": {"prefix": "alpha", "agent": "claude", "session_id": sid},
+                "offset": response.json()["offset"],
+            }
+        )
         while True:
             message = ws.receive_json()
             if message["type"] == "append" and message["entries"]:
-                assert 'data-container-file="/home/dev/repo/spec.md"' in message["entries"][0]["html"]
+                assert (
+                    'data-container-file="/home/dev/repo/spec.md"' in message["entries"][0]["html"]
+                )
                 break
 
 
 def test_authenticated_file_entry_and_download(files_client):
-    client, fake, ctx, _ = files_client
-    entry = client.get("/api/containers/alpha-c/files/entry", params={"path": "/home/dev/repo/spec.md"})
+    client, _fake, _ctx, _ = files_client
+    entry = client.get(
+        "/api/containers/alpha-c/files/entry", params={"path": "/home/dev/repo/spec.md"}
+    )
     assert entry.status_code == 200
     assert entry.json()["kind"] == "markdown"
     assert entry.json()["text"] == "hello"
@@ -90,13 +143,16 @@ def test_authenticated_file_entry_and_download(files_client):
     assert raw.headers["content-disposition"].startswith("attachment;")
 
 
-@pytest.mark.parametrize("metadata,code,status", [
-    (b"not_found\x00", "not_found", 404),
-    (b"permission_denied\x00", "permission_denied", 403),
-    (b"ok\x00/file\x00file\x00not-a-number\x000\x00", "invalid_output", 502),
-    (b"ok\x00/file\x00file\x005\x000\x00extra\x00", "invalid_output", 502),
-    (b"ok\x00relative\x00file\x005\x000\x00", "invalid_output", 502),
-])
+@pytest.mark.parametrize(
+    "metadata,code,status",
+    [
+        (b"not_found\x00", "not_found", 404),
+        (b"permission_denied\x00", "permission_denied", 403),
+        (b"ok\x00/file\x00file\x00not-a-number\x000\x00", "invalid_output", 502),
+        (b"ok\x00/file\x00file\x005\x000\x00extra\x00", "invalid_output", 502),
+        (b"ok\x00relative\x00file\x005\x000\x00", "invalid_output", 502),
+    ],
+)
 def test_file_errors_are_typed(files_client, metadata, code, status):
     client, fake, _, _ = files_client
     fake.metadata = metadata
@@ -108,6 +164,7 @@ def test_file_errors_are_typed(files_client, metadata, code, status):
 @pytest.mark.parametrize("endpoint", ["entry", "raw"])
 def test_files_require_login(files_client, endpoint):
     from dataclasses import replace
+
     client, _, ctx, _ = files_client
     ctx.deps = replace(ctx.deps, auth_enabled=True)
     assert client.get(f"/api/containers/alpha-c/files/{endpoint}?path=/file").status_code == 401
@@ -122,7 +179,7 @@ def test_invalid_request_paths(files_client, path):
 
 
 def test_file_limits_include_growth_after_metadata(files_client):
-    client, fake, ctx, _ = files_client
+    client, fake, _ctx, _ = files_client
     fake.content = b"x" * (2 * 1048576 + 1)
     response = client.get("/api/containers/alpha-c/files/entry", params={"path": "/file"})
     assert response.status_code == 200
@@ -130,7 +187,7 @@ def test_file_limits_include_growth_after_metadata(files_client):
 
 
 def test_download_limit_is_distinct_and_metadata_over_limit_never_reads_content(files_client):
-    client, fake, ctx, _ = files_client
+    client, fake, _ctx, _ = files_client
     fake.metadata = b"ok\x00/file\x00file\x003145728\x000\x00"
     assert client.get("/api/containers/alpha-c/files/entry?path=/file").json()["too_large"] is True
     assert client.get("/api/containers/alpha-c/files/raw?path=/file").status_code == 200
@@ -139,7 +196,7 @@ def test_download_limit_is_distinct_and_metadata_over_limit_never_reads_content(
 
 
 def test_unknown_scoped_disabled_and_stopped_containers(files_client):
-    client, fake, ctx, source = files_client
+    client, _fake, ctx, source = files_client
     from dataclasses import replace
 
     url = "/api/containers/alpha-c/files/entry?path=/file"
@@ -152,7 +209,6 @@ def test_unknown_scoped_disabled_and_stopped_containers(files_client):
     response = client.get(url)
     assert response.status_code == 409
     assert response.json()["detail"]["code"] == "container_stopped"
-
 
 
 def test_web_file_defaults_and_policy_remain_independent() -> None:

@@ -28,8 +28,8 @@ from jailbee.web.protocol import (
     TranscriptView,
 )
 from jailbee.web.repo_sessions import SessionTranscript
-from jailbee.web.transcript_render import entry_content, render_entries
 from jailbee.web.session_file_links import session_link_base
+from jailbee.web.transcript_render import entry_content, render_entries
 
 router = APIRouter()
 
@@ -116,8 +116,12 @@ async def _transcript_view(
             last_activity=found.info.last_activity,
             models=list(found.info.models),
             entries=render_entries(
-                found.entries, ctx.render_cache, meta,
-                link_base=session_link_base(ctx, prefix, found.agent, parent_session or found.info.session_id, subagent_id),
+                found.entries,
+                ctx.render_cache,
+                meta,
+                link_base=session_link_base(
+                    ctx, prefix, found.agent, parent_session or found.info.session_id, subagent_id
+                ),
             ),
             agent_state=None
             if subagent

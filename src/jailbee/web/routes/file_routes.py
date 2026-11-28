@@ -49,11 +49,14 @@ async def file_roots(ctx: Context, _auth: RequireSession) -> dict[str, object]:
     if not ctx.deps.files.enabled:
         raise HTTPException(404, detail={"code": "feature_disabled"})
     snapshot = await ctx.snapshot()
-    return {"containers": [
-        {"name": container.name, "path": container.repo_dir, "state": container.state}
-        for group in (snapshot.groups if snapshot else []) if ctx.scope.allows(group.prefix)
-        for container in group.containers
-    ]}
+    return {
+        "containers": [
+            {"name": container.name, "path": container.repo_dir, "state": container.state}
+            for group in (snapshot.groups if snapshot else [])
+            if ctx.scope.allows(group.prefix)
+            for container in group.containers
+        ]
+    }
 
 
 @router.get("/api/containers/{name}/files/entry")

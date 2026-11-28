@@ -1544,9 +1544,10 @@ def test_exec_lines_runs_nothing_in_dry_run():
 
 def test_exec_capped_bytes_preserves_binary_at_exact_limit(tmp_path):
     incus = _fake_incus(tmp_path)
-    assert incus.exec_capped_bytes(
-        "c", ["sh", "-c", "printf '\\377\\000a'"], max_bytes=3
-    ) == b"\xff\x00a"
+    assert (
+        incus.exec_capped_bytes("c", ["sh", "-c", "printf '\\377\\000a'"], max_bytes=3)
+        == b"\xff\x00a"
+    )
 
 
 def test_exec_capped_bytes_kills_output_past_limit(tmp_path):
