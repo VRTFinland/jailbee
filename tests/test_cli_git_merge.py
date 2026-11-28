@@ -1294,3 +1294,23 @@ def test_git_merge_without_confirm_is_not_asked(merge_repo, mocker):
 
     assert result.exit_code == 0, result.output
     ask.assert_not_called()
+
+
+def test_git_merge_warns_about_dangling_gitlinks_per_source(merge_repo, mocker):
+    """#194: the relay through the host names the source whose gitlinks dangle."""
+    from dataclasses import replace
+
+    from jailbee.submodules import DanglingGitlink
+
+    finding = DanglingGitlink("1" * 40, "Bump sub", "sub", "a" * 40, "missing")
+    mocker.patch(
+        "jailbee.sync.merge_container_into_container",
+        side_effect=[replace(_result(), dangling_gitlinks=(finding,)), _result(source="c2")],
+    )
+
+    result = runner.invoke(app, ["git", "merge", "c1", "c2", "--into", "c4"])
+
+    assert result.exit_code == 0, result.output
+    out = flat_output(result.output)
+    assert "1 superproject commit(s) from c1 record submodule commits" in out
+    assert "from c2 record" not in out

@@ -16,6 +16,7 @@ chooses loud failure over silent drift.
 
 from __future__ import annotations
 
+import json
 import posixpath
 import re
 from collections.abc import Callable
@@ -2065,6 +2066,210 @@ def transport_submodules_to_host(
             )
 
     return {path: repo for path, repo in located.items() if path}
+
+
+#: Source-container label holding the dangling-gitlink findings still open
+#: (JSON). Rechecked on every later transport from that container and cleared
+#: once they resolve; while set, the container must not be cleaned up (#194).
+DANGLING_GITLINKS_LABEL = "user.jailbee.dangling_gitlinks"
+
+
+@dataclass(frozen=True)
+class DanglingGitlink:
+    """An incoming superproject commit whose gitlink the host cannot resolve.
+
+    `state` is `"missing"` when the host sub-repo lacks the commit object, and
+    `"unreachable"` when the object is there but no ref holds it — git gc may
+    drop it, and a relay to another container (which copies refs) never
+    carries it.
+    """
+
+    commit: str
+    subject: str
+    path: str
+    gitlink: str
+    state: Literal["missing", "unreachable"]
+
+
+def dangling_to_label(items: list[DanglingGitlink]) -> str:
+    """Serialize findings for `DANGLING_GITLINKS_LABEL` ("" when none)."""
+    if not items:
+        return ""
+    return json.dumps(
+        [[d.commit, d.subject, d.path, d.gitlink, d.state] for d in items],
+        separators=(",", ":"),
+    )
+
+
+def dangling_from_label(value: object) -> list[DanglingGitlink]:
+    """Parse `DANGLING_GITLINKS_LABEL`; unset or unreadable entries are dropped."""
+    if not isinstance(value, str) or not value.strip():
+        return []
+    try:
+        rows = json.loads(value)
+    except ValueError:
+        return []
+    found: list[DanglingGitlink] = []
+    for row in rows if isinstance(rows, list) else []:
+        if (
+            isinstance(row, list)
+            and len(row) == 5
+            and all(isinstance(v, str) for v in row)
+            and row[4] in ("missing", "unreachable")
+        ):
+            found.append(DanglingGitlink(row[0], row[1], row[2], row[3], row[4]))
+    return found
+
+
+_RECORD = "\x1e"
+
+
+def _incoming_gitlinks(
+    run: GitRun, root: str, tip: str, exclude: tuple[str, ...]
+) -> list[tuple[str, str, str, str]]:
+    """(commit, subject, path, gitlink) set by commits in `tip --not ...`.
+
+    Merges count against their first parent; each (path, gitlink) once, at
+    the oldest commit. `-z` keeps paths unquoted whatever they contain.
+    """
+    ok, out = run(
+        root,
+        [
+            "log",
+            "-z",
+            "--reverse",
+            "--no-renames",
+            "--raw",
+            "--no-abbrev",
+            "--diff-merges=first-parent",
+            f"--format={_RECORD}%H %s",
+            tip,
+            "--not",
+            "--branches",
+            "--remotes",
+            *exclude,
+        ],
+    )
+    if not ok:
+        return []
+    incoming: list[tuple[str, str, str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    commit = subject = ""
+    tokens = iter(out.split("\0"))
+    for token in tokens:
+        token = token.lstrip("\n")
+        if token.startswith(_RECORD):
+            commit, _, subject = token[len(_RECORD) :].partition(" ")
+            continue
+        if not token.startswith(":"):
+            continue
+        path = next(tokens, "")
+        fields = token[1:].split()
+        if len(fields) < 5 or fields[1] != "160000" or fields[4][:1] not in {"A", "M", "T"}:
+            continue
+        if (path, fields[3]) not in seen:
+            seen.add((path, fields[3]))
+            incoming.append((commit, subject, path, fields[3]))
+    return incoming
+
+
+def find_dangling_gitlinks(
+    repo_root: Path,
+    tip: str,
+    *,
+    exclude: tuple[str, ...] = (),
+    recheck: tuple[DanglingGitlink, ...] = (),
+    published: Callable[[str, str], bool] | None = None,
+    run: GitRun = git.run_capture,
+) -> list[DanglingGitlink]:
+    """Gitlinks the host sub-repos cannot resolve after a transport (#194).
+
+    Checks the gitlinks set by commits reachable from `tip` but from no host
+    branch, remote-tracking ref or `exclude` commit (already checked), plus
+    every finding in `recheck` (an earlier transport's, from the source's
+    label), so a finding stays open until a transport resolves it. A gitlink
+    must name a commit some ref in the host sub-repo holds: a rewritten
+    submodule commit (rebase, amend) that a bump already recorded fails that,
+    as the transport carries refs and no ref holds the old commit any more.
+    `published(path, sha)` asks the source whether the commit is on one of
+    its remote-tracking refs: an upstream commit is fetched from upstream,
+    not carried, so it is no finding.
+
+    Top-level submodules only; a sub-repo the host does not have is skipped,
+    as nothing was transported for it. An unreadable history is no finding.
+    """
+    root = str(repo_root)
+    candidates = [(d.commit, d.subject, d.path, d.gitlink) for d in recheck]
+    known = {(path, gitlink) for _, _, path, gitlink in candidates}
+    candidates += [
+        c for c in _incoming_gitlinks(run, root, tip, exclude) if (c[2], c[3]) not in known
+    ]
+    found: list[DanglingGitlink] = []
+    superproject = superproject_subrepo(repo_root)
+    subs: dict[tuple[str, str], HostSubRepo | None] = {}
+    for commit, subject, path, gitlink in candidates:
+        names = {p: n for n, p in _gitmodules_paths_at(run, root, commit)}
+        name = names.get(path, path)
+        if (path, name) not in subs:
+            try:
+                subs[(path, name)] = locate_host_subrepo(superproject, path, name)
+            except (SubmoduleError, OSError):
+                subs[(path, name)] = None
+        sub = subs[(path, name)]
+        if sub is None:
+            continue
+        present, unreached = run(str(sub.root), ["rev-list", "-n", "1", gitlink, "--not", "--all"])
+        if present and not unreached.strip():
+            continue
+        if published is not None and published(path, gitlink):
+            continue
+        state: Literal["missing", "unreachable"] = "unreachable" if present else "missing"
+        found.append(DanglingGitlink(commit, subject, path, gitlink, state))
+    return found
+
+
+def published_in_container(
+    incus: Incus, container: str, repo_dir: str, *, uid: int
+) -> Callable[[str, str], bool]:
+    """`published` for `find_dangling_gitlinks`: is `sha` on a remote-tracking
+    ref of the container's sub-repo at `path`? Unknown counts as no."""
+    run = _container_runner(incus, container, uid=uid)
+
+    def published(path: str, sha: str) -> bool:
+        ok, out = run(
+            posixpath.join(repo_dir, path),
+            ["for-each-ref", "--count=1", "--contains", sha, "refs/remotes"],
+        )
+        return ok and bool(out.strip())
+
+    return published
+
+
+def format_dangling_gitlinks(items: list[DanglingGitlink], *, source: str) -> str:
+    """The warning for `find_dangling_gitlinks` findings, with the recovery."""
+    where = {"missing": "not on the host", "unreachable": "on no host ref"}
+    lines = [
+        f"{len(items)} superproject commit(s) from {source} record submodule commits that "
+        f"no transported submodule ref holds:"
+    ]
+    lines += [
+        f'  {d.commit[:12]} "{d.subject}": {d.path} -> {d.gitlink[:12]} ({where[d.state]})'
+        for d in items
+    ]
+    lines += [
+        "Checking out such a commit cannot update its submodule; the usual cause is a "
+        "submodule commit rebased or amended after a superproject commit recorded it.",
+        f"Recover while {source} still has the old commits: in {source}, merge each back "
+        "into its submodule branch or keep it on a branch, commit, and transfer again "
+        "(a child sends a new `done`):",
+    ]
+    lines += [
+        f"  git -C {d.path} merge {d.gitlink}   "
+        f"# or: git -C {d.path} branch keep/{d.gitlink[:12]} {d.gitlink}"
+        for d in items
+    ]
+    lines.append("Never rebase or amend a submodule commit a gitlink names; merge instead.")
+    return "\n".join(lines)
 
 
 def _container_subrepo_exists(

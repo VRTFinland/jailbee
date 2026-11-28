@@ -1164,7 +1164,15 @@ merged state.
   with `import` after fixing the cause. When the import succeeded but the
   child is kept anyway (the grant lost `destroy`, or the destroy marker could
   not be set), the report carries `on_done: keep` and `on_done_reason`
-  instead.
+  instead. An import whose superproject commits name submodule commits the
+  host does not hold on a ref (a submodule commit rebased or amended after a
+  bump recorded it; see [git-bridge.md](git-bridge.md#submodules)) still
+  succeeds, but the warning is appended to the `done` body and to the child's
+  status reply, and the child is kept so it can recover the old commits.
+  `import` returns the same warning in its status detail. While the finding
+  is open, a `done` at an already imported SHA transports and checks again
+  instead of reusing the import (a recovery on a submodule branch leaves the
+  superproject SHA unchanged), and `destroy` refuses without `force: true`.
 - **Import.** `import` brings a running child's branch into the orchestrator
   at `refs/jailbee/from/<child>/<branch>`, without merging. The orchestrator
   merges or cherry-picks from that ref itself; conflicts are its to solve.

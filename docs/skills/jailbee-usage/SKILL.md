@@ -347,7 +347,10 @@ max 65536 bytes; conflicts with `--no-autostart`.
 
 Submodules come along automatically (offline) and round-trip through pull/push;
 the host repo's submodules must be initialised first or `jailbee new` hard-fails with
-the fix.
+the fix. Only submodule refs travel, so never rebase or amend a submodule commit a
+superproject gitlink already names (join parallel lines with a merge):
+`fetch`/`checkout`/`pull`/`merge` warn about such dangling gitlinks, and `pull` then
+skips its destroy cleanup so the container can still recover the old commit.
 
 ## Working without a repo config (scratch directories)
 

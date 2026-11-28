@@ -134,6 +134,18 @@ Before `done`, everything is committed on a branch (not a detached HEAD) and
 Fix it and send a new `done` under a new id. Put a summary in the `done`
 body: what changed, tests run, open points.
 
+## Submodule history is append-only
+
+Once a superproject commit records a submodule commit (a gitlink bump), never
+rebase or amend that submodule commit: the import carries submodule refs, so
+the old commit stays behind and the bump points at a commit no other clone
+has. Join parallel lines in a submodule with a merge, and rewrite only
+submodule commits no gitlink names yet. If the `done` status reply (or an
+`import` reply) warns about superproject commits recording submodule commits
+the host lacks, you still hold them: merge each named commit back into the
+submodule branch (`git -C <path> merge <sha>`), or keep it on a branch
+(`git -C <path> branch keep/<sha> <sha>`), commit, and send a new `done`.
+
 If your prompted agent ends without an accepted `done`, Jailbee reports it
 for you: startup failure is `failed`, later death is `blocked`, including
 exit 0, error statuses and signals. It includes status/signal and recent

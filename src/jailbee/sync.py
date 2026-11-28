@@ -18,6 +18,7 @@ from jailbee import git, prompting, submodules
 from jailbee.incus import IncusError
 from jailbee.remote_ssh.session import host_tree_refusal, is_restricted_session
 from jailbee.retry import confirm_retry_quiet, with_remote_retry
+from jailbee.submodules import DanglingGitlink
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -83,6 +84,8 @@ class CheckoutResult:
     created_new: bool
     # Short names of containers whose AHEAD base followed the target branch.
     anchors_refreshed: tuple[str, ...] = ()
+    # Incoming gitlinks the host sub-repos cannot resolve (#194).
+    dangling_gitlinks: tuple[DanglingGitlink, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -118,6 +121,8 @@ class MergeResult:
     pre_merge_head: str | None
     # Short names of containers whose AHEAD base followed the merge target.
     anchors_refreshed: tuple[str, ...] = ()
+    # Incoming gitlinks the host sub-repos cannot resolve (#194).
+    dangling_gitlinks: tuple[DanglingGitlink, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -250,6 +255,8 @@ class SyncRefsResult:
     submodules: tuple[submodules.SubBranchPlacement, ...]
     # Short names of containers whose AHEAD base followed the target branch.
     anchors_refreshed: tuple[str, ...] = ()
+    # Incoming gitlinks the host sub-repos cannot resolve (#194).
+    dangling_gitlinks: tuple[DanglingGitlink, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -335,6 +342,8 @@ class MergeInContainerResult:
     fast_forward_only: bool
     head_oid: str
     submodule_moves: tuple[SubmoduleMove, ...] = ()
+    # Incoming gitlinks the host sub-repos cannot resolve (#194).
+    dangling_gitlinks: tuple[DanglingGitlink, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1554,6 +1563,7 @@ def sync_refs_from_container(
         submodules.transport_submodules_to_host(cfg, incus, full_name, short, repo_dir=repo_dir)
     except submodules.SubmoduleError as exc:
         raise SyncError(str(exc)) from exc
+    dangling = _dangling_gitlinks(cfg, incus, full_name, repo_dir, fetch_result)
 
     target = as_name or _container_pr_branch(incus, full_name) or fetch_result.branch
     fetched_ref = f"refs/jailbee/{short}/{fetch_result.branch}"
@@ -1581,6 +1591,7 @@ def sync_refs_from_container(
         superproject=placement,
         submodules=tuple(sub_placements),
         anchors_refreshed=anchors,
+        dangling_gitlinks=dangling,
     )
 
 
@@ -1892,6 +1903,7 @@ def checkout_from_container(
         head_oid=head_oid,
         created_new=created_new,
         anchors_refreshed=refs.anchors_refreshed,
+        dangling_gitlinks=refs.dangling_gitlinks,
     )
 
 
@@ -1998,8 +2010,54 @@ def checkout_submodules_in_container(
     return resolved, report
 
 
-def _with_anchors(cfg: Config, incus: Incus, result: MergeResult) -> MergeResult:
-    """Re-anchor every container based on the branch the merge landed in."""
+def _dangling_gitlinks(
+    cfg: Config,
+    incus: Incus,
+    container: str,
+    repo_dir: str,
+    fetch_result: FetchResult,
+    *,
+    exclude: tuple[str | None, ...] = (),
+) -> tuple[DanglingGitlink, ...]:
+    """Check the gitlinks just fetched from `container`, after the submodule
+    transport, and keep its `DANGLING_GITLINKS_LABEL` in step (#194).
+
+    The label carries open findings across transports: each one is rechecked
+    until a transport resolves it, however the range of new commits moves
+    (a host branch placed by `fetch`, a later `pull`, a same-SHA `done`).
+    The previous fetch of the same ref (`fetch_result.old_oid`) and the
+    `exclude` commits bound the range of new commits to check.
+    """
+    label = submodules.DANGLING_GITLINKS_LABEL
+    current = incus.config_get(container, label)
+    found = submodules.find_dangling_gitlinks(
+        Path(cfg.repo_root),
+        fetch_result.new_oid,
+        exclude=tuple(x for x in (fetch_result.old_oid, *exclude) if x),
+        recheck=tuple(submodules.dangling_from_label(current)),
+        published=submodules.published_in_container(
+            incus, container, repo_dir, uid=cfg.container_user.uid
+        ),
+    )
+    value = submodules.dangling_to_label(found)
+    if value != (current if isinstance(current, str) else ""):
+        if value:
+            incus.config_set(container, label, value)
+        else:
+            incus.config_unset(container, label)
+    return tuple(found)
+
+
+def _with_anchors(
+    cfg: Config,
+    incus: Incus,
+    result: MergeResult,
+    dangling: tuple[DanglingGitlink, ...],
+) -> MergeResult:
+    """Attach the dangling-gitlink findings, then re-anchor every container
+    based on the branch the merge landed in. `dangling` has no default so
+    every return path of `merge_from_container` has to pass it."""
+    result = replace(result, dangling_gitlinks=dangling)
     if result.into_branch is None:
         return result
     return replace(result, anchors_refreshed=refresh_bases_for(cfg, incus, result.into_branch))
@@ -2082,6 +2140,7 @@ def merge_from_container(
         submodules.transport_submodules_to_host(cfg, incus, full_name, short, repo_dir=repo_dir)
     except submodules.SubmoduleError as exc:
         raise SyncError(str(exc)) from exc
+    dangling = _dangling_gitlinks(cfg, incus, full_name, repo_dir, fetch_result)
 
     if target == current:
         # In-place path: HEAD IS the target branch.
@@ -2107,7 +2166,7 @@ def merge_from_container(
             into_branch=target,
             pre_merge_head=pre_merge_head,
         )
-        return _with_anchors(cfg, incus, result)
+        return _with_anchors(cfg, incus, result, dangling)
 
     # target != current here; both-None is caught by target == current above
     assert target is not None, "both target and current are None — should have merged in place"
@@ -2154,7 +2213,7 @@ def merge_from_container(
             into_branch=target,
             pre_merge_head=pre_merge_head,
         )
-        return _with_anchors(cfg, incus, result)
+        return _with_anchors(cfg, incus, result, dangling)
 
     if not allow_checkout:
         also_ff_always = (
@@ -2186,7 +2245,7 @@ def merge_from_container(
     result = _merge_via_checkout(
         cfg, fetch_result, short, container_branch, fetched_ref, target, pre_merge_head, ff
     )
-    return _with_anchors(cfg, incus, result)
+    return _with_anchors(cfg, incus, result, dangling)
 
 
 def _merge_host_ref(
@@ -3402,6 +3461,17 @@ def merge_container_into_container(
             )
     except submodules.SubmoduleError as exc:
         raise SyncError(str(exc)) from exc
+    # The target's own history was checked when it arrived; only the
+    # source's new commits are this transport's to check.
+    target_head = _container_head_oid(incus, target_full, target_repo_dir, uid=uid)
+    dangling = _dangling_gitlinks(
+        cfg,
+        incus,
+        source_full,
+        source_repo_dir,
+        fetch_result,
+        exclude=(target_head if git.has_commit(cfg.repo_root, target_head) else None,),
+    )
 
     push_result = push_to_container(
         cfg,
@@ -3421,6 +3491,7 @@ def merge_container_into_container(
             container_branch=target_branch,
             fast_forward_only=False,
             head_oid=_container_head_oid(incus, target_full, target_repo_dir, uid=uid),
+            dangling_gitlinks=dangling,
         )
 
     fast_forward_only = _decide_fast_forward_only(
@@ -3468,6 +3539,7 @@ def merge_container_into_container(
                 head_oid,
             )
         ),
+        dangling_gitlinks=dangling,
     )
 
 
@@ -3769,6 +3841,17 @@ def run_post_merge_cleanup(
             deleted_branch=False,
             cleanup_error=None,
             skipped_reason=("merge did not move HEAD — container kept in case of uncommitted work"),
+        )
+    if merge_result.dangling_gitlinks:
+        # The container may be the last holder of the old submodule commits.
+        return CleanupResult(
+            destroyed=False,
+            deleted_branch=False,
+            cleanup_error=None,
+            skipped_reason=(
+                "merged gitlinks name submodule commits the host lacks — container kept "
+                "so they can be recovered"
+            ),
         )
 
     target = merge_result.branch

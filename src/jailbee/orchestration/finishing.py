@@ -42,7 +42,7 @@ def complete(
     ctx: ActionContext, child: Node | None, orchestrator: Node, item: PendingFinish
 ) -> tuple[InboxMessage, str]:
     """Import and mark for later cleanup; never write to an inbox here."""
-    from jailbee import lifecycle, sync
+    from jailbee import lifecycle, submodules, sync
     from jailbee.git import GitError
     from jailbee.orchestration import child_outbox, importing
     from jailbee.orchestration.actions import CHILD_EXEC_TIMEOUT_S, _child_head
@@ -53,6 +53,7 @@ def complete(
     policy = "keep" if child is None else labels.on_done_of(child.config)
     ref: str | None = None
     oid: str | None = None
+    warning: str | None = None
     if child is None:
         error = (
             f"child {item.child_short} no longer exists; its branch is on the host at "
@@ -60,8 +61,14 @@ def complete(
         )
     elif child.config.get(labels.SPAWNED_BY) != orchestrator.full:
         error = f"stale done report: {item.child_short} is no longer this orchestrator's child"
-    elif child.config.get(labels.LAST_IMPORT) == item.done_sha and importing.imported_ref_matches(
-        ctx, orchestrator, f"refs/jailbee/from/{item.child_short}/{item.branch}", item.done_sha
+    elif (
+        child.config.get(labels.LAST_IMPORT) == item.done_sha
+        # Open dangling gitlinks (#194) are rechecked by a new transport: the
+        # recovery (a submodule branch) leaves the superproject SHA unchanged.
+        and not child.config.get(submodules.DANGLING_GITLINKS_LABEL)
+        and importing.imported_ref_matches(
+            ctx, orchestrator, f"refs/jailbee/from/{item.child_short}/{item.branch}", item.done_sha
+        )
     ):
         ref = f"refs/jailbee/from/{item.child_short}/{item.branch}"
         oid = item.done_sha
@@ -88,8 +95,16 @@ def complete(
             ):
                 error = "child branch or HEAD changed during import; send a new done report"
             else:
-                ref, oid = imported.ref, imported.oid
+                ref, oid, warning = imported.ref, imported.oid, imported.warning
     body = item.body
+    dangling_reason: str | None = None
+    if warning is not None:
+        # Only the child may still hold the old submodule commits: keep it.
+        body += "\n\n" + warning
+        dangling_reason = (
+            "submodule gitlinks dangle; recover them in the child before destroying it"
+        )
+        kept_reason = dangling_reason
     if child is not None:
         # The host outbox store answers for a running and a stopped child alike.
         try:
@@ -101,6 +116,9 @@ def complete(
                 kept_reason = child_outbox.describe(child.short, pending)
                 if pending.summaries:
                     body += "\n\n" + "\n".join(pending.summaries)
+    if dangling_reason is not None and kept_reason != dangling_reason:
+        # Another reason (e.g. the child outbox) must not hide this one.
+        kept_reason = f"{dangling_reason}; {kept_reason}"
     if kept_reason is not None:
         body += "\n\n" + kept_reason
         policy = "keep"
@@ -145,6 +163,8 @@ def complete(
         if kept_reason is not None:
             ending += f" ({kept_reason})"
         summary = f"imported into {orchestrator.short} at {str(oid)[:12]}; this container {ending}"
+        if warning is not None:
+            summary += f"\n\n{warning}"
     return msg, summary
 
 

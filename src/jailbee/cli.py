@@ -4618,6 +4618,7 @@ if TYPE_CHECKING:
     from jailbee.registry_cache import CacheProgress, CacheReport
     from jailbee.remote_ssh.repo_scope import RemoteRepoScope
     from jailbee.setup_command import StepKey
+    from jailbee.submodules import DanglingGitlink
     from jailbee.sync import (
         BridgePlan,
         LocalBranchUpdate,
@@ -4892,6 +4893,15 @@ def _print_anchor_refresh(names: tuple[str, ...]) -> None:
     """
     if names:
         info(f"AHEAD base refreshed: {', '.join(names)}")
+
+
+def _print_dangling_gitlinks(items: "tuple[DanglingGitlink, ...]", source: str) -> None:
+    """Warn about incoming gitlinks the host sub-repos cannot resolve (#194)."""
+    found = list(items)
+    if found:
+        from jailbee.submodules import format_dangling_gitlinks
+
+        warn_plain(format_dangling_gitlinks(found, source=source))
 
 
 def _placement_remedy(status: str, *, name: str, short: str) -> str:
@@ -6319,6 +6329,7 @@ def fetch(
     _print_fetch_summary(cfg, short, result.fetch)
     _print_placement_report(result, short)
     _print_anchor_refresh(result.anchors_refreshed)
+    _print_dangling_gitlinks(result.dangling_gitlinks, short)
 
 
 # Top-level alias — hidden from `jailbee --help`; full docstring inherited from `fetch`.
@@ -6416,6 +6427,7 @@ def checkout(
 
     _print_fetch_summary(cfg, short, result.fetch)
     _print_anchor_refresh(result.anchors_refreshed)
+    _print_dangling_gitlinks(result.dangling_gitlinks, short)
     success(f"Now on '{result.branch}' at {result.head_oid[:7]}.")
 
 
@@ -6482,6 +6494,7 @@ def _do_single_pull(
     if allow_checkout and result.into_branch:
         info(f"Now on '{result.into_branch}'.")
     _print_anchor_refresh(result.anchors_refreshed)
+    _print_dangling_gitlinks(result.dangling_gitlinks, short)
 
     cleanup_result = sync.run_post_merge_cleanup(
         cfg,
@@ -8586,6 +8599,7 @@ def _merge_sources_into_target(
             remaining = list(sources[index + 1 :])
             break
         _print_container_merge_result(source, target, result, plain=plain)
+        _print_dangling_gitlinks(result.dangling_gitlinks, source)
         merged.append(source)
 
     _print_merge_summary(target, merged, failure, remaining, plain=plain, branch=branch, ff=ff)
