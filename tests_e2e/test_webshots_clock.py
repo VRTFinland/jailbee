@@ -87,6 +87,38 @@ def test_ready_waits_for_delayed_server_replies(
     )
 
 
+def test_closed_socket_cannot_satisfy_snapshot_readiness(
+    tmp_path: Path, browser: Browser
+) -> None:
+    fixture = Path("website/shots/fixtures/web-home.yaml")
+    web = replace(
+        parse_web(yaml.safe_load(fixture.read_text())["web"]),
+        viewport=(320, 200), scale=1, cursor=[],
+        steps=[("goto", "/"), ("record_start", None), ("wait", 0.1), ("record_stop", None)],
+    )
+
+    class Observe(FrameRecorder):
+        def ready(self, page: Page) -> None:
+            super().ready(page)
+            page.add_init_script("""(() => {
+                const Socket = WebSocket;
+                window.WebSocket = class extends Socket {
+                    constructor(...args) {super(...args); window.activeSocket = this;}
+                };
+            })()""")
+
+        def step(self, page: Page, kind: str) -> None:
+            if kind == "record_start":
+                page.evaluate("activeSocket.close()")
+                page.wait_for_function("activeSocket.readyState === WebSocket.CLOSED", polling=10)
+                assert page.evaluate("__webshotsClock.ready(1)") is False
+
+    # No further frame is allowed to use the closed connection's cached sequence.
+    with pytest.raises(RuntimeError, match="I/O did not settle"):
+        run(load_world(fixture), RunOptions(web, tmp_path, browser=browser),
+            Observe(tmp_path / "clip.mp4", fps=10))
+
+
 def test_replay_waits_for_every_delayed_append(
     tmp_path: Path, browser: Browser, monkeypatch: pytest.MonkeyPatch
 ) -> None:
