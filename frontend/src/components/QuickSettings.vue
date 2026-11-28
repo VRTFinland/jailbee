@@ -8,7 +8,7 @@ import StatusChip from "./ui/StatusChip.vue"
 import {agentStatus} from "./ui/status"
 import type {RenderedEntry} from "../protocol"
 import Icon from "./ui/Icon.vue"
-import {settings, updateSettings} from "../settings"
+import {INTERFACE_SCALES, PALETTES, PALETTE_LABELS, settings, updateSettings, type Theme} from "../settings"
 import IconButton from "./ui/IconButton.vue"
 import MenuRow from "./ui/MenuRow.vue"
 import Dialog from "./ui/Dialog.vue"
@@ -17,6 +17,13 @@ import AccountsView from './AccountsView.vue'
 import type {ActionMenuItem} from "../protocol"
 import EgressPanel from './EgressPanel.vue'
 
+const nextTheme = computed<Theme>(() => settings.theme === 'auto' ? 'light' : settings.theme === 'light' ? 'dark' : 'auto')
+const nextPalette = computed(() => PALETTES[(PALETTES.indexOf(settings.palette) + 1) % PALETTES.length]!)
+const scaleIndex = computed(() => INTERFACE_SCALES.indexOf(settings.interfaceScale))
+function stepScale(direction: -1 | 1) {
+    const scale = INTERFACE_SCALES[scaleIndex.value + direction]
+    if (scale !== undefined) updateSettings({interfaceScale: scale})
+}
 const actionView = ref<'accounts' | 'help' | null>(null)
 const shortcutsOpen = ref(false)
 function globalAction(item: ActionMenuItem) {
@@ -156,7 +163,7 @@ const promptRowsKey = computed(() => JSON.stringify(prompts.value.map(prompt => 
 watch(() => [sessionRowsKey.value, promptRowsKey.value, props.canJumpToEnd, props.followCount, props.followAttention, settings.showTitleBar], () => {
     if (open.value) void nextTick(paginate)
 }, {flush: "post"})
-watch(() => [props.context, settings.bodyFontSize, settings.displayProfile], () => {
+watch(() => [props.context, settings.bodyFontSize, settings.displayProfile, settings.interfaceScale], () => {
     page.value = 0
     void nextTick(paginate)
 })
@@ -224,6 +231,12 @@ onBeforeUnmount(() => {
             :variant="settings.showTitleBar ? 'text' : 'tonal'" aria-haspopup="dialog" :aria-expanded="open" /></template>
 
             <template v-if="view === 'main'">
+            <div role="group" aria-label="Display shortcuts" class="menu-row display-shortcuts">
+                <IconButton icon="theme-toggle" :label="`Theme: ${settings.theme}. Switch to ${nextTheme}`" @click="updateSettings({theme: nextTheme})" />
+                <IconButton icon="palette-toggle" :label="`Palette: ${PALETTE_LABELS[settings.palette]}. Switch to ${PALETTE_LABELS[nextPalette]}`" @click="updateSettings({palette: nextPalette})" />
+                <IconButton icon="remove" :label="`Interface scale: ${settings.interfaceScale}%. Decrease scale`" :disabled="scaleIndex === 0" @click="stepScale(-1)" />
+                <IconButton icon="add" :label="`Interface scale: ${settings.interfaceScale}%. Increase scale`" :disabled="scaleIndex === INTERFACE_SCALES.length - 1" @click="stepScale(1)" />
+            </div>
             <template v-if="context">
                 <div v-if="context === 'containers'" role="group" aria-label="Container filter">
                     <MenuRow action v-for="filter in filters" :key="filter.value" type="button" class="menu-row" :selected="settings.containerFilter === filter.value"
@@ -294,6 +307,7 @@ onBeforeUnmount(() => {
 .follow-count { position: absolute; top: 0; right: 0; pointer-events: none; min-width: var(--md-space-16); text-align: center; border-radius: var(--md-shape-full); background: var(--md-surface-container-highest); color: var(--md-on-surface); font-size: var(--md-type-label-small-size); }
 .follow-count.attention { min-height: var(--md-space-16); border: 1px solid var(--md-on-surface); background: var(--md-primary); color: var(--md-on-primary); }
 .menu-row[hidden], .menu-pages[hidden] { display: none; }
+.display-shortcuts { display: flex; justify-content: space-around; gap: var(--md-space-4); }
 .session-row { gap: var(--md-space-8); }
 .session-row > span:last-child { min-width: 0; flex: 1; }
 .session-row > span:last-child > span, .session-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
