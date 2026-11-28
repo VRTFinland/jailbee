@@ -209,7 +209,8 @@ make docs-serve    # preview the docs alone
 Before making or editing a YouTube video or Short, read
 [`website/video/README.md`](website/video/README.md). It covers the render
 pipeline, pinning scene beats to spoken words, the burned-in Short captions
-and the layout band they need, and the new-episode checklist.
+and the layout band they need, and the new-episode checklist. For seeded web
+clips, read [`website/webshots/README.md`](website/webshots/README.md).
 
 ### Writing news articles
 

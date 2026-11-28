@@ -30,28 +30,9 @@ def resample_indices(timestamps: list[float], *, duration: float, fps: int) -> l
     ]
 
 
-def logical_timestamps(timestamps: list[float], anchors: list[tuple[float, float]]) -> list[float]:
-    """Map CDP wall timestamps onto the runner's piecewise-linear timeline."""
-    if not anchors or any(b[0] < a[0] or b[1] < a[1] for a, b in itertools.pairwise(anchors)):
-        raise ValueError("timeline anchors must be ordered")
-    walls = [anchor[0] for anchor in anchors]
-    result = []
-    for timestamp in timestamps:
-        i = bisect_right(walls, timestamp) - 1
-        if i < 0:
-            result.append(anchors[0][1])
-        elif i >= len(anchors) - 1:
-            result.append(anchors[-1][1])
-        else:
-            wall, logical = anchors[i]
-            next_wall, next_logical = anchors[i + 1]
-            result.append(
-                logical + (next_logical - logical) * (timestamp - wall) / (next_wall - wall)
-            )
-    return result
-
-
-def cache_key(fixture: Path, assets: Path) -> str:
+def cache_key(
+    fixture: Path, assets: Path, *, source_root: Path | None = None, fps: int = 30
+) -> str:
     """Hash file names and contents, not timestamps, including the fixture."""
     digest = hashlib.sha256()
 
@@ -63,8 +44,16 @@ def cache_key(fixture: Path, assets: Path) -> str:
         digest.update(data)
 
     add("fixture", fixture.read_bytes())
+    add("fps", str(fps).encode())
     for path in sorted(p for p in assets.rglob("*") if p.is_file()):
-        add(path.relative_to(assets).as_posix(), path.read_bytes())
+        add("assets/" + path.relative_to(assets).as_posix(), path.read_bytes())
+    source_root = source_root or Path(__file__).resolve().parents[2]
+    paths = [source_root / "website/shots/fixture.py"]
+    paths.extend((source_root / "website/webshots").glob("*.py"))
+    paths.extend((source_root / "website/webshots").glob("*.js"))
+    paths.extend((source_root / "src/jailbee/web").rglob("*.py"))
+    for path in sorted(p for p in paths if p.is_file()):
+        add(path.relative_to(source_root).as_posix(), path.read_bytes())
     return digest.hexdigest()
 
 
@@ -96,7 +85,6 @@ class ScreencastRecorder:
         self._bytes = 0
         self._error: Exception | None = None
         self._started = 0.0
-        self._anchors: list[tuple[float, float]] = []
         self.marks: dict[str, float] = {}
         self._size: tuple[int, int] | None = None
         self._viewport: tuple[int, int, float] | None = None
@@ -133,8 +121,7 @@ class ScreencastRecorder:
             round(self._viewport[1] * self._viewport[2]),
         )
         self._started = logical_time
-        self._anchors = [(time.monotonic(), 0.0)]
-        self._wall_started = self._anchors[0][0]
+        self._wall_started = time.monotonic()
         self._capture_count = 0
         self._dirty = True
         self._next_capture = 0.0
@@ -144,7 +131,6 @@ class ScreencastRecorder:
             self.session.send("Page.startScreencast", {"format": "jpeg", "quality": 90})
             self.capture(force=True)
             self._wall_started = self._frames[-1][0]
-            self._anchors = [(self._wall_started, 0.0)]
             self._capture_count = 0
         except BaseException:
             self.close()
@@ -188,15 +174,6 @@ class ScreencastRecorder:
         self._store(time.monotonic(), base64.b64decode(data))
         self._capture_count += 1
         self._next_capture = started + 1 / self.fps
-
-    def advance(self, logical_time: float) -> None:
-        """Anchor a step boundary in the runner's absolute logical timeline."""
-        if self.session is None:
-            raise RuntimeError("recording is not active")
-        relative = logical_time - self._started
-        if not math.isfinite(relative) or relative < self._anchors[-1][1]:
-            raise ValueError("logical time must be finite and nondecreasing")
-        self._anchors.append((max(time.monotonic(), self._anchors[-1][0]), relative))
 
     def mark(self, name: str, logical_time: float) -> float:
         if self.session is None:

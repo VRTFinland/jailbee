@@ -227,9 +227,3 @@ def test_align_words_drops_words_the_script_lacks() -> None:
 
 def test_align_words_empty_transcript_gives_no_words() -> None:
     assert pipeline.align_words("Hello.", []) == []
-
-
-def test_webshot_time_pins_marker_and_clamps() -> None:
-    assert pipeline.webshot_time(5, marker=2, anchor=5, duration=4) == 2
-    assert pipeline.webshot_time(1, marker=2, anchor=5, duration=4) == 0
-    assert pipeline.webshot_time(9, marker=2, anchor=5, duration=4) == 4

@@ -51,7 +51,6 @@ class Recorder(Protocol):
     def ready(self, page: Page) -> None: ...
     def step(self, page: Page, kind: str) -> None: ...
     def start(self, logical_time: float) -> None: ...
-    def advance(self, logical_time: float) -> None: ...
     def mark(self, name: str, logical_time: float) -> float: ...
     def stop(self, logical_time: float) -> dict[str, float]: ...
     def close(self) -> None: ...
@@ -68,9 +67,6 @@ class NullRecorder:
 
     def start(self, logical_time: float) -> None:
         self._start_time = logical_time
-
-    def advance(self, logical_time: float) -> None:
-        pass
 
     def mark(self, name: str, logical_time: float) -> float:
         return logical_time - self._start_time
@@ -96,6 +92,9 @@ class Environment:
 @contextmanager
 def environment(world: World, options: RunOptions) -> Iterator[Environment]:
     """Own the throwaway database, server and browser for one fixture run."""
+    built = assets.default_static_dir()
+    if not assets.frontend_built(built):
+        raise ValueError(f"browser app is not built ({built}); run make web first")
     now = world.now or START
     clock = FakeClock(now)
     initial = Snapshot(seq=1, gathered_at=now, git_enabled=False, groups=world.groups)
@@ -123,8 +122,9 @@ def environment(world: World, options: RunOptions) -> Iterator[Environment]:
         )
         _ensure_schema(engine)
         static = root / "static"
-        shutil.copytree(assets.default_static_dir(), static)
-        # Bootstrap is same-origin and contains no token: the URL fragment supplies it.
+        shutil.copytree(built, static)
+        # Login and clock scripts rely on CSP script-src 'self', not inline-script access.
+        # Bootstrap contains no token: the URL fragment supplies it.
         (static / "webshots-login.html").write_text(
             '<!doctype html><script src="/webshots-login.js"></script>', encoding="utf-8"
         )
@@ -360,7 +360,11 @@ class _Steps:
             self.wait(arg)
         elif kind == "shot":
             path = self.options.output / f"{arg}.png"
-            page.screenshot(path=str(path))
+            if self.cursor:
+                with self.cursor.hidden():
+                    page.screenshot(path=str(path))
+            else:
+                page.screenshot(path=str(path))
             self.stills.append(path)
         elif kind == "mark":
             if arg in self.marks:
@@ -455,10 +459,18 @@ def run(world: World, options: RunOptions, recorder: Recorder) -> RunResult:
         active = False
         started = False
         finished = False
+        seen_marks: set[str] = set()
         try:
             recorder.ready(env.page)
             if recording_steps and not isinstance(recorder, NullRecorder):
-                state.cursor = Cursor(wait=lambda ms: state.wait(ms / 1000))
+                state.cursor = Cursor(
+                    wait=lambda ms: state.wait(ms / 1000),
+                    capture_click=lambda: (
+                        state.recorder.capture(force=True)
+                        if state.recorder is not None and hasattr(state.recorder, "capture")
+                        else None
+                    ),
+                )
                 state.cursor.ready(env.page)
             for index, (kind, argument) in enumerate(options.web.steps):
                 state.visible = options.web.cursor[index] if options.web.cursor else True
@@ -478,17 +490,15 @@ def run(world: World, options: RunOptions, recorder: Recorder) -> RunResult:
                     active = False
                     finished = True
                 elif kind == "mark":
-                    if argument in state.marks:
+                    if argument in seen_marks:
                         raise ValueError(f"duplicate mark: {argument}")
-                    state.marks[argument] = (
-                        recorder.mark(argument, state.elapsed) if active else state.elapsed
-                    )
+                    seen_marks.add(argument)
+                    if active:
+                        state.marks[argument] = recorder.mark(argument, state.elapsed)
+                    elif not recording_steps:
+                        state.marks[argument] = state.elapsed
                 else:
-                    if active:
-                        recorder.advance(state.elapsed)
                     state.dispatch(kind, argument)
-                    if active:
-                        recorder.advance(state.elapsed)
                 recorder.step(env.page, kind)
             if started and not finished:
                 raise ValueError("record_start without record_stop")

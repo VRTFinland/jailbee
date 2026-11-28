@@ -55,7 +55,9 @@ def main() -> None:
         if recording and (output / "clip.mp4").is_file() and (output / "markers.json").is_file():
             from jailbee.web.assets import default_static_dir
 
-            (output / "cache-key").write_text(cache_key(fixture, default_static_dir()) + "\n")
+            (output / "cache-key").write_text(
+                cache_key(fixture, default_static_dir(), fps=args.fps) + "\n"
+            )
         for still in result.stills:
             print(still)
 
