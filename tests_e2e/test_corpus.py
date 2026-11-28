@@ -8,8 +8,11 @@ everything else a model wrote may change with the next recording.
 
 from __future__ import annotations
 
+import base64
 import json
 import shutil
+import struct
+import zlib
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -225,12 +228,18 @@ def test_reader_loads_pasted_and_expanded_tool_images(
             ),
         },
     }
+    def chunk(kind: bytes, payload: bytes) -> bytes:
+        return struct.pack(">I", len(payload)) + kind + payload + struct.pack(">I", zlib.crc32(kind + payload))
+
+    pixels = (b"\x00" + b"\x80\x40\x20" * 1600) * 1000
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1600, 1000, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b"")
+    large = {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": base64.b64encode(png).decode()}}
     records = [
         {
             "type": "user",
             "message": {
                 "role": "user",
-                "content": [{"type": "text", "text": "Image prompt"}, image],
+                "content": [{"type": "text", "text": "Image prompt"}, image, large],
             },
         },
         {
@@ -272,9 +281,13 @@ def test_reader_loads_pasted_and_expanded_tool_images(
     page.goto(f"{server.url}/#/repos/work/sessions/claude/{session}")
     call = page.locator(".tool-call")
     expect(call).to_be_visible()
-    pasted = page.get_by_role("button", name="Open image full size")
+    pasted = page.get_by_role("button", name="Open image full size").first
     expect(pasted).to_be_visible()
-    assert len(requests) == 1 and requests[0].status == 200
+    expect(page.get_by_role("button", name="Open image full size")).to_have_count(2)
+    assert len(requests) == 2 and all(response.status == 200 for response in requests)
+    expect(pasted.locator("img")).to_have_js_property("naturalWidth", 1)
+    box = pasted.bounding_box()
+    assert box and box["width"] >= 44 and box["height"] >= 44
     before = page.evaluate("window.scrollY")
     pasted.click()
     dialog = page.get_by_role("dialog", name="Image")
@@ -282,8 +295,17 @@ def test_reader_loads_pasted_and_expanded_tool_images(
     dialog.get_by_role("button", name="Close image").click()
     expect(dialog).to_have_count(0)
     assert page.evaluate("window.scrollY") == before
-    assert len(requests) == 1
+    large_button = page.get_by_role("button", name="Open image full size").nth(1)
+    expect(large_button.locator("img")).to_have_js_property("naturalWidth", 1600)
+    large_button.click()
+    viewport = dialog.get_by_role("region", name="Original size image, scroll to inspect")
+    full = viewport.locator("img")
+    expect(full).to_have_js_property("naturalWidth", 1600)
+    assert full.bounding_box()["width"] == 1600
+    assert viewport.evaluate("e => e.scrollWidth > e.clientWidth")
+    dialog.get_by_role("button", name="Close image").click()
+    assert len(requests) == 2
     call.locator(".tool-summary").click()
     expect(call.get_by_text("tool text")).to_be_visible()
     expect(call.get_by_role("button", name="Open image full size")).to_be_visible()
-    assert len(requests) == 2 and requests[1].status == 200
+    assert len(requests) == 3 and requests[2].status == 200

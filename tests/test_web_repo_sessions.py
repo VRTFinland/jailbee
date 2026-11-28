@@ -383,12 +383,17 @@ def test_image_media_types_and_stale_record(
             f"{image['offset']}/{image['block']}/{image['digest']}"
         )
         assert client.get(url).headers["content-type"] == media
-        record["message"]["content"] = []
-        with path.open("r+b") as stream:
-            stream.seek(image["offset"])
-            stream.truncate()
-            stream.write((json.dumps(record) + "\n").encode())
-        assert client.get(url).status_code == 404
+        for source in (
+            {"type": "base64", "media_type": "image/svg+xml", "data": "aGVsbG8="},
+            {"type": "file", "path": "/etc/passwd"},
+            {"type": "base64", "media_type": media, "data": "not base64!"},
+        ):
+            record["message"]["content"][0]["source"] = source
+            with path.open("r+b") as stream:
+                stream.seek(image["offset"])
+                stream.truncate()
+                stream.write((json.dumps(record) + "\n").encode())
+            assert client.get(url).status_code == 404
 
 
 def test_a_changed_transcript_is_reread(client: TestClient, home: Path) -> None:

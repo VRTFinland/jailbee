@@ -27,7 +27,7 @@ All live in `src/components/ui/`.
 | Job | Primitive | Notes |
 |---|---|---|
 | A collapsible tool summary | `Disclosure` | `label`, `error`, `v-model:open`; bundled chevron, monospace summary and tonal surface. |
-| A pasted transcript image | `TranscriptImage` | Lazy authenticated fetch, bounded thumbnail and full-size `Dialog` preserving reader scroll. The Images gallery group covers every theme and profile; images are not recoloured or animated for e-ink. |
+| A pasted transcript image | `TranscriptImage` | Lazy authenticated fetch, bounded thumbnail with a minimum touch target, and a scrollable original-pixel image in a `Dialog` preserving reader scroll. The Images gallery group covers every theme and profile; images are not recoloured or animated for e-ink. |
 | A transcript entry | `TranscriptEntry` | `kind` user/assistant/thinking/orphan and `meta`; user prompts use primary-container, meta uses a quiet hairline. Sanitised Markdown remains document content in its slot, not primitive internals. The containing view owns outer entry spacing. |
 | A command with a text label | `Button` | `variant`: `primary` (one per screen), `tonal`, `text`, `danger`. Optional leading `icon`. `type="submit"` inside a form. |
 | A command shown only as an icon | `IconButton` | `label` is required and becomes the accessible name. The hit target is `--md-target-min`. `variant="text"` is transparent; `variant="tonal"` gives floating controls an opaque surface and an e-ink hairline. In the e-ink theme or profile a disabled icon button keeps its space but draws no glyph or outline. |

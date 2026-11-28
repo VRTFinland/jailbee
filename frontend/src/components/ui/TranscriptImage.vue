@@ -43,10 +43,12 @@ onBeforeUnmount(() => {
         <Dialog v-if="image" title="Image" close-label="Close image" preserve-scroll>
             <template #trigger>
                 <button class="image-trigger ui-focus-ring" type="button" aria-label="Open image full size">
-                    <img :src="image" alt="Pasted image" loading="lazy">
+                    <img :src="image" alt="Pasted image" loading="lazy" @error="image = null; failed = true">
                 </button>
             </template>
-            <img class="full-image" :src="image" alt="Pasted image full size">
+            <div class="image-viewport" tabindex="0" role="region" aria-label="Original size image, scroll to inspect">
+                <img class="full-image" :src="image" alt="Pasted image full size">
+            </div>
         </Dialog>
         <p v-else-if="failed">Image unavailable.</p>
         <p v-else>Loading image...</p>
@@ -55,7 +57,8 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .transcript-image { max-width: 100%; }
-.image-trigger { display: block; max-width: 100%; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.image-trigger { display: block; min-width: var(--md-target-min); min-height: var(--md-target-min); max-width: 100%; padding: 0; border: 0; background: transparent; cursor: pointer; }
 .image-trigger img { display: block; max-width: 100%; max-height: var(--md-layout-image-height); object-fit: contain; }
-.full-image { display: block; max-width: 100%; height: auto; }
+.image-viewport { overflow: auto; max-height: var(--md-layout-image-height); }
+.full-image { display: block; max-width: none; height: auto; }
 </style>
