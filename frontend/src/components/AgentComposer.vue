@@ -39,21 +39,23 @@ watch(files, (current) => {
     previews.value = current.map(file => /^(image\/(png|jpeg|gif|webp))$/.test(file.type) && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file) : '')
 }, {immediate: true})
 onBeforeUnmount(() => previews.value.forEach(url => { if (url) URL.revokeObjectURL(url) }))
-const requestTooLarge = ref(false)
+const requestBaseSize = ref(0)
 const validatingRequest = ref(false)
 let validationGeneration = 0
-watch([files, text, () => props.maxRequestBytes], async ([current, draft, limit]) => {
+watch([files, () => props.maxRequestBytes], async ([current, limit]) => {
     const generation = ++validationGeneration
-    if (!current.length || limit === undefined) { requestTooLarge.value = false; validatingRequest.value = false; return }
+    if (!current.length || limit === undefined) { requestBaseSize.value = 0; validatingRequest.value = false; return }
     validatingRequest.value = true
     const form = new FormData()
-    form.append('text', draft)
+    form.append('text', '')
     current.forEach(file => form.append('files', file))
     const size = (await new Request('http://localhost/', {method: 'POST', body: form}).blob()).size
-    if (generation === validationGeneration) { requestTooLarge.value = size > limit; validatingRequest.value = false }
+    if (generation === validationGeneration) { requestBaseSize.value = size; validatingRequest.value = false }
 }, {immediate: true})
+const textBytes = computed(() => new TextEncoder().encode(text.value.replace(/\r\n|\r|\n/g, '\r\n')).length)
+const requestTooLarge = computed(() => props.maxRequestBytes !== undefined && requestBaseSize.value + textBytes.value > props.maxRequestBytes)
 const errors = computed(() => {
-    let total = new TextEncoder().encode(text.value).length
+    let total = textBytes.value
     return files.value.map((file, index) => {
         total += file.size
         if (props.maxFileBytes !== undefined && file.size > props.maxFileBytes) return 'File exceeds upload size limit'

@@ -4,7 +4,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import Page, expect
+from playwright.sync_api import FilePayload, Page, expect
 
 from tests_e2e.server import E2EServer
 from tests_e2e.test_answer_panel import open_questions
@@ -28,10 +28,11 @@ def test_attachment_chip_retains_file_after_failed_send(
 def test_multiple_attachments_and_drop(page: Page, make_server: Callable[..., E2EServer], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     open_questions(page, make_server, tmp_path, monkeypatch)
     page.get_by_role("button", name="Write message").click()
-    page.locator('input[type="file"]').set_input_files([
+    files: list[FilePayload] = [
         {"name": "one.txt", "mimeType": "text/plain", "buffer": b"one"},
         {"name": "two.txt", "mimeType": "text/plain", "buffer": b"two"},
-    ])
+    ]
+    page.locator('input[type="file"]').set_input_files(files)
     expect(page.get_by_text("one.txt (3 bytes)")).to_be_visible()
     expect(page.get_by_text("two.txt (3 bytes)")).to_be_visible()
     page.locator('.composer').evaluate('''el => {
@@ -51,11 +52,12 @@ def test_image_paste_keeps_text_paste_unblocked(page: Page, make_server: Callabl
     field = page.get_by_role("textbox", name="Message agent")
     field.evaluate('''el => {
         const dt = new DataTransfer();
-        dt.items.add(new File(['image'], 'paste.png', {type: 'image/png'}));
+        const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a6r8AAAAASUVORK5CYII='), c => c.charCodeAt(0));
+        dt.items.add(new File([png], 'paste.png', {type: 'image/png'}));
         dt.setData('text/plain', 'ordinary text');
         el.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData: dt}));
     }''')
-    expect(page.get_by_text("paste.png (5 bytes)")).to_be_visible()
+    expect(page.get_by_text("paste.png", exact=False)).to_be_visible()
     field.fill("ordinary text")
     expect(field).to_have_value("ordinary text")
 

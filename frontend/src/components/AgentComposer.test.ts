@@ -42,6 +42,28 @@ it("previews safe images and revokes object URLs on removal", async () => {
     vi.unstubAllGlobals()
 })
 
+it("reuses multipart framing when the draft changes", async () => {
+    const blob = vi.spyOn(Request.prototype, 'blob')
+    const file = new File(['x'], 'a.txt')
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true, attachments: [file], maxRequestBytes: 10000}})
+    await vi.waitFor(() => expect(blob).toHaveBeenCalledTimes(1))
+    await w.get('textarea').setValue('first')
+    await w.get('textarea').setValue('second\nline')
+    expect(blob).toHaveBeenCalledTimes(1)
+    w.unmount()
+    blob.mockRestore()
+})
+
+it("counts CRLF normalization in multipart text", async () => {
+    const file = new File(['x'], 'a.txt')
+    const form = new FormData()
+    form.append('text', '')
+    form.append('files', file)
+    const base = (await new Request('http://localhost/', {method: 'POST', body: form}).blob()).size
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true, attachments: [file], draft: 'a\nb', maxRequestBytes: base + 3}})
+    await vi.waitFor(() => expect(w.get('[role=alert]').text()).toContain('request size'))
+})
+
 it("includes UTF-8 text bytes in the request limit", async () => {
     const file = new File(['x'], 'a.txt')
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true, attachments: [file], draft: 'éé', maxRequestBytes: 4}})
