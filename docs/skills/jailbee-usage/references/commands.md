@@ -449,10 +449,21 @@ suggestions, in its own style, instead of a generic router message.
 
 Host-side only; included in every install. Full guide: `docs/web-dashboard.md`.
 
-Transcript Markdown links and bare HTTP(S) URLs open in a new tab with safe link
-attributes. Bare links exclude sentence punctuation, preserve balanced parentheses,
-keep surrounding Markdown emphasis (including `**see https://example.com**`),
-and leave code spans, fenced code and non-allowlisted schemes as text.
+HTTP(S) links open in a new tab. In an attributed transcript, path links and
+path-like inline code open container files in a drawer. Relative paths use the
+session working directory; absolute and `~/` paths work too. Markdown file links
+resolve relative to that file's folder. Line targets include `#L42`, `#L42-L50`,
+`:42` and `:42:7` (column ignored). **Files** on a running container opens a
+folder browser at its checkout; the drawer can be minimized or maximized, opens
+maximized on phones, and browser Back traverses opened files. Markdown supports
+rendered and source views; large or binary files can be downloaded within the limit.
+
+`remote.web.files` is host-global: `enabled` defaults to true, `max_view_mib` to
+2, `max_download_mib` to 50 and `max_dir_entries` to 2000. Limits are positive;
+the download limit must be at least the view limit. Restart the web server after
+changes. Disabling it removes file links and makes endpoints return 404. Reads use
+the container user, existing web authentication and repository scope, and never
+start stopped containers. The full guide covers listing, security and navigation.
 The transcript reader can message its live Claude session when
 `remote.web.agent_chat` is enabled (the default; set it to false to opt out). Messages use the same tmux paste
 boundary as `jailbee agent say`, including multi-line text and busy sessions.

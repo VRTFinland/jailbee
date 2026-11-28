@@ -3797,7 +3797,9 @@ Server keys:
 | `files.max_download_mib` | `50` | Maximum download size in MiB; must be at least `max_view_mib`. |
 | `files.max_dir_entries` | `2000` | Maximum folder entries returned by the file browser. |
 
-File limits must be positive integers. Unlike `remote.ssh.files` (the SFTP/SCP
+File limits must be positive integers. Restart the web server after changing them.
+See [Container files](web-dashboard.md#container-files) for the browser reader.
+Unlike `remote.ssh.files` (the SFTP/SCP
 policy switch), `remote.web.files` is a settings block for the browser reader.
 Reads require the same authenticated session and repository scope as transcripts;
 they never run as root or start a stopped container.

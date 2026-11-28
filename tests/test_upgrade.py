@@ -79,6 +79,13 @@ def test_manifest_is_ascending_and_well_formed() -> None:
     assert _manifest_shape_errors(UPGRADE_NOTES) == []
 
 
+def test_container_file_guidance_is_advised_on_upgrade() -> None:
+    from jailbee.upgrade import Watermark, pending
+
+    owed = pending("1.8.10", {"apply": Watermark((1, 8, 9), observed=True)})
+    assert any("container file" in reason for item in owed.actions for reason in item.reasons)
+
+
 def test_remote_settings_upgrade_notes_separate_shell_and_skill_updates():
     from jailbee.upgrade import UPGRADE_NOTES
 

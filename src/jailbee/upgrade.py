@@ -638,6 +638,13 @@ UPGRADE_NOTES: tuple[UpgradeNote, ...] = (
     UpgradeNote(
         version=(1, 8, 10),
         actions=frozenset({"apply"}),
+        reason=(
+            "`jailbee apply` syncs skills describing container file links and the web file reader"
+        ),
+    ),
+    UpgradeNote(
+        version=(1, 8, 10),
+        actions=frozenset({"apply"}),
         reason="Claude's JailBee inbox plugin needs a managed settings mount",
     ),
     UpgradeNote(
