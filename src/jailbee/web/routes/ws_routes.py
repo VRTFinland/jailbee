@@ -171,16 +171,20 @@ async def _push(
             subscriber.resolutions.clear()
             for update in [*actions.updates(), *actions.question_updates()]:
                 await outbox.send(update)
-        notices = UserNotifications(
-            entries=[
-                entry
-                for entry in ctx.hub.source.notifications().values()
-                if ctx.scope.allows(entry.prefix)
-            ]
-        )
-        if notices != last_notifications and (notices.entries or last_notifications is not None):
-            await outbox.send(notices)
-        last_notifications = notices
+        # Only once the service's authoritative replay arrived, and then even
+        # empty: the browser treats its first notifications message as history
+        # already seen and only shows later changes.
+        if ctx.hub.source.notification_connection() is not None:
+            notices = UserNotifications(
+                entries=[
+                    entry
+                    for entry in ctx.hub.source.notifications().values()
+                    if ctx.scope.allows(entry.prefix)
+                ]
+            )
+            if notices != last_notifications:
+                await outbox.send(notices)
+            last_notifications = notices
         snapshot = ctx.hub.latest()
         # Notification-only wakes must not recalculate time-varying card ages
         # and enqueue a duplicate of the previous gathered page.

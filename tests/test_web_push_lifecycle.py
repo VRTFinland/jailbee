@@ -243,7 +243,14 @@ def test_state_service_resolution_reaches_the_device_as_a_close(tmp_path: Path) 
     from tests.web_fakes import snapshot, wait_until
 
     sent: list[dict[str, Any]] = []
-    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+
+    class ReplayedFactory(FakeSourceFactory):
+        def __call__(self, callback):  # type: ignore[no-untyped-def]
+            source = super().__call__(callback)
+            source.notification_generation = 1  # the service's replay is in
+            return source
+
+    factory = ReplayedFactory(initial=snapshot("alpha-one"))
     app = create_app(
         WebDeps(
             snapshot_source=factory,

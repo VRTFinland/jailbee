@@ -383,6 +383,7 @@ def test_user_notifications_and_resolutions_are_forwarded_and_scoped(started, fa
     with client.websocket_connect("/api/ws") as ws:
         ws.send_text(auth(token))
         assert ws.receive_json()["type"] == "hello"
+        factory.only.notification_generation = 1
         factory.only.user_notifications = {
             "wait": UserNotification(
                 "wait",
@@ -411,3 +412,30 @@ def test_user_notifications_and_resolutions_are_forwarded_and_scoped(started, fa
         ws.send_json({"type": "resolve_notification", "v": PROTOCOL_VERSION, "key": "wait"})
         assert receive_notifications()["entries"][0]["resolved"] is True
         assert factory.only.user_notifications["hidden"].resolved is False
+
+
+@pytest.mark.timeout(5)
+def test_notification_replay_waits_for_the_service_and_is_sent_even_when_empty(started, factory):
+    from jailbee.state_service.protocol import UserNotification
+    from tests.web_fakes import START
+
+    client, token = started
+    with client.websocket_connect("/api/ws") as ws:
+        ws.send_text(auth(token))
+        assert ws.receive_json()["type"] == "hello"
+        factory.only.notification_generation = None
+        factory.only.push(snapshot("alpha-one"))
+        while (first := ws.receive_json())["type"] != "front_page":
+            assert first["type"] != "notifications", "no replay before the service's"
+        factory.only.notification_generation = 1
+        factory.only.push(snapshot("alpha-one"))
+        while (message := ws.receive_json())["type"] != "notifications":
+            pass
+        assert message["entries"] == []
+        factory.only.user_notifications = {
+            "new": UserNotification("new", "agent", "alpha-one", None, "Hi", None, START)
+        }
+        factory.only.push(snapshot("alpha-one"))
+        while (message := ws.receive_json())["type"] != "notifications":
+            pass
+        assert [entry["key"] for entry in message["entries"]] == ["new"]

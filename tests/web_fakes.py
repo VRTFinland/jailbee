@@ -60,7 +60,8 @@ class FakeSnapshotSource:
     user_notifications: dict[str, Any] = field(default_factory=dict)
     history: ResourceHistory = field(default_factory=ResourceHistory)
 
-    notification_generation: int | None = 1
+    # None until a test simulates the state service's notification replay.
+    notification_generation: int | None = None
 
     def notification_connection(self) -> int | None:
         return self.notification_generation

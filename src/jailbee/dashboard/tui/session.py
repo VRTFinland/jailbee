@@ -570,6 +570,7 @@ class DashboardSession:
         self.scope = scope
         self.engine = startup.engine
         self.client = startup.client
+        self._notices_primed = False
         self.desktop_notifier = TerminalNotifier(
             settings=global_config_or_defaults().dashboard.notifications
         )
@@ -668,7 +669,13 @@ class DashboardSession:
         hover, keys and resizes do not speed it up.
         """
         self.jobs.poll()
-        self.desktop_notifier.update(self.client.notifications())
+        if self.client.notification_connection() is not None:
+            # The first authoritative replay is history: seen, never shown.
+            if self._notices_primed:
+                self.desktop_notifier.update(self.client.notifications())
+            else:
+                self.desktop_notifier.prime(self.client.notifications())
+                self._notices_primed = True
         self._sync_shared_actions()
         snapshot = self.client.latest()
         assert snapshot is not None  # `wait_first_snapshot` returned

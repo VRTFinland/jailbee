@@ -37,6 +37,10 @@ class TerminalNotifier:
         self._seen: set[str] = set()
         self._dbus: NotifySend | None = None
 
+    def prime(self, entries: Mapping[str, UserNotification]) -> None:
+        """Mark ``entries`` (history present at launch) as seen without showing them."""
+        self._seen.update(entries)
+
     def update(self, entries: Mapping[str, UserNotification]) -> None:
         if self._dbus is not None:
             self._dbus.poll()

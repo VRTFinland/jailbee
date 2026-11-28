@@ -273,3 +273,20 @@ def test_auto_without_display_emits_one_osc777_even_after_reconnect(monkeypatch)
     notifier.update({"key": notice()})
     assert stream.getvalue() == "\x1b]777;notify;alpha needs input;Permission needed\x07"
     notifier.close()
+
+
+def test_session_treats_notices_in_the_first_replay_as_already_seen(mocker):
+    from tests.dashboard_pilot import bare_session
+
+    session, _ = bare_session(mocker, [])
+    emitted = mocker.patch.object(session.desktop_notifier, "stream", StringIO())
+    session.client.publish_notifications({"old": notice(key="old", title="history")})
+    session.tick()
+    assert emitted.getvalue() == ""
+    session.client.publish_notifications(
+        {"old": notice(key="old", title="history"), "new": notice(key="new", title="fresh")}
+    )
+    session.tick()
+    assert "fresh" in emitted.getvalue()
+    assert "history" not in emitted.getvalue()
+    session.desktop_notifier.close()

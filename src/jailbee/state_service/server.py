@@ -364,8 +364,9 @@ class StateServer:
                     writer.write(line)
                     await asyncio.wait_for(writer.drain(), DRAIN_TIMEOUT_SECONDS)
                 client.replaying = False
-                if self.notifications.entries:
-                    writer.write(encode(self._notification_state(client)))
+                # Always, even empty: a frontend treats this first replay as
+                # history already seen, and only later changes as new.
+                writer.write(encode(self._notification_state(client)))
                 if self._latest is not None:
                     writer.write(encode(self._latest))
                     await writer.drain()

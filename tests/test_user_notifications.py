@@ -195,3 +195,16 @@ def test_resolved_question_survives_restart_and_stays_discarded(notification_soc
         assert client.notifications()[notice.key].resolved
     finally:
         client.close()
+
+
+def test_a_client_gets_an_authoritative_replay_even_without_notifications(notification_socket):
+    gathered = Gathered()
+    Running(gathered, notification_socket)
+    client = connect(notification_socket)
+    try:
+        gathered.push("busy")
+        client.wait_first_snapshot(3)
+        wait_until(lambda: client.notification_connection() is not None, "empty replay")
+        assert client.notifications() == {}
+    finally:
+        client.close()
