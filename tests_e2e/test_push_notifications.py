@@ -1,6 +1,7 @@
 """Service-worker push through Chrome's local harness, never provider enrollment."""
 
 import json
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -49,6 +50,14 @@ def test_worker_push_shows_tag_and_click_opens_session(
     # Headless Chrome reports every tab visible. Override only the platform
     # visibility boundary in the worker, leaving push/show/click APIs real.
     worker.evaluate("""() => {
+        // Record what the real push handler shows: headless Chrome may close
+        // a displayed notification before getNotifications() reads it back.
+        const show = self.registration.showNotification.bind(self.registration);
+        self.__shown = [];
+        self.registration.showNotification = (title, options) => {
+            self.__shown.push({title, options});
+            return show(title, options);
+        };
         const match = self.clients.matchAll.bind(self.clients);
         self.clients.matchAll = async options => (await match(options)).map(client =>
             ({visibilityState:'hidden', url:client.url,
@@ -80,18 +89,22 @@ def test_worker_push_shows_tag_and_click_opens_session(
             ),
         },
     )
-    page.wait_for_function(
-        "async () => (await (await navigator.serviceWorker.ready).getNotifications()).length === 1"
-    )
-    assert (
-        page.evaluate(
-            "async () => (await (await navigator.serviceWorker.ready).getNotifications())[0].tag"
-        )
-        == "waiting:s"
-    )
-    worker.evaluate("""async () => {
-        const [notice] = await self.registration.getNotifications();
-        self.dispatchEvent(new NotificationEvent('notificationclick', {notification:notice}));
+    deadline = time.monotonic() + 10
+    while not (shown := worker.evaluate("() => self.__shown")):
+        assert time.monotonic() < deadline, "the worker showed no notification"
+        time.sleep(0.05)
+    assert len(shown) == 1
+    assert shown[0]["title"] == "Needs input"
+    assert shown[0]["options"]["tag"] == "waiting:s"
+    assert shown[0]["options"]["body"] == "Ready"
+    # Drive the worker's real click handler with the data it attached.
+    worker.evaluate("""() => {
+        const event = new ExtendableEvent('notificationclick');
+        const [{options}] = self.__shown;
+        Object.defineProperty(event, 'notification', {
+            value: {tag: options.tag, data: options.data, close() {}},
+        });
+        self.dispatchEvent(event);
     }""")
     expect(page).to_have_url(server.url + f"/#/repos/alpha/sessions/claude/{session_id}")
     expect(page.get_by_role("heading", name="Push target session", exact=True)).to_be_visible()
