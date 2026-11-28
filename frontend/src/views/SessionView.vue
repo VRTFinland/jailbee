@@ -422,8 +422,11 @@ function markScrollKey(event: KeyboardEvent) {
     if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) markScrollIntent(event)
 }
 
+// Rendered question HTML arrives asynchronously; only a change of the questions
+// themselves invalidates the highlighted source block.
+watch(() => answerSet.value && JSON.stringify(answerSet.value.questions.map(q =>
+    [q.sourceId, q.number, q.title, q.body, q.recommendation, q.options.map(o => [o.letter, o.text])])), () => clearQuestionHighlight())
 watch(answerSet, () => {
-    clearQuestionHighlight()
     void nextTick(() => {
         measureComposer()
         pager.measure()
