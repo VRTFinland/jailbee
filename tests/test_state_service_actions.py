@@ -284,6 +284,42 @@ def test_service_action_uses_request_environment_not_server_environment(
         client.close()
 
 
+def test_default_web_policy_refuses_actions_before_spawn(runtime_dir, tmp_path, monkeypatch):
+    from jailbee import global_config
+    from jailbee.state_service import paths
+
+    monkeypatch.setattr(
+        global_config, "load_global_config", lambda path: (global_config.GlobalConfig(), [])
+    )
+    spawned = []
+    paths.ensure_runtime_dir()
+    server = StateServer(
+        FakeGatherer(), version="v1", action_spawn=lambda *a, **kw: spawned.append(True)
+    )
+    thread = threading.Thread(
+        target=lambda: asyncio.run(server.serve(paths.socket_path())), daemon=True
+    )
+    thread.start()
+    track_server(server, thread)
+    _until(paths.socket_path().exists)
+    client = StateClient(
+        None, dashboard_id="web", transport="web", version="v1", spawn=lambda: None
+    )
+    client.start()
+    try:
+        client.wait_first_snapshot(3)
+        client.run_action(
+            RunAction(
+                111, ["restart", "x"], str(tmp_path), "x", "web", "web", str(tmp_path), "repo"
+            )
+        )
+        _until(lambda: client.action_rejection(111) is not None)
+        assert not spawned
+        assert 111 not in client.action_entries()
+    finally:
+        client.close()
+
+
 def test_remote_refusal_precedes_spawn_and_local_is_unaffected(runtime_dir, tmp_path, monkeypatch):
     from jailbee import global_config
     from jailbee.config.models_remote import RemoteCommandPolicy
