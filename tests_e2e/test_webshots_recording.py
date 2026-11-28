@@ -7,7 +7,9 @@ import time
 from dataclasses import replace
 from io import BytesIO
 from pathlib import Path
+from typing import Any
 
+import pytest
 import yaml
 from PIL import Image
 from playwright.sync_api import Browser, Page
@@ -190,6 +192,7 @@ def test_click_frame_contains_ring(tmp_path: Path, browser: Browser) -> None:
                 point = (round(ring["x"] + ring["width"] / 2), round(ring["y"] + 1))
                 ring_pixel.append(point)
                 pixel = Image.open(BytesIO(self.latest)).convert("RGB").getpixel(point)
+                assert isinstance(pixel, tuple) and len(pixel) == 3
                 red, green, blue = pixel
                 assert red > 160 and 50 < green < 160 and blue < 100
                 checked.append(True)
@@ -206,11 +209,15 @@ def test_click_frame_contains_ring(tmp_path: Path, browser: Browser) -> None:
     stride = 640 * 360 * 3
     colors = [Image.frombytes("RGB", (640, 360), frames[start:start + stride])
               .getpixel(ring_pixel[0]) for start in range(0, len(frames), stride)]
-    assert any(red > 170 and 50 < green < 160 and blue < 100 for red, green, blue in colors)
+    assert all(isinstance(color, tuple) and len(color) == 3 for color in colors)
+    assert any(
+        color[0] > 170 and 50 < color[1] < 160 and color[2] < 100
+        for color in colors if isinstance(color, tuple)
+    )
 
 
 def test_still_during_recording_hides_then_restores_overlay(
-    tmp_path: Path, browser: Browser, monkeypatch,
+    tmp_path: Path, browser: Browser, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     fixture = Path(__file__).resolve().parents[1] / "website/shots/fixtures/web-home.yaml"
     web = replace(
@@ -225,7 +232,7 @@ def test_still_during_recording_hides_then_restores_overlay(
     screenshot = Page.screenshot
     observed = []
 
-    def check_still(page: Page, **kwargs):
+    def check_still(page: Page, **kwargs: Any) -> bytes:
         if str(kwargs.get("path", "")).endswith("still.png"):
             observed.append(True)
             assert not page.locator("[data-webshots-cursor]").is_visible()
