@@ -10,7 +10,13 @@ const content = computed(() => {
     const paragraph = doc.body.lastElementChild
     const names: string[] = []
     if (paragraph?.tagName === "P" && paragraph.lastChild?.nodeType === Node.TEXT_NODE && !paragraph.querySelector("br")) {
-        let text = paragraph.textContent ?? ""
+        const textNodes = doc.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT)
+        let text = ""
+        let textNode: Node | null
+        while ((textNode = textNodes.nextNode())) {
+            const value = textNode.textContent ?? ""
+            text += textNode.parentElement?.closest("code") ? "\0".repeat(value.length) : value
+        }
         const line = /(?:^|\n)\[attachment: \/tmp\/jailbee-uploads\/[^/\]\n]+\/\d+-[0-9a-f]{8}-([^/\]\n]+)\]$/
         let match: RegExpMatchArray | null
         while ((match = text.match(line))) {

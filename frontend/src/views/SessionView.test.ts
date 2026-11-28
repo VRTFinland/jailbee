@@ -135,6 +135,15 @@ describe("SessionView", () => {
         expect(wrapper.findAll('[aria-label="Attachments"]')).toHaveLength(1)
     })
 
+    it("keeps inline code literal before a trailing attachment", async () => {
+        const code = "[attachment: /tmp/jailbee-uploads/s-1/111-aaaaaaaa-one.txt]"
+        const upload = "[attachment: /tmp/jailbee-uploads/s-1/222-bbbbbbbb-two.txt]"
+        const view: TranscriptView = {...transcript, entries: [{kind: "user", id: "u", timestamp: null, text: `\`${code}\`\n${upload}`, html: `<p><code>${code}</code>\n${upload}</p>`, meta: false, label: null, expandable: false}]}
+        const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, view)))
+        expect(wrapper.get("code").text()).toBe(code)
+        expect(wrapper.get('[aria-label="Attachments"]').text()).toBe("two.txt")
+    })
+
     it("preserves underscores in filenames parsed as Markdown emphasis", async () => {
         const path = "/tmp/jailbee-uploads/s-1/123-deadbeef-_foo_bar_.txt"
         const view: TranscriptView = {...transcript, entries: [{kind: "user", id: "u", timestamp: null, text: `[attachment: ${path}]`, html: "<p>[attachment: /tmp/jailbee-uploads/s-1/123-deadbeef-<em>foo_bar</em>.txt]</p>", meta: false, label: null, expandable: false}]}
