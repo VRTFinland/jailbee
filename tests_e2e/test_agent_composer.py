@@ -116,17 +116,21 @@ def test_composer_delivery_and_refusal(
     # A dialog opening after availability was checked refuses without any terminal write.
     writes = incus.exec_with_input.call_count
     calls = len(incus.exec.call_args_list)
-    (live / "session.json").write_text(
-        json.dumps(
-            {
-                "pid": 42,
-                "procStart": 123,
-                "status": "waiting",
-                "waitingFor": "permission",
-                "sessionId": SESSION,
-            }
+    def open_dialog_on_post(route: Route) -> None:
+        (live / "session.json").write_text(
+            json.dumps(
+                {
+                    "pid": 42,
+                    "procStart": 123,
+                    "status": "waiting",
+                    "waitingFor": "permission",
+                    "sessionId": SESSION,
+                }
+            )
         )
-    )
+        route.continue_()
+
+    page.route("**/messages", open_dialog_on_post)
     field.fill("dialog response")
     field.press("Enter")
     expect(page.get_by_role("status")).to_have_text(
@@ -138,10 +142,14 @@ def test_composer_delivery_and_refusal(
         "paste-buffer" in str(call) or "send-keys" in str(call)
         for call in incus.exec.call_args_list[calls:]
     )
-    expect(field).to_be_enabled()
+    page.unroute("**/messages", open_dialog_on_post)
+    # The independent live availability poll eventually disables the retained draft.
+    expect(field).to_be_disabled()
+    expect(field).to_have_value("dialog response")
     page.get_by_role("button", name="Hide composer").click()
     assert page.locator(".agent-composer").bounding_box() == collapsed_box
     page.get_by_role("button", name="Message agent", exact=True).click()
+    expect(field).to_have_value("dialog response")
     (live / "session.json").write_text(
         json.dumps(
             {
@@ -152,6 +160,10 @@ def test_composer_delivery_and_refusal(
             }
         )
     )
+
+    # The live poll, not the transcript file watcher, refreshes chat availability.
+    expect(field).to_be_enabled()
+    expect(field).to_have_value("dialog response")
 
     # Slash commands may produce only metadata; reloading must release the gate.
     field.fill("/compact")
