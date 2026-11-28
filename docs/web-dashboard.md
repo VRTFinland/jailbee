@@ -237,8 +237,14 @@ started automatically.
 
 A Markdown path link can be relative to the session working directory, absolute,
 or start with `~/` for the container user's home. Links inside an opened Markdown
-file resolve relative to that file's folder. For example, `[line](src/app.py#L42)`
-and `[range](src/app.py#L42-L50)` select lines. The suffixes `:42` and `:42:7`
+file resolve relative to that file's folder. For example, these links select lines:
+
+```markdown
+[line](src/app.py#L42)
+[range](src/app.py#L42-L50)
+```
+
+The suffixes `:42` and `:42:7`
 also select a line; the column is ignored. Path-like inline code and supported
 file tool calls are linked too. Unattributed sessions have no container file links.
 

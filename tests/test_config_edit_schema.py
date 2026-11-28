@@ -308,8 +308,16 @@ def test_build_specs_covers_every_config_leaf():
     # remote.web adds the ten `RemotePolicy` leaves: 59 + 10 = 69.
     # The web server's `listen`, `port` and `auth.enabled` make 72;
     # `auth.allow_unauthenticated_remote` makes 73.
-    # Upload settings add four editable fields.
-    assert len(build_specs(GlobalConfig)) == 79
+    # Upload settings add four editable fields. Replacing remote.web.files' bool
+    # with four file-reader settings adds three leaves: 79 + 3 = 82.
+    specs = build_specs(GlobalConfig)
+    assert len(specs) == 82
+    assert {s.path for s in specs if s.path[:3] == ("remote", "web", "files")} == {
+        ("remote", "web", "files", "enabled"),
+        ("remote", "web", "files", "max_view_mib"),
+        ("remote", "web", "files", "max_download_mib"),
+        ("remote", "web", "files", "max_dir_entries"),
+    }
 
 
 def test_a_default_factory_field_reports_its_real_default():
