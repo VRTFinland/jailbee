@@ -152,6 +152,7 @@ class TailActivity:
     """Up to `RECENT_EVENTS` tool calls and messages, oldest first."""
     api_error: AgentApiError | None = None
     """The API error the latest turn ended in, unless real progress followed it."""
+    context_tokens: int | None = None
 
 
 def parse_tail(raw: bytes, *, now: float | None = None) -> TailActivity:
@@ -168,6 +169,8 @@ def parse_tail(raw: bytes, *, now: float | None = None) -> TailActivity:
     newest_first: list[ActivityEvent] = []
     last_event_at: datetime | None = None
     api_error: AgentApiError | None = None
+    context_tokens: int | None = None
+    context_seen = False
     settled = False  # The newest error record or real-model reply has been seen.
     for line in reversed(raw.splitlines()):
         try:
@@ -184,6 +187,20 @@ def parse_tail(raw: bytes, *, now: float | None = None) -> TailActivity:
             elif _real_reply(record):
                 settled = True
         message = record.get("message")
+        if not context_seen and record["type"] == "assistant" and not record.get("isSidechain"):
+            context_seen = True
+            usage = message.get("usage") if isinstance(message, dict) else None
+            if isinstance(usage, dict):
+                values = [
+                    usage.get(k)
+                    for k in (
+                        "input_tokens",
+                        "cache_creation_input_tokens",
+                        "cache_read_input_tokens",
+                    )
+                ]
+                if all(type(value) is int and value >= 0 for value in values):
+                    context_tokens = sum(int(value) for value in values)
         content = message.get("content") if isinstance(message, dict) else None
         if not isinstance(content, list):
             continue
@@ -227,7 +244,12 @@ def parse_tail(raw: bytes, *, now: float | None = None) -> TailActivity:
             if len(newest_first) < RECENT_EVENTS:
                 newest_first.append(event)
     return TailActivity(
-        last_tool, last_message, last_event_at, tuple(reversed(newest_first)), api_error
+        last_tool,
+        last_message,
+        last_event_at,
+        tuple(reversed(newest_first)),
+        api_error,
+        context_tokens,
     )
 
 
@@ -445,4 +467,5 @@ def read_activity(paths: ActivityPaths, *, now: float) -> AgentActivity | None:
         recent=parsed.recent,
         last_event_at=parsed.last_event_at,
         api_error=parsed.api_error,
+        context_tokens=parsed.context_tokens,
     )
