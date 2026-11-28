@@ -2,7 +2,7 @@
 import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from "vue"
 import type {ContainerRow, ContainerDetailsView} from "../../protocol"
 import {useDashboard} from "../../dashboard"
-import {useRouter} from "vue-router"
+import {useRoute, useRouter} from "vue-router"
 import Button from "./Button.vue"
 import DetailsPopover from "./DetailsPopover.vue"
 import Dialog from "./Dialog.vue"
@@ -58,6 +58,7 @@ onBeforeUnmount(cancelPress)
 const descriptionId = useId()
 const dashboard = useDashboard()
 const router = useRouter()
+const route = useRoute()
 const fileRoot = computed(() => dashboard?.state.fileRoots?.find(root => root.name === props.row.name))
 function openFiles() {
     if (!fileRoot.value?.path || props.row.state !== "Running") return
@@ -79,6 +80,24 @@ const ring = ref<HTMLElement | null>(null)
 const open = ref(false)
 const pinned = ref(false)
 const sheet = ref(false)
+const maximized = computed(() => route.query.details === props.row.name)
+let pushedMaximize = false
+let wasSheet = false
+function maximize() {
+    clearTimer()
+    pinned.value = true
+    wasSheet = sheet.value
+    pushedMaximize = true
+    void router.push({query: {...route.query, details: props.row.name}, hash: route.hash})
+}
+function restore() {
+    if (pushedMaximize) { pushedMaximize = false; router.back() }
+    else {
+        const query = {...route.query}
+        delete query.details
+        void router.replace({query, hash: route.hash})
+    }
+}
 let pointerType: string | undefined
 let restoringFocus = false
 let openedBy: 'hover' | 'focus' = 'hover'
@@ -144,6 +163,10 @@ watch(open, value => {
     if (value) { error.value = null; request() }
     else { if (popupElement?.contains(document.activeElement)) restoreFocus(); pinned.value = false; inPopup = false; popupElement = null; cancel?.(); cancel = undefined; details.value = null; error.value = null }
 })
+watch(maximized, value => {
+    if (value) { clearTimer(); sheet.value = false; pinned.value = true; open.value = true }
+    else { pushedMaximize = false; if (wasSheet) { sheet.value = true; wasSheet = false } }
+}, {immediate: true})
 watch(() => dashboard?.state.view, () => { if (open.value) request() })
 watch(() => dashboard?.state.connected, () => { if (open.value) request() })
 onBeforeUnmount(() => { clearTimer(); cancel?.() })
@@ -177,7 +200,7 @@ function bytes(value: number | null): string {
         :data-timeline="row.card && shows('agent_timeline') || undefined" :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
         @pointerenter="enter" @pointerleave="rowLeave" @pointerdown="pointer" @focusout="focusLeave">
         <template #leading><button ref="ring" type="button" class="ring ui-focus-ring" :data-ring-status="state.status" :aria-label="`Show details for ${row.cells[0]}`" :aria-expanded="open" :aria-pressed="pinned" aria-haspopup="dialog" @focus="focus" @click.stop="pin"><Icon :name="icons[state.status] ?? 'question'" size="small" /></button></template>
-        <template #title><span class="heading"><span class="name"><span class="indent">{{ row.indent }}</span>{{ row.cells[0] }}</span><span :id="descriptionId" class="age"><span class="state-word">{{ state.label }}</span><span v-if="shows('agent') && age" :aria-label="`Latest activity ${age} ago`"> · {{ age }}</span></span></span></template>
+        <template #title><span class="heading"><span class="name" :title="row.cells[0]">{{ row.cells[0] }}</span><span :id="descriptionId" class="age"><span class="state-word">{{ state.label }}</span><span v-if="shows('agent') && age" :aria-label="`Latest activity ${age} ago`"> · {{ age }}</span></span></span></template>
         <template #trailing><div class="statuses"><StatusChip v-for="(chip, index) in chips" :key="index" v-bind="chip" /><Button v-if="fileRoot" variant="text" :disabled="row.state !== 'Running' || !fileRoot.path" :title="row.state !== 'Running' ? 'Container stopped' : !fileRoot.path ? 'Repository directory unavailable' : 'Browse container files'" @click.stop="openFiles">Files</Button><ContainerActions :name="row.name" v-model:open="actionOpen" /></div></template>
         <div v-if="row.card" class="metrics">
             <template v-if="shows('agent')"><span v-for="(session, index) in row.card.sessions" :key="index" class="session-dot" role="img" data-session :data-session-status="agentStatus(session.state)?.status" :aria-label="`${session.agent}: ${agentStatus(session.state)?.label ?? session.state}`" :title="`${session.agent}: ${agentStatus(session.state)?.label ?? session.state}`"><Icon :name="icons[agentStatus(session.state)?.status ?? 'unknown'] ?? 'question'" size="small" /></span></template>
@@ -192,13 +215,13 @@ function bytes(value: number | null): string {
             <span v-if="shows('network') && row.card.network" class="metric network" :aria-label="`Network: ${row.card.network}`"><Icon :name="row.card.network === 'strict' ? 'lock' : 'globe'" size="small" />{{ row.card.network }}</span>
         </div>
         <AgentTimeline v-if="row.card && shows('agent_timeline')" compact :samples="row.card.history ?? []" />
-        <span v-if="row.depth > 0" class="tree-connector" aria-hidden="true"></span>
-        <Dialog v-if="sheet" v-model:open="open" :title="row.cells[0]" placement="sheet" close-label="Close container details" @close-auto-focus="restoreFocus">
+        <Dialog v-if="sheet && !maximized" v-model:open="open" :title="row.cells[0]" placement="sheet" close-label="Close container details" @close-auto-focus="restoreFocus">
+            <Button variant="text" @click="maximize">Maximize container details</Button>
             <ContainerDetails v-if="details" :details="details" :fields="popupFields" />
             <p v-else role="status">{{ error ?? 'Loading details…' }}</p>
         </Dialog>
-        <DetailsPopover v-else v-model:open="open" :anchor="ring" :title="row.cells[0]" :pinned="pinned" @dismiss="restoreFocus" @enter="popupEnter" @leave="popupLeave" @ready="popupElement = $event" @focus-enter="openedBy = 'focus'; clearTimer()" @focus-leave="focusLeave">
-            <ContainerDetails v-if="details" :details="details" :fields="popupFields" />
+        <DetailsPopover v-else v-model:open="open" :anchor="ring" :title="row.cells[0]" :pinned="pinned" :maximized="maximized" @maximize="maximize" @restore="restore" @dismiss="maximized ? restore() : restoreFocus()" @enter="popupEnter" @leave="popupLeave" @ready="popupElement = $event" @focus-enter="openedBy = 'focus'; clearTimer()" @focus-leave="focusLeave">
+            <ContainerDetails v-if="details" :details="details" :fields="popupFields" :maximized="maximized" />
             <p v-else role="status">{{ error ?? 'Loading details…' }}</p>
         </DetailsPopover>
         <slot />
@@ -208,7 +231,8 @@ function bytes(value: number | null): string {
 <style scoped>
 .row[data-timeline] { padding-bottom: var(--md-target-min); }
 .heading, .statuses, .metrics, .metric { display: inline-flex; align-items: center; gap: var(--md-space-8); }
-.heading, .statuses, .metrics { flex-wrap: wrap; }
+.heading, .statuses, .metrics { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.name { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name, .indent, .metrics { font-family: var(--md-font-mono); }
 .indent { white-space: pre; color: var(--md-on-surface-variant); }
 .tree-connector { position: absolute; left: calc(var(--md-space-4) - var(--md-space-4) - var(--md-space-16)); top: calc(var(--md-space-4) - var(--md-space-4) - var(--md-space-8)); width: var(--md-space-16); height: calc(var(--md-target-row) / 2 + var(--md-space-8)); border-left: 1px solid var(--md-outline); border-bottom: 1px solid var(--md-outline); pointer-events: none; }
