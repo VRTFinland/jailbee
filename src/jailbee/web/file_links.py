@@ -17,7 +17,9 @@ class LinkBase:
 
 
 def valid_path(path: str) -> bool:
-    return bool(path) and len(path.encode("utf-8")) <= 4096 and not re.search(r"[\x00-\x1f\x7f]", path)
+    return (
+        bool(path) and len(path.encode("utf-8")) <= 4096 and not re.search(r"[\x00-\x1f\x7f]", path)
+    )
 
 
 def resolve_file_link(target: str, base: LinkBase) -> tuple[str, str] | None:
@@ -25,7 +27,7 @@ def resolve_file_link(target: str, base: LinkBase) -> tuple[str, str] | None:
     line = None
     suffix = re.search(r":([1-9][0-9]*)(?::[1-9][0-9]*)?$", target)
     if suffix:
-        candidate = target[:suffix.start()]
+        candidate = target[: suffix.start()]
         if "/" not in candidate and "." not in candidate:
             return None
         line = suffix.group(1)
@@ -55,7 +57,7 @@ def resolve_file_link(target: str, base: LinkBase) -> tuple[str, str] | None:
     path = posixpath.normpath(path)
     if not path.startswith("/"):
         return None
-    query = {'file': path}
+    query = {"file": path}
     if line:
-        query['line'] = line
+        query["line"] = line
     return path, f"/#{base.route}?{urlencode(query)}"

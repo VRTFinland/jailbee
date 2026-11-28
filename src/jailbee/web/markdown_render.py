@@ -64,8 +64,16 @@ class _LinkSanitiser(Treeprocessor):
                 elif child.tag == "code" and not excluded and self.link_base and child.text:
                     text = child.text
                     path = re.sub(r"(?:#L\d+(?:-L\d+)?|:\d+(?::\d+)?)$", "", text)
-                    known = re.search(r"\.(?:py|md|txt|json|yaml|yml|toml|js|ts|tsx|jsx|vue|html|css|sh|rs|go|c|h|cpp|java|xml|sql|log)$", path, re.I)
-                    if ("/" in path or known) and not re.search(r"[\s;&|<>`$\\\\*?!(){}\[\]'\"]", text) and not re.fullmatch(r"\d+/\d+", path):
+                    known = re.search(
+                        r"\.(?:py|md|txt|json|yaml|yml|toml|js|ts|tsx|jsx|vue|html|css|sh|rs|go|c|h|cpp|java|xml|sql|log)$",
+                        path,
+                        re.I,
+                    )
+                    if (
+                        ("/" in path or known)
+                        and not re.search(r"[\s;&|<>`$\\\\*?!(){}\[\]'\"]", text)
+                        and not re.fullmatch(r"\d+/\d+", path)
+                    ):
                         resolved = resolve_file_link(text, self.link_base)
                         if resolved:
                             link = Element("a", href=text)
@@ -74,6 +82,7 @@ class _LinkSanitiser(Treeprocessor):
                             parent[index] = link
                 else:
                     visit(child, excluded)
+
         visit(root)
         for a in root.iter("a"):
             raw_href = a.get("href", "")
