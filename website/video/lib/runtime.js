@@ -21,6 +21,7 @@
     return Number.isFinite(value) && q.has(name) ? value : fallback;
   };
   const builders = [];
+  const videos = [];
   const JB = {
     duration: num("duration", 6),
     speech: num("speech", 0.6),
@@ -104,11 +105,36 @@
         JB.anim(el, [{ opacity: 1 }, { opacity: 0 }], to, to + 0.35, "ease-in", "forwards");
       }
     },
-    seek(t) {
+    webclip(element, clip, { marker, at }) {
+      if (!Object.hasOwn(clip.markers, marker)) {
+        throw new Error(`webshot "${clip.fixture}": missing marker "${marker}"`);
+      }
+      const video = typeof element === "string" ? document.querySelector(element) : element;
+      video.src = clip.src;
+      video.preload = "auto";
+      video.pause();
+      videos.push({ video, marker: clip.markers[marker], at });
+    },
+    async seek(t) {
       for (const animation of document.getAnimations()) {
         animation.pause();
         animation.currentTime = t * 1000;
       }
+      await Promise.all(videos.map(async ({ video, marker, at }) => {
+        if (video.readyState < 1) await new Promise((resolve, reject) => {
+          video.addEventListener("loadedmetadata", resolve, { once: true });
+          video.addEventListener("error", () => reject(new Error(`webshot video failed: ${video.src}`)), { once: true });
+        });
+        // Seeking exactly to duration can leave no decodable frame.
+        const time = Math.max(0, Math.min(Math.max(0, video.duration - 0.001), t - at + marker));
+        if (Math.abs(video.currentTime - time) > 0.00001 || video.readyState < 2) {
+          await new Promise((resolve, reject) => {
+            video.addEventListener("seeked", resolve, { once: true });
+            video.addEventListener("error", () => reject(new Error(`webshot seek failed: ${video.src}`)), { once: true });
+            video.currentTime = time;
+          });
+        }
+      }));
     },
   };
   window.JB = JB;
@@ -155,7 +181,7 @@
     );
     for (const fn of builders) fn(JB);
     if (JB.format === "short" && JB.params.captions !== false && JB.groups.length) captions();
-    JB.seek(0);
+    await JB.seek(0);
     JB.isReady = true;
   });
 })();

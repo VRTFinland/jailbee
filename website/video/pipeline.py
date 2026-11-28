@@ -173,6 +173,13 @@ def timeline(
     return slots
 
 
+def webshot_time(scene_time: float, *, marker: float, anchor: float, duration: float) -> float:
+    """Map scene time to clip time, holding the first and last frames."""
+    if duration < 0:
+        raise ValueError("clip duration must not be negative")
+    return max(0.0, min(duration, scene_time - anchor + marker))
+
+
 def total_length(slots: Sequence[Slot]) -> float:
     return slots[-1].start + slots[-1].length if slots else 0.0
 
