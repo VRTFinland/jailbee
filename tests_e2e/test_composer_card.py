@@ -32,7 +32,7 @@ def test_attachment_chip_retains_file_after_failed_send(
     )
     page.route("**/messages", lambda route: route.fulfill(status=500))
     page.get_by_role("button", name="Send message").click()
-    expect(page.locator(".composer-status")).to_contain_text("500")
+    expect(page.locator(".composer-status")).to_have_text("The message could not be sent.")
     expect(page.get_by_text("notes.txt (3 bytes)")).to_be_visible()
     page.get_by_role("button", name="Remove notes.txt").click()
     expect(page.get_by_text("notes.txt (3 bytes)")).to_have_count(0)
@@ -69,7 +69,7 @@ def test_multiple_attachments_and_drop(
     )
     page.route("**/messages", lambda route: route.fulfill(status=500))
     page.get_by_role("button", name="Send message").click()
-    expect(page.locator(".composer-status")).to_contain_text("500")
+    expect(page.locator(".composer-status")).to_have_text("The message could not be sent.")
     expect(page.get_by_text("three.txt (5 bytes)")).to_be_visible()
 
 
