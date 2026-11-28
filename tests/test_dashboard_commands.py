@@ -295,8 +295,8 @@ def _web_policy(**commands: object) -> RemotePolicy:
 
 
 @pytest.mark.parametrize("argv", [["doctor"], ["ls"], ["shell", "alpha"], ["merge", "alpha"]])
-def test_web_default_policy_offers_no_command(argv) -> None:
-    policy = RemotePolicy()
+def test_web_disabled_policy_offers_no_command(argv) -> None:
+    policy = RemotePolicy(commands={"mode": "disabled"})
 
     assert permitted(argv, policy, transport="web") is False
     with pytest.raises(RouteError):
@@ -322,7 +322,8 @@ def test_the_same_command_is_judged_by_the_policy_passed_not_the_transport_name(
 
     assert permitted(["doctor"], open_policy, transport="ssh") is True
     assert permitted(["doctor"], open_policy, transport="web") is True
-    assert permitted(["doctor"], RemotePolicy(), transport="web") is False
+    closed_policy = RemotePolicy(commands={"mode": "disabled"})
+    assert permitted(["doctor"], closed_policy, transport="web") is False
 
 
 def test_local_transport_ignores_the_policy() -> None:

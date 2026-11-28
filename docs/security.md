@@ -75,13 +75,17 @@ transport's own block supplying the values (refusals name it, for example
 `remote.web.network`).
 
 Agent chat follows `commands.mode` when unset: off when disabled, on otherwise.
-The default web policy therefore disables chat, while SSH enables it. Set
+Both default policies therefore enable chat. Set
 `remote.web.agent_chat` or `remote.ssh.agent_chat` explicitly to override it. Web chat sends text to
 a live agent and records the message and device name in the web audit log.
 
-`remote.web` defaults to `commands.mode: disabled`, no mounts, orchestration
-`off`, and `network`, `files` and `rdp` off. `restrict_host` is always on for
-it and `false` is a config error. Agent chat can be enabled separately. Web chat still requires login unless explicitly disabled, an allowed
+`remote.web` has the same policy defaults as `remote.ssh`: `commands.mode:
+full`, orchestration `ssh` (bounded by what the web session could do itself),
+no mounts, and `network` and `rdp` off. Agent chat follows `commands.mode` and
+is therefore on, and the read-only file reader (`remote.web.files.enabled`) is
+on by default. `restrict_host` is always on for the web
+and `false` is a config error. Narrow `commands.mode` or set `agent_chat` to
+take rights away. Web chat still requires login unless explicitly disabled, an allowed
 Origin, and repository visibility; sends are audited. All logged-in web devices
 share the same rights, as all SSH keys do ([`remote.web`](config.md#remoteweb)).
 

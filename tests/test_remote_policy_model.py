@@ -40,19 +40,27 @@ def test_agent_chat_follows_command_mode_unless_explicit(config_type, mode, expe
     assert policy.policy.agent_chat_enabled() is (expected if explicit is None else explicit)
 
 
-def test_web_defaults_to_restrictive_policy():
+def test_web_defaults_match_ssh_for_commands_and_orchestration():
+    # The web gets the same remote-policy defaults as SSH, so agent chat
+    # and file reading are on out of the box; host access stays off.
     web = GlobalConfig().remote.web
-    assert web.commands.mode == "disabled"
+    assert web.commands.mode == "full"
     assert web.commands.allow == []
+    assert web.orchestration == "ssh"
+    assert web.agent_chat_enabled() is True
+    assert web.policy.agent_chat_enabled() is True
+    assert web.policy.files_enabled() is True
+    assert web.files.enabled is True
     assert web.restrict_host is True
     assert web.mounts is False
     assert web.mount_roots == []
-    assert web.orchestration == "off"
     assert web.network is False
-    assert web.policy.files_enabled() is False
-    assert web.agent_chat_enabled() is False
     assert web.rdp is False
     assert web.excluded_repos == []
+
+
+def test_web_and_ssh_share_the_remote_transport_defaults():
+    assert RemoteWebConfig().policy == RemoteSSHConfig().policy
 
 
 def test_web_restrict_host_cannot_be_turned_off():

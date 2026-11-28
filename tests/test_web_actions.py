@@ -416,9 +416,10 @@ def test_extra_lifecycle_autostart_and_memory_are_reachable_and_allowlist_filter
         assert receive(ws, "action_rejected")["request_id"] == "revoked"
 
 
-def test_default_policy_sends_only_disabled_flag():
+def test_disabled_policy_sends_only_disabled_flag():
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))
     deps = WebDeps(
+        action_policy=RemoteWebConfig(commands={"mode": "disabled"}),
         snapshot_source=factory,
         engine=get_engine(),
         pin=PinHolder(),

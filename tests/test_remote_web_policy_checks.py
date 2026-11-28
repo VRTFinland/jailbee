@@ -1,4 +1,4 @@
-"""The shared remote checks refuse everything under the default `remote.web` policy."""
+"""The shared remote checks under `remote.web`: SSH's defaults, host access always off."""
 
 from __future__ import annotations
 
@@ -6,7 +6,12 @@ from pathlib import Path
 
 import pytest
 
-from jailbee.config.models_remote import RemoteMountRoot, RemotePolicy, RemoteWebConfig
+from jailbee.config.models_remote import (
+    RemoteMountRoot,
+    RemotePolicy,
+    RemoteSSHConfig,
+    RemoteWebConfig,
+)
 from jailbee.remote_ssh.mount_policy import grantable_kinds, remote_mount_grant
 from jailbee.remote_ssh.orchestration_policy import grant_bound
 from jailbee.remote_ssh.repo_scope import RemoteRepoScope
@@ -23,10 +28,25 @@ def _web() -> RemotePolicy:
     return RemoteWebConfig().policy
 
 
-def test_default_web_policy_refuses_every_command() -> None:
-    policy = _web()
+def test_default_web_policy_allows_the_commands_ssh_allows() -> None:
+    policy, ssh = _web(), RemoteSSHConfig().policy
     unlocks = RemoteUnlocks.of(policy, transport="web")
-    assert unlocks == RemoteUnlocks(agent_chat=False, transport="web")
+    assert unlocks == RemoteUnlocks(agent_chat=True, orchestration=True, transport="web")
+    allowed = allowed_command_paths(
+        policy.commands, restrict_host=policy.restrict_host, unlocks=unlocks
+    )
+    assert "ls" in allowed
+    assert "agent say" in allowed
+    assert allowed == allowed_command_paths(
+        ssh.commands, restrict_host=True, unlocks=RemoteUnlocks.of(ssh, transport="web")
+    )
+    policy_allows(("ls",), policy.commands, restrict_host=policy.restrict_host, unlocks=unlocks)
+
+
+def test_disabled_web_policy_refuses_every_command() -> None:
+    policy = RemoteWebConfig(commands={"mode": "disabled"}).policy
+    unlocks = RemoteUnlocks.of(policy, transport="web")
+    assert unlocks == RemoteUnlocks(agent_chat=False, orchestration=True, transport="web")
     assert (
         allowed_command_paths(policy.commands, restrict_host=policy.restrict_host, unlocks=unlocks)
         == frozenset()
@@ -46,7 +66,7 @@ def test_default_web_policy_refuses_host_access() -> None:
 
 
 def test_web_refusal_names_the_web_switch() -> None:
-    policy = RemotePolicy(commands={"mode": "full"})
+    policy = RemotePolicy(commands={"mode": "full"}, orchestration="off")
     unlocks = RemoteUnlocks.of(policy, transport="web")
     with pytest.raises(RouteError, match=r"remote\.web\.orchestration"):
         policy_allows(
@@ -73,8 +93,14 @@ def test_web_mount_root_grants_only_that_root(make_cfg, tmp_path: Path) -> None:
     assert grantable_kinds(policy, cfg, transport="web") == ("d",)
 
 
-def test_default_web_policy_has_no_orchestration_bound() -> None:
-    assert grant_bound(_web(), ["data"], None) is None
+def test_default_web_policy_bounds_grants_like_ssh() -> None:
+    bound = grant_bound(_web(), ["data"], None)
+    assert bound is not None
+    assert bound == grant_bound(RemoteSSHConfig().policy, ["data"], None)
+
+
+def test_web_orchestration_off_has_no_grant_bound() -> None:
+    assert grant_bound(RemoteWebConfig(orchestration="off").policy, ["data"], None) is None
 
 
 def test_repo_scope_reads_the_policy_excluded_repos() -> None:

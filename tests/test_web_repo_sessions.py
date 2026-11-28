@@ -745,7 +745,7 @@ def test_a_repo_lists_only_sessions_started_in_its_own_containers_repo_dir(
     assert [r["title"] for r in beta_rows] == ["beta's own"]
 
 
-def test_default_server_refuses_chat_and_reports_composer_unavailable(
+def test_default_server_permits_chat_like_ssh(
     homes: Homes, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from dataclasses import replace
@@ -771,11 +771,7 @@ def test_default_server_refuses_chat_and_reports_composer_unavailable(
             token = client.post("/api/auth", json=body).json()["token"]
             client.headers["Authorization"] = f"Bearer {token}"
             url = f"/api/repos/alpha/sessions/claude/{SESSION_A}"
-            assert client.get(url).json()["chat"]["code"] == "permission_denied"
-            assert (
-                client.post(url + "/messages", json={"text": "hello"}).json()["code"]
-                == "permission_denied"
-            )
+            assert client.get(url).json()["chat"]["code"] != "permission_denied"
 
     monkeypatch.setattr(server, "create_app", create_with_homes)
     monkeypatch.setattr(uvicorn.Server, "run", run)
