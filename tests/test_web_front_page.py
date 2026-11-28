@@ -369,12 +369,32 @@ def test_snapshot_includes_shared_filter_membership_and_context(
     assert view["filters"]["active"]["indents"] == {parent.name: "", child.name: "└ "}
 
 
-def test_idle_age_and_active_filter_advance_without_a_new_snapshot(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from jailbee.web.routes import ws_routes
+def test_disabled_periodic_refresh_waits_for_snapshot() -> None:
+    import time
 
-    monkeypatch.setattr(ws_routes, "TIME_REFRESH_SECONDS", 0.01, raising=False)
+    clock = FakeClock()
+    idle = AgentSummary("claude", "idle", START, None, 1,
+                        activity=AgentActivity(None, None, state="idle", last_event_at=START))
+    snap = snapshot_of(repo_group("alpha", container("alpha-one", agent_status=(idle,))))
+    factory = FakeSourceFactory(initial=snap)
+    pin = PinHolder(generate=pin_sequence())
+    deps = WebDeps(snapshot_source=factory, engine=get_engine(), pin=pin, clock=clock,
+                   front_page_refresh_seconds=None)
+    with TestClient(create_app(deps)) as client:
+        token = client.post("/api/auth", json={"method": "pin", "pin": pin.current,
+                                                "device_name": "test"}).json()["token"]
+        with client.websocket_connect("/api/ws") as ws:
+            ws.send_text(json.dumps({"type": "auth", "v": PROTOCOL_VERSION, "token": token}))
+            ws.receive_json()
+            assert ws.receive_json()["type"] == "front_page"
+            clock.advance(timedelta(minutes=1))
+            time.sleep(0.1)
+            factory.only.push(snapshot_of(repo_group("alpha", container("alpha-two"))))
+            message = ws.receive_json()
+            assert message["view"]["repos"][0]["containers"][0]["name"] == "alpha-two"
+
+
+def test_idle_age_and_active_filter_advance_without_a_new_snapshot() -> None:
     clock = FakeClock()
     idle = AgentSummary(
         "claude",
@@ -394,6 +414,7 @@ def test_idle_age_and_active_filter_advance_without_a_new_snapshot(
         clock=clock,
         monotonic=clock.monotonic,
         pin=pin,
+        front_page_refresh_seconds=0.01,
     )
     with TestClient(create_app(deps)) as client:
         token = client.post(

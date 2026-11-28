@@ -5,9 +5,9 @@ the watch closes when the last one leaves. Every follower keeps its own byte
 offset (the one its browser's REST view was read to), so a browser that
 subscribes late, or after a reconnect, catches up from where it stands. Reads
 use the source's incremental `read_from`, which never consumes a partly
-written line; an empty read sends nothing, while a read whose entries all
-render to nothing (hidden agent context) sends an empty append with the new
-offset.
+written line; the initial read always sends an acknowledgement. Later empty
+reads send nothing unless the offset advanced, including when entries render
+to nothing (hidden agent context).
 
 Everything here runs on the event loop except the watch callback, which hops
 onto the loop, and the read + render, which run in a worker thread.
@@ -56,6 +56,7 @@ class Follower:
         self._render = render
         self._task: asyncio.Task[None] | None = None
         self._again = False
+        self._initial = True
 
     def wake(self) -> None:
         """Read what is new; coalesces wake-ups that arrive during a read."""
@@ -79,8 +80,9 @@ class Follower:
                 # A batch the Agent context setting renders to nothing still
                 # moves the browser's offset (an empty append), or a reconnect
                 # would read it again.
-                if entries or advanced:
+                if entries or advanced or self._initial:
                     await self._deliver(entries, offset)
+                    self._initial = False
                 if not self._again:
                     return
         except Exception:

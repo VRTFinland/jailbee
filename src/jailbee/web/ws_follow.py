@@ -112,16 +112,7 @@ class ConnectionFollows:
             )
 
         self._followers[key] = ctx.follows.follow(key, source, path, offset, deliver, meta)
-        if key.subagent_id is None and not ctx.deps.agent_chat:
-            # REST may predate this subscription; a known snapshot also clears stale state.
-            current = self._state(key)
-            self._states[key] = current
-            if (current is not None or ctx.hub.latest() is not None) and await self._authorized():
-                await self._send(
-                    TranscriptAppend(key=key, entries=[], offset=offset, agent_state=current)
-                )
-        else:
-            self._states[key] = self._state(key)
+        self._states[key] = self._state(key)
         if ctx.deps.agent_chat and key.subagent_id is None:
             self._chat_tasks[key] = asyncio.create_task(self._watch_chat(key))
 
@@ -166,8 +157,8 @@ class ConnectionFollows:
                     agent_state=self._state(key),
                 )
             )
-        while True:
-            await asyncio.sleep(2)
+        while self._ctx.deps.chat_poll_seconds is not None:
+            await asyncio.sleep(self._ctx.deps.chat_poll_seconds)
             if not await self._authorized():
                 return
             current = await availability()
