@@ -184,10 +184,14 @@ async def send_message(
         text, files = await uploads.parse(request, ctx.deps.uploads)
         text = sanitize_text(text)
         if len(text) > 65536 or (not text.strip() and not files):
+            for file in files:
+                file.file.close()
             raise HTTPException(status_code=422, detail="Invalid message text")
         if files:
             target = await run_in_threadpool(chat.target, ctx, prefix, agent, session_id)
             if isinstance(target, Outcome):
+                for file in files:
+                    file.file.close()
                 outcome = target
             else:
                 _, incus, owner = target
@@ -195,6 +199,9 @@ async def send_message(
                     attachments = await run_in_threadpool(uploads.write, incus, owner, session_id, files)
                 except Exception:
                     raise HTTPException(status_code=500, detail="Attachment write failed") from None
+                finally:
+                    for file in files:
+                        file.file.close()
                 lines = "\n".join(f"[attachment: {item['path']}]" for item in attachments)
                 message = f"{text}\n\n{lines}" if text.strip() else lines
                 outcome = await run_in_threadpool(chat.send_to_target, target, session_id, message)

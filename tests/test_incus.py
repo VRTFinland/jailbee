@@ -1678,6 +1678,17 @@ def test_exec_bytes_feeds_stdin_through_a_private_pipe(incus, mocker):
     assert b"data" not in b" ".join(a.encode() for a in run.call_args.args[0])
 
 
+def test_exec_bytes_accepts_a_binary_stdin_file(incus, mocker, tmp_path):
+    run = _mock_run_bytes(mocker)
+    path = tmp_path / "upload"
+    path.write_bytes(b"\x00data\xff")
+    with path.open("rb") as source:
+        incus.exec_bytes("c", ["dd"], input_file=source)
+        assert run.call_args.kwargs["stdin"] is source
+        assert source.read() == b"\x00data\xff"
+    assert "input" not in run.call_args.kwargs
+
+
 def test_exec_bytes_without_input_uses_devnull(incus, mocker):
     run = _mock_run_bytes(mocker)
 

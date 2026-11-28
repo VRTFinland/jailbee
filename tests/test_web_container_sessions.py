@@ -414,7 +414,7 @@ def test_multipart_upload_writes_and_audits_file(home, monkeypatch):
         response = client.post(f"/api/repos/alpha/sessions/claude/{SESSION_A}/messages",
                                data={"text": "hello"}, files={"files": ("../../evil.txt", b"abc")})
         assert response.json()["code"] == "delivered"
-    assert incus.exec_bytes.call_args.kwargs["input_bytes"] == b"abc"
+    assert incus.exec_bytes.call_args.kwargs["input_file"] is not None
     message = send.call_args.args[-1]
     assert message.startswith("hello\n\n[attachment: /tmp/jailbee-uploads/")
     assert "../" not in message
@@ -485,7 +485,7 @@ def test_upload_failure_cleanup_and_paste_semantics(home, monkeypatch, fail_writ
             assert response.status_code == 500
             send.assert_not_called()
             assert incus.exec_bytes.call_count == 4
-            assert all("rm -f" in call.args[1][-1] for call in incus.exec_bytes.call_args_list[2:])
+            assert all("O_NOFOLLOW" in call.args[1][-1] and "os.unlink" in call.args[1][-1] for call in incus.exec_bytes.call_args_list[2:])
         else:
             assert response.json()["code"] == "delivery_error"
             assert incus.exec_bytes.call_count == 2

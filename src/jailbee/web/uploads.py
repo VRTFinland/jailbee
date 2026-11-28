@@ -9,6 +9,7 @@ import time
 import uuid
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
+from typing import BinaryIO
 
 from fastapi import HTTPException, Request
 from starlette.datastructures import UploadFile
@@ -22,7 +23,7 @@ from jailbee.tmux import runuser
 @dataclass
 class Attachment:
     name: str
-    data: bytes
+    file: BinaryIO
 
 
 class _LimitedParser(MultiPartParser):
@@ -66,6 +67,8 @@ async def parse(request: Request, limits: RemoteWebUploadsConfig) -> tuple[str, 
         raise HTTPException(status_code=413, detail=str(exc)) from exc
     if not parser.complete:
         await form.close()
+        for file in parser._files_to_close_on_error:
+            file.close()
         raise HTTPException(status_code=422, detail="Incomplete multipart request")
     try:
         text = form.get("text", "")
@@ -76,12 +79,13 @@ async def parse(request: Request, limits: RemoteWebUploadsConfig) -> tuple[str, 
             if isinstance(value, UploadFile):
                 if key != "files":
                     raise HTTPException(status_code=422, detail="Invalid upload field")
-                files.append(Attachment(value.filename or "file", await value.read()))
+                files.append(Attachment(value.filename or "file", value.file))
             elif key != "text":
                 raise HTTPException(status_code=422, detail="Invalid form field")
         return text, files
-    finally:
+    except BaseException:
         await form.close()
+        raise
 
 
 # The container user opens every component without following symlinks. O_EXCL
@@ -103,6 +107,16 @@ with os.fdopen(out,'wb') as f:
 '''
 
 
+_CLEANUP = '''import os,sys
+fd=os.open('/tmp',os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+for part in ('jailbee-uploads',sys.argv[1]):
+ new=os.open(part,os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,dir_fd=fd)
+ os.close(fd); fd=new
+try: os.unlink(sys.argv[2],dir_fd=fd)
+except FileNotFoundError: pass
+'''
+
+
 def write(incus: Incus, owner: str, session_id: str, files: list[Attachment]) -> list[dict[str, object]]:
     session = re.sub(r"[^A-Za-z0-9_-]", "_", session_id)[:128]
     written: list[dict[str, object]] = []
@@ -114,15 +128,23 @@ def write(incus: Incus, owner: str, session_id: str, files: list[Attachment]) ->
             path = f"/tmp/jailbee-uploads/{session}/{filename}"
             cmd = "umask 077; python3 -c " + shlex.quote(_WRITE) + " " + shlex.quote(session) + " " + shlex.quote(filename)
             attempted.append(path)
-            result = incus.exec_bytes(owner, runuser(cmd), input_bytes=attachment.data)
+            digest = hashlib.sha256()
+            size = 0
+            while chunk := attachment.file.read(65536):
+                digest.update(chunk)
+                size += len(chunk)
+            attachment.file.seek(0)
+            result = incus.exec_bytes(owner, runuser(cmd), input_file=attachment.file)
             if result.returncode:
                 raise RuntimeError("Attachment write failed")
-            written.append({"name": attachment.name, "size": len(attachment.data),
-                            "sha256": hashlib.sha256(attachment.data).hexdigest(), "path": path})
+            written.append({"name": attachment.name, "size": size,
+                            "sha256": digest.hexdigest(), "path": path})
     except Exception:
         for path in attempted:
             try:
-                incus.exec_bytes(owner, runuser("rm -f -- " + shlex.quote(path)))
+                filename = path.rsplit("/", 1)[-1]
+                cmd = "python3 -c " + shlex.quote(_CLEANUP) + " " + shlex.quote(session) + " " + shlex.quote(filename)
+                incus.exec_bytes(owner, runuser(cmd))
             except Exception:
                 pass
         raise
