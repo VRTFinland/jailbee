@@ -113,19 +113,21 @@ def test_composer_delivery_and_refusal(
         return field.clientHeight >= field.scrollHeight;
     }""")
     field.press("Enter")
-    expect(page.get_by_role("status")).to_have_text("Waiting for transcript")
+    expect(field).not_to_be_editable()
+    expect(page.get_by_role("button", name="Send message")).to_be_disabled()
     expect(field).to_have_value("")
     assert empty_composer is not None
-    status_height = page.get_by_role("status").evaluate("el => el.getBoundingClientRect().height")
     box = page.locator(".agent-composer").bounding_box()
     assert box is not None
-    assert box["height"] == pytest.approx(empty_composer["height"] + status_height)
+    assert box["height"] == pytest.approx(empty_composer["height"])
+    expect(page.locator(".composer-status")).to_have_count(0)
     assert incus.exec_with_input.call_args.args[2] == message
     with transcript.open("a") as stream:
         stream.write(record(1, "user", message.replace("\t", "    ").strip()))
     server.watches.open[-1].fire()
-    expect(page.get_by_role("status")).to_have_text("Delivered")
+    expect(field).to_be_editable()
     expect(field).to_have_value("")
+    expect(page.locator(".composer-status")).to_have_count(0)
 
     # Collapsed controls reserve no status geometry, even after a refusal.
     page.get_by_role("button", name="Hide composer").click()
@@ -153,7 +155,9 @@ def test_composer_delivery_and_refusal(
     page.route("**/messages", open_dialog_on_post)
     field.fill("dialog response")
     field.press("Enter")
-    expect(page.get_by_role("status")).to_have_text(
+    send = page.get_by_role("button", name="Send message")
+    expect(send).to_have_attribute("data-variant", "error")
+    expect(page.locator(".send-error")).to_have_text(
         "The agent is waiting at a dialog in the terminal; answer it there first."
     )
     expect(field).to_have_value("dialog response")
@@ -188,8 +192,8 @@ def test_composer_delivery_and_refusal(
     # Slash commands may produce only metadata; reloading must release the gate.
     field.fill("/compact")
     page.get_by_role("button", name="Send message").click()
-    expect(page.get_by_role("status")).to_have_text("Waiting for transcript")
     expect(field).not_to_be_editable()
+    expect(page.get_by_role("button", name="Send message")).to_be_disabled()
     page.reload()
     expect(field).to_be_enabled()
     field.fill("Keep me")
@@ -201,13 +205,14 @@ def test_composer_delivery_and_refusal(
 
     page.route("**/messages", refuse_on_post)
     page.get_by_role("button", name="Send message").click()
-    expect(page.get_by_text("No pane", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Send message")).to_have_attribute("data-variant", "error")
+    expect(page.locator(".send-error")).to_have_text("No pane")
     expect(field).to_have_value("Keep me")
     composer = page.locator(".agent-composer")
     box = composer.bounding_box()
     assert box is not None and box["y"] >= 0
     guard = page.locator(".bottom-guard").bounding_box()
-    assert guard is not None and box["y"] + box["height"] <= guard["y"] + 1
+    assert guard is not None and box["y"] + box["height"] == pytest.approx(guard["y"] + guard["height"], abs=1)
 
 
 @pytest.mark.parametrize("width", [390, 1280])
@@ -306,13 +311,9 @@ def test_composer_choice_and_focus(
     )
     field.fill("")
     assert field.evaluate("el => el.getBoundingClientRect().height") == pytest.approx(one_row)
-    assert composer.evaluate("el => parseFloat(getComputedStyle(el).paddingBottom)") == 0
-    boundary = ".bottom-guard"
-    assert composer.evaluate(
-        """(el, boundary) => Math.abs(el.getBoundingClientRect().bottom -
-        document.querySelector(boundary).getBoundingClientRect().top) < 1""",
-        boundary,
-    )
+    guard_height = page.locator('.bottom-guard').evaluate('el => el.getBoundingClientRect().height')
+    assert composer.evaluate('el => parseFloat(getComputedStyle(el).paddingBottom)') == pytest.approx(guard_height)
+    assert composer.evaluate('el => Math.abs(el.getBoundingClientRect().bottom - innerHeight) < 1')
     field.fill("Retained draft")
     page.get_by_role("button", name="Hide composer").click()
     expect(field).to_have_count(0)

@@ -204,6 +204,8 @@ def test_open_answers_allow_message_and_keep_reader_geometry(
     expect(composer).to_have_value("Independent message")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.get_by_role("button", name="Send message").click()
-    expect(page.locator(".composer-status")).to_have_text("Waiting for transcript")
+    expect(composer).not_to_be_editable()
+    expect(page.get_by_role("button", name="Send message")).to_be_disabled()
+    expect(page.locator(".composer-status")).to_have_count(0)
     assert incus.exec_with_input.call_args.args[2] == "Independent message"
     expect(panel).to_have_count(0)
