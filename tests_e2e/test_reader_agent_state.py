@@ -46,10 +46,7 @@ def test_reader_state_changes_without_new_transcript_entries(
     animation = chip.locator("svg").evaluate("el => getComputedStyle(el).animationName")
     assert (animation == "none") == (profile == "eink")
     page.emulate_media(reduced_motion="reduce")
-    assert (
-        chip.locator("svg").evaluate("el => getComputedStyle(el).animationName")
-        == "none"
-    )
+    assert chip.locator("svg").evaluate("el => getComputedStyle(el).animationName") == "none"
 
     push_state("waiting")
     waiting = header.get_by_label("waiting for you", exact=True)

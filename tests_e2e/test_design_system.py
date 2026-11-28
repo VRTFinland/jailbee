@@ -91,9 +91,11 @@ def test_eink_card_context_and_timeline_marks(logged_in: Page) -> None:
     _open_gallery(page)
     for name in ("E-ink theme, normal profile", "Dark theme, e-ink profile"):
         panel = page.get_by_role("region", name=name)
-        expect(panel.locator('.context[data-level="warn"]').first.get_by_text("Warn")).to_be_visible()
+        expect(
+            panel.locator('.context[data-level="warn"]').first.get_by_text("Warn")
+        ).to_be_visible()
         timeline = panel.locator('figure:has(rect[data-state="shell"])').last
-        patterns = timeline.locator('line').evaluate_all("""lines => lines.map(line => {
+        patterns = timeline.locator("line").evaluate_all("""lines => lines.map(line => {
             const style = getComputedStyle(line)
             return [style.display, style.strokeDasharray]
         })""")
