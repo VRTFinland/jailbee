@@ -99,7 +99,7 @@ class _LinkSanitiser(Treeprocessor):
         for a in root.iter("a"):
             raw_href = a.get("href", "")
             resolved = resolve_file_link(raw_href, self.link_base) if self.link_base else None
-            if resolved:
+            if resolved and self.link_base is not None:
                 path, app_href = resolved
                 a.set("href", app_href)
                 a.set("data-container-file", path)
@@ -111,7 +111,7 @@ class _LinkSanitiser(Treeprocessor):
                 continue
             if not urlsplit(href).scheme and not href.startswith(("#", "//")):
                 resolved = resolve_file_link(href, self.link_base) if self.link_base else None
-                if resolved is None:
+                if resolved is None or self.link_base is None:
                     a.attrib.pop("href", None)
                 else:
                     path, app_href = resolved
