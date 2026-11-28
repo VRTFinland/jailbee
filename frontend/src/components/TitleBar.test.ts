@@ -1,3 +1,4 @@
+import {h} from "vue"
 import {config} from "@vue/test-utils"
 config.global.stubs.DialogPortal = {template: "<slot />"}
 import {flushPromises, mount} from "@vue/test-utils"
@@ -27,6 +28,16 @@ async function titleBar() {
 }
 
 describe("TitleBar breadcrumbs", () => {
+    it("shows a named icon-only status in the session title bar", async () => {
+        const {default: StatusChip} = await import("./ui/StatusChip.vue")
+        const wrapper = mount(TitleBar, {props: {title: "Session", context: "session"},
+            slots: {default: () => h(StatusChip, {status: "waiting"})},
+            global: {stubs: {QuickSettings: true, RouterLink: true}}})
+        mounted.push(wrapper)
+        const status = wrapper.get('[aria-label="waiting for you"]')
+        expect(status.attributes("title")).toBe("waiting for you")
+        expect(status.text()).toBe("")
+    })
     it("indicates paused following even without unseen messages", async () => {
         reloadSettings()
         updateSettings({showTitleBar: false})

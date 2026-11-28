@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import {nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue"
+import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch} from "vue"
 import QuickSettings from "./QuickSettings.vue"
 import Icon from "./ui/Icon.vue"
 import {settings} from "../settings"
 import type {RouteLocationRaw} from "vue-router"
 
 const props = defineProps<{title: string; crumbs?: {label: string; to: RouteLocationRaw}[]; context?: "containers" | "session" | null; session?: {agent: string; models: string[]; id: string} | null; followCount?: number; followAttention?: boolean; canJumpToEnd?: boolean}>()
+provide("titleBarIconStatus", computed(() => props.context === "session"))
 const emit = defineEmits<{"readable-top": [bottom: number]; "jump-to-end": []}>()
 const bar = ref<HTMLElement | null>(null)
 let observer: ResizeObserver | null = null
@@ -54,16 +55,15 @@ onBeforeUnmount(() => {
 <style scoped>
 .title-bar { position: sticky; top: var(--app-banner-height, 0); z-index: var(--md-layer-sticky); display: flex; align-items: center; box-sizing: border-box; height: var(--title-bar-height); padding-inline: var(--md-space-12) var(--md-space-4); background: var(--md-surface-container); border-bottom: 1px solid var(--md-outline-variant); min-width: 0; }
 .breadcrumbs { container-type: inline-size; display: flex; align-items: center; flex: 1; min-width: 0; overflow: hidden; }
-.breadcrumbs a { display: flex; flex: 0 1 auto; max-width: 16ch; align-items: center; height: var(--title-bar-height); min-width: 3ch; overflow: hidden; white-space: nowrap; color: var(--md-on-surface-variant); font-size: var(--md-type-body-medium-size); text-decoration: none; }
+.breadcrumbs a { display: flex; align-items: center; height: var(--title-bar-height); overflow: hidden; white-space: nowrap; color: var(--md-on-surface-variant); font-size: var(--md-type-body-medium-size); text-decoration: none; }
+.breadcrumbs a, h1 { flex: 1 1 0; max-width: max-content; min-width: 3ch; }
 .breadcrumbs a:focus-visible { outline: var(--md-focus-ring-width) solid var(--md-primary); outline-offset: calc(-1 * var(--md-focus-ring-offset)); }
 .breadcrumbs a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.breadcrumbs a:first-child { flex-shrink: 0; max-width: none; }
 .separator { display: inline-flex; align-items: center; flex: none; padding: 0 var(--md-space-4); color: var(--md-on-surface-variant); }
-h1 { flex: 0 1 auto; max-width: 24ch; font-size: var(--md-type-body-medium-size); line-height: var(--md-type-body-medium-line-height); font-weight: var(--md-type-emphasis-weight); margin: 0; min-width: 3ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+h1 { font-size: var(--md-type-body-medium-size); line-height: var(--md-type-body-medium-line-height); font-weight: var(--md-type-emphasis-weight); margin: 0; min-width: 3ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* At enlarged reader type sizes, separators must not consume the label budgets. */
 @container (max-width: 22rem) {
     .separator { padding-inline: 0; }
-    .breadcrumbs a:first-child { flex-shrink: 1; }
     .breadcrumbs a, h1 { min-width: 1rem; }
 }
 </style>
