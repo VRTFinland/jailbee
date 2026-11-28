@@ -325,5 +325,6 @@ def test_reader_loads_pasted_and_expanded_tool_images(
     assert len(requests) == 2
     call.locator(".tool-summary").click()
     expect(call.get_by_text("tool text")).to_be_visible()
+    call.get_by_text("Loading image...").scroll_into_view_if_needed()
     expect(call.get_by_role("button", name="Open image full size")).to_be_visible()
     assert len(requests) == 3 and requests[2].status == 200
