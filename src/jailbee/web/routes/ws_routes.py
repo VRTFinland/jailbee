@@ -46,13 +46,13 @@ from jailbee.web.protocol import (
     ProtocolError,
     QuestionAttention,
     QuestionResolved,
-    UserNotifications,
     ResolveUserNotification,
     RunBulkAction,
     RunMenuItem,
     ServerHello,
     SetCardSettings,
     Status,
+    UserNotifications,
     decode_client,
     encode,
 )
@@ -140,11 +140,13 @@ async def _push(
     last_view: FrontPage | None = None
     last_status: str | None = None
     last_notifications: UserNotifications | None = None
+    last_snapshot: object = None
     while True:
+        periodic_refresh = False
         try:
             await asyncio.wait_for(subscriber.wait(), timeout=ctx.deps.front_page_refresh_seconds)
         except TimeoutError:
-            pass
+            periodic_refresh = True
         if not await authorized():
             return
         await follows.refresh_states()
@@ -168,19 +170,25 @@ async def _push(
             subscriber.resolutions.clear()
             for update in [*actions.updates(), *actions.question_updates()]:
                 await outbox.send(update)
+        notices = UserNotifications(
+            entries=[
+                entry
+                for entry in ctx.hub.source.notifications().values()
+                if ctx.scope.allows(entry.prefix)
+            ]
+        )
+        if notices != last_notifications and (notices.entries or last_notifications is not None):
+            await outbox.send(notices)
+        last_notifications = notices
         snapshot = ctx.hub.latest()
-        if snapshot is not None:
+        # Notification-only wakes must not recalculate time-varying card ages
+        # and enqueue a duplicate of the previous gathered page.
+        if snapshot is not None and (snapshot is not last_snapshot or periodic_refresh):
+            last_snapshot = snapshot
             page = FrontPage(view=front_page_view(snapshot, ctx.scope, ctx.deps.clock()))
             if page != last_view:
                 last_view = page
                 await outbox.send(page)
-        notices = UserNotifications(entries=[
-            entry for entry in ctx.hub.source.notifications().values()
-            if ctx.scope.allows(entry.prefix)
-        ])
-        if notices != last_notifications and (notices.entries or last_notifications is not None):
-            await outbox.send(notices)
-        last_notifications = notices
 
 
 async def _details(ctx: WebContext, request: ContainerDetailsRequest, outbox: _Outbox) -> None:
