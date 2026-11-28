@@ -104,6 +104,33 @@ afterEach(() => {
 })
 
 describe("SessionView", () => {
+    it("shows the followed session context as an accessible live progress bar", async () => {
+        let handler: ((entries: never[], chat: undefined, state: undefined, context: {context_tokens: number, context_window: number | null, context_level: 'ok' | 'warn' | 'high'} | null) => void) | undefined
+        const dashboard = {state: {connected: true}, follow: vi.fn((_key, _offset, _mode, handlers) => { handler = handlers.onAppend; return () => {} })} as unknown as Dashboard
+        const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, transcript)), dashboard)
+        expect(wrapper.find('[role="progressbar"]').exists()).toBe(false)
+        handler?.([], undefined, undefined, {context_tokens: 124000, context_window: 200000, context_level: 'ok'})
+        await flushPromises()
+        const bar = wrapper.get('[role="progressbar"]')
+        expect(bar.attributes('aria-valuenow')).toBe('62')
+        expect(bar.attributes('aria-label')).toContain('Context')
+        expect(bar.attributes('title')).toContain('124k / 200k')
+        expect(bar.attributes('data-level')).toBe('ok')
+        await bar.trigger('mouseenter')
+        expect(wrapper.get('[role="tooltip"]').text()).toBe('Context 124k / 200k · 62 %')
+        await bar.trigger('mouseleave')
+        await bar.trigger('click')
+        expect(wrapper.get('[role="tooltip"]').text()).toBe('Context 124k / 200k · 62 %')
+        handler?.([], undefined, undefined, {context_tokens: 160000, context_window: 200000, context_level: 'warn'})
+        await flushPromises()
+        expect(bar.attributes('data-level')).toBe('warn')
+        handler?.([], undefined, undefined, {context_tokens: 180000, context_window: 200000, context_level: 'high'})
+        await flushPromises()
+        expect(bar.attributes('data-level')).toBe('high')
+        handler?.([], undefined, undefined, {context_tokens: 180000, context_window: null, context_level: 'high'})
+        await flushPromises()
+        expect(wrapper.find('[role="progressbar"]').exists()).toBe(false)
+    })
     it("opens a server-marked container file in a drawer without leaving the transcript", async () => {
         const view = {...transcript, entries: [{kind: "assistant", id: "file", timestamp: null, model: null,
             html: '<p><a data-container-file="/home/dev/repo/spec.md" data-container="alpha-c" href="/#/repos/alpha/sessions/claude/s-1?file=%2Fhome%2Fdev%2Frepo%2Fspec.md">Read spec</a></p>'}]}

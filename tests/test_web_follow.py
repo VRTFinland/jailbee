@@ -549,6 +549,55 @@ def test_chat_disabled_follow_sends_current_state_before_next_snapshot(started, 
         assert message["chat"]["code"] == "permission_denied"
 
 
+def test_follow_sends_matching_session_context_and_updates(started):
+    from jailbee.agent_status import AgentSummary, SessionMark
+    from tests.web_fakes import container, repo_group, snapshot_of
+
+    client, token = started
+    factory = client.app.state.web.deps.snapshot_source
+
+    def push(tokens):
+        summary = AgentSummary(
+            "claude",
+            "busy",
+            None,
+            None,
+            2,
+            sessions=(
+                SessionMark(
+                    "busy", session_id=SESSION, context_tokens=tokens, context_window=200_000
+                ),
+                SessionMark(
+                    "busy",
+                    session_id=FIXTURE_SESSION,
+                    context_tokens=180_000,
+                    context_window=200_000,
+                ),
+            ),
+        )
+        factory.only.push(
+            snapshot_of(repo_group("alpha", container("alpha-one", agent_status=(summary,))))
+        )
+
+    with connect(client, token) as ws:
+        push(124_000)
+        while ws.receive_json()["type"] != "front_page":
+            pass
+        subscribe(ws, rest_offset(client))
+        assert ws.receive_json()["context"] == {
+            "context_tokens": 124_000,
+            "context_window": 200_000,
+            "context_level": "ok",
+        }
+        push(160_000)
+        while True:
+            message = ws.receive_json()
+            if message["type"] == "append":
+                break
+        assert message["context"]["context_tokens"] == 160_000
+        assert message["context"]["context_level"] == "warn"
+
+
 @pytest.mark.parametrize("subagent", [False, True])
 def test_follow_without_chat_does_not_start_a_polling_task(started, watches, subagent):
     import asyncio
