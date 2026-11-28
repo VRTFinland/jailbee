@@ -216,9 +216,9 @@ class StateServer:
                     # Recording happens on the loop; only read-only downsampling
                     # runs in the worker, so concurrent details queries are safe.
                     history = await asyncio.to_thread(
-                        lambda: {
+                        lambda groups=result.groups: {
                             info.name: self._history.card_samples(info.name, info.uuid)
-                            for group in result.groups
+                            for group in groups
                             for info in group.containers
                         }
                     )

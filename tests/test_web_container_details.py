@@ -66,7 +66,12 @@ def test_details_history_retains_ten_minutes_at_half_second_gather_cadence(tmp_p
             def gather(seq, second):
                 ticks.pending = replace(
                     snapshot_of(
-                        repo_group("alpha", container("alpha-one", uuid="one", cpu_percent=9000 if seq == 2 else seq)),
+                        repo_group(
+                            "alpha",
+                            container(
+                                "alpha-one", uuid="one", cpu_percent=9000 if seq == 2 else seq
+                            ),
+                        ),
                         seq=seq,
                     ),
                     gathered_at=START + timedelta(seconds=second),
