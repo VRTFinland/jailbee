@@ -223,6 +223,18 @@ def test_terminal_64_bit_entry_ids_remain_addressable_from_javascript():
         assert entry_id not in factory.only.entries
 
 
+def test_queue_remains_available_after_last_container_disappears():
+    factory = FakeSourceFactory(initial=snapshot())
+    deps = WebDeps(snapshot_source=factory, engine=get_engine(), pin=PinHolder(),
+                   auth_enabled=False, allow_unauthenticated_remote=True,
+                   action_policy=RemoteWebConfig(commands={"mode": "full"}))
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        assert receive(ws, "action_menus")["disabled"] is False
+
+
 def test_queue_replay_and_finishing_entry_reach_both_tabs():
     from jailbee.state_service.protocol import ActionEntry
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import secrets
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from jailbee.dashboard.commands import check_dashboard_command, dashboard_action_argv
 from jailbee.dashboard.notifications import NotificationQueue, QueueEntry
@@ -108,7 +108,7 @@ class BrowserActions:
                 containers[name] = items
         self.ids = {key: value for key, value in self.ids.items() if key in live}
         self.items = {value: key for key, value in self.ids.items()}
-        return ActionMenus(disabled=not containers, containers=containers or None)
+        return ActionMenus(disabled=False, containers=containers or None)
 
     def audit(self, event: auth_admin.AuthEventKind, source: str) -> None:
         auth_admin.record_event(self.ctx.deps.engine, event, clock=self.ctx.deps.clock,
@@ -281,7 +281,7 @@ class BrowserActions:
                 self.audit("action_refused", reason)
                 updates.append(ActionRejected(request_id=request_id, reason=reason))
         shared = source.action_entries()
-        entries = [
+        entries: list[dict[str, Any]] = [
             {"entry_id": self.wire_id(entry.entry_id), "argv": entry.argv, "target": entry.target,
              "origin": entry.origin, "transport": entry.transport,
              "state": entry.state, "finished": entry.finished,

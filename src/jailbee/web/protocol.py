@@ -28,6 +28,8 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 # 12 adds per-surface card defaults, seen fields, and session context usage.
 # 13 adds per-interval fresh token deltas.
 # 14 adds opaque container action menus, run correlation and shared entry state.
+# 15 adds command questions and tab-local attention.
+# 16 adds output deltas/replay requests and shared finished-entry dismissal.
 PROTOCOL_VERSION = 16
 
 CLOSE_UNAUTHORIZED = 4001

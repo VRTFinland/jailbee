@@ -269,9 +269,9 @@ async def _receive(
                 elif isinstance(message, DismissActions):
                     if not await authorized():
                         return
-                    refusal = actions.dismiss(message)
-                    if refusal is not None:
-                        await outbox.send(refusal)
+                    dismiss_refusal = actions.dismiss(message)
+                    if dismiss_refusal is not None:
+                        await outbox.send(dismiss_refusal)
                 elif isinstance(message, (GetActionMenus, RunMenuItem)):
                     if not await authorized():
                         return

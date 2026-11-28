@@ -90,3 +90,55 @@ def test_phone_command_question_answer_or_cancel(
     source.resolutions.append(ActionQuestionResolved(entry.entry_id, 1, "other-dashboard"))
     server.push(snapshot("alpha-one"))
     expect(dialog).to_have_count(0)
+
+
+@pytest.mark.parametrize("width", [390, 1280], ids=["sheet", "drawer"])
+@pytest.mark.parametrize("profile", ["normal", "eink"])
+def test_shared_queue_layout_live_output_and_finished_dismissal(
+    make_server: Callable[..., E2EServer], page: Page, width: int, profile: str,
+) -> None:
+    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
+    server.push(snapshot("alpha-one"))
+    page.set_viewport_size({"width": width, "height": 844})
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.evaluate("profile => localStorage.setItem('jailbee.displayProfile', profile)", profile)
+    page.reload()
+    expect(page.get_by_role("button", name="Actions for alpha-one", exact=True)).to_be_visible()
+    source = server.snapshots.only
+    entry = ActionEntry(9223372036854775807, ["restart", "alpha-one"], "/repos/alpha", "alpha-one",
+                        "terminal-id", "none", "/repos/alpha", "alpha", output="first\n")
+    source.entries[entry.entry_id] = entry
+    source.entries[2] = replace(entry, entry_id=2, argv=["stop", "alpha-one"], finished=True, state="done")
+    server.push(snapshot("alpha-one"))
+    trigger = page.get_by_role("button", name="Open action queue", exact=True)
+    trigger.click()
+    queue = page.get_by_role("dialog", name="Action queue", exact=True)
+    expect(queue).to_be_visible()
+    expect(queue.get_by_text("alpha-one · From Terminal dashboard", exact=True)).to_have_count(2)
+    page.wait_for_function("() => { const el = document.querySelector('[aria-label=\"Action queue\"]'); return getComputedStyle(el).transform === 'none'; }")
+    box = queue.bounding_box()
+    assert box is not None
+    if width == 390:
+        assert abs(box["width"] - width) < 2 and abs(box["y"] + box["height"] - 844) < 2
+    else:
+        assert box["x"] > width / 2 and abs(box["y"]) < 2
+    if profile == "eink":
+        expect(queue).to_have_css("animation-duration", "0s")
+    queue.get_by_role("button", name="Show output for restart alpha-one", exact=True).click()
+    output = queue.get_by_label("Output for restart alpha-one", exact=True)
+    source.entries[entry.entry_id] = replace(entry, output="first\nsecond\n")
+    server.push(snapshot("alpha-one"))
+    if profile == "eink":
+        expect(queue.get_by_role("button", name="New output - update", exact=True)).to_be_visible()
+        expect(output).to_have_text("first\n")
+        queue.get_by_role("button", name="New output - update", exact=True).click()
+    expect(output).to_have_text("first\nsecond\n")
+    queue.get_by_role("button", name="Dismiss stop alpha-one", exact=True).click()
+    wait_until(lambda: 2 not in source.entries)
+    expect(queue.get_by_role("button", name="Dismiss stop alpha-one", exact=True)).to_have_count(0)
+    source.entries[entry.entry_id] = replace(entry, output="first\nsecond\n", finished=True, state="done")
+    server.push(snapshot("alpha-one"))
+    expect(queue.get_by_role("button", name="Clear finished", exact=True)).to_be_enabled()
+    queue.get_by_role("button", name="Clear finished", exact=True).click()
+    wait_until(lambda: not source.entries)
+    expect(queue.get_by_text("No actions yet.", exact=True)).to_be_visible()
