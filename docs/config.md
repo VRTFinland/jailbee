@@ -3775,7 +3775,7 @@ the web transport. Like `remote.ssh`, it is set only in
 `~/.config/jailbee/global.yaml`. Besides the server keys below, the policy
 keys are the same as `remote.ssh`'s
 (`commands.mode`, `commands.allow`, `restrict_host`, `excluded_repos`,
-`mount_roots`, `mounts`, `orchestration`, `network`, `files`, `rdp`, `agent_chat`) and mean
+`mount_roots`, `mounts`, `orchestration`, `network`, `rdp`, `agent_chat`) and mean
 the same, see [`remote.ssh`](#remotessh) and
 [Remote policy](security.md#remote-policy). Rights default off except agent chat:
 sending a turn is no more powerful than attaching to the agent's terminal.
@@ -3792,6 +3792,15 @@ Server keys:
 | `uploads.max_file_mib` | `25` | Maximum size of each uploaded file in MiB. |
 | `uploads.max_files` | `10` | Maximum number of files per message. |
 | `uploads.max_request_mib` | `50` | Maximum multipart request size in MiB, including form overhead. |
+| `files.enabled` | `true` | Allow read-only access to running containers' files as the container user. Disabled endpoints return 404 and transcript paths are not linked. |
+| `files.max_view_mib` | `2` | Maximum file size displayed in the reader, in MiB. |
+| `files.max_download_mib` | `50` | Maximum download size in MiB; must be at least `max_view_mib`. |
+| `files.max_dir_entries` | `2000` | Maximum folder entries returned by the file browser. |
+
+File limits must be positive integers. Unlike `remote.ssh.files` (the SFTP/SCP
+policy switch), `remote.web.files` is a settings block for the browser reader.
+Reads require the same authenticated session and repository scope as transcripts;
+they never run as root or start a stopped container.
 
 Upload limits must be at least 1, and the request limit must be at least the
 per-file limit. Changes take effect when the web server restarts.
@@ -3809,7 +3818,6 @@ Policy keys:
 | `mounts`, `mount_roots` | off, empty |
 | `orchestration` | `off` |
 | `network` | `false` |
-| `files` | unset, which follows `commands.mode` (so off by default) |
 | `rdp` | `false` |
 | `agent_chat` | `true` |
 

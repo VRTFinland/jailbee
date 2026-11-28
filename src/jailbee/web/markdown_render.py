@@ -22,6 +22,8 @@ from markdown.inlinepatterns import InlineProcessor
 from markdown.treeprocessors import Treeprocessor
 from markdown.util import AtomicString
 
+from jailbee.web.file_links import LinkBase, resolve_file_link
+
 _SAFE_SCHEMES = frozenset({"http", "https", "mailto"})
 _CONTROL = re.compile(r"[\x00-\x20\x7f]+")
 
@@ -49,6 +51,10 @@ def safe_url(url: str) -> str | None:
 
 
 class _LinkSanitiser(Treeprocessor):
+    def __init__(self, md: markdown.Markdown, link_base: LinkBase | None) -> None:
+        super().__init__(md)
+        self.link_base = link_base
+
     def run(self, root: Element) -> None:
         for parent in root.iter():
             for index, child in enumerate(list(parent)):
@@ -58,6 +64,16 @@ class _LinkSanitiser(Treeprocessor):
             href = safe_url(a.get("href", ""))
             if href is None:
                 a.attrib.pop("href", None)
+                continue
+            if not urlsplit(href).scheme and not href.startswith(("#", "//")):
+                resolved = resolve_file_link(href, self.link_base) if self.link_base else None
+                if resolved is None:
+                    a.attrib.pop("href", None)
+                else:
+                    path, app_href = resolved
+                    a.set("href", app_href)
+                    a.set("data-container-file", path)
+                    a.set("data-container", self.link_base.container)
                 continue
             a.set("href", href)
             if not href.startswith("#"):
@@ -139,6 +155,10 @@ class _BareUrl(InlineProcessor):
 
 
 class _SafeExtension(Extension):
+    def __init__(self, link_base: LinkBase | None = None) -> None:
+        super().__init__()
+        self.link_base = link_base
+
     def extendMarkdown(self, md: markdown.Markdown) -> None:  # noqa: N802 - Markdown's API name
         # No raw HTML: deregistered handlers leave the text to be escaped.
         md.preprocessors.deregister("html_block")
@@ -147,7 +167,7 @@ class _SafeExtension(Extension):
         md.inlinePatterns.register(
             _BareUrl(r"(?<![^\s(\[{'\"*_])https?://[^\s<>\"\x02\x03]+", md), "jailbee_bare_url", 105
         )
-        md.treeprocessors.register(_LinkSanitiser(md), "jailbee_links", 1)
+        md.treeprocessors.register(_LinkSanitiser(md, self.link_base), "jailbee_links", 1)
 
 
 _TABLE_RE = re.compile(r"^\s*\|")
@@ -189,7 +209,7 @@ def _ensure_blank_lines(text: str) -> str:
     return "\n".join(result)
 
 
-def render_markdown(text: str) -> str:
+def render_markdown(text: str, *, link_base: LinkBase | None = None) -> str:
     """``text`` as HTML: Markdown structures rendered, raw HTML escaped."""
     md = markdown.Markdown(
         extensions=[
@@ -197,7 +217,7 @@ def render_markdown(text: str) -> str:
             "codehilite",
             "tables",
             "sane_lists",
-            _SafeExtension(),
+            _SafeExtension(link_base),
         ],
         extension_configs={
             "codehilite": {"css_class": "highlight", "guess_lang": False},

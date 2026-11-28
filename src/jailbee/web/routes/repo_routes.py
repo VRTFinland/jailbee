@@ -29,6 +29,7 @@ from jailbee.web.protocol import (
 )
 from jailbee.web.repo_sessions import SessionTranscript
 from jailbee.web.transcript_render import entry_content, render_entries
+from jailbee.web.session_file_links import session_link_base
 
 router = APIRouter()
 
@@ -92,6 +93,8 @@ async def _transcript_view(
     meta: MetaMode = "hidden",
     *,
     subagent: bool = False,
+    parent_session: str | None = None,
+    subagent_id: str | None = None,
 ) -> TranscriptView:
     # Unknown and excluded repositories, agents, sessions and subagents all
     # answer the same 404, so the answer reveals nothing about what exists.
@@ -112,7 +115,10 @@ async def _transcript_view(
             title=found.info.title,
             last_activity=found.info.last_activity,
             models=list(found.info.models),
-            entries=render_entries(found.entries, ctx.render_cache, meta),
+            entries=render_entries(
+                found.entries, ctx.render_cache, meta,
+                link_base=session_link_base(ctx, prefix, found.agent, parent_session or found.info.session_id, subagent_id),
+            ),
             agent_state=None
             if subagent
             else live_session_state(ctx.hub.latest(), prefix, found.agent, found.info.session_id),
@@ -295,7 +301,9 @@ async def session_summary(
         title=row.title,
         last_activity=row.last_activity,
         models=list(row.models),
-        container=containers.get((agent, session_id)),
+        container=live_session_containers(ctx.hub.latest(), prefix).get(
+            (agent, session_id), containers.get((agent, session_id))
+        ),
     )
 
 
@@ -315,6 +323,8 @@ async def subagent_transcript(
         lambda: ctx.repo_sessions.subagent_transcript(prefix, agent, session_id, agent_id),
         meta,
         subagent=True,
+        parent_session=session_id,
+        subagent_id=agent_id,
     )
 
 

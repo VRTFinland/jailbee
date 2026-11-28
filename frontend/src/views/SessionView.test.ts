@@ -104,6 +104,37 @@ afterEach(() => {
 })
 
 describe("SessionView", () => {
+    it("opens a server-marked container file in a drawer without leaving the transcript", async () => {
+        const view = {...transcript, entries: [{kind: "assistant", id: "file", timestamp: null, model: null,
+            html: '<p><a data-container-file="/home/dev/repo/spec.md" data-container="alpha-c" href="/#/repos/alpha/sessions/claude/s-1?file=%2Fhome%2Fdev%2Frepo%2Fspec.md">Read spec</a></p>'}]}
+        const fetchMock = vi.fn<typeof fetch>(async input => String(input).includes('/files/entry')
+            ? jsonResponse(200, {path: '/home/dev/repo/spec.md', kind: 'text', size: 18, mtime: 0, text: '<script>not HTML</script>'})
+            : jsonResponse(200, view))
+        const {wrapper, router} = await mountSession(fetchMock)
+        await wrapper.get('a[data-container-file]').trigger('click')
+        await flushPromises()
+        const dialog = getByRole(document.body, 'dialog', {name: '/home/dev/repo/spec.md'})
+        expect(dialog.textContent).toContain('<script>not HTML</script>')
+        expect(dialog.querySelector('script')).toBeNull()
+        expect(router.currentRoute.value.name).toBe('session')
+        expect(router.currentRoute.value.query.file).toBe('/home/dev/repo/spec.md')
+        expect(wrapper.get('#entry-file').text()).toContain('Read spec')
+    })
+
+    it.each([
+        ['not_found', 'File not found.'], ['permission_denied', 'Permission denied.'],
+        ['too_large', 'This file exceeds the view size limit.'], ['container_stopped', 'Container stopped.'],
+    ])('shows the typed %s file error', async (code, message) => {
+        const view = {...transcript, entries: [{kind: 'assistant', id: 'file', timestamp: null, model: null,
+            html: '<a data-container-file="/file" data-container="alpha-c" href="/#/repos/alpha/sessions/claude/s-1?file=/file">Open file</a>'}]}
+        const fetchMock = vi.fn<typeof fetch>(async input => String(input).includes('/files/entry')
+            ? jsonResponse(404, {detail: {code}}) : jsonResponse(200, view))
+        const {wrapper} = await mountSession(fetchMock)
+        await wrapper.get('a[data-container-file]').trigger('click')
+        await flushPromises()
+        expect(getByRole(document.body, 'alert').textContent).toBe(message)
+    })
+
     it("renders an image-only user entry without an empty prose box", async () => {
         const view: TranscriptView = {...transcript, entries: [
             {kind: "user", id: "image", timestamp: null, html: "", meta: false, label: null, expandable: false, image: {offset: 0, block: 0, media_type: "image/png", size: 1, digest: "abc"}},

@@ -82,9 +82,10 @@ def serve(
         listen=config.listen,
         allow_unauthenticated_remote=config.auth.allow_unauthenticated_remote,
         static_dir=directory,
-        repo_scope=RemoteRepoScope.of(config),
+        repo_scope=RemoteRepoScope.of(config.policy),
         agent_chat=config.agent_chat,
         uploads=config.uploads,
+        files=config.files,
         warm_session_cache=True,
     )
     app = create_app(deps)

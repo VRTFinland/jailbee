@@ -1,0 +1,169 @@
+"""Container files through the authenticated HTTP and configuration seams."""
+
+from __future__ import annotations
+
+import pytest
+from pydantic import ValidationError
+
+from jailbee.config.models_remote import RemoteWebConfig
+from fastapi.testclient import TestClient
+from jailbee.db import get_engine
+from jailbee.web.app import WebDeps, create_app
+from jailbee.web.auth import PinHolder
+from tests.web_fakes import FakeSourceFactory, container, repo_group, snapshot_of
+from jailbee.remote_ssh.repo_scope import RemoteRepoScope
+from jailbee.config.models_remote import RemoteWebFilesConfig
+
+
+class FileIncus:
+    metadata = b"ok\x00/home/dev/repo/spec.md\x00file\x005\x001700000000\x00"
+    content = b"hello"
+
+    def exec_capped_bytes(self, name, cmd, *, uid, gid, init_groups, max_bytes, timeout):
+        assert name == "alpha-c"
+        assert (uid, gid, init_groups) == (1000, 1000, True)
+        assert timeout == 10
+        assert cmd[:2] == ["python3", "-I"]
+        return self.metadata if cmd[3].endswith("# metadata") else self.content
+
+
+@pytest.fixture
+def files_client(tmp_path, monkeypatch, make_cfg):
+    from jailbee.web import files
+
+    cfg = make_cfg(tmp_path)
+    cfg = cfg.model_copy(update={"container_user": cfg.container_user.model_copy(update={"uid": 1000, "gid": 1000})})
+    monkeypatch.setattr(files, "load_repo_config", lambda path: cfg)
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    fake = FileIncus()
+    source = FakeSourceFactory(initial=snapshot_of(repo_group("alpha", container("alpha-c", repo_dir="/home/dev/repo"))))
+    deps = WebDeps(snapshot_source=source, engine=get_engine(), pin=PinHolder(), auth_enabled=False, incus_factory=lambda: fake)
+    app = create_app(deps)
+    with TestClient(app, base_url="http://localhost") as client:
+        yield client, fake, app.state.web, source
+    deps.engine.dispose()
+
+
+def test_session_links_use_attributed_container_for_rest_and_live(files_client, tmp_path):
+    import json
+    from jailbee.agent_status import AgentSummary
+    from jailbee.web.protocol import PROTOCOL_VERSION
+
+    client, _, ctx, source = files_client
+    sid = "33333333-3333-4333-8333-333333333333"
+    home = tmp_path / "claude"
+    project = home / "projects" / "-home-dev-repo"
+    project.mkdir(parents=True)
+    transcript = project / f"{sid}.jsonl"
+    def record(n):
+        return json.dumps({"uuid": str(n), "sessionId": sid, "type": "assistant", "cwd": "/home/dev/repo", "message": {"role": "assistant", "content": [{"type": "text", "text": "[spec](spec.md)"}]}}) + "\n"
+    transcript.write_text(record(1))
+    from jailbee.web.repo_sessions import RepoSessions
+    ctx.repo_sessions = RepoSessions(lambda prefix: [("claude", home)])
+    source.push(snapshot_of(repo_group("alpha", container("alpha-c", repo_dir="/home/dev/repo", agent_status=[AgentSummary("claude", "busy", None, None, 1, session_ids=(sid,))]))))
+    response = client.get(f"/api/repos/alpha/sessions/claude/{sid}")
+    assert response.status_code == 200
+    assert 'data-container-file="/home/dev/repo/spec.md"' in response.json()["entries"][0]["html"]
+    transcript.write_text(record(1) + record(2))
+    with client.websocket_connect("ws://localhost/api/ws", headers={"Origin": "http://localhost"}) as ws:
+        ws.send_json({"type": "auth", "v": PROTOCOL_VERSION, "token": ""})
+        ws.receive_json()
+        ws.send_json({"type": "subscribe", "v": PROTOCOL_VERSION, "key": {"prefix": "alpha", "agent": "claude", "session_id": sid}, "offset": response.json()["offset"]})
+        while True:
+            message = ws.receive_json()
+            if message["type"] == "append" and message["entries"]:
+                assert 'data-container-file="/home/dev/repo/spec.md"' in message["entries"][0]["html"]
+                break
+
+
+def test_authenticated_file_entry_and_download(files_client):
+    client, fake, ctx, _ = files_client
+    entry = client.get("/api/containers/alpha-c/files/entry", params={"path": "/home/dev/repo/spec.md"})
+    assert entry.status_code == 200
+    assert entry.json() == {"path": "/home/dev/repo/spec.md", "kind": "text", "size": 5, "mtime": 1700000000, "text": "hello"}
+    raw = client.get("/api/containers/alpha-c/files/raw", params={"path": "/home/dev/repo/spec.md"})
+    assert raw.content == b"hello"
+    assert raw.headers["x-content-type-options"] == "nosniff"
+    assert raw.headers["cache-control"].startswith("private")
+    assert "sandbox" in raw.headers["content-security-policy"]
+    assert raw.headers["content-disposition"].startswith("attachment;")
+
+
+@pytest.mark.parametrize("metadata,code,status", [
+    (b"not_found\x00", "not_found", 404),
+    (b"permission_denied\x00", "permission_denied", 403),
+    (b"ok\x00/file\x00file\x00not-a-number\x000\x00", "invalid_output", 502),
+    (b"ok\x00/file\x00file\x005\x000\x00extra\x00", "invalid_output", 502),
+    (b"ok\x00relative\x00file\x005\x000\x00", "invalid_output", 502),
+])
+def test_file_errors_are_typed(files_client, metadata, code, status):
+    client, fake, _, _ = files_client
+    fake.metadata = metadata
+    response = client.get("/api/containers/alpha-c/files/entry", params={"path": "/file"})
+    assert response.status_code == status
+    assert response.json()["detail"]["code"] == code
+
+
+@pytest.mark.parametrize("endpoint", ["entry", "raw"])
+def test_files_require_login(files_client, endpoint):
+    from dataclasses import replace
+    client, _, ctx, _ = files_client
+    ctx.deps = replace(ctx.deps, auth_enabled=True)
+    assert client.get(f"/api/containers/alpha-c/files/{endpoint}?path=/file").status_code == 401
+
+
+@pytest.mark.parametrize("path", ["relative", "/tmp/a\x00b", "/tmp/a\nb"])
+def test_invalid_request_paths(files_client, path):
+    client, _, _, _ = files_client
+    response = client.get("/api/containers/alpha-c/files/entry", params={"path": path})
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "invalid_path"
+
+
+def test_file_limits_include_growth_after_metadata(files_client):
+    client, fake, ctx, _ = files_client
+    fake.content = b"x" * (2 * 1048576 + 1)
+    response = client.get("/api/containers/alpha-c/files/entry", params={"path": "/file"})
+    assert response.status_code == 413
+    assert response.json()["detail"]["code"] == "too_large"
+
+
+def test_download_limit_is_distinct_and_metadata_over_limit_never_reads_content(files_client):
+    client, fake, ctx, _ = files_client
+    fake.metadata = b"ok\x00/file\x00file\x003145728\x000\x00"
+    assert client.get("/api/containers/alpha-c/files/entry?path=/file").status_code == 413
+    assert client.get("/api/containers/alpha-c/files/raw?path=/file").status_code == 200
+    fake.metadata = b"ok\x00/file\x00file\x0052428801\x000\x00"
+    assert client.get("/api/containers/alpha-c/files/raw?path=/file").status_code == 413
+
+
+def test_unknown_scoped_disabled_and_stopped_containers(files_client):
+    client, fake, ctx, source = files_client
+    from dataclasses import replace
+
+    url = "/api/containers/alpha-c/files/entry?path=/file"
+    ctx.deps = replace(ctx.deps, repo_scope=RemoteRepoScope(frozenset({"alpha"})))
+    assert client.get(url).status_code == 404
+    ctx.deps = replace(ctx.deps, repo_scope=None, files=RemoteWebFilesConfig(enabled=False))
+    assert client.get(url).status_code == 404
+    ctx.deps = replace(ctx.deps, files=RemoteWebFilesConfig())
+    source.push(snapshot_of(repo_group("alpha", container("alpha-c", state="Stopped"))))
+    response = client.get(url)
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "container_stopped"
+
+
+
+def test_web_file_defaults_and_policy_remain_independent() -> None:
+    config = RemoteWebConfig()
+    assert config.files.model_dump() == {
+        "enabled": True,
+        "max_view_mib": 2,
+        "max_download_mib": 50,
+        "max_dir_entries": 2000,
+    }
+    assert config.policy.files is None
+    with pytest.raises(ValidationError):
+        RemoteWebConfig.model_validate({"files": {"max_view_mib": 3, "max_download_mib": 2}})
+    with pytest.raises(ValidationError):
+        RemoteWebConfig.model_validate({"files": {"surprise": True}})

@@ -118,10 +118,12 @@ class TranscriptFollows:
         offset: int,
         deliver: Deliver,
         meta: MetaMode = "hidden",
+        *,
+        render: Render | None = None,
     ) -> Follower:
         """Start following; catches up from ``offset`` at once. ``meta`` is the
         Agent context setting the appends are rendered with."""
-        follower = Follower(key, source, path, offset, deliver, self._render, meta)
+        follower = Follower(key, source, path, offset, deliver, render or self._render, meta)
         watched = self._files.get(path)
         if watched is None:
             loop = asyncio.get_running_loop()

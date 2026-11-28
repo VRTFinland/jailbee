@@ -4,6 +4,8 @@ import Button from "../components/ui/Button.vue"
 import StatusChip from "../components/ui/StatusChip.vue"
 import {agentStatus} from "../components/ui/status"
 import ReaderShortcuts from "../components/ReaderShortcuts.vue"
+import Dialog from "../components/ui/Dialog.vue"
+import ContainerFileReader from "../components/ContainerFileReader.vue"
 import {readerShortcuts} from "../readerShortcuts"
 import {splitAttachments} from "../attachments"
 import {useAnswerSets, type AnswerSequence} from "../composables/useAnswerSets"
@@ -154,6 +156,25 @@ const chatDisabled = computed(() => agentId.value === null && transcript.value?.
 const thinking = computed(() => settings.showThinking)
 const parentTitle = ref("Parent session")
 const sessionContainer = ref<string | null>(null)
+const fileContainer = ref<string | null>(null)
+const filePath = computed(() => typeof route.query.file === 'string' ? route.query.file : '')
+const fileOpen = computed({
+    get: () => !!filePath.value,
+    set: (open: boolean) => {
+        if (!open) {
+            const {file: _file, line: _line, ...query} = route.query
+            void router.replace({query})
+        }
+    },
+})
+function openContainerFile(event: MouseEvent) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+    const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[data-container-file][data-container]') : null
+    if (!link) return
+    event.preventDefault()
+    fileContainer.value = link.dataset.container!
+    void router.push({query: {...route.query, file: link.dataset.containerFile!}})
+}
 const crumbs = computed(() => [
     {label: "JailBee", to: {name: "front"}},
     {label: prefix.value, to: {name: "repo", params: {prefix: prefix.value}}},
@@ -701,7 +722,7 @@ watch(
             <p v-else-if="transcript === null" class="muted">Loading…</p>
             <template v-else>
                 <p v-if="transcript.entries.length === 0" class="muted">This session is empty.</p>
-                <article ref="transcriptEl" class="transcript">
+                <article ref="transcriptEl" class="transcript" @click="openContainerFile">
                     <template v-for="e in shown" :key="e.id">
                         <TranscriptEntry
                             v-if="e.kind === 'user'"
@@ -785,6 +806,10 @@ watch(
                     :reason="transcript.chat?.message || 'Messaging is unavailable.'"
                     :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendFreeMessage" @build-answers="captureAnswers" @send-answers="sendAnswers" @update:answers="answerSets.updateAnswers" @show="showQuestion" @answer-visible="showNewAnswerSet" @discard="answerSets.dismiss()" />
             </template>
+            <Dialog v-model:open="fileOpen" :title="filePath" placement="drawer" preserve-scroll>
+                <ContainerFileReader v-if="fileOpen && (fileContainer || sessionContainer)" :container="(fileContainer || sessionContainer)!" :path="filePath" />
+                <p v-else role="alert">This session has no attributed container.</p>
+            </Dialog>
             <ReaderShortcuts v-model:open="shortcutsOpen" @close-auto-focus="restoreShortcutsFocus" />
             <PageNav :pager="pager" />
         </div>

@@ -145,7 +145,7 @@ class RemoteCommandPolicy(BaseModel):
         return self
 
 
-class RemotePolicy(BaseModel):
+class _RemotePolicyBase(BaseModel):
     """Transport-agnostic remote permissions: what a remote session may do.
 
     Shared by every remote transport (`remote.ssh`, `remote.web`). The defaults
@@ -192,15 +192,6 @@ class RemotePolicy(BaseModel):
             "Off by default."
         ),
     )
-    files: bool | None = Field(
-        default=None,
-        description=(
-            "Let remote sessions use `sftp` and `scp` on a container's repo "
-            "directory (and nothing else: never the host, never the rest of the "
-            "container). Unset follows `commands.mode`: on with `full`, off "
-            "otherwise. Changing it needs a restart."
-        ),
-    )
     mount_roots: list[RemoteMountRoot] = Field(
         default_factory=list,
         description=(
@@ -240,17 +231,6 @@ class RemotePolicy(BaseModel):
             return "ssh" if value else "off"
         return value
 
-    def files_enabled(self) -> bool:
-        """Whether SFTP/SCP is on: the explicit value, else `commands.mode == "full"`.
-
-        Resolved on read, not stored: `apply_ssh_overrides` rebuilds the model
-        from a dump, and an override narrowing the command policy must narrow
-        an unset `files` with it.
-        """
-        if self.files is not None:
-            return self.files
-        return self.commands.mode == "full"
-
     @property
     def policy(self) -> RemotePolicy:
         """This transport's permissions as a plain `RemotePolicy`.
@@ -259,7 +239,7 @@ class RemotePolicy(BaseModel):
         `model_copy(update=...)` and override rebuilds; never stored).
         """
         return RemotePolicy.model_validate(
-            {name: getattr(self, name) for name in RemotePolicy.model_fields}
+            {name: getattr(self, name) for name in _RemotePolicyBase.model_fields}
         )
 
     @model_validator(mode="after")
@@ -283,6 +263,25 @@ class RemotePolicy(BaseModel):
                 f"{cls._label}.excluded_repos entries must be valid container prefixes"
             )
         return values
+
+
+class RemotePolicy(_RemotePolicyBase):
+    files: bool | None = Field(
+        default=None,
+        description=(
+            "Let remote sessions use SFTP/SCP on container repositories only. "
+            "Unset follows commands.mode: on with full, off otherwise."
+        ),
+    )
+
+    def files_enabled(self) -> bool:
+        return self.files if self.files is not None else self.commands.mode == "full"
+
+    @property
+    def policy(self) -> RemotePolicy:
+        return RemotePolicy.model_validate(
+            {name: getattr(self, name) for name in RemotePolicy.model_fields}
+        )
 
 
 class RemoteSSHConfig(RemotePolicy):
@@ -413,7 +412,25 @@ class RemoteWebUploadsConfig(BaseModel):
         return self
 
 
-class RemoteWebConfig(RemotePolicy):
+class RemoteWebFilesConfig(BaseModel):
+    """Read-only container file access in the web dashboard."""
+
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool = Field(default=True, description="Allow reading container files.")
+    max_view_mib: int = Field(default=2, ge=1, description="Maximum viewed file size in MiB.")
+    max_download_mib: int = Field(
+        default=50, ge=1, description="Maximum downloaded file size in MiB."
+    )
+    max_dir_entries: int = Field(default=2000, ge=1, description="Maximum folder entries returned.")
+
+    @model_validator(mode="after")
+    def _download_covers_view(self) -> Self:
+        if self.max_download_mib < self.max_view_mib:
+            raise ValueError("max_download_mib must be at least max_view_mib")
+        return self
+
+
+class RemoteWebConfig(_RemotePolicyBase):
     """`remote.web`: the web server settings on top of the shared `RemotePolicy`.
 
     The policy fields are the most restrictive by default and `restrict_host`
@@ -439,6 +456,11 @@ class RemoteWebConfig(RemotePolicy):
     uploads: RemoteWebUploadsConfig = Field(
         default_factory=RemoteWebUploadsConfig,
         description="Agent message attachment settings and size limits.",
+    )
+
+    files: RemoteWebFilesConfig = Field(
+        default_factory=RemoteWebFilesConfig,
+        description="Read-only container file settings and limits.",
     )
 
     @field_validator("listen")

@@ -1,0 +1,129 @@
+"""Bounded, unprivileged reads of untrusted container files."""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from jailbee.config import load_repo_config
+from jailbee.incus import Incus, IncusError
+from jailbee.web.file_links import valid_path
+
+if TYPE_CHECKING:
+    from jailbee.config.models_remote import RemoteWebFilesConfig
+
+# Python's isolated mode avoids imports from a hostile cwd or PYTHONPATH.
+_METADATA = r'''
+import os, pwd, stat, sys
+try:
+    path = sys.argv[1]
+    if path.startswith("~/"):
+        path = os.path.join(pwd.getpwuid(os.getuid()).pw_dir, path[2:])
+    path = os.path.realpath(path, strict=True)
+    info = os.stat(path)
+    if not stat.S_ISREG(info.st_mode):
+        print("unsupported_type", end="\0")
+    else:
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        os.close(fd)
+        print("ok", path, "file", info.st_size, info.st_mtime, sep="\0", end="\0")
+except FileNotFoundError:
+    print("not_found", end="\0")
+except PermissionError:
+    print("permission_denied", end="\0")
+except OSError:
+    print("read_error", end="\0")
+# metadata'''
+
+_CONTENT = r'''
+import os, stat, sys
+fd = os.open(sys.argv[1], os.O_RDONLY | os.O_NONBLOCK)
+if not stat.S_ISREG(os.fstat(fd).st_mode):
+    sys.exit(1)
+left = int(sys.argv[2])
+while left:
+    data = os.read(fd, min(left, 65536))
+    if not data:
+        break
+    sys.stdout.buffer.write(data)
+    left -= len(data)
+os.close(fd)
+'''
+
+
+class FileError(Exception):
+    def __init__(self, code: str, status: int = 502) -> None:
+        self.code = code
+        self.status = status
+        super().__init__(code)
+
+
+@dataclass(frozen=True)
+class FileData:
+    path: str
+    size: int
+    mtime: float
+    content: bytes
+
+
+def read_file(
+    incus: Incus,
+    container: str,
+    path: str,
+    *,
+    uid: int,
+    gid: int,
+    limits: RemoteWebFilesConfig,
+    download: bool = False,
+) -> FileData:
+    """Read metadata and at most limit+1 bytes; never execute as root."""
+    if uid <= 0 or gid < 0:
+        raise FileError("configuration_error")
+    if not valid_path(path) or not path.startswith(("/", "~/")):
+        raise FileError("invalid_path", 422)
+    limit = (limits.max_download_mib if download else limits.max_view_mib) * 1048576
+
+    def execute(script: str, args: list[str], cap: int) -> bytes:
+        try:
+            return incus.exec_capped_bytes(
+                container, ["python3", "-I", "-c", script, *args],
+                uid=uid, gid=gid, init_groups=True, max_bytes=cap, timeout=10,
+            )
+        except IncusError as exc:
+            raise FileError("read_error") from exc
+
+    metadata = execute(_METADATA, [path], 16384)
+    if len(metadata) > 16384:
+        raise FileError("invalid_output")
+    try:
+        fields = metadata.decode("utf-8", errors="strict").split("\0")
+        if fields in (["not_found", ""], ["permission_denied", ""]):
+            raise FileError(fields[0], 404 if fields[0] == "not_found" else 403)
+        if fields in (["unsupported_type", ""], ["read_error", ""]):
+            raise FileError(fields[0], 422 if fields[0] == "unsupported_type" else 502)
+        if len(fields) != 6 or fields[0] != "ok" or fields[2] != "file" or fields[5]:
+            raise ValueError("metadata shape")
+        resolved, size, mtime = fields[1], int(fields[3]), float(fields[4])
+        if not valid_path(resolved) or not resolved.startswith("/") or size < 0 or not math.isfinite(mtime):
+            raise ValueError("metadata values")
+    except (UnicodeError, ValueError) as exc:
+        raise FileError("invalid_output") from exc
+    if size > limit:
+        raise FileError("too_large", 413)
+    content = execute(_CONTENT, [resolved, str(limit + 1)], limit + 1)
+    if len(content) > limit:
+        raise FileError("too_large", 413)
+    return FileData(resolved, len(content), mtime, content)
+
+
+def container_identity(repo_root: str) -> tuple[int, int]:
+    """Use the same configured identity as the container's agent."""
+    try:
+        user = load_repo_config(Path(repo_root)).container_user
+    except Exception as exc:
+        raise FileError("configuration_error") from exc
+    if user.uid <= 0:
+        raise FileError("configuration_error")
+    return user.uid, user.gid

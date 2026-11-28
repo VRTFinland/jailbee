@@ -1542,6 +1542,24 @@ def test_exec_lines_runs_nothing_in_dry_run():
     assert list(Incus(dry_run=True).exec_lines("c", ["true"])) == []
 
 
+def test_exec_capped_bytes_preserves_binary_at_exact_limit(tmp_path):
+    incus = _fake_incus(tmp_path)
+    assert incus.exec_capped_bytes(
+        "c", ["sh", "-c", "printf '\\377\\000a'"], max_bytes=3
+    ) == b"\xff\x00a"
+
+
+def test_exec_capped_bytes_kills_output_past_limit(tmp_path):
+    incus = _fake_incus(tmp_path)
+    pidfile = tmp_path / "binary-pid"
+    with pytest.raises(IncusError, match="exceeded 10 bytes"):
+        incus.exec_capped_bytes(
+            "c", ["sh", "-c", f"echo $$ > {pidfile}; exec yes"], max_bytes=10, timeout=5
+        )
+    with pytest.raises(ProcessLookupError):
+        os.kill(int(pidfile.read_text()), 0)
+
+
 def test_exec_capped_returns_stdout_within_the_cap(tmp_path):
     incus = _fake_incus(tmp_path)
 
