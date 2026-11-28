@@ -70,8 +70,19 @@ def test_details_history_retains_ten_minutes_at_half_second_gather_cadence(tmp_p
                         repo_group(
                             "alpha",
                             container(
-                                "alpha-one", uuid="one", cpu_percent=9000 if seq == 2 else seq,
-                                agent_status=(AgentSummary("agent", "busy", None, None, 1, sessions=(SessionMark("busy"),)),),
+                                "alpha-one",
+                                uuid="one",
+                                cpu_percent=9000 if seq == 2 else seq,
+                                agent_status=(
+                                    AgentSummary(
+                                        "agent",
+                                        "busy",
+                                        None,
+                                        None,
+                                        1,
+                                        sessions=(SessionMark("busy"),),
+                                    ),
+                                ),
                             ),
                         ),
                         seq=seq,
@@ -365,7 +376,9 @@ def test_agent_state_history_across_real_transport(tmp_path, monkeypatch):
         snapshot_source=lambda on_update: StateClient(
             None, on_update=on_update, version="v1", spawn=lambda: None
         ),
-        engine=get_engine(), pin=PinHolder(), auth_enabled=False,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
         allow_unauthenticated_remote=True,
     )
     states = [("idle", "busy"), ("error:quota", "waiting"), ("error:quota",), (), ("shell",)]
@@ -373,11 +386,25 @@ def test_agent_state_history_across_real_transport(tmp_path, monkeypatch):
         ws.send_json({"type": "auth", "v": PROTOCOL_VERSION, "token": ""})
         assert ws.receive_json()["type"] == "hello"
         for seq, live in enumerate(states, 1):
-            summaries = (AgentSummary("agent", live[0], None, None, len(live),
-                         sessions=tuple(SessionMark(state) for state in live)),) if live else ()
+            summaries = (
+                (
+                    AgentSummary(
+                        "agent",
+                        live[0],
+                        None,
+                        None,
+                        len(live),
+                        sessions=tuple(SessionMark(state) for state in live),
+                    ),
+                )
+                if live
+                else ()
+            )
             ticks.pending = replace(
-                snapshot_of(repo_group("alpha", container("alpha-one", uuid="one",
-                    agent_status=summaries)), seq=seq),
+                snapshot_of(
+                    repo_group("alpha", container("alpha-one", uuid="one", agent_status=summaries)),
+                    seq=seq,
+                ),
                 gathered_at=START + timedelta(seconds=seq * 10),
             )
             while (message := ws.receive_json())["type"] != "front_page":
@@ -385,6 +412,14 @@ def test_agent_state_history_across_real_transport(tmp_path, monkeypatch):
         card = message["view"]["repos"][0]["containers"][0]["card"]
         expected = ["busy", "waiting", "error", None, "shell"]
         assert [sample["agent_state"] for sample in card["history"]] == expected
-        ws.send_json({"type": "container_details", "v": PROTOCOL_VERSION,
-                      "request_id": "timeline", "name": "alpha-one"})
-        assert [sample["agent_state"] for sample in ws.receive_json()["details"]["history"]] == expected
+        ws.send_json(
+            {
+                "type": "container_details",
+                "v": PROTOCOL_VERSION,
+                "request_id": "timeline",
+                "name": "alpha-one",
+            }
+        )
+        assert [
+            sample["agent_state"] for sample in ws.receive_json()["details"]["history"]
+        ] == expected
