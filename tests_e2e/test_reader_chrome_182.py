@@ -32,7 +32,8 @@ def test_settings_drawer_elevation(logged_in: Page, theme: str, profile: str) ->
         expect(drawer).to_have_css("box-shadow", "none")
         hairline = drawer.evaluate("""el => {
             const probe = document.createElement('span');
-            probe.style.color = 'var(--md-hairline)';
+            probe.style.color = el.closest('[data-theme="eink"]')
+                ? 'var(--md-hairline)' : 'var(--md-on-surface)';
             el.append(probe);
             const color = getComputedStyle(probe).color;
             probe.remove();
