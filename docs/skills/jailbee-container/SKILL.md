@@ -94,6 +94,14 @@ host operator to run `jb apply`: it attaches the per-instance spool and stages
 the current container CLI and plugin. No base rebuild is needed for containers
 that already have the JailBee launcher; restart Claude to pick up hook changes.
 
+The managed Claude plugin also registers `Notification`, handled by the silent
+`jailbee hook notification` adapter. It queues Claude's message and session id;
+the host refines that session's waiting notice instead of creating a duplicate.
+A verified session's message may arrive up to 30 seconds before waiting; if no
+wait appears, that stale hook wording expires. Unknown sessions become ordinary
+rate-limited agent messages. Explicit `jailbee notify` messages never enter this
+short-lived refinement cache. Hook input and spool failures never interrupt Claude.
+
 ### Unattended Claude sessions
 
 `agents.claude.unattended` defaults to `true` for `claude` and `claude-jb`, including

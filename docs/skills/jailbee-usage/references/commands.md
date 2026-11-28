@@ -113,6 +113,16 @@ plugin loading when remote managed settings suppress drop-ins. IDE binary
 launches and organization restrictions remain outside this fallback; see
 `jb doctor` for detection and the admin-console remedy.
 
+The plugin's `Notification` hook runs the hidden container adapter
+`jailbee hook notification`. It reads bounded JSON from stdin and silently queues
+Claude's message (at most 300 characters), session id and notification type. All
+errors exit 0. The host updates the matching waiting notice without changing its
+key; wording survives subsequent gathers until the wait resolves. For a known
+session not yet waiting, wording is held for 30 seconds, then expires if no wait
+appears. Unknown sessions follow ordinary agent-message rate limits. This cache
+never consumes explicit `jailbee notify` messages. The plugin and handler ship
+through the live staged package: `jb apply`, then restart Claude; no base rebuild.
+
 ## Services
 
 In a container: `jailbee service [ls] [--json]`, `jailbee service
