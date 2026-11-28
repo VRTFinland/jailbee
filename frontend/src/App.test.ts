@@ -65,12 +65,73 @@ describe("App", () => {
         vi.stubGlobal('Notification', class {static permission = 'granted'; close = close; constructor(title: string, options: NotificationOptions) { shown(title, options) }})
         const {dashboard, sockets, router} = await mountAt('/')
         dashboard.state.notificationSettings = {browser_enabled: true, enabled_types: ['waiting']}
+        sockets[0].handlers.onMessage({type: 'notifications', v: PROTOCOL_VERSION, entries: []})
+        await flushPromises()
         sockets[0].handlers.onMessage({type: 'notifications', v: PROTOCOL_VERSION, entries: [{key: 'wait', type: 'waiting', container: 'alpha-one', session: 's1', title: 'Waiting', body: 'Needs input', created_at: '2026-11-28T12:00:00Z', resolved: false, prefix: 'alpha', repo_root: null, agent: 'claude', source: null}]})
         await flushPromises()
         expect(shown).toHaveBeenCalledWith('Waiting', {body: 'Needs input', tag: 'wait'})
         await router.push('/login')
         await flushPromises()
         expect(close).toHaveBeenCalledOnce()
+    })
+
+    it('treats notices in the first replay after page load as seen and shows only later ones', async () => {
+        setToken('tok')
+        vi.stubGlobal('isSecureContext', true)
+        vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+        const shown = vi.fn()
+        vi.stubGlobal('Notification', class {static permission = 'granted'; close = vi.fn(); constructor(title: string) { shown(title) }})
+        const {dashboard, sockets} = await mountAt('/')
+        dashboard.state.notificationSettings = {browser_enabled: true, enabled_types: ['waiting', 'agent']}
+        const old = {key: 'old', type: 'waiting' as const, container: 'alpha-one', session: 's1', title: 'History', body: null, created_at: '2026-11-28T12:00:00Z', resolved: false, prefix: 'alpha', repo_root: null, agent: 'claude', source: null}
+        sockets[0].handlers.onMessage({type: 'notifications', v: PROTOCOL_VERSION, entries: [old]})
+        await flushPromises()
+        expect(shown).not.toHaveBeenCalled()
+        sockets[0].handlers.onMessage({type: 'notifications', v: PROTOCOL_VERSION, entries: [old, {...old, key: 'new', type: 'agent', title: 'Fresh'}]})
+        await flushPromises()
+        expect(shown.mock.calls).toEqual([['Fresh']])
+    })
+
+    const oneShot = {key: 'k', type: 'agent' as const, container: 'alpha-one', session: null as string | null, title: 'Done', body: null, created_at: '2026-11-28T12:00:00Z', resolved: false, prefix: 'alpha', repo_root: null, agent: null as string | null, source: null}
+    const resolved = (sent: import('./protocol').ClientMessage[]) => sent.filter(m => m.type === 'resolve_notification').map(m => (m as {key: string}).key)
+
+    it('opening a session resolves that session\'s one-shot notices only', async () => {
+        setToken('tok')
+        vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+        const {sockets} = await mountAt('/repos/alpha/sessions/claude/s1')
+        sockets[0].handlers.onMessage({type: 'notifications', v: PROTOCOL_VERSION, entries: [
+            {...oneShot, key: 'mine', session: 's1', agent: 'claude'},
+            {...oneShot, key: 'other-session', session: 's2', agent: 'claude'},
+            {...oneShot, key: 'waiting', type: 'waiting', session: 's1', agent: 'claude'},
+            {...oneShot, key: 'container-only'},
+        ]})
+        await flushPromises()
+        expect(resolved(sockets[0].sent)).toEqual(['mine'])
+    })
+
+    it('opening a container resolves its container-only one-shot notices', async () => {
+        setToken('tok')
+        vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+        const {sockets} = await mountAt('/containers/alpha-one')
+        sockets[0].handlers.onMessage({type: 'notifications', v: PROTOCOL_VERSION, entries: [
+            {...oneShot, key: 'child', type: 'child'},
+            {...oneShot, key: 'failed', type: 'action_failed'},
+            {...oneShot, key: 'session-message', session: 's1', agent: 'claude'},
+            {...oneShot, key: 'elsewhere', container: 'beta-one'},
+            {...oneShot, key: 'already', resolved: true},
+        ]})
+        await flushPromises()
+        expect(resolved(sockets[0].sent)).toEqual(['child', 'failed'])
+    })
+
+    it('a push click resolves its notice once the replay arrived and drops the key from the URL', async () => {
+        setToken('tok')
+        const {sockets, router} = await mountAt('/?notice=' + encodeURIComponent('["action","7"]'))
+        expect(resolved(sockets[0].sent)).toEqual([])
+        sockets[0].handlers.onMessage({type: 'notifications', v: PROTOCOL_VERSION, entries: [{...oneShot, key: '["action","7"]', container: '', type: 'action_succeeded'}]})
+        await flushPromises()
+        expect(resolved(sockets[0].sent)).toEqual(['["action","7"]'])
+        expect(router.currentRoute.value.fullPath).toBe('/')
     })
 
     it("badges the title and favicon from authoritative notifications and clears them on logout", async () => {

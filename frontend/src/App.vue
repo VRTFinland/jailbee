@@ -11,7 +11,7 @@ import {useRoute, useRouter} from "vue-router"
 import {useDashboard} from "./dashboard"
 import {rememberResumePath, takeResumePath} from "./router"
 import {createNotificationBadge} from "./notificationBadge"
-import {BrowserNotifications} from './browserNotifications'
+import {BrowserNotifications, openedNotices, type OpenedItem} from './browserNotifications'
 import {restorePush} from './pushNotifications'
 
 const route = useRoute()
@@ -32,9 +32,44 @@ watch(() => dashboard?.state.connected, connected => { if (connected) publishVis
 onMounted(() => document.addEventListener('visibilitychange', publishVisibility))
 onBeforeUnmount(() => document.removeEventListener('visibilitychange', publishVisibility))
 const browserNotifications = new BrowserNotifications(target => router.push(target), key => dashboard?.resolveNotification(key))
-watch(() => [dashboard?.state.notifications, dashboard?.state.notificationSettings, pushActive.value] as const, ([notices, prefs, active]) => {
-    if (prefs) browserNotifications.update(notices ?? [], prefs, active)
+let notificationsPrimed = false
+watch(() => [dashboard?.state.notificationsSynced, dashboard?.state.notifications, dashboard?.state.notificationSettings, pushActive.value] as const, ([synced, notices, prefs, active]) => {
+    if (!synced) return
+    if (!notificationsPrimed) {
+        // What the first replay after page load holds is history, not news.
+        browserNotifications.prime(notices ?? [])
+        notificationsPrimed = true
+    } else if (prefs) browserNotifications.update(notices ?? [], prefs, active)
 }, {deep: true})
+// Opening an item acknowledges its one-shot notices; a push click names its notice.
+const pageVisible = ref(!document.hidden)
+function trackVisibility() { pageVisible.value = !document.hidden }
+onMounted(() => document.addEventListener('visibilitychange', trackVisibility))
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', trackVisibility))
+const acknowledged = new Set<string>()
+function openedItem(): OpenedItem | null {
+    const param = (name: string) => String(route.params[name] ?? '')
+    if (route.name === 'session') return {prefix: param('prefix'), agent: param('agent'), session: param('sessionId')}
+    if (route.name === 'container') return {container: param('name')}
+    return null
+}
+watch(() => [dashboard?.state.notificationsSynced, dashboard?.state.notifications, route.fullPath, pageVisible.value] as const, ([synced, notices]) => {
+    if (!synced || !dashboard) return
+    const key = route.query.notice
+    if (typeof key === 'string') {
+        dashboard.resolveNotification(key)
+        const {notice: _notice, ...query} = route.query
+        void router.replace({query, hash: route.hash})
+    }
+    const item = openedItem()
+    if (!item || !pageVisible.value) return
+    for (const notice of openedNotices(notices ?? [], item)) {
+        // Once per notice: it stays unresolved here until the service answers.
+        if (acknowledged.has(notice.key)) continue
+        acknowledged.add(notice.key)
+        dashboard.resolveNotification(notice.key)
+    }
+}, {deep: true, immediate: true})
 watch(() => dashboard?.state.notifications.filter(entry => !entry.resolved).length ?? 0,
     count => notificationBadge.update(count), {immediate: true})
 const settingsOpen = ref(false)
@@ -113,6 +148,8 @@ watch(
         if (isPublic) {
             dashboard.stop()
             browserNotifications.dispose()
+            notificationsPrimed = false
+            acknowledged.clear()
         } else {
             dashboard.start()
             void dashboard.loadNotificationSettings()

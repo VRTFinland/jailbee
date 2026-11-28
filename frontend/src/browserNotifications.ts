@@ -20,11 +20,33 @@ export function notificationTarget(notice: UserNotification): RouteLocationRaw {
     return {name: 'container', params: {name: notice.container}}
 }
 
+/** Notices with no ongoing cause: opening their item is what resolves them. */
+export const oneShotTypes: readonly UserNotificationType[] = ['agent', 'child', 'action_failed', 'action_succeeded']
+
+export type OpenedItem = {session: string; prefix: string; agent: string} | {container: string}
+
+/** The unresolved one-shot notices that opening ``item`` acknowledges: a
+ *  session's own, or a container's notices that name no session. */
+export function openedNotices(notices: UserNotification[], item: OpenedItem): UserNotification[] {
+    return notices.filter(notice => !notice.resolved && oneShotTypes.includes(notice.type) && ('session' in item
+        ? notice.session === item.session && notice.prefix === item.prefix && (notice.agent === null || notice.agent === item.agent)
+        : notice.session === null && notice.container === item.container))
+}
+
 /** One connection's delivery history. Snapshots and reconnects never replay unchanged notices. */
 export class BrowserNotifications {
     private seen = new Map<string, string>()
     private shown = new Map<string, Notification>()
     constructor(private open: (target: RouteLocationRaw) => unknown, private resolve: (key: string) => void) {}
+
+    /** History present at the first replay after page load: seen, never shown. */
+    prime(notices: UserNotification[]): void {
+        for (const notice of notices) this.seen.set(notice.key, this.signature(notice))
+    }
+
+    private signature(notice: UserNotification): string {
+        return JSON.stringify([notice.title, notice.body, notice.created_at, notice.resolved])
+    }
 
     update(notices: UserNotification[], settings: NotificationSettings, pushActive = false): void {
         const active = new Set(notices.filter(n => !n.resolved).map(n => n.key))
@@ -35,7 +57,7 @@ export class BrowserNotifications {
             }
         }
         for (const notice of notices) {
-            const signature = JSON.stringify([notice.title, notice.body, notice.created_at, notice.resolved])
+            const signature = this.signature(notice)
             if (this.seen.get(notice.key) === signature) continue
             this.seen.set(notice.key, signature)
             if (pushActive || notice.resolved || !settings.browser_enabled || !settings.enabled_types.includes(notice.type)
@@ -46,7 +68,7 @@ export class BrowserNotifications {
                 notification.onclick = () => {
                     window.focus()
                     void this.open(notificationTarget(notice))
-                    if (['agent', 'child', 'action_failed', 'action_succeeded'].includes(notice.type)) this.resolve(notice.key)
+                    if (oneShotTypes.includes(notice.type)) this.resolve(notice.key)
                     notification.close()
                     this.shown.delete(notice.key)
                 }

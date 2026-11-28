@@ -40,6 +40,8 @@ export type SocketFactory = (handlers: SocketHandlers) => SocketLike
 
 export interface DashboardState {
     notifications: UserNotification[]
+    /** The first authoritative replay arrived: what it held is history. */
+    notificationsSynced: boolean
     notificationSettings: NotificationSettings | null
     notificationSettingsError: string | null
     notificationSettingsPending: boolean
@@ -98,6 +100,7 @@ function opensOutput(argv: string[]): boolean {
 export class Dashboard {
     readonly state = reactive<DashboardState>({
         notifications: [],
+        notificationsSynced: false,
         notificationSettings: null,
         notificationSettingsError: null,
         notificationSettingsPending: false,
@@ -210,6 +213,7 @@ export class Dashboard {
     stop(): void {
         this.active = false
         this.state.notifications = []
+        this.state.notificationsSynced = false
         this.notificationSettingsEpoch++
         this.notificationSettingsLoad = null
         this.state.notificationSettings = null
@@ -440,6 +444,7 @@ export class Dashboard {
         switch (message.type) {
             case 'notifications':
                 this.state.notifications = message.entries
+                this.state.notificationsSynced = true
                 break
             case 'action_view': {
                 const receive = this.views.get(message.request_id)
