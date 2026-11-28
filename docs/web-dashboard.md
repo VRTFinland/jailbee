@@ -553,7 +553,10 @@ Long-lived clients compare their build id with the server's WebSocket hello; on 
 mismatch they reload, subject to the reload guard. An unsent composer draft or
 answer draft defers the reload and shows a quiet update notice until the draft is
 sent or cleared. This also detects development installs that replace built assets
-without changing the package version.
+without changing the package version. The build id arrives only in the hello, so an
+open tab picks up a new build on its next connection or reconnection, such as
+when the web server restarts; a tab that stays connected to the old server keeps
+its build until then.
 
 ## Testing from a checkout
 
