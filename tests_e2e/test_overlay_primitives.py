@@ -112,10 +112,14 @@ def test_dialog_size_states_use_eink_hairlines_without_motion_or_shadow(
         expect(dialog).to_have_css("animation-name", "none")
         expect(dialog).to_have_css("box-shadow", "none")
         expect(dialog).to_have_css("border-left-width", "1px")
-        expect(dialog).to_have_css("border-left-color", "rgb(0, 0, 0)" if theme == "E-ink" else "rgb(25, 28, 32)")
+        expect(dialog).to_have_css(
+            "border-left-color", "rgb(0, 0, 0)" if theme == "E-ink" else "rgb(25, 28, 32)"
+        )
         if size != "minimized":
             dialog.get_by_role(
-                "button", name="Maximize dialog" if size == "normal" else "Minimize dialog", exact=True
+                "button",
+                name="Maximize dialog" if size == "normal" else "Minimize dialog",
+                exact=True,
             ).click()
 
 

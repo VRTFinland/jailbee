@@ -243,9 +243,7 @@ def test_gallery_snapshot(
         page.keyboard.press("Escape")
         expect(overlay).not_to_be_visible()
     for placement in ("drawer", "sheet"):
-        panel.get_by_role(
-            "button", name=f"Open resizable {placement}", exact=True
-        ).click()
+        panel.get_by_role("button", name=f"Open resizable {placement}", exact=True).click()
         for size in ("normal", "maximized", "minimized"):
             overlay = page.get_by_role("dialog", name=f"Resizable {placement}", exact=True)
             expect(overlay).to_be_visible()
