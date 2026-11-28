@@ -11,12 +11,22 @@ const output = ref<InstanceType<typeof CommandOutput>>()
 const command = computed(() => props.entry.argv.join(' '))
 const text = computed(() => props.entry.output ?? '')
 const status = computed<StatusName | 'unknown'>(() => ({running: 'running', awaiting: 'waiting', done: 'idle', failed: 'failed', interrupted: 'error'} as const)[props.entry.state] ?? 'unknown')
-watch([text, expanded], async () => {
-    if (!expanded.value) return
-    await nextTick()
+function followOutput() {
     const element = output.value?.$el as HTMLElement | undefined
-    if (element) element.scrollTop = element.scrollHeight
-})
+    if (expanded.value && element) element.scrollTop = element.scrollHeight
+}
+watch([text, expanded], async () => {
+    await nextTick()
+    followOutput()
+}, {immediate: true})
+watch(output, (component, _previous, onCleanup) => {
+    const element = component?.$el as HTMLElement | undefined
+    if (!element || typeof ResizeObserver === 'undefined') return
+    // Dialog placement and viewport changes can resize output after its first render.
+    const observer = new ResizeObserver(followOutput)
+    observer.observe(element)
+    onCleanup(() => observer.disconnect())
+}, {flush: 'post'})
 </script>
 <template>
     <article class="ui-queue-entry" :aria-label="command">
