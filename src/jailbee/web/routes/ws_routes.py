@@ -117,7 +117,11 @@ def _session_check(ws: WebSocket, ctx: WebContext, token: str) -> Authorized:
 
 
 async def _push(
-    ctx: WebContext, subscriber: Subscriber, authorized: Authorized, outbox: _Outbox
+    ctx: WebContext,
+    subscriber: Subscriber,
+    authorized: Authorized,
+    outbox: _Outbox,
+    follows: ConnectionFollows,
 ) -> None:
     """Send what changed on each wake-up; stop once the session is revoked."""
     last_view: FrontPage | None = None
@@ -129,6 +133,7 @@ async def _push(
             pass
         if not await authorized():
             return
+        await follows.refresh_states()
         status = ctx.hub.status()
         if status != last_status:
             last_status = status
@@ -295,7 +300,7 @@ async def websocket_endpoint(ws: WebSocket) -> None:
     ctx.card_listeners[outbox] = authorized
     follows = ConnectionFollows(ctx, outbox.send_quietly, authorized)
     tasks = [
-        asyncio.create_task(_push(ctx, subscriber, authorized, outbox)),
+        asyncio.create_task(_push(ctx, subscriber, authorized, outbox, follows)),
         asyncio.create_task(_receive(ws, follows, ctx, authorized, outbox)),
     ]
     try:

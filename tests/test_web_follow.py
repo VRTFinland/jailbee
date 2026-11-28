@@ -464,6 +464,65 @@ def test_a_batch_of_only_hidden_records_still_advances_the_offset(
         assert message["offset"] == transcript.stat().st_size
 
 
+@pytest.mark.parametrize("state", ["busy", None])
+def test_chat_disabled_follow_sends_current_state_before_next_snapshot(started, watches, state):
+    from jailbee.agent_status import AgentSummary, SessionMark
+    from tests.web_fakes import container, repo_group, snapshot_of
+
+    client, token = started
+    offset = rest_offset(client)
+    factory = client.app.state.web.deps.snapshot_source
+    with connect(client, token) as ws:
+        summary = AgentSummary(
+            "claude",
+            "busy",
+            None,
+            None,
+            1,
+            session_ids=(SESSION,),
+            sessions=(SessionMark("busy", session_id=SESSION),),
+        )
+        factory.only.push(
+            snapshot_of(
+                repo_group(
+                    "alpha", container("alpha-one", agent_status=(summary,) if state else ())
+                )
+            )
+        )
+        while ws.receive_json()["type"] != "front_page":
+            pass
+        subscribe(ws, offset)
+        wait_until(lambda: len(watches.open) == 1)
+        subscribe(ws, 0, prefix="secret")
+        message = ws.receive_json()
+        assert message["type"] == "append", message
+        assert message["entries"] == []
+        assert message["agent_state"] == state
+        assert message["chat"] is None
+
+
+@pytest.mark.parametrize("subagent", [False, True])
+def test_follow_without_chat_does_not_start_a_polling_task(started, watches, subagent):
+    import asyncio
+
+    client, token = started
+    object.__setattr__(client.app.state.web.deps, "agent_chat", subagent)
+
+    async def pollers() -> int:
+        return sum(
+            task.get_coro().__qualname__ == "ConnectionFollows._watch_chat"
+            for task in asyncio.all_tasks()
+        )
+
+    with connect(client, token) as ws:
+        subscribe(
+            ws, 0, **({"session_id": FIXTURE_SESSION, "subagent_id": SUBAGENT} if subagent else {})
+        )
+        wait_until(lambda: len(watches.open) == 1)
+        assert client.portal is not None
+        assert client.portal.call(pollers) == 0
+
+
 def test_follow_reports_chat_changes_without_transcript_writes(started, monkeypatch):
     from jailbee.web.protocol import ChatAvailability
 

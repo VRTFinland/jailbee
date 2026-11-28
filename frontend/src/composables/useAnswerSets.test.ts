@@ -15,6 +15,41 @@ function setup(sources = ref<AnswerSource[]>([{id: "old", text}])) {
 
 beforeEach(() => localStorage.clear())
 describe("session answer drafts", () => {
+    it("restores edited answers when transcript sources load after the draft", async () => {
+        const transcript = [{id: 'prompt', text: 'Initial user prompt', kind: 'user' as const}, {id: 'old', text}]
+        const first = setup(ref(transcript))
+        first.state.updateAnswers([{value: 'b', note: 'keep after reload'}])
+        first.scope.stop()
+        const reloaded = setup(ref<AnswerSource[]>([]))
+        reloaded.sources.value = transcript
+        await nextTick()
+        expect(reloaded.state.sequence.value?.answers).toEqual([{value: 'b', note: 'keep after reload'}])
+        reloaded.scope.stop()
+    })
+
+    it("ends questions after a transcript user message, including edited drafts and reload", async () => {
+        const {state, sources, scope} = setup()
+        state.updateAnswers([{value: 'b', note: 'terminal reply supersedes this draft'}])
+        sources.value.push({id: 'terminal-user', text: 'My own reply', kind: 'user'} as AnswerSource)
+        sources.value.push({id: 'plain', text: 'Continuing without questions'})
+        await nextTick()
+        expect(state.sequence.value).toBeNull()
+        expect(createAnswerDraftStore().list(session)).toEqual([])
+        scope.stop()
+        const reloaded = setup(sources)
+        expect(reloaded.state.sequence.value).toBeNull()
+        reloaded.sources.value.push({id: 'next', text: newer})
+        await nextTick()
+        expect(reloaded.state.sequence.value?.sourceIds).toEqual(['next'])
+        reloaded.scope.stop()
+    })
+
+    it("does not parse a user's pasted questions as an assistant answer set", () => {
+        const {state, scope} = setup(ref([{id: 'prompt', text, kind: 'user'} as AnswerSource]))
+        expect(state.sequence.value).toBeNull()
+        scope.stop()
+    })
+
     it("restores an Other answer equal to the recommendation", () => {
         const sources = ref([{id: 'yes-source', text: '❓ **Q1** - **Confirm**: Proceed?\n➡️ Recommended'}])
         const first = setup(sources)

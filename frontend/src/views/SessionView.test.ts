@@ -197,13 +197,20 @@ describe("SessionView", () => {
         view = {...view, entries: [...view.entries, {kind: 'user', id: 'sent', timestamp: null, html: '', text: 'Q1: Edited team', meta: false, label: null, expandable: false}]}
         updateSettings({agentContext: 'hidden'})
         await flushPromises()
-        await wrapper.get('.composer-controls textarea').setValue('Ordinary message')
-        await wrapper.get('[aria-label="Send message"]').trigger('click')
+        expect(wrapper.find('[aria-label="Question 2, latest message"]').exists()).toBe(true)
+        wrapper.unmount()
+        const reloaded = await mountSession(fetchMock)
+        expect(reloaded.wrapper.find('[aria-label="Question 2, latest message"]').exists()).toBe(true)
+        reloaded.wrapper.unmount()
+        const again = await mountSession(fetchMock)
+        await again.wrapper.get('[aria-label="Write message"]').trigger('click')
+        await again.wrapper.get('.composer-controls textarea').setValue('Ordinary message')
+        await again.wrapper.get('[aria-label="Send message"]').trigger('click')
         await flushPromises()
         const posts = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')
         expect(posts).toHaveLength(2)
         expect(posts[1][1]?.body).toBe(JSON.stringify({text: 'Ordinary message'}))
-        expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
+        expect(again.wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
     })
 
     it('completes built answers after changing the sheet without rebuilding the message', async () => {
@@ -486,8 +493,11 @@ describe("SessionView", () => {
         const text = "❓ **Q1** - **Deploy**: Choose.\na) Canary\n➡️ a: Safe"
         const view: TranscriptView = {...transcript, chat: {available: true, code: "available", message: ""}, entries: [{kind: "assistant", id: "question", timestamp: null, model: "m", html: "<p>❓ <strong>Q1</strong> - <strong>Deploy</strong>: Choose.</p><p>a) Canary<br>➡️ a: Safe</p>", text}]}
         const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, view)))
+        expect(wrapper.find('.question-highlight').exists()).toBe(false)
+        await wrapper.get('[aria-label="Show in conversation"]').trigger('click')
+        await flushPromises()
         expect(wrapper.find('.question-highlight').exists()).toBe(true)
-        const indicator = wrapper.get('header button[aria-label="Jump to end"]')
+        const indicator = wrapper.get('header button[aria-label^="Jump to end"]')
         expect(indicator.attributes('data-variant')).toBe('tonal')
         await indicator.trigger('click')
         await flushPromises()
@@ -499,7 +509,7 @@ describe("SessionView", () => {
             return {top: 0, bottom: this.classList.contains("transcript") ? 3000 : 120} as DOMRect
         })
         const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
-        expect(wrapper.get('header button[aria-label="Jump to end"]').attributes("data-variant")).toBe("tonal")
+        expect(wrapper.get('header button[aria-label^="Jump to end"]').attributes("data-variant")).toBe("tonal")
         expect(wrapper.find(".jump-latest").exists()).toBe(false)
     })
 

@@ -125,6 +125,18 @@ describe("SessionView live follow", () => {
         await state(null)
         expect(wrapper.get("header").text()).not.toContain("waiting for you")
     })
+    it("announces paused following and exposes the unseen-message badge", async () => {
+        setPageGeometry(5000, 100)
+        vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+        const {wrapper, append} = await mountLive('/repos/alpha/sessions/claude/s-1')
+        expect(wrapper.get('header button[aria-label="Jump to end, following paused"]').attributes('title')).toBe('Jump to end, following paused')
+        await append(sessionKey, [answer])
+        expect(wrapper.get('header button[aria-label="Jump to end, following paused, 1 new message"]').attributes('data-variant')).toBe('tonal')
+        expect(wrapper.get('.follow-count').text()).toBe('1')
+        expect(wrapper.get('.follow-count').attributes('aria-hidden')).toBe('true')
+        await wrapper.get('header button[aria-label^="Jump to end"]').trigger('click')
+        expect(wrapper.find('.follow-count').exists()).toBe(false)
+    })
     it("offers a quiet title-bar control that jumps to the end", async () => {
         setPageGeometry(1000, 200)
         vi.spyOn(window, "scrollTo").mockImplementation(() => {})
@@ -292,7 +304,7 @@ describe("SessionView live follow", () => {
         window.dispatchEvent(new Event("scroll"))
         await append(sessionKey, [answer])
         expect(scrollTo).not.toHaveBeenCalled()
-        expect(wrapper.get('button[aria-label="Jump to end, 1 new message"]').attributes("data-variant")).toBe("tonal")
+        expect(wrapper.get('button[aria-label="Jump to end, following paused, 1 new message"]').attributes("data-variant")).toBe("tonal")
     })
 
     it("keeps follow through delayed programmatic scroll events while layout grows", async () => {
@@ -315,6 +327,36 @@ describe("SessionView live follow", () => {
         await append(sessionKey, [{...answer, id: "a2"}])
         expect(scrollTo).toHaveBeenCalled()
         expect(wrapper.find('button[aria-label*="new message"]').exists()).toBe(false)
+    })
+
+    it.each(['normal', 'eink'] as const)('counts one API message across multiple text blocks and append frames (%s)', async displayProfile => {
+        updateSettings({displayProfile})
+        setPageGeometry(5000, 100)
+        vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+        const {wrapper, append} = await mountLive('/repos/alpha/sessions/claude/s-1')
+        await append(sessionKey, [{...answer, id: 'block-1', message_id: 'one-message'}, {...answer, id: 'block-2', message_id: 'one-message'}])
+        expect(wrapper.get('.follow-count').text()).toBe('1')
+        await append(sessionKey, [{...answer, id: 'block-3', message_id: 'one-message'}])
+        expect(wrapper.get('.follow-count').text()).toBe('1')
+        await append(sessionKey, [{...answer, id: 'block-4', message_id: 'second-message'}])
+        expect(wrapper.get('.follow-count').text()).toBe('2')
+    })
+
+    it.each(['normal', 'eink'] as const)('counts only user and assistant messages, not activity entries (%s)', async displayProfile => {
+        updateSettings({displayProfile, showThinking: true})
+        setPageGeometry(5000, 100)
+        vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+        const {wrapper, append} = await mountLive('/repos/alpha/sessions/claude/s-1')
+        await append(sessionKey, [
+            {kind: 'thinking', id: 'thinking', timestamp: null, html: '<p>Thinking</p>', model: null},
+            {kind: 'tool_call', id: 'call', timestamp: null, call_id: 'call', name: 'Bash', summary: 'Bash', input_html: '', model: null},
+            {kind: 'tool_result', id: 'result', timestamp: null, call_id: 'call', html: '', truncated: false, full_length: 0, is_error: false},
+        ])
+        expect(wrapper.find('.follow-count').exists()).toBe(false)
+        await append(sessionKey, [answer, {...transcript.entries[0], id: 'new-user'}])
+        expect(wrapper.get('.follow-count').text()).toBe('2')
+        expect(wrapper.get('header button[aria-label$="2 new messages"]').attributes('data-variant')).toBe('tonal')
+        updateSettings({showThinking: false})
     })
 
     it("ignores hidden thinking and folded results when choosing unseen entries", async () => {
@@ -361,7 +403,7 @@ describe("SessionView live follow", () => {
         bottom = 4500
         await append(sessionKey, [{...transcript.entries[0], id: "u2"}, {...answer, id: "a2"}])
         expect(scrollTo).not.toHaveBeenCalled()
-        expect(wrapper.get('button[aria-label="Jump to end, 2 new messages"]').attributes("data-variant")).toBe("tonal")
+        expect(wrapper.get('button[aria-label^="Jump to end"][aria-label$="2 new messages"]').attributes("data-variant")).toBe("tonal")
         await wrapper.get('button[aria-label^="Jump to end"]').trigger("click")
         expect(y).toBe(3700)
         expect(wrapper.get('button[aria-label^="Jump to end"]').attributes("data-variant")).toBe("text")
@@ -390,7 +432,7 @@ describe("SessionView live follow", () => {
         scrollTo.mockClear()
         await append(sessionKey, [{...answer, id: "a2"}])
         expect(scrollTo).not.toHaveBeenCalled()
-        expect(wrapper.get('button[aria-label="Jump to end, 1 new message"]').attributes("data-variant")).toBe("tonal")
+        expect(wrapper.get('button[aria-label="Jump to end, following paused, 1 new message"]').attributes("data-variant")).toBe("tonal")
     })
 
     it("keeps the connection notice with the session context", async () => {
@@ -436,7 +478,7 @@ describe("SessionView in the e-ink profile", () => {
         scrollTo.mockClear()
         await append(sessionKey, [answer, second])
         expect(wrapper.findAll(".entry.assistant")).toHaveLength(0)
-        expect(wrapper.get('button[aria-label="Jump to end, 2 new messages"]').text()).toBe("")
+        expect(wrapper.get('button[aria-label^="Jump to end"][aria-label$="2 new messages"]').text()).toBe("")
         expect(scrollTo).not.toHaveBeenCalled()
 
         await append(sessionKey, [{...answer, id: "a3"}, {kind: "thinking", id: "t2", timestamp: null, html: "", model: null}])
@@ -450,7 +492,7 @@ describe("SessionView in the e-ink profile", () => {
         expect(wrapper.findAll(".entry.assistant")).toHaveLength(0)
         await wrapper.get('button[aria-label="Quick settings, 2 new messages"]').trigger("click")
         await flushPromises()
-        const jump = document.querySelector<HTMLButtonElement>('button[aria-label="Jump to end, 2 new messages"]')
+        const jump = document.querySelector<HTMLButtonElement>('button[aria-label^="Jump to end"][aria-label$="2 new messages"]')
         expect(jump).not.toBeNull()
         jump!.click()
         await flushPromises()

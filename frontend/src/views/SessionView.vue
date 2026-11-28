@@ -34,6 +34,7 @@ import type {
     TranscriptView,
 } from "../protocol"
 import {settings} from "../settings"
+import {readItem, writeItem} from "../storage"
 
 // The sticky header's bottom edge: below an app banner, not just its height.
 const readableTop = ref(0)
@@ -171,8 +172,31 @@ const latestAnswer = computed(() => {
     return null
 })
 
-const answerSources = computed(() => agentId.value !== null || loadedAnswerSession.value !== answerSessionKey.value ? [] :
-    answerMessages([...transcript.value?.entries ?? [], ...pending.value]))
+interface AnswerEcho {id: number; text: string; session: string; previousUsers: string[]}
+const echoStorageKey = 'jailbee.answerEchoes'
+function savedEchoes(): AnswerEcho[] {
+    try {
+        const value: unknown = JSON.parse(readItem(echoStorageKey) ?? '[]')
+        return Array.isArray(value) ? value.filter((item): item is AnswerEcho => !!item && typeof item === 'object' &&
+            typeof item.id === 'number' && typeof item.text === 'string' && typeof item.session === 'string' &&
+            Array.isArray(item.previousUsers) && item.previousUsers.every((id: unknown) => typeof id === 'string')).slice(-100) : []
+    } catch { return [] }
+}
+const answerEchoes = ref<AnswerEcho[]>(savedEchoes())
+let nextEchoId = Math.max(-1, ...answerEchoes.value.map(item => item.id)) + 1
+function persistEchoes() { writeItem(echoStorageKey, JSON.stringify(answerEchoes.value.slice(-100))) }
+const normalizeEcho = (text: string) => text.replace(/\t/g, '    ').trim()
+const answerSources = computed(() => {
+    if (agentId.value !== null || loadedAnswerSession.value !== answerSessionKey.value) return []
+    const messages = answerMessages([...transcript.value?.entries ?? [], ...pending.value])
+    const echoes = new Set<string>()
+    for (const sent of answerEchoes.value.filter(sent => sent.session === answerSessionKey.value)) {
+        const echo = messages.find(source => source.kind === 'user' && !sent.previousUsers.includes(source.id) && !echoes.has(source.id) && normalizeEcho(source.text) === sent.text)
+        if (echo) echoes.add(echo.id)
+    }
+    // The completion snapshot, not its transcript echo, owns an answer send's sources.
+    return messages.map(source => echoes.has(source.id) ? {...source, kind: undefined, text: ''} : source)
+})
 const answerSets = useAnswerSets(
     () => ({prefix: prefix.value, agent: agent.value, session: sessionId.value}),
     () => answerSources.value,
@@ -196,7 +220,13 @@ async function sendFreeMessage(text: string) {
 async function sendAnswers(text: string) {
     const built = builtAnswers
     const sent = built && answerSets.snapshotForSend(built.sequence)
-    if (built && sent && await sendMessage(text) && built.session === answerSessionKey.value) {
+    if (!built || !sent) return
+    const echo = {id: nextEchoId++, text: normalizeEcho(text), session: answerSessionKey.value, previousUsers: answerMessages([...transcript.value?.entries ?? [], ...pending.value]).filter(source => source.kind === 'user').map(source => source.id)}
+    answerEchoes.value.push(echo)
+    const delivered = await sendMessage(text)
+    if (!delivered) answerEchoes.value = answerEchoes.value.filter(item => item.id !== echo.id)
+    else { answerEchoes.value = answerEchoes.value.slice(-100); persistEchoes() }
+    if (delivered && built.session === answerSessionKey.value) {
         answerSets.complete(sent)
         if (builtAnswers === built) {
             builtAnswers = null
@@ -244,17 +274,20 @@ const following = ref(false)
 let lastScrollY = window.scrollY
 let programmaticScroll = false
 let scrollFrame: number | undefined
-const unseenCount = ref(0)
+const unseenMessages = ref(new Set<string>())
 const autoFollow = computed(() => eink.value ? settings.einkFollow : settings.followNewMessages)
 const SCROLL_STABLE_FRAMES = 3
 const SCROLL_MAX_FRAMES = 120
-const followCount = computed(() => Math.max(unseenCount.value, pendingVisible.value.length))
-const followLabel = computed(() => followCount.value ? `Jump to end, ${followCount.value} new ${followCount.value === 1 ? "message" : "messages"}` : "Jump to end")
+function messageIds(entries: RenderedEntry[]) {
+    return entries.filter(entry => entry.kind === 'user' || entry.kind === 'assistant').map(entry => entry.message_id ?? entry.id)
+}
+const followCount = computed(() => new Set([...unseenMessages.value, ...messageIds(pendingVisible.value)]).size)
+const followLabel = computed(() => `Jump to end${!following.value ? ', following paused' : ''}${followCount.value ? `, ${followCount.value} new ${followCount.value === 1 ? 'message' : 'messages'}` : ''}`)
 
 function measureVisibility() {
     const content = transcriptEl.value?.getBoundingClientRect()
     atTranscriptEnd.value = !!content && content.bottom <= readableBottom() + 1
-    if (atTranscriptEnd.value && pending.value.length === 0) unseenCount.value = 0
+    if (atTranscriptEnd.value && pending.value.length === 0) unseenMessages.value.clear()
 }
 
 let positionReady = false
@@ -387,7 +420,7 @@ async function onLiveAppend(entries: RenderedEntry[]) {
     const calls = new Set([...transcript.value.entries, ...pending.value, ...entries]
         .filter((e) => e.kind === "tool_call").map((e) => e.call_id))
     const visible = visibleEntries(entries, calls)
-    if (!follow) unseenCount.value += visible.length
+    if (!follow) messageIds(visible).forEach(id => unseenMessages.value.add(id))
     if (eink.value && !follow && (pending.value.length > 0 || visible.length > 0)) {
         pending.value.push(...entries)
         return
@@ -452,7 +485,7 @@ async function jump(destination: "auto" | "latest" | "end" | "start" | `entry:${
     following.value = false
     if (destination === "auto" || destination === "latest" || destination === "end") {
         await applyPending()
-        unseenCount.value = 0
+        unseenMessages.value.clear()
     }
     if (destination === "start") {
         scrollProgrammatically(() => eink.value ? pager.goToElement(transcriptEl.value!) : window.scrollTo(0, 0))
@@ -528,7 +561,7 @@ async function load() {
         loadedContent.value = {}
         contentFailed.value = {}
         pending.value = []
-        unseenCount.value = 0
+        unseenMessages.value.clear()
         transcript.value = view
         loadedAnswerSession.value = sourceSession
         startFollowing(view)

@@ -2,7 +2,7 @@ import {computed, ref, watch} from "vue"
 import {createAnswerDraftStore, createCompletionHistory, type DraftSession} from "../answerDrafts"
 import {initialAnswers, parseQuestionSet, type Answer, type Question, type QuestionSet} from "../questions"
 
-export interface AnswerSource {id: string; text: string}
+export interface AnswerSource {id: string; text: string; kind?: 'assistant' | 'user'}
 export interface AnswerStep extends Question {sourceId: string; sourceIndex: number; older: boolean; sourceLabel: string}
 export interface AnswerSequence {set: {questions: AnswerStep[]}; answers: Answer[]; sourceIds: string[]}
 export interface SessionAnswerSet extends AnswerSource {set: QuestionSet; answers: Answer[]}
@@ -29,7 +29,13 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
     }
     let current = session()
     let stateKey = ""
-    const latestSource = computed(() => [...sources()].reverse().find(source => parseQuestionSet(source.text)))
+    const latestSource = computed(() => {
+        for (const source of [...sources()].reverse()) {
+            if (source.kind === 'user') return undefined
+            if (parseQuestionSet(source.text)) return source
+        }
+        return undefined
+    })
     const latestId = computed(() => latestSource.value?.id ?? null)
     const mergedSet = computed(() => {
         const ordered = [...sets.value].sort((a, b) => (sourceOrder.get(a.id) ?? 0) - (sourceOrder.get(b.id) ?? 0) || a.id.localeCompare(b.id))
@@ -72,6 +78,13 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
     }, {immediate: true, flush: "sync"})
     watch([() => sources().map(source => ({...source})), () => JSON.stringify(session())], () => {
         sources().forEach(source => rememberSource(source.id))
+        const lastUser = [...sources()].reverse().find(source => source.kind === 'user')
+        if (lastUser) {
+            // Stored draft order describes source age, not late-loaded transcript turns.
+            const beforeUser = sources().slice(0, sources().findIndex(source => source.id === lastUser.id))
+            const superseded = new Set(beforeUser.filter(source => source.kind !== 'user' && parseQuestionSet(source.text)).map(source => source.id))
+            if ([...superseded].some(id => !dismissed.has(id))) dismiss([...superseded])
+        }
         // The live source is authoritative if a damaged draft claims its id.
         for (const item of [...sets.value]) {
             const source = sources().find(source => source.id === item.id)

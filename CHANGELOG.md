@@ -15,7 +15,9 @@ before editing `## Unreleased`.
   to the end reveals pending entries and resumes follow; no jump control covers
   transcript text. E-ink paging uses margin taps and keys without side or bar
   buttons; a title-bar page counter opens Jump on screens at least 600 px wide.
-  Disabled e-ink icon buttons keep an empty slot rather than a dashed ring
+  Disabled e-ink icon buttons keep an empty slot rather than a dashed ring.
+  Question placement is user-triggered, terminal replies end earlier question
+  sets, and the last answer step guides users back to missing answers
   ([#177](https://github.com/VRTFinland/jailbee/issues/177)).
 - The web dashboard front page has compact container cards with agent-state
   rings with full-size tap targets, per-session state icons, activity age,

@@ -89,8 +89,9 @@ answer-page pagination. E-ink reserves n and m for the transcript pager. The sam
 card is used at every width. Recommendation-only questions offer Yes (recommended)
 and Other; Other focuses the note and uses it as the answer. Optional notes stay
 collapsed behind an active-when-filled icon. Footer icons have accessible names
-and native shortcut tooltips. Opening the sheet and every step change places and
-highlights the question below the title bar, pausing follow. The expanded composer uses `Field` with `multiline auto-grow`: one initial row,
+and native shortcut tooltips. User-initiated sheet opening and step changes place and
+highlight the question below the title bar, pausing follow. Arriving question sets
+and initially open sheets never move the reading position. The expanded composer uses `Field` with `multiline auto-grow`: one initial row,
 six visible rows maximum, no manual resize or insert-newline button. Enter sends,
 Shift+Enter inserts a newline and `enterkeyhint="send"` stays. Render the narrow
 polite status line only when it has text. The card has no bottom padding beyond
@@ -185,7 +186,7 @@ alone use the shared level-2 elevation in light/dark. Under
   hairline span the viewport and meet the top (or the update banner), while
   the primitive owns its content inset. E-ink tap-zone insets apply to `.page`,
   never the body or header.
-- The transcript reader places a down-arrow follow indicator in the title bar: quiet while following, tonal when paused or away or messages are unseen or held, with a count badge. It jumps to the end and applies held entries. Never float separate jump controls over transcript text. When the title bar is hidden, reuse the floating Quick settings trigger for the highlight/count and expose Jump to end with its count in the menu; keep the hide-title preference.
+- The transcript reader places a down-arrow follow indicator in the title bar: quiet while following, tonal when paused or away or messages are unseen or held, with a count badge. It jumps to the end and applies held entries. Never float separate jump controls over transcript text. When the title bar is hidden, reuse the floating Quick settings trigger for the highlight/count and expose Jump to end with its count in the menu; keep the hide-title preference. The live agent-state chip and page indicator are title-bar-only and are omitted when the title bar is hidden.
 - The front page supplies `ContainerFilter` in the title bar's default slot:
   a labelled icon-and-word menu using the same browser preference as the View
   controls in QuickSettings. Other pages leave that slot empty. QuickSettings

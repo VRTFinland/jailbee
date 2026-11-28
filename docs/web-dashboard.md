@@ -292,8 +292,9 @@ offers an answer sheet. Switch to **Write message** or hide the entire card to r
 answers; discarding is separate. The conversation remains scrollable, and e-ink
 uses hairlines without animation.
 
-The sheet shows one question at a time. Opening it and moving between questions
-places the question below the title bar and highlights it, pausing follow. Use
+The sheet shows one question at a time. Opening it yourself and moving between questions
+places the question below the title bar and highlights it, pausing follow. A newly
+arriving question set or an initially open sheet never moves your reading position. Use
 the title-bar down arrow to return to the live end. Recommended lettered choices
 are preselected; a recommendation-only question offers **Yes (recommended)** and
 **Other**. Other opens and focuses the note, whose text becomes the answer.
@@ -305,7 +306,8 @@ The compact title row and step dots retain question and source context. Footer
 icons offer **Discard answers**, note, **Show in conversation**, **Previous** and
 **Next**, with accessible names and shortcut tooltips. Discarding requires inline
 confirmation with **Keep answers** or **Confirm discard answers**. On the last
-question, Next fills the normal message field with one `Q12: a` line per question
+question, Next first returns to any unanswered question. When all answers are filled,
+it fills the normal message field with one `Q12: a` line per question
 and any optional note. Review or edit that text freely before sending; sending
 the built message still completes its sources after edits. There is no separate
 summary or answer-page pagination. Answer status and warnings use the composer's
@@ -317,7 +319,8 @@ Closing the panel or reloading preserves edited drafts when browser storage is
 available. The browser retains at most 100 drafts and completion history for 100
 sessions, with at most 100 dismissed question sets per session. They do
 not sync between devices, and blocked storage falls back to an in-memory draft.
-Questionless follow-up replies never hide unanswered questions. A newer parsed
+Questionless follow-up replies never hide unanswered questions. Sending a user
+message, including from the terminal, ends the preceding question sets. A newer parsed
 question set replaces an untouched older set and merges with every edited draft
 into one sequence, ordered by question number and then source age (earlier first). If an
 agent reuses a number across messages, only those outgoing answer lines include
@@ -770,7 +773,8 @@ message anchor takes precedence. Reading positions are not remembered. **Show ti
 floating ⋮ remains available and offers a way back to the parent. With the title
 bar hidden, that existing menu trigger shows the follow highlight and unseen-count
 badge; its **Jump to end** action includes the count and restores follow. There is
-no separate floating jump control.
+no separate floating jump control. The live agent-state chip and page indicator
+are omitted while the title bar is hidden.
 
 ## Install as an app
 

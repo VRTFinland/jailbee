@@ -130,11 +130,12 @@ def test_title_bar_follow_indicator(
     indicator = page.get_by_role("button", name="Jump to end", exact=True)
     expect(indicator).to_have_attribute("data-variant", "text")
     page.mouse.wheel(0, -100000)
+    indicator = page.get_by_role("button", name="Jump to end, following paused", exact=True)
     expect(indicator).to_have_attribute("data-variant", "tonal")
     with transcript.open("a") as stream:
         stream.write(record(25, "assistant", "New while reading."))
     server.watches.open[-1].fire()
-    indicator = page.get_by_role("button", name="Jump to end, 1 new message")
+    indicator = page.get_by_role("button", name="Jump to end, following paused, 1 new message")
     expect(indicator).to_be_visible()
     expect(page.locator(".follow-count")).to_have_text("1")
     assert indicator.evaluate("el => !!el.closest('header')")
@@ -170,9 +171,9 @@ def test_end_follow_and_new_messages_restore_follow(
     expect(page.locator(".jump-latest")).to_have_count(0)
 
     page.mouse.wheel(0, -100000)
-    expect(page.get_by_role("button", name="Jump to end", exact=True)).to_have_attribute(
-        "data-variant", "tonal"
-    )
+    expect(
+        page.get_by_role("button", name="Jump to end, following paused", exact=True)
+    ).to_have_attribute("data-variant", "tonal")
     wait_for_scroll_settled(page)
     position = page.evaluate("window.scrollY")
     # The indicator jumps to the end even when the first unseen entry is a prompt.
@@ -249,9 +250,9 @@ def test_keyboard_momentum_leaves_follow_off_after_end(
         }));
     }""")
     page.keyboard.press("PageUp")
-    expect(page.get_by_role("button", name="Jump to end", exact=True)).to_have_attribute(
-        "data-variant", "tonal"
-    )
+    expect(
+        page.get_by_role("button", name="Jump to end, following paused", exact=True)
+    ).to_have_attribute("data-variant", "tonal")
     page.wait_for_function("""() => {
         const frames = window.scrollFrames;
         return frames.some(frame => frame.end) && frames.some(frame => !frame.end);

@@ -36,9 +36,10 @@ watch(() => props.set.questions.map(questionKey), (keys, previous) => {
     if (!merging) open.value = props.initialOpen
 })
 const question = computed(() => props.set.questions[step.value])
-watch([open, () => props.visible, () => question.value && questionKey(question.value)], ([isOpen, visible, key], previous) => {
-    if (isOpen && visible && key && (!previous || !previous[0] || !previous[1] || previous[2] !== key)) emit('show', step.value)
-}, {immediate: true, flush: 'post'})
+function selectStep(index: number) {
+    step.value = index
+    if (open.value && props.visible && question.value) emit('show', index)
+}
 const noteOpen = ref(false)
 const yesOnly = computed(() => !!question.value && !question.value.options.length && question.value.recommendation === 'yes')
 const isOther = computed(() => answers.value[step.value]?.other ?? (answers.value[step.value]?.value !== 'yes'))
@@ -71,12 +72,19 @@ async function focusAnswer() {
     const target = content.value?.querySelector<HTMLElement>('input[type=radio]:checked:not(:disabled)') ?? content.value?.querySelector<HTMLElement>('input[type=radio]:not(:disabled), textarea:not(:disabled)') ?? root.value
     target?.focus()
 }
-async function openAnswers() { open.value = true; await focusAnswer() }
+async function openAnswers() { open.value = true; selectStep(step.value); await focusAnswer() }
 defineExpose({openAnswers})
 const eink = computed(() => root.value?.closest('[data-profile]')?.getAttribute('data-profile') === 'eink')
+const unanswered = computed(() => answers.value.findIndex(answer => !answer.value.trim()))
+const lastStep = computed(() => step.value === props.set.questions.length - 1)
+const nextReason = computed(() => props.busy ? 'Waiting for delivery' : !lastStep.value ? '' :
+    !props.available ? 'Messaging is unavailable' : unanswered.value === step.value ? 'Answer this question first' : '')
+const nextLabel = computed(() => nextReason.value ? `Next (Enter): ${nextReason.value}` : 'Next (Enter)')
 function next() {
-    if (step.value < props.set.questions.length - 1) step.value++
-    else if (props.available && answers.value.every(answer => answer.value.trim())) emit('send', preview.value)
+    if (nextReason.value) return
+    if (!lastStep.value) selectStep(step.value + 1)
+    else if (unanswered.value >= 0) selectStep(unanswered.value)
+    else emit('send', preview.value)
 }
 function answerKey(event: KeyboardEvent) {
     if (!open.value || event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.ctrlKey || event.altKey || event.metaKey) return
@@ -103,7 +111,7 @@ function answerKey(event: KeyboardEvent) {
         if (textField && event.shiftKey && target.tagName === 'TEXTAREA') return
         event.preventDefault()
         if (props.busy) return
-        if (event.shiftKey) step.value = Math.max(0, step.value - 1)
+        if (event.shiftKey) selectStep(Math.max(0, step.value - 1))
         else next()
         void focusAnswer()
         return
@@ -128,7 +136,7 @@ function answerKey(event: KeyboardEvent) {
         <header class="panel-header">
             <span class="question-title" :title="question ? `Q${question.number} · ${question.title} — ${question.body}` : ''">{{ question ? `Q${question.number} · ${question.title} — ${question.body}` : '' }}</span>
             <nav class="steps" aria-label="Answer steps">
-                <button v-for="(item, index) in set.questions" :key="`${item.sourceId ?? ''}:${item.number}`" type="button" :aria-label="stepLabel(item)" :title="stepLabel(item)" :aria-current="step === index ? 'step' : undefined" @click="step = index"><span class="dot" aria-hidden="true" /><span v-if="item.sourceId" class="step-source">Q{{ item.number }}<template v-if="item.older"> · Older</template></span></button>
+                <button v-for="(item, index) in set.questions" :key="`${item.sourceId ?? ''}:${item.number}`" type="button" :aria-label="stepLabel(item)" :title="stepLabel(item)" :aria-current="step === index ? 'step' : undefined" @click="selectStep(index)"><span class="dot" aria-hidden="true" /><span v-if="item.sourceId" class="step-source">Q{{ item.number }}<template v-if="item.older"> · Older</template></span></button>
             </nav>
             <IconButton icon="edit-square" label="Write message" @click="emit('write-message')" />
             <slot name="header" />
@@ -156,10 +164,10 @@ function answerKey(event: KeyboardEvent) {
                 </template>
                 <IconButton v-else icon="close" label="Discard answers" :disabled="busy" @click="confirmDiscard()" />
                 <template v-if="!confirmingDiscard">
-                    <IconButton v-if="question" icon="edit-square" label="Optional note" :aria-pressed="noteOpen" :variant="(answers[step].note || (yesOnly && isOther && answers[step].value)) ? 'tonal' : 'text'" @click="toggleNote()" />
+                    <IconButton v-if="question" icon="chat" label="Optional note" :aria-pressed="noteOpen" :variant="(answers[step].note || (yesOnly && isOther && answers[step].value)) ? 'tonal' : 'text'" @click="toggleNote()" />
                     <IconButton v-if="question" icon="jump" label="Show in conversation" @click="emit('show', step)" />
-                    <IconButton icon="back" label="Previous (Shift+Enter)" :disabled="step === 0 || busy" @click="step--; focusAnswer()" />
-                    <IconButton v-if="question" icon="forward" variant="tonal" label="Next (Enter)" :disabled="busy" @click="next(); focusAnswer()" />
+                    <IconButton icon="back" label="Previous (Shift+Enter)" :disabled="step === 0 || busy" @click="selectStep(step - 1); focusAnswer()" />
+                    <IconButton v-if="question" icon="forward" variant="tonal" :label="nextLabel" :disabled="!!nextReason" @click="next(); focusAnswer()" />
                 </template>
             </footer>
         </div>
