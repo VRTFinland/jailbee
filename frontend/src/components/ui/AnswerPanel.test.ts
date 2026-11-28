@@ -12,6 +12,7 @@ it("keeps the question title and actions in one compact header with a discard fo
     expect(header.find('[aria-label="Answer steps"]').exists()).toBe(false)
     expect(wrapper.find('footer [aria-label="Show in conversation"]').exists()).toBe(false)
     expect(header.get('button[aria-label="Show Q1 in conversation"]').attributes('title')).toContain('Choose the safest route')
+    expect(wrapper.get('textarea').element.parentElement?.parentElement?.contains(wrapper.get('footer').element)).toBe(false)
     expect(wrapper.get('button[aria-label="Discard answers"] path').attributes('d')).toBe(ICON_PATHS.delete)
     expect(wrapper.get('button[aria-label="Discard answers"]').attributes('data-variant')).toBe('text')
     expect(wrapper.get('button[aria-label^="Next (Enter)"]').attributes('data-variant')).toBe('tonal')

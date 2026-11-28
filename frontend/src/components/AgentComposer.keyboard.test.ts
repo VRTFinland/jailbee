@@ -57,7 +57,8 @@ it('accepts yes and escapes from a note to the option then folds', async () => {
     await user.keyboard('{Escape}')
     expect(document.activeElement).toBe(w.get('input[value="yes"]').element)
     await user.keyboard('{Escape}')
-    expect(document.activeElement).toBe(w.get('[aria-label="Hide composer"]').element)
+    expect(w.get('[aria-label="Answer questions"]').isVisible()).toBe(false)
+    expect(document.activeElement).toBe(w.get('[aria-label^="Message agent,"]').element)
     w.unmount()
 })
 
@@ -176,6 +177,6 @@ it('supports notes, reverse navigation and escape without hijacking typed letter
     expect(w.find('[aria-label="Show Q2 in conversation"]').exists()).toBe(true)
     expect(document.activeElement).toBe(w.get('[aria-label="Answer questions"]').element)
     await user.keyboard('{Escape}')
-    expect(document.activeElement).toBe(w.get('[aria-label="Hide composer"]').element)
+    expect(document.activeElement).toBe(w.get('[aria-label^="Message agent,"]').element)
     w.unmount()
 })

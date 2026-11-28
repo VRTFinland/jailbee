@@ -94,7 +94,7 @@ describe("GalleryView", {timeout: 30_000}, () => {
     })
 
     it("shows the bundled dashboard icon inventory in every theme and profile", () => {
-        const names = ["pin", "cpu", "memory", "collapse-content", "expand-content", "edit-square", "lock", "globe", "active", "all", "chat", "question", "menu", "back", "forward", "close", "expand", "collapse", "page-up", "page-down",
+        const names = ["pin", "cpu", "memory", "collapse-content", "expand-content", "edit-square", "lock", "globe", "active", "all", "chat", "question", "menu", "back", "forward", "delete", "close", "expand", "collapse", "page-up", "page-down",
             "jump", "start", "end", "settings", "add", "remove", "waiting", "working", "idle", "error",
             "running", "stopped", "booting", "autostart", "job", "success", "failure"]
         const wrapper = mountGallery()
@@ -117,7 +117,7 @@ describe("GalleryView", {timeout: 30_000}, () => {
                 .toEqual([["New container", true], ["Settings", true]])
             const iconButtons = panel.findAll(".icon-button")
             expect(iconButtons.slice(0, 8).map((b) => b.attributes("aria-label"))).toEqual(["Menu", "Close", "Menu (tonal)", "Settings (tonal, disabled)", "Settings (disabled)", "Message agent (row target)", "Actions for feat-reader-chrome", "Actions for dev-ork"])
-            for (const name of ["Discard answers", "Optional note", "Show in conversation", "Previous (Shift+Enter)", "Next (Enter)"]) {
+            for (const name of ["Discard answers", "Optional note", "Previous (Shift+Enter)", "Next (Enter)"]) {
                 expect(iconButtons.some(button => button.attributes("aria-label") === name)).toBe(true)
             }
             expect(iconButtons[2].attributes("data-variant")).toBe("tonal")
@@ -130,7 +130,7 @@ describe("GalleryView", {timeout: 30_000}, () => {
             const statusGroups = primitives.filter(group => ["Status chips", "List rows"].includes(group.get('.group-title').text()))
             expect(statusGroups.flatMap(group => group.findAll(".status-chip")).map((c) => c.attributes("data-status"))).toEqual([
                 "running", "frozen", "stopped", "booting", "autostart", "job", "failed",
-                "waiting", "busy", "idle", "shell", "error", "error", "unknown", "idle", "busy",
+                "waiting", "busy", "idle", "shell", "error", "error", "unknown", "idle", "busy", "waiting",
                 "running", "booting", "failed", // the list rows' trailing chips
                 "running", "busy", "booting", "job", "waiting", // linked and wrapping rows
             ])

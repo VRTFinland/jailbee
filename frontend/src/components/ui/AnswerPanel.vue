@@ -97,7 +97,7 @@ function answerKey(event: KeyboardEvent) {
         if (textField && question.value && target.tagName !== 'TEXTAREA') void focusAnswer()
         else if (textField && question.value && (question.value.options.length || question.value.recommendation === 'yes')) void focusAnswer()
         else if (textField) root.value?.focus()
-        else root.value?.querySelector<HTMLElement>('[aria-label="Hide composer"]')?.focus()
+        else root.value?.querySelector<HTMLElement>('[aria-label="Hide composer"]')?.click()
         return
     }
     if (event.key === 'Enter') {
@@ -164,7 +164,7 @@ function answerKey(event: KeyboardEvent) {
 </template>
 
 <style scoped>
-.answer-panel { display: flex; flex-direction: column; background: var(--md-surface-container-low); color: var(--md-on-surface); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-medium); overflow: hidden; min-height: 0; }
+.answer-panel { display: flex; flex-direction: column; background: var(--md-surface-container-low); color: var(--md-on-surface); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-medium); overflow: hidden; min-height: 0; max-height: var(--md-layout-answer-max); }
 .panel-header, footer { display: flex; align-items: center; gap: var(--md-space-8); }
 .panel-header { flex: none; padding: var(--md-space-8); }
 .panel-header > strong { margin-right: auto; }
@@ -174,7 +174,7 @@ function answerKey(event: KeyboardEvent) {
 .option strong { display: inline-block; padding: 0 var(--md-space-8); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-small); font-size: var(--md-type-label-small-size); }
 .option span { overflow-wrap: anywhere; }
 [data-profile="eink"] .answer-panel { border-color: var(--md-on-surface); }
-.panel-content { overflow: auto; padding: var(--md-space-16); max-height: var(--md-layout-answer-max); min-height: 0; }
+.panel-content { overflow: auto; padding: var(--md-space-16); min-height: 0; }
 .option { display: flex; width: 100%; gap: var(--md-space-8); padding: var(--md-space-12); margin-bottom: var(--md-space-8); min-height: var(--md-target-row); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-small); }
 fieldset { border: 0; padding: 0; }
 footer { flex: none; justify-content: space-between; padding: var(--md-space-8) var(--md-space-16); }

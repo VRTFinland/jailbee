@@ -37,6 +37,19 @@ Keep this context visible while answering.
 """
 
 
+def select_question(panel, number: int) -> None:
+    for _ in range(30):
+        label = panel.locator(".question-title").get_attribute("aria-label") or ""
+        match = re.search(r"Show Q(\d+) in conversation", label)
+        assert match is not None
+        current = int(match.group(1))
+        if current == number:
+            return
+        name = "Next (Enter)" if current < number else "Previous (Shift+Enter)"
+        panel.get_by_role("button", name=name).click()
+    raise AssertionError(f"Question {number} not found")
+
+
 def open_questions(
     page: Page,
     make_server: Callable[..., E2EServer],
@@ -167,7 +180,7 @@ def test_card_hides_questions_and_shows_pending_badge(
     button = page.get_by_role("button", name="Message agent, 2 pending questions")
     expect(button).to_be_visible()
     button.click()
-    expect(panel.get_by_role("button", name="Fold answers")).to_be_visible()
+    expect(panel.get_by_role("button", name="Hide composer")).to_be_visible()
     expect(page.get_by_role("textbox", name="Message agent")).to_have_count(0)
 
 
@@ -182,7 +195,7 @@ def test_free_text_enter_advances_to_summary_without_sending(
     page.set_viewport_size({"width": 390, "height": 800})
     _, _, incus = open_questions(page, make_server, tmp_path, monkeypatch, profile=profile)
     panel = page.get_by_role("complementary", name="Answer questions")
-    panel.get_by_role("button", name=re.compile(r"^Question 1(?:,|$)")).click()
+    select_question(panel, 1)
     field = panel.get_by_role("textbox", name="Answer", exact=True)
     field.fill("Owner team")
     field.press("Shift+Enter")
@@ -227,7 +240,7 @@ def test_real_message_records_form_one_set_without_newer_message_notice(
     expect(panel.get_by_role("radio", name="b) Direct", exact=True)).to_be_visible()
     panel.get_by_role("button", name="Optional note").click()
     panel.get_by_role("textbox", name="Optional note").fill("edited draft")
-    panel.get_by_role("button", name=re.compile(r"^Question 22(?:,|$)")).click()
+    select_question(panel, 22)
     expect(panel.get_by_text("Q22 · Owner", exact=False)).to_be_visible()
     wait_until(lambda: len(server.watches.open) == 1)
     tool = json.loads(record(4, "assistant", ""))
@@ -269,6 +282,40 @@ def test_untouched_question_set_follows_new_questions(
 
 
 @pytest.mark.parametrize("profile", ["normal", "eink"])
+def test_answer_toolbar_stays_fixed_while_options_scroll(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    profile: str,
+) -> None:
+    page.set_viewport_size({"width": 390, "height": 800})
+    options = "\n".join(f"{chr(97 + i)}) Option {i} " + "long text " * 8 for i in range(12))
+    open_questions(
+        page,
+        make_server,
+        tmp_path,
+        monkeypatch,
+        profile=profile,
+        latest=f"❓ **Q1** - **Long choices**: Choose.\n{options}",
+    )
+    panel = page.get_by_role("complementary", name="Answer questions")
+    area = panel.locator(".panel-content")
+    header = panel.locator("header")
+    footer = panel.locator("footer")
+    before = (header.bounding_box(), footer.bounding_box())
+    assert area.evaluate("el => el.scrollHeight > el.clientHeight")
+    area.evaluate("el => el.scrollTop = el.scrollHeight")
+    assert area.evaluate("el => el.scrollTop") > 0
+    assert (header.bounding_box(), footer.bounding_box()) == before
+    expect(panel.get_by_role("button", name="Previous (Shift+Enter)")).to_be_in_viewport()
+    expect(panel.get_by_role("button", name=re.compile(r"^Next "))).to_be_in_viewport()
+    assert panel.evaluate(
+        "el => el.getBoundingClientRect().height <= parseFloat(getComputedStyle(el).maxHeight) + 1"
+    )
+
+
+@pytest.mark.parametrize("profile", ["normal", "eink"])
 @pytest.mark.parametrize("question_count", [3, 6])
 def test_compact_header_step_hit_targets(
     page: Page,
@@ -285,14 +332,11 @@ def test_compact_header_step_hit_targets(
     )
     open_questions(page, make_server, tmp_path, monkeypatch, profile=profile, latest=questions)
     panel = page.get_by_role("complementary", name="Answer questions")
-    steps = panel.get_by_role("navigation", name="Answer steps").get_by_role("button")
-    assert steps.count() == question_count
-    boxes = [steps.nth(i).bounding_box() for i in range(question_count)]
-    assert all(box is not None and box["width"] >= 44 and box["height"] >= 44 for box in boxes)
+    expect(panel.get_by_role("navigation", name="Answer steps")).to_have_count(0)
     title = panel.locator(".question-title")
     title_box = title.bounding_box()
     assert title_box is not None and title_box["width"] > 0
-    expect(panel.get_by_role("button", name="Fold answers", exact=True)).to_be_in_viewport()
+    expect(panel.get_by_role("button", name="Hide composer", exact=True)).to_be_in_viewport()
     assert title.evaluate("el => getComputedStyle(el).whiteSpace") == "nowrap"
     assert title.evaluate("el => parseFloat(getComputedStyle(el).fontSize)") == panel.evaluate(
         "el => parseFloat(getComputedStyle(el).fontSize)"
@@ -317,12 +361,12 @@ def test_question_jump_reserves_readable_space(
     page.set_viewport_size({"width": width, "height": 800})
     open_questions(page, make_server, tmp_path, monkeypatch, profile=profile, controls=controls)
     panel = page.get_by_role("complementary", name="Answer questions")
-    panel.get_by_role("button", name=re.compile(r"^Question 12(?:,|$)")).click()
-    panel.get_by_role("button", name="Show in conversation").click()
+    select_question(panel, 12)
+    panel.locator(".question-title").click()
     expect(page.locator(".question-highlight").first).to_contain_text("Choose a deployment.")
     expect(page.locator(".question-highlight").last).to_contain_text("Safer rollout.")
-    panel.get_by_role("button", name=re.compile(r"^Question 1(?:,|$)")).click()
-    panel.get_by_role("button", name="Show in conversation").click()
+    select_question(panel, 1)
+    panel.locator(".question-title").click()
     highlighted = page.locator(".question-highlight").first
     expect(highlighted).to_contain_text("Who should own this?")
     expect(highlighted).not_to_contain_text("Deployment")
@@ -331,10 +375,9 @@ def test_question_jump_reserves_readable_space(
     assert highlighted.evaluate("el => el.closest('.entry').id") == "entry-entry-2:0"
     for folded in [False, True]:
         if folded:
-            panel.get_by_role("button", name="Fold answers", exact=True).click()
-            expect(panel.get_by_role("button", name="Show in conversation")).to_have_count(0)
-            panel.get_by_role("button", name="Expand answers", exact=True).click()
-        panel.get_by_role("button", name="Show in conversation").click()
+            panel.get_by_role("button", name="Hide composer", exact=True).click()
+            page.get_by_role("button", name=re.compile("Message agent, .* pending")).click()
+        panel.locator(".question-title").click()
         page.wait_for_function("""() => {
             const panel = document.querySelector('.answer-panel').getBoundingClientRect();
             const composer = document.querySelector('.agent-composer').getBoundingClientRect();
@@ -360,23 +403,23 @@ def test_answers_share_composer_send_gate_and_confirm_in_transcript(
         page, make_server, tmp_path, monkeypatch, profile=profile
     )
     panel = page.get_by_role("complementary", name="Answer questions")
-    panel.get_by_role("button", name=re.compile(r"^Question 12(?:,|$)")).click()
+    select_question(panel, 12)
     expect(panel.get_by_role("radio", name=re.compile("Canary deployment"))).to_be_checked()
     expect(panel.get_by_role("button", name="Send answers")).to_have_count(0)
     panel.get_by_role("radio", name="b) All at once", exact=True).check()
     panel.get_by_role("button", name="Optional note").click()
     panel.get_by_role("textbox", name="Optional note").fill("after review")
-    panel.get_by_role("button", name=re.compile(r"^Question 1(?:,|$)")).click()
+    select_question(panel, 1)
     panel.get_by_role("textbox", name="Answer", exact=True).fill("Operations")
-    panel.get_by_role("button", name="Question 12").click()
+    select_question(panel, 12)
     expect(panel.get_by_role("radio", name="b) All at once", exact=True)).to_be_checked()
-    panel.get_by_role("button", name="Fold answers", exact=True).click()
-    expect(panel.get_by_role("textbox", name="Optional note")).to_have_count(0)
-    panel.get_by_role("button", name="Expand answers", exact=True).click()
+    panel.get_by_role("button", name="Hide composer", exact=True).click()
+    expect(panel).to_be_hidden()
+    page.get_by_role("button", name=re.compile("Message agent, .* pending")).click()
     expect(panel.get_by_role("textbox", name="Optional note")).to_have_value("after review")
-    panel.get_by_role("button", name=re.compile(r"^Question 1(?:,|$)")).click()
+    select_question(panel, 1)
     panel.get_by_role("textbox", name="Answer", exact=True).fill("Platform")
-    panel.get_by_role("button", name=re.compile(r"^Question 12(?:,|$)")).click()
+    select_question(panel, 12)
     panel.get_by_role("button", name="Next (Enter)").click()
     message = "Q1: Platform\nQ12: b – after review"  # noqa: RUF001
     composer = page.get_by_role("textbox", name="Message agent")
@@ -420,9 +463,9 @@ def test_panel_refusal_keeps_answers_and_latest_message_controls_scope(
         page, make_server, tmp_path, monkeypatch, profile=profile
     )
     panel = page.get_by_role("complementary", name="Answer questions")
-    panel.get_by_role("button", name=re.compile(r"^Question 1(?:,|$)")).click()
+    select_question(panel, 1)
     panel.get_by_role("textbox", name="Answer", exact=True).fill("Keep this answer")
-    panel.get_by_role("button", name=re.compile(r"^Question 12(?:,|$)")).click()
+    select_question(panel, 12)
     panel.get_by_role("button", name="Next (Enter)").click()
     original = incus.exec.side_effect
 
@@ -489,8 +532,8 @@ def test_question_jump_handles_markdown_soft_breaks(
     )
     open_questions(page, make_server, tmp_path, monkeypatch, latest=latest)
     panel = page.get_by_role("complementary", name="Answer questions")
-    panel.get_by_role("button", name=re.compile(r"^Question 1(?:,|$)")).click()
-    panel.get_by_role("button", name="Show in conversation").click()
+    select_question(panel, 1)
+    panel.locator(".question-title").click()
     expect(page.locator(".question-highlight")).to_have_text("❓ Q1 - Owner: Who?")
     expect(page.locator(".question-highlight")).to_be_in_viewport()
 
@@ -509,36 +552,29 @@ def test_drafts_merge_reload_and_send_all_sources(
     )
     panel = page.get_by_role("complementary", name="Answer questions")
     panel.get_by_role("textbox", name="Answer", exact=True).fill("Old owner")
-    panel.get_by_role("button", name=re.compile(r"^Question 12(?:,|$)")).click()
+    select_question(panel, 12)
     panel.get_by_role("radio", name="b) All at once", exact=True).check()
     panel.get_by_role("button", name="Optional note").click()
     panel.get_by_role("textbox", name="Optional note").fill("original draft")
     with transcript.open("a") as stream:
         stream.write(record(3, "assistant", "❓ **Q20** - **New owner**: Name a team."))
     server.watches.open[-1].fire()
-    expect(panel.get_by_role("button", name="Expand answers", exact=True)).to_have_count(0)
-    expect(panel.get_by_role("button", name="Question 12, earlier message 1")).to_have_attribute(
-        "aria-current", "step"
-    )
+    expect(panel.get_by_role("button", name="Show Q12 in conversation")).to_contain_text("older")
     expect(panel.get_by_role("textbox", name="Optional note")).to_be_focused()
     expect(panel.get_by_role("textbox", name="Optional note")).to_have_value("original draft")
-    expect(panel.get_by_role("button", name="Fold answers")).to_be_visible()
+    expect(panel.get_by_role("button", name="Hide composer")).to_be_visible()
     expect(panel.get_by_role("status")).to_contain_text("A newer message arrived")
-    expect(panel.get_by_role("combobox", name="Question set")).to_have_count(0)
-    steps = panel.get_by_role("navigation", name="Answer steps").get_by_role("button")
-    expect(steps).to_have_text(["Q1 · Older", "Q12 · Older", "Q20"])
-    expect(steps.nth(0)).to_have_accessible_name("Question 1, earlier message 1")
-    expect(steps.nth(2)).to_have_accessible_name("Question 20, latest message")
-    steps.nth(2).click()
+    expect(panel.get_by_role("navigation", name="Answer steps")).to_have_count(0)
+    select_question(panel, 20)
     panel.get_by_role("textbox", name="Answer", exact=True).fill("New owner")
-    panel.get_by_role("button", name="Show in conversation").click()
+    panel.locator(".question-title").click()
     expect(page.locator(".question-highlight")).to_contain_text("Name a team.")
-    panel.get_by_role("button", name=re.compile(r"^Question 12(?:,|$)")).click()
-    panel.get_by_role("button", name="Show in conversation").click()
+    select_question(panel, 12)
+    panel.locator(".question-title").click()
     expect(page.locator(".question-highlight").first).to_contain_text("Choose a deployment.")
     expect(page.locator(".question-highlight").last).to_contain_text("Safer rollout.")
     page.reload()
-    panel.get_by_role("button", name=re.compile(r"^Question 20(?:,|$)")).click()
+    select_question(panel, 20)
     panel.get_by_role("button", name="Next (Enter)").click()
     message = "Q1: Old owner\nQ12: b – original draft\nQ20: New owner"  # noqa: RUF001 - Spec separator.
     expect(page.get_by_role("textbox", name="Message agent")).to_have_value(message)
