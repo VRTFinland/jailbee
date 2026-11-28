@@ -745,6 +745,43 @@ def test_a_repo_lists_only_sessions_started_in_its_own_containers_repo_dir(
     assert [r["title"] for r in beta_rows] == ["beta's own"]
 
 
+def test_default_server_refuses_chat_and_reports_composer_unavailable(
+    homes: Homes, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dataclasses import replace
+
+    import uvicorn
+
+    from jailbee.config.models_remote import RemoteWebConfig
+    from jailbee.web import server
+
+    (tmp_path / "index.html").write_text("<!doctype html>")
+    real_create_app = server.create_app
+
+    def create_with_homes(deps):
+        return real_create_app(replace(deps, agent_homes=homes, warm_session_cache=False))
+
+    def run(http):
+        with TestClient(http.config.app) as client:
+            body = {
+                "method": "pin",
+                "pin": http.config.app.state.web.deps.pin.current,
+                "device_name": "test",
+            }
+            token = client.post("/api/auth", json=body).json()["token"]
+            client.headers["Authorization"] = f"Bearer {token}"
+            url = f"/api/repos/alpha/sessions/claude/{SESSION_A}"
+            assert client.get(url).json()["chat"]["code"] == "permission_denied"
+            assert (
+                client.post(url + "/messages", json={"text": "hello"}).json()["code"]
+                == "permission_denied"
+            )
+
+    monkeypatch.setattr(server, "create_app", create_with_homes)
+    monkeypatch.setattr(uvicorn.Server, "run", run)
+    server.serve(RemoteWebConfig(), echo=lambda _: None, static_dir=tmp_path)
+
+
 @pytest.fixture
 def chat_disabled_client(homes: Homes) -> Iterator[TestClient]:
     yield from open_client(homes, frozenset({"secret"}), agent_chat=False)

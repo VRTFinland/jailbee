@@ -226,16 +226,18 @@ rows in the e-ink theme.
 
 ## Message the agent
 
-Messaging is on by default. To disable it, set this in the host-global
+Messaging follows `remote.web.commands.mode`: it is off by default and on when
+commands are enabled. To allow messaging without commands, set this in the host-global
 configuration and restart the web server:
 
 ```yaml
 remote:
   web:
-    agent_chat: false
+    agent_chat: true
 ```
 
-This right is independent of command-running rights and
+An explicit `agent_chat: false` disables messaging even when commands are enabled.
+This right applies independently of command-running rights when explicitly set and
 applies to every logged-in device. With login disabled, anyone who can reach the
 server has it too. Repository visibility still applies: an excluded repository's
 sessions cannot be messaged.
@@ -338,7 +340,7 @@ typing cannot be locked out.
 session, outcome and sanitized text in the local state database. Messages have
 separate retention and listing budgets so they cannot hide security events. Message text is not
 printed to the server's audit logger. Treat that database as private transcript
-data. `remote.ssh.agent_chat` is a separate, also default-on right for
+data. `remote.ssh.agent_chat` is a separate right, on by default because SSH commands default to `full`, for
 `jailbee agent say` over SSH.
 
 ### Answer numbered questions

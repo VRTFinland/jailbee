@@ -1032,8 +1032,9 @@ reader displays pasted Claude user images as lazy thumbnails; open one to see
 it full size and close it to return to the same place. PNG, JPEG, GIF and WebP
 transcript images are supported, not SVG or arbitrary container files. The reader
 uses the same send when
-`remote.web.agent_chat` is enabled (the default); `remote.ssh.agent_chat` separately
-gates the command over SSH and also defaults to true. Set either to false to opt out. Controls except newline/tab are stripped; leading
+`remote.web.agent_chat` is enabled. Unset, it follows `commands.mode` (off for
+default web, on for default SSH); explicit true or false overrides this.
+`remote.ssh.agent_chat` separately gates the command over SSH. Controls except newline/tab are stripped; leading
 `/` and `!` invoke Claude command and shell modes as at the terminal. The web
 reader also offers numbered questions in a non-modal answer sheet, with
 recommendations and browser-local drafts per source message. It shows either the

@@ -454,7 +454,8 @@ attributes. Bare links exclude sentence punctuation, preserve balanced parenthes
 keep surrounding Markdown emphasis (including `**see https://example.com**`),
 and leave code spans, fenced code and non-allowlisted schemes as text.
 The transcript reader can message its live Claude session when
-`remote.web.agent_chat` is enabled (the default; set it to false to opt out). Messages use the same tmux paste
+`remote.web.agent_chat` is enabled. Unset, it follows `commands.mode` and is off
+under the default web policy; explicit true or false overrides it. Messages use the same tmux paste
 boundary as `jailbee agent say`, including multi-line text and busy sessions.
 The composer field starts at one row, grows to six rows, then scrolls inside;
 deleting text shrinks it. Enter sends and Shift+Enter adds a line. There is no
@@ -488,7 +489,7 @@ No paste or Enter is sent; the CLI exits nonzero. Claude queues sends while busy
 and replaces its ghost suggestion; pasted text joins real text already typed in
 the terminal.
 Repository visibility applies, and the audit log records the message and device name.
-`remote.ssh.agent_chat` separately gates the host command over SSH and also defaults to true. A leading
+`remote.ssh.agent_chat` separately gates the host command over SSH and is on by default because SSH commands default to full. A leading
 `/` or `!` enters Claude command or shell mode; controls except newline/tab are
 stripped before paste and auditing; text blank after stripping is refused.
 Same-pane sends are serialized, not terminal typing. Transcript confirmation has

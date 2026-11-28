@@ -51,6 +51,14 @@ Both files are deep-merged at load time. Repo wins on scalars, repo list appends
 
 The schema is **fail-closed** — unknown keys are rejected at load. An empty file (`{}`) is valid and yields full defaults.
 
+## Remote agent chat
+
+Host-global `remote.web.agent_chat` and `remote.ssh.agent_chat` are optional
+booleans. Unset, chat follows `commands.mode`: disabled means off, all other
+modes mean on. Web defaults to disabled commands and SSH to full commands.
+An explicit true or false overrides this default; SSH also requires the
+command policy to permit `agent say`. Restart the web server after changes.
+
 ## `container_user`
 
 ```yaml
