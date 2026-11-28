@@ -1,0 +1,59 @@
+# Fictional harbor/studio session; no real work or account data.
+now: '2026-11-22T12:00:00Z'
+repos:
+  - prefix: harbor
+    containers:
+      - name: studio
+        state: Running
+        cpu_percent: 18.0
+        memory_usage: 2147483648
+web:
+  viewport: {width: 390, height: 844}
+  scale: 2
+  touch: true
+  theme: light
+  history:
+    harbor-studio: {seconds_ago: 600, width: 120, cpu_increase: 35}
+  homes:
+    - repo: harbor
+      container: harbor-studio
+      session: 33333333-3333-4333-8333-333333333333
+      state: busy
+      messages:
+        - {role: user, text: Review the signup form.}
+        - {role: assistant, text: Reviewing the signup form.}
+  steps:
+    - goto: /
+    - wait: 0.5
+    - shot: phone-harbor-home
+    - goto: /repos/harbor/sessions/claude/33333333-3333-4333-8333-333333333333
+    - wait: 0.5
+    - record_start:
+    - wait: 0.8
+    - append:
+        session: 33333333-3333-4333-8333-333333333333
+        messages:
+          - role: assistant
+            text: "❓ **Q1** - **Signup**: How should we handle duplicate email addresses?\na) Show a helpful sign-in link\nb) Show a generic error\n➡️ a: It helps returning members."
+    - mark: asks
+    - wait: 1.2
+    - shot: phone-signup-question
+    - click: {role: radio, name: 'a) Show a helpful sign-in link'}
+    - click: {role: button, name: Optional note}
+    - type: {target: {role: textbox, name: Optional note}, text: Keep it friendly., seed: 8}
+    - click: {role: button, name: Next (Enter)}
+    - wait: 0.5
+    - shot: phone-answer-draft
+    - send: {}
+    - mark: answered
+    - wait: 1.0
+    - reply:
+        session: 33333333-3333-4333-8333-333333333333
+        delay: 0.8
+        state: idle
+        messages:
+          - {role: assistant, text: I'll add a friendly sign-in link for returning members.}
+    - mark: continues
+    - wait: 1.5
+    - shot: phone-agent-continues
+    - record_stop:
