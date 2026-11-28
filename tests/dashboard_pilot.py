@@ -92,7 +92,30 @@ def subprocess_runner(argv, *, cwd, on_output=None, **_unused):  # type: ignore[
     return RunResult(status=proc.returncode)
 
 
-class FakeStateClient:
+class FakeNotifications:
+    """`StateClient`'s notification interface; nothing until a replay arrives."""
+
+    _notices: dict[str, Any] = {}  # noqa: RUF012 - replaced, never mutated
+    _notices_generation: int | None = None
+    events: list[tuple[Any, ...]]
+
+    def publish_notifications(self, entries):  # type: ignore[no-untyped-def]
+        """Simulate an authoritative `Notifications` message from the service."""
+        self._notices = dict(entries)
+        if self._notices_generation is None:
+            self._notices_generation = 1
+
+    def notifications(self):  # type: ignore[no-untyped-def]
+        return dict(self._notices)
+
+    def notification_connection(self):  # type: ignore[no-untyped-def]
+        return self._notices_generation
+
+    def resolve_notification(self, key):  # type: ignore[no-untyped-def]
+        self.events.append(("resolve_notification", key))
+
+
+class FakeStateClient(FakeNotifications):
     """Stands in for `StateClient`: `latest()` serves the *same* groups list
     every time, so a test that mutates it changes what the next tick sees."""
 
@@ -768,7 +791,7 @@ def drive(  # type: ignore[no-untyped-def]
     return result
 
 
-class BareClient:
+class BareClient(FakeNotifications):
     """A state client for a session with no frontend at all."""
 
     def __init__(self, groups):  # type: ignore[no-untyped-def]

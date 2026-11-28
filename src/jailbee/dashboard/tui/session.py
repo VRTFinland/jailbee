@@ -668,7 +668,7 @@ class DashboardSession:
         hover, keys and resizes do not speed it up.
         """
         self.jobs.poll()
-        self.desktop_notifier.update(getattr(self.client, "notifications", {}))
+        self.desktop_notifier.update(self.client.notifications())
         self._sync_shared_actions()
         snapshot = self.client.latest()
         assert snapshot is not None  # `wait_first_snapshot` returned

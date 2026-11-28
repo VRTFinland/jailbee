@@ -90,11 +90,13 @@ def test_session_consumes_notifications_on_ticks_without_redelivery(mocker):
 
     session, _ = bare_session(mocker, [])
     emitted = mocker.patch.object(session.desktop_notifier, "stream", StringIO())
-    session.client.notifications = {"key": notice()}
+    session.client.publish_notifications({})
     session.tick()
-    session.client.notifications = {}
+    session.client.publish_notifications({"key": notice()})
     session.tick()
-    session.client.notifications = {"key": notice()}
+    session.client.publish_notifications({})
+    session.tick()
+    session.client.publish_notifications({"key": notice()})
     session.tick()
     assert emitted.getvalue().count("alpha needs input") == 1
     session.desktop_notifier.close()
