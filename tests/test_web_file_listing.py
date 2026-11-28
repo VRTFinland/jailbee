@@ -1,0 +1,47 @@
+"""Directory listing through the container file HTTP endpoint."""
+
+import pytest
+
+from tests.test_web_files import files_client as files_client  # noqa: F401
+from jailbee.config.models_remote import RemoteWebFilesConfig
+from dataclasses import replace
+
+
+def test_directory_lists_folders_before_files(files_client):
+    client, fake, _, _ = files_client
+    fake.metadata = b"ok\x00/home/dev/repo\x00directory\x000\x001700000000\x00"
+    fake.content = b"ok\x003\x00file\x00z.txt\x004\x0010\x00\x001\x00directory\x00docs\x000\x0011\x00\x001\x00file\x00a.txt\x002\x0012\x00\x001\x00"
+    response = client.get("/api/containers/alpha-c/files/entry", params={"path": "/home/dev/repo"})
+    assert response.status_code == 200
+    assert [e["name"] for e in response.json()["entries"]] == ["docs", "a.txt", "z.txt"]
+
+
+def test_listing_rejects_malformed_container_output(files_client):
+    client, fake, _, _ = files_client
+    fake.metadata = b"ok\x00/home/dev/repo\x00directory\x000\x001\x00"
+    fake.content = b"ok\x001\x00file\x00bad\x00oops\x000\x00\x00"
+    response = client.get("/api/containers/alpha-c/files/entry", params={"path": "/home/dev/repo"})
+    assert response.status_code == 502
+    assert response.json()["detail"]["code"] == "invalid_output"
+
+
+def test_hidden_truncation_and_symlink_metadata(files_client):
+    client, fake, ctx, _ = files_client
+    ctx.deps = replace(ctx.deps, files=RemoteWebFilesConfig(max_dir_entries=1))
+    fake.metadata = b"ok\x00/repo\x00directory\x000\x001\x00"
+    fake.content = b"ok\x002\x00directory\x00link\x0012\x003\x00target\x001\x00"
+    response = client.get("/api/containers/alpha-c/files/entry", params={"path": "/repo", "show_hidden": "true"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total"] == 2 and body["truncated"] is True
+    assert body["entries"][0]["symlink_target"] == "target"
+
+
+@pytest.mark.parametrize("payload", [b"ok\x001\x00", b"ok\x000\x00extra\x00", b"ok\x001\x00\xff\x00"])
+def test_malformed_listing_is_never_partial_success(files_client, payload):
+    client, fake, _, _ = files_client
+    fake.metadata = b"ok\x00/repo\x00directory\x000\x001\x00"
+    fake.content = payload
+    response = client.get("/api/containers/alpha-c/files/entry", params={"path": "/repo"})
+    assert response.status_code == 502
+
