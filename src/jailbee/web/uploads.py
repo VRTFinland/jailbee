@@ -158,7 +158,12 @@ def write(
                 size += len(chunk)
             attachment.file.seek(0)
             written.append(
-                {"name": attachment.name[:255], "size": size, "sha256": digest.hexdigest(), "path": path}
+                {
+                    "name": attachment.name[:255],
+                    "size": size,
+                    "sha256": digest.hexdigest(),
+                    "path": path,
+                }
             )
         for attachment, record in zip(files, written, strict=True):
             path = str(record["path"])
@@ -176,8 +181,10 @@ def write(
             attempted.append(path)
             # Allow startup plus one second per MiB; even a stalled exec must finish.
             result = incus.exec_bytes(
-                owner, ["runuser", "-u", CONTAINER_USERNAME, "--", "bash", "-c", cmd],
-                input_file=attachment.file, timeout=30 + (byte_size + 1048575) // 1048576
+                owner,
+                ["runuser", "-u", CONTAINER_USERNAME, "--", "bash", "-c", cmd],
+                input_file=attachment.file,
+                timeout=30 + (byte_size + 1048575) // 1048576,
             )
             if result.returncode:
                 if result.returncode == 73:
@@ -196,7 +203,11 @@ def write(
                     + " "
                     + shlex.quote(filename)
                 )
-                incus.exec_bytes(owner, ["runuser", "-u", CONTAINER_USERNAME, "--", "bash", "-c", cmd], timeout=30)
+                incus.exec_bytes(
+                    owner,
+                    ["runuser", "-u", CONTAINER_USERNAME, "--", "bash", "-c", cmd],
+                    timeout=30,
+                )
             except Exception:
                 pass
         raise UploadWriteError(written) from exc

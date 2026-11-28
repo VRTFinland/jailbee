@@ -68,7 +68,9 @@ def test_attachment_chip_theme_and_error_styles(
         }"""
     )
     if theme == "eink":
-        style = chip.evaluate("el => { const s = getComputedStyle(el); return [s.backgroundColor, s.borderTopColor, s.borderTopWidth] }")
+        style = chip.evaluate(
+            "el => { const s = getComputedStyle(el); return [s.backgroundColor, s.borderTopColor, s.borderTopWidth] }"
+        )
         assert style == ["rgba(0, 0, 0, 0)", "rgb(0, 0, 0)", "1px"]
 
 
