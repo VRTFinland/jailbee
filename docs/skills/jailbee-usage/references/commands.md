@@ -601,7 +601,11 @@ separate cache-read total, and a fresh-token rate sparkline in tokens per second
 counting each assistant message once. Totals cover live sessions only; ended
 sessions can lower them, and negative rate steps or missing samples remain gaps.
 Other agents show no invented zero. Usage history is in-memory, like CPU/memory;
-transcript totals are read incrementally.
+transcript totals are read incrementally. A JSONL record above the 256 KiB safety
+limit makes that session's token totals unknown rather than reporting a partial
+sum; replacing or truncating the file resets accounting. Card timeline buckets
+retain errors before other states so brief failures remain visible; details keep
+full-resolution history.
 The front page and repository menus have three container filters: All,
 Running (Incus state Running), and Active (the terminal dashboard's non-grey
 agent marks, including idle sessions with an event less than 30 minutes old,

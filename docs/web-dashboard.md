@@ -153,7 +153,9 @@ Claude sessions also expose agent usage (other agents leave these values absent)
   ten-minute window as resource history, with the existing waiting/error/working/
   shell/idle states and gaps when no session exists. Enabling it on cards adds a
   thin band along the bottom edge. The aggregate uses the same state precedence
-  as the status ring, so working wins over idle.
+  as the status ring, so working wins over idle. The bounded card history is an
+  approximation: a bucket retains an error before other states so short failures
+  remain visible; full details retain the original samples.
 - **Tokens** defaults to details only. Details show fresh-token and cache-read
   totals, plus a fresh-token rate plot in tokens per second. Fresh tokens are input, cache creation
   and output; cache reads stay separate so they do not flatten the plot. Totals
@@ -163,7 +165,10 @@ Claude sessions also expose agent usage (other agents leave these values absent)
   as `1.2M tok`.
 
 Usage history is volatile like CPU/memory history. Transcript totals are read
-incrementally rather than rescanning long sessions on every update.
+incrementally rather than rescanning long sessions on every update. Individual
+JSONL records are capped at 256 KiB for safe host-side parsing. An oversized
+record makes that session's token totals unknown rather than displaying a partial
+sum; truncation or replacement of the file starts fresh accounting.
 
 The right-edge **⋮** (Quick settings) menu filters front-page and repository container lists
 by **All**, **Running** (Incus state Running), or **Active** (a non-grey
