@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from jailbee.orchestration.store import BrokerStore, StoreError, store_path
-from jailbee.state_service.notifications import source_key
+from jailbee.state_service.notifications import MAX_RESOLVED_AGE, source_key
 from jailbee.state_service.protocol import UserNotification
 
 if TYPE_CHECKING:
@@ -27,11 +27,17 @@ def child_reports(
     *,
     children: set[str],
     after: int = 0,
+    not_before: datetime | None = None,
 ) -> tuple[list[UserNotification], int]:
+    """One page of reports after ``after``; reports created before ``not_before``
+    are consumed silently, so a notice never announces stale history."""
     reports = []
     cursor = after
     for item in store.report_page(recipient_uuid, after=after, limit=REPORT_PAGE_SIZE):
         cursor = item.seq
+        created_at = datetime.fromtimestamp(item.created_at, UTC)
+        if not_before is not None and created_at < not_before:
+            continue
         if item.recipient_full != orchestrator or not item.from_name:
             continue
         full = item.from_name
@@ -52,7 +58,7 @@ def child_reports(
                 session=None,
                 title=f"{full} reported {item.kind_or_state} to {orchestrator}",
                 body=body[:300] if isinstance(body, str) else None,
-                created_at=datetime.fromtimestamp(item.created_at, UTC),
+                created_at=created_at,
                 prefix=prefix,
                 repo_root=repo_root,
             )
@@ -63,16 +69,21 @@ def child_reports(
 def observe_reports(
     snapshot: Snapshot, cursors: dict[str, int]
 ) -> tuple[list[UserNotification], dict[str, int]]:
-    """Read one page per recipient on the existing gather cadence, never poll."""
+    """Read one page per recipient on the existing gather cadence, never poll.
+
+    A recipient without a saved cursor adopts the store's current position
+    silently: the reports already there predate this observer and are history,
+    not news. Reports older than the notice retention are skipped likewise.
+    """
     from jailbee.db import state_dir
 
     root = state_dir() / "orchestration"
     path = store_path(root)
-    if not path.exists():
-        return [], {}
-    store = BrokerStore(path)
+    # No store yet means no report yet: position 0 is the current position.
+    store = BrokerStore(path) if path.exists() else None
     reports = []
     updates = {}
+    not_before = snapshot.gathered_at - MAX_RESOLVED_AGE
     for group in snapshot.groups:
         if not group.repo_root:
             continue
@@ -80,6 +91,14 @@ def observe_reports(
             if not parent.uuid:
                 continue
             key = source_key("child-reports", parent.uuid)
+            if key not in cursors:
+                try:
+                    updates[key] = store.last_report_seq(parent.uuid) if store else 0
+                except StoreError:
+                    log.warning("Could not read child reports for %s", parent.name, exc_info=True)
+                continue
+            if store is None:
+                continue
             children = {
                 c.name
                 for c in group.containers
@@ -104,12 +123,13 @@ def observe_reports(
                     group.prefix,
                     str(group.repo_root),
                     children=children,
-                    after=cursors.get(key, 0),
+                    after=cursors[key],
+                    not_before=not_before,
                 )
             except (StoreError, ValueError, OverflowError):
                 log.warning("Could not observe child reports for %s", parent.name, exc_info=True)
                 continue
             reports.extend(notices)
-            if cursor != cursors.get(key, 0):
+            if cursor != cursors[key]:
                 updates[key] = cursor
     return reports, updates

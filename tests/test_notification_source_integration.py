@@ -59,24 +59,16 @@ def test_broker_reports_are_observed_without_consuming_and_opening_stays_resolve
             )
         )
     store.set_recipient(parent.name, parent.uuid, now=1)
-    for ident, kind, sender in (
-        ("done-report", "done", "worker"),
-        ("blocked-report", "blocked", "alpha-worker"),
-        ("not-a-child", "blocked", "stranger"),
-    ):
-        store.insert_item(
-            parent.uuid,
-            parent.name,
-            {
-                "id": ident,
-                "type": "message",
-                "kind": kind,
-                "from": sender,
-                "body": "Please inspect the result",
-            },
-            now=datetime.now(UTC).timestamp(),
-            acked=ident == "done-report",
-        )
+    # History from before this observer existed, even a finished one that
+    # bypasses the child filter, never becomes a notice.
+    store.insert_item(
+        parent.uuid,
+        parent.name,
+        {"id": "historical", "type": "message", "kind": "done", "from": "worker",
+         "on_done": "destroy"},
+        now=datetime.now(UTC).timestamp() - 60,
+        acked=True,
+    )
     gathered = Gathered()
 
     def push(*, age_out=False):
@@ -99,14 +91,40 @@ def test_broker_reports_are_observed_without_consuming_and_opening_stays_resolve
             )
         )
 
+    def insert_reports():
+        for ident, kind, sender in (
+            ("done-report", "done", "worker"),
+            ("blocked-report", "blocked", "alpha-worker"),
+            ("not-a-child", "blocked", "stranger"),
+        ):
+            store.insert_item(
+                parent.uuid,
+                parent.name,
+                {
+                    "id": ident,
+                    "type": "message",
+                    "kind": kind,
+                    "from": sender,
+                    "body": "Please inspect the result",
+                },
+                now=datetime.now(UTC).timestamp(),
+                acked=ident == "done-report",
+            )
+
     running = Running(gathered, notification_socket, engine=get_engine())
     client = StateClient(tmp_path, version="v1", spawn=lambda: None, backoff=(0.01,))
     client.start()
     try:
+        # The first gather adopts the broker's position: earlier reports are
+        # history. Reports that arrive after it are news.
+        push()
+        client.wait_first_snapshot(3)
+        wait_until(lambda: client.latest().seq == 1, "cursor adoption")
+        assert client.notifications() == {}
+        insert_reports()
         for _ in range(3):
             push()
-        client.wait_first_snapshot(3)
-        wait_until(lambda: client.latest().seq == 3, "bounded report pages")
+        wait_until(lambda: client.latest().seq == 4, "bounded report pages")
         wait_until(lambda: len(client.notifications()) == 2, "child report delivery")
         notices = list(client.notifications().values())
         assert all(n.type == "child" and n.container == child.name for n in notices)
@@ -119,11 +137,11 @@ def test_broker_reports_are_observed_without_consuming_and_opening_stays_resolve
             lambda: all(n.resolved for n in client.notifications().values()), "open resolution"
         )
         push()
-        wait_until(lambda: client.latest().seq == 4, "subsequent gather")
+        wait_until(lambda: client.latest().seq == 5, "subsequent gather")
         assert all(n.resolved for n in client.notifications().values())
         if prune:
             push(age_out=True)
-            wait_until(lambda: client.latest().seq == 5, "notification retention gather")
+            wait_until(lambda: client.latest().seq == 6, "notification retention gather")
             assert client.notifications() == {}
     finally:
         client.close()

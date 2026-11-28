@@ -574,6 +574,16 @@ class BrokerStore:
             (uuid, after, limit),
         )
 
+    def last_report_seq(self, uuid: str) -> int:
+        """The ``seq`` of the newest report `report_page` would return, or 0."""
+        with self._tx(write=False) as con:
+            row = con.execute(
+                "SELECT MAX(seq) FROM items WHERE recipient_uuid=? "
+                "AND type='message' AND kind_or_state IN ('done', 'blocked')",
+                (uuid,),
+            ).fetchone()
+        return int(row[0]) if row and row[0] is not None else 0
+
     def history(self, uuid: str) -> list[StoredItem]:
         return self._items(
             f"SELECT {_ITEM_COLS} FROM items WHERE recipient_uuid=? ORDER BY seq", (uuid,)
