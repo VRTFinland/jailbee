@@ -214,11 +214,20 @@ def test_desktop_details_hover_focus_pin_and_dismiss(server: E2EServer, logged_i
     assert cpu_box and mem_box
     assert abs(cpu_box["y"] - mem_box["y"]) < 2
     assert cpu_box["x"] + cpu_box["width"] <= mem_box["x"]
+    # Keep the hover-open panel alive while the viewport moves under the pointer.
+    panel.get_by_role("button", name="Close container details").focus()
+    page.clock.install()
     page.set_viewport_size({"width": 250, "height": 844})
+    page.clock.run_for(500)
+    page.clock.resume()
     cpu_box, mem_box = cpu_graph.bounding_box(), mem_graph.bounding_box()
     assert cpu_box and mem_box
     assert mem_box["y"] > cpu_box["y"] + cpu_box["height"]
     page.set_viewport_size({"width": 1280, "height": 844})
+    page.keyboard.press("Escape")
+    page.mouse.move(1200, 800)
+    row.hover()
+    expect(panel).to_be_visible()
     panel.hover()
     page.wait_for_timeout(450)
     expect(panel).to_be_visible()
