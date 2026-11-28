@@ -130,7 +130,9 @@ def test_status_of_a_running_unit_has_no_problems(web_home: Path, mocker: Mocker
     assert result.problems == ()
 
 
-def test_status_warns_about_insecure_remote_browser_notifications(web_home: Path, mocker: MockerFixture) -> None:
+def test_status_warns_about_insecure_remote_browser_notifications(
+    web_home: Path, mocker: MockerFixture
+) -> None:
     from jailbee.web.service import status
 
     _probe(mocker, enabled=True, active=True)

@@ -46,9 +46,15 @@ def test_hidden_waiting_notification_click_opens_session_and_resolution_closes_i
     other.bring_to_front()
     page.wait_for_function("() => document.hidden")
     notice = UserNotification(
-        key="waiting:alpha-one:s1", type="waiting", container="alpha-one", session="s1",
-        title="alpha-one needs attention", body="Needs permission", created_at=datetime.now(UTC),
-        prefix="alpha", agent="claude",
+        key="waiting:alpha-one:s1",
+        type="waiting",
+        container="alpha-one",
+        session="s1",
+        title="alpha-one needs attention",
+        body="Needs permission",
+        created_at=datetime.now(UTC),
+        prefix="alpha",
+        agent="claude",
     )
     source = server.snapshots.only
     source.user_notifications = {notice.key: notice}

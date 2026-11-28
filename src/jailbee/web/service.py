@@ -93,12 +93,15 @@ def status() -> WebServiceStatus:
     try:
         loopback = ip_address(web.listen).is_loopback
     except ValueError:
-        loopback = web.listen.rstrip('.').lower() == 'localhost'
+        loopback = web.listen.rstrip(".").lower() == "localhost"
     if not loopback:
-        problems.append(Problem(
-            "Browser notifications over plain remote HTTP are unavailable: Needs HTTPS or localhost. "
-            "Use an HTTPS reverse proxy: https://jailbee.gisgro.io/docs/web-dashboard/#behind-a-reverse-proxy"
-        ))
+        problems.append(
+            Problem(
+                "Browser notifications over plain remote HTTP are unavailable: "
+                "Needs HTTPS or localhost. Use an HTTPS reverse proxy: "
+                "https://jailbee.gisgro.io/docs/web-dashboard/#behind-a-reverse-proxy"
+            )
+        )
     return WebServiceStatus(
         unit_path=unit_path,
         installed=installed,

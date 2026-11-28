@@ -14,14 +14,24 @@ from sqlalchemy import Column, Integer, MetaData, Table, Text, select, text
 if TYPE_CHECKING:
     from sqlalchemy.engine import Engine
 
-NotificationType = Literal["waiting", "questions", "agent", "child", "action_failed", "action_succeeded"]
-DEFAULT_TYPES: tuple[NotificationType, ...] = ("waiting", "questions", "agent", "child", "action_failed")
+NotificationType = Literal[
+    "waiting", "questions", "agent", "child", "action_failed", "action_succeeded"
+]
+DEFAULT_TYPES: tuple[NotificationType, ...] = (
+    "waiting",
+    "questions",
+    "agent",
+    "child",
+    "action_failed",
+)
 
 
 class NotificationSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     browser_enabled: bool = False
-    enabled_types: list[NotificationType] = Field(default_factory=lambda: list(DEFAULT_TYPES), max_length=6)
+    enabled_types: list[NotificationType] = Field(
+        default_factory=lambda: list(DEFAULT_TYPES), max_length=6
+    )
 
 
 class NotificationSettingsStore:
@@ -35,7 +45,8 @@ class NotificationSettingsStore:
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
         self._table = Table(
-            "web_notification_settings", MetaData(),
+            "web_notification_settings",
+            MetaData(),
             Column("session_id", Integer, primary_key=True),
             Column("settings_json", Text, nullable=False),
         )
@@ -43,17 +54,21 @@ class NotificationSettingsStore:
         # CLI revocation and expiry also delete login rows. A DB trigger covers
         # every deletion path and prevents SQLite's reused ids inheriting settings.
         with engine.begin() as conn:
-            conn.execute(text(
-                'CREATE TRIGGER IF NOT EXISTS web_notification_settings_revoke '
-                'AFTER DELETE ON web_session BEGIN '
-                'DELETE FROM web_notification_settings WHERE session_id = OLD.id; END'
-            ))
+            conn.execute(
+                text(
+                    "CREATE TRIGGER IF NOT EXISTS web_notification_settings_revoke "
+                    "AFTER DELETE ON web_session BEGIN "
+                    "DELETE FROM web_notification_settings WHERE session_id = OLD.id; END"
+                )
+            )
 
     def get(self, session_id: int) -> NotificationSettings:
         if session_id <= 0:
             raise ValueError("A stored login session is required")
         with self._engine.connect() as conn:
-            raw = conn.execute(select(self._table.c.settings_json).where(self._table.c.session_id == session_id)).scalar_one_or_none()
+            raw = conn.execute(
+                select(self._table.c.settings_json).where(self._table.c.session_id == session_id)
+            ).scalar_one_or_none()
         return NotificationSettings.model_validate_json(raw) if raw else NotificationSettings()
 
     def put(self, session_id: int, settings: NotificationSettings) -> NotificationSettings:
@@ -61,9 +76,16 @@ class NotificationSettingsStore:
             raise ValueError("A stored login session is required")
         from sqlalchemy.dialects.sqlite import insert
 
-        statement = insert(self._table).values(session_id=session_id, settings_json=settings.model_dump_json())
+        statement = insert(self._table).values(
+            session_id=session_id, settings_json=settings.model_dump_json()
+        )
         with self._engine.begin() as conn:
-            conn.execute(statement.on_conflict_do_update(index_elements=["session_id"], set_={"settings_json": statement.excluded.settings_json}))
+            conn.execute(
+                statement.on_conflict_do_update(
+                    index_elements=["session_id"],
+                    set_={"settings_json": statement.excluded.settings_json},
+                )
+            )
         return settings.model_copy(deep=True)
 
     def delete(self, session_id: int) -> None:
