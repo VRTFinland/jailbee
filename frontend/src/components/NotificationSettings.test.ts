@@ -56,6 +56,20 @@ it('explains denied permission and does not falsely enable notifications', async
     expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false)
     wrapper.unmount()
 })
+it('explains home screen installation in non-standalone iOS Safari settings', async () => {
+    vi.stubGlobal('navigator', {userAgent: 'Mozilla/5.0 (iPhone) Version/17.0 Mobile/15E148 Safari/604.1', maxTouchPoints: 5})
+    vi.stubGlobal('matchMedia', () => ({matches: false}))
+    const {wrapper} = panel()
+    await flushPromises()
+    expect(wrapper.text()).toContain('install JailBee to your home screen')
+    wrapper.unmount()
+})
+it('does not show the installation hint on other platforms', async () => {
+    const {wrapper} = panel()
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('install JailBee to your home screen')
+    wrapper.unmount()
+})
 it('shows save errors without changing the stored choices', async () => {
     const {wrapper} = panel()
     await flushPromises()
