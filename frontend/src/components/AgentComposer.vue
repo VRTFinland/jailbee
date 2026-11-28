@@ -8,7 +8,7 @@ import Field from "./ui/Field.vue"
 import IconButton from "./ui/IconButton.vue"
 import Button from "./ui/Button.vue"
 
-const props = withDefaults(defineProps<{available: boolean, reason?: string, error?: string, sending?: boolean, awaiting?: boolean, status?: string, initialExpanded?: boolean, set?: {questions: (Question & Partial<AnswerStep>)[]} | null, answers?: Answer[], newer?: boolean, answerKey?: string}>(), {initialExpanded: undefined})
+const props = withDefaults(defineProps<{available: boolean, reason?: string, error?: string, sending?: boolean, awaiting?: boolean, status?: string, initialExpanded?: boolean, uploadsEnabled?: boolean, attachment?: File | null, maxFileBytes?: number, maxRequestBytes?: number, set?: {questions: (Question & Partial<AnswerStep>)[]} | null, answers?: Answer[], newer?: boolean, answerKey?: string}>(), {initialExpanded: undefined})
 const freshResult = ref(false)
 const resultDismissed = ref(false)
 let resultTimer: ReturnType<typeof setTimeout> | undefined
@@ -26,11 +26,21 @@ const statusText = computed(() => props.sending ? 'Sending…' :
     (freshResult.value ? props.error || props.status : '') ||
     (!props.available ? props.reason : '') || (!resultDismissed.value ? props.error || props.status : ''))
 const statusError = computed(() => !!props.error && statusText.value === props.error)
-const emit = defineEmits<{send: [text: string]; "send-answers": [text: string]; "build-answers": []; "update:answers": [value: Answer[]]; show: [index: number]; discard: []}>()
+const emit = defineEmits<{send: [text: string]; "send-answers": [text: string]; "build-answers": []; "update:answers": [value: Answer[]]; "update:attachment": [value: File | null]; show: [index: number]; discard: []}>()
 const text = defineModel<string>("draft", {default: ""})
 const saved = readItem("jailbee.composerExpanded")
 const expanded = ref(props.initialExpanded ?? (saved === null ? window.innerWidth >= 900 : saved === "1"))
 const root = ref<HTMLElement | null>(null)
+const fileInput = ref<HTMLInputElement | null>(null)
+const attachmentError = computed(() => props.attachment && (
+    (props.maxFileBytes !== undefined && props.attachment.size > props.maxFileBytes) ||
+    (props.maxRequestBytes !== undefined && props.attachment.size >= props.maxRequestBytes)
+) ? 'File exceeds upload size limit' : '')
+function chooseFile(event: Event) {
+    const input = event.target as HTMLInputElement
+    emit('update:attachment', input.files?.[0] ?? null)
+    input.value = ''
+}
 const mode = ref<'answer' | 'message'>(props.set ? 'answer' : 'message')
 const pendingAnswer = ref(false)
 watch(() => props.set?.questions.find(q => q.sourceId && !q.older)?.sourceId, (id, old) => { if (id && id !== old) { mode.value = 'answer' } })
@@ -60,7 +70,7 @@ async function toggle(value: boolean) {
     else root.value?.querySelector<HTMLElement>(value ? '.composer-controls textarea' : '.floating-button button')?.focus()
 }
 function send() {
-    if (props.available && !props.sending && !props.awaiting && text.value.trim()) {
+    if (props.available && !props.sending && !props.awaiting && !attachmentError.value && (text.value.trim() || props.attachment)) {
         if (pendingAnswer.value) emit("send-answers", text.value)
         else emit("send", text.value)
     }
@@ -86,13 +96,19 @@ function keydown(event: KeyboardEvent) {
                 <template #header><IconButton icon="expand" label="Hide composer" @click="toggle(false)" /></template>
                 <template #sets><p v-if="newer" role="status" class="ui-notice">A newer message arrived. These answers still belong to their original questions.</p></template>
             </AnswerPanel>
+            <div v-if="expanded && mode === 'message' && attachment" class="attachment-chip">
+                <span>{{ attachment.name }} ({{ attachment.size }} bytes) <span v-if="attachmentError" role="alert">{{ attachmentError }}</span></span>
+                <IconButton icon="close" label="Remove attachment" @click="emit('update:attachment', null)" />
+            </div>
             <div v-if="expanded && mode === 'message'" class="composer-controls">
+                <input v-if="uploadsEnabled" ref="fileInput" type="file" hidden @change="chooseFile" />
+                <IconButton v-if="uploadsEnabled" icon="add" label="Attach file" :disabled="!available || sending || awaiting" @click="fileInput?.click()" />
                 <Button v-if="set" variant="tonal" :aria-label="`${set.questions.length} ${set.questions.length === 1 ? 'question' : 'questions'}`" @click="openAnswers()">❓ {{ set.questions.length }} {{ set.questions.length === 1 ? 'question' : 'questions' }}</Button>
                 <Field class="message-field" v-model="text" label="Message agent" multiline auto-grow enterkeyhint="send" placeholder="Enter to send"
                     :disabled="!available || sending" :readonly="awaiting" @keydown="keydown" />
                 <IconButton icon="expand" label="Hide composer" @click="toggle(false)" />
                 <IconButton icon="page-up" label="Send message" variant="tonal"
-                    :disabled="!available || sending || awaiting || !text.trim()" @click="send" />
+                    :disabled="!available || sending || awaiting || !!attachmentError || (!text.trim() && !attachment)" @click="send" />
             </div>
             <div v-if="!expanded" class="floating-button">
                 <IconButton icon="edit-square" variant="tonal" target="row" :label="set?.questions.length ? `Message agent, ${set.questions.length} pending ${set.questions.length === 1 ? 'question' : 'questions'}` : 'Message agent'" @click="toggle(true)" />
@@ -110,6 +126,7 @@ function keydown(event: KeyboardEvent) {
 .floating-button { position: relative; }
 .badge { position: absolute; top: 0; right: 0; min-width: var(--md-space-24); text-align: center; border-radius: var(--md-shape-full); background: var(--md-primary); color: var(--md-on-primary); font-size: var(--md-type-label-small-size); pointer-events: none; }
 .composer-input { width: 100%; min-width: 0; }
+.attachment-chip { display: flex; align-items: center; gap: var(--md-space-8); padding: 0 var(--md-space-8); background: var(--md-surface-container); border-radius: var(--md-shape-small); overflow-wrap: anywhere; }
 .composer-controls { display: flex; align-items: end; gap: var(--md-space-8); }
 .composer-controls > .message-field { flex: 1; min-width: 0; }
 .composer-status { margin: 0; height: var(--md-type-body-small-line-height); line-height: var(--md-type-body-small-line-height); font-size: var(--md-type-body-small-size); color: var(--md-on-surface-variant); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

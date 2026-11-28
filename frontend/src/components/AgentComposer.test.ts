@@ -4,6 +4,23 @@ import {beforeEach, describe, expect, it, vi} from "vitest"
 beforeEach(() => localStorage.setItem("jailbee.composerExpanded", "1"))
 import AgentComposer from "./AgentComposer.vue"
 
+it("blocks an oversized attachment before send", async () => {
+    const file = new File(["abc"], "notes.txt")
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true, attachment: file, maxFileBytes: 2}})
+    expect(w.text()).toContain("File exceeds")
+    expect(w.get('[aria-label="Send message"]').attributes('disabled')).toBeDefined()
+})
+
+it("allows an attachment-only message and removal", async () => {
+    const file = new File(["abc"], "notes.txt")
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true, attachment: file}})
+    expect(w.text()).toContain("notes.txt")
+    await w.get('[aria-label="Send message"]').trigger('click')
+    expect(w.emitted('send')?.[0]).toEqual([""])
+    await w.get('[aria-label="Remove attachment"]').trigger('click')
+    expect(w.emitted('update:attachment')?.[0]).toEqual([null])
+})
+
 describe("agent composer", () => {
     it("shows the current question on opening and navigating answers", async () => {
         const question = {title: 'Choose', body: 'Pick', options: [], recommendation: null, start: 0, end: 1}

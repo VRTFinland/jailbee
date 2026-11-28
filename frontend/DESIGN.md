@@ -97,6 +97,10 @@ polite status line only when it has text. The card has no bottom padding beyond
 the reader's safe-area guard; the reader measures its actual height for trailing
 transcript clearance. Explicit question/reply jumps temporarily reserve header
 alignment space, released on return to the transcript end or session change.
+When uploads are enabled, the message field offers an attach control and a
+removable name-and-size chip above the controls; an oversized attachment shows
+its error on the chip. A failed send retains both file and draft. The Reader
+gallery shows the attachment state in every theme and profile.
 The Reader gallery includes empty, multiline, overflowing,
 status and collapsed samples in every theme and display profile. Page shortcuts
 `j`, `/`, `.` and `?` open Jump, focus messaging, open answers and show the

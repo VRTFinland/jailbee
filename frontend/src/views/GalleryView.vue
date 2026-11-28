@@ -31,6 +31,7 @@ import {rowStatuses} from "../components/ui/status"
 import {ICON_NAMES} from "../components/ui/material-symbols/paths"
 import iconLicence from "../components/ui/material-symbols/LICENSE?url&no-inline"
 import iconNotice from "../components/ui/material-symbols/NOTICE.md?url&no-inline"
+const sampleAttachment = new File(['example'], 'notes.txt')
 const sampleQuestions = {questions: [{number: 1, title: "Choose an approach", body: "Which approach should we take?", options: [{letter: "a", text: "Keep the current approach"}, {letter: "b", text: "Try a new approach"}], recommendation: "a", start: 0, end: 1}]}
 const mergedQuestions = {questions: [
     {...sampleQuestions.questions[0]!, sourceId: 'message-1', sourceIndex: 0, older: true},
@@ -362,6 +363,7 @@ function typeStyle(token: string): Record<string, string> {
                         <AgentComposer :available="true" :initial-expanded="true" :draft="'First line\nSecond line'" />
                         <AgentComposer :available="true" :initial-expanded="true" :draft="'One\nTwo\nThree\nFour\nFive\nSix\nSeven'" />
                         <AgentComposer :available="true" :initial-expanded="true" status="Delivered" />
+                        <AgentComposer :available="true" :initial-expanded="true" :uploads-enabled="true" :attachment="sampleAttachment" />
                         <div class="composer-floating-sample">
                             <AgentComposer :available="true" :initial-expanded="false" status="Delivered" />
                         </div>

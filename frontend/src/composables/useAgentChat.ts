@@ -42,13 +42,13 @@ export function useAgentChat(available: () => boolean, deliver: (text: string) =
         matched = true
         if (!sending.value) finish()
     }
-    async function send(text: string): Promise<boolean> {
-        if (busy.value || !available() || !text.trim()) return false
+    async function send(text: string, hasAttachment = false): Promise<boolean> {
+        if (busy.value || !available() || (!text.trim() && !hasAttachment)) return false
         const current = generation
         sending.value = true
         error.value = ""
         status.value = ""
-        expected = normalize(text)
+        expected = hasAttachment ? null : normalize(text)
         matched = false
         try {
             const result = await deliver(text)
