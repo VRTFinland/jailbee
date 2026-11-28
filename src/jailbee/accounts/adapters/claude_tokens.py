@@ -17,7 +17,7 @@ HEAD_BYTES = 4 * 1024
 TAIL_BYTES = 16 * 1024
 # Large message content is discarded, but Claude's metadata before and after it
 # is retained. Escaped JSON-looking text in content must never become metadata.
-_KEY = re.compile(r'(?<!\\)"(type|message|id|usage|isSidechain)"\s*:\s*')
+_KEY = re.compile(r'(?<!\\)"(type|id|usage|isSidechain|model|isApiErrorMessage)"\s*:\s*')
 
 
 @dataclass
@@ -32,11 +32,17 @@ class _File:
     messages: dict[str, tuple[int, int]] = field(default_factory=dict)
     fresh: int = 0
     cached: int = 0
+    context_tokens: int | None = None
 
 
 class TokenReader:
     def __init__(self) -> None:
         self._files: dict[Path, _File] = {}
+
+    def context_tokens(self, paths: ActivityPaths) -> int | None:
+        """Latest real main-session context from the last incremental read."""
+        state = self._files.get(paths.transcript)
+        return state.context_tokens if state else None
 
     def read(self, paths: ActivityPaths) -> tuple[int | None, int | None]:
         active = {paths.transcript}
@@ -151,7 +157,11 @@ class TokenReader:
         if kind != "assistant" or not isinstance(mid, str) or not isinstance(usage, dict):
             state.incomplete = True
             return
-        record = {"type": "assistant", "message": {"id": mid, "usage": usage}}
+        record = {
+            "type": "assistant",
+            "isApiErrorMessage": tail.get("isApiErrorMessage", head.get("isApiErrorMessage")),
+            "message": {"id": mid, "usage": usage, "model": head.get("model")},
+        }
         if not TokenReader._record(state, json.dumps(record).encode(), subagent=subagent):
             state.incomplete = True
 
@@ -187,6 +197,12 @@ class TokenReader:
                 if type(value) is not int or value < 0:
                     return False
                 values.append(value)
+            if (
+                not subagent
+                and record.get("isApiErrorMessage") is not True
+                and message.get("model") != "<synthetic>"
+            ):
+                state.context_tokens = values[0] + values[1] + values[3]
             fresh, cached = sum(values[:3]), values[3]
             previous_fresh, previous_cached = state.messages.get(message["id"], (0, 0))
             state.fresh += fresh - previous_fresh

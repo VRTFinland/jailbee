@@ -116,8 +116,18 @@ class ActivityReader:
             del self._paths[key]
             self._tokens.pop(key, None)
         elif session.agent == "claude":
-            fresh, cached = self._tokens.setdefault(key, TokenReader()).read(paths)
-            activity = replace(activity, fresh_tokens=fresh, cache_read_tokens=cached)
+            reader = self._tokens.setdefault(key, TokenReader())
+            fresh, cached = reader.read(paths)
+            activity = replace(
+                activity,
+                fresh_tokens=fresh,
+                cache_read_tokens=cached,
+                context_tokens=(
+                    reader.context_tokens(paths)
+                    if reader.context_tokens(paths) is not None
+                    else activity.context_tokens
+                ),
+            )
         return activity
 
 

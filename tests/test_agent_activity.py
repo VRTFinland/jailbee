@@ -490,6 +490,43 @@ def test_live_claude_session_counts_appended_usage(tmp_path: Path) -> None:
     assert second is not None and (second.fresh_tokens, second.cache_read_tokens) == (32, 200)
 
 
+def test_context_survives_large_tool_results_and_still_tracks_compaction(tmp_path: Path) -> None:
+    import json
+
+    sid = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
+    directory = tmp_path / "projects" / "repo"
+    directory.mkdir(parents=True)
+    transcript = directory / f"{sid}.jsonl"
+
+    def record(tokens: int, **extra: object) -> str:
+        return json.dumps({"type": "assistant", "message": {
+            "id": str(tokens), "usage": {"input_tokens": tokens,
+                "cache_creation_input_tokens": 20, "cache_read_input_tokens": 30,
+                "output_tokens": 1},
+        }, **extra}) + "\n"
+
+    tool = json.dumps({"type": "user", "message": {"content": [{
+        "type": "tool_result", "content": "x" * (100 * 1024),
+    }]}}) + "\n"
+    transcript.write_text(record(150000) + tool)
+    reader = aa.ActivityReader()
+    lookup = reader.lookup_for({("c", "claude"): tmp_path}, lambda _: {}, cmdline=lambda _: ())
+    first = lookup("c", _session(sid), 1)
+    assert first is not None and first.context_tokens == 150050
+    assert first.context_window == 200000
+    with transcript.open("a") as stream:
+        stream.write(record(0, isApiErrorMessage=True) + tool)
+    second = lookup("c", _session(sid), 1)
+    assert second is not None and second.context_tokens == 150050
+    with transcript.open("a") as stream:
+        stream.write(record(10000) + record(900000, isSidechain=True) + tool)
+    third = lookup("c", _session(sid), 1)
+    assert third is not None and third.context_tokens == 10050
+    transcript.write_text(record(20000) + tool)
+    reset = lookup("c", _session(sid), 1)
+    assert reset is not None and reset.context_tokens == 20050
+
+
 def test_usage_partial_subagents_rotation_and_untrusted_files(tmp_path: Path) -> None:
     import json
     import os
