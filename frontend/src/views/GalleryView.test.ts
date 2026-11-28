@@ -68,6 +68,20 @@ describe("GalleryView", {timeout: 30_000}, () => {
         }
     })
 
+    it("shows pending, validation-error and refused action samples in every panel", () => {
+        const wrapper = mountGallery()
+        for (const panel of wrapper.findAll('section[aria-label]')) {
+            const pending = panel.findAll('form').find(form => form.text().includes('Waiting for answer acceptance'))!
+            expect(pending).toBeDefined()
+            expect(pending.get('fieldset').attributes('disabled')).toBeDefined()
+            expect(pending.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+            expect(panel.get('[role="alert"]').text()).toBe('Enter a valid container name')
+            const refused = panel.get('article[aria-label="stop sample-refused"]')
+            expect(refused.text()).toContain('Command refused by remote policy')
+            expect(refused.find('button[aria-label="Dismiss stop sample-refused"]').exists()).toBe(true)
+        }
+    })
+
     it("shows one panel per theme and display profile", () => {
         const wrapper = mountGallery()
         const names = wrapper.findAll("section[aria-label]").map((s) => s.attributes("aria-label"))

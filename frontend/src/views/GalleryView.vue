@@ -221,6 +221,7 @@ function typeStyle(token: string): Record<string, string> {
                         <QueueEntry v-for="(state, index) in ['running', 'awaiting', 'done', 'failed', 'interrupted']" :key="state"
                             :entry="{entry_id: index, argv: ['jailbee', 'restart', 'sample'], target: 'sample', origin: 'Terminal dashboard', state, finished: index > 1, output: index === 2 ? '' : 'Preparing workspace\nStarting container\nWaiting for service\nService ready\n', error: state === 'failed' ? 'Service failed to start' : null}"
                             origin-label="Terminal dashboard" :question="state === 'awaiting' ? 'Restart container?' : undefined" :expanded="state === 'failed'" :new-output="state === 'running'" />
+                        <QueueEntry :entry="{entry_id: 6, argv: ['stop', 'sample-refused'], target: 'sample-refused', origin: 'Phone', state: 'failed', finished: true, refused: 'Command refused by remote policy'}" origin-label="Phone" />
                     </div>
                     <div class="group" data-group="command-output">
                         <h3 class="group-title">Command output</h3>
@@ -240,6 +241,8 @@ function typeStyle(token: string): Record<string, string> {
                         <CommandQuestion v-for="kind in (['confirm', 'choose_one', 'choose_many', 'text', 'secret'] as const)" :key="kind"
                             :prompt="{id: 1, kind, question: kind === 'confirm' ? 'Destroy sample?' : kind === 'secret' ? 'Access token' : 'Choose a target', options: [{id: 'dev', title: 'Development', label: 'dev'}, {id: 'main', title: 'Main', label: 'main'}], default: kind === 'confirm' ? false : kind === 'choose_many' ? ['dev'] : kind === 'secret' ? '' : 'dev', destructive: kind === 'confirm'}" />
                         <CommandQuestion :prompt="{id: 2, kind: 'text', question: 'New name', options: []}" :can-answer="false" reason="Answer in a local dashboard" />
+                        <CommandQuestion :prompt="{id: 4, kind: 'text', question: 'Waiting for answer acceptance', options: [], default: 'sample'}" pending />
+                        <CommandQuestion :prompt="{id: 5, kind: 'text', question: 'Correct the container name', options: [], default: 'invalid name', error: 'Enter a valid container name'}" />
                         <ActionMenu label="Actions for sample" :items="[
                             {id: 'restart', label: 'Restart', section: 'Lifecycle', danger: false},
                             {id: 'destroy', label: 'Destroy', section: 'Lifecycle', danger: true},
