@@ -3,14 +3,12 @@
 `make webshots` runs the real web dashboard against a fictional world loaded
 from the same YAML fixtures as [`../shots/README.md`](../shots/README.md). It
 uses an isolated database, session and browser; it does not connect to Incus or
-real agent sessions. The harness is **in progress**: its fixture and recording
-contracts are being integrated, and production story fixtures and final
-smoke-test coverage are not complete yet.
+real agent sessions.
 
 ```bash
 make webshots                                                        # all web fixtures
-uv run --group e2e python -m website.webshots website/shots/fixtures/demo.yaml
-uv run --group e2e python -m website.webshots --serve website/shots/fixtures/demo.yaml
+uv run --group e2e python -m website.webshots website/shots/fixtures/web-desktop-story.yaml
+uv run --group e2e python -m website.webshots --serve website/shots/fixtures/web-phone-story.yaml
 ```
 
 The default command selects YAML files under `website/shots/fixtures/` that
@@ -49,7 +47,7 @@ web:
     harbor-studio: {seconds_ago: 600, width: 120, cpu_increase: 35}
   homes:
     - repo: harbor
-      container: studio
+      container: harbor-studio
       session: 12345678-1234-1234-1234-123456789abc
       state: busy
       messages:
@@ -70,7 +68,7 @@ web:
   `seed` selects the repeatable sequence (default `0`), `cpu_band` sets the
   maximum CPU jitter (default `5` percentage points), and `memory_band` sets
   the maximum memory jitter in bytes (default `104857600`).
-- `history` maps a full or short container name to a CPU spike shape. Each
+- `history` maps a full container name to a CPU spike shape. Each
   value has `seconds_ago` (age of the peak), positive `width` (half-width in
   seconds), and `cpu_increase` (peak percentage points). The harness backfills
   resource history before the fixture's `now`.
@@ -88,7 +86,7 @@ text, or `{css: 'input[type="search"]'}` as a selector fallback.
 
 | Step | Form | Effect |
 |---|---|---|
-| `goto` | `goto: /containers/harbor-studio` | Navigate to a dashboard route. Use an app-relative path beginning with `/`, not a protocol-relative URL. |
+| `goto` | `goto: /` | Navigate to a dashboard route. Use an app-relative path beginning with `/`, not a protocol-relative URL. |
 | `click` | `click: {role: button, name: Open}` | Click the matching target. |
 | `type` | `type: {target: {css: 'input'}, text: hello, seed: 7}` | Click the target and enter text character by character. `seed` is optional (default `0`) and makes the typing pauses reproducible. |
 | `send` | `send: {}` | Submit the agent transcript composer through the fake terminal boundary. |
@@ -103,22 +101,25 @@ text, or `{css: 'input[type="search"]'}` as a selector fallback.
 | `record_stop` | `record_stop: {}` | Stop recording; following steps are excluded from the clip. |
 | `shot` | `shot: answer` | Save a PNG still named `answer.png` in this fixture's output directory. |
 
-Recording-only steps may set `cursor: false` to hide the synthetic cursor for
-that step, for example `click: {target: {text: Save}, cursor: false}`. The cursor
-otherwise glides toward interaction targets and shows a ring for clicks. The
-cursor overlay is injected only for recordings; it does not modify the web app.
+Recording-only steps may set `cursor: false` as a sibling key to the step,
+for example:
 
-The fixture contract is still in progress: production story fixtures and final
-smoke-test coverage have not landed. Some step kinds are being integrated
-across parser and runner; check the current fixture implementation before
-relying on every listed form.
+```yaml
+- click: {text: Save}
+  cursor: false
+```
+
+The cursor otherwise glides toward interaction targets and shows a ring for
+clicks. The cursor overlay is injected only for recordings; it does not modify
+the web app.
 
 ## Recording, output and episode clips
 
-The default output root is `.local/webshots/`; a fixture named `demo` writes
-under `.local/webshots/demo/`. Generated `clip.mp4`, `markers.json`, PNG stills
-and cache metadata are local, regenerable output and must not be committed.
-The cache key is based on fixture contents and built browser assets. A theme
+The default output root is `.local/webshots/`; the fixture
+`web-phone-story.yaml` writes under `.local/webshots/web-phone-story/`. Generated
+`clip.mp4`, `markers.json`, PNG stills and `cache-key` are local, regenerable
+output and must not be committed. The cache key is based on fixture contents
+and built browser assets. A theme
 override gets its own theme-suffixed directory instead of replacing the normal
 render. The recording uses constant-frame-rate H.264; `--fps` selects the frame
 rate (default `30`).
