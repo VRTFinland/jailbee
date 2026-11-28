@@ -467,3 +467,44 @@ def test_out_of_date_banner_leaves_the_session_title_bar_visible(
         page.wait_for_function(title_bar_clear)
     page.evaluate("window.scrollTo(0, 0)")
     page.wait_for_function(title_bar_clear)
+
+
+LONG_URL = (
+    "https://signup.microsoft.com/createaccount?culture=en-us&scenario=PartnerCenter&origin=pc"
+    "&ru=https%3A%2F%2Fpartner.microsoft.com%2Fen-us%2Fdashboard%2Faccount%2Fv3"
+    "%2Ftenantmanagement%23developer"
+)
+LONG_CODE = "`" + "x_" * 80 + "`"
+LONG_WORD = "Supercalifragilistic" * 12
+
+
+def test_long_unbreakable_tokens_do_not_widen_the_phone_page(
+    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
+) -> None:
+    page.set_viewport_size({"width": 360, "height": 800})
+    home = tmp_path / "agent-home"
+    project = home / "projects" / "-work-repo"
+    project.mkdir(parents=True)
+    (project / f"{SESSION}.jsonl").write_text(
+        record(0, "user", f"Steps:\n\n1. Open <{LONG_URL}>\n2. Run {LONG_CODE}\n")
+        + record(
+            1,
+            "assistant",
+            f"Reply {LONG_WORD}\n\n# {LONG_WORD}\n\n- item {LONG_WORD}\n\n"
+            f"```\n{LONG_WORD * 3}\n```\n\n| a | b |\n|---|---|\n| {LONG_WORD * 3} | x |\n",
+        )
+    )
+    server = make_server(agent_homes={"work": [("claude", home)]}.get, agent_chat=True)
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION}")
+    expect(page.locator(".entry.assistant")).to_be_visible()
+    wait_until(lambda: len(server.watches.open) == 1)
+    metrics = page.evaluate("""() => ({
+        scroll: document.documentElement.scrollWidth,
+        client: document.documentElement.clientWidth,
+        bubble: document.querySelector('.entry.user').getBoundingClientRect().right,
+        agent: document.querySelector('.entry.assistant').getBoundingClientRect().right,
+    })""")
+    assert metrics["scroll"] <= metrics["client"], metrics
+    assert metrics["bubble"] <= metrics["client"], metrics
+    assert metrics["agent"] <= metrics["client"], metrics

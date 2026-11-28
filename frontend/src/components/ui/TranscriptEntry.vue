@@ -7,6 +7,21 @@ withDefaults(defineProps<{kind?: "user" | "assistant" | "thinking" | "orphan"; m
 </template>
 
 <style scoped>
+/* Long unbreakable tokens (URLs, identifiers) wrap inside the entry, and wide
+   blocks scroll in their own box, so no entry can widen the page. */
+.entry {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+.entry :deep(pre),
+.entry :deep(table) {
+    max-width: 100%;
+    overflow-x: auto;
+}
+.entry :deep(table) {
+    display: block;
+}
 .user {
     padding: var(--md-space-8) var(--md-space-16);
     background: var(--md-primary-container);
