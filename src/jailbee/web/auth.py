@@ -141,17 +141,21 @@ class SessionStore:
             row = s.execute(
                 update(WebSession)
                 .where(col(WebSession.token_hash) == hashed, col(WebSession.last_used_at) >= cutoff)
-                .values(last_used_at=case(
-                    (col(WebSession.last_used_at) < now, now),
-                    else_=col(WebSession.last_used_at),
-                ))
+                .values(
+                    last_used_at=case(
+                        (col(WebSession.last_used_at) < now, now),
+                        else_=col(WebSession.last_used_at),
+                    )
+                )
                 .returning(WebSession)
             ).scalar_one_or_none()
             info = _info(row) if row is not None else None
             if row is None:
-                s.exec(delete(WebSession).where(
-                    col(WebSession.token_hash) == hashed, col(WebSession.last_used_at) < cutoff
-                ))
+                s.exec(
+                    delete(WebSession).where(
+                        col(WebSession.token_hash) == hashed, col(WebSession.last_used_at) < cutoff
+                    )
+                )
             s.commit()
             return info
 

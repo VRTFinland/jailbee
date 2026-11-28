@@ -213,7 +213,9 @@ def test_unknown_scoped_disabled_and_stopped_containers(files_client):
 
 @pytest.mark.parametrize("endpoint", ["entry", "raw"])
 @pytest.mark.parametrize("refusal", ["unauthenticated", "scoped", "disabled", "stopped", "unknown"])
-def test_refused_files_never_read_config_or_construct_incus(files_client, monkeypatch, endpoint, refusal):
+def test_refused_files_never_read_config_or_construct_incus(
+    files_client, monkeypatch, endpoint, refusal
+):
     from dataclasses import replace
     from unittest.mock import Mock
 

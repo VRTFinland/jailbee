@@ -5,10 +5,9 @@ from collections.abc import Callable
 from pathlib import Path
 
 from playwright.sync_api import Page, Route, expect
-
-from tests_e2e.server import E2EServer
 from pytest import MonkeyPatch
 
+from tests_e2e.server import E2EServer
 from tests_e2e.test_file_drawer import open_files
 
 

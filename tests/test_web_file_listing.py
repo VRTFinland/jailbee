@@ -20,7 +20,9 @@ def test_directory_lists_folders_before_files(files_client):
     assert [e["name"] for e in response.json()["entries"]] == ["docs", "a.txt", "z.txt"]
 
 
-def test_listing_selects_global_sorted_top_n_with_bounded_output(files_client, tmp_path, monkeypatch):
+def test_listing_selects_global_sorted_top_n_with_bounded_output(
+    files_client, tmp_path, monkeypatch
+):
     import subprocess
     import sys
 
@@ -39,7 +41,9 @@ def test_listing_selects_global_sorted_top_n_with_bounded_output(files_client, t
         if cmd[3].endswith("# metadata"):
             return original(name, cmd, **kwargs)
         # Execute the actual container program against an isolated temporary folder.
-        return subprocess.run([sys.executable, *cmd[1:]], check=True, capture_output=True, timeout=10).stdout
+        return subprocess.run(
+            [sys.executable, *cmd[1:]], check=True, capture_output=True, timeout=10
+        ).stdout
 
     monkeypatch.setattr(fake, "exec_capped_bytes", execute)
     response = client.get("/api/containers/alpha-c/files/entry", params={"path": str(directory)})

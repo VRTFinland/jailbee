@@ -4,10 +4,9 @@ from collections.abc import Callable
 from pathlib import Path
 
 from playwright.sync_api import Page, expect
-
-from tests_e2e.server import E2EServer
 from pytest import MonkeyPatch
 
+from tests_e2e.server import E2EServer
 from tests_e2e.test_file_drawer import open_files
 
 
@@ -29,9 +28,7 @@ def test_cited_line_is_visible(
             }
         ),
     )
-    page.goto(
-        url + "?file=%2Frepo%2Fexample.py&line=150"
-    )
+    page.goto(url + "?file=%2Frepo%2Fexample.py&line=150")
     selected = page.locator('[data-line="150"].selected')
     expect(selected).to_be_visible()
     page.wait_for_function("""() => {

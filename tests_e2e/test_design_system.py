@@ -325,7 +325,9 @@ def test_transitions_stay_brief_and_stop_under_reduced_motion_and_eink(logged_in
     # ordinary state transitions retain their 150ms ceiling.
     nonmodal = [(where, ms) for where, ms in declared if "minimized" in where]
     assert nonmodal and all(ms == 0 for _, ms in nonmodal)
-    sheet = [(where, ms) for where, ms in declared if "drawer" in where and "minimized" not in where]
+    sheet = [
+        (where, ms) for where, ms in declared if "drawer" in where and "minimized" not in where
+    ]
     assert sheet and all(250 <= ms <= 300 for _, ms in sheet)
     pulse = [(where, ms) for where, ms in declared if 'data-pulse="true"' in where and ms == 2100]
     assert pulse, "the working-state pulse is missing"

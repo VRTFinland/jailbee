@@ -19,8 +19,8 @@ def test_markdown_is_rendered_safely(files_client):
 
 @pytest.mark.parametrize("content", [b"\n\nx = 1\n\n\n", b"x = 1", b"\n\n"])
 def test_source_lines_preserve_blank_lines(files_client, content):
-    from html import unescape
     import re
+    from html import unescape
 
     client, fake, _, _ = files_client
     fake.content = content
