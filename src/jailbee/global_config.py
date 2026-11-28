@@ -205,6 +205,15 @@ NotificationType = Literal[
 ]
 
 
+DEFAULT_NOTIFICATION_TYPES: tuple[NotificationType, ...] = (
+    "waiting",
+    "questions",
+    "child",
+    "action_failed",
+    "agent",
+)
+
+
 class TerminalNotificationConfig(BaseModel):
     """Host user's terminal dashboard delivery preferences."""
 
@@ -219,7 +228,7 @@ class TerminalNotificationConfig(BaseModel):
         default=False, description="Use OSC 9 instead of OSC 777 for terminal delivery."
     )
     types: list[NotificationType] = Field(
-        default_factory=lambda: ["waiting", "questions", "child", "action_failed", "agent"],
+        default_factory=lambda: list(DEFAULT_NOTIFICATION_TYPES),
         description="Enabled notification types; successful actions are opt-in.",
     )
 

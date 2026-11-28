@@ -42,7 +42,7 @@ def test_worker_push_shows_tag_and_click_opens_session(
         "Promise.reject(new Error('No provider enrollment in tests'))"
     )
     log_in_with_pin(page, server.url, server.pin.current)
-    with page.context.expect_service_worker() as started:
+    with page.context.expect_event("serviceworker") as started:
         page.evaluate("navigator.serviceWorker.register('./notification-worker.js', {scope:'./'})")
     worker = started.value
     page.evaluate("navigator.serviceWorker.ready")
