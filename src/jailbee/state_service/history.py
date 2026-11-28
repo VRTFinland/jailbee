@@ -84,8 +84,10 @@ class ResourceHistory:
 def aggregate_fresh_tokens(summaries: tuple[AgentSummary, ...]) -> int | None:
     values = [
         mark.fresh_tokens
-        for summary in summaries if summary.agent == "claude"
-        for mark in summary.sessions if mark.fresh_tokens is not None
+        for summary in summaries
+        if summary.agent == "claude"
+        for mark in summary.sessions
+        if mark.fresh_tokens is not None
     ]
     return sum(values) if values else None
 
