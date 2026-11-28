@@ -308,7 +308,10 @@ Esc, then Shift+Enter to go back. Escape from a note returns to that question's
 answer control; from a free answer it leaves the field, and elsewhere it folds
 answers. During discard confirmation, Escape means **Keep answers**. Escape from
 **Message agent** moves to **Hide composer** without losing the draft. Both modes
-use a close (×) icon for **Hide composer**; hiding keeps the draft. Hiding the
+use a close (×) icon for **Hide composer**; hiding keeps the draft. On phones,
+the composer reaches the safe-area edges with tighter inner padding and gaps to
+leave more room for the message; touch targets stay at least 48px. E-ink retains
+its page-turn margins, and tablet/desktop spacing is unchanged. Hiding the
 card focuses its floating button; sending answers focuses the message field.
 Page shortcuts work while an option has focus, including `/` on layouts that
 require Shift. `/` and `.` leave the key alone when their target is absent or

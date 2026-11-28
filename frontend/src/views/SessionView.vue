@@ -791,6 +791,12 @@ watch(
     margin: 0 auto;
     z-index: var(--md-layer-sticky);
 }
+@media (width < 600px) {
+    .agent-composer {
+        left: env(safe-area-inset-left);
+        right: env(safe-area-inset-right);
+    }
+}
 [data-profile="eink"] .agent-composer {
     left: max(var(--md-layout-page-tap-zone), var(--md-space-16), env(safe-area-inset-left));
     right: max(var(--md-layout-page-tap-zone), var(--md-space-16), env(safe-area-inset-right));

@@ -54,7 +54,9 @@ All live in `src/components/ui/`.
 
 `IconButton` also accepts `target="row"` for a floating touch control that needs
 at least a 48px target (56px on coarse pointers), without changing the ordinary
-44px minimum. The Buttons and Reader gallery groups show this target.
+44px minimum. `target="phone-row"` applies that larger target below 600px only;
+composer Attach, Hide and Send controls use it without changing desktop geometry.
+The Buttons and Reader gallery groups show these targets.
 
 Transcript Markdown is rendered and sanitised on the server, including bare
 HTTP(S) URLs. Non-fragment links open in a new tab with `noopener noreferrer nofollow`; code
@@ -98,7 +100,9 @@ highlight the question below the title bar, pausing follow. Arriving question se
 and initially open sheets never move the reading position. The expanded composer uses `Field` with `multiline auto-grow`: one initial row,
 six visible rows maximum, no manual resize or insert-newline button. Enter sends,
 Shift+Enter inserts a newline and `enterkeyhint="send"` stays. Render the narrow
-polite status line only when it has text. The card has no bottom padding beyond
+polite status line only when it has text. Below 600px, the card reaches the safe-area edges with 4px inner side padding
+and control gaps; e-ink keeps its page tap-zone offsets. Larger screens keep
+16px outer offsets and 8px inner padding/gaps. The card has no bottom padding beyond
 the reader's safe-area guard; the reader measures its actual height for trailing
 transcript clearance. Explicit question/reply jumps temporarily reserve header
 alignment space, released on return to the transcript end or session change.

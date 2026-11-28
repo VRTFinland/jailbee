@@ -15,7 +15,9 @@ before editing `## Unreleased`.
   image paste and drag-and-drop, with removable chips and configurable streaming
   limits. Files are written as the container user before sending their paths;
   trailing attachment lines appear as file-name chips in the transcript. Both
-  composer modes use a close icon for **Hide composer**, preserving drafts
+  composer modes use a close icon for **Hide composer**, preserving drafts.
+  Phone composers reclaim side space for the message while keeping safe-area
+  insets, e-ink page-turn margins and full-size touch targets
   ([#179](https://github.com/VRTFinland/jailbee/issues/179)).
 - Web container cards and details show Claude context sizes and window fullness,
   with warnings for large contexts. Details add a ten-minute agent-state timeline,

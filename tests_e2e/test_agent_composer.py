@@ -349,6 +349,59 @@ def test_collapsed_composer_floats_without_reserving_reader_height(
     }""")
 
 
+@pytest.mark.parametrize(
+    ("width", "profile", "left", "right"),
+    [(390, "normal", 0, 0), (390, "normal", 20, 28), (390, "eink", 20, 28),
+     (768, "normal", 0, 0), (1280, "normal", 0, 0)],
+)
+@pytest.mark.parametrize("coarse", [False, True])
+def test_composer_reclaims_phone_width_without_shrinking_touch_targets(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    width: int,
+    profile: str,
+    left: int,
+    right: int,
+    coarse: bool,
+) -> None:
+    page.set_viewport_size({"width": width, "height": 800})
+    open_transcript(page, make_server, tmp_path)
+    page.evaluate("""profile => {
+        localStorage.setItem('jailbee.displayProfile', profile);
+        localStorage.setItem('jailbee.composerExpanded', '1');
+    }""", profile)
+    cdp = page.context.new_cdp_session(page)
+    cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": coarse, "maxTouchPoints": 1})
+    cdp.send("Emulation.setSafeAreaInsetsOverride", {
+        "insets": {"left": left, "right": right, "top": 0, "bottom": 0},
+    })
+    try:
+        page.reload()
+        field = page.get_by_role("textbox", name="Message agent")
+        expect(field).to_be_visible()
+        composer = page.locator('.agent-composer')
+        box = composer.bounding_box()
+        field_box = field.bounding_box()
+        assert box is not None and field_box is not None
+        if width < 600:
+            inset_left = max(width * 0.08, 16, left) if profile == "eink" else left
+            inset_right = max(width * 0.08, 16, right) if profile == "eink" else right
+            assert box['x'] == pytest.approx(inset_left, abs=0.1)
+            assert box['x'] + box['width'] == pytest.approx(width - inset_right, abs=0.1)
+            # Before: 16px outer insets, 8px inner padding/gaps, three 44px buttons.
+            if profile == 'normal' and left == right == 0:
+                assert field_box['width'] >= (202 if coarse else 226)
+            for button in composer.locator('.composer-controls button').all():
+                target = button.bounding_box()
+                assert target is not None and target['width'] >= 48 and target['height'] >= 48
+        else:
+            assert box['width'] == pytest.approx(min(width - 32, 768))
+            assert field_box['width'] == pytest.approx(box['width'] - 16 - 132 - 24)
+    finally:
+        cdp.detach()
+
+
 @pytest.mark.parametrize("width", [390, 1280])
 @pytest.mark.parametrize("profile", ["normal", "eink"])
 def test_reader_end_remains_above_composer(
