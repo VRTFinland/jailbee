@@ -230,7 +230,11 @@ class TranscriptWorld:
             )
 
     def replay(
-        self, session_id: str, corpus: str, speed: float, wait: Callable[[float], None],
+        self,
+        session_id: str,
+        corpus: str,
+        speed: float,
+        wait: Callable[[float], None],
         delivered: Callable[[], None] | None = None,
     ) -> None:
         _duration(speed, "speed", positive=True)

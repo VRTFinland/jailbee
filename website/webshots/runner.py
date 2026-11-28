@@ -338,7 +338,11 @@ class _Steps:
     def settle(self) -> None:
         if self.frame_clock:
             assert self.env.life.source.initial is not None
-            seq = self.env.life.source.initial.seq if self.env.page.url.startswith(self.env.server.url) else -1
+            seq = (
+                self.env.life.source.initial.seq
+                if self.env.page.url.startswith(self.env.server.url)
+                else -1
+            )
             self.frame_clock.settle(seq)
 
     def advance(self, seconds: float) -> None:
@@ -430,6 +434,7 @@ class _Steps:
             if viewing_session:
                 entries.nth(previous_entries + len(arg["messages"]) - 1).wait_for(state="attached")
         elif kind == "replay":
+
             def delivered() -> None:
                 if self.frame_clock:
                     session = self.env.transcripts.sessions[arg["session"]]

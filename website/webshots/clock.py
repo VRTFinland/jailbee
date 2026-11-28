@@ -33,7 +33,9 @@ class FrameClock:
 
     def _bootstrap(self) -> str:
         if self._bootstrap_id:
-            self.session.send("Page.removeScriptToEvaluateOnNewDocument", {"identifier": self._bootstrap_id})
+            self.session.send(
+                "Page.removeScriptToEvaluateOnNewDocument", {"identifier": self._bootstrap_id}
+            )
         script = self._script + (
             f"\nlet initial = {self.time * 1000!r}; try {{ "
             "const saved = sessionStorage.getItem('webshots.time'); "

@@ -41,9 +41,16 @@ def test_ready_waits_for_delayed_server_replies(
     fixture = Path("website/shots/fixtures/web-home.yaml")
     web = replace(
         parse_web(yaml.safe_load(fixture.read_text())["web"]),
-        viewport=(320, 200), scale=1, cursor=[],
-        steps=[("goto", "/"), ("record_start", None), ("mark", "ready"),
-               ("wait", 0.1), ("record_stop", None)],
+        viewport=(320, 200),
+        scale=1,
+        cursor=[],
+        steps=[
+            ("goto", "/"),
+            ("record_start", None),
+            ("mark", "ready"),
+            ("wait", 0.1),
+            ("record_stop", None),
+        ],
     )
 
     class Observe(FrameRecorder):
@@ -51,7 +58,8 @@ def test_ready_waits_for_delayed_server_replies(
             if kind == "goto" and reply == "card_settings":
                 assert delivered.is_set(), "ready returned before card settings"
             if kind == "record_start" and reply == "container_details_error":
-                page.evaluate("""version => {
+                page.evaluate(
+                    """version => {
                     const socket = new WebSocket(location.origin.replace('http', 'ws') + '/api/ws');
                     socket.onopen = () => socket.send(JSON.stringify({type:'auth', v:version,
                         token:localStorage.getItem('jailbee.token')}));
@@ -65,29 +73,46 @@ def test_ready_waits_for_delayed_server_replies(
                         }
                     };
                     window.replySocket = socket;
-                }""", PROTOCOL_VERSION)
+                }""",
+                    PROTOCOL_VERSION,
+                )
                 page.wait_for_function("replySocket.readyState === WebSocket.OPEN", polling=10)
             if kind == "mark":
                 assert delivered.is_set(), "ready returned before details error"
 
-    run(load_world(fixture), RunOptions(web, tmp_path, browser=browser),
-        Observe(tmp_path / "clip.mp4", fps=10))
+    run(
+        load_world(fixture),
+        RunOptions(web, tmp_path, browser=browser),
+        Observe(tmp_path / "clip.mp4", fps=10),
+    )
 
 
 def test_replay_waits_for_every_delayed_append(
     tmp_path: Path, browser: Browser, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import json
+
     from website.webshots import transcripts
 
     corpus = tmp_path / "corpus"
     project = corpus / "projects" / "-work-toy"
     project.mkdir(parents=True)
-    (corpus / "corpus.json").write_text(json.dumps({"sessions": [{"name": "probe", "session_id": "probe"}]}))
-    (project / "probe.jsonl").write_text("\n".join(json.dumps({
-        "type": "assistant", "timestamp": f"2026-11-22T12:00:0{i}Z",
-        "message": {"role": "assistant", "content": [{"type": "text", "text": text}]}
-    }) for i, text in enumerate(["First replay row", "Final replay row"])) + "\n")
+    (corpus / "corpus.json").write_text(
+        json.dumps({"sessions": [{"name": "probe", "session_id": "probe"}]})
+    )
+    (project / "probe.jsonl").write_text(
+        "\n".join(
+            json.dumps(
+                {
+                    "type": "assistant",
+                    "timestamp": f"2026-11-22T12:00:0{i}Z",
+                    "message": {"role": "assistant", "content": [{"type": "text", "text": text}]},
+                }
+            )
+            for i, text in enumerate(["First replay row", "Final replay row"])
+        )
+        + "\n"
+    )
     monkeypatch.setattr(transcripts, "CORPUS", corpus)
     send = _Outbox.send
 
@@ -99,19 +124,30 @@ def test_replay_waits_for_every_delayed_append(
     monkeypatch.setattr(_Outbox, "send", delayed)
     fixture = Path("website/shots/fixtures/web-agent-tracer.yaml")
     web = parse_web(yaml.safe_load(fixture.read_text())["web"])
-    web = replace(web, viewport=(320, 200), scale=1, cursor=[], steps=[
-        web.steps[0], ("record_start", None),
-        ("replay", {"session": web.homes[0]["session"], "corpus": "probe", "speed": 10}),
-        ("mark", "replayed"), ("record_stop", None),
-    ])
+    web = replace(
+        web,
+        viewport=(320, 200),
+        scale=1,
+        cursor=[],
+        steps=[
+            web.steps[0],
+            ("record_start", None),
+            ("replay", {"session": web.homes[0]["session"], "corpus": "probe", "speed": 10}),
+            ("mark", "replayed"),
+            ("record_stop", None),
+        ],
+    )
 
     class Observe(FrameRecorder):
         def step(self, page: Page, kind: str) -> None:
             if kind == "mark":
                 assert page.get_by_text("Final replay row", exact=True).count() == 1
 
-    run(load_world(fixture), RunOptions(web, tmp_path / "out", browser=browser),
-        Observe(tmp_path / "out" / "clip.mp4", fps=10))
+    run(
+        load_world(fixture),
+        RunOptions(web, tmp_path / "out", browser=browser),
+        Observe(tmp_path / "out" / "clip.mp4", fps=10),
+    )
 
 
 def test_frame_callbacks_observe_delayed_server_state_at_frame_time(
@@ -126,11 +162,20 @@ def test_frame_callbacks_observe_delayed_server_state_at_frame_time(
 
     monkeypatch.setattr(_Outbox, "send", delayed)
     fixture = Path("website/shots/fixtures/web-home.yaml")
-    web = replace(parse_web(yaml.safe_load(fixture.read_text())["web"]),
-        viewport=(320, 200), scale=1, cursor=[],
+    web = replace(
+        parse_web(yaml.safe_load(fixture.read_text())["web"]),
+        viewport=(320, 200),
+        scale=1,
+        cursor=[],
         ambient={"enabled": True, "interval": 0.1},
-        steps=[("goto", "/"), ("record_start", None), ("wait", 0.2),
-               ("mark", "observed"), ("record_stop", None)])
+        steps=[
+            ("goto", "/"),
+            ("record_start", None),
+            ("wait", 0.2),
+            ("mark", "observed"),
+            ("record_stop", None),
+        ],
+    )
 
     class Observe(FrameRecorder):
         def ready(self, page: Page) -> None:
@@ -153,8 +198,11 @@ def test_frame_callbacks_observe_delayed_server_state_at_frame_time(
             if kind == "mark":
                 assert page.evaluate("seen") == [[100, 1], [200, 2]]
 
-    run(load_world(fixture), RunOptions(web, tmp_path, browser=browser),
-        Observe(tmp_path / "clip.mp4", fps=10))
+    run(
+        load_world(fixture),
+        RunOptions(web, tmp_path, browser=browser),
+        Observe(tmp_path / "clip.mp4", fps=10),
+    )
 
 
 def test_readiness_waits_for_delayed_chat_availability(
@@ -185,31 +233,52 @@ def test_readiness_waits_for_delayed_chat_availability(
     monkeypatch.setattr(_Outbox, "send", observe)
     fixture = Path("website/shots/fixtures/web-agent-tracer.yaml")
     web = parse_web(yaml.safe_load(fixture.read_text())["web"])
-    web = replace(web, viewport=(320, 200), scale=1, cursor=[],
-        steps=[web.steps[0], ("record_start", None), ("mark", "ready"), ("record_stop", None)])
+    web = replace(
+        web,
+        viewport=(320, 200),
+        scale=1,
+        cursor=[],
+        steps=[web.steps[0], ("record_start", None), ("mark", "ready"), ("record_stop", None)],
+    )
 
     class Observe(FrameRecorder):
         def step(self, page: Page, kind: str) -> None:
             if kind == "mark":
                 assert checked.is_set(), "chat availability is still checking"
 
-    run(load_world(fixture), RunOptions(web, tmp_path, browser=browser),
-        Observe(tmp_path / "clip.mp4", fps=10))
+    run(
+        load_world(fixture),
+        RunOptions(web, tmp_path, browser=browser),
+        Observe(tmp_path / "clip.mp4", fps=10),
+    )
 
 
 def test_reload_restores_logical_time_before_application_boot(
     tmp_path: Path, browser: Browser
 ) -> None:
     fixture = Path("website/shots/fixtures/web-home.yaml")
-    web = replace(parse_web(yaml.safe_load(fixture.read_text())["web"]),
-        viewport=(320, 200), scale=1, cursor=[], steps=[("wait", 0.1),
-            ("goto", "/"), ("record_start", None), ("wait", 0.2),
-            ("mark", "reload"), ("record_stop", None)])
+    web = replace(
+        parse_web(yaml.safe_load(fixture.read_text())["web"]),
+        viewport=(320, 200),
+        scale=1,
+        cursor=[],
+        steps=[
+            ("wait", 0.1),
+            ("goto", "/"),
+            ("record_start", None),
+            ("wait", 0.2),
+            ("mark", "reload"),
+            ("record_stop", None),
+        ],
+    )
 
     class Observe(FrameRecorder):
         def ready(self, page: Page) -> None:
             super().ready(page)
-            page.add_init_script("document.addEventListener('DOMContentLoaded', () => {window.bootTime = performance.now()})")
+            page.add_init_script(
+                "document.addEventListener('DOMContentLoaded', "
+                "() => {window.bootTime = performance.now()})"
+            )
 
         def step(self, page: Page, kind: str) -> None:
             if kind == "goto":
@@ -219,8 +288,11 @@ def test_reload_restores_logical_time_before_application_boot(
                 page.get_by_role("banner").wait_for()
                 assert page.evaluate("bootTime") == pytest.approx(300)
 
-    run(load_world(fixture), RunOptions(web, tmp_path, browser=browser),
-        Observe(tmp_path / "clip.mp4", fps=10))
+    run(
+        load_world(fixture),
+        RunOptions(web, tmp_path, browser=browser),
+        Observe(tmp_path / "clip.mp4", fps=10),
+    )
 
 
 def test_failed_capture_keeps_original_error_when_clock_close_fails(
@@ -234,17 +306,24 @@ def test_failed_capture_keeps_original_error_when_clock_close_fails(
 
     monkeypatch.setattr(FrameClock, "close", broken_close)
     fixture = Path("website/shots/fixtures/web-home.yaml")
-    web = replace(parse_web(yaml.safe_load(fixture.read_text())["web"]),
-        viewport=(320, 200), scale=1, cursor=[], steps=[("goto", "/"),
-            ("record_start", None), ("wait", 0.1), ("record_stop", None)])
+    web = replace(
+        parse_web(yaml.safe_load(fixture.read_text())["web"]),
+        viewport=(320, 200),
+        scale=1,
+        cursor=[],
+        steps=[("goto", "/"), ("record_start", None), ("wait", 0.1), ("record_stop", None)],
+    )
 
     class Failure(FrameRecorder):
         def capture(self) -> None:
             raise RuntimeError("original capture failure")
 
     with pytest.raises(RuntimeError, match="original capture failure"):
-        run(load_world(fixture), RunOptions(web, tmp_path, browser=browser),
-            Failure(tmp_path / "clip.mp4", fps=10))
+        run(
+            load_world(fixture),
+            RunOptions(web, tmp_path, browser=browser),
+            Failure(tmp_path / "clip.mp4", fps=10),
+        )
     assert browser.contexts == []
 
 
