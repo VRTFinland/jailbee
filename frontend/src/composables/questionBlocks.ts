@@ -8,29 +8,33 @@ export function questionBlocks(prose: Element | Element[], set: QuestionSet, ind
     // Markdown soft breaks can put prose and several questions in one paragraph.
     // Split only at a real line-leading question marker, preserving all inline
     // nodes from the server's sanitised rendering (and leaving code samples alone).
-    for (const strong of documents.flatMap(document => Array.from(document.querySelectorAll<HTMLElement>(":scope > p > strong")))) {
-        if (!set.questions.some(q => strong.textContent === `Q${q.number}`)) continue
-        const before = strong.previousSibling
-        const after = strong.nextSibling
-        if (before?.nodeType !== Node.TEXT_NODE || !after?.textContent?.startsWith(" - ")) continue
-        const marker = before.textContent?.match(/(?:^|\n)(❓ )$/)
-        if (!marker) continue
-        const paragraph = strong.parentElement!
-        const offset = before.textContent!.length - marker[1]!.length
-        if (before === paragraph.firstChild && offset === 0) continue
-        const range = document.createRange()
-        range.setStart(before, offset)
-        range.setEnd(paragraph, paragraph.childNodes.length)
-        const question = document.createElement("p")
-        question.append(range.extractContents())
-        paragraph.after(question)
+    for (const paragraph of documents.flatMap(document => Array.from(document.querySelectorAll<HTMLElement>(":scope > p")))) {
+        const textNodes = Array.from(paragraph.childNodes).filter(node => node.nodeType === Node.TEXT_NODE)
+        for (const node of textNodes.reverse()) {
+            // Invalid headers are boundaries too; never highlight them with a valid neighbour.
+            const preceding = Array.from(paragraph.childNodes).slice(0, Array.from(paragraph.childNodes).indexOf(node)).map(sibling => sibling.textContent).join("")
+            const markers = Array.from(node.textContent!.matchAll(/(?:^|\n)([ \t]*❓)/g)).reverse()
+            for (const marker of markers) {
+                if (marker.index === 0 && preceding && !/\n[ \t]*$/.test(preceding)) continue
+                const offset = marker.index + marker[0].length - marker[1]!.length
+                if (node === paragraph.firstChild && offset === 0) continue
+                const range = document.createRange()
+                range.setStart(node, offset)
+                range.setEnd(paragraph, paragraph.childNodes.length)
+                const question = document.createElement("p")
+                question.append(range.extractContents())
+                paragraph.after(question)
+            }
+        }
     }
     const blocks = documents.flatMap(document => Array.from(document.children)) as HTMLElement[]
     const isHeader = (el: HTMLElement, n: number) => el.tagName === "P" &&
-        el.textContent?.trimStart().startsWith(`❓ Q${n} - `) &&
+        new RegExp(`^❓ Q${n} [-–—] `).test(el.textContent?.trimStart() ?? "") &&
         el.firstElementChild?.tagName === "STRONG" && el.firstElementChild.textContent === `Q${n}`
-    const start = blocks.findIndex(el => isHeader(el, number))
+    const headers = blocks.filter(el => isHeader(el, number))
+    const target = headers[set.questions[index]?.occurrence ?? 0]
+    const start = target ? blocks.indexOf(target) : -1
     if (start < 0) return []
-    const next = blocks.findIndex((el, i) => i > start && set.questions.some(q => isHeader(el, q.number)))
+    const next = blocks.findIndex((el, i) => i > start && el.tagName === "P" && /^\s*❓/.test(el.textContent ?? ""))
     return blocks.slice(start, next < 0 ? undefined : next)
 }
