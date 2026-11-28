@@ -560,7 +560,9 @@ def test_drafts_merge_reload_and_send_all_sources(
     with transcript.open("a") as stream:
         stream.write(record(3, "assistant", "❓ **Q20** - **New owner**: Name a team."))
     server.watches.open[-1].fire()
-    expect(panel.get_by_role("button", name=re.compile(r"^Show Q12 in conversation"))).to_contain_text("older")
+    expect(
+        panel.get_by_role("button", name=re.compile(r"^Show Q12 in conversation"))
+    ).to_contain_text("older")
     expect(panel.get_by_role("textbox", name="Optional note")).to_be_focused()
     expect(panel.get_by_role("textbox", name="Optional note")).to_have_value("original draft")
     expect(panel.get_by_role("button", name="Hide composer")).to_be_visible()
