@@ -7,7 +7,7 @@ vi.mock("../api", () => ({apiFetch: vi.fn(async () => ({path: "/a.md", kind: "ma
 
 describe("ContainerFileReader", () => {
     it("loads local markdown images through authenticated raw requests", async () => {
-        vi.mocked(apiFetch).mockResolvedValueOnce({path: "/a.md", kind: "markdown", html: '<p><img alt="diagram" data-container-image="/diagram.png"></p>'} as never)
+        vi.mocked(apiFetch).mockResolvedValueOnce({path: "/a.md", kind: "markdown", html: '<p><img alt="diagram" data-container-image="/diagram.png"><a href="https://example.com/image.png">remote</a></p>'} as never)
         vi.mocked(apiFetch).mockResolvedValueOnce({path: "/diagram.png", kind: "image"} as never)
         const fetchMock = vi.fn().mockResolvedValue({ok: true, blob: async () => new Blob(["png"], {type: "image/png"})})
         vi.stubGlobal("fetch", fetchMock)
@@ -15,6 +15,8 @@ describe("ContainerFileReader", () => {
         const wrapper = mount(ContainerFileReader, {props: {container: "c", path: "/a.md"}})
         await flushPromises()
         expect(wrapper.get('img[alt="diagram"]').attributes("src")).toBe("blob:test")
+        expect(fetchMock).toHaveBeenCalledTimes(1)
+        expect(wrapper.get('a[href="https://example.com/image.png"]').text()).toBe("remote")
         expect(fetchMock.mock.calls[0][0]).toContain("path=%2Fdiagram.png")
         expect(fetchMock.mock.calls[0][0]).not.toContain("secret")
         expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe("Bearer secret")
