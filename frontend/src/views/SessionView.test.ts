@@ -105,7 +105,7 @@ afterEach(() => {
 describe("SessionView", () => {
     it("renders an image-only user entry without an empty prose box", async () => {
         const view: TranscriptView = {...transcript, entries: [
-            {kind: "user", id: "image", timestamp: null, html: "", meta: false, label: null, expandable: false, image: {offset: 0, block: 0, digest: "abc"}},
+            {kind: "user", id: "image", timestamp: null, html: "", meta: false, label: null, expandable: false, image: {offset: 0, block: 0, media_type: "image/png", size: 1, digest: "abc"}},
         ]}
         vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} })
         const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, view)))
