@@ -9,7 +9,7 @@ const content = computed(() => {
     const doc = new DOMParser().parseFromString(props.html, "text/html")
     const paragraph = doc.body.lastElementChild
     const names: string[] = []
-    if (paragraph?.tagName === "P" && !paragraph.querySelector("code, pre, a, br")) {
+    if (paragraph?.tagName === "P" && paragraph.lastChild?.nodeType === Node.TEXT_NODE && !paragraph.querySelector("br")) {
         let text = paragraph.textContent ?? ""
         const line = /(?:^|\n)\[attachment: \/tmp\/jailbee-uploads\/[^/\]\n]+\/\d+-[0-9a-f]{8}-([^/\]\n]+)\]$/
         let match: RegExpMatchArray | null
