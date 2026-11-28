@@ -175,6 +175,10 @@ measured throughput, not playback fps (`target_fps`). `spool_bytes` measures the
 JPEG spool before encoding; the default limit is 512 MiB and exceeding it fails
 with cleanup rather than silently dropping frames. H.264 uses `-g 1 -crf 16` for
 independent, high-quality marker frames, trading larger clips for reproducibility.
+The 30 fps scale-2 production stories use 28.6 MiB (phone) / 46.0 MiB (desktop)
+of spool and produce 11.0 MiB / 16.7 MiB clips with those encoder settings.
+The desktop spool is about 9% of the limit; longer stories may need an explicitly
+larger `FrameRecorder(max_spool_bytes=...)` budget.
 
 Before frame stepping, the 30 fps production stories captured 186 frames in
 24.91 s (phone, 7.47 captured fps) and 129 in 43.79 s (desktop, 2.95 captured fps),
