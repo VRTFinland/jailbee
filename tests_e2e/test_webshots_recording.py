@@ -174,27 +174,39 @@ def test_click_frame_contains_ring(tmp_path: Path, browser: Browser) -> None:
                ("wait", 0.1), ("record_stop", None)],
     )
     checked = []
+    ring_pixel: list[tuple[int, int]] = []
 
     class RingRecorder(ScreencastRecorder):
         def _store(self, timestamp: float, data: bytes) -> None:
             self.latest = data
             super()._store(timestamp, data)
 
-        def step(self, page: Page, kind: str) -> None:
-            super().step(page, kind)
-            if kind == "click":
-                ring = page.locator("[data-webshots-ring]").bounding_box()
-                assert ring is not None
-                image = Image.open(BytesIO(self.latest)).convert("RGB")
-                pixel = image.getpixel((round(ring["x"] + ring["width"] / 2),
-                                       round(ring["y"] + 1)))
+        def capture(self, *, force: bool = False) -> None:
+            assert self.page is not None
+            overlay = self.page.locator("[data-webshots-ring]")
+            ring = overlay.bounding_box() if force and overlay.count() else None
+            super().capture(force=force)
+            if ring is not None:
+                point = (round(ring["x"] + ring["width"] / 2), round(ring["y"] + 1))
+                ring_pixel.append(point)
+                pixel = Image.open(BytesIO(self.latest)).convert("RGB").getpixel(point)
                 red, green, blue = pixel
                 assert red > 160 and 50 < green < 160 and blue < 100
                 checked.append(True)
 
+    clip = tmp_path / "clip.mp4"
     run(load_world(fixture), RunOptions(web, tmp_path, browser=browser),
-        RingRecorder(tmp_path / "clip.mp4", fps=1))
+        RingRecorder(clip, fps=10))
     assert checked == [True]
+    # Verify the ring survives CFR sampling and H.264 encoding, not just the JPEG spool.
+    frames = subprocess.check_output([
+        "ffmpeg", "-loglevel", "error", "-i", str(clip),
+        "-f", "rawvideo", "-pix_fmt", "rgb24", "-",
+    ])
+    stride = 640 * 360 * 3
+    colors = [Image.frombytes("RGB", (640, 360), frames[start:start + stride])
+              .getpixel(ring_pixel[0]) for start in range(0, len(frames), stride)]
+    assert any(red > 170 and 50 < green < 160 and blue < 100 for red, green, blue in colors)
 
 
 def test_still_during_recording_hides_then_restores_overlay(
