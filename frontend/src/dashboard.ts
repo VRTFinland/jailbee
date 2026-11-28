@@ -118,6 +118,7 @@ export class Dashboard {
     private readonly actionFinished = new Set<number>()
     private readonly actionOpened = new Set<number>()
     private socket: SocketLike | null = null
+    private attention: Omit<QuestionAttention, 'type' | 'v'> | null = null
     private readonly follows = new Map<string, Follow>()
     private settingsSerial = 0
     private pendingSettings: string | null = null
@@ -230,7 +231,15 @@ export class Dashboard {
     }
 
     questionAttention(attention: Omit<QuestionAttention, 'type' | 'v'>): void {
-        this.socket?.send({type: 'question_attention', v: PROTOCOL_VERSION, ...attention})
+        // Coalesce disconnected updates without losing an interaction that revoked follow-up attention.
+        this.attention = {...attention, interacted: attention.interacted || !!this.attention?.interacted}
+        if (this.state.connected) this.sendQuestionAttention()
+    }
+
+    private sendQuestionAttention(): void {
+        if (!this.socket || !this.attention) return
+        this.socket.send({type: 'question_attention', v: PROTOCOL_VERSION, ...this.attention})
+        this.attention = {...this.attention, interacted: false}
     }
 
     openQuestion(question: PendingCommandQuestion): void {
@@ -401,6 +410,7 @@ export class Dashboard {
             case "hello":
                 this.state.device = message.device_name
                 this.state.uploads = message.uploads ?? null
+                this.sendQuestionAttention()
                 this.socket?.send({type: "get_card_settings", v: PROTOCOL_VERSION})
                 this.socket?.send({type: "get_action_menus", v: PROTOCOL_VERSION})
                 for (const entry of this.follows.values()) this.subscribe(entry)

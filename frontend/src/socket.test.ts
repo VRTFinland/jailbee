@@ -1,17 +1,41 @@
+import {mount, type VueWrapper} from "@vue/test-utils"
 import {afterEach, describe, expect, it, vi} from "vitest"
+import CommandQuestions from "./components/CommandQuestions.vue"
+import {DASHBOARD, Dashboard} from "./dashboard"
+import {PROTOCOL_VERSION, type ClientMessage, type ServerMessage} from "./protocol"
 import {clearToken, getToken, setToken} from "./api"
 import {DashboardSocket, type SocketHandlers} from "./socket"
 
 class FakeWebSocket {
     static last: FakeWebSocket
+    static readonly CONNECTING = 0
+    static readonly OPEN = 1
+    static readonly CLOSED = 3
+    readyState = FakeWebSocket.CONNECTING
+    sent: ClientMessage[] = []
     onopen: (() => void) | null = null
     onmessage: ((e: MessageEvent<string>) => void) | null = null
     onclose: ((e: CloseEvent) => void) | null = null
     constructor(readonly url: string) {
         FakeWebSocket.last = this
     }
-    send(): void {}
-    close(): void {}
+    send(data: string): void {
+        if (this.readyState === FakeWebSocket.CONNECTING) {
+            throw new DOMException("WebSocket is still CONNECTING", "InvalidStateError")
+        }
+        if (this.readyState === FakeWebSocket.OPEN) this.sent.push(JSON.parse(data) as ClientMessage)
+    }
+    open(): void {
+        this.readyState = FakeWebSocket.OPEN
+        this.onopen?.()
+    }
+    deliver(message: ServerMessage): void {
+        this.onmessage?.({data: JSON.stringify(message)} as MessageEvent<string>)
+    }
+    close(): void {
+        this.readyState = FakeWebSocket.CLOSED
+        this.onclose?.({code: 1000} as CloseEvent)
+    }
 }
 
 function connect() {
@@ -29,10 +53,62 @@ function connect() {
     return {handlers, close, socket}
 }
 
+let questions: VueWrapper | undefined
+let dashboard: Dashboard | undefined
+
 afterEach(() => {
+    questions?.unmount()
+    questions = undefined
+    dashboard?.stop()
+    dashboard = undefined
+    vi.useRealTimers()
     clearToken()
     vi.unstubAllGlobals()
     sessionStorage.clear()
+})
+
+describe("Dashboard question attention over the authenticated socket", () => {
+    it("mounts while connecting and replays current attention only after each authenticated hello", async () => {
+        vi.useFakeTimers()
+        setToken("tok")
+        vi.stubGlobal("WebSocket", FakeWebSocket)
+        dashboard = new Dashboard(handlers => new DashboardSocket(handlers))
+        dashboard.start()
+        const first = FakeWebSocket.last
+        questions = mount(CommandQuestions, {global: {provide: {[DASHBOARD]: dashboard}}})
+        expect(first.sent).toEqual([])
+
+        first.open()
+        dashboard.questionAttention({interacted: false, suspended: document.hidden, on_top: true, overlay: "none"})
+        expect(first.sent.map(message => message.type)).toEqual(["auth"])
+        first.deliver({type: "hello", v: PROTOCOL_VERSION, device_name: "boox"})
+        const initial = {type: "question_attention", v: PROTOCOL_VERSION, interacted: false, suspended: document.hidden, on_top: true, overlay: "none"}
+        expect(first.sent.filter(message => message.type === "question_attention")).toEqual([initial])
+
+        first.close()
+        await vi.advanceTimersByTimeAsync(1000)
+        const second = FakeWebSocket.last
+        expect(second).not.toBe(first)
+        dashboard.questionAttention({interacted: true, suspended: false, on_top: true, overlay: "none"})
+        dashboard.questionAttention({interacted: false, suspended: true, on_top: false, overlay: "other"})
+        second.open()
+        expect(second.sent.map(message => message.type)).toEqual(["auth"])
+        second.deliver({type: "hello", v: PROTOCOL_VERSION, device_name: "boox"})
+        expect(second.sent.filter(message => message.type === "question_attention")).toEqual([
+            {...initial, interacted: true, suspended: true, on_top: false, overlay: "other"},
+        ])
+
+        dashboard.questionAttention({interacted: false, suspended: false, on_top: true, overlay: "queue"})
+        expect(second.sent.at(-1)).toEqual({...initial, suspended: false, overlay: "queue"})
+        second.close()
+        await vi.advanceTimersByTimeAsync(1000)
+        const third = FakeWebSocket.last
+        third.open()
+        third.deliver({type: "hello", v: PROTOCOL_VERSION, device_name: "boox"})
+        expect(third.sent.filter(message => message.type === "question_attention")).toEqual([
+            {...initial, suspended: false, overlay: "queue"},
+        ])
+    })
 })
 
 describe("DashboardSocket close codes", () => {

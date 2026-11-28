@@ -7,6 +7,7 @@ import {createMemoryHistory} from "vue-router"
 import {clearToken, setToken} from "./api"
 import App from "./App.vue"
 import {DASHBOARD, Dashboard, type SocketLike} from "./dashboard"
+import {PROTOCOL_VERSION} from "./protocol"
 import {createAppRouter, takeResumePath} from "./router"
 import type {SocketHandlers} from "./socket"
 import {reloadSettings, settings} from "./settings"
@@ -596,6 +597,8 @@ describe("App", () => {
         const {wrapper, sockets, dashboard} = await mountAt('/')
         const socket = sockets[0]
         const push = socket.handlers.onMessage
+        socket.handlers.onConnectionChange?.(true)
+        push({type: 'hello', v: PROTOCOL_VERSION, device_name: 'Phone'})
         push({type: 'action_menus', v: 16, disabled: false})
         dashboard.runMenuItem('merge')
         const request = socket.sent.find(m => m.type === 'run_menu_item')!
