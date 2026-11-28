@@ -65,7 +65,7 @@ def chrome() -> str:
 
 
 def clip_path(episode: Episode, scene: Scene) -> Path:
-    extension = "wav" if episode.tts.model.startswith("gpt-") else "mp3"
+    extension = "mp3" if episode.tts.model.startswith("eleven_") else "wav"
     return CACHE / "tts" / f"{cache_key(episode.tts, scene.narration)}.{extension}"
 
 
@@ -146,16 +146,17 @@ def ensure_clips(episode: Episode, scenes: Sequence[Scene], *, dry_run: bool) ->
             )
         except ValueError as error:
             sys.exit(f"render: {error}")
-        target = words_path(episode, scene)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        partial = target.with_suffix(".part")
-        partial.write_text(json.dumps([[w.text, w.start, w.end] for w in words]))
-        partial.replace(target)
+        words_target = words_path(episode, scene)
+        words_target.unlink(missing_ok=True)
         target = clip_path(episode, scene)
         target.parent.mkdir(parents=True, exist_ok=True)
         partial = target.with_suffix(".part")
         partial.write_bytes(audio)
         partial.replace(target)
+        words_target.parent.mkdir(parents=True, exist_ok=True)
+        partial = words_target.with_suffix(".part")
+        partial.write_text(json.dumps([[w.text, w.start, w.end] for w in words]))
+        partial.replace(words_target)
 
 
 def durations(
