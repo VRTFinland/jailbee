@@ -266,7 +266,9 @@ class StateServer:
 
                 try:
                     await asyncio.to_thread(
-                        save, self._engine, list(self.notifications.entries.values()),
+                        save,
+                        self._engine,
+                        list(self.notifications.entries.values()),
                         dict(self._notification_cursors),
                     )
                 except Exception:

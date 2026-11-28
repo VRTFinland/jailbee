@@ -6,9 +6,11 @@ import pytest
 
 from jailbee.state_service.client import StateClient
 from jailbee.state_service.protocol import RunAction
-from tests.test_user_notifications import Gathered
 from tests.test_state_server import FakeGatherer, Running, reap_servers, wait_until  # noqa: F401
-from tests.test_state_server import sock_path as notification_socket
+from tests.test_state_server import sock_path as _socket_fixture
+from tests.test_user_notifications import Gathered
+
+notification_socket = _socket_fixture
 
 
 @pytest.mark.parametrize("prune", [False, True])
@@ -17,7 +19,7 @@ def test_broker_reports_are_observed_without_consuming_and_opening_stays_resolve
     notification_socket, tmp_path, prune, child_alive, monkeypatch
 ):
     from dataclasses import replace
-    from datetime import datetime, UTC
+    from datetime import UTC, datetime
 
     from jailbee.db import get_engine, state_dir
     from jailbee.lifecycle import ContainerInfo
@@ -25,15 +27,23 @@ def test_broker_reports_are_observed_without_consuming_and_opening_stays_resolve
     from jailbee.orchestration.view import ChildView
 
     monkeypatch.setattr("jailbee.state_service.child_notifications.REPORT_PAGE_SIZE", 1)
-    from jailbee.state_service.protocol import Snapshot
     from jailbee.dashboard.model import RepoGroup
+    from jailbee.state_service.protocol import Snapshot
 
     parent = ContainerInfo(
-        name="alpha-parent", state="Running", network="strict", ip=None,
-        memory_limit=None, repo="alpha", mode="clone", uuid="parent-uuid",
+        name="alpha-parent",
+        state="Running",
+        network="strict",
+        ip=None,
+        memory_limit=None,
+        repo="alpha",
+        mode="clone",
+        uuid="parent-uuid",
     )
     child = replace(
-        parent, name="alpha-worker", uuid="child-uuid",
+        parent,
+        name="alpha-worker",
+        uuid="child-uuid",
         child=ChildView("alpha-parent", "working", (), False, ()),
     )
     other = replace(child, name="alpha-stranger", child=None)
@@ -43,29 +53,51 @@ def test_broker_reports_are_observed_without_consuming_and_opening_stays_resolve
         import json
 
         (root / "inbox-state").mkdir(parents=True)
-        (root / "inbox-state" / f"{parent.name}.json").write_text(json.dumps({
-            "owner": parent.uuid, "children": [{"full": child.name, "key": child.uuid}]
-        }))
+        (root / "inbox-state" / f"{parent.name}.json").write_text(
+            json.dumps(
+                {"owner": parent.uuid, "children": [{"full": child.name, "key": child.uuid}]}
+            )
+        )
     store.set_recipient(parent.name, parent.uuid, now=1)
     for ident, kind, sender in (
         ("done-report", "done", "worker"),
         ("blocked-report", "blocked", "alpha-worker"),
         ("not-a-child", "blocked", "stranger"),
     ):
-        store.insert_item(parent.uuid, parent.name, {
-            "id": ident, "type": "message", "kind": kind, "from": sender,
-            "body": "Please inspect the result",
-        }, now=datetime.now(UTC).timestamp(), acked=ident == "done-report")
+        store.insert_item(
+            parent.uuid,
+            parent.name,
+            {
+                "id": ident,
+                "type": "message",
+                "kind": kind,
+                "from": sender,
+                "body": "Please inspect the result",
+            },
+            now=datetime.now(UTC).timestamp(),
+            acked=ident == "done-report",
+        )
     gathered = Gathered()
+
     def push(*, age_out=False):
         from datetime import timedelta
 
         gathered.seq += 1
-        gathered.pending.put(Snapshot(
-            gathered.seq, datetime.now(UTC) + (timedelta(days=8) if age_out else timedelta()), False,
-            [RepoGroup("alpha", str(tmp_path), None,
-                       [parent, child, other] if child_alive else [parent, other])],
-        ))
+        gathered.pending.put(
+            Snapshot(
+                gathered.seq,
+                datetime.now(UTC) + (timedelta(days=8) if age_out else timedelta()),
+                False,
+                [
+                    RepoGroup(
+                        "alpha",
+                        str(tmp_path),
+                        None,
+                        [parent, child, other] if child_alive else [parent, other],
+                    )
+                ],
+            )
+        )
 
     running = Running(gathered, notification_socket, engine=get_engine())
     client = StateClient(tmp_path, version="v1", spawn=lambda: None, backoff=(0.01,))
@@ -83,7 +115,9 @@ def test_broker_reports_are_observed_without_consuming_and_opening_stays_resolve
         assert len(store.unacked(parent.uuid)) == 2
         for notice in notices:
             client.resolve_notification(notice.key)
-        wait_until(lambda: all(n.resolved for n in client.notifications().values()), "open resolution")
+        wait_until(
+            lambda: all(n.resolved for n in client.notifications().values()), "open resolution"
+        )
         push()
         wait_until(lambda: client.latest().seq == 4, "subsequent gather")
         assert all(n.resolved for n in client.notifications().values())
@@ -150,18 +184,29 @@ def test_action_completion_and_queue_dismissal_notify_every_scoped_client(
     one, two, outside, excluded = clients
     for client in clients:
         client.start()
-        wait_until(lambda: client.action_connection() is not None, "client connected")
+        wait_until(lambda client=client: client.action_connection() is not None, "client connected")
     try:
         one.run_action(
             RunAction(
-                42, ["stop", "worker"], str(tmp_path), "alpha-worker", "origin",
-                "none", str(tmp_path), "alpha",
+                42,
+                ["stop", "worker"],
+                str(tmp_path),
+                "alpha-worker",
+                "origin",
+                "none",
+                str(tmp_path),
+                "alpha",
             )
         )
-        wait_until(lambda: bool(one.notifications()) and bool(two.notifications()), "action notices")
+        wait_until(
+            lambda: bool(one.notifications()) and bool(two.notifications()), "action notices"
+        )
         notice = next(iter(one.notifications().values()))
         assert (notice.type, notice.container, notice.prefix, notice.repo_root) == (
-            expected_type, "alpha-worker", "alpha", str(tmp_path)
+            expected_type,
+            "alpha-worker",
+            "alpha",
+            str(tmp_path),
         )
         assert notice.resolved is False
         assert outside.notifications() == excluded.notifications() == {}

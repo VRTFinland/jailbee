@@ -38,9 +38,7 @@ def child_reports(
         if not full.startswith(f"{prefix}-"):
             full = f"{prefix}-{full}"
         # Completed reports carry broker-only finish metadata even after auto-destroy.
-        finished = item.kind_or_state == "done" and item.item.get("on_done") in (
-            "keep", "destroy"
-        )
+        finished = item.kind_or_state == "done" and item.item.get("on_done") in ("keep", "destroy")
         if full not in children and not finished:
             continue
         if not full.startswith(f"{prefix}-") or any(c in full for c in "/\\\0"):
@@ -83,7 +81,8 @@ def observe_reports(
                 continue
             key = source_key("child-reports", parent.uuid)
             children = {
-                c.name for c in group.containers
+                c.name
+                for c in group.containers
                 if c.child is not None and c.child.orchestrator == parent.name
             }
             # The host-owned snapshot may outlive a child that just auto-destroyed.
@@ -91,15 +90,21 @@ def observe_reports(
                 saved = json.loads((root / "inbox-state" / f"{parent.name}.json").read_text())
                 if saved.get("owner") == parent.uuid:
                     children.update(
-                        c["full"] for c in saved.get("children", [])
+                        c["full"]
+                        for c in saved.get("children", [])
                         if isinstance(c, dict) and isinstance(c.get("full"), str)
                     )
             except (OSError, ValueError, TypeError, AttributeError):
                 pass
             try:
                 notices, cursor = child_reports(
-                    store, parent.uuid, parent.name, group.prefix, str(group.repo_root),
-                    children=children, after=cursors.get(key, 0),
+                    store,
+                    parent.uuid,
+                    parent.name,
+                    group.prefix,
+                    str(group.repo_root),
+                    children=children,
+                    after=cursors.get(key, 0),
                 )
             except (StoreError, ValueError, OverflowError):
                 log.warning("Could not observe child reports for %s", parent.name, exc_info=True)
