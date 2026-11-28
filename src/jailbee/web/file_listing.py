@@ -28,7 +28,7 @@ class Listing(TypedDict):
     truncated: bool
 
 
-_LISTING = r'''
+_LISTING = r"""
 import os, stat, sys
 path, limit, hidden = sys.argv[1], int(sys.argv[2]), sys.argv[3] == "1"
 try:
@@ -43,7 +43,8 @@ try:
                 continue
             try:
                 info = entry.stat(follow_symlinks=True)
-                kind = 'directory' if stat.S_ISDIR(info.st_mode) else 'file' if stat.S_ISREG(info.st_mode) else 'other'
+                kind = ('directory' if stat.S_ISDIR(info.st_mode) else
+                        'file' if stat.S_ISREG(info.st_mode) else 'other')
                 target = os.readlink(entry.path) if entry.is_symlink() else ''
                 entries.append((kind, entry.name, str(info.st_size), str(info.st_mtime), target))
             except OSError:
@@ -64,7 +65,8 @@ try:
                 result.append(c)
         return ''.join(result)
     for kind, name, size, mtime, target in entries:
-        navigable = all(c.isprintable() and not 0xdc80 <= ord(c) <= 0xdcff for c in name) and len(os.fsencode(os.path.join(path, name))) <= 4096
+        navigable = (all(c.isprintable() and not 0xdc80 <= ord(c) <= 0xdcff for c in name)
+                     and len(os.fsencode(os.path.join(path, name))) <= 4096)
         for value in (kind, safe(name), size, mtime, safe(target), '1' if navigable else '0'):
             field(value)
 except FileNotFoundError:
@@ -73,48 +75,79 @@ except PermissionError:
     sys.stdout.buffer.write(b'permission_denied\0')
 except OSError:
     sys.stdout.buffer.write(b'read_error\0')
-# directory listing'''
+# directory listing"""
 
 
 def list_directory(
-    incus: Incus, container: str, path: str, *, uid: int, gid: int,
-    limits: RemoteWebFilesConfig, show_hidden: bool = False,
+    incus: Incus,
+    container: str,
+    path: str,
+    *,
+    uid: int,
+    gid: int,
+    limits: RemoteWebFilesConfig,
+    show_hidden: bool = False,
 ) -> Listing:
     """Return a strictly parsed, bounded directory listing."""
     if uid <= 0 or gid < 0:
-        raise FileError('configuration_error')
+        raise FileError("configuration_error")
     limit = limits.max_dir_entries
     # Linux names and symlink targets are bounded; allow UTF-8 escape expansion.
     cap = 128 + limit * 20000
     try:
         data = incus.exec_capped_bytes(
-            container, ['python3', '-I', '-c', _LISTING, path, str(limit), '1' if show_hidden else '0'],
-            uid=uid, gid=gid, init_groups=True, max_bytes=cap, timeout=10,
+            container,
+            ["python3", "-I", "-c", _LISTING, path, str(limit), "1" if show_hidden else "0"],
+            uid=uid,
+            gid=gid,
+            init_groups=True,
+            max_bytes=cap,
+            timeout=10,
         )
     except IncusError as exc:
-        raise FileError('read_error') from exc
+        raise FileError("read_error") from exc
     if len(data) > cap:
-        raise FileError('invalid_output')
+        raise FileError("invalid_output")
     try:
-        fields = data.decode('utf-8', 'strict').split('\0')
-        if fields in (['not_found', ''], ['permission_denied', ''], ['read_error', '']):
-            raise FileError(fields[0], {'not_found': 404, 'permission_denied': 403}.get(fields[0], 502))
-        if len(fields) < 3 or fields[0] != 'ok' or fields[-1] or (len(fields) - 3) % 6:
-            raise ValueError('listing shape')
+        fields = data.decode("utf-8", "strict").split("\0")
+        if fields in (["not_found", ""], ["permission_denied", ""], ["read_error", ""]):
+            raise FileError(
+                fields[0], {"not_found": 404, "permission_denied": 403}.get(fields[0], 502)
+            )
+        if len(fields) < 3 or fields[0] != "ok" or fields[-1] or (len(fields) - 3) % 6:
+            raise ValueError("listing shape")
         total = int(fields[1])
         count = (len(fields) - 3) // 6
         if total < 0 or count != min(total, limit):
-            raise ValueError('listing count')
+            raise ValueError("listing count")
         entries: list[ListingEntry] = []
         for i in range(count):
-            kind, name, size_text, mtime_text, target, navigable = fields[2 + i * 6:8 + i * 6]
+            kind, name, size_text, mtime_text, target, navigable = fields[2 + i * 6 : 8 + i * 6]
             size, mtime = int(size_text), float(mtime_text)
-            if kind not in ('file', 'directory', 'other') or not name or '/' in name or name in ('.', '..') or size < 0 or not math.isfinite(mtime) or navigable not in ('0', '1') or not name.isprintable():
-                raise ValueError('listing entry')
-            if not show_hidden and name.startswith('.'):
-                raise ValueError('unexpected hidden entry')
-            entries.append({'name': name, 'type': kind, 'size': size, 'mtime': mtime, 'symlink_target': target or None, 'navigable': navigable == '1'})
-        entries.sort(key=lambda entry: (entry['type'] != 'directory', entry['name']))
-        return {'entries': entries, 'total': total, 'truncated': total > count}
+            if (
+                kind not in ("file", "directory", "other")
+                or not name
+                or "/" in name
+                or name in (".", "..")
+                or size < 0
+                or not math.isfinite(mtime)
+                or navigable not in ("0", "1")
+                or not name.isprintable()
+            ):
+                raise ValueError("listing entry")
+            if not show_hidden and name.startswith("."):
+                raise ValueError("unexpected hidden entry")
+            entries.append(
+                {
+                    "name": name,
+                    "type": kind,
+                    "size": size,
+                    "mtime": mtime,
+                    "symlink_target": target or None,
+                    "navigable": navigable == "1",
+                }
+            )
+        entries.sort(key=lambda entry: (entry["type"] != "directory", entry["name"]))
+        return {"entries": entries, "total": total, "truncated": total > count}
     except (UnicodeError, ValueError, OverflowError) as exc:
-        raise FileError('invalid_output') from exc
+        raise FileError("invalid_output") from exc
