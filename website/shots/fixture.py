@@ -24,7 +24,7 @@ from jailbee.orchestration.view import ChildView, GrantView
 from jailbee.procstat import ProcessActivity, ProcessMemory
 
 DEFAULT_SIZE = (200, 45)
-TOP_KEYS = {"size", "now", "repos", "steps", "outbox", "accounts", "view", "queue"}
+TOP_KEYS = {"size", "now", "repos", "steps", "outbox", "accounts", "view", "queue", "web"}
 VIEW_KEYS = {"columns", "show_details", "show_system", "sort_field", "sort_desc", "details_rows"}
 STEP_KEYS = {"shot", "key", "keys", "select", "menu", "queue"}
 OUTBOX_KEYS = {"id", "kind", "action", "repo", "target", "title", "body", "state"}

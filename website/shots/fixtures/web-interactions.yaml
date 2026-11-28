@@ -1,0 +1,21 @@
+now: '2026-11-22T12:00:00Z'
+repos:
+  - prefix: harbor
+    containers:
+      - name: studio
+        state: Stopped
+web:
+  viewport: {width: 960, height: 540}
+  scale: 1
+  ambient: {enabled: false, seed: 7}
+  steps:
+    - goto: /
+    - mark: start
+    - click: {text: harbor}
+    - scroll: {target: {text: harbor}, duration: 0.1}
+    - set: {container: studio, patch: {state: Running}}
+    - wait: 0.1
+    - goto: /containers/harbor-studio
+    - click: {role: button, name: Show all sessions}
+    - type: {target: {css: 'input[type="search"]'}, text: demo, seed: 7}
+    - mark: end

@@ -1,5 +1,5 @@
 .PHONY: install install-gui install-web install-skill check build publish-testpypi \
-        changelog release site site-check docs-serve web web-test web-e2e web-e2e-snapshots web-e2e-sweep web-corpus shots
+        changelog release site site-check docs-serve web web-test web-e2e web-e2e-snapshots web-e2e-sweep web-corpus shots webshots
 
 # Use bash for recipe lines — the `release` target relies on bash features
 # (`set -euo pipefail`, `read -r -p`) that /bin/sh does not provide.
@@ -263,3 +263,7 @@ release:
 # videos. No Incus and no containers; see website/shots/README.md.
 shots:
 	uv run python -m website.shots
+
+# Render seeded web dashboard stills with the browser test dependencies.
+webshots:
+	uv run --group e2e python -m website.webshots

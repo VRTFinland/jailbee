@@ -22,8 +22,9 @@ import shutil
 import subprocess
 import sys
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import unquote, urlencode, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -320,6 +321,12 @@ def command_tts(episode: Episode, args: argparse.Namespace) -> None:
     ensure_clips(episode, episode.scenes, dry_run=args.dry_run)
 
 
+def resolve_slot(slot: Slot) -> Slot:
+    from webshots import resolve_params
+
+    return replace(slot, scene=replace(slot.scene, params=resolve_params(slot.scene.params)))
+
+
 def command_preview(episode: Episode, args: argparse.Namespace) -> None:
     from playwright.sync_api import sync_playwright
 
@@ -330,7 +337,7 @@ def command_preview(episode: Episode, args: argparse.Namespace) -> None:
         )
     ensure_clips(episode, [scene], dry_run=False)
     clip = durations(episode, [scene], estimate=True)
-    slot = timeline([scene], clip, pad=episode.pad, fade=0.0)[0]
+    slot = resolve_slot(timeline([scene], clip, pad=episode.pad, fade=0.0)[0])
     words = load_words(episode, scene)
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=chrome(), args=["--no-sandbox"])
@@ -368,6 +375,19 @@ def part_key(episode: Episode, slot: Slot, clip: float, fmt: str, words: Sequenc
         [(w.text, round(w.start, 3), round(w.end, 3)) for w in words],
     )
     digest.update(repr(timing).encode())
+
+    def add_clips(value):
+        if isinstance(value, dict):
+            if {"src", "markers", "fixture", "key"} <= value.keys():
+                path = Path(unquote(urlparse(value["src"]).path))
+                digest.update(path.read_bytes())
+            for child in value.values():
+                add_clips(child)
+        elif isinstance(value, list):
+            for child in value:
+                add_clips(child)
+
+    add_clips(slot.scene.params)
     return digest.hexdigest()[:16]
 
 
@@ -390,7 +410,9 @@ def command_render(episode: Episode, args: argparse.Namespace) -> None:
     scenes = episode.for_format(args.format)
     ensure_clips(episode, scenes, dry_run=False)
     clips = durations(episode, scenes)
-    slots = timeline(scenes, clips, pad=episode.pad, fade=episode.fade)
+    slots = [
+        resolve_slot(slot) for slot in timeline(scenes, clips, pad=episode.pad, fade=episode.fade)
+    ]
     words = {s.id: load_words(episode, s) for s in scenes}
     parts_dir = CACHE / "parts" / args.format
     parts_dir.mkdir(parents=True, exist_ok=True)

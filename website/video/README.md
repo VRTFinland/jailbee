@@ -1,9 +1,9 @@
 # Narrated videos
 
 The YouTube videos — a main video and a Short per episode — are rendered here
-from sources: a script, one HTML page per scene, and the screenshots and
-illustrations those pages show. Narration is ElevenLabs text-to-speech. Nothing is
-screen-recorded, and the finished videos are not committed: they go to
+from sources: a script, one HTML page per scene, screenshots, seeded webshot
+clips and illustrations. Narration is ElevenLabs text-to-speech. Finished videos
+are not committed: they go to
 YouTube, and the site embeds them from there.
 
 ```bash
@@ -119,6 +119,28 @@ animations:
 fades an element in and optionally out; when a second animation targets the
 same element, pass `"forwards"` as `JB.anim`'s `fill`, or its first keyframe
 overrides the first animation before the second starts.
+
+### Embedding a webshot
+
+Set a scene parameter such as `shot: webshot:phone-story` in `script.yaml`.
+The renderer resolves it from `website/shots/fixtures/phone-story.yaml`,
+regenerating `.local/webshots/phone-story/clip.mp4` and `markers.json` when
+missing or when the fixture or built browser assets change. If the browser app
+is missing, the renderer builds it with `make web`. A cache miss invokes the webshots harness in the
+project's `e2e` dependency group; a cache hit does not start it.
+
+```html
+<video class="shot" muted playsinline></video>
+<script>
+  JB.scene(({ webclip, params, word }) => {
+    webclip('.shot', params.shot, { marker: 'asks', at: word('asks') });
+  });
+</script>
+```
+
+The marker is held at the spoken word; the first and last frames are held
+outside the clip. Missing markers fail with the fixture and marker names.
+`JB.seek(t)` returns a promise; callers must await it before taking a frame.
 
 ### Pinning beats to words
 
