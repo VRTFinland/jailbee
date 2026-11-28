@@ -744,6 +744,27 @@ TRAILING_METADATA: list[dict[str, object]] = [
     {"type": "cost-state", "sessionId": SID},
     {"type": "system", "subtype": "away_summary", "isSidechain": False, "content": "x"},
     {"type": "bridge-session", "sessionId": SID},
+    *(
+        {"type": kind, "sessionId": SID}
+        for kind in (
+            "mode",
+            "atis-latch",
+            "permission-mode",
+            "session-owner",
+            "artifact-comment-monitor",
+            "artifact-autoreact-ledger",
+            "tools-used",
+            "custom-title",
+            "agent-name",
+            "continued-in",
+            "history-suppression",
+            "frame-link",
+        )
+    ),
+    *(
+        {"type": "system", "subtype": subtype, "isSidechain": False}
+        for subtype in ("bridge_status", "informational", "local_command")
+    ),
 ]
 
 
@@ -764,12 +785,28 @@ def test_metadata_written_after_the_turn_end_does_not_hide_it(
 
 
 @pytest.mark.parametrize(
-    "kind", ["queue-operation", "api-request-shape", "api-request-blob", "api-request"]
+    "record",
+    [
+        {"type": "queue-operation"},
+        {"type": "api-request-shape"},
+        {"type": "api-request-blob"},
+        {"type": "api-request"},
+        {"type": "attachment"},
+        {"type": "file-history-snapshot"},
+        {"type": "system", "subtype": "scheduled_task_fire"},
+        {"type": "some-future-record"},
+        {"type": "system", "subtype": "some_future_subtype"},
+        {"type": "system"},
+        {"sessionId": SID},
+    ],
 )
-def test_a_new_turn_starting_after_the_turn_end_proves_nothing(tmp_path: Path, kind: str) -> None:
-    # These can precede the new turn's user record by tens of seconds.
+def test_anything_but_known_metadata_after_the_turn_end_proves_nothing(
+    tmp_path: Path, record: dict[str, object]
+) -> None:
+    # Turn starters can precede the new turn's user record by tens of seconds,
+    # and an unknown record type cannot be told apart from one.
     paths = _background_session(tmp_path, "idle-after-paused-subagent.jsonl", finished=True)
-    _append(paths, {"type": kind, "sessionId": SID})
+    _append(paths, {"sessionId": SID, **record})
 
     assert ca.read_activity(paths, now=1_000_000).background_clear is None
 
@@ -792,3 +829,46 @@ def test_an_empty_workflows_directory_is_no_history(tmp_path: Path) -> None:
     (subagents / "workflows").mkdir(parents=True)
 
     assert ca.read_activity(ActivityPaths(transcript, subagents), now=0).background_clear is True
+
+
+def test_an_attachment_led_turn_without_a_user_record_proves_nothing(tmp_path: Path) -> None:
+    paths = _background_session(tmp_path, "idle-after-paused-subagent.jsonl", finished=True)
+    _append(
+        paths,
+        {"type": "attachment", "sessionId": SID},
+        {"type": "assistant", "isSidechain": False, "message": {"content": []}},
+    )
+
+    assert ca.read_activity(paths, now=1_000_000).background_clear is None
+
+
+def test_an_unreadable_workflows_directory_without_a_turn_end_proves_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    transcript = _transcript(tmp_path)
+    transcript.write_text("{}\n", encoding="utf-8")
+    subagents = transcript.parent / SID / "subagents"
+    workflows = subagents / "workflows"
+    workflows.mkdir(parents=True)
+    real_scandir = os.scandir
+
+    def scandir(path: object) -> object:
+        if Path(str(path)) == workflows:
+            raise PermissionError(str(path))
+        return real_scandir(path)  # type: ignore[arg-type]  # str | PathLike at runtime
+
+    monkeypatch.setattr(ca.os, "scandir", scandir)
+
+    assert ca.read_activity(ActivityPaths(transcript, subagents), now=0).background_clear is None
+
+
+@pytest.mark.parametrize("tail", ['{"type": "attachment", "sessi', "[1, 2]"])
+def test_a_partly_written_or_odd_line_after_the_turn_end_proves_nothing(
+    tmp_path: Path, tail: str
+) -> None:
+    # A record still being written may be the start of a new turn.
+    paths = _background_session(tmp_path, "idle-after-paused-subagent.jsonl", finished=True)
+    with paths.transcript.open("a", encoding="utf-8") as out:
+        out.write(tail + "\n")
+
+    assert ca.read_activity(paths, now=1_000_000).background_clear is None

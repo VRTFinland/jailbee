@@ -466,13 +466,43 @@ def _counts_background(version: object) -> bool:
     return match is not None and tuple(map(int, match.groups())) >= TURN_COUNT_SINCE
 
 
-TURN_RECORD_TYPES = frozenset(
-    {"user", "assistant", "queue-operation", "api-request-shape", "api-request-blob", "api-request"}
+TRAILING_METADATA_TYPES = frozenset(
+    {
+        "last-prompt",
+        "ai-title",
+        "cost-state",
+        "bridge-session",
+        "mode",
+        "atis-latch",
+        "permission-mode",
+        "session-owner",
+        "artifact-comment-monitor",
+        "artifact-autoreact-ledger",
+        "tools-used",
+        "custom-title",
+        "agent-name",
+        "continued-in",
+        "history-suppression",
+        "frame-link",
+        "system/away_summary",
+        "system/bridge_status",
+        "system/informational",
+        "system/local_command",
+    }
 )
-"""Records written only while a turn runs or is about to start.
+"""Session metadata seen after a turn end in idle sessions, as `type` or
+`type/subtype`.
 
-The request and queue records can precede the new turn's `user` record by
-tens of seconds, so after a turn end they mean a turn is under way."""
+Anything else after a turn end may start a new turn (`attachment`,
+`queue-operation` or `api-request` records precede its `user` record by
+seconds), so it makes the turn end unknown. A metadata type a newer Claude
+Code adds therefore makes the gate refuse until it is listed here."""
+
+
+def _record_kind(record: dict[str, object]) -> str:
+    kind = record.get("type")
+    subtype = record.get("subtype")
+    return f"{kind}/{subtype}" if kind == "system" else str(kind)
 
 PENDING_COUNT = re.compile(r"pending[A-Za-z]*Count")
 """A turn end's count of background work still running, e.g.
@@ -494,24 +524,27 @@ def turn_end_background(raw: bytes) -> bool | None:
     omits the subagent count), so every one of them must be zero.
 
     True when every count is zero, False when any is positive. None (unknown)
-    when a record of a new turn follows it (a turn is under way or ended
-    without a record, e.g. interrupted), when the tail holds no turn end, when
-    the record's version predates the field, or when any count is unreadable.
-    Session metadata written after a turn end (`last-prompt`, `ai-title`, …)
-    is skipped.
+    when any record but known session metadata (`TRAILING_METADATA_TYPES`)
+    follows it (a turn is under way, ended without a record, e.g.
+    interrupted, or the record is of an unknown type), when the tail holds no
+    turn end, when the record's version predates the field, or when any count
+    is unreadable. An unparsable line after it (one still being written) is
+    unknown too.
     """
     for line in reversed(raw.splitlines()):
+        if not line.strip():
+            continue
         try:
             record = json.loads(line)
         except (ValueError, RecursionError):
-            continue
-        if not isinstance(record, dict):
-            continue
-        kind = record.get("type")
-        if kind in TURN_RECORD_TYPES:
             return None
-        if kind != "system" or record.get("subtype") != "turn_duration":
+        if not isinstance(record, dict):
+            return None
+        kind = _record_kind(record)
+        if kind in TRAILING_METADATA_TYPES:
             continue
+        if kind != "system/turn_duration":
+            return None
         if not _counts_background(record.get("version")):
             return None
         counts = [v for k, v in record.items() if PENDING_COUNT.fullmatch(k)]
