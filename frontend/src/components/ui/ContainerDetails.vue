@@ -7,14 +7,14 @@ import {compactNumber} from "./context"
 import {agentStatus} from "./status"
 import {tokenRates} from "./tokenRate"
 import {computed} from "vue"
-const props = defineProps<{details: ContainerDetailsView; fields?: string[] | null}>()
+const props = defineProps<{details: ContainerDetailsView; fields?: string[] | null; maximized?: boolean}>()
 function shows(name: string) { return props.fields == null || props.fields.includes(name) }
 function age(seconds: number | null) { return seconds === null ? 'unknown age' : seconds < 60 ? `${Math.floor(seconds)}s` : seconds < 3600 ? `${Math.floor(seconds / 60)}m` : `${Math.floor(seconds / 3600)}h` }
 const mib = (value: number | null) => value === null ? null : value / 1048576
 const rates = computed(() => tokenRates(props.details.history))
 </script>
 <template>
-    <div class="container-details">
+    <div class="container-details" :class="{maximized}">
         <template v-if="shows('agent') || shows('context')">
             <h4>Agent sessions</h4>
             <p v-if="!details.card.sessions.length">No live sessions</p>
@@ -49,6 +49,7 @@ const rates = computed(() => tokenRates(props.details.history))
     </div>
 </template>
 <style scoped>
+.maximized .resources { --md-chart-height: calc(var(--md-target-row) + var(--md-target-row) + var(--md-target-row)); }
 .resources { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--md-target-row) * 3)), 1fr)); gap: var(--md-space-8); }
 .resources > * { min-width: 0; }
 h4 { margin: var(--md-space-8) 0; font-size: var(--md-type-title-small-size); }

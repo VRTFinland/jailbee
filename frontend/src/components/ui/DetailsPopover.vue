@@ -5,10 +5,10 @@ import {viewportBounds, viewportListeners} from "./viewportPlacement"
 import IconButton from "./IconButton.vue"
 import Icon from "./Icon.vue"
 
-const props = defineProps<{anchor: HTMLElement | null; title: string; pinned?: boolean}>()
+const props = defineProps<{anchor: HTMLElement | null; title: string; pinned?: boolean; maximized?: boolean}>()
 const open = defineModel<boolean>("open", {default: false})
-const emit = defineEmits<{enter: [element: HTMLElement]; leave: []; ready: [element: HTMLElement]; focusLeave: [event: FocusEvent]; focusEnter: []; dismiss: []}>()
-function dismiss() { open.value = false; emit('dismiss') }
+const emit = defineEmits<{enter: [element: HTMLElement]; leave: []; ready: [element: HTMLElement]; focusLeave: [event: FocusEvent]; focusEnter: []; dismiss: []; maximize: []; restore: []}>()
+function dismiss() { if (props.maximized) emit('restore'); else { open.value = false; emit('dismiss') } }
 const content = ref<HTMLElement>()
 const scopeAnchor = ref<HTMLElement>()
 const scope = useOverlayScope(scopeAnchor, open)
@@ -36,10 +36,10 @@ function place() {
 }
 function outside(event: Event) {
     const target = event.target as Node
-    if (!content.value?.contains(target) && !props.anchor?.contains(target)) open.value = false
+    if (!props.maximized && !content.value?.contains(target) && !props.anchor?.contains(target)) open.value = false
 }
 function key(event: KeyboardEvent) {
-    if (event.key === "Escape") { dismiss(); event.preventDefault() }
+    if (event.key === "Escape") { if (props.maximized) emit('restore'); else dismiss(); event.preventDefault() }
     if (event.key === "Tab" && !event.shiftKey && document.activeElement === props.anchor) {
         content.value?.querySelector<HTMLElement>('button, a, [tabindex="0"]')?.focus()
         event.preventDefault()
@@ -69,15 +69,18 @@ watch(open, async value => {
     document.addEventListener("pointerdown", outside)
     document.addEventListener("keydown", key)
     viewportListeners(place, true)
+}, {immediate: true})
+watch(() => props.maximized, async value => {
+    if (!value && open.value) { await nextTick(); place() }
 })
 onBeforeUnmount(() => { disposed = true; detach() })
 </script>
 
 <template>
     <Teleport to="body" v-if="open">
-        <section ref="content" v-bind="scope" class="details-popover" :style="position" role="dialog" :aria-labelledby="titleId" aria-modal="false"
+        <section ref="content" v-bind="scope" class="details-popover" :class="{maximized}" :style="maximized ? undefined : position" role="dialog" :aria-labelledby="titleId" aria-modal="false"
             @pointerenter="enter" @pointerleave="emit('leave')" @focusin="emit('focusEnter')" @focusout="blur">
-            <header><h3 :id="titleId">{{ title }}</h3><Icon v-if="pinned" name="pin" size="small" label="Pinned" /><IconButton icon="close" label="Close container details" @click="dismiss" /></header>
+            <header><h3 :id="titleId">{{ title }}</h3><Icon v-if="pinned" name="pin" size="small" label="Pinned" /><IconButton :icon="maximized ? 'collapse-content' : 'expand-content'" :label="maximized ? 'Restore container details' : 'Maximize container details'" @click="maximized ? emit('restore') : emit('maximize')" /><IconButton icon="close" label="Close container details" @click="dismiss" /></header>
             <slot />
         </section>
     </Teleport>
@@ -85,6 +88,7 @@ onBeforeUnmount(() => { disposed = true; detach() })
 
 <style scoped>
 .details-popover { position: fixed; z-index: var(--md-layer-popover); width: min(var(--md-layout-details-width), calc(100vw - var(--md-space-32))); max-height: calc(100dvh - var(--md-space-32)); overflow: auto; padding: var(--md-space-16); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-large); background: var(--md-surface-container); color: var(--md-on-surface); font-family: var(--md-font-body); font-size: var(--md-type-body-medium-size); line-height: var(--md-type-body-medium-line-height); }
+.details-popover.maximized { inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none; border-radius: 0; }
 header { display: flex; justify-content: space-between; align-items: center; gap: var(--md-space-8); }
 h3 { margin: 0; overflow-wrap: anywhere; font-size: var(--md-type-title-medium-size); }
 </style>
