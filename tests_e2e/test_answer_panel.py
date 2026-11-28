@@ -303,7 +303,7 @@ def test_answer_toolbar_stays_fixed_while_options_scroll(
     assert (header.bounding_box(), footer.bounding_box()) == before
     expect(footer).to_be_in_viewport()
     panel.get_by_role("radio").first.check()
-    expect(panel.get_by_role("button", name="Next (Enter)")).to_be_in_viewport()
+    expect(panel.get_by_role("button", name="Send (Enter)")).to_be_in_viewport()
     assert panel.evaluate(
         "el => el.getBoundingClientRect().height <= parseFloat(getComputedStyle(el).maxHeight) + 1"
     )
@@ -429,7 +429,10 @@ def test_answers_share_composer_send_gate_and_confirm_in_transcript(
     expect(composer).to_have_value("")
     if profile == "eink":
         page.get_by_role("button", name=re.compile("Jump to end")).click()
-    expect(page.locator(".entry.user").last).to_contain_text(message)
+    sent = page.locator(".entry.user").last.get_by_role("region", name="Sent answers")
+    expect(sent).to_contain_text("Q1: Platform")
+    expect(sent).to_contain_text("Q12: b")
+    expect(sent).to_contain_text("after review")
     composer.fill("From composer")
     page.get_by_role("button", name="Send message").click()
     expect(panel).to_have_count(0)
@@ -468,7 +471,7 @@ def test_panel_refusal_keeps_answers_and_latest_message_controls_scope(
     page.route("**/messages", refuse)
     with page.expect_response("**/messages") as response:
         panel.get_by_role("button", name="Send (Enter)").click()
-    assert not response.value.ok
+    assert response.value.json()["code"] == "no_pane"
     expect(panel.get_by_role("button", name="Send (Enter)")).to_be_enabled()
     select_question(panel, 1)
     expect(panel.get_by_role("textbox", name="Answer")).to_have_value("Keep this answer")

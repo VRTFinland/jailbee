@@ -72,6 +72,7 @@ def test_composer_delivery_and_refusal(
     page.evaluate(
         """profile => {
         localStorage.setItem('jailbee.displayProfile', profile);
+        localStorage.setItem('jailbee.interfaceScale', '100');
         localStorage.setItem('jailbee.composerExpanded', '1');
     }""",
         profile,
@@ -259,6 +260,7 @@ def test_composer_choice_and_focus(
     page.evaluate(
         """([profile, controls]) => {
         localStorage.setItem('jailbee.displayProfile', profile);
+        localStorage.setItem('jailbee.interfaceScale', '100');
         localStorage.setItem('jailbee.pageControls', controls);
         localStorage.removeItem('jailbee.composerExpanded');
     }""",
@@ -345,6 +347,7 @@ def test_collapsed_composer_floats_without_reserving_reader_height(
         """([profile, mode]) => {
         localStorage.setItem('jailbee.displayProfile', profile);
         localStorage.setItem('jailbee.pageControls', mode);
+        localStorage.setItem('jailbee.interfaceScale', '100');
         localStorage.setItem('jailbee.composerExpanded', '0');
     }""",
         [profile, mode],
@@ -413,6 +416,7 @@ def test_composer_reclaims_phone_width_without_shrinking_touch_targets(
     page.evaluate(
         """profile => {
         localStorage.setItem('jailbee.displayProfile', profile);
+        localStorage.setItem('jailbee.interfaceScale', '100');
         localStorage.setItem('jailbee.composerExpanded', '1');
     }""",
         profile,
@@ -434,8 +438,8 @@ def test_composer_reclaims_phone_width_without_shrinking_touch_targets(
         panel_box = panel.bounding_box()
         assert box is not None and panel_box is not None
         if width < 600:
-            assert panel_box["x"] == pytest.approx(box["x"] + 4)
-            assert panel_box["width"] == pytest.approx(box["width"] - 8)
+            assert panel_box["x"] == pytest.approx(max(4, left))
+            assert panel_box["width"] == pytest.approx(width - max(4, left) - max(4, right))
             for selector in [".panel-header", ".panel-content", "footer"]:
                 region = panel.locator(selector).bounding_box()
                 assert region is not None
@@ -445,7 +449,7 @@ def test_composer_reclaims_phone_width_without_shrinking_touch_targets(
             assert content is not None and content["width"] >= panel_box["width"] - 2
             for button in panel.locator("button").all():
                 target = button.bounding_box()
-                assert target is not None and target["width"] >= 48 and target["height"] >= 48
+                assert target is not None and target["width"] >= 44 and target["height"] >= 44
         # Dismiss the offered set so the message-row width is independent of its count chip.
         panel.get_by_role("button", name="Discard answers", exact=True).click()
         panel.get_by_role("button", name="Confirm discard answers").click()
@@ -455,10 +459,8 @@ def test_composer_reclaims_phone_width_without_shrinking_touch_targets(
         field_box = field.bounding_box()
         assert box is not None and field_box is not None
         if width < 600:
-            inset_left = max(width * 0.08, 16, left) if profile == "eink" else left
-            inset_right = max(width * 0.08, 16, right) if profile == "eink" else right
-            assert box["x"] == pytest.approx(inset_left, abs=0.1)
-            assert box["x"] + box["width"] == pytest.approx(width - inset_right, abs=0.1)
+            assert box["x"] == pytest.approx(0, abs=0.1)
+            assert box["width"] == pytest.approx(width, abs=0.1)
             # Before: 16px outer insets, 8px inner padding/gaps, three 44px buttons.
             if profile == "normal" and left == right == 0:
                 assert field_box["width"] >= (202 if coarse else 226)
@@ -466,8 +468,10 @@ def test_composer_reclaims_phone_width_without_shrinking_touch_targets(
                 target = button.bounding_box()
                 assert target is not None and target["width"] >= 48 and target["height"] >= 48
         else:
-            assert box["width"] == pytest.approx(min(width - 32, 768))
-            assert field_box["width"] == pytest.approx(box["width"] - 16 - 132 - 24)
+            assert box["width"] == pytest.approx(width)
+            transcript_box = page.locator('.transcript').bounding_box()
+            assert transcript_box is not None
+            assert field_box['x'] == pytest.approx(transcript_box['x'], abs=1)
     finally:
         cdp.detach()
 

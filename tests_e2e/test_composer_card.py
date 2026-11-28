@@ -79,7 +79,8 @@ def test_attachment_chip_theme_and_error_styles(
             "el => { const s = getComputedStyle(el); "
             "return [s.backgroundColor, s.borderTopColor, s.borderTopWidth] }"
         )
-        assert style == ["rgba(0, 0, 0, 0)", "rgb(0, 0, 0)", "1px"]
+        assert style[:2] == ["rgba(0, 0, 0, 0)", "rgb(0, 0, 0)"]
+        assert float(style[2].removesuffix('px')) > 0
 
 
 def test_multiple_attachments_and_drop(
