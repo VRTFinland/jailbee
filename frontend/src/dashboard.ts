@@ -325,6 +325,10 @@ export class Dashboard {
                 break
             case "action_state":
                 this.state.actionEntries = message.entries
+                if (!message.entries.some(entry => entry.entry_id === this.state.activeAction)) this.state.activeAction = null
+                for (const id of Object.keys(this.state.expandedActions)) {
+                    if (!message.entries.some(entry => entry.entry_id === Number(id))) delete this.state.expandedActions[Number(id)]
+                }
                 this.reportActionFinishes()
                 break
             case "card_settings":

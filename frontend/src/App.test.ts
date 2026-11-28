@@ -522,6 +522,29 @@ describe("App", () => {
         expect(wrapper.find('[aria-label="Action output"]').exists()).toBe(false)
     })
 
+    it('closes a dismissed expanded action and still opens subsequent command questions', async () => {
+        setToken('tok')
+        settings.displayProfile = 'normal'
+        const {wrapper, sockets, dashboard} = await mountAt('/')
+        const socket = sockets[0]
+        const push = socket.handlers.onMessage
+        push({type: 'action_menus', v: 16, disabled: false})
+        dashboard.runMenuItem('diff')
+        const request = socket.sent.find(m => m.type === 'run_menu_item')!
+        push({type: 'action_started', v: 16, request_id: request.request_id, entry_id: 8})
+        push({type: 'action_state', v: 16, entries: [{entry_id: 8, argv: ['git', 'diff', 'alpha'], target: 'alpha', origin: 'Phone', state: 'done', finished: true, output: 'diff'}]})
+        await flushPromises()
+        expect(wrapper.find('[aria-label="Action output"]').exists()).toBe(true)
+        push({type: 'action_state', v: 16, entries: []})
+        await flushPromises()
+        expect(wrapper.find('[aria-label="Action output"]').exists()).toBe(false)
+        expect(dashboard.state.activeAction).toBeNull()
+        expect(dashboard.state.expandedActions[8]).toBeUndefined()
+        push({type: 'action_questions', v: 16, questions: [{entry_id: 9, question_id: 1, can_answer: true, reason: null, show_now: true, prompt: {id: 1, kind: 'text', question: 'Name?', options: []}}]})
+        await flushPromises()
+        expect(wrapper.get('[aria-label="Command question"]').text()).toContain('Name?')
+    })
+
     it('preserves SGR emphasis and background tokens across output chunks and resets them', async () => {
         setToken('tok')
         settings.displayProfile = 'normal'
