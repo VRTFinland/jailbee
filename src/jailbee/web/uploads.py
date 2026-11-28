@@ -15,9 +15,9 @@ from fastapi import HTTPException, Request
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 
+from jailbee.config import CONTAINER_USERNAME
 from jailbee.config.models_remote import RemoteWebUploadsConfig
 from jailbee.incus import Incus
-from jailbee.tmux import runuser
 
 
 @dataclass
@@ -170,7 +170,8 @@ def write(
             )
             # Allow startup plus one second per MiB; even a stalled exec must finish.
             result = incus.exec_bytes(
-                owner, runuser(cmd), input_file=attachment.file, timeout=30 + size / (1024 * 1024)
+                owner, ["runuser", "-u", CONTAINER_USERNAME, "--", "bash", "-c", cmd],
+                input_file=attachment.file, timeout=30 + (size + 1048575) // 1048576
             )
             if result.returncode:
                 raise RuntimeError("Attachment write failed")
@@ -186,7 +187,7 @@ def write(
                     + " "
                     + shlex.quote(filename)
                 )
-                incus.exec_bytes(owner, runuser(cmd), timeout=30)
+                incus.exec_bytes(owner, ["runuser", "-u", CONTAINER_USERNAME, "--", "bash", "-c", cmd], timeout=30)
             except Exception:
                 pass
         raise UploadWriteError(written) from exc

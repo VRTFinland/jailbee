@@ -537,6 +537,7 @@ def test_upload_failure_cleanup_and_paste_semantics(home, monkeypatch, fail_writ
             assert incus.exec_bytes.call_count == 2
             send.assert_called_once()
     assert "runuser" in incus.exec_bytes.call_args_list[0].args[1]
+    assert incus.exec_bytes.call_args_list[0].args[1][-2] == "-c"
     assert "umask 077" in incus.exec_bytes.call_args_list[0].args[1][-1]
     assert 0 < incus.exec_bytes.call_args_list[0].kwargs.get("timeout", 0) <= 60
     if fail_write:
