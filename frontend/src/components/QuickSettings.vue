@@ -79,7 +79,7 @@ const pageCount = ref(1)
 let pages: HTMLElement[][] = []
 
 // Measure indivisible rows, not a fixed item count: font size and phone height
-// both change how many touch targets fit. No popover scroll is needed.
+// both change how many touch targets fit on e-ink; normal menus scroll.
 function paginate() {
     const element = panel()
     if (!element) return
