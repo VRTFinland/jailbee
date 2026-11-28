@@ -30,8 +30,8 @@ from jailbee.lifecycle import (
     format_duration_coarse,
 )
 from jailbee.web.protocol import (
-    CardCPU,
     CardContext,
+    CardCPU,
     CardGit,
     CardMemory,
     CardPr,
@@ -224,9 +224,20 @@ def _card(info: ContainerInfo, snapshot: Snapshot, now: datetime) -> ContainerCa
             memory = host_memory * percentage // 100
     capacity = cores or host_cpus
     sessions = _sessions(info, now)
-    fullest = max((s for s in sessions if s.context_tokens is not None), key=lambda s: s.context_tokens or 0, default=None)
-    context = (CardContext(context_tokens=fullest.context_tokens, context_window=fullest.context_window, context_level=fullest.context_level)
-               if fullest and fullest.context_tokens is not None and fullest.context_level else None)
+    fullest = max(
+        (s for s in sessions if s.context_tokens is not None),
+        key=lambda s: s.context_tokens or 0,
+        default=None,
+    )
+    context = (
+        CardContext(
+            context_tokens=fullest.context_tokens,
+            context_window=fullest.context_window,
+            context_level=fullest.context_level,
+        )
+        if fullest and fullest.context_tokens is not None and fullest.context_level
+        else None
+    )
     return ContainerCard(
         sessions=sessions,
         context=context,

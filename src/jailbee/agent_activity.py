@@ -86,10 +86,22 @@ class ActivityReader:
                     if activity.context_tokens > 200_000:
                         window = 1_000_000
                     elif args is not None:
-                        models = [arg.partition("=")[2] for arg in args if arg.startswith("--model=")]
-                        models += [args[i + 1] for i, arg in enumerate(args[:-1]) if arg == "--model"]
-                        window = 1_000_000 if any(model.lower().endswith("[1m]") for model in models) else 200_000
-                return replace(activity, shells=count_children(processes(container), host_pid), context_window=window)
+                        models = [
+                            arg.partition("=")[2] for arg in args if arg.startswith("--model=")
+                        ]
+                        models += [
+                            args[i + 1] for i, arg in enumerate(args[:-1]) if arg == "--model"
+                        ]
+                        window = (
+                            1_000_000
+                            if any(model.lower().endswith("[1m]") for model in models)
+                            else 200_000
+                        )
+                return replace(
+                    activity,
+                    shells=count_children(processes(container), host_pid),
+                    context_window=window,
+                )
             except Exception:  # an undocumented format: never fail the tick over it
                 log.debug("reading %s activity failed", session.agent, exc_info=True)
                 return None

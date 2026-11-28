@@ -13,8 +13,12 @@ from tests_e2e.server import E2EServer
 def test_context_on_card_and_details(server: E2EServer, browser: Browser, touch: bool) -> None:
     session = SessionMark("busy", session_id="one", context_tokens=143000, context_window=200000)
     summary = AgentSummary("claude", "busy", None, None, 1, sessions=(session,))
-    server.push(snapshot_of(repo_group("work", container("work-main", "work", agent_status=(summary,)))))
-    context = browser.new_context(has_touch=touch, viewport={"width": 390 if touch else 1280, "height": 844})
+    server.push(
+        snapshot_of(repo_group("work", container("work-main", "work", agent_status=(summary,))))
+    )
+    context = browser.new_context(
+        has_touch=touch, viewport={"width": 390 if touch else 1280, "height": 844}
+    )
     try:
         page = context.new_page()
         log_in_with_pin(page, server.url, server.pin.current)
