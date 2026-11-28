@@ -197,16 +197,22 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
                                                 fresh_tokens=100,
                                                 cache_read_tokens=500,
                                             ),
-                                            *([SessionMark(
-                                                "error:quota",
-                                                START,
-                                                "two",
-                                                "Run tests",
-                                                context_tokens=300000,
-                                                context_window=1000000,
-                                                fresh_tokens=200,
-                                                cache_read_tokens=700,
-                                            )] if seq == 1 else []),
+                                            *(
+                                                [
+                                                    SessionMark(
+                                                        "error:quota",
+                                                        START,
+                                                        "two",
+                                                        "Run tests",
+                                                        context_tokens=300000,
+                                                        context_window=1000000,
+                                                        fresh_tokens=200,
+                                                        cache_read_tokens=700,
+                                                    )
+                                                ]
+                                                if seq == 1
+                                                else []
+                                            ),
                                             *(
                                                 SessionMark(
                                                     "busy",
@@ -247,7 +253,7 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
                 assert card["context"]["context_tokens"] == 300000
                 assert card["context"]["context_level"] == "high"
                 assert card["sessions"][0]["context_level"] == "warn"
-                assert [s["context_level"] for s in card["sessions"][2 if seq == 1 else 1:]] == [
+                assert [s["context_level"] for s in card["sessions"][2 if seq == 1 else 1 :]] == [
                     "ok",
                     "warn",
                     "warn",
@@ -294,9 +300,29 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
             # Same name, new instance: no samples from the old UUID survive.
             ticks.pending = replace(
                 snapshot_of(
-                    repo_group("alpha", container("alpha-one", uuid="new", cpu_percent=None,
-                        agent_status=(AgentSummary("other", "idle", None, None, 1,
-                            sessions=(SessionMark("idle", fresh_tokens=999, cache_read_tokens=999),)),))), seq=4
+                    repo_group(
+                        "alpha",
+                        container(
+                            "alpha-one",
+                            uuid="new",
+                            cpu_percent=None,
+                            agent_status=(
+                                AgentSummary(
+                                    "other",
+                                    "idle",
+                                    None,
+                                    None,
+                                    1,
+                                    sessions=(
+                                        SessionMark(
+                                            "idle", fresh_tokens=999, cache_read_tokens=999
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        ),
+                    ),
+                    seq=4,
                 ),
                 gathered_at=START + timedelta(seconds=602),
             )

@@ -558,9 +558,30 @@ def test_subagent_sidechain_usage_and_repeated_message_updates(tmp_path: Path) -
     directory = tmp_path / "projects" / "repo"
     sub = directory / sid / "subagents"
     sub.mkdir(parents=True)
+
     def line(mid: str, output: object, side: bool = False) -> str:
-        return json.dumps({"type": "assistant", "isSidechain": side, "message": {"id": mid, "usage": {"input_tokens": 10, "cache_creation_input_tokens": 0, "output_tokens": output, "cache_read_input_tokens": 20}}}) + "\n"
-    (directory / f"{sid}.jsonl").write_text(line("main", 1) + line("main", 7) + line("ignored", 90, True))
+        return (
+            json.dumps(
+                {
+                    "type": "assistant",
+                    "isSidechain": side,
+                    "message": {
+                        "id": mid,
+                        "usage": {
+                            "input_tokens": 10,
+                            "cache_creation_input_tokens": 0,
+                            "output_tokens": output,
+                            "cache_read_input_tokens": 20,
+                        },
+                    },
+                }
+            )
+            + "\n"
+        )
+
+    (directory / f"{sid}.jsonl").write_text(
+        line("main", 1) + line("main", 7) + line("ignored", 90, True)
+    )
     (sub / "agent-x.jsonl").write_text(line("sub", 3, True) + line("bad", -1) + line("bad2", True))
     reader = aa.ActivityReader()
     lookup = reader.lookup_for({("c", "claude"): tmp_path}, lambda _: {})
@@ -577,20 +598,34 @@ def test_unreadable_or_invalid_usage_is_unknown_and_links_are_not_followed(tmp_p
     directory = tmp_path / "projects" / "repo"
     directory.mkdir(parents=True)
     transcript = directory / f"{sid}.jsonl"
+
     def line(usage: object) -> str:
         return json.dumps({"type": "assistant", "message": {"id": "x", "usage": usage}}) + "\n"
-    valid = {"input_tokens": 0, "cache_creation_input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 0}
-    transcript.write_text("broken\n" + line({**valid, "input_tokens": -1}) + line({**valid, "output_tokens": True}) + line({}))
+
+    valid = {
+        "input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_input_tokens": 0,
+    }
+    transcript.write_text(
+        "broken\n"
+        + line({**valid, "input_tokens": -1})
+        + line({**valid, "output_tokens": True})
+        + line({})
+    )
     outside = tmp_path / "outside"
     outside.mkdir()
     (outside / "agent-out.jsonl").write_text(line({**valid, "input_tokens": 999}))
     (directory / sid).symlink_to(outside, target_is_directory=True)
     reader = aa.ActivityReader()
     lookup = reader.lookup_for({("c", "claude"): tmp_path}, lambda _: {})
+
     def total() -> tuple[int | None, int | None]:
         result = lookup("c", _session(sid), 1)
         assert result is not None
         return result.fresh_tokens, result.cache_read_tokens
+
     assert total() == (None, None)
     with transcript.open("a") as stream:
         stream.write(line(valid))

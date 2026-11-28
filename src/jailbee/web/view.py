@@ -239,7 +239,10 @@ def _card(info: ContainerInfo, snapshot: Snapshot, now: datetime) -> ContainerCa
         else None
     )
     marks = [
-        mark for summary in info.agent_status if summary.agent == "claude" for mark in summary.sessions
+        mark
+        for summary in info.agent_status
+        if summary.agent == "claude"
+        for mark in summary.sessions
     ]
     fresh = [mark.fresh_tokens for mark in marks if mark.fresh_tokens is not None]
     cached = [mark.cache_read_tokens for mark in marks if mark.cache_read_tokens is not None]
