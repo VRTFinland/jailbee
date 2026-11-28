@@ -1,0 +1,26 @@
+"""Phone visual viewport placement in real Chrome."""
+
+import pytest
+from playwright.sync_api import Page, expect
+
+
+@pytest.mark.parametrize("width", [320, 390, 430])
+def test_quick_settings_stays_in_zoomed_visual_viewport(logged_in: Page, width: int) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": width, "height": 844})
+    page.goto(page.url.split("#")[0])
+    page.get_by_role("button", name="Quick settings").click()
+    dialog = page.get_by_role("dialog", name="Quick settings")
+    expect(dialog).to_be_visible()
+    cdp = page.context.new_cdp_session(page)
+    cdp.send("Emulation.setPageScaleFactor", {"pageScaleFactor": 2})
+    page.wait_for_timeout(200)
+    geometry = dialog.evaluate("""el => {
+        const r = el.getBoundingClientRect(), v = window.visualViewport;
+        return {left:r.left, right:r.right, top:r.top, bottom:r.bottom,
+                x:v.offsetLeft, y:v.offsetTop, width:v.width, height:v.height};
+    }""")
+    assert geometry["left"] >= geometry["x"], geometry
+    assert geometry["right"] <= geometry["x"] + geometry["width"], geometry
+    assert geometry["top"] >= geometry["y"], geometry
+    assert geometry["bottom"] <= geometry["y"] + geometry["height"], geometry
