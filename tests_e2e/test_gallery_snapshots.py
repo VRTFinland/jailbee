@@ -151,18 +151,22 @@ def browser_context_args(browser_context_args: dict[str, object], width: int) ->
 @pytest.mark.parametrize("width", [390, 1280], ids=["phone", "desktop"])
 @pytest.mark.parametrize("theme", ["Light", "Dark", "E-ink"])
 @pytest.mark.parametrize("profile", ["normal", "e-ink"])
+@pytest.mark.parametrize("palette", ["JailBee", "Blue"])
 def test_gallery_snapshot(
     logged_in: Page,
     width: int,
     theme: str,
     profile: str,
+    palette: str,
     output_path: str,
     pytestconfig: pytest.Config,
 ) -> None:
     page = logged_in
     page.set_viewport_size({"width": width, "height": 844})
     page.emulate_media(reduced_motion="reduce", color_scheme="light")
+    page.evaluate("localStorage.setItem('jailbee.interfaceScale', '100')")
     page.goto(f"{page.url.split('#')[0]}#/ui")
+    page.reload()
     expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible()
     page.evaluate("document.fonts.ready")
     # Exclude the fixed reading guard, which otherwise obscures a stripe of
@@ -173,14 +177,14 @@ def test_gallery_snapshot(
     page.locator("html").evaluate(
         "el => el.style.setProperty('--md-font-mono', '\"DejaVu Sans Mono\"')"
     )
-    panel = page.get_by_role("region", name=f"{theme} theme, {profile} profile", exact=True)
+    panel = page.get_by_role("region", name=f"{palette} palette, {theme} theme, {profile} profile", exact=True)
     # One reference per gallery group, so a single recoloured chip or icon is
     # a large share of its image and a design change rewrites only its group.
     groups = panel.locator(".group")
     titles = groups.locator(".group-title").all_inner_texts()
     assert len(titles) >= 10 and len(set(titles)) == len(titles), titles
     references = Path(__file__).parent / "snapshots"
-    stem = f"{width}-{theme.lower()}-{profile}"
+    stem = f"{width}-{palette.lower()}-{theme.lower()}-{profile}"
     update = bool(pytestconfig.getoption("--update-gallery-snapshots"))
     failures: list[str] = []
     expected: set[Path] = set()
@@ -277,8 +281,10 @@ def test_gallery_snapshot(
                 ).click()
         overlay.get_by_role("button", name="Close dialog", exact=True).click()
         expect(overlay).not_to_be_visible()
+    # Palette-qualified references replace the old single-palette filenames.
+    legacy = set(references.glob(f"{width}-{theme.lower()}-{profile}-*.png"))
     # A reference of a removed or renamed group is dead weight in the repo.
-    for orphan in sorted(set(references.glob(f"{stem}-*.png")) - expected):
+    for orphan in sorted((set(references.glob(f"{stem}-*.png")) - expected) | legacy):
         if update:
             orphan.unlink()
         else:
@@ -298,11 +304,13 @@ def test_group_capture_is_stable_at_fractional_document_offsets(
     page = logged_in
     page.set_viewport_size({"width": width, "height": 844})
     page.emulate_media(reduced_motion="reduce", color_scheme="light")
+    page.evaluate("localStorage.setItem('jailbee.interfaceScale', '100')")
     page.goto(f"{page.url.split('#')[0]}#/ui")
+    page.reload()
     expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible()
     page.evaluate("document.fonts.ready")
     page.locator(".bottom-guard").evaluate("el => el.style.visibility = 'hidden'")
-    panel = page.get_by_role("region", name=f"{theme} theme, normal profile", exact=True)
+    panel = page.get_by_role("region", name=f"Blue palette, {theme} theme, normal profile", exact=True)
     group = panel.locator(".group").filter(
         has=page.get_by_role("heading", name="Answer open", exact=True)
     )
@@ -339,10 +347,12 @@ def test_overlay_capture_matches_visible_portal_after_long_gallery_scroll(
     page = logged_in
     page.set_viewport_size({"width": width, "height": 844})
     page.emulate_media(reduced_motion="reduce", color_scheme="light")
+    page.evaluate("localStorage.setItem('jailbee.interfaceScale', '100')")
     page.goto(f"{page.url.split('#')[0]}#/ui")
+    page.reload()
     expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible()
     page.evaluate("document.fonts.ready")
-    panel = page.get_by_role("region", name="E-ink theme, e-ink profile", exact=True)
+    panel = page.get_by_role("region", name="Blue palette, E-ink theme, e-ink profile", exact=True)
     for group in panel.locator(".group").all():
         capture_group(page, group)
     trigger = panel.get_by_role("button", name="Open centred dialog", exact=True)
@@ -371,14 +381,16 @@ def test_group_capture_clears_container_details(
     page = logged_in
     page.set_viewport_size({"width": width, "height": 844})
     page.emulate_media(reduced_motion="reduce", color_scheme="light")
+    page.evaluate("localStorage.setItem('jailbee.interfaceScale', '100')")
     page.goto(f"{page.url.split('#')[0]}#/ui")
+    page.reload()
     expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible()
     page.evaluate("document.fonts.ready")
     page.locator(".bottom-guard").evaluate("el => el.style.visibility = 'hidden'")
     page.locator("html").evaluate(
         "el => el.style.setProperty('--md-font-mono', '\"DejaVu Sans Mono\"')"
     )
-    panel = page.get_by_role("region", name="E-ink theme, normal profile", exact=True)
+    panel = page.get_by_role("region", name="Blue palette, E-ink theme, normal profile", exact=True)
     group = panel.locator(".group").filter(
         has=page.get_by_role("heading", name="Container cards", exact=True)
     )

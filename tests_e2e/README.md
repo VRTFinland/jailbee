@@ -9,9 +9,10 @@ Incus or agent is needed. Dependencies belong to the `e2e` uv group.
 
 `test_gallery_snapshots.py` compares every group of the labelled gallery
 panels (surfaces, type scale, icons, buttons, switches, status chips, list
-rows, …) for all three themes (light, dark, e-ink), both display profiles
-(normal, e-ink) and two viewport widths (390px phone, 1280px desktop): one
-committed PNG per group, named `<width>-<theme>-<profile>-<group>.png`, under
+rows, …) for both palettes (JailBee, Blue), all three themes (light, dark,
+e-ink), both display profiles (normal, e-ink) and two viewport widths (390px
+phone, 1280px desktop): one committed PNG per group, named
+`<width>-<palette>-<theme>-<profile>-<group>.png`, under
 `tests_e2e/snapshots/`. Capturing per group keeps one recoloured chip or icon
 a large share of its image. The phone has touch/coarse-pointer emulation;
 the desktop has a fine pointer. Only the gallery is compared, not variable
@@ -56,7 +57,7 @@ make web-e2e-snapshots
 make web-e2e
 ```
 
-The regeneration target builds the app and runs only the twelve capture
+The regeneration target builds the app and runs only the twenty-four capture
 cases with `--update-gallery-snapshots`. It rewrites only the references that
 no longer match (unchanged groups keep their bytes, so a design change churns
 only what it touched) and writes them losslessly at Pillow's maximum,
