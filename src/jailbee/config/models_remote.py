@@ -399,10 +399,10 @@ class RemoteWebUploadsConfig(BaseModel):
     """Limits on browser uploads to an agent session."""
 
     model_config = ConfigDict(extra="forbid")
-    enabled: bool = True
-    max_file_mib: int = Field(default=25, ge=1)
-    max_files: int = Field(default=10, ge=1)
-    max_request_mib: int = Field(default=50, ge=1)
+    enabled: bool = Field(default=True, description="Allow attachments in agent messages.")
+    max_file_mib: int = Field(default=25, ge=1, description="Maximum attachment size in MiB.")
+    max_files: int = Field(default=10, ge=1, description="Maximum attachments per message.")
+    max_request_mib: int = Field(default=50, ge=1, description="Maximum multipart request size in MiB.")
 
     @model_validator(mode="after")
     def _request_covers_file(self) -> Self:
@@ -434,7 +434,10 @@ class RemoteWebConfig(RemotePolicy):
         default_factory=RemoteWebAuthConfig,
         description="Browser login settings for the web dashboard.",
     )
-    uploads: RemoteWebUploadsConfig = Field(default_factory=RemoteWebUploadsConfig)
+    uploads: RemoteWebUploadsConfig = Field(
+        default_factory=RemoteWebUploadsConfig,
+        description="Agent message attachment settings and size limits.",
+    )
 
     @field_validator("listen")
     @classmethod
