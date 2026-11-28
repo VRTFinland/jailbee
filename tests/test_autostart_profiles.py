@@ -71,7 +71,9 @@ def test_restart_options_resolve_effective_profiles_and_services_via_prompting(
     assert choose_restart_options(cfg, incus, "c") == (
         (None, "api", False) if custom else ("light", None, True)
     )
-    assert questions == [("Autostart for restart", ["full", "light", "none", "all", "Custom services…"])]
+    assert questions == [
+        ("Autostart for restart", ["full", "light", "none", "all", "Custom services…"])
+    ]
     incus.config_set.assert_not_called()
 
 

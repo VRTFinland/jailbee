@@ -5482,7 +5482,13 @@ def mem_cmd(
     """Set a container's memory limit, or follow the repository default."""
     from jailbee import prompting, sysstat
     from jailbee.lifecycle import list_containers
-    from jailbee.memory_limit import OTHER_VALUE, memory_report, run_mem, size_options, validate_size
+    from jailbee.memory_limit import (
+        OTHER_VALUE,
+        memory_report,
+        run_mem,
+        size_options,
+        validate_size,
+    )
 
     cfg = _load_or_exit(config)
     incus, full = _resolve_existing(cfg, name)

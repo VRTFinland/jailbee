@@ -2368,13 +2368,18 @@ def test_global_action_replay_and_answers_require_receivers_full_scope(
 
     paths.ensure_runtime_dir()
     Running(
-        FakeGatherer(), paths.socket_path(),
+        FakeGatherer(),
+        paths.socket_path(),
         action_spawn=lambda *a, **kw: Child(kw["prompt_sock"]),
     )
     local = StateClient(None, dashboard_id="local", version="v1", spawn=lambda: None)
     remote = StateClient(
-        None, dashboard_id="web", transport="web", excluded_prefixes=("private",),
-        version="v1", spawn=lambda: None,
+        None,
+        dashboard_id="web",
+        transport="web",
+        excluded_prefixes=("private",),
+        version="v1",
+        spawn=lambda: None,
     )
     local.start()
     try:
@@ -2384,10 +2389,19 @@ def test_global_action_replay_and_answers_require_receivers_full_scope(
             remote.wait_first_snapshot(3)
             _until(lambda: remote.action_connection() is not None)
         home = str(Path.home().resolve())
-        local.run_action(RunAction(
-            191, ["stop", "--all"], home, "Host", "local", "none", home, "",
-            excluded_prefixes=stored,
-        ))
+        local.run_action(
+            RunAction(
+                191,
+                ["stop", "--all"],
+                home,
+                "Host",
+                "local",
+                "none",
+                home,
+                "",
+                excluded_prefixes=stored,
+            )
+        )
         _until(lambda: 191 in local.action_questions())
         if not live:
             remote.start()

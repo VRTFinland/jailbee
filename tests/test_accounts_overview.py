@@ -121,11 +121,16 @@ def test_scoped_overview_never_reads_hidden_repos_holders_or_parked_store(
 
     monkeypatch.setattr(Path, "read_text", scoped_read)
     mocker.patch("jailbee.accounts.engine.parked_slots", side_effect=AssertionError("parked scan"))
-    mocker.patch("jailbee.accounts.overview._existing_group_dirs", side_effect=AssertionError("holder scan"))
+    mocker.patch(
+        "jailbee.accounts.overview._existing_group_dirs", side_effect=AssertionError("holder scan")
+    )
     result = accounts_overview.build(
-        CLAUDE, cfg, _gcfg(repos={"myrepo": "work", "hidden": "private"}),
+        CLAUDE,
+        cfg,
+        _gcfg(repos={"myrepo": "work", "hidden": "private"}),
         _incus(mocker, [_raw("myrepo-a"), _raw("hidden-secret", "private")]),
-        allowed_prefixes=frozenset({"myrepo"}), allowed_containers=frozenset({"myrepo-a"}),
+        allowed_prefixes=frozenset({"myrepo"}),
+        allowed_containers=frozenset({"myrepo-a"}),
     )
     assert not result.unreachable
     assert [(r.group, r.account, r.repos, r.containers) for r in result.rows] == [

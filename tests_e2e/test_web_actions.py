@@ -183,8 +183,14 @@ def test_expanded_output_follows_real_overflow_after_append(
     request = server.snapshots.only.runs[0]
     source = server.snapshots.only
     entry = ActionEntry(
-        request.entry_id, request.argv, request.cwd, request.target, request.origin,
-        "web", request.repo_root, request.prefix,
+        request.entry_id,
+        request.argv,
+        request.cwd,
+        request.target,
+        request.origin,
+        "web",
+        request.repo_root,
+        request.prefix,
         output="".join(f"+initial line {index}\\n" for index in range(200)),
     )
     source.entries[entry.entry_id] = entry
@@ -194,7 +200,8 @@ def test_expanded_output_follows_real_overflow_after_append(
     expect(output).to_contain_text("initial line 199")
     assert output.evaluate("el => el.scrollHeight > el.clientHeight")
     page.wait_for_function(
-        "() => { const el = document.querySelector('[aria-label=\"Output for git diff alpha-one\"]'); "
+        "() => { const el = document.querySelector("
+        "'[aria-label=\"Output for git diff alpha-one\"]'); "
         "return el && el.scrollTop > 0 && el.scrollHeight - el.clientHeight - el.scrollTop <= 1 }"
     )
     output.evaluate("el => { el.scrollTop = 0 }")
@@ -204,7 +211,8 @@ def test_expanded_output_follows_real_overflow_after_append(
     server.push(snapshot("alpha-one"))
     expect(output).to_contain_text("appended line 199")
     page.wait_for_function(
-        "() => { const el = document.querySelector('[aria-label=\"Output for git diff alpha-one\"]'); "
+        "() => { const el = document.querySelector("
+        "'[aria-label=\"Output for git diff alpha-one\"]'); "
         "return el && el.scrollTop > 0 && el.scrollHeight - el.clientHeight - el.scrollTop <= 1 }"
     )
 

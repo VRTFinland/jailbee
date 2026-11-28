@@ -40,7 +40,10 @@ def account_rows(groups: list[RepoGroup], incus: Incus) -> list[dict[str, Any]]:
         cfg = load_repo_config(Path(group.repo_root))
         for adapter in pooled_adapters(cfg):
             overview = build(
-                adapter, cfg, gcfg, incus,
+                adapter,
+                cfg,
+                gcfg,
+                incus,
                 allowed_prefixes=frozenset(prefixes),
                 allowed_containers=frozenset(containers),
             )
