@@ -58,7 +58,9 @@ from jailbee.state_service.protocol import (
 if TYPE_CHECKING:
     from sqlalchemy.engine import Engine
 
+    from jailbee.dashboard.model import RepoGroup
     from jailbee.dashboard.runner import ActionCancellation, Spawner
+    from jailbee.state_service.protocol import ResourceSample
     from jailbee.incus import Incus
     from jailbee.state_service.gatherer import Gatherer
     from jailbee.state_service.service_probe import ServiceProbe
@@ -215,18 +217,19 @@ class StateServer:
                     self._history.record(result)
                     # Recording happens on the loop; only read-only downsampling
                     # runs in the worker, so concurrent details queries are safe.
-                    history = await asyncio.to_thread(
-                        lambda groups=result.groups: {
-                            info.name: self._history.card_samples(info.name, info.uuid)
-                            for group in groups
-                            for info in group.containers
-                        }
-                    )
+                    history = await asyncio.to_thread(self._card_history, result.groups)
                     result = replace(result, resource_history=history)
                     self._latest = result
                 await self._broadcast(encode(result))
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._wake.wait(), TICK_SECONDS)
+
+    def _card_history(self, groups: list[RepoGroup]) -> dict[str, list[ResourceSample]]:
+        return {
+            info.name: self._history.card_samples(info.name, info.uuid)
+            for group in groups
+            for info in group.containers
+        }
 
     async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         client: _Client | None = None
