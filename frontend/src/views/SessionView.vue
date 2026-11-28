@@ -9,6 +9,7 @@ import {useAnswerSets, type AnswerSequence} from "../composables/useAnswerSets"
 import {parseQuestionSet} from "../questions"
 import AgentComposer from "../components/AgentComposer.vue"
 import TranscriptEntry from "../components/ui/TranscriptEntry.vue"
+import TranscriptAttachments from "../components/ui/TranscriptAttachments.vue"
 import TitleBar from "../components/TitleBar.vue"
 // One agent session as a readable document. Every `html` field is rendered
 // and sanitised by the server; it is inserted as is.
@@ -652,7 +653,8 @@ watch(
                             <p v-else-if="e.meta && !e.html" class="meta-label">{{ e.label || 'Agent context' }}</p>
                             <template v-else>
                                 <p v-if="e.meta && e.label" class="meta-label">{{ e.label }}</p>
-                                <div class="prose" v-html="e.html" />
+                                <div v-if="e.meta" class="prose" v-html="e.html" />
+                                <TranscriptAttachments v-else :html="e.html" :text="e.text" />
                             </template>
                         </TranscriptEntry>
                         <TranscriptEntry
