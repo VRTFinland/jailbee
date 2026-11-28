@@ -10,7 +10,7 @@ from collections.abc import Callable
 from typing import Any
 from urllib.parse import quote
 
-from pipeline import TTS, Word
+from pipeline import TTS, Word, strip_tags
 
 
 def http_post(url: str, headers: dict[str, str], body: dict[str, Any]) -> dict[str, Any]:
@@ -42,13 +42,10 @@ def synthesize(
     words: list[Word] = []
     letters: list[str] = []
     start = end = 0.0
-    in_tag = False
-    for char, begin, finish in zip(alignment["characters"], alignment["character_start_times_seconds"], alignment["character_end_times_seconds"], strict=True):
-        if char == "[":
-            in_tag = True
-        if in_tag:
-            if char == "]":
-                in_tag = False
+    chars = alignment["characters"]
+    masked = strip_tags("".join(chars), preserve_positions=True)
+    for char, begin, finish in zip(masked, alignment["character_start_times_seconds"], alignment["character_end_times_seconds"], strict=True):
+        if char == "\0":
             continue
         if char.isspace():
             if letters:

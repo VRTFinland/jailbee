@@ -76,6 +76,13 @@ retain their old `voice` and `instructions` fields and cache hashes.
    styled in `base.css`). A scene opts out with `params: {captions: false}`.
    The main video has none, and the SRT files are unchanged.
 
+ElevenLabs narration can include delivery directions such as `[excited]` and
+`[whispers]`. They are sent unchanged to synthesis but omitted from captions,
+SRT and phrase matching. Every closed, nonnested square-bracket span is treated
+as a direction, even if it is not a recognized tag; write spoken bracketed text
+without square brackets. Unmatched brackets are retained; inside nested brackets,
+only the innermost closed, nonnested spans are removed.
+
 Write narration as speech: "one point seven", "jailbee dot gisgro dot io",
 "star dot example dot com". The page shows the literal form. The captions are
 the spoken text, so fix anything YouTube's auto-captions would be better at in

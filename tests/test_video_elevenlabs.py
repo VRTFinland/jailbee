@@ -3,13 +3,63 @@ from __future__ import annotations
 import importlib.util
 import json
 import sys
+import urllib.request
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "website/video"))
 import pipeline
+
+
+@pytest.fixture(autouse=True)
+def deny_network(monkeypatch):
+    def deny(*args, **kwargs):
+        pytest.fail("network forbidden")
+
+    monkeypatch.setattr(urllib.request, "urlopen", deny)
+
+
+def test_tagged_srt_and_rendered_words_exclude_directions(tmp_path: Path, monkeypatch) -> None:
+    import render
+
+    monkeypatch.setattr(render, "CACHE", tmp_path)
+    scene = pipeline.Scene("a", tmp_path / "page.html", "[excited] Hello [not a tag] world.", ("short",))
+    episode = pipeline.Episode("test", pipeline.TTS(), (scene,))
+    path = render.words_path(episode, scene)
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps([["Hello", 0.1, 0.4], ["world.", 0.8, 1.2]]))
+    slots = pipeline.timeline([scene], {"a": 1.5}, pad=0, fade=0)
+    assert "Hello world." in pipeline.captions(slots, {"a": 1.5})
+    words = render.load_words(episode, scene)
+    query = parse_qs(urlparse(render.scene_url(slots[0], 1.5, "short", words)).query)
+    assert json.loads(query["words"][0]) == [["Hello", 0.1, 0.4], ["world.", 0.8, 1.2]]
+    assert json.loads(query["groups"][0]) == [[["Hello", 0.1, 0.4], ["world.", 0.8, 1.2]]]
+
+
+def test_bracket_rule_keeps_unmatched_and_outer_nested_brackets() -> None:
+    heard = [pipeline.Word("Keep", 0, 1), pipeline.Word("[outer", 1, 2),
+             pipeline.Word("end]", 2, 3), pipeline.Word("[open", 3, 4)]
+    words = pipeline.align_words("Keep [outer [inner] end] [open", heard)
+    assert [word.text for word in words] == ["Keep", "[outer", "end]", "[open"]
+
+
+def test_alignment_preserves_unmatched_brackets_and_original_times() -> None:
+    import elevenlabs
+
+    text = "Hi [aside] there [unfinished"
+    chars = list(text)
+    response = {"audio_base64": "", "alignment": {
+        "characters": chars,
+        "character_start_times_seconds": [i / 10 for i in range(len(chars))],
+        "character_end_times_seconds": [(i + 1) / 10 for i in range(len(chars))],
+    }}
+    _, words = elevenlabs.synthesize(text, pipeline.TTS(), "key", "a", post=lambda *args: response)
+    assert [(w.text, w.start, w.end) for w in words] == [
+        ("Hi", 0.0, 0.2), ("there", 1.1, 1.6), ("[unfinished", 1.7, 2.8)
+    ]
 
 
 def test_recorded_synthesis_returns_audio_and_words() -> None:
@@ -32,6 +82,8 @@ def test_recorded_synthesis_returns_audio_and_words() -> None:
     assert calls[0][0].endswith("/with-timestamps?output_format=mp3_44100_128")
     assert all("[" not in word.text and "]" not in word.text for word in words)
     assert any("1.8" in word.text for word in words)
+    assert (words[0].text, words[0].start, words[0].end) == ("JailBee", 0.08, 0.56)
+    assert (words[6].text, words[6].start, words[6].end) == ("Version", 2.4, 2.72)
 
 
 def test_cache_and_preview_synthesis_use_one_response(tmp_path: Path, monkeypatch) -> None:

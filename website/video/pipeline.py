@@ -191,6 +191,12 @@ def total_length(slots: Sequence[Slot]) -> float:
 
 
 _SENTENCE = re.compile(r"(?<=[.!?])\s+")
+_TAG = re.compile(r"\[[^\[\]]*\]")
+
+
+def strip_tags(text: str, *, preserve_positions: bool = False) -> str:
+    """Remove closed, nonnested square spans, optionally masking their positions."""
+    return _TAG.sub(lambda match: "\0" * len(match.group()) if preserve_positions else "", text)
 
 
 def wrap_caption(text: str) -> str:
@@ -218,7 +224,7 @@ def captions(slots: Sequence[Slot], durations: Mapping[str, float]) -> str:
     proportion to its length."""
     cues: list[str] = []
     for slot in slots:
-        sentences = [s for s in _SENTENCE.split(slot.scene.narration) if s]
+        sentences = [s for s in _SENTENCE.split(strip_tags(slot.scene.narration).strip()) if s.strip()]
         total = sum(len(s) for s in sentences)
         at = slot.speech_at
         for sentence in sentences:
@@ -264,7 +270,7 @@ def align_words(narration: str, heard: Sequence[Word]) -> list[Word]:
     take the timing of the heard words they match; a stretch that does not
     match one to one ("one point seven" heard as "1.7") is spread evenly over
     the heard span, and a heard word the script lacks is dropped."""
-    tokens = narration.split()
+    tokens = strip_tags(narration).split()
     if not heard:
         return []
     matcher = difflib.SequenceMatcher(
