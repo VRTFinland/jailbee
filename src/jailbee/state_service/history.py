@@ -34,7 +34,12 @@ class ResourceHistory:
                 if samples and samples[-1].at >= snapshot.gathered_at:
                     samples.clear()
                 samples.append(
-                    ResourceSample(snapshot.gathered_at, info.cpu_percent, info.memory_usage, aggregate_state(info.agent_status))
+                    ResourceSample(
+                        snapshot.gathered_at,
+                        info.cpu_percent,
+                        info.memory_usage,
+                        aggregate_state(info.agent_status),
+                    )
                 )
                 while samples and samples[0].at < cutoff:
                     samples.popleft()
@@ -64,7 +69,9 @@ class ResourceHistory:
                     last.memory_bytes
                     if not gap and all(s.memory_bytes is not None for s in bucket)
                     else None,
-                    last.agent_state if not gap and all(s.agent_state is not None for s in bucket) else None,
+                    last.agent_state
+                    if not gap and all(s.agent_state is not None for s in bucket)
+                    else None,
                 )
             )
         return result
@@ -73,4 +80,6 @@ class ResourceHistory:
 def aggregate_state(summaries: tuple[AgentSummary, ...]) -> str | None:
     states = [s.state for summary in summaries for s in summary.sessions]
     states = ["error" if state.startswith("error") else state for state in states]
-    return next((state for state in ("waiting", "error", "busy", "shell", "idle") if state in states), None)
+    return next(
+        (state for state in ("waiting", "error", "busy", "shell", "idle") if state in states), None
+    )

@@ -243,7 +243,10 @@ def _card(info: ContainerInfo, snapshot: Snapshot, now: datetime) -> ContainerCa
         context=context,
         history=[
             HistorySample(
-                at=sample.at, cpu_percent=sample.cpu_percent, memory_bytes=sample.memory_bytes, agent_state=sample.agent_state
+                at=sample.at,
+                cpu_percent=sample.cpu_percent,
+                memory_bytes=sample.memory_bytes,
+                agent_state=sample.agent_state,
             )
             for sample in snapshot.resource_history.get(info.name, [])
         ],

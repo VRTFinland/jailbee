@@ -187,7 +187,12 @@ async def _details(ctx: WebContext, request: ContainerDetailsRequest, outbox: _O
                 name=info.name,
                 card=_card(info, reply.snapshot, ctx.deps.clock()),
                 history=[
-                    HistorySample(at=s.at, cpu_percent=s.cpu_percent, memory_bytes=s.memory_bytes, agent_state=s.agent_state)
+                    HistorySample(
+                        at=s.at,
+                        cpu_percent=s.cpu_percent,
+                        memory_bytes=s.memory_bytes,
+                        agent_state=s.agent_state,
+                    )
                     for s in reply.samples
                 ],
                 uptime_seconds=uptime,
