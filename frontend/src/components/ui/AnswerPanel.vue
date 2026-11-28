@@ -168,7 +168,7 @@ function answerKey(event: KeyboardEvent) {
 .panel-header, footer { display: flex; align-items: center; gap: var(--md-space-8); }
 .panel-header { flex: none; padding: var(--md-space-8); }
 .panel-header > strong { margin-right: auto; }
-.question-title { color: var(--md-on-surface); background: transparent; border: 0; cursor: pointer; text-align: left; min-height: var(--md-target-min); flex: 1; min-width: var(--md-space-32); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.question-title { font: inherit; color: var(--md-on-surface); background: transparent; border: 0; cursor: pointer; text-align: left; min-height: var(--md-target-min); flex: 1; min-width: var(--md-space-32); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .question-title:hover, .question-title:focus-visible { text-decoration: underline; }
 .option input { accent-color: var(--md-primary); }
 .option strong { display: inline-block; padding: 0 var(--md-space-8); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-small); font-size: var(--md-type-label-small-size); }

@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
-from playwright.sync_api import Page, Route, expect
+from playwright.sync_api import Locator, Page, Route, expect
 
 from jailbee.accounts.adapters.base import get_adapter
 from jailbee.agent_status import AgentSummary
@@ -37,7 +37,7 @@ Keep this context visible while answering.
 """
 
 
-def select_question(panel, number: int) -> None:
+def select_question(panel: Locator, number: int) -> None:
     for _ in range(30):
         label = panel.locator(".question-title").get_attribute("aria-label") or ""
         match = re.search(r"Show Q(\d+) in conversation", label)
@@ -154,7 +154,7 @@ def test_compact_footer_fits_phone_width(
     open_questions(page, make_server, tmp_path, monkeypatch)
     panel = page.get_by_role("complementary", name="Answer questions")
     buttons = panel.locator("footer").get_by_role("button")
-    assert buttons.count() == 5
+    assert buttons.count() == 4
     bounds = [buttons.nth(i).bounding_box() for i in range(buttons.count())]
     assert all(box is not None for box in bounds)
     assert len({round(box["y"]) for box in bounds if box}) == 1
@@ -308,8 +308,9 @@ def test_answer_toolbar_stays_fixed_while_options_scroll(
     area.evaluate("el => el.scrollTop = el.scrollHeight")
     assert area.evaluate("el => el.scrollTop") > 0
     assert (header.bounding_box(), footer.bounding_box()) == before
-    expect(panel.get_by_role("button", name="Previous (Shift+Enter)")).to_be_in_viewport()
-    expect(panel.get_by_role("button", name=re.compile(r"^Next "))).to_be_in_viewport()
+    expect(footer).to_be_in_viewport()
+    panel.get_by_role("radio").first.check()
+    expect(panel.get_by_role("button", name="Next (Enter)")).to_be_in_viewport()
     assert panel.evaluate(
         "el => el.getBoundingClientRect().height <= parseFloat(getComputedStyle(el).maxHeight) + 1"
     )

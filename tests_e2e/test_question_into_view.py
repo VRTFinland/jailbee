@@ -39,9 +39,9 @@ def test_arriving_questions_show_current_question(
     server.watches.open[-1].fire()
     expect(panel).to_contain_text("Q30")
     expect(page.locator(".question-highlight").first).to_contain_text("Do not move me")
-    expect(page.get_by_role("button", name="Jump to end", exact=True)).to_have_attribute(
-        "data-variant", "tonal"
-    )
+    expect(
+        page.get_by_role("button", name="Jump to end, following paused", exact=True)
+    ).to_have_attribute("data-variant", "tonal")
 
 
 @pytest.mark.parametrize("width", [390, 1280])
