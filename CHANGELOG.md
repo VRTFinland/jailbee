@@ -10,6 +10,14 @@ before editing `## Unreleased`.
 
 ### Added
 
+- Open container files from transcript links and the container's Files browser.
+  The file drawer renders Markdown, highlighted source and images, supports
+  line links, downloads, refresh, maximize/minimize and browser history, and
+  becomes a full-height bottom sheet on phones. Folder listings include hidden
+  file controls and symlink targets. Reads use the container user and existing
+  repository scope, with configurable view, download and listing limits under
+  `remote.web.files`
+  ([#184](https://github.com/VRTFinland/jailbee/issues/184)).
 - The web transcript reader's quick menu offers three recent live sessions on
   this device, an all-live-session list grouped by state with a waiting count,
   and an in-place Jump to submenu. Normal menus scroll; e-ink keeps paging.
