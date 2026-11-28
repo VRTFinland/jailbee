@@ -40,7 +40,9 @@ def test_real_recording_has_cfr_and_clip_relative_marks(tmp_path: Path, browser:
     )
     clip = tmp_path / "clip.mp4"
     class TimedRecorder(ScreencastRecorder):
-        sizes: list[tuple[int, int]] = []
+        def __init__(self, output: Path, *, fps: int) -> None:
+            super().__init__(output, fps=fps)
+            self.sizes: list[tuple[int, int]] = []
 
         def _store(self, timestamp: float, data: bytes) -> None:
             self.sizes.append(Image.open(BytesIO(data)).size)
@@ -110,7 +112,9 @@ def test_marker_frame_contains_delivered_change(tmp_path: Path, browser: Browser
     assert result.marks["changed"] == marker
     import math
     frame = subprocess.check_output(["ffmpeg", "-loglevel", "error", "-ss", str(math.ceil(marker * 10) / 10), "-i", str(clip), "-frames:v", "1", "-f", "image2pipe", "-vcodec", "png", "-"])
-    red, green, blue = Image.open(BytesIO(frame)).convert("RGB").getpixel((10, 10))
+    pixel = Image.open(BytesIO(frame)).convert("RGB").getpixel((10, 10))
+    assert isinstance(pixel, tuple) and len(pixel) == 3
+    red, green, blue = pixel
     assert red > 200 and green < 40 and blue < 40
 
 
