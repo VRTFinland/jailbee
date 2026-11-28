@@ -15,7 +15,7 @@ from tests_e2e.flows import (
     open_settings_overlay,
 )
 from tests_e2e.server import E2EServer
-from tests_e2e.test_session_reading import SESSION, open_transcript
+from tests_e2e.test_session_reading import SESSION, open_transcript, record
 
 
 @pytest.mark.parametrize("theme", ["light", "dark", "eink"])
@@ -111,8 +111,13 @@ def test_lean_menu_fits_and_preserves_filters(logged_in: Page, profile: str) -> 
 def test_recent_session_navigates_to_live_transcript(
     page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
 ) -> None:
-    server, _ = open_transcript(page, make_server, tmp_path)
+    server, transcript = open_transcript(page, make_server, tmp_path)
     other = "44444444-4444-4444-8444-444444444444"
+    title = "A second live transcript"
+    reply = "A reply in the second session."
+    transcript.with_name(f"{other}.jsonl").write_text(
+        (record(0, "user", title) + record(1, "assistant", reply)).replace(SESSION, other)
+    )
     summary = AgentSummary(
         "claude",
         "waiting",
@@ -160,6 +165,8 @@ def test_recent_session_navigates_to_live_transcript(
     expect(row).to_be_visible()
     row.click()
     expect(page).to_have_url(f"{server.url}/#/repos/work/sessions/claude/{other}")
+    expect(page.get_by_role("heading", name=title, exact=True)).to_be_visible()
+    expect(page.get_by_text(reply, exact=True)).to_be_visible()
 
 
 @pytest.mark.parametrize("public_page", ["login", "setup"])
