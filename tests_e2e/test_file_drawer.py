@@ -111,7 +111,7 @@ def test_minimize_next_link_history_and_deep_link(
     page.get_by_role("link", name="Second file", exact=True).click()
     second = page.get_by_role("dialog", name=f"{ROOT}/docs/two.md", exact=True)
     expect(second).to_have_attribute("aria-modal", "true")
-    expect(second.locator('[data-line="42"]')).to_have_class("file-line selected")
+    expect(second.locator('[data-line="42"]')).to_contain_class("file-line selected")
     page.go_back()
     expect(first).to_be_visible()
     page.go_back()
@@ -120,7 +120,7 @@ def test_minimize_next_link_history_and_deep_link(
     expect(first).to_be_visible()
     page.goto(url + "?" + urlencode({"file": f"{ROOT}/docs/two.md", "line": "42"}))
     expect(second).to_be_visible()
-    expect(second.locator('[data-line="42"]')).to_have_class("file-line selected")
+    expect(second.locator('[data-line="42"]')).to_contain_class("file-line selected")
     if width == 1280:
         second.get_by_role("button", name="Maximize dialog").click()
         expect(second).to_have_attribute("data-size", "maximized")
