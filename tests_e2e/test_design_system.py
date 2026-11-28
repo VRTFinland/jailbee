@@ -171,10 +171,16 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
         icons = panel.locator("svg.icon").and_(panel.get_by_role("img"))
         expect(icons).to_have_count(40)
         expect(icons.and_(panel.get_by_role("img", name="delete", exact=True))).to_have_count(1)
-        for icon in icons.all():
-            expect(icon).to_be_visible()
-            # A real vector with painted geometry, not a missing font glyph or external image.
-            assert icon.locator("path").evaluate("el => el.getBBox().width > 0")
+        # Every icon is visible and a real vector with painted geometry, not a
+        # missing font glyph or external image (one round trip for all of them).
+        hidden = icons.evaluate_all("""els => els.filter(el => {
+            const box = el.getBoundingClientRect();
+            const path = el.querySelector('path');
+            return !(box.width > 0 && box.height > 0
+                && getComputedStyle(el).visibility === 'visible'
+                && path && path.getBBox().width > 0);
+        }).map(el => el.getAttribute('aria-label'))""")
+        assert hidden == [], name
         assert icons.first.evaluate("el => el.getBoundingClientRect().width") == 24
         assert icons.first.evaluate("el => el.getBoundingClientRect().height") == 24
         # Colour belongs to the theme (ADR 0007): an icon is drawn in its
