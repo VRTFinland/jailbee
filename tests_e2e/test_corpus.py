@@ -319,7 +319,8 @@ def test_reader_loads_pasted_and_expanded_tool_images(
     viewport = dialog.get_by_role("region", name="Original size image, scroll to inspect")
     full = viewport.locator("img")
     expect(full).to_have_js_property("naturalWidth", 1600)
-    assert full.bounding_box()["width"] == 1600
+    full_box = full.bounding_box()
+    assert full_box is not None and full_box["width"] == 1600
     assert viewport.evaluate("e => e.scrollWidth > e.clientWidth")
     dialog.get_by_role("button", name="Close image").click()
     assert len(requests) == 2
