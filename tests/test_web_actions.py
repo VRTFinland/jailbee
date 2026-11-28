@@ -248,6 +248,8 @@ def test_extra_actions_resolve_opaque_commands_and_obey_unlocks(mounts, orchestr
         assert reply["type"] == "action_rejected" and reply["request_id"] == "excluded"
         deps.action_policy.excluded_repos.clear()
         factory.only.push(snapshot(seq=2))
+        send(ws, "get_action_menus")
+        assert "alpha-one" not in (receive(ws, "action_menus").get("containers") or {})
         send(ws, "run_menu_item", request_id="gone", item_id=stale["id"])
         reply = ws.receive_json()
         while reply["type"] not in {"action_rejected", "action_started"}:

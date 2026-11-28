@@ -109,6 +109,40 @@ def test_resolution_for_hidden_entry_is_not_sent():
 
 
 @pytest.mark.parametrize("bulk", [False, True])
+def test_changed_snapshot_and_revoked_policy_reject_issued_action(bulk):
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "allowlist", "allow": ["restart"]}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        menu = receive(ws, "action_menus")
+        item = next(i for i in menu["containers"]["alpha-one"] if i["label"] == "Restart")
+        changed = snapshot("alpha-one", seq=2)
+        changed.groups[0].repo_root = "/moved/alpha"
+        factory.only.push(changed)
+        deps.action_policy.commands.allow.clear()
+        if bulk:
+            send(ws, "run_bulk_action", request_id="denied", verb="restart", targets=["alpha-one"])
+        else:
+            send(ws, "run_menu_item", request_id="denied", item_id=item["id"])
+        while True:
+            reply = ws.receive_json()
+            if reply["type"] in {"action_rejected", "action_started"}:
+                break
+        assert reply["type"] == "action_rejected"
+        assert not factory.only.runs and not factory.only.batches
+        assert any(event.event == "action_refused" for event in recent_events(deps.engine))
+
+
+@pytest.mark.parametrize("bulk", [False, True])
 def test_run_checks_resolved_command_against_current_policy(bulk, monkeypatch):
     from jailbee.web import actions
 
