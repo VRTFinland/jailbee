@@ -203,16 +203,19 @@ describe("SessionView live follow", () => {
         await wrapper.get("textarea").setValue("**bold**\nnext")
         await wrapper.get('[aria-label="Send message"]').trigger("click")
         await flushPromises()
-        expect(wrapper.text()).not.toContain("Delivered")
+        expect(wrapper.get('textarea').attributes('readonly')).toBeDefined()
+        expect(wrapper.get('[aria-label="Send message"]').attributes('disabled')).toBeDefined()
         await append(sessionKey, [{kind: "user", id: "u2", timestamp: null, html: "<p><strong>bold</strong><br>next</p>", text: "**bold**\nnext", meta: false, label: null, expandable: false}])
-        expect(wrapper.text()).toContain("Delivered")
+        expect(wrapper.get('textarea').attributes('readonly')).toBeUndefined()
+        expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('')
+        expect(wrapper.text()).not.toContain("Delivered")
         expect(fetchMock.mock.calls.some(call => String(call[0]).endsWith("/messages"))).toBe(true)
         delete transcript.chat
     })
     it("disables messaging when availability is absent", async () => {
         const {wrapper} = await mountLive("/repos/alpha/sessions/claude/s-1")
         expect(wrapper.get("textarea").attributes("disabled")).toBeDefined()
-        expect(wrapper.text()).toContain("Messaging is unavailable.")
+        expect(wrapper.get('[role="tooltip"]').text()).toBe("Messaging is unavailable.")
     })
 
     it("retains a refused message and shows its reason", async () => {
