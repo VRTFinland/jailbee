@@ -18,7 +18,7 @@ from tests_e2e.server import E2EServer
 
 @pytest.mark.parametrize("profile", ["normal", "eink"])
 def test_more_snapshot_submenu_uses_cli_question_over_real_socket(make_server: Callable[..., E2EServer], page: Page, profile: str) -> None:
-    server = make_server(action_policy=RemoteWebConfig(commands={"mode": "allowlist", "allow": ["snapshot restore"]}))
+    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="allowlist", allow=["snapshot restore"])))
     server.push(snapshot("alpha-one"))
     page.set_viewport_size({"width": 390, "height": 844})
     log_in_with_pin(page, server.url, server.pin.current)
