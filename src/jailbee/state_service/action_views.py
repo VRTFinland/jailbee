@@ -39,7 +39,11 @@ def account_rows(groups: list[RepoGroup], incus: Incus) -> list[dict[str, Any]]:
             continue
         cfg = load_repo_config(Path(group.repo_root))
         for adapter in pooled_adapters(cfg):
-            overview = build(adapter, cfg, gcfg, incus)
+            overview = build(
+                adapter, cfg, gcfg, incus,
+                allowed_prefixes=frozenset(prefixes),
+                allowed_containers=frozenset(containers),
+            )
             if overview.unreachable or not overview.containers_known:
                 raise ValueError(
                     "Account usage unavailable; retry when repository and container state "

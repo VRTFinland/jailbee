@@ -68,7 +68,7 @@ def test_scoped_account_query_rechecks_policy_and_filters_shared_group_usage(
     )
     monkeypatch.setattr(
         "jailbee.accounts.overview.build",
-        lambda *a: Overview(
+        lambda *a, **kw: Overview(
             (
                 Row(
                     "claude",

@@ -103,6 +103,36 @@ def _xdg(monkeypatch, tmp_path: Path):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
 
 
+def test_scoped_overview_never_reads_hidden_repos_holders_or_parked_store(
+    tmp_path: Path, mocker, monkeypatch
+) -> None:
+    cfg = _cfg(tmp_path, group="work")
+    hidden = tmp_path / "hidden"
+    _write_repo(hidden, shared=tmp_path / "shared")
+    _register("hidden", hidden)
+    _login_in(groups.group_dir("claude", "work"), "rt-work", account=ACCOUNT_BLOCK)
+    _login_in(groups.group_dir("claude", "private"), "rt-private")
+    original_read = Path.read_text
+
+    def scoped_read(path, *a, **kw):
+        assert not path.is_relative_to(hidden), "read hidden repository config"
+        assert not path.is_relative_to(groups.group_dir("claude", "private")), "read hidden holder"
+        return original_read(path, *a, **kw)
+
+    monkeypatch.setattr(Path, "read_text", scoped_read)
+    mocker.patch("jailbee.accounts.engine.parked_slots", side_effect=AssertionError("parked scan"))
+    mocker.patch("jailbee.accounts.overview._existing_group_dirs", side_effect=AssertionError("holder scan"))
+    result = accounts_overview.build(
+        CLAUDE, cfg, _gcfg(repos={"myrepo": "work", "hidden": "private"}),
+        _incus(mocker, [_raw("myrepo-a"), _raw("hidden-secret", "private")]),
+        allowed_prefixes=frozenset({"myrepo"}), allowed_containers=frozenset({"myrepo-a"}),
+    )
+    assert not result.unreachable
+    assert [(r.group, r.account, r.repos, r.containers) for r in result.rows] == [
+        ("work", "work@corp.com", ("myrepo",), ("myrepo-a",))
+    ]
+
+
 def test_a_group_row_names_the_login_from_the_holder_note(tmp_path: Path, mocker) -> None:
     cfg = _cfg(tmp_path, group="work")
     _login_in(groups.group_dir("claude", "work"), "rt-work", account=ACCOUNT_BLOCK)
