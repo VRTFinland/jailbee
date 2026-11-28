@@ -12,11 +12,11 @@ from jailbee.dashboard.menus import ATTACH_VERBS, actions_for_container
 from jailbee.remote_ssh.router import RouteError
 from jailbee.state_service.protocol import RunAction
 from jailbee.web import auth_admin
-from jailbee.web.protocol import ActionMenus, ActionRejected, ActionStarted, ActionState
+from jailbee.web.protocol import ActionMenus, ActionOutput, ActionRejected, ActionStarted, ActionState
 
 if TYPE_CHECKING:
     from jailbee.web.context import WebContext
-    from jailbee.web.protocol import RunMenuItem
+    from jailbee.web.protocol import DismissActions, RunMenuItem
 
 
 def section(verb: str) -> str:
@@ -51,6 +51,7 @@ class BrowserActions:
         self.answering: dict[int, int] = {}
         self.answer_rejections: dict[int, str | None] = {}
         self.visible_entries: set[int] = set()
+        self.dismissals: dict[int, tuple[str, str | None]] = {}
 
     def available(self) -> dict[str, list[tuple[str, str]]]:
         snapshot = self.ctx.hub.latest()
@@ -129,6 +130,33 @@ class BrowserActions:
             self.audit("action_refused", str(exc))
             return ActionRejected(request_id=message.request_id, reason=str(exc))
 
+    def dismiss(self, message: DismissActions) -> ActionRejected | None:
+        source = self.ctx.hub.source
+        entries = source.action_entries()
+        candidates = ([entries[message.entry_id]] if message.entry_id in entries else []) if message.entry_id is not None else list(entries.values())
+        if self.ctx.deps.action_policy.commands.mode == "disabled":
+            candidates = []
+        dismissed = 0
+        for entry in candidates:
+            try:
+                if not entry.finished or not self.ctx.scope.allows(entry.prefix):
+                    raise ValueError("Entry unavailable or still running")
+                check_dashboard_command(entry.argv, self.ctx.deps.action_policy,
+                    transport="web", excluded_prefixes=self.ctx.scope.excluded)
+                self.dismissals[entry.entry_id] = (message.request_id, source.action_rejection(entry.entry_id))
+                source.dismiss_action(entry.entry_id)
+                self.audit("action_dismiss", f"entry {entry.entry_id}")
+                dismissed += 1
+            except (ValueError, RouteError, RuntimeError, OSError) as exc:
+                self.audit("action_refused", f"dismiss {entry.entry_id}: {exc}")
+                if message.entry_id is not None:
+                    return ActionRejected(request_id=message.request_id, reason=str(exc))
+        if not dismissed and message.entry_id is not None or self.ctx.deps.action_policy.commands.mode == "disabled":
+            reason = "Entry unavailable or commands disabled"
+            self.audit("action_refused", reason)
+            return ActionRejected(request_id=message.request_id, reason=reason)
+        return None
+
     def set_attention(self, message: QuestionAttention) -> None:
         self.attention = message
         if message.interacted:
@@ -197,9 +225,17 @@ class BrowserActions:
         self.last_questions = comparable
         return [state]
 
-    def updates(self) -> list[ActionRejected | ActionState | QuestionRefused]:
+    def updates(self) -> list[ActionRejected | ActionState | ActionOutput | QuestionRefused]:
         source = self.ctx.hub.source
-        updates: list[ActionRejected | ActionState | QuestionRefused] = []
+        updates: list[ActionRejected | ActionState | ActionOutput | QuestionRefused] = []
+        for entry_id, (request_id, before) in list(self.dismissals.items()):
+            reason = source.action_rejection(entry_id)
+            if reason and reason != before:
+                self.dismissals.pop(entry_id)
+                self.audit("action_refused", f"dismiss {entry_id}: {reason}")
+                updates.append(ActionRejected(request_id=request_id, reason=reason))
+            elif entry_id not in source.action_entries():
+                self.dismissals.pop(entry_id)
         for entry_id, question_id in list(self.answering.items()):
             reason = source.action_rejection(entry_id)
             if reason and reason != self.answer_rejections.get(entry_id):
@@ -212,17 +248,38 @@ class BrowserActions:
                 self.rejections.add(entry_id)
                 self.audit("action_refused", reason)
                 updates.append(ActionRejected(request_id=request_id, reason=reason))
+        shared = source.action_entries()
         entries = [
             {"entry_id": entry.entry_id, "argv": entry.argv, "target": entry.target,
-             "origin": entry.origin, "state": entry.state, "finished": entry.finished,
+             "origin": entry.origin, "transport": entry.transport,
+             "state": entry.state, "finished": entry.finished,
              "status": entry.status, "refused": entry.refused, "error": entry.error,
              "output": entry.output}
-            for entry in source.action_entries().values() if self.ctx.scope.allows(entry.prefix)
+            for entry in shared.values() if self.ctx.scope.allows(entry.prefix)
         ]
-        self.visible_entries.update(entry.entry_id for entry in source.action_entries().values()
-                                    if self.ctx.scope.allows(entry.prefix))
+        self.visible_entries.update(entry["entry_id"] for entry in entries)
         state = ActionState(entries=entries)
-        if state != self.last_state:
+        previous = self.last_state
+        if state != previous:
             self.last_state = state
-            updates.append(state)
+            # A full replacement is the atomic connect/reconnect and metadata
+            # boundary. Output-only wakes can be much smaller; a changed retained
+            # prefix (truncation or source replay) must replace, never append.
+            def metadata(value: ActionState) -> list[dict[str, object]]:
+                return [{key: item for key, item in entry.items() if key != "output"}
+                        for entry in value.entries]
+
+            if previous is None or metadata(previous) != metadata(state):
+                updates.append(state)
+            else:
+                outputs = []
+                for old, new in zip(previous.entries, entries, strict=True):
+                    before, after = old["output"], new["output"]
+                    if before != after:
+                        append = after.startswith(before)
+                        outputs.append({"entry_id": new["entry_id"],
+                            "offset": len(before.encode("utf-16-le")) // 2 if append else 0,
+                            "text": after[len(before):] if append else after,
+                            "reset": not append})
+                updates.append(ActionOutput(outputs=outputs))
         return updates

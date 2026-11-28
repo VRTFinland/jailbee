@@ -58,7 +58,7 @@ TOTP_REPLAY_WINDOW = timedelta(seconds=90)
 TOTP_ISSUER = "JailBee"
 
 AuthEventKind = Literal[
-    "login", "login_failed", "backoff", "logout", "revoke", "key_added", "rename", "agent_message", "action_run", "action_refused", "question_answer", "question_cancel", "question_later"
+    "login", "login_failed", "backoff", "logout", "revoke", "key_added", "rename", "agent_message", "action_run", "action_refused", "action_dismiss", "question_answer", "question_cancel", "question_later"
 ]
 LoginMethod = Literal["pin", "totp", "fido2"]
 

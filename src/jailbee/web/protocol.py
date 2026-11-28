@@ -28,7 +28,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 # 12 adds per-surface card defaults, seen fields, and session context usage.
 # 13 adds per-interval fresh token deltas.
 # 14 adds opaque container action menus, run correlation and shared entry state.
-PROTOCOL_VERSION = 15
+PROTOCOL_VERSION = 16
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -109,6 +109,12 @@ class RunMenuItem(_Message):
     item_id: str = Field(min_length=1, max_length=128)
 
 
+class DismissActions(_Message):
+    type: Literal["dismiss_actions"] = "dismiss_actions"
+    request_id: str = Field(min_length=1, max_length=128)
+    entry_id: int | None = None
+
+
 class ActionMenus(_Message):
     type: Literal["action_menus"] = "action_menus"
     disabled: bool
@@ -130,6 +136,11 @@ class ActionRejected(_Message):
 class ActionState(_Message):
     type: Literal["action_state"] = "action_state"
     entries: list[dict[str, Any]]
+
+
+class ActionOutput(_Message):
+    type: Literal["action_output"] = "action_output"
+    outputs: list[dict[str, Any]]
 
 
 class AnswerQuestion(_Message):
@@ -199,6 +210,7 @@ ClientMessage = Annotated[
     | GetCardSettings
     | SetCardSettings
     | GetActionMenus
+    | DismissActions
     | AnswerQuestion
     | QuestionAttention
     | RunMenuItem,
@@ -214,6 +226,7 @@ _CLIENT: TypeAdapter[
     | GetCardSettings
     | SetCardSettings
     | GetActionMenus
+    | DismissActions
     | AnswerQuestion
     | QuestionAttention
     | RunMenuItem
@@ -230,6 +243,7 @@ def decode_client(
     | GetCardSettings
     | SetCardSettings
     | GetActionMenus
+    | DismissActions
     | AnswerQuestion
     | QuestionAttention
     | RunMenuItem
@@ -626,7 +640,7 @@ class SubscribeError(_Message):
 
 
 ServerMessageType = (
-    ActionMenus | ActionStarted | ActionRejected | ActionState | ActionQuestions | QuestionResolved | QuestionRefused |
+    ActionMenus | ActionStarted | ActionRejected | ActionState | ActionOutput | ActionQuestions | QuestionResolved | QuestionRefused |
     ServerHello
     | FrontPage
     | Status

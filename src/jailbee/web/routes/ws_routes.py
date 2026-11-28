@@ -28,6 +28,7 @@ from jailbee.web.protocol import (
     CLOSE_UNAUTHORIZED,
     PROTOCOL_VERSION,
     AnswerQuestion,
+    DismissActions,
     QuestionAttention,
     QuestionResolved,
     CardSettings,
@@ -257,6 +258,12 @@ async def _receive(
                         refusal = actions.answer(message)
                         if refusal is not None:
                             await outbox.send(refusal)
+                elif isinstance(message, DismissActions):
+                    if not await authorized():
+                        return
+                    refusal = actions.dismiss(message)
+                    if refusal is not None:
+                        await outbox.send(refusal)
                 elif isinstance(message, (GetActionMenus, RunMenuItem)):
                     if not await authorized():
                         return
