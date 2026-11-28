@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Page, expect
 
+from tests.web_fakes import wait_until
 from tests_e2e.flows import pause_reader_follow
 from tests_e2e.server import E2EServer
 from tests_e2e.test_answer_panel import open_questions
@@ -137,7 +138,7 @@ def test_questions_follow_answer_steps_and_reply_is_visible(
     page.set_viewport_size({"width": width, "height": 800})
     # E-ink deliberately holds new messages by default; exercise the opt-in follow path.
     page.add_init_script("localStorage.setItem('jailbee.einkFollow', '1')")
-    server, transcript, _ = open_questions(
+    server, transcript, incus = open_questions(
         page, make_server, tmp_path, monkeypatch, profile=profile
     )
     panel = page.get_by_role("complementary", name="Answer questions")
@@ -190,11 +191,9 @@ def test_questions_follow_answer_steps_and_reply_is_visible(
     expect(page.locator(".question-highlight").first).not_to_be_in_viewport()
     panel.locator(".question-title").click()
     placed("Choose a deployment.")
-    panel.get_by_role("button", name="Next (Enter)").click()
-    page.get_by_role("button", name="Send message").click()
-    expect(page.locator(".agent-composer").get_by_role("status")).to_have_text(
-        "Waiting for transcript"
-    )
+    panel.get_by_role("button", name="Send (Enter)").click()
+    wait_until(lambda: incus.exec_with_input.call_count == 1)
+    assert incus.exec_with_input.call_args.args[2] == "Q1: Operations\nQ12: a"
     with transcript.open("a") as stream:
         stream.write(record(3, "user", "Q1: Operations\nQ12: a"))
         stream.write(record(4, "assistant", "Reply after answers"))
