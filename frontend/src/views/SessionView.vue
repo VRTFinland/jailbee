@@ -273,23 +273,22 @@ async function sendAnswers(text: string) {
 let queuedQuestion: number | null = null
 const shownAnswerSets = new Set<string>()
 function showNewAnswerSet(index: number) {
-    const questions = answerSet.value?.questions
-    const source = questions?.find(question => !question.older)?.sourceId ?? questions?.[index]?.sourceId
-    if (!source) return
-    const key = JSON.stringify([answerSessionKey.value, source])
-    if (shownAnswerSets.has(key)) return
-    shownAnswerSets.add(key)
-    void showQuestion(index)
+    const keys = answerSequence.value?.sourceIds.map(source => JSON.stringify([answerSessionKey.value, source])) ?? []
+    if (!keys.length) return
+    const alreadyShown = keys.some(key => shownAnswerSets.has(key))
+    keys.forEach(key => shownAnswerSets.add(key))
+    // A merge extends the set already being edited; it is not a new arrival.
+    if (!alreadyShown) void showQuestion(index)
 }
 let highlighted: HTMLElement[] = []
 function clearQuestionHighlight() {
     highlighted.forEach(el => el.classList.remove("question-highlight"))
     highlighted = []
 }
-async function showQuestion(index: number) {
-    if (!positionReady) { queuedQuestion = index; return }
+async function showQuestion(index: number): Promise<boolean> {
+    if (!positionReady) { queuedQuestion = index; return false }
     const question = answerSet.value?.questions[index]
-    if (!question) return
+    if (!question) return false
     if (pending.value.some(entry => (entry.message_id ?? entry.id) === question.sourceId)) await applyPending()
     const message = answerSources.value.find(message => message.id === question.sourceId)
     clearQuestionHighlight()
@@ -298,24 +297,25 @@ async function showQuestion(index: number) {
         return prose ? [prose] : []
     })
     const sourceSet = message ? parseQuestionSet(message.text) : null
-    if (!sourceSet) return
+    if (!sourceSet) return false
     highlighted = questionBlocks(documents, sourceSet, question.sourceIndex)
     const blocks = highlighted
     const target = blocks[0]
-    if (!target) return
+    if (!target) return false
     highlighted.forEach(el => el.classList.add("question-highlight"))
     following.value = false
     if (eink.value) {
         answerJumpSpace.value = true
         await nextTick()
-        if (highlighted === blocks) scrollProgrammatically(() => pager.goToElement(target))
-        return
+        if (highlighted !== blocks) return false
+        scrollProgrammatically(() => pager.goToElement(target))
+        return true
     }
     answerJumpSpace.value = false
     await nextTick()
     measureComposer()
     await nextTick()
-    if (highlighted !== blocks) return
+    if (highlighted !== blocks) return false
     const top = target.getBoundingClientRect().top + window.scrollY
     const bottom = blocks[blocks.length - 1]!.getBoundingClientRect().bottom + window.scrollY
     const visibleBottom = readableBottom()
@@ -325,7 +325,9 @@ async function showQuestion(index: number) {
     // Only tall/near-end questions need more room than the normal composer clearance.
     answerJumpSpace.value = destination > document.documentElement.scrollHeight - window.innerHeight + 1
     await nextTick()
-    if (highlighted === blocks) scrollProgrammatically(() => window.scrollTo(0, destination))
+    if (highlighted !== blocks) return false
+    scrollProgrammatically(() => window.scrollTo(0, destination))
+    return true
 }
 
 const atTranscriptEnd = ref(false)
@@ -628,25 +630,26 @@ async function load() {
         await nextTick()
         pager.measure()
         measureVisibility()
+        let placedQuestion = false
         if (!positionReady) {
+            // Read the patched composer directly, rather than racing its visibility watcher.
+            const visible = composerEl.value?.visibleQuestion()
+            if (visible !== null && visible !== undefined) showNewAnswerSet(visible)
+            const index = queuedQuestion
+            queuedQuestion = null
+            positionReady = true
             const hash = route.hash ? route.hash.slice(1) : null
             const target = hash ? document.getElementById(hash) : null
             if (target) {
-                queuedQuestion = null
                 scrollProgrammatically(() => eink.value ? pager.goToElement(target) : target.scrollIntoView({block: "start"}))
-            } else if (queuedQuestion === null) {
-                scrollToEnd()
+            } else {
+                placedQuestion = index !== null && await showQuestion(index)
+                if (!placedQuestion) scrollToEnd()
             }
-            positionReady = true
         }
         measureVisibility()
-        following.value = atTranscriptEnd.value
+        following.value = !placedQuestion && atTranscriptEnd.value
         lastScrollY = window.scrollY
-        if (queuedQuestion !== null) {
-            const index = queuedQuestion
-            queuedQuestion = null
-            await showQuestion(index)
-        }
     } catch (e) {
         if (e instanceof Unauthorized) {
             await router.push({name: "login"})
@@ -684,8 +687,8 @@ watch(
 
 <template>
     <div :class="{'answer-jump-space': answerJumpSpace}" :style="{'--session-readable-top': `${readableTop}px`, '--composer-height': `${composerHeight}px`}">
-        <TitleBar @readable-top="readableTop = $event" @jump-to-end="jump('end')" :title="title" :crumbs="crumbs" context="session" :session="transcript ? {agent: transcript.agent, models: transcript.models, id: transcript.session_id} : null" :follow-count="followCount" :follow-attention="!following" :can-jump-to-end="!!transcript">
-            <StatusChip v-if="agentState" :status="agentState.status" :label="agentState.label" pulse />
+        <TitleBar @readable-top="readableTop = $event" @jump-to-end="jump('end')" :title="title" :crumbs="crumbs" context="session" :session="transcript ? {agent: transcript.agent, models: transcript.models, id: transcript.session_id} : null" :follow-count="followCount" :follow-attention="!following" :can-jump-to-end="!!transcript" v-slot="{iconOnlyStatus}">
+            <StatusChip v-if="agentState" :status="agentState.status" :label="agentState.label" :icon-only="iconOnlyStatus" pulse />
             <Button v-if="eink && transcript" class="page-indicator" variant="text" narrow aria-label="Jump to page" @click="openJump()">{{ pager.page.value + 1 }} / {{ pager.pageCount.value }}</Button>
             <span v-if="transcript" class="follow-indicator">
                 <IconButton icon="page-down" :label="followLabel" :variant="!following || !atTranscriptEnd || followCount ? 'tonal' : 'text'" @click="jump('end')" />

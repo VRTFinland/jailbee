@@ -30,6 +30,16 @@ def test_settings_drawer_elevation(logged_in: Page, theme: str, profile: str) ->
     assert drawer.evaluate("el => getComputedStyle(el).borderLeftColor") != "rgba(0, 0, 0, 0)"
     if theme == "eink" or profile == "eink":
         expect(drawer).to_have_css("box-shadow", "none")
+        hairline = drawer.evaluate("""el => {
+            const probe = document.createElement('span');
+            probe.style.color = el.closest('[data-theme="eink"]')
+                ? 'var(--md-hairline)' : 'var(--md-on-surface)';
+            el.append(probe);
+            const color = getComputedStyle(probe).color;
+            probe.remove();
+            return color;
+        }""")
+        expect(drawer).to_have_css("border-left-color", hairline)
     else:
         assert drawer.evaluate("el => getComputedStyle(el).boxShadow") != "none"
 

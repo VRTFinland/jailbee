@@ -30,10 +30,28 @@ const PROFILE_LABELS: Record<DisplayProfile, string> = {
 const props = defineProps<{inDrawer?: boolean}>()
 const dashboard = useDashboard()
 const router = useRouter()
+const logoutError = ref("")
+const logoutPending = ref(false)
 async function signOut() {
-    dashboard?.stop()
-    await logout()
-    await router.push({name: "login"})
+    if (logoutPending.value) return
+    logoutPending.value = true
+    logoutError.value = ""
+    try {
+        await logout()
+        dashboard?.stop()
+        if (props.inDrawer) {
+            const state = {...history.state}
+            delete state.jailbeeSettings
+            history.replaceState(state, "")
+            await router.replace({name: "login"})
+        } else {
+            await router.push({name: "login"})
+        }
+    } catch {
+        logoutError.value = "Could not log out. Please try again."
+    } finally {
+        logoutPending.value = false
+    }
 }
 const deviceName = ref("")
 const deviceError = ref("")
@@ -90,12 +108,13 @@ function number(event: Event): number {
         <fieldset>
             <legend>This session</legend>
             <form class="rename" @submit.prevent="saveDeviceName">
-                <Field v-model="deviceName" label="Name shown in quick settings and in jailbee remote web auth"
+                <Field v-model="deviceName" label="Name shown in Settings and in jailbee remote web auth"
                     name="device" autocomplete="off" :maxlength="100" :error="deviceError" />
                 <Button type="submit" variant="primary">Save name</Button>
             </form>
             <p v-if="deviceSaved" class="muted" role="status">Saved.</p>
-            <Button @click="signOut">Log out</Button>
+            <p v-if="logoutError" role="alert">{{ logoutError }}</p>
+            <Button :disabled="logoutPending" @click="signOut">Log out</Button>
         </fieldset>
 
         <fieldset>

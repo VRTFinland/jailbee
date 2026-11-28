@@ -2,6 +2,7 @@ import {beforeEach, describe, expect, it, vi} from "vitest"
 import {flushPromises, mount} from "@vue/test-utils"
 import {Dashboard, DASHBOARD, type SocketLike} from "../dashboard"
 import SettingsView from "./SettingsView.vue"
+import SettingsPanel from "../components/SettingsPanel.vue"
 import {readItem} from "../storage"
 import {reloadSettings, settings, startSettings} from "../settings"
 
@@ -95,7 +96,7 @@ describe("SettingsView", () => {
     it("signs out from settings and disconnects the dashboard", async () => {
         const fetchMock = vi.fn(async (url: string) => url === "/api/session"
             ? new Response(JSON.stringify({device_name: "Reader"}), {status: 200})
-            : new Response(null, {status: 204}))
+            : new Response(JSON.stringify({ok: true}), {status: 200}))
         vi.stubGlobal("fetch", fetchMock)
         const {createMemoryHistory, createRouter} = await import("vue-router")
         const router = createRouter({history: createMemoryHistory(), routes: [
@@ -119,6 +120,54 @@ describe("SettingsView", () => {
         wrapper.unmount()
     })
 
+    it("replaces the drawer history entry when logout succeeds", async () => {
+        vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(JSON.stringify(url === "/api/session" ? {device_name: "Reader"} : {ok: true}), {status: 200})))
+        const {createMemoryHistory, createRouter} = await import("vue-router")
+        const router = createRouter({history: createMemoryHistory(), routes: [
+            {path: "/", name: "front", component: {template: "<div />"}},
+            {path: "/login", name: "login", component: {template: "<div />"}},
+        ]})
+        await router.push("/")
+        history.replaceState({...history.state, jailbeeSettings: "/"}, "")
+        const wrapper = mount(SettingsPanel, {props: {inDrawer: true}, global: {plugins: [router]}})
+        await flushPromises()
+        await wrapper.findAll("button").find(item => item.text() === "Log out")!.trigger("click")
+        await flushPromises()
+        expect(router.currentRoute.value.name).toBe("login")
+        expect(history.state.jailbeeSettings).toBeUndefined()
+        wrapper.unmount()
+    })
+
+    it("reports a failed logout and lets the user retry without disconnecting", async () => {
+        const fetchMock = vi.fn(async (url: string) => url === "/api/session"
+            ? new Response(JSON.stringify({device_name: "Reader"}), {status: 200})
+            : new Response("Unavailable", {status: 503}))
+        vi.stubGlobal("fetch", fetchMock)
+        const {createMemoryHistory, createRouter} = await import("vue-router")
+        const router = createRouter({history: createMemoryHistory(), routes: [
+            {path: "/", name: "front", component: {template: "<div />"}},
+            {path: "/settings", component: SettingsView},
+            {path: "/login", name: "login", component: {template: "<div />"}},
+        ]})
+        await router.push("/settings")
+        const stop = vi.fn()
+        const dashboard = new Dashboard((): SocketLike => ({start() {}, stop, send() {}}))
+        dashboard.start()
+        const wrapper = mount(SettingsView, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}, stubs: {QuickSettings: true}}})
+        await flushPromises()
+        const button = wrapper.findAll("button").find(item => item.text() === "Log out")!
+        await button.trigger("click")
+        await flushPromises()
+        expect(wrapper.get('[role="alert"]').text()).toContain("log out")
+        expect(stop).not.toHaveBeenCalled()
+        expect(router.currentRoute.value.path).toBe("/settings")
+        expect(button.attributes("disabled")).toBeUndefined()
+        await button.trigger("click")
+        await flushPromises()
+        expect(fetchMock.mock.calls.filter(([url]) => url === "/api/logout")).toHaveLength(2)
+        wrapper.unmount()
+    })
+
     describe("session name", () => {
         function stubSessionFetch(name: string) {
             const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
@@ -137,7 +186,7 @@ describe("SettingsView", () => {
             const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}})
             await flushPromises()
             const input = wrapper.get("input[name=device]")
-            expect(wrapper.text()).toContain("Name shown in quick settings and in jailbee remote web auth")
+            expect(wrapper.text()).toContain("Name shown in Settings and in jailbee remote web auth")
             expect((input.element as HTMLInputElement).value).toBe("Firefox on Linux")
             expect(input.attributes("placeholder")).toBeUndefined()
         })

@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import {computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch} from "vue"
+import {nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue"
 import QuickSettings from "./QuickSettings.vue"
 import Icon from "./ui/Icon.vue"
 import {settings} from "../settings"
 import type {RouteLocationRaw} from "vue-router"
 
 const props = defineProps<{title: string; crumbs?: {label: string; to: RouteLocationRaw}[]; context?: "containers" | "session" | null; session?: {agent: string; models: string[]; id: string} | null; followCount?: number; followAttention?: boolean; canJumpToEnd?: boolean}>()
-provide("titleBarIconStatus", computed(() => props.context === "session"))
 const emit = defineEmits<{"readable-top": [bottom: number]; "jump-to-end": []}>()
 const bar = ref<HTMLElement | null>(null)
 let observer: ResizeObserver | null = null
@@ -46,7 +45,7 @@ onBeforeUnmount(() => {
             </template>
             <h1 :title="session ? `${title}\nAgent: ${session.agent}\nModels: ${session.models.join(', ')}\nSession ID: ${session.id}` : title" :aria-label="title" aria-current="page">{{ title }}</h1>
         </nav>
-        <slot />
+        <slot :icon-only-status="context === 'session'" />
         <QuickSettings class="title-menu" :context="context" :session="session" />
     </header>
     <QuickSettings v-else :context="context" :session="session" :parent="crumbs?.at(-1)" :follow-count="followCount" :follow-attention="followAttention" :can-jump-to-end="canJumpToEnd" @jump-to-end="emit('jump-to-end')" />

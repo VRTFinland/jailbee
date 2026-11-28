@@ -211,7 +211,7 @@ def test_registered_security_key_updates_its_counter_and_refuses_a_clone(
 
         expect(page.get_by_role("heading", name="JailBee", exact=True)).to_be_visible()
         open_settings_overlay(page)
-        expect(page.get_by_label("Name shown in quick settings")).to_have_value(
+        expect(page.get_by_label("Name shown in Settings")).to_have_value(
             re.compile(r"^Chrome on ")
         )
         page.keyboard.press("Escape")

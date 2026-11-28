@@ -31,7 +31,7 @@ const STATUSES: Record<StatusName, {icon: IconName; text: string}> = {
 // reads the same in e-ink, where every chip is black on white with a hairline.
 // A status this chip does not know (`unknown`, or a raw wire value that
 // slipped past `status.ts`) is a neutral chip with its words and no icon.
-import {computed, inject, type ComputedRef} from "vue"
+import {computed} from "vue"
 import Icon from "./Icon.vue"
 
 const props = defineProps<{
@@ -46,14 +46,13 @@ const props = defineProps<{
     iconOnly?: boolean
 }>()
 const known = computed(() => Object.hasOwn(STATUSES, props.status) ? STATUSES[props.status as StatusName] : null)
-const titleBarIconStatus = inject<ComputedRef<boolean> | null>("titleBarIconStatus", null)
-const iconOnly = computed(() => (props.iconOnly || !!titleBarIconStatus?.value) && !!known.value)
+const iconOnly = computed(() => props.iconOnly && !!known.value)
 const text = computed(() => props.label ?? known.value?.text ?? props.status)
 </script>
 
 <template>
     <span class="status-chip" :data-pulse="pulse || undefined" :data-emphasis="emphasis || undefined" :data-status="known ? status : 'unknown'"
-        :aria-label="iconOnly ? text : undefined" :title="iconOnly ? text : undefined"
+        :role="iconOnly ? 'img' : undefined" :aria-label="iconOnly ? text : undefined" :title="iconOnly ? text : undefined"
         ><Icon v-if="known" :name="known.icon" size="small" /><span v-if="!iconOnly" class="status-chip-text">{{ text }}</span></span>
 </template>
 

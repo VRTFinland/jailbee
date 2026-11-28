@@ -5,6 +5,7 @@ withDefaults(defineProps<{
     to?: RouteLocationRaw
     as?: "div" | "label"
     selected?: boolean
+    current?: boolean
     sectionStart?: boolean
 }>(), {action: false, as: "div", selected: undefined, sectionStart: false})
 defineEmits<{click: [event: MouseEvent]}>()
@@ -12,7 +13,7 @@ defineEmits<{click: [event: MouseEvent]}>()
 
 <template>
     <component :is="to ? RouterLink : action ? 'button' : as" :to="to" class="ui-menu-row ui-option" :class="{'ui-state-layer ui-focus-ring': action || to}"
-        :type="action ? 'button' : undefined" :aria-pressed="selected" :data-state="selected ? 'checked' : undefined"
+        :type="action ? 'button' : undefined" :aria-pressed="selected" :aria-current="current || undefined" :data-state="selected || current ? 'checked' : undefined"
         :data-section-start="sectionStart || undefined" @click="$emit('click', $event)"><slot /></component>
 </template>
 

@@ -86,10 +86,13 @@ watch(() => props.set?.questions.find(q => q.sourceId && !q.older)?.sourceId, (i
 watch(() => props.answerKey, () => { if (props.set) { mode.value = 'answer'; pendingAnswer.value = false } })
 watch(() => props.set, (set, old) => { if (set && !old) mode.value = 'answer'; if (!set) { mode.value = 'message'; pendingAnswer.value = false } })
 const answerPanel = ref<InstanceType<typeof AnswerPanel> | null>(null)
-watch(() => [expanded.value, mode.value, props.answerKey, props.set?.questions.find(q => q.sourceId && !q.older)?.sourceId] as const, async () => {
-    await nextTick()
-    if (expanded.value && mode.value === 'answer' && props.set && answerPanel.value) emit('answer-visible', answerPanel.value.currentStep())
-}, {immediate: true, flush: 'post'})
+function visibleQuestion(): number | null {
+    return expanded.value && mode.value === 'answer' && props.set && answerPanel.value ? answerPanel.value.currentStep() : null
+}
+watch(() => [expanded.value, mode.value, props.answerKey, props.set?.questions.find(q => q.sourceId && !q.older)?.sourceId, answerPanel.value] as const, () => {
+    const index = visibleQuestion()
+    if (index !== null) emit('answer-visible', index)
+}, {flush: 'post'})
 async function focusMessage() {
     mode.value = 'message'
     if (!expanded.value) await toggle(true)
@@ -103,7 +106,7 @@ async function openAnswers() {
     await answerPanel.value?.openAnswers()
 }
 function clearPendingAnswer() { pendingAnswer.value = false }
-defineExpose({focusMessage, openAnswers, clearPendingAnswer})
+defineExpose({focusMessage, openAnswers, clearPendingAnswer, visibleQuestion})
 async function toggle(value: boolean) {
     if (!value && !freshResult.value) resultDismissed.value = true
     expanded.value = value
