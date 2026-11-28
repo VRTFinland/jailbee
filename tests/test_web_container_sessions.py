@@ -567,6 +567,45 @@ def test_upload_limits_apply_to_received_bytes(home, monkeypatch, failure, lengt
     incus.exec_bytes.assert_not_called()
 
 
+@pytest.mark.parametrize("limit", ["file", "request"])
+def test_upload_stream_stops_before_reading_beyond_limit(home, monkeypatch, limit):
+    import asyncio
+    from unittest.mock import Mock
+
+    import httpx
+
+    from jailbee.config.models_remote import RemoteWebUploadsConfig
+
+    incus = Mock()
+    monkeypatch.setattr("jailbee.web.chat.target", lambda *args: (None, incus, "alpha-1"))
+    pin = PinHolder(generate=pin_sequence())
+    deps = WebDeps(snapshot_source=FakeSourceFactory(), engine=get_engine(), pin=pin,
+                   uploads=RemoteWebUploadsConfig(max_file_mib=1, max_request_mib=2 if limit == "file" else 1),
+                   agent_homes={"alpha": [("claude", home)]}.get)
+    app = create_app(deps)
+    chunks_read = 0
+
+    async def body():
+        nonlocal chunks_read
+        yield b'--test\r\nContent-Disposition: form-data; name="files"; filename="a"\r\n\r\n'
+        for _ in range(17):
+            chunks_read += 1
+            yield b"x" * 65536
+        raise AssertionError("Read beyond the first chunk exceeding the upload limit")
+
+    async def post(token):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver") as async_client:
+            return await async_client.post(f"/api/repos/alpha/sessions/claude/{SESSION_A}/messages",
+                                           content=body(), headers={"Authorization": f"Bearer {token}", "content-type": "multipart/form-data; boundary=test"})
+
+    with TestClient(app) as client:
+        token = client.post("/api/auth", json={"method": "pin", "pin": pin.current, "device_name": "reader"}).json()["token"]
+        response = asyncio.run(post(token))
+    assert response.status_code == 413
+    assert chunks_read <= 17
+    incus.exec_bytes.assert_not_called()
+
+
 @pytest.mark.parametrize("fail_write", [True, False, "timeout"])
 def test_upload_failure_cleanup_and_paste_semantics(home, monkeypatch, fail_write):
     from unittest.mock import Mock
