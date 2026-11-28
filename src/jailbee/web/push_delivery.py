@@ -20,21 +20,23 @@ log = logging.getLogger(__name__)
 
 
 def notification_payload(notice: UserNotification) -> dict[str, Any]:
+    """The push message. Its URL is relative to the service worker's scope (the
+    app's own path), so a dashboard behind a sub-path reverse proxy still works."""
     if (
         notice.session
         and notice.agent
         and notice.prefix
         and notice.type in {"waiting", "questions", "agent"}
     ):
-        url = "/#/repos/{}/sessions/{}/{}".format(
+        url = "./#/repos/{}/sessions/{}/{}".format(
             *(quote(v, safe="") for v in (notice.prefix, notice.agent, notice.session))
         )
         if notice.type == "questions":
             url += "?answers=1"
     elif notice.container:
-        url = "/#/containers/" + quote(notice.container, safe="")
+        url = "./#/containers/" + quote(notice.container, safe="")
     else:
-        url = "/#/"  # a repo-free action: no container to open
+        url = "./#/"  # a repo-free action: no container to open
     if notice.type in ONE_SHOT_TYPES:
         # Nothing else resolves a one-shot notice: the app resolves this key
         # once it is open and authenticated.

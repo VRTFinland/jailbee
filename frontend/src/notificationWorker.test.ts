@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
 import {expect, it, vi} from 'vitest'
 
-it('shows the stable push tag and navigates an existing app window on click', async () => {
+it('resolves the scope-relative push URL under a sub-path proxy and navigates an existing app window on click', async () => {
     const handlers: Record<string, (event: unknown) => void> = {}
     const showNotification = vi.fn()
     const navigate = vi.fn().mockResolvedValue(undefined)
@@ -13,18 +13,18 @@ it('shows the stable push tag and navigates an existing app window on click', as
     runInNewContext(readFileSync('public/notification-worker.js', 'utf8'), {
         URL, self: {addEventListener: (name: string, callback: (event: unknown) => void) => handlers[name] = callback,
             location: {origin: 'https://dashboard.example'},
-            registration: {scope: 'https://dashboard.example/', showNotification}, clients: {matchAll, openWindow}},
+            registration: {scope: 'https://dashboard.example/jb/', showNotification}, clients: {matchAll, openWindow}},
     })
     let pending: Promise<unknown> = Promise.resolve()
-    handlers.push!({data: {json: () => ({kind: 'notification', tag: 'waiting:s', title: 'Needs input', body: 'Help', url: '/#/repos/alpha/sessions/claude/s'})}, waitUntil: (promise: Promise<unknown>) => pending = promise})
+    handlers.push!({data: {json: () => ({kind: 'notification', tag: 'waiting:s', title: 'Needs input', body: 'Help', url: './#/repos/alpha/sessions/claude/s'})}, waitUntil: (promise: Promise<unknown>) => pending = promise})
     await pending
-    expect(showNotification).toHaveBeenCalledWith('Needs input', {body: 'Help', tag: 'waiting:s', data: {url: 'https://dashboard.example/#/repos/alpha/sessions/claude/s'}})
-    matchAll.mockResolvedValue([{url: 'https://dashboard.example/#/', navigate, focus}])
+    expect(showNotification).toHaveBeenCalledWith('Needs input', {body: 'Help', tag: 'waiting:s', data: {url: 'https://dashboard.example/jb/#/repos/alpha/sessions/claude/s'}})
+    matchAll.mockResolvedValue([{url: 'https://dashboard.example/jb/#/', navigate, focus}])
     const close = vi.fn()
-    handlers.notificationclick!({notification: {close, data: {url: 'https://dashboard.example/#/repos/alpha/sessions/claude/s'}}, waitUntil: (promise: Promise<unknown>) => pending = promise})
+    handlers.notificationclick!({notification: {close, data: {url: 'https://dashboard.example/jb/#/repos/alpha/sessions/claude/s'}}, waitUntil: (promise: Promise<unknown>) => pending = promise})
     await pending
     expect(close).toHaveBeenCalled()
-    expect(navigate).toHaveBeenCalledWith('https://dashboard.example/#/repos/alpha/sessions/claude/s')
+    expect(navigate).toHaveBeenCalledWith('https://dashboard.example/jb/#/repos/alpha/sessions/claude/s')
     expect(focus).toHaveBeenCalled()
     expect(openWindow).not.toHaveBeenCalled()
 })

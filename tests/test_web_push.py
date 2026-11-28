@@ -222,7 +222,7 @@ def test_push_delivers_without_tabs_and_filters_replay_settings_and_visibility(
             "tag": "waiting:s",
             "title": "Needs Bash permission",
             "body": "Please help",
-            "url": "/#/repos/alpha/sessions/claude/s",
+            "url": "./#/repos/alpha/sessions/claude/s",
         }
         with client.websocket_connect("/api/ws") as ws:
             ws.send_json({"type": "auth", "v": PROTOCOL_VERSION, "token": token})
@@ -326,3 +326,12 @@ def test_a_repo_free_action_notice_clicks_through_to_the_dashboard_root() -> Non
     url = _payload_url(type="action_succeeded", container="", prefix="")
     assert url.split("?")[0].endswith("/#/")
     assert "containers" not in url
+
+
+def test_push_urls_are_relative_to_the_worker_scope_for_sub_path_proxies() -> None:
+    for changes in (
+        {"type": "waiting", "session": "s", "agent": "claude"},
+        {"type": "child"},
+        {"type": "action_failed", "container": ""},
+    ):
+        assert _payload_url(**changes).startswith("./#/")

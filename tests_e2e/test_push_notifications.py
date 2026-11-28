@@ -75,7 +75,7 @@ def test_worker_push_shows_tag_and_click_opens_session(
                     "tag": "waiting:s",
                     "title": "Needs input",
                     "body": "Ready",
-                    "url": f"/#/repos/alpha/sessions/claude/{session_id}",
+                    "url": f"./#/repos/alpha/sessions/claude/{session_id}",
                 }
             ),
         },

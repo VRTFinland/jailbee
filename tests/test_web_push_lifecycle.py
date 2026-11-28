@@ -78,7 +78,7 @@ def test_resolution_closes_only_previously_notified_devices_despite_filters(tmp_
                 "tag": "waiting:s",
                 "title": "Needs input",
                 "body": "Help",
-                "url": "/#/containers/alpha-one",
+                "url": "./#/containers/alpha-one",
             },
             {"kind": "close", "tag": "waiting:s"},
         ]
