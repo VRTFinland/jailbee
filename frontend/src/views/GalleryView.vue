@@ -357,6 +357,10 @@ function typeStyle(token: string): Record<string, string> {
                         <AnswerPanel :set="mergedQuestions" :available="true" initial-open />
                     </div>
                     <div class="group">
+                        <h3 class="group-title">Images</h3>
+                        <TranscriptImage url="/icon-192.png" />
+                    </div>
+                    <div class="group">
                         <h3 class="group-title">Reader</h3>
                         <ReaderShortcuts><template #trigger><Button>Keyboard shortcuts</Button></template></ReaderShortcuts>
                         <AgentComposer :available="true" :initial-expanded="true" />
@@ -410,10 +414,6 @@ function typeStyle(token: string): Record<string, string> {
                     <div class="group">
                         <h3 class="group-title">Answer discard confirmation</h3>
                         <AnswerPanel :set="sampleQuestions" :available="true" initial-open />
-                    </div>
-                    <div class="group">
-                        <h3 class="group-title">Images</h3>
-                        <TranscriptImage url="/icon-192.png" />
                     </div>
                 </section>
             </template>
