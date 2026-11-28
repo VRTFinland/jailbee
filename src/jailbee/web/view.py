@@ -244,12 +244,13 @@ def _card(info: ContainerInfo, snapshot: Snapshot, now: datetime) -> ContainerCa
         if summary.agent == "claude"
         for mark in summary.sessions
     ]
-    fresh = [mark.fresh_tokens for mark in marks if mark.fresh_tokens is not None]
+    from jailbee.state_service.history import aggregate_fresh_tokens
+
     cached = [mark.cache_read_tokens for mark in marks if mark.cache_read_tokens is not None]
     return ContainerCard(
         sessions=sessions,
         context=context,
-        fresh_tokens=sum(fresh) if fresh else None,
+        fresh_tokens=aggregate_fresh_tokens(info.agent_status),
         cache_read_tokens=sum(cached) if cached else None,
         history=[
             HistorySample(
@@ -257,6 +258,7 @@ def _card(info: ContainerInfo, snapshot: Snapshot, now: datetime) -> ContainerCa
                 cpu_percent=sample.cpu_percent,
                 memory_bytes=sample.memory_bytes,
                 agent_state=sample.agent_state,
+                fresh_tokens=sample.fresh_tokens,
             )
             for sample in snapshot.resource_history.get(info.name, [])
         ],

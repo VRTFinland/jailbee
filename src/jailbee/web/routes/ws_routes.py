@@ -192,6 +192,7 @@ async def _details(ctx: WebContext, request: ContainerDetailsRequest, outbox: _O
                         cpu_percent=s.cpu_percent,
                         memory_bytes=s.memory_bytes,
                         agent_state=s.agent_state,
+                        fresh_tokens=s.fresh_tokens,
                     )
                     for s in reply.samples
                 ],

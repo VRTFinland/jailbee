@@ -125,5 +125,9 @@ def test_token_totals_on_card_and_details(server: E2EServer, browser: Browser, t
         ring.tap() if touch else ring.click()
         panel = page.get_by_role("dialog", name="main", exact=True)
         expect(panel.get_by_label("Fresh tokens 1200000, cache-read tokens 350000")).to_be_visible()
+        chart = panel.get_by_role("img", name="Token rate history, 1 samples. Use arrow keys to inspect.")
+        expect(chart).to_be_visible()
+        panel.get_by_text("Token rate samples").click()
+        expect(panel.get_by_role("table", name="Token rate history")).to_contain_text("unknown")
     finally:
         context.close()

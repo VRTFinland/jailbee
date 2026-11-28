@@ -107,7 +107,7 @@ const DETAILS_SAMPLE: ContainerDetailsView = {
         memory: {used_bytes: 1073741824, limit_bytes: 2147483648, load_level: 'mid'},
         sessions: [{agent: 'agent', state: 'waiting', activity_age_seconds: 120, latest_task: 'Review the migration', context_tokens: 143000, context_window: 200000, context_level: 'warn'},
             {agent: 'agent', state: 'busy', activity_age_seconds: 10, latest_task: 'Run targeted tests', context_tokens: 310000, context_window: 1000000, context_level: 'high'}]},
-    history: [0, 20, 40, 60, 80].map((second, i) => ({at: new Date(Date.UTC(2026, 10, 27, 12, 0, second)).toISOString(), agent_state: ["busy", "waiting", null, "error", "idle"][i], cpu_percent: [80, 160, null, 320, 380][i], memory_bytes: [536870912, 805306368, null, 1073741824, 1073741824][i]})),
+    history: [0, 20, 40, 60, 80].map((second, i) => ({at: new Date(Date.UTC(2026, 10, 27, 12, 0, second)).toISOString(), agent_state: ["busy", "waiting", null, "error", "idle"][i], fresh_tokens: [100000, 120000, null, 150000, 180000][i], cpu_percent: [80, 160, null, 320, 380][i], memory_bytes: [536870912, 805306368, null, 1073741824, 1073741824][i]})),
 }
 const EMPTY_DETAILS: ContainerDetailsView = {...DETAILS_SAMPLE, name: 'sample-stopped', base_image: null, uptime_seconds: null,
     card: {...DETAILS_SAMPLE.card, fresh_tokens: null, cache_read_tokens: null, sessions: [], cpu: {percent: null, limit_cores: null, load_level: 'ok'},

@@ -248,6 +248,7 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
                     [100] if seq == 1 else [100, 200] if seq == 2 else [200, 300]
                 )
                 assert card["history"][-1]["agent_state"] == "waiting"
+                assert card["history"][-1]["fresh_tokens"] == (300 if seq == 1 else 100)
                 assert card["fresh_tokens"] == (300 if seq == 1 else 100)
                 assert card["cache_read_tokens"] == (1200 if seq == 1 else 500)
                 assert card["context"]["context_tokens"] == 300000
@@ -283,6 +284,7 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
             assert [s["cpu_percent"] for s in reply["details"]["history"]] == [200, 300]
             assert [s["memory_bytes"] for s in reply["details"]["history"]] == [2048, 3072]
             assert [s["agent_state"] for s in reply["details"]["history"]] == ["waiting", "waiting"]
+            assert [s["fresh_tokens"] for s in reply["details"]["history"]] == [100, 100]
             for name in ("missing", "secret-one"):
                 ws.send_json(
                     {

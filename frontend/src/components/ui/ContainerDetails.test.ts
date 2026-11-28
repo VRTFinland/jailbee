@@ -14,6 +14,18 @@ const details: ContainerDetailsView = {
 }
 
 describe('container token details', () => {
+    it('renders an inspectable rate in tokens per second', async () => {
+        const value = {...details, history: [
+            {at: '2026-01-01T00:00:00Z', cpu_percent: null, memory_bytes: null, fresh_tokens: 100},
+            {at: '2026-01-01T00:00:10Z', cpu_percent: null, memory_bytes: null, fresh_tokens: 200},
+        ], card: {...details.card, fresh_tokens: 200}}
+        const view = mount(ContainerDetails, {props: {details: value, fields: ['tokens']}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
+        expect(view.find('[aria-label="Token rate history, 2 samples. Use arrow keys to inspect."]').exists()).toBe(true)
+        expect(view.text()).toContain('10 tok/s')
+        expect(view.text()).not.toContain('limit host')
+        await view.get('summary').trigger('click')
+        expect(view.text()).toContain('10 tok/s')
+    })
     it('shows independent fresh and cache totals when enabled', () => {
         const value = {...details, card: {...details.card, fresh_tokens: 1200000, cache_read_tokens: 150000}}
         const view = mount(ContainerDetails, {props: {details: value, fields: ['tokens']}, global: {plugins: [createAppRouter(createMemoryHistory())]}})

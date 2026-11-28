@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, onBeforeUnmount, onMounted, ref} from "vue"
-const props = defineProps<{label: string; samples: {at: string; value: number | null}[]; value: number | null; limit: number | null; unit: string; compact?: boolean}>()
+const props = defineProps<{label: string; samples: {at: string; value: number | null}[]; value: number | null; limit: number | null; unit: string; compact?: boolean; hideLimit?: boolean}>()
 const active = ref<number | null>(null)
 const inspected = ref<{at: string; value: number | null; time: number} | null>(null)
 function select(index: number | null) { active.value = index; inspected.value = index === null ? null : points.value[index] ?? null }
@@ -57,7 +57,7 @@ function format(value: number | null) { return value === null ? 'unknown' : `${N
 </script>
 <template>
     <figure ref="figure" :class="{compact}" @click.stop>
-        <figcaption v-if="!compact">{{ label }}: {{ format(value) }} · limit {{ limit === null ? 'host / not set' : format(limit) }}</figcaption>
+        <figcaption v-if="!compact">{{ label }}: {{ format(value) }}<template v-if="!hideLimit"> · limit {{ limit === null ? 'host / not set' : format(limit) }}</template></figcaption>
         <svg ref="chart" viewBox="0 0 100 40" preserveAspectRatio="none" tabindex="0" :role="compact ? 'button' : 'img'" :aria-expanded="compact ? detailsOpen : undefined" :aria-label="`${label} history, ${samples.length} samples. Use arrow keys to inspect.${compact ? ' Press Enter to show samples.' : ''}`"
             @pointermove="inspect" @pointerleave="select(null)" @focus="select(points.length ? 0 : null)" @keydown="step" @click.stop="compact && (detailsOpen = !detailsOpen)" @keydown.enter.prevent="compact && (detailsOpen = !detailsOpen)" @keydown.space.prevent="compact && (detailsOpen = !detailsOpen)">
             <path v-for="(path, i) in segments" :key="i" :d="path" />

@@ -39,6 +39,7 @@ class ResourceHistory:
                         info.cpu_percent,
                         info.memory_usage,
                         aggregate_state(info.agent_status),
+                        aggregate_fresh_tokens(info.agent_status),
                     )
                 )
                 while samples and samples[0].at < cutoff:
@@ -72,9 +73,21 @@ class ResourceHistory:
                     last.agent_state
                     if not gap and all(s.agent_state is not None for s in bucket)
                     else None,
+                    last.fresh_tokens
+                    if not gap and all(s.fresh_tokens is not None for s in bucket)
+                    else None,
                 )
             )
         return result
+
+
+def aggregate_fresh_tokens(summaries: tuple[AgentSummary, ...]) -> int | None:
+    values = [
+        mark.fresh_tokens
+        for summary in summaries if summary.agent == "claude"
+        for mark in summary.sessions if mark.fresh_tokens is not None
+    ]
+    return sum(values) if values else None
 
 
 def aggregate_state(summaries: tuple[AgentSummary, ...]) -> str | None:
