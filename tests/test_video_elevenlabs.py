@@ -168,7 +168,9 @@ def test_continuity_uses_episode_neighbours_even_for_single_scene(
     )
     scenes = tuple(
         pipeline.Scene(str(i), tmp_path / "page", text, ("main",))
-        for i, text in enumerate(("a" * 55 + "[tag]" + "a" * 55, "middle", "b" * 55 + "[tag]" + "b" * 55))
+        for i, text in enumerate(
+            ("a" * 55 + "[tag]" + "a" * 55, "middle", "b" * 55 + "[tag]" + "b" * 55)
+        )
     )
     episode = pipeline.Episode("test", pipeline.TTS(), scenes)
     render.ensure_clips(episode, [scenes[1]], dry_run=False)
@@ -293,10 +295,15 @@ def test_dry_run_lists_missing_scenes_and_estimates_cost(
 
 @pytest.mark.parametrize(
     "model,limit",
-    [("eleven_v3", 5000), ("eleven_multilingual_v2", 10000),
-     ("eleven_flash_v2_5", 40000), ("eleven_flash_v2", 30000),
-     ("eleven_multilingual_v1", 10000), ("eleven_english_sts_v2", 10000),
-     ("eleven_english_sts_v1", 10000)],
+    [
+        ("eleven_v3", 5000),
+        ("eleven_multilingual_v2", 10000),
+        ("eleven_flash_v2_5", 40000),
+        ("eleven_flash_v2", 30000),
+        ("eleven_multilingual_v1", 10000),
+        ("eleven_english_sts_v2", 10000),
+        ("eleven_english_sts_v1", 10000),
+    ],
 )
 def test_model_limits_reject_overlong_text_before_post(model, limit) -> None:
     import elevenlabs
@@ -380,10 +387,21 @@ def test_transport_error_names_scene_without_key(error) -> None:
         None,
         {},
         {"alignment": None},
-        {"alignment": {"characters": ["x"], "character_start_times_seconds": [],
-                       "character_end_times_seconds": [1]}},
-        {"alignment": {"characters": [], "character_start_times_seconds": [],
-                       "character_end_times_seconds": []}, "audio_base64": "not base64!"},
+        {
+            "alignment": {
+                "characters": ["x"],
+                "character_start_times_seconds": [],
+                "character_end_times_seconds": [1],
+            }
+        },
+        {
+            "alignment": {
+                "characters": [],
+                "character_start_times_seconds": [],
+                "character_end_times_seconds": [],
+            },
+            "audio_base64": "not base64!",
+        },
     ],
 )
 def test_malformed_response_names_scene(payload) -> None:
@@ -431,8 +449,9 @@ def test_alignment_items_can_contain_multiple_codepoints() -> None:
             "character_end_times_seconds": [0.2, 0.4, 0.5, 0.8, 1],
         },
     }
-    audio, words = elevenlabs.synthesize("éx [pause]y", pipeline.TTS(), "key", "hook",
-                                         post=lambda *a: payload)
+    audio, words = elevenlabs.synthesize(
+        "éx [pause]y", pipeline.TTS(), "key", "hook", post=lambda *a: payload
+    )
     assert audio == b"hello"
     assert words == [pipeline.Word("éx", 0, 0.4), pipeline.Word("y", 0.8, 1)]
 
@@ -453,8 +472,10 @@ def test_api_error_names_scene_and_detail() -> None:
 @pytest.mark.parametrize(
     "body,expected",
     [
-        (b'{"detail":{"message":"bad secret voice","status":"invalid"},"noise":"ignored"}',
-         '"message": "bad [redacted] voice"'),
+        (
+            b'{"detail":{"message":"bad secret voice","status":"invalid"},"noise":"ignored"}',
+            '"message": "bad [redacted] voice"',
+        ),
         (("secret" + "x" * 2000).encode(), "[redacted]"),
     ],
 )
@@ -479,8 +500,10 @@ def test_http_error_detail_is_bounded_and_redacted(body, expected) -> None:
 def test_null_tts_uses_defaults(tmp_path) -> None:
     (tmp_path / "page.html").write_text("")
     path = tmp_path / "script.yaml"
-    path.write_text("tts: null\nscenes:\n  - id: a\n    page: page.html\n"
-                    "    narration: Hello\n    formats: [main]\n")
+    path.write_text(
+        "tts: null\nscenes:\n  - id: a\n    page: page.html\n"
+        "    narration: Hello\n    formats: [main]\n"
+    )
     assert pipeline.load_episode(path).tts == pipeline.TTS()
 
 
@@ -577,8 +600,9 @@ def test_non_gpt_legacy_cache_uses_wav(tmp_path, monkeypatch):
 
     monkeypatch.setattr(render, "CACHE", tmp_path)
     monkeypatch.setattr(render, "api_key", lambda: pytest.fail("key must not be read"))
-    monkeypatch.setattr(render, "synthesize_elevenlabs",
-                        lambda *a, **kw: pytest.fail("synthesis forbidden"))
+    monkeypatch.setattr(
+        render, "synthesize_elevenlabs", lambda *a, **kw: pytest.fail("synthesis forbidden")
+    )
     scene = pipeline.Scene("a", tmp_path / "page", "Hello", ("main",))
     episode = pipeline.Episode(
         "test", pipeline.TTS(model="tts-1", voice="v", instructions="i"), (scene,)

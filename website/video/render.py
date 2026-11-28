@@ -27,9 +27,8 @@ from urllib.parse import urlencode
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from elevenlabs import estimate_credits
+from elevenlabs import estimate_credits, validate_length
 from elevenlabs import synthesize as synthesize_elevenlabs
-from elevenlabs import validate_length
 from pipeline import (
     Episode,
     MissingKeyError,
@@ -130,9 +129,7 @@ def ensure_clips(episode: Episode, scenes: Sequence[Scene], *, dry_run: bool) ->
             index = episode.scenes.index(scene)
             previous = episode.scenes[index - 1].narration if index else ""
             following = (
-                episode.scenes[index + 1].narration
-                if index + 1 < len(episode.scenes)
-                else ""
+                episode.scenes[index + 1].narration if index + 1 < len(episode.scenes) else ""
             )
             context = {}
             if previous:
