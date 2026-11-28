@@ -31,7 +31,10 @@ describe("GalleryView", {timeout: 30_000}, () => {
             provide: {[DASHBOARD as symbol]: dashboard},
         }, attachTo: document.body})
         try {
-            for (const panel of wrapper.findAll('section[data-palette][aria-label]')) {
+            // All panels share the same samples; exercise each state once, plus
+            // another palette to cover its independently scoped panel.
+            const panels = wrapper.findAll('section[data-palette][aria-label]')
+            for (const panel of [panels[0]!, panels[6]!]) {
                 for (const ring of panel.findAll('button[aria-label^="Show details for"]')) {
                     await ring.trigger('click')
                     await flushPromises()
