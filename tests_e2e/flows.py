@@ -16,11 +16,38 @@ DERIVED_DEVICE = "Chrome on"
 
 def log_in_with_pin(page: Page, url: str, pin: str) -> None:
     """Open the dashboard at ``url``, land on the login page and log in with ``pin``."""
-    page.goto(url)
+    # Start at the hash router's canonical URL, avoiding its startup rewrite.
+    page.goto(f"{url}/#/")
     page.get_by_label("PIN").fill(pin)
     page.get_by_role("button", name="Log in").click()
     expect(page).to_have_url(f"{url}/#/")
-    expect(page.get_by_role("heading", name="JailBee", exact=True)).to_be_visible()
+    # Login also has a JailBee heading; wait for the signed-in title bar.
+    expect(
+        page.get_by_role("banner").get_by_role("heading", name="JailBee", exact=True)
+    ).to_be_visible()
+
+
+def pause_reader_follow(page: Page, *, title_visible: bool = True, from_end: bool = True) -> None:
+    """Read from the top with real input; question navigation may already have left the end."""
+    if from_end:
+        page.wait_for_function("""() => {
+            const bottom = document.querySelector('.transcript')?.getBoundingClientRect().bottom;
+            const composer = document.querySelector('.agent-composer');
+            const boundary = Math.min(composer?.getBoundingClientRect().top ?? innerHeight,
+                document.querySelector('.bottom-guard')?.getBoundingClientRect().top ?? innerHeight
+            );
+            return bottom !== undefined && Math.abs(bottom - boundary) <= 2;
+        }""")
+    page.mouse.wheel(0, -100000)
+    if title_visible:
+        expect(
+            page.get_by_role("button", name="Jump to end, following paused", exact=True)
+        ).to_have_attribute("data-variant", "tonal")
+    else:
+        expect(
+            page.get_by_role("button", name="Quick settings, following paused", exact=True)
+        ).to_be_visible()
+    page.wait_for_function("() => window.scrollY === 0")
 
 
 def open_quick_settings(page: Page) -> None:

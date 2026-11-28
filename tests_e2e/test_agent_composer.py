@@ -14,7 +14,7 @@ from jailbee.accounts.adapters.base import get_adapter
 from jailbee.agent_status import AgentSummary
 from jailbee.config import Config, resolve_agents_raw
 from tests.web_fakes import container, repo_group, snapshot_of, wait_until
-from tests_e2e.flows import log_in_with_pin
+from tests_e2e.flows import log_in_with_pin, pause_reader_follow
 from tests_e2e.server import E2EServer
 from tests_e2e.test_session_reading import SESSION, TITLE, open_transcript, record
 
@@ -333,14 +333,14 @@ def test_collapsed_composer_floats_without_reserving_reader_height(
         const boundary = document.querySelector('.bottom-guard');
         return Math.abs(end - boundary.getBoundingClientRect().top) <= 2;
     }""")
+    pause_reader_follow(page)
     page.evaluate("document.documentElement.style.setProperty('--guard-bottom', '60px')")
-    page.evaluate("window.scrollTo(0, 0)")
     assert button.evaluate("""el => {
         const a = el.getBoundingClientRect();
         return a.bottom <= document.querySelector('.bottom-guard').getBoundingClientRect().top &&
             el.contains(document.elementFromPoint(a.x + a.width / 2, a.y + a.height / 2));
     }""")
-    page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+    page.mouse.wheel(0, 100000)
     page.wait_for_function("""() => {
         const line = document.querySelector('.entry.assistant:last-child').getBoundingClientRect();
         const button = document.querySelector('[aria-label="Message agent"]')
@@ -365,7 +365,8 @@ def test_reader_end_remains_above_composer(
     if width == 390:
         page.get_by_role("button", name="Message agent", exact=True).click()
     expect(page.get_by_role("textbox", name="Message agent")).to_be_visible()
-    page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+    page.mouse.move(width / 2, 200)
+    page.mouse.wheel(0, 100000)
     page.wait_for_function("""() => {
         const entry = document.querySelector('.entry.assistant:last-child').getBoundingClientRect();
         const composer = document.querySelector('.agent-composer').getBoundingClientRect();

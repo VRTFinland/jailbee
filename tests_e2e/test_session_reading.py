@@ -10,7 +10,7 @@ import pytest
 from playwright.sync_api import Page, WebSocketRoute, expect
 
 from tests.web_fakes import wait_until
-from tests_e2e.flows import log_in_with_pin, open_settings
+from tests_e2e.flows import log_in_with_pin, open_settings, pause_reader_follow
 from tests_e2e.server import E2EServer
 
 SESSION = "33333333-3333-4333-8333-333333333333"
@@ -278,7 +278,7 @@ def test_long_answer_jump_does_not_follow_away_from_its_start(
         )
         page.reload()
         expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
-    page.evaluate("window.scrollTo(0, 0)")
+    pause_reader_follow(page)
     wait_for_scroll_settled(page)
     page.get_by_role("button", name="Quick settings").click()
     page.get_by_role("button", name="Jump to…").click()
@@ -326,7 +326,7 @@ def test_partial_keyboard_scroll_keeps_the_current_eink_page(
     page.reload()
     expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
     # Position memory may resume a later entry; this test starts a fresh grid.
-    page.evaluate("window.scrollTo(0, 0)")
+    pause_reader_follow(page)
     wait_for_scroll_settled(page)
     expect(page.locator(".page-indicator")).to_contain_text("1 /")
     readable = page.locator(".agent-composer").evaluate(
@@ -362,7 +362,7 @@ def test_short_landscape_page_turns_do_not_skip_text(
     page.evaluate("localStorage.setItem('jailbee.displayProfile', 'eink')")
     page.reload()
     expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
-    page.evaluate("window.scrollTo(0, 0)")
+    pause_reader_follow(page)
     wait_for_scroll_settled(page)
     # A larger guard stands in for a device's nonzero safe-area inset.
     page.evaluate("document.documentElement.style.setProperty('--guard-bottom', '60px')")
@@ -424,6 +424,7 @@ def test_out_of_date_banner_leaves_the_session_title_bar_visible(
             break
         page.wait_for_timeout(100)
     assert hellos == ["hello"]
+    pause_reader_follow(page)
     page.evaluate("window.scrollTo(0, 3000)")
     page.wait_for_function("window.scrollY > 2000")
 

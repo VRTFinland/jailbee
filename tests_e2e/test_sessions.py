@@ -13,7 +13,7 @@ from playwright.sync_api import Page, Route, expect
 from jailbee.agent_status import AgentSummary
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.browser_errors import BrowserErrors
-from tests_e2e.flows import log_in_with_pin, open_settings
+from tests_e2e.flows import log_in_with_pin, open_settings, pause_reader_follow
 from tests_e2e.server import E2EServer
 from tests_e2e.sessions import (
     OTHER_TITLE,
@@ -241,7 +241,11 @@ def test_manual_scroll_to_end_rearms_follow(
     append_entry(server, path, "\n\n".join(f"Old paragraph {n}." for n in range(50)))
     page.get_by_role("link", name="work", exact=True).click()
     open_session(page)
-    page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+    pause_reader_follow(page)
+    page.mouse.wheel(0, 100000)
+    expect(page.get_by_role("button", name="Jump to end", exact=True)).to_have_attribute(
+        "data-variant", "text"
+    )
     expect(page.locator(".jump-latest")).to_have_count(0)
     append_entry(server, path, "A reply after manual scrolling.")
     expect(page.get_by_text("A reply after manual scrolling.", exact=True)).to_be_in_viewport()

@@ -14,7 +14,7 @@ from playwright.sync_api import Page, expect
 
 from jailbee.agent_status import AgentSummary
 from tests.web_fakes import container, repo_group, snapshot_of
-from tests_e2e.flows import open_settings
+from tests_e2e.flows import open_settings, pause_reader_follow
 from tests_e2e.server import E2EServer
 from tests_e2e.sessions import SESSION_ID, append_entry, open_session, session_path
 
@@ -115,7 +115,7 @@ def test_eink_page_turns_hold_new_messages_and_refresh_snapshot(
     open_session(page)
     indicator = page.locator(".page-indicator")
     # The reader opens on its last page. Start this page-turn exercise at the top.
-    page.evaluate("window.scrollTo(0, 0)")
+    pause_reader_follow(page)
     expect(indicator).to_have_text(re.compile(r"1 / [2-9]\d*"))
     start = page.evaluate("window.scrollY")
     page.locator(".tap-zone.forward").click(position={"x": 5, "y": 150})
