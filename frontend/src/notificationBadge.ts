@@ -18,6 +18,9 @@ export function createNotificationBadge() {
             return
         }
         // SVG data is numeric and static; no container-supplied text enters markup.
+        // The colours are literal, not design tokens: a favicon is rendered by the
+        // browser chrome outside the page, so CSS variables and the page theme do not
+        // reach it. A fixed blue badge with white digits reads on light and dark tab strips.
         const label = count > 99 ? '99+' : String(count)
         const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#1565c0"/><text x="32" y="43" text-anchor="middle" font-family="sans-serif" font-size="32" font-weight="bold" fill="#fff">${label}</text></svg>`
         icon.type = 'image/svg+xml'
