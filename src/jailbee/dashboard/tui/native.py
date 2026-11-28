@@ -1268,7 +1268,7 @@ class SettingsBox(OverlayBox):
     def on_tabs_tab_activated(self, event: Tabs.TabActivated) -> None:
         event.stop()
         tab = event.tab.id
-        if tab in ("fields", "repos", "visibility") and tab != self.tab:
+        if tab in ("fields", "repos", "visibility", "notifications") and tab != self.tab:
             self._switch(tab)  # type: ignore[arg-type]  # narrowed by the membership test above
 
     def on_selection_list_selection_toggled(

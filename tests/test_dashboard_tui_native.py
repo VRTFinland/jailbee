@@ -1019,9 +1019,19 @@ def test_tab_switches_tab_and_keeps_focus(mocker, tmp_path):
     assert focused == ["native-list"]
 
 
-def test_tab_cycles_through_all_three_tabs_and_back(mocker, tmp_path):
-    run = drive(mocker, ["S", "tab", "tab", "tab"], [alpha_group(tmp_path)])
-    assert [run.natives[i].tab for i in range(1, 5)] == ["fields", "repos", "visibility", "fields"]
+def test_tab_cycles_through_all_four_tabs_and_back(mocker, tmp_path):
+    run = drive(mocker, ["S", "tab", "tab", "tab", "tab"], [alpha_group(tmp_path)])
+    assert [run.natives[i].tab for i in range(1, 6)] == ["fields", "repos", "visibility", "notifications", "fields"]
+
+
+def test_notification_tab_click_controls_actual_host_settings(mocker, tmp_path):
+    from jailbee.global_config import load_global_config, default_global_config_path
+
+    run = drive(mocker, ["S", PickTab("notifications"), "space"], [alpha_group(tmp_path)], screens=True)
+    assert run.natives[2].tab == "notifications"
+    assert "Desktop notifications" in run.screens[2]
+    config, _ = load_global_config(default_global_config_path())
+    assert config.dashboard.notifications.enabled is False
 
 
 def test_space_toggles_a_column_and_persists(mocker, tmp_path):

@@ -3143,6 +3143,38 @@ dashboard:
 With the mouse on, most terminals still select text with Shift-drag. `M` in
 the dashboard turns the mouse off or on for that session only.
 
+### `dashboard.notifications` - terminal desktop notifications
+
+Host-global only, in `~/.config/jailbee/global.yaml`. The terminal dashboard's
+**F2 / S > Notifications** tab edits these preferences immediately, without
+changing the loaded config object. Restricted remote sessions show them read-only.
+Other running dashboards read new preferences when restarted.
+
+```yaml
+dashboard:
+  notifications:
+    enabled: true
+    method: auto       # auto | dbus | osc | off
+    osc9: false        # false: OSC 777; true: OSC 9
+    types: [waiting, questions, child, action_failed, agent]
+```
+
+`auto` uses `notify-send` when `DISPLAY` or `WAYLAND_DISPLAY` and
+`DBUS_SESSION_BUS_ADDRESS` are set; otherwise it emits OSC 777 to the terminal.
+`dbus` and `osc` force a transport; `off` or `enabled: false` disables delivery.
+Successful actions (`action_succeeded`) are opt-in. All six types can be toggled
+independently. Delivery identities survive state-service reconnects during the
+same dashboard session, so reconnecting does not repeat old notifications.
+
+OSC support depends on the terminal; unsupported terminals normally ignore the
+sequence. OSC text is sanitized and OSC notifications cannot be withdrawn.
+D-Bus delivery is best effort: missing tools or a desktop notification service
+do not interrupt the dashboard. With optional `gdbus`, resolved notifications
+are closed; when the server supports actions, a click attempts to focus the
+terminal through `wmctrl` and `WINDOWID` (X11). Wayland desktops without a
+supported focus mechanism keep the notification informational. No container
+image rebuild or `jb apply` is needed for these host preferences.
+
 ### `orchestration`
 
 Rights a container may be granted to start and manage child containers (see

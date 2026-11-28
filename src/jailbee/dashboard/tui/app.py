@@ -219,6 +219,7 @@ class DashboardApp(App[int], inherit_bindings=False):
             auto_optimize=auto_optimize,
         )
         self.session.url_opener = self.open_url
+        self.session.desktop_notifier.emit = self._write_terminal
         # Who is at the other end of a remote session (the SSH key's fingerprint);
         # written into the audit record of every action this dashboard runs.
         self.remote_client = remote_client
@@ -865,5 +866,7 @@ def run(
     except KeyboardInterrupt:
         rc = 0
     finally:
+        if "app" in locals():
+            app.session.desktop_notifier.close()
         startup.client.close()
     return rc
