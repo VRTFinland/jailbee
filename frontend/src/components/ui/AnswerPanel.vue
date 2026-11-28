@@ -30,6 +30,12 @@ watch(() => props.set.questions.map(questionKey), (keys, previous) => {
     step.value = retained >= 0 ? retained : 0
 })
 const question = computed(() => props.set.questions[step.value])
+const sourceSuffix = computed(() => {
+    const current = question.value
+    if (!current?.sourceLabel) return ""
+    const duplicate = props.set.questions.filter(item => item.number === current.number).length > 1
+    return current.older || duplicate ? ` · ${current.sourceLabel}` : ""
+})
 function selectStep(index: number) {
     step.value = index
     if (props.visible && question.value) emit('show', index)
@@ -128,7 +134,7 @@ function answerKey(event: KeyboardEvent) {
 <template>
     <aside ref="root" class="answer-panel" aria-label="Answer questions" tabindex="-1" @keydown="answerKey($event)">
         <header class="panel-header">
-            <button v-if="question" type="button" class="question-title ui-focus-ring" :aria-label="`Show Q${question.number} in conversation${question.sourceLabel && (question.older || set.questions.filter(q => q.number === question.number).length > 1) ? ` · ${question.sourceLabel}` : ''}`" :title="`Q${question.number}${question.sourceLabel && (question.older || set.questions.filter(q => q.number === question.number).length > 1) ? ` · ${question.sourceLabel}` : ''} · ${question.title} — ${question.body}`" @click="emit('show', step)">{{ `Q${question.number}${question.older ? ' · older' : ''} · ${question.title} — ${question.body}` }}</button>
+            <button v-if="question" type="button" class="question-title ui-focus-ring" :aria-label="`Show Q${question.number} in conversation${sourceSuffix}`" :title="`Q${question.number}${sourceSuffix} · ${question.title} — ${question.body}`" @click="emit('show', step)">{{ `Q${question.number}${question.older ? ' · older' : ''} · ${question.title} — ${question.body}` }}</button>
             <IconButton target="phone-row" icon="edit-square" label="Write message" @click="emit('write-message')" />
             <slot name="header" />
         </header>
