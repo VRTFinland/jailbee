@@ -12,7 +12,7 @@ withDefaults(defineProps<{
     /** Larger target for reader actions; phone-row applies only below 600px. */
     target?: "min" | "row" | "phone-row"
     disabled?: boolean
-    variant?: "text" | "tonal" | "danger"
+    variant?: "text" | "tonal" | "danger" | "error"
 }>(), {compact: false, disabled: false, variant: "text"})
 defineEmits<{click: [event: MouseEvent]}>()
 </script>
@@ -52,6 +52,7 @@ defineEmits<{click: [event: MouseEvent]}>()
     }
 }
 .icon-button[data-variant="danger"] { color: var(--md-error); }
+.icon-button[data-variant="error"] { background: var(--md-error-container); color: var(--md-on-error-container); }
 .icon-button[data-variant="tonal"] {
     border: 1px solid var(--md-hairline);
     background: var(--md-primary-container);

@@ -281,7 +281,7 @@ describe("SessionView", () => {
         await wrapper.get('[aria-label="Write message"]').trigger("click")
         expect(wrapper.get('textarea').attributes("disabled")).toBeDefined()
         expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(true)
-        expect(wrapper.text()).toContain("Agent busy")
+        expect(wrapper.get('[role="tooltip"]').text()).toBe("Agent busy")
     })
 
     it("keeps the open question and focused note when a transcript refresh merges new questions", async () => {
@@ -322,34 +322,33 @@ describe("SessionView", () => {
         await wrapper.get('[aria-label="Send message"]').trigger('click')
         await flushPromises()
         expect(wrapper.text()).not.toContain('one.txt')
-        const posts = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')
+        const posts = fetchMock.mock.calls.filter(([input, init]) => init?.method === 'POST' && String(input).endsWith('/messages'))
         expect(posts).toHaveLength(2)
         expect(new Headers(posts[1][1]?.headers).get('Content-Type')).toContain('multipart/form-data; boundary=')
     })
 
-    it("sends edited built answers without completing a newer question set", async () => {
+    it("sends captured answers without completing a newer question set", async () => {
         localStorage.clear()
         const old = {kind: "assistant" as const, id: "old", timestamp: null, model: "m", html: "", text: "❓ **Q1** - **First**: Who?"}
         let view: TranscriptView = {...transcript, chat: {available: true, code: "available", message: ""}, entries: [old]}
-        const fetchMock = vi.fn<typeof fetch>(async (_input, init) => jsonResponse(200, init?.method === "POST" ? {code: "delivered", message: ""} : view))
+        let resolve!: (response: Response) => void
+        const fetchMock = vi.fn<typeof fetch>(async (input, init) => init?.method === "POST" && String(input).endsWith("/messages") ? new Promise<Response>(r => { resolve = r }) : jsonResponse(200, view))
         const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {})
         const {wrapper} = await mountSession(fetchMock)
         await wrapper.get('textarea').setValue('First team')
-        await wrapper.get('[aria-label="Next (Enter)"]').trigger('click')
+        await wrapper.get('[aria-label="Send (Enter)"]').trigger('click')
         view = {...view, entries: [old, {...old, id: 'new', text: '❓ **Q2** - **Next**: Who?'}]}
         updateSettings({agentContext: 'collapsed'})
         await flushPromises()
-        await wrapper.get('[aria-label="Write message"]').trigger('click')
-        await wrapper.get('.composer-controls textarea').setValue('Q1: Edited team')
         scroll.mockClear()
-        await wrapper.get('[aria-label="Send message"]').trigger('click')
+        resolve(jsonResponse(200, {code: "delivered", message: ""}))
         await flushPromises()
         expect(wrapper.find('[aria-label="Show Q2 in conversation"]').exists()).toBe(true)
         expect(wrapper.find('[aria-label="Show Q1 in conversation"]').exists()).toBe(false)
         expect(scroll).toHaveBeenCalled()
         expect(document.activeElement).toBe(getByRole(wrapper.element, 'textbox', {name: 'Message agent'}))
-        expect(fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')?.[1]?.body).toBe(JSON.stringify({text: 'Q1: Edited team'}))
-        view = {...view, entries: [...view.entries, {kind: 'user', id: 'sent', timestamp: null, html: '', text: 'Q1: Edited team', meta: false, label: null, expandable: false}]}
+        expect(fetchMock.mock.calls.find(([input, init]) => init?.method === 'POST' && String(input).endsWith('/messages'))?.[1]?.body).toBe(JSON.stringify({text: 'Q1: First team'}))
+        view = {...view, entries: [...view.entries, {kind: 'user', id: 'sent', timestamp: null, html: '', text: 'Q1: First team', meta: false, label: null, expandable: false}]}
         updateSettings({agentContext: 'hidden'})
         await flushPromises()
         expect(wrapper.find('[aria-label="Show Q2 in conversation"]').exists()).toBe(true)
@@ -361,8 +360,9 @@ describe("SessionView", () => {
         await again.wrapper.get('[aria-label="Write message"]').trigger('click')
         await again.wrapper.get('.composer-controls textarea').setValue('Ordinary message')
         await again.wrapper.get('[aria-label="Send message"]').trigger('click')
+        resolve(jsonResponse(200, {code: 'delivered', message: ''}))
         await flushPromises()
-        const posts = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')
+        const posts = fetchMock.mock.calls.filter(([input, init]) => init?.method === 'POST' && String(input).endsWith('/messages'))
         expect(posts).toHaveLength(2)
         expect(posts[1][1]?.body).toBe(JSON.stringify({text: 'Ordinary message'}))
         expect(again.wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
@@ -377,16 +377,16 @@ describe("SessionView", () => {
         const fetchMock = vi.fn<typeof fetch>(async (_input, init) => jsonResponse(200, init?.method === 'POST' ? {code: 'delivered', message: ''} : view))
         const {wrapper} = await mountSession(fetchMock, dashboard)
         await wrapper.get('textarea').setValue('Team')
-        await wrapper.get('[aria-label="Next (Enter)"]').trigger('click')
-        view = {...view, entries: [old, {...old, id: 'new', text: '❓ **Q2** - **Next**: Who?'}]}
-        updateSettings({agentContext: 'collapsed'})
-        await flushPromises()
         await wrapper.get('[aria-label="Write message"]').trigger('click')
         const input = wrapper.get('input[type=file]').element as HTMLInputElement
         Object.defineProperty(input, 'files', {configurable: true, value: [new File(['x'], 'note.txt')]})
         await wrapper.get('input[type=file]').trigger('change')
-        await vi.waitFor(() => expect(wrapper.get('[aria-label="Send message"]').attributes('disabled')).toBeUndefined())
-        await wrapper.get('[aria-label="Send message"]').trigger('click')
+        await wrapper.get('[aria-label="Back to questions (1)"]').trigger('click')
+        await vi.waitFor(() => expect(wrapper.get('[aria-label="Send (Enter)"]').attributes('disabled')).toBeUndefined())
+        await wrapper.get('[aria-label="Send (Enter)"]').trigger('click')
+        await flushPromises()
+        view = {...view, entries: [old, {...old, id: 'new', text: '❓ **Q2** - **Next**: Who?'}]}
+        updateSettings({agentContext: 'collapsed'})
         await flushPromises()
         const echo = {kind: 'user' as const, id: 'echo', timestamp: null, html: '', text: 'Q1: Team\n\n[attachment: /tmp/jailbee-uploads/s-1/123-deadbeef-note.txt]', meta: false, label: null, expandable: false}
         view = {...view, entries: [...view.entries, echo]}
@@ -402,19 +402,15 @@ describe("SessionView", () => {
         expect(reload.wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
     })
 
-    it('completes built answers after changing the sheet without rebuilding the message', async () => {
+    it('sends the currently selected answer', async () => {
         localStorage.clear()
         const view: TranscriptView = {...transcript, chat: {available: true, code: 'available', message: ''}, entries: [{kind: 'assistant', id: 'question', timestamp: null, model: 'm', html: '', text: '❓ **Q1** - **Choose**: Pick.\na) Alpha\nb) Beta\n➡️ a: Safe'}]}
         const fetchMock = vi.fn<typeof fetch>(async (_input, init) => jsonResponse(200, init?.method === 'POST' ? {code: 'delivered', message: ''} : view))
         const {wrapper} = await mountSession(fetchMock)
-        await wrapper.get('[aria-label="Next (Enter)"]').trigger('click')
-        await wrapper.get('[aria-label="Back to questions (1)"]').trigger('click')
         await wrapper.get('input[value="b"]').setValue()
-        await wrapper.get('[aria-label="Write message"]').trigger('click')
-        await wrapper.get('.composer-controls textarea').setValue('Q1: Edited answer')
-        await wrapper.get('[aria-label="Send message"]').trigger('click')
+        await wrapper.get('[aria-label="Send (Enter)"]').trigger('click')
         await flushPromises()
-        expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')[0][1]?.body).toBe(JSON.stringify({text: 'Q1: Edited answer'}))
+        expect(fetchMock.mock.calls.filter(([input, init]) => init?.method === 'POST' && String(input).endsWith('/messages'))[0][1]?.body).toBe(JSON.stringify({text: 'Q1: b'}))
         expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
     })
 
@@ -427,7 +423,7 @@ describe("SessionView", () => {
             kind: "assistant", id: "question", message_id: "message", timestamp: null, model: "m", html: "", text: "❓ **Q1** - **Deploy**: Choose.\na) Canary\n➡️ a: Safe",
         }]}
         const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
-            if (init?.method === "POST") return new Promise<Response>(r => { resolve = r })
+            if (init?.method === "POST" && String(input).endsWith("/messages")) return new Promise<Response>(r => { resolve = r })
             return jsonResponse(200, String(input).endsWith("/summary") ? {} : view)
         })
         const {wrapper} = await mountSession(fetchMock, dashboard)
@@ -435,18 +431,14 @@ describe("SessionView", () => {
             await wrapper.get('[aria-label="Optional note"]').trigger("click")
             await wrapper.get('input[type="text"]').setValue("sent note")
         }
-        await wrapper.get('[aria-label="Next (Enter)"]').trigger("click")
-        const sendButton = wrapper.get('[aria-label="Send message"]').element as HTMLButtonElement
-        sendButton.focus()
-        expect(document.activeElement).toBe(sendButton)
-        await wrapper.get('[aria-label="Send message"]').trigger("click")
+        await wrapper.get('[aria-label="Send (Enter)"]').trigger("click")
         if (reset === "reconnect") dashboard.state.connected = false
         else {
             if (reset === "new questions") view.entries.push({kind: "assistant", id: "new-question", message_id: "new-message", timestamp: null, model: "m", html: "", text: "❓ **Q2** - **New owner**: Who?"})
             updateSettings({agentContext: "collapsed"})
         }
         await flushPromises()
-        if (reset !== "new questions") expect(wrapper.get('[aria-label="Send message"]').attributes("disabled")).toBeDefined()
+        if (reset !== "new questions") expect(wrapper.get('[aria-label^="Send (Enter)"]').attributes("disabled")).toBeDefined()
         resolve(jsonResponse(200, {code: "delivered", message: ""}))
         await flushPromises()
         if (reset === "new questions") {
@@ -454,7 +446,7 @@ describe("SessionView", () => {
             expect(wrapper.get('[aria-label="Show Q2 in conversation"]').text()).toContain("Q2")
             expect(wrapper.get('header.panel-header').text()).toContain("New owner")
         } else expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
-        expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1)
+        expect(fetchMock.mock.calls.filter(([input, init]) => init?.method === "POST" && String(input).endsWith("/messages"))).toHaveLength(1)
         expect(document.activeElement).toBe(getByRole(wrapper.element, "textbox", {name: "Message agent"}))
     })
 

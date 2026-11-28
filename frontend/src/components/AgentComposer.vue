@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue"
+import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from "vue"
 import {readItem, writeItem} from "../storage"
 import AnswerPanel from "./ui/AnswerPanel.vue"
 import type {Answer, Question} from "../questions"
@@ -8,25 +8,30 @@ import Field from "./ui/Field.vue"
 import IconButton from "./ui/IconButton.vue"
 
 const props = withDefaults(defineProps<{available: boolean, reason?: string, error?: string, sending?: boolean, awaiting?: boolean, status?: string, initialExpanded?: boolean, uploadsEnabled?: boolean, attachments?: File[], maxFiles?: number, maxFileBytes?: number, maxRequestBytes?: number, set?: {questions: (Question & Partial<AnswerStep>)[]} | null, answers?: Answer[], newer?: boolean, answerKey?: string}>(), {initialExpanded: undefined})
-const freshResult = ref(false)
-const resultDismissed = ref(false)
-let resultTimer: ReturnType<typeof setTimeout> | undefined
-watch(() => [props.error, props.status], () => {
-    clearTimeout(resultTimer)
-    freshResult.value = !!(props.error || props.status)
-    resultDismissed.value = false
-    if (freshResult.value) resultTimer = setTimeout(() => {
-        freshResult.value = false
-        if (!expanded.value) resultDismissed.value = true
-    }, 5000)
-}, {immediate: true})
-onBeforeUnmount(() => clearTimeout(resultTimer))
-const statusText = computed(() => props.sending ? 'Sending…' :
-    (freshResult.value ? props.error || props.status : '') ||
-    (!props.available ? props.reason : '') || (!resultDismissed.value ? props.error || props.status : ''))
-const statusError = computed(() => !!props.error && statusText.value === props.error)
+const errorId = useId()
+const errorCleared = ref(false)
+const tooltipOpen = ref(false)
+let pressTimer: ReturnType<typeof setTimeout> | undefined
+let longPressed = false
+const sendError = computed(() => errorCleared.value || props.sending ? '' : props.error || '')
+const sendDescription = computed(() => sendError.value || (!props.available ? props.reason || 'Messaging is unavailable' : ''))
+watch(() => props.error, () => { errorCleared.value = false })
+watch(() => props.sending, value => { if (value) errorCleared.value = true })
+function cancelPress() { clearTimeout(pressTimer) }
+function beginPress(event: PointerEvent) {
+    if (event.pointerType !== 'touch' || !sendError.value) return
+    longPressed = false
+    cancelPress()
+    pressTimer = setTimeout(() => { tooltipOpen.value = true; longPressed = true }, 500)
+}
+function sendClick() {
+    if (longPressed) { longPressed = false; return }
+    send()
+}
+onBeforeUnmount(cancelPress)
 const emit = defineEmits<{send: [text: string]; "send-answers": [text: string]; "build-answers": []; "update:answers": [value: Answer[]]; "update:attachments": [value: File[]]; show: [index: number]; "answer-visible": [index: number]; discard: []}>()
 const text = defineModel<string>("draft", {default: ""})
+watch(text, () => { errorCleared.value = true; tooltipOpen.value = false })
 const saved = readItem("jailbee.composerExpanded")
 const expanded = ref(props.initialExpanded ?? (saved === null ? window.innerWidth >= 900 : saved === "1"))
 const root = ref<HTMLElement | null>(null)
@@ -108,7 +113,6 @@ async function openAnswers() {
 function clearPendingAnswer() { pendingAnswer.value = false }
 defineExpose({focusMessage, openAnswers, clearPendingAnswer, visibleQuestion})
 async function toggle(value: boolean) {
-    if (!value && !freshResult.value) resultDismissed.value = true
     expanded.value = value
     writeItem("jailbee.composerExpanded", value ? "1" : "0")
     await nextTick()
@@ -154,14 +158,17 @@ function keydown(event: KeyboardEvent) {
                 <IconButton v-if="uploadsEnabled" icon="add" target="phone-row" label="Attach file" :disabled="!available || sending || awaiting" @click="fileInput?.click()" />
                 <div v-if="set" class="question-button"><IconButton icon="question" target="phone-row" variant="tonal" :label="`Back to questions (${set.questions.length})`" @click="openAnswers()" /><span class="badge" aria-hidden="true">{{ set.questions.length }}</span></div>
                 <IconButton icon="collapse-content" target="phone-row" label="Hide composer" @click="toggle(false)" />
-                <IconButton icon="page-up" target="phone-row" label="Send message" variant="tonal"
-                    :disabled="!available || sending || awaiting || validatingRequest || errors.some(Boolean) || (!text.trim() && !files.length)" @click="send" />
+                <div class="send-control" @mouseenter="tooltipOpen = true" @mouseleave="tooltipOpen = false" @focusin="tooltipOpen = true" @focusout="tooltipOpen = false" @pointerdown="beginPress" @pointerup="cancelPress" @pointercancel="cancelPress" @pointermove="cancelPress">
+                    <IconButton icon="page-up" target="phone-row" label="Send message" :variant="sendError ? 'error' : 'tonal'" :aria-busy="sending || undefined" :aria-describedby="sendDescription ? errorId : undefined"
+                        :disabled="!available || sending || awaiting || validatingRequest || errors.some(Boolean) || (!text.trim() && !files.length)" @click="sendClick" />
+                    <span v-if="sendError" class="error-badge" aria-hidden="true">!</span>
+                    <span v-if="sendDescription" :id="errorId" class="send-error" :class="{'is-open': tooltipOpen}" role="tooltip">{{ sendDescription }}</span>
+                </div>
             </div>
             <div v-if="!expanded" class="floating-button">
                 <IconButton icon="edit-square" variant="tonal" target="row" :label="set?.questions.length ? `Message agent, ${set.questions.length} pending ${set.questions.length === 1 ? 'question' : 'questions'}` : 'Message agent'" @click="toggle(true)" />
                 <span v-if="set?.questions.length" class="badge" aria-hidden="true">{{ set.questions.length }}</span>
             </div>
-            <p v-if="expanded && statusText" class="composer-status" :class="{'is-error': statusError}" role="status" aria-live="polite">{{ statusText }}</p>
         </div>
     </div>
 </template>
@@ -178,8 +185,10 @@ function keydown(event: KeyboardEvent) {
 .attachment-preview { width: var(--md-target-min); height: var(--md-target-min); object-fit: contain; }
 .composer-controls { display: flex; align-items: end; gap: var(--md-space-8); }
 .composer-controls > .message-field { flex: 1; min-width: 0; }
-.composer-status { margin: 0; height: var(--md-type-body-small-line-height); line-height: var(--md-type-body-small-line-height); font-size: var(--md-type-body-small-size); color: var(--md-on-surface-variant); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.composer-status.is-error { color: var(--md-error); }
+.send-control { position: relative; flex: none; }
+.error-badge { position: absolute; top: 0; right: 0; min-width: var(--md-space-16); text-align: center; border-radius: var(--md-shape-full); background: var(--md-error); color: var(--md-on-error); font-size: var(--md-type-label-small-size); pointer-events: none; }
+.send-error { position: absolute; bottom: var(--md-target-min); right: 0; width: max-content; max-width: min(80vw, var(--md-layout-content-max)); padding: var(--md-space-8); background: var(--md-surface-container-high); color: var(--md-on-surface); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-small); box-shadow: var(--md-elevation-level-2); visibility: hidden; }
+.send-error.is-open, .send-control:hover .send-error, .send-control:focus-within .send-error { visibility: visible; }
 @media (width < 600px) {
     .composer:not(.collapsed) { padding-inline: max(var(--md-space-4), env(safe-area-inset-left)) max(var(--md-space-4), env(safe-area-inset-right)); }
     .composer-controls { gap: var(--md-space-4); }
