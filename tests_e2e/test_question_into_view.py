@@ -8,8 +8,8 @@ from playwright.sync_api import Page, expect
 
 from tests_e2e.server import E2EServer
 from tests_e2e.test_answer_panel import open_questions
-from tests_e2e.test_session_reading import record, wait_for_scroll_settled
 from tests_e2e.test_reading_position import assert_at_transcript_end
+from tests_e2e.test_session_reading import record, wait_for_scroll_settled
 
 
 @pytest.mark.parametrize("profile", ["normal", "eink"])
@@ -61,8 +61,15 @@ def test_terminal_reply_ends_offered_questions(
         page, make_server, tmp_path, monkeypatch, profile=profile
     )
     panel = page.get_by_role("complementary", name="Answer questions")
-    page.evaluate("window.scrollTo(0, 200)")
+    # Interrupt the initial end jump as a reader would. A bare scrollTo during
+    # its settling frames is still classified as programmatic, not paused follow.
+    assert_at_transcript_end(page)
+    page.mouse.wheel(0, -100000)
+    expect(
+        page.get_by_role("button", name="Jump to end, following paused", exact=True)
+    ).to_have_attribute("data-variant", "tonal")
     wait_for_scroll_settled(page)
+    position = page.evaluate("window.scrollY")
     with transcript.open("a") as stream:
         stream.write(record(3, "assistant", "Status without questions"))
     server.watches.open[-1].fire()
@@ -74,6 +81,9 @@ def test_terminal_reply_ends_offered_questions(
     server.watches.open[-1].fire()
     expect(panel).to_have_count(0)
     expect(page.get_by_role("textbox", name="Message agent")).to_be_visible()
+    expect(page.locator(".follow-count")).to_have_text("3")
+    wait_for_scroll_settled(page)
+    assert page.evaluate("window.scrollY") == position
     page.reload()
     expect(page.get_by_role("textbox", name="Message agent")).to_be_visible()
     expect(panel).to_have_count(0)
