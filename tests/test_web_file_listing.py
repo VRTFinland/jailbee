@@ -103,10 +103,13 @@ def test_real_listing_maps_missing_and_inaccessible_directory(files_client, tmp_
     if os.geteuid() != 0:
         denied = tmp_path / "denied"
         denied.mkdir(mode=0)
-        fake.metadata = f"ok\x00{denied}\x00directory\x000\x001\x00".encode()
-        response = client.get(url, params={"path": str(denied)})
-        assert response.status_code == 403
-        assert response.json()["detail"]["code"] == "permission_denied"
+        try:
+            fake.metadata = f"ok\x00{denied}\x00directory\x000\x001\x00".encode()
+            response = client.get(url, params={"path": str(denied)})
+            assert response.status_code == 403
+            assert response.json()["detail"]["code"] == "permission_denied"
+        finally:
+            denied.chmod(0o700)
 
 
 @pytest.mark.parametrize("identity", [(0, 1000), (-1, 1000), (1000, -1)])

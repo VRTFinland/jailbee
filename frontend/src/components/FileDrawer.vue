@@ -22,12 +22,22 @@ const desktopSize = ref<"normal" | "maximized">(preference === "maximized" ? "ma
 const initialSize = phone.value ? "maximized" : desktopSize.value
 const size = ref<"normal" | "maximized" | "minimized">(initialSize)
 const restoredSize = ref<"normal" | "maximized">(initialSize)
+const dialogSize = computed({
+    get: () => size.value,
+    set: (value: "normal" | "maximized" | "minimized") => {
+        size.value = size.value === "minimized" && value !== "minimized" ? restoredSize.value : value
+    },
+})
 const reader = ref<InstanceType<typeof ContainerFileReader> | null>(null)
 const metadata = ref<FileEntry | null>(null)
 function resize() {
     const wasPhone = phone.value
     phone.value = window.innerWidth < 768
-    if (phone.value !== wasPhone && size.value !== "minimized") size.value = phone.value ? "maximized" : desktopSize.value
+    if (phone.value !== wasPhone) {
+        const expanded = phone.value ? "maximized" : desktopSize.value
+        if (size.value === "minimized") restoredSize.value = expanded
+        else size.value = expanded
+    }
 }
 onMounted(() => window.addEventListener("resize", resize))
 onBeforeUnmount(() => window.removeEventListener("resize", resize))
@@ -87,7 +97,7 @@ function action(value: string) {
 </script>
 
 <template>
-    <Dialog v-model:open="open" v-model:size="size" :title="path" :placement="phone ? 'sheet' : 'drawer'" preserve-scroll hide-header @keydown="pageKey">
+    <Dialog v-model:open="open" v-model:size="dialogSize" :title="path" :placement="phone ? 'sheet' : 'drawer'" preserve-scroll hide-header @keydown="pageKey">
         <header class="file-header">
             <div class="file-heading">
                 <nav aria-label="File breadcrumb" class="file-breadcrumb">

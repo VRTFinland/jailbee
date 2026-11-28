@@ -319,7 +319,6 @@ def test_real_file_scripts_handle_links_fifo_permissions_and_home(
     os.mkfifo(tmp_path / "fifo")
     denied = tmp_path / "denied"
     denied.write_text("secret")
-    denied.chmod(0)
 
     def execute(name, cmd, **kwargs):
         return subprocess.run(
@@ -343,9 +342,67 @@ def test_real_file_scripts_handle_links_fifo_permissions_and_home(
     assert response.status_code == 422
     assert response.json()["detail"]["code"] == "unsupported_type"
     if os.geteuid() != 0:
-        response = client.get(url, params={"path": str(denied)})
-        assert response.status_code == 403
-        assert response.json()["detail"]["code"] == "permission_denied"
+        denied.chmod(0)
+        try:
+            response = client.get(url, params={"path": str(denied)})
+            assert response.status_code == 403
+            assert response.json()["detail"]["code"] == "permission_denied"
+        finally:
+            denied.chmod(0o600)
+
+
+def test_real_content_rejects_fifo_after_metadata(files_client, tmp_path, monkeypatch):
+    import os
+    import subprocess
+    import sys
+
+    from jailbee.incus import IncusError
+
+    client, fake, _, _ = files_client
+    fifo = tmp_path / "fifo"
+    os.mkfifo(fifo)
+    fake.metadata = f"ok\x00{fifo}\x00file\x000\x001\x00".encode()
+    original = fake.exec_capped_bytes
+
+    def execute(name, cmd, **kwargs):
+        if cmd[3].endswith("# metadata"):
+            return original(name, cmd, **kwargs)
+        result = subprocess.run([sys.executable, *cmd[1:]], capture_output=True, timeout=10)
+        if result.returncode:
+            raise IncusError("content command failed")
+        return result.stdout
+
+    monkeypatch.setattr(fake, "exec_capped_bytes", execute)
+    response = client.get("/api/containers/alpha-c/files/entry", params={"path": str(fifo)})
+    assert response.status_code == 502
+    assert response.json()["detail"]["code"] == "read_error"
+
+
+def test_real_content_limits_read_after_file_grows(files_client, tmp_path, monkeypatch):
+    import subprocess
+    import sys
+
+    client, fake, _, _ = files_client
+    target = tmp_path / "growing.txt"
+    target.write_bytes(b"x" * (2 * 1048576 + 100))
+    fake.metadata = f"ok\x00{target}\x00file\x001\x001\x00".encode()
+    original = fake.exec_capped_bytes
+    lengths = []
+
+    def execute(name, cmd, **kwargs):
+        if cmd[3].endswith("# metadata"):
+            return original(name, cmd, **kwargs)
+        result = subprocess.run(
+            [sys.executable, *cmd[1:]], check=True, capture_output=True, timeout=10
+        )
+        lengths.append(len(result.stdout))
+        return result.stdout
+
+    monkeypatch.setattr(fake, "exec_capped_bytes", execute)
+    response = client.get("/api/containers/alpha-c/files/entry", params={"path": str(target)})
+    assert response.status_code == 200
+    assert response.json()["too_large"] is True
+    assert lengths == [2 * 1048576 + 1]
 
 
 def test_web_file_defaults_and_policy_remain_independent() -> None:
