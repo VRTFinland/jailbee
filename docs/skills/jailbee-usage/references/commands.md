@@ -449,6 +449,26 @@ suggestions, in its own style, instead of a generic router message.
 
 Host-side only; included in every install. Full guide: `docs/web-dashboard.md`.
 
+Actions require `remote.web.commands.mode` other than `disabled` (the default).
+Enable a suitable command policy in host-global configuration, then restart the
+web server. This also enables chat unless `agent_chat` explicitly overrides it.
+The server builds policy-filtered card, container, repository and global menus;
+there is no browser command line. Right-click or the card menu opens container
+actions. Shift/Ctrl-click or long-press enters bulk selection; Escape clears it.
+The bottom bar offers only verbs permitted for every selected container.
+
+The title-bar badge opens the shared notification queue with origin, state and
+expandable live output. Commands ask their own confirmations and missing values
+through the prompt-channel dialog; Answer, Cancel and Later mean answer, abort
+and leave pending on this tab. The first answer across dashboards wins. Critical
+merge/pull/PR actions and output actions open expanded. Continue in background
+leaves work running in the state service, even after the browser disconnects.
+E-ink suppresses completion notices and live output repaint, with a new-output
+notice instead. Accounts is read-only. Container egress add requires `network`,
+remove does not widen access, and repository rules stay read-only. Mount and
+orchestration actions require their respective unlocks. Shell, tmux, IDE, browser,
+app launches, config editors and host-browser PR opening remain terminal-only.
+
 Transcript Markdown links and bare HTTP(S) URLs open in a new tab with safe link
 attributes. Bare links exclude sentence punctuation, preserve balanced parentheses,
 keep surrounding Markdown emphasis (including `**see https://example.com**`),

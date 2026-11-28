@@ -51,6 +51,16 @@ Both files are deep-merged at load time. Repo wins on scalars, repo list appends
 
 The schema is **fail-closed** — unknown keys are rejected at load. An empty file (`{}`) is valid and yields full defaults.
 
+## Remote web actions
+
+`remote.web` is host-global and always restricts host-only operations. Its
+`commands.mode` defaults to `disabled`, hiding browser action controls. A
+non-disabled policy enables server-built menus and state-service actions,
+subject to command checks, repository exclusions and the separate `network`,
+`mounts` and `orchestration` unlocks. Browser requests never supply argv or a
+working directory. Attach-style commands and config editors remain unavailable.
+Restart the web server after policy changes.
+
 ## Remote agent chat
 
 Host-global `remote.web.agent_chat` and `remote.ssh.agent_chat` are optional

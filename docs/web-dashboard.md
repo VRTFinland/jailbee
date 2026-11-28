@@ -224,6 +224,68 @@ These relationships update with the live snapshot. Indentation and the
 reserved for booting, autostart, background jobs and failures, also on nested
 rows in the e-ink theme.
 
+## Run actions
+
+Web commands are disabled by default. Enable them in the host-global
+configuration and restart the web server:
+
+```yaml
+remote:
+  web:
+    commands:
+      mode: full
+```
+
+Use a narrower command policy if devices should have fewer rights; the same
+[remote policy](security.md#remote-policy) applies to menus and to execution.
+Enabling commands also enables agent chat unless `agent_chat` is explicitly
+set. While commands are disabled, action controls are hidden and Settings
+explains the switch. Repository exclusions and the `network`, `mounts` and
+`orchestration` unlocks still apply. There is no free-form web command line.
+
+Open a container card's action menu, or right-click it on desktop, to start a
+permitted action. The container page has the same menu in its title row.
+Repository headings offer repository actions, including creating a container,
+Apply, Doctor, Disk usage and Prune. Quick settings adds global actions,
+Accounts, Notifications and Help. Resume appears only when recovery candidates
+exist. Shell, tmux, IDE, browser and app launches, config editors and opening
+PRs in a host browser stay terminal-only.
+
+Commands ask their own questions: destroy confirms, rename asks for a name,
+and merge asks for a target through the same prompt channel the terminal
+dashboard uses. The dialog supports confirmation, choices, multiple choices,
+text and secrets. **Cancel** aborts the question; **Later** leaves it waiting
+in the queue on this tab. Questions from an action started here open while you
+are with that action. Questions from another tab or terminal dashboard wait in
+the queue instead. Any permitted dashboard can answer; the first answer wins.
+A read-only question explains why it cannot be answered here.
+
+The title-bar badge counts running actions and actions needing attention.
+Open it for the shared notification queue, a desktop drawer or phone sheet.
+Each entry names its command, target, origin device and state. Expand it for
+live output; dismiss a finished entry or clear finished entries together.
+Merge, push-and-merge, pull and PR push open their expanded output immediately;
+**Continue in background** returns them to the queue. Diff, memory and log
+actions open their output too. Failures remain marked as needing attention.
+Closing the browser never aborts a running action or answers its question.
+
+Shift-click, Ctrl-click or long-press a card to enter selection mode. Click to
+toggle cards, Shift-click to select a range, then choose a bulk action from
+the bottom bar. Only actions allowed for every selected container appear.
+Escape or the close button clears selection.
+
+Accounts is read-only: login management stays on the host. The egress panel
+shows each rule's scope; container rules can be removed, while adding a rule
+requires the network unlock. Repository rules are read-only. Snapshot,
+service, mount, orchestration, agent and credential-group actions appear only
+when the policy permits them. Outbox browsing shows command output, not a
+separate outbox management view.
+
+The e-ink display profile keeps the queue still: new output raises a notice
+instead of repainting expanded output live, and completion notices are
+suppressed. The badge still updates. ANSI and diff colours follow the theme,
+including black-on-white e-ink output.
+
 ## Message the agent
 
 Messaging follows `remote.web.commands.mode`: it is off by default and on when
