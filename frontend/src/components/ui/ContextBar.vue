@@ -24,6 +24,8 @@ const text = computed(() => props.context?.context_window
 <style scoped>
 .context-control { position: relative; display: flex; justify-content: flex-end; min-width: var(--md-target-min); min-height: var(--md-target-min); flex: none; }
 .context-control.embedded { position: static; }
+/* Standalone (title bar hidden): the floating Quick settings trigger owns the right edge. */
+.context-control:not(.embedded) { justify-content: flex-start; }
 /* The full-size trigger occupies its own header cell; only the drawn bar spans it. */
 .context-bar { position: absolute; bottom: 0; left: 0; right: 0; height: calc(var(--md-space-4) * .75); background: var(--md-surface-container-highest); cursor: pointer; }
 .embedded .context-bar { top: var(--title-bar-height); bottom: auto; }

@@ -3,18 +3,23 @@
 from __future__ import annotations
 
 import json
+import re
+import time
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 from playwright.sync_api import Page, Route, WebSocketRoute, expect
 
-from tests.web_fakes import wait_until
 from tests_e2e.server import E2EServer
 from tests_e2e.test_answer_panel import open_questions
 
 
-def intercept_socket(page: Page) -> list[tuple[WebSocketRoute, dict[str, object]]]:
+def intercept_socket(
+    page: Page, context: dict[str, object] | None = None
+) -> list[tuple[WebSocketRoute, dict[str, object]]]:
+    """Proxy the live socket; with ``context``, every append carries that usage
+    (the fake snapshot has none, so the server would otherwise clear it)."""
     connections: list[tuple[WebSocketRoute, dict[str, object]]] = []
 
     def connect(route: WebSocketRoute) -> None:
@@ -28,13 +33,20 @@ def intercept_socket(page: Page) -> list[tuple[WebSocketRoute, dict[str, object]
                 subscription.update(payload)
             upstream.send(message)
 
+        def backward(message: str | bytes) -> None:
+            payload = json.loads(message)
+            if context is not None and payload.get("type") == "append":
+                payload["context"] = context
+                message = json.dumps(payload)
+            route.send(message)
+
         route.on_message(forward)
-        upstream.on_message(route.send)
+        upstream.on_message(backward)
         upstream.on_close(lambda code, reason: route.close(code=code, reason=reason))
 
     page.route_web_socket("**/api/ws", connect)
     page.reload()
-    page.wait_for_function("document.querySelector('textarea')")
+    page.wait_for_function("() => document.querySelector('textarea')")
     return connections
 
 
@@ -61,8 +73,9 @@ def test_protocol_update_preserves_attachment_only_draft(
     if finish == "remove":
         page.get_by_role("button", name="Remove draft.txt").click()
     else:
+        page.route("**/messages", lambda route: route.fulfill(json={"code": "delivered"}))
         page.get_by_role("button", name="Send message", exact=True).click()
-    page.wait_for_function("typeof window.reviewPageIdentity === 'undefined'")
+    page.wait_for_function("() => typeof window.reviewPageIdentity === 'undefined'")
 
 
 @pytest.mark.parametrize("width", [390, 1280])
@@ -127,8 +140,12 @@ def test_context_has_full_target_without_intercepting_neighbour_controls(
     page.evaluate(
         "value => localStorage.setItem('jailbee.showTitleBar', value)", "1" if titlebar else "0"
     )
-    connections = intercept_socket(page)
-    wait_until(lambda: bool(connections) and "key" in connections[-1][1])
+    usage = {"context_tokens": 124000, "context_window": 200000, "context_level": "ok"}
+    connections = intercept_socket(page, usage)
+    deadline = time.monotonic() + 5
+    while not connections or "key" not in connections[-1][1]:
+        assert time.monotonic() < deadline, "subscription not received"
+        page.wait_for_timeout(50)
     route, subscription = connections[-1]
     route.send(
         json.dumps(
@@ -138,11 +155,7 @@ def test_context_has_full_target_without_intercepting_neighbour_controls(
                 "key": subscription["key"],
                 "offset": 0,
                 "entries": [],
-                "context": {
-                    "context_tokens": 124000,
-                    "context_window": 200000,
-                    "context_level": "ok",
-                },
+                "context": usage,
             }
         )
     )
@@ -152,6 +165,8 @@ def test_context_has_full_target_without_intercepting_neighbour_controls(
     assert box is not None
     # Scale=90% is intentional on desktop; compare the unzoomed design target too.
     assert trigger.evaluate("el => el.offsetWidth >= 44 && el.offsetHeight >= 44")
+    # Without a title bar the control sits at the top of the document.
+    trigger.scroll_into_view_if_needed()
     assert trigger.evaluate(
         "el => { const r = el.getBoundingClientRect(); "
         "return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) }"
@@ -165,7 +180,8 @@ def test_context_has_full_target_without_intercepting_neighbour_controls(
     bar.click()
     expect(page.get_by_role("tooltip")).to_be_visible()
     # The context hit area must not cover existing header or transcript targets.
-    settings = page.get_by_role("button", name="Quick settings", exact=True)
+    # The floating trigger appends follow state to its name when the title bar is hidden.
+    settings = page.get_by_role("button", name=re.compile(r"^Quick settings"))
     assert settings.evaluate(
         "el => { const r = el.getBoundingClientRect(); "
         "return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) }"
