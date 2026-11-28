@@ -89,7 +89,9 @@ def open_questions(
     from jailbee.config.models_remote import RemoteWebUploadsConfig
 
     server = make_server(
-        agent_chat=True, incus_factory=lambda: incus, agent_homes=homes.get,
+        agent_chat=True,
+        incus_factory=lambda: incus,
+        agent_homes=homes.get,
         uploads=RemoteWebUploadsConfig(enabled=uploads_enabled),
     )
     summary = AgentSummary("claude", "busy", None, None, 1, session_ids=(SESSION,))

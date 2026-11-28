@@ -120,9 +120,14 @@ def test_disabled_uploads_ignore_paste_and_drop(
         const dt = new DataTransfer();
         dt.items.add(new File(['x'], 'ignored.png', {type: 'image/png'}));
         dt.setData('text/plain', 'plain text');
-        el.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData: dt}));
-        el.dispatchEvent(new DragEvent('dragover', {bubbles: true, cancelable: true, dataTransfer: dt}));
-        el.dispatchEvent(new DragEvent('drop', {bubbles: true, cancelable: true, dataTransfer: dt}));
+        el.dispatchEvent(new ClipboardEvent('paste', {
+            bubbles: true, cancelable: true, clipboardData: dt
+        }));
+        for (const type of ['dragover', 'drop']) {
+            el.dispatchEvent(new DragEvent(type, {
+                bubbles: true, cancelable: true, dataTransfer: dt
+            }));
+        }
     }""")
     expect(field).to_have_value("ordinary text")
     expect(page.get_by_text("ignored.png", exact=False)).to_have_count(0)
