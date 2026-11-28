@@ -122,7 +122,12 @@ output and must not be committed. The cache key is based on fixture contents
 and built browser assets. A theme
 override gets its own theme-suffixed directory instead of replacing the normal
 render. The recording uses constant-frame-rate H.264; `--fps` selects the frame
-rate (default `30`).
+rate (default `30`). Chrome's screencast events signal changes; full-resolution
+CDP screenshots are sampled outside the event callback at up to the requested
+rate. Output frames hold the latest captured image on the wall-clock timeline,
+and markers use that same timeline. Capture can be slower than the requested
+rate at high resolutions: `recording.json` reports capture count, wall and
+fixture durations, and measured capture rate.
 
 `--serve` runs the fixture steps without encoding and leaves the seeded server
 open until interrupted. It prints an authenticated, fictional dashboard URL;
@@ -132,7 +137,7 @@ An episode references the cached clip from a scene's `params`:
 
 ```yaml
 params:
-  shot: webshot:phone-story
+  shot: webshot:web-phone-story
 ```
 
 In the scene page, attach it to a video element and choose a marker and scene

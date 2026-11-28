@@ -3,10 +3,13 @@
 import json
 import subprocess
 import sys
+import time
 from dataclasses import replace
 from pathlib import Path
 
-from playwright.sync_api import Browser
+from playwright.sync_api import Browser, Page
+from PIL import Image
+from io import BytesIO
 
 import yaml
 
@@ -36,7 +39,28 @@ def test_real_recording_has_cfr_and_clip_relative_marks(tmp_path: Path, browser:
         ],
     )
     clip = tmp_path / "clip.mp4"
-    run(load_world(fixture), RunOptions(web, tmp_path, browser=browser), ScreencastRecorder(clip, fps=10))
+    class TimedRecorder(ScreencastRecorder):
+        sizes: list[tuple[int, int]] = []
+
+        def _store(self, timestamp: float, data: bytes) -> None:
+            self.sizes.append(Image.open(BytesIO(data)).size)
+            super()._store(timestamp, data)
+
+        def step(self, page: Page, kind: str) -> None:
+            super().step(page, kind)
+            if kind == "record_start":
+                page.evaluate("document.body.style.backgroundColor = 'rgb(10, 220, 10)'")
+
+        def start(self, logical_time: float = 0.0) -> None:
+            super().start(logical_time)
+            self.wall_start = time.monotonic()
+
+        def stop(self, logical_time: float) -> dict[str, float]:
+            self.wall_end = time.monotonic()
+            return super().stop(logical_time)
+
+    recorder = TimedRecorder(clip, fps=10)
+    run(load_world(fixture), RunOptions(web, tmp_path, browser=browser), recorder)
     info = json.loads(
         subprocess.check_output(
             [
@@ -55,9 +79,39 @@ def test_real_recording_has_cfr_and_clip_relative_marks(tmp_path: Path, browser:
     )["streams"][0]
     assert info["codec_name"] == "h264"
     assert info["r_frame_rate"] == "10/1"
-    assert abs(float(info["duration"]) - 1.0) <= 0.1
+    stats = json.loads((tmp_path / "recording.json").read_text())
+    assert abs(stats["wall_duration"] - (recorder.wall_end - recorder.wall_start)) < 0.05
+    assert 0 <= float(info["duration"]) - stats["wall_duration"] <= 0.11
+    assert stats["logical_duration"] == 1.0
+    assert stats["capture_count"] > 0
+    assert len(recorder.sizes) > 1
+    assert all(size == (1280, 720) for size in recorder.sizes)
     assert (info["width"], info["height"]) == (1280, 720)
-    assert abs(json.loads((tmp_path / "markers.json").read_text())["middle"] - 0.5) <= 0.1
+    assert 0.5 <= json.loads((tmp_path / "markers.json").read_text())["middle"] < stats["wall_duration"]
+
+
+def test_marker_frame_contains_delivered_change(tmp_path: Path, browser: Browser) -> None:
+    fixture = Path(__file__).resolve().parents[1] / "website/shots/fixtures/web-home.yaml"
+    web = replace(parse_web(yaml.safe_load(fixture.read_text())["web"]), viewport=(320, 200), scale=2,
+                  steps=[("goto", "/"), ("record_start", None), ("mark", "changed"),
+                         ("wait", 0.3), ("record_stop", None)], cursor=[])
+
+    class ChangeRecorder(ScreencastRecorder):
+        def step(self, page: Page, kind: str) -> None:
+            super().step(page, kind)
+            if kind == "record_start":
+                page.evaluate("""() => { const el = document.createElement('div');
+                    Object.assign(el.style, {position: 'fixed', inset: '0', background: 'red', zIndex: '999999'});
+                    document.body.appendChild(el); }""")
+
+    clip = tmp_path / "clip.mp4"
+    result = run(load_world(fixture), RunOptions(web, tmp_path, browser=browser), ChangeRecorder(clip, fps=10))
+    marker = json.loads((tmp_path / "markers.json").read_text())["changed"]
+    assert result.marks["changed"] == marker
+    import math
+    frame = subprocess.check_output(["ffmpeg", "-loglevel", "error", "-ss", str(math.ceil(marker * 10) / 10), "-i", str(clip), "-frames:v", "1", "-f", "image2pipe", "-vcodec", "png", "-"])
+    red, green, blue = Image.open(BytesIO(frame)).convert("RGB").getpixel((10, 10))
+    assert red > 200 and green < 40 and blue < 40
 
 
 def test_theme_override_keeps_default_output(tmp_path: Path) -> None:

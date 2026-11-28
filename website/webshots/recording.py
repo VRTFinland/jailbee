@@ -99,6 +99,12 @@ class ScreencastRecorder:
         self._anchors: list[tuple[float, float]] = []
         self.marks: dict[str, float] = {}
         self._size: tuple[int, int] | None = None
+        self._viewport: tuple[int, int, float] | None = None
+        self._dirty = False
+        self._next_capture = 0.0
+        self._capture_count = 0
+        self._wall_started = 0.0
+        self._pending_acks: list[int] = []
 
     def ready(self, page: Page) -> None:
         self.page = page
@@ -120,18 +126,23 @@ class ScreencastRecorder:
         self._bytes = 0
         self._error = None
         self.marks = {}
-        dimensions = self.page.evaluate(
-            "() => [Math.round(innerWidth * devicePixelRatio), "
-            "Math.round(innerHeight * devicePixelRatio)]"
-        )
-        self._size = (int(dimensions[0]), int(dimensions[1]))
+        dimensions = self.page.evaluate("() => [innerWidth, innerHeight, devicePixelRatio]")
+        self._viewport = (int(dimensions[0]), int(dimensions[1]), float(dimensions[2]))
+        self._size = (round(self._viewport[0] * self._viewport[2]), round(self._viewport[1] * self._viewport[2]))
         self._started = logical_time
-        self._anchors = [(time.time(), 0.0)]
+        self._anchors = [(time.monotonic(), 0.0)]
+        self._wall_started = self._anchors[0][0]
+        self._capture_count = 0
+        self._dirty = True
+        self._next_capture = 0.0
         try:
-            self._store(self._anchors[0][0], self.page.screenshot(type="jpeg", quality=90))
             self.session = self.page.context.new_cdp_session(self.page)
             self.session.on("Page.screencastFrame", self._on_frame)
             self.session.send("Page.startScreencast", {"format": "jpeg", "quality": 90})
+            self.capture(force=True)
+            self._wall_started = self._frames[-1][0]
+            self._anchors = [(self._wall_started, 0.0)]
+            self._capture_count = 0
         except BaseException:
             self.close()
             raise
@@ -149,17 +160,27 @@ class ScreencastRecorder:
         )
 
     def _on_frame(self, event: dict[str, Any]) -> None:
-        try:
-            if self._error is None:
-                self._store(float(event["metadata"]["timestamp"]), base64.b64decode(event["data"]))
-        except Exception as exc:
-            self._error = exc
-        finally:
-            try:
-                if self.session is not None:
-                    self.session.send("Page.screencastFrameAck", {"sessionId": event["sessionId"]})
-            except Exception as exc:
-                self._error = self._error or exc
+        self._dirty = True
+        self._pending_acks.append(event["sessionId"])
+
+    def capture(self, *, force: bool = False) -> None:
+        """Capture a changed compositor frame outside the CDP event callback."""
+        if self.session is None or self._viewport is None:
+            return
+        while self._pending_acks:
+            self.session.send("Page.screencastFrameAck", {"sessionId": self._pending_acks.pop(0)})
+        if not force and (not self._dirty or time.monotonic() < self._next_capture):
+            return
+        started = time.monotonic()
+        self._dirty = False
+        width, height, scale = self._viewport
+        data = self.session.send("Page.captureScreenshot", {
+            "format": "jpeg", "quality": 90,
+            "clip": {"x": 0, "y": 0, "width": width, "height": height, "scale": scale},
+        })["data"]
+        self._store(time.monotonic(), base64.b64decode(data))
+        self._capture_count += 1
+        self._next_capture = started + 1 / self.fps
 
     def advance(self, logical_time: float) -> None:
         """Anchor a step boundary in the runner's absolute logical timeline."""
@@ -168,15 +189,15 @@ class ScreencastRecorder:
         relative = logical_time - self._started
         if not math.isfinite(relative) or relative < self._anchors[-1][1]:
             raise ValueError("logical time must be finite and nondecreasing")
-        self._anchors.append((max(time.time(), self._anchors[-1][0]), relative))
+        self._anchors.append((max(time.monotonic(), self._anchors[-1][0]), relative))
 
     def mark(self, name: str, logical_time: float) -> float:
         if self.session is None:
             raise RuntimeError("recording is not active")
         if name in self.marks:
             raise ValueError(f"duplicate marker: {name}")
-        self.advance(logical_time)
-        value = logical_time - self._started
+        self.capture(force=True)
+        value = self._frames[-1][0] - self._wall_started
         self.marks[name] = value
         return value
 
@@ -184,12 +205,12 @@ class ScreencastRecorder:
         if self.session is None:
             raise RuntimeError("recording is not active")
         try:
-            self.advance(logical_time)
-            duration = max(logical_time - self._started, 1 / self.fps)
+            wall_duration = time.monotonic() - self._wall_started
+            duration = max(wall_duration, 1 / self.fps)
             self.session.send("Page.stopScreencast")
             if self._error:
                 raise RuntimeError("screencast failed") from self._error
-            timestamps = logical_timestamps([t for t, _ in self._frames], self._anchors)
+            timestamps = [t - self._wall_started for t, _ in self._frames]
             indices = resample_indices(timestamps, duration=duration, fps=self.fps)
             assert self._size is not None
             with tempfile.TemporaryFile() as errors:
@@ -235,6 +256,13 @@ class ScreencastRecorder:
                         process.kill()
                     process.wait()
                     raise
+            (self.output.parent / "recording.json").write_text(json.dumps({
+                "wall_duration": wall_duration,
+                "logical_duration": logical_time - self._started,
+                "capture_count": self._capture_count,
+                "capture_rate": self._capture_count / wall_duration,
+                "target_fps": self.fps,
+            }, indent=2) + "\n")
             (self.output.parent / "markers.json").write_text(
                 json.dumps(self.marks, indent=2) + "\n"
             )

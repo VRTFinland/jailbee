@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import random
 import shutil
+import time
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, replace
@@ -57,6 +58,8 @@ class Recorder(Protocol):
 
 
 class NullRecorder:
+    _start_time: float = 0.0
+
     def ready(self, page: Page) -> None:
         pass
 
@@ -64,13 +67,13 @@ class NullRecorder:
         pass
 
     def start(self, logical_time: float) -> None:
-        pass
+        self._start_time = logical_time
 
     def advance(self, logical_time: float) -> None:
         pass
 
     def mark(self, name: str, logical_time: float) -> float:
-        return logical_time
+        return logical_time - self._start_time
 
     def stop(self, logical_time: float) -> dict[str, float]:
         return {}
@@ -321,9 +324,24 @@ class _Steps:
     elapsed: float = 0.0
     cursor: Cursor | None = None
     visible: bool = True
+    recorder: Any = None
 
     def wait(self, seconds: float) -> None:
-        self.env.life.wait(self.env.page, seconds)
+        if self.recorder is None or not hasattr(self.recorder, "capture"):
+            self.env.life.wait(self.env.page, seconds)
+        else:
+            deadline = time.monotonic() + seconds
+            advanced = 0.0
+            while advanced < seconds:
+                remaining = deadline - time.monotonic()
+                step = min(seconds - advanced, max(0.0, remaining), 1 / self.recorder.fps)
+                if step <= 0:
+                    break
+                self.env.life.wait(self.env.page, step)
+                advanced += step
+                self.recorder.capture()
+            if advanced < seconds:
+                self.env.life.wait(self.env.page, seconds - advanced, sleep=False)
         self.elapsed += seconds
 
     def dispatch(self, kind: str, arg: Any) -> None:
@@ -439,7 +457,6 @@ def run(world: World, options: RunOptions, recorder: Recorder) -> RunResult:
         active = False
         started = False
         finished = False
-        clip_start = 0.0
         try:
             recorder.ready(env.page)
             if recording_steps and not isinstance(recorder, NullRecorder):
@@ -453,20 +470,21 @@ def run(world: World, options: RunOptions, recorder: Recorder) -> RunResult:
                     if started:
                         raise ValueError("only one recording span is allowed")
                     recorder.start(state.elapsed)
-                    clip_start = state.elapsed
+                    state.recorder = recorder
                     started = active = True
                 elif kind == "record_stop":
                     if not active:
                         raise ValueError("record_stop without record_start")
                     recorder.stop(state.elapsed)
+                    state.recorder = None
                     active = False
                     finished = True
                 elif kind == "mark":
                     if argument in state.marks:
                         raise ValueError(f"duplicate mark: {argument}")
-                    state.marks[argument] = state.elapsed - clip_start if active else state.elapsed
-                    if active:
-                        recorder.mark(argument, state.elapsed)
+                    state.marks[argument] = (
+                        recorder.mark(argument, state.elapsed) if active else state.elapsed
+                    )
                 else:
                     if active:
                         recorder.advance(state.elapsed)

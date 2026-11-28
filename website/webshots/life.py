@@ -91,14 +91,15 @@ class AmbientLife:
         self.base = replace(snapshot, gathered_at=self.clock.now)
         self.source.push(self.base)
 
-    def wait(self, page: Page, seconds: float) -> None:
+    def wait(self, page: Page, seconds: float, *, sleep: bool = True) -> None:
         """Wait in real time, updating the browser clock and source at each tick."""
         if not math.isfinite(seconds) or seconds < 0:
             raise ValueError("wait duration must be non-negative and finite")
         remaining = seconds
         while remaining > 0:
             step = min(remaining, self._until_tick) if self.enabled else remaining
-            page.wait_for_timeout(step * 1000)
+            if sleep:
+                page.wait_for_timeout(step * 1000)
             self.clock.advance(timedelta(seconds=step))
             page.clock.set_fixed_time(self.clock.now)
             remaining -= step

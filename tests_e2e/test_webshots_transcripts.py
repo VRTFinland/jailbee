@@ -50,6 +50,14 @@ def test_mark_follows_visible_append(tmp_path: Path, browser: Browser) -> None:
     run(load_world(FIXTURE), RunOptions(parse_web(raw['web']), tmp_path, browser=browser), Observe())
 
 
+def test_null_recorder_mark_is_clip_relative(tmp_path: Path, browser: Browser) -> None:
+    raw = yaml.safe_load(FIXTURE.read_text())
+    raw['web']['steps'] = [{'wait': 0.2}, {'record_start': {}}, {'wait': 0.1},
+                           {'mark': 'inside'}, {'record_stop': {}}]
+    result = run(load_world(FIXTURE), RunOptions(parse_web(raw['web']), tmp_path, browser=browser), NullRecorder())
+    assert abs(result.marks['inside'] - 0.1) < 1e-6
+
+
 def test_replay_advances_clip_time(tmp_path: Path, browser: Browser) -> None:
     raw = yaml.safe_load(FIXTURE.read_text())
     raw["web"]["steps"] = [
