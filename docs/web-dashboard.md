@@ -118,8 +118,8 @@ wide layouts use two card columns. These summaries count containers, not session
 The ring and summaries share waiting-first precedence: waiting for the user,
 error, working, shell, then idle.
 
-Hover a card for about 400 ms or focus its status ring to inspect its full status
-without leaving the list. Click the ring to toggle pinning of the desktop popover:
+Hover a card for 800 ms or focus its status ring to inspect its full status
+immediately without leaving the list. Click the ring to toggle pinning of the desktop popover:
 a pin indicator and the ring's pressed state identify it. Hover-open details close
 when the pointer leaves both card and popover, even if focus remains in the card.
 Moving keyboard focus into the popover keeps it open until focus leaves both;
@@ -307,7 +307,11 @@ the note. In a free-text answer, Shift+Enter inserts a newline instead: press
 Esc, then Shift+Enter to go back. Escape from a note returns to that question's
 answer control; from a free answer it leaves the field, and elsewhere it folds
 answers. During discard confirmation, Escape means **Keep answers**. Escape from
-**Message agent** moves to **Hide composer** without losing the draft. Hiding the
+**Message agent** moves to **Hide composer** without losing the draft. Both modes
+use a close (×) icon for **Hide composer**; hiding keeps the draft. On phones,
+the composer reaches the safe-area edges with tighter inner padding and gaps to
+leave more room for the message; touch targets stay at least 48px. E-ink retains
+its page-turn margins, and tablet/desktop spacing is unchanged. Hiding the
 card focuses its floating button; sending answers focuses the message field.
 Page shortcuts work while an option has focus, including `/` on layouts that
 require Shift. `/` and `.` leave the key alone when their target is absent or
@@ -346,7 +350,10 @@ answers; discarding is separate. The conversation remains scrollable, and e-ink
 uses hairlines without animation.
 
 The sheet shows one question at a time. Opening it yourself and moving between questions
-places the question below the title bar and highlights it, pausing follow. A newly
+highlights the full question block, pausing follow. In normal scrolling the block's
+bottom sits just above the composer so earlier context stays visible; a question
+taller than the reading area starts below the title bar instead. E-ink keeps its
+pager placement. A newly
 arriving question set or an initially open sheet never moves your reading position. Use
 the title-bar down arrow to return to the live end. Recommended lettered choices
 are preselected; a recommendation-only question offers **Yes (recommended)** and

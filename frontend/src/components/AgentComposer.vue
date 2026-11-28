@@ -133,7 +133,7 @@ function keydown(event: KeyboardEvent) {
         <div class="composer-input">
             <AnswerPanel ref="answerPanel" v-if="set" v-show="expanded && mode === 'answer'" initial-open :visible="expanded && mode === 'answer'" :key="answerKey" :set="set" :answers="answers" :available="available" :busy="sending || awaiting"
                 @update:answers="emit('update:answers', $event)" @send="text = $event; pendingAnswer = true; emit('build-answers'); focusMessage()" @write-message="focusMessage()" @show="emit('show', $event)" @discard="emit('discard')">
-                <template #header><IconButton icon="expand" label="Hide composer" @click="toggle(false)" /></template>
+                <template #header><IconButton icon="close" target="phone-row" label="Hide composer" @click="toggle(false)" /></template>
                 <template #sets><p v-if="newer" role="status" class="ui-notice">A newer message arrived. These answers still belong to their original questions.</p></template>
             </AnswerPanel>
             <div v-for="(file, index) in expanded && mode === 'message' ? files : []" :key="index" class="attachment-chip">
@@ -143,12 +143,12 @@ function keydown(event: KeyboardEvent) {
             </div>
             <div v-if="expanded && mode === 'message'" class="composer-controls">
                 <input v-if="uploadsEnabled" ref="fileInput" type="file" multiple hidden @change="chooseFile" />
-                <IconButton v-if="uploadsEnabled" icon="add" label="Attach file" :disabled="!available || sending || awaiting" @click="fileInput?.click()" />
+                <IconButton v-if="uploadsEnabled" icon="add" target="phone-row" label="Attach file" :disabled="!available || sending || awaiting" @click="fileInput?.click()" />
                 <Button v-if="set" variant="tonal" :aria-label="`${set.questions.length} ${set.questions.length === 1 ? 'question' : 'questions'}`" @click="openAnswers()">❓ {{ set.questions.length }} {{ set.questions.length === 1 ? 'question' : 'questions' }}</Button>
                 <Field class="message-field" v-model="text" label="Message agent" multiline auto-grow enterkeyhint="send" placeholder="Enter to send"
                     :disabled="!available || sending" :readonly="awaiting" @keydown="keydown" />
-                <IconButton icon="expand" label="Hide composer" @click="toggle(false)" />
-                <IconButton icon="page-up" label="Send message" variant="tonal"
+                <IconButton icon="close" target="phone-row" label="Hide composer" @click="toggle(false)" />
+                <IconButton icon="page-up" target="phone-row" label="Send message" variant="tonal"
                     :disabled="!available || sending || awaiting || validatingRequest || errors.some(Boolean) || (!text.trim() && !files.length)" @click="send" />
             </div>
             <div v-if="!expanded" class="floating-button">
@@ -174,4 +174,8 @@ function keydown(event: KeyboardEvent) {
 .composer-controls > .message-field { flex: 1; min-width: 0; }
 .composer-status { margin: 0; height: var(--md-type-body-small-line-height); line-height: var(--md-type-body-small-line-height); font-size: var(--md-type-body-small-size); color: var(--md-on-surface-variant); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .composer-status.is-error { color: var(--md-error); }
+@media (width < 600px) {
+    .composer:not(.collapsed) { padding-inline: var(--md-space-4); }
+    .composer-controls { gap: var(--md-space-4); }
+}
 </style>

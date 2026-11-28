@@ -138,9 +138,9 @@ function answerKey(event: KeyboardEvent) {
             <nav class="steps" aria-label="Answer steps">
                 <button v-for="(item, index) in set.questions" :key="`${item.sourceId ?? ''}:${item.number}`" type="button" :aria-label="stepLabel(item)" :title="stepLabel(item)" :aria-current="step === index ? 'step' : undefined" @click="selectStep(index)"><span class="dot" aria-hidden="true" /><span v-if="item.sourceId" class="step-source">Q{{ item.number }}<template v-if="item.older"> · Older</template></span></button>
             </nav>
-            <IconButton icon="edit-square" label="Write message" @click="emit('write-message')" />
+            <IconButton target="phone-row" icon="edit-square" label="Write message" @click="emit('write-message')" />
             <slot name="header" />
-            <IconButton :icon="open ? 'collapse-content' : 'expand-content'" :label="open ? 'Fold answers' : 'Expand answers'" :aria-expanded="open" @click="open ? open = false : openAnswers()" />
+            <IconButton target="phone-row" :icon="open ? 'collapse-content' : 'expand-content'" :label="open ? 'Fold answers' : 'Expand answers'" :aria-expanded="open" @click="open ? open = false : openAnswers()" />
         </header>
         <div v-if="open" ref="content" class="panel-content">
             <slot name="sets" />
@@ -162,12 +162,12 @@ function answerKey(event: KeyboardEvent) {
                     <Button variant="text" aria-label="Keep answers" @click="confirmingDiscard = false">Keep answers</Button>
                     <Button variant="danger" aria-label="Confirm discard answers" :disabled="busy" @click="confirmingDiscard = false; emit('discard')">Confirm discard answers</Button>
                 </template>
-                <IconButton v-else icon="close" label="Discard answers" :disabled="busy" @click="confirmDiscard()" />
+                <IconButton target="phone-row" v-else icon="close" label="Discard answers" :disabled="busy" @click="confirmDiscard()" />
                 <template v-if="!confirmingDiscard">
-                    <IconButton v-if="question" icon="chat" label="Optional note" :aria-pressed="noteOpen" :variant="(answers[step].note || (yesOnly && isOther && answers[step].value)) ? 'tonal' : 'text'" @click="toggleNote()" />
-                    <IconButton v-if="question" icon="jump" label="Show in conversation" @click="emit('show', step)" />
-                    <IconButton icon="back" label="Previous (Shift+Enter)" :disabled="step === 0 || busy" @click="selectStep(step - 1); focusAnswer()" />
-                    <IconButton v-if="question" icon="forward" variant="tonal" :label="nextLabel" :disabled="!!nextReason" @click="next(); focusAnswer()" />
+                    <IconButton target="phone-row" v-if="question" icon="chat" label="Optional note" :aria-pressed="noteOpen" :variant="(answers[step].note || (yesOnly && isOther && answers[step].value)) ? 'tonal' : 'text'" @click="toggleNote()" />
+                    <IconButton target="phone-row" v-if="question" icon="jump" label="Show in conversation" @click="emit('show', step)" />
+                    <IconButton target="phone-row" icon="back" label="Previous (Shift+Enter)" :disabled="step === 0 || busy" @click="selectStep(step - 1); focusAnswer()" />
+                    <IconButton target="phone-row" v-if="question" icon="forward" variant="tonal" :label="nextLabel" :disabled="!!nextReason" @click="next(); focusAnswer()" />
                 </template>
             </footer>
         </div>
@@ -197,4 +197,11 @@ function answerKey(event: KeyboardEvent) {
 .option { display: flex; width: 100%; gap: var(--md-space-8); padding: var(--md-space-12); margin-bottom: var(--md-space-8); min-height: var(--md-target-row); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-small); }
 fieldset { border: 0; padding: 0; }
 footer { justify-content: space-between; margin-top: var(--md-space-16); }
+@media (width < 600px) {
+    .panel-header { padding-inline: var(--md-space-4); gap: var(--md-space-4); }
+    .panel-content { padding-inline: var(--md-space-4); }
+    footer { gap: var(--md-space-4); }
+    .steps { min-width: var(--md-target-row); max-width: calc(var(--md-target-row) * 3); }
+    .steps button { min-width: var(--md-target-row); min-height: var(--md-target-row); }
+}
 </style>

@@ -288,16 +288,32 @@ async function showQuestion(index: number) {
     const sourceSet = message ? parseQuestionSet(message.text) : null
     if (!sourceSet) return
     highlighted = questionBlocks(documents, sourceSet, question.sourceIndex)
-    const target = highlighted[0]
+    const blocks = highlighted
+    const target = blocks[0]
     if (!target) return
     highlighted.forEach(el => el.classList.add("question-highlight"))
     following.value = false
-    answerJumpSpace.value = true
+    if (eink.value) {
+        answerJumpSpace.value = true
+        await nextTick()
+        if (highlighted === blocks) scrollProgrammatically(() => pager.goToElement(target))
+        return
+    }
+    answerJumpSpace.value = false
     await nextTick()
-    scrollProgrammatically(() => {
-        if (eink.value) pager.goToElement(target)
-        else window.scrollTo(0, target.getBoundingClientRect().top + window.scrollY - readableTop.value)
-    })
+    measureComposer()
+    await nextTick()
+    if (highlighted !== blocks) return
+    const top = target.getBoundingClientRect().top + window.scrollY
+    const bottom = blocks[blocks.length - 1]!.getBoundingClientRect().bottom + window.scrollY
+    const visibleBottom = readableBottom()
+    const destination = Math.max(0, bottom - top > visibleBottom - readableTop.value
+        ? top - readableTop.value
+        : bottom - visibleBottom)
+    // Only tall/near-end questions need more room than the normal composer clearance.
+    answerJumpSpace.value = destination > document.documentElement.scrollHeight - window.innerHeight + 1
+    await nextTick()
+    if (highlighted === blocks) scrollProgrammatically(() => window.scrollTo(0, destination))
 }
 
 const atTranscriptEnd = ref(false)
@@ -790,6 +806,12 @@ watch(
     max-width: var(--md-layout-content-max);
     margin: 0 auto;
     z-index: var(--md-layer-sticky);
+}
+@media (width < 600px) {
+    .agent-composer {
+        left: env(safe-area-inset-left);
+        right: env(safe-area-inset-right);
+    }
 }
 [data-profile="eink"] .agent-composer {
     left: max(var(--md-layout-page-tap-zone), var(--md-space-16), env(safe-area-inset-left));

@@ -9,8 +9,8 @@ withDefaults(defineProps<{
     label: string
     /** Compact reader chrome; the hit area still extends to 44px above it. */
     compact?: boolean
-    /** Larger touch target for floating reader actions. */
-    target?: "min" | "row"
+    /** Larger target for reader actions; phone-row applies only below 600px. */
+    target?: "min" | "row" | "phone-row"
     disabled?: boolean
     variant?: "text" | "tonal"
 }>(), {compact: false, disabled: false, variant: "text"})
@@ -44,6 +44,12 @@ defineEmits<{click: [event: MouseEvent]}>()
 .icon-button[data-target="row"] {
     width: var(--md-target-row);
     height: var(--md-target-row);
+}
+@media (width < 600px) {
+    .icon-button[data-target="phone-row"] {
+        width: var(--md-target-row);
+        height: var(--md-target-row);
+    }
 }
 .icon-button[data-variant="tonal"] {
     border: 1px solid var(--md-hairline);

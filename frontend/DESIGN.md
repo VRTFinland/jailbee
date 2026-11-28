@@ -35,7 +35,7 @@ All live in `src/components/ui/`.
 | An on/off setting | `Switch` | `v-model` boolean, `label` required. Not for a one-off action: use a `Button`. |
 | A container, phase or agent state | `StatusChip` | Never map wire values by hand: `containerStatus`, `agentStatus`, `sessionStatus` and `rowStatuses` in `components/ui/status.ts` turn wire values into chips. Use `listStatuses(row)` for list policy: phase first, otherwise stopped only (no Running/Frozen chip), then agent and emphasized recent-idle age. Use the mapper's label casing everywhere. `emphasis` owns strong weight. An unknown value becomes a neutral chip with its raw text. |
 | A compact container card | `ContainerCard` | Structured `row.card` facts, compact state ring with a full-size target, state words, live-session icons, age pill, side-by-side CPU/memory mini histories and values, git counts, conditional PR/inbox badges, warnings and network. Built on `ListRow`, with a neutral body in every state. CPU uses top-style percent. Indicator tokens map load `ok`/`mid`/`hi`; e-ink keeps load words and black indicators. The Container cards gallery group covers agent/container states. |
-| Non-modal container details | `DetailsPopover` | Anchors to the card containing `anchor`, opens without stealing or trapping focus, and closes on Escape/outside press/close button. `enter`/`leave` preserve hover across the gap. Ring click pins the controller's open state, shown by a filled header pin and ring `aria-pressed`. Hover-open details close on pointer leave regardless of retained row focus; focus entering the popover changes to focus-opened behaviour. Keyboard-open details close on focus leaving both card and popover. Closing with focus inside restores focus to the ring. Ring activation toggles pinning. Keyboard Tab enters its controls. |
+| Non-modal container details | `DetailsPopover` | Anchors to the card containing `anchor`, opens without stealing or trapping focus, and closes on Escape/outside press/close button. Fine-pointer hover opens after 800 ms; ring focus opens immediately. `enter`/`leave` preserve hover across the gap with a 250 ms close grace. Ring click pins the controller's open state, shown by a filled header pin and ring `aria-pressed`. Hover-open details close on pointer leave regardless of retained row focus; focus entering the popover changes to focus-opened behaviour. Keyboard-open details close on focus leaving both card and popover. Closing with focus inside restores focus to the ring. Ring activation toggles pinning. Keyboard Tab enters its controls. |
 | Full container status | `ContainerDetails` | `details` from the query-only WebSocket response, not display cells. `fields` applies Popup selections equally to both surfaces; payloads remain complete. Session rows retain their own state/age/task; separate CPU/MEM history, git/PR and inbox share the body on desktop and touch. Metadata groups mode/uptime/base image; network is independent. |
 | A resource's recent history | `ResourceSparkline` | `label`, timestamped nullable `samples`, current `value`, `limit` and `unit`. Separate CPU/MEM plots avoid dual axes; details place them side by side, stacking only when narrow. The Tokens plot uses fresh tokens per second from server deltas of sessions present in consecutive samples and `hideLimit` to omit resource-capacity wording; null, negative or nonpositive-time intervals remain gaps. Timestamp gaps stay gaps. Pointer/arrow-key inspection and a sample table expose values without colour or motion. The compact card variant uses bounded downsampled list history, never a details subscription per card; missing history leaves the current value visible. Its plot keeps a full-size hit target; activate it to inspect the sample table, then use Escape, outside press or the same trigger to close. CPU/MEM stay paired in two columns even on phones, wrapping their own value and load words when needed. |
 | A Claude session's context | `ContextMeter` | `context` carries absolute tokens, nullable window and `ok`/`warn`/`high` level. Always show the compact figure; draw a thin fill only for a known window. The accessible name includes size, known percentage and level; a visible Warn/High label keeps warnings readable without colour or a known window. Card/details share compact number formatting. |
@@ -54,7 +54,9 @@ All live in `src/components/ui/`.
 
 `IconButton` also accepts `target="row"` for a floating touch control that needs
 at least a 48px target (56px on coarse pointers), without changing the ordinary
-44px minimum. The Buttons and Reader gallery groups show this target.
+44px minimum. `target="phone-row"` applies that larger target below 600px only;
+composer Attach, Hide and Send controls use it without changing desktop geometry.
+The Buttons and Reader gallery groups show these targets.
 
 Transcript Markdown is rendered and sanitised on the server, including bare
 HTTP(S) URLs. Non-fragment links open in a new tab with `noopener noreferrer nofollow`; code
@@ -85,7 +87,7 @@ opened from a gallery panel keeps that panel's look.
 The composer card shows one explicit mode at a time: the answer sheet or the message
 field. A new active question source selects answer mode. The sheet's Write message
 icon and the field's pending-question chip switch modes without losing drafts.
-The hidden floating edit button retains its pending-count badge. Opening answers
+Both modes use the existing `close` icon for **Hide composer**; hiding preserves drafts. The hidden floating edit button retains its pending-count badge. Opening answers
 focuses the selected option or free answer; option letters and arrows select,
 Enter advances and last Next builds the editable message draft, Shift+Enter goes
 back, and Escape leaves a field or folds the sheet. There is no summary step or
@@ -94,14 +96,20 @@ card is used at every width. Recommendation-only questions offer Yes (recommende
 and Other; Other focuses the note and uses it as the answer. Optional notes stay
 collapsed behind an active-when-filled icon. Footer icons have accessible names
 and native shortcut tooltips. User-initiated sheet opening and step changes place and
-highlight the question below the title bar, pausing follow. Arriving question sets
+highlight the question, pausing follow. In normal scrolling its full source block
+ends just above the composer, retaining context above it; a block taller than the
+reading area starts below the title bar instead. E-ink keeps pager placement. Arriving question sets
 and initially open sheets never move the reading position. The expanded composer uses `Field` with `multiline auto-grow`: one initial row,
 six visible rows maximum, no manual resize or insert-newline button. Enter sends,
 Shift+Enter inserts a newline and `enterkeyhint="send"` stays. Render the narrow
-polite status line only when it has text. The card has no bottom padding beyond
+polite status line only when it has text. Below 600px, the card reaches the safe-area edges with 4px inner side padding
+and control gaps. Answer-panel headers and bodies use the same compact side
+padding, with full-size step/header/footer targets; e-ink keeps its page tap-zone offsets. Larger screens keep
+16px outer offsets and 8px inner padding/gaps. The card has no bottom padding beyond
 the reader's safe-area guard; the reader measures its actual height for trailing
 transcript clearance. Explicit question/reply jumps temporarily reserve header
-alignment space, released on return to the transcript end or session change.
+alignment space only when needed to reach their destination, released on return
+to the transcript end or session change.
 When uploads are enabled, the message field offers an attach control and a
 removable name-and-size chips above the controls; oversized attachments and
 count or request limit errors appear on the affected chip. Safe raster images
