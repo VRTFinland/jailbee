@@ -91,10 +91,25 @@ def test_recorded_synthesis_returns_audio_and_words() -> None:
         return response
 
     text = fixture["request"]["text"]
-    settings = pipeline.TTS(model="eleven_test", voice_id="voice/id", stability=0.2, similarity=0.3, seed=99, output_format="mp3_22050_32")
+    settings = pipeline.TTS(
+        model="eleven_test",
+        voice_id="voice/id",
+        stability=0.2,
+        similarity=0.3,
+        seed=99,
+        output_format="mp3_22050_32",
+    )
     audio, words = elevenlabs.synthesize(text, settings, "secret", "hook", post=post)
-    assert calls[0][0] == "https://api.elevenlabs.io/v1/text-to-speech/voice%2Fid/with-timestamps?output_format=mp3_22050_32"
-    assert calls[0][2] == {"text": text, "model_id": "eleven_test", "seed": 99, "voice_settings": {"stability": 0.2, "similarity_boost": 0.3}}
+    assert (
+        calls[0][0]
+        == "https://api.elevenlabs.io/v1/text-to-speech/voice%2Fid/with-timestamps?output_format=mp3_22050_32"
+    )
+    assert calls[0][2] == {
+        "text": text,
+        "model_id": "eleven_test",
+        "seed": 99,
+        "voice_settings": {"stability": 0.2, "similarity_boost": 0.3},
+    }
     assert audio == b"hello"
     assert calls[0][1]["xi-api-key"] == "secret"
     assert calls[0][2]["text"] == text
@@ -166,6 +181,7 @@ def test_continuity_uses_episode_neighbours_even_for_single_scene(
 def test_preview_synthesizes_only_selected_scene_with_context(tmp_path, monkeypatch):
     import argparse
     import types
+
     import elevenlabs
     import render
 
@@ -178,25 +194,48 @@ def test_preview_synthesizes_only_selected_scene_with_context(tmp_path, monkeypa
     monkeypatch.setattr(render, "open_scene", lambda *a: page)
     browser = types.SimpleNamespace(close=lambda: None)
     playwright = types.SimpleNamespace(chromium=types.SimpleNamespace(launch=lambda **kw: browser))
+
     class Context:
         def __enter__(self):
             return playwright
+
         def __exit__(self, *args):
             pass
+
     monkeypatch.setitem(sys.modules, "playwright", types.ModuleType("playwright"))
     api = types.ModuleType("playwright.sync_api")
     api.sync_playwright = lambda: Context()
     monkeypatch.setitem(sys.modules, "playwright.sync_api", api)
     calls = []
+
     def post(url, headers, body):
         calls.append(body)
-        return {"audio_base64": "YQ==", "alignment": {"characters": list("middle"), "character_start_times_seconds": [0] * 6, "character_end_times_seconds": [1] * 6}}
-    monkeypatch.setattr(render, "synthesize_elevenlabs", lambda *a, **kw: elevenlabs.synthesize(*a, **kw, post=post))
-    scenes = tuple(pipeline.Scene(str(i), tmp_path / "page", text, ("main",)) for i, text in enumerate(("[tag]previous", "middle", "next[tag]")))
+        return {
+            "audio_base64": "YQ==",
+            "alignment": {
+                "characters": list("middle"),
+                "character_start_times_seconds": [0] * 6,
+                "character_end_times_seconds": [1] * 6,
+            },
+        }
+
+    monkeypatch.setattr(
+        render, "synthesize_elevenlabs", lambda *a, **kw: elevenlabs.synthesize(*a, **kw, post=post)
+    )
+    scenes = tuple(
+        pipeline.Scene(str(i), tmp_path / "page", text, ("main",))
+        for i, text in enumerate(("[tag]previous", "middle", "next[tag]"))
+    )
     episode = pipeline.Episode("test", pipeline.TTS(), scenes)
-    render.command_preview(episode, argparse.Namespace(scene="1", format="main", at=0.0, scale=1, fps=30))
+    render.command_preview(
+        episode, argparse.Namespace(scene="1", format="main", at=0.0, scale=1, fps=30)
+    )
     assert len(calls) == 1
-    assert (calls[0]["text"], calls[0]["previous_text"], calls[0]["next_text"]) == ("middle", "previous", "next")
+    assert (calls[0]["text"], calls[0]["previous_text"], calls[0]["next_text"]) == (
+        "middle",
+        "previous",
+        "next",
+    )
     assert render.clip_path(episode, scenes[1]).read_bytes() == b"a"
     assert not render.clip_path(episode, scenes[0]).exists()
     assert not render.clip_path(episode, scenes[2]).exists()
@@ -207,17 +246,21 @@ def test_interrupted_regeneration_never_commits_words_before_audio(tmp_path, mon
 
     monkeypatch.setattr(render, "CACHE", tmp_path)
     monkeypatch.setattr(render, "api_key", lambda: "secret")
-    monkeypatch.setattr(render, "synthesize_elevenlabs", lambda *a, **kw: (b"new", [pipeline.Word("Hello", 0, 1)]))
+    monkeypatch.setattr(
+        render, "synthesize_elevenlabs", lambda *a, **kw: (b"new", [pipeline.Word("Hello", 0, 1)])
+    )
     scene = pipeline.Scene("a", tmp_path / "page", "Hello", ("main",))
     episode = pipeline.Episode("test", pipeline.TTS(), (scene,))
     audio = render.clip_path(episode, scene)
     audio.parent.mkdir(parents=True)
     audio.write_bytes(b"old")
     original_replace = Path.replace
+
     def interrupt(path, target):
         if target == audio:
             raise OSError("interrupted")
         return original_replace(path, target)
+
     monkeypatch.setattr(Path, "replace", interrupt)
     with pytest.raises(OSError, match="interrupted"):
         render.ensure_clips(episode, [scene], dry_run=False)
@@ -308,28 +351,53 @@ def test_new_schema_defaults_and_rejects_old_fields(tmp_path: Path) -> None:
     episode = pipeline.load_episode(path)
     assert episode.tts.model == "eleven_v4"
     assert episode.tts.voice_id == "8GmsjNWRZ3Rk8VmRpvBZ"
-    assert (episode.tts.stability, episode.tts.similarity, episode.tts.seed, episode.tts.output_format) == (0.5, 0.75, 42, "mp3_44100_128")
+    assert (
+        episode.tts.stability,
+        episode.tts.similarity,
+        episode.tts.seed,
+        episode.tts.output_format,
+    ) == (0.5, 0.75, 42, "mp3_44100_128")
     path.write_text(path.read_text().replace("tts: {}", "tts: {voice: marin}"))
     with pytest.raises(ValueError, match=r"voice_id"):
         pipeline.load_episode(path)
 
 
-@pytest.mark.parametrize("field,value", [
-    ("model", None), ("model", " "), ("voice_id", None), ("voice_id", ""),
-    ("stability", True), ("stability", float("nan")), ("stability", 1.1),
-    ("similarity", "0.5"), ("similarity", -0.1),
-    ("seed", True), ("seed", -1), ("seed", 4294967296), ("seed", 1.5),
-    ("output_format", "pcm_44100"), ("output_format", "mp3_bogus"),
-    ("unknown", 1),
-])
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("model", None),
+        ("model", " "),
+        ("voice_id", None),
+        ("voice_id", ""),
+        ("stability", True),
+        ("stability", float("nan")),
+        ("stability", 1.1),
+        ("similarity", "0.5"),
+        ("similarity", -0.1),
+        ("seed", True),
+        ("seed", -1),
+        ("seed", 4294967296),
+        ("seed", 1.5),
+        ("output_format", "pcm_44100"),
+        ("output_format", "mp3_bogus"),
+        ("unknown", 1),
+    ],
+)
 def test_invalid_tts_settings_name_field(tmp_path, field, value):
     import yaml
 
     (tmp_path / "page.html").write_text("")
     path = tmp_path / "script.yaml"
-    path.write_text(yaml.safe_dump({"tts": {field: value}, "scenes": [
-        {"id": "a", "page": "page.html", "narration": "Hello", "formats": ["main"]}
-    ]}))
+    path.write_text(
+        yaml.safe_dump(
+            {
+                "tts": {field: value},
+                "scenes": [
+                    {"id": "a", "page": "page.html", "narration": "Hello", "formats": ["main"]}
+                ],
+            }
+        )
+    )
     with pytest.raises(ValueError, match=field):
         pipeline.load_episode(path)
 
@@ -358,7 +426,9 @@ def test_non_gpt_legacy_cache_uses_wav(tmp_path, monkeypatch):
 
     monkeypatch.setattr(render, "CACHE", tmp_path)
     scene = pipeline.Scene("a", tmp_path / "page", "Hello", ("main",))
-    episode = pipeline.Episode("test", pipeline.TTS(model="tts-1", voice="v", instructions="i"), (scene,))
+    episode = pipeline.Episode(
+        "test", pipeline.TTS(model="tts-1", voice="v", instructions="i"), (scene,)
+    )
     clip = render.clip_path(episode, scene)
     assert clip.suffix == ".wav"
     clip.parent.mkdir(parents=True)

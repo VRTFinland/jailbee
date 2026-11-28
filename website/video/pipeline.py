@@ -99,9 +99,11 @@ def load_episode(path: Path) -> Episode:
     if not isinstance(model, str) or not model.strip():
         raise ValueError(f"{path}: tts.model must be a nonblank string")
     legacy = not model.startswith("eleven_")
-    allowed = {"model", "voice", "instructions"} if legacy else {
-        "model", "voice_id", "stability", "similarity", "seed", "output_format"
-    }
+    allowed = (
+        {"model", "voice", "instructions"}
+        if legacy
+        else {"model", "voice_id", "stability", "similarity", "seed", "output_format"}
+    )
     if not legacy:
         for key, replacement in (("voice", "voice_id"), ("instructions", "audio tags")):
             if key in tts_data:
@@ -113,18 +115,37 @@ def load_episode(path: Path) -> Episode:
         for key in ("voice", "instructions"):
             if not isinstance(tts_data.get(key), str) or not tts_data[key].strip():
                 raise ValueError(f"{path}: tts.{key} is required")
-        tts = TTS(model=model, voice=tts_data["voice"], instructions=tts_data["instructions"].strip())
+        tts = TTS(
+            model=model, voice=tts_data["voice"], instructions=tts_data["instructions"].strip()
+        )
     else:
         tts = TTS(**tts_data)
         if not isinstance(tts.voice_id, str) or not tts.voice_id.strip():
             raise ValueError(f"{path}: tts.voice_id must be a nonblank string")
         for key in ("stability", "similarity"):
             value = getattr(tts, key)
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not 0 <= value <= 1:
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+                or not 0 <= value <= 1
+            ):
                 raise ValueError(f"{path}: tts.{key} must be a finite number between 0 and 1")
-        if isinstance(tts.seed, bool) or not isinstance(tts.seed, int) or not 0 <= tts.seed <= 4294967295:
+        if (
+            isinstance(tts.seed, bool)
+            or not isinstance(tts.seed, int)
+            or not 0 <= tts.seed <= 4294967295
+        ):
             raise ValueError(f"{path}: tts.seed must be an integer between 0 and 4294967295")
-        if not isinstance(tts.output_format, str) or tts.output_format not in {"mp3_22050_32", "mp3_24000_48", "mp3_44100_32", "mp3_44100_64", "mp3_44100_96", "mp3_44100_128", "mp3_44100_192"}:
+        if not isinstance(tts.output_format, str) or tts.output_format not in {
+            "mp3_22050_32",
+            "mp3_24000_48",
+            "mp3_44100_32",
+            "mp3_44100_64",
+            "mp3_44100_96",
+            "mp3_44100_128",
+            "mp3_44100_192",
+        }:
             raise ValueError(f"{path}: tts.output_format must be a supported MP3 format")
     scenes: list[Scene] = []
     seen: set[str] = set()
