@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import base64
+import http.client
 import json
+import math
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -81,7 +83,7 @@ def synthesize(
     except urllib.error.HTTPError as error:
         try:
             detail = error.read().decode(errors="replace")
-        except OSError:
+        except (OSError, http.client.HTTPException):
             detail = "could not read error response"
         try:
             parsed = json.loads(detail)
@@ -91,16 +93,18 @@ def synthesize(
             if isinstance(parsed, dict) and "detail" in parsed:
                 value = parsed["detail"]
                 detail = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+            else:
+                detail = "no detail in error response"
         detail = detail.replace(key, "[redacted]") if key else detail
         raise ValueError(f"TTS for {scene_id} failed: HTTP {error.code}: {detail[:500]}") from None
-    except (urllib.error.URLError, OSError) as error:
+    except (urllib.error.URLError, OSError, http.client.HTTPException) as error:
         detail = str(error).replace(key, "[redacted]") if key else str(error)
         raise ValueError(f"TTS for {scene_id} failed: {detail}") from None
     except ValueError:
         raise ValueError(f"TTS for {scene_id} failed: invalid synthesis response") from None
     try:
         return _decode_response(payload)
-    except (KeyError, TypeError, ValueError):
+    except (KeyError, TypeError, ValueError, OverflowError):
         raise ValueError(f"TTS for {scene_id} failed: invalid synthesis response") from None
 
 
@@ -118,6 +122,12 @@ def _decode_response(payload: dict[str, Any]) -> tuple[bytes, list[Word]]:
         alignment["character_end_times_seconds"],
         strict=True,
     ):
+        for timestamp in (begin, finish):
+            if (isinstance(timestamp, bool) or not isinstance(timestamp, (int, float))
+                    or not math.isfinite(timestamp) or timestamp < 0):
+                raise ValueError("invalid alignment timestamp")
+        if finish < begin:
+            raise ValueError("alignment ends before it starts")
         # One alignment item may be a grapheme or a whole span, not one code point.
         item_end = offset + len(item)
         for char in masked[offset:item_end]:

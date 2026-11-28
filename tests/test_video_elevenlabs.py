@@ -411,6 +411,44 @@ def test_malformed_response_names_scene(payload) -> None:
         elevenlabs.synthesize("Hello", pipeline.TTS(), "secret", "hook", post=lambda *a: payload)
 
 
+@pytest.mark.parametrize("timestamp", [None, "0.5", True, float("nan"), float("inf"), -1, 10**400])
+def test_invalid_alignment_timestamp_names_scene(timestamp) -> None:
+    import elevenlabs
+
+    payload = {
+        "audio_base64": "",
+        "alignment": {
+            "characters": ["x"],
+            "character_start_times_seconds": [timestamp],
+            "character_end_times_seconds": [1],
+        },
+    }
+    with pytest.raises(ValueError, match="TTS for hook failed:"):
+        elevenlabs.synthesize("x", pipeline.TTS(), "key", "hook", post=lambda *a: payload)
+
+
+@pytest.mark.parametrize("http_error", [False, True])
+def test_interrupted_response_names_scene_without_key(http_error, monkeypatch) -> None:
+    import http.client
+    import io
+
+    import elevenlabs
+
+    class Interrupted(io.BytesIO):
+        def read(self, *args):
+            raise http.client.IncompleteRead(b"secret", 100)
+
+    def open_response(request, **kwargs):
+        if http_error:
+            raise urllib.error.HTTPError(request.full_url, 400, "bad", {}, Interrupted())
+        return Interrupted()
+
+    monkeypatch.setattr(urllib.request, "urlopen", open_response)
+    with pytest.raises(ValueError, match="TTS for hook failed:") as caught:
+        elevenlabs.synthesize("Hello", pipeline.TTS(), "secret", "hook")
+    assert "secret" not in str(caught.value)
+
+
 def test_non_json_success_names_scene(monkeypatch) -> None:
     import io
 
@@ -477,6 +515,8 @@ def test_api_error_names_scene_and_detail() -> None:
             '"message": "bad [redacted] voice"',
         ),
         (("secret" + "x" * 2000).encode(), "[redacted]"),
+        (b'{"noise":"private"}', "no detail in error response"),
+        (b'["private"]', "no detail in error response"),
     ],
 )
 def test_http_error_detail_is_bounded_and_redacted(body, expected) -> None:
