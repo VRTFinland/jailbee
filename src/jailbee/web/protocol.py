@@ -31,7 +31,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 # 15 adds command questions and tab-local attention.
 # 16 adds output deltas/replay requests and shared finished-entry dismissal.
 # 17 adds repository and global menus, including browser-view destinations.
-PROTOCOL_VERSION = 17
+PROTOCOL_VERSION = 18
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -116,6 +116,25 @@ class RunMenuItem(_Message):
     item_id: str = Field(min_length=1, max_length=128)
 
 
+class GetBulkActions(_Message):
+    type: Literal["get_bulk_actions"] = "get_bulk_actions"
+    request_id: str = Field(min_length=1, max_length=128)
+    targets: list[str] = Field(max_length=1000)
+
+
+class RunBulkAction(_Message):
+    type: Literal["run_bulk_action"] = "run_bulk_action"
+    request_id: str = Field(min_length=1, max_length=128)
+    targets: list[str] = Field(max_length=1000)
+    verb: str = Field(min_length=1, max_length=128)
+
+
+class BulkActions(_Message):
+    type: Literal["bulk_actions"] = "bulk_actions"
+    request_id: str
+    actions: list[dict[str, str | bool]]
+
+
 class DismissActions(_Message):
     type: Literal["dismiss_actions"] = "dismiss_actions"
     request_id: str = Field(min_length=1, max_length=128)
@@ -134,6 +153,7 @@ class ActionStarted(_Message):
     type: Literal["action_started"] = "action_started"
     request_id: str
     entry_id: int
+    entry_ids: list[int] | None = None
 
 
 class ActionRejected(_Message):
@@ -223,6 +243,8 @@ ClientMessage = Annotated[
     | GetActionState
     | AnswerQuestion
     | QuestionAttention
+    | GetBulkActions
+    | RunBulkAction
     | RunMenuItem,
     Field(discriminator="type"),
 ]
@@ -240,6 +262,8 @@ _CLIENT: TypeAdapter[
     | GetActionState
     | AnswerQuestion
     | QuestionAttention
+    | GetBulkActions
+    | RunBulkAction
     | RunMenuItem
 ] = TypeAdapter(ClientMessage)
 
@@ -258,6 +282,8 @@ def decode_client(
     | GetActionState
     | AnswerQuestion
     | QuestionAttention
+    | GetBulkActions
+    | RunBulkAction
     | RunMenuItem
 ):
     try:
@@ -652,7 +678,7 @@ class SubscribeError(_Message):
 
 
 ServerMessageType = (
-    ActionMenus | ActionStarted | ActionRejected | ActionState | ActionOutput | ActionQuestions | QuestionResolved | QuestionRefused |
+    BulkActions | ActionMenus | ActionStarted | ActionRejected | ActionState | ActionOutput | ActionQuestions | QuestionResolved | QuestionRefused |
     ServerHello
     | FrontPage
     | Status

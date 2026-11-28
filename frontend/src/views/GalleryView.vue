@@ -14,6 +14,7 @@ import TranscriptImage from "../components/ui/TranscriptImage.vue"
 import Button from "../components/ui/Button.vue"
 import Dialog from "../components/ui/Dialog.vue"
 import Field from "../components/ui/Field.vue"
+import SelectionBar from "../components/ui/SelectionBar.vue"
 import ActionMenu from "../components/ui/ActionMenu.vue"
 import CommandQuestion from "../components/ui/CommandQuestion.vue"
 import QueueEntry from "../components/ui/QueueEntry.vue"
@@ -234,6 +235,8 @@ function typeStyle(token: string): Record<string, string> {
                     </div>
                     <div class="group">
                         <h3 class="group-title">Actions</h3>
+                        <SelectionBar :count="2" :actions="[{verb: 'restart', label: 'Restart'}, {verb: 'stop', label: 'Stop'}, {verb: 'git pull', label: 'Send commits to host'}, {verb: 'destroy', label: 'Destroy…', danger: true}]" />
+                        <SelectionBar :count="0" :actions="[]" />
                         <CommandQuestion v-for="kind in (['confirm', 'choose_one', 'choose_many', 'text', 'secret'] as const)" :key="kind"
                             :prompt="{id: 1, kind, question: kind === 'confirm' ? 'Destroy sample?' : kind === 'secret' ? 'Access token' : 'Choose a target', options: [{id: 'dev', title: 'Development', label: 'dev'}, {id: 'main', title: 'Main', label: 'main'}], default: kind === 'confirm' ? false : kind === 'choose_many' ? ['dev'] : kind === 'secret' ? '' : 'dev', destructive: kind === 'confirm'}" />
                         <CommandQuestion :prompt="{id: 2, kind: 'text', question: 'New name', options: []}" :can-answer="false" reason="Answer in a local dashboard" />

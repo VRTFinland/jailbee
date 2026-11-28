@@ -41,6 +41,8 @@ from jailbee.web.protocol import (
     FrontPage,
     GetCardSettings,
     GetActionMenus,
+    GetBulkActions,
+    RunBulkAction,
     GetActionState,
     RunMenuItem,
     HistorySample,
@@ -272,6 +274,10 @@ async def _receive(
                     dismiss_refusal = actions.dismiss(message)
                     if dismiss_refusal is not None:
                         await outbox.send(dismiss_refusal)
+                elif isinstance(message, (GetBulkActions, RunBulkAction)):
+                    if not await authorized():
+                        return
+                    await outbox.send(actions.run_bulk(message) if isinstance(message, RunBulkAction) else actions.bulk_menu(message))
                 elif isinstance(message, (GetActionMenus, RunMenuItem)):
                     if not await authorized():
                         return

@@ -51,6 +51,7 @@ class FakeSnapshotSource:
     _status: str | None = None
     dashboard_id: str = "web-source"
     runs: list[Any] = field(default_factory=list)
+    batches: list[Any] = field(default_factory=list)
     entries: dict[int, Any] = field(default_factory=dict)
     questions: dict[int, Any] = field(default_factory=dict)
     rejected: dict[int, str] = field(default_factory=dict)
@@ -62,6 +63,7 @@ class FakeSnapshotSource:
         self.runs.append(request)
 
     def run_action_batch(self, request: Any) -> None:
+        self.batches.append(request)
         for item in request.requests:
             self.run_action(item)
 

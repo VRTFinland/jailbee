@@ -18,7 +18,9 @@ from jailbee.dashboard.notifications import NotificationQueue, QueueEntry
 from jailbee.dashboard.questions import QuestionRouter
 from jailbee.web.protocol import ActionQuestions, AnswerQuestion, QuestionAttention, QuestionRefused
 from jailbee.remote_ssh.router import RouteError
-from jailbee.state_service.protocol import RunAction
+from jailbee.state_service.protocol import RunAction, RunActionBatch
+from jailbee.dashboard.bulk import BULK_LABELS, BULK_VERBS, TRACKED_VERBS, bulk_actions, foreground_runs
+from jailbee.web.protocol import BulkActions, GetBulkActions, RunBulkAction
 from jailbee.web import auth_admin
 from jailbee.web.protocol import ActionMenus, ActionOutput, ActionRejected, ActionStarted, ActionState
 
@@ -194,6 +196,68 @@ class BrowserActions:
             self.attention = self.attention.model_copy(update={"overlay": "none"})
             self.audit("action_run", " ".join(argv))
             return ActionStarted(request_id=message.request_id, entry_id=entry_id)
+        except (ValueError, RouteError, RuntimeError, OSError) as exc:
+            self.audit("action_refused", str(exc))
+            return ActionRejected(request_id=message.request_id, reason=str(exc))
+
+    def bulk_plans(self, targets: list[str]) -> list[Any]:
+        snapshot = self.ctx.hub.latest()
+        available = self.available()
+        names = list(dict.fromkeys(targets))
+        if not snapshot or not names or any(name not in available for name in names):
+            return []
+        return [plan for plan in bulk_actions(snapshot.groups, names, remote=True,
+            ssh_policy=self.ctx.deps.action_policy, transport="web")
+            if not plan.skipped and all(plan.verb in {verb for _, verb in available[name]} for name in names)]
+
+    def bulk_menu(self, message: GetBulkActions) -> BulkActions:
+        return BulkActions(request_id=message.request_id, actions=[
+            {"verb": plan.verb, "label": BULK_LABELS[plan.verb], "danger": plan.verb == "destroy"}
+            for plan in self.bulk_plans(message.targets)])
+
+    def run_bulk(self, message: RunBulkAction) -> ActionStarted | ActionRejected:
+        try:
+            plan = next((plan for plan in self.bulk_plans(message.targets) if plan.verb == message.verb), None)
+            if plan is None or message.verb not in BULK_VERBS:
+                raise ValueError("Selection unavailable or bulk action no longer allowed")
+            snapshot = self.ctx.hub.latest()
+            assert snapshot is not None
+            resolved: list[tuple[list[str], str, str, str]] = []
+            if plan.mode == "foreground":
+                for run in foreground_runs(snapshot.groups, plan):
+                    # The CLI, not a browser confirmation, owns all questions.
+                    argv = [arg for arg in run.argv if arg != "--no-confirm"]
+                    resolved.append((argv, str(run.target.cwd()), run.prefix, ", ".join(run.names)))
+            else:
+                for name in plan.eligible:
+                    group = next(g for g in snapshot.groups if any(c.name == name for c in g.containers))
+                    if group.repo_root is None:
+                        raise ValueError("Repository unavailable")
+                    argv = dashboard_action_argv(plan.verb, name)
+                    if plan.verb in TRACKED_VERBS:
+                        argv.append("--background")
+                    resolved.append((argv, group.repo_root, group.prefix, name))
+            requests = []
+            occupied = set(self.ctx.hub.source.action_entries()) | set(self.runs)
+            for argv, root, prefix, name in resolved:
+                check_dashboard_command(argv, self.ctx.deps.action_policy, transport="web",
+                    excluded_prefixes=self.ctx.scope.excluded)
+                entry_id = secrets.randbelow(2**52 - 1) + 1
+                while entry_id in occupied:
+                    entry_id = secrets.randbelow(2**52 - 1) + 1
+                occupied.add(entry_id)
+                requests.append(RunAction(entry_id, argv, root, name, self.device, "web", root, prefix,
+                    excluded_prefixes=sorted(self.ctx.scope.excluded), owner_id=self.ctx.hub.source.dashboard_id))
+            if not requests:
+                raise ValueError("Repository unavailable")
+            self.ctx.hub.source.run_action_batch(RunActionBatch(requests))
+            ids = [request.entry_id for request in requests]
+            self.runs.update((entry_id, message.request_id) for entry_id in ids)
+            self.router.dispatched(ids)
+            self.attention = self.attention.model_copy(update={"overlay": "none"})
+            for request in requests:
+                self.audit("action_run", " ".join(request.argv))
+            return ActionStarted(request_id=message.request_id, entry_id=ids[0], entry_ids=ids)
         except (ValueError, RouteError, RuntimeError, OSError) as exc:
             self.audit("action_refused", str(exc))
             return ActionRejected(request_id=message.request_id, reason=str(exc))

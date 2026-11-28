@@ -337,6 +337,52 @@ def test_repository_and_global_menus_are_scoped_filtered_and_fresh():
         assert len(factory.only.runs) == 3
 
 
+def test_bulk_intersection_and_one_web_batch_resolve_fresh_targets():
+    from jailbee.state_service.protocol import RunActionBatch
+    from tests.web_fakes import container, repo_group, snapshot_of
+
+    initial = snapshot_of(repo_group("alpha", container("alpha-one"), container("alpha-two")),
+                          repo_group("beta", container("beta-one", state="Stopped")),
+                          repo_group("hidden", container("hidden-one")))
+    factory = FakeSourceFactory(initial=initial)
+    deps = WebDeps(snapshot_source=factory, engine=get_engine(), pin=PinHolder(),
+                   auth_enabled=False, allow_unauthenticated_remote=True,
+                   repo_scope=RemoteRepoScope(frozenset({"hidden"})),
+                   action_policy=RemoteWebConfig(commands={"mode": "allowlist", "allow": ["restart", "start", "stop"]}))
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_bulk_actions", request_id="mixed", targets=["alpha-one", "beta-one"])
+        assert receive(ws, "bulk_actions") == {
+            "type": "bulk_actions", "v": PROTOCOL_VERSION, "request_id": "mixed", "actions": [],
+        }
+        send(ws, "get_bulk_actions", request_id="running", targets=["alpha-one", "alpha-two"])
+        actions = receive(ws, "bulk_actions")["actions"]
+        assert [item["verb"] for item in actions] == ["restart", "stop"]
+        assert all("argv" not in item for item in actions)
+        factory.only.push(snapshot_of(replace(initial.groups[0], repo_root="/moved/alpha"), *initial.groups[1:], seq=2))
+        send(ws, "run_bulk_action", request_id="bulk-run", verb="restart", targets=["alpha-two", "alpha-one"])
+        accepted = receive(ws, "action_started")
+        assert accepted["request_id"] == "bulk-run"
+        assert len(accepted["entry_ids"]) == 2
+        assert len(set(accepted["entry_ids"])) == 2
+        assert all(0 < entry_id <= 2**53 - 1 for entry_id in accepted["entry_ids"])
+        assert len(factory.only.batches) == 1
+        batch = factory.only.batches[0]
+        assert isinstance(batch, RunActionBatch)
+        assert [r.target for r in batch.requests] == ["alpha-two", "alpha-one"]
+        for request in batch.requests:
+            assert request.argv == ["restart", request.target, "--background"]
+            assert request.cwd == request.repo_root == "/moved/alpha"
+            assert request.transport == "web"
+            assert request.owner_id == factory.only.dashboard_id
+            assert request.excluded_prefixes == ["hidden"]
+        for targets in (["alpha-one", "hidden-one"], ["alpha-one", "missing"], ["alpha-one", "beta-one"], []):
+            send(ws, "run_bulk_action", request_id="invalid", verb="restart", targets=targets)
+            assert receive(ws, "action_rejected")["request_id"] == "invalid"
+        assert len(factory.only.batches) == 1
+
+
 def test_queue_replay_and_finishing_entry_reach_both_tabs():
     from jailbee.state_service.protocol import ActionEntry
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))
