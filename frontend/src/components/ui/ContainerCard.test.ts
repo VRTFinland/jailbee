@@ -34,6 +34,13 @@ describe("Token display", () => {
 })
 
 describe("Context display", () => {
+    it("provides visible warning words for monochrome display", () => {
+        for (const [level, word] of [['warn', 'Warn'], ['high', 'High']] as const) {
+            const card = render({...row, card: {...row.card!, context: {context_tokens: 160000, context_window: null, context_level: level}}})
+            expect(card.get(`[aria-label="Context 160k, ${level}"]`).text()).toContain(word)
+            card.unmount()
+        }
+    })
     it("shows the fullest context with an accessible warning", () => {
         const card = render({...row, card: {...row.card!, context: {context_tokens: 143000, context_window: 200000, context_level: 'warn'}}})
         expect(card.text()).toContain('ctx 143k · 72%')

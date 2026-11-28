@@ -256,7 +256,7 @@ function typeStyle(token: string): Record<string, string> {
                         <p>Unknown context window</p>
                         <ContextMeter :context="{context_tokens: 160000, context_window: null, context_level: 'warn'}" />
                         <ContextMeter :context="{context_tokens: 320000, context_window: null, context_level: 'high'}" />
-                        <AgentTimeline :samples="[{at: '2026-11-27T12:00:00Z', agent_state: 'shell'}, {at: '2026-11-27T12:00:20Z', agent_state: 'idle'}]" />
+                        <AgentTimeline :samples="[{at: '2026-11-27T12:00:00Z', agent_state: 'busy'}, {at: '2026-11-27T12:00:10Z', agent_state: 'waiting'}, {at: '2026-11-27T12:00:20Z', agent_state: 'idle'}, {at: '2026-11-27T12:00:30Z', agent_state: 'shell'}, {at: '2026-11-27T12:00:40Z', agent_state: 'error'}, {at: '2026-11-27T12:00:50Z', agent_state: null}]" />
                     </div>
 
                     <div class="group">
