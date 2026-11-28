@@ -219,7 +219,10 @@ def test_reader_loads_pasted_and_expanded_tool_images(
         "source": {
             "type": "base64",
             "media_type": "image/png",
-            "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aN8AAAAASUVORK5CYII=",
+            "data": (
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8"
+                "AAwMCAO+/aN8AAAAASUVORK5CYII="
+            ),
         },
     }
     records = [
