@@ -1,0 +1,18 @@
+<script setup lang="ts">
+import type {CardContext} from '../../protocol'
+import {compactNumber, contextLabel, contextPercent} from './context'
+defineProps<{context: CardContext}>()
+</script>
+<template>
+    <div class="context-meter" :data-level="context.context_level" role="img" :aria-label="contextLabel(context)">
+        <span>{{ compactNumber(context.context_tokens) }}<template v-if="context.context_window"> / {{ compactNumber(context.context_window) }}</template></span>
+        <div v-if="context.context_window" class="track" aria-hidden="true"><div class="fill" :style="{width: `${Math.min(100, contextPercent(context) ?? 0)}%`}" /></div>
+    </div>
+</template>
+<style scoped>
+.context-meter { color: var(--md-on-surface-variant); font-family: var(--md-font-mono); }
+.track { height: var(--md-space-4); background: var(--md-surface-container-highest); border-radius: var(--md-shape-extra-small); overflow: hidden; }
+.fill { height: 100%; background: var(--md-indicator-load-ok); border-radius: var(--md-shape-extra-small); }
+.context-meter[data-level="warn"] .fill { background: var(--md-indicator-load-mid); }
+.context-meter[data-level="high"] .fill { background: var(--md-indicator-load-hi); }
+</style>

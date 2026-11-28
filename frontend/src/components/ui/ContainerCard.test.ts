@@ -22,6 +22,15 @@ function render(value: ContainerRow) {
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); document.body.innerHTML = "" })
 
+describe("Context display", () => {
+    it("shows the fullest context with an accessible warning", () => {
+        const card = render({...row, card: {...row.card!, context: {context_tokens: 143000, context_window: 200000, context_level: 'warn'}}})
+        expect(card.text()).toContain('ctx 143k · 72%')
+        expect(card.find('[aria-label="Context 143k, 72 percent, warn"]').exists()).toBe(true)
+        card.unmount()
+    })
+})
+
 describe("ContainerCard details", () => {
     it('keeps a hover-open popover while focus is inside and restores focus on dismissal', async () => {
         vi.useFakeTimers()

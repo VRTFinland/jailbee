@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type {ContainerDetailsView} from "../../protocol"
 import ResourceSparkline from "./ResourceSparkline.vue"
+import ContextMeter from "./ContextMeter.vue"
 import {agentStatus} from "./status"
 const props = defineProps<{details: ContainerDetailsView; fields?: string[] | null}>()
 function shows(name: string) { return props.fields == null || props.fields.includes(name) }
@@ -9,12 +10,13 @@ const mib = (value: number | null) => value === null ? null : value / 1048576
 </script>
 <template>
     <div class="container-details">
-        <template v-if="shows('agent')">
+        <template v-if="shows('agent') || shows('context')">
             <h4>Agent sessions</h4>
             <p v-if="!details.card.sessions.length">No live sessions</p>
             <ul v-else><li v-for="(session, i) in details.card.sessions" :key="session.session_id ?? i">
                 <strong>{{ session.agent }}</strong> · {{ agentStatus(session.state)?.label ?? session.state }} · {{ age(session.activity_age_seconds) }}
-                <p>{{ session.latest_task ?? 'Latest task unavailable' }}</p>
+                <p v-if="shows('agent')">{{ session.latest_task ?? 'Latest task unavailable' }}</p>
+                <ContextMeter v-if="shows('context') && session.context_tokens != null && session.context_level" :context="{context_tokens: session.context_tokens, context_window: session.context_window ?? null, context_level: session.context_level}" />
             </li></ul>
         </template>
         <div v-if="shows('cpu') || shows('memory')" class="resources">

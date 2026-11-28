@@ -199,8 +199,9 @@ def parse_tail(raw: bytes, *, now: float | None = None) -> TailActivity:
                         "cache_read_input_tokens",
                     )
                 ]
-                if all(type(value) is int and value >= 0 for value in values):
-                    context_tokens = sum(int(value) for value in values)
+                valid = [value for value in values if type(value) is int and value >= 0]
+                if len(valid) == len(values):
+                    context_tokens = sum(valid, 0)
         content = message.get("content") if isinstance(message, dict) else None
         if not isinstance(content, list):
             continue

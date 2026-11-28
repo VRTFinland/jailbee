@@ -72,6 +72,8 @@ class SessionMark:
     session_id: str | None = None
     latest_task: str | None = None
     last_event_at: datetime | None = None
+    context_tokens: int | None = None
+    context_window: int | None = None
 
 
 @dataclass(frozen=True)
@@ -173,6 +175,8 @@ def summarize(
                     session.session_id,
                     " ".join(task.split())[:240] if task else None,
                     found.last_event_at if found else None,
+                    found.context_tokens if found else None,
+                    found.context_window if found else None,
                 )
             )
         state, since, waiting_for = top.state, top.since, top.waiting_for

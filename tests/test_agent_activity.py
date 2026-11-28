@@ -59,6 +59,21 @@ def _lookup(reader: aa.ActivityReader, procs: dict[int, ProcSample] | None = Non
     )
 
 
+@pytest.mark.parametrize(("args", "tokens", "window"), [
+    (("claude", "--model", "opus[1m]"), 100000, 1000000),
+    (("claude", "--model=opus[1m]"), 100000, 1000000),
+    (("claude", "-p", "use opus[1m]"), 100000, 200000),
+    (("claude",), 200001, 1000000),
+    (None, 100000, None),
+    (None, 200001, 1000000),
+])
+def test_session_window_from_process_and_context(adapter: _Adapter, args: tuple[str, ...] | None, tokens: int, window: int | None) -> None:
+    adapter.activity = AgentActivity(None, None, context_tokens=tokens)
+    lookup = aa.ActivityReader().lookup_for({("c", "claude"): HOME}, lambda _: {}, cmdline=lambda _: args)
+    activity = lookup("c", _session(), 1010)
+    assert activity is not None and activity.context_window == window
+
+
 def test_the_shell_count_is_the_session_processs_shell_children(adapter: _Adapter) -> None:
     reader = aa.ActivityReader()
     procs = {

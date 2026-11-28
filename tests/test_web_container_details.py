@@ -172,8 +172,9 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
                                         None,
                                         2,
                                         sessions=(
-                                            SessionMark("waiting", START, "one", "Review schema"),
-                                            SessionMark("busy", START, "two", "Run tests"),
+                                            SessionMark("waiting", START, "one", "Review schema", context_tokens=140000, context_window=200000),
+                                            SessionMark("busy", START, "two", "Run tests", context_tokens=300000, context_window=1000000),
+                                            *(SessionMark("busy", context_tokens=tokens, context_window=window) for tokens, window in [(149999, None), (150000, None), (299999, None), (300000, None), (139999, 200000), (140000, 200000), (179999, 200000), (180000, 200000)]),
                                         ),
                                     ),
                                 ),
@@ -191,6 +192,10 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
                 assert [s["cpu_percent"] for s in card["history"]] == (
                     [100] if seq == 1 else [100, 200] if seq == 2 else [200, 300]
                 )
+                assert card["context"]["context_tokens"] == 300000
+                assert card["context"]["context_level"] == "high"
+                assert card["sessions"][0]["context_level"] == "warn"
+                assert [s["context_level"] for s in card["sessions"][2:]] == ["ok", "warn", "warn", "high", "ok", "warn", "warn", "high"]
                 assert "secret-one" not in json.dumps(message)
             ws.send_json(
                 {
@@ -204,7 +209,7 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
             assert reply["type"] == "container_details"
             assert reply["request_id"] == "details-1"
             assert reply["details"]["card"]["cpu"]["percent"] == 300
-            assert [s["latest_task"] for s in reply["details"]["card"]["sessions"]] == [
+            assert [s["latest_task"] for s in reply["details"]["card"]["sessions"][:2]] == [
                 "Review schema",
                 "Run tests",
             ]

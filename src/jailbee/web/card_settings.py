@@ -10,6 +10,7 @@ from jailbee.db.models import ViewPrefs
 # Network was already shown on cards before field selection was introduced.
 FIELDS = (
     ("agent", "Agent activity", True, True),
+    ("context", "Context window", True, True),
     ("cpu", "CPU", True, True),
     ("memory", "Memory", True, True),
     ("git", "Git", True, True),
