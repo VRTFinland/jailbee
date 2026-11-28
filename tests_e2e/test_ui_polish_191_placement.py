@@ -4,11 +4,13 @@ import pytest
 from playwright.sync_api import Page, expect
 
 
+@pytest.mark.parametrize("scale", [0.8, 1, 1.2])
 @pytest.mark.parametrize("width", [320, 390, 430])
-def test_quick_settings_stays_in_zoomed_visual_viewport(logged_in: Page, width: int) -> None:
+def test_quick_settings_stays_in_zoomed_visual_viewport(logged_in: Page, width: int, scale: float) -> None:
     page = logged_in
     page.set_viewport_size({"width": width, "height": 844})
     page.goto(page.url.split("#")[0])
+    page.locator("html").evaluate("(el, scale) => el.style.zoom = scale", scale)
     page.get_by_role("button", name="Quick settings").click()
     dialog = page.get_by_role("dialog", name="Quick settings")
     expect(dialog).to_be_visible()

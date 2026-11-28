@@ -97,7 +97,10 @@ function paginate() {
     if (!element) return
     const rows = Array.from(element.querySelectorAll<HTMLElement>(".menu-row"))
     const guard = document.querySelector(".bottom-guard")?.getBoundingClientRect().height ?? 32
-    element.style.maxHeight = `${Math.max(1, window.innerHeight - element.getBoundingClientRect().top - guard)}px`
+    const viewport = window.visualViewport
+    const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight
+    const scale = parseFloat(getComputedStyle(document.documentElement).zoom) || 1
+    element.style.maxHeight = `${Math.max(1, (bottom - element.getBoundingClientRect().top - guard) / scale)}px`
     if (settings.displayProfile !== "eink") {
         rows.forEach(row => { row.hidden = false })
         pages = []
@@ -113,8 +116,8 @@ function paginate() {
     const styles = getComputedStyle(element)
     const inset = parseFloat(styles.paddingTop) + parseFloat(styles.paddingBottom)
         + parseFloat(styles.borderTopWidth) + parseFloat(styles.borderBottomWidth)
-    const available = Math.max(1, window.innerHeight - element.getBoundingClientRect().top
-        - guard - inset - (controls?.getBoundingClientRect().height ?? 0))
+    const available = Math.max(1, bottom - element.getBoundingClientRect().top
+        - guard - inset * scale - (controls?.getBoundingClientRect().height ?? 0))
     pages = [[]]
     let height = 0
     for (const row of rows) {

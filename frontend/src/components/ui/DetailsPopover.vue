@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {nextTick, onBeforeUnmount, ref, useId, watch} from "vue"
 import {useOverlayScope} from "./overlayScope"
+import {viewportBounds, viewportListeners} from "./viewportPlacement"
 import IconButton from "./IconButton.vue"
 import Icon from "./Icon.vue"
 
@@ -19,15 +20,19 @@ function place() {
     const box = (props.anchor?.closest('li') ?? props.anchor)?.getBoundingClientRect()
     const panel = content.value
     if (!box || !panel) return
-    const width = panel.getBoundingClientRect().width
-    const below = window.innerHeight - box.bottom - 20
-    const above = box.top - 20
+    const v = viewportBounds()
+    const margin = 16 * v.scale
+    const gap = 4 * v.scale
+    const width = Math.min(panel.getBoundingClientRect().width, v.right - v.left - 2 * margin)
+    const below = v.bottom - margin - box.bottom - gap
+    const above = box.top - v.top - margin - gap
     const useAbove = above > below
-    const available = Math.max(48, useAbove ? above : below)
-    const height = Math.min(panel.scrollHeight + 2, available)
-    const left = Math.max(16, Math.min(box.left, window.innerWidth - width - 16))
-    const top = useAbove ? Math.max(16, box.top - height - 4) : box.bottom + 4
-    position.value = {left: `${left}px`, top: `${top}px`, maxHeight: `${available}px`}
+    const available = Math.max(0, useAbove ? above : below)
+    const height = Math.min((panel.scrollHeight + 2) * v.scale, available)
+    const left = Math.max(v.left + margin, Math.min(box.left, v.right - width - margin))
+    const top = Math.max(v.top + margin, useAbove ? box.top - height - gap : box.bottom + gap)
+    position.value = {left: `${left / v.scale}px`, top: `${top / v.scale}px`,
+        maxWidth: `${width / v.scale}px`, maxHeight: `${available / v.scale}px`}
 }
 function outside(event: Event) {
     const target = event.target as Node
@@ -47,8 +52,7 @@ function detach() {
     resize = undefined
     document.removeEventListener("pointerdown", outside)
     document.removeEventListener("keydown", key)
-    window.removeEventListener("resize", place)
-    window.removeEventListener("scroll", place, true)
+    viewportListeners(place, false)
 }
 watch(open, async value => {
     scopeAnchor.value = props.anchor ?? undefined
@@ -64,8 +68,7 @@ watch(open, async value => {
     }
     document.addEventListener("pointerdown", outside)
     document.addEventListener("keydown", key)
-    window.addEventListener("resize", place)
-    window.addEventListener("scroll", place, true)
+    viewportListeners(place, true)
 })
 onBeforeUnmount(() => { disposed = true; detach() })
 </script>
