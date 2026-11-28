@@ -18,6 +18,7 @@ from jailbee.web import auth_admin, login_link
 from jailbee.web.deps import Context, RequestRp, RequireSession, request_rp
 from jailbee.web.device_name import derive_device_name
 from jailbee.web.fido2_auth import Fido2Error
+from jailbee.web.notification_settings import NotificationSettings
 
 router = APIRouter(prefix="/api", tags=["auth"])
 
@@ -232,9 +233,26 @@ def rename_session(
     )
 
 
+@router.get("/session/notifications")
+def notification_settings(authed: RequireSession, ctx: Context) -> NotificationSettings:
+    if authed.session.id <= 0:
+        raise HTTPException(status_code=409, detail="Notification settings need a logged-in device")
+    return ctx.notification_settings.get(authed.session.id)
+
+
+@router.put("/session/notifications")
+def save_notification_settings(
+    body: NotificationSettings, authed: RequireSession, ctx: Context
+) -> NotificationSettings:
+    if authed.session.id <= 0:
+        raise HTTPException(status_code=409, detail="Notification settings need a logged-in device")
+    return ctx.notification_settings.put(authed.session.id, body)
+
+
 @router.post("/logout")
 def logout(authed: RequireSession, ctx: Context, request: Request) -> dict[str, bool]:
     ctx.sessions.revoke(authed.token)
+    ctx.notification_settings.delete(authed.session.id)
     auth_admin.record_event(
         ctx.deps.engine,
         "logout",

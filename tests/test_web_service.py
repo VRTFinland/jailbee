@@ -130,6 +130,20 @@ def test_status_of_a_running_unit_has_no_problems(web_home: Path, mocker: Mocker
     assert result.problems == ()
 
 
+def test_status_warns_about_insecure_remote_browser_notifications(web_home: Path, mocker: MockerFixture) -> None:
+    from jailbee.web.service import status
+
+    _probe(mocker, enabled=True, active=True)
+    mocker.patch(
+        "jailbee.web.service.load_global_config",
+        return_value=(GlobalConfig(remote=RemoteConfig(web=RemoteWebConfig(listen="0.0.0.0"))), []),
+    )
+    messages = " ".join(problem.message for problem in status().problems)
+    assert "Browser notifications" in messages
+    assert "Needs HTTPS or localhost" in messages
+    assert "reverse proxy" in messages
+
+
 def test_cli_enable_disable_report_failures_as_exit_1(mocker: MockerFixture) -> None:
     import subprocess
 

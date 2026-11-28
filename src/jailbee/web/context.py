@@ -19,6 +19,7 @@ from jailbee.config.models_remote import (
 from jailbee.web.auth import Clock, PinHolder, RateLimiter, SessionStore, utcnow
 from jailbee.web.auth_admin import TotpVerifier
 from jailbee.web.fido2_auth import Fido2Auth
+from jailbee.web.notification_settings import NotificationSettingsStore
 from jailbee.web.repo_sessions import (
     AgentHomes,
     RepoSessions,
@@ -108,6 +109,7 @@ class WebContext:
     card_settings_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     image_reads: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(2))
     sessions: SessionStore = field(init=False)
+    notification_settings: NotificationSettingsStore = field(init=False)
     limiter: RateLimiter = field(init=False)
     totp: TotpVerifier = field(init=False)
     fido2: Fido2Auth = field(init=False)
@@ -177,6 +179,7 @@ class WebContext:
         self.sessions_warmed = threading.Event()
         self._warm_stop = threading.Event()
         self.sessions = SessionStore(self.deps.engine, self.deps.clock)
+        self.notification_settings = NotificationSettingsStore(self.deps.engine)
         self.limiter = RateLimiter(self.deps.monotonic)
         self.totp = TotpVerifier(self.deps.engine, self.deps.clock)
         self.fido2 = self.deps.fido2 or Fido2Auth(
