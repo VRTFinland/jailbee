@@ -1,0 +1,87 @@
+// Recording-only logical clock. Native I/O remains live while scene time is stopped.
+(() => {
+  const RealDate = Date;
+  const native = {setTimeout, setInterval, clearTimeout, clearInterval,
+    requestAnimationFrame, cancelAnimationFrame, Date, now: performance.now.bind(performance)};
+  let now = 0, epoch = 0, nextId = 0;
+  const timers = new Map(), frames = new Map(), animations = new WeakMap();
+  const io = {fetches: 0, subscriptions: new Set(), seq: -1, connected: false};
+  Object.defineProperty(performance, 'now', {configurable: true, value: () => now});
+  window.Date = class extends RealDate {
+    constructor(...args) { super(...(args.length ? args : [epoch + now])); }
+    static now() { return epoch + now; }
+  };
+  const schedule = (callback, delay = 0, repeat = false, args = []) => {
+    const id = ++nextId;
+    timers.set(id, {callback, at: now + Math.max(0, Number(delay) || 0),
+      interval: repeat ? Math.max(1, Number(delay) || 0) : null, args});
+    return id;
+  };
+  window.setTimeout = (callback, delay, ...args) => schedule(callback, delay, false, args);
+  window.setInterval = (callback, delay, ...args) => schedule(callback, delay, true, args);
+  window.clearTimeout = window.clearInterval = id => timers.delete(id);
+  window.requestAnimationFrame = callback => { frames.set(++nextId, callback); return nextId; };
+  window.cancelAnimationFrame = id => frames.delete(id);
+  const fetch = window.fetch.bind(window);
+  window.fetch = async (...args) => {
+    io.fetches++;
+    try { return await fetch(...args); } finally { io.fetches--; }
+  };
+  const key = value => JSON.stringify(value);
+  const Socket = window.WebSocket;
+  window.WebSocket = class extends Socket {
+    constructor(...args) {
+      super(...args);
+      this.addEventListener('message', event => {
+        const message = JSON.parse(event.data);
+        if (message.type === 'hello') io.connected = true;
+        if (message.type === 'front_page') io.seq = message.view.seq;
+        if (message.type === 'append' || message.type === 'subscribe_error')
+          io.subscriptions.delete(key(message.key));
+      });
+    }
+    send(data) {
+      const message = JSON.parse(data);
+      if (message.type === 'subscribe') io.subscriptions.add(key(message.key));
+      if (message.type === 'unsubscribe') io.subscriptions.delete(key(message.key));
+      super.send(data);
+    }
+  };
+  window.__webshotsClock = {
+    initialize(time, fixed) { now = time; epoch = fixed - time; },
+    close() {
+      for (const name of ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval',
+        'requestAnimationFrame', 'cancelAnimationFrame', 'Date']) window[name] = native[name];
+      Object.defineProperty(performance, 'now', {configurable: true, value: native.now});
+    },
+    sample(time, callbacks = false) {
+      // A frame's callbacks see one timestamp, including callbacks scheduled by timers.
+      now = time;
+      let count = 0;
+      while (callbacks) {
+        const due = [...timers].filter(([, timer]) => timer.at <= now)
+          .sort((a, b) => a[1].at - b[1].at || a[0] - b[0])[0];
+        if (!due) break;
+        if (++count > 10000) throw new Error('webshots timer did not settle');
+        const [id, timer] = due;
+        if (timer.interval === null) timers.delete(id);
+        else timer.at += timer.interval;
+        timer.callback(...timer.args);
+      }
+      if (callbacks) {
+        const batch = [...frames.values()]; frames.clear();
+        for (const callback of batch) callback(now);
+      }
+      for (const animation of document.getAnimations()) {
+        if (!animations.has(animation)) animations.set(animation, now);
+        animation.pause();
+        animation.currentTime = now - animations.get(animation);
+      }
+      // Force layout so newly-created CSS animations are discovered before capture.
+      document.documentElement.getBoundingClientRect();
+    },
+    ready(seq) {
+      return io.connected && io.seq >= seq && io.fetches === 0 && io.subscriptions.size === 0;
+    }
+  };
+})();

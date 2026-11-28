@@ -10,7 +10,7 @@ import yaml
 
 from website.shots.fixture import load_world
 from website.webshots.fixture import parse_web
-from website.webshots.recording import ScreencastRecorder, cache_key, output_directory
+from website.webshots.recording import FrameRecorder, cache_key, output_directory
 from website.webshots.runner import NullRecorder, RunOptions, run
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -45,7 +45,7 @@ def main() -> None:
         output = output_directory(args.out, fixture.stem, args.theme)
         recording = any(kind == "record_start" for kind, _ in web.steps) and not args.serve
         recorder = (
-            ScreencastRecorder(output / "clip.mp4", fps=args.fps) if recording else NullRecorder()
+            FrameRecorder(output / "clip.mp4", fps=args.fps) if recording else NullRecorder()
         )
         if recording:
             output.mkdir(parents=True, exist_ok=True)
