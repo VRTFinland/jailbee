@@ -110,16 +110,19 @@ for example:
 ```
 
 The cursor otherwise glides toward interaction targets and shows a ring for
-clicks. The cursor overlay is injected only for recordings; it does not modify
-the web app.
+clicks. The cursor overlay is injected only for recordings and hidden for PNG
+stills; it does not modify the web app. In runs with a recording span, returned
+marks include only that span and use clip-relative time. Without a span, marks
+use fixture-relative time.
 
 ## Recording, output and episode clips
 
 The default output root is `.local/webshots/`; the fixture
 `web-phone-story.yaml` writes under `.local/webshots/web-phone-story/`. Generated
 `clip.mp4`, `markers.json`, PNG stills and `cache-key` are local, regenerable
-output and must not be committed. The cache key is based on fixture contents
-and built browser assets. A theme
+output and must not be committed. The cache key includes fixture contents,
+built browser assets, harness Python and JavaScript, the shared fixture loader,
+web server Python sources and the output frame rate. A theme
 override gets its own theme-suffixed directory instead of replacing the normal
 render. The recording uses constant-frame-rate H.264; `--fps` selects the frame
 rate (default `30`). Chrome's screencast events signal changes; full-resolution
@@ -151,7 +154,9 @@ output frame.
 
 `--serve` runs the fixture steps without encoding and leaves the seeded server
 open until interrupted. It prints an authenticated, fictional dashboard URL;
-keep the process running while exploring that URL.
+keep the process running while exploring that URL. Each external page load starts
+its clock at the end of the scripted steps, then advances in real time. Reloading
+resets to that same scripted time; it does not follow the live server clock.
 
 An episode references the cached clip from a scene's `params`:
 

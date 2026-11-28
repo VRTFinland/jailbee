@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -59,9 +60,13 @@ class Cursor:
     Call ``ready`` before the first navigation, only for a real recording.
     """
 
-    def __init__(self, wait: Callable[[float], None] | None = None) -> None:
+    def __init__(
+        self, wait: Callable[[float], None] | None = None,
+        capture_click: Callable[[], None] | None = None,
+    ) -> None:
         self._page: Page | None = None
         self._wait = wait
+        self._capture_click = capture_click
         self._position: tuple[float, float] | None = None
 
     def ready(self, page: Page) -> None:
@@ -73,6 +78,24 @@ class Cursor:
         if self._page is None:
             raise RuntimeError("cursor is not ready")
         self._page.evaluate("() => window.__webshotsCursor.move(0, 0, false)")
+
+    @contextmanager
+    def hidden(self) -> Iterator[None]:
+        """Exclude overlays from a still without changing their recording state."""
+        if self._page is None:
+            raise RuntimeError("cursor is not ready")
+        elements = self._page.locator("[data-webshots-cursor], [data-webshots-ring]")
+        visibility = elements.evaluate_all(
+            "els => els.map(el => {const v = el.style.visibility; "
+            "el.style.visibility = 'hidden'; return v;})"
+        )
+        try:
+            yield
+        finally:
+            elements.evaluate_all(
+                "(els, values) => els.forEach((el, i) => el.style.visibility = values[i])",
+                visibility,
+            )
 
     def before_target(self, target: Locator, kind: str, visible: bool = True) -> None:
         if self._page is None:
@@ -99,3 +122,5 @@ class Cursor:
         self._position = (x, y)
         if visible and kind == "click":
             self._page.evaluate("p => window.__webshotsCursor.click(...p)", [x, y])
+            if self._capture_click is not None:
+                self._capture_click()

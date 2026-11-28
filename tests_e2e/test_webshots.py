@@ -1,6 +1,10 @@
 """Every web fixture runs against the real authenticated dashboard."""
 
 from pathlib import Path
+from dataclasses import replace
+from datetime import timedelta
+
+from jailbee.agent_status import SessionMark
 
 import pytest
 import yaml
@@ -15,6 +19,39 @@ FIXTURES = Path(__file__).resolve().parents[1] / "website/shots/fixtures"
 WEB_FIXTURES = [
     p for p in sorted(FIXTURES.glob("*.yaml")) if "web" in yaml.safe_load(p.read_text())
 ]
+
+
+def test_relative_activity_uses_fixture_now(tmp_path: Path, browser: Browser) -> None:
+    fixture = FIXTURES / "web-home.yaml"
+    world = load_world(fixture)
+    assert world.now is not None
+    group = world.groups[0]
+    container = group.containers[0]
+    summary = container.agent_status[0]
+    summary = replace(summary, sessions=(SessionMark(
+        state="idle", since=world.now - timedelta(minutes=3),
+    ),))
+    world = replace(world, groups=[replace(group, containers=[replace(
+        container, agent_status=(summary,),
+    )])])
+    web = parse_web({"steps": [{"goto": "/"}, {"wait": 60}, {"goto": "/"}]})
+
+    class AssertAge(NullRecorder):
+        opened = 0
+
+        def step(self, page: Page, kind: str) -> None:
+            if kind == "goto":
+                age = 3 + self.opened
+                expect(page.get_by_label(f"Latest activity {age}m ago", exact=True)).to_be_visible()
+                self.opened += 1
+
+    # Advance the logical clock without a one-minute real sleep.
+    from website.webshots.life import AmbientLife
+    original = AmbientLife.wait
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(AmbientLife, "wait", lambda self, page, seconds:
+                      original(self, page, seconds, sleep=False))
+        run(world, RunOptions(web, tmp_path, browser=browser), AssertAge())
 
 
 @pytest.mark.parametrize("fixture", WEB_FIXTURES, ids=lambda p: p.stem)
