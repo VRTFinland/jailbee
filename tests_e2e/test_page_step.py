@@ -27,7 +27,8 @@ def reading_area(page: Page) -> ReadingArea:
         ReadingArea,
         page.evaluate("""() => ({
         top: Number.parseFloat(getComputedStyle(document.querySelector('.page'))
-            .getPropertyValue('--session-readable-top')),
+            .getPropertyValue('--session-readable-top')) *
+            Number.parseFloat(getComputedStyle(document.documentElement).zoom),
         bottom: document.querySelector('.agent-composer').getBoundingClientRect().top,
         y: window.scrollY,
     })"""),
@@ -171,7 +172,7 @@ def test_guide_marks_every_previous_bottom_then_disappears_on_backward_turn_or_s
     assert guide.evaluate("el => el.getBoundingClientRect().top") == pytest.approx(
         before["y"] + before["bottom"] - after["y"], abs=1
     )
-    expect(guide).to_have_css("height", "1px")
+    assert guide.evaluate("el => el.getBoundingClientRect().height") == pytest.approx(0.9, abs=0.05)
     expect(guide).to_have_css("background-color", "rgb(0, 0, 0)")
     expect(guide).to_have_css("pointer-events", "none")
     for _ in range(3):

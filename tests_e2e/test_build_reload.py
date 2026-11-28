@@ -80,7 +80,7 @@ def test_new_build_waits_for_composer_and_reloads_once(
     page.route_web_socket("**/api/ws", connect)
     page.reload()
     expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
-    page.wait_for_function("document.querySelector('meta[name=jailbee-build]')")
+    page.wait_for_function("() => document.querySelector('meta[name=jailbee-build]')")
     composer = page.get_by_role("textbox", name="Message agent")
     composer.fill("unsent text")
     page.evaluate("window.testPageIdentity = Math.random()")
