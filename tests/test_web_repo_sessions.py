@@ -408,6 +408,27 @@ def test_image_media_types_and_stale_record(
             assert client.get(url).status_code == 404
 
 
+def test_subagent_image_requires_its_valid_subagent_id(client: TestClient, home: Path) -> None:
+    agent_id = "a1b2c3d4e5f6a7b8c"
+    path = (home / "projects" / "-work-repo" / SESSION_A / "subagents"
+            / f"agent-{agent_id}.jsonl")
+    record = {"type": "user", "message": {"content": [{
+        "type": "image", "source": {"type": "base64", "media_type": "image/png",
+                                   "data": base64.b64encode(PNG).decode()},
+    }]}}
+    path.write_text(json.dumps(record) + "\n")
+    base = f"/api/repos/alpha/sessions/claude/{SESSION_A}"
+    response = client.get(f"{base}/subagents/{agent_id}")
+    assert response.status_code == 200
+    image = next(entry["image"] for entry in response.json()["entries"] if entry.get("image"))
+    url = f"{base}/images/{image['offset']}/{image['block']}/{image['digest']}"
+    fetched = client.get(url, params={"subagent": agent_id})
+    assert fetched.status_code == 200
+    assert fetched.content == PNG
+    assert client.get(url).status_code == 404
+    assert client.get(url, params={"subagent": "../invalid"}).status_code == 404
+
+
 def test_image_request_refuses_an_oversized_record(client: TestClient, home: Path) -> None:
     data = b"\x89PNG\r\n\x1a\nsmall image"
 
