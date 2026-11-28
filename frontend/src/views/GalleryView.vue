@@ -20,7 +20,6 @@ import IconButton from "../components/ui/IconButton.vue"
 import ListRow from "../components/ui/ListRow.vue"
 import ContainerCard from "../components/ui/ContainerCard.vue"
 import ContainerDetails from "../components/ui/ContainerDetails.vue"
-import AgentTimeline from "../components/ui/AgentTimeline.vue"
 import DetailsPopover from "../components/ui/DetailsPopover.vue"
 import type {ContainerDetailsView} from "../protocol"
 import AttentionBanner from "../components/ui/AttentionBanner.vue"
@@ -247,8 +246,6 @@ function typeStyle(token: string): Record<string, string> {
                         </Dialog>
                         <ContainerDetails :details="DETAILS_SAMPLE" />
                         <ContainerDetails :details="EMPTY_DETAILS" />
-                        <AgentTimeline :samples="DETAILS_SAMPLE.history" />
-                        <AgentTimeline compact :samples="DETAILS_SAMPLE.history" />
                     </div>
 
                     <div class="group">

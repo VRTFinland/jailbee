@@ -1,10 +1,14 @@
 """Context usage on desktop and the touch details sheet."""
 
+from dataclasses import replace
+from datetime import timedelta
+
 import pytest
 from playwright.sync_api import Browser, expect
 
 from jailbee.agent_status import AgentSummary, SessionMark
-from tests.web_fakes import container, repo_group, snapshot_of
+from jailbee.web.card_settings import save
+from tests.web_fakes import START, container, repo_group, snapshot_of
 from tests_e2e.flows import log_in_with_pin
 from tests_e2e.server import E2EServer
 
@@ -34,5 +38,41 @@ def test_context_on_card_and_details(server: E2EServer, browser: Browser, touch:
         expect(
             panel.get_by_role("img", name="Agent timeline: Working. Use arrow keys to inspect.")
         ).to_be_visible()
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("touch", [False, True])
+def test_timeline_card_and_details(server: E2EServer, browser: Browser, touch: bool) -> None:
+    save(server.engine, ["agent_timeline"], ["agent_timeline"])
+    context = browser.new_context(has_touch=touch, viewport={"width": 390 if touch else 1280, "height": 844})
+    try:
+        page = context.new_page()
+        log_in_with_pin(page, server.url, server.pin.current)
+        for index, state in enumerate(("busy", "waiting", "idle")):
+            summary = AgentSummary("agent", state, None, None, 1, sessions=(SessionMark(state),))
+            server.push(replace(snapshot_of(repo_group("work", container("work-main", "work", agent_status=(summary,)))), gathered_at=START + timedelta(seconds=index * 10)))
+            expect(page.locator('[data-container="work-main"]')).to_be_visible()
+            expect(page.get_by_role("button", name="Show details for main", exact=True)).to_be_visible()
+            expect(page.locator('[data-container="work-main"] .ring')).to_have_attribute("data-ring-status", state)
+        card = page.locator('[data-container="work-main"]')
+        band = card.get_by_role("button", name="Agent timeline: Working, Waiting, Idle. Use arrow keys to inspect. Press Enter to show samples.")
+        expect(band).to_be_visible()
+        assert band.locator('rect').count() == 2
+        box = band.bounding_box()
+        card_box = card.bounding_box()
+        assert box and card_box and abs(box["y"] + box["height"] - (card_box["y"] + card_box["height"])) < 3
+        band.focus()
+        page.keyboard.press("ArrowRight")
+        expect(card.locator('output')).to_contain_text("Waiting")
+        page.keyboard.press("Enter")
+        expect(card.get_by_role("table", name="Agent timeline history")).to_contain_text("Idle")
+        page.keyboard.press("Escape")
+        ring = page.get_by_role("button", name="Show details for main", exact=True)
+        ring.tap() if touch else ring.click()
+        panel = page.get_by_role("dialog", name="main", exact=True)
+        expect(panel.get_by_role("img", name="Agent timeline: Working, Waiting, Idle. Use arrow keys to inspect.")).to_be_visible()
+        panel.get_by_text("Agent timeline samples").click()
+        expect(panel.get_by_role("table", name="Agent timeline history")).to_contain_text("Waiting")
     finally:
         context.close()

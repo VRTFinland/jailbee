@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import {computed, ref} from 'vue'
+import {computed, onBeforeUnmount, onMounted, ref} from 'vue'
 const props = defineProps<{samples: {at: string; agent_state?: string | null}[]; compact?: boolean}>()
 const active = ref<number | null>(null)
+const open = ref(false)
+const figure = ref<HTMLElement | null>(null)
+const chart = ref<SVGElement | null>(null)
 const labels: Record<string, string> = {busy: 'Working', waiting: 'Waiting', error: 'Error', shell: 'Shell', idle: 'Idle'}
 const label = (state?: string | null) => state ? labels[state] ?? state : 'No session'
 const points = computed(() => props.samples.map(s => ({...s, time: Date.parse(s.at)})))
@@ -15,24 +18,37 @@ const segments = computed(() => points.value.flatMap((point, index) => {
 }))
 const summary = computed(() => [...new Set(props.samples.map(s => label(s.agent_state)))].join(', ') || 'No history')
 function inspect(event: PointerEvent) {
+    if (!points.value.length) return
     const box = (event.currentTarget as SVGElement).getBoundingClientRect()
     const time = start.value + (event.clientX - box.left) / box.width * (end.value - start.value)
     active.value = points.value.reduce((best, p, i) => Math.abs(p.time - time) < Math.abs(points.value[best].time - time) ? i : best, 0)
 }
 function step(event: KeyboardEvent) {
+    if (props.compact && (event.key === 'Enter' || event.key === ' ')) {
+        event.preventDefault(); open.value = !open.value; return
+    }
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
     event.preventDefault()
-    active.value = Math.max(0, Math.min(points.value.length - 1, (active.value ?? 0) + (event.key === 'ArrowRight' ? 1 : -1)))
+    if (points.value.length) active.value = Math.max(0, Math.min(points.value.length - 1, (active.value ?? 0) + (event.key === 'ArrowRight' ? 1 : -1)))
 }
+function outside(event: PointerEvent) { if (props.compact && !figure.value?.contains(event.target as Node)) open.value = false }
+function escape(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || !props.compact || !open.value) return
+    event.preventDefault(); event.stopPropagation(); open.value = false; chart.value?.focus()
+}
+onMounted(() => { document.addEventListener('pointerdown', outside); document.addEventListener('keydown', escape, true) })
+onBeforeUnmount(() => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape, true) })
 </script>
 <template>
-    <figure :class="{compact}">
+    <figure ref="figure" :class="{compact}" @click.stop>
         <figcaption v-if="!compact">Agent timeline</figcaption>
-        <svg viewBox="0 0 100 4" preserveAspectRatio="none" tabindex="0" role="img" :aria-label="`Agent timeline: ${summary}. Use arrow keys to inspect.`" @pointermove="inspect" @pointerleave="active = null" @focus="active = samples.length ? 0 : null" @keydown="step">
+        <svg ref="chart" viewBox="0 0 100 4" preserveAspectRatio="none" tabindex="0" :role="compact ? 'button' : 'img'" :aria-expanded="compact ? open : undefined" :aria-label="`Agent timeline: ${summary}. Use arrow keys to inspect.${compact ? ' Press Enter to show samples.' : ''}`" @pointermove="inspect" @pointerleave="active = null" @focus="active = samples.length ? 0 : null" @keydown="step" @click.stop="compact && (open = !open)">
             <rect v-for="(segment, i) in segments" :key="i" :x="segment.x" y="0" :width="segment.width" height="4" :data-state="segment.state" />
         </svg>
         <output v-if="active !== null && samples[active]" aria-live="polite">{{ samples[active].at }}: {{ label(samples[active].agent_state) }}</output>
-        <details><summary>Agent timeline samples</summary><table><caption>Agent timeline history</caption><thead><tr><th>Time</th><th>State</th></tr></thead><tbody><tr v-for="(sample, i) in samples" :key="i"><td>{{ sample.at }}</td><td>{{ label(sample.agent_state) }}</td></tr></tbody></table></details>
+        <p v-if="!compact" class="legend">States: {{ summary }}</p>
+        <details v-if="!compact"><summary>Agent timeline samples</summary><table><caption>Agent timeline history</caption><thead><tr><th>Time</th><th>State</th></tr></thead><tbody><tr v-for="(sample, i) in samples" :key="i"><td>{{ sample.at }}</td><td>{{ label(sample.agent_state) }}</td></tr></tbody></table></details>
+        <div v-else-if="open" class="sample-table"><p>States: {{ summary }}</p><table><caption>Agent timeline history</caption><thead><tr><th>Time</th><th>State</th></tr></thead><tbody><tr v-for="(sample, i) in samples" :key="i"><td>{{ sample.at }}</td><td>{{ label(sample.agent_state) }}</td></tr></tbody></table></div>
     </figure>
 </template>
 <style scoped>
@@ -42,10 +58,13 @@ rect { fill: var(--md-on-surface-variant); }
 rect[data-state="waiting"] { fill: var(--md-primary); }
 rect[data-state="busy"] { fill: var(--md-phase-job); }
 rect[data-state="error"] { fill: var(--md-error); }
-figcaption, output, details { font-size: var(--md-type-body-small-size); }
+figcaption, output, details, .legend, .sample-table { font-size: var(--md-type-body-small-size); }
 summary { cursor: pointer; }
 table { width: 100%; text-align: left; }
 td { overflow-wrap: anywhere; }
-.compact { width: 100%; margin: 0; }
-.compact svg { height: var(--md-space-4); }
+.compact { position: absolute; inset: auto 0 0; margin: 0; z-index: var(--md-layer-raised); }
+.compact svg { height: var(--md-target-min); padding-top: calc(var(--md-target-min) - var(--md-space-4)); box-sizing: border-box; cursor: pointer; }
+.compact output, .compact .sample-table { position: fixed; z-index: var(--md-layer-popover); background: var(--md-surface-container); color: var(--md-on-surface); }
+.compact output { bottom: var(--md-space-16); left: var(--md-space-16); }
+.compact .sample-table { inset: var(--md-space-16); overflow: auto; }
 </style>

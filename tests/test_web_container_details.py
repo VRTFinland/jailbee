@@ -30,6 +30,7 @@ class Ticks:
 
 
 def test_details_history_retains_ten_minutes_at_half_second_gather_cadence(tmp_path, monkeypatch):
+    from jailbee.agent_status import AgentSummary, SessionMark
     from jailbee.state_service import paths
 
     path = tmp_path / "state.sock"
@@ -69,7 +70,8 @@ def test_details_history_retains_ten_minutes_at_half_second_gather_cadence(tmp_p
                         repo_group(
                             "alpha",
                             container(
-                                "alpha-one", uuid="one", cpu_percent=9000 if seq == 2 else seq
+                                "alpha-one", uuid="one", cpu_percent=9000 if seq == 2 else seq,
+                                agent_status=(AgentSummary("agent", "busy", None, None, 1, sessions=(SessionMark("busy"),)),),
                             ),
                         ),
                         seq=seq,
@@ -99,6 +101,7 @@ def test_details_history_retains_ten_minutes_at_half_second_gather_cadence(tmp_p
             assert worker_threads and running.thread.ident not in worker_threads
             assert card_history[-1]["cpu_percent"] == 1201
             assert any(sample["cpu_percent"] == 9000 for sample in card_history)
+            assert all(sample["agent_state"] == "busy" for sample in card_history)
             samples = history()
             assert len(samples) == 1201
             assert samples[0]["cpu_percent"] == 1
@@ -120,6 +123,7 @@ def test_details_history_retains_ten_minutes_at_half_second_gather_cadence(tmp_p
                 card_history = gather(1205 + index, second)
             assert len(card_history) == 32
             assert any(sample["cpu_percent"] is None for sample in card_history)
+            assert any(sample["agent_state"] is None for sample in card_history)
             assert all(sample["cpu_percent"] is not None for sample in history())
 
 
@@ -346,3 +350,41 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
             while (response := ws.receive_json())["type"] != "container_details":
                 pass
             assert [s["cpu_percent"] for s in response["details"]["history"]] == [42]
+
+
+def test_agent_state_history_across_real_transport(tmp_path, monkeypatch):
+    from jailbee.agent_status import AgentSummary, SessionMark
+    from jailbee.state_service import paths
+
+    path = tmp_path / "timeline.sock"
+    monkeypatch.setattr(paths, "socket_path", lambda: path)
+    monkeypatch.setattr("jailbee.state_service.client.socket_path", lambda: path)
+    ticks = Ticks()
+    Running(ticks, path, engine=get_engine())
+    deps = WebDeps(
+        snapshot_source=lambda on_update: StateClient(
+            None, on_update=on_update, version="v1", spawn=lambda: None
+        ),
+        engine=get_engine(), pin=PinHolder(), auth_enabled=False,
+        allow_unauthenticated_remote=True,
+    )
+    states = [("idle", "busy"), ("error:quota", "waiting"), ("error:quota",), (), ("shell",)]
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        ws.send_json({"type": "auth", "v": PROTOCOL_VERSION, "token": ""})
+        assert ws.receive_json()["type"] == "hello"
+        for seq, live in enumerate(states, 1):
+            summaries = (AgentSummary("agent", live[0], None, None, len(live),
+                         sessions=tuple(SessionMark(state) for state in live)),) if live else ()
+            ticks.pending = replace(
+                snapshot_of(repo_group("alpha", container("alpha-one", uuid="one",
+                    agent_status=summaries)), seq=seq),
+                gathered_at=START + timedelta(seconds=seq * 10),
+            )
+            while (message := ws.receive_json())["type"] != "front_page":
+                pass
+        card = message["view"]["repos"][0]["containers"][0]["card"]
+        expected = ["busy", "waiting", "error", None, "shell"]
+        assert [sample["agent_state"] for sample in card["history"]] == expected
+        ws.send_json({"type": "container_details", "v": PROTOCOL_VERSION,
+                      "request_id": "timeline", "name": "alpha-one"})
+        assert [sample["agent_state"] for sample in ws.receive_json()["details"]["history"]] == expected
