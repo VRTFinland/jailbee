@@ -21,9 +21,9 @@ def test_attachment_chip_retains_file_after_failed_send(
 ) -> None:
     open_questions(page, make_server, tmp_path, monkeypatch)
     page.get_by_role("button", name="Write message").click()
-    page.locator('input[type="file"]').set_input_files(
-        {"name": "notes.txt", "mimeType": "text/plain", "buffer": b"abc"}
-    )
+    with page.expect_file_chooser() as chooser:
+        page.get_by_role("button", name="Attach file").click()
+    chooser.value.set_files({"name": "notes.txt", "mimeType": "text/plain", "buffer": b"abc"})
     expect(page.get_by_text("notes.txt (3 bytes)")).to_be_visible()
     browser_errors.expect(
         "console",
@@ -102,6 +102,31 @@ def test_image_paste_keeps_text_paste_unblocked(
     expect(page.get_by_text("paste.png", exact=False)).to_be_visible()
     field.fill("ordinary text")
     expect(field).to_have_value("ordinary text")
+
+
+def test_disabled_uploads_ignore_paste_and_drop(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    open_questions(page, make_server, tmp_path, monkeypatch, uploads_enabled=False)
+    page.get_by_role("button", name="Write message").click()
+    expect(page.get_by_role("button", name="Attach file")).to_have_count(0)
+    field = page.get_by_role("textbox", name="Message agent")
+    field.fill("ordinary text")
+    original_url = page.url
+    field.evaluate("""el => {
+        const dt = new DataTransfer();
+        dt.items.add(new File(['x'], 'ignored.png', {type: 'image/png'}));
+        dt.setData('text/plain', 'plain text');
+        el.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData: dt}));
+        el.dispatchEvent(new DragEvent('dragover', {bubbles: true, cancelable: true, dataTransfer: dt}));
+        el.dispatchEvent(new DragEvent('drop', {bubbles: true, cancelable: true, dataTransfer: dt}));
+    }""")
+    expect(field).to_have_value("ordinary text")
+    expect(page.get_by_text("ignored.png", exact=False)).to_have_count(0)
+    assert page.url == original_url
 
 
 @pytest.mark.parametrize("width", [390, 1280])
