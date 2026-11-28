@@ -13,6 +13,11 @@ defineEmits<{select: [id: string]}>()
 const open = defineModel<boolean>("open", {default: false})
 const anchor = ref<HTMLElement>()
 const scope = useOverlayScope(anchor, open)
+function preserveSubmenuFocus(event: PointerEvent) {
+    // Reka's deferred item-leave focus reset can close an already entered portal.
+    // Let the next item or outside interaction move focus instead.
+    if ((event.currentTarget as HTMLElement).getAttribute('aria-expanded') === 'true') event.stopImmediatePropagation()
+}
 const groups = computed(() => [...new Set(props.items.map(item => item.section.split('/')[0]!))].map(section => {
     const items = props.items.filter(item => item.section.split('/')[0] === section)
     return {
@@ -33,11 +38,11 @@ const groups = computed(() => [...new Set(props.items.map(item => item.section.s
                     <DropdownMenuContent :aria-label="label" :aria-labelledby="undefined" class="ui-popup" :side-offset="4" align="end" loop>
                         <template v-for="group in groups" :key="group.section">
                             <DropdownMenuSub v-if="group.submenu">
-                                <DropdownMenuSubTrigger class="ui-option ui-state-layer ui-focus-ring">{{ group.section }}<Icon name="forward" size="small" /></DropdownMenuSubTrigger>
+                                <DropdownMenuSubTrigger class="ui-option ui-state-layer ui-focus-ring" @pointerleave.capture="preserveSubmenuFocus">{{ group.section }}<Icon name="forward" size="small" /></DropdownMenuSubTrigger>
                                 <DropdownMenuPortal><div v-bind="scope" class="ui-overlay-scope"><DropdownMenuSubContent class="ui-popup" :side-offset="4">
                                     <DropdownMenuItem v-for="item in group.items" :key="item.id" class="ui-option ui-state-layer ui-focus-ring" :data-variant="item.danger ? 'danger' : undefined" @select="$emit('select', item.id)">{{ item.label }}</DropdownMenuItem>
                                     <DropdownMenuSub v-for="child in group.children" :key="child.label">
-                                        <DropdownMenuSubTrigger class="ui-option ui-state-layer ui-focus-ring">{{ child.label }}<Icon name="forward" size="small" /></DropdownMenuSubTrigger>
+                                        <DropdownMenuSubTrigger class="ui-option ui-state-layer ui-focus-ring" @pointerleave.capture="preserveSubmenuFocus">{{ child.label }}<Icon name="forward" size="small" /></DropdownMenuSubTrigger>
                                         <DropdownMenuPortal><div v-bind="scope" class="ui-overlay-scope"><DropdownMenuSubContent class="ui-popup" :side-offset="4">
                                             <DropdownMenuItem v-for="item in child.items" :key="item.id" class="ui-option ui-state-layer ui-focus-ring" :data-variant="item.danger ? 'danger' : undefined" @select="$emit('select', item.id)">{{ item.label }}</DropdownMenuItem>
                                         </DropdownMenuSubContent></div></DropdownMenuPortal>

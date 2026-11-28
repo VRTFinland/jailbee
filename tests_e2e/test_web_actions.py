@@ -140,7 +140,7 @@ def test_show_diff_opens_expanded_safe_output(
     )
     source.entries[entry.entry_id] = entry
     server.push(snapshot("alpha-one"))
-    dialog = page.get_by_role("dialog", name="Action output", exact=True)
+    dialog = page.get_by_role("dialog", name="git diff alpha-one", exact=True)
     expect(dialog).to_be_visible()
     output = dialog.get_by_label("Output for git diff alpha-one", exact=True)
     expect(output).to_contain_text("diff --git")
@@ -160,7 +160,7 @@ def test_show_diff_opens_expanded_safe_output(
     expect(dialog).to_have_count(0)
     page.get_by_role("button", name="Open action queue", exact=True).click()
     expect(
-        page.get_by_role("dialog", name="Action queue").get_by_label(
+        page.get_by_role("dialog", name="Actions").get_by_label(
             "Output for git diff alpha-one"
         )
     ).to_contain_text("diff --git")
@@ -199,6 +199,8 @@ def test_card_selection_runs_one_bulk_batch_through_real_socket(
     server.push(snapshot("alpha-one", "alpha-two"))
     page.set_viewport_size({"width": 390, "height": 844})
     log_in_with_pin(page, server.url, server.pin.current)
+    # The card snapshot arrives before its policy-filtered action menu.
+    expect(page.get_by_role("button", name="Actions for alpha-one", exact=True)).to_be_visible()
     first = page.locator('[data-container="alpha-one"] .list-row-link')
     second = page.locator('[data-container="alpha-two"] .list-row-link')
     first.click(modifiers=["Control"])
@@ -236,7 +238,7 @@ def test_card_selection_runs_one_bulk_batch_through_real_socket(
     page.get_by_role("button", name="Close selection", exact=True).click()
     expect(bar).to_have_count(0)
     page.get_by_role("button", name="Open action queue", exact=True).click()
-    queue = page.get_by_role("dialog", name="Action queue", exact=True)
+    queue = page.get_by_role("dialog", name="Actions", exact=True)
     expect(queue.get_by_text("alpha-one · From this browser", exact=True)).to_be_visible()
     expect(queue.get_by_text("alpha-two · From this browser", exact=True)).to_be_visible()
 
@@ -329,7 +331,7 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
     server.push(snapshot("alpha-one"))
     trigger = page.get_by_role("button", name="Open action queue", exact=True)
     trigger.click()
-    queue = page.get_by_role("dialog", name="Action queue", exact=True)
+    queue = page.get_by_role("dialog", name="Actions", exact=True)
     expect(queue).to_be_visible()
     expect(queue.get_by_text("alpha-one · From Terminal dashboard", exact=True)).to_have_count(2)
     page.wait_for_function(

@@ -1,6 +1,8 @@
 import {config} from "@vue/test-utils"
 config.global.stubs.DialogPortal = {template: "<slot />"}
 import {flushPromises, mount} from "@vue/test-utils"
+import {getByRole} from "@testing-library/dom"
+import userEvent from "@testing-library/user-event"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 import {nextTick} from "vue"
 import {createMemoryHistory, createRouter} from "vue-router"
@@ -284,6 +286,33 @@ describe("FrontPage", () => {
 
 
 describe("browser container actions", () => {
+    it("keeps nested More menus open when the pointer moves directly into them", async () => {
+        const {wrapper, message, send} = setup()
+        document.body.append(wrapper.element)
+        const user = userEvent.setup()
+        try {
+            message({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, containers: {
+                "alpha-1": [{id: "opaque-snapshot", label: "Restore snapshot…", section: "More/Snapshots", danger: true}],
+            }})
+            await nextTick()
+            await user.click(getByRole(document.body, "button", {name: "Actions for alpha-1"}))
+            await flushPromises()
+            await user.click(getByRole(document.body, "menuitem", {name: "More"}))
+            await flushPromises()
+            await user.click(getByRole(document.body, "menuitem", {name: "Snapshots"}))
+            await flushPromises()
+            expect(getByRole(document.body, "menuitem", {name: "More"}).getAttribute("aria-expanded")).toBe("true")
+            expect(getByRole(document.body, "menuitem", {name: "Snapshots"}).getAttribute("aria-expanded")).toBe("true")
+            await user.click(getByRole(document.body, "menuitem", {name: "Restore snapshot…"}))
+            await flushPromises()
+            expect(send.mock.calls.map(call => call[0]).find(m => m.type === "run_menu_item"))
+                .toMatchObject({item_id: "opaque-snapshot"})
+        } finally {
+            wrapper.unmount()
+            wrapper.element.remove()
+        }
+    })
+
     it("opens More groups and sends their opaque extra-action ids", async () => {
         const {wrapper, message, send} = setup()
         message({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, containers: {
