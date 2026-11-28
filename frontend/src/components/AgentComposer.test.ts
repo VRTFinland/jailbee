@@ -4,21 +4,47 @@ import {beforeEach, describe, expect, it, vi} from "vitest"
 beforeEach(() => localStorage.setItem("jailbee.composerExpanded", "1"))
 import AgentComposer from "./AgentComposer.vue"
 
+it("offers multiple file selection", () => {
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true}})
+    expect(w.get('input[type=file]').attributes('multiple')).toBeDefined()
+})
+
+it("adds dropped files in order and ignores drops when disabled", async () => {
+    const files = [new File(['a'], 'first.txt'), new File(['b'], 'second.txt')]
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true}})
+    await w.trigger('drop', {dataTransfer: {files}})
+    expect(w.emitted('update:attachments')?.[0]).toEqual([files])
+    await w.setProps({uploadsEnabled: false})
+    await w.trigger('drop', {dataTransfer: {files}})
+    expect(w.emitted('update:attachments')).toHaveLength(1)
+    expect(w.find('[aria-label="Attach file"]').exists()).toBe(false)
+})
+
+it("shows ordered chips and marks the file exceeding the count", async () => {
+    const files = [new File(['a'], 'first.txt'), new File(['b'], 'second.txt')]
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true, attachments: files, maxFiles: 1}})
+    expect(w.text().indexOf('first.txt')).toBeLessThan(w.text().indexOf('second.txt'))
+    expect(w.get('[role=alert]').text()).toContain('Too many')
+    expect(w.get('[aria-label="Send message"]').attributes('disabled')).toBeDefined()
+    await w.get('[aria-label="Remove second.txt"]').trigger('click')
+    expect(w.emitted('update:attachments')?.[0]).toEqual([[files[0]]])
+})
+
 it("blocks an oversized attachment before send", async () => {
     const file = new File(["abc"], "notes.txt")
-    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true, attachment: file, maxFileBytes: 2}})
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true, attachments: [file], maxFileBytes: 2}})
     expect(w.text()).toContain("File exceeds")
     expect(w.get('[aria-label="Send message"]').attributes('disabled')).toBeDefined()
 })
 
 it("allows an attachment-only message and removal", async () => {
     const file = new File(["abc"], "notes.txt")
-    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true, attachment: file}})
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true, attachments: [file]}})
     expect(w.text()).toContain("notes.txt")
     await w.get('[aria-label="Send message"]').trigger('click')
     expect(w.emitted('send')?.[0]).toEqual([""])
-    await w.get('[aria-label="Remove attachment"]').trigger('click')
-    expect(w.emitted('update:attachment')?.[0]).toEqual([null])
+    await w.get('[aria-label="Remove notes.txt"]').trigger('click')
+    expect(w.emitted('update:attachments')?.[0]).toEqual([[]])
 })
 
 describe("agent composer", () => {

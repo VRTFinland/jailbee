@@ -98,8 +98,9 @@ the reader's safe-area guard; the reader measures its actual height for trailing
 transcript clearance. Explicit question/reply jumps temporarily reserve header
 alignment space, released on return to the transcript end or session change.
 When uploads are enabled, the message field offers an attach control and a
-removable name-and-size chip above the controls; an oversized attachment shows
-its error on the chip. A failed send retains both file and draft. The Reader
+removable name-and-size chips above the controls; oversized attachments and
+count or request limit errors appear on the affected chip. Safe raster images
+have previews. A failed send retains both files and draft. The Reader
 gallery shows the attachment state in every theme and profile.
 The Reader gallery includes empty, multiline, overflowing,
 status and collapsed samples in every theme and display profile. Page shortcuts

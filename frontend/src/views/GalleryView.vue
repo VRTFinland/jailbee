@@ -363,7 +363,7 @@ function typeStyle(token: string): Record<string, string> {
                         <AgentComposer :available="true" :initial-expanded="true" :draft="'First line\nSecond line'" />
                         <AgentComposer :available="true" :initial-expanded="true" :draft="'One\nTwo\nThree\nFour\nFive\nSix\nSeven'" />
                         <AgentComposer :available="true" :initial-expanded="true" status="Delivered" />
-                        <AgentComposer :available="true" :initial-expanded="true" :uploads-enabled="true" :attachment="sampleAttachment" />
+                        <AgentComposer :available="true" :initial-expanded="true" :uploads-enabled="true" :attachments="[sampleAttachment]" />
                         <div class="composer-floating-sample">
                             <AgentComposer :available="true" :initial-expanded="false" status="Delivered" />
                         </div>

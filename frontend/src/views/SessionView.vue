@@ -113,15 +113,15 @@ const agentState = computed(() => agentStatus(transcript.value?.agent_state ?? n
 const answerSessionKey = computed(() => JSON.stringify([prefix.value, agent.value, sessionId.value, agentId.value]))
 const loadedAnswerSession = ref("")
 const error = ref<string | null>(null)
-const attachment = ref<File | null>(null)
+const attachments = ref<File[]>([])
 const dashboard = useDashboard()
 const chat = useAgentChat(
     () => !!transcript.value?.chat?.available && agentId.value === null,
     text => {
-        if (attachment.value) {
+        if (attachments.value.length) {
             const form = new FormData()
             form.append('text', text)
-            form.append('files', attachment.value)
+            for (const file of attachments.value) form.append('files', file)
             return apiFetch<MessageOutcome>(`/api/repos/${transcriptPath.value}/messages`, {method: 'POST', body: form})
         }
         return apiFetch<MessageOutcome>(`/api/repos/${transcriptPath.value}/messages`, {
@@ -197,9 +197,9 @@ function captureAnswers() {
 async function sendFreeMessage(text: string) {
     const sent = answerSequence.value
     const sourceSession = answerSessionKey.value
-    const file = attachment.value
-    if (await sendMessage(text, !!file) && sourceSession === answerSessionKey.value) {
-        if (attachment.value === file) attachment.value = null
+    const files = attachments.value
+    if (await sendMessage(text, !!files.length) && sourceSession === answerSessionKey.value) {
+        if (attachments.value === files) attachments.value = []
         if (sent) answerSets.dismiss(sent.sourceIds)
         await nextTick()
         await jump("end")
@@ -208,9 +208,9 @@ async function sendFreeMessage(text: string) {
 async function sendAnswers(text: string) {
     const built = builtAnswers
     const sent = built && answerSets.snapshotForSend(built.sequence)
-    const file = attachment.value
-    if (built && sent && await sendMessage(text, !!file) && built.session === answerSessionKey.value) {
-        if (attachment.value === file) attachment.value = null
+    const files = attachments.value
+    if (built && sent && await sendMessage(text, !!files.length) && built.session === answerSessionKey.value) {
+        if (attachments.value === files) attachments.value = []
         answerSets.complete(sent)
         if (builtAnswers === built) {
             builtAnswers = null
@@ -591,7 +591,7 @@ onMounted(() => {
 watch(() => dashboard?.state.connected, (connected, previous) => {
     if (connected !== previous) chat.reset()
 })
-watch([prefix, agent, sessionId, agentId], () => { attachment.value = null; positionReady = false; queuedQuestion = null; answerJumpSpace.value = false; chat.reset({sessionChanged: true}); void load() })
+watch([prefix, agent, sessionId, agentId], () => { attachments.value = []; positionReady = false; queuedQuestion = null; answerJumpSpace.value = false; chat.reset({sessionChanged: true}); void load() })
 // Changing Agent context re-reads the transcript and resubscribes with the new mode.
 watch(
     () => settings.agentContext,
@@ -695,7 +695,7 @@ watch(
                         </TranscriptEntry>
                     </template>
                 </article>
-                <AgentComposer v-if="agentId === null && !chatDisabled" v-model:draft="draft" v-model:attachment="attachment" :uploads-enabled="dashboard?.state.uploads?.enabled ?? false" :max-file-bytes="(dashboard?.state.uploads?.max_file_mib ?? 0) * 1048576" :max-request-bytes="(dashboard?.state.uploads?.max_request_mib ?? 0) * 1048576" ref="composerEl" class="agent-composer"
+                <AgentComposer v-if="agentId === null && !chatDisabled" v-model:draft="draft" v-model:attachments="attachments" :max-files="dashboard?.state.uploads?.max_files" :uploads-enabled="dashboard?.state.uploads?.enabled ?? false" :max-file-bytes="(dashboard?.state.uploads?.max_file_mib ?? 0) * 1048576" :max-request-bytes="(dashboard?.state.uploads?.max_request_mib ?? 0) * 1048576" ref="composerEl" class="agent-composer"
                     :available="transcript.chat?.available ?? false" :set="answerSet" :answers="answerSequence?.answers" :newer="newerAnswerMessage" :answer-key="answerSessionKey"
                     :reason="transcript.chat?.message || 'Messaging is unavailable.'"
                     :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendFreeMessage" @build-answers="captureAnswers" @send-answers="sendAnswers" @update:answers="answerSets.updateAnswers" @show="showQuestion" @discard="answerSets.dismiss()" />
