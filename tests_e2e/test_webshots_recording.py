@@ -469,6 +469,39 @@ def test_failed_capture_cleans_spool_and_browser(tmp_path: Path, browser: Browse
     assert browser.contexts == []
 
 
+def test_endpoint_quantization_runs_callbacks_at_the_output_frame(
+    tmp_path: Path, browser: Browser,
+) -> None:
+    fixture = Path(__file__).resolve().parents[1] / "website/shots/fixtures/web-home.yaml"
+    web = replace(parse_web(yaml.safe_load(fixture.read_text())["web"]), cursor=[],
+                  viewport=(320,200), scale=1, steps=[("goto", "/"), ("wait", 0.2),
+                      ("goto", "/repos/harbor"), ("record_start", None), ("wait", 0.05),
+                      ("mark", "last"), ("record_stop", None)])
+    class End(FrameRecorder):
+        def ready(self, page: Page) -> None:
+            super().ready(page)
+            page.add_init_script("document.addEventListener('DOMContentLoaded', () => {window.bootTime = Date.now()}); addEventListener('hashchange', () => {window.bootTime = Date.now()})")
+        def step(self, page: Page, kind: str) -> None:
+            if kind == "record_start":
+                assert page.evaluate("window.bootTime") == 1795348800200
+                page.evaluate("""() => {
+                    window.order = [];
+                    requestAnimationFrame(() => {order.push('first');
+                        Promise.resolve().then(() => { order.push('microtask');
+                            Promise.resolve().then(() => order.push('nested')); });});
+                    requestAnimationFrame(() => order.push('second'));
+                }""")
+        def capture(self) -> None:
+            assert self.page is not None
+            if self.next_frame > 0.2:
+                assert self.page.evaluate("performance.now()") == pytest.approx(300)
+                assert self.page.evaluate("order") == ['first', 'microtask', 'nested', 'second']
+            super().capture()
+    result = run(load_world(fixture), RunOptions(web, tmp_path, browser=browser),
+                 End(tmp_path / "clip.mp4", fps=10))
+    assert result.marks == {"last": 0.1}
+
+
 def test_readiness_waits_for_response_body_without_advancing_time(tmp_path: Path, browser: Browser) -> None:
     fixture = Path(__file__).resolve().parents[1] / "website/shots/fixtures/web-home.yaml"
     web = replace(parse_web(yaml.safe_load(fixture.read_text())["web"]), cursor=[],
@@ -529,6 +562,7 @@ def test_scroll_frames_follow_visible_viewport(tmp_path: Path, browser: Browser)
     stride = 640 * 400 * 3
     first = Image.frombytes("RGB", (640,400), raw[:stride]).getpixel((300,100))
     last = Image.frombytes("RGB", (640,400), raw[-stride:]).getpixel((300,100))
+    assert isinstance(first, tuple) and isinstance(last, tuple)
     assert first[0] > 200 and first[2] < 40
     assert last[2] > 200 and last[0] < 40
 

@@ -5,6 +5,9 @@
     requestAnimationFrame, cancelAnimationFrame, Date, now: performance.now.bind(performance)};
   let now = 0, epoch = 0, nextId = 0;
   const timers = new Map(), frames = new Map(), animations = new WeakMap();
+  // A native task boundary drains the complete microtask queue, including nested
+  // Promise/Vue jobs, without spending any logical scene time.
+  const checkpoint = () => new Promise(resolve => native.setTimeout.call(window, resolve, 0));
   const io = {fetches: 0, subscriptions: new Set(), seq: -1, connected: false};
   Object.defineProperty(performance, 'now', {configurable: true, value: () => now});
   window.Date = class extends RealDate {
@@ -73,22 +76,30 @@
         if (timer.interval === null) timers.delete(id);
         else timer.at += timer.interval;
         timer.callback(...timer.args);
-        await Promise.resolve();
+        await checkpoint();
       }
       if (callbacks) {
         const batch = [...frames.keys()];
         for (const id of batch) {
           const callback = frames.get(id); frames.delete(id);
-          if (callback) { callback(now); await Promise.resolve(); }
+          if (callback) { callback(now); await checkpoint(); }
         }
       }
       for (const animation of document.getAnimations()) {
         if (!animations.has(animation)) animations.set(animation, now);
         animation.pause();
         animation.currentTime = now - animations.get(animation);
+        await animation.ready;
+        animation.currentTime = now - animations.get(animation);
       }
       // Force layout so newly-created CSS animations are discovered before capture.
       document.documentElement.getBoundingClientRect();
+    },
+    async renderReady() {
+      // Hover hit-testing and pseudo-element transitions are created by a native
+      // rendering update, not by layout alone. Discover them at this scene time.
+      await new Promise(resolve => native.requestAnimationFrame.call(window, resolve));
+      await new Promise(resolve => native.requestAnimationFrame.call(window, resolve));
     },
     ready(seq) {
       return io.connected && io.seq >= seq && io.fetches === 0 && io.subscriptions.size === 0;

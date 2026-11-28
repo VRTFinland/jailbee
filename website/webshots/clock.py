@@ -63,6 +63,7 @@ class FrameClock:
             if ready:
                 # Flush framework microtasks and layout after the message handlers.
                 self.page.evaluate("async () => { await Promise.resolve(); }")
+                self.page.evaluate("() => window.__webshotsClock.renderReady()")
                 self.sample()
                 return
             if time.monotonic() >= deadline:

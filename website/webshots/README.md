@@ -149,7 +149,12 @@ A marker names the next output frame showing the preceding event. Events between
 frame boundaries round forward to that frame (at most one frame of quantization).
 Setup and teardown are excluded. An endpoint marker gets a real final frame;
 otherwise the recorded interval is half-open, with at least one captured frame.
-Use `markers.json` for narration alignment.
+Use `markers.json` for narration alignment. Each H.264 frame is independently
+encoded so later frames cannot perturb a marker frame through inter-frame
+prediction. Capture hides the native blinking text caret for that screenshot
+only; the synthetic cursor and click ring remain recorded. Before sampling,
+real compositor frames settle hover/pseudo-element transitions, while all scene
+callbacks and animation positions stay on logical time.
 
 `recording.json` separates `logical_duration` and `playback_duration` from real
 `wall_duration` (capture/interaction) and `render_duration` (including encoding).
