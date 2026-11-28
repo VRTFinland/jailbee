@@ -42,6 +42,8 @@ with no output is missed."""
 
 PROJECTS_DIRNAME = "projects"
 SUBAGENTS_DIRNAME = "subagents"
+WORKFLOWS_DIRNAME = "workflows"
+"""Under `subagents/`: one `wf_*` directory of agent transcripts per Workflow run."""
 
 SESSION_ID = re.compile(
     r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
@@ -464,6 +466,19 @@ def _counts_background(version: object) -> bool:
     return match is not None and tuple(map(int, match.groups())) >= TURN_COUNT_SINCE
 
 
+TURN_RECORD_TYPES = frozenset(
+    {"user", "assistant", "queue-operation", "api-request-shape", "api-request-blob", "api-request"}
+)
+"""Records written only while a turn runs or is about to start.
+
+The request and queue records can precede the new turn's `user` record by
+tens of seconds, so after a turn end they mean a turn is under way."""
+
+PENDING_COUNT = re.compile(r"pending[A-Za-z]*Count")
+"""A turn end's count of background work still running, e.g.
+`pendingBackgroundAgentCount` or `pendingWorkflowCount`."""
+
+
 def turn_end_background(raw: bytes) -> bool | None:
     """Whether the last finished turn left no background subagent running.
 
@@ -474,10 +489,16 @@ def turn_end_background(raw: bytes) -> bool | None:
     or resumed by a turn, and one that finishes starts a turn, so the count
     at the latest turn end stands until a new turn begins.
 
-    True for a zero count, False for a positive one. None (unknown) when a
-    user or assistant record follows it (a turn is under way or ended without
-    a record, e.g. interrupted), when the tail holds no turn end, or when the
-    record's version predates the field.
+    Other `pending*Count` fields count other background work the same way
+    (2.1.332 writes `pendingWorkflowCount` for a running Workflow and then
+    omits the subagent count), so every one of them must be zero.
+
+    True when every count is zero, False when any is positive. None (unknown)
+    when a record of a new turn follows it (a turn is under way or ended
+    without a record, e.g. interrupted), when the tail holds no turn end, when
+    the record's version predates the field, or when any count is unreadable.
+    Session metadata written after a turn end (`last-prompt`, `ai-title`, …)
+    is skipped.
     """
     for line in reversed(raw.splitlines()):
         try:
@@ -487,16 +508,16 @@ def turn_end_background(raw: bytes) -> bool | None:
         if not isinstance(record, dict):
             continue
         kind = record.get("type")
-        if kind in ("user", "assistant"):
+        if kind in TURN_RECORD_TYPES:
             return None
         if kind != "system" or record.get("subtype") != "turn_duration":
             continue
         if not _counts_background(record.get("version")):
             return None
-        count = record.get("pendingBackgroundAgentCount", 0)
-        if type(count) is not int or count < 0:
+        counts = [v for k, v in record.items() if PENDING_COUNT.fullmatch(k)]
+        if any(type(count) is not int or count < 0 for count in counts):
             return None
-        return count == 0
+        return not any(counts)
     return None
 
 
@@ -512,13 +533,26 @@ def _background_clear(directory: Path, turn_end: bool | None) -> bool | None:
     try:
         with os.scandir(directory) as entries:
             started = any(
-                e.name.startswith("agent-") and e.name.endswith(".jsonl") for e in entries
+                (e.name.startswith("agent-") and e.name.endswith(".jsonl"))
+                or (e.name == WORKFLOWS_DIRNAME and _non_empty(Path(e.path)))
+                for e in entries
             )
     except FileNotFoundError:
         return True
     except OSError:
         return None
     return None if started else True
+
+
+def _non_empty(directory: Path) -> bool:
+    """Whether `directory` holds anything; unreadable counts as non-empty."""
+    try:
+        with os.scandir(directory) as entries:
+            return next(entries, None) is not None
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
 
 
 def read_activity(paths: ActivityPaths, *, now: float) -> AgentActivity | None:
