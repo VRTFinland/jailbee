@@ -523,7 +523,8 @@ class StateServer:
             environment = dict(request.environment)
             if client.transport == "web":
                 import json
-                from jailbee.remote_ssh.session import REMOTE_EXCLUDED_REPOS_ENV
+                from jailbee.remote_ssh.session import REMOTE_EXCLUDED_REPOS_ENV, REMOTE_SESSION_ENV
+                environment[REMOTE_SESSION_ENV] = "1"
                 environment[REMOTE_EXCLUDED_REPOS_ENV] = json.dumps(entry.excluded_prefixes)
             try:
                 result = run_action(

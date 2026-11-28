@@ -2212,12 +2212,15 @@ def test_web_origin_names_device_but_owner_must_match_connection(runtime_dir, tm
                 "repo",
                 environment={"PATH": "/bin"},
                 owner_id="remote",
+                excluded_prefixes=["hidden"],
             )
         )
         _until(lambda: 114 in client.action_entries() and client.action_entries()[114].finished)
         assert client.action_entries()[114].status == 0
         assert client.action_entries()[114].origin == "Phone"
         assert client.action_entries()[114].transport == "web"
+        import json
+        assert json.loads(spawned[0]["JAILBEE_REMOTE_EXCLUDED_REPOS"]) == ["hidden"]
         client.run_action(RunAction(115, ["ls"], str(tmp_path), "x", "Phone", "web",
                                     str(tmp_path), "repo", owner_id="other-tab"))
         _until(lambda: client.action_rejection(115) is not None)
