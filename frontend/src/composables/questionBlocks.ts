@@ -12,7 +12,7 @@ export function questionBlocks(prose: Element | Element[], set: QuestionSet, ind
         if (!set.questions.some(q => strong.textContent === `Q${q.number}`)) continue
         const before = strong.previousSibling
         const after = strong.nextSibling
-        if (before?.nodeType !== Node.TEXT_NODE || !after?.textContent?.startsWith(" - ")) continue
+        if (before?.nodeType !== Node.TEXT_NODE || !/^ [-–—] /.test(after?.textContent ?? "")) continue
         const marker = before.textContent?.match(/(?:^|\n)(❓ )$/)
         if (!marker) continue
         const paragraph = strong.parentElement!
@@ -27,7 +27,7 @@ export function questionBlocks(prose: Element | Element[], set: QuestionSet, ind
     }
     const blocks = documents.flatMap(document => Array.from(document.children)) as HTMLElement[]
     const isHeader = (el: HTMLElement, n: number) => el.tagName === "P" &&
-        el.textContent?.trimStart().startsWith(`❓ Q${n} - `) &&
+        new RegExp(`^❓ Q${n} [-–—] `).test(el.textContent?.trimStart() ?? "") &&
         el.firstElementChild?.tagName === "STRONG" && el.firstElementChild.textContent === `Q${n}`
     const start = blocks.findIndex(el => isHeader(el, number))
     if (start < 0) return []

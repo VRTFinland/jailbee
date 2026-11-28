@@ -17,7 +17,13 @@ export function parseQuestionSet(text: string): QuestionSet | null {
   let current: Question | null = null
   let offset = 0
   let fence: { char: string; length: number } | null = null
-  let invalid = false
+  const finishQuestion = (end: number) => {
+    if (!current) return
+    current.end = end
+    current.body = current.body.trim()
+    if (!current.recommendation || current.recommendation === 'yes' || current.options.some(o => o.letter === current!.recommendation)) questions.push(current)
+    current = null
+  }
   for (const raw of lines) {
     const line = raw.replace(/\r?\n$/, '')
     const marker = line.match(/^ {0,3}(`{3,}|~{3,})/)
@@ -28,36 +34,36 @@ export function parseQuestionSet(text: string): QuestionSet | null {
       continue
     }
     if (fence) { offset += raw.length; continue }
-    if (/[\x00-\x08\x0b-\x1f\x7f]/.test(line)) { invalid = true; break }
+    if (/[\x00-\x08\x0b-\x1f\x7f]/.test(line)) return null
     if (/^\s*❓/.test(line)) {
-      const header = line.match(/^❓ \*\*Q([1-9]\d*)\*\* - \*\*(.+?)\*\*:\s*(.*)$/)
-      if (!header || !header[2]!.trim() || !Number.isSafeInteger(Number(header[1])) || questions.some(q => q.number === Number(header[1]))) { invalid = true; break }
-      if (current) current.end = offset
-      current = { number: Number(header[1]), title: header[2]!, body: header[3]!, options: [], recommendation: null, start: offset, end: text.length }
-      questions.push(current)
+      // Every marker ends the previous block, even when its own header is invalid.
+      finishQuestion(offset)
+      const header = line.match(/^❓ \*\*Q([1-9]\d*)\*\* [-–—] \*\*(.+?)\*\*(?::\s*|\s+|$)(.*)$/)
+      if (header && header[2]!.trim() && Number.isSafeInteger(Number(header[1])) && !questions.some(q => q.number === Number(header[1]))) {
+        current = { number: Number(header[1]), title: header[2]!, body: header[3]!, options: [], recommendation: null, start: offset, end: text.length }
+      }
     } else if (current) {
       const option = line.match(/^([a-z])\)\s+(.+)$/)
       const recommendation = line.match(/^➡️\s*(.*)$/)
       if (option) {
-        if (!option[2]!.trim() || current.recommendation !== null || current.options.some(o => o.letter === option[1])) { invalid = true; break }
-        current.options.push({ letter: option[1]!, text: option[2]! })
+        if (!option[2]!.trim() || current.recommendation !== null || current.options.some(o => o.letter === option[1])) current = null
+        else current.options.push({ letter: option[1]!, text: option[2]! })
       } else if (/^[A-Za-z]\)/.test(line)) {
-        invalid = true; break
+        current = null
       } else if (recommendation) {
-        if (current.recommendation !== null || !recommendation[1]!.trim()) { invalid = true; break }
-        const letter = recommendation[1]!.match(/^([a-z])\s*:/)
-        current.recommendation = letter ? letter[1]! : 'yes'
+        if (current.recommendation !== null || !recommendation[1]!.trim()) current = null
+        else {
+          const letter = recommendation[1]!.match(/^([a-z])\s*(?::|$)/)
+          current.recommendation = letter ? letter[1]! : 'yes'
+        }
       } else if (current.options.length === 0 && current.recommendation === null) {
         current.body += (current.body ? '\n' : '') + line
       }
     }
     offset += raw.length
   }
-  for (const q of questions) {
-    q.body = q.body.trim()
-    if (q.recommendation && q.recommendation !== 'yes' && !q.options.some(o => o.letter === q.recommendation)) invalid = true
-  }
-  return invalid || !questions.length ? null : { questions }
+  finishQuestion(text.length)
+  return questions.length ? { questions } : null
 }
 
 export function initialAnswers(set: QuestionSet): Answer[] {

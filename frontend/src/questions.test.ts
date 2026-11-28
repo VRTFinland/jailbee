@@ -28,6 +28,30 @@ describe('question sets', () => {
     expect(source.slice(set.questions[0]!.start, set.questions[0]!.end)).toBe(source)
   })
 
+  it('parses the Store build questions when the first title has no colon', () => {
+    const set = parseQuestionSet('❓ **Q6** - **Mikä build lähtee ensimmäisenä Storeen?** Paketti pitää joka tapauksessa rakentaa uudelleen...\na) Nykyinen\nb) Uusi\n❓ **Q7** - **Entra ID Partner Centerissä**: Onko tili valmis?\na) Kyllä\nb) Ei\n➡️ b: tarkista ensin')!
+    expect(set?.questions.map(q => ({ number: q.number, title: q.title, body: q.body }))).toEqual([
+      { number: 6, title: 'Mikä build lähtee ensimmäisenä Storeen?', body: 'Paketti pitää joka tapauksessa rakentaa uudelleen...' },
+      { number: 7, title: 'Entra ID Partner Centerissä', body: 'Onko tili valmis?' },
+    ])
+  })
+
+  it.each(['–', '—'])('accepts %s as the header dash', dash => {
+    const set = parseQuestionSet(`❓ **Q3** ${dash} **Deploy**: Choose\na) Now\n➡️ a: ready`)
+    expect(set?.questions[0]).toMatchObject({ number: 3, title: 'Deploy', body: 'Choose', recommendation: 'a' })
+  })
+
+  it('accepts a title-only header but not body text glued to its title', () => {
+    expect(parseQuestionSet('❓ **Q3** - **Deploy?**')?.questions[0]).toMatchObject({ title: 'Deploy?', body: '' })
+    expect(parseQuestionSet('❓ **Q3** - **Deploy?**Choose')).toBeNull()
+  })
+
+  it('recognises a recommendation letter without a rationale separator', () => {
+    const set = parseQuestionSet('❓ **Q7** - **Account**: Ready?\na) Yes\nb) No\n➡️ b')!
+    expect(initialAnswers(set)).toEqual([{ value: 'b', note: '' }])
+    expect(parseQuestionSet('❓ **Q7** - **Account**: Ready?\na) Yes\n➡️ b')).toBeNull()
+  })
+
   it('keeps answers on one line per question', () => {
     const set = parseQuestionSet('❓ **Q1** - **Why**: Explain')!
     expect(buildAnswerMessage(set, [{ value: 'First\r\nQ2: fake', note: 'note\rQ3: fake\nnext' }])).toBe('Q1: First Q2: fake – note Q3: fake next')
@@ -47,11 +71,37 @@ describe('question sets', () => {
     expect(parseQuestionSet('❓ **Q2** - **Explain**: Text\nThis is ordinary prose.')).not.toBeNull()
   })
 
-  it('ignores fenced examples and rejects malformed or ambiguous blocks', () => {
+  it.each([
+    '❓ Q2: broken\na) Leaked choice\n➡️ a: leaked recommendation',
+    '❓ **Q1** - **Duplicate**: Leaked body\na) Leaked choice',
+    '❓ **Q2** - **Bad option**: Text\na) One\na) Duplicate',
+    '❓ **Q2** - **Missing option**: Text\nb)',
+    '❓ **Q2** - **Unknown recommendation**: Text\na) One\n➡️ b: missing',
+    '❓ **Q2** - **Repeated recommendation**: Text\n➡️ yes\n➡️ yes',
+    '❓ **Q2** - **Empty recommendation**: Text\n➡️ ',
+    '❓ **Q2** - **Option after recommendation**: Text\n➡️ yes\na) Late',
+  ])('skips only the malformed block: %s', malformed => {
+    const first = '❓ **Q1** - **First**: Original body\n'
+    const last = '❓ **Q3** - **Last**: Final body\na) Safe\n➡️ a: ready'
+    const source = `${first}${malformed}\nIgnored continuation\n${last}`
+    const set = parseQuestionSet(source)
+    expect(set?.questions.map(q => ({ number: q.number, body: q.body, options: q.options, recommendation: q.recommendation }))).toEqual([
+      { number: 1, body: 'Original body', options: [], recommendation: null },
+      { number: 3, body: 'Final body', options: [{ letter: 'a', text: 'Safe' }], recommendation: 'a' },
+    ])
+    expect(source.slice(set!.questions[0]!.start, set!.questions[0]!.end)).toBe(first)
+    expect(source.slice(set!.questions[1]!.start, set!.questions[1]!.end)).toBe(last)
+  })
+
+  it('recovers after a malformed first question', () => {
+    expect(parseQuestionSet('❓ Q1: broken\na) Ignore\n❓ **Q2** - **Valid**: Keep')?.questions).toMatchObject([{ number: 2, body: 'Keep', options: [] }])
+  })
+
+  it('ignores fenced examples and rejects malformed standalone blocks', () => {
     expect(parseQuestionSet('```md\n❓ **Q1** - **Example**: Sample\n```')).toBeNull()
-    expect(parseQuestionSet('❓ **Q1** - **Valid**: Text\n❓ Q2: broken')).toBeNull()
     expect(parseQuestionSet('❓ **Q1** - **Valid**: Text\na) One\n➡️ b: missing')).toBeNull()
-    expect(parseQuestionSet('❓ **Q1** - **One**: Text\n❓ **Q1** - **Two**: Text')).toBeNull()
     expect(parseQuestionSet('❓ **Q1** - **One**: Text\na) One\na) Duplicate')).toBeNull()
+    expect(parseQuestionSet('❓ **Q1** - **One**: Text\n```\n❓ Q2: example\n```\nMore context')?.questions[0]?.body).toBe('Text\nMore context')
+    expect(parseQuestionSet('❓ **Q1** - **One**: Text\n❓ Q2: broken\nBad\u0000control\n❓ **Q3** - **Three**: Text')).toBeNull()
   })
 })
