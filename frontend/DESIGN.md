@@ -204,8 +204,21 @@ alone use the shared level-2 elevation in light/dark. Under
   display settings. The server supplies field names, labels, defaults and fixed
   order; keep Card and Popup selections independent. A null list uses defaults,
   while an empty list deliberately hides all selectable fields. Network is on
-  by default; metadata is Popup-only. Always retain the name, accessible status
-  ring and navigation, and leave zero-value PR/inbox badges absent.
+  by default; metadata is Popup-only. Field definitions carry separate defaults
+  for each surface. Saved selections record the vocabulary they have seen:
+  unseen fields receive their surface default, while seen fields keep the user's
+  choice. Legacy selections have seen only the pre-usage vocabulary. Always retain
+  the name, accessible status ring and navigation, and leave zero-value PR/inbox
+  badges absent.
+- Claude usage shares the existing card/details settings and volatile ten-minute
+  history. Context defaults on for both surfaces; timeline and tokens default to
+  Popup only. Keep the fullest session's absolute context and known percentage
+  together on cards; details show each main session's figure and meter. Context
+  warnings use the existing load warning/error roles and an accessible level,
+  never colour alone. Agent timelines reuse state colours and labels with gaps
+  for absent sessions. Token plots reuse resource chart interaction and time
+  handling, with fresh-token and cache-read totals shown separately. No per-card
+  queries: compact history stays bounded to 32 samples. Unknown data stays absent.
 - Keep every breadcrumb level: root, repo, known container, session, subagent.
   Use the session summary's optional `container`, not a guessed route/name.
   Labels ellipsize with a three-character minimum (at least 1rem in a narrow
