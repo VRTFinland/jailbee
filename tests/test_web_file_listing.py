@@ -48,8 +48,7 @@ def test_hidden_entries_are_filtered_by_default_and_included_on_request(files_cl
     client, fake, _, _ = files_client
     fake.metadata = b"ok\x00/repo\x00directory\x000\x001\x00"
     fake.content = (
-        b"ok\x002\x00file\x00.hidden\x001\x001\x00\x001\x00"
-        b"file\x00visible\x001\x001\x00\x001\x00"
+        b"ok\x002\x00file\x00.hidden\x001\x001\x00\x001\x00file\x00visible\x001\x001\x00\x001\x00"
     )
     url = "/api/containers/alpha-c/files/entry"
     hidden = client.get(url, params={"path": "/repo"})
