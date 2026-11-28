@@ -263,7 +263,13 @@ def image_data(block: object) -> tuple[str, bytes] | None:
         decoded = base64.b64decode(data, validate=True)
     except (ValueError, binascii.Error):
         return None
-    return (media, decoded) if decoded else None
+    valid = {
+        "image/png": decoded.startswith(b"\x89PNG\r\n\x1a\n"),
+        "image/jpeg": decoded.startswith(b"\xff\xd8\xff"),
+        "image/gif": decoded.startswith((b"GIF87a", b"GIF89a")),
+        "image/webp": decoded.startswith(b"RIFF") and decoded[8:12] == b"WEBP",
+    }
+    return (media, decoded) if valid[media] else None
 
 
 def _image_digest(media: str, data: bytes) -> str:
