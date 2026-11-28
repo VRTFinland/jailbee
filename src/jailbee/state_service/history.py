@@ -15,6 +15,7 @@ WINDOW_SECONDS = 600
 MIN_GATHER_SECONDS = 0.5
 MAX_SAMPLES = int(WINDOW_SECONDS / MIN_GATHER_SECONDS) + 1
 CARD_MAX_SAMPLES = 32
+STATE_URGENCY = ("waiting", "error", "busy", "shell", "idle")
 
 
 class ResourceHistory:
@@ -70,7 +71,7 @@ class ResourceHistory:
                     last.memory_bytes
                     if not gap and all(s.memory_bytes is not None for s in bucket)
                     else None,
-                    last.agent_state
+                    next((state for state in STATE_URGENCY if any(s.agent_state == state for s in bucket)), None)
                     if not gap and all(s.agent_state is not None for s in bucket)
                     else None,
                     last.fresh_tokens
@@ -96,5 +97,5 @@ def aggregate_state(summaries: tuple[AgentSummary, ...]) -> str | None:
     states = [s.state for summary in summaries for s in summary.sessions]
     states = ["error" if state.startswith("error") else state for state in states]
     return next(
-        (state for state in ("waiting", "error", "busy", "shell", "idle") if state in states), None
+        (state for state in STATE_URGENCY if state in states), None
     )

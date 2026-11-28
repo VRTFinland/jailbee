@@ -12,7 +12,7 @@ describe('Context meter', () => {
     })
     it('shows an unknown window without a fabricated bar', () => {
         const meter = mount(ContextMeter, {props: {context: {context_tokens: 300000, context_window: null, context_level: 'high'}}})
-        expect(meter.text()).toBe('300k')
+        expect(meter.text()).toBe('300kHigh')
         expect(meter.find('.track').exists()).toBe(false)
         expect(meter.attributes('aria-label')).toContain('high')
     })

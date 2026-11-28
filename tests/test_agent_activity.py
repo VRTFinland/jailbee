@@ -590,6 +590,78 @@ def test_subagent_sidechain_usage_and_repeated_message_updates(tmp_path: Path) -
     assert (result.fresh_tokens, result.cache_read_tokens) == (30, 40)
 
 
+def test_unchanged_usage_reads_do_not_enumerate_message_totals(tmp_path: Path) -> None:
+    import sys
+
+    from jailbee.accounts.adapters.claude_tokens import TokenReader
+    from jailbee.accounts.models import ActivityPaths
+
+    transcript = tmp_path / "session.jsonl"
+    transcript.write_text(
+        '{"type":"assistant","message":{"id":"message-one","usage":'
+        '{"input_tokens":10,"cache_creation_input_tokens":2,"output_tokens":3,'
+        '"cache_read_input_tokens":100}}}\n'
+    )
+    paths = ActivityPaths(transcript, tmp_path / "subagents")
+    reader = TokenReader()
+    assert reader.read(paths) == (15, 100)
+    enumerations = []
+
+    def observe(frame, event, function):
+        if event == "c_call" and getattr(function, "__name__", None) in ("values", "items"):
+            owner = getattr(function, "__self__", None)
+            if isinstance(owner, dict) and "message-one" in owner:
+                enumerations.append(function.__name__)
+
+    previous = sys.getprofile()
+    sys.setprofile(observe)
+    try:
+        for _ in range(3):
+            assert reader.read(paths) == (15, 100)
+    finally:
+        sys.setprofile(previous)
+    assert enumerations == []
+    with transcript.open("a") as stream:
+        stream.write(
+            '{"type":"assistant","message":{"id":"message-one","usage":'
+            '{"input_tokens":1,"cache_creation_input_tokens":0,"output_tokens":1,'
+            '"cache_read_input_tokens":5}}}\n'
+        )
+    assert reader.read(paths) == (2, 5)
+
+
+def test_usage_discards_oversized_lines_across_appends_and_recovers(tmp_path: Path) -> None:
+    import json
+    import tracemalloc
+
+    from jailbee.accounts.adapters.claude_tokens import TokenReader
+    from jailbee.accounts.models import ActivityPaths
+
+    transcript = tmp_path / "session.jsonl"
+    usage = {"input_tokens": 10, "cache_creation_input_tokens": 2,
+             "output_tokens": 3, "cache_read_input_tokens": 100}
+    line = json.dumps({"type": "assistant", "message": {"id": "one", "usage": usage}})
+    transcript.write_text(line[:-1] + ',"padding":"' + "x" * (3 * 1024 * 1024))
+    reader = TokenReader()
+    paths = ActivityPaths(transcript, tmp_path / "subagents")
+    tracemalloc.start()
+    try:
+        assert reader.read(paths) == (None, None)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert peak < 2 * 1024 * 1024
+    with transcript.open("a") as stream:
+        stream.write('more padding"}\n' + line[:-1])
+    assert reader.read(paths) == (None, None)
+    with transcript.open("a") as stream:
+        stream.write("}\n")
+    assert reader.read(paths) == (15, 100)
+    # The initial scan is complete even when normal history exceeds one chunk.
+    transcript.write_text("".join(line.replace('"one"', f'"m{i}"') + "\n" for i in range(5000)))
+    assert TokenReader().read(paths) == (75000, 500000)
+
+
 def test_unreadable_or_invalid_usage_is_unknown_and_links_are_not_followed(tmp_path: Path) -> None:
     import json
     import os

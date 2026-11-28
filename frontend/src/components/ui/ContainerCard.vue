@@ -120,7 +120,7 @@ function bytes(value: number | null): string {
 <template>
     <ListRow wrap :to="{name: 'container', params: {name: row.name}}" :link-label="row.cells[0]" :link-description="descriptionId" :context="false"
         class="row" :class="{nested: row.depth > 0}" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
-        :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
+        :data-timeline="row.card && shows('agent_timeline') || undefined" :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
         @pointerenter="enter" @pointerleave="rowLeave" @pointerdown="pointer" @focusout="focusLeave">
         <template #leading><button ref="ring" type="button" class="ring ui-focus-ring" :data-ring-status="state.status" :aria-label="`Show details for ${row.cells[0]}`" :aria-expanded="open" :aria-pressed="pinned" aria-haspopup="dialog" @focus="focus" @click.stop="pin"><Icon :name="icons[state.status] ?? 'question'" size="small" /></button></template>
         <template #title><span class="heading"><span class="name"><span class="indent">{{ row.indent }}</span>{{ row.cells[0] }}</span><span :id="descriptionId" class="age"><span class="state-word">{{ state.label }}</span><span v-if="shows('agent') && age" :aria-label="`Latest activity ${age} ago`"> · {{ age }}</span></span></span></template>
@@ -152,6 +152,7 @@ function bytes(value: number | null): string {
 </template>
 
 <style scoped>
+.row[data-timeline] { padding-bottom: var(--md-target-min); }
 .heading, .statuses, .metrics, .metric { display: inline-flex; align-items: center; gap: var(--md-space-8); }
 .heading, .statuses, .metrics { flex-wrap: wrap; }
 .name, .indent, .metrics { font-family: var(--md-font-mono); }

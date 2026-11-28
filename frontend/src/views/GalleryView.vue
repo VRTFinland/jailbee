@@ -20,6 +20,8 @@ import IconButton from "../components/ui/IconButton.vue"
 import ListRow from "../components/ui/ListRow.vue"
 import ContainerCard from "../components/ui/ContainerCard.vue"
 import ContainerDetails from "../components/ui/ContainerDetails.vue"
+import ContextMeter from "../components/ui/ContextMeter.vue"
+import AgentTimeline from "../components/ui/AgentTimeline.vue"
 import DetailsPopover from "../components/ui/DetailsPopover.vue"
 import type {ContainerDetailsView} from "../protocol"
 import AttentionBanner from "../components/ui/AttentionBanner.vue"
@@ -247,6 +249,10 @@ function typeStyle(token: string): Record<string, string> {
                         </Dialog>
                         <ContainerDetails :details="DETAILS_SAMPLE" />
                         <ContainerDetails :details="EMPTY_DETAILS" />
+                        <p>Unknown context window</p>
+                        <ContextMeter :context="{context_tokens: 160000, context_window: null, context_level: 'warn'}" />
+                        <ContextMeter :context="{context_tokens: 320000, context_window: null, context_level: 'high'}" />
+                        <AgentTimeline :samples="[{at: '2026-11-27T12:00:00Z', agent_state: 'shell'}, {at: '2026-11-27T12:00:20Z', agent_state: 'idle'}]" />
                     </div>
 
                     <div class="group">

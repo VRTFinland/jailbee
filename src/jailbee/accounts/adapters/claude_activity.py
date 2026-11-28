@@ -64,6 +64,19 @@ _TOOL_ARGS = {
 """Which input field says what a tool call is about."""
 
 
+def context_window(tokens: int | None, args: tuple[str, ...] | None) -> int | None:
+    """Infer Claude's window only from observed size or readable launch arguments."""
+    if tokens is None:
+        return None
+    if tokens > 200_000:
+        return 1_000_000
+    if args is None:
+        return None
+    models = [arg.partition("=")[2] for arg in args if arg.startswith("--model=")]
+    models += [args[i + 1] for i, arg in enumerate(args[:-1]) if arg == "--model"]
+    return 1_000_000 if any(model.lower().endswith("[1m]") for model in models) else 200_000
+
+
 def one_line(text: str, limit: int) -> str:
     """Whitespace collapsed, printable characters only, cut to `limit` with `…`."""
     flat = "".join(ch for ch in " ".join(text.split()) if ch.isprintable())

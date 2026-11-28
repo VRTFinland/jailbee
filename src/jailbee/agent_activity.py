@@ -85,21 +85,9 @@ class ActivityReader:
                     return None
                 window = None
                 if session.agent == "claude" and activity.context_tokens is not None:
-                    args = cmdline(host_pid)
-                    if activity.context_tokens > 200_000:
-                        window = 1_000_000
-                    elif args is not None:
-                        models = [
-                            arg.partition("=")[2] for arg in args if arg.startswith("--model=")
-                        ]
-                        models += [
-                            args[i + 1] for i, arg in enumerate(args[:-1]) if arg == "--model"
-                        ]
-                        window = (
-                            1_000_000
-                            if any(model.lower().endswith("[1m]") for model in models)
-                            else 200_000
-                        )
+                    from jailbee.accounts.adapters.claude_activity import context_window
+
+                    window = context_window(activity.context_tokens, cmdline(host_pid))
                 return replace(
                     activity,
                     shells=count_children(processes(container), host_pid),

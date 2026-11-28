@@ -15,6 +15,23 @@ describe('agent timeline', () => {
         expect(wrapper.findAll('rect')).toHaveLength(1)
     })
 
+    it('pins the inspected timestamp and state while a 32-sample window shifts', async () => {
+        const samples = Array.from({length: 32}, (_, index) => ({at: new Date(Date.UTC(2026, 0, 1, 0, 0, index)).toISOString(), agent_state: index === 1 ? 'waiting' : 'busy'}))
+        const wrapper = mount(AgentTimeline, {props: {samples}})
+        const chart = wrapper.get('svg')
+        await chart.trigger('focus')
+        await chart.trigger('keydown', {key: 'ArrowRight'})
+        const selected = wrapper.get('output').text()
+        await wrapper.setProps({samples: [...samples.slice(1), {at: '2026-01-01T00:00:32Z', agent_state: 'error'}]})
+        expect(wrapper.get('output').text()).toBe(selected)
+        await chart.trigger('keydown', {key: 'ArrowRight'})
+        expect(wrapper.get('output').text()).toContain(samples[2].at)
+        await wrapper.setProps({samples: []})
+        expect(wrapper.get('output').text()).toContain(samples[2].at)
+        await chart.trigger('pointerleave')
+        expect(wrapper.find('output').exists()).toBe(false)
+    })
+
     it('inspects samples by keyboard and opens the compact sample table', async () => {
         const wrapper = mount(AgentTimeline, {attachTo: document.body, props: {compact: true, samples: [
             {at: '2026-01-01T00:00:00Z', agent_state: 'busy'},

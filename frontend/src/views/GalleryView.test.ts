@@ -54,6 +54,19 @@ describe("GalleryView", {timeout: 30_000}, () => {
         }
     })
 
+    it("shows unknown-window warning levels and shell timeline marks in every panel", () => {
+        const wrapper = mountGallery()
+        for (const panel of wrapper.findAll('section[aria-label]')) {
+            const warning = panel.get('[aria-label="Context 160k, warn"]')
+            const high = panel.get('[aria-label="Context 320k, high"]')
+            expect(warning.text()).toContain('Warn')
+            expect(high.text()).toContain('High')
+            expect(warning.find('.track').exists()).toBe(false)
+            expect(high.find('.track').exists()).toBe(false)
+            expect(panel.find('rect[data-state="shell"]').exists()).toBe(true)
+        }
+    })
+
     it("shows one panel per theme and display profile", () => {
         const wrapper = mountGallery()
         const names = wrapper.findAll("section[aria-label]").map((s) => s.attributes("aria-label"))

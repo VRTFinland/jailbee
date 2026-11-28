@@ -10,14 +10,22 @@ from pathlib import Path
 
 from jailbee.accounts.models import ActivityPaths
 
+READ_BYTES = 64 * 1024
+MAX_LINE_BYTES = 256 * 1024
+# Usage records beyond this per-line bound are skipped through their newline;
+# the complete initial file scan and subsequent append offsets remain intact.
+
 
 @dataclass
 class _File:
     identity: tuple[int, int]
     offset: int = 0
     mtime_ns: int = 0
-    pending: bytes = b""
+    pending: bytearray = field(default_factory=bytearray)
+    discarding: bool = False
     messages: dict[str, tuple[int, int]] = field(default_factory=dict)
+    fresh: int = 0
+    cached: int = 0
 
 
 class TokenReader:
@@ -49,8 +57,8 @@ class TokenReader:
             pass
         self._read_file(paths.transcript)
         self._files = {path: state for path, state in self._files.items() if path in active}
-        values = [value for state in self._files.values() for value in state.messages.values()]
-        return (sum(v[0] for v in values), sum(v[1] for v in values)) if values else (None, None)
+        known = [state for state in self._files.values() if state.messages]
+        return (sum(state.fresh for state in known), sum(state.cached for state in known)) if known else (None, None)
 
     def _read_file(self, path: Path, directory: int | None = None, name: str | None = None) -> None:
         try:
@@ -80,21 +88,31 @@ class TokenReader:
             state.mtime_ns = info.st_mtime_ns
             os.lseek(fd, state.offset, os.SEEK_SET)
             while state.offset < info.st_size:
-                chunk = os.read(fd, min(65536, info.st_size - state.offset))
+                chunk = os.read(fd, min(READ_BYTES, info.st_size - state.offset))
                 if not chunk:
                     break
                 state.offset += len(chunk)
-                lines = (state.pending + chunk).split(b"\n")
-                state.pending = lines.pop()
-                for line in lines:
-                    self._record(state, line, subagent=directory is not None)
+                parts = chunk.split(b"\n")
+                for index, part in enumerate(parts):
+                    complete = index < len(parts) - 1
+                    if not state.discarding:
+                        if len(state.pending) + len(part) > MAX_LINE_BYTES:
+                            state.pending.clear()
+                            state.discarding = True
+                        else:
+                            state.pending.extend(part)
+                    if complete:
+                        if not state.discarding:
+                            self._record(state, state.pending, subagent=directory is not None)
+                        state.pending.clear()
+                        state.discarding = False
         except OSError:
             self._files.pop(path, None)
         finally:
             os.close(fd)
 
     @staticmethod
-    def _record(state: _File, line: bytes, *, subagent: bool) -> None:
+    def _record(state: _File, line: bytes | bytearray, *, subagent: bool) -> None:
         try:
             record = json.loads(line)
             if (
@@ -125,6 +143,10 @@ class TokenReader:
                 if type(value) is not int or value < 0:
                     return
                 values.append(value)
-            state.messages[message["id"]] = (sum(values[:3]), values[3])
+            fresh, cached = sum(values[:3]), values[3]
+            previous_fresh, previous_cached = state.messages.get(message["id"], (0, 0))
+            state.fresh += fresh - previous_fresh
+            state.cached += cached - previous_cached
+            state.messages[message["id"]] = (fresh, cached)
         except (ValueError, RecursionError, TypeError):
             return

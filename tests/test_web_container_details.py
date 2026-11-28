@@ -75,12 +75,12 @@ def test_details_history_retains_ten_minutes_at_half_second_gather_cadence(tmp_p
                                 cpu_percent=9000 if seq == 2 else seq,
                                 agent_status=(
                                     AgentSummary(
-                                        "agent",
+                                        "claude",
                                         "busy",
                                         None,
                                         None,
                                         1,
-                                        sessions=(SessionMark("busy"),),
+                                        sessions=(SessionMark("error" if seq == 3 else "waiting" if seq == 7 else "idle" if seq == 8 else "busy", fresh_tokens=seq * 10),),
                                     ),
                                 ),
                             ),
@@ -106,13 +106,24 @@ def test_details_history_retains_ten_minutes_at_half_second_gather_cadence(tmp_p
                 assert reply["type"] == "container_details"
                 return reply["details"]["history"]
 
-            for index in range(1201):
+            for index in range(64):
+                card_history = gather(index + 1, index / 2)
+            assert len(card_history) == 32
+            assert card_history[0]["at"] == "2026-11-21T12:00:00.500000Z"
+            assert card_history[-1]["at"] == "2026-11-21T12:00:31.500000Z"
+            assert card_history[-1]["cpu_percent"] == 64
+            assert card_history[-1]["fresh_tokens"] == 640
+            assert any(sample["agent_state"] == "error" for sample in card_history)
+            assert any(sample["agent_state"] == "waiting" for sample in card_history)
+            assert any(sample["cpu_percent"] == 9000 for sample in card_history)
+            for index in range(64, 1201):
                 card_history = gather(index + 1, index / 2)
             assert len(card_history) == 32
             assert worker_threads and running.thread.ident not in worker_threads
             assert card_history[-1]["cpu_percent"] == 1201
             assert any(sample["cpu_percent"] == 9000 for sample in card_history)
-            assert all(sample["agent_state"] == "busy" for sample in card_history)
+            assert any(sample["agent_state"] == "waiting" for sample in card_history)
+            assert card_history[-1]["agent_state"] == "busy"
             samples = history()
             assert len(samples) == 1201
             assert samples[0]["cpu_percent"] == 1
