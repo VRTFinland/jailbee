@@ -33,10 +33,11 @@ before editing `## Unreleased`.
   footer with Show all. Repository pages retain local quiet-container expansion,
   orchestrators stay visible in a connected tree, and wide screens use two columns.
   Hovering a card or focusing its ring opens desktop details, clicking the ring
-  visibly pins them, and touch opens a bottom sheet, with per-session tasks and
-  side-by-side ten-minute in-memory CPU/memory history. Unpinned hover details
-  close on pointer leave even with retained row focus; keyboard-open details close
-  on focus leave. Card histories are bounded without per-card subscriptions.
+  toggles visible pinning, and touch opens a bottom sheet, with per-session tasks
+  and side-by-side ten-minute in-memory CPU/memory history. Unpinned hover details
+  close on pointer leave even with retained row focus; focus inside keeps them
+  open until focus leave, and dismissal restores focus to the ring when needed.
+  Card histories are bounded without per-card subscriptions.
   Settings stores
   separate Card/Popup field choices shared by every web user and device. PR state
   refreshes follow `pr.autofetch` and its interval. The title-bar filter offers All / Running /

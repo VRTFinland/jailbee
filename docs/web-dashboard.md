@@ -114,10 +114,12 @@ The ring and summaries share waiting-first precedence: waiting for the user,
 error, working, shell, then idle.
 
 Hover a card for about 400 ms or focus its status ring to inspect its full status
-without leaving the list. Click the ring to pin the desktop popover: a pin indicator
-and the ring's pressed state identify it. Hover-open details close when the pointer
-leaves both card and popover, even if focus remains in the card; keyboard-open
-details close when focus leaves both. Escape, clicking outside or × closes any
+without leaving the list. Click the ring to toggle pinning of the desktop popover:
+a pin indicator and the ring's pressed state identify it. Hover-open details close
+when the pointer leaves both card and popover, even if focus remains in the card.
+Moving keyboard focus into the popover keeps it open until focus leaves both;
+closing details with focus inside returns focus to the ring. Escape, clicking
+outside or × closes any
 popover. On a touch device, the labelled **Show details for …** ring button opens
 a bottom sheet instead. The rest of the card still opens the container page.
 Details include each agent session's state, activity age and latest task,

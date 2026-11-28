@@ -571,9 +571,10 @@ state is unknown. Ring and counts use waiting > error > working > shell
 > idle precedence across sessions. The front page adds a waiting
 banner, per-repository waiting/working/error counts and two columns on wide screens.
 Hover a card (~400 ms) or focus its status ring for desktop details; click the ring
-to pin (visible pin and pressed ring), Escape/outside click/× to dismiss.
+to toggle pinning (visible pin and pressed ring), Escape/outside click/× to dismiss.
 Unpinned hover details close on pointer leave regardless of retained row focus;
-keyboard-open details close when focus leaves card and popover. On touch the ring
+focusing inside keeps them open until focus leaves card and popover. Closing with
+focus inside restores it to the ring. On touch the ring
 opens a bottom sheet; the rest of the card still navigates. Details show session
 states/ages/tasks, side-by-side CPU/memory sparklines with limits (stacking only
 when narrow), git/PR, inbox, uptime, base image and mode. Full history is requested
