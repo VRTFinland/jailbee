@@ -17,6 +17,7 @@ import Field from "../components/ui/Field.vue"
 import ActionMenu from "../components/ui/ActionMenu.vue"
 import CommandQuestion from "../components/ui/CommandQuestion.vue"
 import QueueEntry from "../components/ui/QueueEntry.vue"
+import CommandOutput from "../components/ui/CommandOutput.vue"
 import Menu from "../components/ui/Menu.vue"
 import MenuRow from "../components/ui/MenuRow.vue"
 import Select from "../components/ui/Select.vue"
@@ -219,6 +220,17 @@ function typeStyle(token: string): Record<string, string> {
                         <QueueEntry v-for="(state, index) in ['running', 'awaiting', 'done', 'failed', 'interrupted']" :key="state"
                             :entry="{entry_id: index, argv: ['jailbee', 'restart', 'sample'], target: 'sample', origin: 'Terminal dashboard', state, finished: index > 1, output: index === 2 ? '' : 'Preparing workspace\nStarting container\nWaiting for service\nService ready\n', error: state === 'failed' ? 'Service failed to start' : null}"
                             origin-label="Terminal dashboard" :question="state === 'awaiting' ? 'Restart container?' : undefined" :expanded="state === 'failed'" :new-output="state === 'running'" />
+                    </div>
+                    <div class="group" data-group="command-output">
+                        <h3 class="group-title">Command output</h3>
+                        <CommandOutput :text="'\u001b[1mPreparing workspace\u001b[0m\n\u001b[31mConflict\u001b[0m\n\u001b[32mReady\u001b[0m\n\u001b[33mWarning\u001b[0m\n\u001b[34mFetching\u001b[0m \u001b[35mPR\u001b[0m \u001b[36mNetwork\u001b[0m'" />
+                        <CommandOutput :text="'\u001b[44;97;1mHighlighted output\u001b[0m\nPlain output'" />
+                        <CommandOutput diff :text="'diff --git a/example.py b/example.py\n--- a/example.py\n+++ b/example.py\n@@ -1 +1 @@\n-old value\n+new value\n unchanged'" />
+                        <CommandOutput outbox :text="JSON.stringify({schema: 1, containers: [{name: 'sample', available: true, proposals: [{id: 'issue/001.json', state: 'pending', actions: [{title: 'Fix sync handling'}]}, {id: 'pr/002.json', state: 'invalid', error: 'Missing review body', actions: []}]}]})" />
+                        <QueueEntry :entry="{entry_id: 99, argv: ['merge', 'sample'], target: 'sample', origin: 'Phone', state: 'awaiting', finished: false, output: 'Merging sample into dev\nCONFLICT: example.py'}" origin-label="this browser" expanded>
+                            <CommandQuestion :prompt="{id: 3, kind: 'choose_one', question: 'The merge stopped on a conflict. What now?', options: [{id: 'agent', title: 'Hand the conflict to the container agent', label: 'agent'}, {id: 'abort', title: 'Abort the merge', label: 'abort'}], default: 'agent'}" />
+                        </QueueEntry>
+                        <Button>Continue in background</Button>
                     </div>
                     <div class="group">
                         <h3 class="group-title">Actions</h3>

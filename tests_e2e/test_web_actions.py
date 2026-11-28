@@ -37,6 +37,49 @@ def test_phone_restarts_from_card_and_observes_completion(make_server: Callable[
     expect(page.get_by_role("status").filter(has_text="restart alpha-one completed")).to_be_visible()
 
 
+@pytest.mark.parametrize("profile", ["normal", "eink"])
+def test_show_diff_opens_expanded_safe_output(
+    make_server: Callable[..., E2EServer], page: Page, profile: str,
+) -> None:
+    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="allowlist", allow=["git diff"])))
+    server.push(snapshot("alpha-one"))
+    page.set_viewport_size({"width": 390, "height": 844})
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.evaluate("profile => localStorage.setItem('jailbee.displayProfile', profile)", profile)
+    page.reload()
+    page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
+    page.get_by_role("menuitem", name="Show diff (git diff)", exact=True).click()
+    wait_until(lambda: bool(server.snapshots.only.runs))
+    request = server.snapshots.only.runs[0]
+    assert request.argv == ["git", "diff", "alpha-one"]
+    source = server.snapshots.only
+    entry = ActionEntry(request.entry_id, request.argv, request.cwd, request.target,
+                        request.origin, "web", request.repo_root, request.prefix,
+                        output="diff --git a/file b/file\n--- a/file\n+++ b/file\n@@ -1 +1 @@\n-old\n+<script>literal</script>\n")
+    source.entries[entry.entry_id] = entry
+    server.push(snapshot("alpha-one"))
+    dialog = page.get_by_role("dialog", name="Action output", exact=True)
+    expect(dialog).to_be_visible()
+    output = dialog.get_by_label("Output for git diff alpha-one", exact=True)
+    expect(output).to_contain_text("diff --git")
+    expect(output.locator(".ui-output-added")).to_have_text("+<script>literal</script>")
+    expect(output.locator("script")).to_have_count(0)
+    if profile == "eink":
+        expect(output.locator(".ui-output-added")).to_have_css("color", "rgb(0, 0, 0)")
+        expect(output).to_have_css("background-color", "rgb(255, 255, 255)")
+    source.entries[entry.entry_id] = replace(entry, output=entry.output + "+another line\n")
+    server.push(snapshot("alpha-one"))
+    if profile == "eink":
+        expect(dialog.get_by_role("button", name="New output - update", exact=True)).to_be_visible()
+        expect(output).not_to_contain_text("another line")
+        dialog.get_by_role("button", name="New output - update", exact=True).click()
+    expect(output).to_contain_text("another line")
+    dialog.get_by_role("button", name="Continue in background", exact=True).click()
+    expect(dialog).to_have_count(0)
+    page.get_by_role("button", name="Open action queue", exact=True).click()
+    expect(page.get_by_role("dialog", name="Action queue").get_by_label("Output for git diff alpha-one")).to_contain_text("diff --git")
+
+
 def test_action_host_policy_refusal_is_shown_without_success_notice(make_server: Callable[..., E2EServer], page: Page) -> None:
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="allowlist", allow=["restart"])))
     server.push(snapshot("alpha-one"))

@@ -40,7 +40,7 @@ watch(() => dashboard?.state.activeQuestion, () => {
 <template>
     <template v-if="dashboard && !dashboard.state.actionsDisabled">
         <ActionQueue />
-        <Dialog :open="!!dashboard.state.activeQuestion" title="Command question" aria-label="Command question" data-command-surface close-label="Later question"
+        <Dialog :open="!!dashboard.state.activeQuestion && dashboard.state.activeQuestion.entry_id !== dashboard.state.activeAction" title="Command question" aria-label="Command question" data-command-surface close-label="Later question"
             @update:open="open => { if (!open) dashboard?.answerQuestion('later') }">
             <CommandQuestion v-if="dashboard.state.activeQuestion" :key="`${dashboard.state.activeQuestion.entry_id}/${dashboard.state.activeQuestion.question_id}`"
                 :prompt="dashboard.state.activeQuestion.prompt" :can-answer="dashboard.state.activeQuestion.can_answer" :reason="dashboard.state.activeQuestion.reason"

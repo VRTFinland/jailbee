@@ -363,6 +363,187 @@ describe("App", () => {
         expect(wrapper.find('[aria-label="Command question"]').exists()).toBe(false)
     })
 
+    it.each([
+        ['merge', 'alpha'], ['git', 'push', '--merge', 'alpha'], ['git', 'pull', 'alpha'], ['pr', 'push', 'alpha'],
+    ])('opens local critical %j expanded with inline questions and continues in background', async (...argv) => {
+        setToken('tok')
+        settings.displayProfile = 'normal'
+        const {wrapper, sockets, dashboard} = await mountAt('/')
+        const socket = sockets[0]
+        const push = socket.handlers.onMessage
+        push({type: 'action_menus', v: 16, disabled: false})
+        const entry = {entry_id: 5, argv, target: 'alpha', origin: 'Phone', state: 'running', finished: false, output: 'Preparing\nfirst\nsecond\nthird\n'}
+        // A shared entry alone never interrupts an observer.
+        push({type: 'action_state', v: 16, entries: [entry]})
+        await flushPromises()
+        expect(wrapper.find('[aria-label="Action output"]').exists()).toBe(false)
+        dashboard.runMenuItem('critical')
+        const request = socket.sent.find(m => m.type === 'run_menu_item')!
+        push({type: 'action_started', v: 16, request_id: request.request_id, entry_id: 5})
+        await flushPromises()
+        const dialog = wrapper.get('[role="dialog"][aria-label="Action output"]')
+        expect(dialog.attributes('data-placement')).toBe('dialog')
+        expect(dialog.get('pre').text()).toContain('Preparing')
+        const question = {entry_id: 5, question_id: 1, can_answer: true, reason: null, show_now: true, prompt: {id: 1, kind: 'confirm' as const, question: 'Merge now?', options: [], default: true}}
+        push({type: 'action_questions', v: 16, questions: [question]})
+        await flushPromises()
+        expect(dialog.text()).toContain('Merge now?')
+        expect(wrapper.find('[aria-label="Command question"]').exists()).toBe(false)
+        await dialog.get('form').trigger('submit')
+        expect(socket.sent.at(-1)).toMatchObject({type: 'answer_question', entry_id: 5, value: true})
+        push({type: 'question_resolved', v: 16, entry_id: 5, question_id: 1, answered_by: 'other'})
+        await flushPromises()
+        expect(dialog.find('form').exists()).toBe(false)
+        expect(dialog.get('pre').text()).toContain('Preparing')
+        push({type: 'action_questions', v: 16, questions: [{...question, question_id: 2, prompt: {...question.prompt, id: 2}}]})
+        await flushPromises()
+        await dialog.findAll('button').find(b => b.text() === 'Continue in background')!.trigger('click')
+        await flushPromises()
+        expect(wrapper.find('[aria-label="Action output"]').exists()).toBe(false)
+        expect(socket.sent.some(m => m.type === 'answer_question' && m.disposition === 'later')).toBe(true)
+        expect(socket.sent.some(m => m.type === 'answer_question' && m.disposition === 'cancel')).toBe(false)
+        await wrapper.get('button[aria-label="Open action queue"]').trigger('click')
+        await flushPromises()
+        expect(wrapper.get('[aria-label="Action queue"] pre').text()).toContain('Preparing')
+    })
+
+    it.each([
+        ['git', 'diff', 'alpha'], ['mem', 'alpha'], ['job', 'log', '--follow', 'alpha'], ['service', 'logs', 'alpha', 'api'],
+    ])('opens local output %j expanded, streams retained chunks and freezes e-ink updates', async (...argv) => {
+        setToken('tok')
+        settings.displayProfile = 'eink'
+        const {wrapper, sockets, dashboard} = await mountAt('/')
+        const socket = sockets[0]
+        const push = socket.handlers.onMessage
+        push({type: 'action_menus', v: 16, disabled: false})
+        dashboard.runMenuItem('output')
+        const request = socket.sent.find(m => m.type === 'run_menu_item')!
+        // Acknowledgement before queue state is the usual network ordering.
+        push({type: 'action_started', v: 16, request_id: request.request_id, entry_id: 6})
+        const entry = {entry_id: 6, argv, target: 'alpha', origin: 'Phone', state: 'running', finished: false, output: 'first\nsecond\nthird\nfourth\n'}
+        push({type: 'action_state', v: 16, entries: [entry]})
+        await flushPromises()
+        const dialog = wrapper.get('[aria-label="Action output"]')
+        expect(dialog.get('pre').text()).toContain('first')
+        push({type: 'action_output', v: 16, outputs: [{entry_id: 6, offset: entry.output.length, text: 'next\n', reset: false}]})
+        await flushPromises()
+        expect(dialog.get('pre').text()).not.toContain('next')
+        await dialog.findAll('button').find(b => b.text() === 'New output - update')!.trigger('click')
+        expect(dialog.get('pre').text()).toContain('next')
+        settings.displayProfile = 'normal'
+        push({type: 'action_output', v: 16, outputs: [{entry_id: 6, offset: 'first\nsecond\nthird\nfourth\nnext\n'.length, text: 'live\n', reset: false}]})
+        await flushPromises()
+        expect(dialog.get('pre').text()).toContain('live')
+        push({type: 'action_state', v: 16, entries: [{...entry, state: 'done', finished: true}]})
+        await flushPromises()
+        expect(wrapper.find('.action-notice').exists()).toBe(false)
+    })
+
+    it('renders ANSI chunks as safe token spans, strips controls and highlights diff lines', async () => {
+        setToken('tok')
+        settings.displayProfile = 'normal'
+        const {wrapper, sockets, dashboard} = await mountAt('/')
+        const socket = sockets[0]
+        const push = socket.handlers.onMessage
+        push({type: 'action_menus', v: 16, disabled: false})
+        dashboard.runMenuItem('diff')
+        const request = socket.sent.find(m => m.type === 'run_menu_item')!
+        push({type: 'action_started', v: 16, request_id: request.request_id, entry_id: 6})
+        const start = '\u001b[31'
+        push({type: 'action_state', v: 16, entries: [{entry_id: 6, argv: ['git', 'diff', 'alpha'], target: 'alpha', origin: 'Phone', state: 'running', finished: false, output: start}]})
+        await flushPromises()
+        expect(wrapper.get('[aria-label="Action output"] pre').text()).toBe('')
+        const chunk = 'm-old\u001b[0m\n\u001b[32m+<img src=x onerror=alert(1)>\u001b[0m\n@@ -1 +1 @@\n\u001b[999mplain\u001b[2J\u001b]8;;javascript:evil\u0007link\u001b]8;;\u001b\\\n\u001b[38;2;31;32;33mtruecolor stripped\u001b[0m'
+        push({type: 'action_output', v: 16, outputs: [{entry_id: 6, offset: start.length, text: chunk, reset: false}]})
+        await flushPromises()
+        const output = wrapper.get('[aria-label="Action output"] pre')
+        expect(output.text()).toBe('-old\n+<img src=x onerror=alert(1)>\n@@ -1 +1 @@\nplainlink\ntruecolor stripped')
+        expect(output.get('.ui-output-red').text()).toBe('-old')
+        expect(output.get('.ui-output-green').text()).toBe('+<img src=x onerror=alert(1)>')
+        expect(output.get('.ui-output-removed').text()).toBe('-old')
+        expect(output.get('.ui-output-added').text()).toContain('+<img')
+        expect(output.get('.ui-output-hunk').text()).toContain('@@')
+        expect(output.find('img').exists()).toBe(false)
+        expect(output.find('a').exists()).toBe(false)
+        expect(output.findAll('.ui-output-red')).toHaveLength(1)
+    })
+
+    it('opens outbox browse as an inert proposal list and retains incomplete or failed output', async () => {
+        setToken('tok')
+        settings.displayProfile = 'normal'
+        const {wrapper, sockets, dashboard} = await mountAt('/')
+        const socket = sockets[0]
+        const push = socket.handlers.onMessage
+        push({type: 'action_menus', v: 16, disabled: false})
+        dashboard.runMenuItem('outbox')
+        const request = socket.sent.find(m => m.type === 'run_menu_item')!
+        push({type: 'action_started', v: 16, request_id: request.request_id, entry_id: 6})
+        const entry = {entry_id: 6, argv: ['outbox', 'browse', 'alpha'], target: 'alpha', origin: 'Phone', state: 'running', finished: false, output: '{'}
+        push({type: 'action_state', v: 16, entries: [entry]})
+        await flushPromises()
+        expect(wrapper.get('[aria-label="Action output"] pre').text()).toBe('{')
+        const output = JSON.stringify({schema: 1, containers: [{name: 'alpha', available: true, proposals: [{id: 'issue/001.json', state: 'pending', actions: [{title: '<script>evil</script>'}]}, {id: 'pr/002.json', state: 'invalid', error: 'Invalid proposal', actions: []}]}]})
+        push({type: 'action_state', v: 16, entries: [{...entry, output, finished: true, state: 'done'}]})
+        await flushPromises()
+        const list = wrapper.get('[aria-label="Outbox proposals"]')
+        expect(list.findAll('li')).toHaveLength(2)
+        expect(list.text()).toContain('issue/001.json')
+        expect(list.text()).toContain('pending')
+        expect(list.text()).toContain('<script>evil</script>')
+        expect(list.text()).toContain('Invalid proposal')
+        expect(list.find('script').exists()).toBe(false)
+        push({type: 'action_state', v: 16, entries: [{...entry, output: 'Permission denied', finished: true, state: 'failed'}]})
+        await flushPromises()
+        expect(wrapper.get('[aria-label="Action output"] pre').text()).toBe('Permission denied')
+    })
+
+    it('keeps deferred critical questions in the queue and closes output without cancelling the command', async () => {
+        setToken('tok')
+        settings.displayProfile = 'normal'
+        const {wrapper, sockets, dashboard} = await mountAt('/')
+        const socket = sockets[0]
+        const push = socket.handlers.onMessage
+        push({type: 'action_menus', v: 16, disabled: false})
+        dashboard.runMenuItem('merge')
+        const request = socket.sent.find(m => m.type === 'run_menu_item')!
+        push({type: 'action_started', v: 16, request_id: request.request_id, entry_id: 7})
+        push({type: 'action_state', v: 16, entries: [{entry_id: 7, argv: ['merge', 'alpha'], target: 'alpha', origin: 'Phone', state: 'awaiting', finished: false, output: 'Waiting'}]})
+        push({type: 'action_questions', v: 16, questions: [{entry_id: 7, question_id: 1, can_answer: true, reason: null, show_now: false, prompt: {id: 1, kind: 'confirm', question: 'Deferred?', options: []}}]})
+        await flushPromises()
+        expect(wrapper.get('[aria-label="Action output"]').find('form').exists()).toBe(false)
+        await wrapper.get('[aria-label="Close action output"]').trigger('click')
+        await flushPromises()
+        expect(wrapper.find('[aria-label="Action output"]').exists()).toBe(false)
+        expect(socket.sent.some(m => m.type === 'answer_question')).toBe(false)
+        expect(socket.sent.at(-1)).toMatchObject({type: 'question_attention', interacted: true})
+        // Replayed metadata never reopens a backgrounded action.
+        push({type: 'action_state', v: 16, entries: dashboard.state.actionEntries})
+        await flushPromises()
+        expect(wrapper.find('[aria-label="Action output"]').exists()).toBe(false)
+    })
+
+    it('preserves SGR emphasis and background tokens across output chunks and resets them', async () => {
+        setToken('tok')
+        settings.displayProfile = 'normal'
+        const {wrapper, sockets, dashboard} = await mountAt('/')
+        const socket = sockets[0]
+        const push = socket.handlers.onMessage
+        push({type: 'action_menus', v: 16, disabled: false})
+        dashboard.runMenuItem('logs')
+        const request = socket.sent.find(m => m.type === 'run_menu_item')!
+        push({type: 'action_started', v: 16, request_id: request.request_id, entry_id: 6})
+        const entry = {entry_id: 6, argv: ['job', 'log', '--follow', 'alpha'], target: 'alpha', origin: 'Phone', state: 'running', finished: false, output: '\u001b[1;44;97mfirst'}
+        push({type: 'action_state', v: 16, entries: [entry]})
+        await flushPromises()
+        const output = wrapper.get('[aria-label="Action output"] pre')
+        expect(output.get('.ui-output-bg-blue.ui-output-bold').text()).toBe('first')
+        push({type: 'action_output', v: 16, outputs: [{entry_id: 6, offset: entry.output.length, text: ' second\u001b[22;49;39m plain', reset: false}]})
+        await flushPromises()
+        expect(output.get('.ui-output-bg-blue.ui-output-bold').text()).toBe('first second')
+        expect(output.text()).toBe('first second plain')
+        expect(output.findAll('.ui-output-bold')).toHaveLength(1)
+    })
+
     it("opens the dashboard socket on a deep link to a signed-in page", async () => {
         setToken("tok")
         const {sockets} = await mountAt("/repos/alpha")

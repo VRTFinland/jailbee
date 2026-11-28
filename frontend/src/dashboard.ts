@@ -40,6 +40,8 @@ export interface DashboardState {
     questionQueueOpen: boolean
     questionSending: boolean
     actionNotice: string | null
+    activeAction: number | null
+    expandedActions: Record<number, boolean>
     view: FrontPageView | null
     status: string | null
     connected: boolean
@@ -69,6 +71,12 @@ function keyId(key: FollowKey): string {
     return JSON.stringify([key.prefix, key.agent, key.session_id, key.subagent_id])
 }
 
+function opensOutput(argv: string[]): boolean {
+    return argv[0] === 'merge' || argv[0] === 'mem'
+        || argv[0] === 'git' && (['pull', 'diff'].includes(argv[1]) || argv[1] === 'push' && argv.includes('--merge'))
+        || ['pr', 'job', 'service', 'outbox'].includes(argv[0]) && ({pr: 'push', job: 'log', service: 'logs', outbox: 'browse'}[argv[0]] === argv[1])
+}
+
 export class Dashboard {
     readonly state = reactive<DashboardState>({
         actionsDisabled: true,
@@ -79,6 +87,8 @@ export class Dashboard {
         questionQueueOpen: false,
         questionSending: false,
         actionNotice: null,
+        activeAction: null,
+        expandedActions: {},
         view: null,
         status: null,
         connected: false,
@@ -93,6 +103,7 @@ export class Dashboard {
     private readonly actionRequests = new Set<string>()
     private readonly actionRuns = new Set<number>()
     private readonly actionFinished = new Set<number>()
+    private readonly actionOpened = new Set<number>()
     private socket: SocketLike | null = null
     private readonly follows = new Map<string, Follow>()
     private settingsSerial = 0
@@ -159,6 +170,12 @@ export class Dashboard {
         const request_id = `action-${++this.actionSerial}`
         this.actionRequests.add(request_id)
         this.socket?.send({type: "run_menu_item", v: PROTOCOL_VERSION, request_id, item_id})
+    }
+
+    backgroundAction(): void {
+        if (this.state.activeQuestion?.entry_id === this.state.activeAction) this.answerQuestion('later')
+        this.state.activeAction = null
+        this.questionAttention({interacted: true, suspended: document.hidden, on_top: true, overlay: 'none'})
     }
 
     dismissActions(entry_id?: number): void {
@@ -242,9 +259,15 @@ export class Dashboard {
 
     private reportActionFinishes(): void {
         for (const entry of this.state.actionEntries) {
+            if (this.actionRuns.has(entry.entry_id) && opensOutput(entry.argv) && !this.actionOpened.has(entry.entry_id)) {
+                this.actionOpened.add(entry.entry_id)
+                this.state.expandedActions[entry.entry_id] = true
+                this.state.activeAction = entry.entry_id
+                this.state.questionQueueOpen = false
+            }
             if (entry.finished && this.actionRuns.has(entry.entry_id) && !this.actionFinished.has(entry.entry_id)) {
                 this.actionFinished.add(entry.entry_id)
-                if (settings.displayProfile !== 'eink') this.state.actionNotice = `${entry.argv.join(" ")} ${entry.state === "done" ? "completed" : "failed"}`
+                if (settings.displayProfile !== 'eink' && !opensOutput(entry.argv)) this.state.actionNotice = `${entry.argv.join(" ")} ${entry.state === "done" ? "completed" : "failed"}`
             }
         }
     }
