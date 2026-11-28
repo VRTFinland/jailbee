@@ -551,6 +551,23 @@ additionally attempts to place each same-named submodule branch at the
 container's state without switching its working tree. Read the placement
 report: a checked-out or diverged branch may be left alone.
 
+**Dangling gitlinks.** The transport carries submodule *refs* (each
+sub-repo's `HEAD` and branches), not every commit a superproject gitlink has
+ever named. A submodule commit that was rebased or amended after a
+superproject bump recorded it is on no ref any more, so it does not travel,
+and that bump can never be checked out with its submodule. After the
+transport, `fetch`, `checkout`, `pull` and `merge` check the gitlinks of every
+incoming superproject commit (those on no host branch yet; a merge is compared
+with its first parent) and warn, naming the commit, the submodule path and the
+gitlink, when the host sub-repo lacks that commit or holds it on no ref. The
+transfer itself goes ahead. `pull` then keeps the container instead of
+destroying it, because the container may be the last place holding the old
+commit: recover there by merging it back into the submodule branch (`git -C
+<path> merge <sha>`) or keeping it on a branch (`git -C <path> branch keep/<sha>
+<sha>`), then transport again. Never rebase or amend a submodule commit a
+gitlink already names; join parallel submodule lines with a merge instead.
+Only top-level submodules are checked.
+
 **What you see.** `jailbee pull` prints a delimited `── Submodules` block
 after git's own output — per submodule `new → <sha>`, `<sha> → removed`, or
 a commit count with insertions and deletions — so a gitlink that moved is
