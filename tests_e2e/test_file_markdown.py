@@ -2,15 +2,20 @@
 
 import re
 
-from playwright.sync_api import Page, expect
+from collections.abc import Callable
+from pathlib import Path
+
+from playwright.sync_api import Page, Route, expect
+
+from tests_e2e.server import E2EServer
 
 from tests_e2e.test_session_reading import SESSION, open_transcript
 
 
-def test_markdown_sibling_and_image(page: Page, make_server, tmp_path) -> None:
+def test_markdown_sibling_and_image(page: Page, make_server: Callable[..., E2EServer], tmp_path: Path) -> None:
     server, _ = open_transcript(page, make_server, tmp_path)
 
-    def entry(route):
+    def entry(route: Route) -> None:
         path = route.request.url
         if "diagram.png" in path:
             data = {"path": "/repo/diagram.png", "kind": "image", "size": 8, "mtime": 0}

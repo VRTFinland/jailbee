@@ -25,9 +25,9 @@ def test_folder_navigation_and_back(
     page: Page, make_server: Callable[..., E2EServer], tmp_path: Path, monkeypatch: MonkeyPatch
 ) -> None:
     from jailbee.web import files
-    from tests.conftest import make_config
+    from jailbee.config import Config
 
-    monkeypatch.setattr(files, "load_repo_config", lambda path: make_config(tmp_path))
+    monkeypatch.setattr(files, "load_repo_config", lambda path: Config())
     sid = "33333333-3333-4333-8333-333333333333"
     home = tmp_path / "agent-home"
     project = home / "projects" / "-home-dev-repo"

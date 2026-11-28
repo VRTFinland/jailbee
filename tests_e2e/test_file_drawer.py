@@ -33,9 +33,9 @@ def open_files(
     monkeypatch: MonkeyPatch,
 ) -> str:
     from jailbee.web import files
-    from tests.conftest import make_config
+    from jailbee.config import Config
 
-    cfg = make_config(tmp_path)
+    cfg = Config()
     monkeypatch.setattr(files, "load_repo_config", lambda path: cfg)
     home = tmp_path / "agent-home"
     project = home / "projects" / "-home-dev-repo"

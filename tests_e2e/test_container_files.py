@@ -27,9 +27,9 @@ def test_transcript_file_link_opens_without_leaving_reader(
 ) -> None:
     from jailbee.web import files
 
-    from tests.conftest import make_config
+    from jailbee.config import Config
 
-    cfg = make_config(tmp_path)
+    cfg = Config()
     monkeypatch.setattr(files, "load_repo_config", lambda path: cfg)
     sid = "33333333-3333-4333-8333-333333333333"
     home = tmp_path / "agent-home"

@@ -1,11 +1,16 @@
 """File reader places a cited source line inside the drawer viewport."""
 
+from collections.abc import Callable
+from pathlib import Path
+
 from playwright.sync_api import Page, expect
+
+from tests_e2e.server import E2EServer
 
 from tests_e2e.test_session_reading import SESSION, open_transcript
 
 
-def test_cited_line_is_visible(page: Page, make_server, tmp_path) -> None:
+def test_cited_line_is_visible(page: Page, make_server: Callable[..., E2EServer], tmp_path: Path) -> None:
     server, _ = open_transcript(page, make_server, tmp_path)
     lines = [f"line {number}" for number in range(1, 201)]
     page.route(

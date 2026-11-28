@@ -23,9 +23,9 @@ def test_browser_navigation_and_back(
     page: Page, make_server: Callable[..., E2EServer], tmp_path: Path, monkeypatch: MonkeyPatch
 ) -> None:
     from jailbee.web import files
-    from tests.conftest import make_config
+    from jailbee.config import Config
 
-    monkeypatch.setattr(files, "load_repo_config", lambda path: make_config(tmp_path))
+    monkeypatch.setattr(files, "load_repo_config", lambda path: Config())
 
     class FileIncus:
         def exec_capped_bytes(self, name: str, cmd: list[str], **kwargs: object) -> bytes:
