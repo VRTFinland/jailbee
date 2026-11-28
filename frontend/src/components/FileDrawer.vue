@@ -143,6 +143,7 @@ function action(value: string) {
 .file-window-controls { flex: none; }
 .file-breadcrumb {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--md-space-4);
     min-width: 0;
