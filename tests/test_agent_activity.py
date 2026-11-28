@@ -630,7 +630,7 @@ def test_unchanged_usage_reads_do_not_enumerate_message_totals(tmp_path: Path) -
     assert reader.read(paths) == (2, 5)
 
 
-def test_usage_discards_oversized_lines_across_appends_and_recovers(tmp_path: Path) -> None:
+def test_usage_recovers_oversized_real_order_lines_across_appends(tmp_path: Path) -> None:
     import json
     import tracemalloc
 
@@ -644,40 +644,43 @@ def test_usage_discards_oversized_lines_across_appends_and_recovers(tmp_path: Pa
         "output_tokens": 3,
         "cache_read_input_tokens": 100,
     }
-    line = json.dumps({"type": "assistant", "message": {"id": "one", "usage": usage}})
-    transcript.write_text(line[:-1] + ',"padding":"' + "x" * (3 * 1024 * 1024))
+    def record(kind: str, mid: str, content: str = "", *, side: bool = False) -> str:
+        # Claude places type after the potentially huge message, not before it.
+        return json.dumps({
+            "parentUuid": None,
+            "isSidechain": side,
+            "message": {"id": mid, "content": [{"type": "text", "text": content}], "usage": usage},
+            "type": kind,
+            "uuid": mid,
+        })
+
+    line = record("assistant", "one")
+    oversized_user = record("user", "tool", "x" * (3 * 1024 * 1024))
+    transcript.write_text(line + "\n" + oversized_user[:-100])
     reader = TokenReader()
     paths = ActivityPaths(transcript, tmp_path / "subagents")
     tracemalloc.start()
     try:
-        assert reader.read(paths) == (None, None)
+        assert reader.read(paths) == (15, 100)
         _, peak = tracemalloc.get_traced_memory()
     finally:
         tracemalloc.stop()
     assert peak < 2 * 1024 * 1024
     with transcript.open("a") as stream:
-        stream.write('more padding"}\n' + line[:-1])
-    assert reader.read(paths) == (None, None)
-    with transcript.open("a") as stream:
-        stream.write("}\n")
-    assert reader.read(paths) == (None, None)
-    assert reader.read(paths) == (None, None)
-    transcript.write_text(line + "\n")
-    assert reader.read(paths) == (15, 100)
-    oversized = line[:-1] + ',"padding":"' + "x" * (300 * 1024) + '"}\n'
+        stream.write(oversized_user[-100:] + "\n" + record("assistant", "two") + "\n")
+    assert reader.read(paths) == (30, 200)
+    assert reader.read(paths) == (30, 200)
+    oversized = record("assistant", "huge", "x" * (3 * 1024 * 1024)) + "\n"
     replacement = tmp_path / "replacement.jsonl"
-    replacement.write_text(oversized + line + "\n")
+    replacement.write_text(oversized + oversized + line + "\n")
     replacement.replace(transcript)
-    assert reader.read(paths) == (None, None)
+    assert reader.read(paths) == (30, 200)
     replacement.write_text(line + "\n")
     replacement.replace(transcript)
     assert reader.read(paths) == (15, 100)
-    # A skipped subagent record makes the entire session total incomplete too.
     paths.subagents.mkdir()
     subagent = paths.subagents / "agent-one.jsonl"
-    subagent.write_text(oversized)
-    assert reader.read(paths) == (None, None)
-    subagent.write_text(line + "\n")
+    subagent.write_text(record("assistant", "sub", side=True) + "\n" + oversized_user + "\n")
     assert reader.read(paths) == (30, 200)
     # The initial scan is complete even when normal history exceeds one chunk.
     subagent.unlink()
