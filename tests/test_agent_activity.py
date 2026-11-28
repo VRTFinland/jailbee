@@ -660,8 +660,27 @@ def test_usage_discards_oversized_lines_across_appends_and_recovers(tmp_path: Pa
     assert reader.read(paths) == (None, None)
     with transcript.open("a") as stream:
         stream.write("}\n")
+    assert reader.read(paths) == (None, None)
+    assert reader.read(paths) == (None, None)
+    transcript.write_text(line + "\n")
     assert reader.read(paths) == (15, 100)
+    oversized = line[:-1] + ',"padding":"' + "x" * (300 * 1024) + '"}\n'
+    replacement = tmp_path / "replacement.jsonl"
+    replacement.write_text(oversized + line + "\n")
+    replacement.replace(transcript)
+    assert reader.read(paths) == (None, None)
+    replacement.write_text(line + "\n")
+    replacement.replace(transcript)
+    assert reader.read(paths) == (15, 100)
+    # A skipped subagent record makes the entire session total incomplete too.
+    paths.subagents.mkdir()
+    subagent = paths.subagents / "agent-one.jsonl"
+    subagent.write_text(oversized)
+    assert reader.read(paths) == (None, None)
+    subagent.write_text(line + "\n")
+    assert reader.read(paths) == (30, 200)
     # The initial scan is complete even when normal history exceeds one chunk.
+    subagent.unlink()
     transcript.write_text("".join(line.replace('"one"', f'"m{i}"') + "\n" for i in range(5000)))
     assert TokenReader().read(paths) == (75000, 500000)
 

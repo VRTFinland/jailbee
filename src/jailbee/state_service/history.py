@@ -16,6 +16,9 @@ MIN_GATHER_SECONDS = 0.5
 MAX_SAMPLES = int(WINDOW_SECONDS / MIN_GATHER_SECONDS) + 1
 CARD_MAX_SAMPLES = 32
 STATE_URGENCY = ("waiting", "error", "busy", "shell", "idle")
+# A temporal bucket approximates an interval, not concurrent current sessions:
+# retain an incident even if waiting followed it before the bucket ended.
+BUCKET_URGENCY = ("error", "waiting", "busy", "shell", "idle")
 
 
 class ResourceHistory:
@@ -74,7 +77,7 @@ class ResourceHistory:
                     next(
                         (
                             state
-                            for state in STATE_URGENCY
+                            for state in BUCKET_URGENCY
                             if any(s.agent_state == state for s in bucket)
                         ),
                         None,
@@ -95,9 +98,10 @@ def aggregate_fresh_tokens(summaries: tuple[AgentSummary, ...]) -> int | None:
         for summary in summaries
         if summary.agent == "claude"
         for mark in summary.sessions
-        if mark.fresh_tokens is not None
     ]
-    return sum(values) if values else None
+    if not values or any(value is None for value in values):
+        return None
+    return sum(value for value in values if value is not None)
 
 
 def aggregate_state(summaries: tuple[AgentSummary, ...]) -> str | None:

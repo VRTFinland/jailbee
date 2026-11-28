@@ -83,9 +83,9 @@ def test_details_history_retains_ten_minutes_at_half_second_gather_cadence(tmp_p
                                         sessions=(
                                             SessionMark(
                                                 "error"
-                                                if seq == 3
+                                                if seq in (3, 31)
                                                 else "waiting"
-                                                if seq == 7
+                                                if seq in (7, 32, 100)
                                                 else "idle"
                                                 if seq == 8
                                                 else "busy",
@@ -124,6 +124,7 @@ def test_details_history_retains_ten_minutes_at_half_second_gather_cadence(tmp_p
             assert card_history[-1]["at"] == "2026-11-21T12:00:31.500000Z"
             assert card_history[-1]["cpu_percent"] == 64
             assert card_history[-1]["fresh_tokens"] == 640
+            assert card_history[15]["agent_state"] == "error"
             assert any(sample["agent_state"] == "error" for sample in card_history)
             assert any(sample["agent_state"] == "waiting" for sample in card_history)
             assert any(sample["cpu_percent"] == 9000 for sample in card_history)
@@ -240,6 +241,8 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
                                                     "busy",
                                                     context_tokens=tokens,
                                                     context_window=window,
+                                                    fresh_tokens=None if seq == 1 else 0,
+                                                    cache_read_tokens=None if seq == 1 else 0,
                                                 )
                                                 for tokens, window in [
                                                     (149999, None),
@@ -270,9 +273,9 @@ def test_details_history_is_query_only_windowed_and_scoped(tmp_path, monkeypatch
                     [100] if seq == 1 else [100, 200] if seq == 2 else [200, 300]
                 )
                 assert card["history"][-1]["agent_state"] == "waiting"
-                assert card["history"][-1]["fresh_tokens"] == (300 if seq == 1 else 100)
-                assert card["fresh_tokens"] == (300 if seq == 1 else 100)
-                assert card["cache_read_tokens"] == (1200 if seq == 1 else 500)
+                assert card["history"][-1]["fresh_tokens"] == (None if seq == 1 else 100)
+                assert card["fresh_tokens"] == (None if seq == 1 else 100)
+                assert card["cache_read_tokens"] == (None if seq == 1 else 500)
                 assert card["context"]["context_tokens"] == 300000
                 assert card["context"]["context_level"] == "high"
                 assert card["sessions"][0]["context_level"] == "warn"

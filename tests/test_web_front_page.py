@@ -81,6 +81,25 @@ def first_page(client: TestClient, token: str, factory: FakeSourceFactory, snap:
         return ws.receive_text()
 
 
+@pytest.mark.parametrize("unknown_agent", ["claude", "other"])
+def test_incomplete_claude_session_makes_container_totals_unknown(
+    started: tuple[TestClient, str], factory: FakeSourceFactory, unknown_agent: str
+) -> None:
+    client, token = started
+    summaries = (
+        AgentSummary("claude", "busy", None, None, 1,
+                     sessions=(SessionMark("busy", fresh_tokens=50, cache_read_tokens=100),)),
+        AgentSummary(unknown_agent, "waiting", None, None, 1,
+                     sessions=(SessionMark("waiting"),)),
+    )
+    snap = snapshot_of(repo_group("alpha", container("alpha-one", agent_status=summaries)))
+    page = json.loads(first_page(client, token, factory, snap))
+    card = page["view"]["repos"][0]["containers"][0]["card"]
+    assert card["fresh_tokens"] == (None if unknown_agent == "claude" else 50)
+    assert card["cache_read_tokens"] == (None if unknown_agent == "claude" else 100)
+    assert card["history"][-1]["fresh_tokens"] == (None if unknown_agent == "claude" else 50)
+
+
 def test_filtered_repos_account_for_quiet_and_stopped_containers() -> None:
     from jailbee.web.view import front_page_view
 

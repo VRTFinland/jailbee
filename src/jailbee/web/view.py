@@ -251,7 +251,7 @@ def _card(info: ContainerInfo, snapshot: Snapshot, now: datetime) -> ContainerCa
         sessions=sessions,
         context=context,
         fresh_tokens=aggregate_fresh_tokens(info.agent_status),
-        cache_read_tokens=sum(cached) if cached else None,
+        cache_read_tokens=sum(cached) if cached and len(cached) == len(marks) else None,
         history=[
             HistorySample(
                 at=sample.at,

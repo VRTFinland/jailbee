@@ -14,6 +14,7 @@ READ_BYTES = 64 * 1024
 MAX_LINE_BYTES = 256 * 1024
 # Usage records beyond this per-line bound are skipped through their newline;
 # the complete initial file scan and subsequent append offsets remain intact.
+# Skipping potentially valid usage makes totals unknown until the file resets.
 
 
 @dataclass
@@ -23,6 +24,7 @@ class _File:
     mtime_ns: int = 0
     pending: bytearray = field(default_factory=bytearray)
     discarding: bool = False
+    incomplete: bool = False
     messages: dict[str, tuple[int, int]] = field(default_factory=dict)
     fresh: int = 0
     cached: int = 0
@@ -57,6 +59,8 @@ class TokenReader:
             pass
         self._read_file(paths.transcript)
         self._files = {path: state for path, state in self._files.items() if path in active}
+        if any(state.incomplete for state in self._files.values()):
+            return None, None
         known = [state for state in self._files.values() if state.messages]
         return (
             (sum(state.fresh for state in known), sum(state.cached for state in known))
@@ -103,6 +107,7 @@ class TokenReader:
                         if len(state.pending) + len(part) > MAX_LINE_BYTES:
                             state.pending.clear()
                             state.discarding = True
+                            state.incomplete = True
                         else:
                             state.pending.extend(part)
                     if complete:
