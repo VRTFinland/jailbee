@@ -501,7 +501,11 @@ each frontend.
 Containers enqueue bounded plain-text JSON messages with `jailbee notify`.
 The host supplies container identity and verifies any session target against
 that container; it validates and consumes spool entries, drops malformed input,
-and folds rate-limited messages into a summary. The Claude Code Notification
+and folds rate-limited messages into a summary. Each gather reads at most 100
+entries and looks at at most 1000 directory entries per container; anything that
+is not an entry (dotfiles, other names, directories, FIFOs, links) is removed
+without spending the read budget, except a writer's temporary file younger than
+a minute. The Claude Code Notification
 hook uses the same spool to refine the matching waiting notice without creating
 a duplicate.
 

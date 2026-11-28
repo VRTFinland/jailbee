@@ -27,6 +27,11 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 DEVICE = "notification-spool"
 MAX_ENTRIES = 100
+"""Entries read (opened and parsed) per container per gather."""
+SCAN_LIMIT = 1000
+"""Directory entries looked at, and filesystem objects removed, per container per gather."""
+TEMP_GRACE_SECONDS = 60.0
+"""A writer's ``.<name>.tmp`` younger than this may still be renamed into place."""
 _ID = re.compile(r"[A-Za-z0-9_-]{1,128}\Z")
 
 
@@ -183,30 +188,41 @@ class SpoolReader:
         )
 
     def _read_directory(self, directory: Path) -> list[dict[str, str | None]]:
+        """Read up to ``MAX_ENTRIES`` entries and remove everything else looked at.
+
+        Junk (dotfiles, non-JSON names, directories, FIFOs, symlinks) is
+        removed without spending the read budget, so it never starves real
+        entries; the scan and the removals share one bound, so a flood only
+        takes a few gathers to drain. Only a writer's fresh temporary file is
+        left alone.
+        """
         fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         records: list[dict[str, str | None]] = []
+        budget = [SCAN_LIMIT]
+        read = 0
         try:
             with os.scandir(fd) as scan:
                 # Bound enumeration too: never materialise a container-controlled listing.
-                names = [entry.name for entry in islice(scan, MAX_ENTRIES)]
+                names = [entry.name for entry in islice(scan, SCAN_LIMIT)]
             for name in names:
-                if name.startswith(".") or not name.endswith(".json"):
-                    continue
-                try:
-                    records.append(self._read_entry(fd, name))
-                except (OSError, ValueError, UnicodeError, RecursionError):
-                    log.warning("malformed notification spool entry dropped")
-                finally:
+                if not name.startswith(".") and name.endswith(".json"):
+                    if read >= MAX_ENTRIES:
+                        continue  # left for the next gather
+                    read += 1
                     try:
-                        os.unlink(name, dir_fd=fd)
-                    except IsADirectoryError:
-                        # No recursion through hostile directories or nested mount points.
+                        records.append(self._read_entry(fd, name))
+                    except (OSError, ValueError, UnicodeError, RecursionError):
+                        log.warning("malformed notification spool entry dropped")
+                    finally:
+                        # A file read is unlinked outside the budget: never read twice.
                         try:
-                            os.rmdir(name, dir_fd=fd)
+                            os.unlink(name, dir_fd=fd)
+                        except IsADirectoryError:
+                            _remove(fd, name, budget)
                         except OSError:
                             pass
-                    except OSError:
-                        pass
+                elif not _writing(fd, name):
+                    _remove(fd, name, budget)
         finally:
             os.close(fd)
         return records
@@ -257,3 +273,61 @@ class SpoolReader:
             "source": source,
             "hook_kind": kind,
         }
+
+
+def _writing(directory_fd: int, name: str) -> bool:
+    """True for a regular ``.<name>.tmp`` still young enough to be a write in progress."""
+    if not (name.startswith(".") and name.endswith(".tmp")):
+        return False
+    try:
+        info = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+    except OSError:
+        return False
+    return stat.S_ISREG(info.st_mode) and time.time() - info.st_mtime < TEMP_GRACE_SECONDS
+
+
+def _remove(top_fd: int, name: str, budget: list[int], parent_fd: int | None = None) -> None:
+    """Remove one entry of ``parent_fd`` (default: the spool) without following links.
+
+    A directory is emptied one level only: its subdirectories are moved up to
+    the spool under a junk name and removed on a later pass. No recursion, so
+    a deep or wide hostile tree costs at most ``budget`` operations per gather.
+    """
+    parent = top_fd if parent_fd is None else parent_fd
+    if budget[0] <= 0:
+        return
+    budget[0] -= 1
+    try:
+        os.unlink(name, dir_fd=parent)
+        return
+    except IsADirectoryError:
+        pass
+    except OSError:
+        return
+    try:
+        child = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+    except OSError:
+        return
+    try:
+        with os.scandir(child) as scan:
+            inner = [
+                (entry.name, entry.is_dir(follow_symlinks=False))
+                for entry in islice(scan, max(budget[0], 0))
+            ]
+        for sub, is_dir in inner:
+            if budget[0] <= 0:
+                break
+            if is_dir:
+                budget[0] -= 1
+                try:
+                    os.rename(sub, f".junk-{uuid.uuid4().hex}", src_dir_fd=child, dst_dir_fd=top_fd)
+                except OSError:
+                    pass
+            else:
+                _remove(top_fd, sub, budget, child)
+    finally:
+        os.close(child)
+    try:
+        os.rmdir(name, dir_fd=parent)
+    except OSError:
+        pass  # not yet empty: the next pass continues

@@ -247,3 +247,60 @@ def test_hook_naming_a_foreign_session_is_limited_like_an_agent_message(tmp_path
     assert [(n.title, n.session, n.source) for n in folded] == [
         ("alpha-work: +1 more", None, "notify")
     ]
+
+
+def test_junk_entries_are_removed_without_starving_real_entries(tmp_path, mocker):
+    g, directory, _ = rig(tmp_path, mocker)
+    old = 1_000_000_000
+    for index in range(150):
+        stale = directory / f".crashed-{index}.tmp"
+        stale.write_text("{")
+        os.utime(stale, (old, old))
+        (directory / f"note-{index}.txt").write_text("x")
+    (directory / ".hidden").write_text("x")
+    os.mkfifo(directory / "pipe")
+    (directory / "link").symlink_to(tmp_path)
+    nested = directory / "tree"
+    (nested / "a" / "b").mkdir(parents=True)
+    (nested / "a" / "b" / "deep.json").write_text("{}")
+    os.mkfifo(nested / "a" / "fifo")
+    write(directory, "real")
+    assert [n.title for n in tick(g)] == ["alpha-work: Build finished"]
+    for _ in range(3):
+        tick(g)
+    assert list(directory.iterdir()) == []
+    assert tmp_path.exists()
+
+
+def test_scan_is_bounded_and_junk_floods_drain_across_gathers(tmp_path, mocker):
+    from jailbee.notification_spool import SCAN_LIMIT
+
+    g, directory, _ = rig(tmp_path, mocker)
+    for index in range(SCAN_LIMIT + 200):
+        (directory / f"junk-{index}").write_text("x")
+    write(directory, "real")
+    titles = [n.title for n in tick(g)]
+    assert len(list(directory.iterdir())) >= 200
+    titles += [n.title for n in tick(g)]
+    assert titles == ["alpha-work: Build finished"]
+    assert list(directory.iterdir()) == []
+
+
+def test_a_write_in_progress_is_left_for_its_writer(tmp_path, mocker):
+    g, directory, _ = rig(tmp_path, mocker)
+    temporary = directory / ".0123.tmp"
+    temporary.write_text('{"title": "half')
+    write(directory, "real")
+    assert len(tick(g)) == 1
+    assert list(directory.iterdir()) == [temporary]
+
+
+def test_json_named_directory_trees_are_drained(tmp_path, mocker):
+    g, directory, _ = rig(tmp_path, mocker)
+    for index in range(120):
+        (directory / f"{index}.json" / "inner").mkdir(parents=True)
+    for _ in range(4):
+        tick(g)
+    write(directory, "real")
+    assert len(tick(g)) == 1
+    assert list(directory.iterdir()) == []
