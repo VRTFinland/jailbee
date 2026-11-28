@@ -241,6 +241,30 @@ def test_question_inline_markdown_never_emits_block_or_image_tags(client: TestCl
     assert "<code>code</code>" in result["option_html"][4]
 
 
+def test_question_title_links_render_as_text_inside_the_title_button(
+    client: TestClient,
+) -> None:
+    # The title is drawn inside a button; a link there is invalid and would
+    # fire both the link and the button.
+    response = client.post(
+        "/api/questions/render",
+        json={
+            "questions": [
+                {
+                    "title": "See [docs](https://example.com/d) and **this**",
+                    "body": "[docs](https://example.com/d)",
+                    "options": ["[docs](https://example.com/d)"],
+                }
+            ]
+        },
+    )
+    question = response.json()["questions"][0]
+    assert "<a" not in question["title_html"]
+    assert "docs" in question["title_html"] and "<strong>this</strong>" in question["title_html"]
+    assert 'href="https://example.com/d"' in question["body_html"]
+    assert 'href="https://example.com/d"' in question["option_html"][0]
+
+
 @pytest.mark.parametrize(
     "payload",
     [

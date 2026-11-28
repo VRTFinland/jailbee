@@ -259,8 +259,12 @@ def _ensure_blank_lines(text: str) -> str:
     return "\n".join(result)
 
 
-def render_inline_markdown(text: str) -> str:
-    """Render phrasing only, without running Markdown's block parser."""
+def render_inline_markdown(text: str, *, links: bool = True) -> str:
+    """Render phrasing only, without running Markdown's block parser.
+
+    With ``links=False`` a link keeps only its text, for phrasing placed inside
+    an interactive element such as a button.
+    """
     md = markdown.Markdown(extensions=[_SafeExtension()], output_format="html")
     lines = text.splitlines()
     # Fence delimiters are block syntax, not inline code delimiters.
@@ -279,6 +283,10 @@ def render_inline_markdown(text: str) -> str:
                 child.text = child.attrib.get("alt", "")
                 child.attrib.clear()
     md.treeprocessors["jailbee_links"].run(root)
+    if not links:
+        for element in root.iter("a"):
+            element.tag = "span"
+            element.attrib.clear()
     md.treeprocessors["unescape"].run(root)
     rendered = md.serializer(root)
     for processor in md.postprocessors:

@@ -54,7 +54,7 @@ def render_question_markdown(
     return {
         "questions": [
             {
-                "title_html": render_inline_markdown(q.title),
+                "title_html": render_inline_markdown(q.title, links=False),
                 "body_html": render_markdown(q.body),
                 "option_html": [render_inline_markdown(option) for option in q.options],
             }
