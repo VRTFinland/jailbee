@@ -9,6 +9,7 @@ from typing import Any
 
 from website.shots.fixture import FixtureError
 from website.webshots.ambient import HistorySpike
+from website.webshots.transcripts import parse_homes, parse_step
 
 
 @dataclass(frozen=True)
@@ -20,6 +21,8 @@ class WebFixture:
     touch: bool = False
     ambient: dict[str, Any] = field(default_factory=dict)
     history: dict[str, HistorySpike] = field(default_factory=dict)
+    homes: list[dict[str, Any]] = field(default_factory=list)
+    cursor: list[bool] = field(default_factory=list)
 
 
 def _mapping(value: Any, path: str, allowed: set[str]) -> dict[str, Any]:
@@ -46,7 +49,7 @@ def _target(value: Any, path: str) -> None:
 
 
 def parse_web(value: Any) -> WebFixture:
-    raw = _mapping(value, "web", {"viewport", "scale", "theme", "touch", "ambient", "history", "steps"})
+    raw = _mapping(value, "web", {"viewport", "scale", "theme", "touch", "ambient", "history", "homes", "steps"})
     viewport = _mapping(raw.get("viewport", {"width": 1920, "height": 1080}), "web.viewport", {"width", "height"})
     dimensions = []
     for key in ("width", "height"):
@@ -85,14 +88,25 @@ def parse_web(value: Any) -> WebFixture:
     if not isinstance(steps, list):
         raise FixtureError("web.steps must be a list")
     parsed = []
+    cursor = []
     for index, step in enumerate(steps):
         path = f"web.steps[{index}]"
-        item = _mapping(step, path, {"goto", "wait", "shot", "click", "type", "scroll", "set", "mark"})
+        item = _mapping(step, path, {"goto", "wait", "shot", "click", "type", "scroll", "set", "mark", "cursor", "append", "replay", "reply", "send", "record_start", "record_stop"})
+        visible = item.get("cursor", True)
+        if not isinstance(visible, bool):
+            raise FixtureError(f"invalid {path}.cursor")
+        cursor.append(visible)
+        item = {key: value for key, value in item.items() if key != "cursor"}
         if len(item) != 1:
             raise FixtureError(f"{path} must contain exactly one step")
         kind, arg = next(iter(item.items()))
         p = f"{path}.{kind}"
-        if kind == "goto":
+        if kind in ("append", "replay", "reply", "send"):
+            arg = parse_step(kind, arg, path)
+        elif kind in ("record_start", "record_stop"):
+            if arg is not None:
+                raise FixtureError(f"invalid {p}")
+        elif kind == "goto":
             if not isinstance(arg, str) or not arg.startswith("/") or arg.startswith("//"):
                 raise FixtureError(f"invalid {p}")
         elif kind == "wait":
@@ -128,4 +142,4 @@ def parse_web(value: Any) -> WebFixture:
                 elif not isinstance(value, str) and not (value is None and key not in {"state"}):
                     raise FixtureError(f"invalid {p}.patch.{key}")
         parsed.append((kind, arg))
-    return WebFixture(tuple(dimensions), float(scale), theme, parsed, touch, ambient, history)
+    return WebFixture(tuple(dimensions), float(scale), theme, parsed, touch, ambient, history, parse_homes(raw.get("homes", [])), cursor)
