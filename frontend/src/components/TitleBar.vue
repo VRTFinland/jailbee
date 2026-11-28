@@ -6,7 +6,7 @@ import Icon from "./ui/Icon.vue"
 import {settings} from "../settings"
 import type {RouteLocationRaw} from "vue-router"
 
-const props = defineProps<{title: string; crumbs?: {label: string; to: RouteLocationRaw}[]; context?: "containers" | "session" | null; session?: {agent: string; models: string[]; id: string} | null; followCount?: number; followAttention?: boolean; canJumpToEnd?: boolean}>()
+const props = defineProps<{container?: string | null; title: string; crumbs?: {label: string; to: RouteLocationRaw}[]; context?: "containers" | "session" | null; session?: {agent: string; models: string[]; id: string} | null; followCount?: number; followAttention?: boolean; canJumpToEnd?: boolean}>()
 const emit = defineEmits<{"readable-top": [bottom: number]; "jump-to-end": []}>()
 const bar = ref<HTMLElement | null>(null)
 let observer: ResizeObserver | null = null
@@ -48,9 +48,9 @@ onBeforeUnmount(() => {
         </nav>
         <slot :icon-only-status="context === 'session'" />
         <ActionStatus />
-        <QuickSettings class="title-menu" :context="context" :session="session" />
+        <QuickSettings class="title-menu" :context="context" :session="session" :container="container" />
     </header>
-    <QuickSettings v-else :context="context" :session="session" :parent="crumbs?.at(-1)" :follow-count="followCount" :follow-attention="followAttention" :can-jump-to-end="canJumpToEnd" @jump-to-end="emit('jump-to-end')" />
+    <QuickSettings v-else :context="context" :session="session" :container="container" :parent="crumbs?.at(-1)" :follow-count="followCount" :follow-attention="followAttention" :can-jump-to-end="canJumpToEnd" @jump-to-end="emit('jump-to-end')" />
 </template>
 
 <style scoped>

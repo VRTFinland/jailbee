@@ -15,6 +15,7 @@ import Dialog from "./ui/Dialog.vue"
 import ReaderShortcuts from "./ReaderShortcuts.vue"
 import AccountsView from './AccountsView.vue'
 import type {ActionMenuItem} from "../protocol"
+import EgressPanel from './EgressPanel.vue'
 
 const actionView = ref<'accounts' | 'help' | null>(null)
 const shortcutsOpen = ref(false)
@@ -25,7 +26,7 @@ function globalAction(item: ActionMenuItem) {
     else dashboard?.runMenuItem(item.id)
 }
 
-const props = defineProps<{context?: "containers" | "session" | null; session?: {agent: string; models: string[]; id: string} | null; parent?: {label: string; to: RouteLocationRaw}; followCount?: number; followAttention?: boolean; canJumpToEnd?: boolean}>()
+const props = defineProps<{container?: string | null; context?: "containers" | "session" | null; session?: {agent: string; models: string[]; id: string} | null; parent?: {label: string; to: RouteLocationRaw}; followCount?: number; followAttention?: boolean; canJumpToEnd?: boolean}>()
 const emit = defineEmits<{"jump-to-end": []}>()
 const countLabel = computed(() => `${props.followCount} new ${props.followCount === 1 ? "message" : "messages"}`)
 const triggerLabel = computed(() => props.followCount ? `Quick settings, ${countLabel.value}` : props.canJumpToEnd && props.followAttention ? "Quick settings, following paused" : "Quick settings")
@@ -33,6 +34,14 @@ const jumpEndLabel = computed(() => props.followCount ? `Jump to end, ${countLab
 const route = useRoute()
 const router = useRouter()
 const dashboard = useDashboard()
+const containerItems = computed(() => props.container ? dashboard?.state.actionMenus[props.container] ?? [] : [])
+const egressOpen = ref(false)
+function containerAction(item: ActionMenuItem) {
+    if (!dashboard || dashboard.state.actionsDisabled || !containerItems.value.includes(item)) return
+    void close(false)
+    if (item.view === 'egress') egressOpen.value = true
+    else dashboard?.runMenuItem(item.id)
+}
 const live = computed(() => liveSessions(dashboard?.state.view ?? null))
 const current = computed(() => route.params.prefix && route.params.agent && route.params.sessionId ? {prefix: String(route.params.prefix), agent: String(route.params.agent), id: String(route.params.sessionId)} : null)
 const recent = computed(() => recentSessions(live.value, current.value))
@@ -45,20 +54,20 @@ function openSession(session: LiveSession) {
 }
 const openSettings = inject<(trigger: HTMLElement | null) => void>("open-settings", () => {})
 const jumpContext = inject<{entries: () => RenderedEntry[]; select: (target: string) => void; register: (opener: ((origin: HTMLElement | null) => void) | null) => void} | null>("quick-jump", null)
-const view = ref<"main" | "jump" | "sessions">("main")
+const view = ref<"main" | "jump" | "sessions" | "container-actions">("main")
 const prompts = computed(() => (view.value === "jump" ? jumpContext?.entries() ?? [] : []).filter(e => e.kind === "user" && !e.meta).map(e => {
     const node = document.createElement("template")
     node.innerHTML = e.kind === "user" ? e.html : ""
     return {id: e.id, text: (node.content.textContent ?? "").replace(/\s+/g, " ").trim() || (e.kind === "user" && e.image ? "Image" : "(empty prompt)")}
 }))
 let openingOrigin: HTMLElement | null = null
-async function setView(next: "main" | "jump" | "sessions") {
+async function setView(next: "main" | "jump" | "sessions" | "container-actions") {
     const returning = view.value
     view.value = next
     page.value = 0
     await nextTick()
     paginate()
-    const target = panel()?.querySelector<HTMLElement>(next !== "main" ? '[data-action="back"]' : returning === "sessions" ? '[data-action="sessions"]' : '[data-action="jump"]')
+    const target = panel()?.querySelector<HTMLElement>(next !== "main" ? '[data-action="back"]' : returning === "sessions" ? '[data-action="sessions"]' : returning === "container-actions" ? '[data-action="container-actions"]' : '[data-action="jump"]')
     if (next === "main" && target) {
         const originPage = pages.findIndex(rows => rows.includes(target))
         if (originPage >= 0) { page.value = originPage; showPage() }
@@ -228,6 +237,7 @@ onBeforeUnmount(() => {
                     <MenuRow action type="button" class="menu-row" data-action="sessions" @click="setView('sessions')">More sessions <span v-if="waiting" class="waiting-badge">{{ waiting }} waiting</span></MenuRow>
                     <MenuRow v-if="!settings.showTitleBar && canJumpToEnd" action type="button" class="menu-row" :aria-label="jumpEndLabel" @click="close(); emit('jump-to-end')">{{ jumpEndLabel }}</MenuRow>
                     <MenuRow action type="button" class="menu-row" data-action="jump" @click="showJump">Jump to…</MenuRow>
+                    <MenuRow v-if="dashboard && !dashboard.state.actionsDisabled && containerItems.length" action type="button" class="menu-row" data-action="container-actions" @click="setView('container-actions')">Container actions</MenuRow>
                 </template>
             </template>
             <div v-if="dashboard && !dashboard.state.actionsDisabled" role="group" aria-label="Actions">
@@ -243,6 +253,10 @@ onBeforeUnmount(() => {
                 <MenuRow action type="button" class="menu-row" @click="selectJump('latest')">Latest answer</MenuRow>
                 <MenuRow action type="button" class="menu-row" @click="selectJump('end')">End</MenuRow>
                 <MenuRow v-for="prompt in prompts" :key="prompt.id" action type="button" class="menu-row prompt-row" :title="prompt.text" @click="selectJump(`entry:${prompt.id}`)"><span>{{ prompt.text }}</span></MenuRow>
+            </template>
+            <template v-else-if="view === 'container-actions'">
+                <MenuRow action type="button" class="menu-row" data-action="back" @click="setView('main')"><Icon name="back" /> Container actions</MenuRow>
+                <MenuRow v-for="item in containerItems" :key="item.id" action type="button" class="menu-row" @click="containerAction(item)">{{ item.label }}</MenuRow>
             </template>
             <template v-else>
                 <MenuRow action type="button" class="menu-row" data-action="back" @click="setView('main')"><Icon name="back" /> More sessions</MenuRow>
@@ -265,6 +279,9 @@ onBeforeUnmount(() => {
                 <MenuRow action type="button" @click="actionView = null; shortcutsOpen = true">Keyboard shortcuts</MenuRow>
                 <p><a href="https://jailbee.gisgro.io/docs/web-dashboard/" target="_blank" rel="noopener noreferrer">Web dashboard documentation</a></p>
             </template>
+        </Dialog>
+        <Dialog v-if="container" v-model:open="egressOpen" :title="`Egress for ${container}`" :aria-label="`Egress for ${container}`" close-label="Close egress" placement="drawer">
+            <EgressPanel v-if="egressOpen" :name="container" @launched="egressOpen = false" />
         </Dialog>
         <ReaderShortcuts v-model:open="shortcutsOpen" />
         <span v-if="!settings.showTitleBar && canJumpToEnd && (followCount || followAttention)" class="follow-count" :class="{attention: followAttention}" aria-hidden="true">{{ followCount || "" }}</span>

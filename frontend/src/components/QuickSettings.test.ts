@@ -28,6 +28,32 @@ async function menu(context: "containers" | "session" | null = null) {
 }
 
 describe("Quick settings", () => {
+    it("offers the attributed container's server actions and runs their opaque id", async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.actionsDisabled = false
+        dashboard.state.actionMenus = {box: [{id: 'opaque-stop', label: 'Stop', section: 'Lifecycle', danger: true}]}
+        const run = vi.spyOn(dashboard, 'runMenuItem')
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
+        await router.push('/')
+        const wrapper = mount(QuickSettings, {props: {context: 'session', container: 'box'}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        mounted.push(wrapper)
+        await wrapper.get('[aria-label="Quick settings"]').trigger('click')
+        await wrapper.findAll('button').find(button => button.text() === 'Container actions')!.trigger('click')
+        await wrapper.findAll('button').find(button => button.text() === 'Stop')!.trigger('click')
+        expect(run).toHaveBeenCalledWith('opaque-stop')
+    })
+    it.each([[true, 'box'], [false, null]] as const)("hides container actions when disabled or unattributed", async (disabled, container) => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.actionsDisabled = disabled
+        dashboard.state.actionMenus = {box: [{id: 'stop', label: 'Stop', section: 'Lifecycle', danger: true}]}
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
+        await router.push('/')
+        const wrapper = mount(QuickSettings, {props: {context: 'session', container}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        mounted.push(wrapper)
+        await wrapper.get('[aria-label="Quick settings"]').trigger('click')
+        expect(wrapper.text()).not.toContain('Container actions')
+    })
+
     it("keeps only daily actions in the session menu", async () => {
         const wrapper = await menu("session")
         expect(wrapper.text()).toContain("Keyboard shortcuts")
