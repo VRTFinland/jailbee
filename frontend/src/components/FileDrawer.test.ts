@@ -194,6 +194,18 @@ describe("FileDrawer navigation", () => {
         expect(getByRole(document.body, "heading", {name: "Revision 2"})).toBeTruthy()
     })
 
+    it("docks above a composer that renders after the panel opened", async () => {
+        await render("/session?file=%2Frepo%2Fone.md")
+        const panel = getByRole(document.body, "dialog")
+        expect(panel.style.getPropertyValue("--dock-bottom")).toBe("0px")
+        const composer = document.createElement("div")
+        composer.className = "agent-composer"
+        vi.spyOn(composer, "getBoundingClientRect").mockReturnValue({top: window.innerHeight - 90} as DOMRect)
+        document.body.append(composer)
+        await settle()
+        expect(panel.style.getPropertyValue("--dock-bottom")).toBe("90px")
+    })
+
     it("opens a deep-linked file and line without changing its session route", async () => {
         const {router} = await render()
         const dialog = getByRole(document.body, "dialog", {name: "/repo/one.md"})

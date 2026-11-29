@@ -160,3 +160,26 @@ def test_phone_keeps_the_full_screen_sheet(
     near(box["bottom"], 800, "sheet bottom")
     near(box["left"], 0, "sheet left")
     near(box["right"], 390, "sheet right")
+
+
+def test_deep_linked_panel_stops_at_the_composer_that_renders_after_it(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    page.add_init_script("localStorage.setItem('jailbee.interfaceScale', '100')")
+    page.set_viewport_size({"width": 1280, "height": 800})
+    url = open_files(page, chat_server(make_server, tmp_path, monkeypatch), tmp_path, monkeypatch)
+    # A reload of a file link opens the panel before the composer exists.
+    page.goto(f"{url}?file={ROOT}/docs/one.md")
+    page.reload()
+    panel = page.get_by_role("dialog", name=f"{ROOT}/docs/one.md", exact=True)
+    expect(panel.get_by_role("heading", name="File heading")).to_be_visible()
+    send = page.get_by_role("textbox", name="Message agent")
+    expect(send).to_be_enabled()
+    page.wait_for_function(f"() => ({SETTLED})(document.querySelector('[role=dialog]'))")
+    composer = page.locator(".agent-composer").evaluate(BOX)
+    near(panel.evaluate(BOX)["bottom"], composer["top"], "deep-linked panel bottom vs composer top")
+    send.fill("about this file")
+    expect(send).to_have_value("about this file")
