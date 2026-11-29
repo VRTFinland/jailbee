@@ -20,6 +20,7 @@ import {
     type QuestionAttention,
     type ContainerDetailsView,
     type CardSettings,
+    type SyncVariant,
     type ClientMessage,
     type FollowKey,
     type MetaMode,
@@ -406,7 +407,8 @@ export class Dashboard {
         return () => { clearTimeout(timeout); this.details.delete(request_id) }
     }
 
-    saveCardSettings(card: string[] | null, popup: string[] | null): void {
+    /** Saves the card settings; a null sync variant restores the default. */
+    saveCardSettings(card: string[] | null, popup: string[] | null, sync: SyncVariant | null = null): void {
         if (!this.socket || !this.state.connected) {
             this.state.cardSettingsError = "Card settings unavailable while disconnected."
             return
@@ -419,7 +421,7 @@ export class Dashboard {
             this.clearSettingsPending()
             this.state.cardSettingsError = "Card settings request timed out. Reconnect to check the saved value."
         }, 6000)
-        this.socket.send({type: "set_card_settings", v: PROTOCOL_VERSION, request_id, card, popup})
+        this.socket.send({type: "set_card_settings", v: PROTOCOL_VERSION, request_id, card, popup, sync})
     }
 
     private clearSettingsPending(): void {

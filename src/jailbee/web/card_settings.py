@@ -1,6 +1,7 @@
 """Server-owned card field vocabulary and web preferences."""
 
 import json
+from typing import Literal
 
 from sqlalchemy.engine import Engine
 from sqlmodel import Session
@@ -11,7 +12,7 @@ from jailbee.db.models import ViewPrefs
 FIELDS = (
     ("agent", "Agent activity", True, True),
     ("agent_timeline", "Agent timeline", False, True),
-    ("tokens", "Tokens", False, True),
+    ("tokens", "Tokens", True, True),
     ("context", "Context window", True, True),
     ("cpu", "CPU", True, True),
     ("memory", "Memory", True, True),
@@ -24,6 +25,11 @@ FIELDS = (
 )
 # Vocabulary known to selections saved before seen-field tracking was added.
 LEGACY_NAMES = ("agent", "cpu", "memory", "git", "pr", "inbox", "warnings", "network", "metadata")
+
+
+SyncVariant = Literal["target", "host"]
+"""What the card's sync slot counts against: the sync target, or the host branch."""
+DEFAULT_SYNC: SyncVariant = "target"
 
 
 def names() -> tuple[str, ...]:
@@ -75,7 +81,20 @@ def load(engine: Engine) -> tuple[list[str] | None, list[str] | None]:
         return resolved(row.card_fields, 2), resolved(row.popup_fields, 3)
 
 
-def save(engine: Engine, card: list[str] | None, popup: list[str] | None) -> None:
+def load_sync(engine: Engine) -> SyncVariant:
+    """The stored sync variant; a missing or unknown value is the default."""
+    with Session(engine) as session:
+        row = session.get(ViewPrefs, "web")
+        stored = row.card_sync if row is not None else None
+    return "host" if stored == "host" else DEFAULT_SYNC
+
+
+def save(
+    engine: Engine,
+    card: list[str] | None,
+    popup: list[str] | None,
+    sync: SyncVariant | None = None,
+) -> None:
     with Session(engine) as session:
         row = session.get(ViewPrefs, "web")
         if row is None:
@@ -84,4 +103,5 @@ def save(engine: Engine, card: list[str] | None, popup: list[str] | None) -> Non
         row.card_fields = json.dumps(card) if card is not None else None
         row.popup_fields = json.dumps(popup) if popup is not None else None
         row.seen_card_fields = json.dumps(names())
+        row.card_sync = sync
         session.commit()

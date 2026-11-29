@@ -44,7 +44,8 @@ from jailbee.state_service.protocol import UserNotification
 #    no ``input_html``, and raw ``text`` only where the browser reads it.
 # 25 adds disabled menu items, Files/Sessions container view items, and container
 #    view items in a commands-disabled menu.
-PROTOCOL_VERSION = 25
+# 26 adds the card sync variant to the card settings.
+PROTOCOL_VERSION = 26
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -260,6 +261,8 @@ class SetCardSettings(_Message):
     type: Literal["set_card_settings"] = "set_card_settings"
     card: list[str] | None
     popup: list[str] | None
+    # None restores the default (the sync target).
+    sync: Literal["target", "host"] | None = None
 
 
 class CardSettings(_Message):
@@ -268,6 +271,7 @@ class CardSettings(_Message):
     fields: list[dict[str, str | bool]]
     card: list[str] | None
     popup: list[str] | None
+    sync: Literal["target", "host"] = "target"
 
 
 class CardSettingsError(_Message):

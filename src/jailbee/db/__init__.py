@@ -32,7 +32,7 @@ log = logging.getLogger(__name__)
 # merges the constant cleanly (both wrote the same literal), so the lost
 # `_MIGRATIONS` step is silent: keep one at N, renumber the other to N+1,
 # bump this, and register the step.
-CURRENT_SCHEMA_VERSION = 36
+CURRENT_SCHEMA_VERSION = 37
 
 
 def state_dir() -> Path:
@@ -415,6 +415,13 @@ def _migrate_to_v36(conn: Connection) -> None:
     create_cleanup_triggers(conn)
 
 
+def _migrate_to_v37(conn: Connection) -> None:
+    """Add the web card sync variant; a missing value reads as the default."""
+    cols = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(view_prefs)")}
+    if "card_sync" not in cols:
+        conn.exec_driver_sql("ALTER TABLE view_prefs ADD COLUMN card_sync VARCHAR")
+
+
 # target_version -> non-destructive migration step
 _MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     2: _migrate_to_v2,
@@ -452,6 +459,7 @@ _MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     34: _migrate_to_v34,
     35: _migrate_to_v35,
     36: _migrate_to_v36,
+    37: _migrate_to_v37,
 }
 
 

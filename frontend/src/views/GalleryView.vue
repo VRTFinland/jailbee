@@ -109,7 +109,9 @@ const CHILD_CHIPS = rowStatuses({state: "Running", phase: "job", agent: "waiting
 
 const CARD_SAMPLES: ContainerRow[] = ["waiting", "busy", "idle", "shell", "error:quota", null].map(agent => ({
     name: `sample-${agent ?? 'stopped'}`, agent, state: agent ? "Running" : "Stopped", phase: null,
-    cells: [agent ?? "stopped"], depth: 0, orchestrator: false, child_count: 0, child: null,
+    cells: [agent ?? "stopped"], depth: 0,
+    // The busy sample is an orchestrator and the idle one a child of an unlisted orchestrator, for their title icons.
+    orchestrator: agent === "busy", child_count: 0, child: agent === "idle" ? {orchestrator: null, orchestrator_short_name: "orch", state: "working", runner: null} : null,
     card: {history: agent ? [0, 20, 40, 60, 80].map((second, i) => ({at: new Date(Date.UTC(2026, 10, 27, 12, 0, second)).toISOString(), agent_state: ["busy", "waiting", null, "error", "idle"][i], cpu_percent: [10, 30, null, 50, 42][i], memory_bytes: [536870912, 805306368, null, 1073741824, 1073741824][i]})) : [],
         fresh_tokens: agent ? 1200000 : null, cache_read_tokens: agent ? 350000 : null,
         context: agent ? {context_tokens: 143000, context_window: 200000, context_level: 'warn'} : null,
@@ -359,7 +361,7 @@ function typeStyle(token: string): Record<string, string> {
 
                     <div class="group">
                         <h3 class="group-title">Container cards</h3>
-                        <ul class="rows"><ContainerCard v-for="sample in CARD_SAMPLES" :key="sample.name" :row="sample" :details="cardDetails(sample)" /></ul>
+                        <ul class="rows"><ContainerCard v-for="sample in CARD_SAMPLES" :key="sample.name" :row="sample" :details="cardDetails(sample)" :child-marker="!!sample.child" /></ul>
                     </div>
 
                     <div class="group">
