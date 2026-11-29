@@ -101,7 +101,8 @@ function jumpKey(event: KeyboardEvent) {
         (target instanceof HTMLElement && (target.isContentEditable || !!target.closest('input:not([type="radio"]):not([type="checkbox"]), textarea, select, [contenteditable]:not([contenteditable="false"])')))) return
     const shortcut = readerShortcuts.find(item => item.key === event.key && "action" in item)
     if (!shortcut || !("action" in shortcut)) return
-    if (shortcut.action === "message" && (!composerEl.value || !transcript.value?.chat?.available || sending.value || awaiting.value)) return
+    // The message field stays editable while chat is unavailable (only Send is disabled).
+    if (shortcut.action === "message" && (!composerEl.value || sending.value || awaiting.value)) return
     if (shortcut.action === "answers" && (!composerEl.value || !answerSet.value || !transcript.value?.chat?.available || sending.value || awaiting.value)) return
     event.preventDefault()
     switch (shortcut.action) {
