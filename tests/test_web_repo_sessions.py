@@ -838,10 +838,10 @@ def test_a_transcript_rewritten_shorter_during_a_grown_read_is_not_appended(
     assert _texts(reads.read(real, path)) == ["first", "second"]
 
     class RewrittenMidRead:
-        def read(self, p: Path):  # noqa: ANN202 - delegates to the real source
+        def read(self, p: Path):
             return real.read(p)
 
-        def read_from(self, p: Path, offset: int):  # noqa: ANN202
+        def read_from(self, p: Path, offset: int):
             p.write_text(_user_line("n1", "new"), encoding="utf-8")
             return real.read_from(p, offset)
 
