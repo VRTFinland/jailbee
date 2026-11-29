@@ -412,11 +412,12 @@ def test_extra_lifecycle_autostart_and_memory_are_reachable_and_allowlist_filter
             "snapshot" in i["label"].lower() or "orchestration" in i["label"].lower() for i in items
         )
         deps.action_policy.commands.allow = ["autostart status"]
-        send(ws, "run_menu_item", request_id="revoked", item_id=items[0]["id"])
+        restart_with = next(i for i in items if i["label"] == "Restart with…")
+        send(ws, "run_menu_item", request_id="revoked", item_id=restart_with["id"])
         assert receive(ws, "action_rejected")["request_id"] == "revoked"
 
 
-def test_default_policy_sends_only_disabled_flag():
+def test_default_policy_sends_disabled_flag_with_only_view_items():
     factory = FakeSourceFactory(initial=snapshot("alpha-one"))
     deps = WebDeps(
         snapshot_source=factory,
@@ -430,11 +431,21 @@ def test_default_policy_sends_only_disabled_flag():
         send(ws, "auth", token="")
         receive(ws, "hello")
         send(ws, "get_action_menus")
-        assert receive(ws, "action_menus") == {
-            "type": "action_menus",
-            "v": PROTOCOL_VERSION,
-            "disabled": True,
-        }
+        menus = receive(ws, "action_menus")
+        assert menus["disabled"] is True
+        assert "repositories" not in menus
+        assert "global_actions" not in menus
+        items = menus["containers"]["alpha-one"]
+        assert [(i["label"], i["view"]) for i in items] == [
+            ("Files", "files"),
+            ("Sessions", "sessions"),
+        ]
+        for item in items:
+            send(ws, "run_menu_item", request_id=item["label"], item_id=item["id"])
+            rejected = receive(ws, "action_rejected")
+            assert rejected["request_id"] == item["label"]
+            assert "browser view" in rejected["reason"]
+        assert factory.only.runs == []
 
 
 def test_restart_menu_resolves_current_target_and_audits_device():
@@ -457,7 +468,14 @@ def test_restart_menu_resolves_current_target_and_audits_device():
             send(ws, "get_action_menus")
             menu = receive(ws, "action_menus")
             items = menu["containers"]["alpha-one"]
-            assert [item["label"] for item in items] == ["Restart", "Restart with…"]
+            # Files and Sessions are browser views, offered whatever the command policy.
+            assert [item["label"] for item in items] == [
+                "Files",
+                "Sessions",
+                "Restart",
+                "Restart with…",
+            ]
+            items = items[2:]
             assert items[0]["section"] == "Lifecycle"
             assert all("argv" not in item for item in items)
             send(ws, "run_menu_item", request_id="restart-1", item_id=items[0]["id"])
@@ -500,8 +518,8 @@ def test_stale_choice_is_refused_and_runs_belong_to_the_requesting_tab():
             send(ws, "get_action_menus")
         menu_one = receive(one, "action_menus")
         menu_two = receive(two, "action_menus")
-        id_one = menu_one["containers"]["alpha-one"][0]["id"]
-        id_two = menu_two["containers"]["alpha-one"][0]["id"]
+        id_one = menu_one["containers"]["alpha-one"][2]["id"]
+        id_two = menu_two["containers"]["alpha-one"][2]["id"]
         assert id_one != id_two
         send(two, "run_menu_item", request_id="foreign", item_id=id_one)
         assert "stale" in receive(two, "action_rejected")["reason"]

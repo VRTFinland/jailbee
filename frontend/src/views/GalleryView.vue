@@ -160,13 +160,15 @@ const MENU_SAMPLE: MenuEntry[] = [
     ]},
 ]
 const ACTION_SECTIONS: MenuSection[] = [
+    {path: "Open", label: "", icon: "files", kind: "group"},
     {path: "Git", label: "Git", icon: "git", kind: "group"},
-    {path: "PR", label: "PR", icon: "pull-request", kind: "submenu"},
+    {path: "PR", label: "Pull request", icon: "pull-request", kind: "group"},
     {path: "Network", label: "Network", icon: "network", kind: "submenu"},
     {path: "More", label: "More", icon: "more", kind: "submenu"},
     {path: "More/Snapshots", label: "Snapshots", icon: "snapshot", kind: "submenu"},
     {path: "More/Services", label: "Services", icon: "service", kind: "submenu"},
-    {path: "Lifecycle", label: "Lifecycle", icon: "lifecycle", kind: "group"},
+    {path: "More/Settings", label: "", icon: "settings", kind: "group"},
+    {path: "Lifecycle", label: "", icon: "lifecycle", kind: "group"},
 ]
 const SHAPES = ["extra-small", "small", "medium", "large", "extra-large", "full"]
 
@@ -297,10 +299,13 @@ function typeStyle(token: string): Record<string, string> {
                         <CommandQuestion :prompt="{id: 4, kind: 'text', question: 'Waiting for answer acceptance', options: [], default: 'sample'}" pending />
                         <CommandQuestion :prompt="{id: 5, kind: 'text', question: 'Correct the container name', options: [], default: 'invalid name', error: 'Enter a valid container name'}" />
                         <ActionMenu label="Actions for sample" :sections="ACTION_SECTIONS" :items="[
+                            {id: 'files', label: 'Files', section: 'Open', danger: false, icon: 'files'},
+                            {id: 'sessions', label: 'Sessions', section: 'Open', danger: false, icon: 'sessions'},
+                            {id: 'outbox', label: 'Outbox', section: 'Open', danger: false, icon: 'outbox'},
                             {id: 'diff', label: 'Show diff', section: 'Git', danger: false, icon: 'git-diff'},
                             {id: 'pr', label: 'Create PR', section: 'PR', danger: false, icon: 'pr-push'},
                             {id: 'network', label: 'Strict', section: 'Network', danger: false, icon: 'network-strict'},
-                            {id: 'rename', label: 'Rename…', section: 'More', danger: false, icon: 'rename'},
+                            {id: 'rename', label: 'Rename…', section: 'More/Settings', danger: false, icon: 'rename'},
                             {id: 'snapshot', label: 'Restore snapshot…', section: 'More/Snapshots', danger: true, icon: 'restore'},
                             {id: 'service', label: 'Follow service logs…', section: 'More/Services', danger: false, icon: 'logs'},
                             {id: 'restart', label: 'Restart', section: 'Lifecycle', danger: false, icon: 'restart'},

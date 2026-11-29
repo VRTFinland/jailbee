@@ -65,4 +65,13 @@ describe("actionMenuEntries", () => {
             {kind: "submenu", label: "Extra", icon: undefined, items: [{value: "x", label: "x", icon: undefined, variant: undefined}]},
         ])
     })
+
+    it("carries a disabled item through as a disabled row", () => {
+        const entries = actionMenuEntries([{...item("files", "Open", "files"), disabled: true}, item("sessions", "Open", "sessions")],
+            [{path: "Open", label: "", icon: "files", kind: "group"}])
+        expect(entries).toEqual([{kind: "group", items: [
+            {value: "files", label: "files", icon: "folder-open", variant: undefined, disabled: true},
+            {value: "sessions", label: "sessions", icon: "chat", variant: undefined},
+        ]}])
+    })
 })

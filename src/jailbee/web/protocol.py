@@ -42,7 +42,9 @@ from jailbee.state_service.protocol import UserNotification
 # 24 pages transcripts tail first and fetches thinking text and tool inputs on
 #    expand: thinking entries carry ``redacted`` instead of ``html``, tool calls
 #    no ``input_html``, and raw ``text`` only where the browser reads it.
-PROTOCOL_VERSION = 24
+# 25 adds disabled menu items, Files/Sessions container view items, and container
+#    view items in a commands-disabled menu.
+PROTOCOL_VERSION = 25
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""

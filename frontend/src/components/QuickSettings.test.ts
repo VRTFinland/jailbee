@@ -43,6 +43,44 @@ describe("Quick settings", () => {
         await wrapper.findAll('button').find(button => button.text() === 'Stop')!.trigger('click')
         expect(run).toHaveBeenCalledWith('opaque-stop')
     })
+    it("opens container view items instead of running them, and keeps a disabled one inert", async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.actionsDisabled = false
+        dashboard.state.fileRoots = [{name: 'box', path: '/home/dev/box', state: 'Running'}]
+        const items = (filesDisabled: boolean) => [
+            {id: 'files', label: 'Files', section: 'Open', danger: false, view: 'files' as const, ...(filesDisabled ? {disabled: true} : {})},
+            {id: 'sessions', label: 'Sessions', section: 'Open', danger: false, view: 'sessions' as const},
+        ]
+        dashboard.state.actionMenus = {box: items(true)}
+        const run = vi.spyOn(dashboard, 'runMenuItem')
+        const stub = {template: '<div />'}
+        const router = createRouter({history: createMemoryHistory(), routes: [
+            {path: '/', component: stub},
+            {path: '/containers/:name', name: 'container', component: stub},
+            {path: '/containers/:name/files/:path(.*)*', name: 'container-files', component: stub},
+        ]})
+        await router.push('/')
+        const wrapper = mount(QuickSettings, {props: {context: 'session', container: 'box'}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        mounted.push(wrapper)
+        const open = async () => {
+            await wrapper.get('[aria-label="Quick settings"]').trigger('click')
+            await wrapper.findAll('button').find(button => button.text() === 'Container actions')!.trigger('click')
+        }
+        const button = (label: string) => wrapper.findAll('button').find(b => b.text() === label)!
+        await open()
+        expect(button('Files').attributes('disabled')).toBeDefined()
+        dashboard.state.actionMenus = {box: items(false)}
+        await flushPromises()
+        await button('Files').trigger('click')
+        await flushPromises()
+        expect(router.currentRoute.value.name).toBe('container-files')
+        expect(router.currentRoute.value.params).toEqual({name: 'box', path: ['home', 'dev', 'box']})
+        await open()
+        await button('Sessions').trigger('click')
+        await flushPromises()
+        expect(router.currentRoute.value.name).toBe('container')
+        expect(run).not.toHaveBeenCalled()
+    })
     it("draws an icon on every global, container and fixed row, and none for an unknown key", async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         dashboard.state.actionsDisabled = false

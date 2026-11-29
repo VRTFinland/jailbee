@@ -234,8 +234,8 @@ rows in the e-ink theme.
 ## Container files
 
 Open a path link in an attributed transcript to read the running container's
-file in a drawer, or choose **Files** on its page or card to browse from its
-checkout. The folder browser shows one level, with breadcrumbs, sizes, ages and
+file in a drawer, or choose **Files** on its page or in its card menu to browse
+from its checkout. The folder browser shows one level, with breadcrumbs, sizes, ages and
 symlink targets; hidden files are off until enabled. Folders appear first and
 large listings are capped. A stopped container cannot be browsed and is not
 started automatically.
@@ -288,11 +288,15 @@ Use a narrower command policy if devices should have fewer rights; the same
 [remote policy](security.md#remote-policy) applies to menus and to execution.
 Enabling commands also enables agent chat unless `agent_chat` is explicitly
 set. While commands are disabled, action controls are hidden and Settings
-explains the switch. Repository exclusions and the `network`, `mounts` and
+explains the switch; the container menu then offers only **Files** and **Sessions**. Repository exclusions and the `network`, `mounts` and
 `orchestration` unlocks still apply. There is no free-form web command line.
 
 Open a container card's action menu, or right-click it on desktop, to start a
-permitted action. The container page has the same menu in its title row. In a session or chat,
+permitted action. The container page has the same menu in its title row. The
+menu opens with **Files**, **Sessions** and **Outbox**, then the **Git** and
+**Pull request** sections, the **Network** and **More** submenus (snapshots,
+services, mounts, orchestration, autostart, rename, credential group, base
+branch), and Restart, Stop and Destroy last. In a session or chat,
 the ⋮ menu also has a **Container actions** submenu when commands are enabled;
 it uses the card menu's server-owned actions, confirmations and execution path for
 the session's container, and is hidden under a read-only policy.

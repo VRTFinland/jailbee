@@ -29,7 +29,15 @@ from jailbee.dashboard.questions import QuestionRouter
 from jailbee.remote_ssh.router import RouteError
 from jailbee.state_service.protocol import RunAction, RunActionBatch
 from jailbee.web import auth_admin
-from jailbee.web.menu_layout import DANGER_VERBS, icon_key, section, section_descriptors
+from jailbee.web.menu_layout import (
+    DANGER_VERBS,
+    FILES_VERB,
+    SESSIONS_VERB,
+    icon_key,
+    ordered,
+    section,
+    section_descriptors,
+)
 from jailbee.web.protocol import (
     ActionMenus,
     ActionOutput,
@@ -140,12 +148,14 @@ class BrowserActions:
         return result
 
     def menus(self) -> ActionMenus:
-        if self.ctx.deps.action_policy.commands.mode == "disabled":
-            return ActionMenus(disabled=True)
+        commands_disabled = self.ctx.deps.action_policy.commands.mode == "disabled"
         live: set[tuple[str, str, str]] = set()
 
         def wire(
-            kind: str, name: str, leaves: list[tuple[str, str]]
+            kind: str,
+            name: str,
+            leaves: list[tuple[str, str]],
+            disabled: frozenset[str] = frozenset(),
         ) -> list[dict[str, str | bool]]:
             items: list[dict[str, str | bool]] = []
             for label, verb in leaves:
@@ -170,29 +180,56 @@ class BrowserActions:
                     item["view"] = view
                 if kind == "container" and verb == "net egress ls":
                     item["view"] = "egress"
+                if kind == "container" and verb in {FILES_VERB, SESSIONS_VERB}:
+                    item["view"] = verb.removeprefix("view:")
+                if verb in disabled:
+                    item["disabled"] = True
                 items.append(item)
             return items
 
+        # Browser-view items (Files, Sessions) run no command, so a container
+        # keeps them even when commands are disabled or none is allowed.
+        available = {} if commands_disabled else self.available()
         containers = {
-            name: wire("container", name, leaves)
-            for name, leaves in self.available().items()
-            if leaves
+            name: wire("container", name, ordered([*views, *available.get(name, [])]), disabled)
+            for name, (views, disabled) in self.view_leaves().items()
         }
         repositories = {
             prefix: wire("repository", prefix, leaves)
-            for prefix, leaves in self.repositories().items()
+            for prefix, leaves in ({} if commands_disabled else self.repositories()).items()
             if leaves
         }
-        global_actions = wire("global", "", self.globals())
+        global_actions = [] if commands_disabled else wire("global", "", self.globals())
         self.ids = {key: value for key, value in self.ids.items() if key in live}
         self.items = {value: key for key, value in self.ids.items()}
         return ActionMenus(
-            disabled=False,
+            disabled=commands_disabled,
             containers=containers or None,
             repositories=repositories or None,
             global_actions=global_actions or None,
             sections=section_descriptors(),
         )
+
+    def view_leaves(self) -> dict[str, tuple[list[tuple[str, str]], frozenset[str]]]:
+        """Each container's browser-view items and which of them are disabled.
+
+        Files needs the file feature, a repository directory and a running
+        container; it is shown disabled otherwise. Sessions always opens.
+        """
+        snapshot = self.ctx.hub.latest()
+        result: dict[str, tuple[list[tuple[str, str]], frozenset[str]]] = {}
+        for group in snapshot.groups if snapshot else []:
+            if not self.ctx.scope.allows(group.prefix):
+                continue
+            for container in group.containers:
+                leaves = [("Sessions", SESSIONS_VERB)]
+                disabled: frozenset[str] = frozenset()
+                if self.ctx.deps.files.enabled:
+                    leaves.insert(0, ("Files", FILES_VERB))
+                    if container.state != "Running" or not container.repo_dir:
+                        disabled = frozenset({FILES_VERB})
+                result[container.name] = (leaves, disabled)
+        return result
 
     def filtered(
         self, leaves: list[tuple[str, str]], *, global_menu: bool = False
@@ -434,7 +471,11 @@ class BrowserActions:
             if choice is None:
                 raise ValueError("Unknown or stale menu item")
             kind, name, verb = choice
-            if verb == "global-accounts" or (kind == "container" and verb == "net egress ls"):
+            if (
+                verb == "global-accounts"
+                or (kind == "container" and verb == "net egress ls")
+                or verb in {FILES_VERB, SESSIONS_VERB}
+            ):
                 raise ValueError("This menu item opens a scoped browser view")
             leaves = (
                 self.available().get(name, [])
