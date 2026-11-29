@@ -23,7 +23,7 @@ const SYNC_ICONS: Record<SyncTargetKind, IconName> = {host: "call-split", orches
 /** What a card's sync slot shows: the sync target's counts, or the host branch's. */
 interface SyncView {kind: SyncTargetKind | null; fallback: boolean; ahead: number | null; behind: number | null; diff: string | null; ref: string | null}
 function syncView(git: CardGit, variant: "target" | "host"): SyncView {
-    if (variant === "host") return {kind: "host", fallback: false, ahead: git.host_ahead ?? null, behind: git.host_behind ?? null, diff: null, ref: "vs host branch"}
+    if (variant === "host") return {kind: "host", fallback: false, ahead: git.host_ahead ?? null, behind: git.host_behind ?? null, diff: null, ref: git.host_ref_label ?? "vs host branch"}
     return {kind: git.target ?? null, fallback: !!git.fallback, ahead: git.ahead, behind: git.behind, diff: git.diff ?? null, ref: git.ref_label ?? null}
 }
 function syncLabel(sync: SyncView): string {

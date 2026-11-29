@@ -319,6 +319,7 @@ def _card_git(gs: GitStatus | None) -> CardGit:
         ref_label=sync_target_text(gs) if sync is not None else None,
         host_ahead=_count(gs.host_ahead_count),
         host_behind=_count(gs.host_behind_count),
+        host_ref_label=f"vs host branch {gs.host_branch}" if gs.host_branch else None,
     )
 
 

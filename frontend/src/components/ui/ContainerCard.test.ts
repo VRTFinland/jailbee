@@ -694,7 +694,7 @@ describe("Fixed card slots", () => {
     const full: ContainerRow = {...row, orchestrator: true, card: {...row.card!,
         context: {context_tokens: 82000, context_window: 200000, context_level: "ok"}, fresh_tokens: 812000,
         cpu: {percent: 12, limit_cores: null, load_level: "ok"}, memory: {used_bytes: 1048576, limit_bytes: null, load_level: "ok"},
-        git: {ahead: 4, behind: 0, target: "pr", diff: "+12 -3", ref_label: "vs PR #42 head", host_ahead: 9, host_behind: 2},
+        git: {ahead: 4, behind: 0, target: "pr", diff: "+12 -3", ref_label: "vs PR #42 head", host_ahead: 9, host_behind: 2, host_ref_label: "vs host branch dev"},
         pr: {number: 42, state: "open"}, inbox_unread: 2, warnings: [], network: "loose"}}
     const bare: ContainerRow = {...row, name: "beta", cells: ["beta"], agent: null, state: "Stopped", card: {...row.card!, sessions: [],
         git: {ahead: null, behind: null}, pr: null, inbox_unread: null, warnings: [], network: null}}
@@ -767,7 +767,8 @@ describe("Fixed card slots", () => {
         expect(host.get(".git-ahead").text()).toBe("↑9")
         expect(host.get(".git-behind").text()).toBe("↓2")
         expect(host.find(".git-diff").exists()).toBe(false)
-        expect(host.attributes("aria-label")).toBe("Git vs host branch: ahead 9, behind 2")
+        expect(host.attributes("aria-label")).toBe("Git vs host branch dev: ahead 9, behind 2")
+        expect(host.attributes("title")).toBe("vs host branch dev")
     })
 
     it("marks an orchestrator and an unlisted orchestrator's child with icons", () => {
