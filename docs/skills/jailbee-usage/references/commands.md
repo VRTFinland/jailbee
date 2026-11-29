@@ -468,8 +468,9 @@ there is no browser command line. Right-click or the card menu opens container
 actions. Shift/Ctrl-click or long-press enters bulk selection; Escape clears it.
 The bottom bar offers only verbs permitted for every selected container.
 
-The title-bar badge opens the shared notification queue with origin, state and
-expandable live output. A **Container actions** submenu in a conversation's ⋮ menu
+The ⋮ menu button carries action state (a running ring, a dot for the most
+severe unread state); its summary rows open the shared notification sheet with
+All/Running/Questions/Failed filters and per-row Answer, Log or Dismiss. A **Container actions** submenu in a conversation's ⋮ menu
 uses the same policy-filtered server actions, confirmation prompts and execution
 path as the card menu; it is hidden when commands are disabled. Commands ask their own confirmations and missing values
 through the prompt-channel dialog; Answer, Cancel and Later mean answer, abort
