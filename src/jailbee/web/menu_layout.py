@@ -54,12 +54,67 @@ SECTIONS: tuple[SectionSpec, ...] = (
     _spec("Lifecycle", "lifecycle", "group", ""),
 )
 
+# The repository menu: create, configure, maintain, then the base image. Its
+# paths sit under "Repository/" so they never meet a container path.
+REPOSITORY_SECTIONS: tuple[SectionSpec, ...] = (
+    _spec("Repository", "new", "group", ""),
+    _spec("Repository/Create", "new", "group", ""),
+    _spec("Repository/Configure", "config", "group", ""),
+    _spec("Repository/Maintenance", "doctor", "group", ""),
+    _spec("Repository/Base image", "base-build", "group", ""),
+)
+
+# The global menu: the all-container actions under a heading; the rest
+# (notifications, accounts, help) are unsectioned rows after it.
+GLOBAL_SECTIONS: tuple[SectionSpec, ...] = (_spec("Containers", "stop-all", "group"),)
+
+_REPOSITORY_SECTION = {
+    "new": "Repository/Create",
+    "new-pr": "Repository/Create",
+    "net egress ls": "Repository/Configure",
+    "agent": "Repository/Configure",
+    "apply": "Repository/Configure",
+    "doctor": "Repository/Maintenance",
+    "disk-usage": "Repository/Maintenance",
+    "prune": "Repository/Maintenance",
+    "base-build": "Repository/Base image",
+}
+
+
+def repository_section(verb: str) -> str:
+    """The repository menu section path of ``verb``."""
+    return _REPOSITORY_SECTION.get(verb, "Repository/Configure")
+
+
+def global_section(verb: str) -> str:
+    """The global menu section path of ``verb``; "" is an unsectioned row."""
+    return "Containers" if verb in {"global-resume", "global-stop-all"} else ""
+
+
+# The global menu's display order; verbs not listed keep their order after these.
+_GLOBAL_ORDER: tuple[str, ...] = (
+    "global-resume",
+    "global-stop-all",
+    "global-queue",
+    "global-accounts",
+    "global-config-edit-global",
+    "global-settings",
+    "global-help",
+    "global-quit",
+)
+
+
+def ordered_global(leaves: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Global ``(label, verb)`` leaves in the browser's display order."""
+    rank = {verb: index for index, verb in enumerate(_GLOBAL_ORDER)}
+    return sorted(leaves, key=lambda leaf: rank.get(leaf[1], len(rank)))
+
 
 def section_descriptors() -> list[dict[str, str]]:
     """`SECTIONS` as the ``ActionMenus.sections`` wire value."""
     return [
         {"path": s["path"], "label": s["label"], "icon": s["icon"], "kind": s["kind"]}
-        for s in SECTIONS
+        for s in (*SECTIONS, *REPOSITORY_SECTIONS, *GLOBAL_SECTIONS)
     ]
 
 
@@ -276,7 +331,7 @@ ICON_KEYS: frozenset[str] = frozenset(
     {
         *_VERB_ICONS.values(),
         *(icon for _, icon in _PREFIX_ICONS),
-        *(spec["icon"] for spec in SECTIONS),
+        *(spec["icon"] for spec in (*SECTIONS, *REPOSITORY_SECTIONS, *GLOBAL_SECTIONS)),
     }
 )
 

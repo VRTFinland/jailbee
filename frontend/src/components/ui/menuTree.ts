@@ -67,3 +67,29 @@ export function actionMenuEntries(items: ActionMenuItem[], sections: MenuSection
     }
     return level(items, "")
 }
+
+/** One row of a menu drawn as a flat list (a drill-in panel rather than popups). */
+export type FlatMenuRow =
+    | {kind: "heading"; label: string; divider: boolean}
+    | {kind: "item"; label: string; divider: boolean; entry: MenuItem}
+    | {kind: "submenu"; label: string; divider: boolean; entry: MenuSubmenu}
+
+/** `entries` as flat rows; `divider` marks a row drawn after a divider, where `Menu` puts one. */
+export function menuRows(entries: MenuEntry[]): FlatMenuRow[] {
+    const rows: FlatMenuRow[] = []
+    function walk(level: MenuEntry[], divider: boolean) {
+        level.forEach((entry, index) => {
+            let pending = (index === 0 && divider) || (index > 0 && (entry.kind === "group" || level[index - 1]!.kind === "group"))
+            if (entry.kind === "group") {
+                if (entry.heading) {
+                    rows.push({kind: "heading", label: entry.heading, divider: pending})
+                    pending = false
+                }
+                walk(entry.items, pending)
+            } else if (entry.kind === "submenu") rows.push({kind: "submenu", label: entry.label, divider: pending, entry})
+            else rows.push({kind: "item", label: entry.label, divider: pending, entry})
+        })
+    }
+    walk(entries, false)
+    return rows
+}

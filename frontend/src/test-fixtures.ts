@@ -14,6 +14,12 @@ export const MENU_SECTIONS: MenuSection[] = [
     {path: "More/Autostart", label: "Autostart", icon: "autostart", kind: "submenu"},
     {path: "More/Settings", label: "", icon: "settings", kind: "group"},
     {path: "Lifecycle", label: "", icon: "lifecycle", kind: "group"},
+    {path: "Repository", label: "", icon: "new", kind: "group"},
+    {path: "Repository/Create", label: "", icon: "new", kind: "group"},
+    {path: "Repository/Configure", label: "", icon: "config", kind: "group"},
+    {path: "Repository/Maintenance", label: "", icon: "doctor", kind: "group"},
+    {path: "Repository/Base image", label: "", icon: "base-build", kind: "group"},
+    {path: "Containers", label: "Containers", icon: "stop-all", kind: "group"},
 ]
 
 /** A deliberately out-of-peer-order orchestration snapshot from the web protocol. */

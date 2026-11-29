@@ -85,7 +85,7 @@ def test_menu_is_at_right_edge_and_does_not_overlap_title(logged_in: Page, width
 @pytest.mark.parametrize("profile", ["normal", "eink"])
 def test_lean_menu_fits_and_preserves_filters(logged_in: Page, profile: str) -> None:
     page = logged_in
-    page.set_viewport_size({"width": 390, "height": 320})
+    page.set_viewport_size({"width": 390, "height": 240})
     page.evaluate("profile => localStorage.setItem('jailbee.displayProfile', profile)", profile)
     page.reload()
     open_quick_settings(page)

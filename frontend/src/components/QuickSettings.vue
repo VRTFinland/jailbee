@@ -15,8 +15,10 @@ import MenuRow from "./ui/MenuRow.vue"
 import Dialog from "./ui/Dialog.vue"
 import ReaderShortcuts from "./ReaderShortcuts.vue"
 import AccountsView from './AccountsView.vue'
-import type {ActionMenuItem} from "../protocol"
-import {menuIcon} from "./ui/menuTree"
+import type {ActionMenuItem, MenuSection} from "../protocol"
+import {actionMenuEntries, menuRows, type MenuEntry, type MenuSubmenu} from "./ui/menuTree"
+import type {IconName} from "./ui/material-symbols/paths"
+import MenuRowList from "./MenuRowList.vue"
 import EgressPanel from './EgressPanel.vue'
 
 const nextTheme = computed<Theme>(() => settings.theme === 'auto' ? 'light' : settings.theme === 'light' ? 'dark' : 'auto')
@@ -28,7 +30,9 @@ function stepScale(direction: -1 | 1) {
 }
 const actionView = ref<'accounts' | 'help' | null>(null)
 const shortcutsOpen = ref(false)
-function globalAction(item: ActionMenuItem) {
+function globalAction(id: string) {
+    const item = globalItems.value.find(entry => entry.id === id)
+    if (!item) return
     void close(false)
     if (item.view === 'notifications' && dashboard) dashboard.state.questionQueueOpen = true
     else if (item.view === 'accounts' || item.view === 'help') actionView.value = item.view
@@ -46,11 +50,95 @@ const dashboard = useDashboard()
 const containerItems = computed(() => props.container ? dashboard?.state.actionMenus[props.container] ?? [] : [])
 const egressOpen = ref(false)
 const {openView} = useContainerViews()
-function containerAction(item: ActionMenuItem) {
-    if (!dashboard || dashboard.state.actionsDisabled || !containerItems.value.includes(item) || item.disabled) return
+// View items (Files, Sessions) open even when commands are disabled; the
+// server then sends nothing else for a container.
+function containerAction(id: string) {
+    const item = containerItems.value.find(entry => entry.id === id)
+    if (!dashboard || !item || item.disabled) return
     void close(false)
     if (item.view === 'egress') egressOpen.value = true
-    else if (!openView(props.container!, item)) dashboard?.runMenuItem(item.id)
+    else if (!openView(props.container!, item) && !dashboard.state.actionsDisabled) dashboard.runMenuItem(item.id)
+}
+const globalItems = computed(() => dashboard && !dashboard.state.actionsDisabled ? dashboard.state.globalActions ?? [] : [])
+// "Containers" is the global menu's server section; described here too so
+// the Show row keeps its group before the first menus message.
+const CONTAINERS_SECTION: MenuSection = {path: "Containers", label: "Containers", icon: "stop-all", kind: "group"}
+const sections = computed(() => {
+    const known = dashboard?.state.menuSections ?? []
+    return known.some(section => section.path === CONTAINERS_SECTION.path) ? known : [...known, CONTAINERS_SECTION]
+})
+// Panel rows that are not server items: their values cannot collide with the
+// server's opaque ids (URL-safe tokens never contain ":").
+const LOCAL_FILTER = "local:filter"
+const LOCAL_SETTINGS = "local:settings"
+const LOCAL_SHORTCUTS = "local:shortcuts"
+const currentFilter = computed(() => filters.find(filter => filter.value === settings.containerFilter) ?? filters[0])
+const localIcons = computed<Record<string, IconName>>(() => ({[LOCAL_FILTER]: currentFilter.value.icon, [LOCAL_SETTINGS]: "settings", [LOCAL_SHORTCUTS]: "keyboard"}))
+function withLocalIcons(entries: MenuEntry[]): MenuEntry[] {
+    return entries.map(entry => entry.kind === "group" || entry.kind === "submenu" ? {...entry, items: withLocalIcons(entry.items)}
+        : Object.hasOwn(localIcons.value, entry.value) ? {...entry, icon: localIcons.value[entry.value]} : entry)
+}
+// The dashboard's global menu: Containers (the filter, then the server's
+// all-container actions), then the remaining global rows with Settings and
+// Keyboard shortcuts placed before Help.
+const dashboardRows = computed(() => {
+    const local = (id: string, label: string, section: string): ActionMenuItem => ({id, label, section, danger: false})
+    const items = [...globalItems.value]
+    const help = items.findIndex(item => item.view === "help")
+    items.splice(help < 0 ? items.length : help, 0, local(LOCAL_SETTINGS, "Settings", ""), local(LOCAL_SHORTCUTS, "Keyboard shortcuts", ""))
+    if (props.context === "containers") items.unshift(local(LOCAL_FILTER, `Show: ${currentFilter.value.label}`, CONTAINERS_SECTION.path))
+    return menuRows(withLocalIcons(actionMenuEntries(items, sections.value)))
+})
+const localAttrs = {[LOCAL_FILTER]: {"data-action": "filter"}, [LOCAL_SETTINGS]: {class: "settings-action"}}
+function selectMain(value: string) {
+    if (value === LOCAL_FILTER) void setView("filter")
+    else if (value === LOCAL_SETTINGS) showSettings()
+    else if (value === LOCAL_SHORTCUTS) showShortcuts()
+    else globalAction(value)
+}
+function selectFilter(value: typeof filters[number]["value"]) {
+    updateSettings({containerFilter: value})
+    void setView("main")
+}
+// The read view's Container › and Actions › submenus drill in place; `path`
+// names the nested submenus entered below the root.
+const submenu = ref<{root: "container" | "global"; path: string[]}>({root: "container", path: []})
+const submenuRoot = computed(() => submenu.value.root === "container"
+    ? {label: "Container", entries: actionMenuEntries(containerItems.value, sections.value)}
+    : {label: "Actions", entries: actionMenuEntries(globalItems.value, sections.value)})
+const submenuLevel = computed(() => {
+    let level = submenuRoot.value
+    for (const label of submenu.value.path) {
+        const next = level.entries.flatMap(function find(entry): MenuSubmenu[] {
+            return entry.kind === "submenu" ? (entry.label === label ? [entry] : []) : entry.kind === "group" ? entry.items.flatMap(find) : []
+        })[0]
+        if (!next) break
+        level = {label: next.label, entries: next.items}
+    }
+    return {label: level.label, rows: menuRows(level.entries)}
+})
+function selectSubmenu(value: string) {
+    if (submenu.value.root === "container") containerAction(value)
+    else globalAction(value)
+}
+function openSubmenu(root: "container" | "global") {
+    submenu.value = {root, path: []}
+    void setView("submenu")
+}
+async function enterSubmenu(label: string) {
+    submenu.value.path.push(label)
+    await refreshView('[data-action="back"]')
+}
+async function leaveSubmenu() {
+    const label = submenu.value.path.pop()
+    if (label === undefined) return setView("main")
+    await refreshView(`[data-submenu="${CSS.escape(label)}"]`)
+}
+async function refreshView(selector: string) {
+    page.value = 0
+    await nextTick()
+    paginate()
+    panel()?.querySelector<HTMLElement>(selector)?.focus()
 }
 const live = computed(() => liveSessions(dashboard?.state.view ?? null))
 const current = computed(() => route.params.prefix && route.params.agent && route.params.sessionId ? {prefix: String(route.params.prefix), agent: String(route.params.agent), id: String(route.params.sessionId)} : null)
@@ -64,16 +152,21 @@ function openSession(session: LiveSession) {
 }
 const openSettings = inject<(trigger: HTMLElement | null) => void>("open-settings", () => {})
 const jumpContext = inject<{prompts: () => PromptRef[]; select: (target: string) => void; register: (opener: ((origin: HTMLElement | null) => void) | null) => void} | null>("quick-jump", null)
-const view = ref<"main" | "jump" | "sessions" | "container-actions">("main")
+type View = "main" | "jump" | "sessions" | "filter" | "submenu"
+const view = ref<View>("main")
 const prompts = computed(() => view.value === "jump" ? jumpContext?.prompts() ?? [] : [])
 let openingOrigin: HTMLElement | null = null
-async function setView(next: "main" | "jump" | "sessions" | "container-actions") {
+const RETURN_TO: Record<View, string> = {
+    main: '[data-action="jump"]', jump: '[data-action="jump"]', sessions: '[data-action="sessions"]', filter: '[data-action="filter"]', submenu: "",
+}
+async function setView(next: View) {
     const returning = view.value
     view.value = next
     page.value = 0
     await nextTick()
     paginate()
-    const target = panel()?.querySelector<HTMLElement>(next !== "main" ? '[data-action="back"]' : returning === "sessions" ? '[data-action="sessions"]' : returning === "container-actions" ? '[data-action="container-actions"]' : '[data-action="jump"]')
+    const origin = returning === "submenu" ? `[data-action="${submenu.value.root === "container" ? "container-actions" : "global-actions"}"]` : RETURN_TO[returning]
+    const target = panel()?.querySelector<HTMLElement>(next !== "main" ? '[data-action="back"]' : origin)
     if (next === "main" && target) {
         const originPage = pages.findIndex(rows => rows.includes(target))
         if (originPage >= 0) { page.value = originPage; showPage() }
@@ -157,9 +250,10 @@ function turn(delta: number) {
     showPage()
     panel()?.focus({preventScroll: true})
 }
+const menuRowsKey = computed(() => JSON.stringify([view.value === "main" ? dashboardRows.value.length : 0, view.value === "submenu" ? submenuLevel.value.rows.length : 0, containerItems.value.length, globalItems.value.length]))
 const sessionRowsKey = computed(() => JSON.stringify((view.value === "sessions" ? groups.value.flatMap(group => group.sessions) : view.value === "main" ? recent.value : []).map(s => [s.prefix, s.agent, s.id, s.state])))
 const promptRowsKey = computed(() => JSON.stringify(prompts.value.map(prompt => prompt.id)))
-watch(() => [sessionRowsKey.value, promptRowsKey.value, props.canJumpToEnd, props.followCount, props.followAttention, settings.showTitleBar], () => {
+watch(() => [sessionRowsKey.value, promptRowsKey.value, menuRowsKey.value, props.canJumpToEnd, props.followCount, props.followAttention, settings.showTitleBar], () => {
     if (open.value) void nextTick(paginate)
 }, {flush: "post"})
 watch(() => [props.context, settings.bodyFontSize, settings.displayProfile, settings.interfaceScale], () => {
@@ -200,7 +294,7 @@ function onKey(event: KeyboardEvent) {
     if (event.key === "Escape" && view.value !== "main") {
         event.preventDefault()
         event.stopImmediatePropagation()
-        void setView("main")
+        void (view.value === "submenu" ? leaveSubmenu() : setView("main"))
         return
     }
     if (settings.displayProfile === "eink" && ["PageDown", "PageUp", "n", "m"].includes(event.key)) {
@@ -236,28 +330,22 @@ onBeforeUnmount(() => {
                 <IconButton icon="remove" :label="`Interface scale: ${settings.interfaceScale}%. Decrease scale`" :disabled="scaleIndex === 0" @click="stepScale(-1)" />
                 <IconButton icon="add" :label="`Interface scale: ${settings.interfaceScale}%. Increase scale`" :disabled="scaleIndex === INTERFACE_SCALES.length - 1" @click="stepScale(1)" />
             </div>
-            <template v-if="context">
-                <div v-if="context === 'containers'" role="group" aria-label="Container filter">
-                    <MenuRow action v-for="filter in filters" :key="filter.value" type="button" class="menu-row" :icon="filter.icon" :selected="settings.containerFilter === filter.value"
-                        :aria-label="filter.label" :title="filter.label" :aria-pressed="settings.containerFilter === filter.value"
-                        @click="updateSettings({containerFilter: filter.value})">{{ filter.label }}</MenuRow>
-                </div>
-                <template v-else>
-                    <MenuRow v-for="session in recent" :key="`${session.prefix}:${session.agent}:${session.id}`" action type="button" class="menu-row session-row" @click="openSession(session)">
+            <!-- Ticket 05: notification summary rows go above the display shortcuts. -->
+            <template v-if="context === 'session'">
+                <div role="group" aria-label="Sessions">
+                    <MenuRow v-for="(session, index) in recent" :key="`${session.prefix}:${session.agent}:${session.id}`" action type="button" class="menu-row session-row" :section-start="index === 0" @click="openSession(session)">
                         <StatusChip v-bind="agentStatus(session.state)!" icon-only aria-hidden="true" /><span><span>{{ session.title }}</span> <small>{{ session.container }} · {{ agentStatus(session.state)?.label }}</small></span>
                     </MenuRow>
-                    <MenuRow action type="button" class="menu-row" icon="chat" data-action="sessions" @click="setView('sessions')">More sessions <span v-if="waiting" class="waiting-badge">{{ waiting }} waiting</span></MenuRow>
+                    <MenuRow action type="button" class="menu-row" icon="chat" data-action="sessions" :section-start="!recent.length" @click="setView('sessions')">More sessions <span v-if="waiting" class="waiting-badge">{{ waiting }} waiting</span></MenuRow>
                     <MenuRow v-if="!settings.showTitleBar && canJumpToEnd" action type="button" class="menu-row" icon="end" :aria-label="jumpEndLabel" @click="close(); emit('jump-to-end')">{{ jumpEndLabel }}</MenuRow>
                     <MenuRow action type="button" class="menu-row" icon="jump" data-action="jump" @click="showJump">Jump to…</MenuRow>
-                    <MenuRow v-if="dashboard && !dashboard.state.actionsDisabled && containerItems.length" action type="button" class="menu-row" icon="deployed-code" data-action="container-actions" @click="setView('container-actions')">Container actions</MenuRow>
-                </template>
+                </div>
+                <MenuRow v-if="containerItems.length" action type="button" class="menu-row submenu-row" icon="deployed-code" data-action="container-actions" section-start @click="openSubmenu('container')"><span class="submenu-label">Container</span><Icon name="forward" size="small" /></MenuRow>
+                <MenuRow v-if="globalItems.length" action type="button" class="menu-row submenu-row" icon="menu" data-action="global-actions" :section-start="!containerItems.length" @click="openSubmenu('global')"><span class="submenu-label">Actions</span><Icon name="forward" size="small" /></MenuRow>
+                <MenuRow action type="button" class="menu-row settings-action" icon="settings" section-start @click="showSettings">Settings</MenuRow>
+                <MenuRow action type="button" class="menu-row" icon="keyboard" @click="showShortcuts">Keyboard shortcuts</MenuRow>
             </template>
-            <div v-if="dashboard && !dashboard.state.actionsDisabled" role="group" aria-label="Actions">
-                <MenuRow class="menu-row" section-start>Actions</MenuRow>
-                <MenuRow v-for="item in dashboard.state.globalActions" :key="item.id" action type="button" class="menu-row" :icon="menuIcon(item.icon)" @click="globalAction(item)">{{ item.label }}</MenuRow>
-            </div>
-            <MenuRow action type="button" class="menu-row" icon="keyboard" @click="showShortcuts">Keyboard shortcuts</MenuRow>
-            <MenuRow action type="button" class="menu-row settings-action" icon="settings" @click="showSettings">Settings</MenuRow>
+            <MenuRowList v-else :rows="dashboardRows" leading-divider :item-attrs="localAttrs" @select="selectMain" />
             </template>
             <template v-else-if="view === 'jump'">
                 <MenuRow action type="button" class="menu-row" data-action="back" @click="setView('main')"><Icon name="back" /> Jump to</MenuRow>
@@ -266,9 +354,17 @@ onBeforeUnmount(() => {
                 <MenuRow action type="button" class="menu-row" icon="end" @click="selectJump('end')">End</MenuRow>
                 <MenuRow v-for="prompt in prompts" :key="prompt.id" action type="button" class="menu-row prompt-row" :title="prompt.text" @click="selectJump(`entry:${prompt.id}`)"><span>{{ prompt.text }}</span></MenuRow>
             </template>
-            <template v-else-if="view === 'container-actions'">
-                <MenuRow action type="button" class="menu-row" data-action="back" @click="setView('main')"><Icon name="back" /> Container actions</MenuRow>
-                <MenuRow v-for="item in containerItems" :key="item.id" action type="button" class="menu-row" :icon="menuIcon(item.icon)" :disabled="item.disabled" @click="containerAction(item)">{{ item.label }}</MenuRow>
+            <template v-else-if="view === 'submenu'">
+                <MenuRow action type="button" class="menu-row" data-action="back" @click="leaveSubmenu"><Icon name="back" /> {{ submenuLevel.label }}</MenuRow>
+                <MenuRowList :rows="submenuLevel.rows" @select="selectSubmenu" @open="enterSubmenu" />
+            </template>
+            <template v-else-if="view === 'filter'">
+                <MenuRow action type="button" class="menu-row" data-action="back" @click="setView('main')"><Icon name="back" /> Show</MenuRow>
+                <div role="group" aria-label="Container filter">
+                    <MenuRow action v-for="filter in filters" :key="filter.value" type="button" class="menu-row" :icon="filter.icon" :selected="settings.containerFilter === filter.value"
+                        :aria-label="filter.label" :title="filter.label" :aria-pressed="settings.containerFilter === filter.value"
+                        @click="selectFilter(filter.value)">{{ filter.label }}</MenuRow>
+                </div>
             </template>
             <template v-else>
                 <MenuRow action type="button" class="menu-row" data-action="back" @click="setView('main')"><Icon name="back" /> More sessions</MenuRow>
@@ -311,6 +407,7 @@ onBeforeUnmount(() => {
 .session-row > span:last-child { min-width: 0; flex: 1; }
 .session-row > span:last-child > span, .session-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .waiting-badge { margin-left: auto; padding: var(--md-space-4) var(--md-space-8); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-full); background: var(--md-primary-container); color: var(--md-on-primary-container); font-size: var(--md-type-label-small-size); white-space: nowrap; }
+.submenu-label { flex: 1; min-width: 0; }
 .prompt-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-pages { display: flex; align-items: center; justify-content: space-between; padding-top: var(--md-space-8); }
 </style>
