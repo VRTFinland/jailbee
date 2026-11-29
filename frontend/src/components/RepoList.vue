@@ -6,7 +6,6 @@ import type {FrontPageView} from "../protocol"
 import {settings, updateSettings} from "../settings"
 import Button from "./ui/Button.vue"
 import ContainerCard from "./ui/ContainerCard.vue"
-import AttentionBanner from "./ui/AttentionBanner.vue"
 import RepoCounts from "./ui/RepoCounts.vue"
 import {cardStatus} from "./ui/status"
 import type {ContainerRow} from "../protocol"
@@ -146,7 +145,6 @@ function escapeSelection(event: KeyboardEvent) {
 }
 onMounted(() => window.addEventListener('keydown', escapeSelection))
 onBeforeUnmount(() => window.removeEventListener('keydown', escapeSelection))
-const waitingRows = computed(() => ordered.value.flatMap(repo => repo.containers.filter(row => cardStatus(row).status === 'waiting')))
 function counts(rows: ContainerRow[]) {
     const states = rows.map(row => cardStatus(row).status)
     return {waiting: states.filter(state => state === 'waiting').length,
@@ -156,7 +154,6 @@ function counts(rows: ContainerRow[]) {
 </script>
 
 <template>
-    <AttentionBanner v-if="showHeadings && waitingRows.length" :count="waitingRows.length" :name="waitingRows[0].name" />
     <p v-if="showFilterNotice && settings.containerFilter !== 'all'" class="filter-notice muted" role="status">Showing: {{ settings.containerFilter === 'active' ? 'Active' : 'Running' }} · <Button variant="text" @click="updateSettings({containerFilter: 'all'})">show all</Button></p>
     <p v-if="repos.length === 0" class="muted">{{ settings.containerFilter === 'all' ? 'No repositories.' : 'No matching containers.' }}</p>
     <section v-for="repo in repos" :key="repo.prefix" class="repo" :data-repo="repo.prefix">

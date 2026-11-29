@@ -9,7 +9,6 @@ import type {SocketHandlers} from '../socket'
 import {reloadSettings} from '../settings'
 import ContainerActions from './ContainerActions.vue'
 import QuickSettings from './QuickSettings.vue'
-import ActionStatus from './ActionStatus.vue'
 import CommandQuestions from './CommandQuestions.vue'
 
 config.global.stubs.DialogPortal = {template: '<slot />'}
@@ -28,7 +27,7 @@ it('offers the card actions in the conversation and displays their shared confir
     handlers.onMessage({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false, sections: MENU_SECTIONS, containers: {box: items}})
     const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
     await router.push('/')
-    const wrapper = mount({components: {ContainerActions, QuickSettings, ActionStatus, CommandQuestions}, template: '<ContainerActions name="box" /><QuickSettings context="session" container="box" /><ActionStatus /><CommandQuestions />'}, {attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    const wrapper = mount({components: {ContainerActions, QuickSettings, CommandQuestions}, template: '<ContainerActions name="box" /><QuickSettings context="session" container="box" /><CommandQuestions />'}, {attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
     try {
         await wrapper.get('[aria-label="Actions for box"]').trigger('click')
         await flushPromises()

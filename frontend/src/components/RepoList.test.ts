@@ -70,18 +70,18 @@ describe("RepoList", () => {
         expect(wrapper.text()).not.toMatch(/[└⑂]/)
     })
 
-    it("summarizes waiting containers and links to the first waiting session", async () => {
+    it("counts waiting containers in the heading without a page banner", async () => {
         const wrapper = mountList()
         const [first, second] = view.repos[0].containers
         const card = {sessions: [{agent: "codex", state: "waiting", activity_age_seconds: 1}, {agent: "claude", state: "waiting", activity_age_seconds: 2}], cpu: {percent: null, limit_cores: null, load_level: "ok" as const}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok" as const}, git: {ahead: null, behind: null}}
         await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [{...first, agent: "busy", card}, {...second, agent: "error:quota"}]}]}})
-        expect(wrapper.get('a[href="/containers/alpha-1"]').text()).toContain("1 waiting for you")
+        expect(wrapper.text()).not.toContain("1 waiting for you")
         expect(wrapper.get("h2").text()).toContain("1 waiting")
         expect(wrapper.get("h2").text()).not.toContain("working")
         expect(wrapper.get("h2").text()).toContain("1 error")
     })
 
-    it("updates the banner when waiting sessions appear or disappear", async () => {
+    it("updates the heading when waiting sessions appear or disappear", async () => {
         const wrapper = mountList()
         const [first, second] = view.repos[0].containers
         await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [{...first, agent: null}, second]}]}})
@@ -89,12 +89,10 @@ describe("RepoList", () => {
         const sessions = [{agent: "codex", state: "waiting", activity_age_seconds: 1}]
         const card = {sessions, cpu: {percent: null, limit_cores: null, load_level: "ok" as const}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok" as const}, git: {ahead: null, behind: null}}
         await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [{...first, agent: null, card}, {...second, agent: "waiting", card}]}]}})
-        const banner = wrapper.findAll('a[href="/containers/alpha-1"]').find(link => link.text().includes("waiting for you"))!
-        expect(banner.text()).toContain("2 waiting for you")
         expect(wrapper.get("h2").text()).toContain("2 waiting")
     })
 
-    it('uses waiting-first precedence for the ring, banner and heading with mixed sessions', async () => {
+    it('uses waiting-first precedence for the ring and heading with mixed sessions', async () => {
         const wrapper = mountList()
         const first = view.repos[0].containers[0]
         const card = {sessions: [{agent: 'one', state: 'error:quota', activity_age_seconds: 1}, {agent: 'two', state: 'waiting', activity_age_seconds: 2}], cpu: {percent: null, limit_cores: null, load_level: 'ok' as const}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok' as const}, git: {ahead: null, behind: null}}
@@ -104,7 +102,6 @@ describe("RepoList", () => {
         expect(wrapper.get('[data-ring-status]').attributes('data-ring-status')).toBe('waiting')
         expect(wrapper.get('.state-word').text()).toBe('waiting for you')
         expect(wrapper.findComponent({name: 'ListRow'}).props('attention')).toBeFalsy()
-        expect(wrapper.text()).toContain('1 waiting for you')
     })
 
     it("keeps surviving cards in reading order across snapshots and filter changes", async () => {

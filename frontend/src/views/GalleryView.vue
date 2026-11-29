@@ -35,7 +35,6 @@ import AgentTimeline from "../components/ui/AgentTimeline.vue"
 import DetailsPopover from "../components/ui/DetailsPopover.vue"
 import type {ContainerDetailsView, MenuSection} from "../protocol"
 import type {MenuEntry} from "../components/ui/menuTree"
-import AttentionBanner from "../components/ui/AttentionBanner.vue"
 import RepoCounts from "../components/ui/RepoCounts.vue"
 import type {ContainerRow} from "../protocol"
 import StatusChip, {STATUS_NAMES} from "../components/ui/StatusChip.vue"
@@ -336,7 +335,6 @@ function typeStyle(token: string): Record<string, string> {
 
                     <div class="group">
                         <h3 class="group-title">Page summary</h3>
-                        <AttentionBanner :count="2" name="sample-waiting" />
                         <RepoCounts :waiting="2" :working="3" :error="1" />
                     </div>
 

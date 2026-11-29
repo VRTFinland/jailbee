@@ -499,7 +499,7 @@ describe("App", () => {
         expect(emptied.text()).not.toContain('restart alpha')
     })
 
-    it('freezes e-ink queue output until explicit update and suppresses completion notices', async () => {
+    it('freezes e-ink log output until explicit update and records no completion notice', async () => {
         setToken('tok')
         settings.displayProfile = 'eink'
         const {wrapper, sockets, dashboard} = await mountAt('/')
@@ -525,7 +525,6 @@ describe("App", () => {
         push({type: 'action_state', v: 16, entries: [{...entry, state: 'done', finished: true, output: 'old\nnew\nlast\n'}]})
         await flushPromises()
         expect(queue.get('pre').text()).toBe('old\nnew')
-        expect(wrapper.find('.action-notice').exists()).toBe(false)
         expect(dashboard.state.actionNotice).toBeNull()
         await queue.findAll('button').find(b => b.text() === 'Continue in background')!.trigger('click')
         await flushPromises()
@@ -654,7 +653,6 @@ describe("App", () => {
         expect(dialog.get('pre').text()).toContain('live')
         push({type: 'action_state', v: 16, entries: [{...entry, state: 'done', finished: true}]})
         await flushPromises()
-        expect(wrapper.find('.action-notice').exists()).toBe(false)
     })
 
     it('renders ANSI chunks as safe token spans, strips controls and highlights diff lines', async () => {

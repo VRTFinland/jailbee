@@ -30,7 +30,6 @@ import {
     type UserNotification,
 } from "./protocol"
 import type {SocketHandlers} from "./socket"
-import {settings} from './settings'
 
 export interface SocketLike {
     start(): void
@@ -61,6 +60,7 @@ export interface DashboardState {
     /** The notification sheet's filter chip, chosen by the menu's summary rows too. */
     notificationFilter: NotificationFilter
     questionSending: boolean
+    /** The last request the server refused, until dismissed in the notification sheet. */
     actionNotice: string | null
     activeAction: number | null
     expandedActions: Record<number, boolean>
@@ -174,7 +174,6 @@ export class Dashboard {
     private actionSerial = 0
     private readonly actionRequests = new Set<string>()
     private readonly actionRuns = new Set<number>()
-    private readonly actionFinished = new Set<number>()
     private readonly actionOpened = new Set<number>()
     private socket: SocketLike | null = null
     private attention: Omit<QuestionAttention, 'type' | 'v'> | null = null
@@ -444,10 +443,6 @@ export class Dashboard {
                 this.state.expandedActions[entry.entry_id] = true
                 this.state.activeAction = entry.entry_id
                 this.state.questionQueueOpen = false
-            }
-            if (entry.finished && this.actionRuns.has(entry.entry_id) && !this.actionFinished.has(entry.entry_id)) {
-                this.actionFinished.add(entry.entry_id)
-                if (settings.displayProfile !== 'eink' && !opensOutput(entry.argv)) this.state.actionNotice = `${entry.argv.join(" ")} ${entry.state === "done" ? "completed" : "failed"}`
             }
         }
     }
