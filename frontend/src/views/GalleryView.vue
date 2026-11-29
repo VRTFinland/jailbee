@@ -3,7 +3,7 @@
 // checked against. Each panel scopes one theme and one display profile, so the
 // whole system is judged on one screen. Behind login; linked from no menu.
 // Portalled overlays preserve the sample panel's theme and display profile.
-import {reactive} from "vue"
+import {reactive, ref} from "vue"
 import AnswerPanel from "../components/ui/AnswerPanel.vue"
 import ReaderShortcuts from "../components/ReaderShortcuts.vue"
 import AgentComposer from "../components/AgentComposer.vue"
@@ -25,6 +25,8 @@ import MenuRow from "../components/ui/MenuRow.vue"
 import Select from "../components/ui/Select.vue"
 import Icon from "../components/ui/Icon.vue"
 import IconButton from "../components/ui/IconButton.vue"
+import MenuButton from "../components/ui/MenuButton.vue"
+import FilterChips from "../components/ui/FilterChips.vue"
 import ListRow from "../components/ui/ListRow.vue"
 import ContainerCard from "../components/ui/ContainerCard.vue"
 import ContainerDetails from "../components/ui/ContainerDetails.vue"
@@ -89,6 +91,7 @@ const TYPE_ROLES = ["title", "body", "label"].flatMap((role) =>
 )
 
 const BUTTON_VARIANTS = ["primary", "tonal", "text", "danger", "error"] as const
+const notificationFilter = ref<"all" | "running" | "questions" | "failed">("all")
 
 /** The one live sample switch of each panel, keyed by panel. */
 const followLive = reactive<Record<string, boolean>>(Object.fromEntries(
@@ -258,6 +261,20 @@ function typeStyle(token: string): Record<string, string> {
                             <IconButton icon="settings" label="Settings (disabled)" disabled />
                             <IconButton icon="chat" label="Message agent (row target)" variant="tonal" target="row" />
                         </div>
+                    </div>
+
+                    <div class="group" data-group="notification-trigger">
+                        <h3 class="group-title">Notification trigger</h3>
+                        <div class="samples">
+                            <MenuButton label="Menu, quiet" />
+                            <MenuButton label="Menu, 1 finished" severity="info" />
+                            <MenuButton label="Menu, 1 question waiting" severity="attention" />
+                            <MenuButton label="Menu, 1 failed" severity="failed" />
+                            <MenuButton label="Menu, 1 running" running />
+                            <MenuButton label="Menu, 1 running, 1 question waiting" running severity="attention" />
+                            <MenuButton label="Menu (tonal), 1 failed" variant="tonal" severity="failed" />
+                        </div>
+                        <FilterChips v-model="notificationFilter" label="Filter notifications sample" :options="[{value: 'all', label: 'All'}, {value: 'running', label: 'Running', count: 2}, {value: 'questions', label: 'Questions', count: 1}, {value: 'failed', label: 'Failed', count: 1}]" />
                     </div>
 
                     <div class="group">
