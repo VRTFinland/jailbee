@@ -317,7 +317,9 @@ def test_settings_and_profile_are_independent_of_instructions(make_cfg, tmp_path
 
 
 @pytest.mark.parametrize("unattended", [True, False])
-def test_managed_settings_name_the_recording_statusline(make_cfg, tmp_path, monkeypatch, unattended):
+def test_managed_settings_name_the_recording_statusline(
+    make_cfg, tmp_path, monkeypatch, unattended
+):
     from tests.conftest import with_agent
 
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))

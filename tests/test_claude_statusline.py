@@ -56,9 +56,7 @@ def payload(project: Path | None = None) -> bytes:
 
 def user_line(path: Path, command: str, **extra: object) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps({"statusLine": {"type": "command", "command": command, **extra}})
-    )
+    path.write_text(json.dumps({"statusLine": {"type": "command", "command": command, **extra}}))
 
 
 def test_records_the_window_and_runs_the_users_own_line_with_the_same_input(
