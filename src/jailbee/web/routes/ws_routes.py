@@ -346,10 +346,17 @@ async def _receive(
                                 card = card_settings.normalize(message.card)
                                 popup = card_settings.normalize(message.popup)
                                 await run_in_threadpool(
-                                    card_settings.save, ctx.deps.engine, card, popup
+                                    card_settings.save,
+                                    ctx.deps.engine,
+                                    card,
+                                    popup,
+                                    message.sync,
                                 )
                             card, popup = await run_in_threadpool(
                                 card_settings.load, ctx.deps.engine
+                            )
+                            sync = await run_in_threadpool(
+                                card_settings.load_sync, ctx.deps.engine
                             )
                             result = CardSettings(
                                 request_id=message.request_id
@@ -369,6 +376,7 @@ async def _receive(
                                 ],
                                 card=card,
                                 popup=popup,
+                                sync=sync,
                             )
                             if isinstance(message, SetCardSettings):
                                 for listener, check in tuple(ctx.card_listeners.items()):

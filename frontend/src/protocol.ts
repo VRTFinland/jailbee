@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 25
+export const PROTOCOL_VERSION = 26
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent'
 export interface UserNotification {
@@ -59,10 +59,11 @@ export interface ContainerDetailsView {
 export interface ContainerDetails {type: "container_details"; v: number; request_id: string; details: ContainerDetailsView}
 export interface ContainerDetailsError {type: "container_details_error"; v: number; request_id: string; message: string}
 export interface CardField {name: string; label: string; card_default: boolean; popup_default?: boolean; card_available?: boolean}
-export interface CardSettings {type: "card_settings"; v: number; request_id?: string | null; fields: CardField[]; card: string[] | null; popup: string[] | null}
+export type SyncVariant = "target" | "host"
+export interface CardSettings {type: "card_settings"; v: number; request_id?: string | null; fields: CardField[]; card: string[] | null; popup: string[] | null; sync?: SyncVariant}
 export interface CardSettingsError {type: "card_settings_error"; v: number; message: string}
 export interface GetCardSettings {type: "get_card_settings"; v: number}
-export interface SetCardSettings {type: "set_card_settings"; v: number; request_id?: string; card: string[] | null; popup: string[] | null}
+export interface SetCardSettings {type: "set_card_settings"; v: number; request_id?: string; card: string[] | null; popup: string[] | null; sync?: SyncVariant | null}
 export interface GetActionState {type: 'get_action_state'; v: number}
 export interface GetActionMenus {type: "get_action_menus"; v: number}
 export interface RunMenuItem {type: "run_menu_item"; v: number; request_id: string; item_id: string}
