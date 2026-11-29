@@ -1014,8 +1014,8 @@ Full setup and limits:
 
 Host-global `remote.web.commands` defaults to `mode: full`, as for SSH;
 `mode: disabled` makes the web dashboard read-only. Its card and repository menus and quick-settings Actions section are
-server-built from that policy. The title-bar badge opens the shared action
-queue; command questions use a dialog, with Cancel to abort and Later to leave
+server-built from that policy. The title-bar queue icon (shown while the queue is non-empty; otherwise
+Quick settings > Notifications) opens the shared action queue; command questions use a dialog, with Cancel to abort and Later to leave
 pending on this tab. Any permitted dashboard can answer, first answer wins.
 Critical actions open expanded output; closing the browser leaves work running.
 Shift/Ctrl-click or long-press selects cards for permitted bulk actions.

@@ -316,8 +316,10 @@ A read-only question explains why it cannot be answered here. Repo-free actions
 such as Stop all are hidden entirely if they could touch repositories excluded
 from this browser's current scope, including their output and questions.
 
-The title-bar badge counts running actions and actions needing attention.
-Open it for the shared notification queue, a desktop drawer or phone sheet.
+While the queue holds entries or questions, a title-bar icon opens it; its
+badge counts actions needing attention, otherwise running actions, and its
+tooltip gives both. An empty queue shows no title-bar icon; **Notifications**
+in Quick settings opens it. The queue is shared, a desktop drawer or phone sheet.
 Each entry names its command, target, origin device and state. Expand it for
 live output; dismiss a finished entry or clear finished entries together.
 Merge, push-and-merge, pull and PR push open their expanded output immediately;
