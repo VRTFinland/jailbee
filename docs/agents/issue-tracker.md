@@ -47,6 +47,12 @@ it). Never run `gh issue create|edit|comment|close|reopen` or a mutating
 
 ## Local tickets
 
+Writing a spec or tickets: load `/to-spec` (spec from a grilling) or
+`/to-tickets` (spec → tickets) first. Both are user-invocable
+`mattpocock-skills` absent from the agent's skill listing; their templates and
+the vertical-slice quiz live only there. A pre-commit hook in
+`.local/tickets/` checks the layout below.
+
 Umbrella issues and specs live on GitHub. The implementable tickets that
 `/to-tickets` splits a spec into live in `.local/tickets/`, so a breakdown of a
 dozen or more tickets does not flood the tracker or need host-side label
