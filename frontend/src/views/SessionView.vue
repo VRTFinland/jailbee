@@ -928,15 +928,16 @@ watch(
     line-height: 1.3;
     margin: var(--md-space-24) 0 var(--md-space-8);
 }
+/* One step below the scale's natural h1-h3 mapping: a transcript is a conversation. */
 .prose :deep(h1) {
-    font-size: var(--md-type-title-large-size);
+    font-size: var(--md-type-title-medium-size);
 }
 .prose :deep(h2) {
-    font-size: var(--md-type-title-medium-size);
+    font-size: var(--md-type-title-small-size);
 }
 .prose :deep(h3),
 .prose :deep(h4) {
-    font-size: var(--md-type-title-small-size);
+    font-size: var(--md-type-body-medium-size);
 }
 .prose :deep(a) {
     color: var(--md-primary);
