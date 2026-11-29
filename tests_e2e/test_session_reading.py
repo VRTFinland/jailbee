@@ -160,6 +160,8 @@ def test_end_follow_and_new_messages_restore_follow(
         page.get_by_role("switch", name="Follow new messages on e-ink").check()
         page.go_back()
         expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
+        # Returning from settings re-subscribes; fire only the new watch.
+        wait_until(lambda: len(server.watches.open) == 1)
     # Opening the reader already lands at the transcript end.
     expect(page.locator(".jump-latest")).to_have_count(0)
 
