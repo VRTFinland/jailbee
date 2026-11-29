@@ -58,6 +58,10 @@ def open_quick_settings(page: Page) -> None:
     expect(panel).to_be_visible()
 
 
+# The container filter choices, behind the global menu's "Show: …" row.
+FILTER_CHOICES = {("button", "All"), ("button", "Running"), ("button", "Active")}
+
+
 def reveal_setting(page: Page, role: str, name: str) -> None:
     """Reveal a settings drawer control or page through the quick menu."""
     if (role, name) == ("button", "Log out"):
@@ -76,9 +80,6 @@ def reveal_setting(page: Page, role: str, name: str) -> None:
         _page_to(panel, show)
         show.click()
     _page_to(panel, target)
-
-
-FILTER_CHOICES = {("button", "All"), ("button", "Running"), ("button", "Active")}
 
 
 def _page_to(panel: Locator, target: Locator) -> None:
