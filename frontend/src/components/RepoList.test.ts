@@ -215,7 +215,8 @@ describe("RepoList", () => {
             await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [
                 {...view.repos[0].containers[0], state, phase: null, agent: null},
             ]}]}})
-            expect(wrapper.find(".status-chip").exists()).toBe(false)
+            // Only the title row's plain state pill, no separate status chip.
+            expect(wrapper.find(".status-chip:not([data-plain])").exists()).toBe(false)
             expect(wrapper.get(".ring").attributes("aria-label")).toBe("Show details for 1")
             expect(wrapper.get(".state-word").text()).toBe(state.toLowerCase())
         }
@@ -395,7 +396,7 @@ describe("RepoList", () => {
         expect(rows[0].get('.state-word').text()).toBe("waiting for you")
         expect(rows[0].find('[data-status="waiting"]').exists()).toBe(false)
         expect(rows[1].attributes("data-agent")).toBeUndefined()
-        expect(rows[1].find('.status-chip:not([data-status="stopped"])').exists()).toBe(false)
+        expect(rows[1].find('.status-chip:not([data-status="stopped"]):not([data-plain])').exists()).toBe(false)
     })
 
     it("words an API-error agent state and styles it like a waiting one", async () => {

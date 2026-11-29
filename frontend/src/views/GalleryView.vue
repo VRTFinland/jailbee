@@ -354,6 +354,7 @@ function typeStyle(token: string): Record<string, string> {
                             <StatusChip status="unknown" label="Error" />
                             <StatusChip status="idle" label="idle 5m" emphasis />
                             <StatusChip status="busy" label="working" pulse />
+                            <StatusChip status="running" plain>running · 3 h</StatusChip>
                             <StatusChip status="waiting" icon-only />
                         </div>
                     </div>

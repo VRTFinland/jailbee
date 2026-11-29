@@ -6,6 +6,7 @@ import {createMemoryHistory, createRouter} from "vue-router"
 import {createAppRouter} from "../../router"
 import {PROTOCOL_VERSION, type ClientMessage, type ContainerRow} from "../../protocol"
 import ContainerCard from "./ContainerCard.vue"
+import StatusChip from "./StatusChip.vue"
 import SettingsPanel from "../SettingsPanel.vue"
 import {getByRole} from "@testing-library/dom"
 import {MENU_SECTIONS} from "../../test-fixtures"
@@ -484,6 +485,14 @@ describe("ContainerCard", () => {
         const card = render({...row, agent, card: {...row.card!, sessions: [{agent: 'one', state: agent, activity_age_seconds: 1}]}})
         expect(card.get(".state-word").text()).toBe(label)
         expect(card.find(".ring svg").exists()).toBe(true)
+    })
+    it("draws the title row's state and age as a plain StatusChip pill", () => {
+        const card = render(row)
+        const pill = card.findAllComponents(StatusChip).find(chip => chip.props("plain"))
+        expect(pill, "state pill").toBeDefined()
+        expect(pill!.find("svg").exists()).toBe(false)
+        expect(pill!.get(".state-word").text()).toBe(card.get(".state-word").text())
+        expect(card.get(".heading").element.contains(pill!.element)).toBe(true)
     })
     it.each(["Running", "Frozen", "Stopped"])("words container state %s without an agent", state => {
         expect(render({...row, agent: null, state, card: {...row.card!, sessions: []}}).get(".state-word").text()).toBe(state.toLowerCase())
