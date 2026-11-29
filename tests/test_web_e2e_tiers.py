@@ -8,6 +8,7 @@ import ast
 import os
 import shlex
 import subprocess
+import sys
 from pathlib import Path
 
 import yaml
@@ -81,8 +82,14 @@ def test_only_the_gallery_module_is_in_the_snapshot_tier():
 
 
 def test_the_snapshot_marker_is_registered():
-    conftest = (ROOT / "tests_e2e/conftest.py").read_text(encoding="utf-8")
-    assert '"markers", "snapshots:' in conftest
+    markers = subprocess.run(
+        [sys.executable, "-m", "pytest", "tests_e2e", "--markers", "-p", "no:cacheprovider"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert "@pytest.mark.snapshots:" in markers
 
 
 def test_web_ci_runs_the_full_tier():

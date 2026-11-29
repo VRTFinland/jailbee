@@ -13,10 +13,14 @@ from playwright.sync_api import Locator, Page, expect
 
 from tests_e2e.image_snapshots import assert_image_matches
 
-# The full tier only (`make web-e2e-full`): one case is ~90 s even on an idle
-# worker, mostly Chrome capturing beyond the viewport of the 24-panel gallery,
-# and a loaded host can more than triple that.
-pytestmark = [pytest.mark.snapshots, pytest.mark.timeout(600)]
+# The full tier only (`make web-e2e-full`), the whole module: every test here
+# captures the 24-panel gallery beyond the viewport (~2 s per group). The
+# capture-helper checks guard only this module's capture code, whose changes
+# already call for the full tier, and one of them compares a reference PNG.
+pytestmark = pytest.mark.snapshots
+# A gallery case is ~90 s even on an idle worker; a loaded host can more than
+# triple that, past the suite's 300 s default.
+_LONG_CAPTURE = pytest.mark.timeout(600)
 
 
 def capture_overlay(page: Page, overlay: Locator) -> bytes:
@@ -169,6 +173,7 @@ _GALLERY_CASES = [
 _BLUE_PHONE_KEPT = {"390-blue-e-ink-normal-container-cards.png"}
 
 
+@_LONG_CAPTURE
 @pytest.mark.parametrize(("width", "theme", "profile", "palette"), _GALLERY_CASES)
 def test_gallery_snapshot(
     logged_in: Page,
@@ -389,6 +394,7 @@ def test_group_capture_is_stable_at_fractional_document_offsets(
         )
 
 
+@_LONG_CAPTURE
 @pytest.mark.parametrize("width", [390, 1280])
 def test_overlay_capture_matches_visible_portal_after_long_gallery_scroll(
     logged_in: Page, width: int

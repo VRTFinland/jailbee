@@ -7,8 +7,10 @@ Incus or agent is needed. Dependencies belong to the `e2e` uv group.
 
 ## Tiers
 
-`make web-e2e` is the everyday tier: every test except the gallery screenshot
-comparisons in `test_gallery_snapshots.py` (marker `snapshots`).
+`make web-e2e` is the everyday tier: every test except the whole
+`test_gallery_snapshots.py` module (marker `snapshots`): the gallery
+screenshot comparisons and the checks of their capture helpers, which also
+capture the full gallery and matter only when that capture code changes.
 `make web-e2e-full` runs every test, and is what CI runs. Use it for visual
 changes (styles, design tokens, primitives, `GalleryView.vue`), for changes to
 the capture or comparison code (`test_gallery_snapshots.py`,

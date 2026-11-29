@@ -108,7 +108,7 @@ web-e2e-full:
 web-e2e-snapshots:
 	$(MAKE) web
 	@output=$$(mktemp -d); trap 'rm -rf "$$output"' EXIT; \
-		uv run --group e2e pytest tests_e2e/test_gallery_snapshots.py -q --timeout 300 \
+		uv run --group e2e pytest tests_e2e/test_gallery_snapshots.py -q --timeout 600 \
 		--update-gallery-snapshots -p no:cacheprovider --output "$$output"
 
 # Render every session and subagent of a Claude home in the web dashboard and
