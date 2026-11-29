@@ -66,8 +66,8 @@ onBeforeUnmount(() => {
 .title-bar { position: sticky; top: var(--app-banner-height, 0); z-index: var(--md-layer-sticky); display: flex; align-items: center; box-sizing: border-box; height: var(--title-bar-height); padding-inline: var(--md-space-12) var(--md-space-4); background: var(--md-surface-container); border-bottom: 1px solid var(--md-outline-variant); min-width: 0; }
 .breadcrumbs { container-type: inline-size; display: flex; align-items: center; flex: 1; min-width: 0; overflow: hidden; }
 .breadcrumbs a { display: flex; align-items: center; height: var(--title-bar-height); overflow: hidden; white-space: nowrap; color: var(--md-on-surface-variant); font-size: var(--md-type-body-medium-size); text-decoration: none; }
-.breadcrumbs a.logo { flex: none; min-width: 0; max-width: none; justify-content: center; width: 32px; }
-.logo img { display: block; width: 28px; height: 28px; object-fit: contain; }
+.breadcrumbs a.logo { flex: none; min-width: 0; max-width: none; justify-content: center; width: var(--md-space-32); }
+.logo img { display: block; width: calc(var(--md-icon-large) - var(--md-space-4)); height: calc(var(--md-icon-large) - var(--md-space-4)); object-fit: contain; }
 /* The mark is a grey-and-amber illustration; e-ink shows it in greyscale. */
 [data-theme="eink"] .logo img,
 [data-profile="eink"] .logo img { filter: grayscale(1) contrast(1.4); }
