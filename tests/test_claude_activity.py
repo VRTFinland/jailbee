@@ -940,3 +940,33 @@ def test_an_absurd_question_number_is_ignored_without_aborting_the_tail(tmp_path
     path.write_text(json.dumps(record) + "\n")
     activity = ca.read_activity(ActivityPaths(path, tmp_path / "subagents"), now=1800000000)
     assert activity.question_title is None
+
+
+@pytest.mark.parametrize(
+    ("text", "limit", "expected"),
+    [
+        ("  a \n\t b  ", 10, "a b"),
+        ("abcdef", 6, "abcdef"),
+        ("abcdefg", 6, "abcde…"),
+        ("ab   cd   ef   gh", 6, "ab cd…"),
+        ("a \x00 b", 10, "a  b"),  # a control character goes after the collapse
+        ("a\u2028b\x85c", 10, "a b c"),  # Unicode line breaks are whitespace
+        ("\x00" * 50 + "abc", 4, "abc"),
+        (" " * 50 + "x" * 3, 3, "xxx"),
+        ("ab" + " " * 40 + "cd" * 20, 5, "ab c…"),
+    ],
+)
+def test_one_line_collapses_filters_and_cuts(text: str, limit: int, expected: str) -> None:
+    assert ca.one_line(text, limit) == expected
+
+
+def test_one_line_of_a_huge_argument_reads_only_what_it_shows() -> None:
+    # A Write or Bash input can be megabytes; the summary keeps a few dozen
+    # characters, so the work must not grow with the whole text.
+    import time
+
+    text = "word " * 4_000_000
+    started = time.perf_counter()
+    for _ in range(20):
+        assert ca.one_line(text, 40) == ("word " * 8)[:39] + "…"
+    assert time.perf_counter() - started < 0.5
