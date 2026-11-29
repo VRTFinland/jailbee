@@ -31,11 +31,15 @@ minutes after the others had finished.
 `test_gallery_snapshots.py` compares every group of the labelled gallery
 panels (surfaces, type scale, icons, buttons, switches, status chips, list
 rows, …) for both palettes (JailBee, Blue), all three themes (light, dark,
-e-ink), both display profiles (normal, e-ink) and two viewport widths (390px
-phone, 1280px desktop): one committed PNG per group, named
+e-ink) and both display profiles (normal, e-ink) at the 1280px desktop width,
+and for the JailBee palette also at the 390px phone width: one committed PNG
+per group, named
 `<width>-<palette>-<theme>-<profile>-<group>.png`, under
 `tests_e2e/snapshots/`. Capturing per group keeps one recoloured chip or icon
-a large share of its image. The phone has touch/coarse-pointer emulation;
+a large share of its image. Phone and desktop differ in layout, which the
+JailBee phone cases cover; the palettes differ in colour tokens, which the
+Blue desktop cases cover, so the Blue phone cases (about 90 s each) are not
+captured. The phone has touch/coarse-pointer emulation;
 the desktop has a fine pointer. Only the gallery is compared, not variable
 live dashboard data or the surrounding app chrome.
 
@@ -84,7 +88,7 @@ make web-e2e-snapshots
 make web-e2e-full
 ```
 
-The regeneration target builds the app and runs only the twenty-four capture
+The regeneration target builds the app and runs only the eighteen capture
 cases with `--update-gallery-snapshots`. It rewrites only the references that
 no longer match (unchanged groups keep their bytes, so a design change churns
 only what it touched) and writes them losslessly at Pillow's maximum,
