@@ -5,6 +5,7 @@
 import {inject, reactive, type InjectionKey} from "vue"
 import {apiFetch, getToken, NO_LOGIN_TOKEN} from "./api"
 import type {NotificationSettings} from './browserNotifications'
+import type {NotificationFilter} from './actionNotifications'
 
 export interface FileRoot {name: string; path: string | null; state: string}
 import {
@@ -57,6 +58,8 @@ export interface DashboardState {
     commandQuestions: PendingCommandQuestion[]
     activeQuestion: PendingCommandQuestion | null
     questionQueueOpen: boolean
+    /** The notification sheet's filter chip, chosen by the menu's summary rows too. */
+    notificationFilter: NotificationFilter
     questionSending: boolean
     actionNotice: string | null
     activeAction: number | null
@@ -117,6 +120,7 @@ export class Dashboard {
         commandQuestions: [],
         activeQuestion: null,
         questionQueueOpen: false,
+        notificationFilter: 'all',
         questionSending: false,
         actionNotice: null,
         activeAction: null,

@@ -1,6 +1,6 @@
 import {config} from "@vue/test-utils"
 config.global.stubs.DialogPortal = {template: "<slot />"}
-import {flushPromises, mount} from "@vue/test-utils"
+import {flushPromises, mount, type VueWrapper} from "@vue/test-utils"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 import {createMemoryHistory, createRouter} from "vue-router"
 import {getByRole} from "@testing-library/dom"
@@ -52,7 +52,7 @@ async function globalMenu(context: "containers" | "session", setup: (dashboard: 
     await router.push('/')
     const wrapper = mount(QuickSettings, {props: {context, container: context === 'session' ? 'box' : null}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
     mounted.push(wrapper)
-    await wrapper.get('[aria-label="Quick settings"]').trigger('click')
+    await wrapper.get('button.quick-trigger').trigger('click')
     await flushPromises()
     /** Each row's text, "—" marking a divider before it and "#" a heading. */
     const rows = () => wrapper.findAll('.menu-row:not(.display-shortcuts)').map(row =>
@@ -167,6 +167,94 @@ describe("Global menu", () => {
         await flushPromises()
         expect(router.currentRoute.value.name).toBe('container')
         expect(run).not.toHaveBeenCalled()
+    })
+})
+
+const runningEntry = {entry_id: 1, argv: ['destroy', 'feat-x'], target: 'feat-x', origin: 'Phone', state: 'running', finished: false}
+const failedEntry = {entry_id: 2, argv: ['fork', 'review-2'], target: 'review-2', origin: 'Phone', state: 'failed', finished: true}
+const doneEntry = {entry_id: 3, argv: ['git', 'pull', 'child-1'], target: 'child-1', origin: 'Phone', state: 'done', finished: true}
+const mergeQuestion = {entry_id: 9, question_id: 1, can_answer: true, reason: null, show_now: false, prompt: {id: 1, kind: 'confirm' as const, question: 'Merge child-3?', options: [], context: {container: 'orchestrator'}}}
+
+describe("Notification state on the menu button", () => {
+    const trigger = (wrapper: VueWrapper) => wrapper.get('button.quick-trigger')
+
+    it("is quiet with no actions or questions", async () => {
+        const {wrapper} = await globalMenu('containers')
+        expect(trigger(wrapper).attributes('aria-label')).toBe('Quick settings')
+        expect(trigger(wrapper).find('.menu-button-dot').exists()).toBe(false)
+        expect(trigger(wrapper).find('.menu-button-ring').exists()).toBe(false)
+        expect(wrapper.find('.summary-row').exists()).toBe(false)
+    })
+
+    it.each([
+        ['info', [doneEntry], [], 'Quick settings, 1 finished'],
+        ['attention', [], [mergeQuestion], 'Quick settings, 1 question waiting'],
+        ['failed', [doneEntry, failedEntry], [mergeQuestion], 'Quick settings, 1 failed, 1 finished, 1 question waiting'],
+    ] as const)("shows a %s dot named in the trigger label", async (severity, entries, questions, label) => {
+        const {wrapper} = await globalMenu('containers', dashboard => {
+            dashboard.state.actionEntries = [...entries]
+            dashboard.state.commandQuestions = [...questions]
+        })
+        expect(trigger(wrapper).find('.menu-button-dot').attributes('data-severity')).toBe(severity)
+        expect(trigger(wrapper).find('.menu-button-ring').exists()).toBe(false)
+        expect(trigger(wrapper).attributes('aria-label')).toBe(label)
+    })
+
+    it("spins the ring while an action runs and follows the state live", async () => {
+        const {wrapper, dashboard} = await globalMenu('containers', dashboard => { dashboard.state.actionEntries = [runningEntry] })
+        expect(trigger(wrapper).find('.menu-button-ring').exists()).toBe(true)
+        expect(trigger(wrapper).find('.menu-button-dot').exists()).toBe(false)
+        expect(trigger(wrapper).attributes('aria-label')).toBe('Quick settings, 1 running')
+        dashboard.state.actionEntries = [{...runningEntry, state: 'failed', finished: true}]
+        await flushPromises()
+        expect(trigger(wrapper).find('.menu-button-ring').exists()).toBe(false)
+        expect(trigger(wrapper).find('.menu-button-dot').attributes('data-severity')).toBe('failed')
+    })
+
+    it("hides the state while commands are disabled", async () => {
+        const {wrapper} = await globalMenu('containers', dashboard => {
+            dashboard.state.actionsDisabled = true
+            dashboard.state.actionEntries = [runningEntry, failedEntry]
+        })
+        expect(trigger(wrapper).find('.menu-button-ring').exists()).toBe(false)
+        expect(trigger(wrapper).find('.menu-button-dot').exists()).toBe(false)
+        expect(wrapper.find('.summary-row').exists()).toBe(false)
+    })
+
+    it("starts the menu with summary rows that open the notification sheet at a filter", async () => {
+        const {wrapper, dashboard} = await globalMenu('containers', dashboard => {
+            dashboard.state.actionEntries = [runningEntry, failedEntry, doneEntry]
+            dashboard.state.commandQuestions = [mergeQuestion]
+        })
+        const summaries = wrapper.findAll('.summary-row')
+        expect(summaries.map(row => row.text())).toEqual([
+            '1 running · 1 failed · 1 finisheddestroy feat-x · fork review-2 · git pull child-1',
+            '1 question waitingorchestrator · Merge child-3?',
+        ])
+        const panelRows = Array.from(wrapper.get('.quick-panel').element.querySelectorAll('.menu-row'))
+        expect(panelRows.indexOf(summaries[1]!.element)).toBeLessThan(panelRows.indexOf(wrapper.get('.display-shortcuts').element))
+        await summaries[1]!.trigger('click')
+        expect(dashboard.state.questionQueueOpen).toBe(true)
+        expect(dashboard.state.notificationFilter).toBe('questions')
+        await flushPromises()
+        expect(wrapper.find('.summary-row').exists()).toBe(false)
+    })
+
+    it("opens the whole list from the activity row and counts every notification on the Notifications row", async () => {
+        const {wrapper, dashboard} = await globalMenu('containers', dashboard => {
+            dashboard.state.actionEntries = [runningEntry, failedEntry]
+            dashboard.state.commandQuestions = [mergeQuestion]
+            dashboard.state.notificationFilter = 'failed'
+        })
+        expect(wrapper.findAll('.menu-row').find(row => row.text().startsWith('Notifications'))!.text()).toBe('Notifications3')
+        await wrapper.get('.summary-row').trigger('click')
+        expect(dashboard.state.questionQueueOpen).toBe(true)
+        expect(dashboard.state.notificationFilter).toBe('all')
+    })
+
+    it("shows the summary in the read view's menu too", async () => {
+        const {wrapper} = await globalMenu('session', dashboard => { dashboard.state.commandQuestions = [mergeQuestion] })
+        expect(wrapper.get('.summary-row').text()).toContain('1 question waiting')
     })
 })
 
