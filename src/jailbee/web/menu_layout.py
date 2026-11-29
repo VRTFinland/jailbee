@@ -42,7 +42,6 @@ SECTIONS: tuple[SectionSpec, ...] = (
 )
 
 
-
 def section_descriptors() -> list[dict[str, str]]:
     """`SECTIONS` as the ``ActionMenus.sections`` wire value."""
     return [
