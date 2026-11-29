@@ -93,7 +93,15 @@ def test_card_sparklines_are_inspectable_without_navigation(
     mem = row.get_by_role("button", name=re.compile("MEM history"))
     expect(cpu).to_be_visible()
     expect(mem).to_be_visible()
-    box, mem_box = cpu.bounding_box(), mem.bounding_box()
+    # Server action menus can arrive between two separate measurements and move
+    # the card, so read both plots in one layout pass.
+    box, mem_box = cpu.evaluate(
+        """(el, other) => [el, other].map(node => {
+            const r = node.getBoundingClientRect();
+            return {x: r.x, y: r.y, width: r.width, height: r.height};
+        })""",
+        mem.element_handle(),
+    )
     scale = page.evaluate("parseFloat(getComputedStyle(document.documentElement).zoom)")
     assert box and mem_box and box["height"] >= 44 * scale - 0.1
     assert box["width"] >= 44 * scale - 0.1
