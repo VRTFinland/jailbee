@@ -91,7 +91,8 @@ def test_cross_repo_counts_and_missing_parent_labels_agree_across_views(
     child_row = page.locator('[data-container="beta-task"]')
     expect(parent_row).to_be_visible()
     expect(child_row).to_be_visible()
-    expect(child_row.locator(".orchestration")).to_have_count(0)
+    marker = child_row.get_by_role("img", name="Child of orch", exact=True)
+    expect(marker).to_have_count(0)
     page.locator('[data-repo="alpha"] .repo-heading a').click()
     expect(parent_row).to_be_visible()
     parent_row.locator(".name").click()
@@ -105,11 +106,11 @@ def test_cross_repo_counts_and_missing_parent_labels_agree_across_views(
     page.get_by_role("navigation", name="Breadcrumb").get_by_role(
         "link", name="JailBee", exact=True
     ).click()
-    expect(child_row.locator(".orchestration")).to_have_text("child")
+    expect(marker).to_be_visible()
     page.locator('[data-repo="beta"] .repo-heading a').click()
-    expect(child_row.locator(".orchestration")).to_have_text("child")
+    expect(marker).to_be_visible()
     server.push(snapshot_of(repo_group("alpha", parent), repo_group("beta", child)))
-    expect(child_row.locator(".orchestration")).to_have_count(0)
+    expect(marker).to_have_count(0)
 
 
 def test_nested_eink_rows_keep_phase_chips_distinct(server: E2EServer, logged_in: Page) -> None:

@@ -169,7 +169,7 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
         # History plots also expose role=img; only the bundled icon catalogue
         # has labelled Icon SVGs. Check every icon's ink separately below.
         icons = panel.locator("svg.icon").and_(panel.get_by_role("img"))
-        expect(icons).to_have_count(79)
+        expect(icons).to_have_count(83)
         expect(icons.and_(panel.get_by_role("img", name="delete", exact=True))).to_have_count(1)
         # Every icon is visible and a real vector with painted geometry, not a
         # missing font glyph or external image (one round trip for all of them).
@@ -200,7 +200,9 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
                     != "rgb(0, 0, 0)"
                 ):
                     continue
-                assert icon.evaluate("el => !!el.closest('.metric[data-load], .metric.network')")
+                assert icon.evaluate(
+                    "el => !!el.closest('.metric[data-load], .metric.network, .metric.pr')"
+                )
                 assert icon.evaluate("""el => {
                     for (let node = el.parentElement; node; node = node.parentElement) {
                         const bg = getComputedStyle(node).backgroundColor;

@@ -91,16 +91,22 @@ the directory name cannot tell `/home/dev/app-api` from a directory `api` below
 `/home/dev/app`; the working directory recorded in the session itself decides,
 and a repository `app` does not list `app-api`'s sessions.
 
-Front-page and repository container cards show an agent-state ring with an icon
-and words, an activity-age pill when known, and one state icon per live agent session.
+Front-page and repository container cards have a title row (agent-state ring
+with an icon, an orchestrator icon, or a child icon when the child's orchestrator
+is not listed, the name, state words and an activity-age pill when known, the
+menu) over a row of fixed slots: agent (one state icon per live agent session and
+the context percentage), tokens, CPU/memory, sync, PR, and attention (inbox,
+warnings, loose network). The slots keep a fixed order and column width, so the
+same fact sits in the same place on every card; an empty slot shows a faint dash.
+On a narrow card they wrap into two rows of three shared columns.
 Session icons reuse the ring's state vocabulary, including in the e-ink profile.
 CPU is a top-style percentage (380% means 3.8 cores); memory shows bytes in use.
 Both values use green below 50% of their container limit, yellow from 50%
 through 90%, and red above 90%, with load words in the e-ink profile. Without a
 limit, the host capacity from the shared snapshot is used; unavailable readings
-remain neutral. CPU and memory have side-by-side mini history plots when samples
-are available, with their current values still visible when history is empty.
-The smaller status ring keeps a full-size touch target. The git indicator
+remain neutral. The CPU/memory slot has a mini CPU history plot when samples
+are available, with the current values still visible when history is empty.
+The smaller status ring keeps a full-size touch target. The sync slot
 matches the terminal dashboard's SYNC column: an icon naming the
 [sync target](git-bridge.md#sync-target) (host branch, orchestrator, PR head),
 arrows for commits ahead of and behind it in distinct colours, and the diff
@@ -109,11 +115,11 @@ stopped or unseen orchestrator or an unfetched PR head, and the tooltip names
 what is compared. A `?` count means unavailable, not zero. PR and network indicators have their own colours; all
 indicators are black in the e-ink theme or profile. The e-ink profile gives them
 a neutral white backing so they remain legible with a dark theme too.
-A PR pill appears only when a pull request exists, and an inbox badge only for
-unread messages. PR state refreshes require `pr.autofetch: true` and follow
+The PR slot shows the pull request number when one exists, and the attention slot
+the inbox count only for unread messages. PR state refreshes require `pr.autofetch: true` and follow
 `pr.autofetch_interval`; with autofetch off, the state is unknown until cached
 metadata is available. Conflict and failed-job warnings have labelled error chips;
-the network icon distinguishes strict from loose egress. Card bodies stay neutral;
+loose egress shows as a network warning (strict, the normal mode, leaves no mark). Card bodies stay neutral;
 state and metric indicators carry the colour. Cards no longer repeat the terminal dashboard's column
 headers and cells. Container phases retain their labelled chips, and e-ink
 carries state through icons, words and hairlines rather than colour. The terminal
@@ -145,16 +151,18 @@ control that opens a full-screen details route; browser Back, Escape or Restore
 returns to the popover.
 
 **Settings > Container cards** has separate **Card** and **Popup** switches for each
-field, in a fixed order. The choices are server-wide: every signed-in web user
+field, in a fixed order. A card slot shows while any of its fields is on; the slot
+order never changes. **Sync slot** chooses what the sync slot counts against: the
+sync target (default) or the host branch ahead/behind. The choices are server-wide: every signed-in web user
 and device shares the same selections, independently of terminal dashboard columns. **Reset to defaults** restores the
-per-surface defaults; PR and inbox stay conditional on a value. Newly introduced
+per-surface defaults and the sync target. Newly introduced
 fields take their defaults even when a selection was saved previously; once a
 field has been seen, its saved on/off choice is preserved.
 
 Claude sessions also expose agent usage (other agents leave these values absent):
 
 - **Context window** is on by default on cards and in details. The card shows the
-  fullest live session, for example `ctx 143k · 72%`; each details session row
+  fullest live session, for example `ctx 72%` (the size when the window is unknown); each details session row
   shows its context and window with a thin meter. The absolute size is always
   shown, even for a 1M window. Amber means at least 150k tokens or 70% full;
   red means at least 300k tokens or 90% full, whichever threshold is stricter.
@@ -170,15 +178,14 @@ Claude sessions also expose agent usage (other agents leave these values absent)
   as the status ring, so working wins over idle. The bounded card history is an
   approximation: a bucket retains an error before other states so short failures
   remain visible; full details retain the original samples.
-- **Tokens** defaults to details only. Details show fresh-token and cache-read
+- **Tokens** is on by default on cards and in details. Details show fresh-token and cache-read
   totals, plus a fresh-token rate plot in tokens per second. Fresh tokens are input, cache creation
   and output; cache reads stay separate so they do not flatten the plot. Totals
   include subagents and count each assistant message once. They sum live sessions,
   so a session ending can lower the total. The rate counts changes only in
   sessions present in both samples: joining sessions do not add their previous
   history to the plot. Negative changes and missing readings in continuing
-  sessions remain gaps. Enabling the card field shows a compact total such
-  as `1.2M tok`.
+  sessions remain gaps. The card shows a compact total such as `1.2M tok`.
 
 Usage history is volatile like CPU/memory history. Transcript totals are read
 incrementally rather than rescanning long sessions on every update. For JSONL
