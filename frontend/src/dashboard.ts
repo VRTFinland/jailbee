@@ -12,6 +12,7 @@ import {
     type ChatAvailability,
     type ActionView,
     type ActionMenuItem,
+    type MenuSection,
     type BulkVerb,
     type ActionEntry,
     type PendingCommandQuestion,
@@ -50,6 +51,8 @@ export interface DashboardState {
     actionMenus: Record<string, ActionMenuItem[]>
     repositoryMenus: Record<string, ActionMenuItem[]>
     globalActions: ActionMenuItem[]
+    /** Server descriptors for the item `section` paths of every menu above. */
+    menuSections: MenuSection[]
     actionEntries: ActionEntry[]
     commandQuestions: PendingCommandQuestion[]
     activeQuestion: PendingCommandQuestion | null
@@ -109,6 +112,7 @@ export class Dashboard {
         actionMenus: {},
         repositoryMenus: {},
         globalActions: [],
+        menuSections: [],
         actionEntries: [],
         commandQuestions: [],
         activeQuestion: null,
@@ -491,6 +495,7 @@ export class Dashboard {
                 this.state.actionMenus = message.containers ?? {}
                 this.state.repositoryMenus = message.repositories ?? {}
                 this.state.globalActions = message.global_actions ?? []
+                this.state.menuSections = message.sections ?? []
                 break
             case "action_started":
                 if (this.actionRequests.has(message.request_id)) {

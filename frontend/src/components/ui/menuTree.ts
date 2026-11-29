@@ -1,0 +1,69 @@
+// The menu primitive's entry tree, and its construction from server menus.
+//
+// The server owns grouping: each item names a slash-separated `section` path
+// and `ActionMenus.sections` describes each path (label, icon key, group or
+// submenu). This module only interprets that data, so regrouping a menu is a
+// server change. Icon keys map to bundled symbols through `menu-icons.json`;
+// an unknown key renders without an icon.
+import type {ActionMenuItem, MenuSection} from "../../protocol"
+import {ICON_PATHS, type IconName} from "./material-symbols/paths"
+import MENU_ICONS from "./menu-icons.json"
+
+export type {MenuSection}
+
+export interface MenuItem {kind?: "item"; value: string; label: string; disabled?: boolean; variant?: "danger"; icon?: IconName}
+export interface MenuSubmenu {kind: "submenu"; label: string; icon?: IconName; items: MenuEntry[]}
+/** Rows drawn together; dividers separate a group from its neighbours. */
+export interface MenuGroup {kind: "group"; heading?: string; items: MenuEntry[]}
+export type MenuEntry = MenuItem | MenuSubmenu | MenuGroup
+
+const ICONS: Record<string, string> = MENU_ICONS
+
+export function menuIcon(key: string | undefined): IconName | undefined {
+    const name = key !== undefined && Object.hasOwn(ICONS, key) ? ICONS[key] : undefined
+    return name !== undefined && Object.hasOwn(ICON_PATHS, name) ? name as IconName : undefined
+}
+
+export function actionMenuEntries(items: ActionMenuItem[], sections: MenuSection[] = []): MenuEntry[] {
+    const specs = new Map(sections.map(section => [section.path, section]))
+    function level(members: ActionMenuItem[], prefix: string): MenuEntry[] {
+        const entries: (MenuEntry | {path: string; members: ActionMenuItem[]})[] = []
+        const buckets = new Map<string, ActionMenuItem[]>()
+        for (const member of members) {
+            if (member.section === prefix) {
+                entries.push({value: member.id, label: member.label, icon: menuIcon(member.icon), variant: member.danger ? "danger" : undefined})
+                continue
+            }
+            const rest = prefix ? member.section.slice(prefix.length + 1) : member.section
+            const path = prefix ? `${prefix}/${rest.split("/")[0]}` : rest.split("/")[0]!
+            if (!buckets.has(path)) {
+                buckets.set(path, [])
+                entries.push({path, members: buckets.get(path)!})
+            }
+            buckets.get(path)!.push(member)
+        }
+        const built: MenuEntry[] = entries.map(entry => {
+            if (!("path" in entry)) return entry
+            const spec = specs.get(entry.path)
+            const label = spec?.label ?? entry.path.split("/").at(-1)!
+            const children = level(entry.members, entry.path)
+            return spec?.kind === "group"
+                ? {kind: "group", ...(label ? {heading: label} : {}), items: children}
+                : {kind: "submenu", label, icon: menuIcon(spec?.icon), items: children}
+        })
+        // Where a level has groups, wrap the rows between them so dividers fall
+        // only between blocks (a run of submenus reads as one block).
+        if (!built.some(entry => entry.kind === "group")) return built
+        const wrapped: MenuEntry[] = []
+        let run: MenuGroup | null = null
+        for (const entry of built) {
+            if (entry.kind === "group") {
+                wrapped.push(entry)
+                run = null
+            } else if (run) run.items.push(entry)
+            else wrapped.push(run = {kind: "group", items: [entry]})
+        }
+        return wrapped
+    }
+    return level(items, "")
+}

@@ -33,7 +33,8 @@ import ContextBar from "../components/ui/ContextBar.vue"
 import AnswerCard from "../components/ui/AnswerCard.vue"
 import AgentTimeline from "../components/ui/AgentTimeline.vue"
 import DetailsPopover from "../components/ui/DetailsPopover.vue"
-import type {ContainerDetailsView} from "../protocol"
+import type {ContainerDetailsView, MenuSection} from "../protocol"
+import type {MenuEntry} from "../components/ui/menuTree"
 import AttentionBanner from "../components/ui/AttentionBanner.vue"
 import RepoCounts from "../components/ui/RepoCounts.vue"
 import type {ContainerRow} from "../protocol"
@@ -132,6 +133,41 @@ function cardDetails(sample: ContainerRow): ContainerDetailsView {
     return {...DETAILS_SAMPLE, name: sample.name, card: sample.card!}
 }
 
+// The menu primitive: icons, a headed group, dividers, a submenu inside a
+// submenu, a disabled row and a danger row.
+const MENU_SAMPLE: MenuEntry[] = [
+    {kind: "group", items: [
+        {value: "files", label: "Files", icon: "folder-open"},
+        {value: "outbox", label: "Outbox", icon: "outbox"},
+    ]},
+    {kind: "group", heading: "Git", items: [
+        {value: "pull", label: "Send commits to host", icon: "download"},
+        {value: "update", label: "Update from base", icon: "sync"},
+        {value: "diff", label: "Show diff", icon: "difference", disabled: true},
+    ]},
+    {kind: "group", items: [
+        {kind: "submenu", label: "More", icon: "more-horiz", items: [
+            {kind: "submenu", label: "Snapshots", icon: "photo-camera", items: [
+                {value: "list", label: "List snapshots", icon: "all"},
+                {value: "restore", label: "Restore snapshot…", icon: "history", variant: "danger"},
+            ]},
+            {value: "rename", label: "Rename…", icon: "edit"},
+        ]},
+    ]},
+    {kind: "group", items: [
+        {value: "stop", label: "Stop", icon: "stopped"},
+        {value: "destroy", label: "Destroy", icon: "delete", variant: "danger"},
+    ]},
+]
+const ACTION_SECTIONS: MenuSection[] = [
+    {path: "Git", label: "Git", icon: "git", kind: "group"},
+    {path: "PR", label: "PR", icon: "pull-request", kind: "submenu"},
+    {path: "Network", label: "Network", icon: "network", kind: "submenu"},
+    {path: "More", label: "More", icon: "more", kind: "submenu"},
+    {path: "More/Snapshots", label: "Snapshots", icon: "snapshot", kind: "submenu"},
+    {path: "More/Services", label: "Services", icon: "service", kind: "submenu"},
+    {path: "Lifecycle", label: "Lifecycle", icon: "lifecycle", kind: "group"},
+]
 const SHAPES = ["extra-small", "small", "medium", "large", "extra-large", "full"]
 
 function typeStyle(token: string): Record<string, string> {
@@ -260,15 +296,15 @@ function typeStyle(token: string): Record<string, string> {
                         <CommandQuestion :prompt="{id: 2, kind: 'text', question: 'New name', options: []}" :can-answer="false" reason="Answer in a local dashboard" />
                         <CommandQuestion :prompt="{id: 4, kind: 'text', question: 'Waiting for answer acceptance', options: [], default: 'sample'}" pending />
                         <CommandQuestion :prompt="{id: 5, kind: 'text', question: 'Correct the container name', options: [], default: 'invalid name', error: 'Enter a valid container name'}" />
-                        <ActionMenu label="Actions for sample" :items="[
-                            {id: 'restart', label: 'Restart', section: 'Lifecycle', danger: false},
-                            {id: 'destroy', label: 'Destroy', section: 'Lifecycle', danger: true},
-                            {id: 'diff', label: 'Show diff', section: 'Git', danger: false},
-                            {id: 'pr', label: 'Create PR', section: 'PR', danger: false},
-                            {id: 'network', label: 'Strict', section: 'Network', danger: false},
-                            {id: 'rename', label: 'Rename…', section: 'More', danger: false},
-                            {id: 'snapshot', label: 'Restore snapshot…', section: 'More/Snapshots', danger: true},
-                            {id: 'service', label: 'Follow service logs…', section: 'More/Services', danger: false},
+                        <ActionMenu label="Actions for sample" :sections="ACTION_SECTIONS" :items="[
+                            {id: 'diff', label: 'Show diff', section: 'Git', danger: false, icon: 'git-diff'},
+                            {id: 'pr', label: 'Create PR', section: 'PR', danger: false, icon: 'pr-push'},
+                            {id: 'network', label: 'Strict', section: 'Network', danger: false, icon: 'network-strict'},
+                            {id: 'rename', label: 'Rename…', section: 'More', danger: false, icon: 'rename'},
+                            {id: 'snapshot', label: 'Restore snapshot…', section: 'More/Snapshots', danger: true, icon: 'restore'},
+                            {id: 'service', label: 'Follow service logs…', section: 'More/Services', danger: false, icon: 'logs'},
+                            {id: 'restart', label: 'Restart', section: 'Lifecycle', danger: false, icon: 'restart'},
+                            {id: 'destroy', label: 'Destroy', section: 'Lifecycle', danger: true, icon: 'destroy'},
                         ]" />
                     </div>
                     <div class="group">
@@ -415,10 +451,7 @@ function typeStyle(token: string): Record<string, string> {
                                 <MenuRow as="label"><span>Follow new messages</span><Switch label="Follow new messages" :model-value="true" /></MenuRow>
                                 <MenuRow action section-start>Save preferences</MenuRow>
                             </Dialog>
-                            <Menu label="Container actions" :items="[
-                                {value: 'shell', label: 'Shell', icon: 'forward'}, {value: 'logs', label: 'Logs', icon: 'page-down'},
-                                {value: 'stop', label: 'Stop', disabled: true},
-                                {value: 'destroy', label: 'Destroy', variant: 'danger', icon: 'remove'}]">
+                            <Menu label="Container actions" :items="MENU_SAMPLE">
                                 <template #trigger><Button>Container actions</Button></template>
                             </Menu>
                         </div>

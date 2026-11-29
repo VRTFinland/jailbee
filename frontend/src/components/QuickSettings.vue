@@ -15,6 +15,7 @@ import Dialog from "./ui/Dialog.vue"
 import ReaderShortcuts from "./ReaderShortcuts.vue"
 import AccountsView from './AccountsView.vue'
 import type {ActionMenuItem} from "../protocol"
+import {menuIcon} from "./ui/menuTree"
 import EgressPanel from './EgressPanel.vue'
 
 const nextTheme = computed<Theme>(() => settings.theme === 'auto' ? 'light' : settings.theme === 'light' ? 'dark' : 'auto')
@@ -239,7 +240,7 @@ onBeforeUnmount(() => {
             </div>
             <template v-if="context">
                 <div v-if="context === 'containers'" role="group" aria-label="Container filter">
-                    <MenuRow action v-for="filter in filters" :key="filter.value" type="button" class="menu-row" :selected="settings.containerFilter === filter.value"
+                    <MenuRow action v-for="filter in filters" :key="filter.value" type="button" class="menu-row" :icon="filter.icon" :selected="settings.containerFilter === filter.value"
                         :aria-label="filter.label" :title="filter.label" :aria-pressed="settings.containerFilter === filter.value"
                         @click="updateSettings({containerFilter: filter.value})">{{ filter.label }}</MenuRow>
                 </div>
@@ -247,29 +248,29 @@ onBeforeUnmount(() => {
                     <MenuRow v-for="session in recent" :key="`${session.prefix}:${session.agent}:${session.id}`" action type="button" class="menu-row session-row" @click="openSession(session)">
                         <StatusChip v-bind="agentStatus(session.state)!" icon-only aria-hidden="true" /><span><span>{{ session.title }}</span> <small>{{ session.container }} · {{ agentStatus(session.state)?.label }}</small></span>
                     </MenuRow>
-                    <MenuRow action type="button" class="menu-row" data-action="sessions" @click="setView('sessions')">More sessions <span v-if="waiting" class="waiting-badge">{{ waiting }} waiting</span></MenuRow>
-                    <MenuRow v-if="!settings.showTitleBar && canJumpToEnd" action type="button" class="menu-row" :aria-label="jumpEndLabel" @click="close(); emit('jump-to-end')">{{ jumpEndLabel }}</MenuRow>
-                    <MenuRow action type="button" class="menu-row" data-action="jump" @click="showJump">Jump to…</MenuRow>
-                    <MenuRow v-if="dashboard && !dashboard.state.actionsDisabled && containerItems.length" action type="button" class="menu-row" data-action="container-actions" @click="setView('container-actions')">Container actions</MenuRow>
+                    <MenuRow action type="button" class="menu-row" icon="chat" data-action="sessions" @click="setView('sessions')">More sessions <span v-if="waiting" class="waiting-badge">{{ waiting }} waiting</span></MenuRow>
+                    <MenuRow v-if="!settings.showTitleBar && canJumpToEnd" action type="button" class="menu-row" icon="end" :aria-label="jumpEndLabel" @click="close(); emit('jump-to-end')">{{ jumpEndLabel }}</MenuRow>
+                    <MenuRow action type="button" class="menu-row" icon="jump" data-action="jump" @click="showJump">Jump to…</MenuRow>
+                    <MenuRow v-if="dashboard && !dashboard.state.actionsDisabled && containerItems.length" action type="button" class="menu-row" icon="deployed-code" data-action="container-actions" @click="setView('container-actions')">Container actions</MenuRow>
                 </template>
             </template>
             <div v-if="dashboard && !dashboard.state.actionsDisabled" role="group" aria-label="Actions">
                 <MenuRow class="menu-row" section-start>Actions</MenuRow>
-                <MenuRow v-for="item in dashboard.state.globalActions" :key="item.id" action type="button" class="menu-row" @click="globalAction(item)">{{ item.label }}</MenuRow>
+                <MenuRow v-for="item in dashboard.state.globalActions" :key="item.id" action type="button" class="menu-row" :icon="menuIcon(item.icon)" @click="globalAction(item)">{{ item.label }}</MenuRow>
             </div>
-            <MenuRow action type="button" class="menu-row" @click="showShortcuts">Keyboard shortcuts</MenuRow>
-            <MenuRow action type="button" class="menu-row settings-action" @click="showSettings">Settings</MenuRow>
+            <MenuRow action type="button" class="menu-row" icon="keyboard" @click="showShortcuts">Keyboard shortcuts</MenuRow>
+            <MenuRow action type="button" class="menu-row settings-action" icon="settings" @click="showSettings">Settings</MenuRow>
             </template>
             <template v-else-if="view === 'jump'">
                 <MenuRow action type="button" class="menu-row" data-action="back" @click="setView('main')"><Icon name="back" /> Jump to</MenuRow>
-                <MenuRow action type="button" class="menu-row" @click="selectJump('start')">Start</MenuRow>
-                <MenuRow action type="button" class="menu-row" @click="selectJump('latest')">Latest answer</MenuRow>
-                <MenuRow action type="button" class="menu-row" @click="selectJump('end')">End</MenuRow>
+                <MenuRow action type="button" class="menu-row" icon="start" @click="selectJump('start')">Start</MenuRow>
+                <MenuRow action type="button" class="menu-row" icon="chat" @click="selectJump('latest')">Latest answer</MenuRow>
+                <MenuRow action type="button" class="menu-row" icon="end" @click="selectJump('end')">End</MenuRow>
                 <MenuRow v-for="prompt in prompts" :key="prompt.id" action type="button" class="menu-row prompt-row" :title="prompt.text" @click="selectJump(`entry:${prompt.id}`)"><span>{{ prompt.text }}</span></MenuRow>
             </template>
             <template v-else-if="view === 'container-actions'">
                 <MenuRow action type="button" class="menu-row" data-action="back" @click="setView('main')"><Icon name="back" /> Container actions</MenuRow>
-                <MenuRow v-for="item in containerItems" :key="item.id" action type="button" class="menu-row" @click="containerAction(item)">{{ item.label }}</MenuRow>
+                <MenuRow v-for="item in containerItems" :key="item.id" action type="button" class="menu-row" :icon="menuIcon(item.icon)" @click="containerAction(item)">{{ item.label }}</MenuRow>
             </template>
             <template v-else>
                 <MenuRow action type="button" class="menu-row" data-action="back" @click="setView('main')"><Icon name="back" /> More sessions</MenuRow>

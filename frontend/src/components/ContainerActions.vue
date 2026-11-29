@@ -16,7 +16,7 @@ function select(id: string) {
 </script>
 <template>
     <ActionMenu v-if="dashboard && !dashboard.state.actionsDisabled && items.length" v-model:open="open"
-        :label="`Actions for ${name}`" :items="items" @select="select" />
+        :label="`Actions for ${name}`" :items="items" :sections="dashboard.state.menuSections" @select="select" />
     <Dialog v-model:open="egressOpen" :title="`Egress for ${name}`" :aria-label="`Egress for ${name}`" close-label="Close egress" placement="drawer">
         <EgressPanel v-if="egressOpen" :name="name" @launched="egressOpen = false" />
     </Dialog>
