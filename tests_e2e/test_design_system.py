@@ -156,14 +156,21 @@ def test_gallery_shows_every_theme_and_profile_after_login(logged_in: Page) -> N
     ).to_have_css("background-color", "rgb(255, 255, 255)")
 
 
-# Every icon's painted fill and the text colour of the element it sits in.
+# Every icon's painted fill and the text colour of the element it sits in;
+# icons with a colour role (`tone`) are checked apart (_TONED_INK).
 _ICON_INK = """
-(panel) => [...panel.querySelectorAll("svg.icon")]
+(panel) => [...panel.querySelectorAll("svg.icon:not([data-tone])")]
 .filter((svg) => getComputedStyle(svg).visibility !== "hidden")
 .map((svg) => [
     getComputedStyle(svg.querySelector("path")).fill,
     getComputedStyle(svg.parentElement).color,
 ])
+"""
+
+
+_TONED_INK = """
+(panel) => [...panel.querySelectorAll("svg.icon[data-tone]")]
+.map((svg) => getComputedStyle(svg.querySelector("path")).fill)
 """
 
 
@@ -197,6 +204,9 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
         assert [fill for fill, _ in ink] == [colour for _, colour in ink], name
         if "E-ink theme" in name:
             assert {fill for fill, _ in ink} <= {"rgb(0, 0, 0)", "rgb(255, 255, 255)"}, name
+            toned = panel.evaluate(_TONED_INK)
+            assert toned, name
+            assert set(toned) <= {"rgb(0, 0, 0)", "rgb(255, 255, 255)"}, name
         if name == "Blue palette, Dark theme, normal profile":
             assert "rgb(0, 0, 0)" not in {fill for fill, _ in ink}, name
         if name == "Blue palette, Dark theme, e-ink profile":

@@ -22,7 +22,7 @@ import MenuRowList from "./MenuRowList.vue"
 import EgressPanel from './EgressPanel.vue'
 import MenuButton from "./ui/MenuButton.vue"
 import {activityParts, notificationRows, notificationSummary, questionsText, type NotificationFilter} from "../actionNotifications"
-import Spinner from "./ui/Spinner.vue"
+import NotificationMark, {type NotificationMarkKind} from "./ui/NotificationMark.vue"
 import {cardStatus} from "./ui/status"
 
 const nextTheme = computed<Theme>(() => settings.theme === 'auto' ? 'light' : settings.theme === 'light' ? 'dark' : 'auto')
@@ -54,17 +54,17 @@ const notificationState = computed(() => notificationSummary(notifications.value
 // Containers whose agent waits for the user (the former front-page banner);
 // the read view's More sessions row already counts waiting sessions.
 const waitingContainers = computed(() => props.context === "session" ? [] : (dashboard?.state.view?.repos ?? []).flatMap(repo => repo.containers.filter(row => cardStatus(row).status === "waiting").map(row => row.name)))
-type SummaryRow = {key: string; title: string; detail: string; mark: "running" | IconName} & ({filter: NotificationFilter} | {container: string})
+type SummaryRow = {key: string; title: string; detail: string; mark: NotificationMarkKind} & ({filter: NotificationFilter} | {container: string})
 const summaryRows = computed(() => {
     const rows: SummaryRow[] = []
     const state = notificationState.value
     const activity = activityParts(state)
     if (activity.length) {
-        rows.push({key: "activity", filter: "all", title: activity.join(" · "), mark: state.running ? "running" : state.failed ? "error" : "success",
+        rows.push({key: "activity", filter: "all", title: activity.join(" · "), mark: state.running ? "running" : state.failed ? "failed" : "done",
             detail: notifications.value.filter(row => row.kind !== "question").map(row => row.title).join(" · ")})
     }
     const question = notifications.value.find(row => row.kind === "question")
-    if (question) rows.push({key: "questions", filter: "questions", title: questionsText(state.questions), mark: "help", detail: question.target ? `${question.target} · ${question.title}` : question.title})
+    if (question) rows.push({key: "questions", filter: "questions", title: questionsText(state.questions), mark: "question", detail: question.target ? `${question.target} · ${question.title}` : question.title})
     const waiting = waitingContainers.value
     if (waiting.length) rows.push({key: "waiting", container: waiting[0]!, mark: "waiting", detail: waiting.join(" · "),
         title: `${waiting.length} ${waiting.length === 1 ? "agent" : "agents"} waiting for you`})
@@ -371,7 +371,7 @@ onBeforeUnmount(() => {
             <template v-if="view === 'main'">
             <div v-if="summaryRows.length" role="group" aria-label="Notifications summary">
                 <MenuRow v-for="row in summaryRows" :key="row.key" action type="button" class="menu-row summary-row" :data-summary="row.key" @click="openSummary(row)">
-                    <Spinner v-if="row.mark === 'running'" /><Icon v-else :name="row.mark" size="small" :class="`summary-mark-${row.mark}`" />
+                    <NotificationMark :kind="row.mark" />
                     <span class="summary-text"><span>{{ row.title }}</span><small>{{ row.detail }}</small></span><Icon name="forward" size="small" />
                 </MenuRow>
             </div>
@@ -462,9 +462,6 @@ onBeforeUnmount(() => {
 .summary-text { flex: 1; min-width: 0; }
 .summary-text > span, .summary-text small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .summary-text small { color: var(--md-on-surface-variant); font-size: var(--md-type-body-small-size); }
-.summary-mark-help { color: var(--md-primary); }
-.summary-mark-error { color: var(--md-error); }
-.summary-mark-waiting { color: var(--md-primary); }
 .prompt-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-pages { display: flex; align-items: center; justify-content: space-between; padding-top: var(--md-space-8); }
 </style>

@@ -5,11 +5,9 @@ import {useDashboard} from '../dashboard'
 import Dialog from './ui/Dialog.vue'
 import Button from './ui/Button.vue'
 import IconButton from './ui/IconButton.vue'
-import Icon from './ui/Icon.vue'
-import Spinner from './ui/Spinner.vue'
+import NotificationMark from './ui/NotificationMark.vue'
 import ListRow from './ui/ListRow.vue'
 import FilterChips from './ui/FilterChips.vue'
-import type {IconName} from './ui/material-symbols/paths'
 import {filterRows, notificationRows, notificationSummary, rowActions, seenKey, type NotificationFilter, type NotificationKind} from '../actionNotifications'
 import QueueEntry from './ui/QueueEntry.vue'
 import CommandQuestion from './ui/CommandQuestion.vue'
@@ -26,9 +24,7 @@ const chips = computed<{value: NotificationFilter; label: string; count?: number
     return [{value: 'all', label: 'All'}, {value: 'running', label: 'Running', count: summary.running},
         {value: 'questions', label: 'Questions', count: summary.questions}, {value: 'failed', label: 'Failed', count: summary.failed}]
 })
-const MARKS: Record<Exclude<NotificationKind, 'running'>, {icon: IconName; label: string}> = {
-    question: {icon: 'help', label: 'question'}, failed: {icon: 'error', label: 'failed'}, done: {icon: 'success', label: 'finished'},
-}
+const MARK_LABELS: Record<NotificationKind, string> = {running: 'running', question: 'question', failed: 'failed', done: 'finished'}
 // What the open sheet holds is read: the menu button's dot ignores it.
 watch([rows, () => dashboard?.state.questionQueueOpen], () => {
     if (!dashboard?.state.questionQueueOpen) return
@@ -73,7 +69,7 @@ watch([entries, () => settings.displayProfile], () => {
         </div>
         <ul v-if="shown.length" class="notification-rows">
             <ListRow v-for="row in shown" :key="row.key" class="notification-row" :title="row.title" :secondary="row.detail" :data-kind="row.kind">
-                <template #leading><Spinner v-if="row.kind === 'running'" label="running" /><Icon v-else :name="MARKS[row.kind].icon" size="small" :label="MARKS[row.kind].label" :class="`notification-mark-${row.kind}`" /></template>
+                <template #leading><NotificationMark :kind="row.kind" :label="MARK_LABELS[row.kind]" /></template>
                 <template #trailing>
                     <template v-for="action in rowActions(row)" :key="action">
                         <Button v-if="action === 'answer' && row.question" variant="text" :aria-label="`Answer pending question: ${row.question.prompt.question}`" @click="dashboard.openQuestion(row.question)">Answer</Button>
@@ -98,8 +94,5 @@ watch([entries, () => settings.displayProfile], () => {
 <style scoped>
 .notification-tools { display: flex; align-items: center; justify-content: space-between; gap: var(--md-space-8); }
 .notification-rows { margin: var(--md-space-12) 0 0; padding: 0; list-style: none; }
-.notification-mark-question { color: var(--md-primary); }
-.notification-mark-failed { color: var(--md-error); }
-.notification-mark-done { color: var(--md-indicator-load-ok); }
 .notification-empty { color: var(--md-on-surface-variant); }
 </style>
