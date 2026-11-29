@@ -240,16 +240,48 @@ describe("Notification state on the menu button", () => {
         expect(wrapper.find('.summary-row').exists()).toBe(false)
     })
 
-    it("opens the whole list from the activity row and counts every notification on the Notifications row", async () => {
+    it("opens the whole list from the activity row and counts unread notifications on the Notifications row", async () => {
         const {wrapper, dashboard} = await globalMenu('containers', dashboard => {
             dashboard.state.actionEntries = [runningEntry, failedEntry]
             dashboard.state.commandQuestions = [mergeQuestion]
             dashboard.state.notificationFilter = 'failed'
         })
-        expect(wrapper.findAll('.menu-row').find(row => row.text().startsWith('Notifications'))!.text()).toBe('Notifications3')
+        // A failure and a question are unread; running work is the ring, not a count.
+        expect(wrapper.findAll('.menu-row').find(row => row.text().startsWith('Notifications'))!.text()).toBe('Notifications2')
         await wrapper.get('.summary-row').trigger('click')
         expect(dashboard.state.questionQueueOpen).toBe(true)
         expect(dashboard.state.notificationFilter).toBe('all')
+    })
+
+    it("quiets the dot for rows seen in the sheet, but never for a waiting question", async () => {
+        const {wrapper, dashboard} = await globalMenu('containers', dashboard => {
+            dashboard.state.actionEntries = [failedEntry, doneEntry]
+            dashboard.state.commandQuestions = [mergeQuestion]
+            dashboard.state.seenNotifications = ['entry:2:failed:failed', 'entry:3:done:done', 'question:9:1:question:']
+        })
+        expect(trigger(wrapper).find('.menu-button-dot').attributes('data-severity')).toBe('attention')
+        expect(wrapper.findAll('.menu-row').find(row => row.text().startsWith('Notifications'))!.text()).toBe('Notifications1')
+        dashboard.state.commandQuestions = []
+        await flushPromises()
+        expect(trigger(wrapper).find('.menu-button-dot').exists()).toBe(false)
+        expect(wrapper.findAll('.menu-row').find(row => row.text().startsWith('Notifications'))!.text()).toBe('Notifications')
+        // The summary still counts what the list holds.
+        expect(wrapper.get('.summary-row').text()).toContain('1 failed · 1 finished')
+    })
+
+    it("summarizes agents waiting for you and opens the first waiting container", async () => {
+        const card = (state: string) => ({sessions: [{agent: 'claude', state, activity_age_seconds: 1}], cpu: {percent: null, limit_cores: null, load_level: 'ok' as const}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok' as const}, git: {ahead: null, behind: null}})
+        const row = (name: string, state: string) => ({name, state: 'Running', phase: null, agent: null, cells: [name], card: card(state)})
+        const {wrapper, router} = await globalMenu('containers', dashboard => {
+            dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: [row('alpha-1', 'busy'), row('alpha-2', 'waiting'), row('alpha-3', 'waiting')]}]} as never
+        })
+        const waiting = wrapper.get('[data-summary="waiting"]')
+        expect(waiting.text()).toBe('2 agents waiting for youalpha-2 · alpha-3')
+        // Agents waiting are not action state: the dot stays with actions and questions.
+        expect(trigger(wrapper).find('.menu-button-dot').exists()).toBe(false)
+        await waiting.trigger('click')
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe('/containers/alpha-2')
     })
 
     it("shows the summary in the read view's menu too", async () => {

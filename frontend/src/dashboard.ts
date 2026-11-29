@@ -59,6 +59,8 @@ export interface DashboardState {
     questionQueueOpen: boolean
     /** The notification sheet's filter chip, chosen by the menu's summary rows too. */
     notificationFilter: NotificationFilter
+    /** Notification rows (`seenKey`) this tab has shown in the sheet: read, so the dot ignores them. */
+    seenNotifications: string[]
     questionSending: boolean
     /** The last request the server refused, until dismissed in the notification sheet. */
     actionNotice: string | null
@@ -121,6 +123,7 @@ export class Dashboard {
         activeQuestion: null,
         questionQueueOpen: false,
         notificationFilter: 'all',
+        seenNotifications: [],
         questionSending: false,
         actionNotice: null,
         activeAction: null,

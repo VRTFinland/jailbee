@@ -6,13 +6,13 @@
 // motion stop every animation, and draw it dashed instead.
 import IconButton from "./IconButton.vue"
 import type {IconName} from "./material-symbols/paths"
-import type {NotificationSeverity} from "../../actionNotifications"
 
 withDefaults(defineProps<{
     label: string
     icon?: IconName
     variant?: "text" | "tonal"
-    severity?: NotificationSeverity | null
+    /** The most severe unread state: finished work, something needing you, a failure. */
+    severity?: "info" | "attention" | "failed" | null
     running?: boolean
 }>(), {icon: "menu", variant: "text", severity: null, running: false})
 defineEmits<{click: [event: MouseEvent]}>()
@@ -53,6 +53,7 @@ defineEmits<{click: [event: MouseEvent]}>()
     .menu-button-ring { border-style: dashed; border-color: var(--md-primary); }
 }
 /* E-ink: a static dashed ring and a black dot whatever the severity. */
+[data-theme="eink"] .menu-button-ring,
 [data-profile="eink"] .menu-button-ring { border-style: dashed; border-color: var(--md-on-surface); }
 [data-profile="eink"] .menu-button-dot,
 [data-theme="eink"] .menu-button-dot { background: var(--md-on-surface); }

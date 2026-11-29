@@ -32,7 +32,7 @@ _MAX_TRANSITION_MS = """
                 style.animationName.startsWith('reader-working')
             // Running indicators may turn, except under reduced motion and e-ink.
             const runningSpin =
-                el.matches('.menu-button-ring, .summary-spinner, .notification-spinner') &&
+                el.matches('.menu-button-ring, .spinner') &&
                 /-spin(-|$)/.test(style.animationName) &&
                 !matchMedia('(prefers-reduced-motion: reduce)').matches &&
                 !el.closest('[data-profile="eink"]')
@@ -358,14 +358,14 @@ def test_transitions_stay_brief_and_stop_under_reduced_motion_and_eink(logged_in
     assert sheet and all(250 <= ms <= 300 for _, ms in sheet)
     pulse = [(where, ms) for where, ms in declared if 'data-pulse="true"' in where and ms == 2100]
     assert pulse, "the working-state pulse is missing"
-    # Running indicators (the menu button's ring, the notification spinners)
+    # Running indicators (the menu button's ring, the Spinner primitive)
     # turn once per 7 motion durations; motion tokens and base.css stop them.
     spinners = {
         where
         for where, ms in declared
         if ms == 1050 and ("menu-button-ring" in where or "spinner" in where)
     }
-    assert len(spinners) == 3, spinners
+    assert len(spinners) == 2, spinners
     too_long = [
         (where, ms)
         for where, ms in declared

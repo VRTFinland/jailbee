@@ -22,6 +22,8 @@ import MenuRowList from "./MenuRowList.vue"
 import EgressPanel from './EgressPanel.vue'
 import MenuButton from "./ui/MenuButton.vue"
 import {activityParts, notificationRows, notificationSummary, questionsText, type NotificationFilter} from "../actionNotifications"
+import Spinner from "./ui/Spinner.vue"
+import {cardStatus} from "./ui/status"
 
 const nextTheme = computed<Theme>(() => settings.theme === 'auto' ? 'light' : settings.theme === 'light' ? 'dark' : 'auto')
 const nextPalette = computed(() => PALETTES[(PALETTES.indexOf(settings.palette) + 1) % PALETTES.length]!)
@@ -48,9 +50,13 @@ const countLabel = computed(() => `${props.followCount} new ${props.followCount 
 // summary rows that start the menu, and the Notifications row's count.
 const notifications = computed(() => dashboard && !dashboard.state.actionsDisabled
     ? notificationRows(dashboard.state.actionEntries ?? [], dashboard.state.commandQuestions ?? [], dashboard.state.actionNotice ?? null) : [])
-const notificationState = computed(() => notificationSummary(notifications.value))
+const notificationState = computed(() => notificationSummary(notifications.value, new Set(dashboard?.state.seenNotifications ?? [])))
+// Containers whose agent waits for the user (the former front-page banner);
+// the read view's More sessions row already counts waiting sessions.
+const waitingContainers = computed(() => props.context === "session" ? [] : (dashboard?.state.view?.repos ?? []).flatMap(repo => repo.containers.filter(row => cardStatus(row).status === "waiting").map(row => row.name)))
+type SummaryRow = {key: string; title: string; detail: string; mark: "running" | IconName} & ({filter: NotificationFilter} | {container: string})
 const summaryRows = computed(() => {
-    const rows: {key: string; filter: NotificationFilter; title: string; detail: string; mark: "running" | IconName}[] = []
+    const rows: SummaryRow[] = []
     const state = notificationState.value
     const activity = activityParts(state)
     if (activity.length) {
@@ -58,9 +64,19 @@ const summaryRows = computed(() => {
             detail: notifications.value.filter(row => row.kind !== "question").map(row => row.title).join(" · ")})
     }
     const question = notifications.value.find(row => row.kind === "question")
-    if (question) rows.push({key: "questions", filter: "questions", title: questionsText(state.questions), mark: "help", detail: `${question.detail.split(" · ")[0]} · ${question.title}`})
+    if (question) rows.push({key: "questions", filter: "questions", title: questionsText(state.questions), mark: "help", detail: question.target ? `${question.target} · ${question.title}` : question.title})
+    const waiting = waitingContainers.value
+    if (waiting.length) rows.push({key: "waiting", container: waiting[0]!, mark: "waiting", detail: waiting.join(" · "),
+        title: `${waiting.length} ${waiting.length === 1 ? "agent" : "agents"} waiting for you`})
     return rows
 })
+function openSummary(row: SummaryRow) {
+    if ("filter" in row) openNotifications(row.filter)
+    else {
+        void close(false)
+        void router.push({name: "container", params: {name: row.container}})
+    }
+}
 const notificationLabel = computed(() => [...activityParts(notificationState.value), ...(notificationState.value.questions ? [questionsText(notificationState.value.questions)] : [])].join(", "))
 function openNotifications(filter: NotificationFilter) {
     if (!dashboard) return
@@ -69,7 +85,7 @@ function openNotifications(filter: NotificationFilter) {
     dashboard.state.questionQueueOpen = true
 }
 const notificationsItem = computed(() => globalItems.value.find(item => item.view === "notifications")?.id)
-const itemBadges = computed<Record<string, string>>(() => notificationsItem.value && notifications.value.length ? {[notificationsItem.value]: String(notifications.value.length)} : {})
+const itemBadges = computed<Record<string, string>>(() => notificationsItem.value && notificationState.value.unread ? {[notificationsItem.value]: String(notificationState.value.unread)} : {})
 const baseTriggerLabel = computed(() => props.followCount ? `Quick settings, ${countLabel.value}` : props.canJumpToEnd && props.followAttention ? "Quick settings, following paused" : "Quick settings")
 const triggerLabel = computed(() => notificationLabel.value ? `${baseTriggerLabel.value}, ${notificationLabel.value}` : baseTriggerLabel.value)
 const jumpEndLabel = computed(() => props.followCount ? `Jump to end, ${countLabel.value}` : "Jump to end")
@@ -354,8 +370,8 @@ onBeforeUnmount(() => {
 
             <template v-if="view === 'main'">
             <div v-if="summaryRows.length" role="group" aria-label="Notifications summary">
-                <MenuRow v-for="row in summaryRows" :key="row.key" action type="button" class="menu-row summary-row" :data-summary="row.key" @click="openNotifications(row.filter)">
-                    <span v-if="row.mark === 'running'" class="summary-spinner" aria-hidden="true" /><Icon v-else :name="row.mark" size="small" :class="`summary-mark-${row.mark}`" />
+                <MenuRow v-for="row in summaryRows" :key="row.key" action type="button" class="menu-row summary-row" :data-summary="row.key" @click="openSummary(row)">
+                    <Spinner v-if="row.mark === 'running'" /><Icon v-else :name="row.mark" size="small" :class="`summary-mark-${row.mark}`" />
                     <span class="summary-text"><span>{{ row.title }}</span><small>{{ row.detail }}</small></span><Icon name="forward" size="small" />
                 </MenuRow>
             </div>
@@ -448,9 +464,7 @@ onBeforeUnmount(() => {
 .summary-text small { color: var(--md-on-surface-variant); font-size: var(--md-type-body-small-size); }
 .summary-mark-help { color: var(--md-primary); }
 .summary-mark-error { color: var(--md-error); }
-.summary-spinner { flex: none; box-sizing: border-box; width: var(--md-icon-small); height: var(--md-icon-small); border: var(--md-focus-ring-width) solid var(--md-outline-variant); border-top-color: var(--md-primary); border-radius: var(--md-shape-full); animation: summary-spin calc(var(--md-motion-duration) * 7) linear infinite; }
-@keyframes summary-spin { to { transform: rotate(1turn); } }
-[data-profile="eink"] .summary-spinner { border-style: dashed; border-color: var(--md-on-surface); }
+.summary-mark-waiting { color: var(--md-primary); }
 .prompt-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-pages { display: flex; align-items: center; justify-content: space-between; padding-top: var(--md-space-8); }
 </style>

@@ -114,4 +114,18 @@ describe("Notification sheet", () => {
         expect(sent.at(-1)).not.toHaveProperty('entry_id')
         expect(dashboard.state.actionNotice).toBeNull()
     })
+
+    it("marks what it shows as seen, so the menu button's dot goes quiet", async () => {
+        const {dashboard} = sheet(dashboard => { dashboard.state.commandQuestions = [] })
+        await flushPromises()
+        expect(new Set(dashboard.state.seenNotifications)).toEqual(new Set(['entry:3:done:done', 'entry:2:failed:failed', 'entry:1:running:running']))
+        dashboard.state.actionEntries = [...dashboard.state.actionEntries, {...done, entry_id: 4}]
+        await flushPromises()
+        expect(dashboard.state.seenNotifications).toContain('entry:4:done:done')
+        dashboard.state.questionQueueOpen = false
+        await flushPromises()
+        dashboard.state.actionEntries = [...dashboard.state.actionEntries, {...done, entry_id: 5}]
+        await flushPromises()
+        expect(dashboard.state.seenNotifications).not.toContain('entry:5:done:done')
+    })
 })

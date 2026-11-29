@@ -6,10 +6,11 @@ import Dialog from './ui/Dialog.vue'
 import Button from './ui/Button.vue'
 import IconButton from './ui/IconButton.vue'
 import Icon from './ui/Icon.vue'
+import Spinner from './ui/Spinner.vue'
 import ListRow from './ui/ListRow.vue'
 import FilterChips from './ui/FilterChips.vue'
 import type {IconName} from './ui/material-symbols/paths'
-import {filterRows, notificationRows, notificationSummary, type NotificationFilter, type NotificationKind} from '../actionNotifications'
+import {filterRows, notificationRows, notificationSummary, rowActions, seenKey, type NotificationFilter, type NotificationKind} from '../actionNotifications'
 import QueueEntry from './ui/QueueEntry.vue'
 import CommandQuestion from './ui/CommandQuestion.vue'
 const dashboard = useDashboard()
@@ -28,11 +29,23 @@ const chips = computed<{value: NotificationFilter; label: string; count?: number
 const MARKS: Record<Exclude<NotificationKind, 'running'>, {icon: IconName; label: string}> = {
     question: {icon: 'help', label: 'question'}, failed: {icon: 'error', label: 'failed'}, done: {icon: 'success', label: 'finished'},
 }
+// What the open sheet holds is read: the menu button's dot ignores it.
+watch([rows, () => dashboard?.state.questionQueueOpen], () => {
+    if (!dashboard?.state.questionQueueOpen) return
+    const seen = new Set(dashboard.state.seenNotifications)
+    const fresh = rows.value.map(seenKey).filter(key => !seen.has(key))
+    if (fresh.length) dashboard.state.seenNotifications = [...seen, ...fresh]
+}, {immediate: true})
 function showLog(entry_id: number) {
     if (!dashboard) return
     dashboard.state.expandedActions[entry_id] = true
     dashboard.state.activeAction = entry_id
     dashboard.state.questionQueueOpen = false
+}
+function dismiss(entry_id: number | undefined) {
+    if (!dashboard) return
+    if (entry_id === undefined) dashboard.state.actionNotice = null
+    else dashboard.dismissActions(entry_id)
 }
 function clearFinished() {
     if (!dashboard) return
@@ -60,12 +73,13 @@ watch([entries, () => settings.displayProfile], () => {
         </div>
         <ul v-if="shown.length" class="notification-rows">
             <ListRow v-for="row in shown" :key="row.key" class="notification-row" :title="row.title" :secondary="row.detail" :data-kind="row.kind">
-                <template #leading><span v-if="row.kind === 'running'" class="notification-spinner" role="img" aria-label="running" /><Icon v-else :name="MARKS[row.kind].icon" size="small" :label="MARKS[row.kind].label" :class="`notification-mark-${row.kind}`" /></template>
+                <template #leading><Spinner v-if="row.kind === 'running'" label="running" /><Icon v-else :name="MARKS[row.kind].icon" size="small" :label="MARKS[row.kind].label" :class="`notification-mark-${row.kind}`" /></template>
                 <template #trailing>
-                    <Button v-if="row.question" variant="text" :aria-label="`Answer pending question: ${row.question.prompt.question}`" @click="dashboard.openQuestion(row.question)">Answer</Button>
-                    <Button v-if="row.entry && (row.question ? row.entry.output : row.entry.output || !row.entry.finished || row.kind === 'failed')" variant="text" :aria-label="`Log for ${row.entry.argv.join(' ')}`" @click="showLog(row.entry.entry_id)">Log</Button>
-                    <Button v-else-if="row.entry?.finished && !row.question" variant="text" :aria-label="`Dismiss ${row.title}`" @click="dashboard.dismissActions(row.entry.entry_id)">Dismiss</Button>
-                    <Button v-if="row.key === 'refusal'" variant="text" :aria-label="`Dismiss ${row.title}`" @click="dashboard.state.actionNotice = null">Dismiss</Button>
+                    <template v-for="action in rowActions(row)" :key="action">
+                        <Button v-if="action === 'answer' && row.question" variant="text" :aria-label="`Answer pending question: ${row.question.prompt.question}`" @click="dashboard.openQuestion(row.question)">Answer</Button>
+                        <Button v-else-if="action === 'log' && row.entry" variant="text" :aria-label="`Log for ${row.entry.argv.join(' ')}`" @click="showLog(row.entry.entry_id)">Log</Button>
+                        <Button v-else-if="action === 'dismiss'" variant="text" :aria-label="`Dismiss ${row.title}`" @click="dismiss(row.entry?.entry_id)">Dismiss</Button>
+                    </template>
                 </template>
             </ListRow>
         </ul>
@@ -87,8 +101,5 @@ watch([entries, () => settings.displayProfile], () => {
 .notification-mark-question { color: var(--md-primary); }
 .notification-mark-failed { color: var(--md-error); }
 .notification-mark-done { color: var(--md-indicator-load-ok); }
-.notification-spinner { display: block; box-sizing: border-box; width: var(--md-icon-small); height: var(--md-icon-small); border: var(--md-focus-ring-width) solid var(--md-outline-variant); border-top-color: var(--md-primary); border-radius: var(--md-shape-full); animation: notification-spin calc(var(--md-motion-duration) * 7) linear infinite; }
-@keyframes notification-spin { to { transform: rotate(1turn); } }
-[data-profile="eink"] .notification-spinner { border-style: dashed; border-color: var(--md-on-surface); }
 .notification-empty { color: var(--md-on-surface-variant); }
 </style>

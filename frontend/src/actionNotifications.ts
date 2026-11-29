@@ -12,6 +12,8 @@ export interface NotificationRow {
     kind: NotificationKind
     title: string
     detail: string
+    /** The container or repository the row concerns ('' when unknown). */
+    target: string
     entry?: ActionEntry
     question?: PendingCommandQuestion
 }
@@ -23,7 +25,12 @@ export interface NotificationSummary {
     failed: number
     finished: number
     total: number
+    /** Rows not yet seen in the sheet; a waiting question always counts. */
+    unread: number
 }
+
+export type RowAction = 'answer' | 'log' | 'dismiss'
+
 
 const ORDER: NotificationKind[] = ['question', 'running', 'failed', 'done']
 
@@ -40,26 +47,41 @@ export function notificationRows(entries: ActionEntry[], questions: PendingComma
         const command = entry.argv.join(' ')
         const pending = questions.find(question => question.entry_id === entry.entry_id)
         return pending
-            ? {key: `entry:${entry.entry_id}`, kind: 'question', title: pending.prompt.question, detail: `${entry.target} · ${command}`, entry, question: pending}
-            : {key: `entry:${entry.entry_id}`, kind: entryKind(entry), title: command, detail: entry.error || entry.refused || `${entry.state} · ${entry.target}`, entry}
+            ? {key: `entry:${entry.entry_id}`, kind: 'question', title: pending.prompt.question, detail: `${entry.target} · ${command}`, target: entry.target, entry, question: pending}
+            : {key: `entry:${entry.entry_id}`, kind: entryKind(entry), title: command, detail: entry.error || entry.refused || `${entry.state} · ${entry.target}`, target: entry.target, entry}
     })
     for (const question of questions) {
         if (entries.some(entry => entry.entry_id === question.entry_id)) continue
         const context = question.prompt.context
+        const target = context?.container ?? context?.repo ?? ''
         rows.push({key: `question:${question.entry_id}:${question.question_id}`, kind: 'question', title: question.prompt.question,
-            detail: context?.container ?? context?.repo ?? 'Question', question})
+            detail: target || 'Question', target, question})
     }
-    if (refusal) rows.push({key: 'refusal', kind: 'failed', title: 'Action refused', detail: refusal})
+    if (refusal) rows.push({key: 'refusal', kind: 'failed', title: 'Action refused', detail: refusal, target: ''})
     return rows.map((row, index) => ({row, index}))
         .sort((a, b) => ORDER.indexOf(a.row.kind) - ORDER.indexOf(b.row.kind) || a.index - b.index)
         .map(({row}) => row)
 }
 
-export function notificationSummary(rows: NotificationRow[]): NotificationSummary {
-    const count = (kind: NotificationKind) => rows.filter(row => row.kind === kind).length
-    const summary = {running: count('running'), questions: count('question'), failed: count('failed'), finished: count('done'), total: rows.length}
-    const severity: NotificationSeverity | null = summary.failed ? 'failed' : summary.questions ? 'attention' : summary.finished ? 'info' : null
+/** What the sheet marks as seen: a row in one state (a rerun or a new failure is news again). */
+export function seenKey(row: NotificationRow): string {
+    return `${row.key}:${row.kind}:${row.entry?.state ?? ''}`
+}
+
+/** Counts over all rows; the severity and `unread` over rows not in `seen`. */
+export function notificationSummary(rows: NotificationRow[], seen: ReadonlySet<string> = new Set()): NotificationSummary {
+    const count = (kind: NotificationKind, among = rows) => among.filter(row => row.kind === kind).length
+    const unread = rows.filter(row => row.kind === 'question' || (row.kind !== 'running' && !seen.has(seenKey(row))))
+    const summary = {running: count('running'), questions: count('question'), failed: count('failed'), finished: count('done'), total: rows.length, unread: unread.length}
+    const severity: NotificationSeverity | null = count('failed', unread) ? 'failed' : count('question', unread) ? 'attention' : count('done', unread) ? 'info' : null
     return {severity, ...summary}
+}
+
+/** A row's actions in display order: answer its question, open its log, or dismiss it. */
+export function rowActions(row: NotificationRow): RowAction[] {
+    if (row.question) return row.entry?.output ? ['answer', 'log'] : ['answer']
+    if (row.entry) return row.entry.output || !row.entry.finished || row.kind === 'failed' ? ['log'] : ['dismiss']
+    return row.key === 'refusal' ? ['dismiss'] : []
 }
 
 export type NotificationFilter = 'all' | 'running' | 'questions' | 'failed'

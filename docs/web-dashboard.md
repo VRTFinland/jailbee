@@ -327,10 +327,12 @@ from this browser's current scope, including their output and questions.
 Action state lives on the ⋮ menu button: a spinning ring while any action runs,
 and a dot for the most severe unread state: blue for finished work, the primary
 colour for a question waiting for you, red for a failure (including a request
-the server refused). Under reduced motion or the e-ink display profile the ring
+the server refused). Opening the notification list marks what it shows as read
+in that tab; a waiting question stays unread until answered. Under reduced motion or the e-ink display profile the ring
 is static and dashed, and in e-ink the dot is black. The opened menu starts with
-summary rows such as "2 running · 1 failed" and "1 question waiting"; the
-Notifications row counts every entry. A summary row opens the notification
+summary rows such as "2 running · 1 failed" and "1 question waiting", and on the
+dashboard "N agents waiting for you", which opens the first waiting container;
+the Notifications row counts unread entries. A summary row opens the notification
 list, a side sheet on a desktop and a bottom sheet on a phone, with filter chips
 All, Running, Questions and Failed. Each row has one action: **Answer** opens a
 question, **Log** opens an action's live output with its origin device and
