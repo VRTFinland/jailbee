@@ -55,7 +55,7 @@ const transcriptEl = ref<HTMLElement | null>(null)
 const composerEl = ref<InstanceType<typeof AgentComposer> | null>(null)
 const composerHeight = ref(0)
 const answerJumpSpace = ref(false)
-/** The question last placed against the composer (not in e-ink), until the reader scrolls or another scroll starts. */
+/** The question last placed against the composer (not in e-ink), until the reader scrolls or interacts, or another scroll starts. */
 let placedIndex: number | null = null
 function measureComposer() {
     const previous = composerHeight.value
@@ -432,13 +432,13 @@ function finishProgrammaticScroll() {
     if (scrollFrame !== undefined) cancelAnimationFrame(scrollFrame)
     scrollFrame = undefined
     programmaticScroll = false
+    scrollingToEnd = false
 }
 
 /** Scroll events are asynchronous, and smooth scrolling can span many frames. */
 function scrollProgrammatically(scroll: () => void, followAtDestination = false) {
     finishProgrammaticScroll()
     programmaticScroll = true
-    scrollingToEnd = false
     placedIndex = null
     let previousY = window.scrollY
     let stableFrames = 0
@@ -463,6 +463,8 @@ function markScrollIntent(event: Event) {
     // Real input interrupts a pending jump; every later momentum frame remains
     // a user scroll too, without needing another wheel/touch/key event.
     finishProgrammaticScroll()
+    // The reader took over: a later composer resize must not move a placed question back.
+    placedIndex = null
 }
 function markScrollKey(event: KeyboardEvent) {
     if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) markScrollIntent(event)

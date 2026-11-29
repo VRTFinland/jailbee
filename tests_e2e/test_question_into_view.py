@@ -13,6 +13,13 @@ from tests_e2e.test_answer_panel import open_questions
 from tests_e2e.test_reading_position import assert_at_transcript_end
 from tests_e2e.test_session_reading import record, wait_for_scroll_settled
 
+# A stand-in for the answer panel growing once its rendered question body arrives.
+GROW_COMPOSER = """() => {
+    const extra = document.createElement('div');
+    extra.style.height = '60px';
+    document.querySelector('.agent-composer').append(extra);
+}"""
+
 
 @pytest.mark.parametrize("profile", ["normal", "eink"])
 def test_arriving_questions_show_current_question(
@@ -215,11 +222,7 @@ def test_following_reader_stays_at_the_end_when_the_composer_grows(
     # The answer panel can grow after or while the end jump settles (its steps
     # render later); the fixed composer then covers the transcript end unless
     # follow re-pins it.
-    grow = """() => {
-        const extra = document.createElement('div');
-        extra.style.height = '60px';
-        document.querySelector('.agent-composer').append(extra);
-    }"""
+    grow = GROW_COMPOSER
     if when == "during":
         page.evaluate(
             f"""() => document.querySelector('button[aria-label^="Jump to end"]')
@@ -251,11 +254,7 @@ def test_placed_question_stays_above_the_composer_when_it_grows(
     title = panel.locator(".question-title")
     # The question's rendered body arrives after placement and grows the fixed
     # composer; the placed question must end at the composer's new top edge.
-    grow = """() => {
-        const extra = document.createElement('div');
-        extra.style.height = '60px';
-        document.querySelector('.agent-composer').append(extra);
-    }"""
+    grow = GROW_COMPOSER
     aligned = """() => {
         const blocks = [...document.querySelectorAll('.question-highlight')];
         if (!blocks.length) return false;
@@ -278,3 +277,23 @@ def test_placed_question_stays_above_the_composer_when_it_grows(
     wait_for_scroll_settled(page)
     expect(page.locator(".question-highlight").first).to_contain_text("Who should own this?")
     page.wait_for_function(aligned, timeout=5000)
+
+
+def test_placed_question_is_left_alone_after_the_reader_interacts(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page.set_viewport_size({"width": 1280, "height": 800})
+    open_questions(page, make_server, tmp_path, monkeypatch)
+    page.get_by_role("complementary", name="Answer questions").locator(".question-title").click()
+    expect(page.locator(".question-highlight").first).to_contain_text("Who should own this?")
+    wait_for_scroll_settled(page)
+    # A click in the transcript scrolls nothing, but the reader has taken over.
+    page.get_by_text("Earlier reasoning.").last.click()
+    position = page.evaluate("window.scrollY")
+    page.evaluate(GROW_COMPOSER)
+    page.wait_for_timeout(300)
+    wait_for_scroll_settled(page)
+    assert page.evaluate("window.scrollY") == position
