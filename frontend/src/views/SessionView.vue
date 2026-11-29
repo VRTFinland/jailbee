@@ -101,7 +101,8 @@ function jumpKey(event: KeyboardEvent) {
         (target instanceof HTMLElement && (target.isContentEditable || !!target.closest('input:not([type="radio"]):not([type="checkbox"]), textarea, select, [contenteditable]:not([contenteditable="false"])')))) return
     const shortcut = readerShortcuts.find(item => item.key === event.key && "action" in item)
     if (!shortcut || !("action" in shortcut)) return
-    if (shortcut.action === "message" && (!composerEl.value || !transcript.value?.chat?.available || sending.value || awaiting.value)) return
+    // The message field stays editable while chat is unavailable (only Send is disabled).
+    if (shortcut.action === "message" && (!composerEl.value || sending.value || awaiting.value)) return
     if (shortcut.action === "answers" && (!composerEl.value || !answerSet.value || !transcript.value?.chat?.available || sending.value || awaiting.value)) return
     event.preventDefault()
     switch (shortcut.action) {
@@ -668,14 +669,48 @@ async function expandMeta(id: string, event: Event) {
     pager.measure()
 }
 
+// Thinking shows only with the Show thinking setting, and then each block
+// starts expanded (the reader may collapse it). Its text stays out of the list
+// payload: a block fetches it once it comes near the viewport.
 const openThinking = ref<Record<string, boolean>>({})
-async function toggleThinking(id: string, open: boolean) {
-    openThinking.value[id] = open
-    if (!open) return
+function thinkingOpen(id: string): boolean {
+    return openThinking.value[id] ?? true
+}
+async function showThinkingText(id: string) {
     await details.load(id)
     await nextTick()
     pager.measure()
 }
+async function toggleThinking(id: string, open: boolean) {
+    openThinking.value[id] = open
+    if (open) await showThinkingText(id)
+}
+let thinkingObserver: IntersectionObserver | null = null
+const thinkingTargets = new Map<string, Element>()
+function watchThinking(el: unknown, id: string) {
+    const target = el instanceof Element ? el : null
+    const previous = thinkingTargets.get(id)
+    if (previous === target) return
+    if (previous) {
+        thinkingObserver?.unobserve(previous)
+        thinkingTargets.delete(id)
+    }
+    if (!target || id in loadedContent.value) return
+    if (typeof IntersectionObserver === "undefined") { void showThinkingText(id); return }
+    thinkingObserver ??= new IntersectionObserver(entries => {
+        for (const entry of entries) {
+            if (!entry.isIntersecting) continue
+            const seen = [...thinkingTargets].find(([, element]) => element === entry.target)?.[0]
+            if (seen === undefined) continue
+            thinkingObserver?.unobserve(entry.target)
+            thinkingTargets.delete(seen)
+            void showThinkingText(seen)
+        }
+    }, {rootMargin: "50% 0px"})
+    thinkingTargets.set(id, target)
+    thinkingObserver.observe(target)
+}
+onBeforeUnmount(() => { thinkingObserver?.disconnect(); thinkingTargets.clear() })
 
 // ---- older pages -----------------------------------------------------------------
 let olderRequest: Promise<void> | null = null
@@ -743,6 +778,9 @@ async function load() {
         unfollow = null
         details.reset()
         openThinking.value = {}
+        // Blocks reused across the reload must be watched again for the new text.
+        thinkingObserver?.disconnect()
+        thinkingTargets.clear()
         olderStart.value = view.start ?? 0
         olderFailed.value = false
         sessionPrompts.value = view.prompts ?? []
@@ -901,12 +939,12 @@ watch(
                                 <p class="muted">(redacted)</p>
                             </template>
                             <template v-else>
-                                <Disclosure label="Thinking" :open="!!openThinking[e.id]" @update:open="toggleThinking(e.id, $event)" />
-                                <template v-if="openThinking[e.id]">
+                                <Disclosure label="Thinking" :open="thinkingOpen(e.id)" @update:open="toggleThinking(e.id, $event)" />
+                                <div v-if="thinkingOpen(e.id)" :ref="el => watchThinking(el, e.id)" class="thinking-body">
                                     <div v-if="e.id in loadedContent" class="prose" v-html="loadedContent[e.id]" />
                                     <p v-else-if="contentFailed[e.id]" class="muted">The thinking could not be loaded.</p>
                                     <p v-else class="muted">Loading…</p>
-                                </template>
+                                </div>
                             </template>
                         </TranscriptEntry>
                         <ToolCall

@@ -648,13 +648,25 @@ describe("SessionView", () => {
             await router.push("/repos/alpha/sessions/claude/s-1/subagents/child")
             await flushPromises()
         }
-        for (const key of state === "missing questions" ? ["."] : ["/", "."]) {
+        // The message field stays editable while chat is unavailable, so only a
+        // subagent (no composer) leaves "/" unconsumed; see the next test.
+        for (const key of state === "subagent" ? ["/", "."] : ["."]) {
             const event = new KeyboardEvent("keydown", {key, cancelable: true})
             window.dispatchEvent(event)
             await flushPromises()
             expect(event.defaultPrevented).toBe(false)
         }
         if (state !== "unavailable") expect(queryByRole(wrapper.element, "button", {name: "Show Q1 in conversation"})).toBeNull()
+    })
+
+    it.each(["disabled", "unavailable"])("focuses the always-editable message field with / while chat is %s", async state => {
+        const chat = state === "disabled" ? {available: false, code: "permission_denied", message: "Disabled"} : {available: false, code: "busy", message: "Busy"}
+        const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, {...transcript, chat})))
+        const event = new KeyboardEvent("keydown", {key: "/", cancelable: true})
+        window.dispatchEvent(event)
+        await flushPromises()
+        expect(event.defaultPrevented).toBe(true)
+        expect(document.activeElement).toBe(getByRole(wrapper.element, "textbox", {name: "Message agent"}))
     })
 
     it.each(["/", ".", "?", "j"])("runs %s with focus on an answer radio", async key => {

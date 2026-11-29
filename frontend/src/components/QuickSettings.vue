@@ -22,7 +22,7 @@ import MenuRowList from "./MenuRowList.vue"
 import EgressPanel from './EgressPanel.vue'
 import MenuButton from "./ui/MenuButton.vue"
 import {activityParts, notificationRows, notificationSummary, questionsText, type NotificationFilter} from "../actionNotifications"
-import Spinner from "./ui/Spinner.vue"
+import NotificationMark, {type NotificationMarkKind} from "./ui/NotificationMark.vue"
 import {cardStatus} from "./ui/status"
 
 const nextTheme = computed<Theme>(() => settings.theme === 'auto' ? 'light' : settings.theme === 'light' ? 'dark' : 'auto')
@@ -54,17 +54,17 @@ const notificationState = computed(() => notificationSummary(notifications.value
 // Containers whose agent waits for the user (the former front-page banner);
 // the read view's More sessions row already counts waiting sessions.
 const waitingContainers = computed(() => props.context === "session" ? [] : (dashboard?.state.view?.repos ?? []).flatMap(repo => repo.containers.filter(row => cardStatus(row).status === "waiting").map(row => row.name)))
-type SummaryRow = {key: string; title: string; detail: string; mark: "running" | IconName} & ({filter: NotificationFilter} | {container: string})
+type SummaryRow = {key: string; title: string; detail: string; mark: NotificationMarkKind} & ({filter: NotificationFilter} | {container: string})
 const summaryRows = computed(() => {
     const rows: SummaryRow[] = []
     const state = notificationState.value
     const activity = activityParts(state)
     if (activity.length) {
-        rows.push({key: "activity", filter: "all", title: activity.join(" · "), mark: state.running ? "running" : state.failed ? "error" : "success",
+        rows.push({key: "activity", filter: "all", title: activity.join(" · "), mark: state.running ? "running" : state.failed ? "failed" : "done",
             detail: notifications.value.filter(row => row.kind !== "question").map(row => row.title).join(" · ")})
     }
     const question = notifications.value.find(row => row.kind === "question")
-    if (question) rows.push({key: "questions", filter: "questions", title: questionsText(state.questions), mark: "help", detail: question.target ? `${question.target} · ${question.title}` : question.title})
+    if (question) rows.push({key: "questions", filter: "questions", title: questionsText(state.questions), mark: "question", detail: question.target ? `${question.target} · ${question.title}` : question.title})
     const waiting = waitingContainers.value
     if (waiting.length) rows.push({key: "waiting", container: waiting[0]!, mark: "waiting", detail: waiting.join(" · "),
         title: `${waiting.length} ${waiting.length === 1 ? "agent" : "agents"} waiting for you`})
@@ -105,12 +105,14 @@ function containerAction(id: string) {
     else if (!openView(props.container!, item) && !dashboard.state.actionsDisabled) dashboard.runMenuItem(item.id)
 }
 const globalItems = computed(() => dashboard && !dashboard.state.actionsDisabled ? dashboard.state.globalActions ?? [] : [])
-// "Containers" is the global menu's server section; described here too so
-// the Show row keeps its group before the first menus message.
+// "Containers" and "Settings" are the global menu's server sections that hold
+// local rows too; described here as well so those rows keep their groups
+// before the first menus message (or when commands are disabled).
 const CONTAINERS_SECTION: MenuSection = {path: "Containers", label: "Containers", icon: "stop-all", kind: "group"}
+const SETTINGS_SECTION: MenuSection = {path: "Settings", label: "", icon: "settings", kind: "group"}
 const sections = computed(() => {
     const known = dashboard?.state.menuSections ?? []
-    return known.some(section => section.path === CONTAINERS_SECTION.path) ? known : [...known, CONTAINERS_SECTION]
+    return [...known, ...[CONTAINERS_SECTION, SETTINGS_SECTION].filter(local => !known.some(section => section.path === local.path))]
 })
 // Panel rows that are not server items: their values cannot collide with the
 // server's opaque ids (URL-safe tokens never contain ":").
@@ -124,13 +126,13 @@ function withLocalIcons(entries: MenuEntry[]): MenuEntry[] {
         : Object.hasOwn(localIcons.value, entry.value) ? {...entry, icon: localIcons.value[entry.value]} : entry)
 }
 // The dashboard's global menu: Containers (the filter, then the server's
-// all-container actions), then the remaining global rows with Settings and
+// all-container actions), the views, then the settings group with Settings and
 // Keyboard shortcuts placed before Help.
 const dashboardRows = computed(() => {
     const local = (id: string, label: string, section: string): ActionMenuItem => ({id, label, section, danger: false})
     const items = [...globalItems.value]
     const help = items.findIndex(item => item.view === "help")
-    items.splice(help < 0 ? items.length : help, 0, local(LOCAL_SETTINGS, "Settings", ""), local(LOCAL_SHORTCUTS, "Keyboard shortcuts", ""))
+    items.splice(help < 0 ? items.length : help, 0, local(LOCAL_SETTINGS, "Settings", SETTINGS_SECTION.path), local(LOCAL_SHORTCUTS, "Keyboard shortcuts", SETTINGS_SECTION.path))
     if (props.context === "containers") items.unshift(local(LOCAL_FILTER, `Show: ${currentFilter.value.label}`, CONTAINERS_SECTION.path))
     return menuRows(withLocalIcons(actionMenuEntries(items, sections.value)))
 })
@@ -371,7 +373,7 @@ onBeforeUnmount(() => {
             <template v-if="view === 'main'">
             <div v-if="summaryRows.length" role="group" aria-label="Notifications summary">
                 <MenuRow v-for="row in summaryRows" :key="row.key" action type="button" class="menu-row summary-row" :data-summary="row.key" @click="openSummary(row)">
-                    <Spinner v-if="row.mark === 'running'" /><Icon v-else :name="row.mark" size="small" :class="`summary-mark-${row.mark}`" />
+                    <NotificationMark :kind="row.mark" />
                     <span class="summary-text"><span>{{ row.title }}</span><small>{{ row.detail }}</small></span><Icon name="forward" size="small" />
                 </MenuRow>
             </div>
@@ -462,9 +464,6 @@ onBeforeUnmount(() => {
 .summary-text { flex: 1; min-width: 0; }
 .summary-text > span, .summary-text small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .summary-text small { color: var(--md-on-surface-variant); font-size: var(--md-type-body-small-size); }
-.summary-mark-help { color: var(--md-primary); }
-.summary-mark-error { color: var(--md-error); }
-.summary-mark-waiting { color: var(--md-primary); }
 .prompt-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-pages { display: flex; align-items: center; justify-content: space-between; padding-top: var(--md-space-8); }
 </style>

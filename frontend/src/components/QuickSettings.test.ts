@@ -32,9 +32,9 @@ async function menu(context: "containers" | "session" | null = null) {
 const GLOBAL_ACTIONS = [
     {id: 'resume', label: 'Resume…', section: 'Containers', danger: false, icon: 'resume'},
     {id: 'stop-all', label: 'Stop all…', section: 'Containers', danger: true, icon: 'stop-all'},
-    {id: 'queue', label: 'Notifications', section: '', danger: false, icon: 'notifications', view: 'notifications' as const},
-    {id: 'accounts', label: 'Accounts', section: '', danger: false, icon: 'accounts', view: 'accounts' as const},
-    {id: 'help', label: 'Help', section: '', danger: false, icon: 'help', view: 'help' as const},
+    {id: 'queue', label: 'Notifications', section: 'Views', danger: false, icon: 'notifications', view: 'notifications' as const},
+    {id: 'accounts', label: 'Accounts', section: 'Views', danger: false, icon: 'accounts', view: 'accounts' as const},
+    {id: 'help', label: 'Help', section: 'Settings', danger: false, icon: 'help', view: 'help' as const},
 ]
 
 async function globalMenu(context: "containers" | "session", setup: (dashboard: Dashboard) => void = () => {}) {
@@ -62,12 +62,13 @@ async function globalMenu(context: "containers" | "session", setup: (dashboard: 
 }
 
 describe("Global menu", () => {
-    it("groups the dashboard menu: quick row, Containers, then notifications to help", async () => {
+    it("groups the dashboard menu: quick row, Containers, views, then settings to help", async () => {
         const {wrapper, rows} = await globalMenu('containers')
         expect(wrapper.find('.display-shortcuts').exists()).toBe(true)
         expect(rows()).toEqual([
             '— # Containers', 'Show: All', 'Resume…', 'Stop all…',
-            '— Notifications', 'Accounts', 'Settings', 'Keyboard shortcuts', 'Help',
+            '— Notifications', 'Accounts',
+            '— Settings', 'Keyboard shortcuts', 'Help',
         ])
     })
 
@@ -117,7 +118,7 @@ describe("Global menu", () => {
         const run = vi.spyOn(dashboard, 'runMenuItem')
         await wrapper.get('[data-action="global-actions"]').trigger('click')
         expect(rows()).toEqual([
-            'Actions', '# Containers', 'Resume…', 'Stop all…', '— Notifications', 'Accounts', 'Help',
+            'Actions', '# Containers', 'Resume…', 'Stop all…', '— Notifications', 'Accounts', '— Help',
         ])
         await button('Resume…').trigger('click')
         expect(run).toHaveBeenCalledWith('resume')

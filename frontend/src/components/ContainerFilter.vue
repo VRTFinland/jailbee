@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed} from "vue"
 import {settings, updateSettings} from "../settings"
-import IconButton from "./ui/IconButton.vue"
+import MenuButton from "./ui/MenuButton.vue"
 import Menu from "./ui/Menu.vue"
 
 import {CONTAINER_FILTERS as filters} from "../containerFilters"
@@ -16,26 +16,9 @@ function select(value: string) {
 </script>
 
 <template>
-    <span class="container-filter">
-        <Menu label="Container filter" :items="items" @select="select">
-            <template #trigger>
-                <IconButton icon="filter" :label="`Container filter: ${current.label}`" />
-            </template>
-        </Menu>
-        <span v-if="current.value !== 'all'" class="filter-dot" data-filter-dot aria-hidden="true" />
-    </span>
+    <Menu label="Container filter" :items="items" @select="select">
+        <template #trigger>
+            <MenuButton icon="filter" :label="`Container filter: ${current.label}`" :severity="current.value === 'all' ? null : 'attention'" />
+        </template>
+    </Menu>
 </template>
-
-<style scoped>
-.container-filter { position: relative; display: inline-flex; }
-.filter-dot {
-    position: absolute;
-    top: var(--md-space-8);
-    right: var(--md-space-8);
-    width: var(--md-space-8);
-    height: var(--md-space-8);
-    border-radius: var(--md-shape-full);
-    background: var(--md-primary);
-    pointer-events: none;
-}
-</style>

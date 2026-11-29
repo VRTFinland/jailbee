@@ -6,6 +6,7 @@ import {createMemoryHistory, createRouter} from "vue-router"
 import {createAppRouter} from "../../router"
 import {PROTOCOL_VERSION, type ClientMessage, type ContainerRow} from "../../protocol"
 import ContainerCard from "./ContainerCard.vue"
+import StatusChip from "./StatusChip.vue"
 import SettingsPanel from "../SettingsPanel.vue"
 import {getByRole} from "@testing-library/dom"
 import {MENU_SECTIONS} from "../../test-fixtures"
@@ -485,6 +486,14 @@ describe("ContainerCard", () => {
         expect(card.get(".state-word").text()).toBe(label)
         expect(card.find(".ring svg").exists()).toBe(true)
     })
+    it("draws the title row's state and age as a plain StatusChip pill", () => {
+        const card = render(row)
+        const pill = card.findAllComponents(StatusChip).find(chip => chip.props("plain"))
+        expect(pill, "state pill").toBeDefined()
+        expect(pill!.find("svg").exists()).toBe(false)
+        expect(pill!.get(".state-word").text()).toBe(card.get(".state-word").text())
+        expect(card.get(".heading").element.contains(pill!.element)).toBe(true)
+    })
     it.each(["Running", "Frozen", "Stopped"])("words container state %s without an agent", state => {
         expect(render({...row, agent: null, state, card: {...row.card!, sessions: []}}).get(".state-word").text()).toBe(state.toLowerCase())
     })
@@ -694,7 +703,7 @@ describe("Fixed card slots", () => {
     const full: ContainerRow = {...row, orchestrator: true, card: {...row.card!,
         context: {context_tokens: 82000, context_window: 200000, context_level: "ok"}, fresh_tokens: 812000,
         cpu: {percent: 12, limit_cores: null, load_level: "ok"}, memory: {used_bytes: 1048576, limit_bytes: null, load_level: "ok"},
-        git: {ahead: 4, behind: 0, target: "pr", diff: "+12 -3", ref_label: "vs PR #42 head", host_ahead: 9, host_behind: 2},
+        git: {ahead: 4, behind: 0, target: "pr", diff: "+12 -3", ref_label: "vs PR #42 head", host_ahead: 9, host_behind: 2, host_ref_label: "vs host branch dev"},
         pr: {number: 42, state: "open"}, inbox_unread: 2, warnings: [], network: "loose"}}
     const bare: ContainerRow = {...row, name: "beta", cells: ["beta"], agent: null, state: "Stopped", card: {...row.card!, sessions: [],
         git: {ahead: null, behind: null}, pr: null, inbox_unread: null, warnings: [], network: null}}
@@ -767,7 +776,8 @@ describe("Fixed card slots", () => {
         expect(host.get(".git-ahead").text()).toBe("↑9")
         expect(host.get(".git-behind").text()).toBe("↓2")
         expect(host.find(".git-diff").exists()).toBe(false)
-        expect(host.attributes("aria-label")).toBe("Git vs host branch: ahead 9, behind 2")
+        expect(host.attributes("aria-label")).toBe("Git vs host branch dev: ahead 9, behind 2")
+        expect(host.attributes("title")).toBe("vs host branch dev")
     })
 
     it("marks an orchestrator and an unlisted orchestrator's child with icons", () => {

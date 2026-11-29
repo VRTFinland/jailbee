@@ -23,7 +23,7 @@ const SYNC_ICONS: Record<SyncTargetKind, IconName> = {host: "call-split", orches
 /** What a card's sync slot shows: the sync target's counts, or the host branch's. */
 interface SyncView {kind: SyncTargetKind | null; fallback: boolean; ahead: number | null; behind: number | null; diff: string | null; ref: string | null}
 function syncView(git: CardGit, variant: "target" | "host"): SyncView {
-    if (variant === "host") return {kind: "host", fallback: false, ahead: git.host_ahead ?? null, behind: git.host_behind ?? null, diff: null, ref: "vs host branch"}
+    if (variant === "host") return {kind: "host", fallback: false, ahead: git.host_ahead ?? null, behind: git.host_behind ?? null, diff: null, ref: git.host_ref_label ?? "vs host branch"}
     return {kind: git.target ?? null, fallback: !!git.fallback, ahead: git.ahead, behind: git.behind, diff: git.diff ?? null, ref: git.ref_label ?? null}
 }
 function syncLabel(sync: SyncView): string {
@@ -245,7 +245,7 @@ function bytes(value: number | null): string {
         :data-timeline="row.card && shows('agent_timeline') || undefined" :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
         @pointerenter="enter" @pointerleave="rowLeave" @pointerdown="pointer" @focusout="focusLeave">
         <template #leading><button ref="ring" type="button" class="ring ui-focus-ring" :data-ring-status="state.status" :aria-label="`Show details for ${row.cells[0]}`" :aria-expanded="open" :aria-pressed="pinned" aria-haspopup="dialog" @focus="focus" @click.stop="pin"><Icon :name="icons[state.status] ?? 'question'" size="small" /></button></template>
-        <template #title><span class="heading"><span v-if="row.orchestrator" class="role" data-role-icon role="img" aria-label="Orchestrator" title="Orchestrator"><Icon name="hub" size="small" /></span><span v-else-if="childMarker && row.child" class="role" data-role-icon role="img" :aria-label="`Child of ${row.child.orchestrator_short_name}`" :title="`Child of ${row.child.orchestrator_short_name}`"><Icon name="child" size="small" /></span><span class="name" :title="row.cells[0]">{{ row.cells[0] }}</span><span :id="descriptionId" class="age"><span class="state-word">{{ state.label }}</span><span v-if="shows('agent') && age" :aria-label="`Latest activity ${age} ago`"> · {{ age }}</span></span></span></template>
+        <template #title><span class="heading"><span v-if="row.orchestrator" class="role" data-role-icon role="img" aria-label="Orchestrator" title="Orchestrator"><Icon name="hub" size="small" /></span><span v-else-if="childMarker && row.child" class="role" data-role-icon role="img" :aria-label="`Child of ${row.child.orchestrator_short_name}`" :title="`Child of ${row.child.orchestrator_short_name}`"><Icon name="child" size="small" /></span><span class="name" :title="row.cells[0]">{{ row.cells[0] }}</span><StatusChip :id="descriptionId" class="age" plain :status="state.status"><span class="state-word">{{ state.label }}</span><span v-if="shows('agent') && age" :aria-label="`Latest activity ${age} ago`"> · {{ age }}</span></StatusChip></span></template>
         <template #trailing><div class="statuses"><StatusChip v-for="(chip, index) in chips" :key="index" v-bind="chip" /><ContainerActions :name="row.name" v-model:open="actionOpen" /></div></template>
         <div v-if="row.card && visibleSlots.length" class="metrics">
             <div class="slots" :style="{'--slot-columns': slotColumns}">
@@ -304,7 +304,6 @@ function bytes(value: number | null): string {
 .ring[data-ring-status="waiting"] { color: var(--md-primary); }
 .ring[data-ring-status="busy"] { color: var(--md-phase-job); }
 .ring[data-ring-status="error"], .ring[data-ring-status="failed"] { color: var(--md-error); }
-.age { padding: 0 var(--md-space-8); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-full); background: var(--md-surface-container-high); font-size: var(--md-type-label-medium-size); }
 /* Fixed slots: one column per shown slot in a fixed order and width (--slot-columns),
    wrapping onto further rows of the same equal columns when the card is narrow. */
 .metrics { container-type: inline-size; margin-top: var(--md-space-8); color: var(--md-on-surface-variant); }
@@ -330,7 +329,7 @@ function bytes(value: number | null): string {
 .context[data-level="high"] { color: var(--md-indicator-load-hi); }
 .git-ahead { color: var(--md-indicator-git-ahead); }
 .git-behind { color: var(--md-indicator-git-behind); }
-.sync-fallback { color: var(--md-indicator-load-mid); }
+.sync-fallback { color: var(--md-on-surface-variant); }
 .pr { color: var(--md-indicator-pr); }
 .network { color: var(--md-indicator-network); }
 .load-word { display: none; margin-left: var(--md-space-4); }

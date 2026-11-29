@@ -44,16 +44,19 @@ const props = defineProps<{
     pulse?: boolean
     /** Show only the icon, retaining the wording as its accessible name. */
     iconOnly?: boolean
+    /** A state pill: words only (the default slot, or the status words) on a
+     * neutral, fully rounded surface, for a row whose icon is drawn beside it. */
+    plain?: boolean
 }>()
 const known = computed(() => Object.hasOwn(STATUSES, props.status) ? STATUSES[props.status as StatusName] : null)
-const iconOnly = computed(() => props.iconOnly && !!known.value)
+const iconOnly = computed(() => props.iconOnly && !!known.value && !props.plain)
 const text = computed(() => props.label ?? known.value?.text ?? props.status)
 </script>
 
 <template>
-    <span class="status-chip" :data-pulse="pulse || undefined" :data-emphasis="emphasis || undefined" :data-status="known ? status : 'unknown'"
+    <span class="status-chip" :data-pulse="pulse || undefined" :data-emphasis="emphasis || undefined" :data-plain="plain || undefined" :data-status="plain ? undefined : known ? status : 'unknown'"
         :role="iconOnly ? 'img' : undefined" :aria-label="iconOnly ? text : undefined" :title="iconOnly ? text : undefined"
-        ><Icon v-if="known" :name="known.icon" size="small" /><span v-if="!iconOnly" class="status-chip-text">{{ text }}</span></span>
+        ><Icon v-if="known && !plain" :name="known.icon" size="small" /><span v-if="!iconOnly" class="status-chip-text"><slot>{{ text }}</slot></span></span>
 </template>
 
 <style scoped>
@@ -119,5 +122,12 @@ const text = computed(() => props.label ?? known.value?.text ?? props.status)
 .status-chip[data-status="error"] {
     background: var(--md-error-container);
     color: var(--md-on-error-container);
+}
+/* Last, so it wins over every status colour: the pill is neutral. */
+.status-chip[data-plain="true"] {
+    min-height: 0;
+    border-radius: var(--md-shape-full);
+    background: var(--md-surface-container-high);
+    color: var(--md-on-surface-variant);
 }
 </style>

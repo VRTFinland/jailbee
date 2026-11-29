@@ -140,10 +140,7 @@ class StateHub:
         return self._source
 
     def latest(self) -> Snapshot | None:
-        latest = self._source.latest() if self._source is not None else None
-        if latest is not None:
-            self._last_known = latest
-        return latest
+        return self._source.latest() if self._source is not None else None
 
     def last_known(self) -> Snapshot | None:
         """The latest snapshot, or else the last one seen before the source closed.
@@ -154,6 +151,12 @@ class StateHub:
         from `latest` alone.
         """
         return self.latest() or self._last_known
+
+    def _remember_latest(self) -> None:
+        """Keep the source's latest snapshot for `last_known` (on every update)."""
+        latest = self.latest()
+        if latest is not None:
+            self._last_known = latest
 
     def status(self) -> str | None:
         return self._source.status() if self._source is not None else None
@@ -235,7 +238,7 @@ class StateHub:
 
     def _fan_out(self) -> None:
         # Drain exactly once, then retain a copy until each socket consumes it.
-        self.latest()  # remember it for `last_known`
+        self._remember_latest()
         resolutions = self._source.drain_question_resolutions() if self._source else []
         for subscriber in self._subscribers:
             subscriber.resolutions.extend(resolutions)

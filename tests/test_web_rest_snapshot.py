@@ -174,3 +174,20 @@ def test_a_repo_missing_from_the_remembered_snapshot_still_waits(home: Path) -> 
         res = client.get(f"/api/repos/alpha/sessions/claude/{SESSION_A}")
         worker.join()
         assert res.status_code == 200, res.text
+
+
+def test_remembered_homes_list_only_the_repos_own_sessions(home: Path) -> None:
+    # The fixture session ran in /work/repo, not in any of alpha's repository
+    # paths: alpha's list leaves it out. With the source closed and no new
+    # snapshot within the wait, the list resolves from the remembered snapshot
+    # and must filter by the same paths, not list the whole shared home.
+    factory = FakeSourceFactory(initial=snapshot_with(home))
+    for client in open_client(factory, wait=0.05):
+        first = client.get("/api/repos/alpha/sessions")
+        assert first.status_code == 200, first.text
+        assert first.json()["sessions"] == []
+        wait_until(lambda: factory.made[-1].closed)
+        factory.initial = None
+        again = client.get("/api/repos/alpha/sessions")
+        assert again.status_code == 200, again.text
+        assert again.json()["sessions"] == []

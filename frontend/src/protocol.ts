@@ -119,6 +119,8 @@ export interface CardGit {
     /** Counts against the host branch whatever the sync target. */
     host_ahead?: number | null
     host_behind?: number | null
+    /** The sentence naming the host branch the host counts use. */
+    host_ref_label?: string | null
 }
 
 export interface ContainerCardData {

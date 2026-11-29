@@ -5,6 +5,8 @@ withDefaults(defineProps<{
     name: IconName
     size?: "extra-small" | "small" | "medium" | "large"
     label?: string
+    /** A colour role for a status symbol; omitted, the icon takes the text colour. */
+    tone?: "primary" | "error" | "neutral"
 }>(), {size: "medium"})
 </script>
 
@@ -12,7 +14,7 @@ withDefaults(defineProps<{
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -960 960 960" class="icon"
         :style="{width: `var(--md-icon-${size})`, height: `var(--md-icon-${size})`}"
         :role="label ? 'img' : undefined" :aria-label="label || undefined"
-        :aria-hidden="label ? undefined : true" focusable="false" fill="currentColor">
+        :aria-hidden="label ? undefined : true" :data-tone="tone" focusable="false" fill="currentColor">
         <path :d="ICON_PATHS[name]" />
     </svg>
 </template>
@@ -23,4 +25,7 @@ withDefaults(defineProps<{
     flex: none;
     vertical-align: middle;
 }
+.icon[data-tone="primary"] { color: var(--md-primary); }
+.icon[data-tone="error"] { color: var(--md-error); }
+.icon[data-tone="neutral"] { color: var(--md-on-surface-variant); }
 </style>

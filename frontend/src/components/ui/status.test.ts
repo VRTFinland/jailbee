@@ -125,3 +125,13 @@ describe("StatusChip fallback", () => {
         expect(chip.text()).toBe("Frozen")
     })
 })
+
+describe("StatusChip plain pill", () => {
+    it("shows words only, neutral (no status styling), and takes slot content as its words", () => {
+        const chip = mount(StatusChip, {props: {status: "running", plain: true}, slots: {default: "<b>running</b> · 3 h"}})
+        expect(chip.find("svg").exists()).toBe(false)
+        expect(chip.attributes("data-status")).toBeUndefined()
+        expect(chip.attributes("data-plain")).toBe("true")
+        expect(chip.text()).toBe("running · 3 h")
+    })
+})

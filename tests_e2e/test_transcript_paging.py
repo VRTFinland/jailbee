@@ -129,7 +129,9 @@ def test_a_deep_link_to_an_older_entry_opens_there(page: Page, server: E2EServer
     expect(entry(page, prompt_id(3))).to_be_in_viewport()
 
 
-def test_tool_inputs_and_thinking_are_fetched_when_opened(page: Page, server: E2EServer) -> None:
+def test_tool_inputs_are_fetched_when_opened_and_thinking_when_in_view(
+    page: Page, server: E2EServer
+) -> None:
     page.add_init_script("localStorage.setItem('jailbee.showThinking', '1')")
     details: list[str] = []
 
@@ -142,12 +144,20 @@ def test_tool_inputs_and_thinking_are_fetched_when_opened(page: Page, server: E2
     expect(page.get_by_text(f"Answer {TURNS - 1}.", exact=True)).to_be_visible()
     transcript = page.locator(".transcript")
     expect(page.locator(".tool-input")).to_have_count(0)
-    expect(transcript).not_to_contain_text("Plan step")
-    assert details == []
+    # With Show thinking on, a block shows expanded and fetches its text once
+    # it is near the viewport: the latest turn's, not the whole page's.
+    thinking = page.locator(".entry.thinking").last
+    expect(thinking).to_contain_text(f"Plan step {TURNS - 1}.")
+    expect(thinking.get_by_role("button", name="Thinking")).to_have_attribute(
+        "aria-expanded", "true"
+    )
+    expect(transcript).not_to_contain_text("Plan step 50.")
+    blocks = page.locator(".entry.thinking").count()
+    fetched = [url for url in details if "/entries/" in url]
+    assert 0 < len(fetched) < blocks, (len(fetched), blocks)
+    assert all("tool" not in url for url in fetched)
 
+    before = len(details)
     page.get_by_role("button", name=f"Echo {TURNS - 1}").click()
     expect(page.locator(".tool-input").last).to_contain_text(f"marker-{TURNS - 1}")
-    thinking = page.locator(".entry.thinking").last
-    thinking.get_by_role("button", name="Thinking").click()
-    expect(thinking).to_contain_text(f"Plan step {TURNS - 1}.")
-    assert len(details) == 2
+    assert len(details) == before + 1

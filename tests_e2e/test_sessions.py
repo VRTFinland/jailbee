@@ -262,9 +262,10 @@ def test_thinking_is_hidden_until_enabled_in_settings(session_page: Page) -> Non
     open_settings(page)
     page.get_by_role("switch", name="Show thinking").check()
     page.go_back()
-    expect(page.get_by_text("Read auth.py first.", exact=True)).to_have_count(0)
-    page.locator(".entry.thinking").first.get_by_role("button", name="Thinking").click()
+    # Shown expanded, its text fetched without a click; the reader may collapse it.
     expect(page.get_by_text("Read auth.py first.", exact=True)).to_be_visible()
+    page.locator(".entry.thinking").first.get_by_role("button", name="Thinking").click()
+    expect(page.get_by_text("Read auth.py first.", exact=True)).to_have_count(0)
     expect(page.get_by_text("Done.", exact=True)).to_be_visible()
     assert_no_horizontal_scroll(page)
 

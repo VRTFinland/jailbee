@@ -145,7 +145,7 @@ describe("a session opened at its tail", () => {
 })
 
 describe("details fetched when opened", () => {
-    it("fetches thinking text on expand and never for a redacted block", async () => {
+    it("shows thinking expanded with its text fetched, never for a redacted block, and collapses on demand", async () => {
         updateSettings({showThinking: true})
         const fetchMock = vi.fn<typeof fetch>(async input => String(input).includes("/entries/")
             ? json({id: "t1", html: "<p>Hmm, auth</p>"})
@@ -154,16 +154,46 @@ describe("details fetched when opened", () => {
                 {kind: "thinking", id: "t2", timestamp: null, redacted: true, model: "m"},
             ])))
         const wrapper = await open(fetchMock as ReturnType<typeof pagedFetch>)
+        await flushPromises()
         const [thought, redacted] = wrapper.findAll(".entry.thinking")
-        expect(thought.text()).not.toContain("Hmm, auth")
+        expect(thought.html()).toContain("<p>Hmm, auth</p>")
+        expect(thought.get("button").attributes("aria-expanded")).toBe("true")
         expect(redacted.text()).toContain("(redacted)")
         expect(redacted.find("button").exists()).toBe(false)
+        expect(requested(fetchMock as ReturnType<typeof pagedFetch>).filter(url => url.includes("/entries/"))).toEqual([`${BASE}/entries/t1`])
 
         await thought.get("button").trigger("click")
         await flushPromises()
-        expect(requested(fetchMock as ReturnType<typeof pagedFetch>)).toContain(`${BASE}/entries/t1`)
-        expect(thought.html()).toContain("<p>Hmm, auth</p>")
-        expect(requested(fetchMock as ReturnType<typeof pagedFetch>).filter(url => url.includes("/entries/"))).toEqual([`${BASE}/entries/t1`])
+        expect(thought.text()).not.toContain("Hmm, auth")
+    })
+
+    it("fetches a thinking block's text only once it comes into view", async () => {
+        updateSettings({showThinking: true})
+        const observed: {callback: IntersectionObserverCallback; targets: Element[]}[] = []
+        vi.stubGlobal("IntersectionObserver", class {
+            targets: Element[] = []
+            constructor(callback: IntersectionObserverCallback) { observed.push({callback, targets: this.targets}) }
+            observe(target: Element) { this.targets.push(target) }
+            unobserve(target: Element) { this.targets.splice(this.targets.indexOf(target), 1) }
+            disconnect() { this.targets.length = 0 }
+        })
+        try {
+            const fetchMock = vi.fn<typeof fetch>(async input => String(input).includes("/entries/")
+                ? json({id: "t1", html: "<p>Hmm, auth</p>"})
+                : json(view([{kind: "thinking", id: "t1", timestamp: null, redacted: false, model: "m"}])))
+            const wrapper = await open(fetchMock as ReturnType<typeof pagedFetch>)
+            await flushPromises()
+            expect(requested(fetchMock as ReturnType<typeof pagedFetch>).some(url => url.includes("/entries/"))).toBe(false)
+            const watcher = observed.find(entry => entry.targets.length)!
+            expect(watcher, "thinking block observed").toBeDefined()
+            const target = watcher.targets[0]!
+            watcher.callback([{target, isIntersecting: true} as unknown as IntersectionObserverEntry], {} as IntersectionObserver)
+            await flushPromises()
+            expect(requested(fetchMock as ReturnType<typeof pagedFetch>)).toContain(`${BASE}/entries/t1`)
+            expect(wrapper.get(".entry.thinking").html()).toContain("<p>Hmm, auth</p>")
+        } finally {
+            vi.unstubAllGlobals()
+        }
     })
 
     it("fetches a tool call's input when it is expanded", async () => {

@@ -28,6 +28,7 @@ import IconButton from "../components/ui/IconButton.vue"
 import MenuButton from "../components/ui/MenuButton.vue"
 import FilterChips from "../components/ui/FilterChips.vue"
 import Spinner from "../components/ui/Spinner.vue"
+import NotificationMark from "../components/ui/NotificationMark.vue"
 import ListRow from "../components/ui/ListRow.vue"
 import ContainerCard from "../components/ui/ContainerCard.vue"
 import ContainerDetails from "../components/ui/ContainerDetails.vue"
@@ -278,6 +279,9 @@ function typeStyle(token: string): Record<string, string> {
                             <MenuButton label="Menu (tonal), 1 failed" variant="tonal" severity="failed" />
                             <Spinner label="running sample" />
                         </div>
+                        <div class="samples">
+                            <NotificationMark v-for="kind in (['running', 'question', 'waiting', 'failed', 'done'] as const)" :key="kind" :kind="kind" />
+                        </div>
                         <FilterChips v-model="notificationFilter" label="Filter notifications sample" :options="[{value: 'all', label: 'All'}, {value: 'running', label: 'Running', count: 2}, {value: 'questions', label: 'Questions', count: 1}, {value: 'failed', label: 'Failed', count: 1}]" />
                     </div>
 
@@ -350,6 +354,7 @@ function typeStyle(token: string): Record<string, string> {
                             <StatusChip status="unknown" label="Error" />
                             <StatusChip status="idle" label="idle 5m" emphasis />
                             <StatusChip status="busy" label="working" pulse />
+                            <StatusChip status="running" plain>running · 3 h</StatusChip>
                             <StatusChip status="waiting" icon-only />
                         </div>
                     </div>
@@ -470,6 +475,7 @@ function typeStyle(token: string): Record<string, string> {
                             <Dialog title="Quick preferences" placement="popover" preserve-scroll hide-header close-label="Close preferences">
                                 <template #trigger><Button>Open preferences</Button></template>
                                 <MenuRow><Field label="Device name" model-value="Reading tablet" /></MenuRow>
+                                <MenuRow heading>Containers</MenuRow>
                                 <MenuRow action selected>Light theme</MenuRow>
                                 <MenuRow action current>Current session</MenuRow>
                                 <MenuRow as="label"><span>Follow new messages</span><Switch label="Follow new messages" :model-value="true" /></MenuRow>

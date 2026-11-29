@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -960,13 +961,37 @@ def test_one_line_collapses_filters_and_cuts(text: str, limit: int, expected: st
     assert ca.one_line(text, limit) == expected
 
 
+class _ReadCounter(str):
+    """A text that records how much of it is read: slices by their length,
+    and any whole-text method as the full length."""
+
+    read: int
+
+    def __new__(cls, value: str) -> _ReadCounter:
+        text = super().__new__(cls, value)
+        text.read = 0
+        return text
+
+    def __getitem__(self, key: object) -> str:
+        piece = str.__getitem__(self, key)  # type: ignore[index]  # str accepts what the caller passes
+        self.read += len(piece)
+        return piece
+
+    def _whole(self) -> None:
+        self.read += len(self)
+
+    def split(self, *args: object, **kwargs: object) -> list[str]:
+        self._whole()
+        return str(self).split(*args, **kwargs)  # type: ignore[arg-type]  # forwarded unchanged
+
+    def __iter__(self) -> Iterator[str]:
+        self._whole()
+        return iter(str(self))
+
+
 def test_one_line_of_a_huge_argument_reads_only_what_it_shows() -> None:
     # A Write or Bash input can be megabytes; the summary keeps a few dozen
     # characters, so the work must not grow with the whole text.
-    import time
-
-    text = "word " * 4_000_000
-    started = time.perf_counter()
-    for _ in range(20):
-        assert ca.one_line(text, 40) == ("word " * 8)[:39] + "…"
-    assert time.perf_counter() - started < 0.5
+    text = _ReadCounter("word " * 4_000_000)
+    assert ca.one_line(text, 40) == ("word " * 8)[:39] + "…"
+    assert text.read <= 1024, f"read {text.read} characters for a 40-character summary"

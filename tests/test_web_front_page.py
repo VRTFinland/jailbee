@@ -212,6 +212,7 @@ def test_card_resource_values_are_independent_of_terminal_cells() -> None:
             "ref_label": None,
             "host_ahead": None,
             "host_behind": None,
+            "host_ref_label": None,
         },
         "pr": None,
         "inbox_unread": None,
@@ -365,6 +366,7 @@ def test_missing_readings_and_unknown_git_counts_are_not_reported_as_zero() -> N
         "ref_label": None,
         "host_ahead": None,
         "host_behind": None,
+        "host_ref_label": None,
     }
 
 
@@ -388,6 +390,7 @@ def test_card_git_names_a_host_branch_sync_target_with_diff_and_ref() -> None:
         sync_target=SyncTarget("host", "dev", "h" * 40, "refs/heads/dev"),
         host_ahead_count="3",
         host_behind_count="1",
+        host_branch="dev",
     )
     assert git == {
         "ahead": 3,
@@ -398,6 +401,7 @@ def test_card_git_names_a_host_branch_sync_target_with_diff_and_ref() -> None:
         "ref_label": "vs host branch dev",
         "host_ahead": 3,
         "host_behind": 1,
+        "host_ref_label": "vs host branch dev",
     }
 
 
@@ -410,6 +414,7 @@ def test_card_git_names_an_orchestrator_target_and_carries_host_counts_separatel
         sync_target=SyncTarget("parent", "orch", "o" * 40, "", parent="orch"),
         host_ahead_count="11",
         host_behind_count="5",
+        host_branch="main",
     )
     assert (git["target"], git["fallback"], git["ref_label"]) == (
         "orchestrator",
@@ -418,6 +423,8 @@ def test_card_git_names_an_orchestrator_target_and_carries_host_counts_separatel
     )
     assert (git["ahead"], git["behind"], git["diff"]) == (3, 0, "clean")
     assert (git["host_ahead"], git["host_behind"]) == (11, 5)
+    # The host variant's tooltip names the host branch the host counts use.
+    assert git["host_ref_label"] == "vs host branch main"
 
 
 def test_card_git_names_a_pr_head_target() -> None:

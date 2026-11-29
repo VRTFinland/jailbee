@@ -586,7 +586,7 @@ def test_row_phases_have_distinct_icons_and_labels_in_the_eink_theme(
         has=logged_in.get_by_role("link", name="running", exact=True)
     )
     expect(running).to_be_visible()
-    expect(running.locator(".status-chip")).to_have_count(0)
+    expect(running.locator(".status-chip:not([data-plain])")).to_have_count(0)
     icons: set[str] = set()
     # The ring's distinct vector and visible state word remain legible without colour.
     for name, label in (

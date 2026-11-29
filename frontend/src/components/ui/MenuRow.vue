@@ -11,12 +11,15 @@ withDefaults(defineProps<{
     sectionStart?: boolean
     /** A leading decorative icon, as in `Menu` rows. */
     icon?: IconName
-}>(), {action: false, as: "div", selected: undefined, sectionStart: false})
+    /** A section heading inside a flat menu: quiet label type, not an action. */
+    heading?: boolean
+}>(), {action: false, as: "div", selected: undefined, sectionStart: false, heading: false})
 defineEmits<{click: [event: MouseEvent]}>()
 </script>
 
 <template>
-    <component :is="to ? RouterLink : action ? 'button' : as" :to="to" class="ui-menu-row ui-option" :class="{'ui-state-layer ui-focus-ring': action || to}"
+    <component :is="to ? RouterLink : action ? 'button' : as" :to="to" class="ui-menu-row ui-option" :class="{'ui-state-layer ui-focus-ring': action || to, 'ui-menu-row-heading': heading}"
+        :role="heading ? 'heading' : undefined" :aria-level="heading ? 2 : undefined"
         :type="action ? 'button' : undefined" :aria-pressed="selected" :aria-current="current || undefined" :data-state="selected || current ? 'checked' : undefined"
         :data-section-start="sectionStart || undefined" @click="$emit('click', $event)"><Icon v-if="icon" :name="icon" size="small" /><slot /></component>
 </template>
@@ -37,5 +40,6 @@ defineEmits<{click: [event: MouseEvent]}>()
 }
 button.ui-menu-row, a.ui-menu-row { cursor: pointer; text-decoration: none; }
 .ui-menu-row[data-state="checked"] { background: var(--md-primary-container); color: var(--md-on-primary-container); border-color: var(--md-hairline); }
+.ui-menu-row-heading { color: var(--md-on-surface-variant); font-size: var(--md-type-label-small-size); font-weight: var(--md-type-label-small-weight); }
 .ui-menu-row[data-section-start] { border-top-color: var(--md-outline-variant); padding-top: var(--md-space-16); }
 </style>

@@ -417,7 +417,8 @@ class CardGit(BaseModel):
     unfetched PR head) and the counts are against the host branch. None when
     no target is known. ``diff`` is the committed-tree diff (``"+12 -3"`` or
     ``"clean"``), ``ref_label`` the sentence naming what is compared.
-    ``host_ahead``/``host_behind`` always count against the host branch.
+    ``host_ahead``/``host_behind`` always count against the host branch,
+    ``host_ref_label`` the sentence naming it (the host variant's tooltip).
     """
 
     model_config = ConfigDict(frozen=True)
@@ -429,6 +430,7 @@ class CardGit(BaseModel):
     ref_label: str | None = None
     host_ahead: int | None = None
     host_behind: int | None = None
+    host_ref_label: str | None = None
 
 
 class CardPr(BaseModel):
