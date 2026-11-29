@@ -15,9 +15,13 @@ const props = withDefaults(defineProps<{
     preserveScroll?: boolean
     /** Paginated forms account for their own header and dismissal control. */
     hideHeader?: boolean
+    /** A normal-size drawer is a non-modal panel between the title bar and `--dock-bottom`, so the page stays usable. */
+    docked?: boolean
+    /** A drawer without top padding, for content that brings its own sticky header. */
+    flush?: boolean
     maximizable?: boolean
     minimizable?: boolean
-}>(), {placement: "dialog", description: undefined, closeLabel: "Close dialog", preserveScroll: false, hideHeader: false, maximizable: false, minimizable: false})
+}>(), {placement: "dialog", description: undefined, closeLabel: "Close dialog", preserveScroll: false, hideHeader: false, docked: false, flush: false, maximizable: false, minimizable: false})
 const emit = defineEmits<{positioned: []}>()
 const open = defineModel<boolean>("open", {default: false})
 const size = defineModel<"normal" | "maximized" | "minimized">("size", {default: "normal"})
@@ -27,6 +31,8 @@ const minimized = computed(() => effectiveSize.value === "minimized")
 const modalOpen = computed({get: () => open.value && !minimized.value, set: value => { open.value = value }})
 const restoredSize = ref<"normal" | "maximized">("normal")
 const minimizedBar = ref<HTMLElement>()
+// Minimizing keeps the kind of content it hides, so restoring never remounts it (scroll position survives).
+const nonModal = computed(() => props.docked && props.placement === "drawer" && (minimized.value ? restoredSize.value : effectiveSize.value) === "normal")
 const barTitleId = useId()
 watch(effectiveSize, (value, previous) => {
     if (value === "minimized" && previous !== "minimized") restoredSize.value = previous
@@ -71,12 +77,12 @@ onBeforeUnmount(() => viewportListeners(place, false))
 <template>
     <span ref="anchor">
         <!-- Keep the modal body mounted while its non-modal edge bar is shown. -->
-        <DialogRoot v-model:open="modalOpen" :unmount-on-hide="false">
+        <DialogRoot v-model:open="modalOpen" :modal="!nonModal" :unmount-on-hide="false">
             <DialogTrigger v-if="$slots.trigger" as-child><slot name="trigger" /></DialogTrigger>
             <DialogPortal v-if="open">
                 <div v-bind="scope" class="ui-overlay-scope" :data-dialog-placement="placement">
-                    <div v-if="preserveScroll && !minimized" class="ui-dialog-scrim" @pointerdown.left.self.prevent />
-                    <DialogOverlay v-else-if="!minimized" class="ui-dialog-scrim" />
+                    <div v-if="preserveScroll && !minimized && !nonModal" class="ui-dialog-scrim" @pointerdown.left.self.prevent />
+                    <DialogOverlay v-else-if="!minimized && !nonModal" class="ui-dialog-scrim" />
                     <div v-if="minimized" ref="minimizedBar" class="ui-dialog ui-dialog-minimized ui-focus-ring" role="dialog"
                         :aria-labelledby="barTitleId" :data-placement="placement" data-size="minimized"
                         @keydown.esc.stop="open = false">
@@ -86,8 +92,9 @@ onBeforeUnmount(() => viewportListeners(place, false))
                             <IconButton icon="close" :label="closeLabel" @click="open = false" />
                         </div>
                     </div>
-                    <DialogContent class="ui-dialog ui-focus-ring" :class="{'ui-popup': anchored}" :data-placement="placement" :data-size="effectiveSize" :style="position"
-                        v-bind="{...$attrs, 'aria-modal': minimized ? undefined : 'true', ...(!description && {'aria-describedby': undefined})}"
+                    <DialogContent class="ui-dialog ui-focus-ring" :class="{'ui-popup': anchored}" :data-placement="placement" :data-size="effectiveSize" :data-docked="nonModal || undefined" :data-flush="flush || undefined" :style="position"
+                        v-bind="{...$attrs, 'aria-modal': minimized || nonModal ? undefined : 'true', ...(!description && {'aria-describedby': undefined})}"
+                        @interact-outside="nonModal && $event.preventDefault()"
                         @after-leave="focusMinimizedBar">
                         <header class="ui-dialog-header" :class="{'ui-dialog-hidden-header': hideHeader}">
                             <DialogTitle class="ui-dialog-title">{{ title }}</DialogTitle>
@@ -203,6 +210,8 @@ onBeforeUnmount(() => viewportListeners(place, false))
     padding: var(--md-space-8) 0;
     background: var(--md-surface-container-high);
 }
+.ui-dialog[data-flush][data-placement="drawer"] { padding-top: 0; }
+.ui-dialog[data-flush][data-placement="drawer"] .ui-dialog-header { margin-bottom: 0; padding: 0; }
 .ui-dialog[data-size="maximized"] {
     box-sizing: border-box;
     inset: 0;
@@ -247,8 +256,12 @@ onBeforeUnmount(() => viewportListeners(place, false))
         box-shadow: var(--md-elevation-level-2);
         animation-name: ui-sheet-in;
     }
+    .ui-dialog[data-placement="drawer"][data-docked] {
+        inset: calc(var(--app-banner-height) + var(--title-bar-height)) 0 var(--dock-bottom) auto;
+        max-height: none;
+    }
     .ui-dialog[data-placement="drawer"][data-size="maximized"] {
-        inset: var(--title-bar-height) 0 0;
+        inset: calc(var(--app-banner-height) + var(--title-bar-height)) 0 0;
         width: 100%;
         height: auto;
         max-height: none;

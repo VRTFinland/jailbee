@@ -331,6 +331,10 @@
        gesture area and screen-edge swipes never trigger a control. */
     --guard-bottom: calc(32px + env(safe-area-inset-bottom, 0px));
     --title-bar-height: 44px;
+    /* Set by App.vue while a banner shows; the file panel docks below it. */
+    --app-banner-height: 0px;
+    /* Where a docked panel ends (set by the panel from the composer's box). */
+    --dock-bottom: 0px;
     --quick-trigger-size: 2.75rem;
     --quick-trigger-top: 0.5rem;
     /* E-ink pages keep their text clear of the edge tap zones. */

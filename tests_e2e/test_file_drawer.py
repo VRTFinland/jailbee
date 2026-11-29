@@ -115,7 +115,11 @@ def test_minimize_next_link_history_and_deep_link(
     expect(bar).not_to_have_attribute("aria-modal", "true")
     page.get_by_role("link", name="Second file", exact=True).click()
     second = page.get_by_role("dialog", name=f"{ROOT}/docs/two.md", exact=True)
-    expect(second).to_have_attribute("aria-modal", "true")
+    # A docked desktop panel leaves the page usable; the phone sheet is modal.
+    if width == 390:
+        expect(second).to_have_attribute("aria-modal", "true")
+    else:
+        expect(second).not_to_have_attribute("aria-modal", "true")
     expect(second.locator('[data-line="42"]')).to_contain_class("file-line selected")
     page.go_back()
     expect(first).to_be_visible()
@@ -148,7 +152,7 @@ def test_eink_file_pages_preserve_transcript_and_restore_scroll(
     transcript_y = page.evaluate("window.scrollY")
     drawer.get_by_role("button", name="Next file page").click()
     page.wait_for_function(
-        "() => document.querySelector('[role=dialog][aria-modal=true]').scrollTop > 0"
+        "() => document.querySelector('[role=dialog]:not([data-size=minimized])').scrollTop > 0"
     )
     first_page_y = drawer.evaluate("el => el.scrollTop")
     drawer.press("PageDown")
@@ -157,7 +161,7 @@ def test_eink_file_pages_preserve_transcript_and_restore_scroll(
     assert abs(drawer.evaluate("el => el.scrollTop") - first_page_y) < 2
     drawer.get_by_role("button", name="Minimize dialog").click()
     page.get_by_role("button", name="Restore dialog", exact=True).click()
-    expect(drawer).to_have_attribute("aria-modal", "true")
+    expect(drawer).to_have_attribute("data-size", "normal")
     assert abs(drawer.evaluate("el => el.scrollTop") - first_page_y) < 2
     drawer.get_by_role("button", name="Close dialog").click()
     assert abs(page.evaluate("window.scrollY") - transcript_y) < 2
