@@ -113,8 +113,8 @@ def test_timeline_card_and_details(
         timeline = panel.get_by_role(
             "img", name="Agent timeline: Working, Waiting, Idle. Use arrow keys to inspect."
         )
-        # Rounded: a fractional offset reads the 44 px box as 43.9999.
-        assert timeline.evaluate("el => Math.round(el.getBoundingClientRect().height)") >= 44
+        # Slack: a fractional offset reads the 44 px box as 43.9999.
+        assert timeline.evaluate("el => el.getBoundingClientRect().height") >= 44 - 0.01
         panel.screenshot(path=tmp_path / "timeline-details.png")
         panel.get_by_text("Agent timeline samples").click()
         expect(panel.get_by_role("table", name="Agent timeline history")).to_contain_text("Waiting")
