@@ -344,6 +344,8 @@ def test_phone_menu_button_marks_actions_and_stays_on_screen(
     server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
     page.set_viewport_size({"width": 360, "height": 800})
     log_in_with_pin(page, server.url, server.pin.current)
+    # The page's snapshot source is made when its socket connects, after login.
+    wait_until(lambda: bool(server.snapshots.made))
     for entry_id, state in ((1, "running"), (2, "running"), (3, "failed")):
         server.snapshots.only.entries[entry_id] = ActionEntry(
             entry_id,
