@@ -85,7 +85,7 @@ describe("Global menu", () => {
 
     it("runs a global command by its opaque id and opens the view items", async () => {
         const {wrapper, dashboard, button} = await globalMenu('containers')
-        const run = vi.spyOn(dashboard, 'runMenuItem')
+        const run = vi.spyOn(dashboard, 'runMenuItem').mockImplementation(() => {})
         await button('Stop all…').trigger('click')
         expect(run).toHaveBeenCalledWith('stop-all')
         await wrapper.get('[aria-label="Quick settings"]').trigger('click')
@@ -115,7 +115,7 @@ describe("Global menu", () => {
 
     it("draws the global actions grouped inside the Actions submenu and runs them", async () => {
         const {wrapper, dashboard, rows, button} = await globalMenu('session')
-        const run = vi.spyOn(dashboard, 'runMenuItem')
+        const run = vi.spyOn(dashboard, 'runMenuItem').mockImplementation(() => {})
         await wrapper.get('[data-action="global-actions"]').trigger('click')
         expect(rows()).toEqual([
             'Actions', '# Containers', 'Resume…', 'Stop all…', '— Notifications', 'Accounts', '— Help',
@@ -134,7 +134,7 @@ describe("Global menu", () => {
                 {id: 'destroy', label: 'Destroy', section: 'Lifecycle', danger: true},
             ]}
         })
-        const run = vi.spyOn(dashboard, 'runMenuItem')
+        const run = vi.spyOn(dashboard, 'runMenuItem').mockImplementation(() => {})
         await wrapper.get('[data-action="container-actions"]').trigger('click')
         expect(rows()).toEqual(['Container', 'Sessions', '— # Git', 'Send commits', '— Network', 'More', '— Destroy'])
         expect(button('Destroy').attributes('data-variant')).toBe('danger')
@@ -161,7 +161,7 @@ describe("Global menu", () => {
             dashboard.state.globalActions = []
             dashboard.state.actionMenus = {box: [{id: 'sessions', label: 'Sessions', section: 'Open', danger: false, view: 'sessions'}]}
         })
-        const run = vi.spyOn(dashboard, 'runMenuItem')
+        const run = vi.spyOn(dashboard, 'runMenuItem').mockImplementation(() => {})
         expect(wrapper.find('[data-action="global-actions"]').exists()).toBe(false)
         await wrapper.get('[data-action="container-actions"]').trigger('click')
         await button('Sessions').trigger('click')
@@ -297,7 +297,7 @@ describe("Quick settings", () => {
         dashboard.state.actionsDisabled = false
         dashboard.state.menuSections = MENU_SECTIONS
         dashboard.state.actionMenus = {box: [{id: 'opaque-stop', label: 'Stop', section: 'Lifecycle', danger: true}]}
-        const run = vi.spyOn(dashboard, 'runMenuItem')
+        const run = vi.spyOn(dashboard, 'runMenuItem').mockImplementation(() => {})
         const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
         await router.push('/')
         const wrapper = mount(QuickSettings, {props: {context: 'session', container: 'box'}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
@@ -317,7 +317,7 @@ describe("Quick settings", () => {
             {id: 'sessions', label: 'Sessions', section: 'Open', danger: false, view: 'sessions' as const},
         ]
         dashboard.state.actionMenus = {box: items(true)}
-        const run = vi.spyOn(dashboard, 'runMenuItem')
+        const run = vi.spyOn(dashboard, 'runMenuItem').mockImplementation(() => {})
         const stub = {template: '<div />'}
         const router = createRouter({history: createMemoryHistory(), routes: [
             {path: '/', component: stub},

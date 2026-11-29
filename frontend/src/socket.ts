@@ -84,10 +84,15 @@ export class DashboardSocket {
         this.ws = null
     }
 
-    /** Sends on an open socket; while (re)connecting the message is dropped, as `hello` replays state. */
-    send(message: ClientMessage): void {
-        if (this.ws?.readyState !== WebSocket.OPEN) return
+    /**
+     * Sends on an open socket and returns true; while (re)connecting the
+     * message is dropped (`hello` replays state) and false tells a
+     * user-initiated caller to refuse visibly.
+     */
+    send(message: ClientMessage): boolean {
+        if (this.ws?.readyState !== WebSocket.OPEN) return false
         this.ws.send(JSON.stringify(message))
+        return true
     }
 
     private open(): void {
