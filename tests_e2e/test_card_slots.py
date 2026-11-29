@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 from playwright.sync_api import Page, expect
@@ -13,10 +14,13 @@ from jailbee.host_target import SyncTarget
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.server import E2EServer
 
+if TYPE_CHECKING:
+    from jailbee.lifecycle import ContainerInfo
+
 SLOTS = ("agent", "tokens", "resources", "sync", "pr", "attention")
 
 
-def _cards() -> list:
+def _cards() -> list[ContainerInfo]:
     from jailbee.orchestration.view import ChildView, GrantView
 
     full = replace(
