@@ -157,7 +157,7 @@ pytest suite does not cover the browser. Run `make web-e2e-full` instead when
 the change is visual (styles, design tokens, primitives, `GalleryView.vue`),
 touches the gallery capture or comparison code in `tests_e2e/`, or prepares a
 release: only the full tier compares the gallery screenshots (marker
-`snapshots`, about two thirds of the suite's cost). Add `E2E_ARGS='-n 4'` to
+`snapshots`, most of the suite's cost). Add `E2E_ARGS='-n 4'` to
 either for parallel workers.
 
 Browser app UI work follows the design guide [`frontend/DESIGN.md`](frontend/DESIGN.md).

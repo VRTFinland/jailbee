@@ -5,6 +5,7 @@ The gallery pixel comparisons are most of the suite's cost, so they carry the
 """
 
 import ast
+import os
 import shlex
 import subprocess
 from pathlib import Path
@@ -19,6 +20,8 @@ def pytest_command(target: str) -> list[str]:
     recipe = subprocess.run(
         ["make", "--no-print-directory", "-n", target],
         cwd=ROOT,
+        # The tier variables may come from the environment; test the defaults.
+        env={k: v for k, v in os.environ.items() if k not in {"E2E_MARK", "E2E_ARGS"}},
         capture_output=True,
         text=True,
         check=True,
