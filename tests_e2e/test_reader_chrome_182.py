@@ -68,6 +68,15 @@ def test_long_breadcrumbs_share_phone_width(page: Page, chrome_server: E2EServer
     widths = labels.evaluate_all("els => els.map(el => el.getBoundingClientRect().width)")
     assert abs(max(widths) - min(widths)) < 3
     assert min(widths) > 50
+    # Both long labels truncate, the last crumb (h1) included, and stay inside the bar.
+    truncated = labels.evaluate_all(
+        "els => els.map(el => { const text = el.querySelector('span') || el; "
+        "return text.scrollWidth > text.clientWidth })"
+    )
+    assert truncated == [True, True]
+    nav_right = nav.evaluate("el => el.getBoundingClientRect().right")
+    assert labels.last.evaluate("el => el.getBoundingClientRect().right") <= nav_right + 0.5
+    assert labels.last.evaluate("el => getComputedStyle(el).textOverflow") == "ellipsis"
     assert abs(logo.evaluate("el => el.getBoundingClientRect().width") - logo_width) < 1
     labels.first.locator("span").evaluate("el => el.textContent = 'Short'")
     mixed = labels.evaluate_all(

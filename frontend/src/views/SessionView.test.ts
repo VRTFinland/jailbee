@@ -783,6 +783,50 @@ describe("SessionView", () => {
         updateSettings({showThinking: false})
     })
 
+    it("retries a thinking block whose text could not be loaded", async () => {
+        reloadSettings()
+        updateSettings({showThinking: true})
+        let attempts = 0
+        const fetchMock = vi.fn<typeof fetch>(async input => {
+            if (String(input).includes("/entries/t1")) {
+                attempts++
+                return attempts === 1 ? jsonResponse(500, {error: "boom"}) : jsonResponse(200, {html: "<p>Deep thought</p>"})
+            }
+            return jsonResponse(200, transcript)
+        })
+        const {wrapper} = await mountSession(fetchMock)
+        await flushPromises()
+        expect(wrapper.get(".entry.thinking").text()).toContain("The thinking could not be loaded.")
+        await wrapper.get(".entry.thinking button.retry-thinking").trigger("click")
+        await flushPromises()
+        expect(wrapper.get(".entry.thinking").text()).toContain("Deep thought")
+        updateSettings({showThinking: false})
+    })
+
+    it("stops paging back for the latest answer after a bounded number of pages", async () => {
+        vi.spyOn(window, "scrollTo").mockImplementation(() => {})
+        const tool = (id: string) => ({kind: "user" as const, id, timestamp: null, html: "<p>x</p>", meta: false, label: null, expandable: false})
+        const pageStart = (url: string) => Number(new URL(url, "http://x").searchParams.get("before")) - 10
+        let older = 0
+        const fetchMock = vi.fn<typeof fetch>(async input => {
+            const url = String(input)
+            if (url.includes("before=")) {
+                older++
+                const start = pageStart(url)
+                return jsonResponse(200, {...transcript, start, entries: [tool(`o${start}`)]})
+            }
+            return jsonResponse(200, {...transcript, start: 500, entries: [tool("only")]})
+        })
+        const {wrapper} = await mountSession(fetchMock)
+        window.dispatchEvent(new KeyboardEvent("keydown", {key: "j"}))
+        await wrapper.vm.$nextTick()
+        await flushPromises()
+        getByRole(getByRole(document.body, "dialog", {name: "Quick settings"}), "button", {name: "Latest answer"}).click()
+        await flushPromises()
+        expect(older).toBeGreaterThan(0)
+        expect(older).toBeLessThanOrEqual(5)
+    })
+
     it("pauses follow when an on-screen question is placed, until jump to end", async () => {
         vi.spyOn(window, "scrollTo").mockImplementation(() => {})
         const text = "❓ **Q1** - **Deploy**: Choose.\na) Canary\n➡️ a: Safe"
