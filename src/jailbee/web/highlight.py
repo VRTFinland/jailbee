@@ -13,7 +13,6 @@ from pygments.formatters import HtmlFormatter
 from pygments.lexers import JsonLexer
 from pygments.token import STANDARD_TYPES, Token
 
-
 # Built once: a new `HtmlFormatter` builds its style table, which cost more
 # than highlighting the JSON itself when a transcript had thousands of tool
 # calls. Both hold no per-call state.

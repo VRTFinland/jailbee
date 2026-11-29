@@ -950,7 +950,7 @@ def test_an_absurd_question_number_is_ignored_without_aborting_the_tail(tmp_path
         ("abcdefg", 6, "abcde…"),
         ("ab   cd   ef   gh", 6, "ab cd…"),
         ("a \x00 b", 10, "a  b"),  # a control character goes after the collapse
-        ("a b\x85c", 10, "a b c"),  # Unicode line breaks are whitespace
+        ("a\u2028b\x85c", 10, "a b c"),  # Unicode line breaks are whitespace
         ("\x00" * 50 + "abc", 4, "abc"),
         (" " * 50 + "x" * 3, 3, "xxx"),
         ("ab" + " " * 40 + "cd" * 20, 5, "ab c…"),
