@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, reactive, watch} from 'vue'
+import {computed, nextTick, reactive, watch} from 'vue'
 import {settings} from '../settings'
 import {useDashboard} from '../dashboard'
 import Dialog from './ui/Dialog.vue'
@@ -33,6 +33,17 @@ watch([shown, () => dashboard?.state.questionQueueOpen], () => {
     const fresh = shown.value.map(seenKey).filter(key => !seen.has(key))
     if (fresh.length) dashboard.state.seenNotifications = [...seen, ...fresh]
 }, {immediate: true})
+// Opened from the menu, the sheet has no trigger of its own: closing it
+// returns focus to the menu (⋮) button unless another surface took it.
+watch(() => dashboard?.state.questionQueueOpen, async (open, wasOpen) => {
+    if (open || !wasOpen) return
+    await new Promise(resolve => setTimeout(resolve, 0))
+    await nextTick()
+    const focused = document.activeElement
+    if (focused && focused !== document.body && focused.isConnected) return
+    if (document.querySelector('[role="dialog"], [role="menu"]')) return
+    document.querySelector<HTMLElement>('button.quick-trigger')?.focus({preventScroll: true})
+})
 function showLog(entry_id: number) {
     if (!dashboard) return
     dashboard.state.expandedActions[entry_id] = true

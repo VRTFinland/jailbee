@@ -499,6 +499,36 @@ describe("App", () => {
         expect(emptied.text()).not.toContain('restart alpha')
     })
 
+    it('announces an action that fails in a polite live region', async () => {
+        setToken('tok')
+        settings.displayProfile = 'normal'
+        const {wrapper, sockets} = await mountAt('/')
+        const push = sockets[0].handlers.onMessage
+        push({type: 'action_menus', v: 16, disabled: false})
+        push({type: 'action_state', v: 16, entries: [{entry_id: 1, argv: ['restart', 'alpha'], target: 'alpha', origin: 'Boox', transport: 'web', state: 'running', finished: false}]})
+        await flushPromises()
+        push({type: 'action_state', v: 16, entries: [{entry_id: 1, argv: ['restart', 'alpha'], target: 'alpha', origin: 'Boox', transport: 'web', state: 'failed', finished: true, error: 'boom'}]})
+        await flushPromises()
+        expect(wrapper.get('[role="status"][aria-live="polite"].action-announcer').text()).toBe('restart alpha failed: boom')
+    })
+
+    it('returns focus to the menu button when the notification sheet closes', async () => {
+        setToken('tok')
+        settings.displayProfile = 'normal'
+        const {wrapper, sockets} = await mountAt('/')
+        const push = sockets[0].handlers.onMessage
+        push({type: 'action_menus', v: 16, disabled: false})
+        push({type: 'action_state', v: 16, entries: [{entry_id: 2, argv: ['stop', 'beta'], target: 'beta', origin: 'Boox', transport: 'web', state: 'failed', finished: true}]})
+        await flushPromises()
+        await openQueue(wrapper)
+        const queue = wrapper.get('[role="dialog"][aria-label="Notifications"]')
+        expect(queue.element.contains(document.activeElement)).toBe(true)
+        await wrapper.get('[aria-label="Close notifications"]').trigger('click')
+        await new Promise(resolve => setTimeout(resolve, 20))
+        await flushPromises()
+        expect(document.activeElement).toBe(wrapper.get('button.quick-trigger').element)
+    })
+
     it('freezes e-ink log output until explicit update and records no completion notice', async () => {
         setToken('tok')
         settings.displayProfile = 'eink'
