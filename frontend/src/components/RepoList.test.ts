@@ -9,6 +9,7 @@ import {createMemoryHistory, createRouter} from "vue-router"
 import {createAppRouter} from "../router"
 import type {FrontPageView} from "../protocol"
 import RepoList from "./RepoList.vue"
+import {DASHBOARD} from "../dashboard"
 
 const view: FrontPageView = {
     seq: 1,
@@ -251,6 +252,27 @@ describe("RepoList", () => {
         expect(wrapper.find(".filter-context").exists()).toBe(false)
         expect(wrapper.find(".filter-notice").exists()).toBe(false)
         expect(wrapper.find(".filter-marker").exists()).toBe(false)
+    })
+
+    it.each(["active", "running"] as const)("hides a repository without containers under %s even with repository actions, and shows it under All", async mode => {
+        const dashboard = {getBulkActions() {}, state: {actionsDisabled: false, actionMenus: {}, repositoryMenus: {empty: [{id: "new", label: "New container"}], alpha: []}}}
+        const filtered = {...view, filters: {[mode]: {visible: ["alpha-1"], context: [], aggregate: {hidden_repositories: 1, quiet_containers: 1, stopped: 1}}}}
+        updateSettings({containerFilter: mode})
+        const wrapper = mount(RepoList, {props: {view: filtered}, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD as symbol]: dashboard}}})
+        expect(wrapper.findAll("section.repo").map(s => s.attributes("data-repo"))).toEqual(["alpha"])
+        expect(wrapper.get("footer").text()).toContain("1 repository hidden")
+        updateSettings({containerFilter: "all"})
+        await wrapper.vm.$nextTick()
+        expect(wrapper.findAll("section.repo").map(s => s.attributes("data-repo"))).toEqual(["alpha", "empty"])
+    })
+
+    it("keeps a repository that holds only an orchestrator ancestor as context under a filter", async () => {
+        const parent = {...view.repos[0].containers[0], agent: null, state: "Stopped"}
+        const child = {...view.repos[0].containers[1], depth: 1, state: "Running", agent: "busy"}
+        updateSettings({containerFilter: "active"})
+        const wrapper = mount(RepoList, {props: {view: {...view, repos: [{prefix: "alpha", containers: [parent, child]}, {prefix: "beta", containers: [{...parent, name: "beta-1"}]}],
+            filters: {active: {visible: ["alpha-1", "alpha-2", "beta-1"], context: ["beta-1"]}}}}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
+        expect(wrapper.findAll("section.repo").map(s => s.attributes("data-repo"))).toEqual(["alpha", "beta"])
     })
 
     it("lets the front page omit the filter notice without changing repository lists", async () => {
