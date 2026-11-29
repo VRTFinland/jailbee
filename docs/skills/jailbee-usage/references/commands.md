@@ -460,15 +460,19 @@ suggestions, in its own style, instead of a generic router message.
 
 Host-side only; included in every install. Full guide: `docs/web-dashboard.md`.
 
-Actions require `remote.web.commands.mode` other than `disabled` (the default).
-Enable a suitable command policy in host-global configuration, then restart the
-web server. This also enables chat unless `agent_chat` explicitly overrides it.
+Actions follow `remote.web.commands.mode`, which defaults to `full` as for SSH;
+`disabled` hides them. With `remote.web.auth.enabled: false` (no login), unset
+`commands` and `orchestration` default to `disabled`/`off` instead; explicit
+values are honoured. Change the policy in host-global configuration, then
+restart the web server. Chat follows the same switch unless `agent_chat`
+explicitly overrides it.
 The server builds policy-filtered card, container, repository and global menus;
 there is no browser command line. Right-click or the card menu opens container
 actions. Shift/Ctrl-click or long-press enters bulk selection; Escape clears it.
 The bottom bar offers only verbs permitted for every selected container.
 
-The title-bar badge opens the shared notification queue with origin, state and
+The title-bar queue icon (shown while the queue is non-empty; otherwise Quick
+settings > Notifications) opens the shared notification queue with origin, state and
 expandable live output. A **Container actions** submenu in a conversation's ⋮ menu
 uses the same policy-filtered server actions, confirmation prompts and execution
 path as the card menu; it is hidden when commands are disabled. Commands ask their own confirmations and missing values
@@ -511,7 +515,7 @@ Restart the web server after changes. Disabling it removes file links and makes 
 the container user, existing web authentication and repository scope, and never
 start stopped containers. The full guide covers listing, security and navigation.
 The transcript reader can message its live Claude session when
-`remote.web.agent_chat` is enabled. Unset, it follows `commands.mode` and is off
+`remote.web.agent_chat` is enabled. Unset, it follows `commands.mode` and is on
 under the default web policy; explicit true or false overrides it. Messages use the same tmux paste
 boundary as `jailbee agent say`, including multi-line text and busy sessions.
 The composer field starts at one row, grows to six rows, then scrolls inside;

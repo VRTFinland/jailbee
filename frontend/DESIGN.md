@@ -220,6 +220,12 @@ and desktop drawers use the shared level-2 elevation in light/dark. Under
   the primitive owns its content inset. E-ink tap-zone insets apply to `.page`,
   never the body or header.
 - The transcript reader places a down-arrow follow indicator in the title bar: quiet while following, tonal when paused or away or messages are unseen or held, with a count badge. It jumps to the end and applies held entries. Never float separate jump controls over transcript text. When the title bar is hidden, reuse the floating Quick settings trigger for the highlight/count and expose Jump to end with its count in the menu; keep the hide-title preference. The live agent-state chip and page indicator are title-bar-only and are omitted when the title bar is hidden.
+- The action queue trigger (`ActionStatus`) is an `IconButton` with a count
+  badge, never a worded chip: phone title bars cannot spare the width. It is
+  absent while the queue is empty (Quick settings > Notifications still opens
+  it); the badge counts entries needing attention, otherwise running ones, and
+  the badge's accessible name carries both counts. A pending question with no
+  entry yet counts as needing attention.
 - The front page supplies `ContainerFilter` in the title bar's default slot:
   a labelled icon-and-word menu using the same browser preference as the View
   controls in QuickSettings. Other pages leave that slot empty. QuickSettings puts context rows first, then

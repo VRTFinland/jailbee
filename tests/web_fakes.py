@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from jailbee.dashboard.model import RepoGroup
 from jailbee.lifecycle import ContainerInfo
 from jailbee.state_service.history import ResourceHistory
@@ -261,3 +262,13 @@ class FakeWatchFactory:
     @property
     def open(self) -> list[FakeWatch]:
         return [w for w in self.made if not w.closed]
+
+
+def commands_disabled_web_config() -> RemoteWebConfig:
+    """A `remote.web` policy with commands off.
+
+    The web defaults now run commands (as SSH does), which makes the socket
+    send action-catalog messages. Tests about pages, follows and auth use this
+    so those messages do not interleave with what they assert on.
+    """
+    return RemoteWebConfig(commands=RemoteCommandPolicy(mode="disabled"))

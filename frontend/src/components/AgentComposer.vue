@@ -85,11 +85,37 @@ watch(() => [expanded.value, mode.value, props.answerKey, props.set?.questions.f
     const index = visibleQuestion()
     if (index !== null) emit('answer-visible', index)
 }, {flush: 'post'})
+// A field opened while still disabled (availability not yet known, or a send in
+// flight) cannot take focus, and a focused field loses it when disabled; take
+// it once enabled, but only while focus is still nowhere (the opener unmounted
+// or the field itself was disabled) or on the control that opened it.
+let focusWhenEnabled = false
+let opener: Element | null = null
+function focusField() {
+    const field = root.value?.querySelector<HTMLTextAreaElement>('.composer-controls textarea')
+    focusWhenEnabled = !!field?.disabled
+    opener = focusWhenEnabled ? document.activeElement : null
+    focusUnlessCoarseText(field)
+}
+watch(() => props.available && !props.sending, async enabled => {
+    // Runs before the DOM update, while a focused field still holds focus.
+    if (!enabled && document.activeElement === root.value?.querySelector('.composer-controls textarea')) {
+        focusWhenEnabled = true
+        opener = null
+    }
+    if (!enabled || !focusWhenEnabled) return
+    focusWhenEnabled = false
+    await nextTick()
+    const active = document.activeElement
+    const untouched = !active || active === document.body || (opener !== null && active === opener)
+    opener = null
+    if (expanded.value && mode.value === 'message' && untouched) focusField()
+})
 async function focusMessage() {
     mode.value = 'message'
     if (!expanded.value) await toggle(true)
     await nextTick()
-    focusUnlessCoarseText(root.value?.querySelector<HTMLTextAreaElement>('.composer-controls textarea'))
+    focusField()
 }
 async function openAnswers() {
     mode.value = 'answer'
@@ -104,7 +130,12 @@ async function toggle(value: boolean) {
     writeItem("jailbee.composerExpanded", value ? "1" : "0")
     await nextTick()
     if (value && mode.value === 'answer') await answerPanel.value?.openAnswers()
-    else focusUnlessCoarseText(root.value?.querySelector<HTMLElement>(value ? '.composer-controls textarea' : '.floating-button button'))
+    else if (value) focusField()
+    else {
+        focusWhenEnabled = false
+        opener = null
+        focusUnlessCoarseText(root.value?.querySelector<HTMLElement>('.floating-button button'))
+    }
 }
 function send() {
     if (props.available && !props.sending && !props.awaiting && !validatingRequest.value && !errors.value.some(Boolean) && (text.value.trim() || files.value.length)) {

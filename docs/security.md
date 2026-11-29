@@ -75,13 +75,17 @@ transport's own block supplying the values (refusals name it, for example
 `remote.web.network`).
 
 Agent chat follows `commands.mode` when unset: off when disabled, on otherwise.
-The default web policy therefore disables chat, while SSH enables it. Set
+Both default policies therefore enable chat. Set
 `remote.web.agent_chat` or `remote.ssh.agent_chat` explicitly to override it. Web chat sends text to
 a live agent and records the message and device name in the web audit log.
 
-`remote.web` defaults to `commands.mode: disabled`, no mounts, orchestration
-`off`, and `network`, `files` and `rdp` off. `restrict_host` is always on for
-it and `false` is a config error. Agent chat can be enabled separately. Web chat still requires login unless explicitly disabled, an allowed
+`remote.web` has the same policy defaults as `remote.ssh`: `commands.mode:
+full`, orchestration `ssh` (bounded by what the web session could do itself),
+no mounts, and `network` and `rdp` off. Agent chat follows `commands.mode` and
+is therefore on, and the read-only file reader (`remote.web.files.enabled`) is
+on by default. `restrict_host` is always on for the web
+and `false` is a config error. Narrow `commands.mode` or set `agent_chat` to
+take rights away. Web chat still requires login unless explicitly disabled, an allowed
 Origin, and repository visibility; sends are audited. All logged-in web devices
 share the same rights, as all SSH keys do ([`remote.web`](config.md#remoteweb)).
 
@@ -97,10 +101,13 @@ are never logged.
 ### Web dashboard authentication
 
 The [web dashboard](web-dashboard.md) is a second remote transport. It runs as
-the same Unix user as the CLI and, today, only reads: front page, session
-lists and transcripts. Treat anyone who can log in as able to read every
-transcript of every non-excluded repo (`remote.web.excluded_repos` hides
-repos), which can contain secrets an agent saw.
+the same Unix user as the CLI. It reads the front page, session lists and
+transcripts, and by default has the same remote policy as SSH: it runs
+container, repository and bulk commands (`commands.mode: full`), messages
+live agents and orchestrates children (`orchestration: ssh`), always
+host-restricted. Treat anyone who can log in as able to do all of that and to
+read every transcript of every non-excluded repo (`remote.web.excluded_repos`
+hides repos), which can contain secrets an agent saw.
 
 Login is a one-time PIN, TOTP, FIDO2 security keys, or a one-time localhost
 link from `jb remote web open`; browsers hold a 30-day sliding session, and
@@ -113,7 +120,13 @@ Every login, failure, logout and revocation is audited
   SSH tunnel in front of it, and keep auth on.
 - **Auth disabled (`remote.web.auth.enabled: false`).** Everything is served
   without a login. The server refuses a non-loopback `listen` unless
-  `remote.web.auth.allow_unauthenticated_remote: true` is also set.
+  `remote.web.auth.allow_unauthenticated_remote: true` is also set. SSH has
+  no unauthenticated mode, so the SSH-parity defaults do not apply: unless
+  set explicitly, `commands.mode` becomes `disabled`, `orchestration` `off`,
+  and agent chat (following commands) off, leaving anonymous visitors only
+  reading. An explicit `commands`, `agent_chat` or `orchestration` value is
+  honoured and exposes that right to anyone who reaches the port; the startup
+  warning names what is exposed.
 - **Proxy and tunnel caveat.** Behind a reverse proxy or an SSH tunnel every
   request arrives from localhost, so disabled auth plus a proxy or tunnel
   exposes the dashboard to whoever can reach that proxy or tunnel, even with

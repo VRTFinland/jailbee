@@ -40,6 +40,33 @@ def server_url(listen: str, port: int) -> str:
 VERSION_POLL_SECONDS = 30.0
 
 
+def login_off_warning(config: RemoteWebConfig) -> str:
+    """What anyone reaching the port may do while `remote.web.auth.enabled` is false."""
+    rights = []
+    if config.commands.mode != "disabled":
+        rights.append(f"run commands ({config.commands.mode})")
+    if config.agent_chat_enabled():
+        rights.append("message agents")
+    if config.orchestration != "off":
+        rights.append("orchestrate children")
+    if rights:
+        doing = (
+            "can read every transcript and "
+            + (", ".join(rights[:-1]) + " and " if len(rights) > 1 else "")
+            + rights[-1]
+            + " (set explicitly in remote.web)."
+        )
+    else:
+        doing = (
+            "can read every transcript. Commands, agent chat and orchestration are off "
+            "unless set explicitly in remote.web."
+        )
+    return (
+        "WARNING: login is off (remote.web.auth.enabled: false). Anyone who can reach "
+        f"port {config.port} {doing} A reverse proxy or SSH tunnel to the port bypasses auth."
+    )
+
+
 def serve(
     config: RemoteWebConfig,
     *,
@@ -68,11 +95,7 @@ def serve(
             and not config.auth.allow_unauthenticated_remote
         ):
             raise UnauthenticatedBindError(config.listen)
-        echo(
-            "WARNING: login is off (remote.web.auth.enabled: false). Anyone who can reach "
-            f"port {config.port} sees the dashboard; a reverse proxy or SSH tunnel to the port "
-            "bypasses auth."
-        )
+        echo(login_off_warning(config))
     pin = PinHolder(on_rotate=announce)
     deps = WebDeps(
         snapshot_source=state_client_source,

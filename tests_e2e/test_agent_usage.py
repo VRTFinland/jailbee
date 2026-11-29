@@ -114,7 +114,8 @@ def test_timeline_card_and_details(
             "img", name="Agent timeline: Working, Waiting, Idle. Use arrow keys to inspect."
         )
         normal_box = timeline.bounding_box()
-        assert normal_box and normal_box["height"] >= 44
+        # Sub-pixel layout (a touch sheet) can land a hair under 44.
+        assert normal_box and normal_box["height"] >= 44 - 0.1
         panel.screenshot(path=tmp_path / "timeline-details.png")
         panel.get_by_text("Agent timeline samples").click()
         expect(panel.get_by_role("table", name="Agent timeline history")).to_contain_text("Waiting")

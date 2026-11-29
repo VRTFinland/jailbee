@@ -3811,8 +3811,15 @@ keys are the same as `remote.ssh`'s
 (`commands.mode`, `commands.allow`, `restrict_host`, `excluded_repos`,
 `mount_roots`, `mounts`, `orchestration`, `network`, `rdp`, `agent_chat`) and mean
 the same, see [`remote.ssh`](#remotessh) and
-[Remote policy](security.md#remote-policy). Rights default off except agent chat:
-sending a turn is no more powerful than attaching to the agent's terminal.
+[Remote policy](security.md#remote-policy). The policy defaults are the same as
+`remote.ssh`'s, except that `restrict_host` cannot be turned off: commands
+(`commands.mode: full`), agent chat and orchestration bounded by the session
+(`orchestration: ssh`) are on; host access, mounts, network widening and RDP
+are off. As under `remote.ssh`, a `commands` block written without `mode`
+means `disabled`. With `auth.enabled: false` there is no login, and SSH has no
+such mode, so unset `commands` and `orchestration` default to `disabled` and
+`off` (chat follows commands); explicit values are honoured and exposed to
+anyone who reaches the port (see [Security](security.md#web-dashboard-authentication)).
 
 Server keys:
 
@@ -3852,13 +3859,13 @@ Policy keys:
 
 | Key | Default |
 |---|---|
-| `commands.mode` | `disabled` |
+| `commands.mode` | `full` |
 | `restrict_host` | `true`, and `false` is a validation error |
 | `mounts`, `mount_roots` | off, empty |
-| `orchestration` | `off` |
+| `orchestration` | `ssh` (bounded by what the web session could do itself) |
 | `network` | `false` |
 | `rdp` | `false` |
-| `agent_chat` | unset, off while commands are disabled |
+| `agent_chat` | unset, follows `commands.mode` (on by default) |
 
 ### `credentials`
 

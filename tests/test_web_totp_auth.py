@@ -25,7 +25,14 @@ from jailbee.web import auth_admin
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from jailbee.web.protocol import CLOSE_UNAUTHORIZED, PROTOCOL_VERSION
-from tests.web_fakes import START, FakeClock, FakeSourceFactory, pin_sequence, snapshot
+from tests.web_fakes import (
+    START,
+    FakeClock,
+    FakeSourceFactory,
+    commands_disabled_web_config,
+    pin_sequence,
+    snapshot,
+)
 
 
 @pytest.fixture
@@ -41,6 +48,7 @@ def pin() -> PinHolder:
 @pytest.fixture
 def client(clock: FakeClock, pin: PinHolder) -> TestClient:
     deps = WebDeps(
+        action_policy=commands_disabled_web_config(),
         snapshot_source=FakeSourceFactory(),
         engine=get_engine(),
         clock=clock,
@@ -206,6 +214,7 @@ def test_an_open_socket_of_a_revoked_session_gets_no_more_pages(
 ) -> None:
     factory = FakeSourceFactory()
     deps = WebDeps(
+        action_policy=commands_disabled_web_config(),
         snapshot_source=factory,
         engine=get_engine(),
         clock=clock,

@@ -31,6 +31,7 @@ from tests.web_fakes import (
     START,
     FakeClock,
     FakeSourceFactory,
+    commands_disabled_web_config,
     container,
     pin_sequence,
     repo_group,
@@ -55,6 +56,7 @@ def open_client(
     clock = FakeClock()
     pin = PinHolder(generate=pin_sequence())
     deps = WebDeps(
+        action_policy=commands_disabled_web_config(),
         snapshot_source=factory,
         engine=get_engine(),
         clock=clock,
@@ -389,6 +391,7 @@ def test_disabled_periodic_refresh_waits_for_snapshot() -> None:
     factory = FakeSourceFactory(initial=snap)
     pin = PinHolder(generate=pin_sequence())
     deps = WebDeps(
+        action_policy=commands_disabled_web_config(),
         snapshot_source=factory,
         engine=get_engine(),
         pin=pin,
@@ -425,6 +428,7 @@ def test_idle_age_and_active_filter_advance_without_a_new_snapshot() -> None:
     )
     pin = PinHolder(generate=pin_sequence())
     deps = WebDeps(
+        action_policy=commands_disabled_web_config(),
         snapshot_source=factory,
         engine=get_engine(),
         clock=clock,

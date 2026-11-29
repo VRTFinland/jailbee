@@ -150,8 +150,9 @@ class _RemotePolicyBase(BaseModel):
     """Transport-agnostic remote permissions: what a remote session may do.
 
     Shared by every remote transport (`remote.ssh`, `remote.web`). The defaults
-    here are restrictive; `RemoteSSHConfig` keeps its historical looser ones.
-    `restrict_host` is forced on for the web.
+    live here only, so the transports cannot drift apart: commands `full` and
+    orchestration bounded by the session's own transport, with host access,
+    network widening, mounts and RDP off. `restrict_host` is forced on for the web.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -162,7 +163,7 @@ class _RemotePolicyBase(BaseModel):
         description="Allow messages to live agents; unset follows the command policy.",
     )
     commands: RemoteCommandPolicy = Field(
-        default_factory=RemoteCommandPolicy,
+        default_factory=lambda: RemoteCommandPolicy(mode="full"),
         description="Shared command policy for all remote entry points.",
     )
     restrict_host: bool = Field(
@@ -210,14 +211,14 @@ class _RemotePolicyBase(BaseModel):
         ),
     )
     orchestration: Literal["off", "ssh", "orchestrator"] = Field(
-        default="off",
+        default="ssh",
         description=(
             "Let remote sessions (SSH or web) run `orchestrate grant`, `adopt` and "
             "`profile save`: `ssh` (also `true`; the name is historical, it means the "
             "session's own transport) bounds what children may be given to what the "
             "session could do itself, `orchestrator` to the orchestrator's own permanent "
             "rights, `off` (also `false`) refuses it. `revoke` never needs this. Default: "
-            "`ssh` under `remote.ssh`, `off` under `remote.web`."
+            "`ssh`."
         ),
     )
     excluded_repos: list[str] = Field(
@@ -294,8 +295,7 @@ class RemotePolicy(_RemotePolicyBase):
 class RemoteSSHConfig(RemotePolicy):
     """`remote.ssh`: the SSH-only settings on top of the shared `RemotePolicy`.
 
-    The policy fields keep their historical keys and looser defaults
-    (`commands.mode=full`, `orchestration=ssh`).
+    The policy fields and their defaults are the shared ones.
     """
 
     _label: ClassVar[str] = "remote.ssh"
@@ -342,14 +342,6 @@ class RemoteSSHConfig(RemotePolicy):
             "keys instead of the host's agent. Containers pick the change up "
             "on their next start. Off by default."
         ),
-    )
-    commands: RemoteCommandPolicy = Field(
-        default_factory=lambda: RemoteCommandPolicy(mode="full"),
-        description="Shared command policy for all remote entry points.",
-    )
-    orchestration: Literal["off", "ssh", "orchestrator"] = Field(
-        default="ssh",
-        description=RemotePolicy.model_fields["orchestration"].description,
     )
 
     @field_validator("listen")
@@ -440,7 +432,7 @@ class RemoteWebFilesConfig(BaseModel):
 class RemoteWebConfig(_RemotePolicyBase):
     """`remote.web`: the web server settings on top of the shared `RemotePolicy`.
 
-    The policy fields are the most restrictive by default and `restrict_host`
+    The policy fields have the same defaults as `remote.ssh` and `restrict_host`
     is forced on: the web never gets host access. `listen`, `port` and `auth`
     belong to the web server (spec #109) and never reach `policy`.
     """
@@ -497,6 +489,23 @@ class RemoteWebConfig(_RemotePolicyBase):
             )
         return self
 
+    @model_validator(mode="after")
+    def _login_off_fails_closed(self) -> Self:
+        """Without a login, unset command and orchestration rights default off.
+
+        SSH has no unauthenticated mode, so its defaults (which the web shares)
+        must not reach anonymous browsers. Agent chat follows `commands` when
+        unset, so it closes too. Explicit values are honoured. The derived values
+        are written to `__dict__`, so they never count as explicitly set.
+        """
+        if self.auth.enabled:
+            return self
+        if "commands" not in self.model_fields_set:
+            self.__dict__["commands"] = RemoteCommandPolicy()
+        if "orchestration" not in self.model_fields_set:
+            self.__dict__["orchestration"] = "off"
+        return self
+
 
 class RemoteConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -507,7 +516,7 @@ class RemoteConfig(BaseModel):
     web: RemoteWebConfig = Field(
         default_factory=RemoteWebConfig,
         description=(
-            "Host-global web policy: the same permission settings as `remote.ssh`, "
-            "most restrictive by default, host restriction always on."
+            "Host-global web policy: the same permission settings and defaults as "
+            "`remote.ssh`, host restriction always on."
         ),
     )

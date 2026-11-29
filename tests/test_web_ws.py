@@ -20,7 +20,14 @@ from jailbee.db import get_engine
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from jailbee.web.protocol import PROTOCOL_VERSION
-from tests.web_fakes import FakeClock, FakeSourceFactory, pin_sequence, snapshot, wait_until
+from tests.web_fakes import (
+    FakeClock,
+    FakeSourceFactory,
+    commands_disabled_web_config,
+    pin_sequence,
+    snapshot,
+    wait_until,
+)
 
 
 def make_client(factory: FakeSourceFactory, *, grace: float = 60.0) -> tuple[TestClient, str]:
@@ -28,6 +35,7 @@ def make_client(factory: FakeSourceFactory, *, grace: float = 60.0) -> tuple[Tes
     clock = FakeClock()
     pin = PinHolder(generate=pin_sequence())
     deps = WebDeps(
+        action_policy=commands_disabled_web_config(),
         snapshot_source=factory,
         engine=get_engine(),
         clock=clock,

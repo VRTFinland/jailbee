@@ -1012,10 +1012,11 @@ Full setup and limits:
 
 ## Web dashboard actions
 
-The web dashboard is read-only until host-global `remote.web.commands` allows
-commands. Its card and repository menus and quick-settings Actions section are
-server-built from that policy. The title-bar badge opens the shared action
-queue; command questions use a dialog, with Cancel to abort and Later to leave
+Host-global `remote.web.commands` defaults to `mode: full`, as for SSH (with
+`auth.enabled: false`, unset commands and orchestration default off instead);
+`mode: disabled` makes the web dashboard read-only. Its card and repository menus and quick-settings Actions section are
+server-built from that policy. The title-bar queue icon (shown while the queue is non-empty; otherwise
+Quick settings > Notifications) opens the shared action queue; command questions use a dialog, with Cancel to abort and Later to leave
 pending on this tab. Any permitted dashboard can answer, first answer wins.
 Critical actions open expanded output; closing the browser leaves work running.
 Shift/Ctrl-click or long-press selects cards for permitted bulk actions.
@@ -1051,8 +1052,8 @@ transcript images are supported. Separately, the web file reader opens container
 files from transcript links or the **Files** button; see the
 [web dashboard reference](references/commands.md#web-dashboard). The reader
 uses the same send when
-`remote.web.agent_chat` is enabled. Unset, it follows `commands.mode` (off for
-default web, on for default SSH); explicit true or false overrides this.
+`remote.web.agent_chat` is enabled. Unset, it follows `commands.mode` (on for
+the default web and SSH policies); explicit true or false overrides this.
 `remote.ssh.agent_chat` separately gates the command over SSH. Controls except newline/tab are stripped; leading
 `/` and `!` invoke Claude command and shell modes as at the terminal. The web
 reader also offers numbered questions in a non-modal answer sheet, with

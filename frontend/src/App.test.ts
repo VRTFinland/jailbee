@@ -328,6 +328,8 @@ describe("App", () => {
         socket.handlers.onMessage({type: 'action_questions', v: 15, questions: [question]})
         await flushPromises()
         expect(wrapper.find('[aria-label="Command question"]').exists()).toBe(false)
+        // A question whose entry has not arrived yet still needs attention.
+        expect(wrapper.find('[aria-label="Actions: 0 running, 1 need attention"]').exists()).toBe(true)
         await wrapper.get('button[aria-label="Open action queue"]').trigger('click')
         await flushPromises()
         await wrapper.get('[aria-label="Answer pending question: New name?"]').trigger('click')

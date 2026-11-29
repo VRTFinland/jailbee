@@ -4,9 +4,12 @@ The web dashboard is a browser view of the same host state the terminal
 dashboard shows: the front page of repositories and containers, per-repo and
 per-container session lists, and a readable, live-following transcript of an
 agent session. It runs on the host as the current user and comes with every
-install. Reading is available by default. A host-enabled remote command policy
-adds container, repository and bulk actions; agent chat follows that policy
-unless explicitly configured separately.
+install. By default it has the same remote policy as remote SSH: reading plus
+container, repository and bulk actions (`commands.mode: full`) and
+orchestration bounded by the session (`orchestration: ssh`), with host access,
+network widening, mounts and RDP off. Agent chat follows the command policy
+unless explicitly configured separately. See [Run actions](#run-actions) to
+narrow it.
 
 Claude user messages show pasted PNG, JPEG, GIF and WebP images as lazy-loaded
 thumbnails. Open a thumbnail to inspect the full image and close it to return to
@@ -277,20 +280,20 @@ changing settings.
 
 ## Run actions
 
-Web commands are disabled by default. Enable them in the host-global
-configuration and restart the web server:
+Web commands are enabled by default, with the same `commands.mode: full` and
+`orchestration: ssh` defaults as `remote.ssh`. To take them away, narrow the
+policy in the host-global configuration and restart the web server:
 
 ```yaml
 remote:
   web:
     commands:
-      mode: full
+      mode: disabled   # or allowlist, with an allow list
 ```
 
-Use a narrower command policy if devices should have fewer rights; the same
-[remote policy](security.md#remote-policy) applies to menus and to execution.
-Enabling commands also enables agent chat unless `agent_chat` is explicitly
-set. While commands are disabled, action controls are hidden and Settings
+The same [remote policy](security.md#remote-policy) applies to menus and to
+execution. Agent chat follows the command switch unless `agent_chat` is
+explicitly set. While commands are disabled, action controls are hidden and Settings
 explains the switch. Repository exclusions and the `network`, `mounts` and
 `orchestration` unlocks still apply. There is no free-form web command line.
 
@@ -316,8 +319,11 @@ A read-only question explains why it cannot be answered here. Repo-free actions
 such as Stop all are hidden entirely if they could touch repositories excluded
 from this browser's current scope, including their output and questions.
 
-The title-bar badge counts running actions and actions needing attention.
-Open it for the shared notification queue, a desktop drawer or phone sheet.
+While the queue holds entries or questions, a title-bar icon opens it; its
+badge counts actions needing attention, otherwise running actions. The button
+is named **Open action queue**; the badge's own accessible name gives both
+counts. An empty queue shows no title-bar icon; **Notifications**
+in Quick settings opens it. The queue is shared, a desktop drawer or phone sheet.
 Each entry names its command, target, origin device and state. Expand it for
 live output; dismiss a finished entry or clear finished entries together.
 Merge, push-and-merge, pull and PR push open their expanded output immediately;
@@ -401,8 +407,8 @@ messages into a single “+N more” notification.
 
 ## Message the agent
 
-Messaging follows `remote.web.commands.mode`: it is off by default and on when
-commands are enabled. To allow messaging without commands, set this in the host-global
+Messaging follows `remote.web.commands.mode`: it is on by default (commands
+default to `full`) and off when commands are disabled. To allow messaging without commands, set this in the host-global
 configuration and restart the web server:
 
 ```yaml
@@ -935,8 +941,11 @@ remote:
 ```
 
 Everything else under `remote.web` is the shared
-[remote policy](security.md#remote-policy). The web starts with no commands
-allowed, so the current dashboard only reads.
+[remote policy](security.md#remote-policy), with the same defaults as
+`remote.ssh`: commands `full` and orchestration `ssh`. With
+`auth.enabled: false` those default to off (commands `disabled`, orchestration
+`off`, so chat is off too) unless set explicitly; see
+[Security](security.md#web-dashboard-authentication).
 
 ## Themes and display profile
 
