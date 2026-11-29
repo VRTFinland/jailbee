@@ -24,6 +24,8 @@ import {useRoute, useRouter} from "vue-router"
 import {apiFetch, Unauthorized} from "../api"
 import PageNav from "../components/PageNav.vue"
 import ToolCall from "../components/ToolCall.vue"
+import Disclosure from "../components/ui/Disclosure.vue"
+import {useEntryDetails} from "../composables/useEntryDetails"
 import {readableBottom} from "../composables/readableBottom"
 import {rootZoom} from "../composables/rootZoom"
 import {questionBlocks} from "../composables/questionBlocks"
@@ -34,8 +36,8 @@ import {useMessageDraft} from "../composables/useMessageDraft"
 import {trackUnsentWork} from "../reloadDrafts"
 import {useDashboard} from "../dashboard"
 import type {
-    EntryContent,
     MessageOutcome,
+    PromptRef,
     RenderedEntry,
     RenderedSubagent,
     RenderedToolResult,
@@ -77,7 +79,7 @@ function openJump(origin: HTMLElement | null = document.activeElement as HTMLEle
     quickJumpOpener?.(origin)
 }
 provide("quick-jump", {
-    entries: () => shown.value,
+    prompts: () => jumpPrompts.value,
     select: (target: string) => selectJump(target),
     register: (opener: ((origin: HTMLElement | null) => void) | null) => { quickJumpOpener = opener },
 })
@@ -135,6 +137,12 @@ const sessionRef = computed(() => ({
 }))
 
 const transcript = ref<TranscriptView | null>(null)
+/** Cursor of the first loaded entry: older entries exist while above zero. */
+const olderStart = ref(0)
+/** Every typed prompt of the session, from the tail page. */
+const sessionPrompts = ref<PromptRef[]>([])
+const loadingOlder = ref(false)
+const olderFailed = ref(false)
 const agentState = computed(() => agentStatus(transcript.value?.agent_state ?? null))
 const answerSessionKey = computed(() => JSON.stringify([prefix.value, agent.value, sessionId.value, agentId.value]))
 const loadedAnswerSession = ref("")
@@ -212,6 +220,17 @@ function visibleEntries(entries: RenderedEntry[], calls: Set<string>): RenderedE
 
 /** The entries shown in the flow: results and subagents fold into their call. */
 const shown = computed(() => visibleEntries(transcript.value?.entries ?? [], byCall.value.calls))
+function promptText(e: RenderedEntry): string {
+    const node = document.createElement("template")
+    node.innerHTML = e.kind === "user" ? e.html : ""
+    return (node.content.textContent ?? "").replace(/\s+/g, " ").trim() || (e.kind === "user" && e.image ? "Image" : "(empty prompt)")
+}
+/** The jump list: the session's prompts, then any that arrived live since. */
+const jumpPrompts = computed(() => {
+    const listed = new Set(sessionPrompts.value.map(prompt => prompt.id))
+    const live = shown.value.filter(e => e.kind === "user" && !e.meta && !listed.has(e.id)).map(e => ({id: e.id, text: promptText(e)}))
+    return [...sessionPrompts.value, ...live]
+})
 const pendingVisible = computed(() => {
     const calls = new Set([...transcript.value?.entries ?? [], ...pending.value]
         .filter((e) => e.kind === "tool_call").map((e) => e.call_id))
@@ -381,6 +400,9 @@ let positionReady = false
 
 function onScroll() {
     measureVisibility()
+    // Older entries load ahead of the reader; e-ink pages use the button.
+    if (positionReady && !eink.value && olderStart.value > 0 && !loadingOlder.value && !olderFailed.value
+        && window.scrollY < window.innerHeight) void loadOlder()
     if (!programmaticScroll) {
         if (atTranscriptEnd.value) {
             answerJumpSpace.value = false
@@ -588,9 +610,16 @@ async function jump(destination: "auto" | "latest" | "end" | "start" | `entry:${
         unseenMessages.value.clear()
     }
     if (destination === "start") {
+        if (await loadOlder({all: true}, false)) await nextTick()
         scrollProgrammatically(() => eink.value ? pager.goToElement(transcriptEl.value!) : window.scrollTo(0, 0))
         return
     }
+    let loaded = destination.startsWith("entry:") && await loadOlder({until: destination.slice(6)}, false)
+    // The latest answer may lie before a long run of tool calls.
+    while (destination === "latest" && latestAnswer.value === null && olderStart.value > 0 && !olderFailed.value) {
+        loaded = await loadOlder({}, false) || loaded
+    }
+    if (loaded) await nextTick()
     const target = destination === "latest" ? latestAnswer.value : destination.startsWith("entry:") ? destination.slice(6) : null
     const el = target === null ? null : document.getElementById(entryDomId(target))
     if (el) {
@@ -626,25 +655,79 @@ const transcriptPath = computed(() =>
         .join("/"),
 )
 
-// ---- agent context (meta records) -------------------------------------------
-/** Withheld meta content fetched so far, by entry id; filled on first expand. */
-const loadedContent = ref<Record<string, string>>({})
-const contentFailed = ref<Record<string, boolean>>({})
+// ---- details left out of the list ---------------------------------------------
+/** Withheld meta content, thinking text and tool inputs, fetched on first open. */
+const details = useEntryDetails(() => transcriptPath.value)
+const loadedContent = details.content
+const contentFailed = details.failed
 
 async function expandMeta(id: string, event: Event) {
-    const open = (event.target as HTMLDetailsElement).open
-    if (!open || id in loadedContent.value) return
-    try {
-        const body = await apiFetch<EntryContent>(
-            `/api/repos/${transcriptPath.value}/entries/${encodeURIComponent(id)}`,
-        )
-        loadedContent.value[id] = body.html
-        await nextTick()
-        pager.measure()
-        contentFailed.value[id] = false
-    } catch {
-        contentFailed.value[id] = true
+    if (!(event.target as HTMLDetailsElement).open) return
+    await details.load(id)
+    await nextTick()
+    pager.measure()
+}
+
+const openThinking = ref<Record<string, boolean>>({})
+async function toggleThinking(id: string, open: boolean) {
+    openThinking.value[id] = open
+    if (!open) return
+    await details.load(id)
+    await nextTick()
+    pager.measure()
+}
+
+// ---- older pages -----------------------------------------------------------------
+let olderRequest: Promise<void> | null = null
+
+/** The first entry at or below the header: what stays put while a page is prepended. */
+function firstVisibleEntry(): Element | null {
+    for (const el of Array.from(transcriptEl.value?.children ?? [])) {
+        if (el.getBoundingClientRect().bottom > readableTop.value) return el
     }
+    return null
+}
+
+/**
+ * Prepend the page before the loaded entries: the default page, everything
+ * (`all`), or back to the entry `until` names. `keepPosition` holds the
+ * reader's first visible entry where it was; a jump that follows passes false.
+ */
+async function loadOlder(request: {all?: boolean; until?: string} = {}, keepPosition = true): Promise<boolean> {
+    while (olderRequest) await olderRequest
+    const view = transcript.value
+    if (!view || olderStart.value <= 0) return false
+    if (request.until !== undefined && view.entries.some(e => e.id === request.until)) return false
+    const mode = settings.agentContext
+    const params = new URLSearchParams({meta: mode, before: String(olderStart.value)})
+    if (request.all) params.set("limit", String(olderStart.value))
+    if (request.until !== undefined) params.set("until", request.until)
+    loadingOlder.value = true
+    let loaded = false
+    olderRequest = (async () => {
+        try {
+            const page = await apiFetch<TranscriptView>(`/api/repos/${transcriptPath.value}?${params}`)
+            if (transcript.value !== view || mode !== settings.agentContext) return // superseded
+            const anchor = keepPosition ? firstVisibleEntry() : null
+            const anchorTop = anchor?.getBoundingClientRect().top ?? 0
+            view.entries.unshift(...page.entries)
+            loaded = true
+            olderStart.value = page.start ?? 0
+            olderFailed.value = false
+            await nextTick()
+            const moved = anchor ? anchor.getBoundingClientRect().top - anchorTop : 0
+            if (moved) scrollProgrammatically(() => window.scrollTo(0, window.scrollY + moved))
+            pager.measure()
+        } catch (e) {
+            if (e instanceof Unauthorized) await router.push({name: "login"})
+            else if (transcript.value === view) olderFailed.value = true
+        } finally {
+            loadingOlder.value = false
+            olderRequest = null
+        }
+    })()
+    await olderRequest
+    return loaded
 }
 
 async function load() {
@@ -658,8 +741,11 @@ async function load() {
         if (mode !== settings.agentContext || sourceSession !== answerSessionKey.value) return // superseded load
         unfollow?.()
         unfollow = null
-        loadedContent.value = {}
-        contentFailed.value = {}
+        details.reset()
+        openThinking.value = {}
+        olderStart.value = view.start ?? 0
+        olderFailed.value = false
+        sessionPrompts.value = view.prompts ?? []
         pending.value = []
         unseenMessages.value.clear()
         sessionContext.value = null
@@ -681,6 +767,11 @@ async function load() {
             queuedQuestion = null
             positionReady = true
             const hash = route.hash ? route.hash.slice(1) : null
+            // A deep link into an older page loads back to it first.
+            if (hash?.startsWith("entry-") && !document.getElementById(hash)) {
+                await loadOlder({until: hash.slice("entry-".length)}, false)
+                await nextTick()
+            }
             const target = hash ? document.getElementById(hash) : null
             if (target) {
                 scrollProgrammatically(() => eink.value ? pager.goToElement(target) : target.scrollIntoView({block: "start"}))
@@ -753,7 +844,12 @@ watch(
             <p v-if="error" class="notice ui-notice">{{ error }}</p>
             <p v-else-if="transcript === null" class="muted">Loading…</p>
             <template v-else>
-                <p v-if="transcript.entries.length === 0" class="muted">This session is empty.</p>
+                <p v-if="transcript.entries.length === 0 && olderStart === 0" class="muted">This session is empty.</p>
+                <div v-if="olderStart > 0" class="older-entries">
+                    <Button class="load-older" variant="text" :disabled="loadingOlder" @click="void loadOlder()">
+                        {{ loadingOlder ? "Loading earlier entries…" : olderFailed ? "Earlier entries could not be loaded. Retry" : "Show earlier entries" }}
+                    </Button>
+                </div>
                 <article ref="transcriptEl" class="transcript" @click="openContainerFile">
                     <template v-for="e in shown" :key="e.id">
                         <TranscriptEntry
@@ -800,9 +896,18 @@ watch(
                             :id="entryDomId(e.id)"
                             kind="thinking"
                         >
-                            <div class="label">Thinking</div>
-                            <div v-if="e.html" class="prose" v-html="e.html" />
-                            <p v-else class="muted">(redacted)</p>
+                            <template v-if="e.redacted">
+                                <div class="label">Thinking</div>
+                                <p class="muted">(redacted)</p>
+                            </template>
+                            <template v-else>
+                                <Disclosure label="Thinking" :open="!!openThinking[e.id]" @update:open="toggleThinking(e.id, $event)" />
+                                <template v-if="openThinking[e.id]">
+                                    <div v-if="e.id in loadedContent" class="prose" v-html="loadedContent[e.id]" />
+                                    <p v-else-if="contentFailed[e.id]" class="muted">The thinking could not be loaded.</p>
+                                    <p v-else class="muted">Loading…</p>
+                                </template>
+                            </template>
                         </TranscriptEntry>
                         <ToolCall
                             v-else-if="e.kind === 'tool_call'"
@@ -812,6 +917,7 @@ watch(
                             :subagents="byCall.subagents.get(e.call_id) ?? []"
                             :session-ref="sessionRef"
                             :image-url="imageUrl"
+                            :details="details"
                         />
                         <TranscriptEntry
                             v-else-if="e.kind === 'tool_result'"
@@ -898,6 +1004,14 @@ watch(
     font-size: var(--md-type-label-medium-size);
     color: var(--md-on-surface-variant);
     margin-bottom: var(--md-space-4);
+}
+.older-entries {
+    display: flex;
+    justify-content: center;
+    margin: var(--md-space-8) 0;
+}
+.entry.thinking .prose {
+    margin-top: var(--md-space-8);
 }
 .entry.orphan :deep(pre) {
     white-space: pre-wrap;

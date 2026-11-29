@@ -24,13 +24,25 @@ class SectionSpec(TypedDict):
     kind: Literal["group", "submenu"]
 
 
-def _spec(path: str, icon: str, kind: Literal["group", "submenu"]) -> SectionSpec:
-    return {"path": path, "label": path.rsplit("/", 1)[-1], "icon": icon, "kind": kind}
+def _spec(
+    path: str, icon: str, kind: Literal["group", "submenu"], label: str | None = None
+) -> SectionSpec:
+    return {
+        "path": path,
+        "label": path.rsplit("/", 1)[-1] if label is None else label,
+        "icon": icon,
+        "kind": kind,
+    }
 
 
+# The container menu's one grouping, in display order: the card menu, the
+# right-click menu, the details view and the read view's Container submenu all
+# render it. `ordered` sorts a menu into this order, so a section's position
+# here is its position on screen. A group labelled "" draws no heading.
 SECTIONS: tuple[SectionSpec, ...] = (
+    _spec("Open", "files", "group", ""),
     _spec("Git", "git", "group"),
-    _spec("PR", "pull-request", "submenu"),
+    _spec("PR", "pull-request", "group", "Pull request"),
     _spec("Network", "network", "submenu"),
     _spec("More", "more", "submenu"),
     _spec("More/Snapshots", "snapshot", "submenu"),
@@ -38,7 +50,8 @@ SECTIONS: tuple[SectionSpec, ...] = (
     _spec("More/Mounts", "mount", "submenu"),
     _spec("More/Orchestration", "orchestration", "submenu"),
     _spec("More/Autostart", "autostart", "submenu"),
-    _spec("Lifecycle", "lifecycle", "group"),
+    _spec("More/Settings", "settings", "group", ""),
+    _spec("Lifecycle", "lifecycle", "group", ""),
 )
 
 
@@ -49,6 +62,10 @@ def section_descriptors() -> list[dict[str, str]]:
         for s in SECTIONS
     ]
 
+
+# Browser-only container items: they open a view and run no command.
+FILES_VERB = "view:files"
+SESSIONS_VERB = "view:sessions"
 
 _MORE_GROUPS = {
     "snapshot": "Snapshots",
@@ -62,23 +79,85 @@ _MORE_GROUPS = {
     "autostart-cancel": "Autostart",
 }
 
+_OPEN_VERBS = frozenset(
+    {
+        FILES_VERB,
+        SESSIONS_VERB,
+        "outbox browse",
+        "outbox clear",
+        "job log",
+        "job log --follow",
+        "job clear",
+    }
+)
+
 
 def section(verb: str) -> str:
     """The container menu section path of ``verb``."""
+    if verb in _OPEN_VERBS:
+        return "Open"
     if verb == "extra:restart-with":
         return "Lifecycle"
     if verb.startswith("extra:"):
         label = _MORE_GROUPS.get(verb.split(":")[1])
-        return f"More/{label}" if label else "More"
+        return f"More/{label}" if label else "More/Settings"
     if verb in {"start", "restart", "stop", "destroy", "freeze", "unfreeze"}:
         return "Lifecycle"
+    if verb == "git retarget":
+        return "More/Settings"
     if verb.startswith(("git ", "merge", "fork")):
         return "Git"
-    if verb.startswith("pr "):
+    if verb.startswith(("pr ", "submodule pr ")):
         return "PR"
     if verb.startswith("net "):
         return "Network"
-    return "More"
+    return "More/Settings"
+
+
+# Within a section, verbs listed here come first, in this order; the rest keep
+# their resolved order, and `destroy` is always the menu's last row.
+_VERB_ORDER: tuple[str, ...] = (
+    FILES_VERB,
+    SESSIONS_VERB,
+    "outbox browse",
+    "outbox clear",
+    "git pull",
+    "git push",
+    "git push --merge",
+    "git push --pr",
+    "git diff",
+    "merge",
+    "fork",
+    "pr push",
+    "submodule pr push",
+    "rename",
+    "rename --clear",
+    "credential-group",
+    "git retarget",
+    "start",
+    "unfreeze",
+    "restart",
+    "extra:restart-with",
+    "freeze",
+    "stop",
+)
+_SECTION_RANK = {spec["path"]: rank for rank, spec in enumerate(SECTIONS)}
+_VERB_RANK = {verb: rank for rank, verb in enumerate(_VERB_ORDER)}
+
+
+def ordered(leaves: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Container ``(label, verb)`` leaves sorted into the `SECTIONS` display order."""
+
+    def key(indexed: tuple[int, tuple[str, str]]) -> tuple[int, int, int, int]:
+        index, (_, verb) = indexed
+        return (
+            verb == "destroy",
+            _SECTION_RANK.get(section(verb), len(SECTIONS)),
+            _VERB_RANK.get(verb, len(_VERB_ORDER)),
+            index,
+        )
+
+    return [leaf for _, leaf in sorted(enumerate(leaves), key=key)]
 
 
 DANGER_VERBS = frozenset(
@@ -97,7 +176,9 @@ DANGER_VERBS = frozenset(
 # Exact verbs first; `_PREFIX_ICONS` covers verbs carrying a name (a mount kind,
 # an orchestration profile, an app).
 _VERB_ICONS: dict[str, str] = {
-    # Container: session and outbox
+    # Container: open
+    FILES_VERB: "files",
+    SESSIONS_VERB: "sessions",
     "tmux": "terminal",
     "shell": "terminal",
     "outbox browse": "outbox",

@@ -31,7 +31,7 @@ export function actionMenuEntries(items: ActionMenuItem[], sections: MenuSection
         const buckets = new Map<string, ActionMenuItem[]>()
         for (const member of members) {
             if (member.section === prefix) {
-                entries.push({value: member.id, label: member.label, icon: menuIcon(member.icon), variant: member.danger ? "danger" : undefined})
+                entries.push({value: member.id, label: member.label, icon: menuIcon(member.icon), variant: member.danger ? "danger" : undefined, ...(member.disabled ? {disabled: true} : {})})
                 continue
             }
             const rest = prefix ? member.section.slice(prefix.length + 1) : member.section

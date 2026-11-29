@@ -40,7 +40,7 @@ export function useAgentChat(available: () => boolean, deliver: (text: string) =
     }
     function observe(entries: RenderedEntry[]) {
         if (expected === null || !entries.some(entry => entry.kind === "user" && !entry.meta &&
-            entry.text !== undefined && normalize(entry.text) === expected)) return
+            typeof entry.text === "string" && normalize(entry.text) === expected)) return
         matched = true
         if (!sending.value) finish()
     }

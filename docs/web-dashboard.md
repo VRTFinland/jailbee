@@ -238,8 +238,8 @@ rows in the e-ink theme.
 ## Container files
 
 Open a path link in an attributed transcript to read the running container's
-file in a drawer, or choose **Files** on its page or card to browse from its
-checkout. The folder browser shows one level, with breadcrumbs, sizes, ages and
+file in a drawer, or choose **Files** on its page or in its card menu to browse
+from its checkout. The folder browser shows one level, with breadcrumbs, sizes, ages and
 symlink targets; hidden files are off until enabled. Folders appear first and
 large listings are capped. A stopped container cannot be browsed and is not
 started automatically.
@@ -292,11 +292,15 @@ Use a narrower command policy if devices should have fewer rights; the same
 [remote policy](security.md#remote-policy) applies to menus and to execution.
 Enabling commands also enables agent chat unless `agent_chat` is explicitly
 set. While commands are disabled, action controls are hidden and Settings
-explains the switch. Repository exclusions and the `network`, `mounts` and
+explains the switch; the container menu then offers only **Files** and **Sessions**. Repository exclusions and the `network`, `mounts` and
 `orchestration` unlocks still apply. There is no free-form web command line.
 
 Open a container card's action menu, or right-click it on desktop, to start a
-permitted action. The container page has the same menu in its title row. In a session or chat,
+permitted action. The container page has the same menu in its title row. The
+menu opens with **Files**, **Sessions** and **Outbox**, then the **Git** and
+**Pull request** sections, the **Network** and **More** submenus (snapshots,
+services, mounts, orchestration, autostart, rename, credential group, base
+branch), and Restart, Stop and Destroy last. In a session or chat,
 the ⋮ menu also has a **Container actions** submenu when commands are enabled;
 it uses the card menu's server-owned actions, confirmations and execution path for
 the session's container, and is hidden under a read-only policy.
@@ -1012,6 +1016,17 @@ minute, or immediately when you tap **Refresh**.
 Opening, navigating to or reloading a session transcript starts at the bottom
 (the last page on e-ink), unless an answer set is visible: then it shows the current
 question. An explicit message anchor takes precedence.
+
+A transcript loads its latest entries first. Older entries load as you scroll
+towards the top, keeping the entry you were reading in place; on e-ink, and as
+a fallback, **Show earlier entries** at the top loads the previous page. Jump
+to lists every prompt of the session, and Start, Latest answer, a prompt or a
+message anchor load back as far as they need. Thinking text and tool-call
+inputs are fetched when you open them. On the wire, the session and subagent
+endpoints return the tail page with a `start` cursor and the session's
+`prompts`; `before=<start>` (with optional `limit` and `until=<entry id>`)
+returns older pages, and the `entries/{entry_id}` endpoint above also serves a
+thinking block's text and a tool call's arguments.
 After opening, the usual follow behaviour applies: new messages stay in view at
 the end without pulling the reader down when they have scrolled up.
 

@@ -31,7 +31,6 @@ const parent: TranscriptView = {
             call_id: "toolu_agent",
             name: "Agent",
             summary: "Agent: Review auth",
-            input_html: "<pre>{}</pre>",
             model: null,
         },
         {

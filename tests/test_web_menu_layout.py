@@ -12,7 +12,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from jailbee.config.models_remote import RemoteWebConfig
+from jailbee.config.models_remote import RemoteWebConfig, RemoteWebFilesConfig
 from jailbee.db import get_engine
 from jailbee.lifecycle import ServiceState
 from jailbee.web.app import WebDeps, create_app
@@ -34,7 +34,7 @@ def _receive(ws, kind):
     raise AssertionError(f"No {kind}")
 
 
-def _rich_menus() -> dict:
+def _rich_menus(*, files: bool = True) -> dict:
     """Menus for a running and a stopped container with every optional extra on."""
     running = container(
         "alpha-one",
@@ -42,8 +42,9 @@ def _rich_menus() -> dict:
         services=(ServiceState("api", "ready"),),
         optional_mounts=("aws",),
         alias="nick",
+        repo_dir="/home/dev/alpha",
     )
-    stopped = container("alpha-two", state="Stopped")
+    stopped = container("alpha-two", state="Stopped", repo_dir="/home/dev/alpha")
     group = repo_group("alpha", running, stopped)
     group.optional_mounts = ("aws",)
     group.autostart_services = ("api",)
@@ -59,6 +60,7 @@ def _rich_menus() -> dict:
         action_policy=RemoteWebConfig(
             commands={"mode": "full"}, mounts=True, orchestration="ssh", network=True
         ),
+        files=RemoteWebFilesConfig(enabled=files),
     )
     with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
         ws.send_json({"v": PROTOCOL_VERSION, "type": "auth", "token": ""})
@@ -107,7 +109,6 @@ def test_sections_describe_every_used_path_and_its_ancestors() -> None:
         parts = path.split("/")
         for depth in range(1, len(parts) + 1):
             assert "/".join(parts[:depth]) in sections, path
-    # Today's container grouping: Git and Lifecycle inline, the rest submenus.
     assert sections["Git"] == {"path": "Git", "label": "Git", "icon": "git", "kind": "group"}
     assert sections["Lifecycle"]["kind"] == "group"
     assert sections["More"]["kind"] == "submenu"
@@ -123,8 +124,83 @@ def test_sections_describe_every_used_path_and_its_ancestors() -> None:
 
 def test_unknown_verbs_have_no_icon_key() -> None:
     assert icon_key("frobnicate") is None
-    assert section("frobnicate") == "More"
+    assert section("frobnicate") == "More/Settings"
 
 
 def test_committed_icon_map_names_every_server_icon_key() -> None:
     assert set(json.loads(MENU_ICONS.read_text())) == set(ICON_KEYS)
+
+
+def _runs(paths: list[str]) -> list[str]:
+    """Consecutive duplicates collapsed: the order blocks appear in."""
+    return [p for i, p in enumerate(paths) if i == 0 or paths[i - 1] != p]
+
+
+def test_container_menu_follows_the_shared_grouping_order() -> None:
+    menus = _rich_menus()
+    items = menus["containers"]["alpha-one"]
+    top = [i["section"].split("/")[0] for i in items]
+    assert _runs(top) == ["Open", "Git", "PR", "Network", "More", "Lifecycle"]
+    assert [i["label"] for i in items[:3]] == ["Files", "Sessions", "Outbox"]
+    more = [i["section"] for i in items if i["section"].startswith("More/")]
+    assert _runs(more) == [
+        "More/Snapshots",
+        "More/Services",
+        "More/Mounts",
+        "More/Orchestration",
+        "More/Autostart",
+        "More/Settings",
+    ]
+    settings = [i["label"] for i in items if i["section"] == "More/Settings"]
+    assert settings[:3] == ["Rename…", "Clear name", "Change base branch (git retarget)"]
+    git = [i["label"] for i in items if i["section"] == "Git"]
+    assert git == [
+        "Send commits to host (git pull)",
+        "Update from base (git push)",
+        "Update and merge from base (git push --merge)",
+        "Refresh from PR head (git push --pr)",
+        "Show diff (git diff)",
+        "Merge into…",
+        "Fork…",
+    ]
+    lifecycle = [i["label"] for i in items if i["section"] == "Lifecycle"]
+    assert lifecycle == ["Restart", "Restart with…", "Stop", "Destroy"]
+    assert items[-1]["label"] == "Destroy"
+    assert items[-1]["danger"] is True
+    assert next(i["label"] for i in items if i["section"] == "PR") == "Create/update PR"
+
+
+def test_container_sections_are_described_in_display_order() -> None:
+    sections = _rich_menus()["sections"]
+    top = [s["path"] for s in sections if "/" not in s["path"]]
+    # Global and repository paths may follow; the container blocks lead, in order.
+    assert top[:6] == ["Open", "Git", "PR", "Network", "More", "Lifecycle"]
+    by_path = {s["path"]: s for s in sections}
+    assert by_path["Open"]["kind"] == "group"
+    assert by_path["Open"]["label"] == ""
+    assert by_path["PR"] == {
+        "path": "PR",
+        "label": "Pull request",
+        "icon": "pull-request",
+        "kind": "group",
+    }
+    assert by_path["Lifecycle"]["label"] == ""
+    assert by_path["More/Settings"]["kind"] == "group"
+    assert by_path["More/Settings"]["label"] == ""
+
+
+def test_files_item_opens_a_view_and_is_enabled_only_while_running() -> None:
+    containers = _rich_menus()["containers"]
+    running = next(i for i in containers["alpha-one"] if i["label"] == "Files")
+    stopped = next(i for i in containers["alpha-two"] if i["label"] == "Files")
+    assert running["view"] == "files"
+    assert running["icon"] == "files"
+    assert not running.get("disabled", False)
+    assert stopped["disabled"] is True
+    sessions = next(i for i in containers["alpha-one"] if i["label"] == "Sessions")
+    assert sessions["view"] == "sessions"
+
+
+def test_files_item_is_absent_when_file_access_is_off() -> None:
+    containers = _rich_menus(files=False)["containers"]
+    assert all(i["label"] != "Files" for i in containers["alpha-one"])

@@ -13,7 +13,7 @@ import json
 import re
 import threading
 from collections import OrderedDict
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import replace
 from datetime import datetime
 
@@ -41,6 +41,7 @@ from jailbee.web.highlight import highlight_json
 from jailbee.web.markdown_render import render_markdown
 from jailbee.web.protocol import (
     MetaMode,
+    PromptRef,
     RenderedAssistant,
     RenderedEntry,
     RenderedImage,
@@ -55,6 +56,14 @@ DEFAULT_CACHE_ENTRIES = 4096
 
 # Shown for a tool result whose whole output was agent context the setting hides.
 EMPTY_RESULT_NOTE = "(output was agent context only)"
+
+# A prompt line naming an uploaded file; the browser reads such a prompt's raw text.
+ATTACHMENT_MARK = "[attachment: "
+
+TAIL_PAGE = 200
+"""Source entries in the page a session opens at, and in each older page."""
+
+PROMPT_TEXT_LIMIT = 200
 
 
 class RenderCache:
@@ -151,20 +160,88 @@ def _context(entry: Entry) -> tuple[str, str] | None:
     return None
 
 
-def entry_content(entries: Iterable[Entry], entry_id: str) -> str | None:
-    """The full HTML of the agent context ``entry_id`` names (see `_context`),
-    rendering nothing else; None when no entry carries it."""
+def entry_content(
+    entries: Iterable[Entry],
+    entry_id: str,
+    cache: RenderCache | None = None,
+    *,
+    link_base: LinkBase | None = None,
+) -> str | None:
+    """The full HTML of what the list leaves out for ``entry_id``, rendering
+    nothing else: the agent context it names (see `_context`), a thinking
+    block's text or a tool call's arguments. None when no entry carries any."""
+    cache = cache if cache is not None else RenderCache(1)
     for entry in entries:
         found = _context(entry)
         if found is not None and found[0] == entry_id:
             return _pre(found[1], "meta")
+        if entry.id != entry_id:
+            continue
+        if isinstance(entry, Thinking) and entry.text:
+            return _thinking_html(entry, cache, link_base)
+        if isinstance(entry, ToolCall):
+            return _tool_input_html(entry, cache, link_base)
     return None
 
 
+def _thinking_html(entry: Thinking, cache: RenderCache, link_base: LinkBase | None) -> str:
+    return cache.get(
+        entry.id,
+        entry.text,
+        lambda text: render_markdown(text, link_base=link_base),
+        link_base,
+    )
+
+
+def _tool_input_html(entry: ToolCall, cache: RenderCache, link_base: LinkBase | None) -> str:
+    """The arguments as highlighted JSON; a file tool's path links to the file."""
+
+    def render_input(text: str) -> str:
+        rendered = highlight_json(text)
+        target = entry.input.get("file_path")
+        if (
+            link_base
+            and entry.name in {"Read", "Edit", "Write", "MultiEdit"}
+            and isinstance(target, str)
+        ):
+            resolved = resolve_file_link(target, link_base)
+            if resolved:
+                # Match the entity spelling emitted by Pygments' HTML formatter.
+                encoded = html.escape(json.dumps(target, ensure_ascii=False)[1:-1]).replace(
+                    "&#x27;", "&#39;"
+                )
+                pattern = (
+                    r'(<span class="nt">&quot;file_path&quot;</span>.*?'
+                    r'<span class="s2">&quot;)(' + re.escape(encoded) + r")(&quot;</span>)"
+                )
+                path, href = resolved
+                anchor = (
+                    f'<a href="{html.escape(href, quote=True)}" '
+                    f'data-container-file="{html.escape(path, quote=True)}" '
+                    f'data-container="{html.escape(link_base.container, quote=True)}">'
+                )
+                rendered = re.sub(
+                    pattern,
+                    lambda m: m[1] + anchor + m[2] + "</a>" + m[3],
+                    rendered,
+                    count=1,
+                )
+        return rendered
+
+    return cache.get(entry.id, _input_json(entry.input), render_input, link_base)
+
+
 def render_entry(
-    entry: Entry, cache: RenderCache, meta: MetaMode = "shown", *, link_base: LinkBase | None = None
+    entry: Entry,
+    cache: RenderCache,
+    meta: MetaMode = "shown",
+    *,
+    link_base: LinkBase | None = None,
+    raw: bool = True,
 ) -> RenderedEntry | None:
-    """One entry rendered; None when the Agent context setting leaves it out."""
+    """One entry rendered; None when the Agent context setting leaves it out.
+
+    ``raw`` adds a prompt's or an answer's raw ``text`` beside its HTML."""
     match entry:
         case UserMessage():
             if entry.meta or is_meta_wrapper(entry.text):
@@ -178,7 +255,7 @@ def render_entry(
                     lambda text: render_markdown(text, link_base=link_base, bold_headings=True),
                     link_base,
                 ),
-                text=entry.text,
+                text=entry.text if raw or ATTACHMENT_MARK in entry.text else None,
                 answers=parse_answers(entry.text) if not entry.image else None,
                 image=RenderedImage.model_validate(entry.image, from_attributes=True)
                 if entry.image
@@ -196,63 +273,19 @@ def render_entry(
                 timestamp=entry.timestamp,
                 html=body,
                 model=entry.model,
-                text=entry.text,
+                text=entry.text if raw else None,
                 message_id=entry.message_id,
             )
         case Thinking():
-            body = (
-                cache.get(
-                    entry.id,
-                    entry.text,
-                    lambda text: render_markdown(text, link_base=link_base),
-                    link_base,
-                )
-                if entry.text
-                else ""
-            )
             return RenderedThinking(
                 id=entry.id,
                 timestamp=entry.timestamp,
-                html=body,
+                redacted=not entry.text,
                 model=entry.model,
                 message_id=entry.message_id,
             )
         case ToolCall():
-            arguments = _input_json(entry.input)
             description = entry.input.get("description")
-
-            def render_input(text: str) -> str:
-                rendered = highlight_json(text)
-                target = entry.input.get("file_path")
-                if (
-                    link_base
-                    and entry.name in {"Read", "Edit", "Write", "MultiEdit"}
-                    and isinstance(target, str)
-                ):
-                    resolved = resolve_file_link(target, link_base)
-                    if resolved:
-                        # Match the entity spelling emitted by Pygments' HTML formatter.
-                        encoded = html.escape(json.dumps(target, ensure_ascii=False)[1:-1]).replace(
-                            "&#x27;", "&#39;"
-                        )
-                        pattern = (
-                            r'(<span class="nt">&quot;file_path&quot;</span>.*?'
-                            r'<span class="s2">&quot;)(' + re.escape(encoded) + r")(&quot;</span>)"
-                        )
-                        path, href = resolved
-                        anchor = (
-                            f'<a href="{html.escape(href, quote=True)}" '
-                            f'data-container-file="{html.escape(path, quote=True)}" '
-                            f'data-container="{html.escape(link_base.container, quote=True)}">'
-                        )
-                        rendered = re.sub(
-                            pattern,
-                            lambda m: m[1] + anchor + m[2] + "</a>" + m[3],
-                            rendered,
-                            count=1,
-                        )
-                return rendered
-
             return RenderedToolCall(
                 id=entry.id,
                 timestamp=entry.timestamp,
@@ -262,7 +295,6 @@ def render_entry(
                 description=description
                 if isinstance(description, str) and description.strip()
                 else None,
-                input_html=cache.get(entry.id, arguments, render_input, link_base),
                 model=entry.model,
                 message_id=entry.message_id,
             )
@@ -315,21 +347,72 @@ def subagent_descriptions(entries: Iterable[Entry]) -> dict[str, str]:
     return found
 
 
+def _is_typed_prompt(entry: Entry) -> bool:
+    return isinstance(entry, UserMessage) and not (entry.meta or is_meta_wrapper(entry.text))
+
+
+def latest_prompt(entries: Sequence[Entry]) -> int:
+    """Index of the latest typed prompt, 0 without one: from there on prompts and
+    answers carry raw text (see `render_entries`)."""
+    for index in range(len(entries) - 1, -1, -1):
+        if _is_typed_prompt(entries[index]):
+            return index
+    return 0
+
+
+def prompt_refs(entries: Iterable[Entry]) -> list[PromptRef]:
+    """Every typed prompt, as the jump list shows it: whitespace collapsed,
+    cut to a line's worth."""
+    refs: list[PromptRef] = []
+    for e in entries:
+        if not isinstance(e, UserMessage) or not _is_typed_prompt(e):
+            continue
+        markup, typed = split_prompt(e.text)
+        text = " ".join((prompt_text(e.text) if markup and typed else e.text).split())
+        if len(text) > PROMPT_TEXT_LIMIT:
+            text = text[: PROMPT_TEXT_LIMIT - 1] + "…"
+        refs.append(PromptRef(id=e.id, text=text or ("Image" if e.image else "(empty prompt)")))
+    return refs
+
+
+def page_bounds(
+    entries: Sequence[Entry], before: int | None, limit: int, until: str | None = None
+) -> tuple[int, int]:
+    """The ``[start, stop)`` source-entry range of a page: ``limit`` entries
+    ending at ``before`` (the end when None), reaching further back to include
+    the entry ``until`` names (a rendered id; ``<id>:meta`` is its entry's)."""
+    stop = len(entries) if before is None else min(before, len(entries))
+    start = max(0, stop - limit)
+    if until is not None:
+        wanted = until.removesuffix(":meta")
+        for index in range(start):
+            if entries[index].id == wanted:
+                start = index
+                break
+    return start, stop
+
+
 def render_entries(
     entries: Iterable[Entry],
     cache: RenderCache,
     meta: MetaMode = "shown",
     *,
     link_base: LinkBase | None = None,
+    window: tuple[int, int] | None = None,
+    raw_from: int = 0,
 ) -> list[RenderedEntry]:
-    """Every entry in order, rendered; HTML reused from ``cache`` where it can be.
+    """Entries in order, rendered; HTML reused from ``cache`` where it can be.
 
     ``meta`` is the Agent context setting: what happens to the agent's wrapper
-    records (see `_meta_user`)."""
+    records (see `_meta_user`). ``window`` renders only that ``[start, stop)``
+    range of source entries (subagent descriptions still come from all).
+    Prompts and answers before index ``raw_from`` leave out their raw text."""
     entries = tuple(entries)
     described = subagent_descriptions(entries)
+    start, stop = window if window is not None else (0, len(entries))
     rendered: list[RenderedEntry] = []
-    for e in entries:
+    for index in range(start, stop):
+        e = entries[index]
         context = _context(e)
         split = None
         if context is not None and context[0] != e.id:
@@ -339,7 +422,7 @@ def render_entries(
         before, after = (split, None) if isinstance(e, UserMessage) else (None, split)
         if isinstance(e, UserMessage) and context is not None and context[0] != e.id:
             e = replace(e, text=prompt_text(e.text))
-        r = render_entry(e, cache, meta, link_base=link_base)
+        r = render_entry(e, cache, meta, link_base=link_base, raw=index >= raw_from)
         if r is not None and isinstance(r, RenderedSubagent) and r.description is None:
             r = r.model_copy(update={"description": described.get(r.agent_id)})
         rendered.extend(x for x in (before, r, after) if x is not None)

@@ -65,11 +65,6 @@ const descriptionId = useId()
 const dashboard = useDashboard()
 const router = useRouter()
 const route = useRoute()
-const fileRoot = computed(() => dashboard?.state.fileRoots?.find(root => root.name === props.row.name))
-function openFiles() {
-    if (!fileRoot.value?.path || props.row.state !== "Running") return
-    void router.push({name: "container-files", params: {name: props.row.name, path: fileRoot.value.path.split("/").filter(Boolean)}})
-}
 function shows(name: string): boolean {
     const prefs = dashboard?.state.cardSettings
     if (!prefs) return true
@@ -78,7 +73,7 @@ function shows(name: string): boolean {
 const actionOpen = ref(false)
 function contextMenu(event: MouseEvent) {
     if (props.selecting || suppressClick || pressTimer && pointerType === 'touch') { event.preventDefault(); return }
-    if (dashboard?.state.actionsDisabled !== false || !dashboard.state.actionMenus[props.row.name]?.length) return
+    if (!dashboard?.state.actionMenus[props.row.name]?.length) return
     event.preventDefault()
     actionOpen.value = true
 }
@@ -215,7 +210,7 @@ function bytes(value: number | null): string {
         @pointerenter="enter" @pointerleave="rowLeave" @pointerdown="pointer" @focusout="focusLeave">
         <template #leading><button ref="ring" type="button" class="ring ui-focus-ring" :data-ring-status="state.status" :aria-label="`Show details for ${row.cells[0]}`" :aria-expanded="open" :aria-pressed="pinned" aria-haspopup="dialog" @focus="focus" @click.stop="pin"><Icon :name="icons[state.status] ?? 'question'" size="small" /></button></template>
         <template #title><span class="heading"><span class="name" :title="row.cells[0]">{{ row.cells[0] }}</span><span :id="descriptionId" class="age"><span class="state-word">{{ state.label }}</span><span v-if="shows('agent') && age" :aria-label="`Latest activity ${age} ago`"> · {{ age }}</span></span></span></template>
-        <template #trailing><div class="statuses"><StatusChip v-for="(chip, index) in chips" :key="index" v-bind="chip" /><Button v-if="fileRoot" variant="text" :disabled="row.state !== 'Running' || !fileRoot.path" :title="row.state !== 'Running' ? 'Container stopped' : !fileRoot.path ? 'Repository directory unavailable' : 'Browse container files'" @click.stop="openFiles">Files</Button><ContainerActions :name="row.name" v-model:open="actionOpen" /></div></template>
+        <template #trailing><div class="statuses"><StatusChip v-for="(chip, index) in chips" :key="index" v-bind="chip" /><ContainerActions :name="row.name" v-model:open="actionOpen" /></div></template>
         <div v-if="row.card" class="metrics">
             <template v-if="shows('agent')"><span v-for="(session, index) in row.card.sessions" :key="index" class="session-dot" role="img" data-session :data-session-status="agentStatus(session.state)?.status" :aria-label="`${session.agent}: ${agentStatus(session.state)?.label ?? session.state}`" :title="`${session.agent}: ${agentStatus(session.state)?.label ?? session.state}`"><Icon :name="icons[agentStatus(session.state)?.status ?? 'unknown'] ?? 'question'" size="small" /></span></template>
             <span v-if="shows('tokens') && row.card.fresh_tokens != null" class="metric" :aria-label="`Fresh tokens ${row.card.fresh_tokens}`">{{ compactNumber(row.card.fresh_tokens) }} tok</span>
