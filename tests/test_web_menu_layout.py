@@ -167,7 +167,7 @@ def test_container_menu_follows_the_shared_grouping_order() -> None:
     assert lifecycle == ["Restart", "Restart with…", "Stop", "Destroy"]
     assert items[-1]["label"] == "Destroy"
     assert items[-1]["danger"] is True
-    assert [i["label"] for i in items if i["section"] == "PR"][0] == "Create/update PR"
+    assert next(i["label"] for i in items if i["section"] == "PR") == "Create/update PR"
 
 
 def test_container_sections_are_described_in_display_order() -> None:

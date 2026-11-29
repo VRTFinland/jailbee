@@ -152,7 +152,10 @@ class BrowserActions:
         live: set[tuple[str, str, str]] = set()
 
         def wire(
-            kind: str, name: str, leaves: list[tuple[str, str]], disabled: frozenset[str] = frozenset()
+            kind: str,
+            name: str,
+            leaves: list[tuple[str, str]],
+            disabled: frozenset[str] = frozenset(),
         ) -> list[dict[str, str | bool]]:
             items: list[dict[str, str | bool]] = []
             for label, verb in leaves:
