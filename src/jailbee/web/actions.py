@@ -208,7 +208,9 @@ class BrowserActions:
             for prefix, leaves in ({} if commands_disabled else self.repositories()).items()
             if leaves
         }
-        global_actions = [] if commands_disabled else wire("global", "", ordered_global(self.globals()))
+        global_actions = (
+            [] if commands_disabled else wire("global", "", ordered_global(self.globals()))
+        )
         self.ids = {key: value for key, value in self.ids.items() if key in live}
         self.items = {value: key for key, value in self.ids.items()}
         return ActionMenus(
