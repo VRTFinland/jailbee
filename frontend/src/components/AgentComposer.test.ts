@@ -294,6 +294,19 @@ describe("agent composer", () => {
         expect(document.activeElement).toBe(hide)
         w.unmount()
     })
+    it("gives focus back to the field after a brief loss of availability", async () => {
+        const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: false}})
+        await w.get('[aria-label="Message agent"]').trigger('click')
+        const field = w.get('textarea').element
+        expect(document.activeElement).toBe(field)
+        await w.setProps({available: false})
+        // A disabled control loses focus; jsdom does not blur it on its own.
+        field.blur()
+        await w.setProps({available: true})
+        await nextTick()
+        expect(document.activeElement).toBe(field)
+        w.unmount()
+    })
     it("sends on Enter but not Shift+Enter or IME composition", async () => {
         const w = mount(AgentComposer, {props: {available: true, draft: "hello"}})
         const field = w.get("textarea")

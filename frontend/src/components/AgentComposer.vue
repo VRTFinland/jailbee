@@ -86,8 +86,9 @@ watch(() => [expanded.value, mode.value, props.answerKey, props.set?.questions.f
     if (index !== null) emit('answer-visible', index)
 }, {flush: 'post'})
 // A field opened while still disabled (availability not yet known, or a send in
-// flight) cannot take focus; take it once enabled, but only while focus is
-// still nowhere (the opener unmounted) or on the control that opened it.
+// flight) cannot take focus, and a focused field loses it when disabled; take
+// it once enabled, but only while focus is still nowhere (the opener unmounted
+// or the field itself was disabled) or on the control that opened it.
 let focusWhenEnabled = false
 let opener: Element | null = null
 function focusField() {
@@ -97,6 +98,11 @@ function focusField() {
     focusUnlessCoarseText(field)
 }
 watch(() => props.available && !props.sending, async enabled => {
+    // Runs before the DOM update, while a focused field still holds focus.
+    if (!enabled && document.activeElement === root.value?.querySelector('.composer-controls textarea')) {
+        focusWhenEnabled = true
+        opener = null
+    }
     if (!enabled || !focusWhenEnabled) return
     focusWhenEnabled = false
     await nextTick()
