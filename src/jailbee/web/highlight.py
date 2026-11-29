@@ -14,10 +14,16 @@ from pygments.lexers import JsonLexer
 from pygments.token import STANDARD_TYPES, Token
 
 
+# Built once: a new `HtmlFormatter` builds its style table, which cost more
+# than highlighting the JSON itself when a transcript had thousands of tool
+# calls. Both hold no per-call state.
+_JSON_FORMATTER = HtmlFormatter(cssclass="highlight", noclasses=False)
+_JSON_LEXER = JsonLexer()
+
+
 def highlight_json(text: str) -> str:
     """``text`` (JSON) as a ``<div class="highlight"><pre>`` block, escaped."""
-    formatter = HtmlFormatter(cssclass="highlight", noclasses=False)
-    return highlight(text, JsonLexer(), formatter)
+    return highlight(text, _JSON_LEXER, _JSON_FORMATTER)
 
 
 def stylesheet() -> str:
