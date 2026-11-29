@@ -297,7 +297,9 @@ def test_an_oversized_payload_records_nothing_and_still_runs_the_users_line(
     assert not (tmp_path / "home" / ".claude" / "jailbee").exists()
 
 
-@pytest.mark.parametrize("content", [b"\xff\xfe\x00garbage", b"[" * 100_000], ids=["binary", "nested"])
+@pytest.mark.parametrize(
+    "content", [b"\xff\xfe\x00garbage", b"[" * 100_000], ids=["binary", "nested"]
+)
 def test_garbage_on_disk_never_breaks_the_users_line(tmp_path: Path, content: bytes) -> None:
     from jailbee.claude_statusline import window_path
 
