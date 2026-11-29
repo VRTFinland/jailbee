@@ -21,6 +21,13 @@ before editing `## Unreleased`.
   so the old commit can still be recovered there. The orchestration skills
   now forbid rewriting submodule commits a gitlink names
   ([#194](https://github.com/VRTFinland/jailbee/issues/194)).
+- User notifications share one state-service producer across the web dashboard
+  and terminal dashboard. Browser notifications and encrypted Web Push have
+  per-device type settings, tab-title and favicon badges track unresolved items,
+  and terminal notifications support desktop D-Bus and OSC. Agents can queue
+  plain-text messages with `jailbee notify`; the Claude Code Notification hook
+  refines waiting messages. Notifications clear across devices when resolved
+  ([#192](https://github.com/VRTFinland/jailbee/issues/192)).
 - Open container files from transcript links and the container's Files browser.
   The file drawer renders Markdown, highlighted source and images, supports
   line links, downloads, refresh, maximize/minimize and browser history, and

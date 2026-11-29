@@ -26,6 +26,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
+from jailbee.state_service.protocol import UserNotification
+
 # 12 adds per-surface card defaults, seen fields, and session context usage.
 # 13 adds per-interval fresh token deltas.
 # 14 adds opaque container action menus, run correlation and shared entry state.
@@ -34,7 +36,9 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 # 17 adds repository and global menus, including browser-view destinations.
 # 20 adds slash-separated grouped sections within the container More menu.
 # 21 removes web tree glyphs and adds session context, build IDs and answers.
-PROTOCOL_VERSION = 21
+# 22 adds service-produced user notifications, scoped resolution and generic
+#    per-connection notification visibility.
+PROTOCOL_VERSION = 22
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -225,6 +229,21 @@ class QuestionRefused(_Message):
     reason: str
 
 
+class UserNotifications(_Message):
+    type: Literal["notifications"] = "notifications"
+    entries: list[UserNotification]
+
+
+class NotificationVisibility(_Message):
+    type: Literal["notification_visibility"] = "notification_visibility"
+    visible: bool
+
+
+class ResolveUserNotification(_Message):
+    type: Literal["resolve_notification"] = "resolve_notification"
+    key: str = Field(max_length=2048)
+
+
 class GetCardSettings(_Message):
     type: Literal["get_card_settings"] = "get_card_settings"
 
@@ -262,6 +281,8 @@ ClientMessage = Annotated[
     | GetActionState
     | AnswerQuestion
     | QuestionAttention
+    | ResolveUserNotification
+    | NotificationVisibility
     | GetBulkActions
     | RunBulkAction
     | RunMenuItem,
@@ -282,6 +303,8 @@ _CLIENT: TypeAdapter[
     | GetActionState
     | AnswerQuestion
     | QuestionAttention
+    | ResolveUserNotification
+    | NotificationVisibility
     | GetBulkActions
     | RunBulkAction
     | RunMenuItem
@@ -303,6 +326,8 @@ def decode_client(
     | GetActionState
     | AnswerQuestion
     | QuestionAttention
+    | ResolveUserNotification
+    | NotificationVisibility
     | GetBulkActions
     | RunBulkAction
     | RunMenuItem
@@ -715,6 +740,7 @@ ServerMessageType = (
     | ActionState
     | ActionOutput
     | ActionQuestions
+    | UserNotifications
     | QuestionResolved
     | QuestionRefused
     | ServerHello

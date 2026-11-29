@@ -113,6 +113,16 @@ plugin loading when remote managed settings suppress drop-ins. IDE binary
 launches and organization restrictions remain outside this fallback; see
 `jb doctor` for detection and the admin-console remedy.
 
+The plugin's `Notification` hook runs the hidden container adapter
+`jailbee hook notification`. It reads bounded JSON from stdin and silently queues
+Claude's message (at most 300 characters), session id and notification type. All
+errors exit 0. The host updates the matching waiting notice without changing its
+key; wording survives subsequent gathers until the wait resolves. For a known
+session not yet waiting, wording is held for 30 seconds, then expires if no wait
+appears. Unknown sessions follow ordinary agent-message rate limits. This cache
+never consumes explicit `jailbee notify` messages. The plugin and handler ship
+through the live staged package: `jb apply`, then restart Claude; no base rebuild.
+
 ## Services
 
 In a container: `jailbee service [ls] [--json]`, `jailbee service
@@ -1367,7 +1377,7 @@ only offer Fold/Unfold; on a container, its action menu),
 (in the settings overlay: toggle the selected setting); Shift+↑/↓ marks while moving,
 Esc clears the marks, `v` show/hide the details panel (the highlighted row's full
 details at the bottom of the full-screen frame, growing into spare rows with a busy agent's full last message and recent steps; the action menu opens to its right; persisted; long lines wrap, and a card taller than its room scrolls with the wheel, `PgUp`/`PgDn` or its scrollbar; `+`/`-` make it taller/shorter, `=` resets the height, and dragging its top border resizes it with the mouse; the height persists),
-`F2`/`S` settings overlay (Fields, Repos and Visibility tabs: columns, folding, which repos show; on Fields, `Shift+↑`/`Shift+↓` moves an enabled column — never across `name`, which is always first and cannot be turned off; newly enabled columns are appended), `<`/`>` sort the rows by the previous/next shown column (with a "default order" stop: newest first), `I` reverses the sort, and a click on a column header sorts by it (the first click uses the column's first direction — most numeric columns (`created` (AGE), `cpu`, memory, git diffs and counts) largest first, text columns, `pr`, `ttl` and `loose_until` ascending, and `state`, `network`, `job` and `agent` by rank rather than alphabetically — running first, loose first, live jobs first, the agent most in need of you first — a second click flips); the sort column's header carries `▲`/`▼`, rows with no value go last in either direction, and rows sort inside each repo group (groups never move); forks (`jailbee fork`) are then listed directly under the container they were forked from, indented with `└` whatever the sort, and a fork whose source is gone is marked `⑂`; a sort column that is not enabled, or not shown because every value in it is empty, sorts by the default order (the sort is kept and applies again when the column is shown); sort and column order are remembered per front-end. `o` optimize the column widths once
+`F2`/`S` settings overlay (Fields, Repos, Visibility and Notifications tabs: columns, folding, which repos show; on Fields, `Shift+↑`/`Shift+↓` moves an enabled column — never across `name`, which is always first and cannot be turned off; newly enabled columns are appended), `<`/`>` sort the rows by the previous/next shown column (with a "default order" stop: newest first), `I` reverses the sort, and a click on a column header sorts by it (the first click uses the column's first direction — most numeric columns (`created` (AGE), `cpu`, memory, git diffs and counts) largest first, text columns, `pr`, `ttl` and `loose_until` ascending, and `state`, `network`, `job` and `agent` by rank rather than alphabetically — running first, loose first, live jobs first, the agent most in need of you first — a second click flips); the sort column's header carries `▲`/`▼`, rows with no value go last in either direction, and rows sort inside each repo group (groups never move); forks (`jailbee fork`) are then listed directly under the container they were forked from, indented with `└` whatever the sort, and a fork whose source is gone is marked `⑂`; a sort column that is not enabled, or not shown because every value in it is empty, sorts by the default order (the sort is kept and applies again when the column is shown); sort and column order are remembered per front-end. `o` optimize the column widths once
 from unfolded visible data (widths are also fitted on opening and once more on the
 first refresh; settings changes restore the default widths; session-only; retained on refresh and resize; press again to recompute — which selected columns show is recomputed on every refresh: a column with content appears, an all-empty one goes),
 `←`/`→` scroll the columns sideways when they do not fit the terminal: the first
@@ -1553,7 +1563,7 @@ headers only offer Fold/Unfold because there is no directory to create in.
 
 `F2` (or `S`) opens a settings overlay drawn below the live table: `↑`/`↓`
 move, `Space` toggles the row under the cursor, `Tab` switches between the
-Fields, Repos and Visibility tabs, `Esc` closes. The Visibility tab's first row, **Show system status**, shows or hides the one-row host memory, storage pool and root filesystem bar above the table (on by default, persisted); **Show empty repos** follows it. On Fields, `Shift+↑`/`Shift+↓`
+Fields, Repos, Visibility and Notifications tabs, `Esc` closes. The Visibility tab's first row, **Show system status**, shows or hides the one-row host memory, storage pool and root filesystem bar above the table (on by default, persisted); **Show empty repos** follows it. On Fields, `Shift+↑`/`Shift+↓`
 moves an enabled column (never across `name`, which is always first). Changes apply and persist immediately
 — there is no OK/Cancel. This is where the TUI's own column set and folded
 repo groups live now, with its column order and row sort (in `state.sqlite`'s `view_prefs` table); the `dashboard:`
@@ -1561,6 +1571,31 @@ config block is deprecated (still accepted, but ignored — see
 [Configuration](../../../config.md#ls--dashboard--remembered-columns)). The
 Qt dashboard (`jailbee gui`) keeps an independent set of its own, via
 View ▸ Columns; there a header click sorts and a header drag reorders the columns.
+
+The **Notifications** settings tab controls desktop notifications: enabled,
+`auto` / `dbus` / `osc` / `off`, OSC 9 (otherwise OSC 777), and each type
+(`waiting`, `questions`, `child`, `action_failed`, `agent` on by default;
+`action_succeeded` off). Changes persist under `dashboard.notifications` in
+host-global config, not `view_prefs`, and apply immediately to this dashboard.
+Restricted remote sessions cannot edit host preferences. Auto selects
+`notify-send` with `DISPLAY` or `WAYLAND_DISPLAY` plus a session bus, OSC otherwise
+and always over SSH (`SSH_CONNECTION` or `SSH_TTY` set).
+Optional `gdbus` closes resolved desktop notifications and detects actions;
+a supported click attempts X11 terminal focus through `wmctrl`/`WINDOWID`.
+OSC is sanitized, informational and cannot withdraw resolved notices. Notices
+present when the dashboard starts are not shown; reconnects do not repeat
+already delivered keys during a dashboard run. In the web dashboard, one-shot
+notices (agent messages, child reports, finished actions) clear when their
+session or container is opened or the notification is clicked, and expire
+unopened after seven days.
+
+Inside a container, `jailbee notify [TITLE] [--body TEXT]` queues a plain-text
+notification and exits 0 without waiting for delivery. Title/body limits are
+80/300 characters (truncated with a warning). The host names the container,
+fixes the target and folds excess beyond 1/10s or 20/hour into `+N more`
+(updated at most once a minute).
+Use for long work finishing or blockers, not routine progress. `jb apply`
+attaches the spool to existing containers; no base rebuild is needed.
 
 Output is not lost when an action prints something. `git diff` opens in
 `$PAGER` (`less -R`, then `more`), with colour forced past the pipe; `pr`,
@@ -2319,6 +2354,25 @@ HEAD, also with a warning.
 scripts and muscle memory. It prints a deprecation hint pointing at `jailbee
 branch` and then behaves identically, including the same `--submodules-only`
 + container rejection.
+
+## Container notifications
+
+Inside a container, `jailbee notify [TITLE] [--body TEXT]` queues a plain-text
+notification for the user and exits 0 once written, without waiting for delivery.
+A missing title is prompted for; without an interactive prompt it exits 2.
+Titles over 80 characters and bodies over 300 are truncated with a warning on
+stderr. Markdown and links remain literal text. Use this for long work finishing
+or a blocker, not routine progress.
+
+The host adds the container name and fixes the click target to that container.
+Messages are limited per container to one per 10 seconds and 20 per hour;
+excess messages update one `+N more` notice. The host state service reads the
+per-instance spool during its normal gather interval. While nothing consumes
+it, the spool holds at most 500 queued names: `jailbee notify` then exits 2
+until the host catches up. `jb apply` attaches this
+mount to existing containers and stages the current CLI/plugin; no base rebuild
+is needed when the container already has the launcher. New containers and starts
+also ensure the mount. Restart Claude after plugin changes.
 
 ## Submodules
 

@@ -24,6 +24,7 @@ from jailbee.dashboard.system import PoolStatus, SystemStatus
 from jailbee.git_status import GitStatus, OtherBranch, SubmoduleChange
 from jailbee.host_target import SyncTarget
 from jailbee.lifecycle import ContainerInfo, ServiceState
+from jailbee.notification_types import NotificationType
 from jailbee.orchestration.view import ChildView, GrantView
 from jailbee.procstat import ProcessActivity, ProcessMemory
 from jailbee.prompt_channel import Prompt
@@ -86,7 +87,8 @@ from jailbee.update_check import UpdateNotice
 # 60 adds scoped read-only accounts and egress queries.
 # 61 carries web-specific mount eligibility separately from SSH mount roots.
 # 62 adds explicit sequential/parallel action batch execution.
-PROTOCOL = 62
+# 63 adds persisted user notifications and session question-set observations.
+PROTOCOL = 63
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -215,6 +217,34 @@ class GatherError:
 
 
 @dataclass(frozen=True)
+class UserNotification:
+    key: str
+    type: NotificationType
+    container: str
+    session: str | None
+    title: str
+    body: str | None
+    created_at: datetime
+    resolved: bool = False
+    prefix: str = ""
+    repo_root: str | None = None
+    agent: str | None = None
+    source: str | None = None
+
+
+@dataclass(frozen=True)
+class ResolveNotification:
+    key: str
+
+
+@dataclass(frozen=True)
+class Notifications:
+    """Authoritative in-scope notification state, including resolved entries."""
+
+    entries: list[UserNotification]
+
+
+@dataclass(frozen=True)
 class RunAction:
     entry_id: int
     argv: list[str]
@@ -336,6 +366,8 @@ Message = (
     | ServiceActivity
     | Snapshot
     | GatherError
+    | Notifications
+    | ResolveNotification
     | ContainerDetailsQuery
     | ContainerDetailsReply
     | ActionViewQuery
@@ -378,6 +410,8 @@ _NAMES: dict[type[Any], str] = {
     ServiceActivity: "service_activity",
     Snapshot: "snapshot",
     GatherError: "error",
+    Notifications: "notifications",
+    ResolveNotification: "resolve_notification",
     ContainerDetailsQuery: "container_details_query",
     ContainerDetailsReply: "container_details_reply",
     ActionViewQuery: "action_view_query",

@@ -46,8 +46,10 @@ from jailbee.state_service.protocol import (
     DismissAction,
     Drain,
     Hello,
+    Notifications,
     ProtocolError,
     Refresh,
+    ResolveNotification,
     RunAction,
     RunActionBatch,
     ServiceActivity,
@@ -64,7 +66,7 @@ if TYPE_CHECKING:
     from jailbee.dashboard.runner import ActionCancellation, Spawner
     from jailbee.incus import Incus
     from jailbee.state_service.gatherer import Gatherer
-    from jailbee.state_service.protocol import ResourceSample
+    from jailbee.state_service.protocol import ResourceSample, UserNotification
     from jailbee.state_service.service_probe import ServiceProbe
 
 log = logging.getLogger(__name__)
@@ -123,6 +125,13 @@ class StateServer:
         engine: Engine | None = None,
         view_incus: Incus | None = None,
     ) -> None:
+        from jailbee.db.notifications import load as load_notifications
+        from jailbee.state_service.notifications import NotificationProducer
+
+        self.notifications = NotificationProducer(load_notifications(engine) if engine else ())
+        from jailbee.db.notifications import load_cursors
+
+        self._notification_cursors = load_cursors(engine) if engine else {}
         self._view_incus = view_incus
         self._action_spawn = action_spawn
         self._engine = engine
@@ -156,6 +165,11 @@ class StateServer:
         self._draining = False
         self._idle_since = clock()
         self._wake = asyncio.Event()
+        self._notification_lock = asyncio.Lock()
+        self._notifications_dirty = False
+        # SQLite admits one writer: every database write of the service takes
+        # this lock, so a slow notification save never fails an action save.
+        self._db_write_lock = asyncio.Lock()
 
     async def serve(self, path: Path) -> None:
         """Serve on ``path`` until shut down or idle for ``idle_timeout``."""
@@ -187,6 +201,14 @@ class StateServer:
                 await asyncio.shield(task)
                 if self._persist_task is task:
                     self._persist_task = None
+            # Waits out a publish still writing for a closed client, then
+            # writes a notice no tick got to persist before the stop.
+            if self._notifications_dirty:
+                self._notifications_dirty = False
+                await self.publish_notifications()
+            else:
+                async with self._notification_lock:
+                    pass
             self._persistence_closed = True
 
     async def _schedule(self) -> None:
@@ -218,6 +240,20 @@ class StateServer:
             )
             if result is not None:
                 if isinstance(result, Snapshot):
+                    from jailbee.state_service.child_notifications import observe_reports
+
+                    changed = self.notifications.observe(result)
+                    reports, cursors = await asyncio.to_thread(
+                        observe_reports, result, dict(self._notification_cursors)
+                    )
+                    for entry in reports:
+                        if entry.key not in self.notifications.entries:
+                            changed |= self.notifications.publish(entry)
+                    self._notification_cursors.update(cursors)
+                    for entry in self._gatherer.take_notifications():
+                        changed |= self.notifications.ingest(entry)
+                    if changed or cursors:
+                        await self.publish_notifications()
                     self._history.record(result)
                     # Recording happens on the loop; only read-only downsampling
                     # runs in the worker, so concurrent details queries are safe.
@@ -225,8 +261,62 @@ class StateServer:
                     result = replace(result, resource_history=history)
                     self._latest = result
                 await self._broadcast(encode(result))
+            if self._notifications_dirty:
+                self._notifications_dirty = False
+                await self.publish_notifications()
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._wake.wait(), TICK_SECONDS)
+
+    async def publish_notifications(self) -> None:
+        """Persist and fan out producer changes; shared by every notification source."""
+        async with self._notification_lock:
+            if self._engine is not None:
+                from jailbee.db.notifications import save
+
+                try:
+                    await self._write(
+                        save,
+                        self._engine,
+                        list(self.notifications.entries.values()),
+                        dict(self._notification_cursors),
+                    )
+                except Exception:
+                    self._notifications_dirty = True
+                    log.exception("Could not persist user notifications")
+            for recipient in list(self._clients):
+                self._send_action(recipient, self._notification_state(recipient))
+
+    def _notification_state(self, client: _Client) -> Notifications:
+        return Notifications(
+            [
+                entry
+                for entry in self.notifications.entries.values()
+                if entry.prefix not in client.excluded_prefixes
+                and (
+                    client.cwd_root is None
+                    or (
+                        entry.repo_root is not None
+                        and Path(entry.repo_root).is_relative_to(client.cwd_root)
+                    )
+                )
+                and self._repo_free_notice_visible(entry, client)
+            ]
+        )
+
+    def _repo_free_notice_visible(self, entry: UserNotification, client: _Client) -> bool:
+        """A repo-free action (`stop --all`, `orphan ...`) may touch every
+        repository, so its notice is shown exactly where the action is. Once
+        the action is gone, only an unscoped local client still sees it."""
+        if entry.repo_root is not None or entry.type not in ("action_succeeded", "action_failed"):
+            return True
+        from jailbee.state_service.action_notifications import action_key
+
+        action = next(
+            (a for a in self._actions.values() if action_key(a.entry_id) == entry.key), None
+        )
+        if action is not None:
+            return self._in_scope(action, client)
+        return client.transport == "none" and not client.excluded_prefixes
 
     def _card_history(self, groups: list[RepoGroup]) -> dict[str, list[ResourceSample]]:
         return {
@@ -299,6 +389,9 @@ class StateServer:
                     writer.write(line)
                     await asyncio.wait_for(writer.drain(), DRAIN_TIMEOUT_SECONDS)
                 client.replaying = False
+                # Always, even empty: a frontend treats this first replay as
+                # history already seen, and only later changes as new.
+                writer.write(encode(self._notification_state(client)))
                 if self._latest is not None:
                     writer.write(encode(self._latest))
                     await writer.drain()
@@ -323,6 +416,13 @@ class StateServer:
                     await writer.drain()
                 elif client is None:
                     continue
+                elif isinstance(message, ResolveNotification):
+                    if any(
+                        entry.key == message.key
+                        for entry in self._notification_state(client).entries
+                    ):
+                        if self.notifications.resolve(message.key):
+                            await self.publish_notifications()
                 elif isinstance(message, ActionViewQuery):
                     reply = await asyncio.to_thread(self._read_action_view, client, message)
                     writer.write(encode(reply))
@@ -891,6 +991,13 @@ class StateServer:
         self._actions[finish.entry_id] = entry
         self._broadcast_action(entry if interrupted else finish)
         self._action_changed(entry)
+        if not interrupted:
+            from jailbee.state_service.action_notifications import action_notification
+
+            notice = action_notification(entry)
+            if notice.key not in self.notifications.entries:
+                self._notifications_dirty |= self.notifications.publish(notice)
+                self._wake.set()
         self._prune_finished_actions()
 
     def _prune_finished_actions(self) -> None:
@@ -912,7 +1019,11 @@ class StateServer:
         self._queue_persist(entry.entry_id, entry)
 
     def _action_dismissed(self, entry_id: int) -> None:
+        from jailbee.state_service.action_notifications import action_key
+
         self._queue_persist(entry_id, None)
+        self._notifications_dirty |= self.notifications.resolve(action_key(entry_id))
+        self._wake.set()
 
     def _queue_persist(self, entry_id: int, entry: ActionEntry | None) -> None:
         if self._engine is None or self._persistence_closed:
@@ -920,6 +1031,12 @@ class StateServer:
         self._persist_pending[entry_id] = entry
         if self._persist_task is None or self._persist_task.done():
             self._persist_task = asyncio.create_task(self._persist_actions())
+
+    async def _write[**P](
+        self, write: Callable[P, object], *args: P.args, **kwargs: P.kwargs
+    ) -> None:
+        async with self._db_write_lock:
+            await asyncio.to_thread(write, *args, **kwargs)
 
     async def _persist_actions(self) -> None:
         from jailbee.db.actions import delete, save
@@ -932,9 +1049,9 @@ class StateServer:
             for entry_id, entry in pending.items():
                 try:
                     if entry is None:
-                        await asyncio.to_thread(delete, self._engine, entry_id)
+                        await self._write(delete, self._engine, entry_id)
                     else:
-                        await asyncio.to_thread(save, self._engine, entry)
+                        await self._write(save, self._engine, entry)
                 except Exception:
                     log.exception("Could not persist action %s", entry_id)
 
@@ -949,7 +1066,8 @@ class StateServer:
         | ActionSyncStart
         | ActionSyncEnd
         | ActionQuestion
-        | ActionQuestionResolved,
+        | ActionQuestionResolved
+        | Notifications,
         *,
         replay: bool = False,
     ) -> bool:

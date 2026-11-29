@@ -872,3 +872,71 @@ def test_a_partly_written_or_odd_line_after_the_turn_end_proves_nothing(
         out.write(tail + "\n")
 
     assert ca.read_activity(paths, now=1_000_000).background_clear is None
+
+
+@pytest.mark.parametrize("answer", [False, True])
+def test_question_source_is_observed_until_a_real_user_reply(tmp_path, answer):
+    path = tmp_path / "session.jsonl"
+    question = "\u2753 **Q1** - **Deploy?**: Ship it?\na) Deploy\nb) Wait\n\u27a1\ufe0f a: Ready"
+    records = [
+        {
+            "type": "assistant",
+            "uuid": "record-1",
+            "message": {"id": "message-1", "content": [_text(question)]},
+        },
+        {
+            "type": "user",
+            "message": {"content": [{"type": "tool_result", "tool_use_id": "t", "content": "ok"}]},
+        },
+        {
+            "type": "user",
+            "message": {"content": [_text("<system-reminder>Not a user answer</system-reminder>")]},
+        },
+    ]
+    if answer:
+        records.append({"type": "user", "message": {"content": "Q1: a"}})
+    path.write_text("\n".join(json.dumps(record) for record in records) + "\n")
+    activity = ca.read_activity(ActivityPaths(path, tmp_path / "subagents"), now=1800000000)
+    assert activity.questions_known is True
+    assert activity.question_source == (None if answer else "message-1")
+    assert activity.question_title == (None if answer else "Deploy?")
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "```\n\u2753 **Q1** - **Example**: Ignore\n```",
+        "Mention \u2753 **Q1** - **Example**: Ignore",
+        "\u2753 **Q1** - **Broken**: Ignore\na) Yes\na) Duplicate",
+        "\u2753 **Q1** - **Broken**: Ignore\na) Yes\n\u27a1\ufe0f ",
+    ],
+)
+def test_non_question_examples_do_not_create_notification_sources(tmp_path, question):
+    path = tmp_path / "session.jsonl"
+    path.write_text(
+        json.dumps(
+            {
+                "type": "assistant",
+                "uuid": "record",
+                "message": {"id": "message", "content": [_text(question)]},
+            }
+        )
+        + "\n"
+    )
+    activity = ca.read_activity(ActivityPaths(path, tmp_path / "subagents"), now=1800000000)
+    assert activity.question_source is None
+
+
+def test_an_absurd_question_number_is_ignored_without_aborting_the_tail(tmp_path):
+    from jailbee.transcripts.questions import question_title
+
+    huge = "❓ **Q" + "9" * 5000 + "** - **Huge**: Ignore\na) Yes"
+    valid = "❓ **Q2** - **Deploy?**: Ship it?\na) Deploy"
+    assert question_title(huge) is None
+    assert question_title(huge + "\n" + valid) == "Deploy?"
+    assert question_title("❓ **Q" + "1" * 17 + "** - **Long**: Ignore") is None
+    path = tmp_path / "session.jsonl"
+    record = {"type": "assistant", "uuid": "r", "message": {"id": "m", "content": [_text(huge)]}}
+    path.write_text(json.dumps(record) + "\n")
+    activity = ca.read_activity(ActivityPaths(path, tmp_path / "subagents"), now=1800000000)
+    assert activity.question_title is None

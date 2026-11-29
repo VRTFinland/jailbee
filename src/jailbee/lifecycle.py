@@ -2483,6 +2483,9 @@ def _new_container(
     from jailbee.container_bindings import sync as sync_pr_bindings
 
     sync_pr_bindings(incus, name, cfg=cfg)
+    from jailbee.notification_spool import ensure_mount as ensure_notification_spool
+
+    ensure_notification_spool(incus, name)
 
     # Before `start`: the credential mount and its env key must be in place
     # when autostart first runs the agent, or the container's first session
@@ -3313,6 +3316,9 @@ def boot_container(
     from jailbee.container_bindings import sync as sync_pr_bindings
 
     sync_pr_bindings(incus, name, cfg=cfg)
+    from jailbee.notification_spool import ensure_mount as ensure_notification_spool
+
+    ensure_notification_spool(incus, name)
 
     # Idempotent: this is also how a container created before pooling
     # existed acquires its slot.

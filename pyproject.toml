@@ -54,6 +54,7 @@ dependencies = [
     "pygments>=2.17",
     "fido2>=2.0",
     "python-multipart>=0.0.34",
+    "pywebpush>=2.0",
 ]
 
 [project.optional-dependencies]

@@ -748,6 +748,42 @@ reports it — `jailbee doctor` and ordinary commands do not) rather than
 the app silently never being reachable that way. See
 [`apps`](config.md#apps).
 
+### Terminal dashboard desktop notifications
+
+The terminal dashboard receives user notifications from the shared state
+service. **F2 / S > Notifications** controls enablement, individual types,
+`auto` / `dbus` / `osc` / `off`, and OSC 9 versus OSC 777. Preferences are
+host-global (`dashboard.notifications`), not repository or column preferences;
+restricted remote sessions cannot edit them. Waiting, questions, child reports,
+failed actions and agent messages default on; successful actions default off.
+
+`auto` uses `notify-send` with a local display and session bus, otherwise OSC 777
+through the terminal. Over SSH (`SSH_CONNECTION` or `SSH_TTY` set) it always uses
+OSC, even with a forwarded display. Missing desktop tools are harmless.
+With optional `gdbus`, resolution closes D-Bus notifications and supported
+click actions attempt to focus the terminal (`wmctrl` + X11 `WINDOWID`). OSC
+notifications are informational and cannot be closed on resolution. Notices
+that already exist when the dashboard starts are not shown, and a reconnect to
+the state service does not replay delivered notifications in the same run.
+See [notification configuration](config.md#dashboardnotifications---terminal-desktop-notifications).
+
+### `jailbee notify` (inside a container)
+
+```bash
+jailbee notify [TITLE] [--body TEXT]
+jailbee notify "Build finished" --body "Ready for review"
+```
+
+Queues a notification for the user and exits 0 once written; it does not wait
+for desktop or push delivery. Text stays literal and the host adds the container
+name and fixes the click target. Titles over 80 characters and bodies over 300
+are truncated with a warning on stderr. The host delivers at most one per
+10 seconds and 20 per hour per container, folding excess into one `+N more`
+notice whose count updates at most once a minute. While no dashboard consumes
+the spool, it holds at most 500 queued names; further messages exit 2.
+Use for long work finishing or a blocker, not routine progress. Existing
+containers get the spool mount with `jb apply`; no base rebuild is required.
+
 ### Terminal dashboard actions
 
 An action started from the terminal dashboard no longer takes over the

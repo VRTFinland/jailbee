@@ -112,7 +112,8 @@ describe("SettingsView", () => {
     })
 
     it("signs out from settings and disconnects the dashboard", async () => {
-        const fetchMock = vi.fn(async (url: string) => url === "/api/session"
+        const fetchMock = vi.fn(async (url: string) => url === '/api/session/notifications'
+            ? new Response(JSON.stringify({browser_enabled: false, enabled_types: ['waiting']})) : url === "/api/session"
             ? new Response(JSON.stringify({device_name: "Reader"}), {status: 200})
             : new Response(JSON.stringify({ok: true}), {status: 200}))
         vi.stubGlobal("fetch", fetchMock)
@@ -157,7 +158,8 @@ describe("SettingsView", () => {
     })
 
     it("reports a failed logout and lets the user retry without disconnecting", async () => {
-        const fetchMock = vi.fn(async (url: string) => url === "/api/session"
+        const fetchMock = vi.fn(async (url: string) => url === '/api/session/notifications'
+            ? new Response(JSON.stringify({browser_enabled: false, enabled_types: ['waiting']})) : url === "/api/session"
             ? new Response(JSON.stringify({device_name: "Reader"}), {status: 200})
             : new Response("Unavailable", {status: 503}))
         vi.stubGlobal("fetch", fetchMock)
@@ -188,7 +190,8 @@ describe("SettingsView", () => {
 
     describe("session name", () => {
         function stubSessionFetch(name: string) {
-            const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+            const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+                if (url === '/api/session/notifications') return new Response(JSON.stringify({browser_enabled: false, enabled_types: ['waiting']}))
                 const body = init?.method === "PUT" ? JSON.parse(init.body as string) : {device_name: name}
                 return new Response(JSON.stringify({device_name: body.device_name.trim()}), {
                     status: 200,

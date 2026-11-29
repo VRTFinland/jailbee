@@ -57,7 +57,22 @@ class FakeSnapshotSource:
     rejected: dict[int, str] = field(default_factory=dict)
     resolutions: list[Any] = field(default_factory=list)
     answers: list[Any] = field(default_factory=list)
+    user_notifications: dict[str, Any] = field(default_factory=dict)
     history: ResourceHistory = field(default_factory=ResourceHistory)
+
+    # None until a test simulates the state service's notification replay.
+    notification_generation: int | None = None
+
+    def notification_connection(self) -> int | None:
+        return self.notification_generation
+
+    def notifications(self) -> dict[str, Any]:
+        return dict(self.user_notifications)
+
+    def resolve_notification(self, key: str) -> None:
+        if key in self.user_notifications:
+            self.user_notifications[key] = replace(self.user_notifications[key], resolved=True)
+            self.on_update()
 
     view_rows: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     view_error: str | None = None
@@ -156,9 +171,14 @@ class FakeSnapshotSource:
 class FakeSourceFactory:
     made: list[FakeSnapshotSource] = field(default_factory=list)
     initial: Snapshot | None = None
+    # Given to every source made: set it to model a service whose
+    # authoritative notification replay has already arrived.
+    notification_generation: int | None = None
 
     def __call__(self, on_update: Callable[[], None]) -> FakeSnapshotSource:
-        source = FakeSnapshotSource(on_update, _latest=self.initial)
+        source = FakeSnapshotSource(
+            on_update, _latest=self.initial, notification_generation=self.notification_generation
+        )
         self.made.append(source)
         return source
 

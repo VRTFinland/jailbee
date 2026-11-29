@@ -839,7 +839,7 @@ and rare.
 
 ### The dashboards remember their own columns
 
-`jailbee dashboard` and `jailbee gui` do **not** read a `dashboard:` block.
+`jailbee dashboard` and `jailbee gui` do **not** read `dashboard.fields` or `dashboard.hide` as ongoing column preferences.
 Each remembers its own columns and its own folded repo groups in
 `state.sqlite`'s `view_prefs` table, one row per front-end — a wide Qt
 table and a narrow TUI is a supported setup. Change it in the TUI with
@@ -851,7 +851,7 @@ something to say": the four dynamic columns (`job`, `ttl`, `pr`, `mode`)
 appear only when they apply, unlike `ls --fields`, where naming a column
 forces it on.
 
-**`dashboard:` in config is deprecated** — still accepted so an existing
+**`dashboard.fields` and `dashboard.hide` in config are deprecated** — still accepted so an existing
 config keeps loading, but ignored. It is imported into each front-end's own
 row the first time you open that dashboard after upgrading, and can be
 deleted once both have been opened; only `~/.config/jailbee/global.yaml` is
@@ -860,6 +860,25 @@ not seeded, since the setting is personal and applies in every repo.
 `jailbee config validate` reports both. The Qt dashboard's Compact card
 style renders a hardcoded field selection regardless — use another card
 style to see any other enabled column, such as `local_diff`.
+
+### `dashboard.notifications` (host-global only)
+
+Terminal dashboard desktop delivery, stored in `~/.config/jailbee/global.yaml`.
+Change from **F2 / S > Notifications**; changes apply immediately to that
+session and persist for future sessions. Restricted remote sessions are read-only.
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `enabled` | bool | `true` | Enable desktop delivery. |
+| `method` | `auto` / `dbus` / `osc` / `off` | `auto` | Display (`DISPLAY` or `WAYLAND_DISPLAY`) plus `DBUS_SESSION_BUS_ADDRESS`: `notify-send`; otherwise OSC, and always OSC over SSH (`SSH_CONNECTION` or `SSH_TTY`). |
+| `osc9` | bool | `false` | OSC 9 instead of OSC 777 when using terminal delivery. |
+| `types` | list | `[waiting, questions, child, action_failed, agent]` | Enabled types; also accepts `action_succeeded` (opt-in). An empty list disables all types. |
+
+D-Bus tools are optional. `gdbus` enables close-on-resolution and capability
+probing; actions can focus an X11 terminal with `wmctrl` and `WINDOWID`.
+Otherwise delivery is informational. OSC text is sanitized; OSC cannot close
+resolved notifications. Reconnects do not replay already delivered keys within
+one dashboard run. No base rebuild or apply is required for these preferences.
 
 ## `pull`
 

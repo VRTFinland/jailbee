@@ -15,7 +15,8 @@ from datetime import UTC, datetime
 from typing import Any
 
 from pydantic import PrivateAttr
-from sqlalchemy import Boolean, Column, DateTime, Dialect, Integer, TypeDecorator
+from sqlalchemy import Boolean, Column, DateTime, Dialect, Integer, TypeDecorator, event
+from sqlalchemy.engine import Connection
 from sqlmodel import Field, SQLModel
 
 
@@ -66,6 +67,92 @@ class ActionEntryRow(SQLModel, table=True):
     entry_id: int = Field(primary_key=True)
     payload: str
     state: str
+
+
+class UserNotificationRow(SQLModel, table=True):
+    """Durable user notification, separate from the background action queue."""
+
+    __tablename__ = "user_notification"
+
+    key: str = Field(primary_key=True)
+    payload: str
+
+
+class WebNotificationSettingsRow(SQLModel, table=True):
+    """Per-login notification preferences, keyed by `WebSession.id` (never the token).
+
+    An absent row means the defaults. `NOTIFICATION_CLEANUP_TRIGGERS` deletes
+    the row with its login, whatever deletes the login (logout, CLI revoke,
+    expiry), so a reused SQLite id never inherits another device's settings.
+    """
+
+    __tablename__ = "web_notification_settings"
+
+    session_id: int = Field(primary_key=True)
+    settings_json: str
+
+
+class WebPushSubscriptionRow(SQLModel, table=True):
+    """One login's Web Push subscription; removed with its login by trigger."""
+
+    __tablename__ = "web_push_subscriptions"
+
+    session_id: int = Field(primary_key=True)
+    subscription_json: str
+
+
+class WebPushReceipt(SQLModel, table=True):
+    """A tag pushed to one device, so a resolution closes exactly those.
+
+    Removed with its login and with its subscription by trigger.
+    """
+
+    __tablename__ = "web_push_receipts"
+
+    session_id: int = Field(primary_key=True)
+    endpoint: str = Field(primary_key=True)
+    tag: str = Field(primary_key=True)
+
+
+NOTIFICATION_CLEANUP_TRIGGERS = (
+    "CREATE TRIGGER IF NOT EXISTS web_notification_settings_revoke "
+    "AFTER DELETE ON web_session BEGIN "
+    "DELETE FROM web_notification_settings WHERE session_id = OLD.id; END",
+    "CREATE TRIGGER IF NOT EXISTS web_push_session_delete "
+    "AFTER DELETE ON web_session BEGIN "
+    "DELETE FROM web_push_subscriptions WHERE session_id = OLD.id; END",
+    "CREATE TRIGGER IF NOT EXISTS web_push_receipts_session_delete "
+    "AFTER DELETE ON web_session BEGIN "
+    "DELETE FROM web_push_receipts WHERE session_id = OLD.id; END",
+    "CREATE TRIGGER IF NOT EXISTS web_push_receipts_subscription_delete "
+    "AFTER DELETE ON web_push_subscriptions BEGIN "
+    "DELETE FROM web_push_receipts WHERE session_id = OLD.session_id; END",
+)
+"""Login-owned rows go with their login on every deletion path. Idempotent."""
+
+
+def create_cleanup_triggers(conn: Connection) -> None:
+    for statement in NOTIFICATION_CLEANUP_TRIGGERS:
+        conn.exec_driver_sql(statement)
+
+
+@event.listens_for(SQLModel.metadata, "after_create")
+def _after_create(_metadata: object, connection: Connection, **_kw: object) -> None:
+    """`create_all` runs on every schema check, so a fresh database gets the
+    triggers with its tables (the v36 migration covers an existing one)."""
+    if {"web_session", "web_push_subscriptions"} <= set(
+        connection.dialect.get_table_names(connection)
+    ):
+        create_cleanup_triggers(connection)
+
+
+class NotificationSourceCursor(SQLModel, table=True):
+    """Last observed broker sequence, retained beyond notification history pruning."""
+
+    __tablename__ = "notification_source_cursor"
+
+    key: str = Field(primary_key=True)
+    value: int
 
 
 class PoolIP(SQLModel, table=True):

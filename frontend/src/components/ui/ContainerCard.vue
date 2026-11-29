@@ -137,12 +137,20 @@ function request() {
     })
 }
 function show() { clearTimer(); sheet.value = false; open.value = true }
-function enter(event?: PointerEvent) {
+let hoverArmed = false
+function enter() {
     inRow = true
+    hoverArmed = false
     clearTimer()
-    if (props.selecting) return
-    if (event?.pointerType === 'touch' || (typeof matchMedia !== 'undefined' && !matchMedia('(pointer: fine)').matches)) return
-    if (!open.value) timer = setTimeout(() => { openedBy = 'hover'; show() }, HOVER_OPEN_DELAY_MS)
+}
+// Hover intent needs real pointer movement: a card laid out under a resting
+// pointer (after a navigation, say) only receives boundary events.
+function hoverMove(event: PointerEvent) {
+    movePress(event)
+    if (!inRow || hoverArmed || open.value || props.selecting) return
+    if (event.pointerType === 'touch' || (typeof matchMedia !== 'undefined' && !matchMedia('(pointer: fine)').matches)) return
+    hoverArmed = true
+    timer = setTimeout(() => { openedBy = 'hover'; show() }, HOVER_OPEN_DELAY_MS)
 }
 function leave() {
     clearTimer()
@@ -195,7 +203,7 @@ function bytes(value: number | null): string {
 </script>
 
 <template>
-    <ListRow :selected="selected" @click.capture="selectClick" @pointerdown.capture="beginPress" @pointermove="movePress" @pointerup="cancelPress" @pointercancel="cancelPress" @contextmenu="contextMenu" wrap :to="{name: 'container', params: {name: row.name}}" :link-label="row.cells[0]" :link-description="descriptionId" :context="false"
+    <ListRow :selected="selected" @click.capture="selectClick" @pointerdown.capture="beginPress" @pointermove="hoverMove" @pointerup="cancelPress" @pointercancel="cancelPress" @contextmenu="contextMenu" wrap :to="{name: 'container', params: {name: row.name}}" :link-label="row.cells[0]" :link-description="descriptionId" :context="false"
         class="row" :class="{nested: row.depth > 0}" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
         :data-timeline="row.card && shows('agent_timeline') || undefined" :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
         @pointerenter="enter" @pointerleave="rowLeave" @pointerdown="pointer" @focusout="focusLeave">

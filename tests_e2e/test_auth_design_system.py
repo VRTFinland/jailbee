@@ -67,7 +67,8 @@ def test_auth_controls_match_the_gallery(
         reference.goto(reference_server.url + "/#/ui")
         panel = reference.get_by_role(
             "region",
-            name=f"JailBee palette, {'E-ink' if theme == 'eink' else theme.title()} theme, normal profile",
+            name=f"JailBee palette, {'E-ink' if theme == 'eink' else theme.title()} theme, "
+            "normal profile",
             exact=True,
         )
         field = panel.get_by_label("Container name", exact=True)

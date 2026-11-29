@@ -149,6 +149,24 @@ it("requires confirmation before discarding the answer set and lets the user kee
     expect(wrapper.emitted('discard')).toEqual([[]])
 })
 
+it("keeps the discard confirmation when the same questions arrive with rendered Markdown", async () => {
+    const question = {number: 1, title: "Choice", body: "Choose", options: [], recommendation: null, start: 0, end: 1, sourceId: "m1"}
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [question]}, available: true}})
+    await wrapper.get('[aria-label="Discard answers"]').trigger('click')
+    await wrapper.setProps({set: {questions: [{...question, titleHtml: "<em>Choice</em>", bodyHtml: "<p>Choose</p>"}]}})
+    expect(wrapper.find('[aria-label="Keep answers"]').exists()).toBe(true)
+    expect(wrapper.find('[aria-label="Confirm discard answers"]').exists()).toBe(true)
+})
+
+it("keeps an opened empty note when the same questions arrive with rendered Markdown", async () => {
+    const question = {number: 1, title: "Choice", body: "Choose", options: [], recommendation: null, start: 0, end: 1, sourceId: "m1"}
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [question]}, available: true}})
+    await wrapper.get('[aria-label="Optional note"]').trigger('click')
+    expect(wrapper.find('input[type="text"]').exists()).toBe(true)
+    await wrapper.setProps({set: {questions: [{...question, titleHtml: "<em>Choice</em>", bodyHtml: "<p>Choose</p>"}]}})
+    expect(wrapper.find('input[type="text"]').exists()).toBe(true)
+})
+
 it("opens Other as a focused answer and builds its text without a duplicate note", async () => {
     const set = {questions: [{number: 2, title: "Confirm", body: "Proceed?", options: [], recommendation: "yes", start: 0, end: 1}]}
     const wrapper = mount(AnswerPanel, {attachTo: document.body, props: {set, available: true}})

@@ -15,15 +15,28 @@ shows the effect immediately.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Literal
 
-Tab = Literal["fields", "repos", "visibility"]
+from jailbee.global_config import TerminalNotificationConfig
+from jailbee.notification_types import NOTIFICATION_TYPES, NotificationType
+
+_NOTIFICATION_LABELS: dict[NotificationType, str] = {
+    "waiting": "Agent waiting",
+    "questions": "Questions",
+    "child": "Child done or blocked",
+    "action_failed": "Failed actions",
+    "action_succeeded": "Successful actions",
+    "agent": "Agent messages",
+}
+
+Tab = Literal["fields", "repos", "visibility", "notifications"]
 
 TABS: tuple[tuple[Tab, str], ...] = (
     ("fields", "Fields"),
     ("repos", "Repos"),
     ("visibility", "Visibility"),
+    ("notifications", "Notifications"),
 )
 # The Visibility tab's first row. NUL can never start a repo prefix.
 SHOW_EMPTY = "\x00show-empty"
@@ -62,6 +75,8 @@ class SettingsState:
     show_empty_repos: bool
     hidden_repos: frozenset[str]
     show_system: bool = True
+    notifications: TerminalNotificationConfig = field(default_factory=TerminalNotificationConfig)
+    notifications_editable: bool = True
 
 
 def open_settings(
@@ -74,6 +89,8 @@ def open_settings(
     show_empty_repos: bool = True,
     hidden_repos: frozenset[str] = frozenset(),
     show_system: bool = True,
+    notifications: TerminalNotificationConfig | None = None,
+    notifications_editable: bool = True,
 ) -> SettingsState:
     """A fresh overlay."""
     if not field_names:
@@ -87,6 +104,8 @@ def open_settings(
         show_empty_repos=show_empty_repos,
         hidden_repos=hidden_repos,
         show_system=show_system,
+        notifications=notifications or TerminalNotificationConfig(),
+        notifications_editable=notifications_editable,
     )
 
 
@@ -99,6 +118,21 @@ class SettingRow:
 
 def setting_rows(state: SettingsState, tab: Tab) -> tuple[SettingRow, ...]:
     """One tab's rows: fields shown, repos unfolded, repos visible (after "Show empty repos")."""
+    if tab == "notifications":
+        config = state.notifications
+        suffix = " (host settings; read-only remotely)" if not state.notifications_editable else ""
+        return (
+            SettingRow("enabled", "Desktop notifications" + suffix, config.enabled),
+            *(
+                SettingRow("method:" + method, "Method: " + method, config.method == method)
+                for method in ("auto", "dbus", "osc", "off")
+            ),
+            SettingRow("osc9", "Use OSC 9 instead of OSC 777", config.osc9),
+            *(
+                SettingRow("type:" + kind, _NOTIFICATION_LABELS[kind], kind in config.types)
+                for kind in NOTIFICATION_TYPES
+            ),
+        )
     if tab == "fields":
         enabled = [n for n in state.enabled if n in state.field_names]
         disabled = sorted(n for n in state.field_names if n not in state.enabled)
@@ -123,6 +157,25 @@ def toggle_setting(state: SettingsState, tab: Tab, key: str) -> SettingsState:
     broken rather than configured. Every repo *can* be folded — the headers
     stay on screen, so nothing becomes unreachable.
     """
+    if tab == "notifications":
+        if not state.notifications_editable or key not in {
+            row.key for row in setting_rows(state, tab)
+        }:
+            return state
+        config = state.notifications
+        values = config.model_dump()
+        if key in ("enabled", "osc9"):
+            values[key] = not values[key]
+        elif key.startswith("method:"):
+            values["method"] = key.removeprefix("method:")
+        else:
+            kind = key.removeprefix("type:")
+            values["types"] = (
+                [item for item in config.types if item != kind]
+                if kind in config.types
+                else [*config.types, kind]
+            )
+        return replace(state, notifications=TerminalNotificationConfig.model_validate(values))
     if tab == "fields":
         if key not in state.field_names or key == LOCKED_FIELD:
             return state

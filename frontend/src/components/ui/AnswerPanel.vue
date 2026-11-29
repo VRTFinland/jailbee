@@ -23,7 +23,11 @@ function updateAnswer(index: number, key: 'value' | 'note', value: string, other
 const step = ref(0)
 const confirmingDiscard = ref(false)
 const questionKey = (question: PanelQuestion) => `${question.sourceId ?? ''}:${question.number}`
+// A getter returning a fresh array fires on every set rebuild (rendered Markdown
+// arriving, for one); only a real change of questions may reset the step or a
+// pending discard confirmation.
 watch(() => props.set.questions.map(questionKey), (keys, previous) => {
+    if (keys.length === previous.length && keys.every((key, index) => key === previous[index])) return
     const current = previous[step.value]
     const retained = keys.indexOf(current ?? '')
     const oldAnswers = localAnswers.value
@@ -45,7 +49,8 @@ function selectStep(index: number) {
 const noteOpen = ref(false)
 const yesOnly = computed(() => !!question.value && !question.value.options.length && question.value.recommendation === 'yes')
 const isOther = computed(() => answers.value[step.value]?.other ?? (answers.value[step.value]?.value !== 'yes'))
-watch([step, () => props.set.questions], () => {
+// Keyed by question identity, not the array: set rebuilds must not collapse an open note.
+watch([step, () => props.set.questions.map(questionKey).join('\n')], () => {
     noteOpen.value = !!answers.value[step.value]?.note || (yesOnly.value && isOther.value)
 }, {immediate: true})
 async function confirmDiscard() {

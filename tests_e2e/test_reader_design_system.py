@@ -83,7 +83,8 @@ def test_reader_prompt_uses_primary_container_and_jump_uses_shared_button(
     page.set_viewport_size({"width": 390, "height": 800})
     server, _ = open_transcript(page, make_server, tmp_path)
     page.evaluate(
-        "theme => { localStorage.setItem('jailbee.theme', theme); localStorage.setItem('jailbee.interfaceScale', '100') }",
+        "theme => { localStorage.setItem('jailbee.theme', theme); "
+        "localStorage.setItem('jailbee.interfaceScale', '100') }",
         theme,
     )
     page.reload()
@@ -117,7 +118,8 @@ def test_reader_prompt_uses_primary_container_and_jump_uses_shared_button(
     expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible()
     panel = page.get_by_role(
         "region",
-        name=f"JailBee palette, {'E-ink' if theme == 'eink' else theme.title()} theme, normal profile",
+        name=f"JailBee palette, {'E-ink' if theme == 'eink' else theme.title()} theme, "
+        "normal profile",
         exact=True,
     )
     panel.locator(".group").filter(

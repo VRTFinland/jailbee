@@ -744,6 +744,29 @@ def test_run_apply_reconciles_under_repo_host_mounts_on_every_container(
     assert any("Missing source path" in str(c) for c in warn.call_args_list)
 
 
+def test_apply_attaches_notification_spools_to_stopped_containers(make_cfg, tmp_path, mocker):
+    from jailbee.apply import run_apply
+    from jailbee.global_config import GlobalConfig
+    from jailbee.lifecycle import ContainerInfo
+
+    cfg = make_cfg(tmp_path)
+    incus = MagicMock(spec=Incus)
+    incus.list_containers.return_value = [{"name": "a"}, {"name": "b"}]
+    incus.network_acl_list.return_value = []
+    incus.network_get.return_value = ""
+    mocker.patch("jailbee.apply._profile_differs", return_value=False)
+    mocker.patch(
+        "jailbee.apply._list_containers",
+        return_value=[
+            ContainerInfo(name, "Stopped", "strict", None, None, repo=tmp_path.name)
+            for name in ("a", "b")
+        ],
+    )
+    ensure = mocker.patch("jailbee.notification_spool.ensure_mount")
+    run_apply(cfg, incus, GlobalConfig(), confirm_fn=lambda _: False)
+    assert ensure.call_args_list == [mocker.call(incus, "a"), mocker.call(incus, "b")]
+
+
 def test_run_apply_dispatches_all_network_generations_without_detaching_legacy_acl(
     make_cfg, tmp_path: Path, mocker: MockerFixture, _no_container_acl_apply: MagicMock
 ) -> None:

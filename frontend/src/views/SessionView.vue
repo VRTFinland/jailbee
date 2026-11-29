@@ -252,6 +252,7 @@ const answerSources = computed(() => {
 const answerSets = useAnswerSets(
     () => ({prefix: prefix.value, agent: agent.value, session: sessionId.value}),
     () => answerSources.value,
+    (session, sources) => dashboard?.dismissSessionQuestions(session.prefix, session.agent, session.session, sources),
 )
 const {sequence: answerSequence, hasNewer: newerAnswerMessage} = answerSets
 const answerSet = computed(() => agentId.value === null && loadedAnswerSession.value === answerSessionKey.value ? answerSequence.value?.set ?? null : null)
@@ -430,6 +431,15 @@ function markScrollKey(event: KeyboardEvent) {
 // themselves invalidates the highlighted source block.
 watch(() => answerSet.value && JSON.stringify(answerSet.value.questions.map(q =>
     [q.sourceId, q.number, q.title, q.body, q.recommendation, q.options.map(o => [o.letter, o.text])])), () => clearQuestionHighlight())
+
+watch([() => route.query.answers, answerSet, composerEl], async ([requested, questions, composer]) => {
+    if (requested !== '1' || !questions || !composer) return
+    await nextTick()
+    void composer.openAnswers()
+    const {answers: _answers, ...query} = route.query
+    await router.replace({query, hash: route.hash})
+}, {flush: 'post'})
+
 watch(answerSet, () => {
     void nextTick(() => {
         measureComposer()

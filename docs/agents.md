@@ -727,6 +727,29 @@ agents:
 This differs from `litellm.autostart`, which swaps the ordinary Claude
 autostart window to `claude-jb`.
 
+### Waiting notification wording
+
+The managed JailBee plugin registers Claude Code's `Notification` hook and runs
+`jailbee hook notification`. This silent, best-effort handler reads bounded JSON
+from stdin and queues Claude's message and session id in the per-container spool.
+Messages are truncated to 300 characters. Invalid input or an unavailable spool
+never fails the hook or interrupts Claude.
+
+The host refines the matching unresolved waiting notification's body, retaining
+its key and creation time; later gathered task labels do not overwrite that
+wording. A hook for a known session may precede the waiting transition by up to
+30 seconds. If no wait appears in that interval, the obsolete hook text expires.
+A session outside that container's gathered sessions instead produces an ordinary
+rate-limited agent message. A hook never creates a notification of its own, and
+refinements are limited per container like agent messages (one per 10 seconds,
+20 per hour); excess hook wording is dropped. Explicit `jailbee notify` messages are never discarded
+by this cache. Leaving waiting clears the refinement, including before a later
+wait of the same session.
+
+The handler and plugin are staged live at `/opt/jailbee/app/current`; run
+`jb apply` to attach the notification spool and restage the package, then restart
+Claude to load the updated hooks. No golden-image rebuild is needed.
+
 ### Sessions resume after a restart
 
 The managed JailBee Claude plugin keeps a container-local live session

@@ -153,7 +153,17 @@ def _validate_guidance_commands(skill: str, preamble: str) -> None:
             continue  # This is a prose list, not a command invocation.
         examples.extend(re.findall(r"\bjailbee\s+.*?(?=\s+and\s+jailbee|\s+\(|[.;]|$)", line))
     host_roots = {"net", "git", "pr", "port", "display"}
-    container_roots = {"agent", "service", "config", "host", "inbox", "version", "litellm"}
+    container_roots = {
+        "agent",
+        "service",
+        "config",
+        "hook",
+        "host",
+        "inbox",
+        "notify",
+        "version",
+        "litellm",
+    }
     for example in examples:
         if not example.startswith("jailbee "):
             continue
@@ -216,6 +226,7 @@ def test_container_guidance_commands_resolve() -> None:
         "service stop": False,
         "config validate": False,
         "inbox": False,
+        "notify": False,
         "version": False,
         "net egress add": True,
         "net loose": True,

@@ -63,6 +63,9 @@ isolated per-branch development environments using Incus system containers. See
   (Apple's `container`, for `jailbee mac setup`; the setup steps in
   `macsetup/` call no `container` of their own), `macsetup/steps_wiring.py`
   (`ssh-keygen`), `macsetup/steps_gui.py` (`brew`), `cswap.py` (`cswap`),
+  `dashboard/notify_send.py` (`notify-send` for terminal dashboard desktop
+  notifications; optional `gdbus` for capability/close calls and `wmctrl` for
+  best-effort X11 terminal focus; bounded calls on its own worker),
   `remote_ssh/service.py` (`systemctl`, to install/enable/disable/restart/
   inspect the SSH user unit), `web/service.py` (`systemctl`, to
   install/enable/disable/inspect the web dashboard user unit), `orchestration/service.py` (`systemctl`, to
