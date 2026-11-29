@@ -158,6 +158,13 @@ describe("DashboardSocket send", () => {
         FakeWebSocket.last.open()
         expect(FakeWebSocket.last.sent).toEqual([{type: "auth", v: PROTOCOL_VERSION, token: "tok"}])
     })
+
+    it("tells the caller whether the message went out", () => {
+        const {socket} = connect()
+        expect(socket.send({type: "notification_visibility", v: PROTOCOL_VERSION, visible: true})).toBe(false)
+        FakeWebSocket.last.open()
+        expect(socket.send({type: "notification_visibility", v: PROTOCOL_VERSION, visible: true})).toBe(true)
+    })
 })
 
 describe("DashboardSocket close codes", () => {

@@ -130,8 +130,9 @@ class TranscriptReads:
 
     A file whose size and modification time are unchanged is served as read.
     One that grew past the cached offset is extended by reading only the new
-    bytes (transcripts are append-only, as the live follow assumes); anything
-    else is read again. Thread-safe: routes read in the thread pool.
+    bytes (transcripts are append-only, as the live follow assumes) unless
+    the source had to restart that read from the top; anything else is read
+    again. Thread-safe: routes read in the thread pool.
     """
 
     def __init__(self, limit: int = READ_CACHE_FILES) -> None:
@@ -150,7 +151,12 @@ class TranscriptReads:
             result = cached[2]
         elif cached is not None and stat.st_size > cached[2].offset:
             grown = source.read_from(path, cached[2].offset)
-            result = ReadResult(cached[2].entries + grown.entries, grown.offset)
+            if grown.start == cached[2].offset:
+                result = ReadResult(cached[2].entries + grown.entries, grown.offset, 0)
+            else:
+                # Replaced by a shorter file between the stat and the read: the
+                # source read it from the start, so those entries are the whole.
+                result = grown
         else:
             result = source.read(path)
         with self._lock:

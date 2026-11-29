@@ -3,6 +3,7 @@ import {onMounted, onBeforeUnmount, watch} from 'vue'
 import {useDashboard} from '../dashboard'
 import Dialog from './ui/Dialog.vue'
 import ActionQueue from './ActionQueue.vue'
+import ActionAnnouncer from './ActionAnnouncer.vue'
 import CommandQuestion from './ui/CommandQuestion.vue'
 const dashboard = useDashboard()
 let observer: MutationObserver | undefined
@@ -40,6 +41,7 @@ watch(() => dashboard?.state.activeQuestion, () => {
 <template>
     <template v-if="dashboard && !dashboard.state.actionsDisabled">
         <ActionQueue />
+        <ActionAnnouncer />
         <Dialog :open="!!dashboard.state.activeQuestion && dashboard.state.activeQuestion.entry_id !== dashboard.state.activeAction" title="Command question" aria-label="Command question" data-command-surface close-label="Later question"
             @update:open="open => { if (!open) dashboard?.answerQuestion('later') }">
             <CommandQuestion v-if="dashboard.state.activeQuestion" :key="`${dashboard.state.activeQuestion.entry_id}/${dashboard.state.activeQuestion.question_id}`"

@@ -268,6 +268,33 @@ describe("SessionView", () => {
         second.wrapper.unmount()
         expect(Object.keys(localStorage).filter(key => key.includes("message-draft"))).toEqual([])
     })
+    it("does not hold a reload for a typed or restored draft that browser storage keeps", async () => {
+        const {hasUnsentWork} = await import('../reloadDrafts')
+        const view: TranscriptView = {...transcript, chat: {available: true, code: "available", message: ""}}
+        const first = await mountSession(vi.fn(async () => jsonResponse(200, view)))
+        await first.wrapper.get("textarea").setValue("half written")
+        expect(hasUnsentWork.value).toBe(false)
+        first.wrapper.unmount()
+        const second = await mountSession(vi.fn(async () => jsonResponse(200, view)))
+        expect((second.wrapper.get("textarea").element as HTMLTextAreaElement).value).toBe("half written")
+        expect(hasUnsentWork.value).toBe(false)
+        await second.wrapper.get("textarea").setValue("")
+        second.wrapper.unmount()
+    })
+
+    it("holds a reload for a draft browser storage refuses to keep", async () => {
+        const {hasUnsentWork} = await import('../reloadDrafts')
+        const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("full", "QuotaExceededError") })
+        const view: TranscriptView = {...transcript, chat: {available: true, code: "available", message: ""}}
+        const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, view)))
+        await wrapper.get("textarea").setValue("not saved")
+        expect(hasUnsentWork.value).toBe(true)
+        await wrapper.get("textarea").setValue("")
+        expect(hasUnsentWork.value).toBe(false)
+        setItem.mockRestore()
+        wrapper.unmount()
+    })
+
     it("keeps the composer editable when chat is denied, with the reason, Copy and no answer button", async () => {
         const question = "❓ **Q1** - **Deploy**: Choose.\na) Canary\n➡️ a: Safe"
         const view: TranscriptView = {...transcript, chat: {available: false, code: "permission_denied", message: "Agent chat is disabled"}, entries: [{kind: "assistant", id: "question", timestamp: null, model: "m", html: "<p>Deploy: Choose.</p>", text: question}]}
@@ -781,6 +808,50 @@ describe("SessionView", () => {
         await wrapper.vm.$nextTick()
         expect(wrapper.get(".entry.thinking").text()).toContain("Thinking")
         updateSettings({showThinking: false})
+    })
+
+    it("retries a thinking block whose text could not be loaded", async () => {
+        reloadSettings()
+        updateSettings({showThinking: true})
+        let attempts = 0
+        const fetchMock = vi.fn<typeof fetch>(async input => {
+            if (String(input).includes("/entries/t1")) {
+                attempts++
+                return attempts === 1 ? jsonResponse(500, {error: "boom"}) : jsonResponse(200, {html: "<p>Deep thought</p>"})
+            }
+            return jsonResponse(200, transcript)
+        })
+        const {wrapper} = await mountSession(fetchMock)
+        await flushPromises()
+        expect(wrapper.get(".entry.thinking").text()).toContain("The thinking could not be loaded.")
+        await wrapper.get(".entry.thinking button.retry-thinking").trigger("click")
+        await flushPromises()
+        expect(wrapper.get(".entry.thinking").text()).toContain("Deep thought")
+        updateSettings({showThinking: false})
+    })
+
+    it("stops paging back for the latest answer after a bounded number of pages", async () => {
+        vi.spyOn(window, "scrollTo").mockImplementation(() => {})
+        const tool = (id: string) => ({kind: "user" as const, id, timestamp: null, html: "<p>x</p>", meta: false, label: null, expandable: false})
+        const pageStart = (url: string) => Number(new URL(url, "http://x").searchParams.get("before")) - 10
+        let older = 0
+        const fetchMock = vi.fn<typeof fetch>(async input => {
+            const url = String(input)
+            if (url.includes("before=")) {
+                older++
+                const start = pageStart(url)
+                return jsonResponse(200, {...transcript, start, entries: [tool(`o${start}`)]})
+            }
+            return jsonResponse(200, {...transcript, start: 500, entries: [tool("only")]})
+        })
+        const {wrapper} = await mountSession(fetchMock)
+        window.dispatchEvent(new KeyboardEvent("keydown", {key: "j"}))
+        await wrapper.vm.$nextTick()
+        await flushPromises()
+        getByRole(getByRole(document.body, "dialog", {name: "Quick settings"}), "button", {name: "Latest answer"}).click()
+        await flushPromises()
+        expect(older).toBeGreaterThan(0)
+        expect(older).toBeLessThanOrEqual(5)
     })
 
     it("pauses follow when an on-screen question is placed, until jump to end", async () => {

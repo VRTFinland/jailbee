@@ -49,7 +49,7 @@ async function mountLive(path: string) {
     const sent: ClientMessage[] = []
     const dashboard = new Dashboard((h): SocketLike => {
         handlers = h
-        return {start() {}, stop() {}, send: (m) => sent.push(m)}
+        return {start() {}, stop() {}, send: (m) => { sent.push(m) }}
     })
     dashboard.start()
     handlers!.onConnectionChange?.(true)

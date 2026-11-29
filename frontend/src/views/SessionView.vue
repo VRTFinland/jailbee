@@ -171,7 +171,7 @@ const chat = useAgentChat(
     },
 )
 const {draft, sending, awaiting, error: sendError, status: sendStatus, send: sendMessage} = chat
-useMessageDraft(() => [prefix.value, agent.value, sessionId.value], draft)
+useMessageDraft(() => [prefix.value, agent.value, sessionId.value], draft, chat.draftSaved)
 const chatDisabled = computed(() => agentId.value === null && transcript.value?.chat?.code === "permission_denied")
 const thinking = computed(() => settings.showThinking)
 const parentTitle = ref("Parent session")
@@ -604,6 +604,8 @@ function selectJump(target: string) {
     void jump(target as "start" | "latest" | "end" | `entry:${string}`)
 }
 
+const LATEST_ANSWER_MAX_PAGES = 5
+
 async function jump(destination: "auto" | "latest" | "end" | "start" | `entry:${string}` = "auto") {
     following.value = false
     if (destination === "auto" || destination === "latest" || destination === "end") {
@@ -617,7 +619,8 @@ async function jump(destination: "auto" | "latest" | "end" | "start" | `entry:${
     }
     let loaded = destination.startsWith("entry:") && await loadOlder({until: destination.slice(6)}, false)
     // The latest answer may lie before a long run of tool calls.
-    while (destination === "latest" && latestAnswer.value === null && olderStart.value > 0 && !olderFailed.value) {
+    // Bounded: a history whose last prompt has no reply must not be paged in whole.
+    for (let pages = 0; pages < LATEST_ANSWER_MAX_PAGES && destination === "latest" && latestAnswer.value === null && olderStart.value > 0 && !olderFailed.value; pages++) {
         loaded = await loadOlder({}, false) || loaded
     }
     if (loaded) await nextTick()
@@ -942,7 +945,7 @@ watch(
                                 <Disclosure label="Thinking" :open="thinkingOpen(e.id)" @update:open="toggleThinking(e.id, $event)" />
                                 <div v-if="thinkingOpen(e.id)" :ref="el => watchThinking(el, e.id)" class="thinking-body">
                                     <div v-if="e.id in loadedContent" class="prose" v-html="loadedContent[e.id]" />
-                                    <p v-else-if="contentFailed[e.id]" class="muted">The thinking could not be loaded.</p>
+                                    <p v-else-if="contentFailed[e.id]" class="muted">The thinking could not be loaded. <Button class="retry-thinking" variant="text" @click="void showThinkingText(e.id)">Retry</Button></p>
                                     <p v-else class="muted">Loading…</p>
                                 </div>
                             </template>

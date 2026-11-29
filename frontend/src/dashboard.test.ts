@@ -14,8 +14,12 @@ class FakeSocket implements SocketLike {
     stop() {
         this.started = false
     }
+    /** False models the socket refusing a send (closed or still connecting). */
+    accepting = true
     send(message: ClientMessage) {
+        if (!this.accepting) return false
         this.sent.push(message)
+        return true
     }
     hello() {
         this.handlers.onConnectionChange?.(true)
@@ -216,5 +220,60 @@ describe("Dashboard", () => {
         sockets[0].deliver({type: "append", v: PROTOCOL_VERSION, key: subKey, entries: [entry], offset: 9})
         expect(subagent).toHaveBeenCalledOnce()
         expect(session).not.toHaveBeenCalled()
+    })
+})
+
+describe("Dashboard user-initiated sends", () => {
+    const question = {entry_id: 4, question_id: 1, can_answer: true, reason: null, show_now: true,
+        prompt: {id: 1, kind: "confirm", question: "Merge?", options: [], context: {}}} as const
+
+    function connected() {
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        sockets[0].hello()
+        return {dashboard, socket: sockets[0]}
+    }
+
+    it("refuses an answer the socket would drop, visibly, without leaving the dialog pending", () => {
+        const {dashboard, socket} = connected()
+        dashboard.openQuestion({...question, prompt: {...question.prompt, options: []}})
+        socket.accepting = false
+        dashboard.answerQuestion("answer", true)
+        expect(dashboard.state.questionSending).toBe(false)
+        expect(dashboard.state.activeQuestion).not.toBeNull()
+        expect(dashboard.state.actionNotice).toMatch(/not connected/i)
+    })
+
+    it("refuses a menu action, a bulk action and a dismissal the socket would drop", () => {
+        const {dashboard, socket} = connected()
+        socket.accepting = false
+        dashboard.runMenuItem("destroy:feat-x")
+        expect(dashboard.state.actionNotice).toMatch(/not connected/i)
+        dashboard.state.actionNotice = null
+        dashboard.runBulkAction("stop", ["a", "b"])
+        expect(dashboard.state.actionNotice).toMatch(/not connected/i)
+        dashboard.state.actionNotice = null
+        dashboard.dismissActions(3)
+        expect(dashboard.state.actionNotice).toMatch(/not connected/i)
+    })
+
+    it("sends normally when connected, with no notice", () => {
+        const {dashboard, socket} = connected()
+        dashboard.runMenuItem("destroy:feat-x")
+        expect(socket.sent.at(-1)).toMatchObject({type: "run_menu_item", item_id: "destroy:feat-x"})
+        dashboard.openQuestion({...question, prompt: {...question.prompt, options: []}})
+        dashboard.answerQuestion("answer", true)
+        expect(dashboard.state.questionSending).toBe(true)
+        expect(dashboard.state.actionNotice).toBeNull()
+    })
+
+    it("releases a pending answer when the connection drops, so it can be answered again", () => {
+        const {dashboard, socket} = connected()
+        dashboard.openQuestion({...question, prompt: {...question.prompt, options: []}})
+        dashboard.answerQuestion("answer", true)
+        expect(dashboard.state.questionSending).toBe(true)
+        socket.drop()
+        socket.hello()
+        expect(dashboard.state.questionSending).toBe(false)
     })
 })
