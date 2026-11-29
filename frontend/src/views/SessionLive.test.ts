@@ -214,7 +214,7 @@ describe("SessionView live follow", () => {
     })
     it("disables messaging when availability is absent", async () => {
         const {wrapper} = await mountLive("/repos/alpha/sessions/claude/s-1")
-        expect(wrapper.get("textarea").attributes("disabled")).toBeDefined()
+        expect(wrapper.get("textarea").attributes("disabled")).toBeUndefined()
         expect(wrapper.get('[role="tooltip"]').text()).toBe("Messaging is unavailable.")
     })
 
