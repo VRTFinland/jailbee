@@ -13,7 +13,7 @@ The remote permission settings were shaped for SSH. They lived in `remote.ssh`, 
 
 `remote.ssh` and `remote.web` each hold their own instance, checked by the same code. Child processes carry a transport-neutral remote-session marker plus the transport's name.
 
-All authenticated SSH keys and all logged-in web devices have the same rights within their transport. `remote.web` defaults to the most restrictive policy and always restricts the host. See #110.
+All authenticated SSH keys and all logged-in web devices have the same rights within their transport. `remote.web` has the same policy defaults as `remote.ssh` and always restricts the host. See #110. (It first defaulted to the most restrictive policy; before the web dashboard's first release that was changed so the transports share one set of defaults and cannot drift.)
 
 ## Considered options
 
@@ -30,4 +30,4 @@ All authenticated SSH keys and all logged-in web devices have the same rights wi
   and host editors are absent even when the command policy otherwise allows them.
 - Unset `agent_chat` follows `commands.mode`: disabled commands disable chat, and
   other command modes enable it. An explicit boolean overrides that derivation.
-  The default web policy is therefore fully read-only; SSH keeps chat enabled.
+  Both default policies therefore enable chat.

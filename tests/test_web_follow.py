@@ -32,6 +32,7 @@ from tests.web_fakes import (
     FakeClock,
     FakeSourceFactory,
     FakeWatchFactory,
+    commands_disabled_web_config,
     pin_sequence,
     wait_until,
 )
@@ -87,6 +88,7 @@ def started(home: Path, watches: FakeWatchFactory) -> Iterator[tuple[TestClient,
     pin = PinHolder(generate=pin_sequence())
     homes = {"alpha": [("claude", home)], "secret": [("claude", home)]}
     deps = WebDeps(
+        action_policy=commands_disabled_web_config(),
         snapshot_source=FakeSourceFactory(),
         engine=get_engine(),
         clock=clock,

@@ -7599,14 +7599,14 @@ def test_orphan_dashboard_gathers_failed_autostart(tmp_path, monkeypatch, mocker
     assert Text.from_markup(fields[0].cell(c)).plain == "autostart ✗1"
 
 
-def test_web_dashboard_with_the_default_policy_offers_no_container_action():
+def test_web_dashboard_with_commands_disabled_offers_no_container_action():
     from jailbee.config.models_remote import RemotePolicy
 
     groups = [dmodel.RepoGroup("alpha", "/alpha", None, [_ci("alpha-1", "alpha")])]
+    disabled = RemotePolicy(commands={"mode": "disabled"})
 
     assert (
-        dmenus.actions_for_container(groups, "alpha-1", transport="web", ssh_policy=RemotePolicy())
-        == []
+        dmenus.actions_for_container(groups, "alpha-1", transport="web", ssh_policy=disabled) == []
     )
 
 

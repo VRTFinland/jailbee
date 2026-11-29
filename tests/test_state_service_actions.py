@@ -449,9 +449,9 @@ def test_service_action_uses_request_environment_not_server_environment(
 @pytest.mark.parametrize(
     "argv, policy, reason",
     [
-        (["restart", "x"], {}, "disabled"),
+        (["restart", "x"], {"commands": {"mode": "disabled"}}, "disabled"),
         (["mount", "--", "aws", "x"], {"commands": {"mode": "full"}}, "host"),
-        (["orchestrate", "grant", "x"], {"commands": {"mode": "full"}}, "orchestration is off"),
+        (["orchestrate", "grant", "x"], {"orchestration": "off"}, "orchestration is off"),
         (["account", "group", "use", "shared", "x"], {"commands": {"mode": "full"}}, "host"),
         (["net", "egress", "add", "--container", "x"], {"commands": {"mode": "full"}}, "host"),
         (
@@ -461,7 +461,7 @@ def test_service_action_uses_request_environment_not_server_environment(
         ),
     ],
 )
-def test_default_web_policy_refuses_actions_before_spawn(
+def test_web_policy_refuses_actions_before_spawn(
     runtime_dir, tmp_path, monkeypatch, argv, policy, reason
 ):
     from jailbee import global_config

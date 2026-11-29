@@ -75,8 +75,9 @@ repository scope. Disabled endpoints return 404 and transcript paths stay inert.
 ## Remote web actions
 
 `remote.web` is host-global and always restricts host-only operations. Its
-`commands.mode` defaults to `disabled`, hiding browser action controls. A
-non-disabled policy enables server-built menus and state-service actions,
+policy defaults match `remote.ssh`: `commands.mode: full` and
+`orchestration: ssh`. `commands.mode: disabled` hides browser action controls;
+any other policy enables server-built menus and state-service actions,
 subject to command checks, repository exclusions and the separate `network`,
 `mounts` and `orchestration` unlocks. Browser requests never supply argv or a
 working directory. Attach-style commands and config editors remain unavailable.
@@ -95,7 +96,7 @@ the read-only overview is available.
 
 Host-global `remote.web.agent_chat` and `remote.ssh.agent_chat` are optional
 booleans. Unset, chat follows `commands.mode`: disabled means off, all other
-modes mean on. Web defaults to disabled commands and SSH to full commands.
+modes mean on. Web and SSH both default to full commands, so chat is on.
 An explicit true or false overrides this default; SSH also requires the
 command policy to permit `agent say`. Restart the web server after changes.
 

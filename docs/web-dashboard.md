@@ -274,20 +274,20 @@ changing settings.
 
 ## Run actions
 
-Web commands are disabled by default. Enable them in the host-global
-configuration and restart the web server:
+Web commands are enabled by default, with the same `commands.mode: full` and
+`orchestration: ssh` defaults as `remote.ssh`. To take them away, narrow the
+policy in the host-global configuration and restart the web server:
 
 ```yaml
 remote:
   web:
     commands:
-      mode: full
+      mode: disabled   # or allowlist, with an allow list
 ```
 
-Use a narrower command policy if devices should have fewer rights; the same
-[remote policy](security.md#remote-policy) applies to menus and to execution.
-Enabling commands also enables agent chat unless `agent_chat` is explicitly
-set. While commands are disabled, action controls are hidden and Settings
+The same [remote policy](security.md#remote-policy) applies to menus and to
+execution. Agent chat follows the command switch unless `agent_chat` is
+explicitly set. While commands are disabled, action controls are hidden and Settings
 explains the switch. Repository exclusions and the `network`, `mounts` and
 `orchestration` unlocks still apply. There is no free-form web command line.
 
@@ -398,8 +398,8 @@ messages into a single “+N more” notification.
 
 ## Message the agent
 
-Messaging follows `remote.web.commands.mode`: it is off by default and on when
-commands are enabled. To allow messaging without commands, set this in the host-global
+Messaging follows `remote.web.commands.mode`: it is on by default (commands
+default to `full`) and off when commands are disabled. To allow messaging without commands, set this in the host-global
 configuration and restart the web server:
 
 ```yaml
