@@ -12,12 +12,13 @@ import {cardStatus} from "./ui/status"
 import type {ContainerRow} from "../protocol"
 import {useDashboard} from "../dashboard"
 import Menu from "./ui/Menu.vue"
+import {actionMenuEntries} from "./ui/menuTree"
 import IconButton from "./ui/IconButton.vue"
 
 const dashboard = useDashboard()
 const route = useRoute()
 function repoItems(prefix: string) {
-    return (dashboard?.state.repositoryMenus[prefix] ?? []).map(item => ({value: item.id, label: item.label, variant: item.danger ? 'danger' as const : undefined}))
+    return actionMenuEntries(dashboard?.state.repositoryMenus[prefix] ?? [], dashboard?.state.menuSections)
 }
 
 const props = withDefaults(defineProps<{

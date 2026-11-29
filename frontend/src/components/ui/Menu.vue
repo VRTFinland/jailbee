@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import {ref} from "vue"
-import {DropdownMenuRoot, DropdownMenuTrigger, DropdownMenuPortal, DropdownMenuContent, DropdownMenuItem} from "reka-ui"
+import {DropdownMenuRoot, DropdownMenuTrigger, DropdownMenuPortal, DropdownMenuContent} from "reka-ui"
 import {useOverlayScope} from "./overlayScope"
-import Icon from "./Icon.vue"
-import type {IconName} from "./material-symbols/paths"
+import MenuEntries from "./MenuEntries.vue"
+import type {MenuEntry} from "./menuTree"
 
-export interface MenuItem {value: string; label: string; disabled?: boolean; variant?: "danger"; icon?: IconName}
-defineProps<{label: string; items: MenuItem[]}>()
+export type {MenuItem, MenuEntry} from "./menuTree"
+defineProps<{label: string; items: MenuEntry[]}>()
 defineEmits<{select: [value: string]}>()
 const open = defineModel<boolean>("open", {default: false})
 const anchor = ref<HTMLElement>()
@@ -20,11 +20,7 @@ const scope = useOverlayScope(anchor, open)
             <DropdownMenuPortal>
                 <div v-if="open" v-bind="scope" class="ui-overlay-scope">
                     <DropdownMenuContent :aria-label="label" :aria-labelledby="undefined" class="ui-popup" :side-offset="4" align="end" loop>
-                        <DropdownMenuItem v-for="item in items" :key="item.value" :disabled="item.disabled"
-                            class="ui-option ui-state-layer ui-focus-ring" :data-variant="item.variant" @select="$emit('select', item.value)">
-                            <Icon v-if="item.icon" :name="item.icon" size="small" />
-                            {{ item.label }}
-                        </DropdownMenuItem>
+                        <MenuEntries :entries="items" :scope="scope" @select="$emit('select', $event)" />
                     </DropdownMenuContent>
                 </div>
             </DropdownMenuPortal>
