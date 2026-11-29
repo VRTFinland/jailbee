@@ -268,6 +268,33 @@ describe("SessionView", () => {
         second.wrapper.unmount()
         expect(Object.keys(localStorage).filter(key => key.includes("message-draft"))).toEqual([])
     })
+    it("does not hold a reload for a typed or restored draft that browser storage keeps", async () => {
+        const {hasUnsentWork} = await import('../reloadDrafts')
+        const view: TranscriptView = {...transcript, chat: {available: true, code: "available", message: ""}}
+        const first = await mountSession(vi.fn(async () => jsonResponse(200, view)))
+        await first.wrapper.get("textarea").setValue("half written")
+        expect(hasUnsentWork.value).toBe(false)
+        first.wrapper.unmount()
+        const second = await mountSession(vi.fn(async () => jsonResponse(200, view)))
+        expect((second.wrapper.get("textarea").element as HTMLTextAreaElement).value).toBe("half written")
+        expect(hasUnsentWork.value).toBe(false)
+        await second.wrapper.get("textarea").setValue("")
+        second.wrapper.unmount()
+    })
+
+    it("holds a reload for a draft browser storage refuses to keep", async () => {
+        const {hasUnsentWork} = await import('../reloadDrafts')
+        const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("full", "QuotaExceededError") })
+        const view: TranscriptView = {...transcript, chat: {available: true, code: "available", message: ""}}
+        const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, view)))
+        await wrapper.get("textarea").setValue("not saved")
+        expect(hasUnsentWork.value).toBe(true)
+        await wrapper.get("textarea").setValue("")
+        expect(hasUnsentWork.value).toBe(false)
+        setItem.mockRestore()
+        wrapper.unmount()
+    })
+
     it("keeps the composer editable when chat is denied, with the reason, Copy and no answer button", async () => {
         const question = "❓ **Q1** - **Deploy**: Choose.\na) Canary\n➡️ a: Safe"
         const view: TranscriptView = {...transcript, chat: {available: false, code: "permission_denied", message: "Agent chat is disabled"}, entries: [{kind: "assistant", id: "question", timestamp: null, model: "m", html: "<p>Deploy: Choose.</p>", text: question}]}

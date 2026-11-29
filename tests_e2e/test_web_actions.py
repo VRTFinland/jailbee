@@ -239,9 +239,15 @@ def test_action_host_policy_refusal_is_a_failed_notification(
     server.push(snapshot("alpha-one"))
     trigger = page.locator("button.quick-trigger")
     expect(trigger.locator('.menu-button-dot[data-severity="failed"]')).to_be_visible()
+    expect(page.locator(".action-announcer[aria-live=polite]")).to_have_text(
+        "Action refused: Command refused by remote.web.commands"
+    )
     sheet = open_notifications(page)
     expect(sheet).to_contain_text("Command refused by remote.web.commands")
     expect(page.get_by_text("restart alpha-one completed", exact=True)).to_have_count(0)
+    page.get_by_role("button", name="Close notifications").click()
+    expect(sheet).to_be_hidden()
+    expect(trigger).to_be_focused()
 
 
 def test_card_selection_runs_one_bulk_batch_through_real_socket(

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, reactive, watch} from 'vue'
+import {computed, nextTick, reactive, watch} from 'vue'
 import {settings} from '../settings'
 import {useDashboard} from '../dashboard'
 import Dialog from './ui/Dialog.vue'
@@ -25,13 +25,25 @@ const chips = computed<{value: NotificationFilter; label: string; count?: number
         {value: 'questions', label: 'Questions', count: summary.questions}, {value: 'failed', label: 'Failed', count: summary.failed}]
 })
 const MARK_LABELS: Record<NotificationKind, string> = {running: 'running', question: 'question', failed: 'failed', done: 'finished'}
-// What the open sheet holds is read: the menu button's dot ignores it.
-watch([rows, () => dashboard?.state.questionQueueOpen], () => {
+// What the open sheet shows is read: the menu button's dot ignores it. Rows
+// the filter hides stay unread.
+watch([shown, () => dashboard?.state.questionQueueOpen], () => {
     if (!dashboard?.state.questionQueueOpen) return
     const seen = new Set(dashboard.state.seenNotifications)
-    const fresh = rows.value.map(seenKey).filter(key => !seen.has(key))
+    const fresh = shown.value.map(seenKey).filter(key => !seen.has(key))
     if (fresh.length) dashboard.state.seenNotifications = [...seen, ...fresh]
 }, {immediate: true})
+// Opened from the menu, the sheet has no trigger of its own: closing it
+// returns focus to the menu (⋮) button unless another surface took it.
+watch(() => dashboard?.state.questionQueueOpen, async (open, wasOpen) => {
+    if (open || !wasOpen) return
+    await new Promise(resolve => setTimeout(resolve, 0))
+    await nextTick()
+    const focused = document.activeElement
+    if (focused && focused !== document.body && focused.isConnected) return
+    if (document.querySelector('[role="dialog"], [role="menu"]')) return
+    document.querySelector<HTMLElement>('button.quick-trigger')?.focus({preventScroll: true})
+})
 function showLog(entry_id: number) {
     if (!dashboard) return
     dashboard.state.expandedActions[entry_id] = true

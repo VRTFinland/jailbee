@@ -100,3 +100,15 @@ export function activityParts(summary: NotificationSummary): string[] {
 export function questionsText(count: number): string {
     return `${count} ${count === 1 ? 'question' : 'questions'} waiting`
 }
+
+/** What a screen reader hears when actions observed running end: "<command> finished" or "<command> failed: <why>". */
+export function endedActions(before: ActionEntry[], after: ActionEntry[]): string[] {
+    const wasOpen = new Set(before.filter(entry => !['done', 'failed'].includes(entryKind(entry))).map(entry => entry.entry_id))
+    return after.filter(entry => wasOpen.has(entry.entry_id)).flatMap(entry => {
+        const kind = entryKind(entry)
+        const command = entry.argv.join(' ')
+        if (kind === 'done') return [`${command} finished`]
+        if (kind === 'failed') return [`${command} failed${entry.error || entry.refused ? `: ${entry.error || entry.refused}` : ''}`]
+        return []
+    })
+}

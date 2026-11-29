@@ -18,7 +18,7 @@ it('offers the card actions in the conversation and displays their shared confir
     reloadSettings()
     let handlers!: SocketHandlers
     const sent: ClientMessage[] = []
-    const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send: message => sent.push(message)} })
+    const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send: message => { sent.push(message) }} })
     dashboard.start()
     const items = [
         {id: 'opaque-stop', label: 'Stop', section: 'Lifecycle', danger: true},
