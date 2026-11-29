@@ -498,7 +498,7 @@ HTTP(S) links open in a new tab. In an attributed transcript, path links and
 path-like inline code open container files in a drawer. Relative paths use the
 session working directory; absolute and `~/` paths work too. Markdown file links
 resolve relative to that file's folder. Line targets include `#L42`, `#L42-L50`,
-`:42` and `:42:7` (column ignored). **Files** on a running container opens a
+`:42` and `:42:7` (column ignored). **Files** (container menu or page) on a running container opens a
 folder browser at its checkout; the drawer can be minimized or maximized, opens
 maximized on phones, and browser Back traverses opened files. Markdown supports
 rendered and source views; large or binary files can be downloaded within the limit.

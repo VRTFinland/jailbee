@@ -7,6 +7,8 @@ import {createAppRouter} from "../../router"
 import {PROTOCOL_VERSION, type ClientMessage, type ContainerRow} from "../../protocol"
 import ContainerCard from "./ContainerCard.vue"
 import SettingsPanel from "../SettingsPanel.vue"
+import {getByRole} from "@testing-library/dom"
+import {MENU_SECTIONS} from "../../test-fixtures"
 
 const row: ContainerRow = {
     name: "alpha", agent: "waiting", state: "Running", phase: null,
@@ -23,12 +25,74 @@ function render(value: ContainerRow) {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); document.body.innerHTML = "" })
 
 describe("Container card files", () => {
-    it("disables the Files button for a stopped container", () => {
-        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
-        dashboard.state.fileRoots = [{name: "alpha", path: "/repo", state: "Stopped"}]
-        const card = mount(ContainerCard, {props: {row: {...row, state: "Stopped"}}, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
-        const button = card.get('button[title="Container stopped"]')
-        expect(button.attributes("disabled")).toBeDefined()
+    const sections = MENU_SECTIONS
+    function menuItems(state: "Running" | "Stopped") {
+        return [
+            {id: "files", label: "Files", section: "Open", danger: false, icon: "files", view: "files" as const, ...(state === "Running" ? {} : {disabled: true})},
+            {id: "sessions", label: "Sessions", section: "Open", danger: false, icon: "sessions", view: "sessions" as const},
+            {id: "destroy", label: "Destroy", section: "Lifecycle", danger: true, icon: "destroy"},
+        ]
+    }
+    async function mountCard(state: "Running" | "Stopped", actionsDisabled = false) {
+        const sent: ClientMessage[] = []
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send(message: ClientMessage) { sent.push(message) }}))
+        dashboard.state.fileRoots = [{name: "alpha", path: "/home/dev/alpha", state}]
+        dashboard.state.actionsDisabled = actionsDisabled
+        dashboard.state.actionMenus = {alpha: menuItems(state)}
+        dashboard.state.menuSections = sections
+        const stub = {template: "<div />"}
+        const router = createRouter({history: createMemoryHistory(), routes: [
+            {path: "/", name: "front", component: stub},
+            {path: "/containers/:name", name: "container", component: stub},
+            {path: "/containers/:name/files/:path(.*)*", name: "container-files", component: stub},
+        ]})
+        await router.push("/")
+        const card = mount(ContainerCard, {props: {row: {...row, state}}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        return {card, router, sent}
+    }
+
+    it("has no Files button of its own", async () => {
+        const {card} = await mountCard("Running")
+        expect(card.findAll("button").filter(button => button.text() === "Files")).toEqual([])
+        card.unmount()
+    })
+
+    it("opens the container's files from the Files menu item while running", async () => {
+        const {card, router, sent} = await mountCard("Running")
+        await card.get('[aria-label="Actions for alpha"]').trigger("click")
+        await flushPromises()
+        ;(getByRole(document.body, "menuitem", {name: "Files"}) as HTMLElement).click()
+        await flushPromises()
+        expect(router.currentRoute.value.name).toBe("container-files")
+        expect(router.currentRoute.value.params).toEqual({name: "alpha", path: ["home", "dev", "alpha"]})
+        expect(sent.filter(message => message.type === "run_menu_item")).toEqual([])
+        card.unmount()
+    })
+
+    it("disables the Files menu item for a stopped container", async () => {
+        const {card} = await mountCard("Stopped")
+        await card.get('[aria-label="Actions for alpha"]').trigger("click")
+        await flushPromises()
+        expect(getByRole(document.body, "menuitem", {name: "Files"}).getAttribute("aria-disabled")).toBe("true")
+        card.unmount()
+    })
+
+    it("opens the container's sessions from the Sessions menu item", async () => {
+        const {card, router} = await mountCard("Running")
+        await card.get('[aria-label="Actions for alpha"]').trigger("click")
+        await flushPromises()
+        ;(getByRole(document.body, "menuitem", {name: "Sessions"}) as HTMLElement).click()
+        await flushPromises()
+        expect(router.currentRoute.value.name).toBe("container")
+        expect(router.currentRoute.value.params).toEqual({name: "alpha"})
+        card.unmount()
+    })
+
+    it("keeps the view items reachable when commands are disabled", async () => {
+        const {card} = await mountCard("Running", true)
+        await card.get('[aria-label="Actions for alpha"]').trigger("click")
+        await flushPromises()
+        expect(getByRole(document.body, "menuitem", {name: "Files"})).toBeTruthy()
         card.unmount()
     })
 })

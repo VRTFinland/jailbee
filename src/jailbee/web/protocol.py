@@ -39,7 +39,9 @@ from jailbee.state_service.protocol import UserNotification
 # 22 adds service-produced user notifications, scoped resolution and generic
 #    per-connection notification visibility.
 # 23 adds menu item icon keys and menu section descriptors.
-PROTOCOL_VERSION = 23
+# 24 adds disabled menu items, Files/Sessions container view items, and container
+#    view items in a commands-disabled menu.
+PROTOCOL_VERSION = 24
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""

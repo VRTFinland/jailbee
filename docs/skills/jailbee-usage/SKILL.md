@@ -1048,7 +1048,7 @@ typed in the terminal; Claude replaces its ghost suggestion. The web transcript
 reader displays pasted Claude user images as lazy thumbnails; open one to see
 it full size and close it to return to the same place. PNG, JPEG, GIF and WebP
 transcript images are supported. Separately, the web file reader opens container
-files from transcript links or the **Files** button; see the
+files from transcript links or the container menu's **Files** item; see the
 [web dashboard reference](references/commands.md#web-dashboard). The reader
 uses the same send when
 `remote.web.agent_chat` is enabled. Unset, it follows `commands.mode` (off for
