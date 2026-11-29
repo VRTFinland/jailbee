@@ -20,7 +20,7 @@ defineEmits<{select: [value: string]; open: [label: string]}>()
 
 <template>
     <template v-for="(row, index) in rows" :key="`${row.kind}:${row.kind === 'item' ? row.entry.value : row.label}:${index}`">
-        <MenuRow v-if="row.kind === 'heading'" class="menu-row menu-heading" role="heading" aria-level="2" :section-start="row.divider || (index === 0 && leadingDivider)">{{ row.label }}</MenuRow>
+        <MenuRow v-if="row.kind === 'heading'" class="menu-row" heading :section-start="row.divider || (index === 0 && leadingDivider)">{{ row.label }}</MenuRow>
         <MenuRow v-else-if="row.kind === 'submenu'" action type="button" class="menu-row submenu-row" :icon="row.entry.icon" :data-submenu="row.label"
             :section-start="row.divider || (index === 0 && leadingDivider)" @click="$emit('open', row.label)">
             <span class="submenu-label">{{ row.label }}</span><Icon name="forward" size="small" />
@@ -31,7 +31,6 @@ defineEmits<{select: [value: string]; open: [label: string]}>()
 </template>
 
 <style scoped>
-.menu-heading { color: var(--md-on-surface-variant); font-size: var(--md-type-label-small-size); font-weight: var(--md-type-label-small-weight); }
 .submenu-label { flex: 1; min-width: 0; }
 .menu-badge { margin-left: auto; color: var(--md-on-surface-variant); font-size: var(--md-type-label-small-size); }
 </style>

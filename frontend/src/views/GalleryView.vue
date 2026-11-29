@@ -470,6 +470,7 @@ function typeStyle(token: string): Record<string, string> {
                             <Dialog title="Quick preferences" placement="popover" preserve-scroll hide-header close-label="Close preferences">
                                 <template #trigger><Button>Open preferences</Button></template>
                                 <MenuRow><Field label="Device name" model-value="Reading tablet" /></MenuRow>
+                                <MenuRow heading>Containers</MenuRow>
                                 <MenuRow action selected>Light theme</MenuRow>
                                 <MenuRow action current>Current session</MenuRow>
                                 <MenuRow as="label"><span>Follow new messages</span><Switch label="Follow new messages" :model-value="true" /></MenuRow>
