@@ -263,11 +263,18 @@ describe("agent composer", () => {
         await w.get('[aria-label="Hide composer"]').trigger('click')
         w.unmount()
     })
-    it("focuses the message field once it is enabled after opening while unavailable", async () => {
+    it("focuses the still-editable message field at once when opened while unavailable", async () => {
         const w = mount(AgentComposer, {attachTo: document.body, props: {available: false, reason: "Connecting", initialExpanded: false}})
         await w.get('[aria-label="Message agent"]').trigger('click')
+        expect(w.get('textarea').attributes('disabled')).toBeUndefined()
+        expect(document.activeElement).toBe(w.get('textarea').element)
+        w.unmount()
+    })
+    it("focuses the message field once it is enabled after opening while a send is in flight", async () => {
+        const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, sending: true, initialExpanded: false}})
+        await w.get('[aria-label="Message agent"]').trigger('click')
         expect(w.get('textarea').attributes('disabled')).toBeDefined()
-        await w.setProps({available: true})
+        await w.setProps({sending: false})
         await nextTick()
         expect(document.activeElement).toBe(w.get('textarea').element)
         w.unmount()
@@ -275,36 +282,51 @@ describe("agent composer", () => {
     it("leaves focus where the user moved it when the field is enabled later", async () => {
         const other = document.createElement('button')
         document.body.append(other)
-        const w = mount(AgentComposer, {attachTo: document.body, props: {available: false, initialExpanded: false}})
+        const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, sending: true, initialExpanded: false}})
         await w.get('[aria-label="Message agent"]').trigger('click')
         other.focus()
-        await w.setProps({available: true})
+        await w.setProps({sending: false})
         await nextTick()
         expect(document.activeElement).toBe(other)
         w.unmount()
         other.remove()
     })
-    it("keeps focus on another composer control the user moved to while connecting", async () => {
-        const w = mount(AgentComposer, {attachTo: document.body, props: {available: false, initialExpanded: false}})
+    it("keeps focus on another composer control the user moved to while sending", async () => {
+        const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, sending: true, initialExpanded: false}})
         await w.get('[aria-label="Message agent"]').trigger('click')
         const hide = w.get<HTMLButtonElement>('[aria-label="Hide composer"]').element
         hide.focus()
-        await w.setProps({available: true})
+        await w.setProps({sending: false})
         await nextTick()
         expect(document.activeElement).toBe(hide)
         w.unmount()
     })
-    it("gives focus back to the field after a brief loss of availability", async () => {
+    it("gives focus back to the field after it was briefly disabled by a send", async () => {
+        const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: false}})
+        await w.get('[aria-label="Message agent"]').trigger('click')
+        const field = w.get('textarea').element
+        expect(document.activeElement).toBe(field)
+        await w.setProps({sending: true})
+        // A disabled control loses focus; jsdom does not blur it on its own.
+        field.blur()
+        await w.setProps({sending: false})
+        await nextTick()
+        expect(document.activeElement).toBe(field)
+        w.unmount()
+    })
+    it("does not take focus back after the user left the still-editable field while unavailable", async () => {
         const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: false}})
         await w.get('[aria-label="Message agent"]').trigger('click')
         const field = w.get('textarea').element
         expect(document.activeElement).toBe(field)
         await w.setProps({available: false})
-        // A disabled control loses focus; jsdom does not blur it on its own.
+        expect(field.disabled).toBe(false)
+        expect(document.activeElement).toBe(field)
+        // The user clicks into the page while chat is unavailable.
         field.blur()
         await w.setProps({available: true})
         await nextTick()
-        expect(document.activeElement).toBe(field)
+        expect(document.activeElement).toBe(document.body)
         w.unmount()
     })
     it("sends on Enter but not Shift+Enter or IME composition", async () => {
