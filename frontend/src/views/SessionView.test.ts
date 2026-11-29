@@ -212,7 +212,7 @@ describe("SessionView", () => {
         expect(wrapper.text()).toContain("2026-report.txt")
         expect(wrapper.text()).not.toContain(path)
         expect(wrapper.find('a[href*="jailbee-uploads"]').exists()).toBe(false)
-        expect(wrapper.find('img').exists()).toBe(false)
+        expect(wrapper.find('.page img').exists()).toBe(false)
     })
     it("keeps non-trailing and non-user attachment text literal while grouping consecutive uploads", async () => {
         const one = "/tmp/jailbee-uploads/s-1/123-deadbeef-123-notes.txt"

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import TitleBar from "../components/TitleBar.vue"
 import ContainerFilter from "../components/ContainerFilter.vue"
-import Button from "../components/ui/Button.vue"
+import IconButton from "../components/ui/IconButton.vue"
 import {computed, ref} from "vue"
 import RepoList from "../components/RepoList.vue"
 import PageNav from "../components/PageNav.vue"
@@ -30,7 +30,7 @@ const connected = computed(() => dashboard?.state.connected ?? false)
     <div>
         <TitleBar @readable-top="readableTop = $event" title="JailBee" context="containers"><ContainerFilter /></TitleBar>
         <div class="page">
-            <Button v-if="eink" class="refresh" variant="text" @click="refresh">Refresh</Button>
+            <IconButton v-if="eink" class="refresh" icon="refresh" label="Refresh" @click="refresh" />
 
             <p v-if="!connected" class="notice">Connecting…</p>
             <p v-else-if="status" class="notice">{{ status }}</p>

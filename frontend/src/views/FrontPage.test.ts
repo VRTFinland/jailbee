@@ -143,7 +143,7 @@ describe("FrontPage", () => {
 
     it("starts the navigation hierarchy at JailBee without duplicate ancestor levels", () => {
         const {wrapper} = setup()
-        expect(wrapper.findAll('nav[aria-label="Breadcrumb"] a')).toHaveLength(0)
+        expect(wrapper.findAll('nav[aria-label="Breadcrumb"] a:not(.logo)')).toHaveLength(0)
         expect(wrapper.get('nav h1').text()).toBe('JailBee')
         wrapper.unmount()
     })
@@ -223,7 +223,8 @@ describe("FrontPage", () => {
         const openSettings = vi.fn()
         const {wrapper} = setup(60_000, openSettings)
         await flushPromises()
-        expect(wrapper.get('header [aria-label="Container filter: Active"]').text()).toContain("Active")
+        expect(wrapper.get('header [aria-label="Container filter: Active"]').text()).toBe("")
+        expect(wrapper.find("header [data-filter-dot]").exists()).toBe(true)
         expect(wrapper.find(".bar").exists()).toBe(false)
         expect(wrapper.text()).not.toContain("Showing:")
         expect(wrapper.text()).not.toContain("Log out")
