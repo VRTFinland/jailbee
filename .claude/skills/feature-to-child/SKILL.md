@@ -91,6 +91,7 @@ uv run mypy src/
 uv run ruff check src/ tests/
 uv run ruff format --check src/ tests/
 make web-e2e        # only if the feature touched frontend/ or src/jailbee/web/
+make web-e2e-full   # instead, for visual changes (styles, tokens, primitives, gallery)
 ```
 
 **Done when** all of them are clean.

@@ -147,12 +147,18 @@ uv run pytest -n auto        # same, across every core (~2x, messier output)
 uv run pytest -xvs           # stop on first failure, verbose
 uv run pytest tests/test_X.py # single file
 make web-test                # browser app unit tests (Vitest; needs Node)
-make web-e2e                 # web dashboard end-to-end suite in Chrome (needs Node)
+make web-e2e                 # web dashboard end-to-end suite in Chrome, everyday tier (needs Node)
+make web-e2e-full            # every e2e test, incl. the gallery pixel snapshots (CI runs this)
 ```
 
 A change to the browser app (`frontend/`) or the web server package
 (`src/jailbee/web/`) runs `make web-e2e` before it is done; the ordinary
-pytest suite does not cover the browser.
+pytest suite does not cover the browser. Run `make web-e2e-full` instead when
+the change is visual (styles, design tokens, primitives, `GalleryView.vue`),
+touches the gallery capture or comparison code in `tests_e2e/`, or prepares a
+release: only the full tier compares the gallery screenshots (marker
+`snapshots`, about two thirds of the suite's cost). Add `E2E_ARGS='-n 4'` to
+either for parallel workers.
 
 Browser app UI work follows the design guide [`frontend/DESIGN.md`](frontend/DESIGN.md).
 

@@ -13,6 +13,11 @@ from playwright.sync_api import Locator, Page, expect
 
 from tests_e2e.image_snapshots import assert_image_matches
 
+# The full tier only (`make web-e2e-full`): one case is ~90 s even on an idle
+# worker, mostly Chrome capturing beyond the viewport of the 24-panel gallery,
+# and a loaded host can more than triple that.
+pytestmark = [pytest.mark.snapshots, pytest.mark.timeout(600)]
+
 
 def capture_overlay(page: Page, overlay: Locator) -> bytes:
     """Crop a visible portal from the viewport without moving fixed layers."""

@@ -5,6 +5,27 @@ for this suite. The latter builds the production app, type-checks the suite
 and drives a fresh real dashboard server in the installed Chrome. No live
 Incus or agent is needed. Dependencies belong to the `e2e` uv group.
 
+## Tiers
+
+`make web-e2e` is the everyday tier: every test except the gallery screenshot
+comparisons in `test_gallery_snapshots.py` (marker `snapshots`).
+`make web-e2e-full` runs every test, and is what CI runs. Use it for visual
+changes (styles, design tokens, primitives, `GalleryView.vue`), for changes to
+the capture or comparison code (`test_gallery_snapshots.py`,
+`image_snapshots.py`), and before a release.
+
+The snapshot tier is about two thirds of the suite's cost: one gallery case
+takes about 90 s even on an idle worker, most of it in Chrome's
+`captureBeyondViewport` screenshots of the 24-panel `/ui` page (about 2 s per
+group). A cheaper capture path (a viewport screenshot when a group fits, or
+hiding the other panels) changes text rasterization in some references, so
+it would mean regenerating them; the capture path stays as described below.
+
+Both tiers pass `--dist worksteal`, so with `E2E_ARGS='-n 4'` an idle worker
+takes tests still queued on a busy one. Under the default `--dist load`, the
+last long gallery cases once queued on one worker, which then ran for 55
+minutes after the others had finished.
+
 ## Gallery screenshot references
 
 `test_gallery_snapshots.py` compares every group of the labelled gallery
@@ -60,7 +81,7 @@ For an intentional design change:
 ```bash
 make web-e2e-snapshots
 # Review the changed PNGs, then verify without updating:
-make web-e2e
+make web-e2e-full
 ```
 
 The regeneration target builds the app and runs only the twenty-four capture
@@ -71,7 +92,7 @@ deterministic PNG compression. Lossy quantisation (pngquant) is not used: its
 error would exceed the mean cap. It never touches application source; build/dependency output stays gitignored and
 Playwright's output uses a temporary directory, leaving existing failure
 evidence untouched. It does not update references during ordinary
-`make web-e2e` runs. Review the images and commit them with the design change.
+`make web-e2e-full` runs. Review the images and commit them with the design change.
 When adding primitives, put their variants/states into a `.group` (with a
 `.group-title`) of the gallery's labelled panels; a new group is captured
 automatically after regeneration. A reference left by a removed or renamed

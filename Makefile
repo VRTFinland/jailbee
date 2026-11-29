@@ -1,5 +1,5 @@
 .PHONY: install install-gui install-web install-skill check build publish-testpypi \
-        changelog release site site-check docs-serve web web-test web-e2e web-e2e-snapshots web-e2e-sweep web-corpus shots webshots
+        changelog release site site-check docs-serve web web-test web-e2e web-e2e-full web-e2e-snapshots web-e2e-sweep web-corpus shots webshots
 
 # Use bash for recipe lines — the `release` target relies on bash features
 # (`set -euo pipefail`, `read -r -p`) that /bin/sh does not provide.
@@ -82,14 +82,25 @@ web-test:
 # which neither the ordinary suite nor the CI matrix installs. A failing
 # test's Playwright trace and screenshot land in $(E2E_OUTPUT) (gitignored).
 # Pass more pytest arguments with E2E_ARGS, e.g. `make web-e2e E2E_ARGS=-x`.
+#
+# Two tiers. `web-e2e` is the everyday run: everything except the gallery
+# pixel comparisons (marker `snapshots`), which are most of the suite's cost.
+# `web-e2e-full` runs every test; CI uses it, and so does any visual change
+# (styles, tokens, primitives, the gallery) or capture-code change, and a release.
+# With `E2E_ARGS=-n N`, `--dist worksteal` lets an idle worker take tests still
+# queued on a busy one, so a run of long gallery cases cannot pile up on one worker.
 E2E_OUTPUT ?= _build/e2e-results
+E2E_MARK ?= not snapshots
 web-e2e:
 	@command -v npm >/dev/null 2>&1 || { echo "error: npm not found; the e2e suite needs the browser app built (Node.js 22.22+ or 24.15+ and npm)" >&2; exit 1; }
 	$(MAKE) web
 	MYPYPATH=src uv run --group e2e mypy tests_e2e
-	uv run --group e2e pytest tests_e2e -q --timeout 300 \
+	uv run --group e2e pytest tests_e2e -q --timeout 300 --dist worksteal \
 		--tracing retain-on-failure --screenshot only-on-failure \
-		--output $(E2E_OUTPUT) $(E2E_ARGS)
+		--output $(E2E_OUTPUT) $(if $(E2E_MARK),-m "$(E2E_MARK)") $(E2E_ARGS)
+
+web-e2e-full:
+	$(MAKE) web-e2e E2E_MARK=
 
 # Accept intentional gallery changes. Only the gallery tests run, with no
 # Playwright artifacts or pytest cache writes. Only gallery groups that no
