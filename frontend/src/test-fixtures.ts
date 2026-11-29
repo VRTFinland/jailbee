@@ -20,6 +20,8 @@ export const MENU_SECTIONS: MenuSection[] = [
     {path: "Repository/Maintenance", label: "", icon: "doctor", kind: "group"},
     {path: "Repository/Base image", label: "", icon: "base-build", kind: "group"},
     {path: "Containers", label: "Containers", icon: "stop-all", kind: "group"},
+    {path: "Views", label: "", icon: "notifications", kind: "group"},
+    {path: "Settings", label: "", icon: "settings", kind: "group"},
 ]
 
 /** A deliberately out-of-peer-order orchestration snapshot from the web protocol. */

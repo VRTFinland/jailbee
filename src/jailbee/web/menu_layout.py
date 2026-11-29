@@ -57,6 +57,9 @@ SECTIONS: tuple[SectionSpec, ...] = (
 # The repository menu: create, configure, maintain, then the base image. Its
 # paths sit under "Repository/" so they never meet a container path.
 REPOSITORY_SECTIONS: tuple[SectionSpec, ...] = (
+    # No item names "Repository" itself: this describes the parent of the
+    # paths below as a heading-less group (an undescribed parent would render
+    # as a "Repository" submenu).
     _spec("Repository", "new", "group", ""),
     _spec("Repository/Create", "new", "group", ""),
     _spec("Repository/Configure", "config", "group", ""),
@@ -64,9 +67,20 @@ REPOSITORY_SECTIONS: tuple[SectionSpec, ...] = (
     _spec("Repository/Base image", "base-build", "group", ""),
 )
 
-# The global menu: the all-container actions under a heading; the rest
-# (notifications, accounts, help) are unsectioned rows after it.
-GLOBAL_SECTIONS: tuple[SectionSpec, ...] = (_spec("Containers", "stop-all", "group"),)
+# The global menu: the all-container actions under a heading, then the views
+# (notifications, accounts) and the settings rows (the browser adds its own
+# Settings and Keyboard shortcuts there, before Help) as heading-less groups.
+GLOBAL_SECTIONS: tuple[SectionSpec, ...] = (
+    _spec("Containers", "stop-all", "group"),
+    _spec("Views", "notifications", "group", ""),
+    _spec("Settings", "settings", "group", ""),
+)
+_GLOBAL_SECTION = {
+    "global-resume": "Containers",
+    "global-stop-all": "Containers",
+    "global-queue": "Views",
+    "global-accounts": "Views",
+}
 
 _REPOSITORY_SECTION = {
     "new": "Repository/Create",
@@ -87,8 +101,8 @@ def repository_section(verb: str) -> str:
 
 
 def global_section(verb: str) -> str:
-    """The global menu section path of ``verb``; "" is an unsectioned row."""
-    return "Containers" if verb in {"global-resume", "global-stop-all"} else ""
+    """The global menu section path of ``verb``."""
+    return _GLOBAL_SECTION.get(verb, "Settings")
 
 
 # The global menu's display order; verbs not listed keep their order after these.

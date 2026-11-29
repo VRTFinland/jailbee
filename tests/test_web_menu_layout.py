@@ -233,7 +233,7 @@ def test_repository_menu_is_grouped_create_configure_maintain_base_image() -> No
     assert repository_section("base-build") == "Repository/Base image"
 
 
-def test_global_menu_groups_container_actions_first_and_help_last() -> None:
+def test_global_menu_groups_containers_then_views_then_settings() -> None:
     from dataclasses import replace
 
     from tests.web_fakes import repo_group, snapshot_of
@@ -256,9 +256,9 @@ def test_global_menu_groups_container_actions_first_and_help_last() -> None:
     assert [(i["label"], i["section"]) for i in items] == [
         ("Resume…", "Containers"),
         ("Stop all…", "Containers"),
-        ("Notifications", ""),
-        ("Accounts", ""),
-        ("Help", ""),
+        ("Notifications", "Views"),
+        ("Accounts", "Views"),
+        ("Help", "Settings"),
     ]
     sections = {s["path"]: s for s in menus["sections"]}
     assert sections["Containers"] == {
@@ -267,3 +267,7 @@ def test_global_menu_groups_container_actions_first_and_help_last() -> None:
         "icon": "stop-all",
         "kind": "group",
     }
+    # Views and settings are heading-less groups: dividers, no headings.
+    for path in ("Views", "Settings"):
+        assert sections[path]["kind"] == "group"
+        assert sections[path]["label"] == ""
