@@ -755,10 +755,10 @@ class ClaudeSource:
     def read_from(self, path: Path, offset: int) -> ReadResult:
         read = _read_bytes(path, offset)
         if read is None:
-            return ReadResult((), offset)
+            return ReadResult((), offset, offset)
         offset, data = read
         complete = data[: data.rfind(b"\n") + 1]
-        return ReadResult(tuple(_parse(complete, offset)), offset + len(complete))
+        return ReadResult(tuple(_parse(complete, offset)), offset + len(complete), offset)
 
 
 register(ClaudeSource(), "claude-jb")

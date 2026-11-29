@@ -230,7 +230,10 @@ class BrowserActions:
         snapshot = self.ctx.hub.latest()
         result: dict[str, tuple[list[tuple[str, str]], frozenset[str]]] = {}
         for group in snapshot.groups if snapshot else []:
-            if not self.ctx.scope.allows(group.prefix):
+            if (
+                not self.ctx.scope.allows(group.prefix)
+                or group.prefix in self.ctx.deps.action_policy.excluded_repos
+            ):
                 continue
             for container in group.containers:
                 leaves = [("Sessions", SESSIONS_VERB)]

@@ -135,6 +135,10 @@ class ReadResult:
     offset: int
     """Byte offset just past the last complete line consumed. A partial trailing
     line is not consumed: the next read from `offset` picks it up."""
+    start: int = 0
+    """Byte offset the read began at. A `read_from` normally starts at the
+    offset asked for, but restarts at 0 when the file was replaced by a shorter
+    one, so a caller extending earlier entries checks this first."""
 
 
 @dataclass(frozen=True)
