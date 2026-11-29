@@ -298,11 +298,16 @@ def test_card_selection_runs_one_bulk_batch_through_real_socket(
     expect(queue.get_by_text("done · alpha-two", exact=True)).to_be_visible()
 
 
-def test_default_policy_hides_card_actions(server: E2EServer, page: Page) -> None:
+def test_default_policy_leaves_only_views_in_the_card_menu(server: E2EServer, page: Page) -> None:
     server.push(snapshot("alpha-one"))
     log_in_with_pin(page, server.url, server.pin.current)
     expect(page.locator('[data-container="alpha-one"]')).to_be_visible()
-    expect(page.get_by_role("button", name="Actions for alpha-one", exact=True)).to_have_count(0)
+    # Commands are off, but the card menu stays: it holds the browser views
+    # (Files moved into it), and nothing else.
+    page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
+    menu = page.get_by_role("menu")
+    expect(menu.get_by_role("menuitem")).to_have_text(["Files", "Sessions"])
+    page.keyboard.press("Escape")
     expect(page.locator(".menu-button-dot, .menu-button-ring")).to_have_count(0)
 
 
