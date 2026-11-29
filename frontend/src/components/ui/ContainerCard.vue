@@ -330,7 +330,7 @@ function bytes(value: number | null): string {
 .context[data-level="high"] { color: var(--md-indicator-load-hi); }
 .git-ahead { color: var(--md-indicator-git-ahead); }
 .git-behind { color: var(--md-indicator-git-behind); }
-.sync-fallback { color: var(--md-indicator-load-mid); }
+.sync-fallback { color: var(--md-on-surface-variant); }
 .pr { color: var(--md-indicator-pr); }
 .network { color: var(--md-indicator-network); }
 .load-word { display: none; margin-left: var(--md-space-4); }
