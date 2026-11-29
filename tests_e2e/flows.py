@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from playwright.sync_api import expect
 
 if TYPE_CHECKING:
-    from playwright.sync_api import Page
+    from playwright.sync_api import Locator, Page
 
 
 DERIVED_DEVICE = "Chrome on"
@@ -69,10 +69,23 @@ def reveal_setting(page: Page, role: str, name: str) -> None:
         return
     open_quick_settings(page)
     panel = page.get_by_role("dialog", name="Quick settings")
+    target = panel.get_by_role(role, name=name, exact=True)  # type: ignore[arg-type]  # Shared role-based step.
+    if (role, name) in FILTER_CHOICES and not target.is_visible():
+        # The filter choices sit behind the global menu's "Show: …" row.
+        show = panel.locator('[data-action="filter"]')
+        _page_to(panel, show)
+        show.click()
+    _page_to(panel, target)
+
+
+FILTER_CHOICES = {("button", "All"), ("button", "Running"), ("button", "Active")}
+
+
+def _page_to(panel: Locator, target: Locator) -> None:
+    """Turn the quick menu's e-ink pages from the first until ``target`` shows."""
     previous = panel.get_by_role("button", name="Previous settings page")
     while previous.is_visible() and previous.is_enabled():
         previous.click()
-    target = panel.get_by_role(role, name=name, exact=True)  # type: ignore[arg-type]  # Shared role-based step.
     while not target.is_visible():
         next_page = panel.get_by_role("button", name="Next settings page")
         if not next_page.is_visible():

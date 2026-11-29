@@ -184,7 +184,8 @@ totals; an assistant record whose usage cannot be recovered makes totals unknown
 until the file is truncated or replaced. Context retains the latest real main
 assistant usage even after large tool results or synthetic API errors.
 
-The right-edge **⋮** (Quick settings) menu filters front-page and repository container lists
+The right-edge **⋮** (Quick settings) menu's **Show:** row (under **Containers**,
+naming the current choice) filters front-page and repository container lists
 by **All**, **Running** (Incus state Running), or **Active** (a non-grey
 agent marker in the terminal dashboard: busy, waiting, shell, API errors, or
 idle with a real event less than 30 minutes old). Recent-idle membership is
@@ -297,13 +298,16 @@ menu opens with **Files**, **Sessions** and **Outbox**, then the **Git** and
 **Pull request** sections, the **Network** and **More** submenus (snapshots,
 services, mounts, orchestration, autostart, rename, credential group, base
 branch), and Restart, Stop and Destroy last. In a session or chat,
-the ⋮ menu also has a **Container actions** submenu when commands are enabled;
-it uses the card menu's server-owned actions, confirmations and execution path for
-the session's container, and is hidden under a read-only policy.
-Repository headings offer repository actions, including creating a container,
-Apply, Doctor, Disk usage and Prune. Quick settings adds global actions,
-Accounts, Notifications and Help. Resume appears only when recovery candidates
-exist. Shell, tmux, IDE, browser and app launches, config editors and opening
+the ⋮ menu also has a **Container** submenu with the same grouping; it uses the
+card menu's server-owned actions, confirmations and execution path for the
+session's container, and offers only its browser views (Files, Sessions) under a
+read-only policy.
+Repository headings offer repository actions grouped as creating (New container,
+New from PR), configuring (Egress, Agent, Apply), maintenance (Doctor, Disk usage,
+Prune) and Build base image. On the dashboard the ⋮ menu lists **Containers**
+(Show, Resume, Stop all), then Notifications, Accounts, Settings, Keyboard
+shortcuts and Help; in a session these global actions move to an **Actions**
+submenu. Resume appears only when recovery candidates exist. Shell, tmux, IDE, browser and app launches, config editors and opening
 PRs in a host browser stay terminal-only.
 
 Commands ask their own questions: destroy confirms, rename asks for a name,
@@ -942,8 +946,9 @@ allowed, so the current dashboard only reads.
 ## Themes and display profile
 
 Open **Quick settings** from the **⋮** menu at the right edge of the title bar on any page.
-It contains daily navigation, then plain **Keyboard shortcuts** and **Settings** rows.
-Front-page and repository menus retain their container filters. In the transcript
+It starts with theme, palette and scale buttons, then daily navigation, with
+**Settings** and **Keyboard shortcuts** rows. Front-page and repository menus keep
+the container filter behind their **Show:** row. In the transcript
 reader it starts with up to three other live sessions most recently opened on
 this device, filled by recent activity when needed. Ended sessions are omitted.
 Each row shows the task (or agent name), container and state; selecting it opens
