@@ -9,6 +9,7 @@ import {createMemoryHistory, createRouter} from "vue-router"
 import {createAppRouter} from "../router"
 import type {FrontPageView} from "../protocol"
 import RepoList from "./RepoList.vue"
+import {DASHBOARD} from "../dashboard"
 
 const view: FrontPageView = {
     seq: 1,
@@ -65,22 +66,23 @@ describe("RepoList", () => {
         const group = wrapper.get('[data-family]')
         expect(group.text()).toContain('2 children')
         expect(group.findAll('[data-container]').map(row => row.attributes('data-container'))).toEqual(['parent', 'child', 'sibling'])
-        expect(wrapper.get('[data-container="orphan"]').text()).toContain('child')
+        expect(wrapper.get('[data-container="orphan"] [data-role-icon]').attributes('aria-label')).toBe('Child of parent')
+        expect(wrapper.get('[data-container="child"]').find('[data-role-icon]').exists()).toBe(false)
         expect(wrapper.text()).not.toMatch(/[└⑂]/)
     })
 
-    it("summarizes waiting containers and links to the first waiting session", async () => {
+    it("counts waiting containers in the heading without a page banner", async () => {
         const wrapper = mountList()
         const [first, second] = view.repos[0].containers
         const card = {sessions: [{agent: "codex", state: "waiting", activity_age_seconds: 1}, {agent: "claude", state: "waiting", activity_age_seconds: 2}], cpu: {percent: null, limit_cores: null, load_level: "ok" as const}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok" as const}, git: {ahead: null, behind: null}}
         await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [{...first, agent: "busy", card}, {...second, agent: "error:quota"}]}]}})
-        expect(wrapper.get('a[href="/containers/alpha-1"]').text()).toContain("1 waiting for you")
+        expect(wrapper.text()).not.toContain("1 waiting for you")
         expect(wrapper.get("h2").text()).toContain("1 waiting")
         expect(wrapper.get("h2").text()).not.toContain("working")
         expect(wrapper.get("h2").text()).toContain("1 error")
     })
 
-    it("updates the banner when waiting sessions appear or disappear", async () => {
+    it("updates the heading when waiting sessions appear or disappear", async () => {
         const wrapper = mountList()
         const [first, second] = view.repos[0].containers
         await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [{...first, agent: null}, second]}]}})
@@ -88,12 +90,10 @@ describe("RepoList", () => {
         const sessions = [{agent: "codex", state: "waiting", activity_age_seconds: 1}]
         const card = {sessions, cpu: {percent: null, limit_cores: null, load_level: "ok" as const}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok" as const}, git: {ahead: null, behind: null}}
         await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [{...first, agent: null, card}, {...second, agent: "waiting", card}]}]}})
-        const banner = wrapper.findAll('a[href="/containers/alpha-1"]').find(link => link.text().includes("waiting for you"))!
-        expect(banner.text()).toContain("2 waiting for you")
         expect(wrapper.get("h2").text()).toContain("2 waiting")
     })
 
-    it('uses waiting-first precedence for the ring, banner and heading with mixed sessions', async () => {
+    it('uses waiting-first precedence for the ring and heading with mixed sessions', async () => {
         const wrapper = mountList()
         const first = view.repos[0].containers[0]
         const card = {sessions: [{agent: 'one', state: 'error:quota', activity_age_seconds: 1}, {agent: 'two', state: 'waiting', activity_age_seconds: 2}], cpu: {percent: null, limit_cores: null, load_level: 'ok' as const}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok' as const}, git: {ahead: null, behind: null}}
@@ -103,7 +103,6 @@ describe("RepoList", () => {
         expect(wrapper.get('[data-ring-status]').attributes('data-ring-status')).toBe('waiting')
         expect(wrapper.get('.state-word').text()).toBe('waiting for you')
         expect(wrapper.findComponent({name: 'ListRow'}).props('attention')).toBeFalsy()
-        expect(wrapper.text()).toContain('1 waiting for you')
     })
 
     it("keeps surviving cards in reading order across snapshots and filter changes", async () => {
@@ -216,7 +215,8 @@ describe("RepoList", () => {
             await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [
                 {...view.repos[0].containers[0], state, phase: null, agent: null},
             ]}]}})
-            expect(wrapper.find(".status-chip").exists()).toBe(false)
+            // Only the title row's plain state pill, no separate status chip.
+            expect(wrapper.find(".status-chip:not([data-plain])").exists()).toBe(false)
             expect(wrapper.get(".ring").attributes("aria-label")).toBe("Show details for 1")
             expect(wrapper.get(".state-word").text()).toBe(state.toLowerCase())
         }
@@ -231,8 +231,9 @@ describe("RepoList", () => {
                 active: {visible: [child.name, parent.name], context: [parent.name]}}}
         await wrapper.setProps({view: filteredView})
         await wrapper.get('button[aria-label="Quick settings"]').trigger("click")
+        await wrapper.get('[data-action="filter"]').trigger("click")
         await wrapper.get('button[aria-label="Active"]').trigger("click")
-        expect(wrapper.get('button[aria-label="Active"]').attributes("aria-pressed")).toBe("true")
+        expect(wrapper.get('[data-action="filter"]').text()).toBe("Show: Active")
         expect(wrapper.findAll("section.repo")).toHaveLength(1)
         expect(wrapper.findAll("li.row")[0].attributes("data-context")).toBe("true")
         expect(wrapper.findAll("li.row")[0].classes()).not.toContain("filter-context")
@@ -244,13 +245,36 @@ describe("RepoList", () => {
         expect(wrapper.get('.filter-notice').text()).toBe("Showing: Active · show all")
         expect(wrapper.find('.filters').exists()).toBe(false)
         expect(wrapper.find('.filter-marker').exists()).toBe(false)
+        await wrapper.get('[data-action="filter"]').trigger("click")
         await wrapper.get('button[aria-label="Running"]').trigger("click")
         expect(wrapper.findAll("li.row")).toHaveLength(2)
+        await wrapper.get('[data-action="filter"]').trigger("click")
         await wrapper.get('button[aria-label="All"]').trigger("click")
         expect(wrapper.findAll("section.repo")).toHaveLength(2)
         expect(wrapper.find(".filter-context").exists()).toBe(false)
         expect(wrapper.find(".filter-notice").exists()).toBe(false)
         expect(wrapper.find(".filter-marker").exists()).toBe(false)
+    })
+
+    it.each(["active", "running"] as const)("hides a repository without containers under %s even with repository actions, and shows it under All", async mode => {
+        const dashboard = {getBulkActions() {}, state: {actionsDisabled: false, actionMenus: {}, repositoryMenus: {empty: [{id: "new", label: "New container", section: "", danger: false}], alpha: []}}}
+        const filtered = {...view, filters: {[mode]: {visible: ["alpha-1"], context: [], aggregate: {hidden_repositories: 1, quiet_containers: 1, stopped: 1}}}}
+        updateSettings({containerFilter: mode})
+        const wrapper = mount(RepoList, {props: {view: filtered}, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD as symbol]: dashboard}}})
+        expect(wrapper.findAll("section.repo").map(s => s.attributes("data-repo"))).toEqual(["alpha"])
+        expect(wrapper.get("footer").text()).toContain("1 repository hidden")
+        updateSettings({containerFilter: "all"})
+        await wrapper.vm.$nextTick()
+        expect(wrapper.findAll("section.repo").map(s => s.attributes("data-repo"))).toEqual(["alpha", "empty"])
+    })
+
+    it("keeps a repository that holds only an orchestrator ancestor as context under a filter", async () => {
+        const parent = {...view.repos[0].containers[0], agent: null, state: "Stopped"}
+        const child = {...view.repos[0].containers[1], depth: 1, state: "Running", agent: "busy"}
+        updateSettings({containerFilter: "active"})
+        const wrapper = mount(RepoList, {props: {view: {...view, repos: [{prefix: "alpha", containers: [parent, child]}, {prefix: "beta", containers: [{...parent, name: "beta-1"}]}],
+            filters: {active: {visible: ["alpha-1", "alpha-2", "beta-1"], context: ["beta-1"]}}}}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
+        expect(wrapper.findAll("section.repo").map(s => s.attributes("data-repo"))).toEqual(["alpha", "beta"])
     })
 
     it("lets the front page omit the filter notice without changing repository lists", async () => {
@@ -270,8 +294,10 @@ describe("RepoList", () => {
         await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [parent, ...children]}],
             filters: {active: {visible: [parent.name, "alpha-b"], context: [parent.name]}}}})
         await wrapper.get('button[aria-label="Quick settings"]').trigger("click")
+        await wrapper.get('[data-action="filter"]').trigger("click")
         await wrapper.get('button[aria-label="Active"]').trigger("click")
         expect(wrapper.get('[data-family] [data-container="alpha-b"]').text()).not.toMatch(/[└├⑂]/)
+        await wrapper.get('[data-action="filter"]').trigger("click")
         await wrapper.get('button[aria-label="All"]').trigger("click")
         expect(wrapper.get('[data-family] [data-container="alpha-b"]').text()).not.toMatch(/[└├⑂]/)
     })
@@ -312,7 +338,7 @@ describe("RepoList", () => {
         await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [orphan]}]}})
         const row = wrapper.get("li.row")
         expect(row.classes()).not.toContain("nested")
-        expect(row.text()).toContain("child")
+        expect(row.get("[data-role-icon]").attributes("aria-label")).toBe("Child of missing-parent")
     })
 
     it("finds a listed orchestrator in another repository, including a repo-only view", async () => {
@@ -334,8 +360,9 @@ describe("RepoList", () => {
             orchestrator: null, orchestrator_short_name: "hidden orchestrator", state: "working", runner: null,
         }}
         await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [child]}]}})
-        expect(wrapper.get(".orchestration").text()).toContain("child")
-        expect(wrapper.find(".orchestration a").exists()).toBe(false)
+        const marker = wrapper.get("[data-role-icon]")
+        expect(marker.attributes("aria-label")).toBe("Child of hidden orchestrator")
+        expect(marker.find("a").exists()).toBe(false)
     })
 
     it("groups containers under a heading per repository", () => {
@@ -369,7 +396,7 @@ describe("RepoList", () => {
         expect(rows[0].get('.state-word').text()).toBe("waiting for you")
         expect(rows[0].find('[data-status="waiting"]').exists()).toBe(false)
         expect(rows[1].attributes("data-agent")).toBeUndefined()
-        expect(rows[1].find('.status-chip:not([data-status="stopped"])').exists()).toBe(false)
+        expect(rows[1].find('.status-chip:not([data-status="stopped"]):not([data-plain])').exists()).toBe(false)
     })
 
     it("words an API-error agent state and styles it like a waiting one", async () => {

@@ -12,7 +12,7 @@ from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from jailbee.prompt_channel import Prompt
 from jailbee.state_service.protocol import ActionEntry, ActionQuestion, ActionQuestionResolved
 from tests.web_fakes import snapshot, wait_until
-from tests_e2e.flows import log_in_with_pin
+from tests_e2e.flows import log_in_with_pin, open_notifications
 from tests_e2e.server import E2EServer
 
 
@@ -92,14 +92,18 @@ def test_phone_restarts_from_card_and_observes_completion(
     )
     server.snapshots.only.entries[entry.entry_id] = entry
     server.push(snapshot("alpha-one"))
-    expect(page.get_by_label("Actions: 1 running, 0 need attention", exact=True)).to_be_visible()
+    trigger = page.locator("button.quick-trigger")
+    expect(trigger).to_have_attribute("aria-label", "Quick settings, 1 running")
+    expect(trigger.locator(".menu-button-ring")).to_be_visible()
     server.snapshots.only.entries[entry.entry_id] = replace(
         entry, finished=True, status=0, state="done"
     )
     server.push(snapshot("alpha-one"))
-    expect(
-        page.get_by_role("status").filter(has_text="restart alpha-one completed")
-    ).to_be_visible()
+    expect(trigger).to_have_attribute("aria-label", "Quick settings, 1 finished")
+    expect(trigger.locator(".menu-button-ring")).to_have_count(0)
+    expect(trigger.locator('.menu-button-dot[data-severity="info"]')).to_be_visible()
+    # No transient toast: completion is on the menu button and in the sheet.
+    expect(page.get_by_text("restart alpha-one completed")).to_have_count(0)
 
 
 @pytest.mark.parametrize("profile", ["normal", "eink"])
@@ -158,9 +162,11 @@ def test_show_diff_opens_expanded_safe_output(
     expect(output).to_contain_text("another line")
     dialog.get_by_role("button", name="Continue in background", exact=True).click()
     expect(dialog).to_have_count(0)
-    page.get_by_role("button", name="Open action queue", exact=True).click()
+    open_notifications(page).get_by_role(
+        "button", name="Log for git diff alpha-one", exact=True
+    ).click()
     expect(
-        page.get_by_role("dialog", name="Actions").get_by_label(
+        page.get_by_role("dialog", name="git diff alpha-one").get_by_label(
             "Output for git diff alpha-one", exact=True
         )
     ).to_contain_text("diff --git")
@@ -215,7 +221,7 @@ def test_expanded_output_follows_real_overflow_after_append(
     )
 
 
-def test_action_host_policy_refusal_is_shown_without_success_notice(
+def test_action_host_policy_refusal_is_a_failed_notification(
     make_server: Callable[..., E2EServer], page: Page
 ) -> None:
     server = make_server(
@@ -231,10 +237,17 @@ def test_action_host_policy_refusal_is_shown_without_success_notice(
     request = server.snapshots.only.runs[0]
     server.snapshots.only.rejected[request.entry_id] = "Command refused by remote.web.commands"
     server.push(snapshot("alpha-one"))
-    expect(
-        page.get_by_role("status").filter(has_text="Command refused by remote.web.commands")
-    ).to_be_visible()
+    trigger = page.locator("button.quick-trigger")
+    expect(trigger.locator('.menu-button-dot[data-severity="failed"]')).to_be_visible()
+    expect(page.locator(".action-announcer[aria-live=polite]")).to_have_text(
+        "Action refused: Command refused by remote.web.commands"
+    )
+    sheet = open_notifications(page)
+    expect(sheet).to_contain_text("Command refused by remote.web.commands")
     expect(page.get_by_text("restart alpha-one completed", exact=True)).to_have_count(0)
+    page.get_by_role("button", name="Close notifications").click()
+    expect(sheet).to_be_hidden()
+    expect(trigger).to_be_focused()
 
 
 def test_card_selection_runs_one_bulk_batch_through_real_socket(
@@ -286,25 +299,28 @@ def test_card_selection_runs_one_bulk_batch_through_real_socket(
     server.push(snapshot("alpha-one", "alpha-two", seq=2))
     page.get_by_role("button", name="Close selection", exact=True).click()
     expect(bar).to_have_count(0)
-    page.get_by_role("button", name="Open action queue", exact=True).click()
-    queue = page.get_by_role("dialog", name="Actions", exact=True)
-    expect(queue.get_by_text("alpha-one · From this browser", exact=True)).to_be_visible()
-    expect(queue.get_by_text("alpha-two · From this browser", exact=True)).to_be_visible()
+    queue = open_notifications(page)
+    expect(queue.get_by_text("done · alpha-one", exact=True)).to_be_visible()
+    expect(queue.get_by_text("done · alpha-two", exact=True)).to_be_visible()
 
 
-def test_default_policy_offers_card_actions_without_an_idle_queue_badge(
+def test_default_policy_offers_card_actions_without_an_idle_notification_mark(
     server: E2EServer, page: Page
 ) -> None:
     # remote.web defaults to commands.mode full, as remote.ssh does.
     server.push(snapshot("alpha-one"))
     log_in_with_pin(page, server.url, server.pin.current)
     expect(page.locator('[data-container="alpha-one"]')).to_be_visible()
-    expect(page.get_by_role("button", name="Actions for alpha-one", exact=True)).to_have_count(1)
-    # An empty queue takes no title-bar room; Quick settings > Notifications opens it.
-    expect(page.get_by_role("button", name="Open action queue", exact=True)).to_have_count(0)
+    page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
+    menu = page.get_by_role("menu")
+    # More than the Files and Sessions views that a disabled policy leaves.
+    expect(menu.get_by_role("menuitem").nth(2)).to_be_visible()
+    page.keyboard.press("Escape")
+    # An empty queue marks nothing on the ⋮ menu button.
+    expect(page.locator(".menu-button-dot, .menu-button-ring")).to_have_count(0)
 
 
-def test_disabled_policy_hides_card_actions(
+def test_disabled_policy_leaves_only_views_in_the_card_menu(
     make_server: Callable[..., E2EServer], page: Page
 ) -> None:
     server = make_server(
@@ -313,13 +329,23 @@ def test_disabled_policy_hides_card_actions(
     server.push(snapshot("alpha-one"))
     log_in_with_pin(page, server.url, server.pin.current)
     expect(page.locator('[data-container="alpha-one"]')).to_be_visible()
-    expect(page.get_by_role("button", name="Actions for alpha-one", exact=True)).to_have_count(0)
-    expect(page.get_by_role("button", name="Open action queue", exact=True)).to_have_count(0)
+    # Commands are off, but the card menu stays: it holds the browser views
+    # (Files moved into it), and nothing else.
+    page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
+    menu = page.get_by_role("menu")
+    expect(menu.get_by_role("menuitem")).to_have_text(["Files", "Sessions"])
+    page.keyboard.press("Escape")
+    expect(page.locator(".menu-button-dot, .menu-button-ring")).to_have_count(0)
 
 
-def test_phone_queue_badge_is_an_icon_with_a_count(server: E2EServer, page: Page) -> None:
+def test_phone_menu_button_marks_actions_and_stays_on_screen(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
     page.set_viewport_size({"width": 360, "height": 800})
     log_in_with_pin(page, server.url, server.pin.current)
+    # The page's snapshot source is made when its socket connects, after login.
+    wait_until(lambda: bool(server.snapshots.made))
     for entry_id, state in ((1, "running"), (2, "running"), (3, "failed")):
         server.snapshots.only.entries[entry_id] = ActionEntry(
             entry_id,
@@ -334,18 +360,16 @@ def test_phone_queue_badge_is_an_icon_with_a_count(server: E2EServer, page: Page
             finished=state != "running",
         )
     server.push(snapshot("alpha-one"))
-    badge = page.get_by_label("Actions: 2 running, 1 need attention", exact=True)
-    expect(badge).to_be_visible()
-    # Attention outranks running in the visible count.
-    expect(badge).to_have_text("1")
-    trigger = page.get_by_role("button", name="Open action queue", exact=True)
+    trigger = page.locator("button.quick-trigger")
+    expect(trigger.locator(".menu-button-ring")).to_be_visible()
+    # A failure outranks the running ring in the unread dot.
+    expect(trigger.locator('.menu-button-dot[data-severity="failed"]')).to_be_visible()
     box = trigger.bounding_box()
-    assert box is not None and box["width"] <= 48, box
+    assert box is not None and box["x"] + box["width"] <= 360, box
     assert page.evaluate("document.documentElement.scrollWidth") <= 360
-    menu = page.locator(".title-bar").get_by_role("button", name="Quick settings").bounding_box()
-    assert menu is not None and menu["x"] + menu["width"] <= 360, menu
-    trigger.click()
-    expect(page.get_by_role("dialog", name="Actions", exact=True)).to_be_visible()
+    sheet = open_notifications(page)
+    expect(sheet.get_by_role("button", name="Running 2", exact=True)).to_be_visible()
+    expect(sheet.get_by_role("button", name="Failed 1", exact=True)).to_be_visible()
 
 
 @pytest.mark.parametrize("cancel", [False, True], ids=["answered", "cancelled"])
@@ -423,35 +447,46 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
     )
     source.entries[entry.entry_id] = entry
     source.entries[2] = replace(
-        entry, entry_id=2, argv=["stop", "alpha-one"], finished=True, state="done"
+        entry, entry_id=2, argv=["stop", "alpha-one"], finished=True, state="done", output=""
     )
     server.push(snapshot("alpha-one"))
-    trigger = page.get_by_role("button", name="Open action queue", exact=True)
-    trigger.click()
-    queue = page.get_by_role("dialog", name="Actions", exact=True)
-    expect(queue).to_be_visible()
-    expect(queue.get_by_text("alpha-one · From Terminal dashboard", exact=True)).to_have_count(2)
+    queue = open_notifications(page)
+    expect(queue.get_by_text("restart alpha-one", exact=True)).to_be_visible()
+    expect(queue.get_by_text("stop alpha-one", exact=True)).to_be_visible()
     page.wait_for_function(
-        "() => { const el = document.querySelector('[aria-label=\"Action queue\"]'); "
+        "() => { const el = document.querySelector("
+        '\'[role="dialog"][aria-label="Notifications"]\'); '
         "return getComputedStyle(el).transform === 'none'; }"
     )
     box = queue.bounding_box()
     assert box is not None
     if width == 390:
+        # A bottom sheet on a phone, a side sheet on a desktop.
         assert abs(box["width"] - width) < 2 and abs(box["y"] + box["height"] - 844) < 2
     else:
         assert box["x"] > width / 2 and abs(box["y"]) < 2
     if profile == "eink":
         expect(queue).to_have_css("animation-duration", "0s")
-    queue.get_by_role("button", name="Show output for restart alpha-one", exact=True).click()
-    output = queue.get_by_label("Output for restart alpha-one", exact=True)
+    chips = queue.get_by_role("group", name="Filter notifications", exact=True)
+    chips.get_by_role("button", name="Running 1", exact=True).click()
+    expect(queue.get_by_text("stop alpha-one", exact=True)).to_have_count(0)
+    expect(queue.get_by_text("restart alpha-one", exact=True)).to_be_visible()
+    chips.get_by_role("button", name="Failed 0", exact=True).click()
+    expect(queue.get_by_text("Nothing here.", exact=True)).to_be_visible()
+    chips.get_by_role("button", name="All", exact=True).click()
+    queue.get_by_role("button", name="Log for restart alpha-one", exact=True).click()
+    expect(queue).to_have_count(0)
+    log = page.get_by_role("dialog", name="restart alpha-one", exact=True)
+    output = log.get_by_label("Output for restart alpha-one", exact=True)
     source.entries[entry.entry_id] = replace(entry, output="first\nsecond\n")
     server.push(snapshot("alpha-one"))
     if profile == "eink":
-        expect(queue.get_by_role("button", name="New output - update", exact=True)).to_be_visible()
+        expect(log.get_by_role("button", name="New output - update", exact=True)).to_be_visible()
         expect(output).to_have_text("first\n")
-        queue.get_by_role("button", name="New output - update", exact=True).click()
+        log.get_by_role("button", name="New output - update", exact=True).click()
     expect(output).to_have_text("first\nsecond\n")
+    log.get_by_role("button", name="Continue in background", exact=True).click()
+    queue = open_notifications(page)
     queue.get_by_role("button", name="Dismiss stop alpha-one", exact=True).click()
     wait_until(lambda: 2 not in source.entries)
     expect(queue.get_by_role("button", name="Dismiss stop alpha-one", exact=True)).to_have_count(0)
@@ -462,4 +497,6 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
     expect(queue.get_by_role("button", name="Clear finished", exact=True)).to_be_enabled()
     queue.get_by_role("button", name="Clear finished", exact=True).click()
     wait_until(lambda: not source.entries)
-    expect(queue.get_by_text("No actions yet.", exact=True)).to_be_visible()
+    expect(queue.get_by_text("No notifications.", exact=True)).to_be_visible()
+    queue.get_by_role("button", name="Close notifications", exact=True).click()
+    expect(queue).to_have_count(0)

@@ -1,4 +1,4 @@
-import {mount} from "@vue/test-utils"
+import {flushPromises, mount} from "@vue/test-utils"
 import {beforeEach, describe, expect, it, vi} from "vitest"
 import {nextTick} from "vue"
 import {ICON_PATHS} from "./ui/material-symbols/paths"
@@ -263,11 +263,18 @@ describe("agent composer", () => {
         await w.get('[aria-label="Hide composer"]').trigger('click')
         w.unmount()
     })
-    it("focuses the message field once it is enabled after opening while unavailable", async () => {
+    it("focuses the still-editable message field at once when opened while unavailable", async () => {
         const w = mount(AgentComposer, {attachTo: document.body, props: {available: false, reason: "Connecting", initialExpanded: false}})
         await w.get('[aria-label="Message agent"]').trigger('click')
+        expect(w.get('textarea').attributes('disabled')).toBeUndefined()
+        expect(document.activeElement).toBe(w.get('textarea').element)
+        w.unmount()
+    })
+    it("focuses the message field once it is enabled after opening while a send is in flight", async () => {
+        const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, sending: true, initialExpanded: false}})
+        await w.get('[aria-label="Message agent"]').trigger('click')
         expect(w.get('textarea').attributes('disabled')).toBeDefined()
-        await w.setProps({available: true})
+        await w.setProps({sending: false})
         await nextTick()
         expect(document.activeElement).toBe(w.get('textarea').element)
         w.unmount()
@@ -275,36 +282,51 @@ describe("agent composer", () => {
     it("leaves focus where the user moved it when the field is enabled later", async () => {
         const other = document.createElement('button')
         document.body.append(other)
-        const w = mount(AgentComposer, {attachTo: document.body, props: {available: false, initialExpanded: false}})
+        const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, sending: true, initialExpanded: false}})
         await w.get('[aria-label="Message agent"]').trigger('click')
         other.focus()
-        await w.setProps({available: true})
+        await w.setProps({sending: false})
         await nextTick()
         expect(document.activeElement).toBe(other)
         w.unmount()
         other.remove()
     })
-    it("keeps focus on another composer control the user moved to while connecting", async () => {
-        const w = mount(AgentComposer, {attachTo: document.body, props: {available: false, initialExpanded: false}})
+    it("keeps focus on another composer control the user moved to while sending", async () => {
+        const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, sending: true, initialExpanded: false}})
         await w.get('[aria-label="Message agent"]').trigger('click')
         const hide = w.get<HTMLButtonElement>('[aria-label="Hide composer"]').element
         hide.focus()
-        await w.setProps({available: true})
+        await w.setProps({sending: false})
         await nextTick()
         expect(document.activeElement).toBe(hide)
         w.unmount()
     })
-    it("gives focus back to the field after a brief loss of availability", async () => {
+    it("gives focus back to the field after it was briefly disabled by a send", async () => {
+        const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: false}})
+        await w.get('[aria-label="Message agent"]').trigger('click')
+        const field = w.get('textarea').element
+        expect(document.activeElement).toBe(field)
+        await w.setProps({sending: true})
+        // A disabled control loses focus; jsdom does not blur it on its own.
+        field.blur()
+        await w.setProps({sending: false})
+        await nextTick()
+        expect(document.activeElement).toBe(field)
+        w.unmount()
+    })
+    it("does not take focus back after the user left the still-editable field while unavailable", async () => {
         const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: false}})
         await w.get('[aria-label="Message agent"]').trigger('click')
         const field = w.get('textarea').element
         expect(document.activeElement).toBe(field)
         await w.setProps({available: false})
-        // A disabled control loses focus; jsdom does not blur it on its own.
+        expect(field.disabled).toBe(false)
+        expect(document.activeElement).toBe(field)
+        // The user clicks into the page while chat is unavailable.
         field.blur()
         await w.setProps({available: true})
         await nextTick()
-        expect(document.activeElement).toBe(field)
+        expect(document.activeElement).toBe(document.body)
         w.unmount()
     })
     it("sends on Enter but not Shift+Enter or IME composition", async () => {
@@ -367,8 +389,63 @@ describe("agent composer", () => {
         expect((w.get("textarea").element as HTMLTextAreaElement).value).toBe("keep me")
         expect(w.text()).toContain("No pane")
         await w.setProps({available: false, reason: "Not permitted"})
-        expect(w.get("textarea").attributes("disabled")).toBeDefined()
+        expect(w.get("textarea").attributes("disabled")).toBeUndefined()
         expect(w.get('[role="tooltip"]').text()).toBe("No pane")
+    })
+    describe("when sending is unavailable", () => {
+        const unavailable = {available: false, reason: "Agent chat is disabled", initialExpanded: true, draft: "keep this"}
+        it("keeps the field editable, disables Send and shows the reason under the field", async () => {
+            const w = mount(AgentComposer, {props: unavailable})
+            const field = w.get("textarea")
+            expect(field.attributes("disabled")).toBeUndefined()
+            await field.setValue("typed while denied")
+            expect(w.emitted("update:draft")?.at(-1)).toEqual(["typed while denied"])
+            expect(w.get('[aria-label="Send message"]').attributes("disabled")).toBeDefined()
+            const reason = w.get(".ui-field-error")
+            expect(reason.text()).toBe("Agent chat is disabled")
+            expect(field.attributes("aria-invalid")).toBe("true")
+            await field.trigger("keydown", {key: "Enter"})
+            expect(w.emitted("send")).toBeUndefined()
+        })
+        it("copies the draft with the Copy button", async () => {
+            const writeText = vi.fn(async () => undefined)
+            Object.defineProperty(navigator, "clipboard", {configurable: true, value: {writeText}})
+            const w = mount(AgentComposer, {props: unavailable})
+            await w.get('[aria-label="Copy message"]').trigger("click")
+            expect(writeText).toHaveBeenCalledWith("keep this")
+        })
+        it("announces that the draft was copied", async () => {
+            Object.defineProperty(navigator, "clipboard", {configurable: true, value: {writeText: vi.fn(async () => undefined)}})
+            const w = mount(AgentComposer, {props: unavailable})
+            await w.get('[aria-label="Copy message"]').trigger("click")
+            await flushPromises()
+            expect(w.get(".copy-status").text()).toBe("Copied")
+            expect(w.get(".copy-status").attributes("role")).toBe("status")
+        })
+        it("selects the draft and says so when the clipboard is refused", async () => {
+            Object.defineProperty(navigator, "clipboard", {configurable: true, value: {writeText: vi.fn(async () => { throw new Error("denied") })}})
+            const w = mount(AgentComposer, {props: unavailable, attachTo: document.body})
+            await w.get('[aria-label="Copy message"]').trigger("click")
+            await flushPromises()
+            const field = w.get("textarea").element as HTMLTextAreaElement
+            expect(document.activeElement).toBe(field)
+            expect([field.selectionStart, field.selectionEnd]).toEqual([0, field.value.length])
+            expect(w.get(".copy-status").text()).toContain("Copy failed")
+            w.unmount()
+        })
+        it("disables Copy for an empty draft", () => {
+            const w = mount(AgentComposer, {props: {...unavailable, draft: ""}})
+            expect(w.get('[aria-label="Copy message"]').attributes("disabled")).toBeDefined()
+        })
+        it("shows neither the reason nor Copy while sending is available", () => {
+            const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, draft: "x"}})
+            expect(w.find(".ui-field-error").exists()).toBe(false)
+            expect(w.find('[aria-label="Copy message"]').exists()).toBe(false)
+        })
+        it("still disables the field while a send is in flight", () => {
+            const w = mount(AgentComposer, {props: {available: true, sending: true, initialExpanded: true, draft: "x"}})
+            expect(w.get("textarea").attributes("disabled")).toBeDefined()
+        })
     })
 })
 

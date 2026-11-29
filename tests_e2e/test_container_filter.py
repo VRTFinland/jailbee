@@ -13,7 +13,7 @@ from jailbee.accounts.models import AgentActivity
 from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.orchestration.view import ChildView
 from tests.web_fakes import START, FakeClock, container, repo_group, snapshot_of
-from tests_e2e.flows import log_in_with_pin, open_quick_settings, reveal_setting
+from tests_e2e.flows import log_in_with_pin, reveal_setting
 from tests_e2e.server import E2EServer
 
 
@@ -35,13 +35,17 @@ def test_filters_keep_context_parent_and_quiet_counts_persist_and_follow_snapsho
     server.push(snapshot_of(repo_group("work", parent, child, idle), repo_group("other", stopped)))
     rows = page.locator("li.row")
     expect(rows).to_have_count(4)
-    page.get_by_role("button", name="Container filter: All", exact=True).click()
+    trigger = page.get_by_role("button", name="Container filter: All", exact=True)
+    expect(trigger).to_have_text("")
+    expect(trigger.locator(".menu-button-dot")).to_have_count(0)
+    trigger.click()
     page.get_by_role("menuitem", name="Running", exact=True).click()
-    expect(page.get_by_role("button", name="Container filter: Running")).to_be_visible()
-    open_quick_settings(page)
-    running = page.get_by_role("button", name="Running", exact=True)
-    running.click()
-    expect(running).to_have_attribute("aria-pressed", "true")
+    running_trigger = page.get_by_role("button", name="Container filter: Running")
+    expect(running_trigger.locator(".menu-button-dot")).to_have_count(1)
+    expect(running_trigger).to_be_visible()
+    reveal_setting(page, "button", "Running")
+    page.get_by_role("button", name="Running", exact=True).click()
+    expect(page.locator('[data-action="filter"]')).to_have_text("Show: Running")
     expect(rows).to_have_count(3)
     other = page.locator('[data-repo="other"]')
     expect(other.locator("li.row")).to_have_count(0)
@@ -51,7 +55,7 @@ def test_filters_keep_context_parent_and_quiet_counts_persist_and_follow_snapsho
         "1 repository hidden · 1 quiet container · 1 stopped"
     )
     expect(page.locator(".filter-notice")).to_have_count(0)
-    open_quick_settings(page)
+    reveal_setting(page, "button", "Active")
     active = page.get_by_role("button", name="Active", exact=True)
     expect(active).to_have_attribute("title", "Active")
     active.click()
@@ -70,11 +74,15 @@ def test_filters_keep_context_parent_and_quiet_counts_persist_and_follow_snapsho
     page.reload()
     reveal_setting(page, "button", "Active")
     expect(active).to_have_attribute("aria-pressed", "true")
+    # Back out of the filter choice, then close the menu.
+    page.keyboard.press("Escape")
     page.keyboard.press("Escape")
     expect(rows).to_have_count(2)
     page.locator('[data-repo="work"] .repo-heading a').click()
     reveal_setting(page, "button", "Active")
     expect(active).to_have_attribute("aria-pressed", "true")
+    # Back out of the filter choice, then close the menu.
+    page.keyboard.press("Escape")
     page.keyboard.press("Escape")
     expect(rows).to_have_count(2)
     child.agent_status = ()

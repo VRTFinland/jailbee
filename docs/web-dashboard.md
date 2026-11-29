@@ -94,32 +94,41 @@ the directory name cannot tell `/home/dev/app-api` from a directory `api` below
 `/home/dev/app`; the working directory recorded in the session itself decides,
 and a repository `app` does not list `app-api`'s sessions.
 
-Front-page and repository container cards show an agent-state ring with an icon
-and words, an activity-age pill when known, and one state icon per live agent session.
+Front-page and repository container cards have a title row (agent-state ring
+with an icon, an orchestrator icon, or a child icon when the child's orchestrator
+is not listed, the name, state words and an activity-age pill when known, the
+menu) over a row of fixed slots: agent (one state icon per live agent session and
+the context percentage), tokens, CPU/memory, sync, PR, and attention (inbox,
+warnings, loose network). The slots keep a fixed order and column width, so the
+same fact sits in the same place on every card; an empty slot shows a faint dash.
+On a narrow card they wrap into two rows of three shared columns.
 Session icons reuse the ring's state vocabulary, including in the e-ink profile.
 CPU is a top-style percentage (380% means 3.8 cores); memory shows bytes in use.
 Both values use green below 50% of their container limit, yellow from 50%
 through 90%, and red above 90%, with load words in the e-ink profile. Without a
 limit, the host capacity from the shared snapshot is used; unavailable readings
-remain neutral. CPU and memory have side-by-side mini history plots when samples
-are available, with their current values still visible when history is empty.
-The smaller status ring keeps a full-size touch target. Git arrows show
-commits ahead of and behind the sync target in distinct colours; `?` means
-unavailable, not zero. PR and network indicators have their own colours; all
+remain neutral. The CPU/memory slot has a mini CPU history plot when samples
+are available, with the current values still visible when history is empty.
+The smaller status ring keeps a full-size touch target. The sync slot
+matches the terminal dashboard's SYNC column: an icon naming the
+[sync target](git-bridge.md#sync-target) (host branch, orchestrator, PR head),
+arrows for commits ahead of and behind it in distinct colours, and the diff
+(`✓` when clean); a `?` after the icon marks the host branch standing in for a
+stopped or unseen orchestrator or an unfetched PR head, and the tooltip names
+what is compared. A `?` count means unavailable, not zero. PR and network indicators have their own colours; all
 indicators are black in the e-ink theme or profile. The e-ink profile gives them
 a neutral white backing so they remain legible with a dark theme too.
-A PR pill appears only when a pull request exists, and an inbox badge only for
-unread messages. PR state refreshes require `pr.autofetch: true` and follow
+The PR slot shows the pull request number when one exists, and the attention slot
+the inbox count only for unread messages. PR state refreshes require `pr.autofetch: true` and follow
 `pr.autofetch_interval`; with autofetch off, the state is unknown until cached
 metadata is available. Conflict and failed-job warnings have labelled error chips;
-the network icon distinguishes strict from loose egress. Card bodies stay neutral;
+loose egress shows as a network warning (strict, the normal mode, leaves no mark). Card bodies stay neutral;
 state and metric indicators carry the colour. Cards no longer repeat the terminal dashboard's column
 headers and cells. Container phases retain their labelled chips, and e-ink
 carries state through icons, words and hairlines rather than colour. The terminal
 dashboard is unchanged.
 
-An **N waiting for you** banner links to the first waiting container and disappears
-when nobody waits. Repository headings count waiting, working and error containers;
+Repository headings count waiting, working and error containers;
 wide layouts use two card columns. These summaries count containers, not sessions.
 The ring and summaries share waiting-first precedence: waiting for the user,
 error, working, shell, then idle.
@@ -144,16 +153,18 @@ control that opens a full-screen details route; browser Back, Escape or Restore
 returns to the popover.
 
 **Settings > Container cards** has separate **Card** and **Popup** switches for each
-field, in a fixed order. The choices are server-wide: every signed-in web user
+field, in a fixed order. A card slot shows while any of its fields is on; the slot
+order never changes. **Sync slot** chooses what the sync slot counts against: the
+sync target (default) or the host branch ahead/behind. The choices are server-wide: every signed-in web user
 and device shares the same selections, independently of terminal dashboard columns. **Reset to defaults** restores the
-per-surface defaults; PR and inbox stay conditional on a value. Newly introduced
+per-surface defaults and the sync target. Newly introduced
 fields take their defaults even when a selection was saved previously; once a
 field has been seen, its saved on/off choice is preserved.
 
 Claude sessions also expose agent usage (other agents leave these values absent):
 
 - **Context window** is on by default on cards and in details. The card shows the
-  fullest live session, for example `ctx 143k · 72%`; each details session row
+  fullest live session, for example `ctx 72%` (the size when the window is unknown); each details session row
   shows its context and window with a thin meter. The absolute size is always
   shown, even for a 1M window. Amber means at least 150k tokens or 70% full;
   red means at least 300k tokens or 90% full, whichever threshold is stricter.
@@ -172,15 +183,14 @@ Claude sessions also expose agent usage (other agents leave these values absent)
   as the status ring, so working wins over idle. The bounded card history is an
   approximation: a bucket retains an error before other states so short failures
   remain visible; full details retain the original samples.
-- **Tokens** defaults to details only. Details show fresh-token and cache-read
+- **Tokens** is on by default on cards and in details. Details show fresh-token and cache-read
   totals, plus a fresh-token rate plot in tokens per second. Fresh tokens are input, cache creation
   and output; cache reads stay separate so they do not flatten the plot. Totals
   include subagents and count each assistant message once. They sum live sessions,
   so a session ending can lower the total. The rate counts changes only in
   sessions present in both samples: joining sessions do not add their previous
   history to the plot. Negative changes and missing readings in continuing
-  sessions remain gaps. Enabling the card field shows a compact total such
-  as `1.2M tok`.
+  sessions remain gaps. The card shows a compact total such as `1.2M tok`.
 
 Usage history is volatile like CPU/memory history. Transcript totals are read
 incrementally rather than rescanning long sessions on every update. For JSONL
@@ -190,7 +200,8 @@ totals; an assistant record whose usage cannot be recovered makes totals unknown
 until the file is truncated or replaced. Context retains the latest real main
 assistant usage even after large tool results or synthetic API errors.
 
-The right-edge **⋮** (Quick settings) menu filters front-page and repository container lists
+The right-edge **⋮** (Quick settings) menu's **Show:** row (under **Containers**,
+naming the current choice) filters front-page and repository container lists
 by **All**, **Running** (Incus state Running), or **Active** (a non-grey
 agent marker in the terminal dashboard: busy, waiting, shell, API errors, or
 idle with a real event less than 30 minutes old). Recent-idle membership is
@@ -240,8 +251,8 @@ rows in the e-ink theme.
 ## Container files
 
 Open a path link in an attributed transcript to read the running container's
-file in a drawer, or choose **Files** on its page or card to browse from its
-checkout. The folder browser shows one level, with breadcrumbs, sizes, ages and
+file in a drawer, or choose **Files** on its page or in its card menu to browse
+from its checkout. The folder browser shows one level, with breadcrumbs, sizes, ages and
 symlink targets; hidden files are off until enabled. Folders appear first and
 large listings are capped. A stopped container cannot be browsed and is not
 started automatically.
@@ -294,18 +305,25 @@ remote:
 The same [remote policy](security.md#remote-policy) applies to menus and to
 execution. Agent chat follows the command switch unless `agent_chat` is
 explicitly set. While commands are disabled, action controls are hidden and Settings
-explains the switch. Repository exclusions and the `network`, `mounts` and
+explains the switch; the container menu then offers only **Files** and **Sessions**. Repository exclusions and the `network`, `mounts` and
 `orchestration` unlocks still apply. There is no free-form web command line.
 
 Open a container card's action menu, or right-click it on desktop, to start a
-permitted action. The container page has the same menu in its title row. In a session or chat,
-the ⋮ menu also has a **Container actions** submenu when commands are enabled;
-it uses the card menu's server-owned actions, confirmations and execution path for
-the session's container, and is hidden under a read-only policy.
-Repository headings offer repository actions, including creating a container,
-Apply, Doctor, Disk usage and Prune. Quick settings adds global actions,
-Accounts, Notifications and Help. Resume appears only when recovery candidates
-exist. Shell, tmux, IDE, browser and app launches, config editors and opening
+permitted action. The container page has the same menu in its title row. The
+menu opens with **Files**, **Sessions** and **Outbox**, then the **Git** and
+**Pull request** sections, the **Network** and **More** submenus (snapshots,
+services, mounts, orchestration, autostart, rename, credential group, base
+branch), and Restart, Stop and Destroy last. In a session or chat,
+the ⋮ menu also has a **Container** submenu with the same grouping; it uses the
+card menu's server-owned actions, confirmations and execution path for the
+session's container, and offers only its browser views (Files, Sessions) under a
+read-only policy.
+Repository headings offer repository actions grouped as creating (New container,
+New from PR), configuring (Egress, Agent, Apply), maintenance (Doctor, Disk usage,
+Prune) and Build base image. On the dashboard the ⋮ menu lists **Containers**
+(Show, Resume, Stop all), then Notifications, Accounts, Settings, Keyboard
+shortcuts and Help; in a session these global actions move to an **Actions**
+submenu. Resume appears only when recovery candidates exist. Shell, tmux, IDE, browser and app launches, config editors and opening
 PRs in a host browser stay terminal-only.
 
 Commands ask their own questions: destroy confirms, rename asks for a name,
@@ -319,16 +337,23 @@ A read-only question explains why it cannot be answered here. Repo-free actions
 such as Stop all are hidden entirely if they could touch repositories excluded
 from this browser's current scope, including their output and questions.
 
-While the queue holds entries or questions, a title-bar icon opens it; its
-badge counts actions needing attention, otherwise running actions. The button
-is named **Open action queue**; the badge's own accessible name gives both
-counts. An empty queue shows no title-bar icon; **Notifications**
-in Quick settings opens it. The queue is shared, a desktop drawer or phone sheet.
-Each entry names its command, target, origin device and state. Expand it for
-live output; dismiss a finished entry or clear finished entries together.
-Merge, push-and-merge, pull and PR push open their expanded output immediately;
-**Continue in background** returns them to the queue. Diff, memory and log
-actions open their output too. Failures remain marked as needing attention.
+Action state lives on the ⋮ menu button: a spinning ring while any action runs,
+and a dot for the most severe unread state: blue for finished work, the primary
+colour for a question waiting for you, red for a failure (including a request
+the server refused). Opening the notification list marks what it shows as read
+in that tab; a waiting question stays unread until answered. Under reduced motion or the e-ink display profile the ring
+is static and dashed, and in e-ink the dot is black. The opened menu starts with
+summary rows such as "2 running · 1 failed" and "1 question waiting", and on the
+dashboard "N agents waiting for you", which opens the first waiting container;
+the Notifications row counts unread entries. A summary row opens the notification
+list, a side sheet on a desktop and a bottom sheet on a phone, with filter chips
+All, Running, Questions and Failed. Each row has one action: **Answer** opens a
+question, **Log** opens an action's live output with its origin device and
+Dismiss, and **Dismiss** removes a finished entry without output; the sweep
+button clears finished entries together. Merge, push-and-merge, pull and PR push
+open their expanded output immediately; **Continue in background** returns them
+to the list. Diff, memory and log actions open their output too. Failures stay
+marked until dismissed.
 Closing the browser never aborts a running action or answers its question.
 
 Shift-click, Ctrl-click or long-press a card to enter selection mode. Click to
@@ -349,15 +374,15 @@ proposal list in expanded output, not a separate outbox management view.
 
 The e-ink display profile keeps the queue still: new output raises a notice
 instead of repainting expanded output live, and completion notices are
-suppressed. The badge still updates. ANSI and diff colours follow the theme,
+suppressed. The mark on the ⋮ menu button still updates. ANSI and diff colours follow the theme,
 including black-on-white e-ink output.
 
 ## User notifications
 
 The state service produces user notifications for waiting agents, unanswered
 question sets, explicit agent messages, child done or blocked reports, and
-completed background actions. These are separate from the action queue: the
-queue retains command output, while user notifications tell you when attention
+completed background actions. These are separate from the action list on the ⋮
+button: that list retains command output, while user notifications tell you when attention
 is needed. Waiting, questions, agent messages, child reports and failed actions
 are enabled by default; successful actions are opt-in.
 
@@ -950,8 +975,9 @@ Everything else under `remote.web` is the shared
 ## Themes and display profile
 
 Open **Quick settings** from the **⋮** menu at the right edge of the title bar on any page.
-It contains daily navigation, then plain **Keyboard shortcuts** and **Settings** rows.
-Front-page and repository menus retain their container filters. In the transcript
+It starts with theme, palette and scale buttons, then daily navigation, with
+**Settings** and **Keyboard shortcuts** rows. Front-page and repository menus keep
+the container filter behind their **Show:** row. In the transcript
 reader it starts with up to three other live sessions most recently opened on
 this device, filled by recent activity when needed. Ended sessions are omitted.
 Each row shows the task (or agent name), container and state; selecting it opens
@@ -1020,6 +1046,17 @@ minute, or immediately when you tap **Refresh**.
 Opening, navigating to or reloading a session transcript starts at the bottom
 (the last page on e-ink), unless an answer set is visible: then it shows the current
 question. An explicit message anchor takes precedence.
+
+A transcript loads its latest entries first. Older entries load as you scroll
+towards the top, keeping the entry you were reading in place; on e-ink, and as
+a fallback, **Show earlier entries** at the top loads the previous page. Jump
+to lists every prompt of the session, and Start, Latest answer, a prompt or a
+message anchor load back as far as they need. Thinking text and tool-call
+inputs are fetched when you open them. On the wire, the session and subagent
+endpoints return the tail page with a `start` cursor and the session's
+`prompts`; `before=<start>` (with optional `limit` and `until=<entry id>`)
+returns older pages, and the `entries/{entry_id}` endpoint above also serves a
+thinking block's text and a tool call's arguments.
 After opening, the usual follow behaviour applies: new messages stay in view at
 the end without pulling the reader down when they have scrolled up.
 

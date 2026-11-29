@@ -133,6 +133,19 @@ def test_filtered_repos_account_for_quiet_and_stopped_containers() -> None:
     assert {repo.prefix for repo in view.repos} == {"alpha", "beta"}
 
 
+def test_filters_count_a_repository_without_containers_as_hidden() -> None:
+    from jailbee.web.view import front_page_view
+
+    snap = snapshot_of(
+        repo_group("alpha", container("alpha-active", agent_status=(agent("busy"),))),
+        repo_group("empty"),
+    )
+    view = front_page_view(snap, RemoteRepoScope(frozenset()), START)
+    for mode in ("active", "running"):
+        assert view.filters[mode].aggregate.hidden_repositories == 1
+    assert {repo.prefix for repo in view.repos} == {"alpha", "empty"}
+
+
 def test_card_includes_pr_inbox_warnings_and_network() -> None:
     from jailbee.git_status import GitStatus
     from jailbee.web.view import front_page_view
@@ -192,7 +205,17 @@ def test_card_resource_values_are_independent_of_terminal_cells() -> None:
         "sessions": [],
         "cpu": {"percent": 380.0, "limit_cores": 4, "load_level": "hi"},
         "memory": {"used_bytes": 4 * 1024**3, "limit_bytes": 8 * 1024**3, "load_level": "mid"},
-        "git": {"ahead": 7, "behind": 2},
+        "git": {
+            "ahead": 7,
+            "behind": 2,
+            "target": None,
+            "fallback": False,
+            "diff": None,
+            "ref_label": None,
+            "host_ahead": None,
+            "host_behind": None,
+            "host_ref_label": None,
+        },
         "pr": None,
         "inbox_unread": None,
         "warnings": [],
@@ -336,7 +359,108 @@ def test_missing_readings_and_unknown_git_counts_are_not_reported_as_zero() -> N
     )
     assert card["cpu"] == {"percent": None, "limit_cores": None, "load_level": "ok"}
     assert card["memory"] == {"used_bytes": None, "limit_bytes": None, "load_level": "ok"}
-    assert card["git"] == {"ahead": None, "behind": None}
+    assert card["git"] == {
+        "ahead": None,
+        "behind": None,
+        "target": None,
+        "fallback": False,
+        "diff": None,
+        "ref_label": None,
+        "host_ahead": None,
+        "host_behind": None,
+        "host_ref_label": None,
+    }
+
+
+def _card_git(**status: object) -> dict[str, object]:
+    from jailbee.git_status import GitStatus
+    from jailbee.web.view import front_page_view
+
+    gs = GitStatus("clean", "+9 -1", "3", "ok", **status)
+    snap = snapshot_of(repo_group("alpha", container("alpha-one", git_status=gs)))
+    card = front_page_view(snap, RemoteRepoScope(frozenset()), START).model_dump()
+    git: dict[str, object] = card["repos"][0]["containers"][0]["card"]["git"]
+    return git
+
+
+def test_card_git_names_a_host_branch_sync_target_with_diff_and_ref() -> None:
+    from jailbee.host_target import SyncTarget
+
+    git = _card_git(
+        target_diff="+120 -4",
+        behind_count="1",
+        sync_target=SyncTarget("host", "dev", "h" * 40, "refs/heads/dev"),
+        host_ahead_count="3",
+        host_behind_count="1",
+        host_branch="dev",
+    )
+    assert git == {
+        "ahead": 3,
+        "behind": 1,
+        "target": "host",
+        "fallback": False,
+        "diff": "+120 -4",
+        "ref_label": "vs host branch dev",
+        "host_ahead": 3,
+        "host_behind": 1,
+        "host_ref_label": "vs host branch dev",
+    }
+
+
+def test_card_git_names_an_orchestrator_target_and_carries_host_counts_separately() -> None:
+    from jailbee.host_target import SyncTarget
+
+    git = _card_git(
+        target_diff="clean",
+        behind_count="0",
+        sync_target=SyncTarget("parent", "orch", "o" * 40, "", parent="orch"),
+        host_ahead_count="11",
+        host_behind_count="5",
+        host_branch="main",
+    )
+    assert (git["target"], git["fallback"], git["ref_label"]) == (
+        "orchestrator",
+        False,
+        "vs orchestrator orch",
+    )
+    assert (git["ahead"], git["behind"], git["diff"]) == (3, 0, "clean")
+    assert (git["host_ahead"], git["host_behind"]) == (11, 5)
+    # The host variant's tooltip names the host branch the host counts use.
+    assert git["host_ref_label"] == "vs host branch main"
+
+
+def test_card_git_names_a_pr_head_target() -> None:
+    from jailbee.host_target import SyncTarget
+
+    git = _card_git(
+        target_diff="+2 -0",
+        behind_count="4",
+        sync_target=SyncTarget("pr", "PR #7", "p" * 40, "refs/jailbee/pr/7/head"),
+    )
+    assert (git["target"], git["fallback"], git["ref_label"]) == ("pr", False, "vs PR #7 head")
+
+
+@pytest.mark.parametrize(
+    ("parent", "target", "reason"),
+    [
+        ("orch", "orchestrator", "orchestrator orch not running or not seen yet"),
+        (None, "pr", "PR head not fetched"),
+    ],
+)
+def test_card_git_marks_a_host_branch_standing_in_as_a_fallback_for_the_preferred_target(
+    parent: str | None, target: str, reason: str
+) -> None:
+    from jailbee.host_target import SyncTarget
+
+    git = _card_git(
+        target_diff="+1 -1",
+        behind_count="0",
+        sync_target=SyncTarget(
+            "host", "main", "h" * 40, "refs/heads/main", fallback=True, parent=parent
+        ),
+    )
+    assert (git["target"], git["fallback"]) == (target, True)
+    assert git["ref_label"] == f"vs host branch main ({reason})"
 
 
 def test_snapshot_includes_shared_filter_membership_and_context(
@@ -546,6 +670,8 @@ def test_orchestration_relation_survives_the_web_snapshot(
     rows = page["view"]["repos"][0]["containers"]
     assert [row["name"] for row in rows] == ["alpha-orch", "alpha-task"]
     assert rows[0]["orchestrator"] is True
+    # The web marks an orchestrator with an icon, not the terminal's glyph.
+    assert rows[0]["cells"][0] == "orch"
     assert rows[0]["child_count"] == 1
     assert rows[0]["child"] is None
     assert rows[1]["depth"] == 1

@@ -12,7 +12,7 @@ import {PROTOCOL_VERSION} from "../protocol"
 import {reloadSettings, updateSettings} from "../settings"
 import type {SocketHandlers} from "../socket"
 import FrontPage from "./FrontPage.vue"
-import {orchestrationView} from "../test-fixtures"
+import {orchestrationView, MENU_SECTIONS} from "../test-fixtures"
 
 function viewWith(name: string, seq: number): FrontPageView {
     return {
@@ -103,7 +103,7 @@ describe("FrontPage", () => {
     it('keeps native touch context menus and hover details out of a pending long press', async () => {
         updateSettings({containerFilter: 'all'})
         const {wrapper, send, message} = setup()
-        message({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false, containers: {'alpha-1': [{id: 'restart', label: 'Restart', section: 'Lifecycle', danger: false}]}})
+        message({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false, sections: MENU_SECTIONS, containers: {'alpha-1': [{id: 'restart', label: 'Restart', section: 'Lifecycle', danger: false}]}})
         await nextTick()
         const link = wrapper.get('[data-container="alpha-1"] .list-row-link')
         await link.trigger('pointerdown', {pointerType: 'touch', button: 0})
@@ -143,7 +143,7 @@ describe("FrontPage", () => {
 
     it("starts the navigation hierarchy at JailBee without duplicate ancestor levels", () => {
         const {wrapper} = setup()
-        expect(wrapper.findAll('nav[aria-label="Breadcrumb"] a')).toHaveLength(0)
+        expect(wrapper.findAll('nav[aria-label="Breadcrumb"] a:not(.logo)')).toHaveLength(0)
         expect(wrapper.get('nav h1').text()).toBe('JailBee')
         wrapper.unmount()
     })
@@ -182,20 +182,6 @@ describe("FrontPage", () => {
         }
     })
 
-    it("offers a link to the first container with a waiting session", async () => {
-        const {wrapper, push} = setup()
-        const view = viewWith("alpha-1", 2)
-        view.repos[0]!.containers[0]!.agent = "waiting"
-        push(view)
-        await nextTick()
-        const banner = wrapper.findAll('a[href="/containers/alpha-1"]').find(link => link.text().includes("1 waiting for you"))
-        expect(banner).toBeDefined()
-        await banner!.trigger("click")
-        await flushPromises()
-        expect(wrapper.vm.$route.path).toBe("/containers/alpha-1")
-        wrapper.unmount()
-    })
-
     it("updates an orchestrator family on live snapshots without reloading", async () => {
         const {wrapper, push} = setup()
         push(orchestrationView())
@@ -223,7 +209,8 @@ describe("FrontPage", () => {
         const openSettings = vi.fn()
         const {wrapper} = setup(60_000, openSettings)
         await flushPromises()
-        expect(wrapper.get('header [aria-label="Container filter: Active"]').text()).toContain("Active")
+        expect(wrapper.get('header [aria-label="Container filter: Active"]').text()).toBe("")
+        expect(wrapper.find('header [aria-label="Container filter: Active"] .menu-button-dot').exists()).toBe(true)
         expect(wrapper.find(".bar").exists()).toBe(false)
         expect(wrapper.text()).not.toContain("Showing:")
         expect(wrapper.text()).not.toContain("Log out")
@@ -294,7 +281,7 @@ describe("browser container actions", () => {
         document.body.append(wrapper.element)
         const user = userEvent.setup()
         try {
-            message({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, containers: {
+            message({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, sections: MENU_SECTIONS, containers: {
                 "alpha-1": [{id: "opaque-snapshot", label: "Restore snapshot…", section: "More/Snapshots", danger: true}],
             }})
             await nextTick()
@@ -318,7 +305,7 @@ describe("browser container actions", () => {
 
     it("opens More groups and sends their opaque extra-action ids", async () => {
         const {wrapper, message, send} = setup()
-        message({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, containers: {
+        message({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, sections: MENU_SECTIONS, containers: {
             "alpha-1": [{id: "opaque-snapshot", label: "Restore snapshot…", section: "More/Snapshots", danger: true}],
         }})
         await nextTick()
@@ -342,9 +329,9 @@ describe("browser container actions", () => {
         wrapper.unmount()
     })
 
-    it("renders server choices, sends only their id, and reports its completed run", async () => {
+    it("renders server choices, sends only their id, and reports its run on the menu button", async () => {
         const {wrapper, message, send} = setup()
-        message({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, containers: {
+        message({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, sections: MENU_SECTIONS, containers: {
             "alpha-1": [{id: "opaque-restart", label: "Restart", section: "Lifecycle", danger: false}],
         }})
         await nextTick()
@@ -361,23 +348,33 @@ describe("browser container actions", () => {
         message({type: "action_started", v: PROTOCOL_VERSION, request_id: request.request_id, entry_id: 123})
         message({type: "action_state", v: PROTOCOL_VERSION, entries: [{entry_id: 123, argv: ["restart", "alpha-1"], target: "alpha-1", origin: "Phone", state: "running", finished: false}]})
         await nextTick()
-        expect(wrapper.find('[aria-label="Actions: 1 running, 0 need attention"]').exists()).toBe(true)
+        const trigger = () => wrapper.get("button.quick-trigger")
+        expect(trigger().attributes("aria-label")).toBe("Quick settings, 1 running")
+        expect(trigger().find(".menu-button-ring").exists()).toBe(true)
         message({type: "action_state", v: PROTOCOL_VERSION, entries: [{entry_id: 123, argv: ["restart", "alpha-1"], target: "alpha-1", origin: "Phone", state: "done", finished: true, status: 0}]})
         await nextTick()
-        expect(wrapper.text()).toContain("restart alpha-1 completed")
+        expect(trigger().attributes("aria-label")).toBe("Quick settings, 1 finished")
+        expect(trigger().find(".menu-button-dot").attributes("data-severity")).toBe("info")
+        // No transient toast: the run is reported only on the menu button and in the sheet.
+        expect(wrapper.text()).not.toContain("completed")
+        message({type: "action_rejected", v: PROTOCOL_VERSION, request_id: request.request_id, reason: "Container is busy"})
+        await nextTick()
+        expect(trigger().attributes("aria-label")).toBe("Quick settings, 1 failed, 1 finished")
+        expect(wrapper.text()).not.toContain("Container is busy")
         message({type: "action_menus", v: PROTOCOL_VERSION, disabled: true})
         await nextTick()
         expect(wrapper.find('[aria-label="Actions for alpha-1"]').exists()).toBe(false)
-        expect(wrapper.find('[aria-label^="Actions:"]').exists()).toBe(false)
+        expect(trigger().find(".menu-button-dot").exists()).toBe(false)
+        expect(trigger().attributes("aria-label")).toBe("Quick settings")
         wrapper.unmount()
     })
 })
 
 
-it("opens actions on desktop right-click without navigating and suppresses e-ink notices", async () => {
+it("opens actions on desktop right-click without navigating and ignores another tab's refusal", async () => {
     updateSettings({displayProfile: "eink"})
     const {wrapper, message} = setup()
-    message({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, containers: {
+    message({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, sections: MENU_SECTIONS, containers: {
         "alpha-1": [{id: "restart", label: "Restart", section: "Lifecycle", danger: false}],
     }})
     await nextTick()
@@ -387,9 +384,8 @@ it("opens actions on desktop right-click without navigating and suppresses e-ink
     message({type: "action_state", v: PROTOCOL_VERSION, entries: [{entry_id: 42, argv: ["restart"], target: "alpha-1", origin: "Phone", state: "failed", finished: true}]})
     message({type: "action_rejected", v: PROTOCOL_VERSION, request_id: "other-tab", reason: "Do not interrupt"})
     await nextTick()
-    expect(wrapper.find('[aria-label="Actions: 0 running, 1 need attention"]').exists()).toBe(true)
+    expect(wrapper.get("button.quick-trigger").attributes("aria-label")).toBe("Quick settings, 1 failed")
     expect(wrapper.text()).not.toContain("Do not interrupt")
-    expect(wrapper.find('.action-notice').exists()).toBe(false)
     wrapper.unmount()
     updateSettings({displayProfile: "normal"})
 })

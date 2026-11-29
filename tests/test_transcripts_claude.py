@@ -271,7 +271,7 @@ def test_a_read_from_the_end_returns_nothing_new(home: Path, source: ClaudeSourc
     path = _transcript(home)
     end = path.stat().st_size
 
-    assert source.read_from(path, end) == ReadResult((), end)
+    assert source.read_from(path, end) == ReadResult((), end, end)
 
 
 def test_entry_ids_are_the_same_whole_or_incremental(home: Path, source: ClaudeSource) -> None:

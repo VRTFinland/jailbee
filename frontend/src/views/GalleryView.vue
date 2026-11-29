@@ -3,7 +3,7 @@
 // checked against. Each panel scopes one theme and one display profile, so the
 // whole system is judged on one screen. Behind login; linked from no menu.
 // Portalled overlays preserve the sample panel's theme and display profile.
-import {reactive} from "vue"
+import {reactive, ref} from "vue"
 import AnswerPanel from "../components/ui/AnswerPanel.vue"
 import ReaderShortcuts from "../components/ReaderShortcuts.vue"
 import AgentComposer from "../components/AgentComposer.vue"
@@ -25,6 +25,10 @@ import MenuRow from "../components/ui/MenuRow.vue"
 import Select from "../components/ui/Select.vue"
 import Icon from "../components/ui/Icon.vue"
 import IconButton from "../components/ui/IconButton.vue"
+import MenuButton from "../components/ui/MenuButton.vue"
+import FilterChips from "../components/ui/FilterChips.vue"
+import Spinner from "../components/ui/Spinner.vue"
+import NotificationMark from "../components/ui/NotificationMark.vue"
 import ListRow from "../components/ui/ListRow.vue"
 import ContainerCard from "../components/ui/ContainerCard.vue"
 import ContainerDetails from "../components/ui/ContainerDetails.vue"
@@ -33,8 +37,8 @@ import ContextBar from "../components/ui/ContextBar.vue"
 import AnswerCard from "../components/ui/AnswerCard.vue"
 import AgentTimeline from "../components/ui/AgentTimeline.vue"
 import DetailsPopover from "../components/ui/DetailsPopover.vue"
-import type {ContainerDetailsView} from "../protocol"
-import AttentionBanner from "../components/ui/AttentionBanner.vue"
+import type {ContainerDetailsView, MenuSection} from "../protocol"
+import type {MenuEntry} from "../components/ui/menuTree"
 import RepoCounts from "../components/ui/RepoCounts.vue"
 import type {ContainerRow} from "../protocol"
 import StatusChip, {STATUS_NAMES} from "../components/ui/StatusChip.vue"
@@ -89,6 +93,7 @@ const TYPE_ROLES = ["title", "body", "label"].flatMap((role) =>
 )
 
 const BUTTON_VARIANTS = ["primary", "tonal", "text", "danger", "error"] as const
+const notificationFilter = ref<"all" | "running" | "questions" | "failed">("all")
 
 /** The one live sample switch of each panel, keyed by panel. */
 const followLive = reactive<Record<string, boolean>>(Object.fromEntries(
@@ -105,13 +110,15 @@ const CHILD_CHIPS = rowStatuses({state: "Running", phase: "job", agent: "waiting
 
 const CARD_SAMPLES: ContainerRow[] = ["waiting", "busy", "idle", "shell", "error:quota", null].map(agent => ({
     name: `sample-${agent ?? 'stopped'}`, agent, state: agent ? "Running" : "Stopped", phase: null,
-    cells: [agent ?? "stopped"], depth: 0, orchestrator: false, child_count: 0, child: null,
+    cells: [agent ?? "stopped"], depth: 0,
+    // The busy sample is an orchestrator and the idle one a child of an unlisted orchestrator, for their title icons.
+    orchestrator: agent === "busy", child_count: 0, child: agent === "idle" ? {orchestrator: null, orchestrator_short_name: "orch", state: "working", runner: null} : null,
     card: {history: agent ? [0, 20, 40, 60, 80].map((second, i) => ({at: new Date(Date.UTC(2026, 10, 27, 12, 0, second)).toISOString(), agent_state: ["busy", "waiting", null, "error", "idle"][i], cpu_percent: [10, 30, null, 50, 42][i], memory_bytes: [536870912, 805306368, null, 1073741824, 1073741824][i]})) : [],
         fresh_tokens: agent ? 1200000 : null, cache_read_tokens: agent ? 350000 : null,
         context: agent ? {context_tokens: 143000, context_window: 200000, context_level: 'warn'} : null,
         sessions: agent ? [{agent: "agent", state: agent, activity_age_seconds: 120, context_tokens: 143000, context_window: 200000, context_level: 'warn'}] : [],
         cpu: {percent: agent === "busy" ? 90 : 42, limit_cores: null, load_level: agent === "busy" ? "hi" : "ok"},
-        memory: {used_bytes: 1073741824, limit_bytes: null, load_level: "mid"}, git: {ahead: 1, behind: null}, pr: agent === "waiting" ? {number: 42, state: "draft"} : null, inbox_unread: agent === "waiting" ? 3 : 0, warnings: agent === "waiting" ? [{kind: "conflict", label: "Conflict"}, {kind: "failed_job", label: "Failed job"}] : [], network: agent === "waiting" ? "loose" : "strict"},
+        memory: {used_bytes: 1073741824, limit_bytes: null, load_level: "mid"}, git: {ahead: 1, behind: null, target: agent === "waiting" ? "orchestrator" : "host", fallback: agent === "waiting", diff: "+12 -3", ref_label: agent === "waiting" ? "vs host branch main (orchestrator orch not running or not seen yet)" : "vs host branch main"}, pr: agent === "waiting" ? {number: 42, state: "draft"} : null, inbox_unread: agent === "waiting" ? 3 : 0, warnings: agent === "waiting" ? [{kind: "conflict", label: "Conflict"}, {kind: "failed_job", label: "Failed job"}] : [], network: agent === "waiting" ? "loose" : "strict"},
 }))
 
 const detailOpen = reactive<Record<string, boolean>>({})
@@ -132,6 +139,43 @@ function cardDetails(sample: ContainerRow): ContainerDetailsView {
     return {...DETAILS_SAMPLE, name: sample.name, card: sample.card!}
 }
 
+// The menu primitive: icons, a headed group, dividers, a submenu inside a
+// submenu, a disabled row and a danger row.
+const MENU_SAMPLE: MenuEntry[] = [
+    {kind: "group", items: [
+        {value: "files", label: "Files", icon: "folder-open"},
+        {value: "outbox", label: "Outbox", icon: "outbox"},
+    ]},
+    {kind: "group", heading: "Git", items: [
+        {value: "pull", label: "Send commits to host", icon: "download"},
+        {value: "update", label: "Update from base", icon: "sync"},
+        {value: "diff", label: "Show diff", icon: "difference", disabled: true},
+    ]},
+    {kind: "group", items: [
+        {kind: "submenu", label: "More", icon: "more-horiz", items: [
+            {kind: "submenu", label: "Snapshots", icon: "photo-camera", items: [
+                {value: "list", label: "List snapshots", icon: "all"},
+                {value: "restore", label: "Restore snapshot…", icon: "history", variant: "danger"},
+            ]},
+            {value: "rename", label: "Rename…", icon: "edit"},
+        ]},
+    ]},
+    {kind: "group", items: [
+        {value: "stop", label: "Stop", icon: "stopped"},
+        {value: "destroy", label: "Destroy", icon: "delete", variant: "danger"},
+    ]},
+]
+const ACTION_SECTIONS: MenuSection[] = [
+    {path: "Open", label: "", icon: "files", kind: "group"},
+    {path: "Git", label: "Git", icon: "git", kind: "group"},
+    {path: "PR", label: "Pull request", icon: "pull-request", kind: "group"},
+    {path: "Network", label: "Network", icon: "network", kind: "submenu"},
+    {path: "More", label: "More", icon: "more", kind: "submenu"},
+    {path: "More/Snapshots", label: "Snapshots", icon: "snapshot", kind: "submenu"},
+    {path: "More/Services", label: "Services", icon: "service", kind: "submenu"},
+    {path: "More/Settings", label: "", icon: "settings", kind: "group"},
+    {path: "Lifecycle", label: "", icon: "lifecycle", kind: "group"},
+]
 const SHAPES = ["extra-small", "small", "medium", "large", "extra-large", "full"]
 
 function typeStyle(token: string): Record<string, string> {
@@ -223,6 +267,24 @@ function typeStyle(token: string): Record<string, string> {
                         </div>
                     </div>
 
+                    <div class="group" data-group="notification-trigger">
+                        <h3 class="group-title">Notification trigger</h3>
+                        <div class="samples">
+                            <MenuButton label="Menu, quiet" />
+                            <MenuButton label="Menu, 1 finished" severity="info" />
+                            <MenuButton label="Menu, 1 question waiting" severity="attention" />
+                            <MenuButton label="Menu, 1 failed" severity="failed" />
+                            <MenuButton label="Menu, 1 running" running />
+                            <MenuButton label="Menu, 1 running, 1 question waiting" running severity="attention" />
+                            <MenuButton label="Menu (tonal), 1 failed" variant="tonal" severity="failed" />
+                            <Spinner label="running sample" />
+                        </div>
+                        <div class="samples">
+                            <NotificationMark v-for="kind in (['running', 'question', 'waiting', 'failed', 'done'] as const)" :key="kind" :kind="kind" />
+                        </div>
+                        <FilterChips v-model="notificationFilter" label="Filter notifications sample" :options="[{value: 'all', label: 'All'}, {value: 'running', label: 'Running', count: 2}, {value: 'questions', label: 'Questions', count: 1}, {value: 'failed', label: 'Failed', count: 1}]" />
+                    </div>
+
                     <div class="group">
                         <h3 class="group-title">Send controls</h3>
                         <div class="samples">
@@ -260,15 +322,18 @@ function typeStyle(token: string): Record<string, string> {
                         <CommandQuestion :prompt="{id: 2, kind: 'text', question: 'New name', options: []}" :can-answer="false" reason="Answer in a local dashboard" />
                         <CommandQuestion :prompt="{id: 4, kind: 'text', question: 'Waiting for answer acceptance', options: [], default: 'sample'}" pending />
                         <CommandQuestion :prompt="{id: 5, kind: 'text', question: 'Correct the container name', options: [], default: 'invalid name', error: 'Enter a valid container name'}" />
-                        <ActionMenu label="Actions for sample" :items="[
-                            {id: 'restart', label: 'Restart', section: 'Lifecycle', danger: false},
-                            {id: 'destroy', label: 'Destroy', section: 'Lifecycle', danger: true},
-                            {id: 'diff', label: 'Show diff', section: 'Git', danger: false},
-                            {id: 'pr', label: 'Create PR', section: 'PR', danger: false},
-                            {id: 'network', label: 'Strict', section: 'Network', danger: false},
-                            {id: 'rename', label: 'Rename…', section: 'More', danger: false},
-                            {id: 'snapshot', label: 'Restore snapshot…', section: 'More/Snapshots', danger: true},
-                            {id: 'service', label: 'Follow service logs…', section: 'More/Services', danger: false},
+                        <ActionMenu label="Actions for sample" :sections="ACTION_SECTIONS" :items="[
+                            {id: 'files', label: 'Files', section: 'Open', danger: false, icon: 'files'},
+                            {id: 'sessions', label: 'Sessions', section: 'Open', danger: false, icon: 'sessions'},
+                            {id: 'outbox', label: 'Outbox', section: 'Open', danger: false, icon: 'outbox'},
+                            {id: 'diff', label: 'Show diff', section: 'Git', danger: false, icon: 'git-diff'},
+                            {id: 'pr', label: 'Create PR', section: 'PR', danger: false, icon: 'pr-push'},
+                            {id: 'network', label: 'Strict', section: 'Network', danger: false, icon: 'network-strict'},
+                            {id: 'rename', label: 'Rename…', section: 'More/Settings', danger: false, icon: 'rename'},
+                            {id: 'snapshot', label: 'Restore snapshot…', section: 'More/Snapshots', danger: true, icon: 'restore'},
+                            {id: 'service', label: 'Follow service logs…', section: 'More/Services', danger: false, icon: 'logs'},
+                            {id: 'restart', label: 'Restart', section: 'Lifecycle', danger: false, icon: 'restart'},
+                            {id: 'destroy', label: 'Destroy', section: 'Lifecycle', danger: true, icon: 'destroy'},
                         ]" />
                     </div>
                     <div class="group">
@@ -289,19 +354,19 @@ function typeStyle(token: string): Record<string, string> {
                             <StatusChip status="unknown" label="Error" />
                             <StatusChip status="idle" label="idle 5m" emphasis />
                             <StatusChip status="busy" label="working" pulse />
+                            <StatusChip status="running" plain>running · 3 h</StatusChip>
                             <StatusChip status="waiting" icon-only />
                         </div>
                     </div>
 
                     <div class="group">
                         <h3 class="group-title">Page summary</h3>
-                        <AttentionBanner :count="2" name="sample-waiting" />
                         <RepoCounts :waiting="2" :working="3" :error="1" />
                     </div>
 
                     <div class="group">
                         <h3 class="group-title">Container cards</h3>
-                        <ul class="rows"><ContainerCard v-for="sample in CARD_SAMPLES" :key="sample.name" :row="sample" :details="cardDetails(sample)" /></ul>
+                        <ul class="rows"><ContainerCard v-for="sample in CARD_SAMPLES" :key="sample.name" :row="sample" :details="cardDetails(sample)" :child-marker="!!sample.child" /></ul>
                     </div>
 
                     <div class="group">
@@ -410,15 +475,13 @@ function typeStyle(token: string): Record<string, string> {
                             <Dialog title="Quick preferences" placement="popover" preserve-scroll hide-header close-label="Close preferences">
                                 <template #trigger><Button>Open preferences</Button></template>
                                 <MenuRow><Field label="Device name" model-value="Reading tablet" /></MenuRow>
+                                <MenuRow heading>Containers</MenuRow>
                                 <MenuRow action selected>Light theme</MenuRow>
                                 <MenuRow action current>Current session</MenuRow>
                                 <MenuRow as="label"><span>Follow new messages</span><Switch label="Follow new messages" :model-value="true" /></MenuRow>
                                 <MenuRow action section-start>Save preferences</MenuRow>
                             </Dialog>
-                            <Menu label="Container actions" :items="[
-                                {value: 'shell', label: 'Shell', icon: 'forward'}, {value: 'logs', label: 'Logs', icon: 'page-down'},
-                                {value: 'stop', label: 'Stop', disabled: true},
-                                {value: 'destroy', label: 'Destroy', variant: 'danger', icon: 'remove'}]">
+                            <Menu label="Container actions" :items="MENU_SAMPLE">
                                 <template #trigger><Button>Container actions</Button></template>
                             </Menu>
                         </div>

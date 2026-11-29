@@ -74,8 +74,9 @@ SyncKind = Literal["host", "pr", "parent"]
 class SyncTarget:
     """The ref a container's DIFF/↑/↓/MERGE compare against (its sync target).
 
-    Chosen automatically: a child or fork syncs with its parent container, a
-    PR-bound container with its PR head, anything else with its host branch.
+    Chosen automatically: an orchestrated child syncs with its orchestrator
+    (its parent container), a PR-bound container with its PR head, anything
+    else -- a fork included -- with its host branch.
     ``fallback`` marks a host-branch target standing in for one that could not
     be resolved (a PR head the host has never fetched; a parent that is
     stopped, missing or not yet seen by a gather pass). ``label`` is what the
@@ -130,11 +131,12 @@ class ParentHead:
 class SyncInputs:
     """What a container's sync target is chosen from, besides its host branch.
 
-    ``parent`` is the short name of the container it was spawned by or forked
-    from; ``parent_head`` that parent's HEAD from the previous gather pass,
-    None when the parent was stopped, missing or not yet seen. ``last_import``
-    is the orchestration label of the child's last imported commit, and
-    ``fork_pin_ref`` the host ref pinning a fork's starting commit: the ↑ base
+    ``parent`` is the short name of the orchestrator that spawned it (None for
+    any other container, a fork included); ``parent_head`` that parent's HEAD
+    from the previous gather pass, None when the parent was stopped, missing or
+    not yet seen. ``last_import`` is the orchestration label of the child's
+    last imported commit, and ``fork_pin_ref`` the host ref pinning a forked
+    child's starting commit: the ↑ base
     is the first of the two that resolves. ``heads_known`` is False when no
     gather pass exists (plain ``jb ls``): no parent's head is then known, which
     says nothing about the parent.
@@ -151,7 +153,7 @@ class SyncInputs:
 def resolve_sync_target(
     repo_root: Path | None, inputs: SyncInputs, host: TargetSnapshot
 ) -> SyncTarget:
-    """Choose a container's sync target: its parent, else its PR head, else its host branch.
+    """Choose a container's sync target: its orchestrator, else its PR head, else its host branch.
 
     ``repo_root`` is None when the container's repository cannot be loaded;
     then no host ref is read. A parent that cannot be compared with gives the

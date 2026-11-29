@@ -1,0 +1,86 @@
+"""Fixed card slots: same fact, same column, on every card (#195 ticket 07)."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+import pytest
+from playwright.sync_api import Page, expect
+
+from jailbee.git_status import GitStatus
+from jailbee.host_target import SyncTarget
+from tests.web_fakes import container, repo_group, snapshot_of
+from tests_e2e.server import E2EServer
+
+if TYPE_CHECKING:
+    from jailbee.lifecycle import ContainerInfo
+
+SLOTS = ("agent", "tokens", "resources", "sync", "pr", "attention")
+
+
+def _cards() -> list[ContainerInfo]:
+    from jailbee.orchestration.view import ChildView, GrantView
+
+    full = replace(
+        container(
+            "work-ork",
+            "work",
+            network="loose",
+            pr_number=192,
+            pr_state="open",
+            grant=GrantView(4, (), (), False, ()),
+        ),
+        git_status=GitStatus(
+            "clean",
+            "clean",
+            "4",
+            "ok",
+            behind_count="0",
+            unread_inbox=2,
+            target_diff="+210 -3",
+            sync_target=SyncTarget("pr", "PR #192", "p", "pr"),
+        ),
+    )
+    child = container("work-child", "work", child=ChildView("work-gone", "working", (), False, ()))
+    stopped = container("work-review", "work", state="Stopped")
+    return [full, child, stopped]
+
+
+@pytest.mark.parametrize("width", [1440, 390])
+def test_slots_share_columns_across_cards(
+    server: E2EServer, logged_in: Page, width: int, output_path: str
+) -> None:
+    server.push(snapshot_of(repo_group("work", *_cards())))
+    logged_in.set_viewport_size({"width": width, "height": 900})
+    logged_in.goto(server.url)
+    cards = logged_in.locator('[data-repo="work"] [data-container]')
+    expect(cards).to_have_count(3)
+    expect(logged_in.get_by_label("Orchestrator", exact=True)).to_be_visible()
+    expect(logged_in.get_by_label("Child of gone", exact=True)).to_be_visible()
+    # Cards in one grid column compare by slot offset within the card.
+    lefts: dict[str, set[int]] = {name: set() for name in SLOTS}
+    rows: set[int] = set()
+    for i in range(3):
+        card = cards.nth(i)
+        box = card.bounding_box()
+        assert box
+        names = card.locator("[data-slot]").evaluate_all("els => els.map(el => el.dataset.slot)")
+        assert names == list(SLOTS)
+        for name in SLOTS:
+            slot = card.locator(f'[data-slot="{name}"]').bounding_box()
+            assert slot
+            lefts[name].add(round(slot["x"] - box["x"]))
+            if i == 0:
+                rows.add(round(slot["y"]))
+    assert all(len(xs) == 1 for xs in lefts.values()), lefts
+    stopped = cards.nth(2)
+    expect(stopped.locator('[data-slot="pr"]')).to_have_text("—")
+    if width == 390:
+        assert len(rows) > 1, "slots wrap onto further rows on a phone"
+    assert logged_in.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    # Kept with pytest-playwright's output for review (`--output`).
+    shots = Path(output_path)
+    shots.mkdir(parents=True, exist_ok=True)
+    logged_in.locator('[data-repo="work"]').screenshot(path=shots / f"card-slots-{width}.png")

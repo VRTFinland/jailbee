@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
 
@@ -290,6 +291,34 @@ def test_card_settings_default_and_round_trip(started: tuple[TestClient, str]) -
         assert ws.receive_json()["card"] == []
 
 
+def test_card_settings_sync_variant_defaults_to_target_and_round_trips(
+    started: tuple[TestClient, str],
+) -> None:
+    client, token = started
+
+    def exchange(ws: Any, message: dict[str, Any]) -> dict[str, Any]:
+        ws.send_json({"v": PROTOCOL_VERSION, **message})
+        reply: dict[str, Any] = ws.receive_json()
+        assert reply["type"] == "card_settings"
+        return reply
+
+    with client.websocket_connect("/api/ws") as ws:
+        ws.send_text(auth(token))
+        ws.receive_json()
+        assert exchange(ws, {"type": "get_card_settings"})["sync"] == "target"
+        saved = exchange(
+            ws, {"type": "set_card_settings", "card": None, "popup": None, "sync": "host"}
+        )
+        assert saved["sync"] == "host"
+    with client.websocket_connect("/api/ws") as ws:
+        ws.send_text(auth(token))
+        ws.receive_json()
+        assert exchange(ws, {"type": "get_card_settings"})["sync"] == "host"
+        # A save without a variant (reset to defaults) returns to the sync target.
+        reset = exchange(ws, {"type": "set_card_settings", "card": None, "popup": None})
+        assert reset["sync"] == "target"
+
+
 def test_card_settings_adds_unseen_surface_defaults(started, monkeypatch) -> None:
     from jailbee.web import card_settings
 
@@ -337,7 +366,7 @@ def test_legacy_card_selection_applies_new_defaults_once(started, monkeypatch) -
         ws.receive_json()
         ws.send_json({"type": "get_card_settings", "v": PROTOCOL_VERSION})
         legacy = ws.receive_json()
-        assert legacy["card"] == ["context", "future_card"]
+        assert legacy["card"] == ["tokens", "context", "future_card"]
         assert legacy["popup"] == ["agent_timeline", "tokens", "context", "cpu", "future_popup"]
         ws.send_json(
             {"type": "set_card_settings", "v": PROTOCOL_VERSION, "card": [], "popup": ["cpu"]}

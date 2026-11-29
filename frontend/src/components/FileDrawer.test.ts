@@ -42,7 +42,9 @@ describe("FileDrawer navigation", () => {
         expect(getByRole(document.body, "dialog").getAttribute("aria-modal")).toBeNull()
         await router.push({query: {keep: "yes", file: "/repo/two.md"}})
         await settle()
-        expect(getByRole(document.body, "dialog").getAttribute("aria-modal")).toBe("true")
+        // The restored desktop panel is docked: it never traps the page behind it.
+        expect(getByRole(document.body, "dialog").getAttribute("aria-modal")).toBeNull()
+        expect(getByRole(document.body, "dialog").getAttribute("data-size")).toBe("normal")
         expect(getByRole(document.body, "dialog").getAttribute("aria-labelledby")).toBeTruthy()
         router.back()
         await settle()
@@ -54,6 +56,21 @@ describe("FileDrawer navigation", () => {
         router.forward()
         await settle()
         expect(getByRole(document.body, "dialog", {name: "/repo/one.md"})).toBeTruthy()
+    })
+
+    it("docks without a scrim at normal size and is modal when maximized", async () => {
+        const {router} = await render("/session")
+        await router.push({query: {file: "/repo/one.md"}})
+        await settle()
+        const panel = () => getByRole(document.body, "dialog")
+        expect(panel().getAttribute("data-docked")).toBe("true")
+        expect(panel().getAttribute("aria-modal")).toBeNull()
+        expect(document.body.querySelector(".ui-dialog-scrim")).toBeNull()
+        getByRole(document.body, "button", {name: "Maximize dialog"}).click()
+        await settle()
+        expect(panel().getAttribute("data-docked")).toBeNull()
+        expect(panel().getAttribute("aria-modal")).toBe("true")
+        expect(document.body.querySelector(".ui-dialog-scrim")).not.toBeNull()
     })
 
     it("remembers expanded size but never persists minimization", async () => {
@@ -175,6 +192,46 @@ describe("FileDrawer navigation", () => {
         getByRole(document.body, "button", {name: "Refresh file"}).click()
         await settle()
         expect(getByRole(document.body, "heading", {name: "Revision 2"})).toBeTruthy()
+    })
+
+    it("keeps the reader mounted, scrolled, in Source mode and focused across maximize and restore", async () => {
+        const fetch = vi.fn(async () => new Response(JSON.stringify({path: "/repo/one.md", kind: "markdown", size: 12, mtime: 0, html: "<h1>Rendered heading</h1>", lines: ["# Markdown source"]}), {headers: {"Content-Type": "application/json"}}))
+        vi.stubGlobal("fetch", fetch)
+        await render("/session?file=%2Frepo%2Fone.md")
+        getByRole(document.body, "button", {name: "Source"}).click()
+        await settle()
+        const panel = getByRole(document.body, "dialog")
+        panel.scrollTop = 120
+        const fetches = fetch.mock.calls.length
+        const maximize = getByRole(document.body, "button", {name: "Maximize dialog"})
+        maximize.focus()
+        maximize.click()
+        await settle()
+        expect(getByRole(document.body, "dialog")).toBe(panel)
+        expect(panel.getAttribute("aria-modal")).toBe("true")
+        expect(panel.scrollTop).toBe(120)
+        expect(getByRole(document.body, "button", {name: "Source"}).getAttribute("aria-pressed")).toBe("true")
+        expect(document.activeElement?.getAttribute("aria-label")).toBe("Restore dialog size")
+        getByRole(document.body, "button", {name: "Restore dialog size"}).click()
+        await settle()
+        expect(getByRole(document.body, "dialog")).toBe(panel)
+        expect(panel.getAttribute("aria-modal")).toBeNull()
+        expect(panel.scrollTop).toBe(120)
+        expect(document.body.textContent).toContain("# Markdown source")
+        expect(document.activeElement?.getAttribute("aria-label")).toBe("Maximize dialog")
+        expect(fetch.mock.calls.length).toBe(fetches)
+    })
+
+    it("docks above a composer that renders after the panel opened", async () => {
+        await render("/session?file=%2Frepo%2Fone.md")
+        const panel = getByRole(document.body, "dialog")
+        expect(panel.style.getPropertyValue("--dock-bottom")).toBe("0px")
+        const composer = document.createElement("div")
+        composer.className = "agent-composer"
+        vi.spyOn(composer, "getBoundingClientRect").mockReturnValue({top: window.innerHeight - 90} as DOMRect)
+        document.body.append(composer)
+        await settle()
+        expect(panel.style.getPropertyValue("--dock-bottom")).toBe("90px")
     })
 
     it("opens a deep-linked file and line without changing its session route", async () => {

@@ -30,8 +30,14 @@ _MAX_TRANSITION_MS = """
             const workingPulse =
                 el.matches('.status-chip[data-pulse="true"][data-status="busy"] svg') &&
                 style.animationName.startsWith('reader-working')
+            // Running indicators may turn, except under reduced motion and e-ink.
+            const runningSpin =
+                el.matches('.menu-button-ring, .spinner') &&
+                /-spin(-|$)/.test(style.animationName) &&
+                !matchMedia('(prefers-reduced-motion: reduce)').matches &&
+                !el.closest('[data-profile="eink"]')
             max = Math.max(max, ms(style.transitionDuration),
-                workingPulse ? 0 : ms(style.animationDuration))
+                workingPulse || runningSpin ? 0 : ms(style.animationDuration))
         }
     }
     return max
@@ -150,14 +156,21 @@ def test_gallery_shows_every_theme_and_profile_after_login(logged_in: Page) -> N
     ).to_have_css("background-color", "rgb(255, 255, 255)")
 
 
-# Every icon's painted fill and the text colour of the element it sits in.
+# Every icon's painted fill and the text colour of the element it sits in;
+# icons with a colour role (`tone`) are checked apart (_TONED_INK).
 _ICON_INK = """
-(panel) => [...panel.querySelectorAll("svg.icon")]
+(panel) => [...panel.querySelectorAll("svg.icon:not([data-tone])")]
 .filter((svg) => getComputedStyle(svg).visibility !== "hidden")
 .map((svg) => [
     getComputedStyle(svg.querySelector("path")).fill,
     getComputedStyle(svg.parentElement).color,
 ])
+"""
+
+
+_TONED_INK = """
+(panel) => [...panel.querySelectorAll("svg.icon[data-tone]")]
+.map((svg) => getComputedStyle(svg.querySelector("path")).fill)
 """
 
 
@@ -169,7 +182,7 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
         # History plots also expose role=img; only the bundled icon catalogue
         # has labelled Icon SVGs. Check every icon's ink separately below.
         icons = panel.locator("svg.icon").and_(panel.get_by_role("img"))
-        expect(icons).to_have_count(40)
+        expect(icons).to_have_count(87)
         expect(icons.and_(panel.get_by_role("img", name="delete", exact=True))).to_have_count(1)
         # Every icon is visible and a real vector with painted geometry, not a
         # missing font glyph or external image (one round trip for all of them).
@@ -191,6 +204,9 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
         assert [fill for fill, _ in ink] == [colour for _, colour in ink], name
         if "E-ink theme" in name:
             assert {fill for fill, _ in ink} <= {"rgb(0, 0, 0)", "rgb(255, 255, 255)"}, name
+            toned = panel.evaluate(_TONED_INK)
+            assert toned, name
+            assert set(toned) <= {"rgb(0, 0, 0)", "rgb(255, 255, 255)"}, name
         if name == "Blue palette, Dark theme, normal profile":
             assert "rgb(0, 0, 0)" not in {fill for fill, _ in ink}, name
         if name == "Blue palette, Dark theme, e-ink profile":
@@ -200,7 +216,9 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
                     != "rgb(0, 0, 0)"
                 ):
                     continue
-                assert icon.evaluate("el => !!el.closest('.metric[data-load], .metric.network')")
+                assert icon.evaluate(
+                    "el => !!el.closest('.metric[data-load], .metric.network, .metric.pr')"
+                )
                 assert icon.evaluate("""el => {
                     for (let node = el.parentElement; node; node = node.parentElement) {
                         const bg = getComputedStyle(node).backgroundColor;
@@ -352,10 +370,21 @@ def test_transitions_stay_brief_and_stop_under_reduced_motion_and_eink(logged_in
     assert sheet and all(250 <= ms <= 300 for _, ms in sheet)
     pulse = [(where, ms) for where, ms in declared if 'data-pulse="true"' in where and ms == 2100]
     assert pulse, "the working-state pulse is missing"
+    # Running indicators (the menu button's ring, the Spinner primitive)
+    # turn once per 7 motion durations; motion tokens and base.css stop them.
+    spinners = {
+        where
+        for where, ms in declared
+        if ms == 1050 and ("menu-button-ring" in where or "spinner" in where)
+    }
+    assert len(spinners) == 2, spinners
     too_long = [
         (where, ms)
         for where, ms in declared
-        if "drawer" not in where and not ('data-pulse="true"' in where and ms == 2100) and ms > 150
+        if "drawer" not in where
+        and not ('data-pulse="true"' in where and ms == 2100)
+        and where not in spinners
+        and ms > 150
     ]
     assert too_long == []
     longest = page.evaluate(_MAX_TRANSITION_MS)

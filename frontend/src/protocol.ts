@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 22
+export const PROTOCOL_VERSION = 26
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent'
 export interface UserNotification {
@@ -59,15 +59,19 @@ export interface ContainerDetailsView {
 export interface ContainerDetails {type: "container_details"; v: number; request_id: string; details: ContainerDetailsView}
 export interface ContainerDetailsError {type: "container_details_error"; v: number; request_id: string; message: string}
 export interface CardField {name: string; label: string; card_default: boolean; popup_default?: boolean; card_available?: boolean}
-export interface CardSettings {type: "card_settings"; v: number; request_id?: string | null; fields: CardField[]; card: string[] | null; popup: string[] | null}
+export type SyncVariant = "target" | "host"
+export interface CardSettings {type: "card_settings"; v: number; request_id?: string | null; fields: CardField[]; card: string[] | null; popup: string[] | null; sync?: SyncVariant}
 export interface CardSettingsError {type: "card_settings_error"; v: number; message: string}
 export interface GetCardSettings {type: "get_card_settings"; v: number}
-export interface SetCardSettings {type: "set_card_settings"; v: number; request_id?: string; card: string[] | null; popup: string[] | null}
+export interface SetCardSettings {type: "set_card_settings"; v: number; request_id?: string; card: string[] | null; popup: string[] | null; sync?: SyncVariant | null}
 export interface GetActionState {type: 'get_action_state'; v: number}
 export interface GetActionMenus {type: "get_action_menus"; v: number}
 export interface RunMenuItem {type: "run_menu_item"; v: number; request_id: string; item_id: string}
-export interface ActionMenuItem {id: string; label: string; section: string; danger: boolean; view?: 'accounts' | 'notifications' | 'help' | 'egress'}
-export interface ActionMenus {type: "action_menus"; v: number; disabled: boolean; containers?: Record<string, ActionMenuItem[]>; repositories?: Record<string, ActionMenuItem[]>; global_actions?: ActionMenuItem[]}
+/** `icon` is a stable icon key (see `components/ui/menu-icons.json`); unknown keys render without an icon. */
+export interface ActionMenuItem {id: string; label: string; section: string; danger: boolean; icon?: string; disabled?: boolean; view?: 'accounts' | 'notifications' | 'help' | 'egress' | 'files' | 'sessions'}
+/** How a slash-separated item `section` path renders: an inline group (heading, dividers) or a submenu. */
+export interface MenuSection {path: string; label: string; icon: string; kind: "group" | "submenu"}
+export interface ActionMenus {type: "action_menus"; v: number; disabled: boolean; containers?: Record<string, ActionMenuItem[]>; repositories?: Record<string, ActionMenuItem[]>; global_actions?: ActionMenuItem[]; sections?: MenuSection[]}
 export interface BulkVerb {verb: string; label: string; danger?: boolean}
 export interface GetBulkActions {type: 'get_bulk_actions'; v: number; request_id: string; targets: string[]}
 export interface RunBulkAction {type: 'run_bulk_action'; v: number; request_id: string; targets: string[]; verb: string}
@@ -100,6 +104,25 @@ export type LoadLevel = "ok" | "mid" | "hi"
 export type ContextLevel = "ok" | "warn" | "high"
 export interface CardContext {context_tokens: number; context_window: number | null; context_level: ContextLevel}
 
+export type SyncTargetKind = "host" | "orchestrator" | "pr"
+/** The terminal dashboard's SYNC column as facts (see `CardGit` in protocol.py). */
+export interface CardGit {
+    ahead: number | null
+    behind: number | null
+    /** The preferred sync target's kind; with `fallback` the host branch stands in for it. */
+    target?: SyncTargetKind | null
+    fallback?: boolean
+    /** Committed-tree diff against the target: "+12 -3" or "clean". */
+    diff?: string | null
+    /** Sentence naming what is compared, e.g. "vs PR #7 head". */
+    ref_label?: string | null
+    /** Counts against the host branch whatever the sync target. */
+    host_ahead?: number | null
+    host_behind?: number | null
+    /** The sentence naming the host branch the host counts use. */
+    host_ref_label?: string | null
+}
+
 export interface ContainerCardData {
     history?: HistorySample[]
     sessions: {agent: string; state: string; activity_age_seconds: number | null; session_id?: string | null; latest_task?: string | null; context_tokens?: number | null; context_window?: number | null; context_level?: ContextLevel | null}[]
@@ -108,7 +131,7 @@ export interface ContainerCardData {
     cache_read_tokens?: number | null
     cpu: {percent: number | null; limit_cores: number | null; load_level: LoadLevel}
     memory: {used_bytes: number | null; limit_bytes: number | null; load_level: LoadLevel}
-    git: {ahead: number | null; behind: number | null}
+    git: CardGit
     pr?: {number: number; state: "open" | "draft" | "merged" | "closed" | null} | null
     inbox_unread?: number | null
     warnings?: {kind: "conflict" | "failed_job"; label: string}[]
@@ -283,8 +306,8 @@ export interface RenderedAnswer {
 export interface RenderedUser extends RenderedBase {
     kind: "user"
     html: string
-    /** Original text, when provided by the server. */
-    text?: string
+    /** Raw prompt text, only where the client reads it (latest prompt, live appends, attachments). */
+    text?: string | null
     image?: ImageRef | null
     answers?: RenderedAnswer[] | null
     /** An agent's own wrapper text (`<command-name>`, `<system-reminder>`, ...). */
@@ -295,7 +318,7 @@ export interface RenderedUser extends RenderedBase {
     expandable: boolean
 }
 
-/** `GET .../entries/{id}`: a withheld meta record's content. */
+/** `GET .../entries/{id}`: what the list leaves out (withheld meta content, thinking text, tool input). */
 export interface EntryContent {
     id: string
     html: string
@@ -304,14 +327,15 @@ export interface EntryContent {
 export interface RenderedAssistant extends RenderedBase {
     kind: "assistant"
     html: string
+    /** Raw answer text, only after the latest prompt and in live appends (question parsing). */
     text?: string | null
     model: string | null
 }
 
 export interface RenderedThinking extends RenderedBase {
     kind: "thinking"
-    /** Empty when the agent stored the thinking redacted. */
-    html: string
+    /** No text was stored; otherwise `entries/{id}` serves it on expand. */
+    redacted: boolean
     model: string | null
 }
 
@@ -320,7 +344,7 @@ export interface RenderedToolCall extends RenderedBase {
     call_id: string
     name: string
     summary: string
-    input_html: string
+    description?: string | null
     model: string | null
 }
 
@@ -350,7 +374,13 @@ export type RenderedEntry =
     | RenderedToolResult
     | RenderedSubagent
 
-/** `GET /api/repos/{prefix}/sessions/{agent}/{session_id}`. */
+/** A typed prompt anywhere in the session, for jumping before its page is loaded. */
+export interface PromptRef {
+    id: string
+    text: string
+}
+
+/** `GET /api/repos/{prefix}/sessions/{agent}/{session_id}`: the tail, or an older page with `before`. */
 export interface TranscriptView {
     session_id: string
     agent: string
@@ -362,4 +392,8 @@ export interface TranscriptView {
     chat?: ChatAvailability
     /** Byte offset the entries were read to: where a live subscription resumes. */
     offset: number
+    /** Cursor of the page's first entry; older entries exist while above zero. */
+    start?: number
+    /** Every typed prompt, oldest first; only on the tail page. */
+    prompts?: PromptRef[]
 }

@@ -56,3 +56,46 @@ def test_browser_navigation_and_back(
     page.go_back()
     expect(page.get_by_role("dialog")).to_have_count(0)
     expect(page.get_by_role("button", name="Open readme.txt")).to_be_visible()
+
+
+def test_card_menu_files_item_opens_the_container_files(
+    page: Page, make_server: Callable[..., E2EServer], monkeypatch: MonkeyPatch
+) -> None:
+    from jailbee.config import Config
+    from jailbee.web import files
+
+    monkeypatch.setattr(files, "load_repo_config", lambda path: Config())
+
+    class FileIncus:
+        def exec_capped_bytes(self, name: str, cmd: list[str], **kwargs: object) -> bytes:
+            path = cmd[4]
+            if cmd[3].endswith("# metadata"):
+                return b"ok\x00" + path.encode() + b"\x00directory\x005\x001\x00"
+            return b"ok\x001\x00directory\x00docs\x000\x001\x00\x001\x00"
+
+    server = make_server(incus_factory=FileIncus, agent_chat=False)
+    server.push(
+        snapshot_of(
+            repo_group(
+                "alpha",
+                container("alpha-c", repo_dir="/home/dev/repo"),
+                container("alpha-s", state="Stopped", repo_dir="/home/dev/repo"),
+            )
+        )
+    )
+    log_in_with_pin(page, server.url, server.pin.current)
+    card = page.locator('[data-container="alpha-c"]')
+    # The card has no Files button of its own; Files is the menu's first row.
+    expect(card.get_by_role("button", name="Actions for alpha-c", exact=True)).to_be_visible()
+    expect(card.get_by_role("button", name="Files", exact=True)).to_have_count(0)
+    page.locator('[data-container="alpha-s"]').get_by_role(
+        "button", name="Actions for alpha-s", exact=True
+    ).click()
+    expect(page.get_by_role("menuitem", name="Files", exact=True)).to_be_disabled()
+    page.keyboard.press("Escape")
+    card.get_by_role("button", name="Actions for alpha-c", exact=True).click()
+    items = page.get_by_role("menuitem")
+    expect(items.first).to_have_text("Files")
+    page.get_by_role("menuitem", name="Files", exact=True).click()
+    expect(page.get_by_role("button", name="Open docs")).to_be_visible()
+    assert "/containers/alpha-c/files/home/dev/repo" in page.url

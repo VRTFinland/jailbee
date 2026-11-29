@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -940,3 +941,57 @@ def test_an_absurd_question_number_is_ignored_without_aborting_the_tail(tmp_path
     path.write_text(json.dumps(record) + "\n")
     activity = ca.read_activity(ActivityPaths(path, tmp_path / "subagents"), now=1800000000)
     assert activity.question_title is None
+
+
+@pytest.mark.parametrize(
+    ("text", "limit", "expected"),
+    [
+        ("  a \n\t b  ", 10, "a b"),
+        ("abcdef", 6, "abcdef"),
+        ("abcdefg", 6, "abcde…"),
+        ("ab   cd   ef   gh", 6, "ab cd…"),
+        ("a \x00 b", 10, "a  b"),  # a control character goes after the collapse
+        ("a\u2028b\x85c", 10, "a b c"),  # Unicode line breaks are whitespace
+        ("\x00" * 50 + "abc", 4, "abc"),
+        (" " * 50 + "x" * 3, 3, "xxx"),
+        ("ab" + " " * 40 + "cd" * 20, 5, "ab c…"),
+    ],
+)
+def test_one_line_collapses_filters_and_cuts(text: str, limit: int, expected: str) -> None:
+    assert ca.one_line(text, limit) == expected
+
+
+class _ReadCounter(str):
+    """A text that records how much of it is read: slices by their length,
+    and any whole-text method as the full length."""
+
+    read: int
+
+    def __new__(cls, value: str) -> _ReadCounter:
+        text = super().__new__(cls, value)
+        text.read = 0
+        return text
+
+    def __getitem__(self, key: object) -> str:
+        piece = str.__getitem__(self, key)  # type: ignore[index]  # str accepts what the caller passes
+        self.read += len(piece)
+        return piece
+
+    def _whole(self) -> None:
+        self.read += len(self)
+
+    def split(self, *args: object, **kwargs: object) -> list[str]:
+        self._whole()
+        return str(self).split(*args, **kwargs)  # type: ignore[arg-type]  # forwarded unchanged
+
+    def __iter__(self) -> Iterator[str]:
+        self._whole()
+        return iter(str(self))
+
+
+def test_one_line_of_a_huge_argument_reads_only_what_it_shows() -> None:
+    # A Write or Bash input can be megabytes; the summary keeps a few dozen
+    # characters, so the work must not grow with the whole text.
+    text = _ReadCounter("word " * 4_000_000)
+    assert ca.one_line(text, 40) == ("word " * 8)[:39] + "…"
+    assert text.read <= 1024, f"read {text.read} characters for a 40-character summary"

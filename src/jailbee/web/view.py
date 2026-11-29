@@ -28,6 +28,7 @@ from jailbee.lifecycle import (
     _parse_memory_limit,
     agent_compact_marks,
     format_duration_coarse,
+    sync_target_text,
 )
 from jailbee.web.protocol import (
     CardContext,
@@ -50,6 +51,7 @@ from jailbee.web.protocol import (
 )
 
 if TYPE_CHECKING:
+    from jailbee.git_status import GitStatus
     from jailbee.lifecycle import ContainerInfo
     from jailbee.remote_ssh.repo_scope import RemoteRepoScope
     from jailbee.state_service.protocol import Snapshot
@@ -287,14 +289,37 @@ def _card(info: ContainerInfo, snapshot: Snapshot, now: datetime) -> ContainerCa
         else "loose"
         if info.network == "loose"
         else None,
-        git=CardGit(
-            ahead=int(info.git_status.ahead_count)
-            if info.git_status and info.git_status.ahead_count.isdigit()
-            else None,
-            behind=int(info.git_status.behind_count)
-            if info.git_status and info.git_status.behind_count.isdigit()
-            else None,
-        ),
+        git=_card_git(info.git_status),
+    )
+
+
+def _count(value: str) -> int | None:
+    return int(value) if value.isdigit() else None
+
+
+def _card_git(gs: GitStatus | None) -> CardGit:
+    """The SYNC column's facts from the gathered git status; nothing is probed here."""
+    if gs is None:
+        return CardGit(ahead=None, behind=None)
+    sync = gs.sync_target
+    target: Literal["host", "orchestrator", "pr"] | None = None
+    if sync is not None:
+        if sync.kind == "parent" or (sync.fallback and sync.parent is not None):
+            target = "orchestrator"
+        elif sync.kind == "pr" or sync.fallback:
+            target = "pr"
+        else:
+            target = "host"
+    return CardGit(
+        ahead=_count(gs.ahead_count),
+        behind=_count(gs.behind_count),
+        target=target,
+        fallback=sync is not None and sync.fallback,
+        diff=gs.target_diff if gs.target_diff not in ("?", "—", "") else None,
+        ref_label=sync_target_text(gs) if sync is not None else None,
+        host_ahead=_count(gs.host_ahead_count),
+        host_behind=_count(gs.host_behind_count),
+        host_ref_label=f"vs host branch {gs.host_branch}" if gs.host_branch else None,
     )
 
 
@@ -325,7 +350,9 @@ def _rows(
             ),
             state=info.state,
             phase=row_phase(info),
-            cells=[_plain(s.cell(info)) for s in specs],
+            # The browser marks an orchestrator with an icon (``orchestrator``),
+            # so its name cell drops the terminal's glyph.
+            cells=[info.shown_name if s.name == "name" else _plain(s.cell(info)) for s in specs],
             card=_card(info, snapshot, now),
             depth=layout.depth.get(info.name, 0),
             orchestrator=info.grant is not None,

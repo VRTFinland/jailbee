@@ -90,8 +90,8 @@ def test_timeline_card_and_details(
             and abs(box["y"] + box["height"] - (card_box["y"] + card_box["height"])) < 3
         )
         for metric in (
-            card.get_by_label("Network: strict"),
-            card.get_by_label("Git:", exact=False),
+            card.locator('[data-slot="attention"]'),
+            card.get_by_label("Git", exact=False),
         ):
             metric_box = metric.bounding_box()
             assert box and metric_box and metric_box["y"] + metric_box["height"] <= box["y"]
@@ -113,15 +113,15 @@ def test_timeline_card_and_details(
         timeline = panel.get_by_role(
             "img", name="Agent timeline: Working, Waiting, Idle. Use arrow keys to inspect."
         )
-        normal_box = timeline.bounding_box()
-        # Sub-pixel layout (a touch sheet) can land a hair under 44.
-        assert normal_box and normal_box["height"] >= 44 - 0.1
+        # Slack: a fractional offset reads the 44 px box as 43.9999.
+        assert timeline.evaluate("el => el.getBoundingClientRect().height") >= 44 - 0.01
         panel.screenshot(path=tmp_path / "timeline-details.png")
         panel.get_by_text("Agent timeline samples").click()
         expect(panel.get_by_role("table", name="Agent timeline history")).to_contain_text("Waiting")
         page.keyboard.press("Escape")
         expect(panel).not_to_be_visible()
-        network_box = card.get_by_label("Network: strict").bounding_box()
+        # Strict egress leaves the attention slot empty; its dash still navigates.
+        network_box = card.locator('[data-slot="attention"]').bounding_box()
         assert network_box
         x, y = (
             network_box["x"] + network_box["width"] / 2,

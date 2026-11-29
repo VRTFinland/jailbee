@@ -1,6 +1,6 @@
 import {config} from "@vue/test-utils"
 config.global.stubs.DialogPortal = {template: "<slot />"}
-import {flushPromises, mount} from "@vue/test-utils"
+import {flushPromises, mount, type VueWrapper} from "@vue/test-utils"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 import {createMemoryHistory, createRouter} from "vue-router"
 import {getByRole} from "@testing-library/dom"
@@ -8,6 +8,8 @@ import {reloadSettings, settings} from "../settings"
 import QuickSettings from "./QuickSettings.vue"
 import {DASHBOARD, Dashboard} from "../dashboard"
 import IconButton from "./ui/IconButton.vue"
+import {ICON_PATHS} from "./ui/material-symbols/paths"
+import {MENU_SECTIONS} from "../test-fixtures"
 
 
 const mounted: {unmount(): void}[] = []
@@ -27,31 +29,362 @@ async function menu(context: "containers" | "session" | null = null) {
     return wrapper
 }
 
+const GLOBAL_ACTIONS = [
+    {id: 'resume', label: 'Resume…', section: 'Containers', danger: false, icon: 'resume'},
+    {id: 'stop-all', label: 'Stop all…', section: 'Containers', danger: true, icon: 'stop-all'},
+    {id: 'queue', label: 'Notifications', section: 'Views', danger: false, icon: 'notifications', view: 'notifications' as const},
+    {id: 'accounts', label: 'Accounts', section: 'Views', danger: false, icon: 'accounts', view: 'accounts' as const},
+    {id: 'help', label: 'Help', section: 'Settings', danger: false, icon: 'help', view: 'help' as const},
+]
+
+async function globalMenu(context: "containers" | "session", setup: (dashboard: Dashboard) => void = () => {}) {
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+    dashboard.state.actionsDisabled = false
+    dashboard.state.globalActions = GLOBAL_ACTIONS
+    dashboard.state.menuSections = MENU_SECTIONS
+    setup(dashboard)
+    const stub = {template: '<div />'}
+    const router = createRouter({history: createMemoryHistory(), routes: [
+        {path: '/', component: stub},
+        {path: '/containers/:name', name: 'container', component: stub},
+        {path: '/containers/:name/files/:path(.*)*', name: 'container-files', component: stub},
+    ]})
+    await router.push('/')
+    const wrapper = mount(QuickSettings, {props: {context, container: context === 'session' ? 'box' : null}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    mounted.push(wrapper)
+    await wrapper.get('button.quick-trigger').trigger('click')
+    await flushPromises()
+    /** Each row's text, "—" marking a divider before it and "#" a heading. */
+    const rows = () => wrapper.findAll('.menu-row:not(.display-shortcuts)').map(row =>
+        `${row.attributes('data-section-start') !== undefined ? '— ' : ''}${row.attributes('role') === 'heading' ? '# ' : ''}${row.text().trim()}`)
+    const button = (label: string) => wrapper.findAll('button').find(b => b.text().trim() === label)!
+    return {wrapper, dashboard, router, rows, button}
+}
+
+describe("Global menu", () => {
+    it("groups the dashboard menu: quick row, Containers, views, then settings to help", async () => {
+        const {wrapper, rows} = await globalMenu('containers')
+        expect(wrapper.find('.display-shortcuts').exists()).toBe(true)
+        expect(rows()).toEqual([
+            '— # Containers', 'Show: All', 'Resume…', 'Stop all…',
+            '— Notifications', 'Accounts',
+            '— Settings', 'Keyboard shortcuts', 'Help',
+        ])
+    })
+
+    it("opens the filter choice from the Show row and names the new choice", async () => {
+        const {wrapper, rows} = await globalMenu('containers')
+        await wrapper.get('[data-action="filter"]').trigger('click')
+        expect(wrapper.get('[aria-label="All"]').attributes('aria-pressed')).toBe('true')
+        await wrapper.get('[aria-label="Running"]').trigger('click')
+        await flushPromises()
+        expect(settings.containerFilter).toBe('running')
+        expect(rows()).toContain('Show: Running')
+        expect(document.activeElement).toBe(wrapper.get('[data-action="filter"]').element)
+    })
+
+    it("runs a global command by its opaque id and opens the view items", async () => {
+        const {wrapper, dashboard, button} = await globalMenu('containers')
+        const run = vi.spyOn(dashboard, 'runMenuItem').mockImplementation(() => {})
+        await button('Stop all…').trigger('click')
+        expect(run).toHaveBeenCalledWith('stop-all')
+        await wrapper.get('[aria-label="Quick settings"]').trigger('click')
+        await button('Notifications').trigger('click')
+        expect(dashboard.state.questionQueueOpen).toBe(true)
+        expect(run).toHaveBeenCalledTimes(1)
+    })
+
+    it("keeps the Containers group with only the Show row when commands are disabled", async () => {
+        const {rows} = await globalMenu('containers', dashboard => {
+            dashboard.state.actionsDisabled = true
+            dashboard.state.globalActions = []
+        })
+        expect(rows()).toEqual(['— # Containers', 'Show: All', '— Settings', 'Keyboard shortcuts'])
+    })
+
+    it("puts the session section, Container and Actions submenus, then Settings and shortcuts in the read view", async () => {
+        const {rows} = await globalMenu('session', dashboard => {
+            dashboard.state.actionMenus = {box: [{id: 'restart', label: 'Restart', section: 'Lifecycle', danger: false}]}
+        })
+        expect(rows()).toEqual([
+            '— More sessions', 'Jump to…',
+            '— Container', 'Actions',
+            '— Settings', 'Keyboard shortcuts',
+        ])
+    })
+
+    it("draws the global actions grouped inside the Actions submenu and runs them", async () => {
+        const {wrapper, dashboard, rows, button} = await globalMenu('session')
+        const run = vi.spyOn(dashboard, 'runMenuItem').mockImplementation(() => {})
+        await wrapper.get('[data-action="global-actions"]').trigger('click')
+        expect(rows()).toEqual([
+            'Actions', '# Containers', 'Resume…', 'Stop all…', '— Notifications', 'Accounts', '— Help',
+        ])
+        await button('Resume…').trigger('click')
+        expect(run).toHaveBeenCalledWith('resume')
+    })
+
+    it("draws the container grouping in the Container submenu and drills into nested submenus", async () => {
+        const {wrapper, dashboard, rows, button} = await globalMenu('session', dashboard => {
+            dashboard.state.actionMenus = {box: [
+                {id: 'sessions', label: 'Sessions', section: 'Open', danger: false, view: 'sessions'},
+                {id: 'pull', label: 'Send commits', section: 'Git', danger: false},
+                {id: 'strict', label: 'Strict network', section: 'Network', danger: false},
+                {id: 'snap', label: 'Create snapshot', section: 'More/Snapshots', danger: false},
+                {id: 'destroy', label: 'Destroy', section: 'Lifecycle', danger: true},
+            ]}
+        })
+        const run = vi.spyOn(dashboard, 'runMenuItem').mockImplementation(() => {})
+        await wrapper.get('[data-action="container-actions"]').trigger('click')
+        expect(rows()).toEqual(['Container', 'Sessions', '— # Git', 'Send commits', '— Network', 'More', '— Destroy'])
+        expect(button('Destroy').attributes('data-variant')).toBe('danger')
+        await button('More').trigger('click')
+        await button('Snapshots').trigger('click')
+        expect(rows()).toEqual(['Snapshots', 'Create snapshot'])
+        await wrapper.get('[data-action="back"]').trigger('click')
+        await flushPromises()
+        expect(rows()).toEqual(['More', 'Snapshots'])
+        expect(document.activeElement).toBe(button('Snapshots').element)
+        await wrapper.get('[role="dialog"]').trigger('keydown', {key: 'Escape'})
+        await wrapper.get('[role="dialog"]').trigger('keydown', {key: 'Escape'})
+        await flushPromises()
+        expect(document.activeElement).toBe(wrapper.get('[data-action="container-actions"]').element)
+        await wrapper.get('[data-action="container-actions"]').trigger('click')
+        await button('Network').trigger('click')
+        await button('Strict network').trigger('click')
+        expect(run).toHaveBeenCalledWith('strict')
+    })
+
+    it("opens a container view item from the Container submenu even when commands are disabled", async () => {
+        const {wrapper, router, dashboard, button} = await globalMenu('session', dashboard => {
+            dashboard.state.actionsDisabled = true
+            dashboard.state.globalActions = []
+            dashboard.state.actionMenus = {box: [{id: 'sessions', label: 'Sessions', section: 'Open', danger: false, view: 'sessions'}]}
+        })
+        const run = vi.spyOn(dashboard, 'runMenuItem').mockImplementation(() => {})
+        expect(wrapper.find('[data-action="global-actions"]').exists()).toBe(false)
+        await wrapper.get('[data-action="container-actions"]').trigger('click')
+        await button('Sessions').trigger('click')
+        await flushPromises()
+        expect(router.currentRoute.value.name).toBe('container')
+        expect(run).not.toHaveBeenCalled()
+    })
+})
+
+const runningEntry = {entry_id: 1, argv: ['destroy', 'feat-x'], target: 'feat-x', origin: 'Phone', state: 'running', finished: false}
+const failedEntry = {entry_id: 2, argv: ['fork', 'review-2'], target: 'review-2', origin: 'Phone', state: 'failed', finished: true}
+const doneEntry = {entry_id: 3, argv: ['git', 'pull', 'child-1'], target: 'child-1', origin: 'Phone', state: 'done', finished: true}
+const mergeQuestion = {entry_id: 9, question_id: 1, can_answer: true, reason: null, show_now: false, prompt: {id: 1, kind: 'confirm' as const, question: 'Merge child-3?', options: [], context: {container: 'orchestrator'}}}
+
+describe("Notification state on the menu button", () => {
+    const trigger = (wrapper: VueWrapper) => wrapper.get('button.quick-trigger')
+
+    it("is quiet with no actions or questions", async () => {
+        const {wrapper} = await globalMenu('containers')
+        expect(trigger(wrapper).attributes('aria-label')).toBe('Quick settings')
+        expect(trigger(wrapper).find('.menu-button-dot').exists()).toBe(false)
+        expect(trigger(wrapper).find('.menu-button-ring').exists()).toBe(false)
+        expect(wrapper.find('.summary-row').exists()).toBe(false)
+    })
+
+    it.each([
+        ['info', [doneEntry], [], 'Quick settings, 1 finished'],
+        ['attention', [], [mergeQuestion], 'Quick settings, 1 question waiting'],
+        ['failed', [doneEntry, failedEntry], [mergeQuestion], 'Quick settings, 1 failed, 1 finished, 1 question waiting'],
+    ] as const)("shows a %s dot named in the trigger label", async (severity, entries, questions, label) => {
+        const {wrapper} = await globalMenu('containers', dashboard => {
+            dashboard.state.actionEntries = [...entries]
+            dashboard.state.commandQuestions = [...questions]
+        })
+        expect(trigger(wrapper).find('.menu-button-dot').attributes('data-severity')).toBe(severity)
+        expect(trigger(wrapper).find('.menu-button-ring').exists()).toBe(false)
+        expect(trigger(wrapper).attributes('aria-label')).toBe(label)
+    })
+
+    it("spins the ring while an action runs and follows the state live", async () => {
+        const {wrapper, dashboard} = await globalMenu('containers', dashboard => { dashboard.state.actionEntries = [runningEntry] })
+        expect(trigger(wrapper).find('.menu-button-ring').exists()).toBe(true)
+        expect(trigger(wrapper).find('.menu-button-dot').exists()).toBe(false)
+        expect(trigger(wrapper).attributes('aria-label')).toBe('Quick settings, 1 running')
+        dashboard.state.actionEntries = [{...runningEntry, state: 'failed', finished: true}]
+        await flushPromises()
+        expect(trigger(wrapper).find('.menu-button-ring').exists()).toBe(false)
+        expect(trigger(wrapper).find('.menu-button-dot').attributes('data-severity')).toBe('failed')
+    })
+
+    it("hides the state while commands are disabled", async () => {
+        const {wrapper} = await globalMenu('containers', dashboard => {
+            dashboard.state.actionsDisabled = true
+            dashboard.state.actionEntries = [runningEntry, failedEntry]
+        })
+        expect(trigger(wrapper).find('.menu-button-ring').exists()).toBe(false)
+        expect(trigger(wrapper).find('.menu-button-dot').exists()).toBe(false)
+        expect(wrapper.find('.summary-row').exists()).toBe(false)
+    })
+
+    it("starts the menu with summary rows that open the notification sheet at a filter", async () => {
+        const {wrapper, dashboard} = await globalMenu('containers', dashboard => {
+            dashboard.state.actionEntries = [runningEntry, failedEntry, doneEntry]
+            dashboard.state.commandQuestions = [mergeQuestion]
+        })
+        const summaries = wrapper.findAll('.summary-row')
+        expect(summaries.map(row => row.text())).toEqual([
+            '1 running · 1 failed · 1 finisheddestroy feat-x · fork review-2 · git pull child-1',
+            '1 question waitingorchestrator · Merge child-3?',
+        ])
+        const panelRows = Array.from(wrapper.get('.quick-panel').element.querySelectorAll('.menu-row'))
+        expect(panelRows.indexOf(summaries[1]!.element)).toBeLessThan(panelRows.indexOf(wrapper.get('.display-shortcuts').element))
+        await summaries[1]!.trigger('click')
+        expect(dashboard.state.questionQueueOpen).toBe(true)
+        expect(dashboard.state.notificationFilter).toBe('questions')
+        await flushPromises()
+        expect(wrapper.find('.summary-row').exists()).toBe(false)
+    })
+
+    it("opens the whole list from the activity row and counts unread notifications on the Notifications row", async () => {
+        const {wrapper, dashboard} = await globalMenu('containers', dashboard => {
+            dashboard.state.actionEntries = [runningEntry, failedEntry]
+            dashboard.state.commandQuestions = [mergeQuestion]
+            dashboard.state.notificationFilter = 'failed'
+        })
+        // A failure and a question are unread; running work is the ring, not a count.
+        expect(wrapper.findAll('.menu-row').find(row => row.text().startsWith('Notifications'))!.text()).toBe('Notifications2')
+        await wrapper.get('.summary-row').trigger('click')
+        expect(dashboard.state.questionQueueOpen).toBe(true)
+        expect(dashboard.state.notificationFilter).toBe('all')
+    })
+
+    it("quiets the dot for rows seen in the sheet, but never for a waiting question", async () => {
+        const {wrapper, dashboard} = await globalMenu('containers', dashboard => {
+            dashboard.state.actionEntries = [failedEntry, doneEntry]
+            dashboard.state.commandQuestions = [mergeQuestion]
+            dashboard.state.seenNotifications = ['entry:2:failed:failed', 'entry:3:done:done', 'question:9:1:question:']
+        })
+        expect(trigger(wrapper).find('.menu-button-dot').attributes('data-severity')).toBe('attention')
+        expect(wrapper.findAll('.menu-row').find(row => row.text().startsWith('Notifications'))!.text()).toBe('Notifications1')
+        dashboard.state.commandQuestions = []
+        await flushPromises()
+        expect(trigger(wrapper).find('.menu-button-dot').exists()).toBe(false)
+        expect(wrapper.findAll('.menu-row').find(row => row.text().startsWith('Notifications'))!.text()).toBe('Notifications')
+        // The summary still counts what the list holds.
+        expect(wrapper.get('.summary-row').text()).toContain('1 failed · 1 finished')
+    })
+
+    it("summarizes agents waiting for you and opens the first waiting container", async () => {
+        const card = (state: string) => ({sessions: [{agent: 'claude', state, activity_age_seconds: 1}], cpu: {percent: null, limit_cores: null, load_level: 'ok' as const}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok' as const}, git: {ahead: null, behind: null}})
+        const row = (name: string, state: string) => ({name, state: 'Running', phase: null, agent: null, cells: [name], card: card(state)})
+        const {wrapper, router} = await globalMenu('containers', dashboard => {
+            dashboard.state.view = {seq: 1, gathered_at: '', columns: [], repos: [{prefix: 'alpha', containers: [row('alpha-1', 'busy'), row('alpha-2', 'waiting'), row('alpha-3', 'waiting')]}]} as never
+        })
+        const waiting = wrapper.get('[data-summary="waiting"]')
+        expect(waiting.text()).toBe('2 agents waiting for youalpha-2 · alpha-3')
+        // Agents waiting are not action state: the dot stays with actions and questions.
+        expect(trigger(wrapper).find('.menu-button-dot').exists()).toBe(false)
+        await waiting.trigger('click')
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe('/containers/alpha-2')
+    })
+
+    it("shows the summary in the read view's menu too", async () => {
+        const {wrapper} = await globalMenu('session', dashboard => { dashboard.state.commandQuestions = [mergeQuestion] })
+        expect(wrapper.get('.summary-row').text()).toContain('1 question waiting')
+    })
+})
+
 describe("Quick settings", () => {
     it("offers the attributed container's server actions and runs their opaque id", async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         dashboard.state.actionsDisabled = false
+        dashboard.state.menuSections = MENU_SECTIONS
         dashboard.state.actionMenus = {box: [{id: 'opaque-stop', label: 'Stop', section: 'Lifecycle', danger: true}]}
-        const run = vi.spyOn(dashboard, 'runMenuItem')
+        const run = vi.spyOn(dashboard, 'runMenuItem').mockImplementation(() => {})
         const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
         await router.push('/')
         const wrapper = mount(QuickSettings, {props: {context: 'session', container: 'box'}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
         mounted.push(wrapper)
         await wrapper.get('[aria-label="Quick settings"]').trigger('click')
-        await wrapper.findAll('button').find(button => button.text() === 'Container actions')!.trigger('click')
+        await wrapper.findAll('button').find(button => button.text() === 'Container')!.trigger('click')
         await wrapper.findAll('button').find(button => button.text() === 'Stop')!.trigger('click')
         expect(run).toHaveBeenCalledWith('opaque-stop')
     })
-    it.each([[true, 'box'], [false, null]] as const)("hides container actions when disabled or unattributed", async (disabled, container) => {
+    it("opens container view items instead of running them, and keeps a disabled one inert", async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.actionsDisabled = false
+        dashboard.state.menuSections = MENU_SECTIONS
+        dashboard.state.fileRoots = [{name: 'box', path: '/home/dev/box', state: 'Running'}]
+        const items = (filesDisabled: boolean) => [
+            {id: 'files', label: 'Files', section: 'Open', danger: false, view: 'files' as const, ...(filesDisabled ? {disabled: true} : {})},
+            {id: 'sessions', label: 'Sessions', section: 'Open', danger: false, view: 'sessions' as const},
+        ]
+        dashboard.state.actionMenus = {box: items(true)}
+        const run = vi.spyOn(dashboard, 'runMenuItem').mockImplementation(() => {})
+        const stub = {template: '<div />'}
+        const router = createRouter({history: createMemoryHistory(), routes: [
+            {path: '/', component: stub},
+            {path: '/containers/:name', name: 'container', component: stub},
+            {path: '/containers/:name/files/:path(.*)*', name: 'container-files', component: stub},
+        ]})
+        await router.push('/')
+        const wrapper = mount(QuickSettings, {props: {context: 'session', container: 'box'}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        mounted.push(wrapper)
+        const open = async () => {
+            await wrapper.get('[aria-label="Quick settings"]').trigger('click')
+            await wrapper.findAll('button').find(button => button.text() === 'Container')!.trigger('click')
+        }
+        const button = (label: string) => wrapper.findAll('button').find(b => b.text() === label)!
+        await open()
+        expect(button('Files').attributes('disabled')).toBeDefined()
+        dashboard.state.actionMenus = {box: items(false)}
+        await flushPromises()
+        await button('Files').trigger('click')
+        await flushPromises()
+        expect(router.currentRoute.value.name).toBe('container-files')
+        expect(router.currentRoute.value.params).toEqual({name: 'box', path: ['home', 'dev', 'box']})
+        await open()
+        await button('Sessions').trigger('click')
+        await flushPromises()
+        expect(router.currentRoute.value.name).toBe('container')
+        expect(run).not.toHaveBeenCalled()
+    })
+    it("draws an icon on every global, container and fixed row, and none for an unknown key", async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.actionsDisabled = false
+        dashboard.state.menuSections = MENU_SECTIONS
+        dashboard.state.globalActions = [
+            {id: 'stop-all', label: 'Stop all…', section: '', danger: true, icon: 'stop-all'},
+            {id: 'odd', label: 'Odd', section: '', danger: false, icon: 'no-such-key'},
+        ]
+        dashboard.state.actionMenus = {box: [{id: 'opaque-restart', label: 'Restart', section: 'Lifecycle', danger: false, icon: 'restart'}]}
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
+        await router.push('/')
+        const wrapper = mount(QuickSettings, {props: {context: 'session', container: 'box'}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        mounted.push(wrapper)
+        await wrapper.get('[aria-label="Quick settings"]').trigger('click')
+        const button = (label: string) => wrapper.findAll('button').find(b => b.text() === label)!
+        const icon = (label: string) => button(label).find('svg path').exists() ? button(label).get('svg path').attributes('d') : undefined
+        expect(icon('Keyboard shortcuts')).toBe(ICON_PATHS.keyboard)
+        expect(icon('Settings')).toBe(ICON_PATHS.settings)
+        expect(icon('Jump to…')).toBe(ICON_PATHS.jump)
+        expect(icon('More sessions')).toBe(ICON_PATHS.chat)
+        expect(icon('Container')).toBe(ICON_PATHS['deployed-code'])
+        await button('Container').trigger('click')
+        expect(icon('Restart')).toBe(ICON_PATHS.restart)
+        await wrapper.get('[data-action="back"]').trigger('click')
+        await button('Actions').trigger('click')
+        expect(icon('Stop all…')).toBe(ICON_PATHS.stopped)
+        expect(icon('Odd')).toBeUndefined()
+    })
+    it.each([[true, 'box'], [false, null]] as const)("hides the Container submenu when it has no items or no container (disabled %s)", async (disabled, container) => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         dashboard.state.actionsDisabled = disabled
-        dashboard.state.actionMenus = {box: [{id: 'stop', label: 'Stop', section: 'Lifecycle', danger: true}]}
+        // A disabled server sends no command items; nothing is left to show.
+        dashboard.state.actionMenus = disabled ? {box: []} : {box: [{id: 'stop', label: 'Stop', section: 'Lifecycle', danger: true}]}
         const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
         await router.push('/')
         const wrapper = mount(QuickSettings, {props: {context: 'session', container}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
         mounted.push(wrapper)
         await wrapper.get('[aria-label="Quick settings"]').trigger('click')
-        expect(wrapper.text()).not.toContain('Container actions')
+        expect(wrapper.find('[data-action="container-actions"]').exists()).toBe(false)
     })
 
     it("keeps only daily actions in the session menu", async () => {
@@ -70,9 +403,10 @@ describe("Quick settings", () => {
         expect(wrapper.text()).not.toContain("Back to work")
         expect(wrapper.text()).not.toContain("Session")
         expect(wrapper.find('[aria-label="This device"]').exists()).toBe(false)
+        await wrapper.get('[data-action="filter"]').trigger("click")
         await wrapper.get('[aria-label="Active"]').trigger("click")
         expect(settings.containerFilter).toBe("active")
-        expect(wrapper.text()).toMatch(/Keyboard shortcutsSettings/)
+        expect(wrapper.text()).toMatch(/SettingsKeyboard shortcuts/)
     })
 
     it("shows live sessions and groups all sessions by state", async () => {
@@ -139,15 +473,15 @@ describe("Quick settings", () => {
         measure.mockRestore()
     })
 
-    it("reads prompt HTML only while the Jump submenu is open", async () => {
-        const entries = vi.fn(() => [{kind: "user", id: "one", html: "<b>Hello</b>", meta: false}])
+    it("reads the prompts only while the Jump submenu is open", async () => {
+        const prompts = vi.fn(() => [{id: "one", text: "Hello"}])
         const router = createRouter({history: createMemoryHistory(), routes: [{path: "/", component: {template: "<div />"}}]})
         await router.push("/")
-        const wrapper = mount(QuickSettings, {props: {context: "session"}, attachTo: document.body, global: {plugins: [router], provide: {"quick-jump": {entries, select() {}, register() {}}}}})
+        const wrapper = mount(QuickSettings, {props: {context: "session"}, attachTo: document.body, global: {plugins: [router], provide: {"quick-jump": {prompts, select() {}, register() {}}}}})
         mounted.push(wrapper)
         await wrapper.get('[aria-label="Quick settings"]').trigger("click")
         await flushPromises()
-        expect(entries).not.toHaveBeenCalled()
+        expect(prompts).not.toHaveBeenCalled()
         await wrapper.get('[data-action="jump"]').trigger("click")
         expect(wrapper.text()).toContain("Hello")
     })

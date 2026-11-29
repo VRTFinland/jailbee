@@ -5,6 +5,7 @@
 import {inject, reactive, type InjectionKey} from "vue"
 import {apiFetch, getToken, NO_LOGIN_TOKEN} from "./api"
 import type {NotificationSettings} from './browserNotifications'
+import type {NotificationFilter} from './actionNotifications'
 
 export interface FileRoot {name: string; path: string | null; state: string}
 import {
@@ -12,12 +13,14 @@ import {
     type ChatAvailability,
     type ActionView,
     type ActionMenuItem,
+    type MenuSection,
     type BulkVerb,
     type ActionEntry,
     type PendingCommandQuestion,
     type QuestionAttention,
     type ContainerDetailsView,
     type CardSettings,
+    type SyncVariant,
     type ClientMessage,
     type FollowKey,
     type MetaMode,
@@ -28,13 +31,17 @@ import {
     type UserNotification,
 } from "./protocol"
 import type {SocketHandlers} from "./socket"
-import {settings} from './settings'
 
 export interface SocketLike {
     start(): void
     stop(): void
-    send(message: ClientMessage): void
+    /** `false`: the message was not sent (closed or still connecting); anything else counts as sent. */
+    send(message: ClientMessage): boolean | void
 }
+
+/** What a refused user-initiated send tells the user (the notification sheet's "Action refused" row). */
+export const NOT_CONNECTED_NOTICE = "Not connected to the server: nothing was sent. Try again once the connection is back."
+
 
 export type SocketFactory = (handlers: SocketHandlers) => SocketLike
 
@@ -50,11 +57,18 @@ export interface DashboardState {
     actionMenus: Record<string, ActionMenuItem[]>
     repositoryMenus: Record<string, ActionMenuItem[]>
     globalActions: ActionMenuItem[]
+    /** Server descriptors for the item `section` paths of every menu above. */
+    menuSections: MenuSection[]
     actionEntries: ActionEntry[]
     commandQuestions: PendingCommandQuestion[]
     activeQuestion: PendingCommandQuestion | null
     questionQueueOpen: boolean
+    /** The notification sheet's filter chip, chosen by the menu's summary rows too. */
+    notificationFilter: NotificationFilter
+    /** Notification rows (`seenKey`) this tab has shown in the sheet: read, so the dot ignores them. */
+    seenNotifications: string[]
     questionSending: boolean
+    /** The last request the server refused, until dismissed in the notification sheet. */
     actionNotice: string | null
     activeAction: number | null
     expandedActions: Record<number, boolean>
@@ -109,10 +123,13 @@ export class Dashboard {
         actionMenus: {},
         repositoryMenus: {},
         globalActions: [],
+        menuSections: [],
         actionEntries: [],
         commandQuestions: [],
         activeQuestion: null,
         questionQueueOpen: false,
+        notificationFilter: 'all',
+        seenNotifications: [],
         questionSending: false,
         actionNotice: null,
         activeAction: null,
@@ -166,7 +183,6 @@ export class Dashboard {
     private actionSerial = 0
     private readonly actionRequests = new Set<string>()
     private readonly actionRuns = new Set<number>()
-    private readonly actionFinished = new Set<number>()
     private readonly actionOpened = new Set<number>()
     private socket: SocketLike | null = null
     private attention: Omit<QuestionAttention, 'type' | 'v'> | null = null
@@ -198,6 +214,8 @@ export class Dashboard {
             onMessage: (message) => this.handle(message),
             onConnectionChange: (connected) => {
                 this.state.connected = connected
+                // An answer in flight may not have arrived; the replayed questions say what is still open.
+                this.state.questionSending = false
                 if (!connected && this.state.cardSettingsPending) {
                     this.clearSettingsPending()
                     this.state.cardSettingsError = "Card settings could not be saved: disconnected."
@@ -260,10 +278,17 @@ export class Dashboard {
         return () => { clearTimeout(timeout); this.views.delete(request_id) }
     }
 
+    /** A send the user asked for: refused with a visible notice rather than lost while the socket is down. */
+    private sendUserRequest(message: ClientMessage): boolean {
+        if (this.socket && this.socket.send(message) !== false) return true
+        this.state.actionNotice = NOT_CONNECTED_NOTICE
+        return false
+    }
+
     runMenuItem(item_id: string): void {
         const request_id = `action-${++this.actionSerial}`
         this.actionRequests.add(request_id)
-        this.socket?.send({type: "run_menu_item", v: PROTOCOL_VERSION, request_id, item_id})
+        this.sendUserRequest({type: "run_menu_item", v: PROTOCOL_VERSION, request_id, item_id})
     }
 
     getBulkActions(targets: string[]): void {
@@ -276,7 +301,7 @@ export class Dashboard {
     runBulkAction(verb: string, targets: string[]): void {
         const request_id = `bulk-${++this.actionSerial}`
         this.actionRequests.add(request_id)
-        this.socket?.send({type: 'run_bulk_action', v: PROTOCOL_VERSION, request_id, verb, targets})
+        this.sendUserRequest({type: 'run_bulk_action', v: PROTOCOL_VERSION, request_id, verb, targets})
     }
 
     backgroundAction(): void {
@@ -345,7 +370,7 @@ export class Dashboard {
     dismissActions(entry_id?: number): void {
         const request_id = `dismiss-${++this.actionSerial}`
         this.actionRequests.add(request_id)
-        this.socket?.send({type: 'dismiss_actions', v: PROTOCOL_VERSION, request_id, ...(entry_id === undefined ? {} : {entry_id})})
+        this.sendUserRequest({type: 'dismiss_actions', v: PROTOCOL_VERSION, request_id, ...(entry_id === undefined ? {} : {entry_id})})
     }
 
     actionOrigin(entry: ActionEntry): string {
@@ -374,9 +399,12 @@ export class Dashboard {
     answerQuestion(disposition: 'answer' | 'cancel' | 'later', value?: boolean | string | string[]): void {
         const question = this.state.activeQuestion
         if (!question) return
-        this.socket?.send({type: 'answer_question', v: PROTOCOL_VERSION, entry_id: question.entry_id, question_id: question.question_id, disposition, value})
-        if (disposition === 'later') this.state.activeQuestion = null
-        else this.state.questionSending = true
+        const message: ClientMessage = {type: 'answer_question', v: PROTOCOL_VERSION, entry_id: question.entry_id, question_id: question.question_id, disposition, value}
+        if (disposition === 'later') {
+            // Later only closes the dialog here; the question stays open on the server either way.
+            this.socket?.send(message)
+            this.state.activeQuestion = null
+        } else if (this.sendUserRequest(message)) this.state.questionSending = true
     }
 
     /** Cancel removes the callback: late responses cannot resurrect a closed panel. */
@@ -396,7 +424,8 @@ export class Dashboard {
         return () => { clearTimeout(timeout); this.details.delete(request_id) }
     }
 
-    saveCardSettings(card: string[] | null, popup: string[] | null): void {
+    /** Saves the card settings; a null sync variant restores the default. */
+    saveCardSettings(card: string[] | null, popup: string[] | null, sync: SyncVariant | null = null): void {
         if (!this.socket || !this.state.connected) {
             this.state.cardSettingsError = "Card settings unavailable while disconnected."
             return
@@ -409,7 +438,7 @@ export class Dashboard {
             this.clearSettingsPending()
             this.state.cardSettingsError = "Card settings request timed out. Reconnect to check the saved value."
         }, 6000)
-        this.socket.send({type: "set_card_settings", v: PROTOCOL_VERSION, request_id, card, popup})
+        this.socket.send({type: "set_card_settings", v: PROTOCOL_VERSION, request_id, card, popup, sync})
     }
 
     private clearSettingsPending(): void {
@@ -436,10 +465,6 @@ export class Dashboard {
                 this.state.expandedActions[entry.entry_id] = true
                 this.state.activeAction = entry.entry_id
                 this.state.questionQueueOpen = false
-            }
-            if (entry.finished && this.actionRuns.has(entry.entry_id) && !this.actionFinished.has(entry.entry_id)) {
-                this.actionFinished.add(entry.entry_id)
-                if (settings.displayProfile !== 'eink' && !opensOutput(entry.argv)) this.state.actionNotice = `${entry.argv.join(" ")} ${entry.state === "done" ? "completed" : "failed"}`
             }
         }
     }
@@ -491,6 +516,7 @@ export class Dashboard {
                 this.state.actionMenus = message.containers ?? {}
                 this.state.repositoryMenus = message.repositories ?? {}
                 this.state.globalActions = message.global_actions ?? []
+                this.state.menuSections = message.sections ?? []
                 break
             case "action_started":
                 if (this.actionRequests.has(message.request_id)) {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from "vue"
-import type {ContainerRow, ContainerDetailsView} from "../../protocol"
+import type {CardGit, ContainerCardData, ContainerRow, ContainerDetailsView, SyncTargetKind} from "../../protocol"
 import {useDashboard} from "../../dashboard"
 import {useRoute, useRouter} from "vue-router"
 import Button from "./Button.vue"
@@ -18,8 +18,38 @@ import {agentStatus, cardStatus, listStatuses} from "./status"
 import type {IconName} from "./material-symbols/paths"
 
 const HOVER_OPEN_DELAY_MS = 800
+const SYNC_ICONS: Record<SyncTargetKind, IconName> = {host: "call-split", orchestrator: "hub", pr: "merge"}
 
-const props = defineProps<{row: ContainerRow; context?: boolean; details?: ContainerDetailsView; selectionEnabled?: boolean; selecting?: boolean; selected?: boolean}>()
+/** What a card's sync slot shows: the sync target's counts, or the host branch's. */
+interface SyncView {kind: SyncTargetKind | null; fallback: boolean; ahead: number | null; behind: number | null; diff: string | null; ref: string | null}
+function syncView(git: CardGit, variant: "target" | "host"): SyncView {
+    if (variant === "host") return {kind: "host", fallback: false, ahead: git.host_ahead ?? null, behind: git.host_behind ?? null, diff: null, ref: git.host_ref_label ?? "vs host branch"}
+    return {kind: git.target ?? null, fallback: !!git.fallback, ahead: git.ahead, behind: git.behind, diff: git.diff ?? null, ref: git.ref_label ?? null}
+}
+function syncLabel(sync: SyncView): string {
+    const ref = sync.ref ? ` ${sync.ref}` : ""
+    const diff = sync.diff ? `, diff ${sync.diff}` : ""
+    return `Git${ref}: ahead ${sync.ahead ?? 'unavailable'}, behind ${sync.behind ?? 'unavailable'}${diff}`
+}
+
+/**
+ * The card's slots in their fixed order, each with the card fields it shows
+ * and its column width. Settings pick fields; a slot shows while any of its
+ * fields is selected, and order and widths never change.
+ */
+const SLOTS = [
+    {name: "agent", fields: ["agent", "context"], width: "6.5rem"},
+    {name: "tokens", fields: ["tokens"], width: "4.5rem"},
+    {name: "resources", fields: ["cpu", "memory"], width: "10.5rem"},
+    {name: "sync", fields: ["git"], width: "7.5rem"},
+    {name: "pr", fields: ["pr"], width: "4.5rem"},
+    {name: "attention", fields: ["inbox", "warnings", "network"], width: "minmax(4rem,1fr)"},
+] as const
+type SlotName = typeof SLOTS[number]["name"]
+
+const props = defineProps<{row: ContainerRow; context?: boolean; details?: ContainerDetailsView; selectionEnabled?: boolean; selecting?: boolean; selected?: boolean
+    /** Mark the card as a child whose orchestrator is not listed beside it. */
+    childMarker?: boolean}>()
 const emit = defineEmits<{select: [gesture: {shiftKey: boolean; ctrlKey: boolean}]}>()
 let pressTimer: ReturnType<typeof setTimeout> | undefined
 let pressStart: {x: number; y: number} | undefined
@@ -59,20 +89,27 @@ const descriptionId = useId()
 const dashboard = useDashboard()
 const router = useRouter()
 const route = useRoute()
-const fileRoot = computed(() => dashboard?.state.fileRoots?.find(root => root.name === props.row.name))
-function openFiles() {
-    if (!fileRoot.value?.path || props.row.state !== "Running") return
-    void router.push({name: "container-files", params: {name: props.row.name, path: fileRoot.value.path.split("/").filter(Boolean)}})
-}
 function shows(name: string): boolean {
     const prefs = dashboard?.state.cardSettings
     if (!prefs) return true
     return prefs.card === null ? !!prefs.fields.find(field => field.name === name)?.card_default : prefs.card.includes(name)
 }
+const visibleSlots = computed(() => SLOTS.filter(slot => slot.fields.some(shows)))
+const slotColumns = computed(() => visibleSlots.value.map(slot => slot.width).join(" "))
+const sync = computed(() => props.row.card ? syncView(props.row.card.git, dashboard?.state.cardSettings?.sync ?? "target") : null)
+function filled(name: SlotName, card: ContainerCardData): boolean {
+    switch (name) {
+        case "agent": return shows("agent") && card.sessions.length > 0 || shows("context") && !!card.context
+        case "tokens": return card.fresh_tokens != null
+        case "pr": return !!card.pr
+        case "attention": return shows("inbox") && !!card.inbox_unread || shows("warnings") && !!card.warnings?.length || shows("network") && card.network === "loose"
+        default: return true
+    }
+}
 const actionOpen = ref(false)
 function contextMenu(event: MouseEvent) {
     if (props.selecting || suppressClick || pressTimer && pointerType === 'touch') { event.preventDefault(); return }
-    if (dashboard?.state.actionsDisabled !== false || !dashboard.state.actionMenus[props.row.name]?.length) return
+    if (!dashboard?.state.actionMenus[props.row.name]?.length) return
     event.preventDefault()
     actionOpen.value = true
 }
@@ -208,19 +245,32 @@ function bytes(value: number | null): string {
         :data-timeline="row.card && shows('agent_timeline') || undefined" :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
         @pointerenter="enter" @pointerleave="rowLeave" @pointerdown="pointer" @focusout="focusLeave">
         <template #leading><button ref="ring" type="button" class="ring ui-focus-ring" :data-ring-status="state.status" :aria-label="`Show details for ${row.cells[0]}`" :aria-expanded="open" :aria-pressed="pinned" aria-haspopup="dialog" @focus="focus" @click.stop="pin"><Icon :name="icons[state.status] ?? 'question'" size="small" /></button></template>
-        <template #title><span class="heading"><span class="name" :title="row.cells[0]">{{ row.cells[0] }}</span><span :id="descriptionId" class="age"><span class="state-word">{{ state.label }}</span><span v-if="shows('agent') && age" :aria-label="`Latest activity ${age} ago`"> · {{ age }}</span></span></span></template>
-        <template #trailing><div class="statuses"><StatusChip v-for="(chip, index) in chips" :key="index" v-bind="chip" /><Button v-if="fileRoot" variant="text" :disabled="row.state !== 'Running' || !fileRoot.path" :title="row.state !== 'Running' ? 'Container stopped' : !fileRoot.path ? 'Repository directory unavailable' : 'Browse container files'" @click.stop="openFiles">Files</Button><ContainerActions :name="row.name" v-model:open="actionOpen" /></div></template>
-        <div v-if="row.card" class="metrics">
-            <template v-if="shows('agent')"><span v-for="(session, index) in row.card.sessions" :key="index" class="session-dot" role="img" data-session :data-session-status="agentStatus(session.state)?.status" :aria-label="`${session.agent}: ${agentStatus(session.state)?.label ?? session.state}`" :title="`${session.agent}: ${agentStatus(session.state)?.label ?? session.state}`"><Icon :name="icons[agentStatus(session.state)?.status ?? 'unknown'] ?? 'question'" size="small" /></span></template>
-            <span v-if="shows('tokens') && row.card.fresh_tokens != null" class="metric" :aria-label="`Fresh tokens ${row.card.fresh_tokens}`">{{ compactNumber(row.card.fresh_tokens) }} tok</span>
-            <span v-if="shows('context') && row.card.context" class="metric context" :data-level="row.card.context.context_level" :aria-label="contextLabel(row.card.context)">ctx {{ compactNumber(row.card.context.context_tokens) }}<template v-if="contextPercent(row.card.context) !== null"> · {{ contextPercent(row.card.context) }}%</template><span v-if="row.card.context.context_level !== 'ok'" class="load-word">{{ row.card.context.context_level === 'warn' ? 'Warn' : 'High' }}</span></span>
-            <div v-if="shows('cpu') || shows('memory')" class="resource-pair"><div v-if="shows('cpu')" class="metric" :data-load="row.card.cpu.load_level"><ResourceSparkline v-if="row.card.history?.length" compact label="CPU" unit="%" :value="row.card.cpu.percent" :limit="row.card.cpu.limit_cores === null ? null : row.card.cpu.limit_cores * 100" :samples="row.card.history.map(s => ({at: s.at, value: s.cpu_percent}))" /><span :aria-label="`CPU ${row.card.cpu.percent === null ? 'unknown' : `${row.card.cpu.percent}%`}: ${cpuLoad}`"><Icon name="cpu" size="small" /> CPU {{ row.card.cpu.percent === null ? '?' : `${Math.round(row.card.cpu.percent)}%` }}<span class="load-word">{{ cpuLoad }}</span></span></div>
-            <div v-if="shows('memory')" class="metric" :data-load="row.card.memory.load_level"><ResourceSparkline v-if="row.card.history?.length" compact label="MEM" unit="MiB" :value="row.card.memory.used_bytes === null ? null : row.card.memory.used_bytes / 1048576" :limit="row.card.memory.limit_bytes === null ? null : row.card.memory.limit_bytes / 1048576" :samples="row.card.history.map(s => ({at: s.at, value: s.memory_bytes === null ? null : s.memory_bytes / 1048576}))" /><span :aria-label="`Memory ${bytes(row.card.memory.used_bytes)}: ${memoryLoad}`"><Icon name="memory" size="small" /> MEM {{ bytes(row.card.memory.used_bytes) }}<span class="load-word">{{ memoryLoad }}</span></span></div></div>
-            <span v-if="shows('git')" class="metric" :aria-label="`Git: ahead ${row.card.git.ahead ?? 'unavailable'}, behind ${row.card.git.behind ?? 'unavailable'}`"><span class="git-ahead">↑{{ row.card.git.ahead ?? '?' }}</span> <span class="git-behind">↓{{ row.card.git.behind ?? '?' }}</span></span>
-            <span v-if="shows('pr') && row.card.pr" class="fact-pill pr" :aria-label="`Pull request ${row.card.pr.number}: ${row.card.pr.state ?? 'state unknown'}`">PR #{{ row.card.pr.number }} {{ row.card.pr.state ?? "unknown" }}</span>
-            <span v-if="shows('inbox') && row.card.inbox_unread" class="fact-pill" :aria-label="`${row.card.inbox_unread} unread inbox messages`">Inbox {{ row.card.inbox_unread }}</span>
-            <template v-if="shows('warnings')"><span v-for="warning in row.card.warnings" :key="warning.kind" class="warning" :aria-label="warning.label">{{ warning.label }}</span></template>
-            <span v-if="shows('network') && row.card.network" class="metric network" :aria-label="`Network: ${row.card.network}`"><Icon :name="row.card.network === 'strict' ? 'lock' : 'globe'" size="small" />{{ row.card.network }}</span>
+        <template #title><span class="heading"><span v-if="row.orchestrator" class="role" data-role-icon role="img" aria-label="Orchestrator" title="Orchestrator"><Icon name="hub" size="small" /></span><span v-else-if="childMarker && row.child" class="role" data-role-icon role="img" :aria-label="`Child of ${row.child.orchestrator_short_name}`" :title="`Child of ${row.child.orchestrator_short_name}`"><Icon name="child" size="small" /></span><span class="name" :title="row.cells[0]">{{ row.cells[0] }}</span><StatusChip :id="descriptionId" class="age" plain :status="state.status"><span class="state-word">{{ state.label }}</span><span v-if="shows('agent') && age" :aria-label="`Latest activity ${age} ago`"> · {{ age }}</span></StatusChip></span></template>
+        <template #trailing><div class="statuses"><StatusChip v-for="(chip, index) in chips" :key="index" v-bind="chip" /><ContainerActions :name="row.name" v-model:open="actionOpen" /></div></template>
+        <div v-if="row.card && visibleSlots.length" class="metrics">
+            <div class="slots" :style="{'--slot-columns': slotColumns}">
+                <span v-for="slot in visibleSlots" :key="slot.name" class="slot" :data-slot="slot.name">
+                    <span v-if="!filled(slot.name, row.card)" class="slot-empty" aria-hidden="true">—</span>
+                    <template v-else-if="slot.name === 'agent'">
+                        <template v-if="shows('agent')"><span v-for="(session, index) in row.card.sessions" :key="index" class="session-dot" role="img" data-session :data-session-status="agentStatus(session.state)?.status" :aria-label="`${session.agent}: ${agentStatus(session.state)?.label ?? session.state}`" :title="`${session.agent}: ${agentStatus(session.state)?.label ?? session.state}`"><Icon :name="icons[agentStatus(session.state)?.status ?? 'unknown'] ?? 'question'" size="small" /></span></template>
+                        <span v-if="shows('context') && row.card.context" class="metric context" :data-level="row.card.context.context_level" :aria-label="contextLabel(row.card.context)">ctx {{ contextPercent(row.card.context) !== null ? `${contextPercent(row.card.context)}%` : compactNumber(row.card.context.context_tokens) }}<span v-if="row.card.context.context_level !== 'ok'" class="load-word">{{ row.card.context.context_level === 'warn' ? 'Warn' : 'High' }}</span></span>
+                    </template>
+                    <span v-else-if="slot.name === 'tokens'" class="metric" :aria-label="`Fresh tokens ${row.card.fresh_tokens}`">{{ compactNumber(row.card.fresh_tokens!) }} tok</span>
+                    <template v-else-if="slot.name === 'resources'">
+                        <span v-if="shows('cpu')" class="metric" :data-load="row.card.cpu.load_level" :aria-label="`CPU ${row.card.cpu.percent === null ? 'unknown' : `${row.card.cpu.percent}%`}: ${cpuLoad}`"><Icon name="cpu" size="small" />{{ row.card.cpu.percent === null ? '?' : `${Math.round(row.card.cpu.percent)}%` }}<span class="load-word">{{ cpuLoad }}</span></span>
+                        <ResourceSparkline v-if="row.card.history?.length && shows('cpu')" compact label="CPU" unit="%" :value="row.card.cpu.percent" :limit="row.card.cpu.limit_cores === null ? null : row.card.cpu.limit_cores * 100" :samples="row.card.history.map(s => ({at: s.at, value: s.cpu_percent}))" />
+                        <ResourceSparkline v-else-if="row.card.history?.length" compact label="MEM" unit="MiB" :value="row.card.memory.used_bytes === null ? null : row.card.memory.used_bytes / 1048576" :limit="row.card.memory.limit_bytes === null ? null : row.card.memory.limit_bytes / 1048576" :samples="row.card.history.map(s => ({at: s.at, value: s.memory_bytes === null ? null : s.memory_bytes / 1048576}))" />
+                        <span v-if="shows('memory')" class="metric" :data-load="row.card.memory.load_level" :aria-label="`Memory ${bytes(row.card.memory.used_bytes)}: ${memoryLoad}`"><Icon name="memory" size="small" />{{ bytes(row.card.memory.used_bytes) }}<span class="load-word">{{ memoryLoad }}</span></span>
+                    </template>
+                    <span v-else-if="slot.name === 'sync' && sync" class="metric sync" :data-sync="sync.kind ?? undefined" :data-fallback="sync.fallback || undefined" :title="sync.ref ?? undefined" :aria-label="syncLabel(sync)"><template v-if="sync.kind"><Icon :name="SYNC_ICONS[sync.kind]" size="small" /><span v-if="sync.fallback" class="sync-fallback">?</span></template><span class="git-ahead">↑{{ sync.ahead ?? '?' }}</span> <span class="git-behind">↓{{ sync.behind ?? '?' }}</span><span v-if="sync.diff" class="git-diff">{{ sync.diff === 'clean' ? '✓' : sync.diff }}</span></span>
+                    <span v-else-if="slot.name === 'pr' && row.card.pr" class="metric pr" :data-pr-state="row.card.pr.state ?? undefined" :title="`Pull request #${row.card.pr.number}: ${row.card.pr.state ?? 'state unknown'}`" :aria-label="`Pull request ${row.card.pr.number}: ${row.card.pr.state ?? 'state unknown'}`"><Icon name="merge" size="small" />#{{ row.card.pr.number }}</span>
+                    <template v-else-if="slot.name === 'attention'">
+                        <span v-if="shows('inbox') && row.card.inbox_unread" class="metric attention-item" :aria-label="`${row.card.inbox_unread} unread inbox messages`"><Icon name="mail" size="small" />{{ row.card.inbox_unread }}</span>
+                        <template v-if="shows('warnings')"><span v-for="warning in row.card.warnings" :key="warning.kind" class="warning" :aria-label="warning.label"><Icon name="warning" size="small" />{{ warning.label }}</span></template>
+                        <span v-if="shows('network') && row.card.network === 'loose'" class="metric network" :aria-label="`Network: ${row.card.network}`"><Icon name="globe" size="small" />{{ row.card.network }}</span>
+                    </template>
+                </span>
+            </div>
         </div>
         <AgentTimeline v-if="row.card && shows('agent_timeline')" compact :samples="row.card.history ?? []" />
         <Dialog v-if="sheet && !maximized" v-model:open="open" :title="row.cells[0]" placement="sheet" close-label="Close container details" @close-auto-focus="restoreFocus">
@@ -238,8 +288,9 @@ function bytes(value: number | null): string {
 
 <style scoped>
 .row[data-timeline] { padding-bottom: var(--md-target-min); }
-.heading, .statuses, .metrics, .metric { display: inline-flex; align-items: center; gap: var(--md-space-8); }
-.heading, .statuses, .metrics { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.heading, .statuses, .metric { display: inline-flex; align-items: center; gap: var(--md-space-4); }
+.heading, .statuses { gap: var(--md-space-8); flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.role { display: inline-flex; flex: none; color: var(--md-on-surface-variant); }
 .name { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name, .metrics { font-family: var(--md-font-mono); }
 @scope ([data-profile="eink"]) to ([data-profile]) {
@@ -253,11 +304,23 @@ function bytes(value: number | null): string {
 .ring[data-ring-status="waiting"] { color: var(--md-primary); }
 .ring[data-ring-status="busy"] { color: var(--md-phase-job); }
 .ring[data-ring-status="error"], .ring[data-ring-status="failed"] { color: var(--md-error); }
-.age { padding: 0 var(--md-space-8); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-full); background: var(--md-surface-container-high); font-size: var(--md-type-label-medium-size); }
-.metrics { margin-top: var(--md-space-8); color: var(--md-on-surface-variant); }
-.resource-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--md-space-8); width: 100%; }
-.resource-pair .metric { min-width: 0; align-items: center; }
-.resource-pair .metric > span { min-width: 0; overflow-wrap: anywhere; }
+/* Fixed slots: one column per shown slot in a fixed order and width (--slot-columns),
+   wrapping onto further rows of the same equal columns when the card is narrow. */
+.metrics { container-type: inline-size; margin-top: var(--md-space-8); color: var(--md-on-surface-variant); }
+.slots { display: grid; grid-template-columns: var(--slot-columns); gap: var(--md-space-4) var(--md-space-12); align-items: center; font-variant-numeric: tabular-nums; }
+/* Narrow: two rows of three (agent, tokens, resources / sync, PR, attention);
+   the middle column holds the shortest slots, the last the widest. */
+@container (max-width: 40rem) {
+    .slots { grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) minmax(0, 8fr); }
+}
+@container (max-width: 18rem) {
+    .slots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.slot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--md-space-4); min-width: 0; }
+.slot-empty { color: var(--md-outline); }
+/* The diff wraps under the counts as a whole on a narrow card, cut off only when longer than the slot. */
+.metric.sync { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.git-diff { white-space: nowrap; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .metric[data-load], .git-ahead, .git-behind, .pr, .network { background: var(--md-indicator-surface); }
 .metric[data-load="ok"] { color: var(--md-indicator-load-ok); }
 .metric[data-load="mid"] { color: var(--md-indicator-load-mid); }
@@ -266,6 +329,7 @@ function bytes(value: number | null): string {
 .context[data-level="high"] { color: var(--md-indicator-load-hi); }
 .git-ahead { color: var(--md-indicator-git-ahead); }
 .git-behind { color: var(--md-indicator-git-behind); }
+.sync-fallback { color: var(--md-on-surface-variant); }
 .pr { color: var(--md-indicator-pr); }
 .network { color: var(--md-indicator-network); }
 .load-word { display: none; margin-left: var(--md-space-4); }
@@ -275,8 +339,7 @@ function bytes(value: number | null): string {
 @scope ([data-profile="eink"]) to ([data-profile]) {
     .load-word { display: inline-block; }
 }
-.fact-pill, .warning { padding: 0 var(--md-space-8); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-full); background: var(--md-surface-container-high); }
-.fact-pill.pr { background: var(--md-indicator-surface); }
+.warning { display: inline-flex; align-items: center; gap: var(--md-space-4); padding: 0 var(--md-space-8); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-full); }
 .warning { color: var(--md-on-error-container); background: var(--md-error-container); border-color: var(--md-error); }
 .session-dot { display: inline-flex; color: var(--md-on-surface-variant); }
 .session-dot[data-session-status="waiting"] { color: var(--md-primary); }

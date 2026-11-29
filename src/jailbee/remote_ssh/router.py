@@ -86,6 +86,10 @@ class _CommandTree:
     `leaf_commands` maps every routable leaf path — public and alias alike,
     as typed — to its Click command, whose parameters `check_arguments`
     parses a remote argv against.
+
+    `leaf_by_words` maps each routable leaf's words (public and alias alike)
+    to its typed path, so resolving an argv is a lookup per prefix length,
+    not a scan of every path.
     """
 
     public_leaves: frozenset[str]
@@ -94,6 +98,7 @@ class _CommandTree:
     top_level_names: frozenset[str]
     public_short_help: dict[str, str]
     leaf_commands: dict[str, TyperCommand]
+    leaf_by_words: dict[tuple[str, ...], str]
 
 
 def _leaf_identity(command: object) -> int:
@@ -174,6 +179,7 @@ def _command_tree() -> _CommandTree:
         leaf_commands={
             path: commands[path] for path in (*public_leaves, *aliases) if path in commands
         },
+        leaf_by_words={tuple(path.split()): path for path in (*public_leaves, *aliases)},
     )
 
 
@@ -215,14 +221,11 @@ def _resolve_leaf(argv: Sequence[str]) -> tuple[str, str]:
 
     argv = normalize_outbox_argv(argv)
     tree = _command_tree()
-    candidates = tree.public_leaves | tree.aliases.keys()
-    matches = [
-        path for path in candidates if tuple(path.split()) == tuple(argv[: len(path.split())])
-    ]
-    if not matches:
-        raise RouteError("unknown Jailbee command")
-    longest = max(matches, key=lambda path: len(path.split()))
-    return longest, tree.aliases.get(longest, longest)
+    for length in range(len(argv), 0, -1):
+        longest = tree.leaf_by_words.get(tuple(argv[:length]))
+        if longest is not None:
+            return longest, tree.aliases.get(longest, longest)
+    raise RouteError("unknown Jailbee command")
 
 
 def command_path(argv: Sequence[str]) -> str:

@@ -1,4 +1,5 @@
 import {config, flushPromises, mount} from '@vue/test-utils'
+import {MENU_SECTIONS} from "../test-fixtures"
 import {getByRole} from '@testing-library/dom'
 import {afterEach, expect, it} from 'vitest'
 import {createMemoryHistory, createRouter} from 'vue-router'
@@ -8,7 +9,6 @@ import type {SocketHandlers} from '../socket'
 import {reloadSettings} from '../settings'
 import ContainerActions from './ContainerActions.vue'
 import QuickSettings from './QuickSettings.vue'
-import ActionStatus from './ActionStatus.vue'
 import CommandQuestions from './CommandQuestions.vue'
 
 config.global.stubs.DialogPortal = {template: '<slot />'}
@@ -18,16 +18,16 @@ it('offers the card actions in the conversation and displays their shared confir
     reloadSettings()
     let handlers!: SocketHandlers
     const sent: ClientMessage[] = []
-    const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send: message => sent.push(message)} })
+    const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send: message => { sent.push(message) }} })
     dashboard.start()
     const items = [
         {id: 'opaque-stop', label: 'Stop', section: 'Lifecycle', danger: true},
         {id: 'opaque-restart', label: 'Restart', section: 'Lifecycle', danger: false},
     ]
-    handlers.onMessage({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false, containers: {box: items}})
+    handlers.onMessage({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false, sections: MENU_SECTIONS, containers: {box: items}})
     const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
     await router.push('/')
-    const wrapper = mount({components: {ContainerActions, QuickSettings, ActionStatus, CommandQuestions}, template: '<ContainerActions name="box" /><QuickSettings context="session" container="box" /><ActionStatus /><CommandQuestions />'}, {attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    const wrapper = mount({components: {ContainerActions, QuickSettings, CommandQuestions}, template: '<ContainerActions name="box" /><QuickSettings context="session" container="box" /><CommandQuestions />'}, {attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
     try {
         await wrapper.get('[aria-label="Actions for box"]').trigger('click')
         await flushPromises()

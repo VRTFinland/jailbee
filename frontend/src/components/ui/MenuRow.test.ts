@@ -10,4 +10,13 @@ describe("MenuRow", () => {
         await row.get("button").trigger("click")
         expect(row.emitted("click")).toHaveLength(1)
     })
+
+    it("renders a section heading row as a heading, not an action", () => {
+        const row = mount(MenuRow, {props: {heading: true}, slots: {default: "Containers"}})
+        const heading = row.get('[role="heading"]')
+        expect(heading.attributes("aria-level")).toBe("2")
+        expect(heading.classes()).toContain("ui-menu-row-heading")
+        expect(heading.text()).toBe("Containers")
+        expect(row.find("button").exists()).toBe(false)
+    })
 })

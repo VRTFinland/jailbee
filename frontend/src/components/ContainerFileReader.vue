@@ -2,6 +2,7 @@
 import {nextTick, onBeforeUnmount, ref, watch} from "vue"
 import {apiFetch, getToken} from "../api"
 import Button from "./ui/Button.vue"
+import IconButton from "./ui/IconButton.vue"
 import ContainerFolderListing from "./ContainerFolderListing.vue"
 
 const props = withDefaults(defineProps<{container: string; path: string; line?: string; controls?: boolean}>(), {controls: true, line: ""})
@@ -127,11 +128,11 @@ defineExpose({refresh, download, source})
     <div ref="root" class="file-reader">
         <div v-if="controls && entry" class="file-controls">
             <template v-if="entry.kind === 'markdown'">
-                <Button variant="text" @click="source = false">Rendered</Button>
-                <Button variant="text" @click="source = true">Source</Button>
+                <IconButton icon="article" label="Rendered" :aria-pressed="!source" @click="source = false" />
+                <IconButton icon="code" label="Source" :aria-pressed="source" @click="source = true" />
             </template>
-            <Button variant="text" @click="refresh">Refresh</Button>
-            <Button v-if="entry.kind !== 'directory'" variant="text" @click="download">Download</Button>
+            <IconButton icon="refresh" label="Refresh" @click="refresh" />
+            <IconButton v-if="entry.kind !== 'directory'" icon="download" label="Download" @click="download" />
         </div>
         <p v-if="error" role="alert">{{ error }}</p>
         <p v-else-if="!entry" role="status">Loading file...</p>

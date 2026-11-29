@@ -6,7 +6,10 @@ import {createMemoryHistory, createRouter} from "vue-router"
 import {createAppRouter} from "../../router"
 import {PROTOCOL_VERSION, type ClientMessage, type ContainerRow} from "../../protocol"
 import ContainerCard from "./ContainerCard.vue"
+import StatusChip from "./StatusChip.vue"
 import SettingsPanel from "../SettingsPanel.vue"
+import {getByRole} from "@testing-library/dom"
+import {MENU_SECTIONS} from "../../test-fixtures"
 
 const row: ContainerRow = {
     name: "alpha", agent: "waiting", state: "Running", phase: null,
@@ -23,12 +26,74 @@ function render(value: ContainerRow) {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); document.body.innerHTML = "" })
 
 describe("Container card files", () => {
-    it("disables the Files button for a stopped container", () => {
-        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
-        dashboard.state.fileRoots = [{name: "alpha", path: "/repo", state: "Stopped"}]
-        const card = mount(ContainerCard, {props: {row: {...row, state: "Stopped"}}, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
-        const button = card.get('button[title="Container stopped"]')
-        expect(button.attributes("disabled")).toBeDefined()
+    const sections = MENU_SECTIONS
+    function menuItems(state: "Running" | "Stopped") {
+        return [
+            {id: "files", label: "Files", section: "Open", danger: false, icon: "files", view: "files" as const, ...(state === "Running" ? {} : {disabled: true})},
+            {id: "sessions", label: "Sessions", section: "Open", danger: false, icon: "sessions", view: "sessions" as const},
+            {id: "destroy", label: "Destroy", section: "Lifecycle", danger: true, icon: "destroy"},
+        ]
+    }
+    async function mountCard(state: "Running" | "Stopped", actionsDisabled = false) {
+        const sent: ClientMessage[] = []
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send(message: ClientMessage) { sent.push(message) }}))
+        dashboard.state.fileRoots = [{name: "alpha", path: "/home/dev/alpha", state}]
+        dashboard.state.actionsDisabled = actionsDisabled
+        dashboard.state.actionMenus = {alpha: menuItems(state)}
+        dashboard.state.menuSections = sections
+        const stub = {template: "<div />"}
+        const router = createRouter({history: createMemoryHistory(), routes: [
+            {path: "/", name: "front", component: stub},
+            {path: "/containers/:name", name: "container", component: stub},
+            {path: "/containers/:name/files/:path(.*)*", name: "container-files", component: stub},
+        ]})
+        await router.push("/")
+        const card = mount(ContainerCard, {props: {row: {...row, state}}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        return {card, router, sent}
+    }
+
+    it("has no Files button of its own", async () => {
+        const {card} = await mountCard("Running")
+        expect(card.findAll("button").filter(button => button.text() === "Files")).toEqual([])
+        card.unmount()
+    })
+
+    it("opens the container's files from the Files menu item while running", async () => {
+        const {card, router, sent} = await mountCard("Running")
+        await card.get('[aria-label="Actions for alpha"]').trigger("click")
+        await flushPromises()
+        ;(getByRole(document.body, "menuitem", {name: "Files"}) as HTMLElement).click()
+        await flushPromises()
+        expect(router.currentRoute.value.name).toBe("container-files")
+        expect(router.currentRoute.value.params).toEqual({name: "alpha", path: ["home", "dev", "alpha"]})
+        expect(sent.filter(message => message.type === "run_menu_item")).toEqual([])
+        card.unmount()
+    })
+
+    it("disables the Files menu item for a stopped container", async () => {
+        const {card} = await mountCard("Stopped")
+        await card.get('[aria-label="Actions for alpha"]').trigger("click")
+        await flushPromises()
+        expect(getByRole(document.body, "menuitem", {name: "Files"}).getAttribute("aria-disabled")).toBe("true")
+        card.unmount()
+    })
+
+    it("opens the container's sessions from the Sessions menu item", async () => {
+        const {card, router} = await mountCard("Running")
+        await card.get('[aria-label="Actions for alpha"]').trigger("click")
+        await flushPromises()
+        ;(getByRole(document.body, "menuitem", {name: "Sessions"}) as HTMLElement).click()
+        await flushPromises()
+        expect(router.currentRoute.value.name).toBe("container")
+        expect(router.currentRoute.value.params).toEqual({name: "alpha"})
+        card.unmount()
+    })
+
+    it("keeps the view items reachable when commands are disabled", async () => {
+        const {card} = await mountCard("Running", true)
+        await card.get('[aria-label="Actions for alpha"]').trigger("click")
+        await flushPromises()
+        expect(getByRole(document.body, "menuitem", {name: "Files"})).toBeTruthy()
         card.unmount()
     })
 })
@@ -54,7 +119,8 @@ describe("Context display", () => {
     })
     it("shows the fullest context with an accessible warning", () => {
         const card = render({...row, card: {...row.card!, context: {context_tokens: 143000, context_window: 200000, context_level: 'warn'}}})
-        expect(card.text()).toContain('ctx 143k · 72%')
+        // The fixed agent slot shows the percentage; the exact size stays in the label.
+        expect(card.get('[aria-label="Context 143k, 72 percent, warn"]').text()).toContain('ctx 72%')
         expect(card.find('[aria-label="Context 143k, 72 percent, warn"]').exists()).toBe(true)
         card.unmount()
     })
@@ -404,7 +470,7 @@ describe("ContainerCard details", () => {
 describe("ContainerCard", () => {
     it.each([undefined, []])('shows current values without sparkline controls for missing history', history => {
         const card = render({...row, card: {...row.card!, cpu: {...row.card!.cpu, percent: 42}, history}})
-        expect(card.text()).toContain('CPU 42%')
+        expect(card.get('[aria-label="CPU 42%: normal load"]').text()).toContain('42%')
         expect(card.find('[aria-label^="CPU history"]').exists()).toBe(false)
         card.unmount()
     })
@@ -419,6 +485,14 @@ describe("ContainerCard", () => {
         const card = render({...row, agent, card: {...row.card!, sessions: [{agent: 'one', state: agent, activity_age_seconds: 1}]}})
         expect(card.get(".state-word").text()).toBe(label)
         expect(card.find(".ring svg").exists()).toBe(true)
+    })
+    it("draws the title row's state and age as a plain StatusChip pill", () => {
+        const card = render(row)
+        const pill = card.findAllComponents(StatusChip).find(chip => chip.props("plain"))
+        expect(pill, "state pill").toBeDefined()
+        expect(pill!.find("svg").exists()).toBe(false)
+        expect(pill!.get(".state-word").text()).toBe(card.get(".state-word").text())
+        expect(card.get(".heading").element.contains(pill!.element)).toBe(true)
     })
     it.each(["Running", "Frozen", "Stopped"])("words container state %s without an agent", state => {
         expect(render({...row, agent: null, state, card: {...row.card!, sessions: []}}).get(".state-word").text()).toBe(state.toLowerCase())
@@ -461,6 +535,43 @@ describe("ContainerCard", () => {
         expect(card.get('[aria-label="CPU unknown: load unavailable"]').text()).toContain("?")
         expect(card.get('[aria-label="Memory ?: load unavailable"]').text()).toContain("?")
         expect(card.get('[aria-label="Git: ahead unavailable, behind unavailable"]').text()).toContain("↑? ↓?")
+    })
+})
+
+describe("Sync indicator", () => {
+    const git = (extra: Partial<NonNullable<ContainerRow["card"]>["git"]>) =>
+        render({...row, card: {...row.card!, git: {ahead: 3, behind: 1, ...extra}}})
+    it.each([
+        ["host", "call-split", "vs host branch dev"],
+        ["orchestrator", "hub", "vs orchestrator orch"],
+        ["pr", "merge", "vs PR #7 head"],
+    ] as const)("names a %s target with its icon, counts, diff and ref tooltip", (target, icon, ref) => {
+        const card = git({target, fallback: false, diff: "+120 -4", ref_label: ref})
+        const sync = card.get('[data-sync]')
+        expect(sync.attributes("data-sync")).toBe(target)
+        expect(sync.attributes("title")).toBe(ref)
+        expect(sync.attributes("aria-label")).toBe(`Git ${ref}: ahead 3, behind 1, diff +120 -4`)
+        expect(sync.findComponent({name: 'Icon'}).props('name')).toBe(icon)
+        expect(sync.get('.git-ahead').text()).toBe("↑3")
+        expect(sync.get('.git-behind').text()).toBe("↓1")
+        expect(sync.get('.git-diff').text()).toBe("+120 -4")
+        expect(sync.attributes("data-fallback")).toBeUndefined()
+        card.unmount()
+    })
+    it("shows a clean diff as a check, like the terminal dashboard", () => {
+        const card = git({target: "host", diff: "clean", ref_label: "vs host branch dev"})
+        expect(card.get('[data-sync] .git-diff').text()).toBe("✓")
+        card.unmount()
+    })
+    it("marks a host branch standing in for the preferred target as a fallback", () => {
+        const ref = "vs host branch main (orchestrator orch not running or not seen yet)"
+        const card = git({target: "orchestrator", fallback: true, diff: "+1 -1", ref_label: ref})
+        const sync = card.get('[data-sync]')
+        expect(sync.attributes("data-fallback")).toBe("true")
+        expect(sync.findComponent({name: 'Icon'}).props('name')).toBe("hub")
+        expect(sync.get('.sync-fallback').text()).toBe("?")
+        expect(sync.attributes("title")).toBe(ref)
+        card.unmount()
     })
 })
 
@@ -584,5 +695,125 @@ it("settings toggle sends independent lists and reset restores defaults", async 
     await panel.vm.$nextTick()
     await panel.get('button[data-reset-card-settings]').trigger('click')
     expect(send).toHaveBeenLastCalledWith(expect.objectContaining({type: 'set_card_settings', v: PROTOCOL_VERSION, card: null, popup: null}))
+    dashboard.stop()
+})
+
+describe("Fixed card slots", () => {
+    const ORDER = ["agent", "tokens", "resources", "sync", "pr", "attention"]
+    const full: ContainerRow = {...row, orchestrator: true, card: {...row.card!,
+        context: {context_tokens: 82000, context_window: 200000, context_level: "ok"}, fresh_tokens: 812000,
+        cpu: {percent: 12, limit_cores: null, load_level: "ok"}, memory: {used_bytes: 1048576, limit_bytes: null, load_level: "ok"},
+        git: {ahead: 4, behind: 0, target: "pr", diff: "+12 -3", ref_label: "vs PR #42 head", host_ahead: 9, host_behind: 2, host_ref_label: "vs host branch dev"},
+        pr: {number: 42, state: "open"}, inbox_unread: 2, warnings: [], network: "loose"}}
+    const bare: ContainerRow = {...row, name: "beta", cells: ["beta"], agent: null, state: "Stopped", card: {...row.card!, sessions: [],
+        git: {ahead: null, behind: null}, pr: null, inbox_unread: null, warnings: [], network: null}}
+    const slots = (card: ReturnType<typeof render>) => card.findAll("[data-slot]").map(slot => slot.attributes("data-slot"))
+    const widths = (card: ReturnType<typeof render>) => {
+        const style = card.get(".slots").attributes("style") ?? ""
+        const columns = /--slot-columns:\s*([^;]+)/.exec(style)?.[1].trim().split(/\s+/) ?? []
+        return Object.fromEntries(slots(card).map((name, index) => [name, columns[index]]))
+    }
+    async function withSettings(card: string[] | null, sync?: "target" | "host") {
+        let handlers!: SocketHandlers
+        const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send() {}} })
+        dashboard.start()
+        const fields = ["agent", "tokens", "context", "cpu", "memory", "git", "pr", "inbox", "warnings", "network"]
+            .map(name => ({name, label: name, card_default: true}))
+        handlers.onMessage({type: "card_settings", v: PROTOCOL_VERSION, fields, card, popup: null, ...(sync ? {sync} : {})})
+        const mountRow = (value: ContainerRow) => mount(ContainerCard, {props: {row: value}, global: {
+            plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD as symbol]: dashboard}}})
+        await flushPromises()
+        return {a: mountRow(full), b: mountRow(bare)}
+    }
+
+    it("keeps each field in the same slot on cards with different data", () => {
+        const a = render(full), b = render(bare)
+        expect(slots(a)).toEqual(ORDER)
+        expect(slots(b)).toEqual(ORDER)
+        expect(a.get('[data-slot="agent"]').findAll("[data-session]")).toHaveLength(2)
+        expect(a.get('[data-slot="agent"]').find('[aria-label^="Context"]').exists()).toBe(true)
+        expect(a.get('[data-slot="tokens"]').text()).toBe("812k tok")
+        expect(a.get('[data-slot="resources"]').find('[aria-label^="CPU 12%"]').exists()).toBe(true)
+        expect(a.get('[data-slot="resources"]').find('[aria-label^="Memory 1 MiB"]').exists()).toBe(true)
+        expect(a.get('[data-slot="sync"]').find("[data-sync]").exists()).toBe(true)
+        expect(a.get('[data-slot="pr"]').get('[aria-label="Pull request 42: open"]').text()).toContain("#42")
+        expect(a.get('[data-slot="attention"]').find('[aria-label="2 unread inbox messages"]').exists()).toBe(true)
+        expect(a.get('[data-slot="attention"]').find('[aria-label="Network: loose"]').exists()).toBe(true)
+        for (const name of ["agent", "tokens", "pr", "attention"]) {
+            expect(b.get(`[data-slot="${name}"]`).text()).toBe("—")
+            expect(b.get(`[data-slot="${name}"] .slot-empty`).attributes("aria-hidden")).toBe("true")
+        }
+        expect(widths(a)).toEqual(widths(b))
+        expect(Object.values(widths(a)).every(Boolean)).toBe(true)
+    })
+
+    it("hides a slot without moving or resizing the others' columns", async () => {
+        const shown = await withSettings(null)
+        const hidden = await withSettings(["agent", "context", "cpu", "memory", "git", "pr", "inbox", "warnings", "network"])
+        expect(slots(hidden.a)).toEqual(ORDER.filter(name => name !== "tokens"))
+        expect(slots(hidden.b)).toEqual(slots(hidden.a))
+        expect(widths(hidden.a)).toEqual(widths(hidden.b))
+        const {tokens: _, ...rest} = widths(shown.a)
+        expect(widths(hidden.a)).toEqual(rest)
+    })
+
+    it("shows a slot while any of its fields is selected, and only those fields", async () => {
+        const {a} = await withSettings(["memory", "network"])
+        expect(slots(a)).toEqual(["resources", "attention"])
+        expect(a.get('[data-slot="resources"]').find('[aria-label^="CPU "]').exists()).toBe(false)
+        expect(a.get('[data-slot="resources"]').find('[aria-label^="Memory "]').exists()).toBe(true)
+        expect(a.get('[data-slot="attention"]').find('[aria-label$="unread inbox messages"]').exists()).toBe(false)
+    })
+
+    it("switches the sync slot between the sync target and the host branch", async () => {
+        const target = (await withSettings(null, "target")).a.get('[data-slot="sync"] [data-sync]')
+        expect(target.attributes("data-sync")).toBe("pr")
+        expect(target.get(".git-ahead").text()).toBe("↑4")
+        expect(target.get(".git-diff").text()).toBe("+12 -3")
+        const host = (await withSettings(null, "host")).a.get('[data-slot="sync"] [data-sync]')
+        expect(host.attributes("data-sync")).toBe("host")
+        expect(host.findComponent({name: "Icon"}).props("name")).toBe("call-split")
+        expect(host.get(".git-ahead").text()).toBe("↑9")
+        expect(host.get(".git-behind").text()).toBe("↓2")
+        expect(host.find(".git-diff").exists()).toBe(false)
+        expect(host.attributes("aria-label")).toBe("Git vs host branch dev: ahead 9, behind 2")
+        expect(host.attributes("title")).toBe("vs host branch dev")
+    })
+
+    it("marks an orchestrator and an unlisted orchestrator's child with icons", () => {
+        const orchestrator = render(full)
+        expect(orchestrator.get('[data-role-icon]').attributes("aria-label")).toBe("Orchestrator")
+        expect(orchestrator.get('[data-role-icon]').findComponent({name: "Icon"}).props("name")).toBe("hub")
+        const child = mount(ContainerCard, {props: {row: {...bare, child: {orchestrator: "alpha-orch", orchestrator_short_name: "orch", state: "working", runner: null}}, childMarker: true},
+            global: {plugins: [createAppRouter(createMemoryHistory())]}})
+        expect(child.get('[data-role-icon]').attributes("aria-label")).toBe("Child of orch")
+        expect(child.get('[data-role-icon]').findComponent({name: "Icon"}).props("name")).toBe("child")
+        expect(render(bare).find('[data-role-icon]').exists()).toBe(false)
+    })
+})
+
+it("settings choose the sync variant and keep it when a field changes", async () => {
+    let handlers!: SocketHandlers
+    const send = vi.fn()
+    const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send} })
+    dashboard.start()
+    handlers.onConnectionChange?.(true)
+    const fields = [{name: "git", label: "Git", card_default: true}]
+    handlers.onMessage({type: "card_settings", v: PROTOCOL_VERSION, fields, card: null, popup: null, sync: "target"})
+    const panel = mount(SettingsPanel, {global: {provide: {[DASHBOARD as symbol]: dashboard}}})
+    const select = panel.get<HTMLSelectElement>('select[aria-label="Sync slot"]')
+    expect(select.element.value).toBe("target")
+    await select.setValue("host")
+    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({type: "set_card_settings", card: null, popup: null, sync: "host"}))
+    handlers.onMessage({type: "card_settings", v: PROTOCOL_VERSION, fields, card: null, popup: null, sync: "host", request_id: send.mock.lastCall![0].request_id})
+    await flushPromises()
+    expect(panel.get<HTMLSelectElement>('select[aria-label="Sync slot"]').element.value).toBe("host")
+    await panel.get('[aria-label="Git on Card"]').trigger("click")
+    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({card: [], sync: "host"}))
+    handlers.onMessage({type: "card_settings", v: PROTOCOL_VERSION, fields, card: [], popup: null, sync: "host", request_id: send.mock.lastCall![0].request_id})
+    await flushPromises()
+    await panel.get("button[data-reset-card-settings]").trigger("click")
+    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({card: null, popup: null, sync: null}))
+    panel.unmount()
     dashboard.stop()
 })
