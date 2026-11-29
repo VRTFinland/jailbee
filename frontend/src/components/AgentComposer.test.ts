@@ -1,5 +1,6 @@
 import {mount} from "@vue/test-utils"
 import {beforeEach, describe, expect, it, vi} from "vitest"
+import {nextTick} from "vue"
 import {ICON_PATHS} from "./ui/material-symbols/paths"
 
 beforeEach(() => localStorage.setItem("jailbee.composerExpanded", "1"))
@@ -261,6 +262,27 @@ describe("agent composer", () => {
         expect(w.find('[role="status"]').exists()).toBe(false)
         await w.get('[aria-label="Hide composer"]').trigger('click')
         w.unmount()
+    })
+    it("focuses the message field once it is enabled after opening while unavailable", async () => {
+        const w = mount(AgentComposer, {attachTo: document.body, props: {available: false, reason: "Connecting", initialExpanded: false}})
+        await w.get('[aria-label="Message agent"]').trigger('click')
+        expect(w.get('textarea').attributes('disabled')).toBeDefined()
+        await w.setProps({available: true})
+        await nextTick()
+        expect(document.activeElement).toBe(w.get('textarea').element)
+        w.unmount()
+    })
+    it("leaves focus where the user moved it when the field is enabled later", async () => {
+        const other = document.createElement('button')
+        document.body.append(other)
+        const w = mount(AgentComposer, {attachTo: document.body, props: {available: false, initialExpanded: false}})
+        await w.get('[aria-label="Message agent"]').trigger('click')
+        other.focus()
+        await w.setProps({available: true})
+        await nextTick()
+        expect(document.activeElement).toBe(other)
+        w.unmount()
+        other.remove()
     })
     it("sends on Enter but not Shift+Enter or IME composition", async () => {
         const w = mount(AgentComposer, {props: {available: true, draft: "hello"}})

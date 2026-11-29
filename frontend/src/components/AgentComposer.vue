@@ -85,11 +85,26 @@ watch(() => [expanded.value, mode.value, props.answerKey, props.set?.questions.f
     const index = visibleQuestion()
     if (index !== null) emit('answer-visible', index)
 }, {flush: 'post'})
+// A field opened while still disabled (availability not yet known, or a send in
+// flight) cannot take focus; take it once enabled unless focus moved elsewhere.
+let focusWhenEnabled = false
+function focusField() {
+    const field = root.value?.querySelector<HTMLTextAreaElement>('.composer-controls textarea')
+    focusWhenEnabled = !!field?.disabled
+    focusUnlessCoarseText(field)
+}
+watch(() => props.available && !props.sending, async enabled => {
+    if (!enabled || !focusWhenEnabled) return
+    focusWhenEnabled = false
+    await nextTick()
+    const active = document.activeElement
+    if (expanded.value && mode.value === 'message' && (!active || active === document.body || root.value?.contains(active))) focusField()
+})
 async function focusMessage() {
     mode.value = 'message'
     if (!expanded.value) await toggle(true)
     await nextTick()
-    focusUnlessCoarseText(root.value?.querySelector<HTMLTextAreaElement>('.composer-controls textarea'))
+    focusField()
 }
 async function openAnswers() {
     mode.value = 'answer'
@@ -104,7 +119,11 @@ async function toggle(value: boolean) {
     writeItem("jailbee.composerExpanded", value ? "1" : "0")
     await nextTick()
     if (value && mode.value === 'answer') await answerPanel.value?.openAnswers()
-    else focusUnlessCoarseText(root.value?.querySelector<HTMLElement>(value ? '.composer-controls textarea' : '.floating-button button'))
+    else if (value) focusField()
+    else {
+        focusWhenEnabled = false
+        focusUnlessCoarseText(root.value?.querySelector<HTMLElement>('.floating-button button'))
+    }
 }
 function send() {
     if (props.available && !props.sending && !props.awaiting && !validatingRequest.value && !errors.value.some(Boolean) && (text.value.trim() || files.value.length)) {
