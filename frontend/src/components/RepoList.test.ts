@@ -255,7 +255,7 @@ describe("RepoList", () => {
     })
 
     it.each(["active", "running"] as const)("hides a repository without containers under %s even with repository actions, and shows it under All", async mode => {
-        const dashboard = {getBulkActions() {}, state: {actionsDisabled: false, actionMenus: {}, repositoryMenus: {empty: [{id: "new", label: "New container"}], alpha: []}}}
+        const dashboard = {getBulkActions() {}, state: {actionsDisabled: false, actionMenus: {}, repositoryMenus: {empty: [{id: "new", label: "New container", section: "", danger: false}], alpha: []}}}
         const filtered = {...view, filters: {[mode]: {visible: ["alpha-1"], context: [], aggregate: {hidden_repositories: 1, quiet_containers: 1, stopped: 1}}}}
         updateSettings({containerFilter: mode})
         const wrapper = mount(RepoList, {props: {view: filtered}, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD as symbol]: dashboard}}})
