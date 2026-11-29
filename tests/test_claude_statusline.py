@@ -343,7 +343,10 @@ def test_a_deeply_nested_payload_still_runs_the_users_line(tmp_path: Path) -> No
             },
             "Opus 5.5 · 4.3k/1M",
         ),
-        ({"context_window": {"total_input_tokens": 1500, "context_window_size": 200_000}}, "1.5k/200k"),
+        (
+            {"context_window": {"total_input_tokens": 1500, "context_window_size": 200_000}},
+            "1.5k/200k",
+        ),
         ({"model": {"display_name": "bad\u001b[31mname"}}, "bad[31mname"),
         ({}, ""),
     ],
@@ -355,9 +358,7 @@ def test_the_default_line_shows_model_and_context(data: dict[str, object], line:
 
 
 def test_the_users_line_runs_in_sh_with_claudes_cwd_and_environment(tmp_path: Path) -> None:
-    user_line(
-        tmp_path / "home" / ".claude" / "settings.json", 'echo "$0|$(pwd)|$JB_PROBE"'
-    )
+    user_line(tmp_path / "home" / ".claude" / "settings.json", 'echo "$0|$(pwd)|$JB_PROBE"')
     result = run_hook(tmp_path, payload(), env={"JB_PROBE": "probe"})
     assert result.stdout == f"/bin/sh|{tmp_path}|probe\n".encode()
 
