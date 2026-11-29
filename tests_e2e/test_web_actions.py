@@ -388,7 +388,8 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
     expect(queue.get_by_text("restart alpha-one", exact=True)).to_be_visible()
     expect(queue.get_by_text("stop alpha-one", exact=True)).to_be_visible()
     page.wait_for_function(
-        "() => { const el = document.querySelector('[role=\"dialog\"][aria-label=\"Notifications\"]'); "
+        "() => { const el = document.querySelector("
+        '\'[role="dialog"][aria-label="Notifications"]\'); '
         "return getComputedStyle(el).transform === 'none'; }"
     )
     box = queue.bounding_box()

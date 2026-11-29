@@ -31,9 +31,11 @@ _MAX_TRANSITION_MS = """
                 el.matches('.status-chip[data-pulse="true"][data-status="busy"] svg') &&
                 style.animationName.startsWith('reader-working')
             // Running indicators may turn, except under reduced motion and e-ink.
-            const runningSpin = el.matches('.menu-button-ring, .summary-spinner, .notification-spinner') &&
+            const runningSpin =
+                el.matches('.menu-button-ring, .summary-spinner, .notification-spinner') &&
                 /-spin(-|$)/.test(style.animationName) &&
-                !matchMedia('(prefers-reduced-motion: reduce)').matches && !el.closest('[data-profile="eink"]')
+                !matchMedia('(prefers-reduced-motion: reduce)').matches &&
+                !el.closest('[data-profile="eink"]')
             max = Math.max(max, ms(style.transitionDuration),
                 workingPulse || runningSpin ? 0 : ms(style.animationDuration))
         }
