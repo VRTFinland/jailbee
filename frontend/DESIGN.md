@@ -354,7 +354,7 @@ checks the gallery under light/normal, e-ink/e-ink and dark/e-ink pages.
 
    ```bash
    make web-e2e-snapshots   # rewrites only the groups that changed
-   make web-e2e             # verify without updating
+   make web-e2e-full E2E_FILES=tests_e2e/test_gallery_snapshots.py  # verify, no update
    ```
 
    Details, budgets and failure evidence: "Gallery screenshot references" in
@@ -366,7 +366,10 @@ checks the gallery under light/normal, e-ink/e-ink and dark/e-ink pages.
 make web-test                         # npm ci, Stylelint, then Vitest
 cd frontend && npm run lint:styles    # Stylelint alone
 cd frontend && npm test               # Vitest alone
-make web-e2e                          # build, then the Chrome suite incl. snapshot comparison
+make web-e2e E2E_FILES="tests_e2e/test_x.py"  # build, then the e2e files your change touches
+make web-e2e-full E2E_FILES=tests_e2e/test_gallery_snapshots.py  # snapshots, for visual changes
+make web-e2e                          # the everyday tier (once per batch of merged work)
+make web-e2e-full                     # every e2e test (CI; releases with web changes)
 ```
 
 Stylelint checks the entire browser app, including generated syntax

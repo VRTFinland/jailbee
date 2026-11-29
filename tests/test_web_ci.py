@@ -80,7 +80,7 @@ def test_web_ci_runs_make_targets_and_preserves_failure_evidence():
     assert actions["actions/setup-node"]["with"]["node-version"] == "24"
     assert actions["astral-sh/setup-uv"]["with"]["python-version"] == "3.13"
     commands = [step["run"] for step in steps if "run" in step]
-    assert commands.index("make web-test") < commands.index("make web-e2e")
+    assert commands.index("make web-test") < commands.index("make web-e2e-full")
     assert "uv sync --locked --group e2e" in commands
     assert not any("playwright install" in command for command in commands)
     artifact = actions["actions/upload-artifact"]

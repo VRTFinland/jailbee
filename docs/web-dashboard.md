@@ -652,8 +652,14 @@ build the app and exercise the real server in the system Chrome. The latter
 installs the separate `e2e` dependency group; it needs Node.js, npm and Chrome,
 but no Incus or live agent. Browser tests stay outside the ordinary pytest
 suite. Failed browser tests retain Playwright traces and screenshots under
-`_build/e2e-results/`. The suite also compares the `/ui` gallery against committed
-screenshots. For intended design changes, run `make web-e2e-snapshots`, review
+`_build/e2e-results/`. `make web-e2e-full` also compares the `/ui` gallery
+against committed screenshots; `make web-e2e` is the everyday tier without
+those comparisons. A single change runs only its related files
+(`make web-e2e E2E_FILES="tests_e2e/test_x.py"`), the everyday tier runs once
+per batch of merged work, and the full tier runs in CI and before a release
+that changes the browser app or web server; the "Tiers" section of
+`tests_e2e/README.md` in your checkout has the details.
+For intended design changes, run `make web-e2e-snapshots`, review
 the PNG diff and commit the references; see "Gallery screenshot references"
 in `tests_e2e/README.md` of your checkout.
 
@@ -661,9 +667,10 @@ Before changing the browser app's look, read `frontend/DESIGN.md` in your
 checkout: which UI primitive to use, the design token families, the e-ink
 rules, and how to add a primitive.
 
-The **Web dashboard** GitHub Actions workflow runs both targets for pull
-requests and pushes to `main` or `dev` that change the frontend, web server,
-transcript reader, browser tests or their shared fixtures, dependency
+The **Web dashboard** GitHub Actions workflow runs `make web-test` and
+`make web-e2e-full` for pull requests and pushes to `main` or `dev` that
+change the frontend, web server, transcript reader, browser tests or their
+shared fixtures, dependency
 manifests, Makefile or workflow. It can also be started with
 `workflow_dispatch`. It uses the runner's Chrome and uploads browser failure
 evidence as the `web-e2e-failure` artifact. Unrelated changes do not trigger

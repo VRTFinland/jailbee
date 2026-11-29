@@ -147,12 +147,26 @@ uv run pytest -n auto        # same, across every core (~2x, messier output)
 uv run pytest -xvs           # stop on first failure, verbose
 uv run pytest tests/test_X.py # single file
 make web-test                # browser app unit tests (Vitest; needs Node)
-make web-e2e                 # web dashboard end-to-end suite in Chrome (needs Node)
+make web-e2e E2E_FILES="tests_e2e/test_x.py ..."  # only the named e2e files (needs Node)
+make web-e2e                 # web dashboard e2e suite in Chrome, everyday tier
+make web-e2e-full            # every e2e test, incl. the gallery pixel snapshots (CI runs this)
 ```
 
 A change to the browser app (`frontend/`) or the web server package
-(`src/jailbee/web/`) runs `make web-e2e` before it is done; the ordinary
-pytest suite does not cover the browser.
+(`src/jailbee/web/`) runs `make web-test` plus the e2e files related to the
+change before it is done, e.g. `make web-e2e E2E_FILES="tests_e2e/test_x.py
+tests_e2e/test_y.py"` (narrow further with `E2E_ARGS='-k ...'`); the ordinary
+pytest suite does not cover the browser. A visual change (styles, design
+tokens, primitives, `GalleryView.vue`) or a change to the gallery capture or
+comparison code also runs the snapshot cases for the touched area:
+`make web-e2e-full E2E_FILES=tests_e2e/test_gallery_snapshots.py
+E2E_ARGS='-k ...'` (the `snapshots` marker keeps that module out of
+`make web-e2e`). The whole everyday tier (`make web-e2e`) runs once per batch
+of merged work, at the orchestrator's gate, not per change. The full tier
+(`make web-e2e-full`) runs in CI, and before a release only if
+`git diff <last tag> -- frontend src/jailbee/web` is non-empty (see
+[`docs/releasing.md`](docs/releasing.md#cutting-a-release)). Add
+`E2E_ARGS='-n 4'` for parallel workers.
 
 Browser app UI work follows the design guide [`frontend/DESIGN.md`](frontend/DESIGN.md).
 

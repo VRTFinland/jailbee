@@ -61,6 +61,12 @@ def _engine_in(state_home: Path) -> Engine:
             os.environ["XDG_STATE_HOME"] = previous
 
 
+def pytest_configure(config: pytest.Config) -> None:
+    config.addinivalue_line(
+        "markers", "snapshots: gallery pixel comparisons; only `make web-e2e-full` runs them"
+    )
+
+
 def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addoption(
         "--update-gallery-snapshots",

@@ -195,7 +195,22 @@ and nothing here protects it.
 make release VERSION=1.0.1
 ```
 
-This is **interactive** and stops for review before anything irreversible
+Before starting, check whether the release changes the web dashboard:
+
+```bash
+git diff "$(git describe --tags --abbrev=0 --match 'v*')" -- frontend src/jailbee/web
+```
+
+If that prints anything, run the full browser suite first and release only
+when it passes (it needs Node.js, npm and Chrome):
+
+```bash
+make web-e2e-full E2E_ARGS='-n 4'
+```
+
+With no such changes, skip it; CI already runs it for every web change.
+
+`make release` is **interactive** and stops for review before anything irreversible
 happens. Step by step:
 
 1. **Preflight** — verifies you are on `main`, the tree is clean, `VERSION`

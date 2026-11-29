@@ -13,6 +13,15 @@ from playwright.sync_api import Locator, Page, expect
 
 from tests_e2e.image_snapshots import assert_image_matches
 
+# The full tier only (`make web-e2e-full`), the whole module: every test here
+# captures the 24-panel gallery beyond the viewport (~2 s per group). The
+# capture-helper checks guard only this module's capture code, whose changes
+# already call for the full tier, and one of them compares a reference PNG.
+pytestmark = pytest.mark.snapshots
+# A gallery case is ~90 s even on an idle worker; a loaded host can more than
+# triple that, past the suite's 300 s default.
+_LONG_CAPTURE = pytest.mark.timeout(600)
+
 
 def capture_overlay(page: Page, overlay: Locator) -> bytes:
     """Crop a visible portal from the viewport without moving fixed layers."""
@@ -148,10 +157,24 @@ def browser_context_args(browser_context_args: dict[str, object], width: int) ->
     }
 
 
-@pytest.mark.parametrize("width", [390, 1280], ids=["phone", "desktop"])
-@pytest.mark.parametrize("theme", ["Light", "Dark", "E-ink"])
-@pytest.mark.parametrize("profile", ["normal", "e-ink"])
-@pytest.mark.parametrize("palette", ["JailBee", "Blue"])
+# Every palette x profile x theme at desktop width, but the phone only for the
+# JailBee palette: phone and desktop differ in layout, which the JailBee phone
+# cases cover, and the palettes differ in colour tokens, which the Blue desktop
+# cases cover. Each case costs ~90 s, so the Blue phone cases were dropped.
+_GALLERY_CASES = [
+    pytest.param(width, theme, profile, palette, id=f"{palette}-{profile}-{theme}-{device}")
+    for palette in ("JailBee", "Blue")
+    for profile in ("normal", "e-ink")
+    for theme in ("Light", "Dark", "E-ink")
+    for width, device in ((390, "phone"), (1280, "desktop"))
+    if not (palette == "Blue" and width == 390)
+]
+# The one Blue phone reference another test compares against.
+_BLUE_PHONE_KEPT = {"390-blue-e-ink-normal-container-cards.png"}
+
+
+@_LONG_CAPTURE
+@pytest.mark.parametrize(("width", "theme", "profile", "palette"), _GALLERY_CASES)
 def test_gallery_snapshot(
     logged_in: Page,
     width: int,
@@ -307,6 +330,13 @@ def test_gallery_snapshot(
         expect(overlay).not_to_be_visible()
     # Palette-qualified references replace the old single-palette filenames.
     legacy = set(references.glob(f"{width}-{theme.lower()}-{profile}-*.png"))
+    if width == 390:
+        # No case captures the Blue phone gallery any more (see _GALLERY_CASES).
+        legacy |= {
+            path
+            for path in references.glob(f"390-blue-{theme.lower()}-{profile}-*.png")
+            if path.name not in _BLUE_PHONE_KEPT
+        }
     # A reference of a removed or renamed group is dead weight in the repo.
     for orphan in sorted((set(references.glob(f"{stem}-*.png")) - expected) | legacy):
         if update:
@@ -364,6 +394,7 @@ def test_group_capture_is_stable_at_fractional_document_offsets(
         )
 
 
+@_LONG_CAPTURE
 @pytest.mark.parametrize("width", [390, 1280])
 def test_overlay_capture_matches_visible_portal_after_long_gallery_scroll(
     logged_in: Page, width: int
