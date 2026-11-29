@@ -220,7 +220,8 @@ def test_composer_delivery_and_refusal(
 
     page.route("**/messages", refuse_on_post)
     page.get_by_role("button", name="Send message").click()
-    expect(page.get_by_role("button", name="Send message")).to_have_attribute(
+    # The live poll may disable Send first; e-ink draws no disabled icon button.
+    expect(page.locator('button[aria-label="Send message"]')).to_have_attribute(
         "data-variant", "error"
     )
     expect(page.locator(".send-error")).to_have_text("No pane")
