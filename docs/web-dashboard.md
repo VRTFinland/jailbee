@@ -1008,6 +1008,17 @@ minute, or immediately when you tap **Refresh**.
 Opening, navigating to or reloading a session transcript starts at the bottom
 (the last page on e-ink), unless an answer set is visible: then it shows the current
 question. An explicit message anchor takes precedence.
+
+A transcript loads its latest entries first. Older entries load as you scroll
+towards the top, keeping the entry you were reading in place; on e-ink, and as
+a fallback, **Show earlier entries** at the top loads the previous page. Jump
+to lists every prompt of the session, and Start, Latest answer, a prompt or a
+message anchor load back as far as they need. Thinking text and tool-call
+inputs are fetched when you open them. On the wire, the session and subagent
+endpoints return the tail page with a `start` cursor and the session's
+`prompts`; `before=<start>` (with optional `limit` and `until=<entry id>`)
+returns older pages, and the `entries/{entry_id}` endpoint above also serves a
+thinking block's text and a tool call's arguments.
 After opening, the usual follow behaviour applies: new messages stay in view at
 the end without pulling the reader down when they have scrolled up.
 
