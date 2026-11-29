@@ -90,8 +90,8 @@ uv run pytest -n auto -q
 uv run mypy src/
 uv run ruff check src/ tests/
 uv run ruff format --check src/ tests/
-make web-e2e        # only if the feature touched frontend/ or src/jailbee/web/
-make web-e2e-full   # instead, for visual changes (styles, tokens, primitives, gallery)
+make web-test && make web-e2e E2E_ARGS='-n 4'  # once for the merged batch, if it touched frontend/ or src/jailbee/web/
+make web-e2e-full E2E_FILES=tests_e2e/test_gallery_snapshots.py E2E_ARGS='-n 4'  # also, if it changed the look (styles, tokens, primitives, gallery)
 ```
 
 **Done when** all of them are clean.

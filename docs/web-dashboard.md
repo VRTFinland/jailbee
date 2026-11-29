@@ -654,7 +654,11 @@ but no Incus or live agent. Browser tests stay outside the ordinary pytest
 suite. Failed browser tests retain Playwright traces and screenshots under
 `_build/e2e-results/`. `make web-e2e-full` also compares the `/ui` gallery
 against committed screenshots; `make web-e2e` is the everyday tier without
-those comparisons. Run the full tier for visual changes and before a release.
+those comparisons. A single change runs only its related files
+(`make web-e2e E2E_FILES="tests_e2e/test_x.py"`), the everyday tier runs once
+per batch of merged work, and the full tier runs in CI and before a release
+that changes the browser app or web server; the "Tiers" section of
+`tests_e2e/README.md` in your checkout has the details.
 For intended design changes, run `make web-e2e-snapshots`, review
 the PNG diff and commit the references; see "Gallery screenshot references"
 in `tests_e2e/README.md` of your checkout.

@@ -83,19 +83,22 @@ web-test:
 # test's Playwright trace and screenshot land in $(E2E_OUTPUT) (gitignored).
 # Pass more pytest arguments with E2E_ARGS, e.g. `make web-e2e E2E_ARGS=-x`.
 #
-# Two tiers. `web-e2e` is the everyday run: everything except the gallery
-# pixel comparisons (marker `snapshots`), which are most of the suite's cost.
-# `web-e2e-full` runs every test; CI uses it, and so does any visual change
-# (styles, tokens, primitives, the gallery) or capture-code change, and a release.
+# Two tiers. `web-e2e` is the everyday tier: everything except the gallery
+# pixel comparisons (marker `snapshots`), which are most of the suite's cost;
+# it runs once per batch of merged work. `web-e2e-full` runs every test; CI
+# uses it, and so does a release with browser-app or web-server changes.
+# A single change runs only its related test files: E2E_FILES (default: the
+# whole suite), e.g. `make web-e2e E2E_FILES="tests_e2e/test_sessions.py"`.
 # With `E2E_ARGS=-n N`, `--dist worksteal` lets an idle worker take tests still
 # queued on a busy one, so a run of long gallery cases cannot pile up on one worker.
 E2E_OUTPUT ?= _build/e2e-results
 E2E_MARK ?= not snapshots
+E2E_FILES ?= tests_e2e
 web-e2e:
 	@command -v npm >/dev/null 2>&1 || { echo "error: npm not found; the e2e suite needs the browser app built (Node.js 22.22+ or 24.15+ and npm)" >&2; exit 1; }
 	$(MAKE) web
 	MYPYPATH=src uv run --group e2e mypy tests_e2e
-	uv run --group e2e pytest tests_e2e -q --timeout 300 --dist worksteal \
+	uv run --group e2e pytest $(E2E_FILES) -q --timeout 300 --dist worksteal \
 		--tracing retain-on-failure --screenshot only-on-failure \
 		--output $(E2E_OUTPUT) $(if $(E2E_MARK),-m "$(E2E_MARK)") $(E2E_ARGS)
 

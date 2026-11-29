@@ -16,13 +16,13 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def pytest_command(target: str) -> list[str]:
-    """The e2e pytest invocation `make <target>` would run (a dry run)."""
+def pytest_command(target: str, *variables: str) -> list[str]:
+    """The e2e pytest invocation `make <target> [VAR=value ...]` would run (a dry run)."""
     recipe = subprocess.run(
-        ["make", "--no-print-directory", "-n", target],
+        ["make", "--no-print-directory", "-n", target, *variables],
         cwd=ROOT,
         # The tier variables may come from the environment; test the defaults.
-        env={k: v for k, v in os.environ.items() if k not in {"E2E_MARK", "E2E_ARGS"}},
+        env={k: v for k, v in os.environ.items() if k not in {"E2E_MARK", "E2E_ARGS", "E2E_FILES"}},
         capture_output=True,
         text=True,
         check=True,
@@ -63,6 +63,22 @@ def test_everyday_tier_skips_gallery_snapshots():
 
 def test_full_tier_runs_every_test():
     assert marker_option(pytest_command("web-e2e-full")) is None
+
+
+def test_both_tiers_run_the_whole_suite_by_default():
+    for target in ("web-e2e", "web-e2e-full"):
+        argv = pytest_command(target)
+        assert argv[argv.index("pytest") + 1] == "tests_e2e", target
+
+
+def test_both_tiers_run_only_the_named_files():
+    # A change runs only its related e2e files, in either tier.
+    files = "tests_e2e/test_sessions.py tests_e2e/test_gallery_snapshots.py"
+    for target in ("web-e2e", "web-e2e-full"):
+        argv = pytest_command(target, f"E2E_FILES={files}")
+        start = argv.index("pytest") + 1
+        assert argv[start : start + 2] == files.split(), target
+        assert "tests_e2e" not in argv, target
 
 
 def test_both_tiers_let_idle_workers_steal_queued_tests():

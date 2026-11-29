@@ -11,10 +11,20 @@ Incus or agent is needed. Dependencies belong to the `e2e` uv group.
 `test_gallery_snapshots.py` module (marker `snapshots`): the gallery
 screenshot comparisons and the checks of their capture helpers, which also
 capture the full gallery and matter only when that capture code changes.
-`make web-e2e-full` runs every test, and is what CI runs. Use it for visual
-changes (styles, design tokens, primitives, `GalleryView.vue`), for changes to
-the capture or comparison code (`test_gallery_snapshots.py`,
-`image_snapshots.py`), and before a release.
+`make web-e2e-full` runs every test, and is what CI runs.
+
+When to run what:
+
+- A single change to `frontend/` or `src/jailbee/web/`: `make web-test` and
+  only the related e2e files, `make web-e2e E2E_FILES="tests_e2e/test_x.py ..."`
+  (narrow with `E2E_ARGS='-k ...'`).
+- A visual change (styles, design tokens, primitives, `GalleryView.vue`) or a
+  change to the capture or comparison code (`test_gallery_snapshots.py`,
+  `image_snapshots.py`): also the snapshot cases for the touched area,
+  `make web-e2e-full E2E_FILES=tests_e2e/test_gallery_snapshots.py E2E_ARGS='-k ...'`.
+- A batch of merged work: the whole everyday tier, `make web-e2e`, once.
+- A release with changes under `frontend/` or `src/jailbee/web/` since the
+  last tag: `make web-e2e-full`. CI runs it for every web change.
 
 The snapshot tier is about two thirds of the suite's cost: one gallery case
 takes about 90 s even on an idle worker, most of it in Chrome's
@@ -87,7 +97,7 @@ For an intentional design change:
 ```bash
 make web-e2e-snapshots
 # Review the changed PNGs, then verify without updating:
-make web-e2e-full
+make web-e2e-full E2E_FILES=tests_e2e/test_gallery_snapshots.py
 ```
 
 The regeneration target builds the app and runs only the eighteen capture

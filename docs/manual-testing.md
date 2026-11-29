@@ -5959,10 +5959,10 @@ The browser gate runs from the checkout, without Incus or live agents:
 
 ```bash
 make web-test        # the browser app's Vitest suite
-make web-e2e-full    # builds the app, then drives the real server in Chrome
+make web-e2e         # builds the app, then drives the real server in Chrome
 ```
 
-Expected: both pass; `make web-e2e-full` ends with a `N passed` line. Failure
+Expected: both pass; `make web-e2e` ends with a `N passed` line. Failure
 traces and screenshots land in `_build/e2e-results/`. The suite logs in with a
 PIN and with a virtual FIDO2 key (no physical key needed), walks the front
 page, sessions, transcripts, settings, the e-ink profile and the recorded

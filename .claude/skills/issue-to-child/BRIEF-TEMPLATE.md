@@ -37,7 +37,7 @@ Acceptance:
 - <the behavioural tests that must pass>
 - `uv run pytest -n auto` runs the full suite in the foreground. Also run `uv run mypy src/`, `uv run ruff check src/ tests/` and `uv run ruff format --check src/ tests/`. All of them must be clean.
 - Commit any ruff fixes separately, as a `style:` commit.
-- If your diff touches the browser app (`frontend/`) or the web server package (`src/jailbee/web/`), also run `make web-e2e` (Node comes from `stacks.node`), or `make web-e2e-full` for a visual change (styles, tokens, primitives, gallery), which adds the gallery snapshot comparisons; it must pass, and `done` states its test count.
+- If your diff touches the browser app (`frontend/`) or the web server package (`src/jailbee/web/`), also run `make web-test` and the e2e files related to the change, `make web-e2e E2E_FILES="tests_e2e/test_x.py ..."` (Node comes from `stacks.node`); for a visual change (styles, tokens, primitives, gallery) also the snapshot cases for the touched area, `make web-e2e-full E2E_FILES=tests_e2e/test_gallery_snapshots.py E2E_ARGS='-k ...'`. Not the whole suite: the orchestrator runs `make web-e2e` once per batch. They must pass, and `done` names the files run and their test count.
 - CHANGELOG: add a `### Fixed` entry under `## Unreleased` only for a regression against a released version. If the change completes unreleased work, fold it into that work's existing entry.
 - Docs and skills under `docs/` must match the changed behaviour.
 
