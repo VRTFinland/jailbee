@@ -335,7 +335,10 @@ def test_capture_and_encode_delay_cannot_change_scene_frames(
                 self.page.evaluate("""() => ({
                 time:performance.now(), date:Date.now(), ticks,
                 raf:[...frameSamples],
+                // Viewport pixels under the default interface scale (root zoom);
+                // the probe's own CSS pixels are the scene clock's units.
                 x:document.querySelector('#clock-probe').getBoundingClientRect().x
+                    / (parseFloat(getComputedStyle(document.documentElement).zoom) || 1)
             })""")
             )
             time.sleep(delay)
@@ -554,7 +557,8 @@ def test_production_story_pacing_survives_slow_capture(
         stats = json.loads((output / "recording.json").read_text())
         assert stats["capture_count"] == round(stats["playback_duration"] * 5)
         assert stats["logical_duration"] == pytest.approx(
-            9.24826828515032 if story == "phone" else 8.88826828515032
+            # One visible cursor move (18 frames of 20 ms) per click target.
+            8.88826828515032 if story == "phone" else 8.52826828515032
         )
     assert results[0].marks == results[1].marks
     assert snapshots[0] == snapshots[1]
