@@ -131,6 +131,19 @@ def test_filtered_repos_account_for_quiet_and_stopped_containers() -> None:
     assert {repo.prefix for repo in view.repos} == {"alpha", "beta"}
 
 
+def test_filters_count_a_repository_without_containers_as_hidden() -> None:
+    from jailbee.web.view import front_page_view
+
+    snap = snapshot_of(
+        repo_group("alpha", container("alpha-active", agent_status=(agent("busy"),))),
+        repo_group("empty"),
+    )
+    view = front_page_view(snap, RemoteRepoScope(frozenset()), START)
+    for mode in ("active", "running"):
+        assert view.filters[mode].aggregate.hidden_repositories == 1
+    assert {repo.prefix for repo in view.repos} == {"alpha", "empty"}
+
+
 def test_card_includes_pr_inbox_warnings_and_network() -> None:
     from jailbee.git_status import GitStatus
     from jailbee.web.view import front_page_view
