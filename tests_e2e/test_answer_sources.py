@@ -8,7 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Page, Route, expect
 
 from tests.web_fakes import wait_until
 from tests_e2e.server import E2EServer
@@ -202,3 +202,30 @@ def test_eink_long_question_sends_without_swipe_scrolling(
     wait_until(lambda: incus.exec_with_input.call_count == 1)
     assert incus.exec_with_input.call_args.args[2] == "Q50: a – An exact note."  # noqa: RUF001
     expect(panel).to_have_count(0)
+
+
+def test_discard_confirmation_survives_late_question_markdown(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    held: list[Route] = []
+    page.route("**/api/questions/render", lambda route: held.append(route))
+    open_questions(page, make_server, tmp_path, monkeypatch)
+    for _ in range(100):
+        if held:
+            break
+        page.wait_for_timeout(20)
+    assert held, "the question Markdown request was not made"
+    panel = page.get_by_role("complementary", name="Answer questions")
+    panel.get_by_role("button", name="Discard answers", exact=True).click()
+    with page.expect_response("**/api/questions/render"):
+        for route in held:
+            route.continue_()
+    # Let the app apply the rendered Markdown before acting on the confirmation.
+    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve)))")
+    keep = panel.get_by_role("button", name="Keep answers", exact=True)
+    expect(keep).to_be_visible()
+    keep.click()
+    expect(panel.get_by_role("button", name="Discard answers", exact=True)).to_be_visible()
