@@ -41,12 +41,22 @@ function resize() {
     }
 }
 // The docked panel ends where the composer begins; the composer is measured, not assumed.
+// It may render after the panel (a deep link to a file opens before the chat loads), or be
+// replaced, so a DOM observer follows which composer element is current.
 const dockBottom = ref(0)
 let composerObserver: ResizeObserver | undefined
+let composerWatcher: MutationObserver | undefined
+let observedComposer: HTMLElement | null = null
+function currentComposer() {
+    return document.querySelector<HTMLElement>(".agent-composer")
+}
 function measureDock() {
-    const composer = document.querySelector<HTMLElement>(".agent-composer")
-    composerObserver?.disconnect()
-    if (composer) composerObserver?.observe(composer)
+    const composer = currentComposer()
+    if (composer !== observedComposer) {
+        composerObserver?.disconnect()
+        if (composer) composerObserver?.observe(composer)
+        observedComposer = composer
+    }
     dockBottom.value = composer ? Math.max(0, (window.innerHeight - composer.getBoundingClientRect().top) / rootZoom()) : 0
 }
 function onResize() {
@@ -55,12 +65,17 @@ function onResize() {
 }
 onMounted(() => {
     composerObserver = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measureDock)
+    composerWatcher = typeof MutationObserver === "undefined" ? undefined : new MutationObserver(() => {
+        if (currentComposer() !== observedComposer) measureDock()
+    })
+    composerWatcher?.observe(document.body, {childList: true, subtree: true})
     window.addEventListener("resize", onResize)
     measureDock()
 })
 onBeforeUnmount(() => {
     window.removeEventListener("resize", onResize)
     composerObserver?.disconnect()
+    composerWatcher?.disconnect()
 })
 watch(size, (value, previous) => {
     if (value === "minimized" && previous !== "minimized") restoredSize.value = previous

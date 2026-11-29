@@ -32,7 +32,13 @@ const modalOpen = computed({get: () => open.value && !minimized.value, set: valu
 const restoredSize = ref<"normal" | "maximized">("normal")
 const minimizedBar = ref<HTMLElement>()
 // Minimizing keeps the kind of content it hides, so restoring never remounts it (scroll position survives).
-const nonModal = computed(() => props.docked && props.placement === "drawer" && (minimized.value ? restoredSize.value : effectiveSize.value) === "normal")
+const dockable = computed(() => props.docked && props.placement === "drawer")
+const nonModal = computed(() => dockable.value && (minimized.value ? restoredSize.value : effectiveSize.value) === "normal")
+// Reka swaps (and remounts) its content component when `modal` changes, so a dockable drawer
+// stays non-modal to Reka for its whole life and is made modal here when maximized with a scrim
+// and aria-modal (Reka's focus scope loops Tab in either kind). Maximize/restore then keep the
+// slot mounted, so scroll position, reader mode and focus survive.
+const ownModal = computed(() => dockable.value && !nonModal.value && !minimized.value)
 const barTitleId = useId()
 watch(effectiveSize, (value, previous) => {
     if (value === "minimized" && previous !== "minimized") restoredSize.value = previous
@@ -77,11 +83,11 @@ onBeforeUnmount(() => viewportListeners(place, false))
 <template>
     <span ref="anchor">
         <!-- Keep the modal body mounted while its non-modal edge bar is shown. -->
-        <DialogRoot v-model:open="modalOpen" :modal="!nonModal" :unmount-on-hide="false">
+        <DialogRoot v-model:open="modalOpen" :modal="!dockable" :unmount-on-hide="false">
             <DialogTrigger v-if="$slots.trigger" as-child><slot name="trigger" /></DialogTrigger>
             <DialogPortal v-if="open">
                 <div v-bind="scope" class="ui-overlay-scope" :data-dialog-placement="placement">
-                    <div v-if="preserveScroll && !minimized && !nonModal" class="ui-dialog-scrim" @pointerdown.left.self.prevent />
+                    <div v-if="(preserveScroll || ownModal) && !minimized && !nonModal" class="ui-dialog-scrim" @pointerdown.left.self.prevent />
                     <DialogOverlay v-else-if="!minimized && !nonModal" class="ui-dialog-scrim" />
                     <div v-if="minimized" ref="minimizedBar" class="ui-dialog ui-dialog-minimized ui-focus-ring" role="dialog"
                         :aria-labelledby="barTitleId" :data-placement="placement" data-size="minimized"
