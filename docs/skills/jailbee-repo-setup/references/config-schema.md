@@ -76,7 +76,10 @@ repository scope. Disabled endpoints return 404 and transcript paths stay inert.
 
 `remote.web` is host-global and always restricts host-only operations. Its
 policy defaults match `remote.ssh`: `commands.mode: full` and
-`orchestration: ssh`. `commands.mode: disabled` hides browser action controls;
+`orchestration: ssh`. With `auth.enabled: false` (no login), unset `commands`
+and `orchestration` default to `disabled`/`off` (chat follows), because SSH has
+no unauthenticated mode; explicit values are honoured and exposed to anyone
+reaching the port. `commands.mode: disabled` hides browser action controls;
 any other policy enables server-built menus and state-service actions,
 subject to command checks, repository exclusions and the separate `network`,
 `mounts` and `orchestration` unlocks. Browser requests never supply argv or a

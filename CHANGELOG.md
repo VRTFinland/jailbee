@@ -46,7 +46,8 @@ before editing `## Unreleased`.
   `remote.web` has the same policy defaults as `remote.ssh` (`commands.mode:
   full`, `orchestration: ssh`, host restriction always on), so commands and
   agent chat work out of the box; unset agent chat follows the command switch,
-  while an explicit chat setting overrides it
+  while an explicit chat setting overrides it. With `remote.web.auth.enabled:
+  false` unset commands and orchestration default off instead
   ([#163](https://github.com/VRTFinland/jailbee/issues/163)).
 - The web transcript reader's quick menu offers three recent live sessions on
   this device, an all-live-session list grouped by state with a waiting count,

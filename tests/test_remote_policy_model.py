@@ -206,3 +206,40 @@ def test_web_policy_is_a_plain_remote_policy_and_loads_from_yaml(tmp_path):
 def test_web_validation_errors_name_remote_web():
     with pytest.raises(ValidationError, match=r"remote\.web\.excluded_repos"):
         RemoteWebConfig(excluded_repos=["a", "a"])
+
+
+def _load_web(tmp_path, web):
+    path = tmp_path / "global.yaml"
+    path.write_text(yaml.safe_dump({"remote": {"web": web}}))
+    return load_global_config(path)[0].remote.web
+
+
+def test_web_commands_block_without_mode_loads_as_disabled(tmp_path):
+    web = _load_web(tmp_path, {"commands": {"allow": ["ls"]}})
+    assert web.commands.mode == "disabled"
+    assert web.policy.commands.mode == "disabled"
+    assert web.agent_chat_enabled() is False
+
+
+def test_web_with_login_off_fails_closed_unless_set_explicitly(tmp_path):
+    # SSH has no unauthenticated mode, so SSH parity cannot cover anonymous
+    # browsers: commands, chat and orchestration default off without a login.
+    web = _load_web(tmp_path, {"auth": {"enabled": False}})
+    assert web.commands.mode == "disabled"
+    assert web.agent_chat_enabled() is False
+    assert web.orchestration == "off"
+    assert (web.policy.commands.mode, web.policy.orchestration) == ("disabled", "off")
+    # Login on keeps the SSH-parity defaults.
+    on = _load_web(tmp_path, {"auth": {"enabled": True}})
+    assert (on.commands.mode, on.orchestration, on.agent_chat_enabled()) == ("full", "ssh", True)
+
+
+def test_web_with_login_off_honours_explicit_policy_values(tmp_path):
+    web = _load_web(
+        tmp_path, {"auth": {"enabled": False}, "commands": {"mode": "full"}, "orchestration": "ssh"}
+    )
+    assert (web.commands.mode, web.orchestration, web.agent_chat_enabled()) == ("full", "ssh", True)
+    chat_only = _load_web(tmp_path, {"auth": {"enabled": False}, "agent_chat": True})
+    assert (chat_only.commands.mode, chat_only.agent_chat_enabled()) == ("disabled", True)
+    # The fail-closed values are derived, not written: they never read as explicit.
+    assert "commands" not in _load_web(tmp_path, {"auth": {"enabled": False}}).model_fields_set

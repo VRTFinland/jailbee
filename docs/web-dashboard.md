@@ -317,8 +317,9 @@ such as Stop all are hidden entirely if they could touch repositories excluded
 from this browser's current scope, including their output and questions.
 
 While the queue holds entries or questions, a title-bar icon opens it; its
-badge counts actions needing attention, otherwise running actions; its
-accessible name gives both counts. An empty queue shows no title-bar icon; **Notifications**
+badge counts actions needing attention, otherwise running actions. The button
+is named **Open action queue**; the badge's own accessible name gives both
+counts. An empty queue shows no title-bar icon; **Notifications**
 in Quick settings opens it. The queue is shared, a desktop drawer or phone sheet.
 Each entry names its command, target, origin device and state. Expand it for
 live output; dismiss a finished entry or clear finished entries together.
@@ -937,8 +938,11 @@ remote:
 ```
 
 Everything else under `remote.web` is the shared
-[remote policy](security.md#remote-policy). The web starts with no commands
-allowed, so the current dashboard only reads.
+[remote policy](security.md#remote-policy), with the same defaults as
+`remote.ssh`: commands `full` and orchestration `ssh`. With
+`auth.enabled: false` those default to off (commands `disabled`, orchestration
+`off`, so chat is off too) unless set explicitly; see
+[Security](security.md#web-dashboard-authentication).
 
 ## Themes and display profile
 

@@ -489,6 +489,23 @@ class RemoteWebConfig(_RemotePolicyBase):
             )
         return self
 
+    @model_validator(mode="after")
+    def _login_off_fails_closed(self) -> Self:
+        """Without a login, unset command and orchestration rights default off.
+
+        SSH has no unauthenticated mode, so its defaults (which the web shares)
+        must not reach anonymous browsers. Agent chat follows `commands` when
+        unset, so it closes too. Explicit values are honoured. The derived values
+        are written to `__dict__`, so they never count as explicitly set.
+        """
+        if self.auth.enabled:
+            return self
+        if "commands" not in self.model_fields_set:
+            self.__dict__["commands"] = RemoteCommandPolicy()
+        if "orchestration" not in self.model_fields_set:
+            self.__dict__["orchestration"] = "off"
+        return self
+
 
 class RemoteConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")

@@ -3816,7 +3816,10 @@ the same, see [`remote.ssh`](#remotessh) and
 (`commands.mode: full`), agent chat and orchestration bounded by the session
 (`orchestration: ssh`) are on; host access, mounts, network widening and RDP
 are off. As under `remote.ssh`, a `commands` block written without `mode`
-means `disabled`.
+means `disabled`. With `auth.enabled: false` there is no login, and SSH has no
+such mode, so unset `commands` and `orchestration` default to `disabled` and
+`off` (chat follows commands); explicit values are honoured and exposed to
+anyone who reaches the port (see [Security](security.md#web-dashboard-authentication)).
 
 Server keys:
 

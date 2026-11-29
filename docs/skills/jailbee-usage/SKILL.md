@@ -1012,7 +1012,8 @@ Full setup and limits:
 
 ## Web dashboard actions
 
-Host-global `remote.web.commands` defaults to `mode: full`, as for SSH;
+Host-global `remote.web.commands` defaults to `mode: full`, as for SSH (with
+`auth.enabled: false`, unset commands and orchestration default off instead);
 `mode: disabled` makes the web dashboard read-only. Its card and repository menus and quick-settings Actions section are
 server-built from that policy. The title-bar queue icon (shown while the queue is non-empty; otherwise
 Quick settings > Notifications) opens the shared action queue; command questions use a dialog, with Cancel to abort and Later to leave

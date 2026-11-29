@@ -461,7 +461,9 @@ suggestions, in its own style, instead of a generic router message.
 Host-side only; included in every install. Full guide: `docs/web-dashboard.md`.
 
 Actions follow `remote.web.commands.mode`, which defaults to `full` as for SSH;
-`disabled` hides them. Change the policy in host-global configuration, then
+`disabled` hides them. With `remote.web.auth.enabled: false` (no login), unset
+`commands` and `orchestration` default to `disabled`/`off` instead; explicit
+values are honoured. Change the policy in host-global configuration, then
 restart the web server. Chat follows the same switch unless `agent_chat`
 explicitly overrides it.
 The server builds policy-filtered card, container, repository and global menus;
