@@ -212,7 +212,13 @@ def test_discard_confirmation_survives_late_question_markdown(
 ) -> None:
     held: list[Route] = []
     page.route("**/api/questions/render", lambda route: held.append(route))
-    open_questions(page, make_server, tmp_path, monkeypatch)
+    open_questions(
+        page,
+        make_server,
+        tmp_path,
+        monkeypatch,
+        latest="❓ **Q1** - **Owner**: Name the *owning* team.",
+    )
     for _ in range(100):
         if held:
             break
@@ -220,11 +226,10 @@ def test_discard_confirmation_survives_late_question_markdown(
     assert held, "the question Markdown request was not made"
     panel = page.get_by_role("complementary", name="Answer questions")
     panel.get_by_role("button", name="Discard answers", exact=True).click()
-    with page.expect_response("**/api/questions/render"):
-        for route in held:
-            route.continue_()
-    # Let the app apply the rendered Markdown before acting on the confirmation.
-    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve)))")
+    for route in held:
+        route.continue_()
+    # Only the applied server render produces emphasis markup in the question body.
+    expect(panel.locator(".question-body em")).to_have_text("owning")
     keep = panel.get_by_role("button", name="Keep answers", exact=True)
     expect(keep).to_be_visible()
     keep.click()

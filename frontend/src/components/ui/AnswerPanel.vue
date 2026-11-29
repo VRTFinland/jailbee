@@ -49,7 +49,8 @@ function selectStep(index: number) {
 const noteOpen = ref(false)
 const yesOnly = computed(() => !!question.value && !question.value.options.length && question.value.recommendation === 'yes')
 const isOther = computed(() => answers.value[step.value]?.other ?? (answers.value[step.value]?.value !== 'yes'))
-watch([step, () => props.set.questions], () => {
+// Keyed by question identity, not the array: set rebuilds must not collapse an open note.
+watch([step, () => props.set.questions.map(questionKey).join('\n')], () => {
     noteOpen.value = !!answers.value[step.value]?.note || (yesOnly.value && isOther.value)
 }, {immediate: true})
 async function confirmDiscard() {
