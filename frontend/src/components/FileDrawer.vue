@@ -140,12 +140,12 @@ function action(value: string) {
                 <span class="file-subtitle">{{ folder }}<template v-if="metadata"> · {{ metadata.size }} bytes</template><template v-if="line"> · Line {{ line }}</template></span>
                 <div class="file-actions">
                     <template v-if="metadata?.kind === 'markdown'">
-                        <Button variant="text" :aria-pressed="!reader?.source" @click="reader && (reader.source = false)">Rendered</Button>
-                        <Button variant="text" :aria-pressed="!!reader?.source" @click="reader && (reader.source = true)">Source</Button>
+                        <IconButton icon="article" label="Rendered" :aria-pressed="!reader?.source" @click="reader && (reader.source = false)" />
+                        <IconButton icon="code" label="Source" :aria-pressed="!!reader?.source" @click="reader && (reader.source = true)" />
                     </template>
                     <template v-if="!phone">
-                        <Button variant="text" @click="action('refresh')">Refresh file</Button>
-                        <Button v-if="metadata?.kind !== 'directory'" variant="text" :disabled="!metadata" @click="action('download')">Download file</Button>
+                        <IconButton icon="refresh" label="Refresh file" @click="action('refresh')" />
+                        <IconButton v-if="metadata?.kind !== 'directory'" icon="download" label="Download file" :disabled="!metadata" @click="action('download')" />
                     </template>
                 </div>
             </div>

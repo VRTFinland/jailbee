@@ -124,7 +124,9 @@ _Avoid_: style guide, storybook
 
 **Sync target**:
 The reference a container's committed changes and commit counts are compared
-against; chosen automatically from its parent, PR head, or host branch.
+against; chosen automatically from its orchestrator (for an orchestrated
+child), PR head, or host branch. A fork follows its own PR head or host branch,
+not its fork source.
 _Avoid_: base — that is `base_branch`
 
 **Prompt channel**:

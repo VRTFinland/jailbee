@@ -54,6 +54,9 @@ def test_title_bar_on_every_signed_in_view(
         bar = page.locator(".title-bar")
         trigger = bar.get_by_role("button", name="Quick settings", exact=True)
         expect(trigger).to_be_visible()
+        logo = bar.locator("a.logo img")
+        expect(logo).to_be_visible()
+        assert logo.evaluate("img => img.complete && img.naturalWidth > 0")
         bar_box = bar.bounding_box()
         trigger_box = trigger.bounding_box()
         assert bar_box is not None and trigger_box is not None

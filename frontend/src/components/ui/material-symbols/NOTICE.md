@@ -92,6 +92,11 @@ The `theme-toggle` and `palette-toggle` glyphs are in-house, not Material Symbol
 | keyboard | keyboard |
 | deployed-code | deployed_code |
 | folder-open | folder_open |
+| call-split | call_split |
+| filter | filter_list |
+| refresh | refresh |
+| folder | folder |
+| code | code |
 
 ## Component API
 

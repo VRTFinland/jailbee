@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from "vue"
-import type {ContainerRow, ContainerDetailsView} from "../../protocol"
+import type {CardGit, ContainerRow, ContainerDetailsView, SyncTargetKind} from "../../protocol"
 import {useDashboard} from "../../dashboard"
 import {useRoute, useRouter} from "vue-router"
 import Button from "./Button.vue"
@@ -18,6 +18,12 @@ import {agentStatus, cardStatus, listStatuses} from "./status"
 import type {IconName} from "./material-symbols/paths"
 
 const HOVER_OPEN_DELAY_MS = 800
+const SYNC_ICONS: Record<SyncTargetKind, IconName> = {host: "call-split", orchestrator: "hub", pr: "merge"}
+function gitLabel(git: CardGit): string {
+    const ref = git.ref_label ? ` ${git.ref_label}` : ""
+    const diff = git.diff ? `, diff ${git.diff}` : ""
+    return `Git${ref}: ahead ${git.ahead ?? 'unavailable'}, behind ${git.behind ?? 'unavailable'}${diff}`
+}
 
 const props = defineProps<{row: ContainerRow; context?: boolean; details?: ContainerDetailsView; selectionEnabled?: boolean; selecting?: boolean; selected?: boolean}>()
 const emit = defineEmits<{select: [gesture: {shiftKey: boolean; ctrlKey: boolean}]}>()
@@ -211,7 +217,7 @@ function bytes(value: number | null): string {
             <span v-if="shows('context') && row.card.context" class="metric context" :data-level="row.card.context.context_level" :aria-label="contextLabel(row.card.context)">ctx {{ compactNumber(row.card.context.context_tokens) }}<template v-if="contextPercent(row.card.context) !== null"> · {{ contextPercent(row.card.context) }}%</template><span v-if="row.card.context.context_level !== 'ok'" class="load-word">{{ row.card.context.context_level === 'warn' ? 'Warn' : 'High' }}</span></span>
             <div v-if="shows('cpu') || shows('memory')" class="resource-pair"><div v-if="shows('cpu')" class="metric" :data-load="row.card.cpu.load_level"><ResourceSparkline v-if="row.card.history?.length" compact label="CPU" unit="%" :value="row.card.cpu.percent" :limit="row.card.cpu.limit_cores === null ? null : row.card.cpu.limit_cores * 100" :samples="row.card.history.map(s => ({at: s.at, value: s.cpu_percent}))" /><span :aria-label="`CPU ${row.card.cpu.percent === null ? 'unknown' : `${row.card.cpu.percent}%`}: ${cpuLoad}`"><Icon name="cpu" size="small" /> CPU {{ row.card.cpu.percent === null ? '?' : `${Math.round(row.card.cpu.percent)}%` }}<span class="load-word">{{ cpuLoad }}</span></span></div>
             <div v-if="shows('memory')" class="metric" :data-load="row.card.memory.load_level"><ResourceSparkline v-if="row.card.history?.length" compact label="MEM" unit="MiB" :value="row.card.memory.used_bytes === null ? null : row.card.memory.used_bytes / 1048576" :limit="row.card.memory.limit_bytes === null ? null : row.card.memory.limit_bytes / 1048576" :samples="row.card.history.map(s => ({at: s.at, value: s.memory_bytes === null ? null : s.memory_bytes / 1048576}))" /><span :aria-label="`Memory ${bytes(row.card.memory.used_bytes)}: ${memoryLoad}`"><Icon name="memory" size="small" /> MEM {{ bytes(row.card.memory.used_bytes) }}<span class="load-word">{{ memoryLoad }}</span></span></div></div>
-            <span v-if="shows('git')" class="metric" :aria-label="`Git: ahead ${row.card.git.ahead ?? 'unavailable'}, behind ${row.card.git.behind ?? 'unavailable'}`"><span class="git-ahead">↑{{ row.card.git.ahead ?? '?' }}</span> <span class="git-behind">↓{{ row.card.git.behind ?? '?' }}</span></span>
+            <span v-if="shows('git')" class="metric" :data-sync="row.card.git.target ?? undefined" :data-fallback="row.card.git.fallback || undefined" :title="row.card.git.ref_label ?? undefined" :aria-label="gitLabel(row.card.git)"><template v-if="row.card.git.target"><Icon :name="SYNC_ICONS[row.card.git.target]" size="small" /><span v-if="row.card.git.fallback" class="sync-fallback">?</span></template><span class="git-ahead">↑{{ row.card.git.ahead ?? '?' }}</span> <span class="git-behind">↓{{ row.card.git.behind ?? '?' }}</span><span v-if="row.card.git.diff" class="git-diff">{{ row.card.git.diff === 'clean' ? '✓' : row.card.git.diff }}</span></span>
             <span v-if="shows('pr') && row.card.pr" class="fact-pill pr" :aria-label="`Pull request ${row.card.pr.number}: ${row.card.pr.state ?? 'state unknown'}`">PR #{{ row.card.pr.number }} {{ row.card.pr.state ?? "unknown" }}</span>
             <span v-if="shows('inbox') && row.card.inbox_unread" class="fact-pill" :aria-label="`${row.card.inbox_unread} unread inbox messages`">Inbox {{ row.card.inbox_unread }}</span>
             <template v-if="shows('warnings')"><span v-for="warning in row.card.warnings" :key="warning.kind" class="warning" :aria-label="warning.label">{{ warning.label }}</span></template>
@@ -261,6 +267,7 @@ function bytes(value: number | null): string {
 .context[data-level="high"] { color: var(--md-indicator-load-hi); }
 .git-ahead { color: var(--md-indicator-git-ahead); }
 .git-behind { color: var(--md-indicator-git-behind); }
+.sync-fallback { color: var(--md-indicator-load-mid); }
 .pr { color: var(--md-indicator-pr); }
 .network { color: var(--md-indicator-network); }
 .load-word { display: none; margin-left: var(--md-space-4); }

@@ -688,11 +688,13 @@ before editing `## Unreleased`.
   A successful push to the PR's own head branch refreshes that comparison
   immediately, without waiting for the next automatic fetch
   ([#144](https://github.com/VRTFinland/jailbee/issues/144)).
-  Orchestration children (including PR children) and forks compare with their
-  parent ahead of a PR binding: ↑ counts commits not yet imported, ↓ the
-  parent's commits they lack (the parent's HEAD as the dashboard's previous
+  Orchestration children (including PR children) compare with their
+  orchestrator ahead of a PR binding: ↑ counts commits not yet imported, ↓ the
+  orchestrator's commits they lack (its HEAD as the dashboard's previous
   pass saw it), and SYNC shows dim `⑂` or yellow `⑂?` when the host branch
-  stands in. The target marker appears once per row, not in separate fields or
+  stands in. A fork (`jailbee fork`) is an independent line of work and
+  compares with its own PR head or host branch, not its fork source
+  ([#195](https://github.com/VRTFinland/jailbee/issues/195)). The target marker appears once per row, not in separate fields or
   MERGE. The legacy `target_diff`, `ahead_count` and `behind_count` columns
   remain explicitly selectable without markers; SYNC sorts by diff size and
   those count fields sort by their own values. Saved dashboard sets migrate
@@ -703,7 +705,11 @@ before editing `## Unreleased`.
   Default JSON is unchanged. The details card shows a git row per target (host branch, PR
   head) with its ↑/↓ and short sha, the sync target marked, and JSON
   `git_status` gains `sync_target`, `host_ahead_count` and `host_behind_count`.
-  The card also gains a `⑂ <parent>` row with the parent's sha and pass age.
+  The card also gains a `⑂ <orchestrator>` row with the orchestrator's sha and
+  pass age. The web dashboard card's git indicator shows the same comparison:
+  an icon naming the target (host branch, orchestrator, PR head), ↑/↓, the
+  diff, a `?` when the host branch stands in, and the compared ref in its
+  tooltip ([#195](https://github.com/VRTFinland/jailbee/issues/195)).
   Plain `jailbee ls` has no previous pass, so a PR-bound child there keeps
   comparing with its PR head.
 - `jailbee review apply` and `jailbee issue apply` are now `jailbee outbox

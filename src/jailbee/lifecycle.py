@@ -522,10 +522,12 @@ def _snapshot_targets_with_defaults(
 
 
 def _parent_of(c: ContainerInfo) -> str | None:
-    """The full name of the container ``c`` syncs with: its spawner, else its fork source."""
-    if c.child is not None:
-        return c.child.orchestrator
-    return c.fork_of
+    """The full name of the orchestrator ``c`` syncs with; None when ``c`` is not a child.
+
+    A fork is an independent line of work, so its fork source is never its
+    sync target: it compares with its PR head or host branch like any other.
+    """
+    return c.child.orchestrator if c.child is not None else None
 
 
 def _repo_short(c: ContainerInfo, full: str) -> str:
@@ -4165,8 +4167,8 @@ def sync_marker(status: GitStatus | None) -> str:
 
     ``pr``: the cell compares with the PR head. ``pr?`` (yellow): a PR-bound
     container whose PR head the host has not fetched, compared with the host
-    branch instead. ``⑂``: a child or fork compared with its parent container;
-    ``⑂?`` (yellow): its parent is stopped, missing or not yet seen, so the
+    branch instead. ``⑂``: an orchestrated child compared with its orchestrator;
+    ``⑂?`` (yellow): its orchestrator is stopped, missing or not yet seen, so the
     host branch stands in. Empty for the host branch, so plain rows are
     unchanged.
     """
@@ -4201,14 +4203,17 @@ def sync_target_text(status: GitStatus | None) -> str:
     if target.kind == "pr":
         return f"vs {target.label} head"
     if target.kind == "parent":
-        return f"vs parent {target.label}"
+        return f"vs orchestrator {target.label}"
     if target.fallback and target.parent is not None and target.parent_unknown:
         return (
             f"vs host branch {target.label} "
-            f"(parent {target.parent} head unknown outside the dashboard)"
+            f"(orchestrator {target.parent} head unknown outside the dashboard)"
         )
     if target.fallback and target.parent is not None:
-        return f"vs host branch {target.label} (parent {target.parent} not running or not seen yet)"
+        return (
+            f"vs host branch {target.label} "
+            f"(orchestrator {target.parent} not running or not seen yet)"
+        )
     if target.fallback:
         return f"vs host branch {target.label} (PR head not fetched)"
     return f"vs host branch {target.label}"

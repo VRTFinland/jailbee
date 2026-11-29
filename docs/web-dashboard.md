@@ -100,9 +100,13 @@ through 90%, and red above 90%, with load words in the e-ink profile. Without a
 limit, the host capacity from the shared snapshot is used; unavailable readings
 remain neutral. CPU and memory have side-by-side mini history plots when samples
 are available, with their current values still visible when history is empty.
-The smaller status ring keeps a full-size touch target. Git arrows show
-commits ahead of and behind the sync target in distinct colours; `?` means
-unavailable, not zero. PR and network indicators have their own colours; all
+The smaller status ring keeps a full-size touch target. The git indicator
+matches the terminal dashboard's SYNC column: an icon naming the
+[sync target](git-bridge.md#sync-target) (host branch, orchestrator, PR head),
+arrows for commits ahead of and behind it in distinct colours, and the diff
+(`✓` when clean); a `?` after the icon marks the host branch standing in for a
+stopped or unseen orchestrator or an unfetched PR head, and the tooltip names
+what is compared. A `?` count means unavailable, not zero. PR and network indicators have their own colours; all
 indicators are black in the e-ink theme or profile. The e-ink profile gives them
 a neutral white backing so they remain legible with a dark theme too.
 A PR pill appears only when a pull request exists, and an inbox badge only for
