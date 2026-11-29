@@ -24,6 +24,8 @@
     --md-chart-height: 4rem;
     --md-chart-stroke: 2px;
     --md-status-ring-size: 28px;
+    --md-badge-dot-size: 0.5rem;
+    --md-logo-size: 1.75rem;
     --md-layout-reader-min: 10rem;
     --md-layout-answer-max: 45dvh;
     --md-layout-page-tap-zone: 8vw;

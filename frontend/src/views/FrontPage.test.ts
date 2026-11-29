@@ -210,7 +210,7 @@ describe("FrontPage", () => {
         const {wrapper} = setup(60_000, openSettings)
         await flushPromises()
         expect(wrapper.get('header [aria-label="Container filter: Active"]').text()).toBe("")
-        expect(wrapper.find("header [data-filter-dot]").exists()).toBe(true)
+        expect(wrapper.find('header [aria-label="Container filter: Active"] .menu-button-dot').exists()).toBe(true)
         expect(wrapper.find(".bar").exists()).toBe(false)
         expect(wrapper.text()).not.toContain("Showing:")
         expect(wrapper.text()).not.toContain("Log out")

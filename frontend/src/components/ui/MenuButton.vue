@@ -39,8 +39,8 @@ defineEmits<{click: [event: MouseEvent]}>()
     position: absolute;
     top: var(--md-space-8);
     right: var(--md-space-8);
-    width: var(--md-space-8);
-    height: var(--md-space-8);
+    width: var(--md-badge-dot-size);
+    height: var(--md-badge-dot-size);
     border: var(--md-focus-ring-width) solid var(--md-surface-container);
     border-radius: var(--md-shape-full);
     pointer-events: none;
