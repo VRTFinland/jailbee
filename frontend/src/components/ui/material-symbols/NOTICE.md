@@ -97,6 +97,9 @@ The `theme-toggle` and `palette-toggle` glyphs are in-house, not Material Symbol
 | refresh | refresh |
 | folder | folder |
 | code | code |
+| child | subdirectory_arrow_right |
+| mail | mail |
+| warning | warning |
 
 ## Component API
 

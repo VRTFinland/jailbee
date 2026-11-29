@@ -90,14 +90,13 @@ def test_card_sparklines_are_inspectable_without_navigation(
     )
     row = page.locator('[data-container="work-main"]')
     cpu = row.get_by_role("button", name=re.compile("CPU history"))
-    mem = row.get_by_role("button", name=re.compile("MEM history"))
     expect(cpu).to_be_visible()
-    expect(mem).to_be_visible()
-    box, mem_box = cpu.bounding_box(), mem.bounding_box()
+    # The fixed CPU/memory slot plots CPU only; details keep both histories.
+    expect(row.get_by_role("button", name=re.compile("MEM history"))).to_have_count(0)
+    box = cpu.bounding_box()
     scale = page.evaluate("parseFloat(getComputedStyle(document.documentElement).zoom)")
-    assert box and mem_box and box["height"] >= 44 * scale - 0.1
+    assert box and box["height"] >= 44 * scale - 0.1
     assert box["width"] >= 44 * scale - 0.1
-    assert abs(box["y"] - mem_box["y"]) < 2
     url = page.url
     cpu.hover(position={"x": 10, "y": 22})
     expect(row.locator("output").first).to_contain_text("980 %")
@@ -131,7 +130,7 @@ def test_dark_eink_gallery_indicators_have_accessible_background(
         '[data-load="hi"]',
         ".git-ahead",
         ".git-behind",
-        ".fact-pill.pr",
+        ".metric.pr",
         ".metric.network",
     ):
         indicator = panel.locator(selector).first

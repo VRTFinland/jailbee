@@ -90,8 +90,8 @@ def test_timeline_card_and_details(
             and abs(box["y"] + box["height"] - (card_box["y"] + card_box["height"])) < 3
         )
         for metric in (
-            card.get_by_label("Network: strict"),
-            card.get_by_label("Git:", exact=False),
+            card.locator('[data-slot="attention"]'),
+            card.get_by_label("Git", exact=False),
         ):
             metric_box = metric.bounding_box()
             assert box and metric_box and metric_box["y"] + metric_box["height"] <= box["y"]
@@ -120,7 +120,8 @@ def test_timeline_card_and_details(
         expect(panel.get_by_role("table", name="Agent timeline history")).to_contain_text("Waiting")
         page.keyboard.press("Escape")
         expect(panel).not_to_be_visible()
-        network_box = card.get_by_label("Network: strict").bounding_box()
+        # Strict egress leaves the attention slot empty; its dash still navigates.
+        network_box = card.locator('[data-slot="attention"]').bounding_box()
         assert network_box
         x, y = (
             network_box["x"] + network_box["width"] / 2,

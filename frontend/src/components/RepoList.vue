@@ -176,9 +176,7 @@ function counts(rows: ContainerRow[]) {
                         <ContainerCard v-for="c in [group.row, ...group.children]" :key="c.name" :row="c" :context="context.has(c.name)" :selection-enabled="dashboard?.state.actionsDisabled === false" :selecting="selecting" :selected="selected.includes(c.name)" @select="selectCard(c.name, $event)" />
                     </ul>
                 </li>
-                <ContainerCard v-else :row="group.row" :context="context.has(group.row.name)" :selection-enabled="dashboard?.state.actionsDisabled === false" :selecting="selecting" :selected="selected.includes(group.row.name)" @select="selectCard(group.row.name, $event)">
-                    <p v-if="group.row.child && !listed.has(group.row.child.orchestrator ?? '')" class="orchestration">child</p>
-                </ContainerCard>
+                <ContainerCard v-else :row="group.row" :context="context.has(group.row.name)" :child-marker="!!group.row.child && !listed.has(group.row.child.orchestrator ?? '')" :selection-enabled="dashboard?.state.actionsDisabled === false" :selecting="selecting" :selected="selected.includes(group.row.name)" @select="selectCard(group.row.name, $event)" />
             </template>
         </ul>
         <Button v-if="!showHeadings && selection && quiet[repo.prefix]?.count" variant="text" :aria-expanded="!!expanded[repo.prefix]" @click="expanded[repo.prefix] = !expanded[repo.prefix]">
@@ -220,8 +218,6 @@ function counts(rows: ContainerRow[]) {
 .family-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--md-space-8); padding: 0; margin: 0; list-style: none; }
 @media (min-width: 48rem) { .family-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .statuses { display: flex; flex-wrap: wrap; gap: var(--md-space-8); }
-.orchestration { margin: var(--md-space-8) 0 0; overflow-wrap: anywhere; }
-.orchestration a { color: inherit; }
 .name { font-family: var(--md-font-mono); }
 .cells { display: flex; flex-wrap: wrap; gap: var(--md-space-4) var(--md-space-16); margin: var(--md-space-8) 0 0; }
 .cell { display: flex; gap: var(--md-space-4); max-width: 100%; }

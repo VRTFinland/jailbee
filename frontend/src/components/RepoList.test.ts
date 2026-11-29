@@ -66,7 +66,8 @@ describe("RepoList", () => {
         const group = wrapper.get('[data-family]')
         expect(group.text()).toContain('2 children')
         expect(group.findAll('[data-container]').map(row => row.attributes('data-container'))).toEqual(['parent', 'child', 'sibling'])
-        expect(wrapper.get('[data-container="orphan"]').text()).toContain('child')
+        expect(wrapper.get('[data-container="orphan"] [data-role-icon]').attributes('aria-label')).toBe('Child of parent')
+        expect(wrapper.get('[data-container="child"]').find('[data-role-icon]').exists()).toBe(false)
         expect(wrapper.text()).not.toMatch(/[└⑂]/)
     })
 
@@ -339,7 +340,7 @@ describe("RepoList", () => {
         await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [orphan]}]}})
         const row = wrapper.get("li.row")
         expect(row.classes()).not.toContain("nested")
-        expect(row.text()).toContain("child")
+        expect(row.get("[data-role-icon]").attributes("aria-label")).toBe("Child of missing-parent")
     })
 
     it("finds a listed orchestrator in another repository, including a repo-only view", async () => {
@@ -361,8 +362,9 @@ describe("RepoList", () => {
             orchestrator: null, orchestrator_short_name: "hidden orchestrator", state: "working", runner: null,
         }}
         await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [child]}]}})
-        expect(wrapper.get(".orchestration").text()).toContain("child")
-        expect(wrapper.find(".orchestration a").exists()).toBe(false)
+        const marker = wrapper.get("[data-role-icon]")
+        expect(marker.attributes("aria-label")).toBe("Child of hidden orchestrator")
+        expect(marker.find("a").exists()).toBe(false)
     })
 
     it("groups containers under a heading per repository", () => {

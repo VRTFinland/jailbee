@@ -349,7 +349,9 @@ def _rows(
             ),
             state=info.state,
             phase=row_phase(info),
-            cells=[_plain(s.cell(info)) for s in specs],
+            # The browser marks an orchestrator with an icon (``orchestrator``),
+            # so its name cell drops the terminal's glyph.
+            cells=[info.shown_name if s.name == "name" else _plain(s.cell(info)) for s in specs],
             card=_card(info, snapshot, now),
             depth=layout.depth.get(info.name, 0),
             orchestrator=info.grant is not None,

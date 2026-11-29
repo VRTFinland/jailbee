@@ -659,6 +659,8 @@ def test_orchestration_relation_survives_the_web_snapshot(
     rows = page["view"]["repos"][0]["containers"]
     assert [row["name"] for row in rows] == ["alpha-orch", "alpha-task"]
     assert rows[0]["orchestrator"] is True
+    # The web marks an orchestrator with an icon, not the terminal's glyph.
+    assert rows[0]["cells"][0] == "orch"
     assert rows[0]["child_count"] == 1
     assert rows[0]["child"] is None
     assert rows[1]["depth"] == 1
