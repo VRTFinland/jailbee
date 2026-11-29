@@ -131,7 +131,7 @@ def test_only_dispatching_tab_keeps_attention_until_unrelated_input():
         send(one, "get_action_menus")
         menu = receive(one, "action_menus")
         send(
-            one, "run_menu_item", request_id="run", item_id=menu["containers"]["alpha-one"][0]["id"]
+            one, "run_menu_item", request_id="run", item_id=menu["containers"]["alpha-one"][2]["id"]
         )
         started = receive(one, "action_started")
         entry_id = started["entry_id"]

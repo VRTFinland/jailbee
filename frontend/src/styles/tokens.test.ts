@@ -103,7 +103,7 @@ const SURFACES = [
     "--md-surface-container-highest",
 ]
 const PHASES = ["booting", "autostart", "job", "failed"]
-const INDICATORS = ["load-ok", "load-mid", "load-hi", "git-ahead", "git-behind", "pr", "network"]
+const INDICATORS = ["load-ok", "load-mid", "load-hi", "git-ahead", "git-behind", "pr", "network", "info"]
 
 /** [foreground, background] pairs that must reach WCAG AA (4.5:1) for text. */
 const PAIRS: [string, string][] = [

@@ -1,0 +1,142 @@
+import {config, flushPromises, mount} from "@vue/test-utils"
+config.global.stubs.DialogPortal = {template: "<slot />"}
+import {afterEach, describe, expect, it, vi} from "vitest"
+import {DASHBOARD, Dashboard} from "../dashboard"
+import ActionQueue from "./ActionQueue.vue"
+import type {ActionEntry, PendingCommandQuestion} from "../protocol"
+
+const mounted: {unmount(): void}[] = []
+afterEach(() => { for (const wrapper of mounted.splice(0)) wrapper.unmount() })
+
+const running: ActionEntry = {entry_id: 1, argv: ['destroy', 'feat-x'], target: 'feat-x', origin: 'Phone', state: 'running', finished: false, output: 'Stopping\n'}
+const failed: ActionEntry = {entry_id: 2, argv: ['fork', 'review-2'], target: 'review-2', origin: 'Boox', state: 'failed', finished: true, error: 'disk quota', output: 'boom\n'}
+const done: ActionEntry = {entry_id: 3, argv: ['git', 'pull', 'child-1'], target: 'child-1', origin: 'Phone', state: 'done', finished: true}
+const question: PendingCommandQuestion = {entry_id: 9, question_id: 1, can_answer: true, reason: null, show_now: false, prompt: {id: 1, kind: 'confirm', question: 'Merge child-3?', options: [], context: {container: 'orchestrator'}}}
+
+function sheet(setup: (dashboard: Dashboard) => void = () => {}) {
+    const sent: unknown[] = []
+    const dashboard = new Dashboard(() => ({start() {}, stop() {}, send(message) { sent.push(message) }}))
+    dashboard.start()
+    dashboard.state.actionsDisabled = false
+    dashboard.state.actionEntries = [done, failed, running]
+    dashboard.state.commandQuestions = [question]
+    dashboard.state.questionQueueOpen = true
+    setup(dashboard)
+    const wrapper = mount(ActionQueue, {attachTo: document.body, global: {provide: {[DASHBOARD]: dashboard}}})
+    mounted.push(wrapper)
+    const panel = () => wrapper.get('[role="dialog"][aria-label="Notifications"]')
+    const titles = () => panel().findAll('.notification-row .list-row-title').map(title => title.text())
+    const chip = (name: string) => panel().findAll('.filter-chip').find(button => button.text().startsWith(name))!
+    return {wrapper, dashboard, sent, panel, titles, chip}
+}
+
+describe("Notification sheet", () => {
+    it("is a side sheet listing questions, running, failed and finished rows with one action each", async () => {
+        const {panel, titles} = sheet()
+        await flushPromises()
+        expect(panel().attributes('data-placement')).toBe('drawer')
+        expect(titles()).toEqual(['Merge child-3?', 'destroy feat-x', 'fork review-2', 'git pull child-1'])
+        const actions = panel().findAll('.notification-row').map(row => row.findAll('.list-row-trailing button').map(button => button.text()))
+        expect(actions).toEqual([['Answer'], ['Log'], ['Log'], ['Dismiss']])
+        expect(panel().get('.notification-row:nth-child(3)').text()).toContain('disk quota')
+    })
+
+    it("dismisses a finished entry without output from its row", async () => {
+        const {panel, sent} = sheet()
+        await flushPromises()
+        await panel().get('[aria-label="Dismiss git pull child-1"]').trigger('click')
+        expect(sent.at(-1)).toMatchObject({type: 'dismiss_actions', entry_id: 3})
+    })
+
+    it("keeps an awaiting entry's log beside its Answer", async () => {
+        const awaiting: ActionEntry = {entry_id: 9, argv: ['merge', 'child-3'], target: 'orchestrator', origin: 'Phone', state: 'awaiting', finished: false, output: 'Checking\n'}
+        const {panel} = sheet(dashboard => { dashboard.state.actionEntries = [awaiting] })
+        await flushPromises()
+        const row = panel().get('.notification-row')
+        expect(row.findAll('.list-row-trailing button').map(button => button.attributes('aria-label'))).toEqual(['Answer pending question: Merge child-3?', 'Log for merge child-3'])
+    })
+
+    it("filters by chip, with counts, starting at the filter the menu chose", async () => {
+        const {panel, titles, chip, dashboard} = sheet(dashboard => { dashboard.state.notificationFilter = 'failed' })
+        await flushPromises()
+        expect(panel().findAll('.filter-chip').map(button => button.text())).toEqual(['All', 'Running 1', 'Questions 1', 'Failed 1'])
+        expect(chip('Failed').attributes('aria-pressed')).toBe('true')
+        expect(titles()).toEqual(['fork review-2'])
+        await chip('Running').trigger('click')
+        expect(dashboard.state.notificationFilter).toBe('running')
+        expect(titles()).toEqual(['destroy feat-x'])
+        await chip('Questions').trigger('click')
+        expect(titles()).toEqual(['Merge child-3?'])
+        await chip('All').trigger('click')
+        expect(titles()).toHaveLength(4)
+    })
+
+    it("says so when a filter or the whole list is empty", async () => {
+        const {panel, chip, dashboard} = sheet(dashboard => { dashboard.state.actionEntries = [done]; dashboard.state.commandQuestions = [] })
+        await flushPromises()
+        await chip('Failed').trigger('click')
+        expect(panel().text()).toContain('Nothing here.')
+        dashboard.state.actionEntries = []
+        await chip('All').trigger('click')
+        expect(panel().text()).toContain('No notifications.')
+    })
+
+    it("answers a question from its row", async () => {
+        const {panel, dashboard} = sheet()
+        const open = vi.spyOn(dashboard, 'openQuestion')
+        await flushPromises()
+        await panel().get('[aria-label="Answer pending question: Merge child-3?"]').trigger('click')
+        expect(open).toHaveBeenCalledWith(question)
+    })
+
+    it("opens an action's log in the output dialog and closes the sheet", async () => {
+        const {wrapper, panel, dashboard} = sheet()
+        await flushPromises()
+        await panel().get('[aria-label="Log for fork review-2"]').trigger('click')
+        await flushPromises()
+        expect(dashboard.state.questionQueueOpen).toBe(false)
+        expect(dashboard.state.activeAction).toBe(2)
+        const output = wrapper.get('[role="dialog"][aria-label="Action output"]')
+        expect(output.get('[aria-label="Output for fork review-2"]').text()).toBe('boom')
+        expect(output.find('[aria-label="Dismiss fork review-2"]').exists()).toBe(true)
+    })
+
+    it("clears finished actions and a refusal, and dismisses a refusal alone", async () => {
+        const {panel, titles, sent, dashboard} = sheet(dashboard => { dashboard.state.actionNotice = 'Container is busy' })
+        await flushPromises()
+        expect(titles()).toContain('Action refused')
+        await panel().get('[aria-label="Dismiss Action refused"]').trigger('click')
+        expect(dashboard.state.actionNotice).toBeNull()
+        dashboard.state.actionNotice = 'Again'
+        await flushPromises()
+        await panel().get('[aria-label="Clear finished"]').trigger('click')
+        expect(sent.at(-1)).toMatchObject({type: 'dismiss_actions'})
+        expect(sent.at(-1)).not.toHaveProperty('entry_id')
+        expect(dashboard.state.actionNotice).toBeNull()
+    })
+
+    it("marks what it shows as seen, so the menu button's dot goes quiet", async () => {
+        const {dashboard} = sheet(dashboard => { dashboard.state.commandQuestions = [] })
+        await flushPromises()
+        expect(new Set(dashboard.state.seenNotifications)).toEqual(new Set(['entry:3:done:done', 'entry:2:failed:failed', 'entry:1:running:running']))
+        dashboard.state.actionEntries = [...dashboard.state.actionEntries, {...done, entry_id: 4}]
+        await flushPromises()
+        expect(dashboard.state.seenNotifications).toContain('entry:4:done:done')
+        dashboard.state.questionQueueOpen = false
+        await flushPromises()
+        dashboard.state.actionEntries = [...dashboard.state.actionEntries, {...done, entry_id: 5}]
+        await flushPromises()
+        expect(dashboard.state.seenNotifications).not.toContain('entry:5:done:done')
+    })
+
+    it("marks only the rows its filter shows: opening on Questions leaves a failure unread", async () => {
+        const {dashboard, chip} = sheet(dashboard => { dashboard.state.notificationFilter = 'questions' })
+        await flushPromises()
+        expect(dashboard.state.seenNotifications).not.toContain('entry:2:failed:failed')
+        expect(dashboard.state.seenNotifications).not.toContain('entry:3:done:done')
+        await chip('Failed').trigger('click')
+        await flushPromises()
+        expect(dashboard.state.seenNotifications).toContain('entry:2:failed:failed')
+        expect(dashboard.state.seenNotifications).not.toContain('entry:3:done:done')
+    })
+})

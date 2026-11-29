@@ -153,7 +153,7 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
     <div>
         <TitleBar @readable-top="readableTop = $event" :title="name" :crumbs="crumbs"><ContainerActions :name="name" /></TitleBar>
         <div class="page">
-            <Button v-if="fileRoot" :disabled="fileRoot.state !== 'Running' || !fileRoot.path" :title="fileRoot.state !== 'Running' ? 'Container stopped' : !fileRoot.path ? 'Repository directory unavailable' : 'Browse container files'" @click="openFiles">Files</Button>
+            <IconButton v-if="fileRoot" icon="folder" :disabled="fileRoot.state !== 'Running' || !fileRoot.path" :label="fileRoot.state !== 'Running' ? 'Browse files (container stopped)' : !fileRoot.path ? 'Browse files (repository directory unavailable)' : 'Browse files'" @click="openFiles" />
             <p v-if="info?.child" class="parent">
                 Child of <router-link v-if="info.child.orchestrator" :to="{name: 'container', params: {name: info.child.orchestrator}}">{{ info.child.orchestrator_short_name }}</router-link><span v-else>{{ info.child.orchestrator_short_name }}</span>
                 · {{ info.child.state }}<template v-if="info.child.runner"> · {{ info.child.runner }}</template>

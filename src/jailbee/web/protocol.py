@@ -38,7 +38,14 @@ from jailbee.state_service.protocol import UserNotification
 # 21 removes web tree glyphs and adds session context, build IDs and answers.
 # 22 adds service-produced user notifications, scoped resolution and generic
 #    per-connection notification visibility.
-PROTOCOL_VERSION = 22
+# 23 adds menu item icon keys and menu section descriptors.
+# 24 pages transcripts tail first and fetches thinking text and tool inputs on
+#    expand: thinking entries carry ``redacted`` instead of ``html``, tool calls
+#    no ``input_html``, and raw ``text`` only where the browser reads it.
+# 25 adds disabled menu items, Files/Sessions container view items, and container
+#    view items in a commands-disabled menu.
+# 26 adds the card sync variant to the card settings.
+PROTOCOL_VERSION = 26
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -169,6 +176,7 @@ class ActionMenus(_Message):
     containers: dict[str, list[dict[str, str | bool]]] | None = None
     repositories: dict[str, list[dict[str, str | bool]]] | None = None
     global_actions: list[dict[str, str | bool]] | None = None
+    sections: list[dict[str, str]] | None = None
 
 
 class ActionStarted(_Message):
@@ -253,6 +261,8 @@ class SetCardSettings(_Message):
     type: Literal["set_card_settings"] = "set_card_settings"
     card: list[str] | None
     popup: list[str] | None
+    # None restores the default (the sync target).
+    sync: Literal["target", "host"] | None = None
 
 
 class CardSettings(_Message):
@@ -261,6 +271,7 @@ class CardSettings(_Message):
     fields: list[dict[str, str | bool]]
     card: list[str] | None
     popup: list[str] | None
+    sync: Literal["target", "host"] = "target"
 
 
 class CardSettingsError(_Message):
@@ -399,9 +410,27 @@ class CardMemory(BaseModel):
 
 
 class CardGit(BaseModel):
+    """The terminal dashboard's SYNC column as facts: counts and diff against the sync target.
+
+    ``target`` names the preferred sync target's kind; with ``fallback`` the
+    host branch stands in for it (a stopped or unseen orchestrator, an
+    unfetched PR head) and the counts are against the host branch. None when
+    no target is known. ``diff`` is the committed-tree diff (``"+12 -3"`` or
+    ``"clean"``), ``ref_label`` the sentence naming what is compared.
+    ``host_ahead``/``host_behind`` always count against the host branch,
+    ``host_ref_label`` the sentence naming it (the host variant's tooltip).
+    """
+
     model_config = ConfigDict(frozen=True)
     ahead: int | None
     behind: int | None
+    target: Literal["host", "orchestrator", "pr"] | None = None
+    fallback: bool = False
+    diff: str | None = None
+    ref_label: str | None = None
+    host_ahead: int | None = None
+    host_behind: int | None = None
+    host_ref_label: str | None = None
 
 
 class CardPr(BaseModel):
@@ -558,6 +587,9 @@ class RenderedUser(_Rendered):
     kind: Literal["user"] = "user"
     html: str
     text: str | None = None
+    """The raw prompt, sent only where the browser reads it: the latest typed
+    prompt (answer parsing, send confirmation), live appends, and a prompt
+    with attachment lines."""
     image: RenderedImage | None = None
     answers: list[RenderedAnswer] | None = None
     meta: bool = False
@@ -569,27 +601,33 @@ class RenderedAssistant(_Rendered):
     kind: Literal["assistant"] = "assistant"
     html: str
     text: str | None = None
+    """The raw answer, sent only after the latest typed prompt and in live
+    appends: the browser parses questions from it."""
     model: str | None
 
 
 class RenderedThinking(_Rendered):
-    """``html`` is empty when the agent stored the thinking redacted."""
+    """A thinking block, without its text: `EntryContent` serves it on expand.
+    ``redacted`` when the agent stored no text (nothing to fetch)."""
 
     kind: Literal["thinking"] = "thinking"
-    html: str
+    redacted: bool = False
     model: str | None
 
 
 class RenderedToolCall(_Rendered):
-    """One tool call: ``summary`` is the folded one-liner, ``input_html`` the
-    arguments as highlighted JSON. Its result is a separate `RenderedToolResult`
-    with the same ``call_id``, which may arrive in a later read."""
+    """One tool call: ``summary`` is the folded one-liner; the arguments, as
+    highlighted JSON, are fetched on expand through `EntryContent`. Its result
+    is a separate `RenderedToolResult` with the same ``call_id``, which may
+    arrive in a later read."""
 
     kind: Literal["tool_call"] = "tool_call"
     call_id: str
     name: str
     summary: str
-    input_html: str
+    description: str | None = None
+    """The tool input's own ``description`` (what the agent says the call does);
+    the label when present, with ``summary`` beneath it."""
     model: str | None
 
 
@@ -630,8 +668,9 @@ WebSocket's live appends carry the same shape."""
 
 
 class EntryContent(BaseModel):
-    """`GET .../entries/{entry_id}`: one entry's full rendering, for a
-    withheld meta record the browser expands."""
+    """`GET .../entries/{entry_id}`: one entry's full rendering, for what the
+    list leaves out: a withheld meta record, a thinking block's text, a tool
+    call's arguments."""
 
     model_config = ConfigDict(frozen=True)
     id: str
@@ -644,8 +683,18 @@ class ChatAvailability(BaseModel):
     message: str
 
 
+class PromptRef(BaseModel):
+    """A typed prompt anywhere in the session, for jumping to it before its
+    page is loaded: the rendered entry's ``id`` and a one-line ``text``."""
+
+    model_config = ConfigDict(frozen=True)
+    id: str
+    text: str
+
+
 class TranscriptView(BaseModel):
-    """`GET /api/repos/{prefix}/sessions/{agent}/{session_id}`: a whole session."""
+    """`GET /api/repos/{prefix}/sessions/{agent}/{session_id}`: one page of a
+    session, the tail unless ``before`` asks for older entries."""
 
     model_config = ConfigDict(frozen=True)
     session_id: str
@@ -660,6 +709,11 @@ class TranscriptView(BaseModel):
     )
     offset: int = 0
     """Byte offset the entries were read to: where a live `Subscribe` resumes."""
+    start: int = 0
+    """Cursor of the page's first entry: older entries exist while it is above
+    zero, and ``before=start`` asks for them."""
+    prompts: list[PromptRef] = []
+    """Every typed prompt of the session, oldest first; only on the tail page."""
 
 
 class QuietAggregate(BaseModel):

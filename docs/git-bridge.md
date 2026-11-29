@@ -250,22 +250,22 @@ retired; see [column migration](config.md#ls--dashboard--remembered-columns).
 SYNC and MERGE compare with the container's **sync target** — where its
 work flows next, chosen automatically:
 
-- an orchestration child (any kind, `pr`-kind children included) or a fork
-  (`jailbee fork`) compares with its **parent** container, ahead of any PR
-  binding: ↓ counts the parent's commits the child lacks, against the parent's
-  HEAD as the dashboard's previous gather pass saw it (`↓•` when that commit is
-  not in the child's object store); ↑ counts the child's commits not yet
-  imported — since the orchestrator's last import, else since the fork's
-  starting commit (`?` when neither is known); a `jailbee fork` has no imports, so its ↑
-  keeps counting from the fork point. SYNC shows a dim `⑂` marker. A stopped or
-  missing parent, or the first gather pass, compares with the host branch instead,
+- an orchestration child (any kind, `pr`-kind children included) compares with
+  its **orchestrator**, ahead of any PR binding: ↓ counts the orchestrator's
+  commits the child lacks, against the orchestrator's HEAD as the dashboard's
+  previous gather pass saw it (`↓•` when that commit is not in the child's
+  object store); ↑ counts the child's commits not yet imported — since the
+  orchestrator's last import, else since a forked child's starting commit (`?`
+  when neither is known). SYNC shows a dim `⑂` marker. A stopped or missing
+  orchestrator, or the first gather pass, compares with the host branch instead,
   and SYNC shows a yellow `⑂?`. A plain
-  `jailbee ls` has no previous pass, so no parent's head is known: a PR-bound
-  child there compares with its PR head as before, any other child or fork
-  with the host branch and the SYNC marker `⑂?` ("parent head unknown outside
-  the dashboard"). A parent whose probe fails while it runs keeps its previous head,
-  with its older "seen" time, so the child does not flap. When the parent's HEAD
-  is in the child, ↑ also excludes everything the parent already has;
+  `jailbee ls` has no previous pass, so no orchestrator's head is known: a
+  PR-bound child there compares with its PR head as before, any other child
+  with the host branch and the SYNC marker `⑂?` ("orchestrator head unknown
+  outside the dashboard"). An orchestrator whose probe fails while it runs keeps
+  its previous head, with its older "seen" time, so the child does not flap.
+  When the orchestrator's HEAD is in the child, ↑ also excludes everything the
+  orchestrator already has;
 - a PR-bound container (`jailbee new --pr`, `jailbee pr bind`) compares with the
   PR head the host last fetched, `refs/jailbee/pr/<N>/head`: ↑ means "push
   needed", ↓ "someone else pushed to the PR". SYNC shows a dim `pr` marker.
@@ -279,16 +279,18 @@ work flows next, chosen automatically:
   a 30 s timeout) and a failure keeps the old head. With autofetch off, or to
   refresh at once, run `jailbee pr fetch [<name>] [--all]` (auth prompts are
   allowed) or use the row menu's `Refresh PR head`;
-- every other container compares with its host branch as described above, with
-  no marker.
+- every other container — a fork (`jailbee fork`) included, which is an
+  independent line of work, not a source's child — compares with its host
+  branch as described above, with no marker.
 
 The dashboard's details card names the sync target in the git table's `vs …`
 header and, for a PR-bound container, adds one row per target (host branch and
 PR head) with its own ↑/↓ and short sha, the sync target's row marked. The PR head's row also says
 how current it is: `fetched 3m ago`, `fetch failed 5m ago`, or `autofetch off`.
-A child or fork gets a host-branch row and a `⑂ <parent>` row instead, with the
-parent's HEAD sha and the age of the pass that saw it (`seen 1m ago`); a parent
-that cannot be compared with reads `not seen running`. JSON
+An orchestrated child gets a host-branch row and a `⑂ <orchestrator>` row
+instead, with the orchestrator's HEAD sha and the age of the pass that saw it
+(`seen 1m ago`); an orchestrator that cannot be compared with reads `not seen
+running`. JSON
 `git_status` carries the target as `sync_target` (`kind` `host`/`pr`/`parent`, `label`,
 `sha`, `ref`, `fallback`, `autofetch`, `fetched_at`, `fetch_error`,
 `fetch_error_at`, `parent`, `ahead_sha`, `seen_at`) plus `host_ahead_count`/`host_behind_count`, the

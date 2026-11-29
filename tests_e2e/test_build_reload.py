@@ -20,7 +20,7 @@ from tests_e2e.test_answer_panel import open_questions
 from tests_e2e.test_session_reading import SESSION, TITLE, record
 
 
-def test_new_build_waits_for_composer_and_reloads_once(
+def test_new_build_reloads_over_a_saved_composer_draft_once(
     page: Page,
     make_server: Callable[..., E2EServer],
     tmp_path: Path,
@@ -88,11 +88,9 @@ def test_new_build_waits_for_composer_and_reloads_once(
     route, upstream = links[-1]
     upstream.close(code=1012, reason="restart")
     route.close(code=1012, reason="restart")
-    expect(page.get_by_role("status").filter(has_text="A new version is ready")).to_be_visible()
-    expect(composer).to_have_value("unsent text")
-    assert page.evaluate("typeof window.testPageIdentity") == "number"
-    composer.press("Enter")
+    # The draft lives in browser storage, so it does not hold the reload and survives it.
     page.wait_for_function("() => typeof window.testPageIdentity === 'undefined'")
+    expect(page.get_by_role("textbox", name="Message agent")).to_have_value("unsent text")
     expect(page.get_by_text("This page is out of date; reload.")).to_be_visible()
 
 

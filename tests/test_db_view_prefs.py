@@ -285,3 +285,29 @@ def test_web_preferences_migrate_additively_and_old_writes_preserve_them() -> No
             conn.exec_driver_sql("SELECT columns FROM view_prefs WHERE frontend = 'tui'").scalar()
             == '["name"]'
         )
+
+
+def test_card_sync_variant_migrates_additively_and_unknown_values_read_as_default() -> None:
+    from jailbee.db import _ensure_schema
+    from jailbee.web.card_settings import load, load_sync, save
+
+    engine = _engine()
+    with engine.begin() as conn:
+        conn.exec_driver_sql("INSERT INTO schema_meta (id, version) VALUES (1, 36)")
+        conn.exec_driver_sql("ALTER TABLE view_prefs DROP COLUMN card_sync")
+        conn.exec_driver_sql(
+            "INSERT INTO view_prefs (frontend, card_fields, seen_card_fields) VALUES (?, ?, ?)",
+            ("web", '["cpu"]', None),
+        )
+    _ensure_schema(engine)
+    with engine.begin() as conn:
+        columns = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(view_prefs)")}
+        assert "card_sync" in columns
+    # The stored field selection survives; a missing variant is the sync target.
+    assert "cpu" in (load(engine)[0] or [])
+    assert load_sync(engine) == "target"
+    save(engine, ["cpu"], None, "host")
+    assert load_sync(engine) == "host"
+    with engine.begin() as conn:
+        conn.exec_driver_sql("UPDATE view_prefs SET card_sync = 'future' WHERE frontend = 'web'")
+    assert load_sync(engine) == "target"

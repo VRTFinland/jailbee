@@ -77,7 +77,7 @@ it("opens a linked line and replaces a minimized file without reloading the tran
     await flushPromises()
     await wrapper.get('[data-container-file="/repo/two.md"]').trigger("click")
     await flushPromises()
-    expect(getByRole(document.body, "dialog", {name: "/repo/two.md"}).getAttribute("aria-modal")).toBe("true")
+    expect(getByRole(document.body, "dialog", {name: "/repo/two.md"}).getAttribute("data-size")).toBe("normal")
     expect(router.currentRoute.value.query.line).toBeUndefined()
     expect(transcriptRequests).toBe(initialRequests)
 })

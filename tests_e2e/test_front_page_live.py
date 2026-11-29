@@ -90,22 +90,13 @@ def test_card_sparklines_are_inspectable_without_navigation(
     )
     row = page.locator('[data-container="work-main"]')
     cpu = row.get_by_role("button", name=re.compile("CPU history"))
-    mem = row.get_by_role("button", name=re.compile("MEM history"))
     expect(cpu).to_be_visible()
-    expect(mem).to_be_visible()
-    # Server action menus can arrive between two separate measurements and move
-    # the card, so read both plots in one layout pass.
-    box, mem_box = cpu.evaluate(
-        """(el, other) => [el, other].map(node => {
-            const r = node.getBoundingClientRect();
-            return {x: r.x, y: r.y, width: r.width, height: r.height};
-        })""",
-        mem.element_handle(),
-    )
+    # The fixed CPU/memory slot plots CPU only; details keep both histories.
+    expect(row.get_by_role("button", name=re.compile("MEM history"))).to_have_count(0)
+    box = cpu.bounding_box()
     scale = page.evaluate("parseFloat(getComputedStyle(document.documentElement).zoom)")
-    assert box and mem_box and box["height"] >= 44 * scale - 0.1
+    assert box and box["height"] >= 44 * scale - 0.1
     assert box["width"] >= 44 * scale - 0.1
-    assert abs(box["y"] - mem_box["y"]) < 2
     url = page.url
     cpu.hover(position={"x": 10, "y": 22})
     expect(row.locator("output").first).to_contain_text("980 %")
@@ -139,7 +130,7 @@ def test_dark_eink_gallery_indicators_have_accessible_background(
         '[data-load="hi"]',
         ".git-ahead",
         ".git-behind",
-        ".fact-pill.pr",
+        ".metric.pr",
         ".metric.network",
     ):
         indicator = panel.locator(selector).first
@@ -325,6 +316,9 @@ def test_touch_ring_opens_a_bottom_sheet_even_on_wide_tablets(
         expect(panel).to_have_count(0)
         ring.tap()
         expect(panel).to_be_visible()
+        # A tap during the sheet's entry motion can land beside the moving
+        # close button on a loaded machine; tap once the sheet has settled.
+        expect(panel).to_have_css("transform", "none")
         panel.get_by_role("button", name="Close container details").tap()
         expect(panel).to_have_count(0)
         expect(ring).to_be_focused()
@@ -596,7 +590,7 @@ def test_row_phases_have_distinct_icons_and_labels_in_the_eink_theme(
         has=logged_in.get_by_role("link", name="running", exact=True)
     )
     expect(running).to_be_visible()
-    expect(running.locator(".status-chip")).to_have_count(0)
+    expect(running.locator(".status-chip:not([data-plain])")).to_have_count(0)
     icons: set[str] = set()
     # The ring's distinct vector and visible state word remain legible without colour.
     for name, label in (

@@ -8,7 +8,7 @@ import {needsHomeScreenInstall} from '../iosPush'
 import {useRouter} from "vue-router"
 import {fetchSession, logout, renameSession} from "../api"
 import {useDashboard} from "../dashboard"
-import type {MetaMode} from "../protocol"
+import type {MetaMode, SyncVariant} from "../protocol"
 import Button from "./ui/Button.vue"
 import Field from "./ui/Field.vue"
 import Select from "./ui/Select.vue"
@@ -128,7 +128,7 @@ function toggleField(where: "card" | "popup", name: string, checked: boolean) {
     const prefs = dashboard?.state.cardSettings
     if (!prefs) return
     const next = prefs.fields.filter(f => f.name === name ? checked : selected(where, f.name)).map(f => f.name)
-    dashboard?.saveCardSettings(where === "card" ? next : prefs.card, where === "popup" ? next : prefs.popup)
+    dashboard?.saveCardSettings(where === "card" ? next : prefs.card, where === "popup" ? next : prefs.popup, prefs.sync ?? null)
 }
 
 function number(event: Event): number {
@@ -184,6 +184,10 @@ function number(event: Event): number {
                         <Switch :label="`${field.label} in Popup`" :model-value="selected('popup', field.name)" :disabled="!dashboard.state.connected || dashboard.state.cardSettingsPending" @update:model-value="toggleField('popup', field.name, $event)" />
                     </template>
                 </div>
+                <Select native label="Sync slot" aria-label="Sync slot" class="setting-field" :model-value="dashboard.state.cardSettings.sync ?? 'target'"
+                    :options="[{value: 'target', label: 'Sync target (host branch, orchestrator or PR head)'}, {value: 'host', label: 'Host branch ahead/behind'}]"
+                    :disabled="!dashboard.state.connected || dashboard.state.cardSettingsPending"
+                    @update:model-value="dashboard.saveCardSettings(dashboard.state.cardSettings.card, dashboard.state.cardSettings.popup, $event as SyncVariant)" />
                 <Button data-reset-card-settings :disabled="!dashboard.state.connected || dashboard.state.cardSettingsPending" @click="dashboard.saveCardSettings(null, null)">Reset to defaults</Button>
             </template>
         </fieldset>

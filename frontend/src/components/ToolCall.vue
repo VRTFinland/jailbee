@@ -1,8 +1,9 @@
 <script setup lang="ts">
-// One tool call, folded to its summary line. Expanding shows the arguments
-// and the (possibly truncated) result. All HTML here is the server's
-// sanitised rendering.
-import {ref} from "vue"
+// One tool call, folded to its summary line. Expanding fetches the arguments
+// (left out of the transcript list) and shows them with the (possibly
+// truncated) result. All HTML here is the server's sanitised rendering.
+import {ref, watch} from "vue"
+import type {EntryDetails} from "../composables/useEntryDetails"
 import Disclosure from "./ui/Disclosure.vue"
 import TranscriptImage from "./ui/TranscriptImage.vue"
 import type {ImageRef, RenderedSubagent, RenderedToolCall, RenderedToolResult} from "../protocol"
@@ -15,16 +16,19 @@ const props = withDefaults(
         /** The session this call belongs to; subagents link to their own view when given. */
         sessionRef?: {prefix: string; agent: string; sessionId: string}
         imageUrl?: (image: ImageRef) => string
+        /** Fetches the arguments on first expand; without it they are not shown. */
+        details?: EntryDetails
     }>(),
-    {subagents: () => [], sessionRef: undefined},
+    {subagents: () => [], sessionRef: undefined, details: undefined},
 )
 
 const open = ref(false)
+watch(open, value => { if (value) void props.details?.load(props.call.id) })
 </script>
 
 <template>
     <div class="tool-call">
-        <Disclosure v-model:open="open" class="tool-summary" :label="props.call.summary" :error="props.result?.is_error" />
+        <Disclosure v-model:open="open" class="tool-summary" :label="props.call.description || props.call.summary" :detail="props.call.description ? props.call.summary : null" :error="props.result?.is_error" />
         <ul v-if="props.subagents.length" class="subagents">
             <li v-for="s in props.subagents" :key="s.id" class="tool-subagent">
                 <router-link
@@ -39,8 +43,12 @@ const open = ref(false)
             </li>
         </ul>
         <div v-if="open" class="tool-body">
-            <div class="label">Input</div>
-            <div class="tool-input" v-html="props.call.input_html" />
+            <template v-if="props.details">
+                <div class="label">Input</div>
+                <div v-if="props.call.id in props.details.content.value" class="tool-input" v-html="props.details.content.value[props.call.id]" />
+                <p v-else-if="props.details.failed.value[props.call.id]" class="muted">The input could not be loaded.</p>
+                <p v-else class="muted">Loading…</p>
+            </template>
             <div class="label">Result</div>
             <div v-if="props.result" class="tool-result" :class="{error: props.result.is_error}">
                 <div v-html="props.result.html" />

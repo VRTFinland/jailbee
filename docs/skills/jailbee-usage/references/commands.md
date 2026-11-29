@@ -471,9 +471,9 @@ there is no browser command line. Right-click or the card menu opens container
 actions. Shift/Ctrl-click or long-press enters bulk selection; Escape clears it.
 The bottom bar offers only verbs permitted for every selected container.
 
-The title-bar queue icon (shown while the queue is non-empty; otherwise Quick
-settings > Notifications) opens the shared notification queue with origin, state and
-expandable live output. A **Container actions** submenu in a conversation's ⋮ menu
+The ⋮ menu button carries action state (a running ring, a dot for the most
+severe unread state); its summary rows open the shared notification sheet with
+All/Running/Questions/Failed filters and per-row Answer, Log or Dismiss. A **Container actions** submenu in a conversation's ⋮ menu
 uses the same policy-filtered server actions, confirmation prompts and execution
 path as the card menu; it is hidden when commands are disabled. Commands ask their own confirmations and missing values
 through the prompt-channel dialog; Answer, Cancel and Later mean answer, abort
@@ -502,7 +502,7 @@ HTTP(S) links open in a new tab. In an attributed transcript, path links and
 path-like inline code open container files in a drawer. Relative paths use the
 session working directory; absolute and `~/` paths work too. Markdown file links
 resolve relative to that file's folder. Line targets include `#L42`, `#L42-L50`,
-`:42` and `:42:7` (column ignored). **Files** on a running container opens a
+`:42` and `:42:7` (column ignored). **Files** (container menu or page) on a running container opens a
 folder browser at its checkout; the drawer can be minimized or maximized, opens
 maximized on phones, and browser Back traverses opened files. Markdown supports
 rendered and source views; large or binary files can be downloaded within the limit.
@@ -629,17 +629,21 @@ on narrower screens. Reading positions are not remembered. Show title bar hides
 the bar while leaving a floating ⋮ available. That trigger then carries the follow
 highlight and unseen-count badge; only with the bar hidden does the menu offer
 Jump to end, including its count. No separate floating jump control is shown.
-Front-page and repository container cards show an agent-state ring with words,
-one state icon per live session (also in e-ink), activity age when known, CPU (top-style percent), memory
-in use and git ahead/behind counts. Compact rings keep full-size tap targets.
-CPU and memory have side-by-side mini histories and use green below 50%, yellow
+Front-page and repository container cards show a title row (agent-state ring with
+words, orchestrator icon or child icon for an unlisted orchestrator's child, name,
+activity age when known, menu) over fixed slots in a fixed order and column width:
+agent (one state icon per live session, also in e-ink, and context %), tokens,
+CPU (top-style percent)/memory, sync, PR, attention (inbox, warnings, loose
+network). An empty slot shows a faint dash; narrow cards wrap them into two rows
+of three columns. Compact rings keep full-size tap targets.
+CPU has a mini history; CPU and memory use green below 50%, yellow
 at 50-90% and red above 90% of the container limit (host capacity when unset).
 Git ahead, behind, PR and network have distinct indicator colours. Card bodies
 stay neutral; the e-ink theme and profile keep indicators black with load words.
 Unknown readings/counts show `?`, never an invented zero, and empty history leaves
 the value visible. Cards do not repeat the terminal dashboard's columns; the
-terminal dashboard is unchanged. PR and inbox badges appear only when valued;
-labelled warning chips and a strict/loose network icon expose actionable state. PR state refreshes require
+terminal dashboard is unchanged. PR and inbox values appear only when valued;
+labelled warning chips and a loose-network mark expose actionable state. PR state refreshes require
 `pr.autofetch: true` and follow `pr.autofetch_interval`; when disabled, an uncached
 state is unknown. Ring and counts use waiting > error > working > shell
 > idle precedence across sessions. The front page adds a waiting
@@ -656,13 +660,15 @@ only while open; cards carry bounded downsampled samples without details
 subscriptions. History is kept for ~10 minutes in state-service memory, never in
 the database. Restarting the service clears it.
 Settings > Container cards stores independent Card and Popup field toggles on the
-server, shared by every signed-in web user and device; Reset to defaults restores
-the fixed-order per-surface defaults. Newly introduced fields take their defaults
+server, shared by every signed-in web user and device; a card slot shows while any
+of its fields is on, never reordered. Sync slot picks the sync target (default) or
+host branch ahead/behind. Reset to defaults restores the fixed-order per-surface
+defaults and the sync target. Newly introduced fields take their defaults
 for saved selections too; a field the user has already seen keeps its saved choice.
 These choices never change terminal columns.
 
 Claude-only usage fields share these settings. Context window defaults on for both
-surfaces: the card shows the fullest live session (`ctx 143k · 72%`), details show
+surfaces: the card shows the fullest live session (`ctx 72%`), details show
 each session's size/window and meter. Amber starts at 150k or 70%, red at 300k or
 90%, whichever is stricter. The window is what Claude reports to its statusline,
 recorded by JailBee's managed statusline wrapper. Before that (or headless), a
@@ -670,8 +676,8 @@ process model suffix `[1m]` or context above 200k implies 1M; otherwise a
 readable process means 200k. An unreadable process leaves the window unknown
 unless the >200k rule applies. Context excludes subagents and falls after compaction.
 Agent timeline defaults to Popup only: a ten-minute state band, or a thin bottom
-strip when enabled on cards. Tokens also defaults to Popup only: fresh-token total,
-separate cache-read total, and a fresh-token rate sparkline in tokens per second; enabling Card shows
+strip when enabled on cards. Tokens defaults on for both surfaces: fresh-token total,
+separate cache-read total, and a fresh-token rate sparkline in tokens per second; the card shows
 `1.2M tok`. Fresh means input + cache creation + output, including subagents and
 counting each assistant message once. Totals cover live sessions only; ended
 sessions can lower them. The server calculates rates only from sessions present
@@ -1231,9 +1237,10 @@ Git-status columns: **BASE** (base branch), **WT** (uncommitted: `+adds -dels`),
 committed-tree diff), **MERGE** (see below). SYNC's target marker occupies a
 fixed three-terminal-cell slot and appears once per row: dim `pr` for a PR head,
 yellow `pr?` when that ref is missing and the host branch stands in; dim `⑂`
-for a parent target, yellow `⑂?` when the parent cannot be used, and blank for
-the host branch. On parent targets, ↑ means not yet imported and ↓ counts parent
-commits the child lacks. The counts align across visible rows and the variable-
+for an orchestration child's orchestrator, yellow `⑂?` when the orchestrator
+cannot be used, and blank for the host branch (a fork included: it follows its
+own PR head or host branch, not its fork source). On orchestrator targets, ↑
+means not yet imported and ↓ counts orchestrator commits the child lacks. The counts align across visible rows and the variable-
 width diff comes last. Legacy `target_diff`, `ahead_count` and `behind_count`
 fields remain explicitly selectable without markers; MERGE is unmarked too.
 A plain `jailbee ls` has no gather pass, so a PR-bound child keeps its PR head

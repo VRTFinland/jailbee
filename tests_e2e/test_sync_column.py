@@ -1,5 +1,6 @@
 """Structured card git counts stay readable without terminal-cell padding."""
 
+import re
 from dataclasses import replace
 
 from playwright.sync_api import Page, expect
@@ -24,7 +25,8 @@ def test_phone_git_card_does_not_scroll_horizontally(server: E2EServer, logged_i
         ),
     )
     server.push(snapshot_of(repo_group("work", c)))
-    fact = logged_in.get_by_label("Git: ahead 1, behind 2", exact=True)
+    # The label names the compared ref and the diff (ticket 01 of #195).
+    fact = logged_in.get_by_label(re.compile(r"^Git.*: ahead 1, behind 2, diff \+1234"))
     expect(fact).to_contain_text("↑1 ↓2")
     expect(logged_in.locator("dl")).to_have_count(0)
     assert logged_in.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
@@ -50,5 +52,9 @@ def test_git_cards_use_each_containers_sync_target_counts(
         ),
     )
     server.push(snapshot_of(repo_group("work", host, pr)))
-    expect(logged_in.get_by_label("Git: ahead 1, behind 123", exact=True)).to_have_text("↑1 ↓123")
-    expect(logged_in.get_by_label("Git: ahead 123, behind 2", exact=True)).to_have_text("↑123 ↓2")
+    expect(logged_in.get_by_label(re.compile(r"^Git.*: ahead 1, behind 123$"))).to_contain_text(
+        "↑1 ↓123"
+    )
+    expect(logged_in.get_by_label(re.compile(r"^Git.*: ahead 123, behind 2$"))).to_contain_text(
+        "↑123 ↓2"
+    )

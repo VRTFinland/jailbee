@@ -169,8 +169,16 @@ def test_composer_delivery_and_refusal(
         for call in incus.exec.call_args_list[calls:]
     )
     page.unroute("**/messages", open_dialog_on_post)
-    # The independent live availability poll eventually disables the retained draft.
-    expect(field).to_be_disabled()
+    # The independent live availability poll eventually marks sending
+    # unavailable: the retained draft stays editable and copyable, Send is
+    # disabled and the reason shows under the field.
+    expect(page.locator(".message-field .ui-field-error")).to_have_text(
+        "The agent is waiting at a dialog in the terminal; answer it there first."
+    )
+    # A disabled icon button is not drawn in e-ink, so it is found by label.
+    expect(page.locator('button[aria-label="Send message"]')).to_be_disabled()
+    expect(field).to_be_editable()
+    expect(page.get_by_role("button", name="Copy message")).to_be_enabled()
     expect(field).to_have_value("dialog response")
     page.get_by_role("button", name="Hide composer").click()
     assert page.locator(".agent-composer").bounding_box() == collapsed_box
@@ -188,7 +196,9 @@ def test_composer_delivery_and_refusal(
     )
 
     # The live poll, not the transcript file watcher, refreshes chat availability.
-    expect(field).to_be_enabled()
+    expect(send).to_be_enabled()
+    expect(page.locator(".message-field .ui-field-error")).to_have_count(0)
+    expect(page.get_by_role("button", name="Copy message")).to_have_count(0)
     expect(field).to_have_value("dialog response")
 
     # Slash commands may produce only metadata; reloading must release the gate.
@@ -601,7 +611,16 @@ def test_composer_explains_disabled_permission(
     page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION}")
     expect(page.get_by_text("Agent chat disabled", exact=True)).to_have_count(0)
     expect(page.get_by_text("Deploy", exact=False).first).to_be_visible()
-    expect(page.get_by_role("textbox", name="Message agent")).to_have_count(0)
+    # Chat denied by policy still leaves the composer: the field is editable,
+    # Send is disabled and the denial shows as the field's error.
+    if width < 900:
+        page.get_by_role("button", name="Message agent", exact=True).click()
+    field = page.get_by_role("textbox", name="Message agent")
+    field.fill("draft for later")
+    expect(field).to_be_editable()
+    expect(page.locator('button[aria-label="Send message"]')).to_be_disabled()
+    expect(page.locator(".message-field .ui-field-error")).to_have_text("Agent chat is disabled")
+    expect(page.get_by_role("button", name="Copy message")).to_be_enabled()
     expect(page.get_by_role("button", name="Answer questions")).to_have_count(0)
     wait_until(lambda: len(server.watches.open) == 1)
     with transcript.open("a") as stream:

@@ -141,10 +141,17 @@ class WebContext:
         """The latest snapshot, fetched on demand when no browser holds the hub."""
         return await self.hub.snapshot(self.deps.snapshot_wait_seconds)
 
-    async def homes_ready(self) -> None:
+    async def homes_ready(self, prefix: str | None = None) -> None:
         """Make sure the session homes resolve: they come from the snapshot
-        unless `WebDeps.agent_homes` overrides them."""
+        unless `WebDeps.agent_homes` overrides them.
+
+        With a ``prefix`` whose homes a snapshot seen earlier already names
+        (`StateHub.last_known`), nothing is waited for: a session deep link
+        reads its transcript while the reopened source gathers.
+        """
         if self.deps.agent_homes is None:
+            if prefix is not None and self.repo_sessions.known(prefix):
+                return
             await self.snapshot()
 
     async def start_warm_up(self) -> None:
@@ -200,10 +207,13 @@ class WebContext:
         self.hub = StateHub(self.deps.snapshot_source, grace_seconds=self.deps.grace_seconds)
         # Injected homes (tests) list everything in them; homes from the
         # snapshot list only the sessions started in the repo's own containers.
+        # Homes and repository paths rarely change: both resolve from the last
+        # snapshot seen, so a session opens without waiting for a reopened
+        # source, and a list from remembered homes keeps its own paths' filter.
         self.repo_sessions = RepoSessions(
-            self.deps.agent_homes or snapshot_homes(self.hub.latest),
+            self.deps.agent_homes or snapshot_homes(self.hub.last_known),
             DbSessionInfoStore(self.deps.engine),
-            None if self.deps.agent_homes else snapshot_repo_dirs(self.hub.latest),
+            None if self.deps.agent_homes else snapshot_repo_dirs(self.hub.last_known),
         )
         self.render_cache = RenderCache()
         watch: WatchFactory

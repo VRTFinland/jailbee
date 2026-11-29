@@ -585,12 +585,13 @@ host target branch, except for a PR-bound container, which compares with the
 PR head the host last fetched (↑ = push needed, ↓ = someone else pushed; cells
 marked dim `pr`, or yellow `pr?` when that ref is missing and the host branch
 stands in). A successful PR push to its own head branch updates that ref
-immediately, before the next git-status refresh. An orchestration child or fork
-compares with its parent
-container ahead of any PR (↑ = commits not yet imported, ↓ = parent commits it
-lacks; dim `⑂`, or yellow `⑂?` when the parent is stopped or not yet seen by the
-dashboard and the host branch stands in; plain `jb ls` has no gather pass, so a
-PR-bound child keeps its PR head there and others show `⑂?`). Equal trees can still have
+immediately, before the next git-status refresh. An orchestration child
+compares with its orchestrator ahead of any PR (↑ = commits not yet imported,
+↓ = orchestrator commits it lacks; dim `⑂`, or yellow `⑂?` when the
+orchestrator is stopped or not yet seen by the dashboard and the host branch
+stands in; plain `jb ls` has no gather pass, so a PR-bound child keeps its PR
+head there and others show `⑂?`). A fork (`jailbee fork`) is not a child: it
+follows its own PR head or host branch, never its fork source. Equal trees can still have
 nonzero commit counts. Stopped and mount-mode containers show `—` in the git
 columns.
 
@@ -1015,8 +1016,9 @@ Full setup and limits:
 Host-global `remote.web.commands` defaults to `mode: full`, as for SSH (with
 `auth.enabled: false`, unset commands and orchestration default off instead);
 `mode: disabled` makes the web dashboard read-only. Its card and repository menus and quick-settings Actions section are
-server-built from that policy. The title-bar queue icon (shown while the queue is non-empty; otherwise
-Quick settings > Notifications) opens the shared action queue; command questions use a dialog, with Cancel to abort and Later to leave
+server-built from that policy. The ⋮ menu button shows running actions (ring)
+and unread state (dot); its summary rows open the shared notification sheet
+(filters, Answer, Log); command questions use a dialog, with Cancel to abort and Later to leave
 pending on this tab. Any permitted dashboard can answer, first answer wins.
 Critical actions open expanded output; closing the browser leaves work running.
 Shift/Ctrl-click or long-press selects cards for permitted bulk actions.
@@ -1049,7 +1051,7 @@ typed in the terminal; Claude replaces its ghost suggestion. The web transcript
 reader displays pasted Claude user images as lazy thumbnails; open one to see
 it full size and close it to return to the same place. PNG, JPEG, GIF and WebP
 transcript images are supported. Separately, the web file reader opens container
-files from transcript links or the **Files** button; see the
+files from transcript links or the container menu's **Files** item; see the
 [web dashboard reference](references/commands.md#web-dashboard). The reader
 uses the same send when
 `remote.web.agent_chat` is enabled. Unset, it follows `commands.mode` (on for

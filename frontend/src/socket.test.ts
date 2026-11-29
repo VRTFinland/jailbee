@@ -151,6 +151,22 @@ describe("build updates", () => {
     })
 })
 
+describe("DashboardSocket send", () => {
+    it("drops a message while the socket is still connecting instead of throwing", () => {
+        const {socket} = connect()
+        expect(() => socket.send({type: "notification_visibility", v: PROTOCOL_VERSION, visible: true})).not.toThrow()
+        FakeWebSocket.last.open()
+        expect(FakeWebSocket.last.sent).toEqual([{type: "auth", v: PROTOCOL_VERSION, token: "tok"}])
+    })
+
+    it("tells the caller whether the message went out", () => {
+        const {socket} = connect()
+        expect(socket.send({type: "notification_visibility", v: PROTOCOL_VERSION, visible: true})).toBe(false)
+        FakeWebSocket.last.open()
+        expect(socket.send({type: "notification_visibility", v: PROTOCOL_VERSION, visible: true})).toBe(true)
+    })
+})
+
 describe("DashboardSocket close codes", () => {
     it("4003 opens setup mode, not the outdated notice or login", () => {
         const {handlers, close} = connect()

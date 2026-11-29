@@ -15,9 +15,10 @@ import {useDashboard} from "../dashboard"
 import {usePager} from "../composables/usePager"
 import type {SessionList, SessionSummary} from "../protocol"
 import Menu from "../components/ui/Menu.vue"
+import {actionMenuEntries} from "../components/ui/menuTree"
 import IconButton from "../components/ui/IconButton.vue"
 
-const repoItems = computed(() => (dashboard?.state.repositoryMenus[prefix.value] ?? []).map(item => ({value: item.id, label: item.label, variant: item.danger ? 'danger' as const : undefined})))
+const repoItems = computed(() => actionMenuEntries(dashboard?.state.repositoryMenus[prefix.value] ?? [], dashboard?.state.menuSections))
 
 const readableTop = ref(0)
 const pager = usePager(() => readableTop.value)

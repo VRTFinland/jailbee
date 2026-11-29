@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import {nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue"
-import ActionStatus from "./ActionStatus.vue"
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue"
 import QuickSettings from "./QuickSettings.vue"
 import Icon from "./ui/Icon.vue"
 import {settings} from "../settings"
+import logo from "../assets/jailbee-mark.png"
 import type {RouteLocationRaw} from "vue-router"
 
 const props = defineProps<{container?: string | null; title: string; crumbs?: {label: string; to: RouteLocationRaw}[]; context?: "containers" | "session" | null; session?: {agent: string; models: string[]; id: string} | null; followCount?: number; followAttention?: boolean; canJumpToEnd?: boolean}>()
 const emit = defineEmits<{"readable-top": [bottom: number]; "jump-to-end": []}>()
 const bar = ref<HTMLElement | null>(null)
+// The logo is the home link and stands for the "JailBee" breadcrumb and title.
+const home = computed(() => props.title === "JailBee")
+const trail = computed(() => (props.crumbs ?? []).filter(crumb => crumb.label !== "JailBee"))
 let observer: ResizeObserver | null = null
 defineExpose({element: () => bar.value})
 function publishReadableTop() {
@@ -41,13 +44,17 @@ onBeforeUnmount(() => {
 <template>
     <header v-if="settings.showTitleBar" ref="bar" class="title-bar">
         <nav aria-label="Breadcrumb" class="breadcrumbs">
-            <template v-for="(crumb, index) in crumbs" :key="index">
-                <router-link :to="crumb.to" :title="crumb.label" :aria-label="crumb.label" ><span>{{ crumb.label }}</span></router-link><span class="separator" aria-hidden="true"><Icon name="forward" size="extra-small" /></span>
+            <router-link class="logo" to="/" title="JailBee" aria-label="JailBee"><img :src="logo" alt="" width="28" height="28" draggable="false"><span class="visually-hidden">JailBee</span></router-link>
+            <h1 v-if="home" class="visually-hidden">{{ title }}</h1>
+            <template v-else>
+                <span class="separator" aria-hidden="true"><Icon name="forward" size="extra-small" /></span>
+                <template v-for="(crumb, index) in trail" :key="index">
+                    <router-link :to="crumb.to" :title="crumb.label" :aria-label="crumb.label" ><span>{{ crumb.label }}</span></router-link><span class="separator" aria-hidden="true"><Icon name="forward" size="extra-small" /></span>
+                </template>
+                <h1 :title="session ? `${title}\nAgent: ${session.agent}\nModels: ${session.models.join(', ')}\nSession ID: ${session.id}` : title" :aria-label="title" aria-current="page">{{ title }}</h1>
             </template>
-            <h1 :title="session ? `${title}\nAgent: ${session.agent}\nModels: ${session.models.join(', ')}\nSession ID: ${session.id}` : title" :aria-label="title" aria-current="page">{{ title }}</h1>
         </nav>
         <slot :icon-only-status="context === 'session'" />
-        <ActionStatus />
         <QuickSettings class="title-menu" :context="context" :session="session" :container="container" />
     </header>
     <QuickSettings v-else :context="context" :session="session" :container="container" :parent="crumbs?.at(-1)" :follow-count="followCount" :follow-attention="followAttention" :can-jump-to-end="canJumpToEnd" @jump-to-end="emit('jump-to-end')" />
@@ -57,7 +64,15 @@ onBeforeUnmount(() => {
 .title-bar { position: sticky; top: var(--app-banner-height, 0); z-index: var(--md-layer-sticky); display: flex; align-items: center; box-sizing: border-box; height: var(--title-bar-height); padding-inline: var(--md-space-12) var(--md-space-4); background: var(--md-surface-container); border-bottom: 1px solid var(--md-outline-variant); min-width: 0; }
 .breadcrumbs { container-type: inline-size; display: flex; align-items: center; flex: 1; min-width: 0; overflow: hidden; }
 .breadcrumbs a { display: flex; align-items: center; height: var(--title-bar-height); overflow: hidden; white-space: nowrap; color: var(--md-on-surface-variant); font-size: var(--md-type-body-medium-size); text-decoration: none; }
-.breadcrumbs a, h1 { flex: 1 1 0; max-width: max-content; min-width: 3ch; }
+/* The logo keeps its target size, but gives way before the labels' minimum
+   budgets push the trail past the bar (large reader type on a phone). */
+.breadcrumbs a.logo { flex: 0 1 var(--md-icon-large); min-width: var(--md-icon-small); max-width: none; justify-content: center; }
+.logo img { display: block; width: min(100%, var(--md-logo-size)); height: auto; aspect-ratio: 1; object-fit: contain; }
+/* The mark is a grey-and-amber illustration; e-ink shows it in greyscale. */
+[data-theme="eink"] .logo img,
+[data-profile="eink"] .logo img { filter: grayscale(1) contrast(1.4); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.breadcrumbs a:not(.logo), h1 { flex: 1 1 0; max-width: max-content; min-width: 3ch; }
 .breadcrumbs a:focus-visible { outline: var(--md-focus-ring-width) solid var(--md-primary); outline-offset: calc(-1 * var(--md-focus-ring-offset)); }
 .breadcrumbs a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .separator { display: inline-flex; align-items: center; flex: none; padding: 0 var(--md-space-4); color: var(--md-on-surface-variant); }
@@ -65,6 +80,6 @@ h1 { font-size: var(--md-type-body-medium-size); line-height: var(--md-type-body
 /* At enlarged reader type sizes, separators must not consume the label budgets. */
 @container (max-width: 22rem) {
     .separator { padding-inline: 0; }
-    .breadcrumbs a, h1 { min-width: 1rem; }
+    .breadcrumbs a:not(.logo), h1 { min-width: 1rem; }
 }
 </style>

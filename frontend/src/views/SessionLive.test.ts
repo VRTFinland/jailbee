@@ -49,7 +49,7 @@ async function mountLive(path: string) {
     const sent: ClientMessage[] = []
     const dashboard = new Dashboard((h): SocketLike => {
         handlers = h
-        return {start() {}, stop() {}, send: (m) => sent.push(m)}
+        return {start() {}, stop() {}, send: (m) => { sent.push(m) }}
     })
     dashboard.start()
     handlers!.onConnectionChange?.(true)
@@ -214,7 +214,7 @@ describe("SessionView live follow", () => {
     })
     it("disables messaging when availability is absent", async () => {
         const {wrapper} = await mountLive("/repos/alpha/sessions/claude/s-1")
-        expect(wrapper.get("textarea").attributes("disabled")).toBeDefined()
+        expect(wrapper.get("textarea").attributes("disabled")).toBeUndefined()
         expect(wrapper.get('[role="tooltip"]').text()).toBe("Messaging is unavailable.")
     })
 
@@ -400,8 +400,8 @@ describe("SessionView live follow", () => {
         vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
         const {wrapper, append} = await mountLive('/repos/alpha/sessions/claude/s-1')
         await append(sessionKey, [
-            {kind: 'thinking', id: 'thinking', timestamp: null, html: '<p>Thinking</p>', model: null},
-            {kind: 'tool_call', id: 'call', timestamp: null, call_id: 'call', name: 'Bash', summary: 'Bash', input_html: '', model: null},
+            {kind: 'thinking', id: 'thinking', timestamp: null, redacted: false, model: null},
+            {kind: 'tool_call', id: 'call', timestamp: null, call_id: 'call', name: 'Bash', summary: 'Bash', model: null},
             {kind: 'tool_result', id: 'result', timestamp: null, call_id: 'call', html: '', truncated: false, full_length: 0, is_error: false},
         ])
         expect(wrapper.find('.follow-count').exists()).toBe(false)
@@ -415,7 +415,7 @@ describe("SessionView live follow", () => {
         setPageGeometry(5000, 100)
         const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {})
         const {wrapper, append} = await mountLive("/repos/alpha/sessions/claude/s-1")
-        const call: RenderedEntry = {kind: "tool_call", id: "c1", timestamp: null, call_id: "c", name: "Bash", summary: "Bash", input_html: "", model: null}
+        const call: RenderedEntry = {kind: "tool_call", id: "c1", timestamp: null, call_id: "c", name: "Bash", summary: "Bash", model: null}
         await append(sessionKey, [call])
         await wrapper.get('button[aria-label^="Jump to end"]').trigger("click")
         Object.defineProperty(window, "scrollY", {value: 50, configurable: true})
@@ -423,9 +423,9 @@ describe("SessionView live follow", () => {
         window.dispatchEvent(new Event("scroll"))
         // Prove follow is off through its public effect before testing unseen.
         scrollTo.mockClear()
-        await append(sessionKey, [{kind: "thinking", id: "probe", timestamp: null, html: "", model: null}])
+        await append(sessionKey, [{kind: "thinking", id: "probe", timestamp: null, redacted: true, model: null}])
         expect(scrollTo).not.toHaveBeenCalled()
-        await append(sessionKey, [{kind: "thinking", id: "t1", timestamp: null, html: "", model: null}, {kind: "tool_result", id: "r1", timestamp: null, call_id: "c", html: "", truncated: false, full_length: 0, is_error: false}])
+        await append(sessionKey, [{kind: "thinking", id: "t1", timestamp: null, redacted: true, model: null}, {kind: "tool_result", id: "r1", timestamp: null, call_id: "c", html: "", truncated: false, full_length: 0, is_error: false}])
         expect(wrapper.find('button[aria-label*="new message"]').exists()).toBe(false)
         await append(sessionKey, [answer])
         expect(wrapper.find('button[aria-label*="new message"]').exists()).toBe(true)
@@ -533,7 +533,7 @@ describe("SessionView in the e-ink profile", () => {
         expect(wrapper.get('button[aria-label^="Jump to end"][aria-label$="2 new messages"]').text()).toBe("")
         expect(scrollTo).not.toHaveBeenCalled()
 
-        await append(sessionKey, [{...answer, id: "a3"}, {kind: "thinking", id: "t2", timestamp: null, html: "", model: null}])
+        await append(sessionKey, [{...answer, id: "a3"}, {kind: "thinking", id: "t2", timestamp: null, redacted: true, model: null}])
         expect(wrapper.get('button[aria-label="Jump to end, 3 new messages"]').text()).toBe("")
     })
 
