@@ -809,3 +809,43 @@ def test_chat_disabled_in_snapshot_and_post(chat_disabled_client: TestClient) ->
         ).status_code
         == 404
     )
+
+
+def _user_line(uuid: str, text: str) -> str:
+    record = {"type": "user", "uuid": uuid, "message": {"role": "user", "content": text}}
+    return json.dumps(record) + "\n"
+
+
+def _texts(result: object) -> list[str]:
+    from jailbee.transcripts.base import UserMessage
+
+    return [e.text for e in result.entries if isinstance(e, UserMessage)]  # type: ignore[attr-defined]
+
+
+def test_a_transcript_rewritten_shorter_during_a_grown_read_is_not_appended(
+    tmp_path: Path,
+) -> None:
+    """The cache saw the file grow, but by the time the new bytes are read it
+    was replaced by a shorter one: the real source then reads from the start,
+    and those entries must replace the cache, not extend it."""
+    from jailbee.transcripts.claude import ClaudeSource
+    from jailbee.web.repo_sessions import TranscriptReads
+
+    path = tmp_path / "t.jsonl"
+    path.write_text(_user_line("u1", "first") + _user_line("u2", "second"), encoding="utf-8")
+    real = ClaudeSource()
+    reads = TranscriptReads()
+    assert _texts(reads.read(real, path)) == ["first", "second"]
+
+    class RewrittenMidRead:
+        def read(self, p: Path):  # noqa: ANN202 - delegates to the real source
+            return real.read(p)
+
+        def read_from(self, p: Path, offset: int):  # noqa: ANN202
+            p.write_text(_user_line("n1", "new"), encoding="utf-8")
+            return real.read_from(p, offset)
+
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(_user_line("u3", "third"))
+
+    assert _texts(reads.read(RewrittenMidRead(), path)) == ["new"]  # type: ignore[arg-type]
