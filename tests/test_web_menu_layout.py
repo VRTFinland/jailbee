@@ -17,7 +17,7 @@ from jailbee.db import get_engine
 from jailbee.lifecycle import ServiceState
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
-from jailbee.web.menu_layout import ICON_KEYS, icon_key, section
+from jailbee.web.menu_layout import ICON_KEYS, icon_key, repository_section, section
 from jailbee.web.protocol import PROTOCOL_VERSION
 from tests.web_fakes import FakeSourceFactory, container, repo_group, snapshot_of
 
@@ -204,3 +204,66 @@ def test_files_item_opens_a_view_and_is_enabled_only_while_running() -> None:
 def test_files_item_is_absent_when_file_access_is_off() -> None:
     containers = _rich_menus(files=False)["containers"]
     assert all(i["label"] != "Files" for i in containers["alpha-one"])
+
+
+def test_repository_menu_is_grouped_create_configure_maintain_base_image() -> None:
+    menus = _rich_menus()
+    items = menus["repositories"]["alpha"]
+    assert _runs([i["section"] for i in items])[:3] == [
+        "Repository/Create",
+        "Repository/Configure",
+        "Repository/Maintenance",
+    ]
+    by_section: dict[str, list[str]] = {}
+    for item in items:
+        by_section.setdefault(item["section"], []).append(item["label"])
+    assert by_section["Repository/Create"] == ["New container…", "New from PR…"]
+    assert by_section["Repository/Configure"][:2] == ["Egress…", "Agent…"]
+    assert repository_section("apply") == "Repository/Configure"
+    assert by_section["Repository/Maintenance"] == [
+        "Doctor",
+        "Disk usage",
+        "Prune stale containers…",
+    ]
+    sections = {s["path"]: s for s in menus["sections"]}
+    for path in ("Repository/Create", "Repository/Configure", "Repository/Maintenance"):
+        assert sections[path]["kind"] == "group"
+        assert sections[path]["label"] == ""
+    assert sections["Repository/Base image"]["kind"] == "group"
+    assert repository_section("base-build") == "Repository/Base image"
+
+
+def test_global_menu_groups_container_actions_first_and_help_last() -> None:
+    from dataclasses import replace
+
+    from tests.web_fakes import repo_group, snapshot_of
+
+    initial = replace(snapshot_of(repo_group("alpha")), resumable_repos=["alpha"])
+    deps = WebDeps(
+        snapshot_source=FakeSourceFactory(initial=initial),
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        ws.send_json({"v": PROTOCOL_VERSION, "type": "auth", "token": ""})
+        _receive(ws, "hello")
+        ws.send_json({"v": PROTOCOL_VERSION, "type": "get_action_menus"})
+        menus = _receive(ws, "action_menus")
+    items = menus["global_actions"]
+    assert [(i["label"], i["section"]) for i in items] == [
+        ("Resume…", "Containers"),
+        ("Stop all…", "Containers"),
+        ("Notifications", ""),
+        ("Accounts", ""),
+        ("Help", ""),
+    ]
+    sections = {s["path"]: s for s in menus["sections"]}
+    assert sections["Containers"] == {
+        "path": "Containers",
+        "label": "Containers",
+        "icon": "stop-all",
+        "kind": "group",
+    }

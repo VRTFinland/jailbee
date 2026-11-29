@@ -33,8 +33,11 @@ from jailbee.web.menu_layout import (
     DANGER_VERBS,
     FILES_VERB,
     SESSIONS_VERB,
+    global_section,
     icon_key,
     ordered,
+    ordered_global,
+    repository_section,
     section,
     section_descriptors,
 )
@@ -165,7 +168,13 @@ class BrowserActions:
                 item: dict[str, str | bool] = {
                     "id": item_id,
                     "label": label,
-                    "section": section(verb) if kind == "container" else "",
+                    "section": (
+                        section(verb)
+                        if kind == "container"
+                        else repository_section(verb)
+                        if kind == "repository"
+                        else global_section(verb)
+                    ),
                     "danger": verb in DANGER_VERBS,
                 }
                 icon = icon_key(verb)
@@ -199,7 +208,7 @@ class BrowserActions:
             for prefix, leaves in ({} if commands_disabled else self.repositories()).items()
             if leaves
         }
-        global_actions = [] if commands_disabled else wire("global", "", self.globals())
+        global_actions = [] if commands_disabled else wire("global", "", ordered_global(self.globals()))
         self.ids = {key: value for key, value in self.ids.items() if key in live}
         self.items = {value: key for key, value in self.ids.items()}
         return ActionMenus(
