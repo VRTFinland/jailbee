@@ -322,8 +322,44 @@ describe("agent composer", () => {
         expect((w.get("textarea").element as HTMLTextAreaElement).value).toBe("keep me")
         expect(w.text()).toContain("No pane")
         await w.setProps({available: false, reason: "Not permitted"})
-        expect(w.get("textarea").attributes("disabled")).toBeDefined()
+        expect(w.get("textarea").attributes("disabled")).toBeUndefined()
         expect(w.get('[role="tooltip"]').text()).toBe("No pane")
+    })
+    describe("when sending is unavailable", () => {
+        const unavailable = {available: false, reason: "Agent chat is disabled", initialExpanded: true, draft: "keep this"}
+        it("keeps the field editable, disables Send and shows the reason under the field", async () => {
+            const w = mount(AgentComposer, {props: unavailable})
+            const field = w.get("textarea")
+            expect(field.attributes("disabled")).toBeUndefined()
+            await field.setValue("typed while denied")
+            expect(w.emitted("update:draft")?.at(-1)).toEqual(["typed while denied"])
+            expect(w.get('[aria-label="Send message"]').attributes("disabled")).toBeDefined()
+            const reason = w.get(".ui-field-error")
+            expect(reason.text()).toBe("Agent chat is disabled")
+            expect(field.attributes("aria-invalid")).toBe("true")
+            await field.trigger("keydown", {key: "Enter"})
+            expect(w.emitted("send")).toBeUndefined()
+        })
+        it("copies the draft with the Copy button", async () => {
+            const writeText = vi.fn(async () => undefined)
+            Object.defineProperty(navigator, "clipboard", {configurable: true, value: {writeText}})
+            const w = mount(AgentComposer, {props: unavailable})
+            await w.get('[aria-label="Copy message"]').trigger("click")
+            expect(writeText).toHaveBeenCalledWith("keep this")
+        })
+        it("disables Copy for an empty draft", () => {
+            const w = mount(AgentComposer, {props: {...unavailable, draft: ""}})
+            expect(w.get('[aria-label="Copy message"]').attributes("disabled")).toBeDefined()
+        })
+        it("shows neither the reason nor Copy while sending is available", () => {
+            const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, draft: "x"}})
+            expect(w.find(".ui-field-error").exists()).toBe(false)
+            expect(w.find('[aria-label="Copy message"]').exists()).toBe(false)
+        })
+        it("still disables the field while a send is in flight", () => {
+            const w = mount(AgentComposer, {props: {available: true, sending: true, initialExpanded: true, draft: "x"}})
+            expect(w.get("textarea").attributes("disabled")).toBeDefined()
+        })
     })
 })
 

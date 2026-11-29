@@ -30,6 +30,7 @@ import {questionBlocks} from "../composables/questionBlocks"
 import {answerMessages} from "../composables/answerSources"
 import {usePager} from "../composables/usePager"
 import {useAgentChat} from "../composables/useAgentChat"
+import {useMessageDraft} from "../composables/useMessageDraft"
 import {trackUnsentWork} from "../reloadDrafts"
 import {useDashboard} from "../dashboard"
 import type {
@@ -161,6 +162,7 @@ const chat = useAgentChat(
     },
 )
 const {draft, sending, awaiting, error: sendError, status: sendStatus, send: sendMessage} = chat
+useMessageDraft(() => [prefix.value, agent.value, sessionId.value], draft)
 const chatDisabled = computed(() => agentId.value === null && transcript.value?.chat?.code === "permission_denied")
 const thinking = computed(() => settings.showThinking)
 const parentTitle = ref("Parent session")
@@ -832,8 +834,8 @@ watch(
                         </TranscriptEntry>
                     </template>
                 </article>
-                <AgentComposer v-if="agentId === null && !chatDisabled" v-model:draft="draft" v-model:attachments="attachments" :max-files="dashboard?.state.uploads?.max_files" :uploads-enabled="dashboard?.state.uploads?.enabled ?? false" :max-file-bytes="(dashboard?.state.uploads?.max_file_mib ?? 0) * 1048576" :max-request-bytes="(dashboard?.state.uploads?.max_request_mib ?? 0) * 1048576" ref="composerEl" class="agent-composer"
-                    :available="transcript.chat?.available ?? false" :set="answerSet" :answers="answerSequence?.answers" :newer="newerAnswerMessage" :answer-key="answerSessionKey"
+                <AgentComposer v-if="agentId === null" v-model:draft="draft" v-model:attachments="attachments" :max-files="dashboard?.state.uploads?.max_files" :uploads-enabled="dashboard?.state.uploads?.enabled ?? false" :max-file-bytes="(dashboard?.state.uploads?.max_file_mib ?? 0) * 1048576" :max-request-bytes="(dashboard?.state.uploads?.max_request_mib ?? 0) * 1048576" ref="composerEl" class="agent-composer"
+                    :available="transcript.chat?.available ?? false" :set="chatDisabled ? null : answerSet" :answers="answerSequence?.answers" :newer="newerAnswerMessage" :answer-key="answerSessionKey"
                     :reason="transcript.chat?.message || 'Messaging is unavailable.'"
                     :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendFreeMessage" @build-answers="captureAnswers" @send-answers="sendAnswers" @update:answers="answerSets.updateAnswers" @show="showQuestion" @answer-visible="showNewAnswerSet" @discard="answerSets.dismiss()" />
             </template>
@@ -928,15 +930,16 @@ watch(
     line-height: 1.3;
     margin: var(--md-space-24) 0 var(--md-space-8);
 }
+/* One step below the scale's natural h1-h3 mapping: a transcript is a conversation. */
 .prose :deep(h1) {
-    font-size: var(--md-type-title-large-size);
+    font-size: var(--md-type-title-medium-size);
 }
 .prose :deep(h2) {
-    font-size: var(--md-type-title-medium-size);
+    font-size: var(--md-type-title-small-size);
 }
 .prose :deep(h3),
 .prose :deep(h4) {
-    font-size: var(--md-type-title-small-size);
+    font-size: var(--md-type-body-medium-size);
 }
 .prose :deep(a) {
     color: var(--md-primary);

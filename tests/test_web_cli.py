@@ -100,6 +100,7 @@ def test_serve_prints_url_and_pin_then_runs_the_server(
     run.assert_called_once()
     config = run.call_args.args[0].config
     assert (config.host, config.port) == ("127.0.0.1", 8910)
+    assert config.ws_per_message_deflate is True
 
 
 def test_serve_listen_and_port_override_config_for_one_run(

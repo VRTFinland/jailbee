@@ -1,0 +1,88 @@
+import {afterEach, describe, expect, it} from "vitest"
+import {flushPromises, mount} from "@vue/test-utils"
+import {defineComponent} from "vue"
+import {getAllByRole, getByRole} from "@testing-library/dom"
+import userEvent from "@testing-library/user-event"
+import Menu from "./Menu.vue"
+import Button from "./Button.vue"
+import {ICON_PATHS} from "./material-symbols/paths"
+import type {MenuEntry} from "./menuTree"
+
+const mounted: ReturnType<typeof mount>[] = []
+afterEach(() => {
+    mounted.splice(0).forEach(wrapper => wrapper.unmount())
+    document.body.innerHTML = ""
+})
+
+const ENTRIES: MenuEntry[] = [
+    {kind: "group", items: [
+        {value: "files", label: "Files", icon: "folder-open"},
+        {kind: "submenu", label: "More", icon: "more-horiz", items: [
+            {value: "rename", label: "Rename…", icon: "edit"},
+            {kind: "submenu", label: "Snapshots", icon: "photo-camera", items: [
+                {value: "restore", label: "Restore snapshot…", icon: "history", variant: "danger"},
+            ]},
+        ]},
+    ]},
+    {kind: "group", heading: "Git", items: [{value: "pull", label: "Send commits to host", icon: "download"}]},
+    {kind: "group", items: [
+        {value: "stop", label: "Stop", icon: "stopped"},
+        {value: "destroy", label: "Destroy", icon: "delete", variant: "danger"},
+        {value: "plain", label: "No icon"},
+    ]},
+]
+
+async function open(entries: MenuEntry[]) {
+    const wrapper = mount(defineComponent({components: {Menu, Button}, data: () => ({entries, chosen: ""}), template: `
+        <Menu label="Actions" :items="entries" @select="chosen = $event"><template #trigger><Button>Open</Button></template></Menu>
+        <output>{{ chosen }}</output>`}), {attachTo: document.body})
+    mounted.push(wrapper)
+    await userEvent.setup().click(getByRole(document.body, "button", {name: "Open"}))
+    await flushPromises()
+    return wrapper
+}
+const row = (name: string) => getByRole(document.body, "menuitem", {name})
+const iconPath = (element: HTMLElement) => element.querySelector("svg path")?.getAttribute("d")
+
+describe("Menu", () => {
+    it("draws a leading icon per row, and none for a row without one", async () => {
+        await open(ENTRIES)
+        expect(iconPath(row("Files"))).toBe(ICON_PATHS["folder-open"])
+        expect(row("Files").firstElementChild?.tagName.toLowerCase()).toBe("svg")
+        expect(iconPath(row("Destroy"))).toBe(ICON_PATHS.delete)
+        expect(row("No icon").querySelector("svg")).toBeNull()
+    })
+
+    it("separates groups with dividers and labels a headed group", async () => {
+        await open(ENTRIES)
+        const menu = getByRole(document.body, "menu", {name: "Actions"})
+        expect(getAllByRole(menu, "separator")).toHaveLength(2)
+        const order = [...menu.querySelectorAll('[role="separator"], [role="menuitem"], .ui-menu-heading')]
+            .map(element => element.getAttribute("role") === "separator" ? "|" : element.textContent?.trim())
+        expect(order).toEqual(["Files", "More", "|", "Git", "Send commits to host", "|", "Stop", "Destroy", "No icon"])
+    })
+
+    it("opens a submenu inside a submenu and selects its danger-styled row", async () => {
+        const wrapper = await open(ENTRIES)
+        const user = userEvent.setup()
+        expect(iconPath(row("More"))).toBe(ICON_PATHS["more-horiz"])
+        await user.click(row("More"))
+        await flushPromises()
+        await user.click(row("Snapshots"))
+        await flushPromises()
+        expect(iconPath(row("Snapshots"))).toBe(ICON_PATHS["photo-camera"])
+        const restore = row("Restore snapshot…")
+        expect(restore.getAttribute("data-variant")).toBe("danger")
+        expect(row("Rename…").getAttribute("data-variant")).toBeNull()
+        await user.click(restore)
+        await flushPromises()
+        expect(wrapper.get("output").text()).toBe("restore")
+    })
+
+    it("keeps a flat item list flat", async () => {
+        await open([{value: "a", label: "Alpha"}, {value: "b", label: "Beta", variant: "danger"}])
+        const menu = getByRole(document.body, "menu", {name: "Actions"})
+        expect(menu.querySelectorAll('[role="separator"]')).toHaveLength(0)
+        expect(row("Beta").getAttribute("data-variant")).toBe("danger")
+    })
+})

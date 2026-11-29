@@ -129,7 +129,7 @@ async def _transcript_view(
     # answer the same 404, so the answer reveals nothing about what exists.
     if not ctx.scope.allows(prefix):
         raise HTTPException(status_code=404, detail="Unknown session")
-    await ctx.homes_ready()
+    await ctx.homes_ready(prefix)
     # Start the source for deep links without waiting for its first snapshot.
     subscriber = ctx.hub.attach()
     ctx.hub.detach(subscriber)
@@ -200,7 +200,7 @@ async def session_image(
 ) -> Response:
     if not ctx.scope.allows(prefix):
         raise HTTPException(status_code=404, detail="Unknown image")
-    await ctx.homes_ready()
+    await ctx.homes_ready(prefix)
     located = await run_in_threadpool(
         ctx.repo_sessions.transcript_file, prefix, agent, session_id, subagent
     )
@@ -371,7 +371,7 @@ async def _entry_content(
     # entry that carries no agent context. Only the requested entry is rendered.
     if not ctx.scope.allows(prefix):
         raise HTTPException(status_code=404, detail="Unknown session")
-    await ctx.homes_ready()
+    await ctx.homes_ready(prefix)
 
     def build() -> str | None:
         found = load()

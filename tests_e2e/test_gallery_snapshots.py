@@ -255,7 +255,29 @@ def test_gallery_snapshot(
             )
         except AssertionError as error:
             failures.append(str(error))
-        page.keyboard.press("Escape")
+        if name == "menu":
+            # The menu primitive's nested submenu (More, then Snapshots) with a danger row.
+            page.get_by_role("menuitem", name="More", exact=True).click()
+            page.get_by_role("menuitem", name="Snapshots", exact=True).click()
+            submenu = page.get_by_role("menu").filter(
+                has=page.get_by_role("menuitem", name="Restore snapshot…", exact=True)
+            )
+            expect(submenu).to_be_visible()
+            reference = references / f"{stem}-open-submenu.png"
+            expected.add(reference)
+            try:
+                assert_image_matches(
+                    capture_overlay(page, submenu),
+                    reference=reference,
+                    output=Path(output_path) / "open-submenu",
+                    update=update,
+                )
+            except AssertionError as error:
+                failures.append(str(error))
+        for _ in range(3):
+            if not page.get_by_role(role).count():
+                break
+            page.keyboard.press("Escape")
         expect(overlay).not_to_be_visible()
     for placement in ("drawer", "sheet"):
         panel.get_by_role("button", name=f"Open resizable {placement}", exact=True).click()

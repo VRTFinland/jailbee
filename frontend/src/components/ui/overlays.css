@@ -62,3 +62,18 @@
     cursor: default;
     opacity: var(--md-disabled-content-opacity);
 }
+.ui-menu-label {
+    flex: 1;
+    min-width: 0;
+}
+.ui-menu-heading {
+    padding: var(--md-space-8) var(--md-space-12) var(--md-space-4);
+    color: var(--md-on-surface-variant);
+    font-size: var(--md-type-label-small-size);
+    font-weight: var(--md-type-label-small-weight);
+}
+.ui-menu-divider {
+    height: 1px;
+    margin: var(--md-space-4) 0;
+    background: var(--md-outline-variant);
+}

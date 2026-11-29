@@ -175,7 +175,7 @@ def render_entry(
                 html=cache.get(
                     entry.id,
                     entry.text,
-                    lambda text: render_markdown(text, link_base=link_base),
+                    lambda text: render_markdown(text, link_base=link_base, bold_headings=True),
                     link_base,
                 ),
                 text=entry.text,
@@ -219,6 +219,7 @@ def render_entry(
             )
         case ToolCall():
             arguments = _input_json(entry.input)
+            description = entry.input.get("description")
 
             def render_input(text: str) -> str:
                 rendered = highlight_json(text)
@@ -258,6 +259,9 @@ def render_entry(
                 call_id=entry.call_id,
                 name=entry.name,
                 summary=entry.summary,
+                description=description
+                if isinstance(description, str) and description.strip()
+                else None,
                 input_html=cache.get(entry.id, arguments, render_input, link_base),
                 model=entry.model,
                 message_id=entry.message_id,

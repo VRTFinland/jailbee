@@ -10,7 +10,7 @@ import ContainerView from "./ContainerView.vue"
 import {DASHBOARD, Dashboard} from "../dashboard"
 import {PROTOCOL_VERSION} from "../protocol"
 import type {SocketHandlers} from "../socket"
-import {orchestrationView} from "../test-fixtures"
+import {orchestrationView, MENU_SECTIONS} from "../test-fixtures"
 
 function jsonResponse(status: number, body: unknown): Response {
     return new Response(JSON.stringify(body), {
@@ -491,7 +491,7 @@ it('opens scoped egress rules from the container menu and sends remove/add witho
     const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send(m) { sent.push(m) }} })
     dashboard.start()
     handlers.onConnectionChange?.(true)
-    handlers.onMessage({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false, containers: {
+    handlers.onMessage({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false, sections: MENU_SECTIONS, containers: {
         'alpha-1': [{id: 'egress', label: 'Egress…', section: 'Network', danger: false, view: 'egress'}],
     }})
     const {wrapper} = await mountContainer(serve(), dashboard)
@@ -555,7 +555,7 @@ it("offers the same opaque restart action in the container title row", async () 
         return {start() {}, stop() {}, send}
     })
     dashboard.start()
-    handlers.onMessage({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, containers: {
+    handlers.onMessage({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, sections: MENU_SECTIONS, containers: {
         "alpha-1": [{id: "restart-title", label: "Restart", section: "Lifecycle", danger: false}],
     }})
     const {wrapper} = await mountContainer(serve(), dashboard)

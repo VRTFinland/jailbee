@@ -12,7 +12,7 @@ import {PROTOCOL_VERSION} from "../protocol"
 import {reloadSettings, updateSettings} from "../settings"
 import type {SocketHandlers} from "../socket"
 import FrontPage from "./FrontPage.vue"
-import {orchestrationView} from "../test-fixtures"
+import {orchestrationView, MENU_SECTIONS} from "../test-fixtures"
 
 function viewWith(name: string, seq: number): FrontPageView {
     return {
@@ -103,7 +103,7 @@ describe("FrontPage", () => {
     it('keeps native touch context menus and hover details out of a pending long press', async () => {
         updateSettings({containerFilter: 'all'})
         const {wrapper, send, message} = setup()
-        message({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false, containers: {'alpha-1': [{id: 'restart', label: 'Restart', section: 'Lifecycle', danger: false}]}})
+        message({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false, sections: MENU_SECTIONS, containers: {'alpha-1': [{id: 'restart', label: 'Restart', section: 'Lifecycle', danger: false}]}})
         await nextTick()
         const link = wrapper.get('[data-container="alpha-1"] .list-row-link')
         await link.trigger('pointerdown', {pointerType: 'touch', button: 0})
@@ -295,7 +295,7 @@ describe("browser container actions", () => {
         document.body.append(wrapper.element)
         const user = userEvent.setup()
         try {
-            message({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, containers: {
+            message({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, sections: MENU_SECTIONS, containers: {
                 "alpha-1": [{id: "opaque-snapshot", label: "Restore snapshot…", section: "More/Snapshots", danger: true}],
             }})
             await nextTick()
@@ -319,7 +319,7 @@ describe("browser container actions", () => {
 
     it("opens More groups and sends their opaque extra-action ids", async () => {
         const {wrapper, message, send} = setup()
-        message({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, containers: {
+        message({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, sections: MENU_SECTIONS, containers: {
             "alpha-1": [{id: "opaque-snapshot", label: "Restore snapshot…", section: "More/Snapshots", danger: true}],
         }})
         await nextTick()
@@ -345,7 +345,7 @@ describe("browser container actions", () => {
 
     it("renders server choices, sends only their id, and reports its completed run", async () => {
         const {wrapper, message, send} = setup()
-        message({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, containers: {
+        message({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, sections: MENU_SECTIONS, containers: {
             "alpha-1": [{id: "opaque-restart", label: "Restart", section: "Lifecycle", danger: false}],
         }})
         await nextTick()
@@ -378,7 +378,7 @@ describe("browser container actions", () => {
 it("opens actions on desktop right-click without navigating and suppresses e-ink notices", async () => {
     updateSettings({displayProfile: "eink"})
     const {wrapper, message} = setup()
-    message({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, containers: {
+    message({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, sections: MENU_SECTIONS, containers: {
         "alpha-1": [{id: "restart", label: "Restart", section: "Lifecycle", danger: false}],
     }})
     await nextTick()

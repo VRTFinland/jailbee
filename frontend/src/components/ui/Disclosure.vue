@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import Icon from "./Icon.vue"
 
-defineProps<{label: string; error?: boolean}>()
+defineProps<{label: string; detail?: string | null; error?: boolean}>()
 const open = defineModel<boolean>("open", {default: false})
 </script>
 
@@ -9,7 +9,8 @@ const open = defineModel<boolean>("open", {default: false})
     <button type="button" class="disclosure ui-state-layer ui-focus-ring" :data-error="error || undefined"
         :aria-expanded="open" @click="open = !open">
         <Icon :name="open ? 'expand' : 'forward'" size="small" />
-        <span>{{ label }}</span>
+        <span v-if="detail" class="disclosure-text"><span class="disclosure-label">{{ label }}</span><span class="disclosure-detail">{{ detail }}</span></span>
+        <span v-else>{{ label }}</span>
     </button>
 </template>
 
@@ -35,6 +36,19 @@ const open = defineModel<boolean>("open", {default: false})
 .disclosure[data-error] {
     border-color: var(--md-error);
     color: var(--md-error);
+}
+.disclosure-text {
+    display: flex;
+    flex-direction: column;
+    gap: var(--md-space-4);
+}
+.disclosure-label {
+    font-family: var(--md-font-body);
+}
+.disclosure-detail {
+    color: var(--md-on-surface-variant);
+    font-family: var(--md-font-mono);
+    font-size: var(--md-type-body-small-size);
 }
 .disclosure span {
     min-width: 0;
