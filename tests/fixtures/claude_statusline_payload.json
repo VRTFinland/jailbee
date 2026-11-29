@@ -1,0 +1,60 @@
+{
+  "session_id": "569e3205-9e79-44d7-8aea-f91ebd716f8c",
+  "transcript_path": "/home/dev/.claude/projects/-home-dev-repo/569e3205-9e79-44d7-8aea-f91ebd716f8c.jsonl",
+  "cwd": "/home/dev/repo",
+  "scratchpad_dir": "/tmp/claude-1000/-home-dev-repo/569e3205-9e79-44d7-8aea-f91ebd716f8c/scratchpad",
+  "effort": {
+    "level": "medium"
+  },
+  "model": {
+    "id": "claude-opus-5-5",
+    "display_name": "Opus 5.5"
+  },
+  "workspace": {
+    "current_dir": "/home/dev/repo",
+    "project_dir": "/home/dev/repo",
+    "added_dirs": []
+  },
+  "version": "2.1.332",
+  "output_style": {
+    "name": "default"
+  },
+  "cost": {
+    "total_cost_usd": 0,
+    "total_duration_ms": 69058,
+    "total_api_duration_ms": 0,
+    "total_lines_added": 0,
+    "total_lines_removed": 0
+  },
+  "context_window": {
+    "total_input_tokens": 197412,
+    "total_output_tokens": 18311,
+    "context_window_size": 1000000,
+    "current_usage": {
+      "input_tokens": 3,
+      "output_tokens": 412,
+      "cache_creation_input_tokens": 1210,
+      "cache_read_input_tokens": 196199
+    },
+    "used_percentage": 20,
+    "remaining_percentage": 80
+  },
+  "exceeds_200k_tokens": false,
+  "fast_mode": false,
+  "thinking": {
+    "enabled": true
+  },
+  "rate_limits": {
+    "five_hour": {
+      "used_percentage": 16,
+      "resets_at": 1795948800
+    },
+    "seven_day": {
+      "used_percentage": 56,
+      "resets_at": 1796151600
+    }
+  },
+  "future_field": {
+    "unknown": true
+  }
+}

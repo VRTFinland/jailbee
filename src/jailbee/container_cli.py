@@ -177,6 +177,14 @@ def notification_hook() -> None:
     raise typer.Exit(main())
 
 
+@hook_app.command("statusline", hidden=True)
+def statusline_hook() -> None:
+    """Record Claude's live context window, then run the user's own statusline."""
+    from jailbee.claude_statusline import main
+
+    raise typer.Exit(main())
+
+
 @agent_app.command()
 def models(
     as_json: Annotated[bool, typer.Option("--json", help="Print machine-readable JSON.")] = False,

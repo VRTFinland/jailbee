@@ -154,10 +154,13 @@ Claude sessions also expose agent usage (other agents leave these values absent)
   shows its context and window with a thin meter. The absolute size is always
   shown, even for a 1M window. Amber means at least 150k tokens or 70% full;
   red means at least 300k tokens or 90% full, whichever threshold is stricter.
-  A `[1m]` model suffix on the process command line selects 1M; otherwise the
+  The window is the one Claude Code itself reports to its statusline, recorded
+  by JailBee's managed statusline wrapper (so an alias such as `--model opus`
+  that resolves to 1M shows 1M). Until
+  the statusline has run, or for a headless session, the window is inferred: a
+  `[1m]` model suffix on the process command line selects 1M; otherwise the
   window is 200k, with a context above 200k implying 1M. If the process cannot
-  be read, only the size is shown unless that inference applies. Environment-only
-  window overrides are not read. Compaction lowers the current context; subagents'
+  be read, only the size is shown unless that inference applies. Compaction lowers the current context; subagents'
   contexts are not added to the parent conversation.
 - **Agent timeline** defaults to details only. A state band covers the same
   ten-minute window as resource history, with the existing waiting/error/working/

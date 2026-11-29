@@ -20,6 +20,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from jailbee import claude_statusline
 from jailbee.accounts.models import (
     RECENT_EVENTS,
     ActivityEvent,
@@ -67,10 +68,40 @@ _TOOL_ARGS = {
 """Which input field says what a tool call is about."""
 
 
-def context_window(tokens: int | None, args: tuple[str, ...] | None) -> int | None:
-    """Infer Claude's window only from observed size or readable launch arguments."""
+def recorded_window(config_home: Path, session_id: str | None) -> int | None:
+    """The window Claude last told JailBee's statusline for this session, or None.
+
+    Written from inside a container (`claude_statusline.record`), so it is read
+    bounded, without following links, and validated.
+    """
+    if session_id is None:
+        return None
+    path = claude_statusline.window_path(config_home, session_id)
+    if path is None:
+        return None
+    raw = read_tail(path, 4096)
+    try:
+        data = json.loads(raw) if raw else None
+    except ValueError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    return claude_statusline.parse_window(data.get("context_window_size"))
+
+
+def context_window(
+    tokens: int | None, args: tuple[str, ...] | None, recorded: int | None = None
+) -> int | None:
+    """Claude's window: what it reported (`recorded`), else inferred.
+
+    A recorded window smaller than the observed usage is stale (the session
+    switched model since) and is ignored. Without one, the window is inferred
+    from the observed size or readable launch arguments.
+    """
     if tokens is None:
         return None
+    if recorded is not None and recorded >= tokens:
+        return recorded
     if tokens > 200_000:
         return 1_000_000
     if args is None:

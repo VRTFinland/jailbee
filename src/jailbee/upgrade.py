@@ -651,6 +651,14 @@ UPGRADE_NOTES: tuple[UpgradeNote, ...] = (
         version=(1, 8, 10),
         actions=frozenset({"apply"}),
         reason=(
+            "`jailbee apply` stages the managed Claude statusline that records the live "
+            "context window (and still runs your own statusline); restart Claude to load it"
+        ),
+    ),
+    UpgradeNote(
+        version=(1, 8, 10),
+        actions=frozenset({"apply"}),
+        reason=(
             "`jailbee apply` syncs orchestration skills describing configurable "
             "low-noise inbox followers"
         ),

@@ -10,6 +10,12 @@ PACKAGE_DIR = Path("/opt/jailbee/app/current/jailbee")
 
 
 def main() -> NoReturn:
+    if sys.argv[1:] == ["hook", "statusline"]:
+        # Runs on every statusline refresh: skip the dependency check and the
+        # Typer tree. Standard library only, and never an error on screen.
+        from jailbee.claude_statusline import main as statusline_main
+
+        raise SystemExit(statusline_main())
     error = container_deps.check()
     if error:
         print(error, file=sys.stderr)

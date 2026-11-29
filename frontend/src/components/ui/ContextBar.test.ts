@@ -12,6 +12,13 @@ describe('ContextBar', () => {
         await trigger.trigger('keydown', {key: 'Escape'})
         expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
     })
+    it('shows a 1M session against its 1M window, not 200k', async () => {
+        const wrapper = mount(ContextBar, {props: {context: {context_tokens: 197412, context_window: 1000000, context_level: 'warn'}}})
+        const bar = wrapper.get('[role="progressbar"]')
+        expect(bar.attributes('aria-valuenow')).toBe('20')
+        expect(bar.attributes('aria-valuetext')).toBe('Context 197k / 1M · 20 % · warn')
+        expect(wrapper.get('.context-fill').attributes('style')).toContain('width: 20%')
+    })
     it('hides missing or unknown usage', async () => {
         const wrapper = mount(ContextBar, {props: {context: null}})
         expect(wrapper.find('[role="progressbar"]').exists()).toBe(false)
