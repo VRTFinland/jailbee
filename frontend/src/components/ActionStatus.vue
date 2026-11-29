@@ -2,8 +2,7 @@
 import {computed, provide, watch, onBeforeUnmount} from "vue"
 import {useDashboard} from "../dashboard"
 import {settings} from "../settings"
-import StatusChip from "./ui/StatusChip.vue"
-import Button from "./ui/Button.vue"
+import IconButton from "./ui/IconButton.vue"
 provide("titleBarIconStatus", computed(() => false))
 const dashboard = useDashboard()
 let timeout: ReturnType<typeof setTimeout> | undefined
@@ -15,16 +14,23 @@ onBeforeUnmount(() => clearTimeout(timeout))
 const entries = computed(() => dashboard?.state.actionEntries ?? [])
 const running = computed(() => entries.value.filter(entry => entry.state === 'running').length)
 const attention = computed(() => entries.value.filter(entry => ['awaiting', 'failed', 'interrupted'].includes(entry.state)).length)
+// An empty queue takes no title-bar room: Quick settings > Notifications still opens it.
+const visible = computed(() => !!dashboard && !dashboard.state.actionsDisabled
+    && (entries.value.length > 0 || (dashboard.state.commandQuestions?.length ?? 0) > 0))
+const count = computed(() => attention.value || running.value)
+const summary = computed(() => `Actions: ${running.value} running, ${attention.value} need attention`)
 </script>
 <template>
-    <span v-if="dashboard && !dashboard.state.actionsDisabled" class="action-status">
-        <Button aria-label="Open action queue" @click="dashboard.state.questionQueueOpen = true">
-        <StatusChip :label="`${running} running · ${attention} need attention`" :aria-label="`Actions: ${running} running, ${attention} need attention`" :status="attention ? 'error' : 'running'" />
-        </Button>
-        <span v-if="dashboard.state.actionNotice && settings.displayProfile !== 'eink'" class="action-notice" role="status">{{ dashboard.state.actionNotice }}</span>
+    <span v-if="visible" class="action-status" :title="summary">
+        <IconButton :icon="attention ? 'error' : running ? 'running' : 'success'" :variant="attention ? 'error' : running ? 'tonal' : 'text'"
+            label="Open action queue" @click="dashboard!.state.questionQueueOpen = true" />
+        <span class="badge" role="img" :aria-label="summary" :data-hidden="count ? undefined : true">{{ count || '' }}</span>
     </span>
+    <span v-if="dashboard && !dashboard.state.actionsDisabled && dashboard.state.actionNotice && settings.displayProfile !== 'eink'" class="action-notice" role="status">{{ dashboard.state.actionNotice }}</span>
 </template>
 <style scoped>
-.action-status { display: inline-flex; align-items: center; gap: var(--md-space-8); }
+.action-status { position: relative; display: inline-flex; flex: none; }
+.badge { position: absolute; top: 0; right: 0; min-width: var(--md-space-16); padding-inline: var(--md-space-4); box-sizing: border-box; text-align: center; border-radius: var(--md-shape-full); background: var(--md-primary); color: var(--md-on-primary); font-size: var(--md-type-label-small-size); pointer-events: none; }
+.badge[data-hidden] { width: 0; min-width: 0; padding: 0; overflow: hidden; }
 .action-notice { position: fixed; bottom: var(--md-space-16); inset-inline: var(--md-space-16); padding: var(--md-space-12) var(--md-space-16); border-radius: var(--md-shape-medium); background: var(--md-primary-container); color: var(--md-on-primary-container); border: var(--md-hairline) solid var(--md-outline); z-index: var(--md-layer-raised); }
 </style>

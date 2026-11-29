@@ -292,12 +292,55 @@ def test_card_selection_runs_one_bulk_batch_through_real_socket(
     expect(queue.get_by_text("alpha-two · From this browser", exact=True)).to_be_visible()
 
 
-def test_default_policy_hides_card_actions(server: E2EServer, page: Page) -> None:
+def test_default_policy_offers_card_actions_without_an_idle_queue_badge(
+    server: E2EServer, page: Page
+) -> None:
+    # remote.web defaults to commands.mode full, as remote.ssh does.
+    server.push(snapshot("alpha-one"))
+    log_in_with_pin(page, server.url, server.pin.current)
+    expect(page.locator('[data-container="alpha-one"]')).to_be_visible()
+    expect(page.get_by_role("button", name="Actions for alpha-one", exact=True)).to_have_count(1)
+    # An empty queue takes no title-bar room; Quick settings > Notifications opens it.
+    expect(page.get_by_role("button", name="Open action queue", exact=True)).to_have_count(0)
+
+
+def test_disabled_policy_hides_card_actions(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server(
+        action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="disabled"))
+    )
     server.push(snapshot("alpha-one"))
     log_in_with_pin(page, server.url, server.pin.current)
     expect(page.locator('[data-container="alpha-one"]')).to_be_visible()
     expect(page.get_by_role("button", name="Actions for alpha-one", exact=True)).to_have_count(0)
-    expect(page.get_by_label("Actions: 0 running, 0 need attention", exact=True)).to_have_count(0)
+    expect(page.get_by_role("button", name="Open action queue", exact=True)).to_have_count(0)
+
+
+def test_phone_queue_badge_is_an_icon_with_a_count(server: E2EServer, page: Page) -> None:
+    page.set_viewport_size({"width": 360, "height": 800})
+    log_in_with_pin(page, server.url, server.pin.current)
+    for entry_id, state in ((1, "running"), (2, "running"), (3, "failed")):
+        server.snapshots.only.entries[entry_id] = ActionEntry(
+            entry_id,
+            ["restart", "alpha-one"],
+            "/repos/alpha",
+            "alpha-one",
+            "terminal-id",
+            "none",
+            "/repos/alpha",
+            "alpha",
+            state=state,  # type: ignore[arg-type]  # loop literal widens to str
+            finished=state != "running",
+        )
+    server.push(snapshot("alpha-one"))
+    expect(page.get_by_label("Actions: 2 running, 1 need attention", exact=True)).to_be_visible()
+    trigger = page.get_by_role("button", name="Open action queue", exact=True)
+    box = trigger.bounding_box()
+    assert box is not None and box["width"] <= 48, box
+    assert page.evaluate("document.documentElement.scrollWidth") <= 360
+    trigger.click()
+    expect(page.get_by_role("dialog", name="Actions", exact=True)).to_be_visible()
 
 
 @pytest.mark.parametrize("cancel", [False, True], ids=["answered", "cancelled"])

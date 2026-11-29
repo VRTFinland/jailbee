@@ -4,9 +4,12 @@ The web dashboard is a browser view of the same host state the terminal
 dashboard shows: the front page of repositories and containers, per-repo and
 per-container session lists, and a readable, live-following transcript of an
 agent session. It runs on the host as the current user and comes with every
-install. Reading is available by default. A host-enabled remote command policy
-adds container, repository and bulk actions; agent chat follows that policy
-unless explicitly configured separately.
+install. By default it has the same remote policy as remote SSH: reading plus
+container, repository and bulk actions (`commands.mode: full`) and
+orchestration bounded by the session (`orchestration: ssh`), with host access,
+network widening, mounts and RDP off. Agent chat follows the command policy
+unless explicitly configured separately. See [Run actions](#run-actions) to
+narrow it.
 
 Claude user messages show pasted PNG, JPEG, GIF and WebP images as lazy-loaded
 thumbnails. Open a thumbnail to inspect the full image and close it to return to
