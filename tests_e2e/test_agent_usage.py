@@ -113,8 +113,8 @@ def test_timeline_card_and_details(
         timeline = panel.get_by_role(
             "img", name="Agent timeline: Working, Waiting, Idle. Use arrow keys to inspect."
         )
-        normal_box = timeline.bounding_box()
-        assert normal_box and normal_box["height"] >= 44
+        # Rounded: a fractional offset reads the 44 px box as 43.9999.
+        assert timeline.evaluate("el => Math.round(el.getBoundingClientRect().height)") >= 44
         panel.screenshot(path=tmp_path / "timeline-details.png")
         panel.get_by_text("Agent timeline samples").click()
         expect(panel.get_by_role("table", name="Agent timeline history")).to_contain_text("Waiting")
