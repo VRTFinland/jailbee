@@ -64,6 +64,7 @@ watch([entries, () => settings.displayProfile], () => {
                 <template #trailing>
                     <Button v-if="row.question" variant="text" :aria-label="`Answer pending question: ${row.question.prompt.question}`" @click="dashboard.openQuestion(row.question)">Answer</Button>
                     <Button v-if="row.entry && (row.question ? row.entry.output : row.entry.output || !row.entry.finished || row.kind === 'failed')" variant="text" :aria-label="`Log for ${row.entry.argv.join(' ')}`" @click="showLog(row.entry.entry_id)">Log</Button>
+                    <Button v-else-if="row.entry?.finished && !row.question" variant="text" :aria-label="`Dismiss ${row.title}`" @click="dashboard.dismissActions(row.entry.entry_id)">Dismiss</Button>
                     <Button v-if="row.key === 'refusal'" variant="text" :aria-label="`Dismiss ${row.title}`" @click="dashboard.state.actionNotice = null">Dismiss</Button>
                 </template>
             </ListRow>

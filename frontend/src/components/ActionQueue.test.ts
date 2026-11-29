@@ -37,8 +37,15 @@ describe("Notification sheet", () => {
         expect(panel().attributes('data-placement')).toBe('drawer')
         expect(titles()).toEqual(['Merge child-3?', 'destroy feat-x', 'fork review-2', 'git pull child-1'])
         const actions = panel().findAll('.notification-row').map(row => row.findAll('.list-row-trailing button').map(button => button.text()))
-        expect(actions).toEqual([['Answer'], ['Log'], ['Log'], []])
+        expect(actions).toEqual([['Answer'], ['Log'], ['Log'], ['Dismiss']])
         expect(panel().get('.notification-row:nth-child(3)').text()).toContain('disk quota')
+    })
+
+    it("dismisses a finished entry without output from its row", async () => {
+        const {panel, sent} = sheet()
+        await flushPromises()
+        await panel().get('[aria-label="Dismiss git pull child-1"]').trigger('click')
+        expect(sent.at(-1)).toMatchObject({type: 'dismiss_actions', entry_id: 3})
     })
 
     it("keeps an awaiting entry's log beside its Answer", async () => {
