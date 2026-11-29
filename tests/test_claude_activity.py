@@ -5,8 +5,8 @@ every test works under `tmp_path`."""
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
 import os
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
