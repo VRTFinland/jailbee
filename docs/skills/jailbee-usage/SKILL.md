@@ -585,12 +585,13 @@ host target branch, except for a PR-bound container, which compares with the
 PR head the host last fetched (↑ = push needed, ↓ = someone else pushed; cells
 marked dim `pr`, or yellow `pr?` when that ref is missing and the host branch
 stands in). A successful PR push to its own head branch updates that ref
-immediately, before the next git-status refresh. An orchestration child or fork
-compares with its parent
-container ahead of any PR (↑ = commits not yet imported, ↓ = parent commits it
-lacks; dim `⑂`, or yellow `⑂?` when the parent is stopped or not yet seen by the
-dashboard and the host branch stands in; plain `jb ls` has no gather pass, so a
-PR-bound child keeps its PR head there and others show `⑂?`). Equal trees can still have
+immediately, before the next git-status refresh. An orchestration child
+compares with its orchestrator ahead of any PR (↑ = commits not yet imported,
+↓ = orchestrator commits it lacks; dim `⑂`, or yellow `⑂?` when the
+orchestrator is stopped or not yet seen by the dashboard and the host branch
+stands in; plain `jb ls` has no gather pass, so a PR-bound child keeps its PR
+head there and others show `⑂?`). A fork (`jailbee fork`) is not a child: it
+follows its own PR head or host branch, never its fork source. Equal trees can still have
 nonzero commit counts. Stopped and mount-mode containers show `—` in the git
 columns.
 

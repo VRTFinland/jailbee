@@ -180,7 +180,7 @@ def test_a_child_syncs_with_its_parent_ahead_of_a_pr_binding(mocker, tmp_path):
     rev_parse.assert_not_called()
 
 
-def test_a_fork_without_a_last_import_counts_up_from_its_fork_pin(mocker, tmp_path):
+def test_a_forked_child_without_a_last_import_counts_up_from_its_fork_pin(mocker, tmp_path):
     from jailbee.host_target import ParentHead, SyncInputs, resolve_sync_target
 
     rev_parse = mocker.patch("jailbee.git.rev_parse", return_value="pin-sha")

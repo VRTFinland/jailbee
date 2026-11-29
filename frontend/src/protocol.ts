@@ -103,6 +103,23 @@ export type LoadLevel = "ok" | "mid" | "hi"
 export type ContextLevel = "ok" | "warn" | "high"
 export interface CardContext {context_tokens: number; context_window: number | null; context_level: ContextLevel}
 
+export type SyncTargetKind = "host" | "orchestrator" | "pr"
+/** The terminal dashboard's SYNC column as facts (see `CardGit` in protocol.py). */
+export interface CardGit {
+    ahead: number | null
+    behind: number | null
+    /** The preferred sync target's kind; with `fallback` the host branch stands in for it. */
+    target?: SyncTargetKind | null
+    fallback?: boolean
+    /** Committed-tree diff against the target: "+12 -3" or "clean". */
+    diff?: string | null
+    /** Sentence naming what is compared, e.g. "vs PR #7 head". */
+    ref_label?: string | null
+    /** Counts against the host branch whatever the sync target. */
+    host_ahead?: number | null
+    host_behind?: number | null
+}
+
 export interface ContainerCardData {
     history?: HistorySample[]
     sessions: {agent: string; state: string; activity_age_seconds: number | null; session_id?: string | null; latest_task?: string | null; context_tokens?: number | null; context_window?: number | null; context_level?: ContextLevel | null}[]
@@ -111,7 +128,7 @@ export interface ContainerCardData {
     cache_read_tokens?: number | null
     cpu: {percent: number | null; limit_cores: number | null; load_level: LoadLevel}
     memory: {used_bytes: number | null; limit_bytes: number | null; load_level: LoadLevel}
-    git: {ahead: number | null; behind: number | null}
+    git: CardGit
     pr?: {number: number; state: "open" | "draft" | "merged" | "closed" | null} | null
     inbox_unread?: number | null
     warnings?: {kind: "conflict" | "failed_job"; label: string}[]

@@ -1248,12 +1248,14 @@ def test_listing_gives_pr_bound_containers_their_pr_head_as_the_sync_target(
     assert sorted(pr_reads) == ["refs/jailbee/pr/12/head", "refs/jailbee/pr/13/head"]
 
 
-def test_listing_gives_children_and_forks_their_parent_as_the_sync_target(
+def test_listing_gives_orchestrated_children_their_orchestrator_as_the_sync_target(
     make_cfg, tmp_path, mocker
 ):
-    """A child (even a pr-kind one) and a fork compare with their parent's
-    HEAD from the previous pass; a stopped or unseen parent falls back to the
-    host branch, marked."""
+    """A child (even a pr-kind one, even one forked from its orchestrator)
+    compares with its orchestrator's HEAD from the previous pass; a stopped
+    or unseen orchestrator falls back to the host branch, marked. A fork is
+    an independent line of work: it compares with its own target branch (its
+    PR head when PR-bound), never with its fork source."""
     from jailbee.host_target import ParentHead, TargetSnapshot
 
     repo = tmp_path / "myrepo"
@@ -1261,6 +1263,7 @@ def test_listing_gives_children_and_forks_their_parent_as_the_sync_target(
     cfg = make_cfg(repo)
     spawned = "user.jailbee.spawned_by"
     last_import = "user.jailbee.orchestration.last_import"
+    fork_of = "user.jailbee.fork_of"
     rd = {"user.jailbee.repo_dir": "/repo"}
     incus = MagicMock()
     incus.list_containers.return_value = [
@@ -1275,15 +1278,27 @@ def test_listing_gives_children_and_forks_their_parent_as_the_sync_target(
                 "user.jailbee.pr": "12",
             },
         ),
-        _container(name="myrepo-fork", user_config={**rd, "user.jailbee.fork_of": "myrepo-orch"}),
+        _container(
+            name="myrepo-forkkid",
+            user_config={**rd, spawned: "myrepo-orch", fork_of: "myrepo-orch"},
+        ),
+        _container(name="myrepo-fork", user_config={**rd, fork_of: "myrepo-orch"}),
+        _container(
+            name="myrepo-prfork",
+            user_config={**rd, fork_of: "myrepo-orch", "user.jailbee.pr": "12"},
+        ),
         _container(name="myrepo-orphan", user_config={**rd, spawned: "myrepo-off"}),
-        _container(name="myrepo-unseen", user_config={**rd, "user.jailbee.fork_of": "myrepo-gone"}),
+        _container(name="myrepo-unseen", user_config={**rd, spawned: "myrepo-gone"}),
+        _container(name="myrepo-gonefork", user_config={**rd, fork_of: "myrepo-gone"}),
     ]
     host = TargetSnapshot(cfg.default_branch, "host-sha", "local", "refs/x", "equal")
     mocker.patch("jailbee.lifecycle.resolve_target", return_value=host)
-    rev_parse = mocker.patch(
+    mocker.patch(
         "jailbee.git.rev_parse",
-        side_effect=lambda _root, ref: {"refs/jailbee/fork/HEAD": "pin-sha"}.get(ref),
+        side_effect=lambda _root, ref: {
+            "refs/jailbee/forkkid/HEAD": "pin-sha",
+            "refs/jailbee/pr/12/head": "pr-sha",
+        }.get(ref),
     )
     probe = mocker.patch("jailbee.lifecycle.probe_many_parallel", return_value={})
     mocker.patch("jailbee.lifecycle.get_head_sha", return_value=None)
@@ -1299,7 +1314,7 @@ def test_listing_gives_children_and_forks_their_parent_as_the_sync_target(
     )
 
     sync = probe.call_args.kwargs["sync_by_name"]
-    kid, fork = sync["myrepo-kid"], sync["myrepo-fork"]
+    kid, forkkid = sync["myrepo-kid"], sync["myrepo-forkkid"]
     assert (kid.kind, kid.label, kid.sha, kid.ahead_sha, kid.seen_at) == (
         "parent",
         "orch",
@@ -1307,11 +1322,15 @@ def test_listing_gives_children_and_forks_their_parent_as_the_sync_target(
         "imported-sha",
         50.0,
     )
-    assert (fork.kind, fork.sha, fork.ahead_sha) == ("parent", "orch-sha", "pin-sha")
+    assert (forkkid.kind, forkkid.sha, forkkid.ahead_sha) == ("parent", "orch-sha", "pin-sha")
     for name, parent in (("myrepo-orphan", "off"), ("myrepo-unseen", "gone")):
         t = sync[name]
         assert (t.kind, t.sha, t.fallback, t.parent) == ("host", "host-sha", True, parent)
-    assert "refs/jailbee/pr/12/head" not in [c.args[1] for c in rev_parse.call_args_list]
+    for name in ("myrepo-fork", "myrepo-gonefork"):
+        t = sync[name]
+        assert (t.kind, t.sha, t.fallback, t.parent) == ("host", "host-sha", False, None)
+    prfork = sync["myrepo-prfork"]
+    assert (prfork.kind, prfork.sha, prfork.parent) == ("pr", "pr-sha", None)
 
 
 def test_all_repos_uses_foreign_config_and_never_reads_excluded_or_orphan_refs(
@@ -13346,9 +13365,9 @@ def test_sync_columns_mark_a_child_comparing_with_its_parent_and_its_fallback():
     assert "[dim]⑂[/dim]" in specs["sync"].cell(child)
     assert _plain(specs["ahead_count"].cell(orphan)) == "2"
     assert "[yellow]⑂?[/yellow]" in specs["sync"].cell(orphan)
-    assert sync_target_text(child.git_status) == "vs parent orch"
+    assert sync_target_text(child.git_status) == "vs orchestrator orch"
     assert sync_target_text(orphan.git_status) == (
-        "vs host branch main (parent orch not running or not seen yet)"
+        "vs host branch main (orchestrator orch not running or not seen yet)"
     )
 
 
@@ -13595,6 +13614,7 @@ def test_sync_target_text_names_the_no_pass_case_truthfully():
 def test_plain_ls_gives_a_pr_child_its_pr_head_not_the_parent_fallback(make_cfg, tmp_path, mocker):
     from jailbee.host_target import TargetSnapshot
     from jailbee.lifecycle import ContainerInfo, _sync_targets
+    from jailbee.orchestration.view import ChildView
 
     cfg = make_cfg(tmp_path)
     mocker.patch("jailbee.git.rev_parse", return_value="pr-sha")
@@ -13606,7 +13626,7 @@ def test_plain_ls_gives_a_pr_child_its_pr_head_not_the_parent_fallback(make_cfg,
         None,
         repo="myrepo",
         pr_number=12,
-        fork_of="myrepo-orch",
+        child=ChildView("myrepo-orch", "working", (), False, ()),
     )
     host = TargetSnapshot(cfg.default_branch, "host-sha", "local", "refs/x", "equal")
     targets = _sync_targets(
