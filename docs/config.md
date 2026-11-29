@@ -3812,8 +3812,11 @@ keys are the same as `remote.ssh`'s
 `mount_roots`, `mounts`, `orchestration`, `network`, `rdp`, `agent_chat`) and mean
 the same, see [`remote.ssh`](#remotessh) and
 [Remote policy](security.md#remote-policy). The policy defaults are the same as
-`remote.ssh`'s, except that `restrict_host` cannot be turned off: commands and
-agent chat are on, host access, mounts, network widening and RDP are off.
+`remote.ssh`'s, except that `restrict_host` cannot be turned off: commands
+(`commands.mode: full`), agent chat and orchestration bounded by the session
+(`orchestration: ssh`) are on; host access, mounts, network widening and RDP
+are off. As under `remote.ssh`, a `commands` block written without `mode`
+means `disabled`.
 
 Server keys:
 

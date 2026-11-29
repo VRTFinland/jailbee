@@ -13,17 +13,20 @@ watch(() => dashboard?.state.actionNotice, notice => {
 onBeforeUnmount(() => clearTimeout(timeout))
 const entries = computed(() => dashboard?.state.actionEntries ?? [])
 const running = computed(() => entries.value.filter(entry => entry.state === 'running').length)
-const attention = computed(() => entries.value.filter(entry => ['awaiting', 'failed', 'interrupted'].includes(entry.state)).length)
+const questions = computed(() => dashboard?.state.commandQuestions ?? [])
+// A pending question whose entry has not arrived yet still needs attention.
+const attention = computed(() => entries.value.filter(entry => ['awaiting', 'failed', 'interrupted'].includes(entry.state)).length
+    + questions.value.filter(question => !entries.value.some(entry => entry.entry_id === question.entry_id && entry.state === 'awaiting')).length)
 // An empty queue takes no title-bar room: Quick settings > Notifications still opens it.
-const visible = computed(() => !!dashboard && !dashboard.state.actionsDisabled
-    && (entries.value.length > 0 || (dashboard.state.commandQuestions?.length ?? 0) > 0))
+const visible = computed(() => !!dashboard && !dashboard.state.actionsDisabled && (entries.value.length > 0 || questions.value.length > 0))
+const tone = computed(() => attention.value ? {icon: 'error', variant: 'error'} as const
+    : running.value ? {icon: 'running', variant: 'tonal'} as const : {icon: 'success', variant: 'text'} as const)
 const count = computed(() => attention.value || running.value)
 const summary = computed(() => `Actions: ${running.value} running, ${attention.value} need attention`)
 </script>
 <template>
-    <span v-if="visible" class="action-status" :title="summary">
-        <IconButton :icon="attention ? 'error' : running ? 'running' : 'success'" :variant="attention ? 'error' : running ? 'tonal' : 'text'"
-            label="Open action queue" @click="dashboard!.state.questionQueueOpen = true" />
+    <span v-if="visible" class="action-status">
+        <IconButton :icon="tone.icon" :variant="tone.variant" label="Open action queue" @click="dashboard!.state.questionQueueOpen = true" />
         <span class="badge" role="img" :aria-label="summary" :data-hidden="count ? undefined : true">{{ count || '' }}</span>
     </span>
     <span v-if="dashboard && !dashboard.state.actionsDisabled && dashboard.state.actionNotice && settings.displayProfile !== 'eink'" class="action-notice" role="status">{{ dashboard.state.actionNotice }}</span>

@@ -334,11 +334,16 @@ def test_phone_queue_badge_is_an_icon_with_a_count(server: E2EServer, page: Page
             finished=state != "running",
         )
     server.push(snapshot("alpha-one"))
-    expect(page.get_by_label("Actions: 2 running, 1 need attention", exact=True)).to_be_visible()
+    badge = page.get_by_label("Actions: 2 running, 1 need attention", exact=True)
+    expect(badge).to_be_visible()
+    # Attention outranks running in the visible count.
+    expect(badge).to_have_text("1")
     trigger = page.get_by_role("button", name="Open action queue", exact=True)
     box = trigger.bounding_box()
     assert box is not None and box["width"] <= 48, box
     assert page.evaluate("document.documentElement.scrollWidth") <= 360
+    menu = page.locator(".title-bar").get_by_role("button", name="Quick settings").bounding_box()
+    assert menu is not None and menu["x"] + menu["width"] <= 360, menu
     trigger.click()
     expect(page.get_by_role("dialog", name="Actions", exact=True)).to_be_visible()
 

@@ -224,7 +224,8 @@ and desktop drawers use the shared level-2 elevation in light/dark. Under
   badge, never a worded chip: phone title bars cannot spare the width. It is
   absent while the queue is empty (Quick settings > Notifications still opens
   it); the badge counts entries needing attention, otherwise running ones, and
-  the tooltip and accessible name of the badge carry both counts.
+  the badge's accessible name carries both counts. A pending question with no
+  entry yet counts as needing attention.
 - The front page supplies `ContainerFilter` in the title bar's default slot:
   a labelled icon-and-word menu using the same browser preference as the View
   controls in QuickSettings. Other pages leave that slot empty. QuickSettings puts context rows first, then

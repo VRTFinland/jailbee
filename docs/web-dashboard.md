@@ -317,8 +317,8 @@ such as Stop all are hidden entirely if they could touch repositories excluded
 from this browser's current scope, including their output and questions.
 
 While the queue holds entries or questions, a title-bar icon opens it; its
-badge counts actions needing attention, otherwise running actions, and its
-tooltip gives both. An empty queue shows no title-bar icon; **Notifications**
+badge counts actions needing attention, otherwise running actions; its
+accessible name gives both counts. An empty queue shows no title-bar icon; **Notifications**
 in Quick settings opens it. The queue is shared, a desktop drawer or phone sheet.
 Each entry names its command, target, origin device and state. Expand it for
 live output; dismiss a finished entry or clear finished entries together.
