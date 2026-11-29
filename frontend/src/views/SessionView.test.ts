@@ -172,7 +172,8 @@ describe("SessionView", () => {
         const {wrapper} = await mountSession(fetchMock)
         await wrapper.get('a[data-container-file]').trigger('click')
         await flushPromises()
-        expect(getByRole(document.body, 'alert').textContent).toBe(message)
+        // The always-rendered composer may show its own unavailable reason; scope to the file panel.
+        expect(getByRole(getByRole(document.body, 'dialog'), 'alert').textContent).toBe(message)
     })
 
     it("renders an image-only user entry without an empty prose box", async () => {

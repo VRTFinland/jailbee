@@ -38,10 +38,11 @@ from jailbee.state_service.protocol import UserNotification
 # 21 removes web tree glyphs and adds session context, build IDs and answers.
 # 22 adds service-produced user notifications, scoped resolution and generic
 #    per-connection notification visibility.
-# 23 pages transcripts tail first and fetches thinking text and tool inputs on
+# 23 adds menu item icon keys and menu section descriptors.
+# 24 pages transcripts tail first and fetches thinking text and tool inputs on
 #    expand: thinking entries carry ``redacted`` instead of ``html``, tool calls
 #    no ``input_html``, and raw ``text`` only where the browser reads it.
-PROTOCOL_VERSION = 23
+PROTOCOL_VERSION = 24
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -172,6 +173,7 @@ class ActionMenus(_Message):
     containers: dict[str, list[dict[str, str | bool]]] | None = None
     repositories: dict[str, list[dict[str, str | bool]]] | None = None
     global_actions: list[dict[str, str | bool]] | None = None
+    sections: list[dict[str, str]] | None = None
 
 
 class ActionStarted(_Message):

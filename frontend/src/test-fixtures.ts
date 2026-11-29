@@ -1,4 +1,18 @@
-import type {FrontPageView} from "./protocol"
+import type {FrontPageView, MenuSection} from "./protocol"
+
+/** The server's menu section descriptors (`jailbee.web.menu_layout.SECTIONS`). */
+export const MENU_SECTIONS: MenuSection[] = [
+    {path: "Git", label: "Git", icon: "git", kind: "group"},
+    {path: "PR", label: "PR", icon: "pull-request", kind: "submenu"},
+    {path: "Network", label: "Network", icon: "network", kind: "submenu"},
+    {path: "More", label: "More", icon: "more", kind: "submenu"},
+    {path: "More/Snapshots", label: "Snapshots", icon: "snapshot", kind: "submenu"},
+    {path: "More/Services", label: "Services", icon: "service", kind: "submenu"},
+    {path: "More/Mounts", label: "Mounts", icon: "mount", kind: "submenu"},
+    {path: "More/Orchestration", label: "Orchestration", icon: "orchestration", kind: "submenu"},
+    {path: "More/Autostart", label: "Autostart", icon: "autostart", kind: "submenu"},
+    {path: "Lifecycle", label: "Lifecycle", icon: "lifecycle", kind: "group"},
+]
 
 /** A deliberately out-of-peer-order orchestration snapshot from the web protocol. */
 export function orchestrationView(): FrontPageView {
