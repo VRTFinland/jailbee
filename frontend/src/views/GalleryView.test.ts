@@ -126,7 +126,11 @@ describe("GalleryView", {timeout: 30_000}, () => {
     it("shows the bundled dashboard icon inventory in every theme and profile", () => {
         const names = ["theme-toggle", "palette-toggle", "pin", "cpu", "memory", "collapse-content", "expand-content", "edit-square", "lock", "globe", "active", "all", "chat", "question", "menu", "back", "forward", "delete", "close", "expand", "collapse", "page-up", "page-down",
             "jump", "start", "end", "settings", "add", "remove", "waiting", "working", "idle", "error",
-            "running", "stopped", "booting", "autostart", "job", "success", "failure"]
+            "running", "stopped", "booting", "autostart", "job", "success", "failure",
+            "outbox", "delete-sweep", "open-in-new", "upload", "link", "link-off", "sync", "merge", "download", "alt-route",
+            "difference", "fork", "commit", "edit", "key", "smart-toy", "shield", "lock-open", "restart", "history", "article",
+            "save", "photo-camera", "dns", "hard-drive", "eject", "hub", "more-horiz", "build", "stethoscope", "data-usage",
+            "layers", "group", "notifications", "help", "logout", "keyboard", "deployed-code", "folder-open", "call-split"]
         const wrapper = mountGallery()
         for (const panel of wrapper.findAll("section[data-palette][aria-label]")) {
             const icons = panel.findAll('.group').find(group => group.get('.group-title').text() === 'Icons')!.findAll('[role="img"]').map((icon) => icon.attributes("aria-label"))

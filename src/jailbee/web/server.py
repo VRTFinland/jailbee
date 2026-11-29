@@ -100,7 +100,15 @@ def serve(
                 "then restart the server to see a PIN."
             )
     http = uvicorn.Server(
-        uvicorn.Config(app, host=config.listen, port=config.port, log_level="info")
+        uvicorn.Config(
+            app,
+            host=config.listen,
+            port=config.port,
+            log_level="info",
+            # Compress WebSocket messages (permessage-deflate) where the
+            # browser offers it: snapshots and transcript appends are JSON.
+            ws_per_message_deflate=True,
+        )
     )
 
     def stop_server(_new_version: str) -> None:

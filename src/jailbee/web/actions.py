@@ -29,6 +29,7 @@ from jailbee.dashboard.questions import QuestionRouter
 from jailbee.remote_ssh.router import RouteError
 from jailbee.state_service.protocol import RunAction, RunActionBatch
 from jailbee.web import auth_admin
+from jailbee.web.menu_layout import DANGER_VERBS, icon_key, section, section_descriptors
 from jailbee.web.protocol import (
     ActionMenus,
     ActionOutput,
@@ -47,34 +48,6 @@ from jailbee.web.protocol import (
 if TYPE_CHECKING:
     from jailbee.web.context import WebContext
     from jailbee.web.protocol import DismissActions, RunMenuItem
-
-
-def section(verb: str) -> str:
-    if verb == "extra:restart-with":
-        return "Lifecycle"
-    if verb.startswith("extra:"):
-        group = verb.split(":")[1]
-        label = {
-            "snapshot": "Snapshots",
-            "service": "Services",
-            "mount": "Mounts",
-            "unmount": "Mounts",
-            "orchestration": "Orchestration",
-            "autostart-profile": "Autostart",
-            "autostart-rerun": "Autostart",
-            "autostart-status": "Autostart",
-            "autostart-cancel": "Autostart",
-        }.get(group)
-        return f"More/{label}" if label else "More"
-    if verb in {"start", "restart", "stop", "destroy", "freeze", "unfreeze"}:
-        return "Lifecycle"
-    if verb.startswith(("git ", "merge", "fork")):
-        return "Git"
-    if verb.startswith("pr "):
-        return "PR"
-    if verb.startswith("net "):
-        return "Network"
-    return "More"
 
 
 class BrowserActions:
@@ -183,18 +156,11 @@ class BrowserActions:
                     "id": item_id,
                     "label": label,
                     "section": section(verb) if kind == "container" else "",
-                    "danger": verb
-                    in {
-                        "destroy",
-                        "prune",
-                        "global-stop-all",
-                        "outbox clear",
-                        "extra:snapshot:restore",
-                        "extra:snapshot:delete",
-                        "extra:autostart-cancel",
-                        "extra:orchestration:revoke",
-                    },
+                    "danger": verb in DANGER_VERBS,
                 }
+                icon = icon_key(verb)
+                if icon is not None:
+                    item["icon"] = icon
                 view = {
                     "global-accounts": "accounts",
                     "global-queue": "notifications",
@@ -225,6 +191,7 @@ class BrowserActions:
             containers=containers or None,
             repositories=repositories or None,
             global_actions=global_actions or None,
+            sections=section_descriptors(),
         )
 
     def filtered(

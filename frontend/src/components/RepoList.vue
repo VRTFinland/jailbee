@@ -12,12 +12,13 @@ import {cardStatus} from "./ui/status"
 import type {ContainerRow} from "../protocol"
 import {useDashboard} from "../dashboard"
 import Menu from "./ui/Menu.vue"
+import {actionMenuEntries} from "./ui/menuTree"
 import IconButton from "./ui/IconButton.vue"
 
 const dashboard = useDashboard()
 const route = useRoute()
 function repoItems(prefix: string) {
-    return (dashboard?.state.repositoryMenus[prefix] ?? []).map(item => ({value: item.id, label: item.label, variant: item.danger ? 'danger' as const : undefined}))
+    return actionMenuEntries(dashboard?.state.repositoryMenus[prefix] ?? [], dashboard?.state.menuSections)
 }
 
 const props = withDefaults(defineProps<{
@@ -89,9 +90,7 @@ const repos = computed(() => {
     if (typeof route.query.details === 'string') visible.add(route.query.details)
     return ordered.value.map(repo => ({...repo,
         containers: repo.containers.filter(row => (!props.showHeadings && expanded.value[repo.prefix]) || visible.has(row.name)),
-    })).filter(repo => repo.containers.length > 0 || (!props.showHeadings && quiet.value[repo.prefix].count > 0)
-        || (ordered.value.find(original => original.prefix === repo.prefix)?.containers.length === 0
-            && !dashboard?.state.actionsDisabled && repoItems(repo.prefix).length > 0))
+    })).filter(repo => repo.containers.length > 0 || (!props.showHeadings && quiet.value[repo.prefix].count > 0))
 })
 function families(rows: ContainerRow[]) {
     const names = new Set(rows.map(row => row.name))

@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.types import Scope
 
 from jailbee.web.context import WebContext, WebDeps
@@ -25,6 +26,11 @@ from jailbee.web.routes import (
 from jailbee.web.security_headers import SecurityHeaders
 
 __all__ = ["WebDeps", "create_app"]
+
+GZIP_MINIMUM_BYTES = 1024
+GZIP_LEVEL = 6
+"""Level 6 keeps most of level 9's ratio at a fraction of its time on a
+multi-megabyte transcript."""
 
 
 class DashboardStaticFiles(StaticFiles):
@@ -44,7 +50,9 @@ def create_app(deps: WebDeps) -> FastAPI:
     app at ``/`` when ``deps.static_dir`` is given. FastAPI's generated docs
     are off: nothing beyond the login endpoints is reachable unauthenticated.
     Every request passes `OriginGuard` (cross-site WebSocket and DNS rebinding)
-    and every response gets `SecurityHeaders`.
+    and every response gets `SecurityHeaders`. Responses are gzipped for a
+    browser that accepts it (a large transcript is megabytes of JSON); already
+    compressed types, such as images, are left as they are.
     """
     ctx = WebContext(deps)
 
@@ -72,6 +80,7 @@ def create_app(deps: WebDeps) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.web = ctx
+    app.add_middleware(GZipMiddleware, minimum_size=GZIP_MINIMUM_BYTES, compresslevel=GZIP_LEVEL)
     app.add_middleware(
         OriginGuard,
         policy=HostPolicy.of(

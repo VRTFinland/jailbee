@@ -468,9 +468,9 @@ describe("Sync indicator", () => {
     const git = (extra: Partial<NonNullable<ContainerRow["card"]>["git"]>) =>
         render({...row, card: {...row.card!, git: {ahead: 3, behind: 1, ...extra}}})
     it.each([
-        ["host", "sync-host", "vs host branch dev"],
-        ["orchestrator", "sync-orchestrator", "vs orchestrator orch"],
-        ["pr", "sync-pr", "vs PR #7 head"],
+        ["host", "call-split", "vs host branch dev"],
+        ["orchestrator", "hub", "vs orchestrator orch"],
+        ["pr", "merge", "vs PR #7 head"],
     ] as const)("names a %s target with its icon, counts, diff and ref tooltip", (target, icon, ref) => {
         const card = git({target, fallback: false, diff: "+120 -4", ref_label: ref})
         const sync = card.get('[data-sync]')
@@ -494,7 +494,7 @@ describe("Sync indicator", () => {
         const card = git({target: "orchestrator", fallback: true, diff: "+1 -1", ref_label: ref})
         const sync = card.get('[data-sync]')
         expect(sync.attributes("data-fallback")).toBe("true")
-        expect(sync.findComponent({name: 'Icon'}).props('name')).toBe("sync-orchestrator")
+        expect(sync.findComponent({name: 'Icon'}).props('name')).toBe("hub")
         expect(sync.get('.sync-fallback').text()).toBe("?")
         expect(sync.attributes("title")).toBe(ref)
         card.unmount()

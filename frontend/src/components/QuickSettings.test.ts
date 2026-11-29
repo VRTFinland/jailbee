@@ -8,6 +8,7 @@ import {reloadSettings, settings} from "../settings"
 import QuickSettings from "./QuickSettings.vue"
 import {DASHBOARD, Dashboard} from "../dashboard"
 import IconButton from "./ui/IconButton.vue"
+import {ICON_PATHS} from "./ui/material-symbols/paths"
 
 
 const mounted: {unmount(): void}[] = []
@@ -41,6 +42,31 @@ describe("Quick settings", () => {
         await wrapper.findAll('button').find(button => button.text() === 'Container actions')!.trigger('click')
         await wrapper.findAll('button').find(button => button.text() === 'Stop')!.trigger('click')
         expect(run).toHaveBeenCalledWith('opaque-stop')
+    })
+    it("draws an icon on every global, container and fixed row, and none for an unknown key", async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.actionsDisabled = false
+        dashboard.state.globalActions = [
+            {id: 'stop-all', label: 'Stop all…', section: '', danger: true, icon: 'stop-all'},
+            {id: 'odd', label: 'Odd', section: '', danger: false, icon: 'no-such-key'},
+        ]
+        dashboard.state.actionMenus = {box: [{id: 'opaque-restart', label: 'Restart', section: 'Lifecycle', danger: false, icon: 'restart'}]}
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
+        await router.push('/')
+        const wrapper = mount(QuickSettings, {props: {context: 'session', container: 'box'}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        mounted.push(wrapper)
+        await wrapper.get('[aria-label="Quick settings"]').trigger('click')
+        const button = (label: string) => wrapper.findAll('button').find(b => b.text() === label)!
+        const icon = (label: string) => button(label).find('svg path').exists() ? button(label).get('svg path').attributes('d') : undefined
+        expect(icon('Stop all…')).toBe(ICON_PATHS.stopped)
+        expect(icon('Odd')).toBeUndefined()
+        expect(icon('Keyboard shortcuts')).toBe(ICON_PATHS.keyboard)
+        expect(icon('Settings')).toBe(ICON_PATHS.settings)
+        expect(icon('Jump to…')).toBe(ICON_PATHS.jump)
+        expect(icon('More sessions')).toBe(ICON_PATHS.chat)
+        expect(icon('Container actions')).toBe(ICON_PATHS['deployed-code'])
+        await button('Container actions').trigger('click')
+        expect(icon('Restart')).toBe(ICON_PATHS.restart)
     })
     it.each([[true, 'box'], [false, null]] as const)("hides container actions when disabled or unattributed", async (disabled, container) => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))

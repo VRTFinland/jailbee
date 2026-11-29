@@ -18,7 +18,7 @@ import {agentStatus, cardStatus, listStatuses} from "./status"
 import type {IconName} from "./material-symbols/paths"
 
 const HOVER_OPEN_DELAY_MS = 800
-const SYNC_ICONS: Record<SyncTargetKind, IconName> = {host: "sync-host", orchestrator: "sync-orchestrator", pr: "sync-pr"}
+const SYNC_ICONS: Record<SyncTargetKind, IconName> = {host: "call-split", orchestrator: "hub", pr: "merge"}
 function gitLabel(git: CardGit): string {
     const ref = git.ref_label ? ` ${git.ref_label}` : ""
     const diff = git.diff ? `, diff ${git.diff}` : ""

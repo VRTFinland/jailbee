@@ -127,6 +127,7 @@ class StateHub:
         self._subscribers: set[Subscriber] = set()
         self._closer: asyncio.Task[None] | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
+        self._last_known: Snapshot | None = None
 
     @property
     def connected(self) -> bool:
@@ -139,7 +140,20 @@ class StateHub:
         return self._source
 
     def latest(self) -> Snapshot | None:
-        return self._source.latest() if self._source is not None else None
+        latest = self._source.latest() if self._source is not None else None
+        if latest is not None:
+            self._last_known = latest
+        return latest
+
+    def last_known(self) -> Snapshot | None:
+        """The latest snapshot, or else the last one seen before the source closed.
+
+        Only for what rarely changes, such as where a repository's
+        transcripts live: a deep link reads a session with it instead of
+        waiting for a reopened source's first snapshot. Live state comes
+        from `latest` alone.
+        """
+        return self.latest() or self._last_known
 
     def status(self) -> str | None:
         return self._source.status() if self._source is not None else None
@@ -221,6 +235,7 @@ class StateHub:
 
     def _fan_out(self) -> None:
         # Drain exactly once, then retain a copy until each socket consumes it.
+        self.latest()  # remember it for `last_known`
         resolutions = self._source.drain_question_resolutions() if self._source else []
         for subscriber in self._subscribers:
             subscriber.resolutions.extend(resolutions)

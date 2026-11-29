@@ -1,4 +1,5 @@
 import {config, flushPromises, mount} from '@vue/test-utils'
+import {MENU_SECTIONS} from "../test-fixtures"
 import {getByRole} from '@testing-library/dom'
 import {afterEach, expect, it} from 'vitest'
 import {createMemoryHistory, createRouter} from 'vue-router'
@@ -24,7 +25,7 @@ it('offers the card actions in the conversation and displays their shared confir
         {id: 'opaque-stop', label: 'Stop', section: 'Lifecycle', danger: true},
         {id: 'opaque-restart', label: 'Restart', section: 'Lifecycle', danger: false},
     ]
-    handlers.onMessage({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false, containers: {box: items}})
+    handlers.onMessage({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false, sections: MENU_SECTIONS, containers: {box: items}})
     const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})
     await router.push('/')
     const wrapper = mount({components: {ContainerActions, QuickSettings, ActionStatus, CommandQuestions}, template: '<ContainerActions name="box" /><QuickSettings context="session" container="box" /><ActionStatus /><CommandQuestions />'}, {attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})

@@ -81,9 +81,22 @@ def context_window(tokens: int | None, args: tuple[str, ...] | None) -> int | No
 
 
 def one_line(text: str, limit: int) -> str:
-    """Whitespace collapsed, printable characters only, cut to `limit` with `…`."""
-    flat = "".join(ch for ch in " ".join(text.split()) if ch.isprintable())
-    return flat if len(flat) <= limit else flat[: limit - 1] + "…"
+    """Whitespace collapsed, printable characters only, cut to `limit` with `…`.
+
+    Reads a growing prefix of `text` until the result is decided: a tool's
+    argument can be megabytes, the summary a few dozen characters. A prefix's
+    result is a prefix of the whole text's, so once it is longer than `limit`
+    the cut is the same.
+    """
+    size = max(4 * limit, 256)
+    while True:
+        part = text[:size]
+        flat = "".join(ch for ch in " ".join(part.split()) if ch.isprintable())
+        if len(flat) > limit:
+            return flat[: limit - 1] + "…"
+        if size >= len(text):
+            return flat
+        size *= 2
 
 
 def _lines(text: str, limit: int) -> str:
