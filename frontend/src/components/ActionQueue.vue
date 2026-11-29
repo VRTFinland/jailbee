@@ -25,11 +25,12 @@ const chips = computed<{value: NotificationFilter; label: string; count?: number
         {value: 'questions', label: 'Questions', count: summary.questions}, {value: 'failed', label: 'Failed', count: summary.failed}]
 })
 const MARK_LABELS: Record<NotificationKind, string> = {running: 'running', question: 'question', failed: 'failed', done: 'finished'}
-// What the open sheet holds is read: the menu button's dot ignores it.
-watch([rows, () => dashboard?.state.questionQueueOpen], () => {
+// What the open sheet shows is read: the menu button's dot ignores it. Rows
+// the filter hides stay unread.
+watch([shown, () => dashboard?.state.questionQueueOpen], () => {
     if (!dashboard?.state.questionQueueOpen) return
     const seen = new Set(dashboard.state.seenNotifications)
-    const fresh = rows.value.map(seenKey).filter(key => !seen.has(key))
+    const fresh = shown.value.map(seenKey).filter(key => !seen.has(key))
     if (fresh.length) dashboard.state.seenNotifications = [...seen, ...fresh]
 }, {immediate: true})
 function showLog(entry_id: number) {

@@ -128,4 +128,15 @@ describe("Notification sheet", () => {
         await flushPromises()
         expect(dashboard.state.seenNotifications).not.toContain('entry:5:done:done')
     })
+
+    it("marks only the rows its filter shows: opening on Questions leaves a failure unread", async () => {
+        const {dashboard, chip} = sheet(dashboard => { dashboard.state.notificationFilter = 'questions' })
+        await flushPromises()
+        expect(dashboard.state.seenNotifications).not.toContain('entry:2:failed:failed')
+        expect(dashboard.state.seenNotifications).not.toContain('entry:3:done:done')
+        await chip('Failed').trigger('click')
+        await flushPromises()
+        expect(dashboard.state.seenNotifications).toContain('entry:2:failed:failed')
+        expect(dashboard.state.seenNotifications).not.toContain('entry:3:done:done')
+    })
 })
