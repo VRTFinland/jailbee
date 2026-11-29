@@ -1226,9 +1226,10 @@ Git-status columns: **BASE** (base branch), **WT** (uncommitted: `+adds -dels`),
 committed-tree diff), **MERGE** (see below). SYNC's target marker occupies a
 fixed three-terminal-cell slot and appears once per row: dim `pr` for a PR head,
 yellow `pr?` when that ref is missing and the host branch stands in; dim `⑂`
-for a parent target, yellow `⑂?` when the parent cannot be used, and blank for
-the host branch. On parent targets, ↑ means not yet imported and ↓ counts parent
-commits the child lacks. The counts align across visible rows and the variable-
+for an orchestration child's orchestrator, yellow `⑂?` when the orchestrator
+cannot be used, and blank for the host branch (a fork included: it follows its
+own PR head or host branch, not its fork source). On orchestrator targets, ↑
+means not yet imported and ↓ counts orchestrator commits the child lacks. The counts align across visible rows and the variable-
 width diff comes last. Legacy `target_diff`, `ahead_count` and `behind_count`
 fields remain explicitly selectable without markers; MERGE is unmarked too.
 A plain `jailbee ls` has no gather pass, so a PR-bound child keeps its PR head

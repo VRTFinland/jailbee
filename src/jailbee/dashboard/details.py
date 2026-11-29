@@ -349,7 +349,7 @@ def _join_notes(*parts: str) -> str:
 def _target_rows(c: ContainerInfo, now: datetime) -> tuple[GitRow, ...]:
     """One git row per target the container could sync with; none for a plain one.
 
-    A child or fork gets the host-branch row and its parent's ``⑂`` row; a
+    An orchestrated child gets the host-branch row and its orchestrator's ``⑂`` row; a
     PR-bound container the host-branch row and its PR head row. Each row has
     ↑/↓ against that target and the target's short sha; the sync target's
     note says so. A target that could not be resolved (a PR head the host
