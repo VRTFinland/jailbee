@@ -42,7 +42,9 @@ describe("FileDrawer navigation", () => {
         expect(getByRole(document.body, "dialog").getAttribute("aria-modal")).toBeNull()
         await router.push({query: {keep: "yes", file: "/repo/two.md"}})
         await settle()
-        expect(getByRole(document.body, "dialog").getAttribute("aria-modal")).toBe("true")
+        // The restored desktop panel is docked: it never traps the page behind it.
+        expect(getByRole(document.body, "dialog").getAttribute("aria-modal")).toBeNull()
+        expect(getByRole(document.body, "dialog").getAttribute("data-size")).toBe("normal")
         expect(getByRole(document.body, "dialog").getAttribute("aria-labelledby")).toBeTruthy()
         router.back()
         await settle()
@@ -54,6 +56,21 @@ describe("FileDrawer navigation", () => {
         router.forward()
         await settle()
         expect(getByRole(document.body, "dialog", {name: "/repo/one.md"})).toBeTruthy()
+    })
+
+    it("docks without a scrim at normal size and is modal when maximized", async () => {
+        const {router} = await render("/session")
+        await router.push({query: {file: "/repo/one.md"}})
+        await settle()
+        const panel = () => getByRole(document.body, "dialog")
+        expect(panel().getAttribute("data-docked")).toBe("true")
+        expect(panel().getAttribute("aria-modal")).toBeNull()
+        expect(document.body.querySelector(".ui-dialog-scrim")).toBeNull()
+        getByRole(document.body, "button", {name: "Maximize dialog"}).click()
+        await settle()
+        expect(panel().getAttribute("data-docked")).toBeNull()
+        expect(panel().getAttribute("aria-modal")).toBe("true")
+        expect(document.body.querySelector(".ui-dialog-scrim")).not.toBeNull()
     })
 
     it("remembers expanded size but never persists minimization", async () => {

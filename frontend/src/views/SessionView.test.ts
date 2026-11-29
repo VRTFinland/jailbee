@@ -249,14 +249,36 @@ describe("SessionView", () => {
         expect(wrapper.get('[aria-label="Attachments"]').text()).toBe("_foo_bar_.txt")
     })
 
-    it("hides disabled chat controls and status while retaining questions", async () => {
+    it("restores the draft per session after navigating away and back, and clears it on delivery", async () => {
+        const view: TranscriptView = {...transcript, chat: {available: true, code: "available", message: ""}}
+        const fetchMock = vi.fn(async (input: RequestInfo | URL) => String(input).endsWith("/messages") ? jsonResponse(200, {code: "delivered", message: ""}) : jsonResponse(200, view))
+        const first = await mountSession(fetchMock)
+        await first.wrapper.get("textarea").setValue("half written")
+        first.wrapper.unmount()
+        const second = await mountSession(fetchMock)
+        expect((second.wrapper.get("textarea").element as HTMLTextAreaElement).value).toBe("half written")
+        await second.router.push("/repos/alpha/sessions/claude/other")
+        await flushPromises()
+        expect((second.wrapper.get("textarea").element as HTMLTextAreaElement).value).toBe("")
+        await second.router.push("/repos/alpha/sessions/claude/s-1")
+        await flushPromises()
+        expect((second.wrapper.get("textarea").element as HTMLTextAreaElement).value).toBe("half written")
+        await second.wrapper.get('[aria-label="Send message"]').trigger("click")
+        await flushPromises()
+        second.wrapper.unmount()
+        expect(Object.keys(localStorage).filter(key => key.includes("message-draft"))).toEqual([])
+    })
+    it("keeps the composer editable when chat is denied, with the reason, Copy and no answer button", async () => {
         const question = "❓ **Q1** - **Deploy**: Choose.\na) Canary\n➡️ a: Safe"
         const view: TranscriptView = {...transcript, chat: {available: false, code: "permission_denied", message: "Agent chat is disabled"}, entries: [{kind: "assistant", id: "question", timestamp: null, model: "m", html: "<p>Deploy: Choose.</p>", text: question}]}
         const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, view)))
         expect(wrapper.text()).toContain("Deploy: Choose.")
-        expect(wrapper.findComponent({name: "AgentComposer"}).exists()).toBe(false)
-        expect(wrapper.text()).not.toContain("Agent chat is disabled")
-        expect(queryByRole(wrapper.element, "textbox", {name: "Message agent"})).toBeNull()
+        expect(wrapper.findComponent({name: "AgentComposer"}).exists()).toBe(true)
+        expect(wrapper.get(".ui-field-error").text()).toBe("Agent chat is disabled")
+        const field = queryByRole(wrapper.element, "textbox", {name: "Message agent"}) as HTMLTextAreaElement
+        expect(field.disabled).toBe(false)
+        expect(wrapper.find('[aria-label="Copy message"]').exists()).toBe(true)
+        expect(wrapper.get('[aria-label="Send message"]').attributes("disabled")).toBeDefined()
         expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
     })
 
@@ -293,7 +315,7 @@ describe("SessionView", () => {
         const view: TranscriptView = {...transcript, chat: {available: false, code: "busy", message: "Agent busy"}, entries: [{kind: "assistant", id: "question", timestamp: null, model: "m", html: "<p>Choose.</p>", text: "❓ **Q1** - **Deploy**: Choose.\na) Canary\n➡️ a: Safe"}]}
         const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, view)))
         await wrapper.get('[aria-label="Write message"]').trigger("click")
-        expect(wrapper.get('textarea').attributes("disabled")).toBeDefined()
+        expect(wrapper.get('textarea').attributes("disabled")).toBeUndefined()
         expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(true)
         expect(wrapper.get('[role="tooltip"]').text()).toBe("Agent busy")
     })
