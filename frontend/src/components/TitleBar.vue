@@ -64,8 +64,10 @@ onBeforeUnmount(() => {
 .title-bar { position: sticky; top: var(--app-banner-height, 0); z-index: var(--md-layer-sticky); display: flex; align-items: center; box-sizing: border-box; height: var(--title-bar-height); padding-inline: var(--md-space-12) var(--md-space-4); background: var(--md-surface-container); border-bottom: 1px solid var(--md-outline-variant); min-width: 0; }
 .breadcrumbs { container-type: inline-size; display: flex; align-items: center; flex: 1; min-width: 0; overflow: hidden; }
 .breadcrumbs a { display: flex; align-items: center; height: var(--title-bar-height); overflow: hidden; white-space: nowrap; color: var(--md-on-surface-variant); font-size: var(--md-type-body-medium-size); text-decoration: none; }
-.breadcrumbs a.logo { flex: none; min-width: 0; max-width: none; justify-content: center; width: var(--md-icon-large); }
-.logo img { display: block; width: var(--md-logo-size); height: var(--md-logo-size); object-fit: contain; }
+/* The logo keeps its target size, but gives way before the labels' minimum
+   budgets push the trail past the bar (large reader type on a phone). */
+.breadcrumbs a.logo { flex: 0 1 var(--md-icon-large); min-width: var(--md-icon-small); max-width: none; justify-content: center; }
+.logo img { display: block; width: min(100%, var(--md-logo-size)); height: auto; aspect-ratio: 1; object-fit: contain; }
 /* The mark is a grey-and-amber illustration; e-ink shows it in greyscale. */
 [data-theme="eink"] .logo img,
 [data-profile="eink"] .logo img { filter: grayscale(1) contrast(1.4); }
