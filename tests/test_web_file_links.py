@@ -5,7 +5,7 @@ from xml.etree import ElementTree as ET
 
 from jailbee.transcripts.base import AssistantText
 from jailbee.web.markdown_render import render_markdown
-from jailbee.web.transcript_render import RenderCache, render_entries
+from jailbee.web.transcript_render import RenderCache, entry_content, render_entries
 
 
 def test_markdown_path_link_resolves_without_navigating_out_of_app() -> None:
@@ -107,14 +107,15 @@ def test_tool_file_paths_use_session_base_and_cache() -> None:
             summary=name,
             input={"file_path": "src/a.py:42"},
         )
-        first = render_entries([call], cache, link_base=LinkBase("/repo", "/s", "c"))[0]
-        second = render_entries([call], cache, link_base=LinkBase("/other", "/t", "d"))[0]
+        first = entry_content([call], name, cache, link_base=LinkBase("/repo", "/s", "c"))
+        second = entry_content([call], name, cache, link_base=LinkBase("/other", "/t", "d"))
+        assert first is not None and second is not None
         if name in ("Grep", "Glob"):
-            assert "data-container-file" not in first.input_html
+            assert "data-container-file" not in first
         else:
-            assert 'data-container-file="/repo/src/a.py"' in first.input_html
-            assert 'data-container-file="/other/src/a.py"' in second.input_html
-            assert "data-container-file" not in render_entries([call], cache)[0].input_html
+            assert 'data-container-file="/repo/src/a.py"' in first
+            assert 'data-container-file="/other/src/a.py"' in second
+            assert "data-container-file" not in (entry_content([call], name, cache) or "")
 
 
 def test_tool_path_with_apostrophe_is_linked() -> None:
@@ -129,8 +130,8 @@ def test_tool_path_with_apostrophe_is_linked() -> None:
         summary="Read",
         input={"file_path": "/r/it's.py"},
     )
-    rendered = render_entries([call], RenderCache(), link_base=LinkBase("/r", "/s", "c"))[0]
-    root = ET.fromstring("<div>" + rendered.input_html + "</div>")
+    rendered = entry_content([call], "read", RenderCache(), link_base=LinkBase("/r", "/s", "c"))
+    root = ET.fromstring("<div>" + (rendered or "") + "</div>")
     link = root.find(".//a")
     assert link is not None
     assert link.get("data-container-file") == "/r/it's.py"

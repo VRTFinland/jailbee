@@ -39,7 +39,10 @@ from jailbee.state_service.protocol import UserNotification
 # 22 adds service-produced user notifications, scoped resolution and generic
 #    per-connection notification visibility.
 # 23 adds menu item icon keys and menu section descriptors.
-PROTOCOL_VERSION = 23
+# 24 pages transcripts tail first and fetches thinking text and tool inputs on
+#    expand: thinking entries carry ``redacted`` instead of ``html``, tool calls
+#    no ``input_html``, and raw ``text`` only where the browser reads it.
+PROTOCOL_VERSION = 24
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -560,6 +563,9 @@ class RenderedUser(_Rendered):
     kind: Literal["user"] = "user"
     html: str
     text: str | None = None
+    """The raw prompt, sent only where the browser reads it: the latest typed
+    prompt (answer parsing, send confirmation), live appends, and a prompt
+    with attachment lines."""
     image: RenderedImage | None = None
     answers: list[RenderedAnswer] | None = None
     meta: bool = False
@@ -571,21 +577,25 @@ class RenderedAssistant(_Rendered):
     kind: Literal["assistant"] = "assistant"
     html: str
     text: str | None = None
+    """The raw answer, sent only after the latest typed prompt and in live
+    appends: the browser parses questions from it."""
     model: str | None
 
 
 class RenderedThinking(_Rendered):
-    """``html`` is empty when the agent stored the thinking redacted."""
+    """A thinking block, without its text: `EntryContent` serves it on expand.
+    ``redacted`` when the agent stored no text (nothing to fetch)."""
 
     kind: Literal["thinking"] = "thinking"
-    html: str
+    redacted: bool = False
     model: str | None
 
 
 class RenderedToolCall(_Rendered):
-    """One tool call: ``summary`` is the folded one-liner, ``input_html`` the
-    arguments as highlighted JSON. Its result is a separate `RenderedToolResult`
-    with the same ``call_id``, which may arrive in a later read."""
+    """One tool call: ``summary`` is the folded one-liner; the arguments, as
+    highlighted JSON, are fetched on expand through `EntryContent`. Its result
+    is a separate `RenderedToolResult` with the same ``call_id``, which may
+    arrive in a later read."""
 
     kind: Literal["tool_call"] = "tool_call"
     call_id: str
@@ -594,7 +604,6 @@ class RenderedToolCall(_Rendered):
     description: str | None = None
     """The tool input's own ``description`` (what the agent says the call does);
     the label when present, with ``summary`` beneath it."""
-    input_html: str
     model: str | None
 
 
@@ -635,8 +644,9 @@ WebSocket's live appends carry the same shape."""
 
 
 class EntryContent(BaseModel):
-    """`GET .../entries/{entry_id}`: one entry's full rendering, for a
-    withheld meta record the browser expands."""
+    """`GET .../entries/{entry_id}`: one entry's full rendering, for what the
+    list leaves out: a withheld meta record, a thinking block's text, a tool
+    call's arguments."""
 
     model_config = ConfigDict(frozen=True)
     id: str
@@ -649,8 +659,18 @@ class ChatAvailability(BaseModel):
     message: str
 
 
+class PromptRef(BaseModel):
+    """A typed prompt anywhere in the session, for jumping to it before its
+    page is loaded: the rendered entry's ``id`` and a one-line ``text``."""
+
+    model_config = ConfigDict(frozen=True)
+    id: str
+    text: str
+
+
 class TranscriptView(BaseModel):
-    """`GET /api/repos/{prefix}/sessions/{agent}/{session_id}`: a whole session."""
+    """`GET /api/repos/{prefix}/sessions/{agent}/{session_id}`: one page of a
+    session, the tail unless ``before`` asks for older entries."""
 
     model_config = ConfigDict(frozen=True)
     session_id: str
@@ -665,6 +685,11 @@ class TranscriptView(BaseModel):
     )
     offset: int = 0
     """Byte offset the entries were read to: where a live `Subscribe` resumes."""
+    start: int = 0
+    """Cursor of the page's first entry: older entries exist while it is above
+    zero, and ``before=start`` asks for them."""
+    prompts: list[PromptRef] = []
+    """Every typed prompt of the session, oldest first; only on the tail page."""
 
 
 class QuietAggregate(BaseModel):

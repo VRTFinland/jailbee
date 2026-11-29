@@ -6,7 +6,7 @@ import {useDashboard} from "../dashboard"
 import {liveSessions, recentSessions, type LiveSession} from "../recentSessions"
 import StatusChip from "./ui/StatusChip.vue"
 import {agentStatus} from "./ui/status"
-import type {RenderedEntry} from "../protocol"
+import type {PromptRef} from "../protocol"
 import Icon from "./ui/Icon.vue"
 import {INTERFACE_SCALES, PALETTES, PALETTE_LABELS, settings, updateSettings, type Theme} from "../settings"
 import IconButton from "./ui/IconButton.vue"
@@ -61,13 +61,9 @@ function openSession(session: LiveSession) {
     void router.push({name: "session", params: {prefix: session.prefix, agent: session.agent, sessionId: session.id}})
 }
 const openSettings = inject<(trigger: HTMLElement | null) => void>("open-settings", () => {})
-const jumpContext = inject<{entries: () => RenderedEntry[]; select: (target: string) => void; register: (opener: ((origin: HTMLElement | null) => void) | null) => void} | null>("quick-jump", null)
+const jumpContext = inject<{prompts: () => PromptRef[]; select: (target: string) => void; register: (opener: ((origin: HTMLElement | null) => void) | null) => void} | null>("quick-jump", null)
 const view = ref<"main" | "jump" | "sessions" | "container-actions">("main")
-const prompts = computed(() => (view.value === "jump" ? jumpContext?.entries() ?? [] : []).filter(e => e.kind === "user" && !e.meta).map(e => {
-    const node = document.createElement("template")
-    node.innerHTML = e.kind === "user" ? e.html : ""
-    return {id: e.id, text: (node.content.textContent ?? "").replace(/\s+/g, " ").trim() || (e.kind === "user" && e.image ? "Image" : "(empty prompt)")}
-}))
+const prompts = computed(() => view.value === "jump" ? jumpContext?.prompts() ?? [] : [])
 let openingOrigin: HTMLElement | null = null
 async function setView(next: "main" | "jump" | "sessions" | "container-actions") {
     const returning = view.value

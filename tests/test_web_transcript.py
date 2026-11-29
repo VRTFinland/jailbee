@@ -479,7 +479,8 @@ def test_tool_call_has_a_summary_and_escaped_highlighted_input(client: TestClien
     assert call["name"] == "Bash"
     assert call["call_id"] == "toolu_bash"
     assert "Say hi" in str(call["summary"]) or "echo" in str(call["summary"])
-    html = str(call["input_html"])
+    assert "input_html" not in call
+    html = client.get(f"{URL}/entries/{call['id']}").json()["html"]
     assert "<b>" not in html
     assert "&lt;b&gt;hi&lt;/b&gt;" in html
     assert 'class="highlight"' in html and "style=" not in html
@@ -496,7 +497,8 @@ def test_tool_result_is_escaped_and_linked_to_its_call(client: TestClient) -> No
 
 def test_thinking_is_rendered_and_escaped(client: TestClient) -> None:
     thought = of_kind(client, "thinking")[0]
-    assert "&lt;i&gt;auth&lt;/i&gt;" in str(thought["html"])
+    html = client.get(f"{URL}/entries/{thought['id']}").json()["html"]
+    assert "&lt;i&gt;auth&lt;/i&gt;" in html
     assert thought["model"] == "claude-opus-5-5"
 
 
