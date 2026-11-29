@@ -61,6 +61,20 @@ describe("ToolCall", () => {
         expect(wrapper.text()).not.toContain("42 passed")
     })
 
+    it("is labelled with the description and shows the command beneath it", () => {
+        const wrapper = mount(ToolCall, {props: {call: {...call, summary: "Bash  pytest -q", description: "Run the unit tests"}, result}})
+        const toggle = wrapper.get("button.tool-summary")
+        expect(toggle.get(".disclosure-label").text()).toBe("Run the unit tests")
+        expect(toggle.get(".disclosure-detail").text()).toBe("Bash  pytest -q")
+    })
+
+    it("is labelled with the command alone without a description", () => {
+        const wrapper = mount(ToolCall, {props: {call: {...call, description: null}, result}})
+        const toggle = wrapper.get("button.tool-summary")
+        expect(toggle.text()).toContain("Bash: run the tests")
+        expect(toggle.find(".disclosure-detail").exists()).toBe(false)
+    })
+
     it("shows the input and the truncated result when expanded, and folds again", async () => {
         const wrapper = mount(ToolCall, {props: {call, result}})
         await wrapper.get("button.tool-summary").trigger("click")

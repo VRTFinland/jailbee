@@ -201,11 +201,33 @@ class _BareUrl(InlineProcessor):
         return link, m.start(), m.start() + end
 
 
+class _HeadingsAsBold(Treeprocessor):
+    """Turn every heading into a paragraph holding its content in ``<strong>``."""
+
+    def run(self, root: Element) -> None:
+        for heading in root.iter():
+            if heading.tag not in {"h1", "h2", "h3", "h4", "h5", "h6"}:
+                continue
+            strong = Element("strong")
+            strong.text, heading.text = heading.text, None
+            for child in list(heading):
+                heading.remove(child)
+                strong.append(child)
+            heading.tag = "p"
+            heading.append(strong)
+
+
 class _SafeExtension(Extension):
-    def __init__(self, link_base: LinkBase | None = None, local_images: bool = False) -> None:
+    def __init__(
+        self,
+        link_base: LinkBase | None = None,
+        local_images: bool = False,
+        bold_headings: bool = False,
+    ) -> None:
         super().__init__()
         self.link_base = link_base
         self.local_images = local_images
+        self.bold_headings = bold_headings
 
     def extendMarkdown(self, md: markdown.Markdown) -> None:  # noqa: N802 - Markdown's API name
         # No raw HTML: deregistered handlers leave the text to be escaped.
@@ -218,6 +240,8 @@ class _SafeExtension(Extension):
         md.treeprocessors.register(
             _LinkSanitiser(md, self.link_base, self.local_images), "jailbee_links", 1
         )
+        if self.bold_headings:
+            md.treeprocessors.register(_HeadingsAsBold(md), "jailbee_bold_headings", 0)
 
 
 _TABLE_RE = re.compile(r"^\s*\|")
@@ -297,16 +321,23 @@ def render_inline_markdown(text: str, *, links: bool = True) -> str:
 
 
 def render_markdown(
-    text: str, *, link_base: LinkBase | None = None, local_images: bool = False
+    text: str,
+    *,
+    link_base: LinkBase | None = None,
+    local_images: bool = False,
+    bold_headings: bool = False,
 ) -> str:
-    """``text`` as HTML: Markdown structures rendered, raw HTML escaped."""
+    """``text`` as HTML: Markdown structures rendered, raw HTML escaped.
+
+    With ``bold_headings`` a heading becomes a bold paragraph (a person's typed
+    prompt is not a document)."""
     md = markdown.Markdown(
         extensions=[
             "fenced_code",
             "codehilite",
             "tables",
             "sane_lists",
-            _SafeExtension(link_base, local_images),
+            _SafeExtension(link_base, local_images, bold_headings),
         ],
         extension_configs={
             "codehilite": {"css_class": "highlight", "guess_lang": False},

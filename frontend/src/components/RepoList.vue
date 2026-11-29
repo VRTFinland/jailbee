@@ -90,9 +90,7 @@ const repos = computed(() => {
     if (typeof route.query.details === 'string') visible.add(route.query.details)
     return ordered.value.map(repo => ({...repo,
         containers: repo.containers.filter(row => (!props.showHeadings && expanded.value[repo.prefix]) || visible.has(row.name)),
-    })).filter(repo => repo.containers.length > 0 || (!props.showHeadings && quiet.value[repo.prefix].count > 0)
-        || (ordered.value.find(original => original.prefix === repo.prefix)?.containers.length === 0
-            && !dashboard?.state.actionsDisabled && repoItems(repo.prefix).length > 0))
+    })).filter(repo => repo.containers.length > 0 || (!props.showHeadings && quiet.value[repo.prefix].count > 0))
 })
 function families(rows: ContainerRow[]) {
     const names = new Set(rows.map(row => row.name))

@@ -348,10 +348,10 @@ describe("App", () => {
         expect(wrapper.find('[aria-label="Answer pending question: New name?"]').exists()).toBe(false)
     })
 
-    it('starts New from an empty repository heading and opens its command question on front and repo pages', async () => {
+    it('starts New from an empty repository heading (filter All) and opens its command question on front and repo pages', async () => {
         setToken('tok')
         reloadSettings()
-        settings.containerFilter = 'active'
+        settings.containerFilter = 'all'
         const {wrapper, router, sockets} = await mountAt('/')
         const socket = sockets[0]
         const push = socket.handlers.onMessage
