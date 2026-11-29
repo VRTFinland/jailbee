@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 
 from jailbee.transcripts.base import (
     Entry,
+    ReadResult,
     SessionFiles,
     SessionInfo,
     SessionInfoCache,
@@ -118,6 +119,48 @@ class SessionTranscript:
     """Byte offset the entries were read to: where a live follow resumes."""
 
 
+READ_CACHE_FILES = 2
+"""Parsed transcripts kept for paging and detail requests: the one being read,
+and the one read before it."""
+
+
+class TranscriptReads:
+    """Parsed transcripts by path, so the pages and details of one session
+    parse its file once.
+
+    A file whose size and modification time are unchanged is served as read.
+    One that grew past the cached offset is extended by reading only the new
+    bytes (transcripts are append-only, as the live follow assumes); anything
+    else is read again. Thread-safe: routes read in the thread pool.
+    """
+
+    def __init__(self, limit: int = READ_CACHE_FILES) -> None:
+        self._limit = limit
+        self._items: dict[Path, tuple[int, int, ReadResult]] = {}
+        self._lock = threading.Lock()
+
+    def read(self, source: TranscriptSource, path: Path) -> ReadResult:
+        try:
+            stat = path.stat()
+        except OSError:
+            return source.read(path)
+        with self._lock:
+            cached = self._items.get(path)
+        if cached is not None and (cached[0], cached[1]) == (stat.st_size, stat.st_mtime_ns):
+            result = cached[2]
+        elif cached is not None and stat.st_size > cached[2].offset:
+            grown = source.read_from(path, cached[2].offset)
+            result = ReadResult(cached[2].entries + grown.entries, grown.offset)
+        else:
+            result = source.read(path)
+        with self._lock:
+            self._items.pop(path, None)
+            self._items[path] = (stat.st_size, stat.st_mtime_ns, result)
+            while len(self._items) > self._limit:
+                del self._items[next(iter(self._items))]
+        return result
+
+
 class RepoSessions:
     """Lists sessions across a repository's agents; owns the info cache."""
 
@@ -130,6 +173,7 @@ class RepoSessions:
         self._homes = homes
         self._repo_dirs = repo_dirs
         self._cache = SessionInfoCache(store)
+        self._reads = TranscriptReads()
 
     def known(self, prefix: str) -> bool:
         return self._homes(prefix) is not None
@@ -206,7 +250,7 @@ class RepoSessions:
         if found is None:
             return None
         source, _home, files, info = found
-        read = source.read(files.transcript)
+        read = self._reads.read(source, files.transcript)
         return SessionTranscript(agent, info, read.entries, read.offset)
 
     def subagent_transcript(
@@ -228,9 +272,9 @@ class RepoSessions:
         self._cache.flush()
         if info is None:
             return None
-        entries = source.read(files.transcript).entries
+        entries = self._reads.read(source, files.transcript).entries
         description = subagent_descriptions(entries).get(agent_id)
-        read = source.read(path)
+        read = self._reads.read(source, path)
         return SessionTranscript(
             agent,
             replace(info, title=description or info.title or parent_info.title),

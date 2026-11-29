@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 22
+export const PROTOCOL_VERSION = 23
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent'
 export interface UserNotification {
@@ -283,8 +283,8 @@ export interface RenderedAnswer {
 export interface RenderedUser extends RenderedBase {
     kind: "user"
     html: string
-    /** Original text, when provided by the server. */
-    text?: string
+    /** Raw prompt text, only where the client reads it (latest prompt, live appends, attachments). */
+    text?: string | null
     image?: ImageRef | null
     answers?: RenderedAnswer[] | null
     /** An agent's own wrapper text (`<command-name>`, `<system-reminder>`, ...). */
@@ -295,7 +295,7 @@ export interface RenderedUser extends RenderedBase {
     expandable: boolean
 }
 
-/** `GET .../entries/{id}`: a withheld meta record's content. */
+/** `GET .../entries/{id}`: what the list leaves out (withheld meta content, thinking text, tool input). */
 export interface EntryContent {
     id: string
     html: string
@@ -304,14 +304,15 @@ export interface EntryContent {
 export interface RenderedAssistant extends RenderedBase {
     kind: "assistant"
     html: string
+    /** Raw answer text, only after the latest prompt and in live appends (question parsing). */
     text?: string | null
     model: string | null
 }
 
 export interface RenderedThinking extends RenderedBase {
     kind: "thinking"
-    /** Empty when the agent stored the thinking redacted. */
-    html: string
+    /** No text was stored; otherwise `entries/{id}` serves it on expand. */
+    redacted: boolean
     model: string | null
 }
 
@@ -321,7 +322,6 @@ export interface RenderedToolCall extends RenderedBase {
     name: string
     summary: string
     description?: string | null
-    input_html: string
     model: string | null
 }
 
@@ -351,7 +351,13 @@ export type RenderedEntry =
     | RenderedToolResult
     | RenderedSubagent
 
-/** `GET /api/repos/{prefix}/sessions/{agent}/{session_id}`. */
+/** A typed prompt anywhere in the session, for jumping before its page is loaded. */
+export interface PromptRef {
+    id: string
+    text: string
+}
+
+/** `GET /api/repos/{prefix}/sessions/{agent}/{session_id}`: the tail, or an older page with `before`. */
 export interface TranscriptView {
     session_id: string
     agent: string
@@ -363,4 +369,8 @@ export interface TranscriptView {
     chat?: ChatAvailability
     /** Byte offset the entries were read to: where a live subscription resumes. */
     offset: number
+    /** Cursor of the page's first entry; older entries exist while above zero. */
+    start?: number
+    /** Every typed prompt, oldest first; only on the tail page. */
+    prompts?: PromptRef[]
 }

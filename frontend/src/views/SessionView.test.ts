@@ -32,7 +32,7 @@ const transcript: TranscriptView = {
     models: ["claude-opus-5-5"],
     entries: [
         {kind: "user", id: "u1", timestamp: null, html: "<p>Fix it</p>", meta: false, label: null, expandable: false},
-        {kind: "thinking", id: "t1", timestamp: null, html: "<p>Hmm, auth</p>", model: "m"},
+        {kind: "thinking", id: "t1", timestamp: null, redacted: false, model: "m"},
         {
             kind: "assistant",
             id: "a1",
@@ -47,7 +47,6 @@ const transcript: TranscriptView = {
             call_id: "toolu_1",
             name: "Bash",
             summary: "Bash: pytest",
-            input_html: "<pre>{}</pre>",
             model: "claude-opus-5-5",
         },
         {
@@ -767,7 +766,7 @@ describe("SessionView", () => {
 
         updateSettings({showThinking: true})
         await wrapper.vm.$nextTick()
-        expect(wrapper.get(".entry.thinking").html()).toContain("Hmm, auth")
+        expect(wrapper.get(".entry.thinking").text()).toContain("Thinking")
         updateSettings({showThinking: false})
     })
 

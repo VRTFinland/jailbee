@@ -139,15 +139,15 @@ describe("Quick settings", () => {
         measure.mockRestore()
     })
 
-    it("reads prompt HTML only while the Jump submenu is open", async () => {
-        const entries = vi.fn(() => [{kind: "user", id: "one", html: "<b>Hello</b>", meta: false}])
+    it("reads the prompts only while the Jump submenu is open", async () => {
+        const prompts = vi.fn(() => [{id: "one", text: "Hello"}])
         const router = createRouter({history: createMemoryHistory(), routes: [{path: "/", component: {template: "<div />"}}]})
         await router.push("/")
-        const wrapper = mount(QuickSettings, {props: {context: "session"}, attachTo: document.body, global: {plugins: [router], provide: {"quick-jump": {entries, select() {}, register() {}}}}})
+        const wrapper = mount(QuickSettings, {props: {context: "session"}, attachTo: document.body, global: {plugins: [router], provide: {"quick-jump": {prompts, select() {}, register() {}}}}})
         mounted.push(wrapper)
         await wrapper.get('[aria-label="Quick settings"]').trigger("click")
         await flushPromises()
-        expect(entries).not.toHaveBeenCalled()
+        expect(prompts).not.toHaveBeenCalled()
         await wrapper.get('[data-action="jump"]').trigger("click")
         expect(wrapper.text()).toContain("Hello")
     })

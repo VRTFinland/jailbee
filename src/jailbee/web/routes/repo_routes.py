@@ -6,7 +6,7 @@ import json
 from collections.abc import Callable
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import Response
@@ -30,9 +30,29 @@ from jailbee.web.protocol import (
 )
 from jailbee.web.repo_sessions import SessionTranscript
 from jailbee.web.session_file_links import session_link_base
-from jailbee.web.transcript_render import entry_content, render_entries
+from jailbee.web.transcript_render import (
+    TAIL_PAGE,
+    entry_content,
+    latest_prompt,
+    page_bounds,
+    prompt_refs,
+    render_entries,
+)
 
 router = APIRouter()
+
+Before = Annotated[int | None, Query(ge=0)]
+"""Cursor of an older page: the ``start`` of the page after it."""
+Limit = Annotated[int, Query(ge=1, le=1_000_000)]
+Until = Annotated[str | None, Query(max_length=512)]
+
+
+class Page(BaseModel):
+    """Which page of a transcript a request asks for (see `page_bounds`)."""
+
+    before: int | None = None
+    limit: int = TAIL_PAGE
+    until: str | None = None
 
 
 class QuestionMarkdown(BaseModel):
@@ -120,6 +140,7 @@ async def _transcript_view(
     prefix: str,
     load: Callable[[], SessionTranscript | None],
     meta: MetaMode = "hidden",
+    page: Page | None = None,
     *,
     subagent: bool = False,
     parent_session: str | None = None,
@@ -134,10 +155,13 @@ async def _transcript_view(
     subscriber = ctx.hub.attach()
     ctx.hub.detach(subscriber)
 
+    page = page or Page()
+
     def build() -> TranscriptView | None:
         found = load()
         if found is None:
             return None
+        start, stop = page_bounds(found.entries, page.before, page.limit, page.until)
         return TranscriptView(
             session_id=found.info.session_id,
             agent=found.agent,
@@ -151,7 +175,11 @@ async def _transcript_view(
                 link_base=session_link_base(
                     ctx, prefix, found.agent, parent_session or found.info.session_id, subagent_id
                 ),
+                window=(start, stop),
+                raw_from=latest_prompt(found.entries),
             ),
+            start=start,
+            prompts=prompt_refs(found.entries) if page.before is None else [],
             agent_state=None
             if subagent
             else live_session_state(ctx.hub.latest(), prefix, found.agent, found.info.session_id),
@@ -179,9 +207,16 @@ async def session_transcript(
     ctx: Context,
     _auth: RequireSession,
     meta: MetaMode = "hidden",
+    before: Before = None,
+    limit: Limit = TAIL_PAGE,
+    until: Until = None,
 ) -> TranscriptView:
     return await _transcript_view(
-        ctx, prefix, lambda: ctx.repo_sessions.transcript(prefix, agent, session_id), meta
+        ctx,
+        prefix,
+        lambda: ctx.repo_sessions.transcript(prefix, agent, session_id),
+        meta,
+        Page(before=before, limit=limit, until=until),
     )
 
 
@@ -349,12 +384,16 @@ async def subagent_transcript(
     ctx: Context,
     _auth: RequireSession,
     meta: MetaMode = "hidden",
+    before: Before = None,
+    limit: Limit = TAIL_PAGE,
+    until: Until = None,
 ) -> TranscriptView:
     return await _transcript_view(
         ctx,
         prefix,
         lambda: ctx.repo_sessions.subagent_transcript(prefix, agent, session_id, agent_id),
         meta,
+        Page(before=before, limit=limit, until=until),
         subagent=True,
         parent_session=session_id,
         subagent_id=agent_id,
@@ -366,6 +405,8 @@ async def _entry_content(
     prefix: str,
     load: Callable[[], SessionTranscript | None],
     entry_id: str,
+    session_id: str,
+    subagent_id: str | None = None,
 ) -> EntryContent:
     # The same 404 for an excluded repository, an unknown transcript and an
     # entry that carries no agent context. Only the requested entry is rendered.
@@ -375,7 +416,10 @@ async def _entry_content(
 
     def build() -> str | None:
         found = load()
-        return None if found is None else entry_content(found.entries, entry_id)
+        if found is None:
+            return None
+        link_base = session_link_base(ctx, prefix, found.agent, session_id, subagent_id)
+        return entry_content(found.entries, entry_id, ctx.render_cache, link_base=link_base)
 
     html = await run_in_threadpool(build)
     if html is None:
@@ -388,7 +432,11 @@ async def session_entry(
     prefix: str, agent: str, session_id: str, entry_id: str, ctx: Context, _auth: RequireSession
 ) -> EntryContent:
     return await _entry_content(
-        ctx, prefix, lambda: ctx.repo_sessions.transcript(prefix, agent, session_id), entry_id
+        ctx,
+        prefix,
+        lambda: ctx.repo_sessions.transcript(prefix, agent, session_id),
+        entry_id,
+        session_id,
     )
 
 
@@ -409,4 +457,6 @@ async def subagent_entry(
         prefix,
         lambda: ctx.repo_sessions.subagent_transcript(prefix, agent, session_id, agent_id),
         entry_id,
+        session_id,
+        agent_id,
     )

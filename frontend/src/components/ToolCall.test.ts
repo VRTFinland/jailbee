@@ -2,6 +2,23 @@ import {flushPromises, mount} from "@vue/test-utils"
 import {afterEach, describe, expect, it, vi} from "vitest"
 import type {RenderedSubagent, RenderedToolCall, RenderedToolResult} from "../protocol"
 import ToolCall from "./ToolCall.vue"
+import {ref} from "vue"
+import type {EntryDetails} from "../composables/useEntryDetails"
+
+/** Details that answer the call's input at once, recording what was asked. */
+function fakeDetails(fail = false): EntryDetails & {asked: string[]} {
+    const content = ref<Record<string, string>>({})
+    const failed = ref<Record<string, boolean>>({})
+    const asked: string[] = []
+    return {
+        content, failed, asked, reset() {},
+        async load(id: string) {
+            asked.push(id)
+            if (fail) failed.value[id] = true
+            else content.value[id] = '<div class="highlight"><pre>{"command": "pytest"}</pre></div>'
+        },
+    }
+}
 
 const call: RenderedToolCall = {
     kind: "tool_call",
@@ -10,7 +27,6 @@ const call: RenderedToolCall = {
     call_id: "toolu_1",
     name: "Bash",
     summary: "Bash: run the tests",
-    input_html: '<div class="highlight"><pre>{"command": "pytest"}</pre></div>',
     model: "claude-opus-5-5",
 }
 
@@ -75,9 +91,13 @@ describe("ToolCall", () => {
         expect(toggle.find(".disclosure-detail").exists()).toBe(false)
     })
 
-    it("shows the input and the truncated result when expanded, and folds again", async () => {
-        const wrapper = mount(ToolCall, {props: {call, result}})
+    it("fetches the input on first expand and shows it with the truncated result, and folds again", async () => {
+        const details = fakeDetails()
+        const wrapper = mount(ToolCall, {props: {call, result, details}})
+        expect(details.asked).toEqual([])
         await wrapper.get("button.tool-summary").trigger("click")
+        await flushPromises()
+        expect(details.asked).toEqual(["r1:0"])
         expect(wrapper.get("button.tool-summary").attributes("aria-expanded")).toBe("true")
         expect(wrapper.get(".tool-input").html()).toContain('"command": "pytest"')
         expect(wrapper.get(".tool-result").text()).toContain("42 passed")
@@ -85,6 +105,14 @@ describe("ToolCall", () => {
 
         await wrapper.get("button.tool-summary").trigger("click")
         expect(wrapper.find(".tool-input").exists()).toBe(false)
+    })
+
+    it("says when the input could not be fetched", async () => {
+        const wrapper = mount(ToolCall, {props: {call, result, details: fakeDetails(true)}})
+        await wrapper.get("button.tool-summary").trigger("click")
+        await flushPromises()
+        expect(wrapper.find(".tool-input").exists()).toBe(false)
+        expect(wrapper.text()).toContain("The input could not be loaded.")
     })
 
     it("says when the result has not arrived yet", async () => {
