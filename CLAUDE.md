@@ -81,6 +81,9 @@ isolated per-branch development environments using Incus system containers. See
   dashboard state service. `create_flow.py` is a fourth: `launch_background`
   starts the detached `python -m jailbee _new-worker` (`subprocess.Popen`)
   for a background `jailbee new`.
+  `claude_statusline.py` (container-only, `jailbee hook statusline`) replaces
+  its own process with the user's statusline command via `os.execve` of a
+  shell, after recording Claude's context window; it starts no child.
   `dashboard/runner.py` is a fifth: `popen_spawn` starts JailBee's own CLI
   (`python -m jailbee`, `subprocess.Popen`) with a prompt-channel socket end
   passed via `pass_fds`, for the shared dashboard action runner.

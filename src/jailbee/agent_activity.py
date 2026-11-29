@@ -85,9 +85,16 @@ class ActivityReader:
                     return None
                 window = None
                 if session.agent == "claude" and activity.context_tokens is not None:
-                    from jailbee.accounts.adapters.claude_activity import context_window
+                    from jailbee.accounts.adapters.claude_activity import (
+                        context_window,
+                        recorded_window,
+                    )
 
-                    window = context_window(activity.context_tokens, cmdline(host_pid))
+                    window = context_window(
+                        activity.context_tokens,
+                        cmdline(host_pid),
+                        recorded_window(home, session.session_id),
+                    )
                 return replace(
                     activity,
                     shells=count_children(processes(container), host_pid),

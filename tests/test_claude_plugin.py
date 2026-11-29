@@ -188,7 +188,7 @@ def test_unattended_settings_default_and_opt_out(make_cfg, tmp_path, monkeypatch
         claude_plugin.profile_devices(disabled)["claude-managed-settings"]["source"]
     )
     old_settings = json.loads((disabled_source / "50-jailbee.json").read_text())
-    assert set(old_settings) == {"extraKnownMarketplaces", "enabledPlugins"}
+    assert set(old_settings) == {"extraKnownMarketplaces", "enabledPlugins", "statusLine"}
     # Applying another repo's opt-out cannot change this repo's live policy mount.
     assert json.loads((enabled_source / "50-jailbee.json").read_text()) == settings
 
@@ -305,6 +305,7 @@ def test_settings_and_profile_are_independent_of_instructions(make_cfg, tmp_path
             }
         },
         "enabledPlugins": {"jailbee@jailbee": True},
+        "statusLine": {"type": "command", "command": "jailbee hook statusline"},
     }
     devices = yaml.safe_load(binds_profile_yaml(cfg))["devices"]
     assert devices["claude-managed-settings"] == {
@@ -313,3 +314,20 @@ def test_settings_and_profile_are_independent_of_instructions(make_cfg, tmp_path
         "path": "/etc/claude-code/managed-settings.d",
         "readonly": "true",
     }
+
+
+@pytest.mark.parametrize("unattended", [True, False])
+def test_managed_settings_name_the_recording_statusline(make_cfg, tmp_path, monkeypatch, unattended):
+    from tests.conftest import with_agent
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    cfg = with_agent(
+        make_cfg(tmp_path / "repo", agents={"claude": {"enabled": True}}),
+        "claude",
+        unattended=unattended,
+    )
+    claude_plugin.stage(cfg)
+    source = Path(claude_plugin.profile_devices(cfg)["claude-managed-settings"]["source"])
+    settings = json.loads((source / "50-jailbee.json").read_text())
+    # Only type and command: Claude merges the user's padding and refreshInterval in.
+    assert settings["statusLine"] == {"type": "command", "command": "jailbee hook statusline"}

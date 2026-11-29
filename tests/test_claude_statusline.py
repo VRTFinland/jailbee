@@ -1,0 +1,283 @@
+"""The managed Claude statusline wrapper: record the live window, then run the user's line.
+
+The wrapper replaces this process with the user's own command, so it is
+executed in a child interpreter, never through `CliRunner`.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+FIXTURE = Path(__file__).parent / "fixtures" / "claude_statusline_payload.json"
+"""A payload Claude Code 2.1.332 sent its statusline (`--model opus`, a 1M
+session), with paths made generic, usage raised to 197k and one unknown field
+added."""
+SID = "569e3205-9e79-44d7-8aea-f91ebd716f8c"
+
+
+def run_hook(
+    tmp_path: Path, payload: bytes, *, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[bytes]:
+    """`jailbee hook statusline` in a child interpreter, HOME and config home in `tmp_path`."""
+    base = {
+        "PATH": os.environ["PATH"],
+        "HOME": str(tmp_path / "home"),
+        "CLAUDE_CONFIG_DIR": str(tmp_path / "home" / ".claude"),
+    }
+    return subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "from jailbee.container_cli import container_app; "
+            "container_app(['hook', 'statusline'], prog_name='jailbee')",
+        ],
+        input=payload,
+        capture_output=True,
+        env={**base, **(env or {})},
+        cwd=tmp_path,
+        timeout=30,
+        check=False,
+    )
+
+
+def payload(project: Path | None = None) -> bytes:
+    data = json.loads(FIXTURE.read_text())
+    if project is not None:
+        data["cwd"] = data["workspace"]["current_dir"] = str(project)
+        data["workspace"]["project_dir"] = str(project)
+    return json.dumps(data).encode()
+
+
+def user_line(path: Path, command: str, **extra: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps({"statusLine": {"type": "command", "command": command, **extra}})
+    )
+
+
+def test_records_the_window_and_runs_the_users_own_line_with_the_same_input(
+    tmp_path: Path,
+) -> None:
+    from jailbee.accounts.adapters.claude_activity import recorded_window
+
+    seen = tmp_path / "seen.json"
+    user_line(
+        tmp_path / "home" / ".claude" / "settings.json",
+        f"cat > {seen}; echo user-line",
+        refreshInterval=5,
+    )
+    sent = payload()
+
+    result = run_hook(tmp_path, sent)
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == b"user-line\n"
+    assert seen.read_bytes() == sent
+    assert recorded_window(tmp_path / "home" / ".claude", SID) == 1_000_000
+
+
+def test_project_settings_override_user_and_local_overrides_project(tmp_path: Path) -> None:
+    project = tmp_path / "repo"
+    user_line(tmp_path / "home" / ".claude" / "settings.json", "echo user")
+    user_line(project / ".claude" / "settings.json", "echo project")
+    assert run_hook(tmp_path, payload(project)).stdout == b"project\n"
+    user_line(project / ".claude" / "settings.local.json", "echo local")
+    assert run_hook(tmp_path, payload(project)).stdout == b"local\n"
+
+
+def test_without_a_user_line_it_prints_nothing_but_still_records(tmp_path: Path) -> None:
+    from jailbee.accounts.adapters.claude_activity import recorded_window
+
+    result = run_hook(tmp_path, payload())
+
+    assert (result.returncode, result.stdout) == (0, b"")
+    assert recorded_window(tmp_path / "home" / ".claude", SID) == 1_000_000
+
+
+def test_a_user_line_that_is_the_wrapper_itself_is_not_run_again(tmp_path: Path) -> None:
+    user_line(tmp_path / "home" / ".claude" / "settings.json", "jailbee hook statusline")
+    calls = tmp_path / "calls"
+    shim = tmp_path / "bin" / "jailbee"
+    shim.parent.mkdir()
+    shim.write_text(f"#!/bin/sh\necho called >> {calls}\nexec {sys.executable} -c 'pass'\n")
+    shim.chmod(0o755)
+
+    result = run_hook(tmp_path, payload(), env={"PATH": f"{shim.parent}:{os.environ['PATH']}"})
+
+    assert (result.returncode, result.stdout) == (0, b"")
+    assert not calls.exists()
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b"{",
+        b"[]",
+        b"{}",
+        json.dumps({"session_id": "../../etc", "context_window": {"context_window_size": 5}}),
+        json.dumps({"session_id": SID, "context_window": {"context_window_size": "1000000"}}),
+        json.dumps({"session_id": SID, "context_window": {"context_window_size": True}}),
+        json.dumps({"session_id": SID, "context_window": {"context_window_size": 0}}),
+        json.dumps({"session_id": SID, "context_window": None}),
+    ],
+)
+def test_bad_input_records_nothing_and_still_runs_the_users_line(
+    tmp_path: Path, raw: bytes | str
+) -> None:
+    user_line(tmp_path / "home" / ".claude" / "settings.json", "echo still")
+    data = raw.encode() if isinstance(raw, str) else raw
+
+    result = run_hook(tmp_path, data)
+
+    assert (result.returncode, result.stdout) == (0, b"still\n")
+    assert not (tmp_path / "home" / ".claude" / "jailbee").exists()
+
+
+def test_a_broken_settings_file_is_skipped(tmp_path: Path) -> None:
+    project = tmp_path / "repo"
+    user_line(tmp_path / "home" / ".claude" / "settings.json", "echo user")
+    (project / ".claude").mkdir(parents=True)
+    (project / ".claude" / "settings.json").write_text("{not json")
+    assert run_hook(tmp_path, payload(project)).stdout == b"user\n"
+
+
+def test_the_wrapper_imports_no_heavy_dependencies() -> None:
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import jailbee.claude_statusline; import sys; "
+            "print(sorted(m for m in sys.modules "
+            "if m.split('.')[0] in {'typer', 'pydantic', 'rich', 'yaml', 'click'}))",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert result.stdout.strip() == "[]"
+
+
+def _transcript(directory: Path, tokens: int) -> None:
+    """A transcript tail as Claude 2.1.332 writes it: interleaved records, one
+    unknown type, a sidechain turn and a trailing partial line."""
+    directory.mkdir(parents=True)
+
+    def assistant(total: int, **extra: object) -> dict[str, object]:
+        return {
+            "type": "assistant",
+            "sessionId": SID,
+            "requestedModel": "claude-opus-5-5",
+            "message": {
+                "id": f"msg_{total}",
+                "model": "claude-opus-5-5",
+                "role": "assistant",
+                "content": [{"type": "text", "text": "Working on it."}],
+                "usage": {
+                    "input_tokens": 3,
+                    "cache_creation_input_tokens": 1210,
+                    "cache_read_input_tokens": total - 1213,
+                    "output_tokens": 412,
+                },
+            },
+            **extra,
+        }
+
+    records: list[dict[str, object]] = [
+        {"type": "permission-mode", "permissionMode": "bypassPermissions", "sessionId": SID},
+        {"type": "user", "sessionId": SID, "message": {"role": "user", "content": "go"}},
+        assistant(150_000),
+        {"type": "api-request-shape", "sessionId": SID, "shape": {}, "version": "2.1.332"},
+        assistant(900_000, isSidechain=True),
+        assistant(tokens),
+        {"type": "ai-title", "aiTitle": "Fix", "sessionId": SID},
+    ]
+    text = "".join(json.dumps(r) + "\n" for r in records) + '{"type": "assist'
+    (directory / f"{SID}.jsonl").write_text(text)
+
+
+def test_a_1m_session_on_a_plain_alias_shows_the_window_claude_reported(
+    tmp_path: Path,
+) -> None:
+    """The reported bug: `--model opus` resolved to 1M, the bar said 197k/200k."""
+    from jailbee import agent_activity as aa
+    from jailbee.accounts.models import AgentSession
+
+    home = tmp_path / "home" / ".claude"
+    _transcript(home / "projects" / "-home-dev-repo", 197_412)
+    assert run_hook(tmp_path, payload()).returncode == 0
+    args = ("claude", "--settings", "/etc/claude-code/managed-settings.d/50-jailbee.json")
+    args += ("--model", "opus")
+    session = AgentSession("claude", 10, 500, "busy", None, None, None, session_id=SID)
+
+    lookup = aa.ActivityReader().lookup_for(
+        {("c", "claude"): home}, lambda _: {}, cmdline=lambda _: args
+    )
+    activity = lookup("c", session, 1010)
+
+    assert activity is not None
+    assert (activity.context_tokens, activity.context_window) == (197_412, 1_000_000)
+
+
+def test_without_a_recorded_window_the_alias_falls_back_to_200k(tmp_path: Path) -> None:
+    from jailbee import agent_activity as aa
+    from jailbee.accounts.models import AgentSession
+
+    home = tmp_path / "home" / ".claude"
+    _transcript(home / "projects" / "-home-dev-repo", 197_412)
+    session = AgentSession("claude", 10, 500, "busy", None, None, None, session_id=SID)
+    lookup = aa.ActivityReader().lookup_for(
+        {("c", "claude"): home}, lambda _: {}, cmdline=lambda _: ("claude", "--model", "opus")
+    )
+    activity = lookup("c", session, 1010)
+    assert activity is not None and activity.context_window == 200_000
+
+
+@pytest.mark.parametrize(
+    ("tokens", "recorded", "window"),
+    [
+        (197_412, 1_000_000, 1_000_000),
+        (150_000, 200_000, 200_000),
+        (250_000, 200_000, 1_000_000),  # stale: the session switched model since
+        (100_000, None, 200_000),
+    ],
+)
+def test_a_recorded_window_wins_unless_usage_proves_it_stale(
+    tokens: int, recorded: int | None, window: int
+) -> None:
+    from jailbee.accounts.adapters.claude_activity import context_window
+
+    assert context_window(tokens, ("claude", "--model", "opus"), recorded) == window
+
+
+@pytest.mark.parametrize(
+    "content", ["", "{", "[]", '{"context_window_size": "1000000"}', '{"context_window_size": -1}']
+)
+def test_a_garbled_record_is_no_window(tmp_path: Path, content: str) -> None:
+    from jailbee.accounts.adapters.claude_activity import recorded_window
+    from jailbee.claude_statusline import window_path
+
+    path = window_path(tmp_path, SID)
+    assert path is not None
+    path.parent.mkdir(parents=True)
+    path.write_text(content)
+    assert recorded_window(tmp_path, SID) is None
+
+
+def test_a_symlinked_record_is_not_followed(tmp_path: Path) -> None:
+    from jailbee.accounts.adapters.claude_activity import recorded_window
+    from jailbee.claude_statusline import window_path
+
+    path = window_path(tmp_path, SID)
+    assert path is not None
+    path.parent.mkdir(parents=True)
+    real = tmp_path / "real.json"
+    real.write_text('{"context_window_size": 1000000}')
+    path.symlink_to(real)
+    assert recorded_window(tmp_path, SID) is None
+    assert recorded_window(tmp_path, "../real") is None

@@ -128,9 +128,15 @@ class Permissions(TypedDict):
     deny: list[str]
 
 
+class StatusLine(TypedDict):
+    type: Literal["command"]
+    command: str
+
+
 class ManagedSettings(TypedDict):
     extraKnownMarketplaces: dict[str, Marketplace]
     enabledPlugins: dict[str, bool]
+    statusLine: StatusLine
     permissions: NotRequired[Permissions]
     skipDangerousModePermissionPrompt: NotRequired[bool]
     env: NotRequired[dict[str, str]]
@@ -155,6 +161,11 @@ def stage(cfg: Config) -> None:
             }
         },
         "enabledPlugins": {"jailbee@jailbee": True},
+        # Only Claude's statusline learns the live context window; the wrapper
+        # records it and runs the user's own line (see `claude_statusline`).
+        # Type and command only, so Claude merges the user's padding and
+        # refreshInterval into this object.
+        "statusLine": {"type": "command", "command": "jailbee hook statusline"},
     }
     if cfg.claude.unattended:
         settings["permissions"] = {

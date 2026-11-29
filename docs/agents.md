@@ -635,6 +635,18 @@ with `agent_instructions: false` leaves permission settings in place but omits
 that instruction. Different repos' on/off policies are staged separately, so an
 apply in one repo cannot change another repo's mounted policy.
 
+### Statusline
+
+JailBee's managed settings set Claude's `statusLine` command to
+`jailbee hook statusline`. Claude Code reports the live context window only to
+its statusline, so the wrapper records it (under
+`~/.claude/jailbee/context-window/`) for the dashboards' context bar, then runs
+your own statusline command with the same input: the first one found in the
+project's `.claude/settings.local.json`, `.claude/settings.json`, then
+`~/.claude/settings.json`. Your `padding` and `refreshInterval` still apply.
+A statusline given only in your own `--settings` file is not run. Without a
+statusline of your own, Claude shows an empty status row.
+
 ### Remote managed settings
 
 Claude Code skips file-based managed settings, including JailBee's drop-in,
