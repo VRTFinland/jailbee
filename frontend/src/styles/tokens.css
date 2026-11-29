@@ -140,6 +140,7 @@
     --md-indicator-git-behind: #824980;
     --md-indicator-pr: #6945a0;
     --md-indicator-network: #006966;
+    --md-indicator-info: #285c99;
     --md-surface: #ededf4;
     --md-surface-container-lowest: #ffffff;
     --md-surface-container-low: #f3f3fa;
@@ -187,6 +188,7 @@
     --md-indicator-git-behind: #eca9e6;
     --md-indicator-pr: #cfb7ff;
     --md-indicator-network: #72d8cc;
+    --md-indicator-info: #a9caff;
     --md-surface: #0c0e13;
     --md-surface-container-lowest: #1d2024;
     --md-surface-container-low: #191c20;
@@ -272,6 +274,7 @@
     --md-indicator-git-behind: #000000;
     --md-indicator-pr: #000000;
     --md-indicator-network: #000000;
+    --md-indicator-info: #000000;
     --md-surface: #ffffff;
     --md-surface-container-lowest: #ffffff;
     --md-surface-container-low: #ffffff;
@@ -351,6 +354,7 @@
     --md-indicator-git-behind: #000000;
     --md-indicator-pr: #000000;
     --md-indicator-network: #000000;
+    --md-indicator-info: #000000;
     --md-motion-duration: 0ms;
     --md-motion-sheet-duration: 0ms;
 }
