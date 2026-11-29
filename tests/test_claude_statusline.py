@@ -89,12 +89,14 @@ def test_project_settings_override_user_and_local_overrides_project(tmp_path: Pa
     assert run_hook(tmp_path, payload(project)).stdout == b"local\n"
 
 
-def test_without_a_user_line_it_prints_nothing_but_still_records(tmp_path: Path) -> None:
+def test_without_a_user_line_it_prints_a_default_line_and_still_records(
+    tmp_path: Path,
+) -> None:
     from jailbee.accounts.adapters.claude_activity import recorded_window
 
     result = run_hook(tmp_path, payload())
 
-    assert (result.returncode, result.stdout) == (0, b"")
+    assert (result.returncode, result.stdout) == (0, "Opus 5.5 · 197k/1M\n".encode())
     assert recorded_window(tmp_path / "home" / ".claude", SID) == 1_000_000
 
 
@@ -108,7 +110,7 @@ def test_a_user_line_that_is_the_wrapper_itself_is_not_run_again(tmp_path: Path)
 
     result = run_hook(tmp_path, payload(), env={"PATH": f"{shim.parent}:{os.environ['PATH']}"})
 
-    assert (result.returncode, result.stdout) == (0, b"")
+    assert (result.returncode, result.stdout) == (0, "Opus 5.5 · 197k/1M\n".encode())
     assert not calls.exists()
 
 
@@ -321,3 +323,83 @@ def test_a_deeply_nested_payload_still_runs_the_users_line(tmp_path: Path) -> No
     user_line(tmp_path / "home" / ".claude" / "settings.json", "echo still")
     result = run_hook(tmp_path, b"[" * 100_000)
     assert (result.returncode, result.stdout, result.stderr) == (0, b"still\n", b"")
+
+
+@pytest.mark.parametrize(
+    ("data", "line"),
+    [
+        ({"model": {"display_name": "Opus 5.5"}}, "Opus 5.5"),
+        (
+            {
+                "model": {"display_name": "Sonnet 5.5"},
+                "context_window": {"total_input_tokens": 0, "context_window_size": 200_000},
+            },
+            "Sonnet 5.5 · 0/200k",
+        ),
+        (
+            {
+                "model": {"display_name": "Opus 5.5"},
+                "context_window": {"total_input_tokens": 4321, "context_window_size": 1_000_000},
+            },
+            "Opus 5.5 · 4.3k/1M",
+        ),
+        ({"context_window": {"total_input_tokens": 1500, "context_window_size": 200_000}}, "1.5k/200k"),
+        ({"model": {"display_name": "bad\u001b[31mname"}}, "bad[31mname"),
+        ({}, ""),
+    ],
+)
+def test_the_default_line_shows_model_and_context(data: dict[str, object], line: str) -> None:
+    from jailbee.claude_statusline import default_line
+
+    assert default_line(data) == line
+
+
+def test_the_users_line_runs_in_sh_with_claudes_cwd_and_environment(tmp_path: Path) -> None:
+    user_line(
+        tmp_path / "home" / ".claude" / "settings.json", 'echo "$0|$(pwd)|$JB_PROBE"'
+    )
+    result = run_hook(tmp_path, payload(), env={"JB_PROBE": "probe"})
+    assert result.stdout == f"/bin/sh|{tmp_path}|probe\n".encode()
+
+
+def test_managed_settings_under_jailbees_drop_in_take_precedence(tmp_path: Path) -> None:
+    from jailbee.claude_statusline import user_command
+
+    managed = tmp_path / "etc"
+    project = tmp_path / "repo"
+    home = tmp_path / "home" / ".claude"
+    data = json.loads(payload(project))
+    user_line(home / "settings.json", "echo user")
+    user_line(project / ".claude" / "settings.local.json", "echo local")
+    user_line(managed / "managed-settings.d" / "50-jailbee.json", "jailbee hook statusline")
+    user_line(managed / "managed-settings.d" / "90-later.json", "echo later")
+    assert user_command(data, home, managed) == "echo local"
+    user_line(managed / "managed-settings.json", "echo managed")
+    assert user_command(data, home, managed) == "echo managed"
+    user_line(managed / "managed-settings.d" / "10-first.json", "echo first")
+    assert user_command(data, home, managed) == "echo first"
+    user_line(managed / "managed-settings.d" / "20-second.json", "echo second")
+    assert user_command(data, home, managed) == "echo second"
+
+
+def test_the_container_entry_runs_the_wrapper_without_the_typer_tree(tmp_path: Path) -> None:
+    code = (
+        "import sys\n"
+        "sys.argv = ['jailbee', 'hook', 'statusline']\n"
+        "from jailbee import container_main\n"
+        "try:\n"
+        "    container_main.main()\n"
+        "except SystemExit as exit:\n"
+        "    print(exit.code, sorted(m for m in sys.modules if m.split('.')[0] in "
+        "{'typer', 'click', 'rich', 'pydantic', 'yaml'}))\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        input=payload(),
+        capture_output=True,
+        env={"PATH": os.environ["PATH"], "HOME": str(tmp_path), "CLAUDE_CONFIG_DIR": str(tmp_path)},
+        cwd=tmp_path,
+        timeout=30,
+        check=False,
+    )
+    assert result.stdout.decode() == "Opus 5.5 · 197k/1M\n0 []\n", result.stderr

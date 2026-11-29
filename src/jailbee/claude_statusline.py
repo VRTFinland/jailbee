@@ -31,6 +31,10 @@ MAX_SETTINGS = 1024 * 1024
 MAX_WINDOW = 100_000_000
 WINDOW_DIR = ("jailbee", "context-window")
 WRAPPED_ENV = "JAILBEE_STATUSLINE_WRAPPED"
+MANAGED_DIR = Path("/etc/claude-code")
+OWN_DROP_IN = "50-jailbee.json"
+"""JailBee's own file in `managed-settings.d`; Claude merges `managed-settings.json`
+first, then the drop-ins in name order, each over the last."""
 SESSION_ID = re.compile(
     r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 )
@@ -111,13 +115,36 @@ def _is_wrapper(command: str) -> bool:
     )
 
 
-def user_command(data: dict[str, Any], home: Path) -> str | None:
-    """The user's own statusline: local, then project, then user settings."""
+def _managed_paths(managed: Path) -> list[Path]:
+    """Managed files JailBee's drop-in is merged over, the last-merged first.
+
+    A drop-in sorting after ours would override our statusline, so while this
+    wrapper runs none of them sets one; they are not consulted.
+    """
+    try:
+        names = sorted(
+            entry.name
+            for entry in (managed / "managed-settings.d").iterdir()
+            if entry.name.endswith(".json") and entry.name < OWN_DROP_IN
+        )
+    except OSError:
+        names = []
+    paths = [managed / "managed-settings.d" / name for name in reversed(names)]
+    return [*paths, managed / "managed-settings.json"]
+
+
+def user_command(data: dict[str, Any], home: Path, managed: Path = MANAGED_DIR) -> str | None:
+    """The statusline JailBee's managed one replaced, by Claude's precedence.
+
+    Managed files merged under JailBee's drop-in come first, then local,
+    project and user settings.
+    """
     workspace = data.get("workspace")
     candidates = [workspace.get("project_dir") if isinstance(workspace, dict) else None]
     candidates.append(data.get("cwd"))
     project = next((c for c in candidates if isinstance(c, str) and c), os.getcwd())
     for path in (
+        *_managed_paths(managed),
         Path(project) / ".claude" / "settings.local.json",
         Path(project) / ".claude" / "settings.json",
         home / "settings.json",
@@ -129,15 +156,50 @@ def user_command(data: dict[str, Any], home: Path) -> str | None:
 
 
 def _exec_user_line(command: str, raw: bytes) -> None:
-    """Replace this process with `command` reading `raw` on stdin."""
+    """Replace this process with `command` reading `raw` on stdin.
+
+    `/bin/sh -c`, as Claude Code runs a statusline (Node's `shell: true`;
+    checked on 2.1.332), in Claude's working directory and environment.
+    """
     stdin = tempfile.TemporaryFile()
     stdin.write(raw)
     stdin.flush()
     stdin.seek(0)
     os.dup2(stdin.fileno(), 0)
     sys.stdout.flush()
-    shell = "/bin/bash" if os.path.exists("/bin/bash") else "/bin/sh"
-    os.execve(shell, [shell, "-c", command], {**os.environ, WRAPPED_ENV: "1"})
+    os.execve("/bin/sh", ["/bin/sh", "-c", command], {**os.environ, WRAPPED_ENV: "1"})
+
+
+def _compact(value: int) -> str:
+    """`197k`, `4.3k`, `1M`: the web context bar's number format."""
+    if value < 1000:
+        return str(value)
+    scale, unit = (1000, "k") if value < 1_000_000 else (1_000_000, "M")
+    scaled = value / scale
+    text = f"{scaled:.1f}" if scaled < 10 else f"{scaled:.0f}"
+    return f"{text.removesuffix('.0')}{unit}"
+
+
+def default_line(data: dict[str, Any]) -> str:
+    """`Opus 5.5 · 197k/1M`, for a user without a statusline of their own.
+
+    Without it Claude would draw an empty row, where it draws none when no
+    statusline is configured at all.
+    """
+    parts = []
+    model = data.get("model")
+    name = model.get("display_name") if isinstance(model, dict) else None
+    if isinstance(name, str):
+        name = "".join(ch for ch in name if ch.isprintable())[:40].strip()
+        if name:
+            parts.append(name)
+    window_info = data.get("context_window")
+    if isinstance(window_info, dict):
+        used = window_info.get("total_input_tokens")
+        window = parse_window(window_info.get("context_window_size"))
+        if window is not None and type(used) is int and used >= 0:
+            parts.append(f"{_compact(used)}/{_compact(window)}")
+    return " · ".join(parts)
 
 
 def main() -> int:
@@ -164,8 +226,11 @@ def main() -> int:
         record(payload, home)
         command = user_command(payload, home)
     except Exception:  # a statusline never fails over a file JailBee does not own
-        return 0
+        command = None
     if command is None:
+        line = default_line(payload)
+        if line:
+            print(line)
         return 0
     try:
         _exec_user_line(command, raw)

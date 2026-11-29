@@ -641,11 +641,26 @@ JailBee's managed settings set Claude's `statusLine` command to
 `jailbee hook statusline`. Claude Code reports the live context window only to
 its statusline, so the wrapper records it (under
 `~/.claude/jailbee/context-window/`) for the dashboards' context bar, then runs
-your own statusline command with the same input: the first one found in the
-project's `.claude/settings.local.json`, `.claude/settings.json`, then
-`~/.claude/settings.json`. Your `padding` and `refreshInterval` still apply.
-A statusline given only in your own `--settings` file is not run. Without a
-statusline of your own, Claude shows an empty status row.
+the statusline it replaced with the same input, through `/bin/sh` in Claude's
+working directory, as Claude itself would. It takes the first one found, in
+Claude's precedence: managed files merged under JailBee's drop-in
+(`/etc/claude-code/managed-settings.d/` files sorting before `50-jailbee.json`,
+the last first, then `/etc/claude-code/managed-settings.json`), the project's
+`.claude/settings.local.json`, `.claude/settings.json`, then
+`~/.claude/settings.json`. Without one it prints a short default line such as
+`Opus 5.5 · 197k/1M`. JailBee's object sets only `type` and `command`; Claude
+merges your `padding` and `refreshInterval` into it (checked by hand on Claude
+Code 2.1.332).
+
+Limits, where the context bar falls back to inferring the window (a `[1m]`
+model suffix, or usage above 200k, means 1M):
+
+- A statusline from remote managed settings, or from a managed drop-in sorting
+  after `50-jailbee.json`, replaces JailBee's, so nothing is recorded.
+- Remote managed settings suppress file-based ones; JailBee's `--settings`
+  fallback (below) still installs the wrapper on its own launches.
+- A statusline given only in your own `--settings` file is not run.
+- Headless (`claude -p`) sessions draw no statusline.
 
 ### Remote managed settings
 
