@@ -54,8 +54,18 @@ def open_quick_settings(page: Page) -> None:
     """Open the menu unless it is already open."""
     panel = page.get_by_role("dialog", name="Quick settings")
     if not panel.is_visible():
-        page.get_by_role("button", name="Quick settings", exact=True).click()
+        # Its name grows with notification state ("Quick settings, 1 running").
+        page.locator("button.quick-trigger").click()
     expect(panel).to_be_visible()
+
+
+def open_notifications(page: Page, summary: str = "activity") -> Locator:
+    """Open the notification sheet from a summary row ("activity" or "questions")."""
+    open_quick_settings(page)
+    page.get_by_role("dialog", name="Quick settings").locator(f'[data-summary="{summary}"]').click()
+    sheet = page.get_by_role("dialog", name="Notifications", exact=True)
+    expect(sheet).to_be_visible()
+    return sheet
 
 
 # The container filter choices, behind the global menu's "Show: …" row.

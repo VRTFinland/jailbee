@@ -30,8 +30,12 @@ _MAX_TRANSITION_MS = """
             const workingPulse =
                 el.matches('.status-chip[data-pulse="true"][data-status="busy"] svg') &&
                 style.animationName.startsWith('reader-working')
+            // Running indicators may turn, except under reduced motion and e-ink.
+            const runningSpin = el.matches('.menu-button-ring, .summary-spinner, .notification-spinner') &&
+                /-spin(-|$)/.test(style.animationName) &&
+                !matchMedia('(prefers-reduced-motion: reduce)').matches && !el.closest('[data-profile="eink"]')
             max = Math.max(max, ms(style.transitionDuration),
-                workingPulse ? 0 : ms(style.animationDuration))
+                workingPulse || runningSpin ? 0 : ms(style.animationDuration))
         }
     }
     return max
@@ -352,10 +356,21 @@ def test_transitions_stay_brief_and_stop_under_reduced_motion_and_eink(logged_in
     assert sheet and all(250 <= ms <= 300 for _, ms in sheet)
     pulse = [(where, ms) for where, ms in declared if 'data-pulse="true"' in where and ms == 2100]
     assert pulse, "the working-state pulse is missing"
+    # Running indicators (the menu button's ring, the notification spinners)
+    # turn once per 7 motion durations; motion tokens and base.css stop them.
+    spinners = {
+        where
+        for where, ms in declared
+        if ms == 1050 and ("menu-button-ring" in where or "spinner" in where)
+    }
+    assert len(spinners) == 3, spinners
     too_long = [
         (where, ms)
         for where, ms in declared
-        if "drawer" not in where and not ('data-pulse="true"' in where and ms == 2100) and ms > 150
+        if "drawer" not in where
+        and not ('data-pulse="true"' in where and ms == 2100)
+        and where not in spinners
+        and ms > 150
     ]
     assert too_long == []
     longest = page.evaluate(_MAX_TRANSITION_MS)
