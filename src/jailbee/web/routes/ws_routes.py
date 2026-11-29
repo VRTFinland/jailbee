@@ -355,9 +355,7 @@ async def _receive(
                             card, popup = await run_in_threadpool(
                                 card_settings.load, ctx.deps.engine
                             )
-                            sync = await run_in_threadpool(
-                                card_settings.load_sync, ctx.deps.engine
-                            )
+                            sync = await run_in_threadpool(card_settings.load_sync, ctx.deps.engine)
                             result = CardSettings(
                                 request_id=message.request_id
                                 if isinstance(message, SetCardSettings)
