@@ -24,7 +24,7 @@ const open = ref(false)
 
 <template>
     <div class="tool-call">
-        <Disclosure v-model:open="open" class="tool-summary" :label="props.call.summary" :error="props.result?.is_error" />
+        <Disclosure v-model:open="open" class="tool-summary" :label="props.call.description || props.call.summary" :detail="props.call.description ? props.call.summary : null" :error="props.result?.is_error" />
         <ul v-if="props.subagents.length" class="subagents">
             <li v-for="s in props.subagents" :key="s.id" class="tool-subagent">
                 <router-link

@@ -589,6 +589,9 @@ class RenderedToolCall(_Rendered):
     call_id: str
     name: str
     summary: str
+    description: str | None = None
+    """The tool input's own ``description`` (what the agent says the call does);
+    the label when present, with ``summary`` beneath it."""
     input_html: str
     model: str | None
 

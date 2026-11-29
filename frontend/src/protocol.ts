@@ -320,6 +320,7 @@ export interface RenderedToolCall extends RenderedBase {
     call_id: string
     name: string
     summary: string
+    description?: string | null
     input_html: string
     model: string | null
 }
