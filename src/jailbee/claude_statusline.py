@@ -68,7 +68,7 @@ def record(data: dict[str, Any], home: Path) -> None:
         return
     content = json.dumps({"context_window_size": window}) + "\n"
     try:
-        if target.read_text(encoding="utf-8") == content:
+        if target.read_bytes() == content.encode():
             return
     except OSError:
         pass
@@ -90,7 +90,7 @@ def _settings_line(path: Path) -> str | None:
         if len(raw) > MAX_SETTINGS:
             return None
         settings = json.loads(raw)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return None
     line = settings.get("statusLine") if isinstance(settings, dict) else None
     if not isinstance(line, dict) or line.get("type") != "command":
@@ -141,27 +141,30 @@ def _exec_user_line(command: str, raw: bytes) -> None:
 
 
 def main() -> int:
-    """Record, then hand over to the user's statusline; never fail the session."""
+    """Record, then hand over to the user's statusline; never fail the session.
+
+    Anything wrong with the input or with files on disk only skips recording
+    (or finding the user's line): the statusline must keep drawing.
+    """
     if os.environ.get(WRAPPED_ENV):
         return 0
     try:
-        raw = sys.stdin.buffer.read(MAX_INPUT + 1)
+        raw = sys.stdin.buffer.read()
     except OSError:
-        return 0
-    if len(raw) > MAX_INPUT:
-        return 0
-    home = config_home()
+        raw = b""
+    data: object = None
+    if len(raw) <= MAX_INPUT:
+        try:
+            data = json.loads(raw)
+        except (ValueError, RecursionError):
+            data = None
+    payload = data if isinstance(data, dict) else {}
     try:
-        data = json.loads(raw)
-    except ValueError:
-        data = None
-    if not isinstance(data, dict):
-        data = {}
-    try:
-        record(data, home)
-    except OSError:
-        pass
-    command = user_command(data, home)
+        home = config_home()
+        record(payload, home)
+        command = user_command(payload, home)
+    except Exception:  # a statusline never fails over a file JailBee does not own
+        return 0
     if command is None:
         return 0
     try:

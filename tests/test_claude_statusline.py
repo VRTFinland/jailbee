@@ -279,3 +279,43 @@ def test_a_symlinked_record_is_not_followed(tmp_path: Path) -> None:
     path.symlink_to(real)
     assert recorded_window(tmp_path, SID) is None
     assert recorded_window(tmp_path, "../real") is None
+
+
+def test_an_oversized_payload_records_nothing_and_still_runs_the_users_line(
+    tmp_path: Path,
+) -> None:
+    seen = tmp_path / "seen.json"
+    user_line(tmp_path / "home" / ".claude" / "settings.json", f"cat > {seen}; echo still")
+    data = json.loads(payload())
+    data["padding"] = "x" * (300 * 1024)
+    sent = json.dumps(data).encode()
+
+    result = run_hook(tmp_path, sent)
+
+    assert (result.returncode, result.stdout) == (0, b"still\n")
+    assert seen.read_bytes() == sent
+    assert not (tmp_path / "home" / ".claude" / "jailbee").exists()
+
+
+@pytest.mark.parametrize("content", [b"\xff\xfe\x00garbage", b"[" * 100_000], ids=["binary", "nested"])
+def test_garbage_on_disk_never_breaks_the_users_line(tmp_path: Path, content: bytes) -> None:
+    from jailbee.claude_statusline import window_path
+
+    home = tmp_path / "home" / ".claude"
+    target = window_path(home, SID)
+    assert target is not None
+    target.parent.mkdir(parents=True)
+    target.write_bytes(content)
+    (tmp_path / "repo" / ".claude").mkdir(parents=True)
+    (tmp_path / "repo" / ".claude" / "settings.local.json").write_bytes(content)
+    user_line(home / "settings.json", "echo still")
+
+    result = run_hook(tmp_path, payload(tmp_path / "repo"))
+
+    assert (result.returncode, result.stdout, result.stderr) == (0, b"still\n", b"")
+
+
+def test_a_deeply_nested_payload_still_runs_the_users_line(tmp_path: Path) -> None:
+    user_line(tmp_path / "home" / ".claude" / "settings.json", "echo still")
+    result = run_hook(tmp_path, b"[" * 100_000)
+    assert (result.returncode, result.stdout, result.stderr) == (0, b"still\n", b"")
