@@ -20,6 +20,10 @@ import {actionMenuEntries, menuRows, type MenuEntry, type MenuSubmenu} from "./u
 import type {IconName} from "./ui/material-symbols/paths"
 import MenuRowList from "./MenuRowList.vue"
 import EgressPanel from './EgressPanel.vue'
+import MenuButton from "./ui/MenuButton.vue"
+import {activityParts, notificationRows, notificationSummary, questionsText, type NotificationFilter} from "../actionNotifications"
+import Spinner from "./ui/Spinner.vue"
+import {cardStatus} from "./ui/status"
 
 const nextTheme = computed<Theme>(() => settings.theme === 'auto' ? 'light' : settings.theme === 'light' ? 'dark' : 'auto')
 const nextPalette = computed(() => PALETTES[(PALETTES.indexOf(settings.palette) + 1) % PALETTES.length]!)
@@ -34,7 +38,7 @@ function globalAction(id: string) {
     const item = globalItems.value.find(entry => entry.id === id)
     if (!item) return
     void close(false)
-    if (item.view === 'notifications' && dashboard) dashboard.state.questionQueueOpen = true
+    if (item.view === 'notifications') openNotifications('all')
     else if (item.view === 'accounts' || item.view === 'help') actionView.value = item.view
     else dashboard?.runMenuItem(item.id)
 }
@@ -42,7 +46,48 @@ function globalAction(id: string) {
 const props = defineProps<{container?: string | null; context?: "containers" | "session" | null; session?: {agent: string; models: string[]; id: string} | null; parent?: {label: string; to: RouteLocationRaw}; followCount?: number; followAttention?: boolean; canJumpToEnd?: boolean}>()
 const emit = defineEmits<{"jump-to-end": []}>()
 const countLabel = computed(() => `${props.followCount} new ${props.followCount === 1 ? "message" : "messages"}`)
-const triggerLabel = computed(() => props.followCount ? `Quick settings, ${countLabel.value}` : props.canJumpToEnd && props.followAttention ? "Quick settings, following paused" : "Quick settings")
+// The shared action queue as notifications: the trigger's dot and ring, the
+// summary rows that start the menu, and the Notifications row's count.
+const notifications = computed(() => dashboard && !dashboard.state.actionsDisabled
+    ? notificationRows(dashboard.state.actionEntries ?? [], dashboard.state.commandQuestions ?? [], dashboard.state.actionNotice ?? null) : [])
+const notificationState = computed(() => notificationSummary(notifications.value, new Set(dashboard?.state.seenNotifications ?? [])))
+// Containers whose agent waits for the user (the former front-page banner);
+// the read view's More sessions row already counts waiting sessions.
+const waitingContainers = computed(() => props.context === "session" ? [] : (dashboard?.state.view?.repos ?? []).flatMap(repo => repo.containers.filter(row => cardStatus(row).status === "waiting").map(row => row.name)))
+type SummaryRow = {key: string; title: string; detail: string; mark: "running" | IconName} & ({filter: NotificationFilter} | {container: string})
+const summaryRows = computed(() => {
+    const rows: SummaryRow[] = []
+    const state = notificationState.value
+    const activity = activityParts(state)
+    if (activity.length) {
+        rows.push({key: "activity", filter: "all", title: activity.join(" · "), mark: state.running ? "running" : state.failed ? "error" : "success",
+            detail: notifications.value.filter(row => row.kind !== "question").map(row => row.title).join(" · ")})
+    }
+    const question = notifications.value.find(row => row.kind === "question")
+    if (question) rows.push({key: "questions", filter: "questions", title: questionsText(state.questions), mark: "help", detail: question.target ? `${question.target} · ${question.title}` : question.title})
+    const waiting = waitingContainers.value
+    if (waiting.length) rows.push({key: "waiting", container: waiting[0]!, mark: "waiting", detail: waiting.join(" · "),
+        title: `${waiting.length} ${waiting.length === 1 ? "agent" : "agents"} waiting for you`})
+    return rows
+})
+function openSummary(row: SummaryRow) {
+    if ("filter" in row) openNotifications(row.filter)
+    else {
+        void close(false)
+        void router.push({name: "container", params: {name: row.container}})
+    }
+}
+const notificationLabel = computed(() => [...activityParts(notificationState.value), ...(notificationState.value.questions ? [questionsText(notificationState.value.questions)] : [])].join(", "))
+function openNotifications(filter: NotificationFilter) {
+    if (!dashboard) return
+    void close(false)
+    dashboard.state.notificationFilter = filter
+    dashboard.state.questionQueueOpen = true
+}
+const notificationsItem = computed(() => globalItems.value.find(item => item.view === "notifications")?.id)
+const itemBadges = computed<Record<string, string>>(() => notificationsItem.value && notificationState.value.unread ? {[notificationsItem.value]: String(notificationState.value.unread)} : {})
+const baseTriggerLabel = computed(() => props.followCount ? `Quick settings, ${countLabel.value}` : props.canJumpToEnd && props.followAttention ? "Quick settings, following paused" : "Quick settings")
+const triggerLabel = computed(() => notificationLabel.value ? `${baseTriggerLabel.value}, ${notificationLabel.value}` : baseTriggerLabel.value)
 const jumpEndLabel = computed(() => props.followCount ? `Jump to end, ${countLabel.value}` : "Jump to end")
 const route = useRoute()
 const router = useRouter()
@@ -250,7 +295,7 @@ function turn(delta: number) {
     showPage()
     panel()?.focus({preventScroll: true})
 }
-const menuRowsKey = computed(() => JSON.stringify([view.value === "main" ? dashboardRows.value.length : 0, view.value === "submenu" ? submenuLevel.value.rows.length : 0, containerItems.value.length, globalItems.value.length]))
+const menuRowsKey = computed(() => JSON.stringify([view.value === "main" ? dashboardRows.value.length + summaryRows.value.length : 0, view.value === "submenu" ? submenuLevel.value.rows.length : 0, containerItems.value.length, globalItems.value.length]))
 const sessionRowsKey = computed(() => JSON.stringify((view.value === "sessions" ? groups.value.flatMap(group => group.sessions) : view.value === "main" ? recent.value : []).map(s => [s.prefix, s.agent, s.id, s.state])))
 const promptRowsKey = computed(() => JSON.stringify(prompts.value.map(prompt => prompt.id)))
 watch(() => [sessionRowsKey.value, promptRowsKey.value, menuRowsKey.value, props.canJumpToEnd, props.followCount, props.followAttention, settings.showTitleBar], () => {
@@ -261,7 +306,7 @@ watch(() => [props.context, settings.bodyFontSize, settings.displayProfile, sett
     void nextTick(paginate)
 })
 const open = ref(false)
-const triggerButton = ref<InstanceType<typeof IconButton> | null>(null)
+const triggerButton = ref<InstanceType<typeof MenuButton> | null>(null)
 const trigger = computed<HTMLButtonElement | null>(() => triggerButton.value?.$el ?? null)
 const panelId = `quick-settings-${useId()}`
 function panel() { return document.getElementById(panelId) }
@@ -320,17 +365,22 @@ onBeforeUnmount(() => {
     <div class="quick-settings">
         <Dialog v-model:open="open" title="Quick settings" placement="popover" preserve-scroll hide-header
             :id="panelId" class="quick-panel" aria-label="Quick settings" @close-auto-focus="returnFocus" @positioned="paginate">
-        <template #trigger><IconButton ref="triggerButton" icon="menu" :label="triggerLabel" class="quick-trigger"
+        <template #trigger><MenuButton ref="triggerButton" :label="triggerLabel" class="quick-trigger" :severity="notificationState.severity" :running="notificationState.running > 0"
             :variant="settings.showTitleBar ? 'text' : 'tonal'" aria-haspopup="dialog" :aria-expanded="open" /></template>
 
             <template v-if="view === 'main'">
+            <div v-if="summaryRows.length" role="group" aria-label="Notifications summary">
+                <MenuRow v-for="row in summaryRows" :key="row.key" action type="button" class="menu-row summary-row" :data-summary="row.key" @click="openSummary(row)">
+                    <Spinner v-if="row.mark === 'running'" /><Icon v-else :name="row.mark" size="small" :class="`summary-mark-${row.mark}`" />
+                    <span class="summary-text"><span>{{ row.title }}</span><small>{{ row.detail }}</small></span><Icon name="forward" size="small" />
+                </MenuRow>
+            </div>
             <div role="group" aria-label="Display shortcuts" class="menu-row display-shortcuts">
                 <IconButton icon="theme-toggle" :label="`Theme: ${settings.theme}. Switch to ${nextTheme}`" @click="updateSettings({theme: nextTheme})" />
                 <IconButton icon="palette-toggle" :label="`Palette: ${PALETTE_LABELS[settings.palette]}. Switch to ${PALETTE_LABELS[nextPalette]}`" @click="updateSettings({palette: nextPalette})" />
                 <IconButton icon="remove" :label="`Interface scale: ${settings.interfaceScale}%. Decrease scale`" :disabled="scaleIndex === 0" @click="stepScale(-1)" />
                 <IconButton icon="add" :label="`Interface scale: ${settings.interfaceScale}%. Increase scale`" :disabled="scaleIndex === INTERFACE_SCALES.length - 1" @click="stepScale(1)" />
             </div>
-            <!-- Ticket 05: notification summary rows go above the display shortcuts. -->
             <template v-if="context === 'session'">
                 <div role="group" aria-label="Sessions">
                     <MenuRow v-for="(session, index) in recent" :key="`${session.prefix}:${session.agent}:${session.id}`" action type="button" class="menu-row session-row" :section-start="index === 0" @click="openSession(session)">
@@ -345,7 +395,7 @@ onBeforeUnmount(() => {
                 <MenuRow action type="button" class="menu-row settings-action" icon="settings" section-start @click="showSettings">Settings</MenuRow>
                 <MenuRow action type="button" class="menu-row" icon="keyboard" @click="showShortcuts">Keyboard shortcuts</MenuRow>
             </template>
-            <MenuRowList v-else :rows="dashboardRows" leading-divider :item-attrs="localAttrs" @select="selectMain" />
+            <MenuRowList v-else :rows="dashboardRows" leading-divider :item-attrs="localAttrs" :item-badges="itemBadges" @select="selectMain" />
             </template>
             <template v-else-if="view === 'jump'">
                 <MenuRow action type="button" class="menu-row" data-action="back" @click="setView('main')"><Icon name="back" /> Jump to</MenuRow>
@@ -408,6 +458,13 @@ onBeforeUnmount(() => {
 .session-row > span:last-child > span, .session-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .waiting-badge { margin-left: auto; padding: var(--md-space-4) var(--md-space-8); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-full); background: var(--md-primary-container); color: var(--md-on-primary-container); font-size: var(--md-type-label-small-size); white-space: nowrap; }
 .submenu-label { flex: 1; min-width: 0; }
+.summary-row { gap: var(--md-space-12); }
+.summary-text { flex: 1; min-width: 0; }
+.summary-text > span, .summary-text small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.summary-text small { color: var(--md-on-surface-variant); font-size: var(--md-type-body-small-size); }
+.summary-mark-help { color: var(--md-primary); }
+.summary-mark-error { color: var(--md-error); }
+.summary-mark-waiting { color: var(--md-primary); }
 .prompt-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-pages { display: flex; align-items: center; justify-content: space-between; padding-top: var(--md-space-8); }
 </style>

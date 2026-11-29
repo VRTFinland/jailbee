@@ -1,6 +1,6 @@
 import {config} from "@vue/test-utils"
 config.global.stubs.DialogPortal = {template: "<slot />"}
-import {flushPromises, mount} from "@vue/test-utils"
+import {flushPromises, mount, type VueWrapper} from "@vue/test-utils"
 import userEvent from "@testing-library/user-event"
 import {afterEach, describe, expect, it, vi} from "vitest"
 import {createMemoryHistory} from "vue-router"
@@ -45,6 +45,22 @@ async function mountAt(path: string) {
     mounted.push(wrapper)
     await flushPromises()
     return {wrapper, router, dashboard, sockets}
+}
+
+/** Opens the notification sheet from the quick menu's first summary row. */
+async function openQueue(wrapper: VueWrapper) {
+    await wrapper.get('button.quick-trigger').trigger('click')
+    await flushPromises()
+    await wrapper.get('.summary-row').trigger('click')
+    await flushPromises()
+}
+
+/** Opens a queue entry's log (the output dialog) from the notification sheet. */
+async function openLog(wrapper: VueWrapper, command: string) {
+    await openQueue(wrapper)
+    await wrapper.get(`[aria-label="Log for ${command}"]`).trigger('click')
+    await flushPromises()
+    return wrapper.get('[role="dialog"][aria-label="Action output"]')
 }
 
 afterEach(() => {
@@ -329,16 +345,14 @@ describe("App", () => {
         socket.handlers.onMessage({type: 'action_questions', v: 15, questions: [question]})
         await flushPromises()
         expect(wrapper.find('[aria-label="Command question"]').exists()).toBe(false)
-        await wrapper.get('button[aria-label="Open action queue"]').trigger('click')
-        await flushPromises()
+        await openQueue(wrapper)
         await wrapper.get('[aria-label="Answer pending question: New name?"]').trigger('click')
         await flushPromises()
         await wrapper.get('[aria-label="Later question"]').trigger('click')
         expect(socket.sent.at(-1)).toMatchObject({type: 'answer_question', disposition: 'later'})
         await flushPromises()
         expect(wrapper.find('[aria-label="Command question"]').exists()).toBe(false)
-        await wrapper.get('button[aria-label="Open action queue"]').trigger('click')
-        await flushPromises()
+        await openQueue(wrapper)
         await wrapper.get('[aria-label="Answer pending question: New name?"]').trigger('click')
         await flushPromises()
         await wrapper.get('[aria-label="Command question"] button[type="button"][data-cancel]').trigger('click')
@@ -407,8 +421,8 @@ describe("App", () => {
         await choose('Stop all…')
         expect(socket.sent.filter(m => m.type === 'run_menu_item').at(-1)).toMatchObject({type: 'run_menu_item', item_id: 'stop'})
         await choose('Notifications')
-        expect(wrapper.get('[aria-label="Action queue"]').text()).toContain('No actions yet.')
-        await wrapper.get('[aria-label="Close action queue"]').trigger('click')
+        expect(wrapper.get('[role="dialog"][aria-label="Notifications"]').text()).toContain('No notifications.')
+        await wrapper.get('[aria-label="Close notifications"]').trigger('click')
         await choose('Accounts')
         const request = socket.sent.find(m => m.type === 'get_action_view')!
         expect(request).toMatchObject({view: 'accounts'})
@@ -441,7 +455,7 @@ describe("App", () => {
         expect(wrapper.find('[role="group"][aria-label="Actions"]').exists()).toBe(false)
     })
 
-    it('opens the shared queue from its badge, follows output and forwards finished dismissals', async () => {
+    it('lists the shared queue in the notification sheet, follows output in the log and forwards finished dismissals', async () => {
         setToken('tok')
         settings.displayProfile = 'normal'
         const {wrapper, sockets} = await mountAt('/')
@@ -453,30 +467,39 @@ describe("App", () => {
             {entry_id: 2, argv: ['stop', 'beta'], target: 'beta', origin: 'Boox', transport: 'web', state: 'failed', finished: true, output: 'failure\n'},
         ]})
         await flushPromises()
-        expect(wrapper.find('[aria-label="Actions: 1 running, 1 need attention"]').exists()).toBe(true)
-        await wrapper.get('button[aria-label="Open action queue"]').trigger('click')
-        await flushPromises()
-        const queue = wrapper.get('[role="dialog"][aria-label="Action queue"]')
+        expect(wrapper.get('button.quick-trigger').attributes('aria-label')).toBe('Quick settings, 1 running, 1 failed')
+        await openQueue(wrapper)
+        const queue = wrapper.get('[role="dialog"][aria-label="Notifications"]')
         expect(queue.attributes('data-placement')).toBe('drawer')
-        expect(queue.text()).toContain('From Terminal dashboard')
-        expect(queue.text()).toContain('From Boox')
-        await queue.get('[aria-label="Show output for restart alpha"]').trigger('click')
+        expect(queue.text()).toContain('restart alpha')
+        expect(queue.text()).toContain('stop beta')
+        await queue.get('[aria-label="Log for restart alpha"]').trigger('click')
+        await flushPromises()
+        const log = wrapper.get('[role="dialog"][aria-label="Action output"]')
+        expect(log.text()).toContain('From Terminal dashboard')
         push({type: 'action_output', v: 16, outputs: [{entry_id: 1, offset: 6, text: 'second\n', reset: false}]})
         await flushPromises()
-        expect(queue.get('[aria-label="Output for restart alpha"]').text()).toBe('first\nsecond')
-        await queue.get('[aria-label="Dismiss stop beta"]').trigger('click')
+        expect(log.get('[aria-label="Output for restart alpha"]').text()).toBe('first\nsecond')
+        await log.findAll('button').find(b => b.text() === 'Continue in background')!.trigger('click')
+        await flushPromises()
+        const failed = await openLog(wrapper, 'stop beta')
+        expect(failed.text()).toContain('From Boox')
+        await failed.get('[aria-label="Dismiss stop beta"]').trigger('click')
         expect(socket.sent.at(-1)).toMatchObject({type: 'dismiss_actions', entry_id: 2})
-        await queue.findAll('button').find(b => b.text() === 'Clear finished')!.trigger('click')
+        await failed.findAll('button').find(b => b.text() === 'Continue in background')!.trigger('click')
+        await openQueue(wrapper)
+        await wrapper.get('[aria-label="Clear finished"]').trigger('click')
         expect(socket.sent.at(-1)).toMatchObject({type: 'dismiss_actions'})
         expect(socket.sent.at(-1)).not.toHaveProperty('entry_id')
         // A full replay replaces the retained state atomically, not additively.
         push({type: 'action_state', v: 16, entries: []})
         await flushPromises()
-        expect(queue.text()).toContain('No actions yet.')
-        expect(queue.text()).not.toContain('restart alpha')
+        const emptied = wrapper.get('[role="dialog"][aria-label="Notifications"]')
+        expect(emptied.text()).toContain('No notifications.')
+        expect(emptied.text()).not.toContain('restart alpha')
     })
 
-    it('freezes e-ink queue output until explicit update and suppresses completion notices', async () => {
+    it('freezes e-ink log output until explicit update and records no completion notice', async () => {
         setToken('tok')
         settings.displayProfile = 'eink'
         const {wrapper, sockets, dashboard} = await mountAt('/')
@@ -489,10 +512,7 @@ describe("App", () => {
         const entry = {entry_id: 1, argv: ['restart'], target: 'alpha', origin: 'Phone', transport: 'web' as const, state: 'running', finished: false, output: 'old\n'}
         push({type: 'action_state', v: 16, entries: [entry]})
         await flushPromises()
-        await wrapper.get('button[aria-label="Open action queue"]').trigger('click')
-        await flushPromises()
-        const queue = wrapper.get('[aria-label="Action queue"]')
-        await queue.get('[aria-label="Show output for restart"]').trigger('click')
+        const queue = await openLog(wrapper, 'restart')
         expect(queue.text()).toContain('From this browser')
         push({type: 'action_output', v: 16, outputs: [{entry_id: 1, offset: 4, text: 'new\n', reset: false}]})
         await flushPromises()
@@ -505,13 +525,10 @@ describe("App", () => {
         push({type: 'action_state', v: 16, entries: [{...entry, state: 'done', finished: true, output: 'old\nnew\nlast\n'}]})
         await flushPromises()
         expect(queue.get('pre').text()).toBe('old\nnew')
-        expect(wrapper.find('.action-notice').exists()).toBe(false)
         expect(dashboard.state.actionNotice).toBeNull()
-        await wrapper.get('[aria-label="Close action queue"]').trigger('click')
+        await queue.findAll('button').find(b => b.text() === 'Continue in background')!.trigger('click')
         await flushPromises()
-        await wrapper.get('button[aria-label="Open action queue"]').trigger('click')
-        await flushPromises()
-        expect(wrapper.get('[aria-label="Action queue"] pre').text()).toBe('old\nnew')
+        expect((await openLog(wrapper, 'restart')).get('pre').text()).toBe('old\nnew')
         settings.displayProfile = 'normal'
     })
 
@@ -524,10 +541,7 @@ describe("App", () => {
         const entry = {entry_id: 1, argv: ['logs'], target: 'alpha', origin: 'Boox', state: 'running', finished: false, output: 'start\n'}
         push({type: 'action_state', v: 16, entries: [entry]})
         await flushPromises()
-        await wrapper.get('button[aria-label="Open action queue"]').trigger('click')
-        await flushPromises()
-        const queue = wrapper.get('[aria-label="Action queue"]')
-        await queue.get('[aria-label="Show output for logs"]').trigger('click')
+        const queue = await openLog(wrapper, 'logs')
         const delta = {type: 'action_output' as const, v: 16, outputs: [{entry_id: 1, offset: 6, text: 'next\n', reset: false}]}
         push(delta)
         push(delta)
@@ -555,12 +569,11 @@ describe("App", () => {
         socket.handlers.onMessage({type: 'action_questions', v: 16, questions: [{entry_id: 9, question_id: 1, can_answer: true, reason: null, show_now: false, prompt: {id: 1, kind: 'confirm', question: 'Merge now?', options: [], default: true}}]})
         await flushPromises()
         expect(wrapper.find('[aria-label="Command question"]').exists()).toBe(false)
-        expect(wrapper.find('[aria-label="Actions: 0 running, 1 need attention"]').exists()).toBe(true)
-        await wrapper.get('button[aria-label="Open action queue"]').trigger('click')
-        await flushPromises()
+        expect(wrapper.get('button.quick-trigger').attributes('aria-label')).toBe('Quick settings, 1 question waiting')
+        await openQueue(wrapper)
         await wrapper.get('[aria-label="Answer pending question: Merge now?"]').trigger('click')
         await flushPromises()
-        expect(wrapper.find('[aria-label="Action queue"]').exists()).toBe(false)
+        expect(wrapper.find('[role="dialog"][aria-label="Notifications"]').exists()).toBe(false)
         await wrapper.get('[aria-label="Command question"] form').trigger('submit')
         expect(socket.sent.at(-1)).toMatchObject({type: 'answer_question', entry_id: 9, question_id: 1, value: true})
         socket.handlers.onMessage({type: 'question_resolved', v: 16, entry_id: 9, question_id: 1, answered_by: 'terminal'})
@@ -607,9 +620,7 @@ describe("App", () => {
         expect(wrapper.find('[aria-label="Action output"]').exists()).toBe(false)
         expect(socket.sent.some(m => m.type === 'answer_question' && m.disposition === 'later')).toBe(true)
         expect(socket.sent.some(m => m.type === 'answer_question' && m.disposition === 'cancel')).toBe(false)
-        await wrapper.get('button[aria-label="Open action queue"]').trigger('click')
-        await flushPromises()
-        expect(wrapper.get('[aria-label="Action queue"] pre').text()).toContain('Preparing')
+        expect((await openLog(wrapper, argv.join(' '))).get('pre').text()).toContain('Preparing')
     })
 
     it.each([
@@ -642,7 +653,6 @@ describe("App", () => {
         expect(dialog.get('pre').text()).toContain('live')
         push({type: 'action_state', v: 16, entries: [{...entry, state: 'done', finished: true}]})
         await flushPromises()
-        expect(wrapper.find('.action-notice').exists()).toBe(false)
     })
 
     it('renders ANSI chunks as safe token spans, strips controls and highlights diff lines', async () => {

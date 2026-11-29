@@ -125,8 +125,7 @@ headers and cells. Container phases retain their labelled chips, and e-ink
 carries state through icons, words and hairlines rather than colour. The terminal
 dashboard is unchanged.
 
-An **N waiting for you** banner links to the first waiting container and disappears
-when nobody waits. Repository headings count waiting, working and error containers;
+Repository headings count waiting, working and error containers;
 wide layouts use two card columns. These summaries count containers, not sessions.
 The ring and summaries share waiting-first precedence: waiting for the user,
 error, working, shell, then idle.
@@ -332,13 +331,23 @@ A read-only question explains why it cannot be answered here. Repo-free actions
 such as Stop all are hidden entirely if they could touch repositories excluded
 from this browser's current scope, including their output and questions.
 
-The title-bar badge counts running actions and actions needing attention.
-Open it for the shared notification queue, a desktop drawer or phone sheet.
-Each entry names its command, target, origin device and state. Expand it for
-live output; dismiss a finished entry or clear finished entries together.
-Merge, push-and-merge, pull and PR push open their expanded output immediately;
-**Continue in background** returns them to the queue. Diff, memory and log
-actions open their output too. Failures remain marked as needing attention.
+Action state lives on the ⋮ menu button: a spinning ring while any action runs,
+and a dot for the most severe unread state: blue for finished work, the primary
+colour for a question waiting for you, red for a failure (including a request
+the server refused). Opening the notification list marks what it shows as read
+in that tab; a waiting question stays unread until answered. Under reduced motion or the e-ink display profile the ring
+is static and dashed, and in e-ink the dot is black. The opened menu starts with
+summary rows such as "2 running · 1 failed" and "1 question waiting", and on the
+dashboard "N agents waiting for you", which opens the first waiting container;
+the Notifications row counts unread entries. A summary row opens the notification
+list, a side sheet on a desktop and a bottom sheet on a phone, with filter chips
+All, Running, Questions and Failed. Each row has one action: **Answer** opens a
+question, **Log** opens an action's live output with its origin device and
+Dismiss, and **Dismiss** removes a finished entry without output; the sweep
+button clears finished entries together. Merge, push-and-merge, pull and PR push
+open their expanded output immediately; **Continue in background** returns them
+to the list. Diff, memory and log actions open their output too. Failures stay
+marked until dismissed.
 Closing the browser never aborts a running action or answers its question.
 
 Shift-click, Ctrl-click or long-press a card to enter selection mode. Click to
@@ -366,8 +375,8 @@ including black-on-white e-ink output.
 
 The state service produces user notifications for waiting agents, unanswered
 question sets, explicit agent messages, child done or blocked reports, and
-completed background actions. These are separate from the action queue: the
-queue retains command output, while user notifications tell you when attention
+completed background actions. These are separate from the action list on the ⋮
+button: that list retains command output, while user notifications tell you when attention
 is needed. Waiting, questions, agent messages, child reports and failed actions
 are enabled by default; successful actions are opt-in.
 

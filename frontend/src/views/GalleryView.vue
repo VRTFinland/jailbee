@@ -3,7 +3,7 @@
 // checked against. Each panel scopes one theme and one display profile, so the
 // whole system is judged on one screen. Behind login; linked from no menu.
 // Portalled overlays preserve the sample panel's theme and display profile.
-import {reactive} from "vue"
+import {reactive, ref} from "vue"
 import AnswerPanel from "../components/ui/AnswerPanel.vue"
 import ReaderShortcuts from "../components/ReaderShortcuts.vue"
 import AgentComposer from "../components/AgentComposer.vue"
@@ -25,6 +25,9 @@ import MenuRow from "../components/ui/MenuRow.vue"
 import Select from "../components/ui/Select.vue"
 import Icon from "../components/ui/Icon.vue"
 import IconButton from "../components/ui/IconButton.vue"
+import MenuButton from "../components/ui/MenuButton.vue"
+import FilterChips from "../components/ui/FilterChips.vue"
+import Spinner from "../components/ui/Spinner.vue"
 import ListRow from "../components/ui/ListRow.vue"
 import ContainerCard from "../components/ui/ContainerCard.vue"
 import ContainerDetails from "../components/ui/ContainerDetails.vue"
@@ -35,7 +38,6 @@ import AgentTimeline from "../components/ui/AgentTimeline.vue"
 import DetailsPopover from "../components/ui/DetailsPopover.vue"
 import type {ContainerDetailsView, MenuSection} from "../protocol"
 import type {MenuEntry} from "../components/ui/menuTree"
-import AttentionBanner from "../components/ui/AttentionBanner.vue"
 import RepoCounts from "../components/ui/RepoCounts.vue"
 import type {ContainerRow} from "../protocol"
 import StatusChip, {STATUS_NAMES} from "../components/ui/StatusChip.vue"
@@ -90,6 +92,7 @@ const TYPE_ROLES = ["title", "body", "label"].flatMap((role) =>
 )
 
 const BUTTON_VARIANTS = ["primary", "tonal", "text", "danger", "error"] as const
+const notificationFilter = ref<"all" | "running" | "questions" | "failed">("all")
 
 /** The one live sample switch of each panel, keyed by panel. */
 const followLive = reactive<Record<string, boolean>>(Object.fromEntries(
@@ -263,6 +266,21 @@ function typeStyle(token: string): Record<string, string> {
                         </div>
                     </div>
 
+                    <div class="group" data-group="notification-trigger">
+                        <h3 class="group-title">Notification trigger</h3>
+                        <div class="samples">
+                            <MenuButton label="Menu, quiet" />
+                            <MenuButton label="Menu, 1 finished" severity="info" />
+                            <MenuButton label="Menu, 1 question waiting" severity="attention" />
+                            <MenuButton label="Menu, 1 failed" severity="failed" />
+                            <MenuButton label="Menu, 1 running" running />
+                            <MenuButton label="Menu, 1 running, 1 question waiting" running severity="attention" />
+                            <MenuButton label="Menu (tonal), 1 failed" variant="tonal" severity="failed" />
+                            <Spinner label="running sample" />
+                        </div>
+                        <FilterChips v-model="notificationFilter" label="Filter notifications sample" :options="[{value: 'all', label: 'All'}, {value: 'running', label: 'Running', count: 2}, {value: 'questions', label: 'Questions', count: 1}, {value: 'failed', label: 'Failed', count: 1}]" />
+                    </div>
+
                     <div class="group">
                         <h3 class="group-title">Send controls</h3>
                         <div class="samples">
@@ -338,7 +356,6 @@ function typeStyle(token: string): Record<string, string> {
 
                     <div class="group">
                         <h3 class="group-title">Page summary</h3>
-                        <AttentionBanner :count="2" name="sample-waiting" />
                         <RepoCounts :waiting="2" :working="3" :error="1" />
                     </div>
 

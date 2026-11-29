@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue"
-import ActionStatus from "./ActionStatus.vue"
 import QuickSettings from "./QuickSettings.vue"
 import Icon from "./ui/Icon.vue"
 import {settings} from "../settings"
@@ -56,7 +55,6 @@ onBeforeUnmount(() => {
             </template>
         </nav>
         <slot :icon-only-status="context === 'session'" />
-        <ActionStatus />
         <QuickSettings class="title-menu" :context="context" :session="session" :container="container" />
     </header>
     <QuickSettings v-else :context="context" :session="session" :container="container" :parent="crumbs?.at(-1)" :follow-count="followCount" :follow-attention="followAttention" :can-jump-to-end="canJumpToEnd" @jump-to-end="emit('jump-to-end')" />

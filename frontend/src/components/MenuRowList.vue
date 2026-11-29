@@ -12,7 +12,9 @@ withDefaults(defineProps<{
     leadingDivider?: boolean
     /** Extra attributes for item rows, by item value. */
     itemAttrs?: Record<string, Record<string, string>>
-}>(), {leadingDivider: false, itemAttrs: () => ({})})
+    /** A trailing count or hint for item rows, by item value. */
+    itemBadges?: Record<string, string>
+}>(), {leadingDivider: false, itemAttrs: () => ({}), itemBadges: () => ({})})
 defineEmits<{select: [value: string]; open: [label: string]}>()
 </script>
 
@@ -24,11 +26,12 @@ defineEmits<{select: [value: string]; open: [label: string]}>()
             <span class="submenu-label">{{ row.label }}</span><Icon name="forward" size="small" />
         </MenuRow>
         <MenuRow v-else action type="button" class="menu-row" :icon="row.entry.icon" :disabled="row.entry.disabled" :data-variant="row.entry.variant"
-            :section-start="row.divider || (index === 0 && leadingDivider)" v-bind="itemAttrs[row.entry.value]" @click="$emit('select', row.entry.value)">{{ row.label }}</MenuRow>
+            :section-start="row.divider || (index === 0 && leadingDivider)" v-bind="itemAttrs[row.entry.value]" @click="$emit('select', row.entry.value)">{{ row.label }}<span v-if="itemBadges[row.entry.value]" class="menu-badge">{{ itemBadges[row.entry.value] }}</span></MenuRow>
     </template>
 </template>
 
 <style scoped>
 .menu-heading { color: var(--md-on-surface-variant); font-size: var(--md-type-label-small-size); font-weight: var(--md-type-label-small-weight); }
 .submenu-label { flex: 1; min-width: 0; }
+.menu-badge { margin-left: auto; color: var(--md-on-surface-variant); font-size: var(--md-type-label-small-size); }
 </style>

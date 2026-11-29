@@ -1015,8 +1015,9 @@ Full setup and limits:
 
 The web dashboard is read-only until host-global `remote.web.commands` allows
 commands. Its card and repository menus and quick-settings Actions section are
-server-built from that policy. The title-bar badge opens the shared action
-queue; command questions use a dialog, with Cancel to abort and Later to leave
+server-built from that policy. The ⋮ menu button shows running actions (ring)
+and unread state (dot); its summary rows open the shared notification sheet
+(filters, Answer, Log); command questions use a dialog, with Cancel to abort and Later to leave
 pending on this tab. Any permitted dashboard can answer, first answer wins.
 Critical actions open expanded output; closing the browser leaves work running.
 Shift/Ctrl-click or long-press selects cards for permitted bulk actions.

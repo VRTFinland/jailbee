@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // A round icon-only button (#167) with the 44px hit area. The label is
 // required: it names the button for assistive technology and as a tooltip.
+// The default slot holds decorations drawn over the icon (MenuButton's dot).
 import Icon from "./Icon.vue"
 import type {IconName} from "./material-symbols/paths"
 
@@ -21,6 +22,7 @@ defineEmits<{click: [event: MouseEvent]}>()
     <button type="button" class="icon-button ui-state-layer ui-focus-ring" :aria-label="label" :title="label"
         :data-variant="variant" :data-target="target" :data-compact="compact || undefined" :disabled="disabled" @click="$emit('click', $event)">
         <Icon :name="icon" />
+        <slot />
     </button>
 </template>
 
