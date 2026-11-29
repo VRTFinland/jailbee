@@ -3,7 +3,8 @@
 // starts it on authenticated routes and stops it on public ones; views reach
 // it with useDashboard().
 import {inject, reactive, type InjectionKey} from "vue"
-import {apiFetch} from "./api"
+import {apiFetch, getToken, NO_LOGIN_TOKEN} from "./api"
+import type {NotificationSettings} from './browserNotifications'
 
 export interface FileRoot {name: string; path: string | null; state: string}
 import {
@@ -24,6 +25,7 @@ import {
     type RenderedEntry,
     type ServerMessage,
     type UploadSettings,
+    type UserNotification,
 } from "./protocol"
 import type {SocketHandlers} from "./socket"
 import {settings} from './settings'
@@ -37,6 +39,12 @@ export interface SocketLike {
 export type SocketFactory = (handlers: SocketHandlers) => SocketLike
 
 export interface DashboardState {
+    notifications: UserNotification[]
+    /** The first authoritative replay arrived: what it held is history. */
+    notificationsSynced: boolean
+    notificationSettings: NotificationSettings | null
+    notificationSettingsError: string | null
+    notificationSettingsPending: boolean
     bulkActions: BulkVerb[]
     actionsDisabled: boolean
     actionMenus: Record<string, ActionMenuItem[]>
@@ -91,6 +99,11 @@ function opensOutput(argv: string[]): boolean {
 
 export class Dashboard {
     readonly state = reactive<DashboardState>({
+        notifications: [],
+        notificationsSynced: false,
+        notificationSettings: null,
+        notificationSettingsError: null,
+        notificationSettingsPending: false,
         bulkActions: [],
         actionsDisabled: true,
         actionMenus: {},
@@ -199,6 +212,13 @@ export class Dashboard {
 
     stop(): void {
         this.active = false
+        this.state.notifications = []
+        this.state.notificationsSynced = false
+        this.notificationSettingsEpoch++
+        this.notificationSettingsLoad = null
+        this.state.notificationSettings = null
+        this.state.notificationSettingsError = null
+        this.state.notificationSettingsPending = false
         this.rootsEpoch++
         this.rootsAbort?.abort()
         this.rootsAbort = null
@@ -263,6 +283,63 @@ export class Dashboard {
         if (this.state.activeQuestion?.entry_id === this.state.activeAction) this.answerQuestion('later')
         this.state.activeAction = null
         this.questionAttention({interacted: true, suspended: document.hidden, on_top: true, overlay: 'none'})
+    }
+
+    private notificationSettingsEpoch = 0
+    private notificationSettingsLoad: Promise<void> | null = null
+
+    loadNotificationSettings(): Promise<void> {
+        if (this.state.notificationSettings) return Promise.resolve()
+        if (getToken() === NO_LOGIN_TOKEN) {
+            // Preferences belong to a stored login; the no-login session has none to read.
+            this.state.notificationSettingsError = 'Notification settings are unavailable on a server running without login.'
+            return Promise.resolve()
+        }
+        if (this.notificationSettingsLoad) return this.notificationSettingsLoad
+        const epoch = this.notificationSettingsEpoch
+        this.notificationSettingsLoad = apiFetch<NotificationSettings>('/api/session/notifications')
+            .then(value => {
+                if (epoch !== this.notificationSettingsEpoch) return
+                this.state.notificationSettings = value
+                this.state.notificationSettingsError = null
+            })
+            .catch(() => {
+                if (epoch === this.notificationSettingsEpoch) this.state.notificationSettingsError = 'Notification settings unavailable. A logged-in device is required.'
+            })
+            .finally(() => { if (epoch === this.notificationSettingsEpoch) this.notificationSettingsLoad = null })
+        return this.notificationSettingsLoad
+    }
+
+    async saveNotificationSettings(value: NotificationSettings): Promise<void> {
+        if (this.state.notificationSettingsPending) return
+        const epoch = this.notificationSettingsEpoch
+        this.state.notificationSettingsPending = true
+        this.state.notificationSettingsError = null
+        try {
+            const saved = await apiFetch<NotificationSettings>('/api/session/notifications', {method: 'PUT', body: JSON.stringify(value)})
+            if (epoch === this.notificationSettingsEpoch) this.state.notificationSettings = saved
+        } catch {
+            if (epoch === this.notificationSettingsEpoch) this.state.notificationSettingsError = 'Notification settings could not be saved. Please try again.'
+        } finally {
+            if (epoch === this.notificationSettingsEpoch) this.state.notificationSettingsPending = false
+        }
+    }
+
+    notificationVisibility(visible: boolean): void {
+        this.socket?.send({type: 'notification_visibility', v: PROTOCOL_VERSION, visible})
+    }
+
+    resolveNotification(key: string): void {
+        this.socket?.send({type: 'resolve_notification', v: PROTOCOL_VERSION, key})
+    }
+
+    dismissSessionQuestions(prefix: string, agent: string, session: string, sources: string[]): void {
+        for (const notice of this.state.notifications) {
+            if (notice.type === 'questions' && !notice.resolved && notice.prefix === prefix
+                && notice.agent === agent && notice.session === session && notice.source && sources.includes(notice.source)) {
+                this.resolveNotification(notice.key)
+            }
+        }
     }
 
     dismissActions(entry_id?: number): void {
@@ -370,6 +447,10 @@ export class Dashboard {
     private handle(message: ServerMessage): void {
         if (!this.active) return
         switch (message.type) {
+            case 'notifications':
+                this.state.notifications = message.entries
+                this.state.notificationsSynced = true
+                break
             case 'action_view': {
                 const receive = this.views.get(message.request_id)
                 this.views.delete(message.request_id)
@@ -456,9 +537,12 @@ export class Dashboard {
                 break
             }
             case "hello":
+                this.state.notifications = []
                 this.rootsVersion++
                 this.rootsLoaded = false
                 void this.loadFileRoots()
+                // Only an accepted socket proves the token; a revoked one gets no hello.
+                void this.loadNotificationSettings()
                 this.state.device = message.device_name
                 this.state.uploads = message.uploads ?? null
                 this.sendQuestionAttention()

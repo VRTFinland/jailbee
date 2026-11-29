@@ -177,6 +177,9 @@ def test_delayed_first_hello_does_not_spawn_a_replacement(runtime_dir, monkeypat
         return now
 
     class ObservedGatherer(FakeGatherer):
+        def take_notifications(self):  # no notification spool
+            return []
+
         def tick(self, **kw):
             # Reaching tick proves the real scheduler passed its idle check.
             if advanced_clock_read.is_set():
@@ -754,6 +757,9 @@ def test_client_receives_a_snapshot_over_64_kib(runtime_dir):
     ]
 
     class BigGatherer(FakeGatherer):
+        def take_notifications(self):  # no notification spool
+            return []
+
         def tick(self, *, active, refresh, roots, fast=False):
             if not (active or refresh):
                 return None

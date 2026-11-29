@@ -488,6 +488,40 @@ shutdown and draining are local-client controls; a remote dashboard asks for
 replacement from a local dashboard instead. Upgrade questions use `prompting`;
 background reconnects never seize a dashboard's terminal.
 
+### User notification delivery
+
+The state service is the single producer of user notifications, distinct from
+retained background-action output. It observes gathered agent waiting states,
+question sets, orchestration reports and action completions, and consumes the
+per-container notification spool. Stable source keys merge updates; published
+resolutions let every surface remove stale notices. Notification state is
+persisted with the dashboard state rather than reconstructed independently by
+each frontend.
+
+Containers enqueue bounded plain-text JSON messages with `jailbee notify`.
+The host supplies container identity and verifies any session target against
+that container; it validates and consumes spool entries, truncates over-long
+titles (80) and bodies (300), drops malformed input,
+and folds rate-limited messages into a summary. Each gather reads at most 100
+entries and looks at at most 1000 directory entries per container; anything that
+is not an entry (dotfiles, other names, directories, FIFOs, links) is removed
+without spending the read budget, except a writer's temporary file younger than
+a minute. The writer refuses once the spool holds 500 names, so a looping agent
+cannot grow it without bound while no dashboard runs; this is cooperative, not
+a quota, since a container can write its mounted spool directory directly. The
+Claude Code Notification
+hook uses the same spool to refine the matching waiting notice without creating
+a duplicate.
+
+The terminal dashboard consumes the shared stream through its desktop/terminal
+notifier. The authenticated web server forwards it to open browsers and delivers
+encrypted Web Push to eligible device subscriptions. Notification preferences
+and push subscriptions belong to web login sessions; presence tracks visible
+tabs so those devices do not receive redundant system alerts. Service workers
+only present producer events and handle navigation, never gather or infer state.
+The host retains its VAPID private key, and push-provider access remains a web
+server delivery concern outside database transactions.
+
 ## Prompt channel and action runner
 
 Every question a command asks goes through `jailbee.prompting` (`confirm`,

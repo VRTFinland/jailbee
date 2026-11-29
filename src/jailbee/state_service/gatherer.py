@@ -25,9 +25,10 @@ from jailbee.dashboard.model import (
 from jailbee.dashboard.system import SystemReader, pool_names
 from jailbee.host_resume import resumable_repos
 from jailbee.host_target import ParentHead
+from jailbee.notification_spool import SpoolReader
 from jailbee.outbox import sent
 from jailbee.procstat import PRIME_INTERVAL_SECONDS, ActivitySampler
-from jailbee.state_service.protocol import GatherError, Snapshot
+from jailbee.state_service.protocol import GatherError, Snapshot, UserNotification
 from jailbee.update_check import current_notice
 
 if TYPE_CHECKING:
@@ -147,7 +148,10 @@ class Gatherer:
         recorder: Callable[[list[RepoGroup]], None] | None = None,
         pr_heads: PrHeadAutofetcher | None = None,
         services: ServiceProbe | None = None,
+        spool: SpoolReader | None = None,
     ) -> None:
+        self._spool = spool if spool is not None else SpoolReader(clock=clock)
+        self._notifications: list[UserNotification] = []
         self._services = services
         self._pr_heads = pr_heads
         self._recorder = recorder
@@ -242,6 +246,11 @@ class Gatherer:
                 self._system_now(groups),
                 resumable_repos(groups),
             )
+        if isinstance(result, Snapshot):
+            try:
+                self._notifications.extend(self._spool.read(result))
+            except Exception:
+                log.warning("notification spool read failed", exc_info=True)
         stamp = self._clock()
         self._last_base = stamp
         # A failure stamps the git tier too: otherwise a failed first (base-only)
@@ -249,6 +258,11 @@ class Gatherer:
         if do_git or isinstance(result, GatherError):
             self._last_full = stamp
         return result
+
+    def take_notifications(self) -> list[UserNotification]:
+        """Drain spool entries after the tick worker returns, for the sole producer."""
+        entries, self._notifications = self._notifications, []
+        return entries
 
     def _annotate_pr_heads(self, groups: list[RepoGroup]) -> None:
         """Start due PR head fetches and note their outcome; never fails the gather."""

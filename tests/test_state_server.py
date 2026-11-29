@@ -41,6 +41,9 @@ class FakeGatherer:
         self.fasts: list[bool] = []
         self.fail_on = fail_on
 
+    def take_notifications(self):  # no notification spool
+        return []
+
     def tick(self, *, active, refresh, roots, fast=False):
         self.calls.append((active, refresh, tuple(roots)))
         self.fasts.append(fast)
@@ -176,10 +179,16 @@ class Conn:
         _LIVE_CONNS.append(self)
         self.hello = self.recv()
         if version == "v1":
-            from jailbee.state_service.protocol import ActionSyncEnd, ActionSyncStart
+            from jailbee.state_service.protocol import (
+                ActionSyncEnd,
+                ActionSyncStart,
+                Notifications,
+            )
 
             assert isinstance(self.recv(), ActionSyncStart)
             assert isinstance(self.recv(), ActionSyncEnd)
+            # The authoritative notification replay, sent even when empty.
+            assert isinstance(self.recv(), Notifications)
 
     def send(self, message):
         self.sock.sendall(encode(message))
@@ -256,6 +265,9 @@ def test_a_client_that_never_reads_cannot_keep_the_server_alive(sock_path, mocke
     mocker.patch("jailbee.state_service.server.DRAIN_TIMEOUT_SECONDS", 0.3)
 
     class Big(FakeGatherer):
+        def take_notifications(self):  # no notification spool
+            return []
+
         def tick(self, *, active, refresh, roots, fast=False):
             snap = super().tick(active=active, refresh=refresh, roots=roots, fast=fast)
             if isinstance(snap, Snapshot):

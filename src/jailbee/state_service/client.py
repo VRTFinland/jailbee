@@ -49,13 +49,16 @@ from jailbee.state_service.protocol import (
     GatherError,
     Hello,
     Message,
+    Notifications,
     ProtocolError,
     Refresh,
+    ResolveNotification,
     RunAction,
     RunActionBatch,
     ServiceActivity,
     Shutdown,
     Snapshot,
+    UserNotification,
     decode,
     encode,
 )
@@ -152,6 +155,8 @@ class StateClient:
         self._lock = threading.Lock()
         self._sock: socket.socket | None = None
         self._latest: Snapshot | None = None
+        self._notifications: dict[str, UserNotification] = {}
+        self._notifications_synced = False
         self._action_entries: dict[int, ActionEntry] = {}
         self._action_questions: dict[int, ActionQuestion] = {}
         self._replay_questions: dict[int, ActionQuestion] | None = None
@@ -223,6 +228,17 @@ class StateClient:
     def latest(self) -> Snapshot | None:
         with self._lock:
             return self._latest
+
+    def resolve_notification(self, key: str) -> None:
+        with self._lock:
+            if self._sock is None:
+                raise StateServiceUnavailable("state service disconnected")
+            self._sock.sendall(encode(ResolveNotification(key)))
+
+    def notifications(self) -> dict[str, UserNotification]:
+        """Current service-produced notifications, keyed by source identity."""
+        with self._lock:
+            return self._notifications.copy()
 
     def container_details(self, name: str, timeout: float = 5.0) -> ContainerDetailsReply:
         """One correlated query, never retained as client state after return."""
@@ -298,6 +314,15 @@ class StateClient:
             if self._sock is None:
                 raise StateServiceUnavailable("state service disconnected")
             self._sock.sendall(encode(request))
+
+    def notification_connection(self) -> int | None:
+        """Generation only after the authoritative notification replay arrives."""
+        with self._lock:
+            return (
+                self._connection_generation
+                if self._sock is not None and self._notifications_synced
+                else None
+            )
 
     def action_connection(self) -> int | None:
         """Generation of the connected socket after its action replay completes."""
@@ -402,6 +427,7 @@ class StateClient:
                 self._sock = sock
                 self._connection_generation += 1
                 self._action_synced = False
+                self._notifications_synced = False
                 # Replayed under the lock, so a concurrent `set_active` lands
                 # wholly before this send (and is what we replay) or after it.
                 if not self._active:
@@ -437,6 +463,12 @@ class StateClient:
 
     def _dispatch(self, message: Message) -> bool:
         """Apply ``message``; True when it was a snapshot."""
+        if isinstance(message, Notifications):
+            with self._lock:
+                self._notifications = {entry.key: entry for entry in message.entries}
+                self._notifications_synced = True
+            self._notify()
+            return False
         if isinstance(message, ActionViewReply):
             with self._lock:
                 pending_view = self._views.get(message.request_id)
@@ -455,6 +487,8 @@ class StateClient:
             with self._lock:
                 self._replay_entries = {}
                 self._replay_questions = {}
+                self._notifications = {}
+                self._notifications_synced = False
             return False
         if isinstance(message, ActionSyncEnd):
             with self._lock:

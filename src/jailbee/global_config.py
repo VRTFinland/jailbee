@@ -44,6 +44,7 @@ from jailbee.config.common import (
 from jailbee.config.models_litellm import LiteLLMConfig
 from jailbee.config.models_orchestration import OrchestrationHostConfig
 from jailbee.config.models_remote import RemoteConfig
+from jailbee.notification_types import DEFAULT_NOTIFICATION_TYPES, NotificationType
 from jailbee.paths import expand_path, xdg_data_home
 
 
@@ -200,6 +201,28 @@ class DashboardRefresh(BaseModel):
     )
 
 
+class TerminalNotificationConfig(BaseModel):
+    """Host user's terminal dashboard delivery preferences."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    enabled: bool = Field(
+        default=True, description="Enable terminal dashboard desktop notifications."
+    )
+    method: Literal["auto", "dbus", "osc", "off"] = Field(
+        default="auto",
+        description=(
+            "Auto: notify-send with a local display and session bus; OSC otherwise or over SSH."
+        ),
+    )
+    osc9: bool = Field(
+        default=False, description="Use OSC 9 instead of OSC 777 for terminal delivery."
+    )
+    types: list[NotificationType] = Field(
+        default_factory=lambda: list(DEFAULT_NOTIFICATION_TYPES),
+        description="Enabled notification types; successful actions are opt-in.",
+    )
+
+
 class DashboardConfig(ColumnConfig):
     """New layout preferences alongside the legacy one-time column seed."""
 
@@ -224,6 +247,12 @@ class DashboardConfig(ColumnConfig):
         description=(
             "How often the shared state service gathers for every open dashboard. "
             "Read when the service starts; it exits once no dashboard is open."
+        ),
+    )
+    notifications: TerminalNotificationConfig = Field(
+        default_factory=TerminalNotificationConfig,
+        description=(
+            "Host-global terminal dashboard notifications; editable in Settings > Notifications."
         ),
     )
     mouse: bool = Field(

@@ -19,6 +19,11 @@ from jailbee.config.models_remote import (
 from jailbee.web.auth import Clock, PinHolder, RateLimiter, SessionStore, utcnow
 from jailbee.web.auth_admin import TotpVerifier
 from jailbee.web.fido2_auth import Fido2Auth
+from jailbee.web.notification_settings import NotificationSettingsStore
+from jailbee.web.push_delivery import PushDelivery
+from jailbee.web.push_keys import VapidKeys, default_key_path
+from jailbee.web.push_subscriptions import PushSubscriptionStore
+from jailbee.web.push_transport import PushSend, send_push
 from jailbee.web.repo_sessions import (
     AgentHomes,
     RepoSessions,
@@ -58,6 +63,8 @@ class WebDeps:
     snapshot_source: SnapshotSourceFactory
     engine: Engine
     pin: PinHolder
+    push_key_path: Path | None = None
+    push_send: PushSend = send_push
     clock: Clock = utcnow
     monotonic: Callable[[], float] = time.monotonic
     static_dir: Path | None = None
@@ -108,6 +115,10 @@ class WebContext:
     card_settings_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     image_reads: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(2))
     sessions: SessionStore = field(init=False)
+    notification_settings: NotificationSettingsStore = field(init=False)
+    push_keys: VapidKeys = field(init=False)
+    push_subscriptions: PushSubscriptionStore = field(init=False)
+    push_delivery: PushDelivery = field(init=False)
     limiter: RateLimiter = field(init=False)
     totp: TotpVerifier = field(init=False)
     fido2: Fido2Auth = field(init=False)
@@ -177,6 +188,10 @@ class WebContext:
         self.sessions_warmed = threading.Event()
         self._warm_stop = threading.Event()
         self.sessions = SessionStore(self.deps.engine, self.deps.clock)
+        self.notification_settings = NotificationSettingsStore(self.deps.engine)
+        self.push_keys = VapidKeys(self.deps.push_key_path or default_key_path())
+        self.push_subscriptions = PushSubscriptionStore(self.deps.engine)
+        self.push_delivery = PushDelivery(self, self.deps.push_send)
         self.limiter = RateLimiter(self.deps.monotonic)
         self.totp = TotpVerifier(self.deps.engine, self.deps.clock)
         self.fido2 = self.deps.fido2 or Fido2Auth(

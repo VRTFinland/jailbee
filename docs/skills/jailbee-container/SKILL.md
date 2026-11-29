@@ -79,6 +79,31 @@ changes when staged or built. This is not the container repository's HEAD. With
 no build info they print just the package version; no rebuild is needed solely
 for this metadata.
 
+### Notify the user
+
+Use `jailbee notify "Build finished" --body "Tests passed; ready to review"`
+when long work finishes or you are blocked and need the user. Do not send
+routine progress updates. Exit 0 means queued, not delivered. Titles are
+limited to 80 characters and bodies to 300; longer text is truncated with a
+warning on stderr. Text is literal, including Markdown and URLs.
+
+The host adds this container's name and limits messages to one per 10 seconds
+and 20 per hour, folding excess into one `+N more` notice (its count updates
+at most once a minute). The host state
+service consumes the spool while gathering; while nothing consumes it, a spool
+holding 500 queued names refuses new messages (exit 2). If the spool is missing, ask the
+host operator to run `jb apply`: it attaches the per-instance spool and stages
+the current container CLI and plugin. No base rebuild is needed for containers
+that already have the JailBee launcher; restart Claude to pick up hook changes.
+
+The managed Claude plugin also registers `Notification`, handled by the silent
+`jailbee hook notification` adapter. It queues Claude's message and session id;
+the host refines that session's waiting notice instead of creating a duplicate.
+A verified session's message may arrive up to 30 seconds before waiting; if no
+wait appears, that stale hook wording expires. Unknown sessions become ordinary
+rate-limited agent messages. Explicit `jailbee notify` messages never enter this
+short-lived refinement cache. Hook input and spool failures never interrupt Claude.
+
 ### Unattended Claude sessions
 
 `agents.claude.unattended` defaults to `true` for `claude` and `claude-jb`, including

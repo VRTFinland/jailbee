@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -13,7 +14,14 @@ from starlette.types import Scope
 
 from jailbee.web.context import WebContext, WebDeps
 from jailbee.web.origin_guard import HostPolicy, OriginGuard
-from jailbee.web.routes import auth_routes, container_routes, file_routes, repo_routes, ws_routes
+from jailbee.web.routes import (
+    auth_routes,
+    container_routes,
+    file_routes,
+    push_routes,
+    repo_routes,
+    ws_routes,
+)
 from jailbee.web.security_headers import SecurityHeaders
 
 __all__ = ["WebDeps", "create_app"]
@@ -44,7 +52,13 @@ def create_app(deps: WebDeps) -> FastAPI:
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         ctx.sessions.purge_expired()
         warm_up = asyncio.create_task(ctx.start_warm_up())
-        yield
+        push = asyncio.create_task(ctx.push_delivery.run())
+        try:
+            yield
+        finally:
+            push.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await push
         warm_up.cancel()
         ctx.stop_warm_up()
         ctx.follows.close()
@@ -74,6 +88,7 @@ def create_app(deps: WebDeps) -> FastAPI:
         return {"mode": "dashboard"}
 
     app.include_router(auth_routes.router)
+    app.include_router(push_routes.router)
     app.include_router(ws_routes.router)
     app.include_router(repo_routes.router)
     app.include_router(container_routes.router)

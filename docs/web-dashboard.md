@@ -343,6 +343,59 @@ instead of repainting expanded output live, and completion notices are
 suppressed. The badge still updates. ANSI and diff colours follow the theme,
 including black-on-white e-ink output.
 
+## User notifications
+
+The state service produces user notifications for waiting agents, unanswered
+question sets, explicit agent messages, child done or blocked reports, and
+completed background actions. These are separate from the action queue: the
+queue retains command output, while user notifications tell you when attention
+is needed. Waiting, questions, agent messages, child reports and failed actions
+are enabled by default; successful actions are opt-in.
+
+Open **Settings → Notifications** to enable notifications and choose types for
+this device. Preferences belong to its web login session, so your phone and
+computer can differ. Enabling asks for browser permission. A hidden dashboard
+tab shows system notifications; a visible tab relies on its in-app indicators.
+The tab title and favicon count unresolved notifications even without browser
+permission. Clicking opens the relevant session, with its questions when
+applicable, the container view when there is no session, or the dashboard
+itself for an action that ran outside any repository.
+
+Waiting and question notices clear when their cause ends. One-shot notices
+(agent messages, child reports, finished actions) clear when you open the item:
+the session view clears that session's, the container view the container's
+notices that name no session, and clicking a notification clears that one. An
+unopened one-shot notice expires after seven days. Notifications that already
+existed when the page loads are not shown again; only later ones are.
+
+Browser notifications and Web Push require **HTTPS or localhost**. Over plain
+HTTP on another machine, Settings explains the restriction and disables the
+controls. For a non-loopback `listen`, `jb remote web status` prints this as a
+`note:` (advice, not a problem): a plain-HTTP listener reached from other
+machines needs an HTTPS reverse proxy for notifications. See the
+[reverse proxy setup](#behind-a-reverse-proxy) for HTTPS access. On iOS Safari, install
+the dashboard to the home screen and open that installed app to enable push;
+Settings says so when it is opened in Safari instead.
+
+With push enabled, the service worker can show notifications while the tab or
+installed app is closed. Push payloads contain only the short title, body and
+navigation target, encrypted before they leave the host: the push service
+cannot read their content. It can still observe delivery metadata. The host
+keeps its VAPID private key locally; only the public key reaches the browser.
+Turning notifications off, logging out or login expiry removes this device's
+subscription. A subscription the push service reports gone (404 or 410) is
+removed at once and never retried.
+
+Notifications use stable tags. Updates replace an existing notification rather
+than adding another; resolution clears it on connected surfaces and sends a
+close message to each device it was pushed to, even if that device now hides
+the type or has the dashboard open. A waiting notification resolves when the
+session stops waiting, and question notifications resolve when answered or
+discarded. Opening or dismissing a one-shot item resolves it across devices.
+Container-sent messages remain plain text, carry the host-provided container
+name, and cannot navigate outside that container. Rate limits fold excess
+messages into a single “+N more” notification.
+
 ## Message the agent
 
 Messaging follows `remote.web.commands.mode`: it is off by default and on when

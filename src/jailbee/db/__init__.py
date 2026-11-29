@@ -32,7 +32,7 @@ log = logging.getLogger(__name__)
 # merges the constant cleanly (both wrote the same literal), so the lost
 # `_MIGRATIONS` step is silent: keep one at N, renumber the other to N+1,
 # bump this, and register the step.
-CURRENT_SCHEMA_VERSION = 33
+CURRENT_SCHEMA_VERSION = 36
 
 
 def state_dir() -> Path:
@@ -396,6 +396,25 @@ def _migrate_to_v33(conn: Connection) -> None:
         conn.exec_driver_sql("ALTER TABLE view_prefs ADD COLUMN seen_card_fields VARCHAR")
 
 
+def _migrate_to_v34(conn: Connection) -> None:
+    """v33 -> v34 adds user_notification through create_all."""
+    return None
+
+
+def _migrate_to_v35(conn: Connection) -> None:
+    """v34 -> v35 adds notification_source_cursor through create_all."""
+    return None
+
+
+def _migrate_to_v36(conn: Connection) -> None:
+    """v35 -> v36 adds the web notification settings, push subscription and
+    push receipt tables through create_all, and their login cleanup triggers.
+    Idempotent: every trigger is ``IF NOT EXISTS``."""
+    from jailbee.db.models import create_cleanup_triggers
+
+    create_cleanup_triggers(conn)
+
+
 # target_version -> non-destructive migration step
 _MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     2: _migrate_to_v2,
@@ -430,6 +449,9 @@ _MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     31: _migrate_to_v31,
     32: _migrate_to_v32,
     33: _migrate_to_v33,
+    34: _migrate_to_v34,
+    35: _migrate_to_v35,
+    36: _migrate_to_v36,
 }
 
 

@@ -75,6 +75,7 @@ from jailbee.dashboard.commands import (
     remote_unlocks,
 )
 from jailbee.dashboard.create import start_create
+from jailbee.dashboard.desktop_notifications import TerminalNotifier
 from jailbee.dashboard.dispatch import (
     DispatchStyle,
     _dispatch_action,
@@ -569,6 +570,10 @@ class DashboardSession:
         self.scope = scope
         self.engine = startup.engine
         self.client = startup.client
+        self._notices_primed = False
+        self.desktop_notifier = TerminalNotifier(
+            settings=global_config_or_defaults().dashboard.notifications
+        )
         self.jobs = JobRunner()
         self._services_relist_queued: set[str] = set()
         # Bumped whenever a container's service list is opened afresh, so a
@@ -664,6 +669,13 @@ class DashboardSession:
         hover, keys and resizes do not speed it up.
         """
         self.jobs.poll()
+        if self.client.notification_connection() is not None:
+            # The first authoritative replay is history: seen, never shown.
+            if self._notices_primed:
+                self.desktop_notifier.update(self.client.notifications())
+            else:
+                self.desktop_notifier.prime(self.client.notifications())
+                self._notices_primed = True
         self._sync_shared_actions()
         snapshot = self.client.latest()
         assert snapshot is not None  # `wait_first_snapshot` returned
@@ -919,6 +931,10 @@ class DashboardSession:
             show_empty_repos=self.show_empty_repos,
             hidden_repos=self.hidden_repos,
             show_system=self.show_system,
+            notifications=self.desktop_notifier.settings,
+            notifications_editable=terminal_config_edit_available(
+                remote=self.remote, transport=self.transport
+            ),
         )
 
     def _report_vanished_repo(self, repo: RepoTarget) -> None:
@@ -4235,7 +4251,33 @@ class DashboardSession:
         """A settings row was toggled: apply it to the view and persist it."""
         overlay = self.overlay
         assert isinstance(overlay, SettingsState)
+        previous = overlay
         overlay = toggle_setting(overlay, tab, key)
+        if tab == "notifications":
+            if not overlay.notifications_editable:
+                self.set_notice(REMOTE_CONFIG_EDIT_NOTE)
+                return
+            if overlay.notifications != previous.notifications:
+                from jailbee.config_writer import YamlChange, patch_file
+                from jailbee.global_config import default_global_config_path
+
+                try:
+                    patch_file(
+                        default_global_config_path(),
+                        [
+                            YamlChange(
+                                ("dashboard", "notifications"),
+                                overlay.notifications.model_dump(mode="json"),
+                            )
+                        ],
+                    )
+                except Exception:
+                    log.debug("failed to save desktop notification settings", exc_info=True)
+                    self.set_notice("could not save notification settings")
+                    return
+                self.desktop_notifier.settings = overlay.notifications
+            self.overlay = overlay
+            return
         self.overlay = overlay
         self.enabled = enabled_names(overlay)
         self.all_groups = self._sorted(self.presented)

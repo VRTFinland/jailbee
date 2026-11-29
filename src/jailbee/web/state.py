@@ -27,6 +27,7 @@ if TYPE_CHECKING:
         RunAction,
         RunActionBatch,
         Snapshot,
+        UserNotification,
     )
 
 log = logging.getLogger(__name__)
@@ -62,6 +63,12 @@ class SnapshotSource(Protocol):
     def start(self) -> None: ...
 
     def latest(self) -> Snapshot | None: ...
+
+    def notification_connection(self) -> int | None: ...
+
+    def notifications(self) -> dict[str, UserNotification]: ...
+
+    def resolve_notification(self, key: str) -> None: ...
 
     def status(self) -> str | None: ...
 

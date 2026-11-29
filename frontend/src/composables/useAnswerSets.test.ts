@@ -39,6 +39,20 @@ describe("session answer drafts", () => {
         fetchMock.mockRestore()
     })
 
+    it("reports source resolution on discard and an accepted answer send", async () => {
+        const scope = effectScope()
+        const sources = ref<AnswerSource[]>([{id: 'old', text}])
+        const resolved = vi.fn()
+        const state = scope.run(() => useAnswerSets(() => session, () => sources.value, resolved))!
+        state.dismiss()
+        expect(resolved).toHaveBeenCalledWith(session, ['old'])
+        sources.value.push({id: 'new', text: newer})
+        await nextTick()
+        state.complete(state.sequence.value!)
+        expect(resolved).toHaveBeenLastCalledWith(session, ['new'])
+        scope.stop()
+    })
+
     it("restores edited answers when transcript sources load after the draft", async () => {
         const transcript = [{id: 'prompt', text: 'Initial user prompt', kind: 'user' as const}, {id: 'old', text}]
         const first = setup(ref(transcript))

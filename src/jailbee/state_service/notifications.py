@@ -1,0 +1,193 @@
+"""State-service-owned user notification production; frontends only consume it."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterable
+from dataclasses import replace
+from datetime import datetime, timedelta
+
+from jailbee.notification_types import ONE_SHOT_TYPES
+from jailbee.state_service.protocol import Snapshot, UserNotification
+
+MAX_RESOLVED = 100
+MAX_RESOLVED_AGE = timedelta(days=7)
+"""Also the age at which an unresolved one-shot notice (nothing ever resolves
+its cause) expires."""
+
+MAX_UNRESOLVED_ONE_SHOT_PER_CONTAINER = 20
+MAX_UNRESOLVED_ONE_SHOT = 200
+"""Bounds on live one-shot notices, oldest dropped first: nothing but the user
+resolves one, so a runaway container could otherwise hold thousands, each
+change persisted and shipped in full to every client."""
+
+
+def source_key(source: str, *identity: str) -> str:
+    """Unambiguous stable identity, including the container incarnation and agent."""
+    return json.dumps([source, *identity], separators=(",", ":"))
+
+
+class NotificationProducer:
+    def __init__(self, entries: Iterable[UserNotification] = ()) -> None:
+        self.entries = {entry.key: entry for entry in entries}
+        self._hook_bodies: dict[str, str] = {}
+        self._pending_hooks: dict[str, tuple[datetime, str]] = {}
+        self._session_keys: dict[tuple[str, str | None, str | None, str, str | None], str] = {}
+
+    def ingest(self, entry: UserNotification) -> bool:
+        """Consume a host-validated spool entry without duplicating waiting notices."""
+        if entry.source and entry.source.startswith("hook:"):
+            # A hook only refines: it skipped the spool's notice rate limit for
+            # that reason, so it must never become a notice of its own.
+            identity = (entry.container, entry.session, entry.agent, entry.prefix, entry.repo_root)
+            key = self._session_keys.get(identity)
+            if key is None:
+                return False
+            body = entry.body or entry.title
+            waiting = self.entries.get(key)
+            if waiting is not None and not waiting.resolved:
+                self._hook_bodies[key] = body
+                return self.publish(replace(waiting, body=body))
+            # Gathered waiting can lag the hook. Stale attention wording is not a new message.
+            self._pending_hooks[key] = (entry.created_at + timedelta(seconds=30), body)
+            return False
+        return self.publish(entry)
+
+    def publish(self, entry: UserNotification) -> bool:
+        """Insert or refine a source; preserve the original creation time while pending."""
+        held = self.entries.get(entry.key)
+        if held is not None and not held.resolved and not entry.resolved:
+            entry = replace(entry, created_at=held.created_at)
+        if entry == held:
+            return False
+        self.entries[entry.key] = entry
+        if held is None and entry.type in ONE_SHOT_TYPES and not entry.resolved:
+            self._cap_one_shot(entry.container)
+        return True
+
+    def _cap_one_shot(self, container: str) -> None:
+        live = sorted(
+            (e for e in self.entries.values() if e.type in ONE_SHOT_TYPES and not e.resolved),
+            key=lambda e: e.created_at,
+        )
+        mine = [e for e in live if e.container == container]
+        for entry in mine[: max(0, len(mine) - MAX_UNRESOLVED_ONE_SHOT_PER_CONTAINER)]:
+            del self.entries[entry.key]
+            live.remove(entry)
+        for entry in live[: max(0, len(live) - MAX_UNRESOLVED_ONE_SHOT)]:
+            del self.entries[entry.key]
+
+    def resolve(self, key: str) -> bool:
+        held = self.entries.get(key)
+        if held is None or held.resolved:
+            return False
+        self.entries[key] = replace(held, resolved=True)
+        self._hook_bodies.pop(key, None)
+        return True
+
+    def observe(self, snapshot: Snapshot) -> bool:
+        active: set[str] = set()
+        changed = False
+        self._pending_hooks = {
+            key: pending
+            for key, pending in self._pending_hooks.items()
+            if pending[0] > snapshot.gathered_at
+        }
+        self._session_keys.clear()
+        for group in snapshot.groups:
+            for container in group.containers:
+                for summary in container.agent_status:
+                    for session in summary.sessions:
+                        if session.session_id is None:
+                            continue
+                        identity = (
+                            container.name,
+                            container.uuid or "",
+                            summary.agent,
+                            session.session_id,
+                        )
+                        waiting_key = source_key("waiting", *identity)
+                        self._session_keys[
+                            (
+                                container.name,
+                                session.session_id,
+                                summary.agent,
+                                group.prefix,
+                                str(group.repo_root) if group.repo_root else None,
+                            )
+                        ] = waiting_key
+                        template = UserNotification(
+                            key="",
+                            type="waiting",
+                            title="",
+                            body=None,
+                            container=container.name,
+                            session=session.session_id,
+                            created_at=snapshot.gathered_at,
+                            prefix=group.prefix,
+                            repo_root=str(group.repo_root) if group.repo_root else None,
+                            agent=summary.agent,
+                        )
+                        if session.state == "waiting":
+                            key = waiting_key
+                            pending = self._pending_hooks.pop(key, None)
+                            if pending is not None:
+                                self._hook_bodies[key] = pending[1]
+                            active.add(key)
+                            changed |= self.publish(
+                                replace(
+                                    template,
+                                    key=key,
+                                    type="waiting",
+                                    title=(
+                                        f"{container.name}: session {session.session_id} is waiting"
+                                    ),
+                                    body=self._hook_bodies.get(key, session.latest_task),
+                                )
+                            )
+                        if session.questions_known:
+                            key = source_key("questions", *identity, session.question_source or "")
+                            for held in list(self.entries.values()):
+                                if (
+                                    held.type == "questions"
+                                    and held.container == container.name
+                                    and held.session == session.session_id
+                                    and held.agent == summary.agent
+                                    and held.key != key
+                                ):
+                                    changed |= self.resolve(held.key)
+                            if session.question_source:
+                                current = self.entries.get(key)
+                                # A deliberate discard is final for that source message.
+                                if current is None or not current.resolved:
+                                    changed |= self.publish(
+                                        replace(
+                                            template,
+                                            key=key,
+                                            type="questions",
+                                            title=(
+                                                f"{container.name}: session "
+                                                f"{session.session_id} has questions"
+                                            ),
+                                            body=session.question_title,
+                                            source=session.question_source,
+                                        )
+                                    )
+        for key, entry in list(self.entries.items()):
+            if entry.type == "waiting" and key not in active:
+                changed |= self.resolve(key)
+        cutoff = snapshot.gathered_at - MAX_RESOLVED_AGE
+        for key, entry in list(self.entries.items()):
+            if entry.type in ONE_SHOT_TYPES and not entry.resolved and entry.created_at < cutoff:
+                del self.entries[key]
+                changed = True
+        resolved = sorted(
+            (entry for entry in self.entries.values() if entry.resolved),
+            key=lambda entry: entry.created_at,
+            reverse=True,
+        )
+        for index, entry in enumerate(resolved):
+            if index >= MAX_RESOLVED or entry.created_at < cutoff:
+                del self.entries[entry.key]
+                changed = True
+        return changed

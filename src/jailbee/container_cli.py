@@ -88,6 +88,8 @@ agent_app = typer.Typer(no_args_is_help=True, help="Read live agent model guidan
 container_app.add_typer(agent_app, name="agent", cls=SharedGroup)
 host_app = typer.Typer(no_args_is_help=True, help="Read live host state over the broker socket.")
 container_app.add_typer(host_app, name="host")
+hook_app = typer.Typer(no_args_is_help=True)
+container_app.add_typer(hook_app, name="hook", hidden=True)
 config_app = typer.Typer(no_args_is_help=True, help="Check the repository configuration.")
 container_app.add_typer(config_app, name="config", cls=SharedGroup)
 litellm_app = typer.Typer(
@@ -145,6 +147,34 @@ def root(
 def version() -> None:
     """Print the JailBee version."""
     typer.echo(display_version(__version__))
+
+
+@container_app.command()
+def notify(
+    title: Annotated[
+        str | None, typer.Argument(help="Short plain-text notification title.")
+    ] = None,
+    body: Annotated[str | None, typer.Option("--body", help="Optional plain-text detail.")] = None,
+) -> None:
+    """Queue a notification for the user; delivery does not block this command."""
+    from jailbee.notify import notify as send_notify
+
+    if title is None:
+        from jailbee.prompting import ask_text
+
+        title = ask_text(
+            "notification title",
+            validate=lambda value: None if value.strip() else "Title must not be empty",
+        )
+    raise typer.Exit(send_notify(title, body))
+
+
+@hook_app.command("notification", hidden=True)
+def notification_hook() -> None:
+    """Handle the agent notification hook without delaying the session."""
+    from jailbee.notification_hook import main
+
+    raise typer.Exit(main())
 
 
 @agent_app.command()

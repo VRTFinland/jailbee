@@ -76,6 +76,9 @@ class SessionMark:
     context_window: int | None = None
     fresh_tokens: int | None = None
     cache_read_tokens: int | None = None
+    question_source: str | None = None
+    question_title: str | None = None
+    questions_known: bool = False
 
 
 @dataclass(frozen=True)
@@ -181,6 +184,9 @@ def summarize(
                     found.context_window if found else None,
                     found.fresh_tokens if found else None,
                     found.cache_read_tokens if found else None,
+                    found.question_source if found else None,
+                    found.question_title if found else None,
+                    found.questions_known if found else False,
                 )
             )
         state, since, waiting_for = top.state, top.since, top.waiting_for

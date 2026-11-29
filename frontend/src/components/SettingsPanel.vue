@@ -1,7 +1,10 @@
 <script setup lang="ts">
 // Per-device display settings, kept in this browser, plus the name of this
 // login session, which lives on the server (`GET/PUT /api/session`).
-import {onMounted, ref} from "vue"
+import {computed, onMounted, ref} from "vue"
+import {notificationTypes} from '../browserNotifications'
+import {enablePush, disablePush} from '../pushNotifications'
+import {needsHomeScreenInstall} from '../iosPush'
 import {useRouter} from "vue-router"
 import {fetchSession, logout, renameSession} from "../api"
 import {useDashboard} from "../dashboard"
@@ -57,11 +60,39 @@ async function signOut() {
         logoutPending.value = false
     }
 }
+const secureNotifications = globalThis.isSecureContext === true
+const supportsNotifications = typeof Notification !== 'undefined'
+const homeScreenInstallHint = needsHomeScreenInstall()
+const notificationPermissionError = ref('')
+const permissionPending = ref(false)
+const notificationControlsDisabled = computed(() => !secureNotifications || !supportsNotifications || !dashboard?.state.notificationSettings || dashboard.state.notificationSettingsPending || permissionPending.value)
+async function enableBrowserNotifications(enabled: boolean) {
+    if (notificationControlsDisabled.value || !dashboard?.state.notificationSettings) return
+    notificationPermissionError.value = ''
+    permissionPending.value = true
+    try {
+        if (enabled && Notification.permission !== 'granted' && await Notification.requestPermission() !== 'granted') {
+            notificationPermissionError.value = 'Notification permission was not granted. Allow notifications in your browser site settings to enable them.'
+            return
+        }
+        if (enabled) await enablePush()
+        else await disablePush()
+        await dashboard.saveNotificationSettings({...dashboard.state.notificationSettings, browser_enabled: enabled})
+    } catch {
+        notificationPermissionError.value = 'Notifications could not be enabled. Check browser permission and the connection, then try again.'
+    } finally { permissionPending.value = false }
+}
+function toggleNotificationType(type: import('../protocol').UserNotificationType, enabled: boolean) {
+    const prefs = dashboard?.state.notificationSettings
+    if (!prefs || notificationControlsDisabled.value) return
+    void dashboard?.saveNotificationSettings({...prefs, enabled_types: notificationTypes.filter(item => item.type === type ? enabled : prefs.enabled_types.includes(item.type)).map(item => item.type)})
+}
 const deviceName = ref("")
 const deviceError = ref("")
 const deviceSaved = ref(false)
 
 onMounted(async () => {
+    void dashboard?.loadNotificationSettings()
     try {
         deviceName.value = (await fetchSession()).device_name
     } catch {
@@ -120,6 +151,24 @@ function number(event: Event): number {
             <p v-if="deviceSaved" class="muted" role="status">Saved.</p>
             <p v-if="logoutError" role="alert">{{ logoutError }}</p>
             <Button :disabled="logoutPending" @click="signOut">Log out</Button>
+        </fieldset>
+
+        <fieldset>
+            <legend>Notifications</legend>
+            <p class="muted">These choices are saved on the server for this login session.</p>
+            <p v-if="!secureNotifications" role="note">Needs HTTPS or localhost. <a href="https://jailbee.gisgro.io/docs/web-dashboard/#behind-a-reverse-proxy" target="_blank" rel="noopener noreferrer">Set up HTTPS with a reverse proxy</a>.</p>
+            <p v-else-if="!supportsNotifications" role="note">Browser notifications are not supported by this browser.</p>
+            <p v-if="homeScreenInstallHint" role="note">On iPhone and iPad, push notifications need the installed app: tap Share, then Add to Home Screen to install JailBee to your home screen, and open it from there.</p>
+            <p v-if="dashboard?.state.notificationSettingsError" role="alert">{{ dashboard.state.notificationSettingsError }}</p>
+            <p v-if="notificationPermissionError" role="alert">{{ notificationPermissionError }}</p>
+            <label class="switch-row">
+                <span>Browser notifications</span>
+                <Switch label="Browser notifications" :model-value="dashboard?.state.notificationSettings?.browser_enabled ?? false" :disabled="notificationControlsDisabled" @update:model-value="enableBrowserNotifications" />
+            </label>
+            <label v-for="item in notificationTypes" :key="item.type" class="switch-row">
+                <span>{{ item.label }}</span>
+                <Switch :label="item.label" :model-value="dashboard?.state.notificationSettings?.enabled_types.includes(item.type) ?? false" :disabled="notificationControlsDisabled" @update:model-value="toggleNotificationType(item.type, $event)" />
+            </label>
         </fieldset>
 
         <fieldset>

@@ -19,7 +19,7 @@ from starlette.concurrency import run_in_threadpool
 
 from jailbee.web import assets, card_settings
 from jailbee.web.actions import BrowserActions
-from jailbee.web.auth import SessionInfo
+from jailbee.web.auth import SessionInfo, token_hash
 from jailbee.web.context import WebContext
 from jailbee.web.deps import anonymous_session, get_context
 from jailbee.web.protocol import (
@@ -43,14 +43,17 @@ from jailbee.web.protocol import (
     GetBulkActions,
     GetCardSettings,
     HistorySample,
+    NotificationVisibility,
     ProtocolError,
     QuestionAttention,
     QuestionResolved,
+    ResolveUserNotification,
     RunBulkAction,
     RunMenuItem,
     ServerHello,
     SetCardSettings,
     Status,
+    UserNotifications,
     decode_client,
     encode,
 )
@@ -137,11 +140,14 @@ async def _push(
     """Send what changed on each wake-up; stop once the session is revoked."""
     last_view: FrontPage | None = None
     last_status: str | None = None
+    last_notifications: UserNotifications | None = None
+    last_snapshot: object = None
     while True:
+        periodic_refresh = False
         try:
             await asyncio.wait_for(subscriber.wait(), timeout=ctx.deps.front_page_refresh_seconds)
         except TimeoutError:
-            pass
+            periodic_refresh = True
         if not await authorized():
             return
         await follows.refresh_states()
@@ -165,8 +171,25 @@ async def _push(
             for update in [*actions.updates(), *actions.question_updates()]:
                 await outbox.send(update)
         subscriber.resolutions.clear()
+        # Only once the service's authoritative replay arrived, and then even
+        # empty: the browser treats its first notifications message as history
+        # already seen and only shows later changes.
+        if ctx.hub.source.notification_connection() is not None:
+            notices = UserNotifications(
+                entries=[
+                    entry
+                    for entry in ctx.hub.source.notifications().values()
+                    if ctx.scope.allows(entry.prefix)
+                ]
+            )
+            if notices != last_notifications:
+                await outbox.send(notices)
+            last_notifications = notices
         snapshot = ctx.hub.latest()
-        if snapshot is not None:
+        # Notification-only wakes must not recalculate time-varying card ages
+        # and enqueue a duplicate of the previous gathered page.
+        if snapshot is not None and (snapshot is not last_snapshot or periodic_refresh):
+            last_snapshot = snapshot
             page = FrontPage(view=front_page_view(snapshot, ctx.scope, ctx.deps.clock()))
             if page != last_view:
                 last_view = page
@@ -244,6 +267,8 @@ async def _receive(
     authorized: Authorized,
     outbox: _Outbox,
     actions: BrowserActions,
+    session_id: int,
+    login: str,
 ) -> None:
     """Dispatch client messages until the browser disconnects.
 
@@ -268,6 +293,16 @@ async def _receive(
                         refusal = actions.answer(message)
                         if refusal is not None:
                             await outbox.send(refusal)
+                elif isinstance(message, NotificationVisibility):
+                    if not await authorized():
+                        return
+                    ctx.push_delivery.set_visible(outbox, session_id, message.visible, login=login)
+                elif isinstance(message, ResolveUserNotification):
+                    if not await authorized():
+                        return
+                    entry = ctx.hub.source.notifications().get(message.key)
+                    if entry is not None and ctx.scope.allows(entry.prefix):
+                        await asyncio.to_thread(ctx.hub.source.resolve_notification, entry.key)
                 elif isinstance(message, GetActionView):
                     if not await authorized():
                         return
@@ -391,7 +426,9 @@ async def websocket_endpoint(ws: WebSocket) -> None:
     actions = BrowserActions(ctx, session.device_name)
     tasks = [
         asyncio.create_task(_push(ctx, subscriber, authorized, outbox, follows, actions)),
-        asyncio.create_task(_receive(ws, follows, ctx, authorized, outbox, actions)),
+        asyncio.create_task(
+            _receive(ws, follows, ctx, authorized, outbox, actions, session.id, token_hash(token))
+        ),
     ]
     try:
         done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
@@ -405,5 +442,6 @@ async def websocket_endpoint(ws: WebSocket) -> None:
                 task.result()  # a send to a closed socket ends the push loop
     finally:
         ctx.card_listeners.pop(outbox, None)
+        ctx.push_delivery.disconnect(outbox)
         follows.close()
         ctx.hub.detach(subscriber)
