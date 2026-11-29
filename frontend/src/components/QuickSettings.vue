@@ -2,6 +2,7 @@
 import {computed, inject, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from "vue"
 import {useRoute, useRouter, type RouteLocationRaw} from "vue-router"
 import {CONTAINER_FILTERS as filters} from "../containerFilters"
+import {useContainerViews} from "../composables/containerViews"
 import {useDashboard} from "../dashboard"
 import {liveSessions, recentSessions, type LiveSession} from "../recentSessions"
 import StatusChip from "./ui/StatusChip.vue"
@@ -44,11 +45,12 @@ const router = useRouter()
 const dashboard = useDashboard()
 const containerItems = computed(() => props.container ? dashboard?.state.actionMenus[props.container] ?? [] : [])
 const egressOpen = ref(false)
+const {openView} = useContainerViews()
 function containerAction(item: ActionMenuItem) {
-    if (!dashboard || dashboard.state.actionsDisabled || !containerItems.value.includes(item)) return
+    if (!dashboard || dashboard.state.actionsDisabled || !containerItems.value.includes(item) || item.disabled) return
     void close(false)
     if (item.view === 'egress') egressOpen.value = true
-    else dashboard?.runMenuItem(item.id)
+    else if (!openView(props.container!, item)) dashboard?.runMenuItem(item.id)
 }
 const live = computed(() => liveSessions(dashboard?.state.view ?? null))
 const current = computed(() => route.params.prefix && route.params.agent && route.params.sessionId ? {prefix: String(route.params.prefix), agent: String(route.params.agent), id: String(route.params.sessionId)} : null)
@@ -270,7 +272,7 @@ onBeforeUnmount(() => {
             </template>
             <template v-else-if="view === 'container-actions'">
                 <MenuRow action type="button" class="menu-row" data-action="back" @click="setView('main')"><Icon name="back" /> Container actions</MenuRow>
-                <MenuRow v-for="item in containerItems" :key="item.id" action type="button" class="menu-row" :icon="menuIcon(item.icon)" @click="containerAction(item)">{{ item.label }}</MenuRow>
+                <MenuRow v-for="item in containerItems" :key="item.id" action type="button" class="menu-row" :icon="menuIcon(item.icon)" :disabled="item.disabled" @click="containerAction(item)">{{ item.label }}</MenuRow>
             </template>
             <template v-else>
                 <MenuRow action type="button" class="menu-row" data-action="back" @click="setView('main')"><Icon name="back" /> More sessions</MenuRow>

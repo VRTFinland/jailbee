@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, ref} from "vue"
-import {useRouter} from "vue-router"
+import {useContainerViews} from "../composables/containerViews"
 import Dialog from './ui/Dialog.vue'
 import EgressPanel from './EgressPanel.vue'
 import {useDashboard} from "../dashboard"
@@ -10,19 +10,11 @@ const dashboard = useDashboard()
 const open = defineModel<boolean>("open", {default: false})
 const items = computed(() => dashboard?.state.actionMenus[props.name] ?? [])
 const egressOpen = ref(false)
-const router = useRouter()
-// View items open a browser page and run no command.
-function openFiles() {
-    const root = dashboard?.state.fileRoots?.find(entry => entry.name === props.name)
-    if (!root?.path) return
-    void router.push({name: "container-files", params: {name: props.name, path: root.path.split("/").filter(Boolean)}})
-}
+const {openView} = useContainerViews()
 function select(id: string) {
-    const view = items.value.find(item => item.id === id)?.view
-    if (view === 'egress') egressOpen.value = true
-    else if (view === 'files') openFiles()
-    else if (view === 'sessions') void router.push({name: "container", params: {name: props.name}})
-    else dashboard?.runMenuItem(id)
+    const item = items.value.find(entry => entry.id === id)
+    if (item?.view === 'egress') egressOpen.value = true
+    else if (!item || !openView(props.name, item)) dashboard?.runMenuItem(id)
 }
 </script>
 <template>
