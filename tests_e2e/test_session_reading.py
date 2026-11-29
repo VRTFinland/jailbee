@@ -437,7 +437,11 @@ def test_out_of_date_banner_leaves_the_session_title_bar_visible(
     route, upstream = links[-1]
     upstream.close(code=1012, reason="restart")
     route.close(code=1012, reason="restart")
-    expect(page.get_by_role("alert")).to_have_text("This page is out of date; reload.")
+    # The composer of a non-live session shows its own field error as an
+    # alert too, so the banner's alert is picked by its text.
+    expect(
+        page.get_by_role("alert").filter(has_text="This page is out of date; reload.")
+    ).to_be_visible()
 
     title_bar_clear = """() => {
         const banner = document.querySelector('.outdated').getBoundingClientRect();
