@@ -53,6 +53,9 @@ The `theme-toggle` and `palette-toggle` glyphs are in-house, not Material Symbol
 | job | terminal |
 | success | check_circle |
 | failure | cancel |
+| sync-host | call_split |
+| sync-orchestrator | hub |
+| sync-pr | merge |
 
 ## Component API
 

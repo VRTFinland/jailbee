@@ -464,6 +464,43 @@ describe("ContainerCard", () => {
     })
 })
 
+describe("Sync indicator", () => {
+    const git = (extra: Partial<NonNullable<ContainerRow["card"]>["git"]>) =>
+        render({...row, card: {...row.card!, git: {ahead: 3, behind: 1, ...extra}}})
+    it.each([
+        ["host", "sync-host", "vs host branch dev"],
+        ["orchestrator", "sync-orchestrator", "vs orchestrator orch"],
+        ["pr", "sync-pr", "vs PR #7 head"],
+    ] as const)("names a %s target with its icon, counts, diff and ref tooltip", (target, icon, ref) => {
+        const card = git({target, fallback: false, diff: "+120 -4", ref_label: ref})
+        const sync = card.get('[data-sync]')
+        expect(sync.attributes("data-sync")).toBe(target)
+        expect(sync.attributes("title")).toBe(ref)
+        expect(sync.attributes("aria-label")).toBe(`Git ${ref}: ahead 3, behind 1, diff +120 -4`)
+        expect(sync.findComponent({name: 'Icon'}).props('name')).toBe(icon)
+        expect(sync.get('.git-ahead').text()).toBe("↑3")
+        expect(sync.get('.git-behind').text()).toBe("↓1")
+        expect(sync.get('.git-diff').text()).toBe("+120 -4")
+        expect(sync.attributes("data-fallback")).toBeUndefined()
+        card.unmount()
+    })
+    it("shows a clean diff as a check, like the terminal dashboard", () => {
+        const card = git({target: "host", diff: "clean", ref_label: "vs host branch dev"})
+        expect(card.get('[data-sync] .git-diff').text()).toBe("✓")
+        card.unmount()
+    })
+    it("marks a host branch standing in for the preferred target as a fallback", () => {
+        const ref = "vs host branch main (orchestrator orch not running or not seen yet)"
+        const card = git({target: "orchestrator", fallback: true, diff: "+1 -1", ref_label: ref})
+        const sync = card.get('[data-sync]')
+        expect(sync.attributes("data-fallback")).toBe("true")
+        expect(sync.findComponent({name: 'Icon'}).props('name')).toBe("sync-orchestrator")
+        expect(sync.get('.sync-fallback').text()).toBe("?")
+        expect(sync.attributes("title")).toBe(ref)
+        card.unmount()
+    })
+})
+
 
 it("applies shared card field selection without removing navigation", async () => {
     let handlers!: SocketHandlers

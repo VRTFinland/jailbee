@@ -399,9 +399,25 @@ class CardMemory(BaseModel):
 
 
 class CardGit(BaseModel):
+    """The terminal dashboard's SYNC column as facts: counts and diff against the sync target.
+
+    ``target`` names the preferred sync target's kind; with ``fallback`` the
+    host branch stands in for it (a stopped or unseen orchestrator, an
+    unfetched PR head) and the counts are against the host branch. None when
+    no target is known. ``diff`` is the committed-tree diff (``"+12 -3"`` or
+    ``"clean"``), ``ref_label`` the sentence naming what is compared.
+    ``host_ahead``/``host_behind`` always count against the host branch.
+    """
+
     model_config = ConfigDict(frozen=True)
     ahead: int | None
     behind: int | None
+    target: Literal["host", "orchestrator", "pr"] | None = None
+    fallback: bool = False
+    diff: str | None = None
+    ref_label: str | None = None
+    host_ahead: int | None = None
+    host_behind: int | None = None
 
 
 class CardPr(BaseModel):
