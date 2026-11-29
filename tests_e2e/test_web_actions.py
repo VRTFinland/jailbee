@@ -338,7 +338,10 @@ def test_disabled_policy_leaves_only_views_in_the_card_menu(
     expect(page.locator(".menu-button-dot, .menu-button-ring")).to_have_count(0)
 
 
-def test_phone_menu_button_marks_actions_and_stays_on_screen(server: E2EServer, page: Page) -> None:
+def test_phone_menu_button_marks_actions_and_stays_on_screen(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
     page.set_viewport_size({"width": 360, "height": 800})
     log_in_with_pin(page, server.url, server.pin.current)
     for entry_id, state in ((1, "running"), (2, "running"), (3, "failed")):

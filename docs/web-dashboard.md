@@ -374,7 +374,7 @@ proposal list in expanded output, not a separate outbox management view.
 
 The e-ink display profile keeps the queue still: new output raises a notice
 instead of repainting expanded output live, and completion notices are
-suppressed. The badge still updates. ANSI and diff colours follow the theme,
+suppressed. The mark on the ⋮ menu button still updates. ANSI and diff colours follow the theme,
 including black-on-white e-ink output.
 
 ## User notifications

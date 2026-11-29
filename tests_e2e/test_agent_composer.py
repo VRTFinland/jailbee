@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from pathlib import Path
 from unittest.mock import Mock
@@ -98,7 +99,8 @@ def test_composer_delivery_and_refusal(
     # Measure the empty baseline only after that handshake has finished.
     page.wait_for_function("() => window.initialChatReady === true")
     expect(field).to_be_enabled()
-    expect(page.get_by_role("status")).to_have_count(0)
+    # Nothing is announced; the action outcome live region stays mounted but empty.
+    expect(page.get_by_role("status").filter(has_text=re.compile(r"\S"))).to_have_count(0)
     page.evaluate("() => document.fonts.ready.then(() => undefined)")
     wait_until(lambda: len(server.watches.open) == 1)
     message = "  **bold**\nsecond\tline  "
