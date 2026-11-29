@@ -315,6 +315,9 @@ def test_touch_ring_opens_a_bottom_sheet_even_on_wide_tablets(
         expect(panel).to_have_count(0)
         ring.tap()
         expect(panel).to_be_visible()
+        # A tap during the sheet's entry motion can land beside the moving
+        # close button on a loaded machine; tap once the sheet has settled.
+        expect(panel).to_have_css("transform", "none")
         panel.get_by_role("button", name="Close container details").tap()
         expect(panel).to_have_count(0)
         expect(ring).to_be_focused()

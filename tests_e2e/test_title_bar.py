@@ -56,7 +56,13 @@ def test_title_bar_on_every_signed_in_view(
         expect(trigger).to_be_visible()
         logo = bar.locator("a.logo img")
         expect(logo).to_be_visible()
-        assert logo.evaluate("img => img.complete && img.naturalWidth > 0")
+        # The reload may still be fetching the image; settle on load or error.
+        loaded = logo.evaluate(
+            "img => img.complete ? img.naturalWidth : new Promise(resolve => {"
+            " img.addEventListener('load', () => resolve(img.naturalWidth), {once: true});"
+            " img.addEventListener('error', () => resolve(0), {once: true}); })"
+        )
+        assert loaded > 0
         bar_box = bar.bounding_box()
         trigger_box = trigger.bounding_box()
         assert bar_box is not None and trigger_box is not None
