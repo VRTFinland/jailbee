@@ -102,7 +102,8 @@ def test_questionless_followup_keeps_untouched_questions(
     if profile == "normal":
         expect(page.get_by_text("Still working on this.")).to_be_attached()
     else:
-        page.get_by_role("button", name=re.compile("Jump to end")).click()
+        # E-ink holds the reply until it is asked for; ask once it has arrived.
+        page.get_by_role("button", name=re.compile(r"^Jump to end.*, 1 new message$")).click()
         expect(page.get_by_text("Still working on this.")).to_be_attached()
     expect(panel.get_by_role("button", name="Show Q1 in conversation")).to_be_visible()
     expect(panel.get_by_text("A newer message arrived", exact=False)).to_have_count(0)
