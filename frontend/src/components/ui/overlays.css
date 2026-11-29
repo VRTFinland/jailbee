@@ -62,12 +62,6 @@
     cursor: default;
     opacity: var(--md-disabled-content-opacity);
 }
-.ui-menu-icon {
-    color: var(--md-on-surface-variant);
-}
-.ui-option[data-variant="danger"] .ui-menu-icon {
-    color: inherit;
-}
 .ui-menu-label {
     flex: 1;
     min-width: 0;

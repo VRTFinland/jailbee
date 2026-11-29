@@ -27,14 +27,14 @@ function key(entry: MenuEntry, index: number) {
         </DropdownMenuGroup>
         <DropdownMenuSub v-else-if="entry.kind === 'submenu'">
             <DropdownMenuSubTrigger class="ui-option ui-state-layer ui-focus-ring" @pointerleave.capture="preserveSubmenuFocus">
-                <Icon v-if="entry.icon" :name="entry.icon" size="small" class="ui-menu-icon" /><span class="ui-menu-label">{{ entry.label }}</span><Icon name="forward" size="small" />
+                <Icon v-if="entry.icon" :name="entry.icon" size="small" /><span class="ui-menu-label">{{ entry.label }}</span><Icon name="forward" size="small" />
             </DropdownMenuSubTrigger>
             <DropdownMenuPortal><div v-bind="scope" class="ui-overlay-scope"><DropdownMenuSubContent class="ui-popup" :side-offset="4">
                 <MenuEntries :entries="entry.items" :scope="scope" @select="emit('select', $event)" />
             </DropdownMenuSubContent></div></DropdownMenuPortal>
         </DropdownMenuSub>
         <DropdownMenuItem v-else :disabled="entry.disabled" class="ui-option ui-state-layer ui-focus-ring" :data-variant="entry.variant" @select="emit('select', entry.value)">
-            <Icon v-if="entry.icon" :name="entry.icon" size="small" class="ui-menu-icon" /><span class="ui-menu-label">{{ entry.label }}</span>
+            <Icon v-if="entry.icon" :name="entry.icon" size="small" /><span class="ui-menu-label">{{ entry.label }}</span>
         </DropdownMenuItem>
     </template>
 </template>

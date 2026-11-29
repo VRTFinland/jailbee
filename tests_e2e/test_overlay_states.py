@@ -24,8 +24,8 @@ def test_overlay_rows_use_coarse_targets_and_disabled_rows_have_no_state_layer(
     panel = page.get_by_role("region", name="Blue palette, Light theme, normal profile", exact=True)
     if kind == "menu":
         panel.get_by_role("button", name="Container actions", exact=True).click()
-        row = page.get_by_role("menuitem", name="Shell", exact=True)
-        disabled = page.get_by_role("menuitem", name="Stop", exact=True)
+        row = page.get_by_role("menuitem", name="Files", exact=True)
+        disabled = page.get_by_role("menuitem", name="Show diff", exact=True)
     else:
         panel.get_by_role("combobox", name="Theme", exact=True).click()
         row = page.get_by_role("option", name="Light", exact=True)
