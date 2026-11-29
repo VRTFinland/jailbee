@@ -55,13 +55,22 @@ const transcriptEl = ref<HTMLElement | null>(null)
 const composerEl = ref<InstanceType<typeof AgentComposer> | null>(null)
 const composerHeight = ref(0)
 const answerJumpSpace = ref(false)
+/** The question last placed against the composer (not in e-ink), until the reader scrolls or another scroll starts. */
+let placedIndex: number | null = null
 function measureComposer() {
+    const previous = composerHeight.value
     const composer = composerEl.value?.$el?.getBoundingClientRect() as DOMRect | undefined
     // The full-width composer covers the bottom guard that body padding already
     // reserves; the collapsed floating button sits above it.
     const guard = parseFloat(getComputedStyle(document.body).paddingBottom) * rootZoom() || 0
     composerHeight.value = composer?.height ? Math.max(0, composer.height - guard)
         : composerEl.value?.$el?.querySelector('.floating-button button')?.getBoundingClientRect().height || 0
+    // A placed question ends at the composer's top edge; the composer can resize
+    // after placement (the question's rendered body arrives later), so place it again.
+    const index = placedIndex
+    if (index !== null && composerHeight.value !== previous) void nextTick(() => {
+        if (placedIndex === index) void showQuestion(index)
+    })
 }
 const pager = usePager(
     () => readableTop.value,
@@ -330,6 +339,7 @@ let highlighted: HTMLElement[] = []
 function clearQuestionHighlight() {
     highlighted.forEach(el => el.classList.remove("question-highlight"))
     highlighted = []
+    placedIndex = null
 }
 async function showQuestion(index: number): Promise<boolean> {
     if (!positionReady) { queuedQuestion = index; return false }
@@ -373,6 +383,7 @@ async function showQuestion(index: number): Promise<boolean> {
     await nextTick()
     if (highlighted !== blocks) return false
     scrollProgrammatically(() => window.scrollTo(0, destination))
+    placedIndex = index
     return true
 }
 
@@ -380,6 +391,8 @@ const atTranscriptEnd = ref(false)
 const following = ref(false)
 let lastScrollY = window.scrollY
 let programmaticScroll = false
+/** The programmatic scroll in flight is an end jump (scrollToEnd), not a jump to content. */
+let scrollingToEnd = false
 let scrollFrame: number | undefined
 const unseenMessages = ref(new Set<string>())
 const autoFollow = computed(() => eink.value ? settings.einkFollow : settings.followNewMessages)
@@ -405,6 +418,7 @@ function onScroll() {
     if (positionReady && !eink.value && olderStart.value > 0 && !loadingOlder.value && !olderFailed.value
         && window.scrollY < window.innerHeight) void loadOlder()
     if (!programmaticScroll) {
+        placedIndex = null
         if (atTranscriptEnd.value) {
             answerJumpSpace.value = false
             following.value = true
@@ -424,6 +438,8 @@ function finishProgrammaticScroll() {
 function scrollProgrammatically(scroll: () => void, followAtDestination = false) {
     finishProgrammaticScroll()
     programmaticScroll = true
+    scrollingToEnd = false
+    placedIndex = null
     let previousY = window.scrollY
     let stableFrames = 0
     let frames = 0
@@ -495,6 +511,10 @@ onMounted(() => {
             measureComposer()
             pager.measure()
             measureVisibility()
+            // A following reader keeps the end in view when the layout below it
+            // grows (the fixed composer's answer steps can render during or after
+            // the end jump); a jump to content in flight is left alone.
+            if (following.value && !atTranscriptEnd.value && (!programmaticScroll || scrollingToEnd)) scrollToEnd()
         })
         layoutObserver.observe(document.body)
     }
@@ -532,6 +552,7 @@ function scrollToEnd() {
             window.scrollTo(0, Math.max(0, Math.ceil(bottom - readableBottom())))
         }
     })
+    scrollingToEnd = true
 }
 
 async function onLiveAppend(entries: RenderedEntry[]) {
