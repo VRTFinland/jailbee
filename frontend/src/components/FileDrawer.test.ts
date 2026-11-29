@@ -194,6 +194,34 @@ describe("FileDrawer navigation", () => {
         expect(getByRole(document.body, "heading", {name: "Revision 2"})).toBeTruthy()
     })
 
+    it("keeps the reader mounted, scrolled, in Source mode and focused across maximize and restore", async () => {
+        const fetch = vi.fn(async () => new Response(JSON.stringify({path: "/repo/one.md", kind: "markdown", size: 12, mtime: 0, html: "<h1>Rendered heading</h1>", lines: ["# Markdown source"]}), {headers: {"Content-Type": "application/json"}}))
+        vi.stubGlobal("fetch", fetch)
+        await render("/session?file=%2Frepo%2Fone.md")
+        getByRole(document.body, "button", {name: "Source"}).click()
+        await settle()
+        const panel = getByRole(document.body, "dialog")
+        panel.scrollTop = 120
+        const fetches = fetch.mock.calls.length
+        const maximize = getByRole(document.body, "button", {name: "Maximize dialog"})
+        maximize.focus()
+        maximize.click()
+        await settle()
+        expect(getByRole(document.body, "dialog")).toBe(panel)
+        expect(panel.getAttribute("aria-modal")).toBe("true")
+        expect(panel.scrollTop).toBe(120)
+        expect(getByRole(document.body, "button", {name: "Source"}).getAttribute("aria-pressed")).toBe("true")
+        expect(document.activeElement?.getAttribute("aria-label")).toBe("Restore dialog size")
+        getByRole(document.body, "button", {name: "Restore dialog size"}).click()
+        await settle()
+        expect(getByRole(document.body, "dialog")).toBe(panel)
+        expect(panel.getAttribute("aria-modal")).toBeNull()
+        expect(panel.scrollTop).toBe(120)
+        expect(document.body.textContent).toContain("# Markdown source")
+        expect(document.activeElement?.getAttribute("aria-label")).toBe("Maximize dialog")
+        expect(fetch.mock.calls.length).toBe(fetches)
+    })
+
     it("docks above a composer that renders after the panel opened", async () => {
         await render("/session?file=%2Frepo%2Fone.md")
         const panel = getByRole(document.body, "dialog")

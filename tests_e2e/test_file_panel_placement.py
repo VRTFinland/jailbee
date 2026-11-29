@@ -183,3 +183,28 @@ def test_deep_linked_panel_stops_at_the_composer_that_renders_after_it(
     near(panel.evaluate(BOX)["bottom"], composer["top"], "deep-linked panel bottom vs composer top")
     send.fill("about this file")
     expect(send).to_have_value("about this file")
+
+
+def test_maximize_and_restore_keep_scroll_reader_mode_and_focus(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    panel = open_panel(page, make_server, tmp_path, monkeypatch, 1280)
+    reads: list[str] = []
+    page.on("request", lambda r: reads.append(r.url) if "/files" in r.url else None)
+    panel.get_by_role("button", name="Source").click()
+    expect(panel.get_by_role("button", name="Source")).to_have_attribute("aria-pressed", "true")
+    panel.evaluate("e => { e.scrollTop = 600 }")
+    toggles = [
+        ("Maximize dialog", "Restore dialog size"),
+        ("Restore dialog size", "Maximize dialog"),
+    ]
+    for name, after in toggles:
+        panel.get_by_role("button", name=name).click()
+        page.wait_for_function(f"() => ({SETTLED})(document.querySelector('[role=dialog]'))")
+        expect(panel.get_by_role("button", name=after)).to_be_focused()
+        expect(panel.get_by_role("button", name="Source")).to_have_attribute("aria-pressed", "true")
+        assert panel.evaluate("e => e.scrollTop") == 600
+    assert reads == [], "the file is not fetched again"
