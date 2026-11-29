@@ -76,7 +76,7 @@ describe("ContainerView files", () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         dashboard.state.fileRoots = [{name: "alpha-1", path: "/home/dev/repo", state: "Running"}]
         const {wrapper, router} = await mountContainer(serve(), dashboard)
-        await wrapper.get('button[title="Browse container files"]').trigger("click")
+        await wrapper.get('button[title="Browse files"]').trigger("click")
         await flushPromises()
         expect(router.currentRoute.value.path).toBe("/containers/alpha-1/files/home/dev/repo")
         wrapper.unmount()

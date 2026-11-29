@@ -1,7 +1,7 @@
 import {describe, expect, it} from "vitest"
 import {ICON_PATHS} from "./material-symbols/paths"
 import MENU_ICONS from "./menu-icons.json"
-import {actionMenuEntries, menuIcon, type MenuSection} from "./menuTree"
+import {actionMenuEntries, menuIcon, menuRows, type MenuEntry, type MenuSection} from "./menuTree"
 import type {ActionMenuItem} from "../../protocol"
 
 const item = (id: string, section: string, icon?: string, danger = false): ActionMenuItem =>
@@ -73,5 +73,31 @@ describe("actionMenuEntries", () => {
             {value: "files", label: "files", icon: "folder-open", variant: undefined, disabled: true},
             {value: "sessions", label: "sessions", icon: "chat", variant: undefined},
         ]}])
+    })
+})
+
+describe("menuRows", () => {
+    it("flattens a tree into rows with a divider where the menu draws one, headings and submenu rows", () => {
+        const tree: MenuEntry[] = [
+            {kind: "group", heading: "Git", items: [{value: "pull", label: "Pull"}, {value: "push", label: "Push"}]},
+            {kind: "group", items: [{kind: "submenu", label: "More", items: [{value: "x", label: "X"}]}, {value: "solo", label: "Solo"}]},
+            {kind: "group", items: [{kind: "group", items: [{value: "a", label: "A"}]}, {kind: "group", items: [{value: "b", label: "B", variant: "danger"}]}]},
+        ]
+        expect(menuRows(tree).map(row => [row.kind, row.label, row.divider])).toEqual([
+            ["heading", "Git", false],
+            ["item", "Pull", false],
+            ["item", "Push", false],
+            ["submenu", "More", true],
+            ["item", "Solo", false],
+            ["item", "A", true],
+            ["item", "B", true],
+        ])
+        const b = menuRows(tree).at(-1)!
+        expect(b.kind === "item" && b.entry.variant).toBe("danger")
+    })
+
+    it("puts a divider before a row that follows a group, and none before the first row", () => {
+        const tree: MenuEntry[] = [{value: "first", label: "First"}, {kind: "group", heading: "G", items: [{value: "g", label: "In"}]}, {value: "after", label: "After"}]
+        expect(menuRows(tree).map(row => [row.label, row.divider])).toEqual([["First", false], ["G", true], ["In", false], ["After", true]])
     })
 })

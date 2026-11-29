@@ -173,6 +173,7 @@ describe("App", () => {
         const {wrapper, router} = await mountAt("/")
         const icon = () => wrapper.get('[aria-label="Quick settings"][aria-haspopup]')
         await icon().trigger("click")
+        await wrapper.get('[data-action="filter"]').trigger("click")
         await wrapper.get('[aria-label="Active"]').trigger("click")
         await wrapper.get('.quick-panel button.settings-action').trigger("click")
         await flushPromises()
