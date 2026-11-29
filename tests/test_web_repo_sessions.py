@@ -748,18 +748,53 @@ def test_a_repo_lists_only_sessions_started_in_its_own_containers_repo_dir(
 def test_default_server_permits_chat_like_ssh(
     homes: Homes, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    import json
     from dataclasses import replace
+    from unittest.mock import Mock
 
     import uvicorn
 
+    from jailbee.accounts.adapters.base import get_adapter
+    from jailbee.agent_status import AgentSummary
     from jailbee.config.models_remote import RemoteWebConfig
     from jailbee.web import server
+    from tests.conftest import make_config
+    from tests.web_fakes import container, repo_group, snapshot_of
 
+    # A live, idle Claude session in a running container, as in the chat tests.
+    live_home = tmp_path / "live"
+    (live_home / "sessions").mkdir(parents=True)
+    (live_home / "sessions" / "session.json").write_text(
+        json.dumps({"pid": 42, "procStart": 123, "status": "idle", "sessionId": SESSION_A})
+    )
+    adapter = get_adapter("claude")
+    monkeypatch.setattr(type(adapter), "session_home", lambda self, cfg, name: live_home)
+    monkeypatch.setattr(
+        "jailbee.web.chat.load_repo_config",
+        lambda path: make_config(tmp_path, agents={"claude": {}}),
+    )
+    incus = Mock()
+    incus.list_containers.return_value = [{"name": "alpha-1", "status": "Running"}]
+    incus.exec.side_effect = lambda name, command: (
+        "42 10 123 S 42 42 5\n10 1 22 S 10 42 5\n" if "python3" in command else "%1 10\n"
+    )
+    summary = AgentSummary("claude", "busy", None, None, 1, session_ids=(SESSION_A,))
+    snapshots = FakeSourceFactory(
+        initial=snapshot_of(repo_group("alpha", container("alpha-1", agent_status=(summary,))))
+    )
     (tmp_path / "index.html").write_text("<!doctype html>")
     real_create_app = server.create_app
 
     def create_with_homes(deps):
-        return real_create_app(replace(deps, agent_homes=homes, warm_session_cache=False))
+        return real_create_app(
+            replace(
+                deps,
+                agent_homes=homes,
+                snapshot_source=snapshots,
+                incus_factory=lambda: incus,
+                warm_session_cache=False,
+            )
+        )
 
     def run(http):
         with TestClient(http.config.app) as client:
@@ -771,7 +806,11 @@ def test_default_server_permits_chat_like_ssh(
             token = client.post("/api/auth", json=body).json()["token"]
             client.headers["Authorization"] = f"Bearer {token}"
             url = f"/api/repos/alpha/sessions/claude/{SESSION_A}"
-            assert client.get(url).json()["chat"]["code"] != "permission_denied"
+            assert client.get(url).json()["chat"]["available"] is True
+            posted = client.post(url + "/messages", json={"text": "hello"})
+            assert posted.status_code == 200
+            assert posted.json()["code"] == "delivered"
+            assert incus.exec_with_input.call_args.args[2] == "hello"
 
     monkeypatch.setattr(server, "create_app", create_with_homes)
     monkeypatch.setattr(uvicorn.Server, "run", run)

@@ -284,6 +284,16 @@ describe("agent composer", () => {
         w.unmount()
         other.remove()
     })
+    it("keeps focus on another composer control the user moved to while connecting", async () => {
+        const w = mount(AgentComposer, {attachTo: document.body, props: {available: false, initialExpanded: false}})
+        await w.get('[aria-label="Message agent"]').trigger('click')
+        const hide = w.get<HTMLButtonElement>('[aria-label="Hide composer"]').element
+        hide.focus()
+        await w.setProps({available: true})
+        await nextTick()
+        expect(document.activeElement).toBe(hide)
+        w.unmount()
+    })
     it("sends on Enter but not Shift+Enter or IME composition", async () => {
         const w = mount(AgentComposer, {props: {available: true, draft: "hello"}})
         const field = w.get("textarea")
