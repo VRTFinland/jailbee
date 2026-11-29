@@ -809,6 +809,38 @@ def test_queue_remains_available_after_last_container_disappears():
         assert receive(ws, "action_menus")["disabled"] is False
 
 
+@pytest.mark.parametrize("hidden_by", ["scope", "policy"])
+def test_disabled_commands_keep_hidden_repositories_out_of_view_menus(hidden_by):
+    from tests.web_fakes import container, repo_group, snapshot_of
+
+    factory = FakeSourceFactory(
+        initial=snapshot_of(
+            repo_group("alpha", container("alpha-one")),
+            repo_group("hidden", container("hidden-secret")),
+        )
+    )
+    policy = RemoteWebConfig(commands={"mode": "disabled"})
+    if hidden_by == "policy":
+        policy.excluded_repos.append("hidden")
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        repo_scope=RemoteRepoScope(frozenset({"hidden"}) if hidden_by == "scope" else frozenset()),
+        action_policy=policy,
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        menus = receive(ws, "action_menus")
+        assert menus["disabled"] is True
+        assert list(menus["containers"]) == ["alpha-one"]
+        assert "hidden" not in str(menus)
+
+
 @pytest.mark.parametrize("excluded", [False, True])
 def test_full_policy_repository_menu_contains_maintenance_but_no_host_editors(excluded):
     factory = FakeSourceFactory(initial=snapshot())
