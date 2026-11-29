@@ -60,7 +60,7 @@ watch([entries, () => settings.displayProfile], () => {
         </div>
         <ul v-if="shown.length" class="notification-rows">
             <ListRow v-for="row in shown" :key="row.key" class="notification-row" :title="row.title" :secondary="row.detail" :data-kind="row.kind">
-                <template #leading><span v-if="row.kind === 'running'" class="notification-spinner" role="img" aria-label="running" /><Icon v-else :name="MARKS[row.kind].icon" size="small" role="img" :aria-label="MARKS[row.kind].label" :class="`notification-mark-${row.kind}`" /></template>
+                <template #leading><span v-if="row.kind === 'running'" class="notification-spinner" role="img" aria-label="running" /><Icon v-else :name="MARKS[row.kind].icon" size="small" :label="MARKS[row.kind].label" :class="`notification-mark-${row.kind}`" /></template>
                 <template #trailing>
                     <Button v-if="row.question" variant="text" :aria-label="`Answer pending question: ${row.question.prompt.question}`" @click="dashboard.openQuestion(row.question)">Answer</Button>
                     <Button v-if="row.entry && (row.question ? row.entry.output : row.entry.output || !row.entry.finished || row.kind === 'failed')" variant="text" :aria-label="`Log for ${row.entry.argv.join(' ')}`" @click="showLog(row.entry.entry_id)">Log</Button>
