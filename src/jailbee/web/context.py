@@ -207,12 +207,13 @@ class WebContext:
         self.hub = StateHub(self.deps.snapshot_source, grace_seconds=self.deps.grace_seconds)
         # Injected homes (tests) list everything in them; homes from the
         # snapshot list only the sessions started in the repo's own containers.
-        # Homes rarely change: they resolve from the last snapshot seen, so a
-        # session opens without waiting for a reopened source.
+        # Homes and repository paths rarely change: both resolve from the last
+        # snapshot seen, so a session opens without waiting for a reopened
+        # source, and a list from remembered homes keeps its own paths' filter.
         self.repo_sessions = RepoSessions(
             self.deps.agent_homes or snapshot_homes(self.hub.last_known),
             DbSessionInfoStore(self.deps.engine),
-            None if self.deps.agent_homes else snapshot_repo_dirs(self.hub.latest),
+            None if self.deps.agent_homes else snapshot_repo_dirs(self.hub.last_known),
         )
         self.render_cache = RenderCache()
         watch: WatchFactory
