@@ -14,8 +14,18 @@ const props = withDefaults(defineProps<{available: boolean, reason?: string, err
 const errorCleared = ref(false)
 const sendError = computed(() => errorCleared.value || props.sending ? '' : props.error || '')
 const reasonText = computed(() => !props.available ? props.reason || 'Messaging is unavailable' : '')
+const copyStatus = ref('')
 async function copyDraft() {
-    try { await navigator.clipboard.writeText(text.value) } catch { /* Clipboard access can be refused. */ }
+    try {
+        await navigator.clipboard.writeText(text.value)
+        copyStatus.value = 'Copied'
+    } catch {
+        // Clipboard access is refused on plain-http origins: select the text for a manual copy.
+        const field = root.value?.querySelector('textarea')
+        field?.focus()
+        field?.select()
+        copyStatus.value = 'Copy failed. The message is selected: press Ctrl+C to copy it.'
+    }
 }
 const sendDescription = computed(() => !props.available ? props.reason || 'Messaging is unavailable' : '')
 watch(() => props.error, () => { errorCleared.value = false })
@@ -23,7 +33,7 @@ watch(() => props.sending, value => { if (value) errorCleared.value = true })
 function editAnswers(value: Answer[]) { errorCleared.value = true; emit('update:answers', value) }
 const emit = defineEmits<{send: [text: string]; "send-answers": [text: string]; "build-answers": []; "update:answers": [value: Answer[]]; "update:attachments": [value: File[]]; show: [index: number]; "answer-visible": [index: number]; discard: []}>()
 const text = defineModel<string>("draft", {default: ""})
-watch(text, () => { errorCleared.value = true })
+watch(text, () => { errorCleared.value = true; copyStatus.value = '' })
 const saved = readItem("jailbee.composerExpanded")
 const expanded = ref(props.initialExpanded ?? (saved === null ? window.innerWidth >= 900 : saved === "1"))
 const root = ref<HTMLElement | null>(null)
@@ -148,6 +158,7 @@ function keydown(event: KeyboardEvent) {
                 <Field class="message-field" v-model="text" label="Message agent" hide-label multiline auto-grow enterkeyhint="send" placeholder="Message agent"
                     :disabled="sending" :readonly="awaiting" :error="reasonText" @keydown="keydown" />
                 <Button v-if="!available" class="copy-draft" aria-label="Copy message" :disabled="!text" @click="copyDraft">Copy</Button>
+                <span v-if="!available && copyStatus" class="copy-status ui-notice" role="status">{{ copyStatus }}</span>
                 <IconButton v-if="uploadsEnabled" icon="add" target="phone-row" label="Attach file" :disabled="!available || sending || awaiting" @click="fileInput?.click()" />
                 <div v-if="set" class="question-button"><IconButton icon="question" target="phone-row" variant="tonal" :label="`Back to questions (${set.questions.length})`" @click="openAnswers()" /><span class="badge" aria-hidden="true">{{ set.questions.length }}</span></div>
                 <IconButton icon="collapse-content" target="phone-row" label="Hide composer" @click="toggle(false)" />

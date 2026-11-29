@@ -1,4 +1,4 @@
-import {mount} from "@vue/test-utils"
+import {flushPromises, mount} from "@vue/test-utils"
 import {beforeEach, describe, expect, it, vi} from "vitest"
 import {ICON_PATHS} from "./ui/material-symbols/paths"
 
@@ -346,6 +346,25 @@ describe("agent composer", () => {
             const w = mount(AgentComposer, {props: unavailable})
             await w.get('[aria-label="Copy message"]').trigger("click")
             expect(writeText).toHaveBeenCalledWith("keep this")
+        })
+        it("announces that the draft was copied", async () => {
+            Object.defineProperty(navigator, "clipboard", {configurable: true, value: {writeText: vi.fn(async () => undefined)}})
+            const w = mount(AgentComposer, {props: unavailable})
+            await w.get('[aria-label="Copy message"]').trigger("click")
+            await flushPromises()
+            expect(w.get(".copy-status").text()).toBe("Copied")
+            expect(w.get(".copy-status").attributes("role")).toBe("status")
+        })
+        it("selects the draft and says so when the clipboard is refused", async () => {
+            Object.defineProperty(navigator, "clipboard", {configurable: true, value: {writeText: vi.fn(async () => { throw new Error("denied") })}})
+            const w = mount(AgentComposer, {props: unavailable, attachTo: document.body})
+            await w.get('[aria-label="Copy message"]').trigger("click")
+            await flushPromises()
+            const field = w.get("textarea").element as HTMLTextAreaElement
+            expect(document.activeElement).toBe(field)
+            expect([field.selectionStart, field.selectionEnd]).toEqual([0, field.value.length])
+            expect(w.get(".copy-status").text()).toContain("Copy failed")
+            w.unmount()
         })
         it("disables Copy for an empty draft", () => {
             const w = mount(AgentComposer, {props: {...unavailable, draft: ""}})
