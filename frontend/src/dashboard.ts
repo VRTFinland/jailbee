@@ -6,6 +6,7 @@ import {inject, reactive, type InjectionKey} from "vue"
 import {apiFetch, getToken, NO_LOGIN_TOKEN} from "./api"
 import type {NotificationSettings} from './browserNotifications'
 import type {NotificationFilter} from './actionNotifications'
+import {flatMenuItems} from "./components/ui/menuTree"
 
 export interface FileRoot {name: string; path: string | null; state: string}
 import {
@@ -189,6 +190,9 @@ export class Dashboard {
     private readonly agentSessionReplies = new Map<string, (reply: AgentSessionReply) => void>()
     private readonly actionRuns = new Set<number>()
     private readonly actionOpened = new Set<number>()
+    /** Requests of menu items the server marks `show_output`, and the entries they started. */
+    private readonly outputRequests = new Set<string>()
+    private readonly outputEntries = new Set<number>()
     private socket: SocketLike | null = null
     private attention: Omit<QuestionAttention, 'type' | 'v'> | null = null
     private readonly follows = new Map<string, Follow>()
@@ -327,7 +331,13 @@ export class Dashboard {
     runMenuItem(item_id: string): void {
         const request_id = `action-${++this.actionSerial}`
         this.actionRequests.add(request_id)
+        if (this.showsOutput(item_id)) this.outputRequests.add(request_id)
         this.sendUserRequest({type: "run_menu_item", v: PROTOCOL_VERSION, request_id, item_id})
+    }
+
+    private showsOutput(item_id: string): boolean {
+        const menus = [...Object.values(this.state.actionMenus), ...Object.values(this.state.repositoryMenus), this.state.globalActions]
+        return menus.some(entries => flatMenuItems(entries).some(item => item.id === item_id && item.show_output === true))
     }
 
     getBulkActions(targets: string[]): void {
@@ -499,7 +509,7 @@ export class Dashboard {
 
     private reportActionFinishes(): void {
         for (const entry of this.state.actionEntries) {
-            if (this.actionRuns.has(entry.entry_id) && opensOutput(entry.argv) && !this.actionOpened.has(entry.entry_id)) {
+            if (this.actionRuns.has(entry.entry_id) && (opensOutput(entry.argv) || this.outputEntries.has(entry.entry_id)) && !this.actionOpened.has(entry.entry_id)) {
                 this.actionOpened.add(entry.entry_id)
                 this.state.expandedActions[entry.entry_id] = true
                 this.state.activeAction = entry.entry_id
@@ -559,7 +569,11 @@ export class Dashboard {
                 break
             case "action_started":
                 if (this.actionRequests.has(message.request_id)) {
-                    for (const id of message.entry_ids ?? [message.entry_id]) this.actionRuns.add(id)
+                    const showOutput = this.outputRequests.delete(message.request_id)
+                    for (const id of message.entry_ids ?? [message.entry_id]) {
+                        this.actionRuns.add(id)
+                        if (showOutput) this.outputEntries.add(id)
+                    }
                     this.reportActionFinishes()
                 }
                 this.agentSessionReplies.get(message.request_id)?.({entryId: message.entry_id})

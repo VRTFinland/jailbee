@@ -158,6 +158,25 @@ describe("Dashboard", () => {
         expect(dashboard.state.connected).toBe(false)
     })
 
+    it("opens the log dialog of a report-style menu action as soon as it starts", () => {
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        sockets[0].hello()
+        const item = (id: string, label: string, show_output?: boolean) => ({id, label, section: "Repository/Maintenance", danger: false, ...(show_output ? {show_output} : {})})
+        sockets[0].deliver({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, repositories: {alpha: [item("doctor-id", "Doctor", true), item("noop-id", "Prune")]}} as never)
+        const entry = (entry_id: number, argv: string[]) => ({entry_id, argv, target: "alpha", origin: "Boox", transport: "web", state: "running", finished: false}) as never
+        for (const [id, entryId, argv, opens] of [["doctor-id", 7, ["doctor"], true], ["noop-id", 8, ["prune"], false]] as const) {
+            dashboard.state.activeAction = null
+            dashboard.runMenuItem(id)
+            const run = sockets[0].sent.filter(m => m.type === "run_menu_item").at(-1)!
+            sockets[0].deliver({type: "action_started", v: PROTOCOL_VERSION, request_id: (run as {request_id: string}).request_id, entry_id: entryId})
+            sockets[0].deliver({type: "action_state", v: PROTOCOL_VERSION, entries: [entry(entryId, [...argv])]})
+            expect(dashboard.state.activeAction).toBe(opens ? entryId : null)
+            expect(dashboard.state.expandedActions[entryId]).toBe(opens ? true : undefined)
+        }
+        dashboard.stop()
+    })
+
     it("subscribes once connected and hands appends to the follower", () => {
         const {dashboard, sockets} = setup()
         dashboard.start()
