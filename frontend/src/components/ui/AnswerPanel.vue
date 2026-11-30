@@ -187,7 +187,7 @@ function answerKey(event: KeyboardEvent) {
 </template>
 
 <style scoped>
-.answer-panel { display: flex; flex-direction: column; background: var(--md-surface-container-low); color: var(--md-on-surface); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-medium); overflow: hidden; min-height: 0; max-height: var(--md-layout-answer-max); }
+.answer-panel { display: flex; flex-direction: column; background: var(--md-surface-container-high); color: var(--md-on-surface); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-medium); overflow: hidden; min-height: 0; max-height: var(--md-layout-answer-max); }
 .answer-panel.embedded { border: 0; border-radius: 0; background: transparent; }
 .panel-header, footer { display: flex; align-items: center; gap: var(--md-space-8); }
 .panel-header { flex: none; padding: var(--md-space-8); }

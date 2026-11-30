@@ -173,7 +173,7 @@ function keydown(event: KeyboardEvent) {
 </script>
 
 <template>
-    <div ref="root" class="composer" :class="{collapsed: !expanded}" @paste="paste" @dragover="$event.preventDefault()" @drop="drop">
+    <div ref="root" class="composer" :class="{collapsed: !expanded, answering: expanded && mode === 'answer' && !!set}" @paste="paste" @dragover="$event.preventDefault()" @drop="drop">
         <div class="composer-input">
             <AnswerPanel ref="answerPanel" embedded v-if="set" v-show="expanded && mode === 'answer'" :visible="expanded && mode === 'answer'" :key="answerKey" :set="set" :answers="answers" :available="available" :busy="sending || awaiting" :error="sendError"
                 @update:answers="editAnswers" @send="emit('build-answers'); emit('send-answers', $event)" @write-message="focusMessage()" @show="emit('show', $event)" @discard="emit('discard')">
@@ -207,6 +207,8 @@ function keydown(event: KeyboardEvent) {
 
 <style scoped>
 .composer { background: var(--md-surface-container-low); padding: var(--md-space-8) max(var(--md-space-16), env(safe-area-inset-right)) var(--guard-bottom) max(var(--md-space-16), env(safe-area-inset-left)); }
+.composer.answering { background: var(--md-surface-container-high); border-top: 1px solid var(--md-outline-variant); }
+[data-profile="eink"] .composer.answering { border-top-color: var(--md-on-surface); }
 .composer.collapsed { height: 0; padding: 0; background: transparent; }
 .collapsed .composer-input { position: absolute; right: max(var(--md-space-16), env(safe-area-inset-right)); bottom: 0; width: auto; }
 .floating-button, .question-button { position: relative; flex: none; }
