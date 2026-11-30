@@ -217,7 +217,7 @@ function bytes(value: number | null): string {
         <template #trailing><div ref="statusesEl" class="statuses"><span :id="descriptionId" ref="pillsEl" class="pills"><StatusChip v-if="phase" class="phase" v-bind="phase" /><template v-for="(session, index) in sessions" :key="session.session_id ?? index"><router-link v-if="sessionRoute(session)" :to="sessionRoute(session)!" class="pill-link ui-focus-ring" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" :tabindex="shownPills !== null && index >= shownPills ? -1 : undefined"><SessionPill :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" :cache="session.cache_state" :cache-age="session.cache_age_seconds" /></router-link><SessionPill v-else :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" :cache="session.cache_state" :cache-age="session.cache_age_seconds" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" /></template><Menu v-if="sessions.length > 1" class="pill-more-menu" :data-folded="!folded || undefined" :label="`More sessions in ${row.cells[0]}`" :items="foldedItems" @select="openSession"><template #trigger><button type="button" class="pill-more ui-focus-ring" data-pill-more :data-folded="!folded || undefined" :tabindex="folded ? undefined : -1" :aria-hidden="folded ? undefined : true" :title="moreTooltip" :aria-label="`${folded} more sessions: ${moreTooltip.replaceAll('\n', '; ')}`" @click.stop="emit('more', $event.currentTarget as HTMLElement)">+{{ folded || sessions.length - 1 }}</button></template></Menu></span><ContainerActions :name="row.name" v-model:open="actionOpen" /></div></template>
         <div v-if="row.card && (visibleSlots.length || row.card.pr)" class="metrics">
             <div class="metrics-line">
-            <div class="slots" :style="{'--slot-columns': slotColumns}">
+            <div class="slots-box"><div class="slots" :style="{'--slot-columns': slotColumns}">
                 <span v-for="slot in visibleSlots" :key="slot.name" class="slot" :data-slot="slot.name">
                     <span v-if="!filled(slot.name, row.card)" class="slot-empty" aria-hidden="true">—</span>
                     <template v-else-if="slot.name === 'context'">
@@ -234,7 +234,7 @@ function bytes(value: number | null): string {
                         <template v-if="shows('warnings')"><span v-for="warning in row.card.warnings" :key="warning.kind" class="warning" :aria-label="warning.label"><Icon name="warning" size="small" />{{ warning.label }}</span></template>
                     </template>
                 </span>
-            </div>
+            </div></div>
             <span class="pr-cell"><component :is="prUrl ? 'a' : 'span'" v-if="row.card.pr" class="metric pr" :data-pr-state="row.card.pr.state ?? undefined" :href="prUrl ?? undefined" :target="prUrl ? '_blank' : undefined" :rel="prUrl ? 'noopener noreferrer' : undefined" :title="`Pull request #${row.card.pr.number}: ${row.card.pr.state ?? 'state unknown'}`" :aria-label="`Pull request ${row.card.pr.number}: ${row.card.pr.state ?? 'state unknown'}`"><Icon name="merge" size="small" />#{{ row.card.pr.number }}</component></span>
             </div>
         </div>
@@ -285,9 +285,11 @@ function bytes(value: number | null): string {
 }
 /* Fixed slots: one column per shown slot in a fixed order and width (--slot-columns),
    wrapping onto further rows of the same equal columns when the card is narrow. */
-.metrics { container-type: inline-size; margin-top: var(--md-space-8); color: var(--md-on-surface-variant); }
+.metrics { margin-top: var(--md-space-8); color: var(--md-on-surface-variant); }
 /* The PR column is reserved on every card, so the slots keep the same width (and columns) with or without a PR. */
-.metrics-line { display: grid; grid-template-columns: minmax(0, 1fr) var(--pr-width, 4.5rem); align-items: center; gap: var(--md-space-12); }
+/* The slots are the size container, so the narrow layouts judge the width left beside the PR column. */
+.slots-box { container-type: inline-size; min-width: 0; }
+.metrics-line { display: grid; grid-template-columns: minmax(0, 1fr) var(--pr-width, 3.5rem); align-items: center; gap: var(--md-space-12); }
 .pr-cell { display: flex; justify-content: flex-end; }
 .slots { display: grid; grid-template-columns: var(--slot-columns); gap: var(--md-space-4) var(--md-space-12); align-items: center; font-variant-numeric: tabular-nums; }
 /* Narrow: rows of three (context, tokens, resources / sync, attention);
