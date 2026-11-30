@@ -48,9 +48,9 @@ export type AgentSessionReply = {entryId: number} | {reason: string}
 /** How long a dismissed row stays hidden without any answer before it comes back. */
 const DISMISS_SETTLE_MS = 10_000
 
-/** What a refused user-initiated send tells the user (the notification sheet's "Action refused" row). */
 /** Session storage key of this tab's draft writer id. */
 const DRAFT_WRITER_KEY = "jailbee:draft-writer"
+/** What a refused user-initiated send tells the user (the notification sheet's "Action refused" row). */
 export const NOT_CONNECTED_NOTICE = "Not connected to the server: nothing was sent. Try again once the connection is back."
 
 const DISMISS_UNCONFIRMED_NOTICE = "The server did not confirm the dismissal. The item is shown again."

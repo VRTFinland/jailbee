@@ -30,8 +30,9 @@ before editing `## Unreleased`.
   separate container actions button. With this and the container page's New
   session and Resume requests, the browser and server speak protocol version
   31 (with the shared drafts above) and ship together. A command that asks for
-  a value with suggestions shows them in a searchable list, and when the command requires one of them (`git
-  retarget`'s base branch) only a suggestion can be answered; the prompt channel
+  a value with suggestions shows them in a searchable list, and when the
+  command requires one of them (`git retarget`'s base branch) only a
+  suggestion can be answered; the prompt channel
   carries `must_match` with a text prompt's completions. Doctor and Disk usage
   open their live output in the log dialog as soon as they start (the server
   marks such menu items `show_output`); closing it leaves the entry in the

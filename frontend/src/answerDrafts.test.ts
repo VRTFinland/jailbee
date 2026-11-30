@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createAnswerDraftStore, createCompletionHistory, parseDraft } from './answerDrafts'
+import { createAnswerDraftStore, createCompletionHistory, isQuestionNumber, parseDraft } from './answerDrafts'
 
 describe('answer drafts', () => {
   it('keeps a sub-question open label and an Other answer through JSON', () => {
@@ -11,6 +11,11 @@ describe('answer drafts', () => {
     expect(store.load(key)).toEqual(draft)
     expect(parseDraft(JSON.stringify({ ...draft, open: '2.x' }))).toEqual({ sourceText: 'q', answers: draft.answers })
     expect(parseDraft(JSON.stringify({ ...draft, open: 2 }))).toEqual({ sourceText: 'q', answers: draft.answers })
+  })
+
+  it('accepts only the labels the question parser produces as an open question', () => {
+    expect(['2', '12', '2.1', '2.10'].filter(isQuestionNumber)).toEqual(['2', '12', '2.1', '2.10'])
+    expect(['', '2.', '.1', '1.2.3', '2.x', '-1', '99999999999999999999'].filter(isQuestionNumber)).toEqual([])
   })
 
   it('saves, restores, lists and discards drafts by session and source message', () => {
