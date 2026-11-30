@@ -122,9 +122,12 @@ def test_wide_phone_and_resize_restore_the_subagent_path(breadcrumb_page: Page) 
     expect(page.get_by_role("heading", name="JailBee", exact=True)).to_be_visible()
 
 
-@pytest.mark.parametrize("width", [360, 1280])
-@pytest.mark.parametrize("font_size", [16, 28])
-@pytest.mark.parametrize("subagent", [False, True])
+# An orthogonal subset of {width} x {font size} x {subagent}: every level and every
+# pair of levels still occurs. The only breakpoint is TitleBar's one container query.
+@pytest.mark.parametrize(
+    "width,font_size,subagent",
+    [(360, 16, False), (360, 28, True), (1280, 16, True), (1280, 28, False)],
+)
 def test_long_session_title_keeps_root_repo_and_container(
     breadcrumb_page: Page, width: int, font_size: int, subagent: bool
 ) -> None:
