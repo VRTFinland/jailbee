@@ -645,15 +645,14 @@ the value visible. Cards do not repeat the terminal dashboard's columns; the
 terminal dashboard is unchanged. PR and inbox values appear only when valued;
 labelled warning chips and a loose-network mark expose actionable state. PR state refreshes require
 `pr.autofetch: true` and follow `pr.autofetch_interval`; when disabled, an uncached
-state is unknown. Ring and counts use waiting > error > working > shell
+state is unknown. Counts use waiting > error > working > shell
 > idle precedence across sessions. The front page adds a waiting
 banner, per-repository waiting/working/error counts and two columns on wide screens.
-Hover a card (~400 ms) or focus its status ring for desktop details; click the ring
-to toggle pinning (visible pin and pressed ring), Escape/outside click/× to dismiss.
-Unpinned hover details close on pointer leave regardless of retained row focus;
-focusing inside keeps them open until focus leaves card and popover. Closing with
-focus inside restores it to the ring. On touch the ring
-opens a bottom sheet; the rest of the card still navigates. Details show session
+Click a card to open its details in a side panel docked right, full page height
+(no hover popup); the open panel is in the route (`?details=<container>`), survives
+reload, closes with Escape/×/Back, and its header's Open container view goes to the
+container page. On a phone it is a bottom sheet. A session pill opens that session;
+"+N" opens a picker of the folded sessions. Details show session
 states/ages/tasks, side-by-side CPU/memory sparklines with limits (stacking only
 when narrow), git/PR, inbox, uptime, base image and mode. Full history is requested
 only while open; cards carry bounded downsampled samples without details

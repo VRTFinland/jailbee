@@ -109,6 +109,7 @@ onBeforeUnmount(() => viewportListeners(place, false))
                                 <IconButton v-if="sizable && maximizable" :icon="effectiveSize === 'maximized' ? 'collapse-content' : 'expand-content'"
                                     :label="effectiveSize === 'maximized' ? 'Restore dialog size' : 'Maximize dialog'"
                                     @click="size = effectiveSize === 'maximized' ? 'normal' : 'maximized'" />
+                                <slot name="controls" />
                                 <DialogClose as-child><IconButton icon="close" :label="closeLabel" /></DialogClose>
                             </div>
                         </header>
@@ -262,7 +263,7 @@ onBeforeUnmount(() => viewportListeners(place, false))
     }
     .ui-dialog[data-placement="drawer"] {
         inset: 0 0 0 auto;
-        width: min(28rem, 90vw);
+        width: min(var(--md-layout-drawer-width), 90vw);
         max-height: 100dvh;
         border-left: 1px solid var(--md-outline-variant);
         border-radius: var(--md-shape-medium) 0 0 var(--md-shape-medium);
