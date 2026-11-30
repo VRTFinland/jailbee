@@ -31,6 +31,15 @@ before editing `## Unreleased`.
   Clicking a session pill opens that agent session, and "+N" offers a picker of
   the folded sessions. The status ring before the card's name is gone
   ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
+- Web dashboard cards show an exception row when a container deviates from
+  its baseline: a globe and the time left for a loose network (∞ with no
+  expiry), the terminal dashboard's mount letters (dim when off, coloured by
+  time left, red with no expiry, each with its own tooltip such as "docs —
+  attached, 42 min left") and a shield with the count of extra egress entries
+  (listed in its tooltip). Tapping an item opens the side panel at its
+  section, which lists the network mode, every mount and every egress entry in
+  full. The loose network no longer repeats in the card's attention slot
+  ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
 - Web dashboard: the front page shows a host bar like the terminal
   dashboard's: Mem, Swap (left out on a host without swap), load average with
   the CPU count, storage pools and the `/` disk, coloured ok, warn or crit with
