@@ -108,3 +108,36 @@ describe("ContainerView New session", () => {
         wrapper.unmount()
     })
 })
+
+describe("ContainerView Resume", () => {
+    it("appears only on sessions that are not live", async () => {
+        const {wrapper} = await mountView(serve([list([running])]))
+        const rows = wrapper.findAll("li.session")
+        expect(rows).toHaveLength(2)
+        expect(rows[0]!.find('[aria-label^="Resume"]').exists()).toBe(false)
+        expect(rows[1]!.find('[aria-label="Resume Earlier work"]').exists()).toBe(true)
+        wrapper.unmount()
+    })
+
+    it("is not offered where New session is not", async () => {
+        const {wrapper} = await mountView(serve([list([running], null)]))
+        expect(wrapper.find('[aria-label^="Resume"]').exists()).toBe(false)
+        wrapper.unmount()
+    })
+
+    it("resumes the session and opens it once it is live", async () => {
+        const resumed: ContainerSession = {...ended, live: true}
+        const {wrapper, router, opens, answer} = await mountView(serve([list([running]), list([running]), list([running, resumed])]))
+        await wrapper.get('[aria-label="Resume Earlier work"]').trigger("click")
+        await flushPromises()
+        expect(opens()).toHaveLength(1)
+        expect(opens()[0]).toMatchObject({container: "alpha-1", session_id: "s-past"})
+        vi.useFakeTimers()
+        answer({type: "action_started", request_id: opens()[0]!.request_id, entry_id: 8})
+        await vi.advanceTimersByTimeAsync(10_000)
+        vi.useRealTimers()
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe("/repos/alpha/sessions/claude/s-past")
+        wrapper.unmount()
+    })
+})

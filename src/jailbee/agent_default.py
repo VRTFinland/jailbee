@@ -314,13 +314,22 @@ def container_agent(cfg: Config, incus: Incus, container: str) -> tuple[str, str
     return None
 
 
-def open_window(cfg: Config, incus: Incus, container: str, *, agent: str | None = None) -> str:
+def open_window(
+    cfg: Config,
+    incus: Incus,
+    container: str,
+    *,
+    agent: str | None = None,
+    resume: str | None = None,
+) -> str:
     """Start the effective agent in a new tmux window of a running container.
 
     Returns the window's name. The window is new (never replaces a running
     agent's) and the choice is the one autostart would make, unless ``agent``
     (`claude` or `claude-jb`) names the runner: the effective runner's profile
-    and model are kept when it is that same agent.
+    and model are kept when it is that same agent. With ``resume`` the agent
+    reopens that session, with its adapter's resume arguments as autostart
+    uses them.
     """
     from jailbee import tmux
     from jailbee.agents import primary_agent
@@ -346,16 +355,33 @@ def open_window(cfg: Config, incus: Incus, container: str, *, agent: str | None 
     step = next((s for s in steps if s.name == name), None)
     if step is None:
         raise SelectionError(f"agent {name!r} has no launch command")
+    run = step.run if resume is None else f"{step.run} {_resume_words(name, resume)}"
     repo_dir = container_repo_dir(cfg, incus, container)
     tmux.ensure_session(incus, container, start_dir=repo_dir)
     return tmux.open_window(
         incus,
         container,
         name,
-        step.run,
+        run,
         {**cfg.autostart.env, **step.env, "REPO_DIR": repo_dir},
         repo_dir,
     )
+
+
+def _resume_words(agent: str, session_id: str) -> str:
+    """The agent's own arguments that resume ``session_id``; refused when it has none.
+
+    The adapter validates the id, so nothing else reaches the shell command.
+    """
+    from jailbee.accounts.adapters.base import get_adapter
+
+    try:
+        words = get_adapter(agent).resume_args(session_id)
+    except KeyError:
+        words = None
+    if not words:
+        raise SelectionError(f"agent {agent!r} cannot resume session {session_id!r}")
+    return words
 
 
 def chosen_runner(cfg: Config, effective: Runner | None, agent: str) -> Runner:

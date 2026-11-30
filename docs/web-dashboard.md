@@ -81,8 +81,10 @@ transcript appears there once the agent writes it.
 
 **New session** above the list starts the container's effective agent in a new
 tmux window (`jailbee agent open`); the menu beside it starts another runner
-(`claude`, or `claude-jb` where LiteLLM serves profiles). The page then waits
-for the new session to go live and opens it. The control is a dedicated request,
+(`claude`, or `claude-jb` where LiteLLM serves profiles). **Resume** on a
+session that is not live reopens it with the effective agent
+(`agent open --resume`). The page then waits for the session to go live and
+opens it. The control is a dedicated request,
 not a generic action menu item: the server builds the command itself and checks
 it against `remote.web` like any other action, and shows the control only where
 that check passes and the container is running. Earlier sessions are recorded and attributed, newest

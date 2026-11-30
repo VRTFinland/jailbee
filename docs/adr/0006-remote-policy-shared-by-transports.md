@@ -29,8 +29,8 @@ All authenticated SSH keys and all logged-in web devices have the same rights wi
   a browser-supplied command line or working directory, and attach-style commands
   and host editors are absent even when the command policy otherwise allows them.
   `agent open` is not a generic web menu item either; the sessions list's New
-  session sends a dedicated request (container, runner), from which the server
-  builds the command line and checks it the same way.
+  session and Resume send a dedicated request (container, runner, session id),
+  from which the server builds the command line and checks it the same way.
 - Unset `agent_chat` follows `commands.mode`: disabled commands disable chat, and
   other command modes enable it. An explicit boolean overrides that derivation.
   Both default policies therefore enable chat.

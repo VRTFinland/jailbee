@@ -470,3 +470,27 @@ def test_open_with_claude_jb_needs_litellm(labels, mocker):
     result, sent = _opened(labels, mocker, "--agent", "claude-jb")
     assert result.exit_code == 1 and "LiteLLM" in result.output
     assert "new-window" not in sent
+
+
+RESUMED = "0b0e5a0c-6f1d-4c2a-9a59-7f3c2d1e4b5a"
+
+
+def test_open_with_resume_launches_the_adapters_resume_arguments(labels, mocker):
+    result, sent = _opened(labels, mocker, "--resume", RESUMED)
+    assert result.exit_code == 0, result.output
+    assert "new-window" in sent and f"--resume {RESUMED}" in sent
+    assert "claude-jb" not in sent
+
+
+def test_open_with_resume_and_agent_resumes_with_that_agent(labels, mocker):
+    _litellm_on()
+    result, sent = _opened(labels, mocker, "--agent", "claude-jb", "--resume", RESUMED)
+    assert result.exit_code == 0, result.output
+    assert "claude-jb" in sent and f"--resume {RESUMED}" in sent
+
+
+@pytest.mark.parametrize("session", ["not-a-session", "../x", f"{RESUMED}; rm -rf /"])
+def test_open_refuses_a_session_id_the_agent_cannot_resume(labels, mocker, session):
+    result, sent = _opened(labels, mocker, "--resume", session)
+    assert result.exit_code == 1 and "cannot resume" in result.output
+    assert "new-window" not in sent

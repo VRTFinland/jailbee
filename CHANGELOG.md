@@ -437,7 +437,7 @@ before editing `## Unreleased`.
   sets its own runner label (`--clear` returns it to the repo default) and applies to its
   next session only; `jailbee agent open [NAME]` starts the effective agent in a new tmux
   window of a running container now (`--agent claude|claude-jb` picks the runner for that
-  window). The container menu has `Agent for this container…`
+  window, `--resume SESSION_ID` reopens an earlier session). The container menu has `Agent for this container…`
   (key `i`, with a "repo default" row) and `Open a new agent window now` (key `Y`), and the
   context card says whether the agent comes from the container or the repo default; a
   default that autostart skips (`claude-jb` with LiteLLM off) is not shown or opened
@@ -564,8 +564,8 @@ before editing `## Unreleased`.
   was open, attributed by the branch, directory and time each started
   ([#152](https://github.com/VRTFinland/jailbee/issues/152)). A container page
   starts a **New session** (the effective agent, or another runner from its
-  menu) in a new tmux window where the web action policy allows `agent open`,
-  then opens it once live; a live session opens writable before its agent has
+  menu) in a new tmux window, or **Resume**s an ended one, where the web action
+  policy allows `agent open`, then opens it once live; a live session opens writable before its agent has
   written a transcript ([#197](https://github.com/VRTFinland/jailbee/issues/197)). Session
   titles and connection notices stay visible while reading. One jump button
   offers **Latest answer**, **Scroll to bottom** or **New messages** as needed,

@@ -177,3 +177,41 @@ def test_the_sessions_list_offers_no_new_session_where_the_policy_disallows_it(
 def test_a_stopped_container_offers_no_new_session() -> None:
     with opened() as (client, _ws, _factory, _deps):
         assert client.get("/api/containers/alpha-off/sessions").json()["new_session"] is None
+
+
+RESUMED = "0b0e5a0c-6f1d-4c2a-9a59-7f3c2d1e4b5a"
+
+
+def test_resume_runs_agent_open_with_the_session() -> None:
+    with opened() as (_, ws, factory, _deps):
+        answer = _open(ws, container="alpha-one", session_id=RESUMED)
+        assert answer["type"] == "action_started", answer
+        assert factory.only.runs[0].argv == ["agent", "open", "alpha-one", "--resume", RESUMED]
+
+
+def test_resume_with_an_agent_passes_both_on() -> None:
+    with opened() as (_, ws, factory, _deps):
+        _open(ws, container="alpha-one", agent="claude-jb", session_id=RESUMED)
+        assert factory.only.runs[0].argv == [
+            "agent",
+            "open",
+            "alpha-one",
+            "--agent",
+            "claude-jb",
+            "--resume",
+            RESUMED,
+        ]
+
+
+@pytest.mark.parametrize("session_id", ["s-past", "--config=/etc/x", f"{RESUMED} --agent x", ""])
+def test_resume_refuses_an_invalid_session_id(session_id: str) -> None:
+    with opened() as (_, ws, factory, _deps):
+        assert _open(ws, container="alpha-one", session_id=session_id)["type"] == "action_rejected"
+        assert factory.only.runs == []
+
+
+@pytest.mark.parametrize("policy", [OTHER, DISABLED])
+def test_resume_obeys_the_same_web_policy(policy: RemoteWebConfig) -> None:
+    with opened(policy) as (_, ws, factory, _deps):
+        assert _open(ws, container="alpha-one", session_id=RESUMED)["type"] == "action_rejected"
+        assert factory.only.runs == []

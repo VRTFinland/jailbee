@@ -63,6 +63,10 @@ const otherAgents = computed(() => (newSession.value?.agents ?? []).map(agent =>
 function openSession(agent: string | null = null) {
     void startSession({agent}, live.value?.sessions ?? [])
 }
+/** Resume an ended session with the container's effective agent. */
+function resumeSession(session: ContainerSession) {
+    void startSession({sessionId: session.session_id}, live.value?.sessions ?? [])
+}
 const error = ref<string | null>(null)
 /** Live sessions first: they come from the snapshot and render at once. The
  * history is a request of its own and joins the list when it arrives. */
@@ -211,8 +215,9 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
                     class="session" :data-live="s.live" :link-label="sessionLinkLabel(s)" wrap
                     :to="{name: 'session', params: {prefix: live.repo, agent: s.agent, sessionId: s.session_id}}">
                     <template #title><span class="title">{{ s.title || "Untitled session" }}</span></template>
-                    <template #trailing v-if="sessionStatus(s)">
-                        <StatusChip v-bind="sessionStatus(s)!" />
+                    <template #trailing v-if="sessionStatus(s) || (newSession && !s.live)">
+                        <StatusChip v-if="sessionStatus(s)" v-bind="sessionStatus(s)!" />
+                        <IconButton v-if="newSession && !s.live" icon="history" :label="`Resume ${s.title || 'Untitled session'}`" :disabled="starting" @click="resumeSession(s)" />
                     </template>
                     <template #secondary>
                         <span class="meta">
