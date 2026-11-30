@@ -70,7 +70,7 @@ class ContainerSessionView(BaseModel):
 class NewSessionOptions(BaseModel):
     """What "New session" starts: the container's ``effective`` agent (None when
     unknown) and the other ``agents`` its menu offers. ``resumable`` names the
-    session agents Resume reopens (sent back as the request's agent)."""
+    session agents Resume reopens with the effective runner."""
 
     model_config = ConfigDict(frozen=True)
     effective: str | None

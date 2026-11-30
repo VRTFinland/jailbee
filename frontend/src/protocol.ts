@@ -269,7 +269,7 @@ export interface ContainerSession {
 }
 
 /** What New session starts: the container's effective agent and the other agents its menu offers.
- * `resumable` names the session agents Resume reopens (sent back as the request's agent). */
+ * `resumable` names the session agents Resume reopens with the effective runner. */
 export interface NewSessionOptions {
     effective: string | null
     agents: string[]

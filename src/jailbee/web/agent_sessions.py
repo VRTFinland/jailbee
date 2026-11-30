@@ -98,8 +98,18 @@ def new_session_options(ctx: WebContext, name: str) -> NewSessionOptions | None:
     return NewSessionOptions(
         effective=effective,
         agents=[a for a in offered if a != effective],
-        resumable=[a for a in offered if _resumes(a)],
+        resumable=_resumable(effective),
     )
+
+
+def _resumable(effective: str | None) -> list[str]:
+    """The session agents Resume reopens: Resume starts the container's effective
+    launch (no ``--agent``), so only sessions of the adapter that launch runs
+    (`claude` for both claude and claude-jb) and only where it resumes at all."""
+    if effective is None:
+        return []
+    adapter = PLAIN if effective in RUNNER_AGENTS else effective
+    return [adapter] if _resumes(adapter) else []
 
 
 def _resumes(agent: str) -> bool:

@@ -66,9 +66,9 @@ function openSession(agent: string | null = null) {
 function canResume(session: ContainerSession): boolean {
     return !session.live && (newSession.value?.resumable ?? []).includes(session.agent)
 }
-/** Resume an ended session with the agent that recorded it. */
+/** Resume an ended session with the container's effective runner, which runs its agent. */
 function resumeSession(session: ContainerSession) {
-    void startSession({agent: session.agent, sessionId: session.session_id})
+    void startSession({sessionId: session.session_id})
 }
 const error = ref<string | null>(null)
 /** Live sessions first: they come from the snapshot and render at once. The

@@ -187,9 +187,9 @@ def test_the_sessions_list_offers_new_session_with_the_effective_agent_first() -
         (
             "(codex)",
             ("grok",),
-            {"effective": "codex", "agents": ["claude", "claude-jb"], "resumable": RES},
-        ),
-        (None, (), {"effective": None, "agents": ["claude"], "resumable": RES}),
+            {"effective": "codex", "agents": ["claude", "claude-jb"], "resumable": []},
+        ),  # Resume reopens with the effective launch, and codex has no resume arguments
+        (None, (), {"effective": None, "agents": ["claude"], "resumable": []}),
     ],
 )
 def test_new_session_names_the_containers_effective_agent(

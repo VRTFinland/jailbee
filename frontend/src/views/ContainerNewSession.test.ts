@@ -160,7 +160,10 @@ describe("ContainerView Resume", () => {
         await wrapper.get('[aria-label="Resume Earlier work"]').trigger("click")
         await flushPromises()
         expect(opens()).toHaveLength(1)
-        expect(opens()[0]).toMatchObject({container: "alpha-1", agent: "claude", session_id: "s-past"})
+        // Resume reopens with the container's effective runner (claude or claude-jb alike run
+        // the claude adapter), so the request names no runner of its own.
+        expect(opens()[0]).toMatchObject({container: "alpha-1", session_id: "s-past"})
+        expect(opens()[0]!.agent ?? null).toBeNull()
         vi.useFakeTimers()
         answer({type: "action_started", request_id: opens()[0]!.request_id, entry_id: 8})
         await vi.advanceTimersByTimeAsync(10_000)
