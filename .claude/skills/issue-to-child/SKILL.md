@@ -94,4 +94,5 @@ jailbee inbox send publish --issue <staged file> --wait --until done --json
 
 1. Check that `jailbee inbox children` is empty or holds only children kept on purpose.
 2. Check that no suite or waiter processes are left running.
-3. Report each issue's outcome to the user and offer `/retro`.
+3. Check that `jailbee inbox ls` is empty: read every handled message by id (`jailbee inbox read <id>`) and clear success acks with `jailbee inbox read --ok-statuses`. A message left unread is re-announced to the next session in this container as if new.
+4. Report each issue's outcome to the user and offer `/retro`.

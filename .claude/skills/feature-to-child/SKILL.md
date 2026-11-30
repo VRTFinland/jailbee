@@ -107,5 +107,6 @@ make web-e2e-full E2E_FILES=tests_e2e/test_gallery_snapshots.py E2E_ARGS='-n 4' 
 ## 10. Wrap up
 
 1. Check that `jailbee inbox children` holds only children kept on purpose, and that no suite or waiter processes are left running.
-2. Report the outcome and the host commands still owed (manifests, live checks).
-3. Ask the user to run `/mattpocock-skills:retro` (**user command**) in this session, before clearing.
+2. Check that `jailbee inbox ls` is empty: read every handled message by id (`jailbee inbox read <id>`) and clear success acks with `jailbee inbox read --ok-statuses`. A message left unread is re-announced to the next session in this container as if new.
+3. Report the outcome and the host commands still owed (manifests, live checks).
+4. Ask the user to run `/mattpocock-skills:retro` (**user command**) in this session, before clearing.
