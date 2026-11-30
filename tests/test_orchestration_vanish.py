@@ -302,7 +302,11 @@ def test_every_memory_field_and_store_document_has_a_lifetime(tmp_path):
             "_result_key(entry.get('container_key', ctx.sender.full), entry['ref'])",
         },
         "orchestration/view.py": {"QUEUE_FILE"},
-        "orchestration/idle_cleanup.py": {"_destroyed_key(recipient_uuid)", "_DESTROYED_PREFIX", "key"},
+        "orchestration/idle_cleanup.py": {
+            "_destroyed_key(recipient_uuid)",
+            "_DESTROYED_PREFIX",
+            "key",
+        },
     }
     for path in source.rglob("*.py"):
         relative = path.relative_to(source).as_posix()
