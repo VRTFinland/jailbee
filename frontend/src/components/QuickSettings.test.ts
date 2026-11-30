@@ -451,6 +451,28 @@ describe("Quick settings", () => {
         expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
     })
 
+    it("navigates from a recent session row in the main menu and follows live membership", async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        const view = (sessions: object[]) => ({seq: 1, gathered_at: "", columns: [], repos: [{prefix: "repo", containers: [{name: "box", state: "Running", phase: null, card: {sessions}} as never]}]})
+        dashboard.state.view = view([{agent: "claude", state: "waiting", session_id: "two", latest_task: "Needs answer", activity_age_seconds: 2}])
+        const router = createRouter({history: createMemoryHistory(), routes: [{path: "/", component: {template: "<div />"}}, {path: "/:prefix/:agent/:sessionId", name: "session", component: {template: "<div />"}}]})
+        await router.push("/")
+        const wrapper = mount(QuickSettings, {props: {context: "session"}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        mounted.push(wrapper)
+        await wrapper.get('[aria-label="Quick settings"]').trigger("click")
+        const row = () => wrapper.findAll("button").find(button => button.text().includes("Needs answer"))
+        expect(row()).toBeDefined()
+        dashboard.state.view = view([])
+        await flushPromises()
+        expect(row()).toBeUndefined()
+        dashboard.state.view = view([{agent: "claude", state: "waiting", session_id: "two", latest_task: "Needs answer", activity_age_seconds: 2}])
+        await flushPromises()
+        await row()!.trigger("click")
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe("/repo/claude/two")
+        expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    })
+
     it("keeps focus without remeasuring unchanged sessions on dashboard updates", async () => {
         settings.displayProfile = "eink"
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))

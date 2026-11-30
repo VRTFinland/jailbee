@@ -135,8 +135,9 @@ def test_dialog_size_states_use_eink_hairlines_without_motion_or_shadow(
             ).click()
 
 
-@pytest.mark.parametrize("placement", ["drawer", "sheet"])
-@pytest.mark.parametrize("width", [390, 1280])
+# Dialog.vue's wide-viewport media query styles only the drawer and the dialog,
+# so a sheet is laid out identically at both widths: its wide case is dropped.
+@pytest.mark.parametrize("placement,width", [("drawer", 390), ("drawer", 1280), ("sheet", 390)])
 def test_dialog_size_states_keep_scroll_and_release_the_page(
     logged_in: Page, placement: str, width: int
 ) -> None:
