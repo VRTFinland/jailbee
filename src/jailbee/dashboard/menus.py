@@ -262,6 +262,8 @@ def autostart_verb(verb: str) -> str | None:
     """The `AUTOSTART_MENU_LABELS` key ``verb`` stands for, on either frontend."""
     base = verb.removeprefix(dact.PROMPT_COMMAND_PREFIX)
     return base if base in AUTOSTART_MENU_LABELS else None
+
+
 # Legacy apply leaves only ever exist with pending work: the terminal hoists
 # them. "Outbox" is offered unless both outboxes are known to be empty, and
 # `menu_actions` places it by its count.

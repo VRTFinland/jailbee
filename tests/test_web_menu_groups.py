@@ -12,7 +12,7 @@ import pytest
 from jailbee.dashboard.menus import MenuGroup
 from jailbee.dashboard.model import RepoGroup
 from jailbee.dashboard.tui.menu_state import menu_entries, open_menu, open_repo_menu
-from jailbee.web.menu_layout import GROUP_ICONS, ICON_KEYS, grouped, section
+from jailbee.web.menu_layout import GROUP_ICONS, ICON_KEYS, grouped
 from jailbee.web.protocol import PROTOCOL_VERSION
 from tests.test_web_menu_layout import _rich_menus, menus_for
 from tests.web_fakes import container, flat_items, repo_group
@@ -74,7 +74,12 @@ AUTOSTART_STATES = {
     # A profile to choose and no job: the group holds Profile… alone.
     "profile only": {},
     # An autostart job whose worker runs: Status and Cancel…
-    "job running": {"job_kind": "autostart", "job_phase": "starting", "job_pid": 4242, "job_live": True},
+    "job running": {
+        "job_kind": "autostart",
+        "job_phase": "starting",
+        "job_pid": 4242,
+        "job_live": True,
+    },
     # A failed run that can be re-run: Re-run… and Status.
     "failed, re-runnable": {
         "job_kind": "autostart",
