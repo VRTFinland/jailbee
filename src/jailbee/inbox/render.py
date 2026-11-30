@@ -3,7 +3,9 @@
 import json
 import math
 import re
+import time
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 from decimal import Decimal
 
 
@@ -92,7 +94,30 @@ def _alternative(*values: object) -> object:
     return next((v for v in values if v is not None and v is not False), None)
 
 
-def ls_line(doc: dict[str, object]) -> str:
+def compact_age(seconds: float) -> str:
+    """One unit, rounded down: `40s`, `5m`, `3h`, `2d`."""
+    total = max(0, int(seconds))
+    for unit, size in (("d", 86400), ("h", 3600), ("m", 60)):
+        if total >= size:
+            return f"{total // size}{unit}"
+    return f"{total}s"
+
+
+def age_of(created_at: object, now: float) -> str | None:
+    """The age of an ISO 8601 `created_at`, or None when absent or unreadable."""
+    if not isinstance(created_at, str):
+        return None
+    try:
+        stamp = datetime.fromisoformat(created_at)
+    except ValueError:
+        return None
+    if stamp.tzinfo is None:
+        return None
+    return compact_age(now - stamp.timestamp())
+
+
+def ls_line(doc: dict[str, object], *, now: float | None = None) -> str:
+    """One TSV row; the age (from the broker's `created_at`) is the last column."""
     kind = doc.get("type")
     text = jq_tostring(_alternative(doc.get("body"), doc.get("detail"), ""))[:60]
     if kind == "message":
@@ -112,6 +137,7 @@ def ls_line(doc: dict[str, object]) -> str:
         doc.get("ref" if kind == "status" else "from"),
         doc.get("state") if kind == "status" else _alternative(doc.get("kind"), ""),
         text,
+        age_of(doc.get("created_at"), time.time() if now is None else now),
     ]
     return tsv([clean_c0c1("-" if v is None else jq_tostring(v)) for v in cells])
 

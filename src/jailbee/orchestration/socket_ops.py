@@ -13,7 +13,16 @@ from typing import TYPE_CHECKING
 
 from jailbee.inbox.render import jq_tostring
 from jailbee.inbox.waiting import matches_wake_filter
-from jailbee.orchestration import broker_replies, broker_state, manifests, publishing, wake, wire
+from jailbee.lifecycle import short_name
+from jailbee.orchestration import (
+    broker_replies,
+    broker_state,
+    labels,
+    manifests,
+    publishing,
+    wake,
+    wire,
+)
 from jailbee.orchestration.actions import Outcome, refused
 from jailbee.orchestration.outbox import acknowledge_delivery, deliver, grant_json_text
 from jailbee.orchestration.protocol import ManifestError, body_file_of, parse_manifest
@@ -25,7 +34,7 @@ if TYPE_CHECKING:
 
     from jailbee.orchestration.actions import ActionContext
     from jailbee.orchestration.protocol import Manifest
-    from jailbee.orchestration.store import BrokerStore, ItemMeta
+    from jailbee.orchestration.store import BrokerStore, ItemMeta, StoredItem
 
 log = logging.getLogger(__name__)
 
@@ -215,6 +224,11 @@ LIST_PAGE_BYTES = wire.MAX_LINE_BYTES // 2
 _LIST_FETCH = 256  # rows read per store query while filling a page
 
 
+def created_iso(stamp: float) -> str:
+    """A stored row's creation time as ISO 8601 UTC, to the second."""
+    return datetime.fromtimestamp(stamp, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def _list_page(
     store: BrokerStore, uuid: str, after: int
 ) -> tuple[list[dict[str, object]], int | None]:
@@ -225,7 +239,7 @@ def _list_page(
     while True:
         rows = store.unacked(uuid, after=after, limit=_LIST_FETCH)
         for row in rows:
-            view = _list_view(row.item)
+            view = {**_list_view(row.item), "created_at": created_iso(row.created_at)}
             size = len(json.dumps(view, ensure_ascii=False).encode()) + 2
             if views and used + size > LIST_PAGE_BYTES:
                 return views, after
@@ -261,7 +275,7 @@ def handle_read(
         raise wire.WireError(wire.NOT_FOUND, f"no unread item '{id}'")
     if not keep:
         store.ack(uuid, id, now=now)
-    return row.item
+    return {**row.item, "created_at": created_iso(row.created_at)}
 
 
 def handle_ack(
@@ -551,7 +565,7 @@ class Waiters:
                         for item in store.unacked(waiter.uuid, after=waiter.after):
                             waiter.after = item.seq
                             if matches_wake_filter(item.type, item.kind_or_state, waiter.wake):
-                                answered.append((waiter, {"kind": "message", "item": item.item}))
+                                answered.append((waiter, _message_event(item, ctx, memory)))
                         failure_key = f"grant-change:{ctx.sender.full}"
                         try:
                             change = _grant_change(waiter, ctx, memory)
@@ -639,6 +653,41 @@ def _grant_change(
         extra = len(changes) - MAX_GRANT_CHANGES
         changes = [*changes[:MAX_GRANT_CHANGES], f"... and {extra} more"]
     return {"kind": "grant-changed", "changes": changes}
+
+
+def _message_event(
+    row: StoredItem, ctx: ActionContext, memory: broker_state.BrokerMemory
+) -> dict[str, object]:
+    """A follower's message event: the item, when it was stored and, when known,
+    the state of the child that sent it (`destroyed` once it left the children view)."""
+    event: dict[str, object] = {
+        "kind": "message",
+        "item": row.item,
+        "created_at": created_iso(row.created_at),
+    }
+    state = _sender_state(row, ctx, memory)
+    if state is not None:
+        event["child_state"] = state
+    return event
+
+
+def _sender_state(
+    row: StoredItem, ctx: ActionContext, memory: broker_state.BrokerMemory
+) -> str | None:
+    if row.type != "message" or not row.from_name or ctx.role() != "orchestrator":
+        return None
+    view = memory.children.get(ctx.sender.full)
+    if view is None:
+        return None
+    for child in view.children:
+        if child.get("name") == row.from_name:
+            if child.get("done"):
+                return "done"
+            return "running" if child.get("running") else "stopped"
+    parent = ctx.sender.config.get(labels.SPAWNED_BY)
+    if row.from_name == "broker" or (parent and row.from_name == short_name(ctx.cfg, parent)):
+        return None  # Not a child of this orchestrator.
+    return "destroyed"
 
 
 def _follow_events(

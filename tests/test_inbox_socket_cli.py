@@ -234,7 +234,7 @@ def test_ls_prints_ls_lines(broker: FakeBroker, sockdir: Path, tmp_path: Path) -
 @pytest.mark.parametrize(
     ("tokens", "ids"),
     [
-        ("done", ["child", "ok"]),
+        ("done", ["child"]),  # a bare `done` is the message kind; acks need status:done
         ("msg:done", ["child"]),
         ("status:done,status:failed", ["ok", "bad"]),
         ("question,status:failed", ["bad"]),
@@ -268,6 +268,46 @@ def test_ls_filters_with_wait_tokens_across_pages(
     assert result.returncode == 0
     assert [line.split()[0] for line in result.stdout.splitlines()] == ids
     assert [q.op for q in broker.requests] == ["list", "list"]
+
+
+_MIXED_INBOX = [
+    {"id": "q", "type": "message", "from": "kid", "kind": "question", "body": "which?",
+     "created_at": "2026-11-28T10:00:00Z"},
+    {"id": "ack-delivered", "type": "status", "ref": "m1", "state": "done",
+     "detail": "delivered to kid"},
+    {"id": "ack-queued", "type": "status", "ref": "m2", "state": "queued", "detail": "parked"},
+    {"id": "ack-started", "type": "status", "ref": "s1", "state": "started", "detail": "boot"},
+    {"id": "bad", "type": "status", "ref": "m3", "state": "refused", "detail": "no"},
+    {"id": "boom", "type": "status", "ref": "m4", "state": "failed", "detail": "boom"},
+    {"id": "fin", "type": "message", "from": "kid", "kind": "done", "body": "finished"},
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("args", "ids"),
+    [
+        ((), ["q", "bad", "boom", "fin"]),
+        (("--all",), [str(i["id"]) for i in _MIXED_INBOX]),
+        (("--wake-on", "status:done"), ["ack-delivered"]),
+        (("--wake-on", "started,question"), ["q", "ack-started"]),
+        (("--all", "--wake-on", "done"), ["ack-delivered", "fin"]),
+    ],
+)
+def test_ls_hides_success_acks_unless_asked(
+    broker: FakeBroker, sockdir: Path, tmp_path: Path, args: tuple[str, ...], ids: list[str]
+) -> None:
+    broker.handlers["list"] = _paging_list(list(_MIXED_INBOX), 3)
+    result = run(sockdir, "ls", *args, tmp=tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert [line.split("\t")[0] for line in result.stdout.splitlines()] == ids
+
+
+def test_ls_prints_the_message_age_last(broker: FakeBroker, sockdir: Path, tmp_path: Path) -> None:
+    broker.on("list", {"items": [_MIXED_INBOX[0]], "next": None})
+    result = run(sockdir, "ls", tmp=tmp_path)
+    cells = result.stdout.rstrip("\n").split("\t")
+    assert cells[:5] == ["q", "message", "kid", "question", "which?"]
+    assert cells[5].endswith("d") and int(cells[5][:-1]) >= 1
 
 
 @pytest.mark.parametrize("tokens", ["", "status:question", "msg:failed", "done,", "bogus"])
@@ -1242,7 +1282,7 @@ def test_timeout_from_a_socket_command_is_exit_4(
 
     from jailbee.inbox import container_cmd, socket_cli
 
-    def boom(*, wake_on: str | None = None) -> int:
+    def boom(*, wake_on: str | None = None, show_all: bool = False) -> int:
         raise TimeoutError("timed out")
 
     monkeypatch.setenv("JAILBEE_ORCHESTRATION_SOCKET", str(sockdir / "broker.sock"))

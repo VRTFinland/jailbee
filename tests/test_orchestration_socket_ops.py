@@ -631,3 +631,66 @@ def test_follower_announces_a_repo_cap_clamp_without_a_label_change(
     ((_, event),) = env.evaluate(ws, now=1001)
     assert isinstance(event, dict)
     assert event["changes"] == [f"max_running_children: {before.max_running_children} -> 1"]
+
+
+# -- message age and sender state (#198) -----------------------------------------
+
+# 2026-11-28T10:00:00Z, two days before the reader looks.
+CREATED = 1795860000.0
+CREATED_ISO = "2026-11-28T10:00:00Z"
+
+
+def test_read_and_list_carry_the_creation_time(env: Env) -> None:
+    env.put("m1", kind="blocked", frm="kid", at=CREATED)
+    item = socket_ops.handle_read(env.store, env.orch, id="m1", keep=True, now=CREATED + 5)
+    assert item["created_at"] == CREATED_ISO
+    [listed] = socket_ops.handle_list(env.store, env.orch, after=0)["items"]
+    assert listed["created_at"] == CREATED_ISO
+    # The stored item itself is unchanged.
+    assert "created_at" not in env.store.get(env.orch, "m1").item  # type: ignore[union-attr]
+
+
+def test_follower_message_events_carry_age_and_sender_child_state(env: Env) -> None:
+    env.put("from-live", kind="note", frm="kid", at=CREATED)
+    env.put("from-gone", kind="blocked", frm="feat-192", at=CREATED)
+    env.put("from-broker", kind="note", frm="broker", at=CREATED)
+    env.store.insert_item(
+        env.orch,
+        "proj-orch",
+        {"type": "status", "id": "st", "ref": "r1", "state": "refused", "detail": "no"},
+        now=CREATED,
+    )
+    ws = Waiters()
+    ws.add(env.waiter(follow=True))
+    events = {
+        result["item"]["id"]: result
+        for _, result in env.evaluate(ws, now=CREATED + 10)
+        if result["kind"] == "message"
+    }
+    assert events["from-live"]["created_at"] == CREATED_ISO
+    assert events["from-live"]["child_state"] == "running"
+    assert events["from-gone"]["child_state"] == "destroyed"
+    assert "child_state" not in events["from-broker"]
+    assert "child_state" not in events["st"]
+    assert events["st"]["created_at"] == CREATED_ISO
+
+
+@pytest.mark.parametrize("running,done,state", [(False, False, "stopped"), (True, True, "done")])
+def test_follower_reports_a_stopped_or_finished_sender(env: Env, running, done, state) -> None:
+    child = env.memory.children["proj-orch"].children[0]
+    child["running"], child["done"] = running, done
+    env.put("m", kind="blocked", frm="kid", at=CREATED)
+    ws = Waiters()
+    ws.add(env.waiter(follow=True))
+    [event] = [r for _, r in env.evaluate(ws, now=CREATED + 10) if r["kind"] == "message"]
+    assert event["child_state"] == state
+
+
+def test_child_follower_events_name_no_child_state(env: Env) -> None:
+    env.store.insert_item(
+        env.kid, "proj-kid", {"type": "message", "id": "m", "from": "orch"}, now=CREATED
+    )
+    ws = Waiters()
+    ws.add(env.waiter(uuid=env.kid, follow=True))
+    [(_, event)] = env.evaluate(ws, now=CREATED + 10)
+    assert event["created_at"] == CREATED_ISO and "child_state" not in event
