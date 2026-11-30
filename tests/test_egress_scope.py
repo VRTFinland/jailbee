@@ -91,9 +91,7 @@ def test_adding_entry_rejects_explicit_local_empty_reset(tmp_path, monkeypatch):
     assert path.read_text() == "egress_allow: []\n"
 
 
-def test_effective_entries_ignore_legacy_rows_since_2_0(
-    make_cfg, db_session, frozen_now, tmp_path
-):
+def test_effective_entries_ignore_legacy_rows_since_2_0(make_cfg, db_session, frozen_now, tmp_path):
     from jailbee.db.models import EgressOverride
 
     cfg = make_cfg(tmp_path / "myrepo").model_copy(update={"egress_allow": ["c.org"]})
@@ -236,9 +234,7 @@ def test_effective_repo_entries_leave_out_unmigrated_rows(
     assert entries == ["github.com"]
 
 
-def test_effective_repo_entries_drop_duplicate_config_entries(
-    db_session, make_cfg, tmp_path
-):
+def test_effective_repo_entries_drop_duplicate_config_entries(db_session, make_cfg, tmp_path):
     cfg = make_cfg(tmp_path / "myrepo", egress_allow=["github.com", "github.com"])
 
     assert egress_scope.effective_repo_entries(cfg, db_session).count("github.com") == 1

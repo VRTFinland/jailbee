@@ -132,7 +132,9 @@ def _add_row(entry: str, prefix: str = "myrepo") -> None:
     from jailbee.db.models import EgressOverride
 
     with Session(get_engine()) as session:
-        session.add(EgressOverride(container_prefix=prefix, entry=entry, added_at=datetime.now(UTC)))
+        session.add(
+            EgressOverride(container_prefix=prefix, entry=entry, added_at=datetime.now(UTC))
+        )
         session.commit()
 
 

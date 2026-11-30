@@ -511,9 +511,7 @@ def test_validate_migrates_a_legacy_credentials_block(opened):
     """
     got = opened("claude_credentials:\n  group: work\n")
 
-    error = layers.validate(
-        got, "global", [YamlChange(("credentials", "group"), "personal")]
-    )
+    error = layers.validate(got, "global", [YamlChange(("credentials", "group"), "personal")])
 
     assert error is None
     assert got.global_path.read_text() == "claude_credentials:\n  group: work\n", (

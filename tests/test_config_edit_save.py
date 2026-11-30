@@ -93,9 +93,7 @@ def test_github_reset_preserves_other_children_and_other_layers(tmp_path):
         )
         state = st.toggle_show_all(st.enter_crumb(state, "github"))
         result = apply_changes(raw_for(layers, layer), st.changes(st.reset_current(state)))
-        assert result["github"] == (
-            {"unknown": "keep"} if layer == "repo" else {"project": "o/1"}
-        )
+        assert result["github"] == ({"unknown": "keep"} if layer == "repo" else {"project": "o/1"})
 
 
 @pytest.mark.parametrize("policy", ["patch", "regenerate"])
