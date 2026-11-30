@@ -665,3 +665,45 @@ def test_protocol_mismatch_on_reconnect_reloads_the_page(server: E2EServer, page
     assert closes[0] == 4002, "the real server must reject the stale protocol"
     assert len(sockets) == 3, "the reloaded document must establish a fresh connection"
     assert navigations == [f"{server.url}/"], "exactly one automatic document reload is needed"
+
+
+def test_repository_heading_keeps_its_height_when_action_menus_arrive(
+    server: E2EServer, logged_in: Page
+) -> None:
+    # Menus arrive seconds after the snapshot on a large dashboard. A heading
+    # that grows when its menu button appears shifts every card under an
+    # e-ink page turn already in progress.
+    page = logged_in
+    held: list[tuple[WebSocketRoute, str | bytes]] = []
+
+    def connect(route: WebSocketRoute) -> None:
+        upstream = route.connect_to_server()
+
+        def backward(message: str | bytes) -> None:
+            if json.loads(message).get("type") == "action_menus":
+                held.append((route, message))
+            else:
+                route.send(message)
+
+        route.on_message(upstream.send)
+        upstream.on_message(backward)
+
+    page.route_web_socket("**/api/ws", connect)
+    server.push(snapshot_of(repo_group("work", container("work-1"))))
+    page.reload()
+    heading = page.locator('[data-repo="work"] .repo-heading')
+    expect(page.locator('[data-container="work-1"]')).to_be_visible()
+    page.wait_for_function("() => document.fonts.status === 'loaded'")
+    for _ in range(250):  # Playwright delivers socket messages only while it waits.
+        if held:
+            break
+        page.wait_for_timeout(20)
+    assert held, "the action menus never arrived"
+    before = heading.bounding_box()
+    for route, message in held:
+        route.send(message)
+    menu = page.get_by_role("button", name="Actions for repository work", exact=True)
+    expect(menu).to_be_visible()
+    after = heading.bounding_box()
+    assert before is not None and after is not None
+    assert after["height"] == pytest.approx(before["height"], abs=0.5)

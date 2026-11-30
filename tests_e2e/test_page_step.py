@@ -20,8 +20,8 @@ from tests_e2e.test_session_reading import TITLE, open_transcript, wait_for_scro
 @pytest.fixture
 def server(make_server: Callable[..., E2EServer]) -> E2EServer:
     """No command menus: resolving them for the 121-container list takes
-    seconds of server CPU, and a card that gains its menu mid-turn can shift
-    the page. View-only menu items still arrive, at once."""
+    seconds of server CPU. View-only menu items still arrive, at once. (A late
+    menu must not shift the list; test_front_page_live checks the heading.)"""
     fresh = make_server(
         action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="disabled"))
     )
@@ -126,12 +126,6 @@ def test_list_page_turns_reserve_the_visible_title_boundary(
     page.reload()
     expect(page.get_by_role("button", name="Quick settings", exact=True)).to_be_visible()
     expect(page.locator('a[href="#/containers/work-task-59"]').first).to_be_attached()
-    # A card gains its action menu button once the menus arrive. A card
-    # growing mid-turn shifts the list under the turn (scroll anchoring), so
-    # measure only the finished layout. The container view's child rows have
-    # no menus.
-    if view != "container":
-        expect(page.get_by_role("button", name="Actions for work-task-59")).to_be_attached()
     page.evaluate("window.scrollTo(0, 0)")
     wait_for_scroll_settled(page)
     # The first turn consumes the top padding too. Subsequent turns are full
