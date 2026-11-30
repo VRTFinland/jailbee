@@ -336,7 +336,12 @@ def front_pages() -> dict[str, Any]:
                 "work",
                 agent_status=(
                     AgentSummary(
-                        "claude", "busy", START - m, None, 1, sessions=(SessionMark("busy", START - m),)
+                        "claude",
+                        "busy",
+                        START - m,
+                        None,
+                        1,
+                        sessions=(SessionMark("busy", START - m),),
                     ),
                 ),
             ),
