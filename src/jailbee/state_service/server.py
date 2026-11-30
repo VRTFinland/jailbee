@@ -44,6 +44,7 @@ from jailbee.state_service.protocol import (
     ContainerDetailsQuery,
     ContainerDetailsReply,
     DismissAction,
+    DraftRefused,
     Drafts,
     DraftUpdate,
     Drain,
@@ -475,10 +476,17 @@ class StateServer:
                         if self.notifications.resolve(message.key):
                             await self.publish_notifications()
                 elif isinstance(message, DraftUpdate):
-                    if self._draft_visible(client, message.key.prefix):
-                        draft, evicted = self.drafts.update(message, datetime.now(UTC))
-                        if draft is not None:
-                            await self._drafts_changed([draft], evicted)
+                    draft, evicted = (
+                        self.drafts.update(message, datetime.now(UTC))
+                        if self._draft_visible(client, message.key.prefix)
+                        else (None, [])
+                    )
+                    if draft is None:
+                        # The writer must hear of it, or its tab waits for an ack forever.
+                        refused = DraftRefused(message.key, message.origin, message.client_revision)
+                        self._send_action(client, refused)
+                    else:
+                        await self._drafts_changed([draft], evicted)
                 elif isinstance(message, ActionViewQuery):
                     reply = await asyncio.to_thread(self._read_action_view, client, message)
                     writer.write(encode(reply))
@@ -1124,7 +1132,8 @@ class StateServer:
         | ActionQuestion
         | ActionQuestionResolved
         | Notifications
-        | Drafts,
+        | Drafts
+        | DraftRefused,
         *,
         replay: bool = False,
     ) -> bool:

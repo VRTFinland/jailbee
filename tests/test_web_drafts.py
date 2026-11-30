@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import json
 import shutil
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import anyio
 import pytest
 
 pytest.importorskip("fastapi")
@@ -25,7 +27,8 @@ from starlette.testclient import WebSocketTestSession
 
 from jailbee.db import get_engine
 from jailbee.remote_ssh.repo_scope import RemoteRepoScope
-from jailbee.state_service.protocol import DraftKey, DraftUpdate
+from jailbee.state_service.drafts import DraftOutcome, DraftView
+from jailbee.state_service.protocol import Draft, DraftKey, DraftUpdate
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from jailbee.web.protocol import PROTOCOL_VERSION
@@ -123,11 +126,42 @@ def write(ws: WebSocketTestSession, content: str, revision: int, **target: Any) 
     )
 
 
-def next_of(ws: WebSocketTestSession, *types: str) -> dict[str, Any]:
-    """The next message of one of ``types``, skipping pages, appends and the like."""
-    while (message := ws.receive_json())["type"] not in types:
-        pass
-    return message
+WAIT_SECONDS = 5.0
+
+
+async def _receive_within(stream: Any, seconds: float) -> Any:
+    with anyio.move_on_after(seconds):
+        return await stream.receive()
+    return None
+
+
+def next_of(ws: WebSocketTestSession, *types: str, within: float = WAIT_SECONDS) -> dict[str, Any]:
+    """The next message of one of ``types``, skipping pages, appends and the
+    like; fails, naming what came instead, when none arrives ``within`` seconds."""
+    deadline = time.monotonic() + within
+    skipped: list[str] = []
+    while True:
+        remaining = deadline - time.monotonic()
+        # The session's receive stream, read with a deadline: `receive_json` blocks forever.
+        raw = ws.portal.call(_receive_within, ws._send_rx, max(remaining, 0.0))
+        if raw is None:
+            pytest.fail(f"no {' or '.join(types)} within {within}s; skipped {skipped}")
+        assert raw["type"] == "websocket.send", f"socket closed waiting for {types}: {raw}"
+        message: dict[str, Any] = json.loads(raw["text"])
+        if message["type"] in types:
+            return message
+        skipped.append(message["type"])
+
+
+def nothing_of(ws: WebSocketTestSession, *types: str, within: float = 0.5) -> None:
+    """No message of ``types`` arrives within ``within`` seconds."""
+    deadline = time.monotonic() + within
+    while (remaining := deadline - time.monotonic()) > 0:
+        raw = ws.portal.call(_receive_within, ws._send_rx, remaining)
+        if raw is None:
+            return
+        message = json.loads(raw["text"])
+        assert message["type"] not in types, f"unexpected {message}"
 
 
 def draft(ws: WebSocketTestSession) -> tuple[dict[str, Any], str]:
@@ -148,6 +182,7 @@ def test_a_draft_reaches_the_other_device_and_only_an_ack_its_writer(client) -> 
             "v": PROTOCOL_VERSION,
             "key": key(),
             "client_revision": 1,
+            "refused": False,
         }
         assert draft(desk) == (key(), "half a thought")
         write(desk, "half a thought, finished", 1)
@@ -190,9 +225,68 @@ def test_a_device_on_another_session_does_not_receive_the_draft(client) -> None:
 def test_a_draft_for_a_hidden_repository_is_refused(client, factory) -> None:
     with connect(client) as phone:
         write(phone, "smuggled", 1, prefix="secret")
+        refused = next_of(phone, "draft_ack")
+        assert (refused["key"], refused["client_revision"], refused["refused"]) == (
+            key(prefix="secret"),
+            1,
+            True,
+        )
         write(phone, "allowed", 2)
-        next_of(phone, "draft_ack")
+        assert next_of(phone, "draft_ack")["refused"] is False
         assert [update.content for update in factory.drafts.updates] == ["allowed"]
+
+
+@pytest.mark.timeout(10)
+def test_a_draft_over_the_length_cap_is_refused_not_left_waiting(client, factory) -> None:
+    from jailbee.state_service.drafts import MAX_DRAFT_CHARS
+
+    with connect(client) as phone:
+        write(phone, "x" * (MAX_DRAFT_CHARS + 1), 3)
+        ack = next_of(phone, "draft_ack")
+        assert (ack["client_revision"], ack["refused"]) == (3, True)
+        assert factory.drafts.updates == []
+
+
+@pytest.mark.timeout(10)
+def test_a_write_the_service_refuses_is_refused_to_the_browser(client, factory) -> None:
+    factory.drafts.refused_prefixes.add("alpha")
+    with connect(client) as phone:
+        write(phone, "not in the service's scope", 4)
+        ack = next_of(phone, "draft_ack")
+        assert (ack["key"], ack["client_revision"], ack["refused"]) == (key(), 4, True)
+
+
+@pytest.mark.timeout(10)
+def test_writes_waiting_on_the_service_are_bounded(client, factory, monkeypatch) -> None:
+    monkeypatch.setattr("jailbee.web.ws_drafts.MAX_WAITING_WRITES", 2)
+    with connect(client) as phone:
+        wait_until(lambda: len(factory.made) == 1)
+        factory.only.drafts_down = True
+        write(phone, "one", 1)
+        write(phone, "two", 2, session=OTHER)
+        write(phone, "one, again", 3)  # replaces a waiting write: no more of them
+        write(phone, "three", 4, message="m-1")
+        ack = next_of(phone, "draft_ack")
+        assert (ack["key"], ack["client_revision"], ack["refused"]) == (
+            key(message="m-1"),
+            4,
+            True,
+        )
+
+
+@pytest.mark.timeout(10)
+def test_a_write_lost_in_the_service_is_sent_again_after_it_reconnects(client, factory) -> None:
+    with connect(client) as phone:
+        wait_until(lambda: len(factory.made) == 1)
+        factory.drafts.losing = True  # sent, then the service dies before storing it
+        write(phone, "lost once", 1)
+        factory.push(snapshot("alpha-one"))
+        nothing_of(phone, "draft_ack")
+        factory.drafts.losing = False
+        factory.only.draft_connection += 1  # reconnected, its replay in
+        factory.push(snapshot("alpha-one"))
+        assert next_of(phone, "draft_ack")["client_revision"] == 1
+        assert [update.content for update in factory.drafts.updates] == ["lost once"]
 
 
 @pytest.mark.timeout(10)
@@ -216,13 +310,46 @@ def test_a_write_the_service_could_not_take_is_retried(client, factory) -> None:
         wait_until(lambda: len(factory.made) == 1)
         factory.only.drafts_down = True
         write(phone, "offline at the service", 1)
-        wait_until(lambda: factory.only.refused_drafts == 1)
+        wait_until(lambda: factory.only.refused_drafts >= 1)
         factory.only.drafts_down = False
         factory.push(snapshot("alpha-one"))
         wait_until(
             lambda: [u.content for u in factory.drafts.updates] == ["offline at the service"]
         )
         assert next_of(phone, "draft_ack")["client_revision"] == 1
+
+
+@pytest.mark.timeout(10)
+def test_a_cleared_message_draft_reaches_the_other_device(client) -> None:
+    with connect(client) as phone, connect(client) as desk:
+        subscribe(phone)
+        subscribe(desk)
+        draft(phone)
+        draft(desk)
+        write(phone, "about to send", 1)
+        assert draft(desk) == (key(), "about to send")
+        write(phone, "", 2)  # sent: the message draft is cleared
+        message = next_of(desk, "draft")
+        assert (message["key"], message["content"]) == (key(), "")
+        assert message["revision"] > 0  # a clear, not "nothing stored"
+
+
+@pytest.mark.timeout(10)
+def test_a_pruned_draft_reaches_a_browser_as_nothing_stored_not_a_clear(client, factory) -> None:
+    with connect(client) as phone, connect(client) as desk:
+        subscribe(desk)
+        draft(desk)
+        write(phone, ANSWERS, 1, message="m-12")
+        assert draft(desk) == (key(message="m-12"), ANSWERS)
+        stored = DraftKey("alpha", "claude", SESSION, "m-12")
+        del factory.drafts.store.entries[stored]  # the service's retention dropped it
+        factory.push(snapshot("alpha-one"))
+        message = next_of(desk, "draft")
+        assert (message["key"], message["content"], message["revision"]) == (
+            key(message="m-12"),
+            "",
+            0,
+        )
 
 
 ANSWERS = json.dumps(
@@ -314,13 +441,14 @@ def test_a_write_is_stored_once_while_the_push_task_flushes_too() -> None:
     release = threading.Event()
     stored: list[str] = []
 
-    def update_draft(update: DraftUpdate) -> None:
+    def update_draft(update: DraftUpdate) -> int:
         storing.set()
         release.wait(5)
         stored.append(update.content)
+        return 1
 
     source = SimpleNamespace(
-        update_draft=update_draft, drafts=lambda: {}, draft_ack=lambda key, origin: None
+        update_draft=update_draft, draft_view=lambda origin: DraftView({}, {}, 1)
     )
     ctx = SimpleNamespace(
         hub=SimpleNamespace(connected=True, source=source),
@@ -347,3 +475,59 @@ def test_a_write_is_stored_once_while_the_push_task_flushes_too() -> None:
 
     asyncio.run(scenario())
     assert stored == ["once"]
+
+
+def test_an_ack_never_comes_before_an_older_draft_its_write_replaced() -> None:
+    """The connection's own write lands at the service just after a push read
+    the drafts. The browser must not get that write's ack and then the older
+    remote draft it replaced: having stopped waiting, it would show the older
+    text over its newer one."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from jailbee.web.protocol import DraftAck, DraftState
+    from jailbee.web.protocol import DraftUpdate as WireUpdate
+    from jailbee.web.ws_drafts import ConnectionDrafts
+    from jailbee.web.ws_follow import SessionRef
+
+    stored = DraftKey("alpha", "claude", SESSION)
+    at = datetime.now(UTC)
+    older = Draft(stored, "older remote", 5, "other-tab", 9, at)
+    views: list[DraftView] = [DraftView({stored: older}, {}, 1)]
+
+    def draft_view(origin: str) -> DraftView:
+        view = views[0]
+        # The own write lands right after this read.
+        mine = Draft(stored, "newer mine", 6, origin, 1, at)
+        views[0] = DraftView({stored: mine}, {stored: DraftOutcome(1)}, 1)
+        return view
+
+    source = SimpleNamespace(update_draft=lambda update: 1, draft_view=draft_view)
+    ctx = SimpleNamespace(
+        hub=SimpleNamespace(connected=True, source=source),
+        scope=SimpleNamespace(allows=lambda prefix: True),
+    )
+    follows = SimpleNamespace(sessions=lambda: {SessionRef("alpha", "claude", SESSION)})
+    subscriber = SimpleNamespace(notify=lambda: None)
+    sent: list[str] = []
+
+    async def send(message: Any) -> None:
+        if isinstance(message, DraftAck):
+            sent.append(f"ack {message.client_revision}")
+        elif isinstance(message, DraftState):
+            sent.append(f"draft {message.content}")
+
+    async def scenario() -> None:
+        # Duck-typed stand-ins for the web context, follows and subscriber.
+        drafts = ConnectionDrafts(ctx, send, follows, subscriber)  # type: ignore[arg-type]
+        await drafts.update(
+            WireUpdate.model_validate(
+                {"key": key(), "content": "newer mine", "client_revision": 1, "v": PROTOCOL_VERSION}
+            )
+        )
+        await drafts.push()
+        await drafts.push()
+
+    asyncio.run(scenario())
+    # While the browser still waits for its write it ignores the older draft.
+    assert sent == ["draft older remote", "ack 1"]

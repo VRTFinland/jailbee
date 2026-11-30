@@ -9,6 +9,7 @@ draft for a while so a client that follows the session hears of it.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from jailbee.state_service.protocol import Draft, DraftKey, DraftUpdate, Snapshot
@@ -27,6 +28,29 @@ ORPHAN_DRAFTS_AFTER = timedelta(minutes=5)
 ORPHAN_DRAFTS_SNAPSHOTS = 3
 """How long, and over how many gathers in a row, a draft's repository must be
 missing from the gathered snapshot before its drafts are dropped."""
+
+
+@dataclass(frozen=True)
+class DraftOutcome:
+    """What became of a writer's newest write to a draft: stored, or refused."""
+
+    client_revision: int
+    refused: bool = False
+
+
+@dataclass(frozen=True)
+class DraftView:
+    """One consistent read of a state-service connection's drafts.
+
+    ``outcomes`` are one writer's (by origin), taken together with ``drafts``
+    so a write never shows as stored before, or after, the drafts it changed.
+    ``connection`` numbers the service connection the replay came on: a write
+    sent on an earlier one, and not in ``outcomes``, may have been lost.
+    """
+
+    drafts: dict[DraftKey, Draft]
+    outcomes: dict[DraftKey, DraftOutcome]
+    connection: int
 
 
 def valid_update(update: DraftUpdate) -> bool:

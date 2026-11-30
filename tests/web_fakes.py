@@ -13,7 +13,7 @@ from typing import Any
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from jailbee.dashboard.model import RepoGroup
 from jailbee.lifecycle import ContainerInfo
-from jailbee.state_service.drafts import DraftStore
+from jailbee.state_service.drafts import DraftOutcome, DraftStore, DraftView
 from jailbee.state_service.history import ResourceHistory
 from jailbee.state_service.protocol import ActionViewReply, ContainerDetailsReply, Snapshot
 
@@ -49,15 +49,23 @@ class FakeDrafts:
     seen by every open source, as each `StateClient` sees every broadcast."""
 
     store: DraftStore = field(default_factory=DraftStore)
-    acks: dict[tuple[Any, str], int] = field(default_factory=dict)
+    outcomes: dict[tuple[Any, str], DraftOutcome] = field(default_factory=dict)
     updates: list[Any] = field(default_factory=list)
     sources: list[FakeSnapshotSource] = field(default_factory=list)
+    # True models the service dying before it stores the writes it is sent.
+    losing: bool = False
+    # Prefixes the service refuses, as it does a repository outside a client's scope.
+    refused_prefixes: set[str] = field(default_factory=set)
 
     def write(self, update: Any) -> None:
+        if self.losing:
+            return
         self.updates.append(update)
-        draft, _ = self.store.update(update, datetime.now(UTC))
-        if draft is not None:
-            self.acks[(draft.key, draft.origin)] = draft.client_revision
+        draft = None
+        if update.key.prefix not in self.refused_prefixes:
+            draft, _ = self.store.update(update, datetime.now(UTC))
+        refused = draft is None
+        self.outcomes[(update.key, update.origin)] = DraftOutcome(update.client_revision, refused)
         for source in list(self.sources):
             if not source.closed:
                 source.on_update()
@@ -92,14 +100,17 @@ class FakeSnapshotSource:
     # True models a disconnected state service: draft writes raise.
     drafts_down: bool = False
     refused_drafts: int = 0
+    # Numbers the state-service connection, as `StateClient` does on reconnect.
+    draft_connection: int = 1
 
-    def drafts(self) -> dict[Any, Any] | None:
-        return dict(self.shared_drafts.store.entries) if self.drafts_synced else None
+    def draft_view(self, origin: str) -> DraftView | None:
+        if not self.drafts_synced:
+            return None
+        shared = self.shared_drafts
+        outcomes = {key: out for (key, writer), out in shared.outcomes.items() if writer == origin}
+        return DraftView(dict(shared.store.entries), outcomes, self.draft_connection)
 
-    def draft_ack(self, key: Any, origin: str) -> int | None:
-        return self.shared_drafts.acks.get((key, origin))
-
-    def update_draft(self, update: Any) -> None:
+    def update_draft(self, update: Any) -> int:
         if self.drafts_down:
             from jailbee.state_service import StateServiceUnavailable
 
@@ -107,6 +118,7 @@ class FakeSnapshotSource:
 
             raise StateServiceUnavailable("state service disconnected")
         self.shared_drafts.write(update)
+        return self.draft_connection
 
     def notification_connection(self) -> int | None:
         return self.notification_generation

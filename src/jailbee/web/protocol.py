@@ -26,6 +26,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
+from jailbee.state_service.drafts import MAX_KEY_CHARS
 from jailbee.state_service.protocol import UserNotification
 
 # 12 adds per-surface card defaults, seen fields, and session context usage.
@@ -50,7 +51,8 @@ from jailbee.state_service.protocol import UserNotification
 #    TranscriptView.awaiting_transcript.
 # 29 groups repository menus too: a group may name the ``section`` it sits in.
 # 30 adds shared message drafts: draft_update, draft and draft_ack.
-PROTOCOL_VERSION = 30
+# 31 adds DraftAck.refused: a write that was not stored ends its wait too.
+PROTOCOL_VERSION = 31
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -120,10 +122,10 @@ class DraftKey(BaseModel):
     draft of that session. Hashable."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
-    prefix: str = Field(min_length=1, max_length=512)
-    agent: str = Field(min_length=1, max_length=512)
-    session_id: str = Field(min_length=1, max_length=512)
-    message_id: str | None = Field(default=None, min_length=1, max_length=512)
+    prefix: str = Field(min_length=1, max_length=MAX_KEY_CHARS)
+    agent: str = Field(min_length=1, max_length=MAX_KEY_CHARS)
+    session_id: str = Field(min_length=1, max_length=MAX_KEY_CHARS)
+    message_id: str | None = Field(default=None, min_length=1, max_length=MAX_KEY_CHARS)
 
 
 class DraftUpdate(_Message):
@@ -828,7 +830,9 @@ class TranscriptAppend(_Message):
 class DraftState(_Message):
     """A followed session's shared draft as another device (or no one) left it:
     sent when the session is subscribed and on every later write by another
-    connection. ``revision`` 0 with empty ``content``: no draft is stored."""
+    connection. A clear (submitted, discarded, sent) is empty ``content`` at a
+    ``revision`` above 0. ``revision`` 0: nothing is stored, never written or
+    dropped by retention; that is no clear, and the tab keeps what it has."""
 
     type: Literal["draft"] = "draft"
     key: DraftKey
@@ -837,11 +841,14 @@ class DraftState(_Message):
 
 
 class DraftAck(_Message):
-    """The state service stored this connection's write ``client_revision``."""
+    """This connection's write ``client_revision`` is settled: stored by the
+    state service or, ``refused``, never to be (too long, not allowed, or too
+    many writes waiting). Either way the tab stops waiting for it."""
 
     type: Literal["draft_ack"] = "draft_ack"
     key: DraftKey
     client_revision: int
+    refused: bool = False
 
 
 class SubscribeError(_Message):

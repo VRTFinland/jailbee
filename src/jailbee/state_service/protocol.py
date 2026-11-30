@@ -89,7 +89,8 @@ from jailbee.update_check import UpdateNotice
 # 62 adds explicit sequential/parallel action batch execution.
 # 63 adds persisted user notifications and session question-set observations.
 # 64 adds shared web message drafts: DraftUpdate and Drafts.
-PROTOCOL = 64
+# 65 adds DraftRefused: the writer hears of a draft write the service refused.
+PROTOCOL = 65
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -281,6 +282,16 @@ class DraftUpdate:
 
 
 @dataclass(frozen=True)
+class DraftRefused:
+    """Sent to the writer only: its `DraftUpdate` was not stored (invalid, or
+    for a repository the connection may not see)."""
+
+    key: DraftKey
+    origin: str
+    client_revision: int
+
+
+@dataclass(frozen=True)
 class Drafts:
     """In-scope draft changes. ``full`` replaces the client's whole draft state
     (sent on connect); otherwise ``entries`` changed and ``removed`` were pruned."""
@@ -415,6 +426,7 @@ Message = (
     | Notifications
     | ResolveNotification
     | DraftUpdate
+    | DraftRefused
     | Drafts
     | ContainerDetailsQuery
     | ContainerDetailsReply
@@ -461,6 +473,7 @@ _NAMES: dict[type[Any], str] = {
     Notifications: "notifications",
     ResolveNotification: "resolve_notification",
     DraftUpdate: "draft_update",
+    DraftRefused: "draft_refused",
     Drafts: "drafts",
     ContainerDetailsQuery: "container_details_query",
     ContainerDetailsReply: "container_details_reply",

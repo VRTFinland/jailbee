@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 30
+export const PROTOCOL_VERSION = 31
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent'
 export interface UserNotification {
@@ -54,10 +54,11 @@ export interface Unsubscribe {
 export interface DraftKey {prefix: string; agent: string; session_id: string; message_id: string | null}
 /** Store this tab's draft (empty clears it); `client_revision` increases per write. */
 export interface DraftUpdate {type: "draft_update"; v: number; key: DraftKey; content: string; client_revision: number}
-/** A followed session's draft as another device left it; revision 0 and empty: none stored. */
+/** A followed session's draft as another device left it. Empty at a revision above 0 is a clear;
+ * revision 0 (empty) is nothing stored, never written or dropped by retention: no clear. */
 export interface DraftState {type: "draft"; v: number; key: DraftKey; content: string; revision: number}
-/** The server stored this connection's write `client_revision`. */
-export interface DraftAck {type: "draft_ack"; v: number; key: DraftKey; client_revision: number}
+/** This connection's write `client_revision` is settled: stored or, `refused`, never to be. */
+export interface DraftAck {type: "draft_ack"; v: number; key: DraftKey; client_revision: number; refused: boolean}
 
 export interface ContainerDetailsRequest {type: "container_details"; v: number; request_id: string; name: string}
 export interface HistorySample {at: string; cpu_percent: number | null; memory_bytes: number | null; agent_state?: string | null; fresh_tokens?: number | null; fresh_token_delta?: number | null}

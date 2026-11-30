@@ -12,6 +12,7 @@ from jailbee.state_service.drafts import (
     MAX_DRAFT_AGE,
     MAX_DRAFT_CHARS,
     MAX_DRAFTS,
+    DraftOutcome,
     DraftStore,
 )
 from jailbee.state_service.protocol import DraftKey, DraftUpdate, Snapshot
@@ -71,8 +72,8 @@ def test_a_draft_reaches_every_client_with_its_writer_and_order(draft_socket):
         wait_until(lambda: one.drafts()[KEY].content == "second", "the newer write")
         assert one.drafts()[KEY].revision > first.revision
         # Each writer's own write is acknowledged, even once a later write replaced it.
-        assert one.draft_ack(KEY, "tab-a") == 3
-        assert one.draft_ack(KEY, "tab-b") == 1
+        assert one.draft_view("tab-a").outcomes == {KEY: DraftOutcome(3)}
+        assert one.draft_view("tab-b").outcomes == {KEY: DraftOutcome(1)}
         two.update_draft(update(content="", origin="tab-b", revision=2))
         wait_until(lambda: one.drafts()[KEY].content == "", "the clear")
         assert OTHER_SESSION not in one.drafts()
@@ -138,10 +139,30 @@ def test_an_excluded_repository_neither_sees_nor_writes_drafts(draft_socket):
         assert HIDDEN not in scoped.drafts()
         wait_until(lambda: KEY in full.drafts(), "the full client's drafts")
         assert full.drafts()[HIDDEN].content == "hidden"
-        assert full.draft_ack(HIDDEN, "tab-a") is None
+        # The refused writer hears of it; no other client does.
+        wait_until(lambda: HIDDEN in scoped.draft_view("tab-a").outcomes, "the refusal")
+        assert scoped.draft_view("tab-a").outcomes[HIDDEN] == DraftOutcome(1, refused=True)
+        assert full.draft_view("tab-a").outcomes == {}
     finally:
         scoped.close()
         full.close()
+
+
+def test_an_invalid_write_is_refused_to_its_writer(draft_socket):
+    Running(Gathered(), draft_socket)
+    client = connect()
+    try:
+        wait_until(lambda: client.drafts() is not None, "draft replay")
+        client.update_draft(update(content="x" * (MAX_DRAFT_CHARS + 1), revision=4))
+        wait_until(lambda: KEY in client.draft_view("tab-a").outcomes, "the refusal")
+        assert client.draft_view("tab-a").outcomes[KEY] == DraftOutcome(4, refused=True)
+        assert KEY not in client.drafts()
+        # A later valid write replaces the refusal as the writer's outcome.
+        client.update_draft(update(content="fits", revision=5))
+        wait_until(lambda: KEY in client.drafts(), "the valid write")
+        assert client.draft_view("tab-a").outcomes[KEY] == DraftOutcome(5)
+    finally:
+        client.close()
 
 
 def test_drafts_of_a_repository_gone_for_good_are_pruned_for_every_client(draft_socket):
@@ -215,8 +236,9 @@ def test_writes_are_ordered_capped_and_bounded() -> None:
 
 
 def test_draft_messages_round_trip() -> None:
-    from jailbee.state_service.protocol import Draft, Drafts, decode, encode
+    from jailbee.state_service.protocol import Draft, DraftRefused, Drafts, decode, encode
 
     draft = Draft(DraftKey("alpha", "claude", "s", "m-1"), "{}", 4, "tab-a", 2, T0)
-    for message in (update(), Drafts([draft], [KEY], full=True), Drafts([])):
+    refused = DraftRefused(KEY, "tab-a", 3)
+    for message in (update(), Drafts([draft], [KEY], full=True), Drafts([]), refused):
         assert decode(encode(message)) == message

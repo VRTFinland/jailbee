@@ -5,6 +5,9 @@ stamped with the connection's own origin id, and tells the browser what
 changed for the sessions it follows. A connection never hears its own write
 back: it gets a `DraftAck` instead, always before any newer write by another
 connection, so the browser can tell an older remote draft from a newer one.
+Every write ends in a `DraftAck`, stored or refused: a write is kept here until
+the state service's drafts show what became of it, and sent again when the
+service connection it went out on ended before they did.
 """
 
 from __future__ import annotations
@@ -12,13 +15,15 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
-from jailbee.state_service.drafts import MAX_DRAFT_CHARS
+from jailbee.state_service.drafts import valid_update
 from jailbee.state_service.protocol import DraftKey as StoredKey
 from jailbee.state_service.protocol import DraftUpdate as StoredUpdate
 from jailbee.web.protocol import DraftAck, DraftKey, DraftState, DraftUpdate
+from jailbee.web.ws_follow import SessionRef
 
 if TYPE_CHECKING:
     from jailbee.web.context import WebContext
@@ -30,11 +35,23 @@ log = logging.getLogger(__name__)
 
 Send = Callable[["_Message"], Awaitable[None]]
 
+MAX_WAITING_WRITES = 256
+"""Drafts one connection may have writes waiting on; a write to one more is refused."""
+
 
 def _wire(key: StoredKey) -> DraftKey:
     return DraftKey(
         prefix=key.prefix, agent=key.agent, session_id=key.session_id, message_id=key.message_id
     )
+
+
+@dataclass
+class _Write:
+    """A browser write not yet settled; ``sent_on`` numbers the service
+    connection it went out on (None: not sent yet)."""
+
+    update: StoredUpdate
+    sent_on: int | None = None
 
 
 class ConnectionDrafts:
@@ -52,21 +69,18 @@ class ConnectionDrafts:
         self.origin = uuid4().hex
         # The revision each followed draft was last shown (or written) at.
         self._shown: dict[StoredKey, int] = {}
-        self._acked: dict[StoredKey, int] = {}
-        # Writes the state service could not take yet; retried on each wake.
-        self._unsent: dict[StoredKey, StoredUpdate] = {}
+        # The newest write per draft whose outcome the browser has not heard yet.
+        self._writes: dict[StoredKey, _Write] = {}
         # The receive and push tasks both flush: one at a time, or a write is stored twice.
         self._flushing = asyncio.Lock()
 
-    def resend(self, session: tuple[str, str, str]) -> None:
+    def resend(self, session: SessionRef) -> None:
         """Show ``session``'s drafts again on the next push. Called just before
         the session is (re)subscribed: the browser view that subscribes starts
         from nothing, so it needs the current drafts even when this connection
         showed them before and no push ran since it last left the session."""
         self._shown = {
-            key: shown
-            for key, shown in self._shown.items()
-            if (key.prefix, key.agent, key.session_id) != session
+            key: shown for key, shown in self._shown.items() if SessionRef.of(key) != session
         }
 
     def wake(self) -> None:
@@ -75,54 +89,71 @@ class ConnectionDrafts:
 
     async def update(self, message: DraftUpdate) -> None:
         key = message.key
-        if not self._ctx.scope.allows(key.prefix) or len(message.content) > MAX_DRAFT_CHARS:
-            return
         stored = StoredKey(key.prefix, key.agent, key.session_id, key.message_id)
-        self._acked.setdefault(stored, -1)
-        self._unsent[stored] = StoredUpdate(
-            stored, message.content, self.origin, message.client_revision
-        )
-        await self._flush()
+        update = StoredUpdate(stored, message.content, self.origin, message.client_revision)
+        if (
+            not self._ctx.scope.allows(key.prefix)
+            or not valid_update(update)
+            or (stored not in self._writes and len(self._writes) >= MAX_WAITING_WRITES)
+        ):
+            await self._send(
+                DraftAck(key=key, client_revision=message.client_revision, refused=True)
+            )
+            return
+        self._writes[stored] = _Write(update)
+        await self._flush(None)
 
-    async def _flush(self) -> None:
+    async def _flush(self, connection: int | None) -> None:
+        """Send every write not sent yet and, given the ``connection`` whose
+        replay the outcomes come from, again every write sent on an earlier one."""
         from jailbee.state_service import StateServiceUnavailable
 
         async with self._flushing:
-            for key, update in list(self._unsent.items()):
-                if self._unsent.get(key) is not update:
-                    continue  # superseded, or stored by the flush this one waited for
+            for key, write in list(self._writes.items()):
+                if self._writes.get(key) is not write:
+                    continue  # superseded, or settled meanwhile
+                if write.sent_on is not None and (connection is None or write.sent_on >= connection):
+                    continue  # on its way on the current connection
                 try:
-                    await asyncio.to_thread(self._ctx.hub.source.update_draft, update)
+                    write.sent_on = await asyncio.to_thread(
+                        self._ctx.hub.source.update_draft, write.update
+                    )
                 except (StateServiceUnavailable, OSError, RuntimeError):
                     log.debug("draft update deferred: state service unavailable", exc_info=True)
                     return
-                if self._unsent.get(key) is update:
-                    del self._unsent[key]
 
     async def push(self) -> None:
-        """Send acknowledgements, then other connections' writes, for followed sessions."""
+        """Send settled writes' acknowledgements, then other connections' writes,
+        for followed sessions: both from one read of the service's drafts."""
         if not self._ctx.hub.connected:
             return
-        if self._unsent:
-            await self._flush()
-        source = self._ctx.hub.source
-        drafts = source.drafts()
-        if drafts is None:
-            return  # the service's replay has not arrived: nothing is known yet
-        for key, acked in list(self._acked.items()):
-            revision = source.draft_ack(key, self.origin)
-            if revision is not None and revision != acked:
-                self._acked[key] = revision
-                await self._send(DraftAck(key=_wire(key), client_revision=revision))
+        view = self._ctx.hub.source.draft_view(self.origin)
+        if view is None:
+            # The service's replay has not arrived: nothing is known yet.
+            if self._writes:
+                await self._flush(None)
+            return
+        for key, write in list(self._writes.items()):
+            outcome = view.outcomes.get(key)
+            if outcome is None or outcome.client_revision < write.update.client_revision:
+                continue
+            if self._writes.get(key) is write:
+                del self._writes[key]
+            await self._send(
+                DraftAck(
+                    key=_wire(key),
+                    client_revision=outcome.client_revision,
+                    refused=outcome.refused,
+                )
+            )
+        if self._writes:
+            await self._flush(view.connection)
+        drafts = view.drafts
         sessions = {
             session for session in self._follows.sessions() if self._ctx.scope.allows(session[0])
         }
         candidates = {StoredKey(*session) for session in sessions}
-        candidates |= {
-            key
-            for key in (*drafts, *self._shown)
-            if (key.prefix, key.agent, key.session_id) in sessions
-        }
+        candidates |= {key for key in (*drafts, *self._shown) if SessionRef.of(key) in sessions}
         self._shown = {key: shown for key, shown in self._shown.items() if key in candidates}
         for key in candidates:
             entry = drafts.get(key)

@@ -18,14 +18,13 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 if TYPE_CHECKING:
+    from jailbee.state_service.drafts import DraftView
     from jailbee.state_service.protocol import (
         ActionEntry,
         ActionQuestion,
         ActionQuestionResolved,
         ActionViewReply,
         ContainerDetailsReply,
-        Draft,
-        DraftKey,
         DraftUpdate,
         RunAction,
         RunActionBatch,
@@ -73,11 +72,9 @@ class SnapshotSource(Protocol):
 
     def resolve_notification(self, key: str) -> None: ...
 
-    def drafts(self) -> dict[DraftKey, Draft] | None: ...
+    def draft_view(self, origin: str) -> DraftView | None: ...
 
-    def draft_ack(self, key: DraftKey, origin: str) -> int | None: ...
-
-    def update_draft(self, update: DraftUpdate) -> None: ...
+    def update_draft(self, update: DraftUpdate) -> int: ...
 
     def status(self) -> str | None: ...
 

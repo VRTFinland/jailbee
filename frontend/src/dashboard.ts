@@ -97,16 +97,16 @@ export interface FollowHandlers {
 }
 
 export interface DraftHandlers {
-    /** Another device's draft, or none (revision 0, empty), in the server's write order. */
+    /** Another device's draft, or none stored (revision 0, empty: no clear), in the server's write order. */
     onDraft(content: string, revision: number): void
-    /** The server stored this tab's write `clientRevision` (and every earlier one). */
-    onAck(clientRevision: number): void
+    /** The server settled this tab's write `clientRevision` (and every earlier one): stored, or `refused`. */
+    onAck(clientRevision: number, refused: boolean): void
 }
 
 /** Every message-keyed draft of one session (its answer sessions), by message id. */
 export interface SessionDraftHandlers {
     onDraft(messageId: string, content: string, revision: number): void
-    onAck(messageId: string, clientRevision: number): void
+    onAck(messageId: string, clientRevision: number, refused: boolean): void
 }
 
 /** One agent session whose message-keyed drafts a view follows. */
@@ -700,8 +700,8 @@ export class Dashboard {
             }
             case "draft_ack": {
                 const {message_id: messageId} = message.key
-                if (messageId === null) this.drafts.get(draftId(message.key))?.onAck(message.client_revision)
-                else this.sessionDrafts.get(draftSessionId(message.key))?.onAck(messageId, message.client_revision)
+                if (messageId === null) this.drafts.get(draftId(message.key))?.onAck(message.client_revision, message.refused)
+                else this.sessionDrafts.get(draftSessionId(message.key))?.onAck(messageId, message.client_revision, message.refused)
                 break
             }
             case "subscribe_error": {

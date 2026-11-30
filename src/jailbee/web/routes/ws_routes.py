@@ -64,7 +64,7 @@ from jailbee.web.protocol import (
 from jailbee.web.state import Subscriber
 from jailbee.web.view import _card, front_page_view
 from jailbee.web.ws_drafts import ConnectionDrafts
-from jailbee.web.ws_follow import ConnectionFollows
+from jailbee.web.ws_follow import ConnectionFollows, SessionRef
 
 if TYPE_CHECKING:
     from jailbee.web.protocol import _Message
@@ -422,8 +422,7 @@ async def _receive(
                 elif not isinstance(message, ClientAuth):
                     if isinstance(message, Subscribe):
                         # Before following: a push in between must not show it twice.
-                        follow = message.key
-                        drafts.resend((follow.prefix, follow.agent, follow.session_id))
+                        drafts.resend(SessionRef.of(message.key))
                     await follows.handle(message)
                     drafts.wake()
     finally:

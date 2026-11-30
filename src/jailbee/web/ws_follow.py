@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple, Protocol
 
 from starlette.concurrency import run_in_threadpool
 
@@ -45,6 +45,27 @@ MAX_SUBSCRIPTIONS = 32
 TOO_MANY_SUBSCRIPTIONS = "Too many subscriptions"
 
 
+class _InSession(Protocol):
+    @property
+    def prefix(self) -> str: ...
+    @property
+    def agent(self) -> str: ...
+    @property
+    def session_id(self) -> str: ...
+
+
+class SessionRef(NamedTuple):
+    """One agent session: what follows and drafts are grouped by."""
+
+    prefix: str
+    agent: str
+    session_id: str
+
+    @classmethod
+    def of(cls, key: _InSession) -> SessionRef:
+        return cls(key.prefix, key.agent, key.session_id)
+
+
 class ConnectionFollows:
     """The subscriptions of one connection; `close` when the socket ends."""
 
@@ -64,10 +85,10 @@ class ConnectionFollows:
             return
         await self._subscribe(message.key, message.offset, message.meta)
 
-    def sessions(self) -> set[tuple[str, str, str]]:
-        """The (prefix, agent, session id) of every followed transcript, its
-        subagents' included: what this connection is shown."""
-        return {(key.prefix, key.agent, key.session_id) for key in self._followers}
+    def sessions(self) -> set[SessionRef]:
+        """Every followed transcript's session, its subagents' included: what
+        this connection is shown."""
+        return {SessionRef.of(key) for key in self._followers}
 
     def close(self) -> None:
         for key in list(self._followers):
