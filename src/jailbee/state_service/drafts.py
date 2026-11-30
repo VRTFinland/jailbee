@@ -33,6 +33,9 @@ MAX_PREFIX_BYTES = 8 * 1024 * 1024
 """A repository's drafts encode to at most this many wire bytes (non-ASCII
 escapes included); its least recently written go first. One draft encodes to
 well under it (``MAX_DRAFT_CHARS`` of 12-byte escapes is 3 MiB)."""
+MAX_REPLAY_LINE_BYTES = 4 * 1024 * 1024
+"""A connect replay is split into lines of about this many bytes at most (one
+draft alone may come close), far below the wire's line limit."""
 MAX_DRAFT_AGE = timedelta(days=30)
 """A draft nobody wrote to for this long is dropped."""
 MAX_CLEARED_AGE = timedelta(days=1)
@@ -79,11 +82,6 @@ def valid_update(update: DraftUpdate) -> bool:
         and all(0 < len(part) <= MAX_KEY_CHARS for part in (key.prefix, key.agent, key.session_id))
         and (key.message_id is None or 0 < len(key.message_id) <= MAX_KEY_CHARS)
     )
-
-
-MAX_REPLAY_LINE_BYTES = 4 * 1024 * 1024
-"""A connect replay is split into lines of about this many bytes at most (one
-draft alone may come close), far below the wire's line limit."""
 
 
 def replay_lines(drafts: list[Draft]) -> list[Drafts]:

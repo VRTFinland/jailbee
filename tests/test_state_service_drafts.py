@@ -297,7 +297,18 @@ def test_draft_messages_round_trip() -> None:
 
     draft = Draft(DraftKey("alpha", "claude", "s", "m-1"), "{}", 4, "tab-a", 2, T0)
     refused = DraftRefused(KEY, "tab-a", 3)
-    for message in (update(), Drafts([draft], [KEY], full=True), Drafts([]), refused):
+    stale = DraftRefused(KEY, "tab-a", 3, stale=True)
+    replaying = Drafts([draft], full=True, more=True)
+    conditional = update(base=7)
+    for message in (
+        update(),
+        conditional,
+        Drafts([draft], [KEY], full=True),
+        replaying,
+        Drafts([]),
+        refused,
+        stale,
+    ):
         assert decode(encode(message)) == message
 
 

@@ -359,17 +359,22 @@ class StateServer:
             [d for d in self.drafts.entries.values() if self._draft_visible(client, d.key.prefix)]
         )
 
-    def _draft_refusal(self, client: _Client, update: DraftUpdate) -> DraftRefused | None:
-        """Why ``update`` is not stored, if it is not: a repository the client
-        may not see, or one not gathered (once gathering has begun), or stale."""
+    def _store_draft(
+        self, client: _Client, update: DraftUpdate
+    ) -> tuple[Draft | None, list[DraftKey], bool]:
+        """Store ``update`` unless refused: for a repository the client may not
+        see, one not gathered (once gathering has begun), invalid, or stale.
+        The stored draft (None: refused), the keys evicted for it, and whether
+        it was refused as stale."""
         if not self._draft_visible(client, update.key.prefix) or (
             self._latest is not None
             and all(group.prefix != update.key.prefix for group in self._latest.groups)
         ):
-            return DraftRefused(update.key, update.origin, update.client_revision)
+            return None, [], False
         if self.drafts.stale(update):
-            return DraftRefused(update.key, update.origin, update.client_revision, stale=True)
-        return None
+            return None, [], True
+        draft, evicted = self.drafts.update(update, datetime.now(UTC))
+        return draft, evicted, False
 
     async def _drafts_changed(self, changed: list[Draft], removed: list[DraftKey]) -> None:
         """Persist a draft change, then send it to every client that may see it."""
@@ -494,19 +499,13 @@ class StateServer:
                         if self.notifications.resolve(message.key):
                             await self.publish_notifications()
                 elif isinstance(message, DraftUpdate):
-                    refused = self._draft_refusal(client, message)
-                    draft, evicted = (
-                        self.drafts.update(message, datetime.now(UTC))
-                        if refused is None
-                        else (None, [])
-                    )
+                    draft, evicted, stale = self._store_draft(client, message)
                     if draft is None:
                         # The writer must hear of it, or its tab waits for an ack forever.
-                        self._send_action(
-                            client,
-                            refused
-                            or DraftRefused(message.key, message.origin, message.client_revision),
+                        refused = DraftRefused(
+                            message.key, message.origin, message.client_revision, stale
                         )
+                        self._send_action(client, refused)
                     else:
                         await self._drafts_changed([draft], evicted)
                 elif isinstance(message, ActionViewQuery):
