@@ -349,9 +349,11 @@ describe("RepoList", () => {
         }}
         const beta = {prefix: "beta", containers: [child]}
         await wrapper.setProps({view: {...view, repos: [view.repos[0], beta]}})
-        expect(wrapper.get('[data-container="beta-task"]').text()).not.toContain("orchestrator not listed")
+        expect(wrapper.find('[data-container="beta-task"] [data-role-icon]').exists()).toBe(false)
+        await wrapper.setProps({view: {...view, repos: [beta]}})
+        expect(wrapper.get('[data-container="beta-task"] [data-role-icon]').attributes("aria-label")).toBe("Child of 1")
         await wrapper.setProps({view: {...view, repos: [beta]}, listedContainers: [parent.name, child.name]})
-        expect(wrapper.get('[data-container="beta-task"]').text()).not.toContain("orchestrator not listed")
+        expect(wrapper.find('[data-container="beta-task"] [data-role-icon]').exists()).toBe(false)
     })
 
     it("labels a hidden orchestrator without creating a link", async () => {

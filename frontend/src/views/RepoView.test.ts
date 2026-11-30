@@ -115,10 +115,10 @@ describe("RepoView", () => {
         view.repos = [{prefix: "other", containers: [orch]}, {prefix: "alpha", containers: [task]}]
         dashboard.state.view = view
         const {wrapper} = await mountRepo(vi.fn().mockResolvedValue(jsonResponse(200, {sessions: []})), dashboard)
-        expect(wrapper.get('[data-container="alpha-task-a"]').text()).not.toContain("orchestrator not listed")
+        expect(wrapper.find('[data-container="alpha-task-a"] [data-role-icon]').exists()).toBe(false)
         dashboard.state.view = {...view, repos: [view.repos[1]]}
         await flushPromises()
-        expect(wrapper.get('[data-container="alpha-task-a"]').text()).toContain("orchestrator not listed")
+        expect(wrapper.get('[data-container="alpha-task-a"] [data-role-icon]').attributes("aria-label")).toBe("Child of orch")
         wrapper.unmount()
     })
 
