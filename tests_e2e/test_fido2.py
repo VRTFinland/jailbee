@@ -15,7 +15,7 @@ from jailbee.db.models import WebFido2Key
 from jailbee.web import auth_admin
 from tests.web_fakes import snapshot_of
 from tests_e2e.browser_errors import BrowserErrors
-from tests_e2e.flows import DERIVED_DEVICE, open_settings_overlay, reveal_setting
+from tests_e2e.flows import DERIVED_DEVICE, log_in_with_pin, open_settings_overlay, reveal_setting
 from tests_e2e.server import E2EServer
 
 if TYPE_CHECKING:
@@ -124,6 +124,45 @@ def test_setup_mode_routes_old_dashboard_urls_to_key_registration(
 # setup server's 4003 close (tests/test_web_fido2_auth.py), its mapping to
 # onSetupMode (socket.test.ts), the login and setup mode polls and the resumed
 # route (App.test.ts "setup view").
+
+
+def test_signed_in_tab_switches_to_setup_without_a_reload(
+    make_server: Callable[..., E2EServer], page: Page, virtual_key: VirtualKey
+) -> None:
+    # End to end across a real restart into setup mode: the reconnecting
+    # dashboard socket's 4003 close and the in-place switch. The layers have
+    # their own tests (socket.test.ts, App.test.ts, test_web_fido2_auth).
+    page.add_init_script("""(() => {
+        window.socketCloseCodes = [];
+        const Socket = WebSocket;
+        window.WebSocket = class extends Socket {
+            constructor(...args) {
+                super(...args);
+                this.addEventListener('close', event => window.socketCloseCodes.push(event.code));
+            }
+        };
+    })()""")
+    server = make_server()
+    server.push(snapshot_of())
+    url = f"http://localhost:{server.port}"
+    # Finish dashboard capability discovery before deliberately taking its
+    # server offline. A visible title does not imply HTTP initialization is done.
+    with page.expect_response("**/api/files/roots") as roots:
+        log_in_with_pin(page, url, server.pin.current)
+    assert roots.value.status == 200
+    roots.value.finished()
+    page.evaluate("window.setupTabIdentity = 1")
+
+    server.stop()
+    server.start(setup=True)
+
+    expect(page.get_by_label("Setup PIN")).to_be_visible()
+    assert page.evaluate("window.setupTabIdentity") == 1
+    assert 4003 in page.evaluate("window.socketCloseCodes")
+    page.get_by_label("Key name").fill("Open tab key")
+    page.get_by_label("Setup PIN").fill(server.pin.current)
+    page.get_by_role("button", name="Register key", exact=True).click()
+    expect(page.get_by_text("Registered Open tab key.", exact=True)).to_be_visible()
 
 
 @pytest.mark.parametrize("counter_rollback", [1, 2], ids=["equal-counter", "lower-counter"])
