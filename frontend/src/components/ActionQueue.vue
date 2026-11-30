@@ -9,7 +9,7 @@ import IconButton from './ui/IconButton.vue'
 import NotificationMark from './ui/NotificationMark.vue'
 import ListRow from './ui/ListRow.vue'
 import FilterChips from './ui/FilterChips.vue'
-import {dashboardNotificationRows, filterRows, notificationSummary, rowActions, seenKey, type NotificationFilter, type NotificationKind} from '../actionNotifications'
+import {dashboardNotificationRows, filterRows, notificationSummary, rowActions, seenKey, sweepable, type NotificationFilter, type NotificationKind} from '../actionNotifications'
 import QueueEntry from './ui/QueueEntry.vue'
 import CommandQuestion from './ui/CommandQuestion.vue'
 import {notificationTarget} from '../browserNotifications'
@@ -28,7 +28,7 @@ const chips = computed<{value: NotificationFilter; label: string; count?: number
     return [{value: 'all', label: 'All'}, {value: 'running', label: 'Running', count: summary.running},
         {value: 'questions', label: 'Questions', count: summary.questions}, {value: 'failed', label: 'Failed', count: summary.failed}]
 })
-const MARK_LABELS: Record<NotificationKind, string> = {running: 'running', question: 'question', waiting: 'waiting', failed: 'failed', done: 'finished'}
+const MARK_LABELS: Record<NotificationKind, string> = {running: 'running', question: 'question', waiting: 'waiting', failed: 'failed', done: 'finished', message: 'message'}
 // What the open sheet shows is read: the menu button's dot ignores it. Rows
 // the filter hides stay unread.
 watch([shown, () => dashboard?.state.questionQueueOpen], () => {
@@ -68,7 +68,8 @@ function dismiss(entry_id: number | undefined, notice?: UserNotification) {
 function clearFinished() {
     if (!dashboard) return
     dashboard.state.actionNotice = null
-    dashboard.dismissActions()
+    for (const row of rows.value) if (row.notice && sweepable(row)) dashboard.resolveNotification(row.notice.key)
+    if (!dashboard.state.actionsDisabled) dashboard.dismissActions()
 }
 const active = computed(() => entries.value.find(e => e.entry_id === dashboard?.state.activeAction))
 const inlineQuestion = computed(() => dashboard?.state.activeQuestion?.entry_id === active.value?.entry_id ? dashboard?.state.activeQuestion : null)
@@ -87,11 +88,11 @@ watch([entries, () => settings.displayProfile], () => {
     <Dialog v-if="dashboard" v-model:open="dashboard.state.questionQueueOpen" title="Notifications" placement="drawer" aria-label="Notifications" close-label="Close notifications" data-command-surface>
         <div class="notification-tools">
             <FilterChips v-model="dashboard.state.notificationFilter" label="Filter notifications" :options="chips" />
-            <IconButton icon="delete-sweep" label="Clear finished" :disabled="!rows.some(row => row.entry?.finished || row.key === 'refusal')" @click="clearFinished" />
+            <IconButton icon="delete-sweep" label="Clear finished" :disabled="!rows.some(sweepable)" @click="clearFinished" />
         </div>
         <ul v-if="shown.length" class="notification-rows">
             <ListRow v-for="row in shown" :key="row.key" class="notification-row" :title="row.title" :secondary="row.detail" :data-kind="row.kind">
-                <template #leading><NotificationMark :kind="row.kind" :label="MARK_LABELS[row.kind]" /></template>
+                <template #leading><NotificationMark :kind="row.kind === 'message' ? 'done' : row.kind" :label="MARK_LABELS[row.kind]" /></template>
                 <template #trailing>
                     <template v-for="action in rowActions(row)" :key="action">
                         <Button v-if="action === 'answer' && row.question" variant="text" :aria-label="`Answer pending question: ${row.question.prompt.question}`" @click="dashboard.openQuestion(row.question)">Answer</Button>

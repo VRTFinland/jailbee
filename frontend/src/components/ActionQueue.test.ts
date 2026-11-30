@@ -9,7 +9,7 @@ import {createAppRouter} from "../router"
 import {clearToken, setToken} from "../api"
 
 const mounted: {unmount(): void}[] = []
-afterEach(() => { for (const wrapper of mounted.splice(0)) wrapper.unmount() })
+afterEach(() => { for (const wrapper of mounted.splice(0)) wrapper.unmount(); clearToken() })
 
 const running: ActionEntry = {entry_id: 1, argv: ['destroy', 'feat-x'], target: 'feat-x', origin: 'Phone', state: 'running', finished: false, output: 'Stopping\n'}
 const failed: ActionEntry = {entry_id: 2, argv: ['fork', 'review-2'], target: 'review-2', origin: 'Boox', state: 'failed', finished: true, error: 'disk quota', output: 'boom\n'}
@@ -60,8 +60,8 @@ describe("Notification sheet", () => {
         const rows = panel().findAll('.notification-row')
         expect(rows.map(row => [row.get('.list-row-title').text(), row.attributes('data-kind'), row.findAll('.list-row-trailing button').map(button => button.text())])).toEqual([
             ['alpha-one: session s1 is waiting', 'waiting', ['Open']],
-            ['Build finished', 'done', ['Open', 'Dismiss']],
-            ['gone-child: done', 'done', ['Open', 'Dismiss']],
+            ['Build finished', 'message', ['Open', 'Dismiss']],
+            ['gone-child: done', 'message', ['Open', 'Dismiss']],
         ])
         expect(rows[1]!.text()).toContain('All green')
         await panel().get('[aria-label="Dismiss gone-child: done"]').trigger('click')
@@ -71,7 +71,16 @@ describe("Notification sheet", () => {
         expect(router.currentRoute.value.name).toBe('session')
         expect(router.currentRoute.value.params).toMatchObject({prefix: 'alpha', agent: 'claude', sessionId: 's1'})
         expect(dashboard.state.questionQueueOpen).toBe(false)
-        clearToken()
+    })
+
+    it("clears finished work and one-shot notices together, leaving question sets", async () => {
+        const {panel, sent} = sheet(dashboard => {
+            dashboard.state.notifications = [notice({key: 'msg', title: 'Build finished'}), notice({key: 'ask', type: 'questions', session: 's1', agent: 'claude', title: 'Has questions'})]
+        })
+        await flushPromises()
+        await panel().get('[aria-label="Clear finished"]').trigger('click')
+        expect(sent.filter(message => (message as {type: string}).type === 'resolve_notification')).toEqual([expect.objectContaining({key: 'msg'})])
+        expect(sent.at(-1)).toMatchObject({type: 'dismiss_actions'})
     })
 
     it("shows an action's notice once, as the action's own row", async () => {

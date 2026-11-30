@@ -366,9 +366,10 @@ Dismiss, and **Dismiss** removes a finished entry without output; the sweep
 button clears finished entries together. The list also holds every unresolved
 [user notification](#user-notifications) that no action row already stands for
 (waiting agents, question sets, agent messages, child reports, and action
-notices whose entry is gone): **Open** goes to its session or container, and
-**Dismiss** resolves it, except for a waiting agent, which clears when the
-agent stops waiting. Merge, push-and-merge, pull and PR push
+notices whose entry is gone; a waiting session with a waiting question set is
+one row): **Open** goes to its session or container, and **Dismiss** resolves
+it, except for a waiting agent, which clears when the agent stops waiting. The
+sweep button also clears agent messages and child reports, not question sets. Merge, push-and-merge, pull and PR push
 open their expanded output immediately; **Continue in background** returns them
 to the list. Diff, memory and log actions open their output too. Failures stay
 marked until dismissed.
@@ -417,7 +418,8 @@ dashboard, resolves its notification, so the count clears. Clicking opens the re
 applicable, the container view when there is no session, or the dashboard
 itself for an action that ran outside any repository.
 
-Waiting and question notices clear when their cause ends. One-shot notices
+Waiting and question notices clear when their cause ends; a question set is
+dropped when its container is destroyed. One-shot notices
 (agent messages, child reports, finished actions) clear when you open the item:
 the session view clears that session's, the container view the container's
 notices that name no session, and clicking a notification clears that one. An

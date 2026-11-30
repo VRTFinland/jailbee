@@ -16,7 +16,7 @@ import {settings} from "./settings"
 import {createNotificationBadge} from "./notificationBadge"
 import {BrowserNotifications, openedNotices, type OpenedItem} from './browserNotifications'
 import {restorePush} from './pushNotifications'
-import {dashboardNotificationRows, waitingCount} from './actionNotifications'
+import {attentionCount, dashboardNotificationRows} from './actionNotifications'
 
 const route = useRoute()
 const router = useRouter()
@@ -75,7 +75,7 @@ watch(() => [dashboard?.state.notificationsSynced, dashboard?.state.notification
     }
 }, {deep: true, immediate: true})
 // The tab counts what the notification sheet lists as waiting, from the same rows.
-watch(() => dashboard ? waitingCount(dashboardNotificationRows(dashboard.state)) : 0,
+watch(() => dashboard ? attentionCount(dashboardNotificationRows(dashboard.state)) : 0,
     count => notificationBadge.update(count), {immediate: true})
 const settingsOpen = ref(false)
 let settingsTrigger: HTMLElement | null = null

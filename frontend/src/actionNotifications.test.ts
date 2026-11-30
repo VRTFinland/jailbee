@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest'
-import {activityParts, filterRows, notificationRows, notificationSummary, questionsText, rowActions, seenKey} from './actionNotifications'
-import type {ActionEntry, PendingCommandQuestion} from './protocol'
+import {activityParts, attentionCount, dashboardNotificationRows, filterRows, notificationRows, notificationSummary, questionsText, rowActions, seenKey, sweepable} from './actionNotifications'
+import type {ActionEntry, PendingCommandQuestion, UserNotification} from './protocol'
 
 const entry = (entry_id: number, state: string, extra: Partial<ActionEntry> = {}): ActionEntry => ({
     entry_id, argv: ['restart', `box-${entry_id}`], target: `box-${entry_id}`, origin: 'Phone', transport: 'web',
@@ -88,5 +88,60 @@ describe('action notifications', () => {
         expect(activityParts(notificationSummary(rows))).toEqual(['1 running', '1 failed', '1 finished'])
         expect(questionsText(1)).toBe('1 question waiting')
         expect(questionsText(2)).toBe('2 questions waiting')
+    })
+
+    const notice = (fields: Partial<UserNotification>): UserNotification => ({key: 'k', type: 'agent', container: 'alpha-one', session: null, title: 'Notice', body: null,
+        created_at: '2026-11-28T12:00:00Z', resolved: false, prefix: 'alpha', repo_root: null, agent: null, source: null, ...fields})
+
+    it('lists unresolved notices with a kind each and counts every row but running work', () => {
+        const rows = notificationRows([entry(1, 'running'), entry(2, 'done')], [], null, [
+            notice({key: '["action","2"]', type: 'action_succeeded', title: 'Action succeeded: restart box-2'}),
+            notice({key: '["action","8"]', type: 'action_failed', title: 'Action failed: stop x'}),
+            notice({key: 'msg', type: 'agent', title: 'Build finished'}),
+            notice({key: 'child', type: 'child', title: 'child done'}),
+            notice({key: 'wait', type: 'waiting', session: 's1', agent: 'claude', title: 'waiting'}),
+            notice({key: 'gone', title: 'resolved', resolved: true}),
+        ])
+        expect(rows.map(row => [row.title, row.kind])).toEqual([
+            ['waiting', 'waiting'], ['restart box-1', 'running'], ['Action failed: stop x', 'failed'],
+            ['restart box-2', 'done'], ['Build finished', 'message'], ['child done', 'message'],
+        ])
+        expect(attentionCount(rows)).toBe(5)
+        const summary = notificationSummary(rows)
+        expect(summary).toMatchObject({running: 1, failed: 1, finished: 1, messages: 2})
+        expect(activityParts(summary)).toEqual(['1 running', '1 failed', '1 finished', '2 messages'])
+    })
+
+    it('counts a waiting session once when its question set is also waiting', () => {
+        const rows = notificationRows([], [], null, [
+            notice({key: 'wait', type: 'waiting', session: 's1', agent: 'claude', title: 'waiting'}),
+            notice({key: 'ask', type: 'questions', session: 's1', agent: 'claude', title: 'has questions'}),
+            notice({key: 'other', type: 'waiting', session: 's2', agent: 'claude', title: 'other waiting'}),
+        ])
+        expect(rows.map(row => row.title)).toEqual(['has questions', 'other waiting'])
+        expect(attentionCount(rows)).toBe(2)
+    })
+
+    it('keeps a waiting agent and an unread message as attention and information', () => {
+        expect(notificationSummary(notificationRows([], [], null, [notice({type: 'waiting', session: 's1'})]))).toMatchObject({severity: 'attention', unread: 1})
+        const message = notificationRows([], [], null, [notice({})])
+        expect(notificationSummary(message)).toMatchObject({severity: 'info', unread: 1})
+        expect(notificationSummary(message, new Set(message.map(seenKey)))).toMatchObject({severity: null, unread: 0})
+    })
+
+    it('offers Open and Dismiss on a notice, only Open on a waiting agent, and sweeps one-shot notices with finished work', () => {
+        const rows = notificationRows([entry(1, 'running'), entry(2, 'done')], [], 'refused', [
+            notice({key: 'msg'}), notice({key: 'ask', type: 'questions', session: 's1', title: 'q'}), notice({key: 'wait', type: 'waiting', session: 's2', title: 'w'}),
+        ])
+        const byKey = (key: string) => rows.find(row => row.key === key)!
+        expect(rowActions(byKey('notice:msg'))).toEqual(['open', 'dismiss'])
+        expect(rowActions(byKey('notice:ask'))).toEqual(['open', 'dismiss'])
+        expect(rowActions(byKey('notice:wait'))).toEqual(['open'])
+        expect(rows.filter(sweepable).map(row => row.key)).toEqual(['refusal', 'entry:2', 'notice:msg'])
+    })
+
+    it('lists only notices while commands are disabled', () => {
+        const rows = dashboardNotificationRows({actionsDisabled: true, actionEntries: [entry(1, 'done')], commandQuestions: [question(1, 'Go?')], actionNotice: 'refused', notifications: [notice({})]})
+        expect(rows.map(row => row.key)).toEqual(['notice:k'])
     })
 })
