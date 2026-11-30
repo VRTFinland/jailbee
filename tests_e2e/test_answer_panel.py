@@ -206,51 +206,6 @@ def test_free_text_enter_advances_then_send_submits_answers(
     assert incus.exec_with_input.call_args.args[2] == "Q1: Owner team \nQ12: a"
 
 
-def test_real_message_records_form_one_set_without_newer_message_notice(
-    page: Page,
-    make_server: Callable[..., E2EServer],
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    server, transcript, _ = open_questions(page, make_server, tmp_path, monkeypatch)
-    blocks: list[list[dict[str, object]]] = [
-        [{"type": "thinking", "thinking": "Consider rollout."}],
-        [
-            {"type": "text", "text": "❓ **Q21** - **Deploy**: Choose.\na) Canary\n"},
-            {"type": "text", "text": "b) Direct\n➡️ a: Safe\n"},
-        ],
-        [{"type": "text", "text": "❓ **Q22** - **Owner**: Who?"}],
-    ]
-    rows = [record(0, "user", TITLE)]
-    for index, content in enumerate(blocks, start=1):
-        row = json.loads(record(index, "assistant", ""))
-        row["message"].update(id="msg_shared", content=content)
-        rows.append(json.dumps(row) + "\n")
-    transcript.write_text("".join(rows))
-    page.reload()
-    panel = page.get_by_role("complementary", name="Answer questions")
-    expect(panel.get_by_text("Q21 · Deploy", exact=False)).to_be_visible()
-    expect(panel.get_by_role("radio", name="b) Direct", exact=True)).to_be_visible()
-    panel.get_by_role("button", name="Optional note").click()
-    panel.get_by_role("textbox", name="Optional note").fill("edited draft")
-    select_question(panel, 22)
-    expect(panel.get_by_text("Q22 · Owner", exact=False)).to_be_visible()
-    wait_until(lambda: len(server.watches.open) == 1)
-    tool = json.loads(record(4, "assistant", ""))
-    tool["message"].update(
-        id="msg_shared",
-        content=[
-            {"type": "tool_use", "id": "call-1", "name": "Bash", "input": {"command": "true"}}
-        ],
-    )
-    with transcript.open("a") as stream:
-        stream.write(json.dumps(tool) + "\n")
-    server.watches.open[-1].fire()
-    expect(page.get_by_role("button", name="Bash true", exact=True)).to_be_attached()
-    expect(panel.get_by_text("A newer message arrived", exact=False)).to_have_count(0)
-    expect(panel.get_by_role("combobox", name="Question set")).to_have_count(0)
-
-
 @pytest.mark.parametrize("profile", ["normal", "eink"])
 def test_untouched_question_set_follows_new_questions(
     page: Page,
@@ -495,18 +450,6 @@ def test_panel_refusal_keeps_answers_and_latest_message_controls_scope(
     page.reload()
     expect(page.get_by_role("textbox", name="Message agent")).to_be_visible()
     expect(panel).to_have_count(0)
-
-
-@pytest.mark.parametrize("latest", ["No questions in this answer.", "❓ **Q99** wrong format"])
-def test_old_questions_never_resurface_when_latest_has_no_parseable_set(
-    page: Page,
-    make_server: Callable[..., E2EServer],
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    latest: str,
-) -> None:
-    open_questions(page, make_server, tmp_path, monkeypatch, latest=latest)
-    expect(page.get_by_role("complementary", name="Answer questions")).to_be_visible()
 
 
 def test_question_jump_handles_markdown_soft_breaks(

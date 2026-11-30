@@ -1,0 +1,165 @@
+// The reader's answer panel over transcripts the real server rendered
+// (`answers` in test-data/protocol-samples.json, from `tests/web_samples.py`).
+import {flushPromises} from "@vue/test-utils"
+import {getByRole, queryAllByRole, queryByRole} from "@testing-library/dom"
+import userEvent from "@testing-library/user-event"
+import {beforeEach, describe, expect, it, vi} from "vitest"
+import type {RenderedEntry, TranscriptView} from "../protocol"
+import {CHAT_AVAILABLE} from "../test-builders"
+import samples from "../test-data/protocol-samples.json"
+import {fetchRouter, mountApp, type MountedApp} from "../test-harness"
+
+type Scenario = keyof typeof samples.answers
+
+beforeEach(() => {
+    // jsdom has no layout; the reader scrolls a highlighted question into view.
+    Element.prototype.scrollIntoView = vi.fn()
+})
+
+interface Answers extends MountedApp {
+    view: TranscriptView
+    /** Message bodies the composer posted. */
+    posts: string[]
+    panel(): HTMLElement
+    /** Appends entries over the followed session's live socket. */
+    append(entries: RenderedEntry[]): Promise<void>
+}
+
+async function openAnswers(scenario: Scenario, storage: Record<string, string> = {}): Promise<Answers> {
+    // The server reports a live session the composer can deliver to.
+    const view = {...samples.answers[scenario], chat: CHAT_AVAILABLE} as TranscriptView
+    const path = `/repos/work/sessions/claude/${view.session_id}`
+    const posts: string[] = []
+    const fetch = fetchRouter({
+        [`/api${path}?meta=hidden`]: view,
+        [`/api${path}/summary`]: {session_id: view.session_id, agent: "claude", title: view.title, last_activity: null, models: [], container: "work-1", live: true},
+        [`/api${path}/messages`]: (_url: string, init?: RequestInit) => {
+            posts.push((JSON.parse(String(init!.body)) as {text: string}).text)
+            return {code: "delivered", message: "Delivered"}
+        },
+    })
+    const app = await mountApp(path, {fetch, storage: {"jailbee.composerExpanded": "1", ...storage}})
+    const key = {prefix: "work", agent: "claude", session_id: view.session_id, subagent_id: null}
+    return {
+        ...app, view, posts,
+        panel: () => getByRole(document.body, "complementary", {name: "Answer questions"}),
+        async append(entries) {
+            await app.server.deliver({type: "append", key, entries, offset: view.offset + 1})
+        },
+    }
+}
+
+const user = () => userEvent.setup()
+const shownQuestion = (panel: HTMLElement) => panel.querySelector(".question-title")?.getAttribute("aria-label")
+
+async function selectQuestion(panel: HTMLElement, number: number) {
+    for (let step = 0; step < 10; step++) {
+        const current = Number(shownQuestion(panel)?.match(/Show Q(\d+) in conversation/)?.[1])
+        if (current === number) return
+        await user().click(getByRole(panel, "button", {name: current < number ? "Next (Enter)" : "Previous (Shift+Enter)"}))
+    }
+    throw new Error(`Q${number} not reached`)
+}
+
+describe("answer sets from real assistant records", () => {
+    it("forms one set from the records of one API message, with no newer-message notice on a tool record", async () => {
+        const {panel, append} = await openAnswers("shared_message")
+        expect(panel().textContent).toContain("Q21 · Deploy")
+        // Q21's options span two text records of the message.
+        getByRole(panel(), "radio", {name: "b) Direct"})
+        await user().click(getByRole(panel(), "button", {name: "Optional note"}))
+        await user().type(getByRole(panel(), "textbox", {name: "Optional note"}), "edited draft")
+        await selectQuestion(panel(), 22)
+        expect(panel().textContent).toContain("Q22 · Owner")
+
+        const known = new Set(samples.answers.shared_message.entries.map(entry => entry.id))
+        const added = samples.answers.shared_message_tool.entries.filter(entry => !known.has(entry.id)) as RenderedEntry[]
+        expect(added.map(entry => entry.kind)).toEqual(["tool_call"])
+        await append(added)
+        expect(queryAllByRole(document.body, "button", {name: "Bash true"})).toHaveLength(1)
+        expect(panel().textContent).not.toContain("A newer message arrived")
+        expect(queryByRole(panel(), "combobox", {name: "Question set"})).toBeNull()
+        expect(panel().textContent).toContain("Q22 · Owner")
+    })
+
+    it.each(["no_questions_latest", "malformed_latest"] as const)("keeps the turn's earlier questions when the latest message (%s) has no parseable set", async scenario => {
+        // Only a typed prompt ends a turn's questions; an answer without a
+        // well-formed set leaves the earlier set of the same turn open.
+        const {panel} = await openAnswers(scenario)
+        expect(shownQuestion(panel())).toMatch(/^Show Q1 in conversation/)
+        await selectQuestion(panel(), 12)
+        expect(panel().textContent).toContain("Q12 · Deployment")
+        expect(panel().textContent).not.toContain("Q99")
+    })
+
+    it("highlights each question across the content blocks of its record", async () => {
+        const {panel} = await openAnswers("content_blocks")
+        const highlights = () => [...document.querySelectorAll<HTMLElement>(".question-highlight")]
+        await user().click(getByRole(panel(), "button", {name: "Show Q40 in conversation"}))
+        expect(highlights()[0]!.textContent).toContain("First question?")
+        expect(highlights()[0]!.closest(".entry")!.id).toBe("entry-entry-2:0")
+        expect(highlights().at(-1)!.textContent).toContain("Safer choice")
+        await selectQuestion(panel(), 41)
+        await user().click(getByRole(panel(), "button", {name: "Show Q41 in conversation"}))
+        expect(highlights()[0]!.textContent).toContain("Second question?")
+        expect(highlights()[0]!.closest(".entry")!.id).toBe("entry-entry-2:2")
+    })
+})
+
+describe("answering", () => {
+    it("sends a long e-ink question's recommendation with its note", async () => {
+        const {panel, posts} = await openAnswers("long_question", {"jailbee.displayProfile": "eink", "jailbee.theme": "eink"})
+        expect(panel().querySelector(".question-title")!.getAttribute("title")).toContain("Read the full reasoning carefully")
+        await user().click(getByRole(panel(), "button", {name: "Optional note"}))
+        await user().type(getByRole(panel(), "textbox", {name: "Optional note"}), "An exact note.")
+        await user().click(getByRole(panel(), "button", {name: "Send (Enter)"}))
+        await flushPromises()
+        expect(posts).toEqual(["Q50: a – An exact note."])
+        expect(queryByRole(document.body, "complementary", {name: "Answer questions"})).toBeNull()
+    })
+
+    it("cannot send an unanswered question, and Shift+Enter keeps focus in the answers", async () => {
+        const {wrapper, posts} = await openAnswers("one_question")
+        await user().click(getByRole(document.body, "button", {name: "Hide composer"}))
+        const keys = user()
+        await keys.keyboard(".")
+        await flushPromises()
+        expect(getByRole(document.body, "complementary", {name: "Answer questions"})).toBeTruthy()
+        await keys.keyboard("{Enter}")
+        await flushPromises()
+        expect(queryByRole(document.body, "textbox", {name: "Message agent"})).toBeNull()
+        await keys.keyboard("{Shift>}{Enter}{/Shift}")
+        expect(document.activeElement).toBe(getByRole(document.body, "radio", {name: "a) Canary"}))
+        expect(posts).toEqual([])
+        expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    })
+})
+
+describe("a new build", () => {
+    it("waits for an answer draft and reloads once it is discarded", async () => {
+        const reload = vi.fn()
+        vi.stubGlobal("location", {...location, reload})
+        const build = document.createElement("meta")
+        build.name = "jailbee-build"
+        build.content = "current-build"
+        document.head.append(build)
+        try {
+            const {panel, server} = await openAnswers("questions")
+            await user().type(getByRole(panel(), "textbox", {name: "Answer"}), "unsent answer")
+            // The server restarted with another build.
+            await server.deliver({type: "hello", device_name: "boox", build_id: "different-build"})
+            expect(document.body.textContent).toContain("A new version is ready")
+            expect(reload).not.toHaveBeenCalled()
+            expect((getByRole(panel(), "textbox", {name: "Answer"}) as HTMLTextAreaElement).value).toBe("unsent answer")
+            await user().clear(getByRole(panel(), "textbox", {name: "Answer"}))
+            expect(reload).not.toHaveBeenCalled()
+            // Clearing the answer via the deliberate discard action ends the draft.
+            await user().click(getByRole(panel(), "button", {name: "Discard answers"}))
+            await user().click(getByRole(panel(), "button", {name: "Confirm discard answers"}))
+            await flushPromises()
+            expect(reload).toHaveBeenCalledTimes(1)
+        } finally {
+            build.remove()
+        }
+    })
+})
