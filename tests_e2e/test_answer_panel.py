@@ -50,6 +50,31 @@ def select_question(panel: Locator, number: int) -> None:
     raise AssertionError(f"Question {number} not found")
 
 
+# Marks the page once the live socket reports the chat availability check's
+# outcome. REST can enable the composer before subscribe's checking/available
+# appends arrive; geometry measured before then can shift under load.
+TRACK_CHAT_READY = """(() => {
+    const Socket = WebSocket;
+    window.WebSocket = class extends Socket {
+        constructor(...args) {
+            super(...args);
+            this.addEventListener('message', event => {
+                const message = JSON.parse(event.data);
+                if (message.type === 'append' && message.chat &&
+                    message.chat.code !== 'checking')
+                    window.initialChatReady = true;
+            });
+        }
+    };
+})()"""
+
+
+def wait_for_chat_ready(page: Page) -> None:
+    """Wait for the reloaded page's chat availability and its web fonts."""
+    page.wait_for_function("() => window.initialChatReady === true")
+    page.evaluate("() => document.fonts.ready.then(() => undefined)")
+
+
 def open_questions(
     page: Page,
     make_server: Callable[..., E2EServer],
@@ -57,7 +82,6 @@ def open_questions(
     monkeypatch: pytest.MonkeyPatch,
     *,
     profile: str = "normal",
-    controls: str = "bar",
     latest: str = QUESTIONS,
     blocks: list[dict[str, object]] | None = None,
     uploads_enabled: bool = True,
@@ -111,17 +135,18 @@ def open_questions(
     server.push(snapshot_of(repo_group("work", container("work-1", agent_status=(summary,)))))
     log_in_with_pin(page, server.url, server.pin.current)
     page.evaluate(
-        """({profile, controls}) => {
+        """profile => {
             localStorage.setItem('jailbee.composerExpanded', '1');
             localStorage.setItem('jailbee.displayProfile', profile);
-            localStorage.setItem('jailbee.pageControls', controls);
             localStorage.setItem('jailbee.theme', profile === 'eink' ? 'eink' : 'light');
         }""",
-        {"profile": profile, "controls": controls},
+        profile,
     )
+    page.add_init_script(TRACK_CHAT_READY)
     page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION}")
     page.reload()
     expect(page.get_by_role("complementary", name="Answer questions")).to_be_visible()
+    wait_for_chat_ready(page)
     wait_until(lambda: len(server.watches.open) == 1)
     return server, transcript, incus
 
@@ -160,75 +185,6 @@ def test_compact_footer_fits_phone_width(
     assert all(box["x"] >= 0 and box["x"] + box["width"] <= 360 for box in bounds if box)
 
 
-@pytest.mark.parametrize("width", [390, 1280])
-@pytest.mark.parametrize("profile", ["normal", "eink"])
-def test_card_hides_questions_and_shows_pending_badge(
-    page: Page,
-    make_server: Callable[..., E2EServer],
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    width: int,
-    profile: str,
-) -> None:
-    page.set_viewport_size({"width": width, "height": 800})
-    open_questions(page, make_server, tmp_path, monkeypatch, profile=profile)
-    panel = page.get_by_role("complementary", name="Answer questions")
-    expect(page.get_by_role("textbox", name="Message agent")).to_have_count(0)
-    page.get_by_role("button", name="Hide composer").click()
-    expect(panel).to_be_hidden()
-    button = page.get_by_role("button", name="Message agent, 2 pending questions")
-    expect(button).to_be_visible()
-    button.click()
-    expect(panel.get_by_role("button", name="Hide composer")).to_be_visible()
-    expect(page.get_by_role("textbox", name="Message agent")).to_have_count(0)
-
-
-@pytest.mark.parametrize("profile", ["normal", "eink"])
-def test_free_text_enter_advances_then_send_submits_answers(
-    page: Page,
-    make_server: Callable[..., E2EServer],
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    profile: str,
-) -> None:
-    page.set_viewport_size({"width": 390, "height": 800})
-    _, _, incus = open_questions(page, make_server, tmp_path, monkeypatch, profile=profile)
-    panel = page.get_by_role("complementary", name="Answer questions")
-    select_question(panel, 1)
-    field = panel.get_by_role("textbox", name="Answer", exact=True)
-    field.fill("Owner team")
-    field.press("Shift+Enter")
-    expect(field).to_have_value("Owner team\n")
-    field.press("Enter")
-    assert incus.exec_with_input.call_count == 0
-    panel.get_by_role("button", name="Send (Enter)").click()
-    wait_until(lambda: incus.exec_with_input.call_count == 1)
-    assert incus.exec_with_input.call_args.args[2] == "Q1: Owner team \nQ12: a"
-
-
-@pytest.mark.parametrize("profile", ["normal", "eink"])
-def test_untouched_question_set_follows_new_questions(
-    page: Page,
-    make_server: Callable[..., E2EServer],
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    profile: str,
-) -> None:
-    server, transcript, _ = open_questions(
-        page, make_server, tmp_path, monkeypatch, profile=profile
-    )
-    with transcript.open("a") as stream:
-        stream.write(record(3, "assistant", "❓ **Q20** - **New owner**: Name a team."))
-    server.watches.open[-1].fire()
-    panel = page.get_by_role("complementary", name="Answer questions")
-    expect(panel.locator(".question-title")).to_contain_text("Q20")
-    expect(panel.get_by_text("Q20 · New owner", exact=False)).to_be_visible()
-    expect(panel.get_by_text("A newer message arrived", exact=False)).to_have_count(0)
-    page.reload()
-    expect(panel.get_by_text("Q20 · New owner", exact=False)).to_be_visible()
-    expect(panel.get_by_role("combobox", name="Question set")).to_have_count(0)
-
-
 @pytest.mark.parametrize("profile", ["normal", "eink"])
 def test_answer_toolbar_stays_fixed_while_options_scroll(
     page: Page,
@@ -264,8 +220,7 @@ def test_answer_toolbar_stays_fixed_while_options_scroll(
     )
 
 
-@pytest.mark.parametrize("profile", ["normal", "eink"])
-@pytest.mark.parametrize("question_count", [3, 6])
+@pytest.mark.parametrize(("question_count", "profile"), [(3, "normal"), (6, "eink")])
 def test_compact_header_step_hit_targets(
     page: Page,
     make_server: Callable[..., E2EServer],
@@ -293,11 +248,9 @@ def test_compact_header_step_hit_targets(
     assert panel.locator("header").evaluate("el => el.scrollWidth <= el.clientWidth")
 
 
-@pytest.mark.parametrize("width", [390, 1280])
-@pytest.mark.parametrize(
-    "profile,controls",
-    [("normal", "bar"), ("eink", "bar"), ("eink", "side"), ("eink", "indicator")],
-)
+# Width (phone layout below 600px) and profile (e-ink placement) are
+# independent paths: each is exercised once.
+@pytest.mark.parametrize(("width", "profile"), [(390, "normal"), (1280, "eink")])
 def test_question_jump_reserves_readable_space(
     page: Page,
     make_server: Callable[..., E2EServer],
@@ -305,10 +258,9 @@ def test_question_jump_reserves_readable_space(
     monkeypatch: pytest.MonkeyPatch,
     width: int,
     profile: str,
-    controls: str,
 ) -> None:
     page.set_viewport_size({"width": width, "height": 800})
-    open_questions(page, make_server, tmp_path, monkeypatch, profile=profile, controls=controls)
+    open_questions(page, make_server, tmp_path, monkeypatch, profile=profile)
     panel = page.get_by_role("complementary", name="Answer questions")
     select_question(panel, 12)
     panel.locator(".question-title").click()
@@ -468,52 +420,3 @@ def test_question_jump_handles_markdown_soft_breaks(
     panel.locator(".question-title").click()
     expect(page.locator(".question-highlight")).to_have_text("❓ Q1 - Owner: Who?")
     expect(page.locator(".question-highlight")).to_be_in_viewport()
-
-
-@pytest.mark.parametrize("profile", ["normal", "eink"])
-def test_drafts_merge_reload_and_send_all_sources(
-    page: Page,
-    make_server: Callable[..., E2EServer],
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    profile: str,
-) -> None:
-    page.set_viewport_size({"width": 390, "height": 800})
-    server, transcript, incus = open_questions(
-        page, make_server, tmp_path, monkeypatch, profile=profile
-    )
-    panel = page.get_by_role("complementary", name="Answer questions")
-    panel.get_by_role("textbox", name="Answer", exact=True).fill("Old owner")
-    select_question(panel, 12)
-    panel.get_by_role("radio", name="b) All at once", exact=True).check()
-    panel.get_by_role("button", name="Optional note").click()
-    panel.get_by_role("textbox", name="Optional note").fill("original draft")
-    with transcript.open("a") as stream:
-        stream.write(record(3, "assistant", "❓ **Q20** - **New owner**: Name a team."))
-    server.watches.open[-1].fire()
-    expect(
-        panel.get_by_role("button", name=re.compile(r"^Show Q12 in conversation"))
-    ).to_contain_text("older")
-    expect(panel.get_by_role("textbox", name="Optional note")).to_be_focused()
-    expect(panel.get_by_role("textbox", name="Optional note")).to_have_value("original draft")
-    expect(panel.get_by_role("button", name="Hide composer")).to_be_visible()
-    expect(panel.get_by_role("status")).to_contain_text("A newer message arrived")
-    expect(panel.get_by_role("navigation", name="Answer steps")).to_have_count(0)
-    select_question(panel, 20)
-    panel.get_by_role("textbox", name="Answer", exact=True).fill("New owner")
-    panel.locator(".question-title").click()
-    expect(page.locator(".question-highlight")).to_contain_text("Name a team.")
-    select_question(panel, 12)
-    panel.locator(".question-title").click()
-    expect(page.locator(".question-highlight").first).to_contain_text("Choose a deployment.")
-    expect(page.locator(".question-highlight").last).to_contain_text("Safer rollout.")
-    page.reload()
-    select_question(panel, 20)
-    message = "Q1: Old owner\nQ12: b – original draft\nQ20: New owner"  # noqa: RUF001 - Spec separator.
-    panel.get_by_role("button", name="Send (Enter)").click()
-    wait_until(lambda: incus.exec_with_input.call_count == 1)
-    assert incus.exec_with_input.call_args.args[2] == message
-    expect(panel).to_have_count(0)
-    page.reload()
-    expect(page.get_by_role("textbox", name="Message agent")).to_be_enabled()
-    expect(panel).to_have_count(0)

@@ -167,7 +167,7 @@ it("blocks an oversized attachment before send", async () => {
 it("allows an attachment-only message and removal", async () => {
     const file = new File(["abc"], "notes.txt")
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true, attachments: [file]}})
-    expect(w.text()).toContain("notes.txt")
+    expect(w.text()).toContain("notes.txt (3 bytes)")
     await w.get('[aria-label="Send message"]').trigger('click')
     expect(w.emitted('send')?.[0]).toEqual([""])
     await w.get('[aria-label="Remove notes.txt"]').trigger('click')
@@ -213,13 +213,16 @@ describe("agent composer", () => {
         await w.get('[aria-label="Write message"]').trigger('click')
         expect((w.get('.composer-controls textarea').element as HTMLTextAreaElement).value).toBe('draft')
     })
-    it("keeps the pending badge when the composer is hidden", async () => {
-        const set = {questions: [{number: 1, title: "Deploy", body: "Choose", options: [], recommendation: null, start: 0, end: 1}]}
+    it.each([[1, "1 pending question"], [2, "2 pending questions"]])("keeps the pending badge when the composer is hidden (%i)", async (count, label) => {
+        const set = {questions: Array.from({length: count}, (_, i) => ({number: i + 1, title: "Deploy", body: "Choose", options: [], recommendation: null, start: 0, end: 1}))}
         const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, set}})
         await w.get('[aria-label="Hide composer"]').trigger('click')
         expect(w.get('[aria-label="Answer questions"]').isVisible()).toBe(false)
-        expect(w.find('[aria-label="Message agent, 1 pending question"]').exists()).toBe(true)
-        expect(w.get('.badge').text()).toBe('1')
+        expect(w.find(`[aria-label="Message agent, ${label}"]`).exists()).toBe(true)
+        expect(w.get('.badge').text()).toBe(String(count))
+        await w.get(`[aria-label="Message agent, ${label}"]`).trigger('click')
+        expect(w.get('[aria-label="Answer questions"]').isVisible()).toBe(true)
+        expect(w.find('.composer-controls textarea').exists()).toBe(false)
         w.unmount()
     })
     it("sends answers directly without replacing a message draft", async () => {
