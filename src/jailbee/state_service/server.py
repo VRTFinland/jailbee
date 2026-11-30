@@ -1164,9 +1164,7 @@ class StateServer:
             self._drop(client)
             return False
         line = encode(message)
-        limit = (
-            MAX_DRAFT_BUFFER_BYTES if isinstance(message, Drafts) else MAX_ACTION_BUFFER_BYTES
-        )
+        limit = MAX_DRAFT_BUFFER_BYTES if isinstance(message, Drafts) else MAX_ACTION_BUFFER_BYTES
         if client.replaying and not replay:
             if client.pending_bytes + len(line) > limit:
                 self._drop(client)

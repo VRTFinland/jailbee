@@ -10,9 +10,9 @@ from jailbee.dashboard.model import RepoGroup
 from jailbee.db import get_engine
 from jailbee.state_service.client import StateClient
 from jailbee.state_service.drafts import (
+    MAX_CLEARED_AGE,
     MAX_DRAFT_AGE,
     MAX_DRAFT_CHARS,
-    MAX_CLEARED_AGE,
     MAX_PREFIX_BYTES,
     MAX_PREFIX_DRAFTS,
     DraftOutcome,
@@ -390,9 +390,7 @@ def test_a_scoped_client_s_replay_holds_only_what_it_may_see(draft_socket):
     finally:
         full.close()
     excluded = connect(excluded_prefixes=["secret"])
-    inside = StateClient(
-        Path("/repos/alpha"), version="v1", spawn=lambda: None, backoff=(0.01,)
-    )
+    inside = StateClient(Path("/repos/alpha"), version="v1", spawn=lambda: None, backoff=(0.01,))
     inside.start()
     try:
         for client in (excluded, inside):
@@ -408,9 +406,7 @@ def test_a_directory_scoped_client_neither_sees_nor_writes_outside_it(draft_sock
     gathered.pending.put(rooted("alpha", "secret"))
     Running(gathered, draft_socket)
     full = connect()
-    inside = StateClient(
-        Path("/repos/alpha"), version="v1", spawn=lambda: None, backoff=(0.01,)
-    )
+    inside = StateClient(Path("/repos/alpha"), version="v1", spawn=lambda: None, backoff=(0.01,))
     inside.start()
     try:
         wait_until(lambda: inside.latest() is not None, "the gathered repositories")
