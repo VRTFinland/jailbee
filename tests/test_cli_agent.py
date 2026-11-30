@@ -1,8 +1,8 @@
 """`jailbee agent use|show|--clear` end to end against real config layers, mocked Incus."""
 
 import os
-from typing import Any, NamedTuple
 from pathlib import Path
+from typing import Any, NamedTuple
 from unittest.mock import MagicMock
 
 import pytest
