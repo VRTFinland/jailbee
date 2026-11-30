@@ -173,9 +173,7 @@ def test_a_group_row_falls_back_to_an_authoritative_member(tmp_path: Path, mocke
     _login_in(groups.group_dir("claude", "work"), "rt-work")
     _identity_in(CLAUDE.config_home(cfg), ACCOUNT_BLOCK)
 
-    overview = accounts_overview.build(
-        CLAUDE, cfg, _gcfg(), _incus(mocker, [_raw("myrepo-a")])
-    )
+    overview = accounts_overview.build(CLAUDE, cfg, _gcfg(), _incus(mocker, [_raw("myrepo-a")]))
 
     row = _row(overview, "work")
     assert row is not None
@@ -217,9 +215,7 @@ def test_a_group_only_a_container_uses_lists_that_container(tmp_path: Path, mock
     _login_in(groups.group_dir("claude", "personal"), "rt-personal", account=ACCOUNT_BLOCK)
     rows = [_raw("myrepo-a"), _raw("myrepo-b", "personal")]
 
-    overview = accounts_overview.build(
-        CLAUDE, cfg, _gcfg(), _incus(mocker, rows)
-    )
+    overview = accounts_overview.build(CLAUDE, cfg, _gcfg(), _incus(mocker, rows))
 
     row = _row(overview, "personal")
     assert row is not None
