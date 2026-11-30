@@ -62,7 +62,7 @@ class FakeDrafts:
             return
         self.updates.append(update)
         draft = None
-        stale = self.store.stale(update)
+        stale = self.store.stale(update, datetime.now(UTC))
         if update.key.prefix not in self.refused_prefixes and not stale:
             draft, _ = self.store.update(update, datetime.now(UTC))
         self.outcomes[(update.key, update.origin)] = (

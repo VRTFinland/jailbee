@@ -58,8 +58,8 @@ def connect(**kw) -> StateClient:
     return client
 
 
-def update(key=KEY, content="hello", origin="tab-a", revision=1, base=0) -> DraftUpdate:
-    return DraftUpdate(key, content, origin, revision, base)
+def update(key=KEY, content="hello", origin="tab-a", revision=1, base=0, writer="") -> DraftUpdate:
+    return DraftUpdate(key, content, origin, revision, base, writer)
 
 
 def test_a_draft_reaches_every_client_with_its_writer_and_order(draft_socket):
@@ -272,14 +272,28 @@ def test_a_repository_s_drafts_stay_within_an_encoded_size_budget() -> None:
 
 def test_a_write_based_on_an_older_draft_than_another_writer_s_is_stale() -> None:
     store = DraftStore()
-    assert not store.stale(update(content="new, nothing stored"))
+    assert not store.stale(update(content="new, nothing stored"), T0)
     stored, _ = store.update(update(content="phone", origin="phone"), T0)
     assert stored is not None
     offline = DraftUpdate(KEY, "desk, offline", "desk", 1, base_revision=stored.revision - 1)
-    assert store.stale(offline)
-    assert not store.stale(DraftUpdate(KEY, "desk", "desk", 1, base_revision=stored.revision))
+    assert store.stale(offline, T0)
+    based = DraftUpdate(KEY, "desk", "desk", 1, base_revision=stored.revision)
+    assert not store.stale(based, T0)
     # The writer's own newer write never makes its next one stale.
-    assert not store.stale(DraftUpdate(KEY, "phone 2", "phone", 2, base_revision=0))
+    assert not store.stale(DraftUpdate(KEY, "phone 2", "phone", 2, base_revision=0), T0)
+
+
+def test_a_tab_s_own_write_on_an_earlier_connection_does_not_make_it_stale() -> None:
+    # Stored, but the connection dropped before the tab heard so: the tab's
+    # next write, on a new connection, is still based on the revision before.
+    store = DraftStore()
+    before, _ = store.update(DraftUpdate(KEY, "a", "phone", 1, writer="tab-1"), T0)
+    assert before is not None
+    store.update(DraftUpdate(KEY, "ab", "phone", 2, before.revision, writer="tab-1"), T0)
+    resent = DraftUpdate(KEY, "abc", "phone-again", 3, before.revision, writer="tab-1")
+    assert not store.stale(resent, T0)
+    other_tab = DraftUpdate(KEY, "xyz", "desk", 1, before.revision, writer="tab-2")
+    assert store.stale(other_tab, T0)
 
 
 def test_a_write_based_on_a_draft_since_cleared_and_pruned_is_stale() -> None:
@@ -287,9 +301,21 @@ def test_a_write_based_on_a_draft_since_cleared_and_pruned_is_stale() -> None:
     seen, _ = store.update(update(content="answers", origin="desk"), T0)
     cleared, _ = store.update(update(content="", origin="phone"), T0)
     assert seen is not None and cleared is not None
-    assert store.observe(snapshot("alpha", at=T0 + MAX_CLEARED_AGE)) == [KEY]
+    later = T0 + MAX_CLEARED_AGE
+    assert store.observe(snapshot("alpha", at=later)) == [KEY]
     resurrect = DraftUpdate(KEY, "answers", "desk-again", 3, base_revision=seen.revision)
-    assert store.stale(resurrect)
+    assert store.stale(resurrect, later)
+
+
+def test_a_write_based_on_a_recent_draft_since_evicted_is_not_stale() -> None:
+    # Gone within a clear's retention: evicted, not a pruned clear. The editor keeps its text.
+    store = DraftStore()
+    seen, _ = store.update(update(content="kept on screen", origin="desk"), T0)
+    assert seen is not None
+    del store.entries[KEY]
+    typing = DraftUpdate(KEY, "kept on screen, more", "desk", 2, base_revision=seen.revision)
+    assert not store.stale(typing, T0 + MAX_CLEARED_AGE - timedelta(minutes=1))
+    assert store.stale(typing, T0 + MAX_CLEARED_AGE)
 
 
 def test_draft_messages_round_trip() -> None:
@@ -299,7 +325,7 @@ def test_draft_messages_round_trip() -> None:
     refused = DraftRefused(KEY, "tab-a", 3)
     stale = DraftRefused(KEY, "tab-a", 3, stale=True)
     replaying = Drafts([draft], full=True, more=True)
-    conditional = update(base=7)
+    conditional = update(base=7, writer="tab-1")
     for message in (
         update(),
         conditional,

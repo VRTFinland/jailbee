@@ -424,6 +424,8 @@ async def _receive(
                         # Before following: a push in between must not show it twice.
                         drafts.resend(SessionRef.of(message.key))
                     await follows.handle(message)
+                    if isinstance(message, Subscribe):
+                        await drafts.unfollowable(SessionRef.of(message.key))
                     drafts.wake()
     finally:
         if pending is not None:

@@ -91,6 +91,7 @@ from jailbee.update_check import UpdateNotice
 # 64 adds shared web message drafts: DraftUpdate and Drafts.
 # 65 adds DraftRefused: the writer hears of a draft write the service refused.
 # 66 adds DraftUpdate.base_revision, a conditional write (DraftRefused.stale),
+#    the writing tab (DraftUpdate.writer, Draft.writer),
 #    and a connect replay of drafts spanning several lines (Drafts.more).
 PROTOCOL = 66
 
@@ -273,6 +274,8 @@ class Draft:
     origin: str
     client_revision: int
     updated_at: datetime
+    writer: str = ""
+    """The browser tab that wrote it, across its connections ("": unknown)."""
 
 
 @dataclass(frozen=True)
@@ -287,6 +290,9 @@ class DraftUpdate:
     """The stored revision the writer's content is based on (0: it knows of
     none). The write is stale, and refused, when another writer's newer draft
     is stored, or when one was stored since and is gone."""
+    writer: str = ""
+    """The browser tab writing, the same over its connections ("": unknown),
+    so its own write on an earlier connection never makes it stale."""
 
 
 @dataclass(frozen=True)

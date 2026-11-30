@@ -371,7 +371,7 @@ class StateServer:
             and all(group.prefix != update.key.prefix for group in self._latest.groups)
         ):
             return None, [], False
-        if self.drafts.stale(update):
+        if self.drafts.stale(update, datetime.now(UTC)):
             return None, [], True
         draft, evicted = self.drafts.update(update, datetime.now(UTC))
         return draft, evicted, False

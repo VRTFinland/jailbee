@@ -640,3 +640,45 @@ def test_a_followed_session_outside_the_scope_shows_no_draft() -> None:
 
     asyncio.run(scenario())
     assert sent == ["visible"]
+
+
+@pytest.mark.timeout(10)
+def test_a_tab_s_write_stored_before_its_connection_dropped_does_not_make_it_stale(
+    client,
+) -> None:
+    def tab_write(ws: WebSocketTestSession, content: str, revision: int, base: int) -> None:
+        ws.send_json(
+            {
+                "type": "draft_update",
+                "v": PROTOCOL_VERSION,
+                "key": key(),
+                "content": content,
+                "client_revision": revision,
+                "base_revision": base,
+                "writer": "tab-1",
+            }
+        )
+
+    with connect(client) as phone:
+        subscribe(phone)
+        draft(phone)
+        tab_write(phone, "typed", 1, 0)
+        next_of(phone, "draft_ack")  # the ack the tab never got
+    with connect(client) as phone_again:
+        subscribe(phone_again)
+        tab_write(phone_again, "typed, and more offline", 2, 0)
+        ack = next_of(phone_again, "draft_ack")
+        assert (ack["refused"], ack["stale"]) == (False, False)
+
+
+@pytest.mark.timeout(10)
+def test_a_waiting_write_is_refused_when_its_session_cannot_be_followed(client, factory) -> None:
+    gone = "99999999-9999-4999-8999-999999999999"
+    with connect(client) as phone:
+        write(phone, "for a session that ended", 1, session=gone)
+        nothing_of(phone, "draft_ack")
+        subscribe(phone, gone)
+        assert next_of(phone, "subscribe_error")["type"] == "subscribe_error"
+        ack = next_of(phone, "draft_ack")
+        assert (ack["key"], ack["refused"]) == (key(gone), True)
+        assert factory.drafts.updates == []

@@ -88,6 +88,22 @@ class ConnectionDrafts:
             key: shown for key, shown in self._shown.items() if SessionRef.of(key) != session
         }
 
+    async def unfollowable(self, session: SessionRef) -> None:
+        """``session`` could not be followed: refuse the writes waiting for it,
+        so the tab stops waiting (its copy stays in browser storage)."""
+        if session in self._follows.sessions():
+            return
+        for key, write in list(self._writes.items()):
+            if SessionRef.of(key) == session and write.sent_on is None:
+                del self._writes[key]
+                await self._send(
+                    DraftAck(
+                        key=_wire(key),
+                        client_revision=write.update.client_revision,
+                        refused=True,
+                    )
+                )
+
     def wake(self) -> None:
         """Push now: a new subscription gets its session's drafts at once."""
         self._subscriber.notify()
@@ -96,7 +112,12 @@ class ConnectionDrafts:
         key = message.key
         stored = StoredKey(key.prefix, key.agent, key.session_id, key.message_id)
         update = StoredUpdate(
-            stored, message.content, self.origin, message.client_revision, message.base_revision
+            stored,
+            message.content,
+            self.origin,
+            message.client_revision,
+            message.base_revision,
+            message.writer,
         )
         if (
             not self._ctx.scope.allows(key.prefix)

@@ -79,6 +79,7 @@ def valid_update(update: DraftUpdate) -> bool:
         and 0 <= update.base_revision < 2**63
         and len(update.content) <= MAX_DRAFT_CHARS
         and 0 < len(update.origin) <= MAX_ORIGIN_CHARS
+        and len(update.writer) <= MAX_ORIGIN_CHARS
         and all(0 < len(part) <= MAX_KEY_CHARS for part in (key.prefix, key.agent, key.session_id))
         and (key.message_id is None or 0 < len(key.message_id) <= MAX_KEY_CHARS)
     )
@@ -123,15 +124,21 @@ class DraftStore:
         # Repository prefixes the last gathers did not list: since when, how many gathers.
         self._absent: dict[str, tuple[datetime, int]] = {}
 
-    def stale(self, update: DraftUpdate) -> bool:
+    def stale(self, update: DraftUpdate, now: datetime) -> bool:
         """Whether ``update`` is based on an older draft than the stored one:
-        another writer's draft newer than its base is stored, or a draft it
-        saw (base above 0) is gone since (cleared and pruned, or dropped).
-        A writer's own newer write never makes its next one stale."""
+        another writer's draft newer than its base is stored, or the draft it
+        saw is gone and may have been a clear since pruned (its base older
+        than a clear is kept; a draft gone sooner was dropped, not cleared,
+        and the writer keeps its text). A writer's own newer write, by its
+        connection or its tab, never makes its next one stale."""
         current = self.entries.get(update.key)
         if current is None:
-            return update.base_revision > 0
-        return current.origin != update.origin and current.revision > update.base_revision
+            horizon = _microseconds(now - MAX_CLEARED_AGE)
+            return 0 < update.base_revision <= horizon
+        own = current.origin == update.origin or (
+            update.writer != "" and current.writer == update.writer
+        )
+        return not own and current.revision > update.base_revision
 
     def update(self, update: DraftUpdate, now: datetime) -> tuple[Draft | None, list[DraftKey]]:
         """Store ``update`` as the newest write: the stored draft (None when the
@@ -147,6 +154,7 @@ class DraftStore:
             update.origin,
             update.client_revision,
             now,
+            update.writer,
         )
         self._put(draft)
         return draft, self._cap(update.key.prefix, keep=update.key)

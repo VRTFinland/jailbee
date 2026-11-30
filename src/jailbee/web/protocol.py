@@ -53,7 +53,7 @@ from jailbee.state_service.protocol import UserNotification
 # 30 adds shared message drafts: draft_update, draft and draft_ack.
 # 31 adds DraftAck.refused: a write that was not stored ends its wait too;
 #    DraftUpdate.base_revision makes a write conditional (DraftAck.stale), and
-#    DraftAck.revision names the stored revision.
+#    DraftAck.revision names the stored revision; DraftUpdate.writer the tab.
 PROTOCOL_VERSION = 31
 
 CLOSE_UNAUTHORIZED = 4001
@@ -143,6 +143,9 @@ class DraftUpdate(_Message):
     content: str
     client_revision: int = Field(ge=0, lt=2**53)
     base_revision: int = Field(default=0, ge=0, lt=2**53)
+    writer: str = Field(default="", max_length=128)
+    """The tab's own id, the same over its connections and reloads: its write
+    stored on a connection that dropped before the ack never makes it stale."""
 
 
 class ContainerDetailsRequest(_Message):
