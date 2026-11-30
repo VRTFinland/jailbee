@@ -249,6 +249,20 @@ def test_a_brief_snapshot_gap_keeps_an_unanswered_question_set():
     assert _questions(producer) == {key: notice}
 
 
+def test_two_missed_gathers_keep_a_question_set_however_long_apart():
+    # An idle service gathers rarely: elapsed time alone is no lasting absence.
+    from jailbee.state_service.notifications import NotificationProducer
+
+    producer, gathered = NotificationProducer(), Gathered()
+    gathered.push("idle", **QUESTION)
+    producer.observe(gathered.take())
+    [key] = _questions(producer)
+    for minutes in (1, 30):
+        gathered.push_destroyed(at=T0 + timedelta(minutes=minutes))
+        producer.observe(gathered.take())
+    assert key in producer.entries
+
+
 def test_a_same_name_container_with_a_new_uuid_drops_the_old_question_set():
     from jailbee.state_service.notifications import NotificationProducer
 
