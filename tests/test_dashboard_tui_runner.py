@@ -611,7 +611,9 @@ def test_terminal_dismissal_goes_to_the_state_service_for_each_finished_entry(mo
             self.dismissed.append(entry_id)
 
     session.client = Client()
-    session._queue_chosen(session.queue_entry_picker(ids[0]), PickerEntry("Dismiss", "dismiss", "d"))
+    session._queue_chosen(
+        session.queue_entry_picker(ids[0]), PickerEntry("Dismiss", "dismiss", "d")
+    )
     assert session.client.dismissed == [ids[0]]
     session._queue_chosen(session.queue_picker(), PickerEntry("All", QUEUE_DISMISS_FINISHED, "x"))
     assert sorted(session.client.dismissed) == sorted(ids)
