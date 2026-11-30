@@ -306,6 +306,8 @@ export class Dashboard {
             const settle = (reply: AgentSessionReply) => {
                 clearTimeout(timeout)
                 this.agentSessionReplies.delete(request_id)
+                // Settled as refused: a late refusal must not become the global notice.
+                if ("reason" in reply) this.actionRequests.delete(request_id)
                 resolve(reply)
             }
             this.agentSessionReplies.set(request_id, settle)

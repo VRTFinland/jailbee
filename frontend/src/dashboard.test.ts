@@ -306,7 +306,8 @@ describe("Dashboard agent session requests", () => {
             expect(await settled(reply)).toBe("pending")
             await vi.advanceTimersByTimeAsync(1)
             expect(await settled(reply)).toEqual({reason: expect.stringMatching(/timed out/i)})
-            socket.deliver({type: "action_started", v: PROTOCOL_VERSION, request_id: id, entry_id: 5})
+            // A late refusal belongs to the page that sent the request, never the global notice.
+            socket.deliver({type: "action_rejected", v: PROTOCOL_VERSION, request_id: id, reason: "not allowed"})
             expect(dashboard.state.actionNotice).toBeNull()
         } finally {
             vi.useRealTimers()
