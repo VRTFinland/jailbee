@@ -647,6 +647,17 @@ def test_recent_idle_emphasis_and_age_survive_the_snapshot(
     assert rows["alpha-fresh"]["agent_recent_idle"] == "5m"
     assert rows["alpha-mixed"]["agent_recent_idle"] == "7m"
     assert rows["alpha-old"]["agent_recent_idle"] is None
+    # Each card session carries its own emphasis: the card's pill for an idle
+    # session is bright only while that session's last real event is recent.
+    recent = {
+        name: [(s["state"], s["recent_idle"]) for s in row["card"]["sessions"]]
+        for name, row in rows.items()
+    }
+    # Twenty idle sessions; the summary's activity belongs to one of them only.
+    assert recent["alpha-fresh"] == [("idle", True)] + [("idle", False)] * 19
+    assert recent["alpha-mixed"] == [("idle", False), ("idle", True)]
+    assert recent["alpha-old"] == [("idle", False)]
+    assert ("waiting", False) in recent["alpha-waiting"]
     assert set(view["filters"]["active"]["visible"]) == {
         "alpha-waiting",
         "alpha-fresh",
