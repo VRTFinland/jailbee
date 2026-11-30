@@ -667,8 +667,9 @@ def test_protocol_mismatch_on_reconnect_reloads_the_page(server: E2EServer, page
     assert navigations == [f"{server.url}/"], "exactly one automatic document reload is needed"
 
 
+@pytest.mark.parametrize("width", [320, 1280])
 def test_repository_heading_keeps_its_height_when_action_menus_arrive(
-    server: E2EServer, logged_in: Page
+    server: E2EServer, logged_in: Page, width: int
 ) -> None:
     # Menus arrive seconds after the snapshot on a large dashboard. A heading
     # that grows when its menu button appears shifts every card under an
@@ -689,23 +690,27 @@ def test_repository_heading_keeps_its_height_when_action_menus_arrive(
         upstream.on_message(backward)
 
     page.route_web_socket("**/api/ws", connect)
-    server.push(snapshot_of(repo_group("work", container("work-1"))))
+    page.set_viewport_size({"width": width, "height": 800})
+    # A long name with its counts fills a phone-width heading, so the button
+    # would wrap onto a line of its own.
+    repo = "observability-pipeline-staging-eu"
+    server.push(snapshot_of(repo_group(repo, container(f"{repo}-1", repo=repo))))
     page.reload()
-    heading = page.locator('[data-repo="work"] .repo-heading')
-    expect(page.locator('[data-container="work-1"]')).to_be_visible()
+    heading = page.locator(f'[data-repo="{repo}"] .repo-heading')
+    expect(page.locator(f'[data-container="{repo}-1"]')).to_be_visible()
     page.wait_for_function("() => document.fonts.status === 'loaded'")
     for _ in range(250):  # Playwright delivers socket messages only while it waits.
         if held:
             break
         page.wait_for_timeout(20)
     assert held, "the action menus never arrived"
-    card = page.locator('[data-container="work-1"]')
+    card = page.locator(f'[data-container="{repo}-1"]')
     before, card_before = heading.bounding_box(), card.bounding_box()
     for route, message in held:
         route.send(message)
-    menu = page.get_by_role("button", name="Actions for repository work", exact=True)
+    menu = page.get_by_role("button", name=f"Actions for repository {repo}", exact=True)
     expect(menu).to_be_visible()
-    expect(page.get_by_role("button", name="Actions for work-1", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name=f"Actions for {repo}-1", exact=True)).to_be_visible()
     after, card_after = heading.bounding_box(), card.bounding_box()
     assert before is not None and after is not None
     assert card_before is not None and card_after is not None
