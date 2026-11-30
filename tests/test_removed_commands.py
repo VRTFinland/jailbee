@@ -1,5 +1,7 @@
 """Retired command paths: a hit in the removed-command table exits 2 and names the replacement."""
 
+import re
+
 import pytest
 import typer.main
 from typer._click import Command
@@ -25,11 +27,18 @@ def _flat(output: str) -> str:
         (["claude", "park"], "jb claude park", "jb account park"),
         (["claude", "rm", "x", "--yes"], "jb claude rm x", "jb account rm x"),
         (["claude", "group", "ls"], "jb claude group ls", "jb account group ls"),
-        (["claude", "login", "--x"], "jb claude login", "jb account login"),
+        (["claude", "login", "--x"], "jb claude login", "jb account"),
+        (["claude", "login", "me"], "jb claude login me", "jb account"),
         (["claude"], "jb claude", "jb account"),
         (["chrome-pool", "ls"], "jb chrome-pool ls", "jb pool ls"),
         (["chrome-pool", "prune", "--foo"], "jb chrome-pool prune", "jb pool prune"),
-        (["submodule", "checkout", "feat"], "jb submodule checkout feat", "jb branch feat"),
+        (
+            ["submodule", "checkout", "feat", "-b", "x"],
+            "jb submodule checkout feat",
+            "jb branch [BRANCH] --container feat",
+        ),
+        (["submodule", "checkout"], "jb submodule checkout", "jb branch [BRANCH] --container NAME"),
+        (["net", "unregister", "foo"], "jb net unregister foo", "jb repo rm"),
         (["net", "unregister", "--prefix", "p"], "jb net unregister", "jb repo rm"),
         (["net", "install"], "jb net install", "jb setup --yes --only timer"),
         (["gui"], "jb gui", "jb dashboard"),
@@ -63,6 +72,46 @@ def _resolve(path: tuple[str, ...]) -> Command | None:
             return None
         command = commands[word]
     return command
+
+
+_PATH_RE = re.compile(r"`jb ((?:[a-z][a-z-]*)(?: [a-z][a-z-]*)*)")
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["claude", "ls"],
+        ["claude", "use", "alice"],
+        ["claude", "group", "ls"],
+        ["claude", "login"],
+        ["claude", "nonesuch", "x"],
+        ["chrome-pool", "prune"],
+        ["submodule", "checkout", "feat"],
+        ["net", "unregister", "foo"],
+        ["net", "install"],
+        ["gui"],
+    ],
+)
+def test_every_suggested_command_in_a_message_resolves(argv: list[str]) -> None:
+    text = _flat(runner.invoke(app, argv).output)
+    suggestion = text.split("; use ", 1)[1].split(" See ", 1)[0]
+    for chunk in re.findall(r"`([^`]+)`", suggestion):
+        words = [w for w in chunk.split()[1:] if not w.startswith(("-", "["))]
+        # Walk down while words are subcommands; the rest must be arguments.
+        command: Command | None = typer.main.get_command(app)
+        walked = 0
+        for word in words:
+            commands = getattr(command, "commands", None)
+            if commands is None or word not in commands:
+                break
+            command = commands[word]
+            walked += 1
+        assert command is not None
+        assert walked >= 1, chunk
+        if not hasattr(command, "commands"):
+            continue
+        # A group with leftover words means a word was copied that is no command.
+        assert walked == len(words), chunk
 
 
 def test_table_is_not_empty() -> None:

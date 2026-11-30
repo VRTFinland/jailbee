@@ -449,7 +449,11 @@ def validate_global_raw(
             unknown = sorted(set(allow) - known_command_paths())
             if unknown:
                 joined = ", ".join(unknown)
-                raise ValueError(f"unknown remote Jailbee command path(s): {joined}")
+                from jailbee.removed_commands import message
+
+                notes = [m for u in unknown if (m := message(tuple(u.split()), [])) is not None]
+                detail = "".join(f"\n  {n}" for n in notes)
+                raise ValueError(f"unknown remote Jailbee command path(s): {joined}{detail}")
         config._service_storage_pool = service_storage_pool_from_raw(raw)
         return config
     except ValidationError as e:

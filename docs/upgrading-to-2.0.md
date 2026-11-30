@@ -8,15 +8,16 @@ with status 2 and prints the replacement; a removed flag fails with the usual
 ## Removed commands
 
 Running one prints "`jb <old>` was removed in 2.0; use `jb <new>`" and exits 2.
-Arguments after the command word carry over: `jb claude use alice` is answered
-with `jb account use alice`.
+Words after the command carry over only where they still mean the same:
+`jb claude use alice` is answered with `jb account use alice`, but `jb claude
+login` (no such command now) with just `jb account`.
 
 | Removed | Use instead |
 | --- | --- |
 | `jb claude ls`, `use`, `park`, `rm` | `jb account ls`, `use`, `park`, `rm` |
 | `jb claude group …` | `jb account group …` |
 | `jb chrome-pool ls`, `prune` | `jb pool ls`, `prune` (`jb pool ls chrome-profile` for Chrome only) |
-| `jb submodule checkout` | [`jb branch`](commands.md) (note the argument shape: the branch is the positional) |
+| `jb submodule checkout` | [`jb branch`](commands.md) (the old positional was a container: `jb branch [BRANCH] --container NAME`; `-b` is dropped) |
 | `jb net unregister` | `jb repo rm` |
 | `jb net install` | `jb setup --yes --only timer` |
 | `jb gui` | `jb dashboard` (terminal) or `jb serve` (web) |

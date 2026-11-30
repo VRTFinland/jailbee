@@ -2848,7 +2848,8 @@ git checkout main && git branch -D feat/align-smoke
 
 # The old spelling was removed in 2.0 and says what replaces it:
 jailbee submodule checkout feat-submod-align2 -b feat/align-smoke   # expect: exit 2
-# expect: "`jb submodule checkout feat-submod-align2` was removed in 2.0; use `jb branch feat-submod-align2`"
+# expect: "`jb submodule checkout feat-submod-align2` was removed in 2.0; use `jb branch [BRANCH] --container feat-submod-align2`"
+# (the old positional was a container; `-b` is gone)
 ```
 
 ## `jailbee submodule pr push` smoke test
@@ -3771,8 +3772,9 @@ credentials:
    jailbee apply
    ```
 
-   Expected: a warning naming both paths, a hint printing the runnable
-   `credentials.repos` block, then a three-row picker.
+   Expected: a warning naming both paths, a hint naming the local
+   `credentials.group` setting (`jailbee config migrate` moves old
+   per-repo entries there), then a three-row picker.
 
    * **cancel** (or Ctrl-C) → exit 1 with the original refusal text; both
      files still present and byte-identical. Verify with `md5sum` on both

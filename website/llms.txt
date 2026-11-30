@@ -40,7 +40,7 @@ scope.
   Submodules travel with the superproject. `jailbee pr` opens or updates the
   GitHub PR from a container's branch, with the title and body written by the
   in-container Claude — to the project's own standard when the repo states one
-  in `claude.pr_prompt`.
+  in `pr.prompt`.
 - **Host services reach in, opt-in.** A declared forward
   (`host_ports: [{ name: adb, port: 5037 }]`) makes a host service reachable on
   every container's own localhost — an adb server with a phone attached, a

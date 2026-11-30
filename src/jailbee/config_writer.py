@@ -50,8 +50,8 @@ DELETE: Final = _Delete()
 """Sentinel `YamlChange.value` meaning "remove this key".
 
 A sentinel and not `None`, because `None` is a legitimate value: an
-explicit YAML `null` under `credentials.repos.<prefix>` is how a
-repo opts out of every credential group.
+explicit YAML `null` for a key (for example the local `credentials.group`)
+is how a repo opts out of the shared setting.
 """
 
 
