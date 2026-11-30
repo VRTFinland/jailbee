@@ -1,6 +1,7 @@
 """`jailbee agent use|show|--clear` end to end against real config layers, mocked Incus."""
 
 import os
+from typing import Any, NamedTuple
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -425,72 +426,94 @@ def _litellm_on() -> None:
     global_path.write_text(yaml.safe_dump({"litellm": {"enabled": True}}))
 
 
-def _opened(labels, mocker, *args: str):
-    """Run `agent open myrepo-a ARGS`; return the result and what reached Incus."""
+class Opened(NamedTuple):
+    result: Any
+    windows: list[tuple[str, str]]
+    """(window base name, launched command) of each `tmux.open_window`."""
+
+
+def _opened(labels, mocker, *args: str) -> Opened:
+    """Run `agent open myrepo-a ARGS`; return the result and the windows it opened."""
+    from jailbee import tmux
+
     _, incus = labels
     incus.exec.reset_mock()
     incus.exec.return_value = ""
     mocker.patch("jailbee.tmux.ensure_session")
+    spy = mocker.patch("jailbee.tmux.open_window", wraps=tmux.open_window)
     result = runner.invoke(app, ["agent", "open", "myrepo-a", *args])
-    return result, " ".join(str(c) for c in incus.exec.call_args_list)
+    return Opened(result, [(c.args[2], c.args[3]) for c in spy.call_args_list])
+
+
+def _launched(opened: Opened) -> tuple[str, str]:
+    """The one agent window's runner (`claude`/`claude-jb`) and its arguments
+    after the managed-settings flag."""
+    assert opened.result.exit_code == 0, opened.result.output
+    [(window, command)] = opened.windows
+    assert window == "claude"
+    words = command.split()
+    assert words[0] == "exec"
+    settings = "/etc/claude-code/managed-settings.d/50-jailbee.json)"
+    return words[1], " ".join(words[words.index(settings) + 1 :])
 
 
 def test_open_with_agent_claude_jb_launches_claude_jb_in_a_new_window(labels, mocker):
     _litellm_on()
-    result, sent = _opened(labels, mocker, "--agent", "claude-jb")
-    assert result.exit_code == 0, result.output
-    assert "new-window" in sent and "claude-jb" in sent
-    assert sent.count("new-window") == 1
+    assert _launched(_opened(labels, mocker, "--agent", "claude-jb")) == ("claude-jb", "")
 
 
 def test_open_with_agent_claude_overrides_a_claude_jb_label(labels, mocker):
     runner.invoke(app, ["agent", "use", "grok/sonnet", "--container", "myrepo-a"])
-    result, sent = _opened(labels, mocker, "--agent", "claude")
-    assert result.exit_code == 0, result.output
-    assert "new-window" in sent and "claude-jb" not in sent and "-P grok" not in sent
+    assert _launched(_opened(labels, mocker, "--agent", "claude")) == ("claude", "")
 
 
 def test_open_with_the_effective_agent_keeps_its_profile_and_model(labels, mocker):
     _litellm_on()
     runner.invoke(app, ["agent", "use", "grok/sonnet", "--container", "myrepo-a"])
-    result, sent = _opened(labels, mocker, "--agent", "claude-jb")
-    assert result.exit_code == 0, result.output
-    assert "claude-jb" in sent and "-P grok" in sent and "--model sonnet" in sent
+    assert _launched(_opened(labels, mocker, "--agent", "claude-jb")) == (
+        "claude-jb",
+        "-P grok --model sonnet",
+    )
 
 
 @pytest.mark.parametrize("name", ["codex", "nope"])
 def test_open_with_an_unknown_agent_is_an_error_naming_the_choices(labels, mocker, name):
-    result, sent = _opened(labels, mocker, "--agent", name)
-    assert result.exit_code == 1
-    assert "claude, claude-jb" in result.output
-    assert "new-window" not in sent
+    opened = _opened(labels, mocker, "--agent", name)
+    assert opened.result.exit_code == 1
+    assert "choose from: claude, claude-jb" in opened.result.output
+    assert opened.windows == []
 
 
 def test_open_with_claude_jb_needs_litellm(labels, mocker):
-    result, sent = _opened(labels, mocker, "--agent", "claude-jb")
-    assert result.exit_code == 1 and "LiteLLM" in result.output
-    assert "new-window" not in sent
+    opened = _opened(labels, mocker, "--agent", "claude-jb")
+    assert opened.result.exit_code == 1
+    assert "claude-jb needs LiteLLM enabled in this repo" in opened.result.output
+    assert opened.windows == []
 
 
 RESUMED = "0b0e5a0c-6f1d-4c2a-9a59-7f3c2d1e4b5a"
 
 
 def test_open_with_resume_launches_the_adapters_resume_arguments(labels, mocker):
-    result, sent = _opened(labels, mocker, "--resume", RESUMED)
-    assert result.exit_code == 0, result.output
-    assert "new-window" in sent and f"--resume {RESUMED}" in sent
-    assert "claude-jb" not in sent
+    assert _launched(_opened(labels, mocker, "--resume", RESUMED)) == (
+        "claude",
+        f"--resume {RESUMED}",
+    )
 
 
 def test_open_with_resume_and_agent_resumes_with_that_agent(labels, mocker):
     _litellm_on()
-    result, sent = _opened(labels, mocker, "--agent", "claude-jb", "--resume", RESUMED)
-    assert result.exit_code == 0, result.output
-    assert "claude-jb" in sent and f"--resume {RESUMED}" in sent
+    assert _launched(_opened(labels, mocker, "--agent", "claude-jb", "--resume", RESUMED)) == (
+        "claude-jb",
+        f"--resume {RESUMED}",
+    )
 
 
 @pytest.mark.parametrize("session", ["not-a-session", "../x", f"{RESUMED}; rm -rf /"])
 def test_open_refuses_a_session_id_the_agent_cannot_resume(labels, mocker, session):
-    result, sent = _opened(labels, mocker, "--resume", session)
-    assert result.exit_code == 1 and "cannot resume" in result.output
-    assert "new-window" not in sent
+    opened = _opened(labels, mocker, "--resume", session)
+    assert opened.result.exit_code == 1
+    assert f"agent 'claude' cannot resume session {session!r}" in " ".join(
+        opened.result.output.split()
+    )
+    assert opened.windows == []

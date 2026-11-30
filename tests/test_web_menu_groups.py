@@ -55,6 +55,17 @@ def test_grouped_equals_the_terminal_grouping_and_drops_nothing() -> None:
     assert sorted(flattened) == sorted(LEAVES)
 
 
+def test_clear_name_stays_right_after_rename() -> None:
+    # The terminal drops "Clear name" (its Rename prompt clears); the browser
+    # has no such prompt, so grouping keeps the leaf next to Rename.
+    clear = ("Clear name", "rename --clear")
+    leaves = [*LEAVES[:-2], clear, *LEAVES[-2:]]
+    result = grouped(leaves)
+    at = result.index(("Rename…", "rename"))
+    assert result[at + 1] == clear
+    assert result.count(clear) == 1
+
+
 def test_lifecycle_leaves_stay_ungrouped_and_destroy_is_last() -> None:
     result = grouped(LEAVES)
     assert result[-2:] == [("Restart", "restart"), ("Destroy", "destroy")]
