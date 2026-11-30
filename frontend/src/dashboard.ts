@@ -12,6 +12,7 @@ import {
     PROTOCOL_VERSION,
     type ChatAvailability,
     type ActionView,
+    type ActionMenuEntry,
     type ActionMenuItem,
     type MenuSection,
     type BulkVerb,
@@ -54,8 +55,8 @@ export interface DashboardState {
     notificationSettingsPending: boolean
     bulkActions: BulkVerb[]
     actionsDisabled: boolean
-    actionMenus: Record<string, ActionMenuItem[]>
-    repositoryMenus: Record<string, ActionMenuItem[]>
+    actionMenus: Record<string, ActionMenuEntry[]>
+    repositoryMenus: Record<string, ActionMenuEntry[]>
     globalActions: ActionMenuItem[]
     /** Server descriptors for the item `section` paths of every menu above. */
     menuSections: MenuSection[]

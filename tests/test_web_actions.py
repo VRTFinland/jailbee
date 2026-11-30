@@ -13,7 +13,7 @@ from jailbee.remote_ssh.repo_scope import RemoteRepoScope
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from jailbee.web.protocol import PROTOCOL_VERSION
-from tests.web_fakes import FakeSourceFactory, snapshot
+from tests.web_fakes import FakeSourceFactory, flat_items, snapshot
 
 
 def receive(ws, kind):
@@ -92,7 +92,9 @@ def test_egress_view_scoped_rows_opaque_actions_and_network_gate(network):
         ]
         send(ws, "get_action_menus")
         menu = receive(ws, "action_menus")
-        item = next(i for i in menu["containers"]["alpha-one"] if i["label"] == "Egress…")
+        item = next(
+            i for i in flat_items(menu["containers"]["alpha-one"]) if i["label"] == "Egress…"
+        )
         assert item["view"] == "egress"
         send(ws, "get_action_view", request_id="egress", view="egress", name="alpha-one")
         panel = receive(ws, "action_view")
@@ -181,7 +183,7 @@ def test_extra_actions_resolve_opaque_commands_and_obey_unlocks(mounts, orchestr
         send(ws, "auth", token="")
         receive(ws, "hello")
         send(ws, "get_action_menus")
-        items = receive(ws, "action_menus")["containers"]["alpha-one"]
+        items = flat_items(receive(ws, "action_menus")["containers"]["alpha-one"])
         expected = {
             "List snapshots": ["snapshot", "ls", "alpha-one"],
             "Create snapshot": ["snapshot", "create", "alpha-one"],
@@ -293,7 +295,7 @@ def test_web_mount_roots_use_only_web_gathered_kinds_not_ssh(tmp_path, mocker, m
         send(ws, "auth", token="")
         receive(ws, "hello")
         send(ws, "get_action_menus")
-        items = receive(ws, "action_menus")["containers"]["alpha-one"]
+        items = flat_items(receive(ws, "action_menus")["containers"]["alpha-one"])
         labels = {i["label"] for i in items}
         assert "Mount web-data…" in labels, ", ".join(sorted(labels))
         assert "Mount ssh-only…" not in labels
@@ -336,7 +338,7 @@ def test_existing_grant_mount_and_autostart_narrowing_remain_independently_permi
         send(ws, "auth", token="")
         receive(ws, "hello")
         send(ws, "get_action_menus")
-        items = receive(ws, "action_menus")["containers"]["alpha-one"]
+        items = flat_items(receive(ws, "action_menus")["containers"]["alpha-one"])
         expected = {
             "Unmount aws": ["unmount", "--", "aws", "alpha-one"],
             "Cancel autostart…": ["autostart", "cancel", "alpha-one"],
@@ -394,7 +396,7 @@ def test_extra_lifecycle_autostart_and_memory_are_reachable_and_allowlist_filter
         send(ws, "auth", token="")
         receive(ws, "hello")
         send(ws, "get_action_menus")
-        items = receive(ws, "action_menus")["containers"]["alpha-one"]
+        items = flat_items(receive(ws, "action_menus")["containers"]["alpha-one"])
         expected = {
             "Restart with…": ["restart", "--choose-options", "alpha-one"],
             "Profile…": ["autostart", "profile", "--choose", "alpha-one"],
@@ -571,7 +573,7 @@ def test_web_output_and_merge_actions_resolve_policy_checked_streaming_commands(
         send(ws, "auth", token="")
         receive(ws, "hello")
         send(ws, "get_action_menus")
-        items = receive(ws, "action_menus")["containers"]["alpha-one"]
+        items = flat_items(receive(ws, "action_menus")["containers"]["alpha-one"])
         expected = {
             "Update and merge from base (git push --merge)": [
                 "git",
@@ -1270,7 +1272,7 @@ def test_started_runs_are_recorded_on_the_event_loop_not_in_the_worker(mocker):
         receive(ws, "hello")
         send(ws, "question_attention", overlay="other")
         send(ws, "get_action_menus")
-        items = receive(ws, "action_menus")["containers"]["alpha-one"]
+        items = flat_items(receive(ws, "action_menus")["containers"]["alpha-one"])
         restart = next(item for item in items if item["label"] == "Restart")
         send(ws, "run_menu_item", request_id="one", item_id=restart["id"])
         single = receive(ws, "action_started")

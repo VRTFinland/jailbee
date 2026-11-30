@@ -10,6 +10,10 @@ before editing `## Unreleased`.
 
 ### Added
 
+- The web dashboard's container action menus (card, container page and the
+  session view's Container submenu) group Git, PR and Network actions into
+  submenus the way the terminal dashboard does. The browser and server speak
+  protocol version 27 and ship together.
 - `jailbee git fetch`, `checkout`, `pull` and `merge`, and the orchestration
   import, warn when an incoming superproject commit records a submodule commit
   the host does not hold on a ref — typically one rebased or amended after the

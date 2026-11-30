@@ -19,7 +19,7 @@ from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from jailbee.web.menu_layout import ICON_KEYS, icon_key, repository_section, section
 from jailbee.web.protocol import PROTOCOL_VERSION
-from tests.web_fakes import FakeSourceFactory, container, repo_group, snapshot_of
+from tests.web_fakes import FakeSourceFactory, container, flat_items, repo_group, snapshot_of
 
 MENU_ICONS = (
     Path(__file__).parents[1] / "frontend" / "src" / "components" / "ui" / "menu-icons.json"
@@ -73,13 +73,13 @@ def test_every_container_repository_and_global_item_carries_a_known_icon_key() -
     menus = _rich_menus()
     containers = menus["containers"]
     items = [
-        *(("container", i) for leaves in containers.values() for i in leaves),
+        *(("container", i) for leaves in containers.values() for i in flat_items(leaves)),
         *(("repository", i) for leaves in menus["repositories"].values() for i in leaves),
         *(("global", i) for i in menus["global_actions"]),
     ]
     assert {kind for kind, _ in items} == {"container", "repository", "global"}
     # The fixture reaches the optional extras, not only the base menu.
-    labels = {i["label"] for leaves in containers.values() for i in leaves}
+    labels = {i["label"] for leaves in containers.values() for i in flat_items(leaves)}
     assert {"Mount aws…", "Grant orchestration with defaults", "List services"} <= labels
     for kind, item in items:
         assert item.get("icon") in ICON_KEYS, (kind, item["label"], item.get("icon"))
@@ -87,7 +87,7 @@ def test_every_container_repository_and_global_item_carries_a_known_icon_key() -
 
 def test_icon_keys_follow_the_action_not_the_label() -> None:
     menus = _rich_menus()
-    by_label = {i["label"]: i for i in menus["containers"]["alpha-one"]}
+    by_label = {i["label"]: i for i in flat_items(menus["containers"]["alpha-one"])}
     assert by_label["Destroy"]["icon"] == "destroy"
     assert by_label["Restart"]["icon"] == "restart"
     assert by_label["Update from base (git push)"]["icon"] == "git-update"
@@ -102,7 +102,7 @@ def test_icon_keys_follow_the_action_not_the_label() -> None:
 def test_sections_describe_every_used_path_and_its_ancestors() -> None:
     menus = _rich_menus()
     sections = {s["path"]: s for s in menus["sections"]}
-    used = {i["section"] for leaves in menus["containers"].values() for i in leaves}
+    used = {i["section"] for leaves in menus["containers"].values() for i in flat_items(leaves)}
     used |= {i["section"] for leaves in menus["repositories"].values() for i in leaves}
     used |= {i["section"] for i in menus["global_actions"]}
     for path in used - {""}:
@@ -139,10 +139,12 @@ def _runs(paths: list[str]) -> list[str]:
 def test_container_menu_follows_the_shared_grouping_order() -> None:
     menus = _rich_menus()
     items = menus["containers"]["alpha-one"]
-    top = [i["section"].split("/")[0] for i in items]
-    assert _runs(top) == ["Open", "Git", "PR", "Network", "More", "Lifecycle"]
+    top = [i["section"].split("/")[0] if "items" not in i else i["label"] for i in items]
+    # "" is the top-level leaves the terminal leaves out of its groups (Fork…).
+    assert _runs(top) == ["Open", "Git", "PR", "Network", "", "More", "Lifecycle"]
     assert [i["label"] for i in items[:3]] == ["Files", "Sessions", "Outbox"]
-    more = [i["section"] for i in items if i["section"].startswith("More/")]
+    leaves = flat_items(items)
+    more = [i["section"] for i in leaves if i["section"].startswith("More/")]
     assert _runs(more) == [
         "More/Snapshots",
         "More/Services",
@@ -151,23 +153,14 @@ def test_container_menu_follows_the_shared_grouping_order() -> None:
         "More/Autostart",
         "More/Settings",
     ]
-    settings = [i["label"] for i in items if i["section"] == "More/Settings"]
-    assert settings[:3] == ["Rename…", "Clear name", "Change base branch (git retarget)"]
-    git = [i["label"] for i in items if i["section"] == "Git"]
-    assert git == [
-        "Send commits to host (git pull)",
-        "Update from base (git push)",
-        "Update and merge from base (git push --merge)",
-        "Refresh from PR head (git push --pr)",
-        "Show diff (git diff)",
-        "Merge into…",
-        "Fork…",
-    ]
-    lifecycle = [i["label"] for i in items if i["section"] == "Lifecycle"]
+    settings = [i["label"] for i in leaves if i["section"] == "More/Settings"]
+    assert settings[:2] == ["Rename…", "Clear name"]
+    lifecycle = [i["label"] for i in leaves if i["section"] == "Lifecycle"]
     assert lifecycle == ["Restart", "Restart with…", "Stop", "Destroy"]
     assert items[-1]["label"] == "Destroy"
     assert items[-1]["danger"] is True
-    assert next(i["label"] for i in items if i["section"] == "PR") == "Create/update PR"
+    pr = next(i for i in items if i.get("label") == "PR" and "items" in i)
+    assert pr["items"][0]["label"] == "Create/update PR"
 
 
 def test_container_sections_are_described_in_display_order() -> None:

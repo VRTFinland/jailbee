@@ -272,3 +272,12 @@ def commands_disabled_web_config() -> RemoteWebConfig:
     so those messages do not interleave with what they assert on.
     """
     return RemoteWebConfig(commands=RemoteCommandPolicy(mode="disabled"))
+
+
+def flat_items(items):
+    """Menu leaves of a wire menu, with each group's leaves in place of the group."""
+    return [
+        leaf
+        for item in items
+        for leaf in (flat_items(item["items"]) if "items" in item else [item])
+    ]

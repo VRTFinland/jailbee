@@ -14,7 +14,10 @@ browser maps them to bundled Material Symbols through
 
 from __future__ import annotations
 
-from typing import Literal, TypedDict
+from typing import TYPE_CHECKING, Literal, TypedDict
+
+if TYPE_CHECKING:
+    from jailbee.dashboard.menus import MenuItem
 
 
 class SectionSpec(TypedDict):
@@ -341,8 +344,42 @@ _PREFIX_ICONS: tuple[tuple[str, str], ...] = (
     ("apps ", "launch"),
 )
 
+# The icon of each terminal group the container menu nests (labels without the
+# terminal's " →" arrow, which the browser draws itself).
+GROUP_ICONS: dict[str, str] = {
+    "Launch": "launch",
+    "Git": "git",
+    "PR": "pull-request",
+    "Network": "network",
+    "Autostart": "autostart",
+}
+
+
+def grouped(leaves: list[tuple[str, str]]) -> list[MenuItem]:
+    """Container leaves as the terminal dashboard groups them.
+
+    The result is :func:`group_menu_actions` with terminal order and the
+    Network group over every leaf but the lifecycle ones; those stay plain
+    leaves after it (Destroy last) because the browser keeps them one tap away.
+    Presentation only: no leaf is added, dropped or made eligible.
+    """
+    from jailbee.dashboard.menus import group_menu_actions
+
+    body = [leaf for leaf in leaves if section(leaf[1]) != "Lifecycle"]
+    lifecycle = [leaf for leaf in leaves if section(leaf[1]) == "Lifecycle"]
+    result = group_menu_actions(body, include_network=True, terminal_order=True)
+    # The terminal drops "Clear name" (its Rename prompt clears); the browser
+    # has no such prompt, so the leaf stays right after Rename.
+    clear = next((leaf for leaf in body if leaf[1] == "rename --clear"), None)
+    if clear is not None:
+        rename = next((n for n, item in enumerate(result) if item == ("Rename…", "rename")), None)
+        result.insert(len(result) if rename is None else rename + 1, clear)
+    return [*result, *lifecycle]
+
+
 ICON_KEYS: frozenset[str] = frozenset(
     {
+        *GROUP_ICONS.values(),
         *_VERB_ICONS.values(),
         *(icon for _, icon in _PREFIX_ICONS),
         *(spec["icon"] for spec in (*SECTIONS, *REPOSITORY_SECTIONS, *GLOBAL_SECTIONS)),

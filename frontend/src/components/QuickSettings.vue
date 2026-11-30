@@ -16,7 +16,7 @@ import Dialog from "./ui/Dialog.vue"
 import ReaderShortcuts from "./ReaderShortcuts.vue"
 import AccountsView from './AccountsView.vue'
 import type {ActionMenuItem, MenuSection} from "../protocol"
-import {actionMenuEntries, menuRows, type MenuEntry, type MenuSubmenu} from "./ui/menuTree"
+import {actionMenuEntries, flatMenuItems, menuRows, type MenuEntry, type MenuSubmenu} from "./ui/menuTree"
 import type {IconName} from "./ui/material-symbols/paths"
 import MenuRowList from "./MenuRowList.vue"
 import EgressPanel from './EgressPanel.vue'
@@ -98,7 +98,7 @@ const {openView} = useContainerViews()
 // View items (Files, Sessions) open even when commands are disabled; the
 // server then sends nothing else for a container.
 function containerAction(id: string) {
-    const item = containerItems.value.find(entry => entry.id === id)
+    const item = flatMenuItems(containerItems.value).find(entry => entry.id === id)
     if (!dashboard || !item || item.disabled) return
     void close(false)
     if (item.view === 'egress') egressOpen.value = true

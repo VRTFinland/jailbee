@@ -310,10 +310,11 @@ explains the switch; the container menu then offers only **Files** and **Session
 
 Open a container card's action menu, or right-click it on desktop, to start a
 permitted action. The container page has the same menu in its title row. The
-menu opens with **Files**, **Sessions** and **Outbox**, then the **Git** and
-**Pull request** sections, the **Network** and **More** submenus (snapshots,
-services, mounts, orchestration, autostart, rename, credential group, base
-branch), and Restart, Stop and Destroy last. In a session or chat,
+menu opens with **Files**, **Sessions** and **Outbox**, then the **Git**, **PR**
+and **Network** submenus, grouped as in the terminal dashboard (a leaf the
+terminal leaves ungrouped, such as Fork, stays in the menu itself), the **More**
+submenu (snapshots, services, mounts, orchestration, autostart, rename,
+credential group), and Restart, Stop and Destroy last. In a session or chat,
 the ⋮ menu also has a **Container** submenu with the same grouping; it uses the
 card menu's server-owned actions, confirmations and execution path for the
 session's container, and offers only its browser views (Files, Sessions) under a

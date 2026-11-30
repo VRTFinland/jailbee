@@ -45,7 +45,8 @@ from jailbee.state_service.protocol import UserNotification
 # 25 adds disabled menu items, Files/Sessions container view items, and container
 #    view items in a commands-disabled menu.
 # 26 adds the card sync variant to the card settings.
-PROTOCOL_VERSION = 26
+# 27 groups container action menu items: an item is a leaf or a labelled group of leaves.
+PROTOCOL_VERSION = 27
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -173,8 +174,8 @@ class DismissActions(_Message):
 class ActionMenus(_Message):
     type: Literal["action_menus"] = "action_menus"
     disabled: bool
-    containers: dict[str, list[dict[str, str | bool]]] | None = None
-    repositories: dict[str, list[dict[str, str | bool]]] | None = None
+    containers: dict[str, list[dict[str, Any]]] | None = None
+    repositories: dict[str, list[dict[str, Any]]] | None = None
     global_actions: list[dict[str, str | bool]] | None = None
     sections: list[dict[str, str]] | None = None
 
