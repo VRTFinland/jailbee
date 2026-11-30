@@ -274,7 +274,7 @@ def commands_disabled_web_config() -> RemoteWebConfig:
     return RemoteWebConfig(commands=RemoteCommandPolicy(mode="disabled"))
 
 
-def flat_items(items):
+def flat_items(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Menu leaves of a wire menu, with each group's leaves in place of the group."""
     return [
         leaf

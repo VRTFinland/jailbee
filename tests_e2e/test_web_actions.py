@@ -123,6 +123,7 @@ def test_show_diff_opens_expanded_safe_output(
     page.evaluate("profile => localStorage.setItem('jailbee.displayProfile', profile)", profile)
     page.reload()
     page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
+    page.get_by_role("menuitem", name="Git", exact=True).click()
     page.get_by_role("menuitem", name="Show diff (git diff)", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))
     request = server.snapshots.only.runs[0]
@@ -184,6 +185,7 @@ def test_expanded_output_follows_real_overflow_after_append(
     page.set_viewport_size({"width": 390, "height": 844})
     log_in_with_pin(page, server.url, server.pin.current)
     page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
+    page.get_by_role("menuitem", name="Git", exact=True).click()
     page.get_by_role("menuitem", name="Show diff (git diff)", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))
     request = server.snapshots.only.runs[0]

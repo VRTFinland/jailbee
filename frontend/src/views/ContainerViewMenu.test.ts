@@ -1,0 +1,80 @@
+import {config, flushPromises} from "@vue/test-utils"
+config.global.stubs.DialogPortal = {template: '<slot />'}
+import {mount} from "@vue/test-utils"
+import {beforeEach, describe, expect, it, vi} from "vitest"
+import {createMemoryHistory} from "vue-router"
+import {updateSettings} from "../settings"
+import {setToken} from "../api"
+import {createAppRouter} from "../router"
+import {withDashboardMode} from "../test-http"
+import {DASHBOARD, Dashboard} from "../dashboard"
+import {PROTOCOL_VERSION, type ActionMenuEntry} from "../protocol"
+import type {SocketHandlers} from "../socket"
+import {MENU_SECTIONS} from "../test-fixtures"
+import ContainerView from "./ContainerView.vue"
+
+const sessions = {container: "alpha-1", repo: "alpha", sessions: []}
+
+async function mountWithMenu(containers: Record<string, ActionMenuEntry[]>, disabled = false) {
+    updateSettings({liveSessionsOnly: false, openOnlyLiveSession: false, showTitleBar: true})
+    let handlers!: SocketHandlers
+    const send = vi.fn()
+    const dashboard = new Dashboard(h => {
+        handlers = h
+        return {start() {}, stop() {}, send}
+    })
+    dashboard.start()
+    handlers.onMessage({type: "action_menus", v: PROTOCOL_VERSION, disabled, sections: MENU_SECTIONS, containers})
+    setToken("tok")
+    const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(new Response(JSON.stringify(sessions), {status: 200, headers: {"Content-Type": "application/json"}})))
+    vi.stubGlobal("fetch", withDashboardMode(fetchMock))
+    const router = createAppRouter(createMemoryHistory())
+    await router.push("/")
+    await router.push("/containers/alpha-1")
+    await router.isReady()
+    const wrapper = mount(ContainerView, {global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+    await flushPromises()
+    return {wrapper, send}
+}
+
+const buttons = (root: ParentNode) => [...root.querySelectorAll<HTMLElement>("button")]
+const press = async (root: ParentNode, label: string) => {
+    buttons(root).find(button => button.textContent?.trim() === label)!.click()
+    await flushPromises()
+}
+
+beforeEach(() => { document.body.innerHTML = "" })
+
+describe("the container page's single title bar menu", () => {
+    it("is the only menu trigger in the title bar and the container actions trigger is gone", async () => {
+        const {wrapper} = await mountWithMenu({"alpha-1": [{id: "restart-title", label: "Restart", section: "Lifecycle", danger: false}]})
+        expect(wrapper.findAll("header [aria-haspopup]")).toHaveLength(1)
+        expect(wrapper.find('[aria-label="Actions for alpha-1"]').exists()).toBe(false)
+        wrapper.unmount()
+    })
+
+    it("starts with a Container submenu whose grouped actions run when selected", async () => {
+        const {wrapper, send} = await mountWithMenu({"alpha-1": [
+            {id: "sessions", label: "Sessions", section: "Open", danger: false, view: "sessions"},
+            {label: "Git", icon: "git", items: [{id: "pull-id", label: "Send commits", section: "", danger: false}]},
+            {id: "restart-title", label: "Restart", section: "Lifecycle", danger: false},
+        ]})
+        await wrapper.get("header [aria-haspopup]").trigger("click")
+        await flushPromises()
+        const first = wrapper.get('[role="dialog"] button.menu-row').element
+        expect(first?.textContent?.trim()).toBe("Container")
+        await press(wrapper.element, "Container")
+        await press(wrapper.element, "Git")
+        await press(wrapper.element, "Send commits")
+        expect(send).toHaveBeenCalledWith(expect.objectContaining({type: "run_menu_item", item_id: "pull-id"}))
+        wrapper.unmount()
+    })
+
+    it("offers no Container submenu when the server sends no container actions", async () => {
+        const {wrapper} = await mountWithMenu({}, true)
+        await wrapper.get("header [aria-haspopup]").trigger("click")
+        await flushPromises()
+        expect(document.querySelector('[data-action="container-actions"]')).toBeNull()
+        wrapper.unmount()
+    })
+})

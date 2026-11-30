@@ -309,7 +309,7 @@ explains the switch; the container menu then offers only **Files** and **Session
 `orchestration` unlocks still apply. There is no free-form web command line.
 
 Open a container card's action menu, or right-click it on desktop, to start a
-permitted action. The container page has the same menu in its title row. The
+permitted action. On the container page the single title bar menu starts with a **Container** submenu holding the same actions. The
 menu opens with **Files**, **Sessions** and **Outbox**, then the **Git**, **PR**
 and **Network** submenus, grouped as in the terminal dashboard (a leaf the
 terminal leaves ungrouped, such as Fork, stays in the menu itself), the **More**

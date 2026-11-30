@@ -232,7 +232,7 @@ and desktop drawers use the shared level-2 elevation in light/dark. Under
   A pending question with no entry yet still counts as a waiting question.
 - The front page supplies `ContainerFilter` in the title bar's default slot:
   a labelled icon-and-word menu using the same browser preference as the View
-  controls in QuickSettings. Other pages leave that slot empty. QuickSettings puts context rows first, then
+  controls in QuickSettings. Other pages leave that slot empty; the title bar has exactly one menu, QuickSettings, and a container page (`context="container"`) contributes a leading Container submenu to it instead of a container actions trigger. QuickSettings puts context rows first, then
   plain Keyboard shortcuts and Settings rows. Reader context is three recent live
   sessions (browser-local history, activity fallback), More sessions grouped by
   waiting/working/idle with a waiting badge, and Jump to. In-place submenus have

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import ContainerActions from "../components/ContainerActions.vue"
 import TitleBar from "../components/TitleBar.vue"
 import {computed, nextTick, ref, watch} from "vue"
 import {useRoute, useRouter} from "vue-router"
@@ -151,7 +150,7 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
 
 <template>
     <div>
-        <TitleBar @readable-top="readableTop = $event" :title="name" :crumbs="crumbs"><ContainerActions :name="name" /></TitleBar>
+        <TitleBar @readable-top="readableTop = $event" :title="name" :crumbs="crumbs" context="container" :container="name" />
         <div class="page">
             <IconButton v-if="fileRoot" icon="folder" :disabled="fileRoot.state !== 'Running' || !fileRoot.path" :label="fileRoot.state !== 'Running' ? 'Browse files (container stopped)' : !fileRoot.path ? 'Browse files (repository directory unavailable)' : 'Browse files'" @click="openFiles" />
             <p v-if="info?.child" class="parent">
