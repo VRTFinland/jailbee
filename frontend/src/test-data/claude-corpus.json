@@ -220,6 +220,7 @@
   "/api/repos/toy/sessions/claude/00000001-0000-4000-8000-000000000001?meta=collapsed": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "no_live_session",
@@ -530,6 +531,7 @@
   "/api/repos/toy/sessions/claude/00000001-0000-4000-8000-000000000001?meta=hidden": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "no_live_session",
@@ -814,6 +816,7 @@
   "/api/repos/toy/sessions/claude/00000001-0000-4000-8000-000000000001?meta=shown": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "no_live_session",
@@ -1139,6 +1142,7 @@
   "/api/repos/toy/sessions/claude/00000002-0000-4000-8000-000000000002?meta=collapsed": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "no_live_session",
@@ -1194,6 +1198,7 @@
   "/api/repos/toy/sessions/claude/00000002-0000-4000-8000-000000000002?meta=hidden": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "no_live_session",
@@ -1249,6 +1254,7 @@
   "/api/repos/toy/sessions/claude/00000002-0000-4000-8000-000000000002?meta=shown": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "no_live_session",
@@ -1316,6 +1322,7 @@
   "/api/repos/toy/sessions/claude/00000003-0000-4000-8000-000000000003/subagents/a0000000000000001?meta=collapsed": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "unsupported_agent",
@@ -1386,6 +1393,7 @@
   "/api/repos/toy/sessions/claude/00000003-0000-4000-8000-000000000003/subagents/a0000000000000001?meta=hidden": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "unsupported_agent",
@@ -1456,6 +1464,7 @@
   "/api/repos/toy/sessions/claude/00000003-0000-4000-8000-000000000003/subagents/a0000000000000001?meta=shown": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "unsupported_agent",
@@ -1537,6 +1546,7 @@
   "/api/repos/toy/sessions/claude/00000003-0000-4000-8000-000000000003?meta=collapsed": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "no_live_session",
@@ -1639,6 +1649,7 @@
   "/api/repos/toy/sessions/claude/00000003-0000-4000-8000-000000000003?meta=hidden": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "no_live_session",
@@ -1728,6 +1739,7 @@
   "/api/repos/toy/sessions/claude/00000003-0000-4000-8000-000000000003?meta=shown": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "no_live_session",
@@ -1845,6 +1857,7 @@
   "/api/repos/toy/sessions/claude/00000004-0000-4000-8000-000000000004?meta=collapsed": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "no_live_session",
@@ -1900,6 +1913,7 @@
   "/api/repos/toy/sessions/claude/00000004-0000-4000-8000-000000000004?meta=hidden": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "no_live_session",
@@ -1955,6 +1969,7 @@
   "/api/repos/toy/sessions/claude/00000004-0000-4000-8000-000000000004?meta=shown": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "no_live_session",
@@ -2025,6 +2040,7 @@
   "/api/repos/toy/sessions/claude/00000005-0000-4000-8000-000000000005?meta=collapsed": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "no_live_session",
@@ -2099,6 +2115,7 @@
   "/api/repos/toy/sessions/claude/00000005-0000-4000-8000-000000000005?meta=hidden": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "no_live_session",
@@ -2173,6 +2190,7 @@
   "/api/repos/toy/sessions/claude/00000005-0000-4000-8000-000000000005?meta=shown": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "no_live_session",

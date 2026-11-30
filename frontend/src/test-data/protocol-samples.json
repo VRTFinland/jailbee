@@ -435,6 +435,7 @@
   "content_blocks": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "no_live_session",
@@ -509,6 +510,7 @@
   "long_question": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "no_live_session",
@@ -565,6 +567,7 @@
   "malformed_latest": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "no_live_session",
@@ -621,6 +624,7 @@
   "no_questions_latest": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "no_live_session",
@@ -677,6 +681,7 @@
   "one_question": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "no_live_session",
@@ -733,6 +738,7 @@
   "questions": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "no_live_session",
@@ -789,6 +795,7 @@
   "shared_message": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "no_live_session",
@@ -862,6 +869,7 @@
   "shared_message_tool": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "no_live_session",
@@ -1460,6 +1468,7 @@
  "transcript": {
   "agent": "claude",
   "agent_state": null,
+  "awaiting_transcript": false,
   "chat": {
    "available": false,
    "code": "no_live_session",
