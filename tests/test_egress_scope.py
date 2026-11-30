@@ -91,7 +91,7 @@ def test_adding_entry_rejects_explicit_local_empty_reset(tmp_path, monkeypatch):
     assert path.read_text() == "egress_allow: []\n"
 
 
-def test_effective_entries_ignore_legacy_rows_since_2_0(make_cfg, db_session, frozen_now, tmp_path):
+def test_effective_entries_apply_legacy_rows_until_migrated(make_cfg, db_session, frozen_now, tmp_path):
     from jailbee.db.models import EgressOverride
 
     cfg = make_cfg(tmp_path / "myrepo").model_copy(update={"egress_allow": ["c.org"]})
@@ -100,7 +100,7 @@ def test_effective_entries_ignore_legacy_rows_since_2_0(make_cfg, db_session, fr
     )
     db_session.commit()
     entries = egress_scope.effective_repo_entries(cfg, db_session)
-    assert entries == ["c.org"]
+    assert entries == ["c.org", "old.org"]
 
 
 def test_classify_labels_config_local_and_legacy(
@@ -223,7 +223,7 @@ def test_extra_acl_name_is_deterministic():
     assert egress_scope.extra_acl_name(long) == egress_scope.extra_acl_name(long)
 
 
-def test_effective_repo_entries_leave_out_unmigrated_rows(
+def test_effective_repo_entries_append_unmigrated_rows_after_config(
     db_session, make_cfg, tmp_path, frozen_now
 ):
     cfg = make_cfg(tmp_path / "myrepo", egress_allow=["github.com"])
@@ -231,7 +231,16 @@ def test_effective_repo_entries_leave_out_unmigrated_rows(
 
     entries = egress_scope.effective_repo_entries(cfg, db_session)
 
-    assert entries == ["github.com"]
+    assert entries == ["github.com", "nexus.corp:443"]
+
+
+def test_effective_repo_entries_dedupe_a_row_already_in_config(
+    db_session, make_cfg, tmp_path, frozen_now
+):
+    cfg = make_cfg(tmp_path / "myrepo", egress_allow=["github.com"])
+    _add_legacy_extra(db_session, cfg.container_prefix, "github.com", now=frozen_now)
+
+    assert egress_scope.effective_repo_entries(cfg, db_session) == ["github.com"]
 
 
 def test_effective_repo_entries_drop_duplicate_config_entries(db_session, make_cfg, tmp_path):

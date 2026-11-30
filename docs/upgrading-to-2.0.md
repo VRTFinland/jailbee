@@ -84,9 +84,10 @@ a container, is unchanged.
 
 Three per-repo settings that 1.x still read from their old homes are now
 errors, so a token, a credential group or an allowed host is never dropped
-silently:
+silently. The two `global.yaml` keys are no longer read; the egress rows are
+still applied until migrated, and 2.1.0 removes them:
 
-| No longer read | Moves to | `config migrate` id |
+| Old home | Moves to | `config migrate` id |
 | --- | --- | --- |
 | `github.api_tokens` in `global.yaml` | `github.token` in the repo's host-local file | `github-api-tokens` |
 | `credentials.repos` in `global.yaml` | `credentials.group` in the repo's host-local file | `credentials-repos` |
@@ -98,7 +99,9 @@ that loads a repo's config exits 1 naming the repo's rows until they are moved,
 and `jailbee doctor` lists them under "pending config migrations". They are
 reported there, not by `load_config`, because loading a config reads no
 database (the dashboards load every repo's config on each refresh, and a
-container has no state database). Nothing is applied from the old rows in 2.0.
+container has no state database). Until they are moved the rows stay in the
+allowlist, so the egress refresh timer, which loads no config through the CLI,
+keeps their hosts.
 
 Run `jailbee config migrate` to preview the move and `jailbee config migrate
 --apply` to write it (existing files are kept as `.bak`; conflicts are reported

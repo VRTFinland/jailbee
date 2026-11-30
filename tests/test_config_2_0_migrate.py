@@ -138,7 +138,9 @@ def _add_row(entry: str, prefix: str = "myrepo") -> None:
         session.commit()
 
 
-def test_egress_rows_are_no_longer_applied(host, db_session, frozen_now):
+def test_egress_rows_stay_applied_until_migrated(host, db_session, frozen_now):
+    """The refresh timer loads no CLI guard, so dropping the rows would remove
+    their hosts one tick after the upgrade; they apply until 2.1 removes the table."""
     from jailbee import egress_scope
     from jailbee.db.models import EgressOverride
 
@@ -148,7 +150,7 @@ def test_egress_rows_are_no_longer_applied(host, db_session, frozen_now):
 
     cfg = load_config(repo_cfg)
 
-    assert "old.org" not in egress_scope.effective_repo_entries(cfg, db_session)
+    assert "old.org" in egress_scope.effective_repo_entries(cfg, db_session)
 
 
 def test_egress_rows_are_reported_when_the_cli_loads_the_repo(host, capsys):
@@ -165,6 +167,46 @@ def test_egress_rows_are_reported_when_the_cli_loads_the_repo(host, capsys):
     assert "old.org" in err
     assert "jailbee config migrate" in err
     assert "upgrading-to-2.0" in err
+    assert "still applied" in err
+    assert "Config uses keys" not in err
+    assert "`egress overrides" not in err
+
+
+def test_retired_keys_and_egress_rows_are_one_report(host, capsys):
+    from jailbee import cli
+
+    repo_cfg, gpath = host
+    _write_global(gpath, {"credentials": {"repos": {"myrepo": "team"}}})
+    _add_row("old.org")
+
+    with pytest.raises(typer.Exit) as exit_:
+        cli._load_or_exit(repo_cfg)
+
+    assert exit_.value.exit_code == 1
+    err = " ".join(capsys.readouterr().err.split())
+    assert "credentials.repos" in err
+    assert "old.org" in err
+    assert err.count("upgrading-to-2.0") == 1
+
+
+def test_doctor_runs_past_egress_rows_and_reports_them(host, mocker):
+    from typer.testing import CliRunner
+
+    from jailbee import cli, doctor
+
+    repo_cfg, _ = host
+    _add_row("old.org")
+    mocker.patch("jailbee.incus.Incus")
+    mocker.patch(
+        "jailbee.doctor.run_checks",
+        side_effect=lambda *a, **k: doctor._check_pending_migrations(),
+    )
+
+    result = CliRunner().invoke(cli.app, ["doctor", "--config", str(repo_cfg)])
+
+    out = " ".join(result.output.split())
+    assert "pending config migrations" in out
+    assert "egress-db-rows" in out
 
 
 def test_egress_rows_of_another_repo_do_not_block_this_one(host):

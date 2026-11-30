@@ -59,16 +59,22 @@ class RetiredKey:
 
 @dataclass(frozen=True)
 class RetiredHit:
-    """One retired key found in one file."""
+    """One retired key found in one file.
+
+    `record` marks a database record rather than a config key: `key` is then
+    prose naming the records, shown unquoted.
+    """
 
     file: str
     key: str
     fix: str
     migratable: bool = False
+    record: bool = False
 
     def line(self) -> str:
         note = f" ({MIGRATE_NOTE})" if self.migratable else ""
-        return f"{self.file}: `{self.key}` — {self.fix}{note}"
+        key = self.key if self.record else f"`{self.key}`"
+        return f"{self.file}: {key} — {self.fix}{note}"
 
 
 RawCheck = Callable[[Mapping[str, object], Layer], Iterable[RetiredKey]]
@@ -234,19 +240,33 @@ RETIRED_KEYS: tuple[RetiredKey, ...] = (
 
 # Repo-scope egress overrides in state.sqlite are reported where a database is
 # at hand, not here: see `egress_scope.legacy_egress_hits` (the CLI's config
-# load and `jb doctor` call it). A raw-layer check cannot see the database.
+# load and `jb doctor` call it). A raw-layer check cannot see the database;
+# `RetiredConfigError.prefix` lets the CLI add them to the same report.
 
 
 class RetiredConfigError(ConfigError):
-    """Config holds retired keys; `hits` lists every one found."""
+    """Config holds retired keys; `hits` lists every one found.
 
-    def __init__(self, hits: Sequence[RetiredHit]) -> None:
+    `prefix` is the repo's container prefix when the load knew it, so the CLI
+    can add the repo's state-database hits to this one report.
+    """
+
+    def __init__(self, hits: Sequence[RetiredHit], *, prefix: str | None = None) -> None:
         self.hits = tuple(hits)
+        self.prefix = prefix
         listed = "\n".join(f"  {hit.line()}" for hit in self.hits)
-        super().__init__(
-            "Config uses keys JailBee 2.0 no longer reads. Fix each of them:\n"
-            f"{listed}\nSee {UPGRADE_URL}"
-        )
+        has_keys = any(not hit.record for hit in self.hits)
+        has_records = any(hit.record for hit in self.hits)
+        if has_keys and has_records:
+            head = (
+                "Config uses keys JailBee 2.0 no longer reads, and the state database "
+                "holds settings to move."
+            )
+        elif has_records:
+            head = "The state database holds settings JailBee 2.1 drops."
+        else:
+            head = "Config uses keys JailBee 2.0 no longer reads."
+        super().__init__(f"{head} Fix each of them:\n{listed}\nSee {UPGRADE_URL}")
 
 
 def retired_hits(raw: Mapping[str, object], *, layer: Layer, file: str) -> list[RetiredHit]:
@@ -262,20 +282,26 @@ def repo_hits(repo_root: Path) -> list[RetiredHit]:
     return [hit for check in REPO_CHECKS for hit in check(repo_root)]
 
 
-def raise_retired(hits: Sequence[RetiredHit]) -> None:
+def raise_retired(hits: Sequence[RetiredHit], *, prefix: str | None = None) -> None:
     """Raise one `RetiredConfigError` listing `hits`; nothing when empty."""
     if hits:
-        raise RetiredConfigError(hits)
+        raise RetiredConfigError(hits, prefix=prefix)
 
 
 def check_layers(
-    layers: Iterable[tuple[Layer, str, Mapping[str, object]]], repo_root: Path | None = None
+    layers: Iterable[tuple[Layer, str, Mapping[str, object]]],
+    repo_root: Path | None = None,
+    *,
+    prefix: str | None = None,
 ) -> None:
-    """Scan `(layer, file, raw)` layers and the repo root; raise once for all hits."""
+    """Scan `(layer, file, raw)` layers and the repo root; raise once for all hits.
+
+    `prefix`, the repo's container prefix when known, is carried on the error.
+    """
     hits = repo_hits(repo_root) if repo_root is not None else []
     for layer, file, raw in layers:
         hits.extend(retired_hits(raw, layer=layer, file=file))
-    raise_retired(hits)
+    raise_retired(hits, prefix=prefix)
 
 
 def _check_agents_spelling(

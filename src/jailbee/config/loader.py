@@ -587,6 +587,7 @@ def load_config_from_layers(
             ("local", local_from, local_raw),
         ),
         _derive_repo_root(path),
+        prefix=prefix,
     )
     host_raw, global_for_merge = _split_host_keys(global_raw)
     _check_agents_spelling(global_for_merge, repo_raw, default_global_config_path(), path)

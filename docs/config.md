@@ -271,9 +271,9 @@ this repo's `claude-jb` (merged per route field and profile tier, not appended).
 ### Migrating older per-repo settings
 
 JailBee 2.0 no longer reads `github.api_tokens` or `credentials.repos` in
-`global.yaml`, nor repo-scoped egress overrides stored in `state.sqlite`.
-Each is reported as an error until moved, so no token, credential group or
-allowed host is dropped silently. `jailbee config migrate` previews the move
+`global.yaml`. Repo-scoped egress overrides stored in `state.sqlite` are still
+applied until migrated; 2.1.0 removes them. Each is reported as an error until
+moved, so no token, credential group or allowed host is dropped silently. `jailbee config migrate` previews the move
 without writing anything. Review the diff, then pass `--apply` to write it. It
 moves `github.api_tokens` entries to each repo's local `github.token`,
 `credentials.repos` entries to the local `credentials.group`, and the
@@ -284,7 +284,8 @@ migration, run `jailbee apply` in affected repos to apply egress changes.
 
 The egress rows are reported when a command loads the repo's config (the
 database is read there, not by `load_config`) and by `jailbee doctor`; the
-command exits 1 until they are migrated. These three moves and the
+command exits 1 until they are migrated. The ACL keeps their hosts meanwhile,
+including on the egress refresh timer. These three moves and the
 `egress_override` table are removed in 2.1.0 (`CONFIG_MIGRATE_REMOVAL_VERSION`);
 upgrade through 2.0 first. See [Upgrading to 2.0](upgrading-to-2.0.md#config-migrate).
 
