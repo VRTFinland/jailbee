@@ -58,11 +58,7 @@ from jailbee.config.models_orchestration import (
     build_view,
     peel_agents_runner,
 )
-from jailbee.config.retired import (
-    _check_agents_spelling,
-    _check_pull_migration,
-    _check_retired_keys,
-)
+from jailbee.config.retired import _check_agents_spelling, check_layers
 from jailbee.config.root import Config
 from jailbee.constants import LEGACY_REMOVAL_VERSION
 from jailbee.git import DEFAULT_REMOTE, detect_default_branch, detect_upstream_remote
@@ -608,7 +604,6 @@ def _build_config_from_dict(
     except (ConfigError, ValidationError) as e:
         raise ConfigError(f"Config validation failed in {label}:\n{e}") from e
     raw = resolve_browsers_raw(raw)
-    _check_retired_keys(raw)
     try:
         cfg = Config.model_validate(raw, context={"repo_layer": repo_layer})
     except ValidationError as e:
@@ -754,8 +749,8 @@ def load_config_from_text(text: str, path: Path) -> Config:
     """Build a validated Config from repo-config YAML *text*.
 
     Identical to `load_config_unsanitized` except the repo layer comes from
-    `text` instead of from disk: same host-key split, retired-key check, pull
-    migration check, `github` placement restriction, global deep-merge, and token
+    `text` instead of from disk: same host-key split, retired-key check,
+    `github` placement restriction, global deep-merge, and token
     checks. `path` is used only to derive `repo_root` and to label errors — the
     file at `path` is never read and need not exist.
 
@@ -807,7 +802,7 @@ def load_config_from_layers(
     """Build a validated `Config` from two already-parsed raw layers.
 
     Every rule `_load_config_from_repo_raw` applies also applies here — the
-    retired-key check, the pull and agents migration checks, the `github`
+    retired-key check, the agents spelling check, the `github`
     and credential-group placement restrictions, the deep merge, the 0600
     token-permission check — because this *is* that function's body. The
     only difference is that `global_raw` is supplied rather than read, so
@@ -840,18 +835,31 @@ def load_config_from_layers(
     # validates a staged copy of `layer_set.global_path` — so the caller may
     # name where it really came from, and every message about it says so.
     global_from = global_origin or str(default_global_config_path())
-    _check_retired_keys(global_raw)
+    # The local layer's file is named by the prefix, which only the global and
+    # repo layers can set; read it now so all three are checked for retired
+    # keys before anything else reads them.
+    prefix = derive_prefix({**_split_host_keys(global_raw)[1], **repo_raw}, path)
+    local_path = local_config_path(prefix) if _PREFIX_RE.match(prefix) else None
+    if local_raw is None:
+        local_raw = _read_yaml_or_empty(local_path) if local_path is not None else {}
+    local_from = local_origin or str(local_path)
+    check_layers(
+        (
+            ("global", global_from, global_raw),
+            ("repo", origin, repo_raw),
+            ("local", local_from, local_raw),
+        ),
+        _derive_repo_root(path),
+    )
     global_raw, folded = normalize_credentials_key(global_raw, global_from)
     if emit_hint and folded:
         _warn_legacy_credentials_block(global_from)
     host_raw, global_for_merge = _split_host_keys(global_raw)
-    _check_retired_keys(repo_raw)
     if emit_hint:
         _warn_legacy_chrome_layers([(global_from, global_for_merge), (origin, repo_raw)])
     global_for_merge, repo_raw = _fold_legacy_pr_layers(
         [(global_from, global_for_merge), (origin, repo_raw)], emit_hint=emit_hint
     )
-    _check_pull_migration(global_for_merge, repo_raw, default_global_config_path(), path)
     _check_agents_spelling(global_for_merge, repo_raw, default_global_config_path(), path)
     # `agents.default_runner` is not an agent: peel it off each layer before the merge.
     global_for_merge, global_runner = peel_agents_runner(global_for_merge, global_from)
@@ -931,12 +939,6 @@ def load_config_from_layers(
     if isinstance(global_apps, dict) and isinstance(repo_apps, dict):
         merged["apps"] = merge_apps_raw(global_apps, repo_apps)
 
-    prefix = derive_prefix(merged, path)
-    local_path = local_config_path(prefix) if _PREFIX_RE.match(prefix) else None
-    if local_raw is None:
-        local_raw = _read_yaml_or_empty(local_path) if local_path is not None else {}
-    local_from = local_origin or str(local_path)
-    _check_retired_keys(local_raw)
     local_overlay, local_creds = split_local_raw(local_raw, local_from)
     local_overlay, local_runner = peel_agents_runner(local_overlay, local_from)
     local_litellm = local_litellm_overlay(local_raw, local_from)

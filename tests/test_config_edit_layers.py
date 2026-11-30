@@ -436,8 +436,8 @@ def opened(tmp_path, monkeypatch, mocker):
 @pytest.mark.parametrize("layer", ["repo", "global", "local"])
 def test_validate_runner_model_edits_in_each_layer(opened, layer):
     got = opened()
-    agent = YamlChange(("orchestration", "default_runner", "agent"), "claude")
-    path = ("orchestration", "default_runner", "model")
+    agent = YamlChange(("agents", "default_runner", "agent"), "claude")
+    path = ("agents", "default_runner", "model")
     assert layers.validate(got, layer, [agent, YamlChange(path, "sonnet[1m]")]) is None
     error = layers.validate(got, layer, [agent, YamlChange(path, "sonnet[2m]")])
     assert error is not None
@@ -640,7 +640,7 @@ def test_validate_global_runner_fields_enforces_runner_constraints(tmp_path):
     """The flattened editor fields still validate as one nested Runner."""
     global_path = _write(
         tmp_path / "global.yaml",
-        "orchestration:\n  default_runner:\n    agent: claude\n    profile: custom\n",
+        "agents:\n  default_runner:\n    agent: claude\n    profile: custom\n",
     )
     got = layers.read_layers(tmp_path / "repo" / "config.yaml", global_path)
 

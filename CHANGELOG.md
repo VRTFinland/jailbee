@@ -34,9 +34,7 @@ before editing `## Unreleased`.
   becomes a full-height bottom sheet on phones. Folder listings include hidden
   file controls and symlink targets. Reads use the container user and existing
   repository scope, with configurable view, download and listing limits under
-  `remote.web.files`. Existing explicit `files: false` / `true` settings remain
-  accepted with a deprecation warning and map to `files.enabled` with default
-  limits, preserving explicit denials
+  `remote.web.files`
   ([#184](https://github.com/VRTFinland/jailbee/issues/184)).
 - The web dashboard runs policy-filtered container, repository and bulk actions
   through the shared state service, with command questions, live output and a
@@ -426,11 +424,10 @@ before editing `## Unreleased`.
   SSH) which runs `jailbee agent use` as a two-step picker (profile, then tier,
   the current choice marked), and the repo row shows the effective agent as
   `profile/model` (`claude/opus`, `codex`; in parentheses, `(grok)`, while only the legacy launch applies).
-  `orchestration.default_runner` stays as a deprecated alias. **Behaviour
-  change for alias users:** `orchestration.default_runner` used to affect only
-  spawned children; as an alias it now sets the runner of every container's
-  autostart, relaunch and refresh too, so move it to a children-only profile
-  `default_runner` if that is not wanted. A `claude-jb` default is ignored (with
+  It replaces `orchestration.default_runner`, which no longer loads: that key
+  affected only spawned children, so move it to `agents.default_runner` for
+  every container or to a profile's `default_runner` to keep it children-only.
+  A `claude-jb` default is ignored (with
   a warning) while `litellm.enabled` is off. `jailbee config edit` shows the key
   as its own fields rather than as an agent.
   One container can override the repo default: `jailbee agent use PROFILE[/MODEL] --container NAME`

@@ -61,7 +61,6 @@ EXPECTED_SURFACE = frozenset(
         "TerminalKittyConfig",
         "_HOST_LEVEL_KEYS",
         "_build_config_from_dict",
-        "_check_retired_keys",
         "_columns_already_sanitized",
         "_default_shared_caches",
         "_kitty_terminfo_candidates",

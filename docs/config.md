@@ -1831,7 +1831,7 @@ to share" rule, and a worked example live in
 | `prompt_args` | string \| null | preset | Arguments appended to `command` (joined with one space) when the agent is the [primary agent](#primary_agent) and a `jailbee new --prompt` is pending. Run in a shell; the prompt text is in the file `$JAILBEE_INITIAL_PROMPT_FILE` — read it from the environment, never interpolate it. Presets set it for `claude`, `codex` and `opencode`; unset means the agent cannot take an initial prompt and `--prompt` is refused (exit 2). The presets pass the prompt as a bare argument, so a prompt starting with `-` may be read as an option by the agent CLI and lost; start prompts with text. See [agents.md](agents.md#primary-agent-and-initial-prompt). |
 | `headless` | string \| null | preset | One-shot command line `jailbee pr push` runs to write PR text (see [`pr`](#pr)): run in a `bash -lc` login shell in the repo directory, with the prompt in `$JAILBEE_PR_PROMPT` and the model (empty when none applies) in `$JAILBEE_PR_MODEL`. Read both from the environment — never interpolate them. `$JAILBEE_PR_SESSION` carries a fresh UUID an agent may use as its session id, so a timed-out run's transcript can be named. Presets set it for `claude`, `codex`, `gemini` and `opencode`; `aider` and `grok` have none. |
 | `skills_dir` | string \| null | preset | Container-side directory the agent reads user-level skills from (`~/.codex/skills`, …). When set and covered by a `shared` mount, `jailbee new`/`apply` copy the bundled jailbee skills into the shared copy of it — see [the bundled skills](agents.md#10-the-bundled-jailbee-skills). The four skill-capable presets set it; leave unset for an agent with no skills mechanism. Rejected at load if empty or carrying a `.` / `..` segment — the value is joined onto a host-side path. |
-| `install_jailbee_skills` | bool | `true` | `false` keeps this agent's shared skills directory untouched by jailbee's bundled skills. Does nothing when `skills_dir` is unset or no `shared` mount covers it. A disabled agent gets nothing either way. The pre-1.0 `claude.install_gie_skills` name was retired in 1.1.0: a config still using it fails to load with an error naming this key. |
+| `install_jailbee_skills` | bool | `true` | `false` keeps this agent's shared skills directory untouched by jailbee's bundled skills. Does nothing when `skills_dir` is unset or no `shared` mount covers it. A disabled agent gets nothing either way. |
 | `global_instructions` | `{dir, file}` \| null | preset | Where the agent reads host-wide instructions: `~/.config/jailbee/AGENTS.md` is mounted read-only at `dir`, renamed to `file` — see [Agent-wide instructions](#agent-wide-instructions-configjailbeeagentsmd). Only Claude's preset sets it (`/etc/claude-code`, `CLAUDE.md`); constraints are in [agents.md](agents.md#4-writing-your-own-agent). |
 
 An agent name that matches one of the six shipped presets is deep-merged
@@ -2542,7 +2542,7 @@ agents:
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `agents.default_runner` | `{agent, profile?, model?}` | none | The repo's default [runner](orchestration.md) for **every** container of the repo, not only spawned children. Allowed in `global.yaml`, the repo's `.jailbee/config.yaml` and the host-local `repos/<prefix>.yaml`; layered local → repo → global, the first layer that sets it wins. It is not an agent: it never appears under `agents.<name>`. Autostart resolves a container's Claude command as: the container's own runner label (a child spawned with a runner), then `agents.default_runner`, then the legacy path (`primary_agent`, `litellm.autostart`, `litellm.default_profile`, no model). With a runner the `agents.claude.command` is rewritten (`claude` ↔ `claude-jb`, `-P`, `--model`); a command that is not a Claude command keeps its configured form and logs a warning. It does not change which agent is the primary agent. When the runner names a `claude-jb` profile, that profile is also the `claude-jb` default inside the repo's containers (written by `jailbee apply`, `new` and `jailbee agent use`). Set it with [`jailbee agent use`](commands.md#jailbee-agent). The deprecated alias `orchestration.default_runner` is still read (in a layer, `agents.default_runner` wins over it); spawned children get the same default as before. |
+| `agents.default_runner` | `{agent, profile?, model?}` | none | The repo's default [runner](orchestration.md) for **every** container of the repo, not only spawned children. Allowed in `global.yaml`, the repo's `.jailbee/config.yaml` and the host-local `repos/<prefix>.yaml`; layered local → repo → global, the first layer that sets it wins. It is not an agent: it never appears under `agents.<name>`. Autostart resolves a container's Claude command as: the container's own runner label (a child spawned with a runner), then `agents.default_runner`, then the legacy path (`primary_agent`, `litellm.autostart`, `litellm.default_profile`, no model). With a runner the `agents.claude.command` is rewritten (`claude` ↔ `claude-jb`, `-P`, `--model`); a command that is not a Claude command keeps its configured form and logs a warning. It does not change which agent is the primary agent. When the runner names a `claude-jb` profile, that profile is also the `claude-jb` default inside the repo's containers (written by `jailbee apply`, `new` and `jailbee agent use`). Set it with [`jailbee agent use`](commands.md#jailbee-agent). It replaces 1.x's `orchestration.default_runner`, which no longer loads; a children-only default is a grant profile's `default_runner`. |
 
 ### `agents.models` and `agents.model_policy`
 
@@ -2792,11 +2792,6 @@ pull:
   tags: reachable
   ff: auto
 ```
-
-> Migration note: this block was previously called `merge:`. A config
-> file that still uses `merge:` fails to load with a clear error
-> naming both the old and new key and the file path. Rename the block
-> to `pull:` to fix.
 
 ### `push`
 
@@ -3164,10 +3159,6 @@ a local profile replaces a global one of the same name):
 ```yaml
 orchestration:
   default_profile: worker        # applied by `jailbee new`; must name a profile
-  default_runner:                # optional preference for spawned children
-    agent: claude-jb             # claude or claude-jb
-    profile: grok                # optional; only with claude-jb
-    model: haiku                 # optional: fable, opus, sonnet or haiku
   profiles:
     worker:
       max_running_children: 4    # 1-64, default 4
@@ -3198,22 +3189,18 @@ It is applied by `jailbee new` to the new container, except for
 mount-mode containers, children, and when the repo's caps (`allowed` or an
 excess) would refuse the grant.
 
-`default_runner` has the shape `{agent, profile?, model?}`. At host and repo
-level `orchestration.default_runner` is a deprecated alias of
-[`agents.default_runner`](#agentsdefault_runner), which now applies to every
-container of the repo and wins over the alias within a layer. Runner selection
+A profile's `default_runner` has the shape `{agent, profile?, model?}` and
+applies only to children of a container granted that profile. The repo-wide
+default is [`agents.default_runner`](#agentsdefault_runner). Runner selection
 prefers an explicit runner, then the container's runner, then a non-null
 host-local default, the repo default, and finally the global default. It is a
 preference, not a right, and does not grant orchestration permissions.
-
-!!! warning "The alias is no longer children-only"
-    Before `agents.default_runner` existed, `orchestration.default_runner` affected
-    only spawned children. As its alias it now also sets the runner of every
-    container's autostart, relaunch and refresh. To keep a children-only default,
-    set `default_runner` on a grant profile instead (see the profile keys below).
+`orchestration.default_runner` (1.x) no longer loads: move it to
+`agents.default_runner`, or to a profile's `default_runner` to keep it
+children-only.
 
 **Per repo** (`.jailbee/config.yaml`): rights may only be narrowed; the repo
-may set `default_runner`, idle-report thresholds and follower notifications freely.
+may set idle-report thresholds and follower notifications freely.
 
 | Key | Default | Effect |
 |---|---|---|
@@ -3228,7 +3215,6 @@ may set `default_runner`, idle-report thresholds and follower notifications free
 | `egress` | none | Egress entries children may be given |
 | `loose` | none | `false` forbids handing loose network to children |
 | `publish` | none | Same block as a profile: intersect actions/repos/booleans and take the smaller rate; `false` forbids all publishing. Never grants new rights. |
-| `default_runner` | none | Preferred runner, with the same `{agent, profile?, model?}` shape as the host setting |
 
 The managed `jailbee inbox follow` monitor uses this repo policy:
 
@@ -3815,9 +3801,6 @@ File limits must be positive integers. Restart the web server after changing the
 See [Container files](web-dashboard.md#container-files) for the browser reader.
 Unlike `remote.ssh.files` (the SFTP/SCP
 policy switch), `remote.web.files` is a settings block for the browser reader.
-The old explicit booleans remain accepted with a deprecation warning: `false`
-maps to `enabled: false`, while `true` maps to `enabled: true` with default
-limits. Migrate them to the block form; an explicit denial stays disabled.
 Reads require the same authenticated session and repository scope as transcripts;
 they never run as root or start a stopped container.
 

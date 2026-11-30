@@ -115,7 +115,6 @@ from jailbee.config.models_tools import (
     _kitty_terminfo_candidates,
     resolve_kitty_terminfo_path,
 )
-from jailbee.config.retired import _check_retired_keys
 from jailbee.config.root import Config
 
 # Private (leading-underscore) names are listed in __all__ alongside the
@@ -192,7 +191,6 @@ __all__ = [
     "TerminalConfig",
     "TerminalKittyConfig",
     "_build_config_from_dict",
-    "_check_retired_keys",
     "_columns_already_sanitized",
     "_default_shared_caches",
     "_kitty_terminfo_candidates",

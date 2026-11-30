@@ -958,19 +958,6 @@ def test_validate_runtime_silent_when_only_container_path_is_set(tmp_path):
     assert not [i for i in cfg.validate_runtime() if "container.path" in i]
 
 
-def test_retired_open_chrome_string_rejected_with_migration_message(tmp_path, mocker):
-    """Retired `autostart.open_chrome: "<url>"` must fail with a clear
-    migration pointer to the new `browsers.chrome.autostart` field."""
-    mocker.patch("jailbee.config.loader.detect_default_branch", return_value="main")
-    repo = _write_repo(
-        tmp_path,
-        name="myrepo",
-        config_yaml="autostart:\n  open_chrome: https://example.com\n",
-    )
-    with pytest.raises(ConfigError, match=r"chrome\.autostart"):
-        load_config(repo / ".jailbee" / "config.yaml")
-
-
 # --- egress_allow validation ---
 
 
@@ -1710,53 +1697,6 @@ def test_pr_legacy_claude_spelling_still_loads_from_repo_yaml(tmp_path, mocker):
     assert "model" in cfg.pr.model_fields_set
 
 
-def test_config_rejects_the_retired_install_gie_skills_key(tmp_path, mocker):
-    """End-to-end, because which error surfaces depends on ordering.
-
-    `ClaudeAgentConfig` forbids extras, so a config carrying the pre-1.0 key name
-    fails either way — but on pydantic's "Extra inputs are not permitted",
-    which names neither the new key nor the fix. `_check_retired_keys` has to
-    run first for the user to be told what to rename it to.
-    """
-    mocker.patch("jailbee.config.loader.detect_default_branch", return_value="main")
-    repo = tmp_path / "r"
-    (repo / ".jailbee").mkdir(parents=True)
-    (repo / ".git").mkdir()
-    (repo / ".jailbee" / "config.yaml").write_text("claude:\n  install_gie_skills: false\n")
-
-    with pytest.raises(ConfigError) as exc:
-        load_config(repo / ".jailbee" / "config.yaml")
-
-    msg = str(exc.value)
-    assert "claude.install_jailbee_skills" in msg
-    assert "Extra inputs" not in msg
-
-
-def test_config_rejects_the_retired_install_gie_skills_key_via_agents_claude(tmp_path, mocker):
-    """Same retired-key check, `agents.claude` spelling.
-
-    `_check_retired_keys` runs on the raw dict before `Config.model_validate`,
-    so it must catch this under `agents.claude` too — not just the legacy
-    top-level `claude:` block — or a user who has already migrated to the
-    new spelling loses the friendly rename message and falls through to
-    pydantic's "Extra inputs are not permitted" instead.
-    """
-    mocker.patch("jailbee.config.loader.detect_default_branch", return_value="main")
-    repo = tmp_path / "r"
-    (repo / ".jailbee").mkdir(parents=True)
-    (repo / ".git").mkdir()
-    (repo / ".jailbee" / "config.yaml").write_text(
-        "agents:\n  claude:\n    install_gie_skills: false\n"
-    )
-
-    with pytest.raises(ConfigError) as exc:
-        load_config(repo / ".jailbee" / "config.yaml")
-
-    msg = str(exc.value)
-    assert "claude.install_jailbee_skills" in msg
-    assert "Extra inputs" not in msg
-
-
 def test_claude_install_jailbee_skills_defaults_true():
     from jailbee.config import ClaudeAgentConfig
 
@@ -1779,39 +1719,6 @@ def test_claude_rejects_unknown_key(tmp_path, mocker):
     )
     with pytest.raises(ConfigError):
         load_config(repo / ".jailbee" / "config.yaml")
-
-
-# ---------- _check_retired_keys ----------
-
-
-@pytest.mark.parametrize(
-    "key,parent,target",
-    [
-        ("ide", None, "jetbrains.ide"),
-        ("chrome_url", None, "browsers.chrome.url"),
-        ("seed_ssh_from_host", None, "ssh.seed_from_host"),
-        ("jetbrains_userprefs_from_host", None, "jetbrains.userprefs_from_host"),
-        ("open_ide", "autostart", "jetbrains.ide + jetbrains.autostart"),
-        ("open_chrome", "autostart", "browsers.chrome.autostart"),
-        ("chrome_dark_mode", "autostart", "browsers.chrome.dark_mode"),
-        ("install_gie_skills", "claude", "claude.install_jailbee_skills"),
-    ],
-)
-def test_retired_keys_raise_with_new_location(key, parent, target):
-    from jailbee.config import _check_retired_keys
-
-    raw: dict = {parent: {key: True}} if parent else {key: True}
-    with pytest.raises(ConfigError) as exc:
-        _check_retired_keys(raw)
-    msg = str(exc.value)
-    assert key in msg
-    assert target in msg
-
-
-def test_no_retired_keys_returns_none():
-    from jailbee.config import _check_retired_keys
-
-    _check_retired_keys({"container_user": {"uid": 1000}, "autostart": {"on_create": []}})
 
 
 # ---------- Config wiring of new blocks ----------
@@ -1838,74 +1745,6 @@ def test_config_has_new_blocks_with_defaults(tmp_path, mocker):
     assert cfg.chrome.enabled is False
     assert cfg.chrome.url is None
     assert cfg.chrome.autostart is False
-
-
-def test_config_rejects_retired_top_level_keys(tmp_path, mocker):
-    mocker.patch("jailbee.config.loader.detect_default_branch", return_value="main")
-    repo = tmp_path / "r"
-    (repo / ".jailbee").mkdir(parents=True)
-    (repo / ".git").mkdir()
-    (repo / ".jailbee" / "config.yaml").write_text("ide: pycharm\n")
-    with pytest.raises(ConfigError) as exc:
-        load_config(repo / ".jailbee" / "config.yaml")
-    assert "jetbrains.ide" in str(exc.value)
-
-
-def test_config_rejects_removed_seed_claude_from_host(tmp_path, mocker):
-    """Old top-level key `seed_claude_from_host` is now a removed feature,
-    not just a renamed one. Error must explain that the host-seed behaviour
-    is gone — not redirect to a key that itself errors."""
-    mocker.patch("jailbee.config.loader.detect_default_branch", return_value="main")
-    repo = tmp_path / "r"
-    (repo / ".jailbee").mkdir(parents=True)
-    (repo / ".git").mkdir()
-    (repo / ".jailbee" / "config.yaml").write_text("seed_claude_from_host: true\n")
-    with pytest.raises(ConfigError) as exc:
-        load_config(repo / ".jailbee" / "config.yaml")
-    assert "has been removed" in str(exc.value)
-
-
-def test_config_rejects_removed_claude_seed_from_host_nested(tmp_path, mocker):
-    """Same removal message when the user puts the key in the nested
-    `claude:` block rather than at the top level."""
-    mocker.patch("jailbee.config.loader.detect_default_branch", return_value="main")
-    repo = tmp_path / "r"
-    (repo / ".jailbee").mkdir(parents=True)
-    (repo / ".git").mkdir()
-    (repo / ".jailbee" / "config.yaml").write_text("claude:\n  seed_from_host: true\n")
-    with pytest.raises(ConfigError) as exc:
-        load_config(repo / ".jailbee" / "config.yaml")
-    assert "has been removed" in str(exc.value)
-
-
-def test_config_rejects_removed_claude_seed_from_host_via_agents_claude(tmp_path, mocker):
-    """Same removal message under the `agents.claude` spelling.
-
-    `_check_retired_keys` checks both `raw["claude"]` and
-    `raw["agents"]["claude"]` for `_REMOVED_KEYS_CLAUDE` — this exercises the
-    second one specifically, so the removal message isn't silently lost for
-    users who have already migrated off the legacy `claude:` block.
-    """
-    mocker.patch("jailbee.config.loader.detect_default_branch", return_value="main")
-    repo = tmp_path / "r"
-    (repo / ".jailbee").mkdir(parents=True)
-    (repo / ".git").mkdir()
-    (repo / ".jailbee" / "config.yaml").write_text("agents:\n  claude:\n    seed_from_host: true\n")
-    with pytest.raises(ConfigError) as exc:
-        load_config(repo / ".jailbee" / "config.yaml")
-    assert "has been removed" in str(exc.value)
-
-
-def test_config_rejects_retired_autostart_keys(tmp_path, mocker):
-    mocker.patch("jailbee.config.loader.detect_default_branch", return_value="main")
-    repo = tmp_path / "r"
-    (repo / ".jailbee").mkdir(parents=True)
-    (repo / ".git").mkdir()
-    (repo / ".jailbee" / "config.yaml").write_text("autostart:\n  open_ide: false\n")
-    with pytest.raises(ConfigError) as exc:
-        load_config(repo / ".jailbee" / "config.yaml")
-    assert "chrome.autostart" not in str(exc.value)
-    assert "jetbrains.ide + jetbrains.autostart" in str(exc.value)
 
 
 def test_effective_egress_allow_reads_new_location():
@@ -2530,75 +2369,6 @@ def test_config_pull_section_defaults_when_absent():
     cfg = Config()
     assert cfg.pull.destroy_container == "prompt"
     assert cfg.pull.delete_branch == "prompt"
-
-
-# --- pull migration error ----------------------------------------------------
-
-
-def test_load_config_rejects_legacy_merge_key_in_repo(tmp_path, monkeypatch):
-    """A repo .jailbee/config.yaml with the legacy `merge:` block fails clearly."""
-    from jailbee.config import ConfigError, load_config
-
-    cfg_dir = tmp_path / ".jailbee"
-    cfg_dir.mkdir()
-    cfg_path = cfg_dir / "config.yaml"
-    cfg_path.write_text("source_repo:\n  path: .\nmerge:\n  destroy_container: always\n")
-    monkeypatch.setattr(
-        "jailbee.global_config.default_global_config_path",
-        lambda: tmp_path / "global-absent.yaml",
-    )
-
-    with pytest.raises(ConfigError) as excinfo:
-        load_config(cfg_path)
-    msg = str(excinfo.value)
-    assert "merge:" in msg
-    assert "pull:" in msg
-    assert str(cfg_path) in msg
-
-
-def test_load_config_rejects_legacy_merge_key_in_global(tmp_path, monkeypatch):
-    """A ~/.config/jailbee/global.yaml with the legacy `merge:` block fails clearly."""
-    from jailbee.config import ConfigError, load_config
-
-    cfg_dir = tmp_path / ".jailbee"
-    cfg_dir.mkdir()
-    cfg_path = cfg_dir / "config.yaml"
-    cfg_path.write_text("source_repo:\n  path: .\n")
-    global_path = tmp_path / "global.yaml"
-    global_path.write_text("merge:\n  destroy_container: always\n")
-    monkeypatch.setattr(
-        "jailbee.global_config.default_global_config_path",
-        lambda: global_path,
-    )
-
-    with pytest.raises(ConfigError) as excinfo:
-        load_config(cfg_path)
-    msg = str(excinfo.value)
-    assert "merge:" in msg
-    assert "pull:" in msg
-    assert str(global_path) in msg
-
-
-def test_load_config_rejects_legacy_merge_key_in_both_layers(tmp_path, monkeypatch):
-    """When both layers carry the legacy key, both paths are listed."""
-    from jailbee.config import ConfigError, load_config
-
-    cfg_dir = tmp_path / ".jailbee"
-    cfg_dir.mkdir()
-    cfg_path = cfg_dir / "config.yaml"
-    cfg_path.write_text("source_repo:\n  path: .\nmerge:\n  destroy_container: always\n")
-    global_path = tmp_path / "global.yaml"
-    global_path.write_text("merge:\n  delete_branch: never\n")
-    monkeypatch.setattr(
-        "jailbee.global_config.default_global_config_path",
-        lambda: global_path,
-    )
-
-    with pytest.raises(ConfigError) as excinfo:
-        load_config(cfg_path)
-    msg = str(excinfo.value)
-    assert str(cfg_path) in msg
-    assert str(global_path) in msg
 
 
 # --- NewConfig ---------------------------------------------------------------
