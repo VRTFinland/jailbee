@@ -32,7 +32,7 @@ log = logging.getLogger(__name__)
 # merges the constant cleanly (both wrote the same literal), so the lost
 # `_MIGRATIONS` step is silent: keep one at N, renumber the other to N+1,
 # bump this, and register the step.
-CURRENT_SCHEMA_VERSION = 38
+CURRENT_SCHEMA_VERSION = 39
 
 
 def state_dir() -> Path:
@@ -432,6 +432,11 @@ def _migrate_to_v38(conn: Connection) -> None:
     conn.exec_driver_sql("DELETE FROM view_prefs WHERE frontend = 'qt'")
 
 
+def _migrate_to_v39(conn: Connection) -> None:
+    """v38 -> v39 adds message_draft (shared web drafts) through create_all."""
+    return None
+
+
 # target_version -> non-destructive migration step
 _MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     2: _migrate_to_v2,
@@ -471,6 +476,7 @@ _MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     36: _migrate_to_v36,
     37: _migrate_to_v37,
     38: _migrate_to_v38,
+    39: _migrate_to_v39,
 }
 
 

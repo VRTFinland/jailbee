@@ -78,6 +78,16 @@ class UserNotificationRow(SQLModel, table=True):
     payload: str
 
 
+class MessageDraftRow(SQLModel, table=True):
+    """Durable shared web draft (`jailbee.state_service.drafts`), keyed by its
+    JSON-encoded `DraftKey`."""
+
+    __tablename__ = "message_draft"
+
+    key: str = Field(primary_key=True)
+    payload: str
+
+
 class WebNotificationSettingsRow(SQLModel, table=True):
     """Per-login notification preferences, keyed by `WebSession.id` (never the token).
 

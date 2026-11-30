@@ -89,7 +89,12 @@ from jailbee.update_check import UpdateNotice
 # 62 adds explicit sequential/parallel action batch execution.
 # 63 adds persisted user notifications and session question-set observations.
 # 64 adds ``must_match`` to a command question's prompt.
-PROTOCOL = 64
+# 65 adds shared web message drafts: DraftUpdate and Drafts; DraftRefused (the
+#    writer hears of a draft write the service refused); DraftUpdate.base_revision,
+#    a conditional write (DraftRefused.stale); the writing tab (DraftUpdate.writer,
+#    Draft.writer); and a connect replay of drafts spanning several lines
+#    (Drafts.more). (The drafts branch numbered these 64-66 before it met 64 above.)
+PROTOCOL = 65
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -246,6 +251,76 @@ class Notifications:
 
 
 @dataclass(frozen=True)
+class DraftKey:
+    """Which draft: a session's free message (``message_id`` None), or another
+    draft of that session named by ``message_id`` (such as an answer session)."""
+
+    prefix: str
+    agent: str
+    session_id: str
+    message_id: str | None = None
+
+
+@dataclass(frozen=True)
+class Draft:
+    """A stored draft. ``revision`` is the service's write order: the write's
+    time in microseconds, raised past the previous write when needed, so it
+    increases over all drafts and across restarts; ``origin`` and
+    ``client_revision`` name the write that made it. Empty ``content`` is a
+    cleared draft, kept a while so every client hears of it."""
+
+    key: DraftKey
+    content: str
+    revision: int
+    origin: str
+    client_revision: int
+    updated_at: datetime
+    writer: str = ""
+    """The browser tab that wrote it, across its connections ("": unknown)."""
+
+
+@dataclass(frozen=True)
+class DraftUpdate:
+    """Replace a draft's content (opaque text; empty clears it)."""
+
+    key: DraftKey
+    content: str
+    origin: str
+    client_revision: int
+    base_revision: int = 0
+    """The stored revision the writer's content is based on (0: it knows of
+    none). The write is stale, and refused, when another writer's newer draft
+    is stored, or when one was stored since and is gone."""
+    writer: str = ""
+    """The browser tab writing, the same over its connections ("": unknown),
+    so its own write on an earlier connection never makes it stale."""
+
+
+@dataclass(frozen=True)
+class DraftRefused:
+    """Sent to the writer only: its `DraftUpdate` was not stored (invalid, for
+    a repository the connection may not see, or ``stale``)."""
+
+    key: DraftKey
+    origin: str
+    client_revision: int
+    stale: bool = False
+
+
+@dataclass(frozen=True)
+class Drafts:
+    """In-scope draft changes. ``full`` starts a replay of the client's whole
+    draft state (sent on connect), continued on the next lines while ``more``,
+    and applied whole at its last line; otherwise ``entries`` changed and
+    ``removed`` were pruned."""
+
+    entries: list[Draft]
+    removed: list[DraftKey] = field(default_factory=list)
+    full: bool = False
+    more: bool = False
+
+
+@dataclass(frozen=True)
 class RunAction:
     entry_id: int
     argv: list[str]
@@ -369,6 +444,9 @@ Message = (
     | GatherError
     | Notifications
     | ResolveNotification
+    | DraftUpdate
+    | DraftRefused
+    | Drafts
     | ContainerDetailsQuery
     | ContainerDetailsReply
     | ActionViewQuery
@@ -413,6 +491,9 @@ _NAMES: dict[type[Any], str] = {
     GatherError: "error",
     Notifications: "notifications",
     ResolveNotification: "resolve_notification",
+    DraftUpdate: "draft_update",
+    DraftRefused: "draft_refused",
+    Drafts: "drafts",
     ContainerDetailsQuery: "container_details_query",
     ContainerDetailsReply: "container_details_reply",
     ActionViewQuery: "action_view_query",

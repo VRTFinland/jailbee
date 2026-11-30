@@ -57,7 +57,7 @@ class E2EServer:
     # A running state service has replayed its notifications by the time a
     # browser connects, so the first notifications message is history.
     snapshots: FakeSourceFactory = field(
-        default_factory=lambda: FakeSourceFactory(notification_generation=1)
+        default_factory=lambda: FakeSourceFactory(notification_generation=1, drafts_synced=True)
     )
     watches: FakeWatchFactory = field(default_factory=FakeWatchFactory)
     pin: PinHolder = field(default_factory=lambda: PinHolder(generate=pin_sequence()))

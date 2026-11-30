@@ -344,3 +344,33 @@ it("hints that a lone letter typed into Other counts as that option", async () =
     await wrapper.get('input[value="other"]').setValue(true)
     expect(wrapper.get('input[type="text"]').attributes("placeholder")).toContain("lone letter")
 })
+
+it("opens the question another device has open, without scrolling the conversation", async () => {
+    const questions = ["1", "2", "3"].map(number => ({number, title: `Step ${number}`, body: "Choose", options: [], recommendation: null, start: 0, end: 1, sourceId: "m"}))
+    const wrapper = mount(AnswerPanel, {props: {set: {questions}, available: true, openQuestion: "m:3"}})
+    expect(wrapper.get('header').text()).toContain("Q3 · Step 3")
+    await wrapper.setProps({openQuestion: "m:2"})
+    expect(wrapper.get('header').text()).toContain("Q2 · Step 2")
+    // Not a question of this panel: stays where it is.
+    await wrapper.setProps({openQuestion: "other:1"})
+    expect(wrapper.get('header').text()).toContain("Q2 · Step 2")
+    expect(wrapper.emitted('show')).toBeUndefined()
+    expect(wrapper.emitted('update:openQuestion')).toBeUndefined()
+})
+
+it("reports a step the user opens as the open question, not one only displayed", async () => {
+    const questions = ["1", "2"].map(number => ({number, title: "Choice", body: "Choose", options: [], recommendation: null, start: 0, end: 1, sourceId: "m"}))
+    const wrapper = mount(AnswerPanel, {props: {set: {questions}, available: true}})
+    await wrapper.vm.openAnswers()
+    expect(wrapper.emitted('update:openQuestion')).toBeUndefined()
+    await wrapper.get('[aria-label="Next (Enter)"]').trigger('click')
+    await wrapper.get('[aria-label="Previous (Shift+Enter)"]').trigger('click')
+    expect(wrapper.emitted('update:openQuestion')).toEqual([["m:2"], ["m:1"]])
+})
+
+it("goes to the shared open question when its set arrives after it", async () => {
+    const question = {number: "1", title: "First", body: "Choose", options: [], recommendation: null, start: 0, end: 1, sourceId: "m"}
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [question]}, available: true, openQuestion: "late:7"}})
+    await wrapper.setProps({set: {questions: [question, {...question, number: "7", title: "Late", sourceId: "late"}]}})
+    expect(wrapper.get('header').text()).toContain("Q7 · Late")
+})

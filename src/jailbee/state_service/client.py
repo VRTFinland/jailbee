@@ -24,6 +24,7 @@ from typing import IO, TYPE_CHECKING, Any, Literal
 
 from jailbee import __version__
 from jailbee.state_service import StaleDashboard, StateServiceError, StateServiceUnavailable
+from jailbee.state_service.drafts import DraftOutcome, DraftView
 from jailbee.state_service.paths import ensure_runtime_dir, log_path, socket_path, spawn_lock_path
 from jailbee.state_service.protocol import (
     MAX_WIRE_LINE_BYTES,
@@ -45,6 +46,11 @@ from jailbee.state_service.protocol import (
     ContainerDetailsQuery,
     ContainerDetailsReply,
     DismissAction,
+    Draft,
+    DraftKey,
+    DraftRefused,
+    Drafts,
+    DraftUpdate,
     Drain,
     GatherError,
     Hello,
@@ -76,6 +82,8 @@ BACKOFF_SECONDS: tuple[float, ...] = (1.0, 2.0, 4.0, 8.0, 10.0)
 SETTLE_SECONDS = 8.0
 """How long the service gathers fast after `StateClient.refresh`."""
 DISCONNECTED = "state service disconnected — reconnecting"
+MAX_DRAFT_OUTCOMES = 4096
+"""Remembered (draft, origin) write outcomes; the oldest are forgotten first."""
 
 
 def spawn_server() -> None:
@@ -157,6 +165,10 @@ class StateClient:
         self._latest: Snapshot | None = None
         self._notifications: dict[str, UserNotification] = {}
         self._notifications_synced = False
+        self._drafts: dict[DraftKey, Draft] | None = None
+        # A connect replay's lines so far, applied whole at its last.
+        self._draft_replay: list[Draft] | None = None
+        self._draft_outcomes: dict[tuple[DraftKey, str], DraftOutcome] = {}
         self._action_entries: dict[int, ActionEntry] = {}
         self._action_questions: dict[int, ActionQuestion] = {}
         self._replay_questions: dict[int, ActionQuestion] | None = None
@@ -239,6 +251,43 @@ class StateClient:
         """Current service-produced notifications, keyed by source identity."""
         with self._lock:
             return self._notifications.copy()
+
+    def drafts(self) -> dict[DraftKey, Draft] | None:
+        """The shared drafts in scope; None until this connection's replay arrived."""
+        with self._lock:
+            return None if self._drafts is None else self._drafts.copy()
+
+    def draft_view(self, origin: str) -> DraftView | None:
+        """The drafts and ``origin``'s write outcomes, read together; None until
+        this connection's replay arrived.
+
+        Every write is seen in the outcomes, even one a later write replaced
+        before the dashboard looked, so a writer always learns what became of it.
+        """
+        with self._lock:
+            if self._drafts is None:
+                return None
+            outcomes = {
+                key: outcome
+                for (key, writer), outcome in self._draft_outcomes.items()
+                if writer == origin
+            }
+            return DraftView(self._drafts.copy(), outcomes, self._connection_generation)
+
+    def update_draft(self, update: DraftUpdate) -> int:
+        """Send ``update``; the number of the service connection it went on."""
+        with self._lock:
+            if self._sock is None:
+                raise StateServiceUnavailable("state service disconnected")
+            self._sock.sendall(encode(update))
+            return self._connection_generation
+
+    def _record_draft_outcome(self, key: DraftKey, origin: str, outcome: DraftOutcome) -> None:
+        """Under the lock: ``outcome`` is ``origin``'s newest for ``key``."""
+        self._draft_outcomes.pop((key, origin), None)  # re-inserted as the newest
+        self._draft_outcomes[(key, origin)] = outcome
+        while len(self._draft_outcomes) > MAX_DRAFT_OUTCOMES:
+            del self._draft_outcomes[next(iter(self._draft_outcomes))]
 
     def container_details(self, name: str, timeout: float = 5.0) -> ContainerDetailsReply:
         """One correlated query, never retained as client state after return."""
@@ -428,6 +477,8 @@ class StateClient:
                 self._connection_generation += 1
                 self._action_synced = False
                 self._notifications_synced = False
+                self._drafts = None
+                self._draft_replay = None
                 # Replayed under the lock, so a concurrent `set_active` lands
                 # wholly before this send (and is what we replay) or after it.
                 if not self._active:
@@ -467,6 +518,40 @@ class StateClient:
             with self._lock:
                 self._notifications = {entry.key: entry for entry in message.entries}
                 self._notifications_synced = True
+            self._notify()
+            return False
+        if isinstance(message, Drafts):
+            with self._lock:
+                changed = message.entries
+                if message.full:
+                    changed = [*(self._draft_replay or []), *changed]
+                    if message.more:
+                        self._draft_replay = changed
+                        return False
+                    self._draft_replay = None
+                # A change may come before the connection's full replay, which holds it.
+                drafts = {} if message.full else self._drafts
+                for key in message.removed:
+                    if drafts is not None:
+                        drafts.pop(key, None)
+                for draft in changed:
+                    if drafts is not None:
+                        drafts[draft.key] = draft
+                    self._record_draft_outcome(
+                        draft.key,
+                        draft.origin,
+                        DraftOutcome(draft.client_revision, revision=draft.revision),
+                    )
+                self._drafts = drafts
+            self._notify()
+            return False
+        if isinstance(message, DraftRefused):
+            with self._lock:
+                self._record_draft_outcome(
+                    message.key,
+                    message.origin,
+                    DraftOutcome(message.client_revision, refused=True, stale=message.stale),
+                )
             self._notify()
             return False
         if isinstance(message, ActionViewReply):

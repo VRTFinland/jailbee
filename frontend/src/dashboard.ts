@@ -24,6 +24,7 @@ import {
     type CardSettings,
     type SyncVariant,
     type ClientMessage,
+    type DraftKey,
     type FollowKey,
     type MetaMode,
     type FrontPageView,
@@ -48,6 +49,8 @@ export type AgentSessionReply = {entryId: number} | {reason: string}
 const DISMISS_SETTLE_MS = 10_000
 
 /** What a refused user-initiated send tells the user (the notification sheet's "Action refused" row). */
+/** Session storage key of this tab's draft writer id. */
+const DRAFT_WRITER_KEY = "jailbee:draft-writer"
 export const NOT_CONNECTED_NOTICE = "Not connected to the server: nothing was sent. Try again once the connection is back."
 
 const DISMISS_UNCONFIRMED_NOTICE = "The server did not confirm the dismissal. The item is shown again."
@@ -102,6 +105,23 @@ export interface FollowHandlers {
     onError?(message: string): void
 }
 
+export interface DraftHandlers {
+    /** Another device's draft, or none stored (revision 0, empty: no clear), in the server's write order. */
+    onDraft(content: string, revision: number): void
+    /** The server settled this tab's write `clientRevision` (and every earlier one): stored at
+     * `revision`, or `refused`; `stale` when refused for an outdated base (the stored copy follows). */
+    onAck(clientRevision: number, refused: boolean, stale: boolean, revision: number): void
+}
+
+/** Every message-keyed draft of one session (its answer sessions), by message id. */
+export interface SessionDraftHandlers {
+    onDraft(messageId: string, content: string, revision: number): void
+    onAck(messageId: string, clientRevision: number, refused: boolean, stale: boolean, revision: number): void
+}
+
+/** One agent session whose message-keyed drafts a view follows. */
+export interface DraftSessionKey {prefix: string; agent: string; session_id: string}
+
 interface Follow {
     key: FollowKey
     offset: number
@@ -111,6 +131,14 @@ interface Follow {
 
 function keyId(key: FollowKey): string {
     return JSON.stringify([key.prefix, key.agent, key.session_id, key.subagent_id])
+}
+
+export function draftId(key: DraftKey): string {
+    return JSON.stringify([key.prefix, key.agent, key.session_id, key.message_id])
+}
+
+function draftSessionId(key: DraftSessionKey): string {
+    return JSON.stringify([key.prefix, key.agent, key.session_id])
 }
 
 function opensOutput(argv: string[]): boolean {
@@ -203,6 +231,9 @@ export class Dashboard {
     private socket: SocketLike | null = null
     private attention: Omit<QuestionAttention, 'type' | 'v'> | null = null
     private readonly follows = new Map<string, Follow>()
+    private readonly drafts = new Map<string, DraftHandlers>()
+    private unkeptWriter: string | undefined
+    private readonly sessionDrafts = new Map<string, SessionDraftHandlers>()
     private settingsSerial = 0
     private pendingSettings: string | null = null
     /** After a reconnect, dismissed entries stay hidden until the first fresh action list arrives. */
@@ -287,6 +318,41 @@ export class Dashboard {
                 this.socket?.send({type: "unsubscribe", v: PROTOCOL_VERSION, key})
             }
         }
+    }
+
+    /** Hear a shared draft's changes from other devices and the server's acks of this tab's writes. */
+    watchDraft(key: DraftKey, handlers: DraftHandlers): () => void {
+        const id = draftId(key)
+        this.drafts.set(id, handlers)
+        return () => { if (this.drafts.get(id) === handlers) this.drafts.delete(id) }
+    }
+
+    /** Hear every message-keyed draft of a session (and acks of this tab's writes to them). */
+    watchSessionDrafts(session: DraftSessionKey, handlers: SessionDraftHandlers): () => void {
+        const id = draftSessionId(session)
+        this.sessionDrafts.set(id, handlers)
+        return () => { if (this.sessionDrafts.get(id) === handlers) this.sessionDrafts.delete(id) }
+    }
+
+    /** This tab's id as a draft writer, kept over its reloads, so its own write stored on a
+     * connection that dropped before the ack never makes its next write stale. */
+    private draftWriter(): string {
+        try {
+            const kept = sessionStorage.getItem(DRAFT_WRITER_KEY)
+            if (kept) return kept
+            const made = crypto.randomUUID()
+            sessionStorage.setItem(DRAFT_WRITER_KEY, made)
+            return made
+        } catch {
+            return this.unkeptWriter ??= crypto.randomUUID()
+        }
+    }
+
+    /** Send this tab's draft write, based on the stored draft at server revision `baseRevision`
+     * (0: none known); false when not connected (the caller keeps it and retries). */
+    sendDraft(key: DraftKey, content: string, clientRevision: number, baseRevision: number): boolean {
+        if (!this.socket || !this.state.connected) return false
+        return this.socket.send({type: "draft_update", v: PROTOCOL_VERSION, key, content, client_revision: clientRevision, base_revision: baseRevision, writer: this.draftWriter()}) !== false
     }
 
     actionView(view: 'accounts' | 'egress', name: string | undefined, receive: (reply: ActionView) => void): () => void {
@@ -750,6 +816,18 @@ export class Dashboard {
                 if (entry === undefined) return
                 entry.offset = message.offset
                 entry.handlers.onAppend(message.entries, message.chat, message.agent_state, message.context)
+                break
+            }
+            case "draft": {
+                const {message_id: messageId} = message.key
+                if (messageId === null) this.drafts.get(draftId(message.key))?.onDraft(message.content, message.revision)
+                else this.sessionDrafts.get(draftSessionId(message.key))?.onDraft(messageId, message.content, message.revision)
+                break
+            }
+            case "draft_ack": {
+                const {message_id: messageId} = message.key
+                if (messageId === null) this.drafts.get(draftId(message.key))?.onAck(message.client_revision, message.refused, message.stale, message.revision)
+                else this.sessionDrafts.get(draftSessionId(message.key))?.onAck(messageId, message.client_revision, message.refused, message.stale, message.revision)
                 break
             }
             case "subscribe_error": {

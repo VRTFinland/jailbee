@@ -26,6 +26,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
+from jailbee.state_service.drafts import MAX_KEY_CHARS
 from jailbee.state_service.protocol import UserNotification
 
 # 12 adds per-surface card defaults, seen fields, and session context usage.
@@ -51,7 +52,11 @@ from jailbee.state_service.protocol import UserNotification
 # 29 groups repository menus too: a group may name the ``section`` it sits in.
 # 30 adds ``show_output`` on report-style menu items and command-question
 #    ``completions`` / ``must_match``.
-PROTOCOL_VERSION = 30
+# 31 adds shared message drafts: draft_update, draft and draft_ack;
+#    DraftAck.refused (a write that was not stored ends its wait too);
+#    DraftUpdate.base_revision makes a write conditional (DraftAck.stale), and
+#    DraftAck.revision names the stored revision; DraftUpdate.writer the tab.
+PROTOCOL_VERSION = 31
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -114,6 +119,35 @@ class Subscribe(_Message):
 class Unsubscribe(_Message):
     type: Literal["unsubscribe"] = "unsubscribe"
     key: FollowKey
+
+
+class DraftKey(BaseModel):
+    """Which shared draft: a session's free message, or (``message_id``) another
+    draft of that session. Hashable."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    prefix: str = Field(min_length=1, max_length=MAX_KEY_CHARS)
+    agent: str = Field(min_length=1, max_length=MAX_KEY_CHARS)
+    session_id: str = Field(min_length=1, max_length=MAX_KEY_CHARS)
+    message_id: str | None = Field(default=None, min_length=1, max_length=MAX_KEY_CHARS)
+
+
+class DraftUpdate(_Message):
+    """Store this tab's draft text (empty clears it) for every device. The
+    tab numbers its writes with an increasing ``client_revision``; the
+    server answers `DraftAck` once the state service stored it.
+    ``base_revision`` is the stored revision the tab's text is based on (0:
+    it knows of none): a write based on an older draft than another
+    connection's newer one is refused as stale, and the stored copy wins."""
+
+    type: Literal["draft_update"] = "draft_update"
+    key: DraftKey
+    content: str
+    client_revision: int = Field(ge=0, lt=2**53)
+    base_revision: int = Field(default=0, ge=0, lt=2**53)
+    writer: str = Field(default="", max_length=128)
+    """The tab's own id, the same over its connections and reloads: its write
+    stored on a connection that dropped before the ack never makes it stale."""
 
 
 class ContainerDetailsRequest(_Message):
@@ -315,7 +349,8 @@ ClientMessage = Annotated[
     | GetBulkActions
     | RunBulkAction
     | RunMenuItem
-    | OpenAgentSession,
+    | OpenAgentSession
+    | DraftUpdate,
     Field(discriminator="type"),
 ]
 """Every client message type."""
@@ -339,6 +374,7 @@ _CLIENT: TypeAdapter[
     | RunBulkAction
     | RunMenuItem
     | OpenAgentSession
+    | DraftUpdate
 ] = TypeAdapter(ClientMessage)
 
 
@@ -363,6 +399,7 @@ def decode_client(
     | RunBulkAction
     | RunMenuItem
     | OpenAgentSession
+    | DraftUpdate
 ):
     try:
         return _CLIENT.validate_json(text)
@@ -801,6 +838,35 @@ class TranscriptAppend(_Message):
     context: CardContext | None = None
 
 
+class DraftState(_Message):
+    """A followed session's shared draft as another device (or no one) left it:
+    sent when the session is subscribed and on every later write by another
+    connection. A clear (submitted, discarded, sent) is empty ``content`` at a
+    ``revision`` above 0. ``revision`` 0: nothing is stored, never written or
+    dropped by retention; that is no clear, and the tab keeps what it has."""
+
+    type: Literal["draft"] = "draft"
+    key: DraftKey
+    content: str
+    revision: int
+
+
+class DraftAck(_Message):
+    """This connection's write ``client_revision`` is settled: stored by the
+    state service at ``revision`` or, ``refused``, never to be (too long, not
+    allowed, or too many writes waiting). Either way the tab stops waiting for
+    it. A ``stale`` refusal (another device's draft is newer than the write's
+    base) is always followed by a `DraftState` with the stored copy, which
+    replaces the tab's."""
+
+    type: Literal["draft_ack"] = "draft_ack"
+    key: DraftKey
+    client_revision: int
+    refused: bool = False
+    revision: int = 0
+    stale: bool = False
+
+
 class SubscribeError(_Message):
     """A subscription refused: unknown, hidden or invalid. Nothing follows."""
 
@@ -826,6 +892,8 @@ ServerMessageType = (
     | Status
     | TranscriptAppend
     | SubscribeError
+    | DraftState
+    | DraftAck
     | ContainerDetails
     | ContainerDetailsError
     | CardSettings
