@@ -390,8 +390,10 @@ Open **Settings → Notifications** to enable notifications and choose types for
 this device. Preferences belong to its web login session, so your phone and
 computer can differ. Enabling asks for browser permission. A hidden dashboard
 tab shows system notifications; a visible tab relies on its in-app indicators.
-The tab title and favicon count unresolved notifications even without browser
-permission. Clicking opens the relevant session, with its questions when
+The tab title (`(3) JailBee`) counts unresolved notifications even without
+browser permission, and while any is unresolved the favicon is the JailBee icon
+with a honey-yellow dot. Dismissing an action entry, from the web queue or the
+terminal dashboard, resolves its notification, so the count clears. Clicking opens the relevant session, with its questions when
 applicable, the container view when there is no session, or the dashboard
 itself for an action that ran outside any repository.
 
