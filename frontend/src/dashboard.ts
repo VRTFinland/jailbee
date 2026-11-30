@@ -332,7 +332,10 @@ export class Dashboard {
         const request_id = `action-${++this.actionSerial}`
         this.actionRequests.add(request_id)
         if (this.showsOutput(item_id)) this.outputRequests.add(request_id)
-        this.sendUserRequest({type: "run_menu_item", v: PROTOCOL_VERSION, request_id, item_id})
+        if (!this.sendUserRequest({type: "run_menu_item", v: PROTOCOL_VERSION, request_id, item_id})) {
+            this.actionRequests.delete(request_id)
+            this.outputRequests.delete(request_id)
+        }
     }
 
     private showsOutput(item_id: string): boolean {
@@ -581,6 +584,7 @@ export class Dashboard {
             case "action_rejected": {
                 // An agent session request's refusal is shown by the page that sent it.
                 const agentSession = this.agentSessionReplies.get(message.request_id)
+                this.outputRequests.delete(message.request_id)
                 if (agentSession) agentSession({reason: message.reason})
                 else if (this.actionRequests.has(message.request_id)) this.state.actionNotice = message.reason
                 break

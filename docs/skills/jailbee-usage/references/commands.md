@@ -551,7 +551,7 @@ No paste or Enter is sent; the CLI exits nonzero. Claude queues sends while busy
 and replaces its ghost suggestion; pasted text joins real text already typed in
 the terminal.
 Repository visibility applies, and the audit log records the message and device name.
-`remote.ssh.agent_chat` separately gates the host command over SSH and is on by default because SSH commands default to full. The answer panel and composer share a viewport-wide footer aligned to the transcript column; programmatic text focus runs only for a fine primary pointer. Quick settings cycles theme, palette and interface scale. Scale and palette are browser preferences, independent of theme and not YAML configuration fields. The conversation context bar reflects the open session and updates live; details can maximize into a route that browser Back restores. A leading
+`remote.ssh.agent_chat` separately gates the host command over SSH and is on by default because SSH commands default to full. The answer panel and composer share a viewport-wide footer aligned to the transcript column; programmatic text focus runs only for a fine primary pointer. Quick settings cycles theme and interface scale. Scale is a browser preference, independent of theme and not a YAML configuration field. The conversation context bar reflects the open session and updates live; details can maximize into a route that browser Back restores. A leading
 `/` or `!` enters Claude command or shell mode; controls except newline/tab are
 stripped before paste and auditing; text blank after stripping is refused.
 Same-pane sends are serialized, not terminal typing. Transcript confirmation has

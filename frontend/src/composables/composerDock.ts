@@ -6,14 +6,15 @@ import {rootZoom} from "./rootZoom"
  * pixels (0 where no composer shows). Side panels end above it. The composer
  * is measured, not assumed: it may render after the panel (a deep link opens
  * before the chat loads) or be replaced, so a DOM observer follows which
- * composer element is current.
+ * composer element is current. The observer watches only the routed view
+ * (`viewRoot`), not the whole document: dialogs and menus mount elsewhere.
  */
-export function useComposerDock(): Ref<number> {
+export function useComposerDock(viewRoot: () => HTMLElement | null): Ref<number> {
     const dockBottom = ref(0)
     let composerObserver: ResizeObserver | undefined
     let composerWatcher: MutationObserver | undefined
     let observed: HTMLElement | null = null
-    const current = () => document.querySelector<HTMLElement>(".agent-composer")
+    const current = () => viewRoot()?.querySelector<HTMLElement>(".agent-composer") ?? null
     function measure() {
         const composer = current()
         if (composer !== observed) {
@@ -28,7 +29,8 @@ export function useComposerDock(): Ref<number> {
         composerWatcher = typeof MutationObserver === "undefined" ? undefined : new MutationObserver(() => {
             if (current() !== observed) measure()
         })
-        composerWatcher?.observe(document.body, {childList: true, subtree: true})
+        const root = viewRoot()
+        if (root) composerWatcher?.observe(root, {childList: true, subtree: true})
         window.addEventListener("resize", measure)
         measure()
     })

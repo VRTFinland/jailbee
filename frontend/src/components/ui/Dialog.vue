@@ -261,7 +261,7 @@ onBeforeUnmount(() => viewportListeners(place, false))
         border-radius: var(--md-shape-extra-large);
     }
     .ui-dialog[data-placement="drawer"] {
-        inset: 0 0 var(--dock-bottom) auto;
+        inset: 0 0 var(--dock-bottom, 0) auto;
         width: min(28rem, 90vw);
         max-height: 100dvh;
         border-left: 1px solid var(--md-outline-variant);
@@ -270,7 +270,7 @@ onBeforeUnmount(() => viewportListeners(place, false))
         animation-name: ui-sheet-in;
     }
     .ui-dialog[data-placement="drawer"][data-docked] {
-        inset: calc(var(--app-banner-height) + var(--title-bar-height)) 0 var(--dock-bottom) auto;
+        inset: calc(var(--app-banner-height) + var(--title-bar-height)) 0 var(--dock-bottom, 0) auto;
         max-height: none;
     }
     .ui-dialog[data-placement="drawer"][data-size="maximized"] {

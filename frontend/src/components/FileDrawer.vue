@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue"
+import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue"
 import {useRoute, useRouter} from "vue-router"
 import {readItem, writeItem} from "../storage"
 import {settings} from "../settings"
@@ -9,7 +9,6 @@ import IconButton from "./ui/IconButton.vue"
 import Icon from "./ui/Icon.vue"
 import Menu from "./ui/Menu.vue"
 import ContainerFileReader from "./ContainerFileReader.vue"
-import {rootZoom} from "../composables/rootZoom"
 import type {FileEntry} from "../fileTypes"
 
 const props = defineProps<{container: string; line?: string}>()
@@ -40,43 +39,10 @@ function resize() {
         else size.value = expanded
     }
 }
-// The docked panel ends where the composer begins; the composer is measured, not assumed.
-// It may render after the panel (a deep link to a file opens before the chat loads), or be
-// replaced, so a DOM observer follows which composer element is current.
-const dockBottom = ref(0)
-let composerObserver: ResizeObserver | undefined
-let composerWatcher: MutationObserver | undefined
-let observedComposer: HTMLElement | null = null
-function currentComposer() {
-    return document.querySelector<HTMLElement>(".agent-composer")
-}
-function measureDock() {
-    const composer = currentComposer()
-    if (composer !== observedComposer) {
-        composerObserver?.disconnect()
-        if (composer) composerObserver?.observe(composer)
-        observedComposer = composer
-    }
-    dockBottom.value = composer ? Math.max(0, (window.innerHeight - composer.getBoundingClientRect().top) / rootZoom()) : 0
-}
-function onResize() {
-    resize()
-    measureDock()
-}
-onMounted(() => {
-    composerObserver = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measureDock)
-    composerWatcher = typeof MutationObserver === "undefined" ? undefined : new MutationObserver(() => {
-        if (currentComposer() !== observedComposer) measureDock()
-    })
-    composerWatcher?.observe(document.body, {childList: true, subtree: true})
-    window.addEventListener("resize", onResize)
-    measureDock()
-})
-onBeforeUnmount(() => {
-    window.removeEventListener("resize", onResize)
-    composerObserver?.disconnect()
-    composerWatcher?.disconnect()
-})
+// The docked panel ends where the composer begins: Dialog reads the root `--dock-bottom`
+// variable, which App.vue keeps current from the measured composer.
+onMounted(() => window.addEventListener("resize", resize))
+onBeforeUnmount(() => window.removeEventListener("resize", resize))
 watch(size, (value, previous) => {
     if (value === "minimized" && previous !== "minimized") restoredSize.value = previous
     else if (value !== "minimized" && !phone.value) {
@@ -84,7 +50,6 @@ watch(size, (value, previous) => {
         writeItem("jailbee.fileDrawerSize", value)
     }
 })
-watch(path, () => void nextTick(measureDock), {flush: "post"})
 watch([path, line], () => {
     if (size.value === "minimized") size.value = restoredSize.value
 })
@@ -134,7 +99,7 @@ function action(value: string) {
 </script>
 
 <template>
-    <Dialog v-model:open="open" v-model:size="dialogSize" :title="path" :placement="phone ? 'sheet' : 'drawer'" :docked="!phone" flush :style="{'--dock-bottom': `${dockBottom}px`}" preserve-scroll hide-header @keydown="pageKey">
+    <Dialog v-model:open="open" v-model:size="dialogSize" :title="path" :placement="phone ? 'sheet' : 'drawer'" :docked="!phone" flush preserve-scroll hide-header @keydown="pageKey">
         <header class="file-header">
             <div class="file-heading">
                 <nav aria-label="File breadcrumb" class="file-breadcrumb">

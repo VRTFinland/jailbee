@@ -177,6 +177,22 @@ describe("Dashboard", () => {
         dashboard.stop()
     })
 
+    it("forgets a report-style request that is refused or never sent", () => {
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        sockets[0].hello()
+        const item = {id: "doctor-id", label: "Doctor", section: "Repository/Maintenance", danger: false, show_output: true}
+        sockets[0].deliver({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, repositories: {alpha: [item]}} as never)
+        // The pending set is private; its size is the only observable of the leak.
+        const pending = () => (dashboard as unknown as {outputRequests: Set<string>}).outputRequests.size
+        dashboard.runMenuItem("doctor-id")
+        expect(pending()).toBe(1)
+        const run = sockets[0].sent.filter(m => m.type === "run_menu_item").at(-1) as {request_id: string}
+        sockets[0].deliver({type: "action_rejected", v: PROTOCOL_VERSION, request_id: run.request_id, reason: "not allowed"})
+        expect(pending()).toBe(0)
+        expect(dashboard.state.actionNotice).toBe("not allowed")
+    })
+
     it("subscribes once connected and hands appends to the follower", () => {
         const {dashboard, sockets} = setup()
         dashboard.start()
