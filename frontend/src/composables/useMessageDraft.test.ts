@@ -188,6 +188,26 @@ describe("shared message draft", () => {
         scope.stop()
     })
 
+    it("names this tab as the writer, the same id over reloads of the tab", () => {
+        const first = setup()
+        first.draft.value = "typed"
+        vi.advanceTimersByTime(DRAFT_SEND_DELAY_MS)
+        const writer = first.updates()[0].writer
+        expect(writer).toMatch(/^[0-9a-z-]{16,}$/)
+        first.scope.stop()
+        const again = setup()
+        again.draft.value = "typed again"
+        vi.advanceTimersByTime(DRAFT_SEND_DELAY_MS)
+        expect(again.updates().at(-1)!.writer).toBe(writer)
+        again.scope.stop()
+        sessionStorage.clear()
+        const otherTab = setup()
+        otherTab.draft.value = "elsewhere"
+        vi.advanceTimersByTime(DRAFT_SEND_DELAY_MS)
+        expect(otherTab.updates().at(-1)!.writer).not.toBe(writer)
+        otherTab.scope.stop()
+    })
+
     it("resends a dirty local copy conditionally, on the server revision it was based on", () => {
         localStorage.setItem(storageKey, JSON.stringify({text: "typed offline", dirty: true, base: 5}))
         const {updates, scope} = setup()

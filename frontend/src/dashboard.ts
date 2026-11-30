@@ -45,6 +45,8 @@ export interface SocketLike {
 export type AgentSessionReply = {entryId: number} | {reason: string}
 
 /** What a refused user-initiated send tells the user (the notification sheet's "Action refused" row). */
+/** Session storage key of this tab's draft writer id. */
+const DRAFT_WRITER_KEY = "jailbee:draft-writer"
 export const NOT_CONNECTED_NOTICE = "Not connected to the server: nothing was sent. Try again once the connection is back."
 
 
@@ -219,6 +221,7 @@ export class Dashboard {
     private attention: Omit<QuestionAttention, 'type' | 'v'> | null = null
     private readonly follows = new Map<string, Follow>()
     private readonly drafts = new Map<string, DraftHandlers>()
+    private unkeptWriter: string | undefined
     private readonly sessionDrafts = new Map<string, SessionDraftHandlers>()
     private settingsSerial = 0
     private pendingSettings: string | null = null
@@ -314,11 +317,25 @@ export class Dashboard {
         return () => { if (this.sessionDrafts.get(id) === handlers) this.sessionDrafts.delete(id) }
     }
 
+    /** This tab's id as a draft writer, kept over its reloads, so its own write stored on a
+     * connection that dropped before the ack never makes its next write stale. */
+    private draftWriter(): string {
+        try {
+            const kept = sessionStorage.getItem(DRAFT_WRITER_KEY)
+            if (kept) return kept
+            const made = crypto.randomUUID()
+            sessionStorage.setItem(DRAFT_WRITER_KEY, made)
+            return made
+        } catch {
+            return this.unkeptWriter ??= crypto.randomUUID()
+        }
+    }
+
     /** Send this tab's draft write, based on the stored draft at server revision `baseRevision`
      * (0: none known); false when not connected (the caller keeps it and retries). */
     sendDraft(key: DraftKey, content: string, clientRevision: number, baseRevision: number): boolean {
         if (!this.socket || !this.state.connected) return false
-        return this.socket.send({type: "draft_update", v: PROTOCOL_VERSION, key, content, client_revision: clientRevision, base_revision: baseRevision}) !== false
+        return this.socket.send({type: "draft_update", v: PROTOCOL_VERSION, key, content, client_revision: clientRevision, base_revision: baseRevision, writer: this.draftWriter()}) !== false
     }
 
     actionView(view: 'accounts' | 'egress', name: string | undefined, receive: (reply: ActionView) => void): () => void {

@@ -56,7 +56,7 @@ export interface DraftKey {prefix: string; agent: string; session_id: string; me
  * is the server revision of the stored draft this content is based on (0: this tab knows of none);
  * the server refuses the write as stale when another connection stored a newer one since, or when
  * nothing is stored but `base_revision` is above 0 (the draft it saw was cleared and pruned, or dropped). */
-export interface DraftUpdate {type: "draft_update"; v: number; key: DraftKey; content: string; client_revision: number; base_revision: number}
+export interface DraftUpdate {type: "draft_update"; v: number; key: DraftKey; content: string; client_revision: number; base_revision: number; writer: string}
 /** A followed session's draft as another device left it. Empty at a revision above 0 is a clear;
  * revision 0 (empty) is nothing stored, never written or dropped by retention: no clear. */
 export interface DraftState {type: "draft"; v: number; key: DraftKey; content: string; revision: number}
