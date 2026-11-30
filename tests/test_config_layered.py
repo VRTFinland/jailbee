@@ -301,22 +301,6 @@ def test_new_credentials_key_sets_computed_group(repo_and_global):
     assert load_config(repo_path).credential_group == "work"
 
 
-def test_legacy_claude_credentials_key_sets_the_same_group(repo_and_global):
-    from jailbee import notices
-
-    _, repo_path, global_path = repo_and_global
-    _write(global_path, {"claude_credentials": {"group": "work"}})
-    _write(repo_path, {})
-
-    cfg = load_config(repo_path)
-
-    assert cfg.credential_group == "work"
-    active = notices.active()
-    assert len(active) == 1
-    assert active[0].key == "legacy-credentials-block"
-    assert any("credentials" in line for line in active[0].lines)
-
-
 def test_new_credentials_key_emits_no_deprecation_notice(repo_and_global):
     from jailbee import notices
 
@@ -327,21 +311,6 @@ def test_new_credentials_key_emits_no_deprecation_notice(repo_and_global):
     load_config(repo_path)
 
     assert notices.active() == ()
-
-
-def test_both_credentials_keys_are_refused(repo_and_global):
-    _, repo_path, global_path = repo_and_global
-    _write(
-        global_path,
-        {
-            "credentials": {"group": "work"},
-            "claude_credentials": {"group": "personal"},
-        },
-    )
-    _write(repo_path, {})
-
-    with pytest.raises(ConfigError, match="Both `credentials` and deprecated"):
-        load_config(repo_path)
 
 
 def test_credential_group_is_none_without_the_block(repo_and_global):

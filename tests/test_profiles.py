@@ -945,7 +945,7 @@ def test_binds_profile_skips_host_mounts_under_repo_dir(tmp_path):
         gpg={"enabled": False},
         ssh={"enabled": False},
         jetbrains={"enabled": False},
-        chrome={"enabled": False},
+        browsers={"chrome": {"enabled": False}},
     )
 
     out = binds_profile_yaml(cfg)
@@ -973,7 +973,7 @@ def test_binds_profile_keeps_host_mounts_outside_repo_dir(tmp_path):
         gpg={"enabled": False},
         ssh={"enabled": False},
         jetbrains={"enabled": False},
-        chrome={"enabled": False},
+        browsers={"chrome": {"enabled": False}},
     )
 
     out = binds_profile_yaml(cfg)
@@ -1001,7 +1001,7 @@ def test_binds_profile_skips_under_repo_shared_caches(tmp_path):
         jetbrains={"enabled": True, "share_idea": True},
         gpg={"enabled": False},
         ssh={"enabled": False},
-        chrome={"enabled": False},
+        browsers={"chrome": {"enabled": False}},
     )
 
     out = binds_profile_yaml(cfg)
@@ -1130,7 +1130,7 @@ def test_work_profile_yamls_have_base_nic_and_nic_free_markers():
 def test_pooled_caches_are_not_profile_devices(tmp_path):
     """A pooled cache is a per-container device, never a profile mount."""
     cfg = load_config_from_text(
-        "chrome:\n  enabled: true\ngolden:\n  stacks:\n    java: corretto-21\n",
+        "browsers:\n  chrome:\n    enabled: true\ngolden:\n  stacks:\n    java: corretto-21\n",
         tmp_path / "c.yaml",
     ).model_copy(update={"shared_dir": tmp_path / "shared"})
     profile = yaml.safe_load(binds_profile_yaml(cfg))

@@ -12,7 +12,6 @@ from jailbee.config_migrate import (
     apply_plan,
     plan_migrations,
     render_diff,
-    validate_plan,
 )
 from jailbee.global_config import default_global_config_path
 
@@ -74,111 +73,6 @@ def test_credentials_repos_move_including_null():
     assert _load(plan, local_config_path("a")) == {"credentials": {"group": "team"}}
     assert _load(plan, local_config_path("b")) == {"credentials": {"group": None}}
     assert _load(plan, inputs.global_path) == {"credentials": {"group": "shared"}}
-
-
-def test_legacy_claude_credentials_is_renamed_before_its_repos_move():
-    inputs = _inputs({"claude_credentials": {"repos": {"a": "team"}}})
-    plan = plan_migrations(inputs)
-    ids = [s.migration_id for s in plan.steps]
-    assert ids.index("claude-credentials-key") < ids.index("credentials-repos")
-    assert _load(plan, local_config_path("a")) == {"credentials": {"group": "team"}}
-    assert "claude_credentials" not in _load(plan, inputs.global_path)
-
-
-def test_legacy_remote_ssh_shell_is_renamed_to_console():
-    inputs = _inputs({"remote": {"ssh": {"shell": True, "default_entrypoint": "shell"}}})
-    plan = plan_migrations(inputs)
-    assert [s.migration_id for s in plan.steps] == ["remote-ssh-console"]
-    ssh = _load(plan, inputs.global_path)["remote"]["ssh"]
-    assert ssh == {"console": True, "default_entrypoint": "console"}
-    validate_plan(inputs, plan)
-
-
-def test_legacy_remote_ssh_shell_false_survives_the_migration():
-    inputs = _inputs({"remote": {"ssh": {"shell": False}}})
-    plan = plan_migrations(inputs)
-    assert _load(plan, inputs.global_path)["remote"]["ssh"] == {"console": False}
-    validate_plan(inputs, plan)
-
-
-def test_chrome_block_folds_into_browsers():
-    inputs = _inputs({"chrome": {"enabled": True}})
-    plan = plan_migrations(inputs)
-    migrated = _load(plan, inputs.global_path)
-    assert "chrome" not in migrated
-    assert migrated["browsers"]["chrome"]["enabled"] is True
-    assert migrated["browsers"]["chrome"]["source"] == "host"
-
-
-def test_legacy_pr_keys_move_from_the_legacy_claude_block():
-    inputs = _inputs({"claude": {"enabled": True, "ai_pr_timeout": 900, "ai_pr_model": None}})
-    plan = plan_migrations(inputs)
-    migrated = _load(plan, inputs.global_path)
-    assert migrated["claude"] == {"enabled": True}
-    assert migrated["pr"] == {"timeout": 900, "model": None}
-    assert [s.migration_id for s in plan.steps] == ["legacy-pr-keys"]
-
-
-def test_legacy_pr_keys_move_from_agents_claude():
-    inputs = _inputs(
-        {
-            "agents": {
-                "claude": {
-                    "enabled": True,
-                    "pr_prompt": "Mention the ticket.",
-                    "ai_pr_branch": False,
-                }
-            }
-        }
-    )
-    migrated = _load(plan_migrations(inputs), inputs.global_path)
-    assert migrated["agents"] == {"claude": {"enabled": True}}
-    assert migrated["pr"] == {"prompt": "Mention the ticket.", "ai_branch": False}
-
-
-def test_legacy_pr_keys_emptying_the_claude_block_removes_it():
-    """An empty `claude:` would still collide with `agents.claude` in another file."""
-    inputs = _inputs({"claude": {"ai_pr_timeout": 900}})
-    migrated = _load(plan_migrations(inputs), inputs.global_path)
-    assert migrated == {"pr": {"timeout": 900}}
-
-
-def test_legacy_pr_keys_keep_an_explicit_pr_value_and_drop_the_old_one():
-    inputs = _inputs({"pr": {"timeout": 1200}, "claude": {"enabled": True, "ai_pr_timeout": 900}})
-    migrated = _load(plan_migrations(inputs), inputs.global_path)
-    assert migrated["pr"] == {"timeout": 1200}
-    assert migrated["claude"] == {"enabled": True}
-
-
-def test_legacy_pr_keys_migrate_in_host_local_files_too():
-    inputs = _inputs({}, {"a": {"agents": {"claude": {"ai_pr_model": "haiku"}}}})
-    plan = plan_migrations(inputs)
-    assert _load(plan, local_config_path("a")) == {"pr": {"model": "haiku"}}
-
-
-def test_legacy_pr_keys_migration_is_idempotent():
-    inputs = _inputs({"claude": {"enabled": True, "ai_pr_timeout": 900}})
-    first = plan_migrations(inputs)
-    again = MigrationInputs(inputs.global_path, {**inputs.texts, **first.new_texts})
-    assert not plan_migrations(again).pending
-
-
-def test_legacy_pr_keys_result_loads_to_the_same_settings():
-    from jailbee.config.legacy_pr import fold_legacy_pr_keys
-
-    before = {"claude": {"enabled": True, "ai_pr_timeout": 900, "ai_pr_model": None}}
-    inputs = _inputs(before)
-    migrated = _load(plan_migrations(inputs), inputs.global_path)
-    assert fold_legacy_pr_keys(migrated)[1] is False
-    assert fold_legacy_pr_keys(before)[0]["pr"] == migrated["pr"]
-
-
-def test_legacy_pr_keys_survive_apply_validation(tmp_path, mocker):
-    inputs = _inputs({"claude": {"enabled": True, "ai_pr_timeout": 900}})
-    plan = plan_migrations(inputs)
-    from jailbee.config_migrate import validate_plan
-
-    validate_plan(inputs, plan)  # raises if the migrated file would not load
 
 
 def test_egress_rows_append_without_duplicates():
@@ -330,18 +224,3 @@ def test_apply_migration_token_secures_existing_local_file_but_preserves_backup_
     cfg = load_config(repo)
     token = cfg.github.token_for("a")
     assert token is not None and token.get_secret_value() == "ghp_secret"
-
-
-@pytest.mark.parametrize("value", [True, False])
-def test_legacy_remote_ssh_gui_is_split(value):
-    inputs = _inputs({"remote": {"ssh": {"gui": value, "port": 8022}}})
-    plan = plan_migrations(inputs)
-    assert [s.migration_id for s in plan.steps] == ["remote-ssh-gui"]
-    ssh = _load(plan, inputs.global_path)["remote"]["ssh"]
-    assert ssh == {"rdp": value, "waypipe": value, "port": 8022}
-    validate_plan(inputs, plan)
-
-
-def test_remote_ssh_gui_migration_is_idempotent():
-    inputs = _inputs({"remote": {"ssh": {"rdp": True, "waypipe": False}}})
-    assert [s.migration_id for s in plan_migrations(inputs).steps] == []

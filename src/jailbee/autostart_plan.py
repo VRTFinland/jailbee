@@ -74,57 +74,28 @@ class AutostartPlan:
 
 
 def normalize_stages(entries: list[AutostartStep] | list[AutostartStage]) -> list[AutostartStage]:
-    """Return ``entries`` as stages, converting a legacy flat step list.
+    """Return ``entries`` as stages, converting a flat step list.
 
-    Consecutive steps sharing the same ``network`` collapse into one stage
-    carrying that network, named after the first step in the run. Each
-    implicit stage holds a single chain, so ordering is unchanged; the only
-    observable difference from the old executor is that a run of steps
-    sharing a mode switches the profile once rather than once per step.
-
-    Per-step ``mounts`` stay on the step: they remain legal in the flat
-    form (deprecated, not removed), and the executor still honours them.
+    A flat list is one implicit stage, named after its first step, holding a
+    single chain: ordering is unchanged, and it switches no network and
+    attaches no mounts (those belong to a declared stage).
     """
     if not entries:
         return []
     if isinstance(entries[0], AutostartStage):
         # A trigger cannot mix shapes — `Autostart._no_mixed_shapes` rejects it.
         return [e for e in entries if isinstance(e, AutostartStage)]
-
-    stages: list[AutostartStage] = []
-    run: list[AutostartStep] = []
-    run_network: str | None = None
-
-    def flush() -> None:
-        if not run:
-            return
-        # `model_construct` (not `model_validate`) deliberately bypasses
-        # `AutostartStage`'s "no network/mounts on steps" validator: the
-        # flat legacy form legitimately carries `network`/`mounts` per step,
-        # and this is exactly the conversion that lifts them to the stage
-        # level. Do not "fix" this into `model_validate` — it will reject
-        # every legacy config that still sets per-step network or mounts.
-        stages.append(
-            AutostartStage.model_construct(
-                stage=run[0].name,
-                network=run_network,
-                mounts=[],
-                detach=False,
-                chains=[AutostartChain(name="main", steps=list(run))],
-                steps=[],
-            )
+    steps = [e for e in entries if isinstance(e, AutostartStep)]
+    return [
+        AutostartStage.model_construct(
+            stage=steps[0].name,
+            network=None,
+            mounts=[],
+            detach=False,
+            chains=[AutostartChain(name="main", steps=steps)],
+            steps=[],
         )
-
-    for entry in entries:
-        assert isinstance(entry, AutostartStep)  # shape guaranteed above
-        if run and entry.network == run_network:
-            run.append(entry)
-            continue
-        flush()
-        run = [entry]
-        run_network = entry.network
-    flush()
-    return stages
+    ]
 
 
 @dataclass(frozen=True)

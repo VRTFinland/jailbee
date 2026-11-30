@@ -256,7 +256,7 @@ def test_use_invalidates_the_repos_recorded_account(group_env, mocker):
 def test_set_invalidates_the_repos_recorded_account(group_env, mocker, tmp_path):
     """§7.2: a stale `oauthAccount` would make the repo authoritative for the wrong account."""
     global_yaml = tmp_path / "global.yaml"
-    global_yaml.write_text("claude_credentials:\n  group: work\n")
+    global_yaml.write_text("credentials:\n  group: work\n")
     mocker.patch("jailbee.cli._global_config_path_for_write", return_value=global_yaml)
     mocker.patch("jailbee.cli._reapply_binds_profile")
     mocker.patch("jailbee.accounts.groups.agent_running", return_value=False)
@@ -273,7 +273,7 @@ def test_set_invalidates_the_repos_recorded_account(group_env, mocker, tmp_path)
 def test_unset_invalidates_the_repos_recorded_account(group_env, mocker, tmp_path):
     """§7.2: same rule as `set` — the recorded account can go stale either way."""
     global_yaml = tmp_path / "global.yaml"
-    global_yaml.write_text("claude_credentials:\n  group: work\n")
+    global_yaml.write_text("credentials:\n  group: work\n")
     mocker.patch("jailbee.cli._global_config_path_for_write", return_value=global_yaml)
     mocker.patch("jailbee.cli._reapply_binds_profile")
     mocker.patch("jailbee.accounts.groups.agent_running", return_value=False)
@@ -289,7 +289,7 @@ def test_unset_invalidates_the_repos_recorded_account(group_env, mocker, tmp_pat
 
 def test_set_writes_the_repo_group_locally_and_leaves_the_global_file(group_env, mocker, tmp_path):
     global_yaml = tmp_path / "global.yaml"
-    global_yaml.write_text("claude_credentials:\n  group: work\n")
+    global_yaml.write_text("credentials:\n  group: work\n")
     mocker.patch("jailbee.cli._global_config_path_for_write", return_value=global_yaml)
     mocker.patch("jailbee.cli._reapply_binds_profile")
     mocker.patch("jailbee.accounts.groups.agent_running", return_value=False)
@@ -301,7 +301,7 @@ def test_set_writes_the_repo_group_locally_and_leaves_the_global_file(group_env,
 
     loaded = yaml.safe_load(global_yaml.read_text())
     # `set` is repo-scoped: the global file is left alone.
-    assert loaded == {"claude_credentials": {"group": "work"}}
+    assert loaded == {"credentials": {"group": "work"}}
     from jailbee.config.local_layer import local_config_path
 
     assert (
@@ -312,7 +312,7 @@ def test_set_writes_the_repo_group_locally_and_leaves_the_global_file(group_env,
 
 def test_set_none_writes_an_explicit_null(group_env, mocker, tmp_path):
     global_yaml = tmp_path / "global.yaml"
-    global_yaml.write_text("claude_credentials:\n  group: work\n")
+    global_yaml.write_text("credentials:\n  group: work\n")
     mocker.patch("jailbee.cli._global_config_path_for_write", return_value=global_yaml)
     mocker.patch("jailbee.cli._reapply_binds_profile")
     mocker.patch("jailbee.accounts.groups.agent_running", return_value=False)
@@ -334,7 +334,7 @@ def test_unset_removes_the_local_group(group_env, mocker, tmp_path):
     local_path.parent.mkdir(parents=True, exist_ok=True)
     local_path.write_text("credentials:\n  group: team\n")
     global_yaml = tmp_path / "global.yaml"
-    global_yaml.write_text("claude_credentials:\n  group: work\n")
+    global_yaml.write_text("credentials:\n  group: work\n")
     mocker.patch("jailbee.cli._global_config_path_for_write", return_value=global_yaml)
     mocker.patch("jailbee.cli._reapply_binds_profile")
     mocker.patch("jailbee.accounts.groups.agent_running", return_value=False)
@@ -344,7 +344,7 @@ def test_unset_removes_the_local_group(group_env, mocker, tmp_path):
     import yaml
 
     loaded = yaml.safe_load(global_yaml.read_text())
-    assert loaded == {"claude_credentials": {"group": "work"}}
+    assert loaded == {"credentials": {"group": "work"}}
     assert "group" not in yaml.safe_load(local_path.read_text()).get("credentials", {})
     assert result.exit_code == 0, result.output
     assert "host default: group `work`" in result.output
@@ -353,7 +353,7 @@ def test_unset_removes_the_local_group(group_env, mocker, tmp_path):
 
 def test_set_rejects_the_reserved_name_before_writing(group_env, mocker, tmp_path):
     global_yaml = tmp_path / "global.yaml"
-    global_yaml.write_text("claude_credentials:\n  group: work\n")
+    global_yaml.write_text("credentials:\n  group: work\n")
     before = global_yaml.read_bytes()
     mocker.patch("jailbee.cli._global_config_path_for_write", return_value=global_yaml)
 
@@ -375,7 +375,7 @@ def test_set_takes_no_container_argument(group_env):
 
 def test_set_refuses_while_claude_runs_anywhere_in_the_repo(group_env, mocker, tmp_path):
     global_yaml = tmp_path / "global.yaml"
-    global_yaml.write_text("claude_credentials:\n  group: work\n")
+    global_yaml.write_text("credentials:\n  group: work\n")
     before = global_yaml.read_bytes()
     mocker.patch("jailbee.cli._global_config_path_for_write", return_value=global_yaml)
     writer = mocker.patch("jailbee.cli._write_repo_group")
@@ -396,7 +396,7 @@ def test_set_refuses_while_claude_runs_anywhere_in_the_repo(group_env, mocker, t
 
 def test_set_force_overrides_the_refusal(group_env, mocker, tmp_path):
     global_yaml = tmp_path / "global.yaml"
-    global_yaml.write_text("claude_credentials:\n  group: work\n")
+    global_yaml.write_text("credentials:\n  group: work\n")
     mocker.patch("jailbee.cli._global_config_path_for_write", return_value=global_yaml)
     mocker.patch("jailbee.cli._reapply_binds_profile")
     mocker.patch("jailbee.accounts.groups.agent_running", return_value=True)
@@ -407,12 +407,12 @@ def test_set_force_overrides_the_refusal(group_env, mocker, tmp_path):
     import yaml
 
     loaded = yaml.safe_load(global_yaml.read_text())
-    assert loaded["claude_credentials"]["group"] == "work"
+    assert loaded["credentials"]["group"] == "work"
 
 
 def test_unset_refuses_while_claude_runs_anywhere_in_the_repo(group_env, mocker, tmp_path):
     global_yaml = tmp_path / "global.yaml"
-    global_yaml.write_text("claude_credentials:\n  group: work\n")
+    global_yaml.write_text("credentials:\n  group: work\n")
     before = global_yaml.read_bytes()
     mocker.patch("jailbee.cli._global_config_path_for_write", return_value=global_yaml)
     writer = mocker.patch("jailbee.cli._write_repo_group")
@@ -432,7 +432,7 @@ def test_unset_refuses_while_claude_runs_anywhere_in_the_repo(group_env, mocker,
 
 def test_unset_force_overrides_the_refusal(group_env, mocker, tmp_path):
     global_yaml = tmp_path / "global.yaml"
-    global_yaml.write_text("claude_credentials:\n  group: work\n")
+    global_yaml.write_text("credentials:\n  group: work\n")
     mocker.patch("jailbee.cli._global_config_path_for_write", return_value=global_yaml)
     mocker.patch("jailbee.cli._reapply_binds_profile")
     mocker.patch("jailbee.accounts.groups.agent_running", return_value=True)
@@ -443,7 +443,7 @@ def test_unset_force_overrides_the_refusal(group_env, mocker, tmp_path):
     import yaml
 
     loaded = yaml.safe_load(global_yaml.read_text())
-    assert loaded == {"claude_credentials": {"group": "work"}}
+    assert loaded == {"credentials": {"group": "work"}}
 
 
 def test_account_ls_never_hands_the_overview_a_holder_view(group_env, mocker):
@@ -701,7 +701,7 @@ def test_set_drops_an_override_the_change_made_redundant(group_env, mocker, tmp_
     now leftover state, and the whole point of `set` is that every container
     of the repo follows it."""
     global_yaml = tmp_path / "global.yaml"
-    global_yaml.write_text("claude_credentials:\n  group: work\n")
+    global_yaml.write_text("credentials:\n  group: work\n")
     mocker.patch("jailbee.cli._global_config_path_for_write", return_value=global_yaml)
     mocker.patch("jailbee.cli._reapply_binds_profile")
     mocker.patch("jailbee.accounts.groups.agent_running", return_value=False)
@@ -717,7 +717,7 @@ def test_set_drops_an_override_the_change_made_redundant(group_env, mocker, tmp_
 
 def test_set_keeps_an_override_that_still_deviates(group_env, mocker, tmp_path):
     global_yaml = tmp_path / "global.yaml"
-    global_yaml.write_text("claude_credentials:\n  group: work\n")
+    global_yaml.write_text("credentials:\n  group: work\n")
     mocker.patch("jailbee.cli._global_config_path_for_write", return_value=global_yaml)
     mocker.patch("jailbee.cli._reapply_binds_profile")
     mocker.patch("jailbee.accounts.groups.agent_running", return_value=False)
@@ -734,7 +734,7 @@ def test_set_re_renders_the_profile_before_dropping_an_override(group_env, mocke
     profile carries the new one, so clearing first leaves the container
     without a credential in between."""
     global_yaml = tmp_path / "global.yaml"
-    global_yaml.write_text("claude_credentials:\n  group: work\n")
+    global_yaml.write_text("credentials:\n  group: work\n")
     mocker.patch("jailbee.cli._global_config_path_for_write", return_value=global_yaml)
     mocker.patch("jailbee.accounts.groups.agent_running", return_value=False)
     order: list[str] = []
@@ -755,7 +755,7 @@ def test_unset_drops_an_override_the_host_default_made_redundant(group_env, mock
     """After the entry is gone the repo follows the host default `personal`,
     which is exactly what `myrepo-b` was overridden to."""
     global_yaml = tmp_path / "global.yaml"
-    global_yaml.write_text("claude_credentials:\n  group: personal\n")
+    global_yaml.write_text("credentials:\n  group: personal\n")
     from jailbee.config.local_layer import local_config_path
 
     local_path = local_config_path("myrepo")
@@ -1474,7 +1474,7 @@ def test_set_without_name_off_a_tty_lists_none_too(group_env, mocker):
 
 def test_set_without_name_offers_groups_plus_none_and_applies_the_pick(group_env, mocker, tmp_path):
     global_yaml = tmp_path / "global.yaml"
-    global_yaml.write_text("claude_credentials:\n  group: work\n")
+    global_yaml.write_text("credentials:\n  group: work\n")
     mocker.patch("jailbee.cli._global_config_path_for_write", return_value=global_yaml)
     mocker.patch("jailbee.cli._reapply_binds_profile")
     mocker.patch("jailbee.accounts.groups.agent_running", return_value=False)

@@ -439,21 +439,20 @@ def test_successful_rerun_clears_only_selected_failure(make_cfg, tmp_path, mocke
     assert outcomes.failed_steps(outcomes.read("c")) == [("on_start", "deps", "other")]
 
 
-@pytest.mark.parametrize("legacy", [False, True])
 @pytest.mark.parametrize(
     "elevation", [{"network": "loose"}, {"network": "strict"}, {"mounts": ["m"]}]
 )
 @pytest.mark.parametrize("selector", ["stage", "step", "failed"])
 @pytest.mark.parametrize("wait", [False, True])
 def test_remote_rerun_refuses_elevation_before_claim(
-    make_cfg, tmp_path, mocker, monkeypatch, legacy, elevation, selector, wait
+    make_cfg, tmp_path, mocker, monkeypatch, elevation, selector, wait
 ):
     from jailbee import autostart_outcomes
     from jailbee.autostart_rerun import command
     from tests.test_autostart_profiles import state_incus
 
     step = {"name": "init", "run": "true"}
-    entry = {**step, **elevation} if legacy else {"stage": "init", "steps": [step], **elevation}
+    entry = {"stage": "init", "steps": [step], **elevation}
     cfg = make_cfg(tmp_path, autostart={"on_create": [entry]})
     incus, state = state_incus(mocker)
     incus.config_get_checked.side_effect = lambda c, k: state.get(k)

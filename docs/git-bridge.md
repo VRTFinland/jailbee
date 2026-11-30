@@ -243,7 +243,7 @@ object store, so a new host commit is counted normally), **↓** shows `↓•`
 `tracking_relation` and `upstream_ref`; per-submodule line fields are
 `target_ins`/`target_del`, while commit counts remain `ahead_commits` and
 `behind_commits`. The old `ahead_diff`, `ahead_ins` and `ahead_del` names are
-retired; see [column migration](config.md#ls--dashboard--remembered-columns).
+retired; see [column migration](config.md#ls--remembered-columns).
 
 ### Sync target
 

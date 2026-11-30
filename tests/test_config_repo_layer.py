@@ -51,27 +51,6 @@ def test_unknown_optional_mount_is_unchecked(repo_config):
     assert report_repo_layer(report) == 0
 
 
-@pytest.mark.parametrize(
-    "text, token",
-    [
-        ("golden:\n  python: '3.11'\n", "golden.python"),
-        ("dashboard: {}\n", "dashboard:"),
-        ("chrome:\n  enabled: false\n", "chrome:"),
-        ("claude:\n  ai_pr_description: false\n", "ai_pr_description"),
-    ],
-)
-def test_repo_deprecations_reported_by_both_clis(repo_config, text, token):
-    from jailbee.cli import app
-    from jailbee.container_cli import container_app
-
-    repo_config.write_text(text)
-    runner = CliRunner()
-    for cli, extra in ((app, ["--repo-layer"]), (container_app, [])):
-        result = runner.invoke(cli, ["config", "validate", *extra, "--config", str(repo_config)])
-        assert result.exit_code == 2, result.output
-        assert token in result.output
-
-
 def test_schema_error_exit_1(repo_config):
     from jailbee.config.repo_layer import validate_repo_layer
     from jailbee.config_validate_cmd import report_repo_layer
@@ -137,19 +116,6 @@ def test_repo_layer_ignores_host_layers(repo_config, monkeypatch, tmp_path):
     assert validate_repo_layer(repo_config).error is None
 
 
-def test_legacy_step_mount_warning_and_notice(repo_config):
-    from jailbee.config.repo_layer import validate_repo_layer
-    from jailbee.config_validate_cmd import report_repo_layer
-
-    repo_config.write_text(
-        "autostart:\n  on_start:\n    - name: old\n      run: 'true'\n      mounts: [creds]\n"
-    )
-    report = validate_repo_layer(repo_config)
-    assert len(report.unchecked) == 1
-    assert len(report.notices) == 1
-    assert report_repo_layer(report) == 2
-
-
 def test_git_toplevel_uses_git_wrapper(tmp_path, mocker):
     import subprocess
 
@@ -202,11 +168,9 @@ def mock_repo_git(monkeypatch):
 
 
 @pytest.mark.parametrize("shape", ["steps", "chains"])
-def test_nested_mounts_reported_but_host_rejects(repo_config, shape):
-    from jailbee.config import ConfigError
-    from jailbee.config.common import _parse_yaml_text
-    from jailbee.config.loader import load_config_from_layers
+def test_nested_step_mounts_are_a_repo_layer_error(repo_config, shape):
     from jailbee.config.repo_layer import validate_repo_layer
+    from jailbee.config_validate_cmd import report_repo_layer
 
     if shape == "steps":
         nested = (
@@ -219,35 +183,8 @@ def test_nested_mounts_reported_but_host_rejects(repo_config, shape):
             "            - name: setup\n              run: 'true'\n"
             "              mounts: [creds]\n"
         )
-    text = "autostart:\n  on_start:\n    - stage: boot\n" + nested
-    repo_config.write_text(text)
+    repo_config.write_text("autostart:\n  on_start:\n    - stage: boot\n" + nested)
     report = validate_repo_layer(repo_config)
-    assert report.error is None
-    assert len(report.unchecked) == 1 and "'creds'" in report.unchecked[0]
-    assert len(report.notices) == 1 and "setup" in report.notices[0]
-    with pytest.raises(ConfigError, match="move them to the stage"):
-        load_config_from_layers(
-            {},
-            _parse_yaml_text(text, str(repo_config)),
-            repo_config,
-            origin=str(repo_config),
-            local_raw={},
-        )
-
-
-@pytest.mark.parametrize("host", [True, False])
-def test_relative_config_matches_absolute(repo_config, monkeypatch, host):
-    from jailbee.cli import app
-    from jailbee.config.repo_layer import validate_repo_layer
-    from jailbee.container_cli import container_app
-
-    repo_config.write_text("{}\n")
-    monkeypatch.chdir(repo_config.parent.parent)
-    relative = Path(".jailbee/config.yaml")
-    assert validate_repo_layer(relative).error is None
-    args = ["config", "validate"] + (["--repo-layer"] if host else [])
-    runner = CliRunner()
-    a = runner.invoke(app if host else container_app, [*args, "--config", str(relative)])
-    b = runner.invoke(app if host else container_app, [*args, "--config", str(repo_config)])
-    assert (a.exit_code, a.stdout, a.stderr) == (b.exit_code, b.stdout, b.stderr)
-    assert a.exit_code == 0
+    assert report.error is not None
+    assert "mounts" in report.error and "stage" in report.error
+    assert report_repo_layer(report) == 1

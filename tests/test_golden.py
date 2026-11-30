@@ -354,20 +354,6 @@ def test_build_uses_config_versions():
     assert "PYTHON_VERSION" not in merged
 
 
-def test_build_warns_on_deprecated_pinned_python(mocker):
-    """full_config.yaml still pins `golden.python`; the build must ignore it
-    (no PYTHON_VERSION env) and emit a soft deprecation warning."""
-    cfg = load_config(FIXTURES / "full_config.yaml")
-    assert cfg.golden.python  # fixture pins a version → triggers the warning
-    warn = mocker.patch("jailbee.golden.warn")
-    incus = _incus()
-
-    build_golden_image(cfg, incus)
-
-    assert warn.called
-    assert any("golden.python" in str(c.args[0]) for c in warn.call_args_list)
-
-
 # ---------- Placement, one version, instance mode
 
 
@@ -986,13 +972,11 @@ def test_build_removes_orphan_container_before_launch():
 def cfg_for_golden(tmp_path, make_cfg):
     """Minimal Config wired for build_golden_image.
 
-    Writes a real (legacy) `.gie/config.yaml` file so `repo_config_dir_name`
-    resolves this fixture's repo to `.gie` — an empty directory alone no
-    longer signals which config dir a repo uses.
+    Writes a real `.jailbee/config.yaml` file next to the repo snippets.
     """
     repo_root = tmp_path / "myrepo"
-    (repo_root / ".gie").mkdir(parents=True)
-    (repo_root / ".gie" / "config.yaml").write_text("")
+    (repo_root / ".jailbee").mkdir(parents=True)
+    (repo_root / ".jailbee" / "config.yaml").write_text("")
     cfg = make_cfg(repo_root)
     return cfg
 
@@ -1010,10 +994,10 @@ def test_build_passes_new_env_vars(cfg_for_golden, mocker):
 
 
 def test_build_stages_install_d_directory(cfg_for_golden, mocker, tmp_path):
-    """When a repo has .gie/install.d/foo.sh, it must be pushed to
+    """When a repo has .jailbee/install.d/foo.sh, it must be pushed to
     /provision/install.d/foo.sh in the build container.
     """
-    repo_snippet = cfg_for_golden.repo_root / ".gie" / "install.d" / "55-custom.sh"
+    repo_snippet = cfg_for_golden.repo_root / ".jailbee" / "install.d" / "55-custom.sh"
     repo_snippet.parent.mkdir(parents=True)
     repo_snippet.write_text("#!/bin/bash\necho hi\n")
 
@@ -1038,7 +1022,7 @@ def test_build_skips_install_d_when_provision_script_override(cfg_for_golden, mo
     object.__setattr__(cfg_for_golden.golden, "provision_script", custom_script)
 
     # Even if a repo snippet exists, it shouldn't be staged when an override is set
-    repo_snippet = cfg_for_golden.repo_root / ".gie" / "install.d" / "55-custom.sh"
+    repo_snippet = cfg_for_golden.repo_root / ".jailbee" / "install.d" / "55-custom.sh"
     repo_snippet.parent.mkdir(parents=True)
     repo_snippet.write_text("#!/bin/bash\n")
 
@@ -1311,12 +1295,7 @@ def test_provisioning_failure_still_deletes_the_build_container():
 
 
 def _repo_cfg(tmp_path, make_cfg, **overrides):
-    """A Config whose repo_root has a real `.jailbee/config.yaml`.
-
-    `repo_config_dir_name` picks the directory by the *file's* presence, so an
-    empty directory is not enough — without the file, a repo snippet written
-    under `.jailbee/install.d/` would be looked for under `.gie/install.d/`.
-    """
+    """A Config whose repo_root has a real `.jailbee/config.yaml`."""
     repo_root = tmp_path / "repo"
     (repo_root / ".jailbee").mkdir(parents=True)
     (repo_root / ".jailbee" / "config.yaml").write_text("")

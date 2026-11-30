@@ -402,51 +402,6 @@ def test_a_plan_over_a_missing_file_starts_from_nothing(tmp_path):
     assert isinstance(plan, SavePlan)
 
 
-def test_build_plan_migrates_a_legacy_credentials_block(tmp_path):
-    """Both write policies migrate `claude_credentials:` in the same write.
-
-    A save that stages `credentials.group` over a file still spelling
-    the legacy key must copy the old block, delete the old key and apply the
-    edit — otherwise the rendered file carries both spellings and will not
-    load. Pinning both policies matters: `patch` goes through `patch_yaml` and
-    `regenerate` through `apply_changes` + `render_global_yaml`, two different
-    code paths.
-    """
-    layers = _layers(
-        tmp_path,
-        global_text="claude_credentials:\n  group: work\n",
-    )
-    for policy in ("patch", "regenerate"):
-        plan = build_plan(
-            layers,
-            "global",
-            (YamlChange(("credentials", "group"), "new"),),
-            global_specs(),
-            policy,
-        )
-        parsed = yaml.safe_load(plan.new_text)
-        assert "claude_credentials" not in parsed, policy
-        assert parsed["credentials"] == {"group": "new"}, policy
-
-
-def test_build_plan_migrates_a_legacy_remote_ssh_shell(tmp_path):
-    """An unrelated save over `remote.ssh.shell` renames it, under both policies."""
-    layers = _layers(tmp_path, global_text="remote:\n  ssh:\n    shell: false\n")
-    for policy in ("patch", "regenerate"):
-        plan = build_plan(
-            layers,
-            "global",
-            (YamlChange(("remote", "ssh", "port"), 9000),),
-            global_specs(),
-            policy,
-        )
-        ssh = yaml.safe_load(plan.new_text)["remote"]["ssh"]
-        assert ssh["console"] is False, policy
-        assert ssh["port"] == 9000, policy
-        assert "shell" not in ssh, policy
-        assert "console: false" in plan.new_text, policy
-
-
 def test_render_layer_uses_the_two_pass_renderer_for_global(tmp_path):
     text = render_layer({"gpg": {"enabled": True}, "scratch": {"enabled": True}}, "global")
     assert text.index("gpg:") < text.index("scratch:")

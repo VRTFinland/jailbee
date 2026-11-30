@@ -15,9 +15,11 @@ jetbrains:
   autostart: true
   userprefs_from_host: true
 
-chrome:
-  enabled: true
-  url: https://example.com
+browsers:
+  chrome:
+    enabled: true
+    source: host
+    url: https://example.com
 
 claude:
   enabled: true

@@ -481,12 +481,9 @@ def test_run_autostart_returns_the_plan_it_ran(tmp_path, make_cfg, mocker, incus
 # --- who owns the network profile ----------------------------------------
 
 
-def test_a_steps_own_network_is_inert_inside_a_stage(tmp_path, make_cfg, mocker, incus):
-    """A legacy flat step keeps its `network` field after normalization, but
-    the stage that was built from it is what switches. If `_apply_step`
+def test_a_stage_owns_the_network_swap_not_its_steps(tmp_path, make_cfg, mocker, incus):
+    """The stage switches the profile once for all its steps. If `_apply_step`
     swapped as well, the profile would round-trip twice per step."""
-    from jailbee.autostart_plan import normalize_stages
-    from jailbee.config import AutostartStep
 
     mocker.patch("jailbee.lifecycle.current_network_mode", return_value="strict")
     switch = mocker.patch("jailbee.lifecycle.switch_network")
@@ -494,8 +491,7 @@ def test_a_steps_own_network_is_inert_inside_a_stage(tmp_path, make_cfg, mocker,
     mocker.patch("jailbee.tmux.run_step")
 
     cfg = make_cfg(tmp_path)
-    (stage,) = normalize_stages([AutostartStep(name="s1", run="true", network="loose")])
-    assert stage.all_chains()[0].steps[0].network == "loose"  # the field survives
+    stage = _stage(stage="s", network="loose", steps=[{"name": "s1", "run": "true"}])
 
     autostart.run_stage(cfg, incus, "c1", stage, "/r")
 
@@ -505,7 +501,7 @@ def test_a_steps_own_network_is_inert_inside_a_stage(tmp_path, make_cfg, mocker,
 def test_a_standalone_step_still_manages_its_own_network(tmp_path, make_cfg, mocker, incus):
     """`agents._ensure_one` runs its install command before any stage
     exists, so that one caller asks `_apply_step` to swap the profile
-    itself — a `loose` install must still reach the registry."""
+    itself (`network=`) — a `loose` install must still reach the registry."""
     from jailbee.config import AutostartStep
 
     mocker.patch("jailbee.lifecycle.current_network_mode", return_value="strict")
@@ -513,8 +509,8 @@ def test_a_standalone_step_still_manages_its_own_network(tmp_path, make_cfg, moc
     mocker.patch("jailbee.tmux.run_step")
 
     cfg = make_cfg(tmp_path)
-    step = AutostartStep(name="install-grok", run="true", network="loose")
-    autostart._apply_step(cfg, incus, "c1", step, "/r", manage_network=True)
+    step = AutostartStep(name="install-grok", run="true")
+    autostart._apply_step(cfg, incus, "c1", step, "/r", network="loose")
 
     assert [c.args[3] for c in switch.call_args_list] == ["loose", "strict"]
 
@@ -533,7 +529,7 @@ def test_the_agent_install_step_asks_to_manage_its_own_network(tmp_path, make_cf
     ensure_agents(cfg, incus, "c1", "/home/dev/repo")
 
     apply_step.assert_called_once()
-    assert apply_step.call_args.kwargs["manage_network"] is True
+    assert apply_step.call_args.kwargs["network"] == "loose"
 
 
 # --- the on_progress contract (Task 7's progress file is built on it) ----

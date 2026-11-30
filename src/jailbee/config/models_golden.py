@@ -255,17 +255,6 @@ class Golden(BaseModel):
             "`enable_snippets`."
         ),
     )
-    # Kept in the model (rather than dropped as an extra-field error) so a
-    # stale `python:` key is a soft, non-blocking deprecation warning (via
-    # validate_runtime) instead of a hard config-load failure.
-    python: str = Field(
-        default="",
-        description=(
-            "Deprecated and ignored: the container's Python is always the base image's "
-            "system `python3`, fixed by `ubuntu_version`. Setting this only raises a "
-            "soft warning. Add a different Python via `extra_apt_packages` instead."
-        ),
-    )
     provision_script: Path | None = Field(
         default=None,
         description=(

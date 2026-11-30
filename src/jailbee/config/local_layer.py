@@ -60,7 +60,6 @@ def _refused_keys() -> frozenset[str]:
         - set(Config.model_fields)
         - {
             "credentials",
-            "claude_credentials",
             "litellm",
             "orchestration",
         }
@@ -72,11 +71,6 @@ def split_local_raw(
     raw: dict[str, object], origin: str
 ) -> tuple[dict[str, object], LocalCredentials | None]:
     """Validate layer-specific key rules and split credentials from overlay."""
-    if "claude_credentials" in raw:
-        raise ConfigError(
-            f"`claude_credentials` is not allowed in {origin} — use `credentials:` "
-            "(`credentials: {group: <name>}`)."
-        )
     refused = sorted(k for k in raw if k in _refused_keys())
     if refused:
         listed = ", ".join(f"`{k}`" for k in refused)
@@ -103,7 +97,7 @@ def split_local_raw(
 
 def validate_local_raw(raw: dict[str, object], origin: str) -> None:
     """Validate local-specific key rules and the repo Config schema."""
-    from jailbee.config.loader import resolve_agents_raw, resolve_browsers_raw
+    from jailbee.config.loader import resolve_agents_raw
     from jailbee.config.root import Config
 
     overlay, _ = split_local_raw(raw, origin)
@@ -111,7 +105,7 @@ def validate_local_raw(raw: dict[str, object], origin: str) -> None:
     local_litellm_overlay(raw, origin)
     local_orchestration_overlay(raw, origin)
     try:
-        Config.model_validate(resolve_browsers_raw(resolve_agents_raw(overlay)))
+        Config.model_validate(resolve_agents_raw(overlay))
     except (ValidationError, ConfigError) as e:
         raise ConfigError(f"Config validation failed in {origin}:\n{e}") from e
 

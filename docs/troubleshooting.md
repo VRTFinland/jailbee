@@ -47,18 +47,16 @@ it back. `jailbee doctor` is unaffected: it keeps reporting the action as a
 failed `upgrade actions` check and adds the version you dismissed it at, so
 nothing is hidden from the one place you would go looking.
 
-The same command covers the deprecation notices about `.gie/config.yaml`
-(`legacy-config-dir`), a legacy `chrome:` block (`legacy-chrome-block`), a
-`claude_credentials:` block (`legacy-credentials-block`) and the old
-`agents.claude.ai_pr_*` keys (`legacy-pr-keys`), and the old remote SSH
-`shell` spelling of `console` (`legacy-remote-ssh-shell`).
-Deprecation dismissals are keyed by notice and config-file path, not file
-contents: editing the same file does not reset them. Fixing the deprecated
-setting makes the notice inapplicable; use `jailbee dismiss --clear <key>`
-to re-enable a dismissed notice. `jailbee doctor` lists applicable dismissed
-notices under its `dismissed notices` check. Warnings that answer the command you just typed — what `jailbee config
-validate` reports, `jailbee base build`'s `golden.python` line, a deprecated
-command alias — are deliberately not dismissible.
+No config deprecation notices remain in 2.0: the 1.x config spellings they
+warned about (`.gie/`, `chrome:`, `claude_credentials:`, the old PR keys,
+`remote.ssh.shell`) and the per-repo entries in `global.yaml` are load errors
+now; see [Removed config keys](upgrading-to-2.0.md#removed-config-keys) and
+[`config migrate`](upgrading-to-2.0.md#config-migrate).
+Use `jailbee dismiss --clear <key>` to re-enable a dismissed notice.
+`jailbee doctor` lists applicable dismissed notices under its `dismissed
+notices` check. Warnings that answer the command you just typed — what
+`jailbee config validate` reports, a deprecated command alias — are
+deliberately not dismissible.
 
 ### Containers get no IPv4 address
 

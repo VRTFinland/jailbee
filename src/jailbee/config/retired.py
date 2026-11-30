@@ -89,9 +89,126 @@ RETIRED_KEYS: tuple[RetiredKey, ...] = (
     ),
 )
 
-RAW_CHECKS: tuple[RawCheck, ...] = ()
+# --- 1.x legacy config forms (#34), removed in 2.0 ---------------------------
+# Kept as one block, apart from the entries `jailbee config migrate` can fix.
 
-REPO_CHECKS: tuple[RepoCheck, ...] = ()
+_REMOVE = "remove it"
+
+LEGACY_FORM_KEYS: tuple[RetiredKey, ...] = (
+    RetiredKey(
+        ("chrome",),
+        "move the block to `browsers.chrome` (add `source: host`, the old block's behaviour)",
+    ),
+    RetiredKey(("claude_credentials",), "rename it to `credentials`"),
+    RetiredKey(("remote", "ssh", "shell"), "rename it to `remote.ssh.console`"),
+    RetiredKey(
+        ("remote", "ssh", "gui"),
+        "replace it with `remote.ssh.rdp` and `remote.ssh.waypipe`, both set to its value",
+    ),
+    RetiredKey(
+        ("dashboard",),
+        f"{_REMOVE}: the dashboards keep their own columns (Settings in `jailbee dashboard`)",
+        layers=frozenset({"repo", "local"}),
+    ),
+    *(
+        RetiredKey(
+            ("dashboard", key),
+            f"{_REMOVE}: the dashboards keep their own columns (Settings in `jailbee dashboard`)",
+            layers=frozenset({"global"}),
+        )
+        for key in ("fields", "hide", "auto_hide")
+    ),
+    RetiredKey(
+        ("golden", "python"),
+        f"{_REMOVE}: the container's Python comes from the base image (`golden.ubuntu_version`)",
+    ),
+)
+
+LEGACY_PR_KEYS: Mapping[str, str] = {
+    "ai_pr_description": "ai_description",
+    "ai_pr_branch": "ai_branch",
+    "ai_pr_model": "model",
+    "ai_pr_timeout": "timeout",
+    "pr_prompt": "prompt",
+}
+"""The 1.x PR keys on the Claude block, and their name under `pr:`."""
+
+
+def _legacy_pr_keys(raw: Mapping[str, object], layer: Layer) -> Iterable[RetiredKey]:
+    agents = raw.get("agents")
+    blocks = (
+        (("claude",), raw.get("claude")),
+        (("agents", "claude"), agents.get("claude") if isinstance(agents, Mapping) else None),
+    )
+    for path, block in blocks:
+        if not isinstance(block, Mapping):
+            continue
+        for old, new in LEGACY_PR_KEYS.items():
+            if old in block:
+                yield RetiredKey((*path, old), f"move it to `pr.{new}`")
+
+
+def _shell_entrypoint(raw: Mapping[str, object], layer: Layer) -> Iterable[RetiredKey]:
+    remote = raw.get("remote")
+    ssh = remote.get("ssh") if isinstance(remote, Mapping) else None
+    if isinstance(ssh, Mapping) and ssh.get("default_entrypoint") == "shell":
+        yield RetiredKey(
+            ("remote", "ssh", "default_entrypoint"), "set it to `console` instead of `shell`"
+        )
+
+
+def _autostart_step_scope(raw: Mapping[str, object], layer: Layer) -> Iterable[RetiredKey]:
+    """A step's own `network:` / `mounts:`; the staged form sets them on the stage."""
+    autostart = raw.get("autostart")
+    if not isinstance(autostart, Mapping):
+        return
+    for trigger in ("on_create", "on_start"):
+        entries = autostart.get(trigger)
+        if not isinstance(entries, list):
+            continue
+        for entry in entries:
+            if not isinstance(entry, Mapping):
+                continue
+            if "stage" in entry:
+                chains = entry.get("chains")
+                steps = [entry.get("steps")]
+                if isinstance(chains, list):
+                    steps += [c.get("steps") for c in chains if isinstance(c, Mapping)]
+                found = [s for lst in steps if isinstance(lst, list) for s in lst]
+            else:
+                found = [entry]
+            for step in found:
+                if not isinstance(step, Mapping):
+                    continue
+                for key in ("network", "mounts"):
+                    if key in step:
+                        yield RetiredKey(
+                            ("autostart", f"{trigger}[{step.get('name')}]", key),
+                            f"move it to the enclosing stage's `{key}:` (staged autostart "
+                            "form: `- stage: <name>` with the steps under `steps:`)",
+                        )
+
+
+def _gie_dir(repo_root: Path) -> Iterable[RetiredHit]:
+    """The pre-1.0 `.gie/` config directory, when `.jailbee/` has no config."""
+    legacy = repo_root / ".gie" / "config.yaml"
+    if legacy.is_file() and not (repo_root / ".jailbee" / "config.yaml").is_file():
+        yield RetiredHit(str(legacy), ".gie/", f"run `git mv .gie .jailbee` in {repo_root}")
+
+
+LEGACY_FORM_CHECKS: tuple[RawCheck, ...] = (
+    _legacy_pr_keys,
+    _shell_entrypoint,
+    _autostart_step_scope,
+)
+
+# --- end of 1.x legacy config forms -----------------------------------------
+
+RETIRED_KEYS += LEGACY_FORM_KEYS
+
+RAW_CHECKS: tuple[RawCheck, ...] = (*LEGACY_FORM_CHECKS,)
+
+REPO_CHECKS: tuple[RepoCheck, ...] = (_gie_dir,)
 
 # ---- Moves `jailbee config migrate` still performs (ticket 05) ------------
 # Kept until CONFIG_MIGRATE_REMOVAL_VERSION. Both keys are global-layer only:

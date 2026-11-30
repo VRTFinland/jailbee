@@ -302,7 +302,8 @@ def test_build_specs_covers_every_config_leaf():
     # golden.docker_seed contributes its four editable submodel leaves.
     # github.project and the host-local github.projects add two editable leaves.
     # Retiring `github.api_tokens` in 2.0 removes one leaf: 125 - 1 = 124.
-    assert len(build_specs(Config)) == 124
+    # The retired `dashboard:` block and `golden.python` remove three more: 121.
+    assert len(build_specs(Config)) == 121
     # remote.ssh.gpg adds one opt-in global boolean.
     # remote.web adds the ten `RemotePolicy` leaves: 59 + 10 = 69.
     # The web server's `listen`, `port` and `auth.enabled` make 72;
@@ -311,9 +312,10 @@ def test_build_specs_covers_every_config_leaf():
     # with four file-reader settings adds three leaves: 79 + 3 = 82.
     # `dashboard.notifications` adds enabled, method, osc9 and types: 86.
     # Removing the host `orchestration.default_runner` drops its three leaves: 83.
+    # The retired `dashboard.fields`, `.hide` and `.auto_hide` drop three more: 80.
     specs = build_specs(GlobalConfig)
-    # `credentials.repos` retired in 2.0: 83 - 1 = 82.
-    assert len(specs) == 82
+    # `credentials.repos` retired in 2.0: 80 - 1 = 79.
+    assert len(specs) == 79
     assert {s.path for s in specs if s.path[:3] == ("remote", "web", "files")} == {
         ("remote", "web", "files", "enabled"),
         ("remote", "web", "files", "max_view_mib"),

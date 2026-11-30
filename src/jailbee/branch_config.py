@@ -65,18 +65,15 @@ _STAGE_STRUCTURE_FIELDS = frozenset({"stage", "chains", "steps"})
 def _config_text_at_ref(repo_root: Path, ref: str) -> tuple[str, str] | None:
     """Return (text, rel_path) for the first config `ref` carries, else None.
 
-    Mirrors `paths.REPO_CONFIG_DIRS` preference order against a git ref,
-    which cannot be probed with `Path.is_file`.
+    `paths.repo_config_path` against a git ref, which cannot be probed with
+    `Path.is_file`.
     """
     from jailbee.git import show_file_at_ref
-    from jailbee.paths import REPO_CONFIG_DIRS
+    from jailbee.paths import REPO_CONFIG_DIR
 
-    for name in REPO_CONFIG_DIRS:
-        rel = f"{name}/config.yaml"
-        text = show_file_at_ref(repo_root, ref, rel)
-        if text is not None:
-            return text, rel
-    return None
+    rel = f"{REPO_CONFIG_DIR}/config.yaml"
+    text = show_file_at_ref(repo_root, ref, rel)
+    return None if text is None else (text, rel)
 
 
 @dataclass(frozen=True)
@@ -271,11 +268,9 @@ class _Grant:
 def _grants(entries: list[AutostartStep] | list[AutostartStage], trigger: str) -> dict[str, _Grant]:
     """What each unit of `entries` reaches outside the container.
 
-    One entry per step, carrying the *effective* network and mounts — the
-    stage's in the stage form (steps may not carry either: `AutostartStage`
-    rejects it), the step's own in the flat form (where `normalize_stages`
-    lifts them onto an implicit stage that spans exactly the steps sharing
-    them, so the two agree by construction).
+    One entry per step, carrying the network and mounts of the stage it runs
+    in. Steps carry neither themselves; a flat list is one implicit stage
+    with no network and no mounts.
     """
     grants: dict[str, _Grant] = {}
     declared = _is_stage_form(entries)
@@ -300,57 +295,18 @@ def _grants(entries: list[AutostartStep] | list[AutostartStage], trigger: str) -
             grants[key] = _Grant(
                 key=key,
                 label=stage_key if declared else key,
-                network=stage.network if stage.network is not None else step.network,
-                mounts=tuple(stage.mounts) + tuple(step.mounts),
+                network=stage.network,
+                mounts=tuple(stage.mounts),
             )
     return grants
 
 
-def _step_value(step: AutostartStep, grant: _Grant, field: str) -> object:
-    """The value to compare one step field on, across both forms.
-
-    `network` and `mounts` come from the step's grant — the stage's in the
-    stage form, the step's own in the flat form — because a step inside a
-    stage may not carry either, so its stored value says nothing about what it
-    actually runs with. Every other field is the step's own.
-    """
-    if field == "network":
-        return grant.network
-    if field == "mounts":
-        return grant.mounts
-    return getattr(step, field)
-
-
-def _step_fields(
-    host: AutostartStep,
-    branch: AutostartStep,
-    host_grant: _Grant,
-    branch_grant: _Grant,
-    *,
-    stage_owned: bool,
-) -> tuple[str, ...]:
-    """The step fields that differ, at the level that owns each of them.
-
-    `network` and `mounts` are the two that move between levels:
-
-    - they are compared *as they take effect* (`_step_value`), never as
-      stored. A step inside a stage may not carry either, so its stored value
-      says nothing about what it runs with — and a raw diff would announce a
-      `network` change for a step moved unchanged into a stage carrying the
-      same mode, which is exactly the flat→stage migration this feature
-      exists to enable.
-    - they are not reported here at all once the branch declares stages
-      (`stage_owned`): the stage owns them and the stage level names them, so
-      repeating it on every step of that stage is a double-report the flat
-      form does not have. The grant level still measures them in both forms —
-      no privilege signal depends on this choice, only the rendering does.
-    """
-    skip = {"name", "network", "mounts"} if stage_owned else {"name"}
+def _step_fields(host: AutostartStep, branch: AutostartStep) -> tuple[str, ...]:
+    """The step fields that differ. `network`/`mounts` belong to the stage."""
     return tuple(
         name
         for name in type(branch).model_fields
-        if name not in skip
-        and _step_value(host, host_grant, name) != _step_value(branch, branch_grant, name)
+        if name != "name" and getattr(host, name) != getattr(branch, name)
     )
 
 
@@ -426,8 +382,7 @@ def diff_autostart(host: Autostart, branch: Autostart) -> AutostartDeviation:
             if stage_fields:
                 changed.append(StepChange(name=key, fields=stage_fields))
 
-        # Step level: the work a step does — plus `network`/`mounts` while the
-        # branch keeps them on its steps. See `_step_fields`.
+        # Step level: the work a step does.
         for key in branch_steps:
             if key not in host_steps:
                 added.append(key)
@@ -438,13 +393,7 @@ def diff_autostart(host: Autostart, branch: Autostart) -> AutostartDeviation:
             h_step = host_steps.get(key)
             if h_step is None:
                 continue
-            fields = _step_fields(
-                h_step,
-                b_step,
-                host_grants[key],
-                branch_grants[key],
-                stage_owned=_is_stage_form(branch_entries),
-            )
+            fields = _step_fields(h_step, b_step)
             if fields:
                 changed.append(StepChange(name=key, fields=fields))
 
@@ -738,8 +687,8 @@ def load_branch_autostart(
     """Load the target branch's autostart at `ref` and graft it onto `cfg`.
 
     Returns `None` — meaning "use the host autostart unchanged" — when the
-    branch commits no config at either `.jailbee/config.yaml` or the
-    deprecated `.gie/config.yaml` (silently: a branch need not define one),
+    branch commits no `.jailbee/config.yaml` (silently: a branch need not
+    define one),
     or when the branch config cannot be used (after warning).
 
     `source_label` is what the user sees: the full ref (`"refs/heads/feat/x"`)
@@ -805,7 +754,7 @@ def effective_autostart_config(
     from jailbee.config import CONTAINER_USERNAME
     from jailbee.incus import IncusError
     from jailbee.lifecycle import container_repo_dir
-    from jailbee.paths import REPO_CONFIG_DIRS
+    from jailbee.paths import REPO_CONFIG_DIR
     from jailbee.remote_ssh.session import is_restricted_session
     from jailbee.tui import default_confirm, warn_plain
 
@@ -813,20 +762,19 @@ def effective_autostart_config(
         return cfg
     repo_dir = container_repo_dir(cfg, incus, container)
     loaded = None
-    for name in REPO_CONFIG_DIRS:
-        rel = f"{name}/config.yaml"
-        try:
-            text = incus.exec(
-                container,
-                ["git", "-C", repo_dir, "show", f"HEAD:{rel}"],
-                uid=cfg.container_user.uid,
-                gid=cfg.container_user.gid,
-                env={"HOME": f"/home/{CONTAINER_USERNAME}"},
-            )
-        except IncusError:
-            continue
+    rel = f"{REPO_CONFIG_DIR}/config.yaml"
+    try:
+        text = incus.exec(
+            container,
+            ["git", "-C", repo_dir, "show", f"HEAD:{rel}"],
+            uid=cfg.container_user.uid,
+            gid=cfg.container_user.gid,
+            env={"HOME": f"/home/{CONTAINER_USERNAME}"},
+        )
+    except IncusError:
+        pass
+    else:
         loaded = _graft_branch_autostart(cfg, text, rel, source_label=f"{container} HEAD")
-        break
     if loaded is None:
         return cfg
     verdict = assess_escalation(

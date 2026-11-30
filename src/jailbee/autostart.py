@@ -2,9 +2,9 @@
 
 A *stage* owns the container-scoped side effects — the network profile and
 the optional mounts — for as long as its chains run. Chains inside a stage
-run in parallel; steps inside a chain run in order. A legacy flat step list
-is normalized into single-chain stages by ``autostart_plan.normalize_stages``,
-so the old config shape keeps its exact ordering and its per-step ``mounts``.
+run in parallel; steps inside a chain run in order. A flat step list is
+normalized by ``autostart_plan.normalize_stages`` into one implicit
+single-chain stage with no network switch and no mounts.
 
 ``background: True`` runs a step in a detached tmux window and returns
 immediately. A sync step blocks until it exits — a single-chain stage waits
@@ -874,10 +874,9 @@ def _run_chains(
 
     A stage with a single chain has nothing to overlap, so it keeps the
     blocking ``tmux.run_step`` call the flat executor always used (see
-    ``_apply_step``). That is the path every legacy config takes, and
-    `tests/test_autostart.py` pins its every observable: ``run_step``'s
-    kwargs, the per-step mount round-trip, the elapsed log line and the
-    ``TmuxStepError`` mapping.
+    ``_apply_step``). `tests/test_autostart.py` pins its every observable:
+    ``run_step``'s kwargs, the elapsed log line and the ``TmuxStepError``
+    mapping.
 
     Two or more chains cannot share one ``tmux wait-for`` channel, so they
     are launched together and driven by sentinel polling instead, with
@@ -1015,9 +1014,6 @@ def _run_chains_in_parallel(
         info(f"    → step: {step.name}")
         if on_progress is not None:
             on_progress(stage.stage, step.name, "start")
-        # Per-step mounts are legacy (flat form only) but still honoured.
-        for m in step.mounts:
-            add_optional_mount(cfg, incus, container, m)
         try:
             handle = tmux.launch_step(
                 incus,
@@ -1125,23 +1121,11 @@ def _finish_step(
     on_progress: Callable[[str, str, str], None] | None,
     started: dict[str, float],
 ) -> None:
-    """Report one finished step and undo its own (legacy) mounts.
-
-    A step's `mounts` only ever appear in the flat form — the stage form
-    bans them — but they are still honoured there, so they are attached
-    around the individual step exactly as `_apply_step` does it, including
-    the warn-and-continue cleanup.
-    """
-    cancelled = _detach_mounts(cfg, incus, container, list(step.mounts))
+    """Report one finished step."""
     elapsed = time.monotonic() - started.get(step.name, time.monotonic())
     info(f"    ↳ {step.name}: {elapsed:.1f}s (exit {rc})")
     if on_progress is not None:
         on_progress(stage.stage, step.name, "ok" if rc == 0 else "fail")
-    if cancelled is not None:
-        # Out into the driver's `except BaseException`, which interrupts the
-        # steps still in flight before the stage unwinds — the same route a
-        # cancellation takes anywhere else in this driver.
-        raise cancelled
 
 
 def _apply_step(
@@ -1152,32 +1136,30 @@ def _apply_step(
     repo_dir: str,
     *,
     mirror_endpoint: tuple[str, int] | None = None,
-    manage_network: bool = False,
+    network: str | None = None,
 ) -> None:
     """Run one step to completion, blocking on its tmux window.
 
     The serial driver's unit of work. What a step owns itself is handled
-    here: its legacy per-step ``mounts``, its elapsed log line and the
-    mapping of ``TmuxStepError`` onto ``AutostartStepError``.
+    here: its elapsed log line and the mapping of ``TmuxStepError`` onto
+    ``AutostartStepError``.
 
-    ``manage_network`` is off for every step that belongs to a stage: the
-    profile is then the *stage's* to switch and restore (see ``run_stage``),
-    and a second swap here would fight it. It is on for the one caller that
-    runs a step outside any stage — ``agents._ensure_one``, whose
-    install/update commands may need ``loose`` to reach the registry before
-    an autostart stage exists. ``mirror_endpoint`` is forwarded to those
-    swaps so the strict-mode mirror row in /etc/hosts survives the
-    round-trip; it is unused when ``manage_network`` is off.
+    ``network`` is None for every step that belongs to a stage: the profile
+    is then the *stage's* to switch and restore (see ``run_stage``), and a
+    second swap here would fight it. It is set by the one caller that runs a
+    step outside any stage — ``agents._ensure_one``, whose install/update
+    commands may need ``loose`` to reach the registry before an autostart
+    stage exists. ``mirror_endpoint`` is forwarded to those swaps so the
+    strict-mode mirror row in /etc/hosts survives the round-trip.
     """
     from jailbee.lifecycle import current_network_mode, switch_network
 
-    mounted: list[str] = []
     prev_network: str | None = None
-    if manage_network and step.network is not None:
+    if network is not None:
         current = current_network_mode(cfg, incus, container)
-        if current is not None and current != step.network:
+        if current is not None and current != network:
             prev_network = current
-            switch_network(cfg, incus, container, step.network, mirror_endpoint=mirror_endpoint)
+            switch_network(cfg, incus, container, network, mirror_endpoint=mirror_endpoint)
 
     # Announced before the step, not only after it: a stage built from four
     # flat steps would otherwise print nothing between its header and each
@@ -1186,10 +1168,6 @@ def _apply_step(
     info(f"    → step: {step.name}")
     t0 = time.monotonic()
     try:
-        for m in step.mounts:
-            add_optional_mount(cfg, incus, container, m)
-            mounted.append(m)
-
         env, cwd, timeout = _step_invocation(cfg, step, repo_dir)
 
         try:
@@ -1216,8 +1194,7 @@ def _apply_step(
                 original=e,
             ) from e
         except AutostartCancelledError:
-            # The `finally` below is about to unmount this step's devices, and
-            # the stage's is about to flip the network back — under a step
+            # The stage's `finally` is about to flip the network back — under a step
             # still running, which is the one thing the stage design promises
             # not to do (see `_run_chains_in_parallel`'s abort path, which
             # interrupts its handles for the same reason). The serial driver
@@ -1228,7 +1205,6 @@ def _apply_step(
             tmux.interrupt_window(incus, container, tmux.window_for(step.name))
             raise
     finally:
-        cancelled = _detach_mounts(cfg, incus, container, mounted)
         if prev_network is not None:
             try:
                 switch_network(cfg, incus, container, prev_network, mirror_endpoint=mirror_endpoint)
@@ -1236,11 +1212,6 @@ def _apply_step(
                 warn(f"Failed to restore network to '{prev_network}' on {container}: {e}")
         elapsed = time.monotonic() - t0
         info(f"    ↳ {step.name}: {elapsed:.1f}s")
-        if cancelled is not None:
-            # Same reason as `run_stage`'s: a cancellation swallowed here
-            # would let the *chain* advance to its next step. Raised last so
-            # this step's own cleanup and elapsed line still happen.
-            raise cancelled
 
 
 def maybe_warn_no_gui() -> None:

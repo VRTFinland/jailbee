@@ -51,8 +51,8 @@ def test_display_path_falls_back_when_home_cannot_be_resolved(mocker):
 
 
 def test_find_repo_config_returns_cwd_path(tmp_path, monkeypatch):
-    (tmp_path / ".gie").mkdir()
-    cfg = tmp_path / ".gie" / "config.yaml"
+    (tmp_path / ".jailbee").mkdir()
+    cfg = tmp_path / ".jailbee" / "config.yaml"
     cfg.write_text("{}\n")
     monkeypatch.chdir(tmp_path)
 
@@ -72,8 +72,8 @@ def test_find_repo_config_raises_when_missing(tmp_path, monkeypatch):
 
 
 def test_find_repo_config_raises_when_dir_not_file(tmp_path, monkeypatch):
-    # .gie/config.yaml is a directory, not a file
-    (tmp_path / ".gie" / "config.yaml").mkdir(parents=True)
+    # .jailbee/config.yaml is a directory, not a file
+    (tmp_path / ".jailbee" / "config.yaml").mkdir(parents=True)
     monkeypatch.chdir(tmp_path)
 
     with pytest.raises(ConfigNotFoundError):
@@ -89,22 +89,6 @@ def test_find_repo_config_prefers_jailbee_dir(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
 
     assert find_repo_config() == tmp_path / ".jailbee" / "config.yaml"
-
-
-def test_find_repo_config_accepts_legacy_gie_dir_with_one_warning(tmp_path, monkeypatch, mocker):
-    from jailbee import paths
-
-    (tmp_path / ".gie").mkdir()
-    (tmp_path / ".gie" / "config.yaml").write_text("")
-    monkeypatch.chdir(tmp_path)
-    paths._warn_legacy_config_dir.cache_clear()
-    hint = mocker.patch("jailbee.tui.hint")
-
-    assert paths.find_repo_config() == tmp_path / ".gie" / "config.yaml"
-    assert paths.find_repo_config() == tmp_path / ".gie" / "config.yaml"
-
-    hint.assert_called_once()
-    assert ".jailbee" in hint.call_args.args[0][0]
 
 
 def test_find_repo_config_error_names_the_new_location(tmp_path, monkeypatch):
@@ -123,103 +107,11 @@ def test_repo_config_path_prefers_jailbee_and_returns_none_when_absent(tmp_path)
 
     (tmp_path / ".gie").mkdir()
     (tmp_path / ".gie" / "config.yaml").write_text("")
-    assert repo_config_path(tmp_path) == tmp_path / ".gie" / "config.yaml"
+    assert repo_config_path(tmp_path) is None
 
     (tmp_path / ".jailbee").mkdir()
     (tmp_path / ".jailbee" / "config.yaml").write_text("")
     assert repo_config_path(tmp_path) == tmp_path / ".jailbee" / "config.yaml"
-
-
-def test_repo_config_path_warned_warns_once_for_legacy_dir(tmp_path, mocker):
-    from jailbee.paths import _warn_legacy_config_dir, repo_config_path_warned
-
-    _warn_legacy_config_dir.cache_clear()
-    hint = mocker.patch("jailbee.tui.hint")
-    repo = tmp_path / "legacy"
-    (repo / ".gie").mkdir(parents=True)
-    (repo / ".gie" / "config.yaml").write_text("{}\n")
-
-    assert repo_config_path_warned(repo) == repo / ".gie" / "config.yaml"
-    assert repo_config_path_warned(repo) == repo / ".gie" / "config.yaml"
-    assert hint.call_count == 1
-
-
-def test_the_legacy_dir_warning_names_the_repo_it_is_about(tmp_path, mocker):
-    """`jailbee claude ls` and the dashboards load every registered repo's
-    config, so this warning routinely fires for a repo the user is not
-    standing in. It used to end "run `git mv .gie .jailbee` in this repo",
-    which in a migrated checkout named a directory that does not exist.
-    """
-    from jailbee.paths import _warn_legacy_config_dir, repo_config_path_warned
-
-    _warn_legacy_config_dir.cache_clear()
-    hint = mocker.patch("jailbee.tui.hint")
-    repo = tmp_path / "other-repo"
-    (repo / ".gie").mkdir(parents=True)
-    (repo / ".gie" / "config.yaml").write_text("{}\n")
-
-    repo_config_path_warned(repo)
-
-    message = hint.call_args.args[0][0]
-    assert str(repo) in message
-    assert "this repo" not in message
-
-
-def test_each_legacy_repo_gets_its_own_warning(tmp_path, mocker):
-    """The once-only guard keys on the path, so a host-wide command reports
-    every unmigrated repo rather than only the first one it reads.
-    """
-    from jailbee.paths import _warn_legacy_config_dir, repo_config_path_warned
-
-    _warn_legacy_config_dir.cache_clear()
-    hint = mocker.patch("jailbee.tui.hint")
-    for name in ("alpha", "beta"):
-        (tmp_path / name / ".gie").mkdir(parents=True)
-        (tmp_path / name / ".gie" / "config.yaml").write_text("{}\n")
-        repo_config_path_warned(tmp_path / name)
-
-    assert hint.call_count == 2
-    assert str(tmp_path / "alpha") in hint.call_args_list[0].args[0][0]
-    assert str(tmp_path / "beta") in hint.call_args_list[1].args[0][0]
-
-
-def test_the_legacy_dir_warning_goes_to_stderr(tmp_path, capsys):
-    """This notice fires on *every* command run in an unmigrated repo, whatever
-    the user actually asked for — so on stdout it corrupts the machine-readable
-    output those commands exist to produce: `jailbee ls --format json | jq` in a
-    `.gie/` repo parsed a warning line as its first token and died. Its sibling
-    notice for a legacy `chrome:` block (`config.loader._warn_legacy_chrome_block`)
-    already went to stderr via `tui.hint`; this one did not.
-    """
-    from jailbee.paths import _warn_legacy_config_dir, repo_config_path_warned
-
-    _warn_legacy_config_dir.cache_clear()
-    repo = tmp_path / "legacy"
-    (repo / ".gie").mkdir(parents=True)
-    (repo / ".gie" / "config.yaml").write_text("{}\n")
-    capsys.readouterr()
-
-    repo_config_path_warned(repo)
-
-    captured = capsys.readouterr()
-    assert captured.out == ""
-    assert ".jailbee" in captured.err
-
-
-def test_repo_config_path_warned_returns_none_when_absent(tmp_path):
-    from jailbee.paths import repo_config_path_warned
-
-    assert repo_config_path_warned(tmp_path) is None
-
-
-def test_repo_config_dir_name_defaults_to_jailbee(tmp_path):
-    from jailbee.paths import repo_config_dir_name
-
-    assert repo_config_dir_name(tmp_path) == ".jailbee"
-
-    (tmp_path / ".gie").mkdir()
-    (tmp_path / ".gie" / "config.yaml").write_text("")
-    assert repo_config_dir_name(tmp_path) == ".gie"
 
 
 # ---- xdg_data_home ----

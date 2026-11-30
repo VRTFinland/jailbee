@@ -2618,7 +2618,7 @@ def test_gather_rows_sets_apps_from_config(tmp_path, mocker, make_cfg):
     cfg = make_cfg(
         tmp_path / "alpha",
         jetbrains={"enabled": True},
-        chrome={"enabled": False},
+        browsers={"chrome": {"enabled": False}},
         apps={"figma": {"command": "/f"}},
     )
     root = tmp_path / "alpha"
@@ -2960,27 +2960,6 @@ def test_default_columns_matches_the_built_in_dashboard_set():
     assert not set(names) & set(DASHBOARD_DEFAULT_HIDE)
 
 
-def test_enabled_from_column_config_reproduces_a_legacy_hide_block():
-    """The seed path: a `dashboard:` block resolves to the exact set it used
-    to render, so nobody's columns change on upgrade."""
-    from jailbee.config import ColumnConfig
-
-    names = dcolumns.enabled_from_column_config(ColumnConfig(hide=["mem", "state"]))
-    assert "mem" not in names
-    assert "state" not in names
-    assert "name" in names
-    # `hide` replaced the built-in list rather than extending it, so a column
-    # the default hid is back — the legacy semantics, preserved by the seed.
-    assert "created" in names
-
-
-def test_enabled_from_column_config_reproduces_a_legacy_fields_block():
-    from jailbee.config import ColumnConfig
-
-    names = dcolumns.enabled_from_column_config(ColumnConfig(fields=["name", "created"]))
-    assert names == ("name", "created")
-
-
 def test_explicit_network_field_list_shows_the_loose_ttl_inline():
     """LOOSE carries the remaining TTL itself; no separate TTL column needed."""
     from datetime import timedelta
@@ -3004,38 +2983,34 @@ def test_explicit_network_field_list_shows_the_loose_ttl_inline():
 
 
 def test_global_config_or_defaults_gets_the_sanitized_block_not_the_default(tmp_path, monkeypatch):
-    """A typo in the global `dashboard:` block must not lose the whole block —
+    """A typo in the global `ls:` block must not lose the whole block —
     the dashboard used to swallow `load_global_config`'s `ConfigError` and
     degrade to `GlobalConfig()` entirely. Now `load_global_config` recovers
     from the typo itself, so the dashboard sees the sanitized block (valid
     names kept) rather than the built-in default."""
     xdg = tmp_path / ".config"
     (xdg / "jailbee").mkdir(parents=True)
-    (xdg / "jailbee" / "global.yaml").write_text("dashboard:\n  fields: [name, nosuchfield]\n")
+    (xdg / "jailbee" / "global.yaml").write_text("ls:\n  fields: [name, nosuchfield]\n")
     monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg))
 
     gcfg = dmodel.global_config_or_defaults()
 
-    assert gcfg.dashboard.fields == ["name"]
+    assert gcfg.ls.fields == ["name"]
 
 
-def test_seed_view_state_imports_the_global_dashboard_block_once(mocker):
-    """Nobody's columns change on upgrade: the deprecated global block is
-    resolved once into the front-end's row."""
+def test_seed_view_state_starts_a_new_frontend_at_the_default_columns():
+    """No config block seeds the columns any more: a first launch stores the defaults."""
     from sqlmodel import SQLModel, create_engine
 
     from jailbee.db.view_prefs import FRONTEND_TUI, load_view_state
-    from jailbee.global_config import GlobalConfig
 
     engine = create_engine("sqlite:///:memory:")
     SQLModel.metadata.create_all(engine)
-    gcfg = GlobalConfig(dashboard={"fields": ["name", "state"]})
-    mocker.patch.object(dmodel, "load_global_config", return_value=(gcfg, []))
 
     state = dcolumns.seed_view_state(engine, FRONTEND_TUI)
 
-    assert state.columns == ("name", "state")
-    assert load_view_state(engine, FRONTEND_TUI).columns == ("name", "state")
+    assert state.columns == dcolumns.default_columns()
+    assert load_view_state(engine, FRONTEND_TUI).columns == dcolumns.default_columns()
 
 
 def test_seed_view_state_leaves_an_existing_row_alone(mocker):
@@ -3044,67 +3019,27 @@ def test_seed_view_state_leaves_an_existing_row_alone(mocker):
     from sqlmodel import SQLModel, create_engine
 
     from jailbee.db.view_prefs import FRONTEND_TUI, ViewState, save_view_state
-    from jailbee.global_config import GlobalConfig
 
     engine = create_engine("sqlite:///:memory:")
     SQLModel.metadata.create_all(engine)
     save_view_state(engine, FRONTEND_TUI, ViewState(columns=("name",)))
-    gcfg = GlobalConfig(dashboard={"fields": ["name", "state"]})
-    mocker.patch.object(dmodel, "load_global_config", return_value=(gcfg, []))
 
     state = dcolumns.seed_view_state(engine, FRONTEND_TUI)
 
     assert state.columns == ("name",)
 
 
-def test_seed_view_state_ignores_a_repo_level_block(mocker):
-    """The seeded value is a personal, cross-repo setting, so it must come
-    from the global layer only — never the repo layer, even when one exists
-    and disagrees with it. Seeding from whichever repo the user happened to
-    launch from first would let one repo silently define their view
-    everywhere.
-
-    The global and (mocked) repo layers are given *different* `dashboard:`
-    blocks on purpose: if `seed_view_state` ever started consulting the
-    repo layer, the result would flip to the repo's columns and
-    `load_repo_config` would stop being uncalled. The previous version of this
-    test had no repo config to differ against, so it passed identically
-    against an implementation that *did* consult one — it only pinned
-    "default global config -> default columns", never the "repo is
-    ignored" claim in its own name.
-    """
-    from sqlmodel import SQLModel, create_engine
-
-    from jailbee.db.view_prefs import FRONTEND_TUI
-    from jailbee.global_config import GlobalConfig
-
-    engine = create_engine("sqlite:///:memory:")
-    SQLModel.metadata.create_all(engine)
-    gcfg = GlobalConfig(dashboard=dcolumns.ColumnConfig(fields=["name", "state"]))
-    mocker.patch.object(dmodel, "load_global_config", return_value=(gcfg, []))
-    repo_cfg = mocker.Mock(dashboard=dcolumns.ColumnConfig(fields=["ip", "mem"]))
-    load_repo_config = mocker.patch.object(dmodel, "load_repo_config", return_value=repo_cfg)
-
-    state = dcolumns.seed_view_state(engine, FRONTEND_TUI)
-
-    assert state.columns == ("name", "state")  # the global block's answer, not the repo's
-    load_repo_config.assert_not_called()  # the repo layer is never even read
-
-
 def test_seed_view_state_seeds_the_two_frontends_independently(mocker):
     from sqlmodel import SQLModel, create_engine
 
     from jailbee.db.view_prefs import FRONTEND_TUI, ViewState, save_view_state
-    from jailbee.global_config import GlobalConfig
 
     engine = create_engine("sqlite:///:memory:")
     SQLModel.metadata.create_all(engine)
-    gcfg = GlobalConfig(dashboard={"fields": ["name", "state"]})
-    mocker.patch.object(dmodel, "load_global_config", return_value=(gcfg, []))
     save_view_state(engine, FRONTEND_TUI, ViewState(columns=("name",)))
 
     assert dcolumns.seed_view_state(engine, FRONTEND_TUI).columns == ("name",)
-    assert dcolumns.seed_view_state(engine, "web").columns == ("name", "state")
+    assert dcolumns.seed_view_state(engine, "web").columns == dcolumns.default_columns()
 
 
 def test_seed_view_state_filters_a_stale_column_name(mocker):
@@ -3254,47 +3189,6 @@ def test_group_warnings_name_each_base_whose_fetched_ref_is_ahead():
         "release/1.0: local target diverged from fetched origin/release/1.0",
     )
     assert dmodel.group_warnings(dmodel.RepoGroup("q", "/q", None, [])) == []
-
-
-def test_seed_view_state_renames_a_stored_alias_rather_than_dropping_it(mocker):
-    """`claude_group` was renamed `group` in this release. A user who had the
-    column on has the old name in `view_prefs`, which `all_column_names` no
-    longer knows — and per `seed_view_state`'s own contract the next save of
-    any kind drops an unknown name for good. So the rename has to happen
-    before the filter, or the column is lost permanently rather than carried
-    over."""
-    from sqlmodel import SQLModel, create_engine
-
-    from jailbee.db.view_prefs import FRONTEND_TUI, ViewState, save_view_state
-    from jailbee.global_config import GlobalConfig
-
-    engine = create_engine("sqlite:///:memory:")
-    SQLModel.metadata.create_all(engine)
-    save_view_state(engine, FRONTEND_TUI, ViewState(columns=("name", "claude_group")))
-    mocker.patch.object(dmodel, "load_global_config", return_value=(GlobalConfig(), []))
-
-    state = dcolumns.seed_view_state(engine, FRONTEND_TUI)
-
-    assert state.columns == ("name", "group")
-
-
-def test_seed_view_state_does_not_duplicate_a_column_both_spellings_name(mocker):
-    """A stored set holding the old and the new name collapses to one column:
-    the rename makes them the same column, and a duplicate would inflate the
-    front-ends' last-column count exactly as a phantom name does."""
-    from sqlmodel import SQLModel, create_engine
-
-    from jailbee.db.view_prefs import FRONTEND_TUI, ViewState, save_view_state
-    from jailbee.global_config import GlobalConfig
-
-    engine = create_engine("sqlite:///:memory:")
-    SQLModel.metadata.create_all(engine)
-    save_view_state(engine, FRONTEND_TUI, ViewState(columns=("name", "group", "claude_group")))
-    mocker.patch.object(dmodel, "load_global_config", return_value=(GlobalConfig(), []))
-
-    state = dcolumns.seed_view_state(engine, FRONTEND_TUI)
-
-    assert state.columns == ("name", "group")
 
 
 def test_seed_view_state_falls_back_to_default_when_every_stored_name_is_stale(mocker):
@@ -6899,19 +6793,16 @@ def test_seed_view_state_migration_survives_a_fold_save_and_a_readded_column():
 def test_seed_view_state_first_launch_seed_starts_at_the_current_version(mocker):
     """A seeded set is already today's; it must never be migrated later."""
     from jailbee.db.view_prefs import FRONTEND_TUI, load_view_state
-    from jailbee.global_config import GlobalConfig
 
     engine = _view_engine()
-    gcfg = GlobalConfig(dashboard={"fields": ["name", "mem"]})
-    mocker.patch.object(dmodel, "load_global_config", return_value=(gcfg, []))
 
     shown: list[str] = []
     state = dcolumns.seed_view_state(engine, FRONTEND_TUI, on_migration=shown.append)
 
-    assert state.columns == ("name", "mem")
+    assert state.columns == dcolumns.default_columns()
     assert shown == []
     assert load_view_state(engine, FRONTEND_TUI).columns_version == dcolumns.COLUMNS_VERSION
-    assert dcolumns.seed_view_state(engine, FRONTEND_TUI).columns == ("name", "mem")
+    assert dcolumns.seed_view_state(engine, FRONTEND_TUI).columns == dcolumns.default_columns()
 
 
 def test_seed_view_state_a_set_of_only_retired_names_falls_back_to_the_defaults():
@@ -7117,6 +7008,29 @@ def test_stored_view_gains_mounts_after_network_once():
 # --- advisories gathered per repo ------------------------------------------------
 
 
+ADVISORY_KEY = "test-advisory"
+
+
+def _emit_advisory_for_marked_configs(mocker):
+    """Make the real loader emit a notice for a repo config carrying `# advisory`.
+
+    No 2.0 config spelling emits a repo-scoped notice by itself any more, so the
+    rig provides one, emitted where the loader's own notices were.
+    """
+    from jailbee.config import loader
+    from jailbee.notices import Notice, emit
+
+    real = loader._sanitize_columns
+
+    def sanitize(cfg):
+        path = cfg.repo_root / ".jailbee" / "config.yaml"
+        if path.is_file() and "# advisory" in path.read_text():
+            emit(Notice(key=ADVISORY_KEY, scope=str(path), lines=("advisory",)))
+        return real(cfg)
+
+    mocker.patch.object(loader, "_sanitize_columns", side_effect=sanitize)
+
+
 @pytest.fixture
 def advisory_rig(tmp_path, monkeypatch, mocker, db_engine):
     """A real repo config on disk, the real loader, an in-memory state DB."""
@@ -7133,7 +7047,8 @@ def advisory_rig(tmp_path, monkeypatch, mocker, db_engine):
     (repo / ".git").mkdir(parents=True)
     (repo / ".jailbee").mkdir()
     cfg_file = repo / ".jailbee" / "config.yaml"
-    cfg_file.write_text("container_prefix: alpha\nchrome:\n  enabled: true\n")
+    cfg_file.write_text("container_prefix: alpha\n# advisory\n")
+    _emit_advisory_for_marked_configs(mocker)
     return repo, cfg_file
 
 
@@ -7147,7 +7062,7 @@ def test_gather_rows_attaches_advisories(advisory_rig, mocker):
 
     (group,) = _gather(mocker, repo)
 
-    assert [a.key for a in group.advisories] == ["legacy-chrome-block"]
+    assert [a.key for a in group.advisories] == [ADVISORY_KEY]
     assert group.advisories[0].scope == str(repo / ".jailbee" / "config.yaml")
     assert group.advisories[0].action is None
     hint.assert_not_called()
@@ -7168,22 +7083,7 @@ def test_gather_rows_notice_persists_while_config_unchanged(advisory_rig, mocker
     repo, _ = advisory_rig
 
     for _ in range(3):
-        assert [a.key for a in _gather(mocker, repo)[0].advisories] == ["legacy-chrome-block"]
-
-
-def test_gather_rows_legacy_global_notice_never_reaches_the_log(advisory_rig, tmp_path, mocker):
-    """The global config is loaded every gather; its once-per-process notices are
-    re-armed per repo, so that load must be collected too, not printed."""
-    repo, _ = advisory_rig
-    (tmp_path / ".config" / "jailbee" / "global.yaml").write_text(
-        "claude_credentials:\n  group: legacy\n"
-    )
-    hint = mocker.patch("jailbee.tui.hint")
-
-    for _ in range(2):
-        _gather(mocker, repo)
-
-    hint.assert_not_called()
+        assert [a.key for a in _gather(mocker, repo)[0].advisories] == [ADVISORY_KEY]
 
 
 def test_gather_rows_cli_dismissal_seen_next_gather(advisory_rig, db_session, mocker):
@@ -7195,7 +7095,7 @@ def test_gather_rows_cli_dismissal_seen_next_gather(advisory_rig, db_session, mo
 
     notices.save(
         db_session,
-        "legacy-chrome-block",
+        ADVISORY_KEY,
         str(cfg_file),
         fingerprint="",
         version="1.7.5",
@@ -7224,9 +7124,7 @@ def test_gather_rows_failed_advisory_does_not_blank_later_repos(advisory_rig, tm
     beta = tmp_path / "beta"
     (beta / ".git").mkdir(parents=True)
     (beta / ".jailbee").mkdir()
-    (beta / ".jailbee" / "config.yaml").write_text(
-        "container_prefix: beta\nchrome:\n  enabled: true\n"
-    )
+    (beta / ".jailbee" / "config.yaml").write_text("container_prefix: beta\n# advisory\n")
     real = dadv.repo_advisories
     calls = []
 
@@ -7249,7 +7147,7 @@ def test_gather_rows_failed_advisory_does_not_blank_later_repos(advisory_rig, tm
 
     by_prefix = {g.prefix: g for g in groups}
     assert by_prefix["alpha"].advisories == ()
-    assert [a.key for a in by_prefix["beta"].advisories] == ["legacy-chrome-block"]
+    assert [a.key for a in by_prefix["beta"].advisories] == [ADVISORY_KEY]
 
 
 def test_synthesized_repo_gets_upgrade_advice_orphan_none(

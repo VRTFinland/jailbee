@@ -372,12 +372,11 @@ def _ensure_one(
             # This also makes a user's multi-line `install: |` block scalar
             # behave the same way.
             run=f"bash -c {shlex.quote(_resolve_bundled(command))}",
-            network="loose" if spec.install_network == "loose" else None,
             env=dict(spec.env),
         )
-        # `manage_network=True`: this step belongs to no stage — it runs
-        # before any autostart stage exists — so it is the one caller that
-        # still swaps the profile around a single step (see `_apply_step`).
+        # `network=`: this step belongs to no stage — it runs before any
+        # autostart stage exists — so it is the one caller that swaps the
+        # profile around a single step (see `_apply_step`).
         _apply_step(
             cfg,
             incus,
@@ -385,7 +384,7 @@ def _ensure_one(
             step,
             repo_dir,
             mirror_endpoint=mirror_endpoint,
-            manage_network=True,
+            network="loose" if spec.install_network == "loose" else None,
         )
     except Exception as e:  # non-fatal: never block container creation
         warn(f"{spec.name} install/update step failed (continuing): {e}")

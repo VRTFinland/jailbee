@@ -450,11 +450,11 @@ def test_refresh_all_iterates_registered_repos(
     from jailbee import egress_pool
 
     repo_a = tmp_path / "a"
-    (repo_a / ".gie").mkdir(parents=True)
-    (repo_a / ".gie" / "config.yaml").write_text("# placeholder")
+    (repo_a / ".jailbee").mkdir(parents=True)
+    (repo_a / ".jailbee" / "config.yaml").write_text("# placeholder")
     repo_b = tmp_path / "b"
-    (repo_b / ".gie").mkdir(parents=True)
-    (repo_b / ".gie" / "config.yaml").write_text("# placeholder")
+    (repo_b / ".jailbee").mkdir(parents=True)
+    (repo_b / ".jailbee" / "config.yaml").write_text("# placeholder")
 
     db_session.add(
         RegisteredRepo(
@@ -676,8 +676,8 @@ def test_refresh_all_skips_on_prefix_mismatch(
     from jailbee import egress_pool
 
     repo = tmp_path / "moved"
-    (repo / ".gie").mkdir(parents=True)
-    (repo / ".gie" / "config.yaml").write_text("# placeholder")
+    (repo / ".jailbee").mkdir(parents=True)
+    (repo / ".jailbee" / "config.yaml").write_text("# placeholder")
 
     db_session.add(
         RegisteredRepo(
@@ -716,8 +716,8 @@ def test_refresh_all_invokes_loose_revert_per_repo(
     from jailbee import egress_pool
 
     repo_a = tmp_path / "a"
-    (repo_a / ".gie").mkdir(parents=True)
-    (repo_a / ".gie" / "config.yaml").write_text("# placeholder")
+    (repo_a / ".jailbee").mkdir(parents=True)
+    (repo_a / ".jailbee" / "config.yaml").write_text("# placeholder")
 
     db_session.add(
         RegisteredRepo(
@@ -770,8 +770,8 @@ def test_refresh_all_hands_loose_revert_the_mirror_endpoint(
     from jailbee import egress_pool
 
     repo_a = tmp_path / "a"
-    (repo_a / ".gie").mkdir(parents=True)
-    (repo_a / ".gie" / "config.yaml").write_text("# placeholder")
+    (repo_a / ".jailbee").mkdir(parents=True)
+    (repo_a / ".jailbee" / "config.yaml").write_text("# placeholder")
     db_session.add(
         RegisteredRepo(container_prefix="A", repo_root=str(repo_a), registered_at=frozen_now)
     )
@@ -810,8 +810,8 @@ def test_refresh_all_continues_when_loose_revert_raises(
     from jailbee import egress_pool
 
     repo_a = tmp_path / "a"
-    (repo_a / ".gie").mkdir(parents=True)
-    (repo_a / ".gie" / "config.yaml").write_text("# placeholder")
+    (repo_a / ".jailbee").mkdir(parents=True)
+    (repo_a / ".jailbee" / "config.yaml").write_text("# placeholder")
 
     db_session.add(
         RegisteredRepo(

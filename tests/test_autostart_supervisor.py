@@ -69,9 +69,18 @@ def test_job_file_round_trip_preserves_the_effective_autostart(tmp_path):
     assert stage.all_chains()[0].steps[0].run == "uv sync"
 
 
-def test_job_file_round_trip_preserves_a_flat_legacy_block(tmp_path):
+def test_job_file_round_trip_preserves_stage_network_and_mounts(tmp_path):
     block = Autostart.model_validate(
-        {"on_create": [{"name": "sync", "run": "uv sync", "network": "loose", "mounts": ["aws"]}]}
+        {
+            "on_create": [
+                {
+                    "stage": "sync",
+                    "network": "loose",
+                    "mounts": ["aws"],
+                    "steps": [{"name": "sync", "run": "uv sync"}],
+                }
+            ]
+        }
     )
     payload = bg.autostart_job_to_dict(
         container_name="c1",
@@ -84,9 +93,11 @@ def test_job_file_round_trip_preserves_a_flat_legacy_block(tmp_path):
         progress_path="/tmp/x.progress.json",
     )
     restored = bg.dict_to_autostart_job(json.loads(json.dumps(payload)))
-    step = restored.autostart.on_create[0]
-    assert step.network == "loose"
-    assert step.mounts == ["aws"]
+    stage = restored.autostart.on_create[0]
+    assert stage.stage == "sync"
+    assert stage.network == "loose"
+    assert stage.mounts == ["aws"]
+    assert stage.all_chains()[0].steps[0].name == "sync"
 
 
 def test_job_file_round_trip_preserves_the_wait_override():
@@ -110,9 +121,7 @@ def test_job_file_round_trip_preserves_the_wait_override():
     [{"network": "loose"}, {"mounts": ["cache"]}, {"network": "loose", "mounts": ["cache"]}],
     ids=["network-only", "mounts-only", "network-and-mounts"],
 )
-def test_normalized_legacy_rerun_survives_job_roundtrip_and_executes(
-    tmp_path, mocker, make_cfg, metadata
-):
+def test_stage_rerun_survives_job_roundtrip_and_executes(tmp_path, mocker, make_cfg, metadata):
     from jailbee.autostart import run_detached
     from jailbee.autostart_plan import AutostartTrigger, RerunTarget, rerun_block
     from tests.test_autostart_rerun import execution_deps
@@ -120,8 +129,11 @@ def test_normalized_legacy_rerun_survives_job_roundtrip_and_executes(
     original = Autostart.model_validate(
         {
             "on_start": [
-                {"name": "sync", "run": "true", **metadata},
-                {"name": "other", "run": "false", **metadata},
+                {
+                    "stage": "sync",
+                    "steps": [{"name": "sync", "run": "true"}, {"name": "other", "run": "false"}],
+                    **metadata,
+                },
             ],
         }
     )
@@ -143,8 +155,7 @@ def test_normalized_legacy_rerun_survives_job_roundtrip_and_executes(
     assert stage.network == metadata.get("network")
     step = stage.all_chains()[0].steps[0]
     assert step.name == "sync"
-    assert step.network == metadata.get("network")
-    assert step.mounts == metadata.get("mounts", [])
+    assert stage.mounts == metadata.get("mounts", [])
     run_step, switch, add, remove = execution_deps(mocker)
     # Detached cleanup compares the live mode with the mode it set.
     mocker.patch("jailbee.lifecycle.current_network_mode", side_effect=["strict", "loose"])
@@ -155,23 +166,6 @@ def test_normalized_legacy_rerun_survives_job_roundtrip_and_executes(
     )
     assert [call.args[3] for call in add.call_args_list] == metadata.get("mounts", [])
     assert [call.args[3] for call in remove.call_args_list] == metadata.get("mounts", [])
-
-
-@pytest.mark.parametrize("metadata", [{"network": "loose"}, {"mounts": ["cache"]}])
-def test_job_roundtrip_does_not_relax_ordinary_stage_validation(metadata):
-    from pydantic import ValidationError
-
-    with pytest.raises(ValidationError, match="move"):
-        Autostart.model_validate(
-            {
-                "on_start": [
-                    {
-                        "stage": "deps",
-                        "steps": [{"name": "sync", "run": "true", **metadata}],
-                    }
-                ]
-            }
-        )
 
 
 def test_old_job_file_without_rerun_loads(tmp_path):

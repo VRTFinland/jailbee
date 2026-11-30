@@ -3,8 +3,8 @@
 Two kinds of advisory repeat on every command until the thing behind them is
 fixed: the upgrade advice in `jailbee.upgrade` (an owed `jailbee base build` /
 `jailbee apply`) and the deprecation notices emitted while the config loads
-(`paths._warn_legacy_config_dir`, `config.loader._warn_legacy_chrome_block`).
-`jailbee dismiss` marks either kind read.
+(none in 2.0, which turned the 1.x legacy forms into errors). `jailbee
+dismiss` marks either kind read.
 
 This module owns the `dismissed_notice` table for **both** families — one
 store, so the two spellings of "dismissed" cannot drift — and additionally
@@ -14,8 +14,8 @@ suppresses a dismissed one, and the registry of what applies to this process.
 
 Only *ambient* advisories belong here: output that appears whatever the user
 asked for. A warning that answers the command the user just typed —
-`jailbee config validate`'s notices, `jailbee base build`'s `golden.python`
-line, a deprecated alias — is deliberately not dismissible, because "mark
+`jailbee config validate`'s notices, a deprecated alias — is deliberately not
+dismissible, because "mark
 read" means nothing for something you asked to be told.
 """
 
@@ -228,22 +228,12 @@ def collecting() -> Iterator[list[Notice]]:
 def clear_emit_caches() -> None:
     """Re-arm every once-per-process helper that calls `emit`.
 
-    `_warn_insecure_perms` is deliberately absent: it does not go through
-    `emit`, and re-arming it would print to the log on every tick.
+    None exists in 2.0: the cached legacy-config notices went with the forms
+    they warned about. The hook stays so a future cached emitter is re-armed
+    by the dashboard gather and between tests. `_warn_insecure_perms` is
+    deliberately never added: it does not go through `emit`, and re-arming it
+    would print to the log on every tick.
     """
-    from jailbee.config.loader import (
-        _warn_legacy_chrome_block,
-        _warn_legacy_credentials_block,
-        _warn_legacy_pr_keys,
-        _warn_legacy_remote_shell,
-    )
-    from jailbee.paths import _warn_legacy_config_dir
-
-    _warn_legacy_chrome_block.cache_clear()
-    _warn_legacy_credentials_block.cache_clear()
-    _warn_legacy_pr_keys.cache_clear()
-    _warn_legacy_remote_shell.cache_clear()
-    _warn_legacy_config_dir.cache_clear()
 
 
 def emit(notice: Notice) -> None:

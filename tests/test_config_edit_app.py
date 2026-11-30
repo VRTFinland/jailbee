@@ -1426,7 +1426,7 @@ def test_the_esc_gate_validates_an_entry_against_the_shape_its_siblings_have(tmp
 def test_the_esc_gate_still_names_a_step_field_in_a_flat_trigger(tmp_path):
     """The mirror image, so the assertion above pins a discrimination rather
     than just a different string."""
-    flat = {"autostart": {"on_start": [{"name": "first", "run": "echo hi"}, {"network": "loose"}]}}
+    flat = {"autostart": {"on_start": [{"name": "first", "run": "echo hi"}, {"background": True}]}}
     editor = _editor(tmp_path, repo=flat)
     _descend(editor, "autostart", "on_start", 1)
 

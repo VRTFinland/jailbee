@@ -925,7 +925,7 @@ with a warning to your checkout's autostart. `--no-autostart` skips the branch
 config entirely — no steps run, so there is nothing to diff or confirm.
 For existing clones, `jailbee start`/`restart`, `apply` restarts, and
 `autostart run` read `autostart` + `services` from the container checkout's
-committed HEAD (`.jailbee/config.yaml`, falling back to `.gie/config.yaml`),
+committed HEAD (`.jailbee/config.yaml`),
 not uncommitted edits. Mount-mode containers retain the host working-tree config.
 Start/restart ask before any network or mount privilege widening against the
 reviewed baseline; `--yes` accepts in the foreground. Without an interactive
@@ -1224,7 +1224,7 @@ full selected field sets.
 | `--all` | Containers from every jailbee-managed repo (adds a REPO column). Default: cwd repo only. |
 | `--wide` / `-w` | Show every selected column without fitting to terminal width. |
 | `-o` / `--format <fmt>` | `table` (default) or `json`. |
-| `--fields <list>` | Comma-separated columns. Allowed: `name, full_name, alias, repo, mode, base, state, created, job, network, ttl, loose_until, mounts, ip, memory_limit, mem, mem_used, mem_pct, wt, sync, target_diff, ahead_count, behind_count, conflict, host_ahead, host_behind, local_diff, local_count, git_status, pr, issues, outbox, group, autostart_profile, role, children, inbox, cpu, doing, agent, agent_compact`. `claude` and `claude_group` are accepted aliases for `group`. Wins outright over the `ls:` config block, and applies to every `--format`. |
+| `--fields <list>` | Comma-separated columns. Allowed: `name, full_name, alias, repo, mode, base, state, created, job, network, ttl, loose_until, mounts, ip, memory_limit, mem, mem_used, mem_pct, wt, sync, target_diff, ahead_count, behind_count, conflict, host_ahead, host_behind, local_diff, local_count, git_status, pr, issues, outbox, group, autostart_profile, role, children, inbox, cpu, doing, agent, agent_compact`. Wins outright over the `ls:` config block, and applies to every `--format`. |
 
 Git-status columns: **BASE** (base branch), **WT** (uncommitted: `+adds -dels`),
 **SYNC** (target marker, right-aligned ↑/↓ unique-commit counts, then the direct
@@ -1345,7 +1345,7 @@ the same commit — intended, not a bug.
 
 The column set for the table is configurable per repo or globally (`ls:` in
 `~/.config/jailbee/global.yaml` / `.jailbee/config.yaml`) — see [Configuration:
-`ls:`/`dashboard:`](../../../config.md#ls--dashboard--remembered-columns).
+`ls:`](../../../config.md#ls--remembered-columns).
 It narrows the **table** only: `-o json` keeps its own built-in field set
 regardless of `ls.fields`/`ls.hide` (an explicit `--fields` flag still
 narrows JSON too). A repo block overrides the global one field by field
@@ -1570,8 +1570,8 @@ Fields, Repos, Visibility and Notifications tabs, `Esc` closes. The Visibility t
 moves an enabled column (never across `name`, which is always first). Changes apply and persist immediately
 — there is no OK/Cancel. This is where the TUI's own column set and folded
 repo groups live now, with its column order and row sort (in `state.sqlite`'s `view_prefs` table); the `dashboard:`
-config block is deprecated (still accepted, but ignored — see
-[Configuration](../../../config.md#ls--dashboard--remembered-columns)).
+column keys are gone in 2.0 (see
+[Configuration](../../../config.md#ls--remembered-columns)).
 
 The **Notifications** settings tab controls desktop notifications: enabled,
 `auto` / `dbus` / `osc` / `off`, OSC 9 (otherwise OSC 777), and each type

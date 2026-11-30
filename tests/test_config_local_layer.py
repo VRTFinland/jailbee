@@ -131,16 +131,11 @@ def test_refused_keys_name_the_key_and_the_file(key):
         split_local_raw({key: "x"}, "/tmp/x.yaml")
 
 
-@pytest.mark.parametrize("key", ["ls", "dashboard", "docker_registry_mirror", "egress_allow"])
+@pytest.mark.parametrize("key", ["ls", "docker_registry_mirror", "egress_allow"])
 def test_repo_legal_keys_pass_through(key):
     overlay, creds = split_local_raw({key: {}}, "/tmp/x.yaml")
     assert key in overlay
     assert creds is None
-
-
-def test_legacy_claude_credentials_is_refused_with_the_new_spelling():
-    with pytest.raises(ConfigError, match=r"`credentials:`"):
-        split_local_raw({"claude_credentials": {"group": "a"}}, "/tmp/x.yaml")
 
 
 def test_api_tokens_is_refused_in_favour_of_token():

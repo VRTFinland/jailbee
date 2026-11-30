@@ -350,15 +350,16 @@ def test_restart_skips_ide_when_jetbrains_disabled(mocker, tmp_path):
 
     repo = tmp_path / "myrepo"
     (repo / ".git").mkdir(parents=True)
-    (repo / ".gie").mkdir()
-    (repo / ".gie" / "config.yaml").write_text(
-        "jetbrains:\n  enabled: false\n  autostart: true\nchrome:\n  autostart: false\n"
+    (repo / ".jailbee").mkdir()
+    (repo / ".jailbee" / "config.yaml").write_text(
+        "jetbrains:\n  enabled: false\n  autostart: true\n"
+        "browsers:\n  chrome:\n    autostart: false\n"
     )
 
     launch = mocker.patch("jailbee.apps.launch")
 
     result = runner.invoke(
-        app, ["restart", "myrepo-feat-x", "--config", str(repo / ".gie" / "config.yaml")]
+        app, ["restart", "myrepo-feat-x", "--config", str(repo / ".jailbee" / "config.yaml")]
     )
 
     assert result.exit_code == 0, result.output
@@ -374,15 +375,16 @@ def test_restart_skips_chrome_when_chrome_disabled(mocker, tmp_path):
 
     repo = tmp_path / "myrepo"
     (repo / ".git").mkdir(parents=True)
-    (repo / ".gie").mkdir()
-    (repo / ".gie" / "config.yaml").write_text(
-        "chrome:\n  enabled: false\n  autostart: true\njetbrains:\n  autostart: false\n"
+    (repo / ".jailbee").mkdir()
+    (repo / ".jailbee" / "config.yaml").write_text(
+        "browsers:\n  chrome:\n    enabled: false\n    autostart: true\n"
+        "jetbrains:\n  autostart: false\n"
     )
 
     launch = mocker.patch("jailbee.apps.launch")
 
     result = runner.invoke(
-        app, ["restart", "myrepo-feat-x", "--config", str(repo / ".gie" / "config.yaml")]
+        app, ["restart", "myrepo-feat-x", "--config", str(repo / ".jailbee" / "config.yaml")]
     )
 
     assert result.exit_code == 0, result.output

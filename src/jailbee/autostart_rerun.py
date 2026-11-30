@@ -57,15 +57,7 @@ def validate_remote(block: Autostart) -> None:
         return
     for trigger in TRIGGER_ORDER:
         for stage in normalize_stages(getattr(block, trigger.value)):
-            if (
-                stage.network is not None
-                or stage.mounts
-                or any(
-                    step.network is not None or step.mounts
-                    for chain in stage.all_chains()
-                    for step in chain.steps
-                )
-            ):
+            if stage.network is not None or stage.mounts:
                 raise RuntimeError(
                     f"A remote autostart re-run cannot change network or mounts "
                     f"({trigger.value}:{stage.stage}); run it on the host"

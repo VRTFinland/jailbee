@@ -23,7 +23,7 @@ def test_render_template_omits_per_developer_keys(tmp_path):
 
     `container_user.uid/gid` lives in ~/.config/gie/global.yaml; `shared_dir`
     is auto-derived from the repo path at load time. Neither should appear
-    in `.gie/config.yaml`, which is checked into the repo and shared across
+    in `.jailbee/config.yaml`, which is checked into the repo and shared across
     the dev team.
     """
     out = render_template(repo_root=tmp_path / "myrepo")
@@ -64,33 +64,12 @@ def test_write_template_creates_jailbee_dir_in_a_fresh_repo(tmp_path):
     path = write_template(tmp_path)
 
     assert path == tmp_path / ".jailbee" / "config.yaml"
-    assert not (tmp_path / ".gie").exists()
-
-
-def test_write_template_rewrites_in_place_for_a_legacy_repo(tmp_path):
-    (tmp_path / ".gie").mkdir()
-    (tmp_path / ".gie" / "config.yaml").write_text("old: true\n")
-
-    path = write_template(tmp_path, force=True)
-
-    assert path == tmp_path / ".gie" / "config.yaml"
-    assert not (tmp_path / ".jailbee").exists()
-
-
-def test_write_template_prefers_jailbee_when_both_dirs_exist(tmp_path):
-    for name in (".gie", ".jailbee"):
-        (tmp_path / name).mkdir()
-        (tmp_path / name / "config.yaml").write_text("old: true\n")
-
-    path = write_template(tmp_path, force=True)
-
-    assert path == tmp_path / ".jailbee" / "config.yaml"
 
 
 def test_write_template_refuses_when_file_exists(tmp_path):
     repo_root = tmp_path / "myrepo"
-    (repo_root / ".gie").mkdir(parents=True)
-    cfg_path = repo_root / ".gie" / "config.yaml"
+    (repo_root / ".jailbee").mkdir(parents=True)
+    cfg_path = repo_root / ".jailbee" / "config.yaml"
     cfg_path.write_text("existing: content\n")
 
     with pytest.raises(FileExistsError):
@@ -99,8 +78,8 @@ def test_write_template_refuses_when_file_exists(tmp_path):
 
 def test_write_template_force_overwrites(tmp_path):
     repo_root = tmp_path / "myrepo"
-    (repo_root / ".gie").mkdir(parents=True)
-    cfg_path = repo_root / ".gie" / "config.yaml"
+    (repo_root / ".jailbee").mkdir(parents=True)
+    cfg_path = repo_root / ".jailbee" / "config.yaml"
     cfg_path.write_text("existing: content\n")
 
     write_template(repo_root, force=True)
@@ -119,8 +98,8 @@ def test_cli_config_init_in_empty_dir(tmp_path, monkeypatch):
 
 def test_cli_config_init_refuses_existing_without_force(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    (tmp_path / ".gie").mkdir()
-    (tmp_path / ".gie" / "config.yaml").write_text("existing: stuff\n")
+    (tmp_path / ".jailbee").mkdir()
+    (tmp_path / ".jailbee" / "config.yaml").write_text("existing: stuff\n")
 
     result = runner.invoke(app, ["config", "init"])
 
@@ -132,13 +111,13 @@ def test_cli_config_init_refuses_existing_without_force(tmp_path, monkeypatch):
 
 def test_cli_config_init_force_overwrites(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    (tmp_path / ".gie").mkdir()
-    (tmp_path / ".gie" / "config.yaml").write_text("existing: stuff\n")
+    (tmp_path / ".jailbee").mkdir()
+    (tmp_path / ".jailbee" / "config.yaml").write_text("existing: stuff\n")
 
     result = runner.invoke(app, ["config", "init", "--force"])
 
     assert result.exit_code == 0
-    content = (tmp_path / ".gie" / "config.yaml").read_text()
+    content = (tmp_path / ".jailbee" / "config.yaml").read_text()
     assert "golden:" in content
     assert "existing" not in content
 
@@ -312,7 +291,7 @@ def test_global_template_round_trips_through_load_config(tmp_path, monkeypatch, 
     _host_raw, config_raw = _split_host_keys(raw)
 
     repo_root = tmp_path / "myrepo"
-    cfg_path = repo_root / ".gie" / "config.yaml"
+    cfg_path = repo_root / ".jailbee" / "config.yaml"
     cfg_path.parent.mkdir(parents=True)
     cfg = _build_config_from_dict(config_raw, cfg_path)
     assert cfg.gpg.enabled is True

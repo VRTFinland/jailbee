@@ -390,15 +390,6 @@ class Config(BaseModel):
             "setting this per repo is deliberate and rare."
         ),
     )
-    dashboard: ColumnConfig = Field(
-        default=ColumnConfig(),
-        description=(
-            "Deprecated and ignored: the TUI and Qt dashboards remember their own "
-            "columns now (press F2 in `jailbee dashboard`, or View ▸ Columns in the "
-            "GUI). Unlike the global-layer block, a repo-level `dashboard:` is not even "
-            "imported into those settings — it is reported and dropped. Delete it."
-        ),
-    )
     confirm: ConfirmConfig = Field(
         default=ConfirmConfig(),
         description=(
@@ -490,7 +481,7 @@ class Config(BaseModel):
     upstream_remote: str = DEFAULT_REMOTE
 
     # Set once by `load_config()`: the `sanitize_column_blocks` fixes it made
-    # to `ls`/`dashboard`, if any (empty otherwise — including for a `Config`
+    # to `ls`, if any (empty otherwise — including for a `Config`
     # built any other way, e.g. `Config.model_validate()` in tests). A
     # private attribute rather than a model field on purpose: it must not
     # appear in `jailbee config show`'s `model_dump()`, and it carries no YAML
@@ -1011,14 +1002,6 @@ class Config(BaseModel):
                             f"autostart.{trigger_name}[{stage.stage}].mounts "
                             f"references unknown optional_mount: '{m}'"
                         )
-                for chain in stage.all_chains():
-                    for step in chain.steps:
-                        for m in step.mounts:
-                            if m not in known_mounts:
-                                issues.append(
-                                    f"autostart.{trigger_name}[{step.name}].mounts "
-                                    f"references unknown optional_mount: '{m}'"
-                                )
         for name, service in self.services.items():
             for index, prepare_step in enumerate(service.prepare, 1):
                 for mount_name in prepare_step.mounts:
@@ -1027,11 +1010,6 @@ class Config(BaseModel):
                             f"services.{name}.prepare[{index}].mounts "
                             f"references unknown optional_mount: '{mount_name}'"
                         )
-        # NOTE: the deprecation of a step's own `network:`/`mounts:` is
-        # deliberately NOT reported here — see `deprecation_notices`. Anything
-        # this method returns is read by `branch_config.load_branch_autostart`
-        # as "this config does not work on this host", and a deprecated
-        # spelling works fine.
         if self.loose_auto_revert.enabled:
             # The schema types `after` as `str | int` and stops there, so an
             # unparseable value (or one over the 24h cap) loads cleanly and
@@ -1064,8 +1042,7 @@ class Config(BaseModel):
             # the losing key leaves no other trace — the rendered profile
             # simply holds the env value — so this is the one place that can
             # say the `container.path` entries are being ignored. Host-level
-            # only, so no branch's autostart graft can introduce it (see
-            # `deprecation_notices` for why that matters).
+            # only, so no branch's autostart graft can introduce it.
             issues.append(
                 "container.env.PATH overrides container.path — the "
                 f"{len(self.container.path)} container.path entries are ignored. "
@@ -1194,81 +1171,17 @@ class Config(BaseModel):
                 except ValueError as e:
                     issues.append(f"golden.docker_seed.autostart_profile: {e}")
 
-        if self.golden.python:
-            issues.append(
-                "golden.python is deprecated and ignored; the container "
-                "Python comes from the base image (golden.ubuntu_version). "
-                "Remove the key from the golden: block."
-            )
-
         # Column names are validated outside the model (see
         # `validate_column_blocks`) because the canonical names come from
         # `lifecycle`, which `config.py` cannot import at module level. This
-        # covers the *repo* blocks only; the matching blocks in
-        # `global.yaml` are checked by `jailbee config validate` too, via
-        # `global_config.global_config_issues`. Neither loader recovers from
-        # a typo at *this* validation point any more — `load_config` (repo)
-        # and `load_global_config` (global) both recover from one via
-        # `sanitize_column_blocks` for ordinary loading, since it is a
-        # personal display preference and must not break an unrelated
-        # command, but `cli.config_validate` calls `load_config_unsanitized`
-        # (not `load_config`) precisely so `self.ls`/`self.dashboard` here
-        # are still the raw, unrecovered blocks and a typo is still reported
-        # as an error.
-        issues.extend(validate_column_blocks([("ls", self.ls), ("dashboard", self.dashboard)]))
-        if "dashboard" in self.model_fields_set:
-            issues.append(
-                "dashboard: deprecated and ignored — the dashboards remember their "
-                "own columns now (press F2 in `jailbee dashboard`, or View ▸ Columns "
-                "in the GUI). A repo-level block is also not seeded at all: only "
-                "~/.config/jailbee/global.yaml is imported, into each dashboard's own "
-                "settings the first time you open that dashboard after upgrading. "
-                "This repo-level block can be deleted."
-            )
+        # covers the *repo* block only; the matching block in `global.yaml` is
+        # checked by `jailbee config validate` too, via
+        # `global_config.global_config_issues`. `load_config` recovers from a
+        # typo for ordinary loading, but `cli.config_validate` calls
+        # `load_config_unsanitized` precisely so `self.ls` here is still the
+        # raw, unrecovered block and a typo is still reported as an error.
+        issues.extend(validate_column_blocks([("ls", self.ls)]))
         return issues
-
-    def deprecation_notices(self) -> list[str]:
-        """Advisories about spellings that still work but are on their way out.
-
-        Kept apart from :meth:`validate_runtime` because the two answer
-        different questions, and one caller can only use the first:
-        ``branch_config.load_branch_autostart`` grafts a branch's autostart
-        onto the host config and rejects the graft when it *introduces* a
-        runtime issue — "this branch config does not fit your host". A
-        deprecated key fits fine; it is simply old. While these notices lived
-        in ``validate_runtime`` every pre-stage branch config — the only
-        shape that existed before stages — was silently dropped on
-        ``jailbee new <branch>``.
-
-        `jailbee config validate` prints both lists, so what the user sees is
-        unchanged (including its non-zero exit: see docs/config.md).
-
-        ``golden.python`` and the deprecated ``dashboard:`` block stay in
-        ``validate_runtime``: they are host-level keys no branch graft can
-        change, so they can never differ between the two configs. The rule
-        for a *new* notice is the one this split exists for — if a branch's
-        `autostart:` block can produce it, it belongs here.
-        """
-        from jailbee.autostart_plan import normalize_stages
-
-        notices: list[str] = []
-        for trigger_name in ("on_create", "on_start"):
-            for stage in normalize_stages(getattr(self.autostart, trigger_name)):
-                for chain in stage.all_chains():
-                    for step in chain.steps:
-                        if step.network is not None:
-                            notices.append(
-                                f"autostart.{trigger_name}[{step.name}].network is "
-                                f"deprecated and will be removed in 2.0.0 — move it to the "
-                                f"enclosing stage's `network:`"
-                            )
-                        if step.mounts:
-                            notices.append(
-                                f"autostart.{trigger_name}[{step.name}].mounts is "
-                                f"deprecated and will be removed in 2.0.0 — move them to "
-                                f"the enclosing stage's `mounts:`"
-                            )
-        return notices
 
     def _validate_apps(self) -> list[str]:
         """Name and collision checks for `apps:` entries."""
