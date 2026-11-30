@@ -237,6 +237,7 @@ def test_card_resource_values_are_independent_of_terminal_cells() -> None:
         "inbox_unread": None,
         "warnings": [],
         "network": "strict",
+        "exceptions": {"loose": False, "loose_seconds_left": None, "mounts": [], "egress": []},
     }
 
 
@@ -1090,3 +1091,84 @@ def test_a_session_without_a_real_event_has_no_cache_state() -> None:
     row = front_page_view(snap, RemoteRepoScope(frozenset()), START).repos[0].containers[0]
     (session,) = row.model_dump()["card"]["sessions"]
     assert (session["cache_state"], session["cache_age_seconds"]) == (None, None)
+
+
+def _exceptions(**fields: object) -> dict[str, Any]:
+    from jailbee.web.view import front_page_view
+
+    info = container("alpha-one", **fields)
+    card = front_page_view(
+        snapshot_of(repo_group("alpha", info)), RemoteRepoScope(frozenset()), START
+    ).model_dump()["repos"][0]["containers"][0]["card"]
+    return card["exceptions"]  # type: ignore[no-any-return]
+
+
+def test_card_exceptions_are_empty_at_baseline() -> None:
+    assert _exceptions(network="strict") == {
+        "loose": False,
+        "loose_seconds_left": None,
+        "mounts": [],
+        "egress": [],
+    }
+
+
+def test_card_exceptions_carry_bounded_and_unbounded_loose_network() -> None:
+    bounded = _exceptions(network="loose", loose_until=START + timedelta(minutes=42))
+    assert bounded["loose"] is True
+    assert bounded["loose_seconds_left"] == 42 * 60
+    unbounded = _exceptions(network="loose")
+    assert unbounded["loose"] is True
+    assert unbounded["loose_seconds_left"] is None
+    # A stale deadline on a strict container is no exception.
+    assert _exceptions(network="strict", loose_until=START + timedelta(hours=1))["loose"] is False
+
+
+def test_card_exceptions_list_mounts_with_the_terminal_letters_and_ttl_levels() -> None:
+    mounts = _exceptions(
+        configured_mounts=("docs", "dev-certs", "ssh", "npm", "kube", "gh"),
+        optional_mounts=("docs", "ssh", "npm", "kube", "gh", "legacy"),
+        mount_until={
+            "docs": START + timedelta(minutes=42),
+            "npm": START + timedelta(minutes=5),
+            "kube": START + timedelta(hours=2),
+            "gh": START + timedelta(hours=5),
+        },
+    )["mounts"]
+    assert mounts == [
+        {"kind": "docs", "letter": "D", "attached": True, "configured": True,
+         "seconds_left": 42 * 60, "level": "hour"},
+        {"kind": "dev-certs", "letter": "E", "attached": False, "configured": True,
+         "seconds_left": None, "level": "off"},
+        {"kind": "ssh", "letter": "S", "attached": True, "configured": True,
+         "seconds_left": None, "level": "unbounded"},
+        {"kind": "npm", "letter": "N", "attached": True, "configured": True,
+         "seconds_left": 5 * 60, "level": "short"},
+        {"kind": "kube", "letter": "K", "attached": True, "configured": True,
+         "seconds_left": 2 * 3600, "level": "hours"},
+        {"kind": "gh", "letter": "G", "attached": True, "configured": True,
+         "seconds_left": 5 * 3600, "level": "long"},
+        {"kind": "legacy", "letter": "L", "attached": True, "configured": False,
+         "seconds_left": None, "level": "unbounded"},
+    ]
+
+
+def test_card_mount_letters_match_the_terminal_mount_cell() -> None:
+    import dataclasses
+    import re
+
+    from jailbee.lifecycle import ls_field_specs
+
+    fields: dict[str, Any] = {
+        "configured_mounts": ("aws", "azure", "a1"),
+        "optional_mounts": ("azure", "awsx"),
+    }
+    letters = [m["letter"] for m in _exceptions(**fields)["mounts"]]
+    spec = next(f for f in ls_field_specs(now=START) if f.name == "mounts")
+    info = dataclasses.replace(container("alpha-one"), **fields)
+    cell = dfmt.dashboard_cell(spec, info, START)
+    assert letters == re.findall(r"\]([^\[]+)\[/", cell) == ["A", "Z", "1", "W"]
+
+
+def test_card_exceptions_carry_extra_egress_entries() -> None:
+    entries = ("api.example.com", "registry.npmjs.org")
+    assert _exceptions(egress_extra=entries)["egress"] == list(entries)

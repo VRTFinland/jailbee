@@ -20,7 +20,7 @@ from rich.text import Text
 
 from jailbee.dashboard.columns import default_columns, nonempty_columns, visible_fields
 from jailbee.dashboard.fork_tree import fork_layout
-from jailbee.dashboard.format import RECENT_IDLE, row_phase
+from jailbee.dashboard.format import RECENT_IDLE, mount_states, row_phase
 from jailbee.dashboard.prompt_cache import session_cache
 from jailbee.dashboard.sorting import DEFAULT_SORT, sort_groups
 from jailbee.dashboard.system_bar import host_segments
@@ -35,7 +35,9 @@ from jailbee.lifecycle import (
 from jailbee.web.protocol import (
     CardContext,
     CardCPU,
+    CardExceptions,
     CardGit,
+    CardMount,
     CardMemory,
     CardPr,
     CardSession,
@@ -347,6 +349,30 @@ def _card(info: ContainerInfo, snapshot: Snapshot, now: datetime) -> ContainerCa
         if info.network == "loose"
         else None,
         git=_card_git(info.git_status),
+        exceptions=_card_exceptions(info, now),
+    )
+
+
+def _card_exceptions(info: ContainerInfo, now: datetime) -> CardExceptions:
+    """The baseline deviations, mount letters and TTL buckets from the shared core."""
+    loose = info.network == "loose"
+    return CardExceptions(
+        loose=loose,
+        loose_seconds_left=(info.loose_until - now).total_seconds()
+        if loose and info.loose_until is not None
+        else None,
+        mounts=[
+            CardMount(
+                kind=m.kind,
+                letter=m.letter,
+                attached=m.attached,
+                configured=m.configured,
+                seconds_left=None if m.left is None else m.left.total_seconds(),
+                level=m.level,
+            )
+            for m in mount_states(info, now)
+        ],
+        egress=list(info.egress_extra),
     )
 
 
