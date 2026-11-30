@@ -13,7 +13,15 @@ from typing import TYPE_CHECKING
 
 from jailbee.inbox.render import jq_tostring
 from jailbee.inbox.waiting import matches_wake_filter
-from jailbee.orchestration import broker_replies, broker_state, manifests, publishing, wake, wire
+from jailbee.orchestration import (
+    broker_replies,
+    broker_state,
+    idle_cleanup,
+    manifests,
+    publishing,
+    wake,
+    wire,
+)
 from jailbee.orchestration.actions import Outcome, refused
 from jailbee.orchestration.outbox import acknowledge_delivery, deliver, grant_json_text
 from jailbee.orchestration.protocol import ManifestError, body_file_of, parse_manifest
@@ -21,7 +29,7 @@ from jailbee.orchestration.store import StoreError
 from jailbee.outbox_io import _validate_outbox_name
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from jailbee.orchestration.actions import ActionContext
     from jailbee.orchestration.protocol import Manifest
@@ -553,10 +561,15 @@ class Waiters:
                             wire.NOT_ORCHESTRATED, "this container has no orchestration role"
                         )
                     else:
+                        destroyed: dict[str, float] | None = None
                         for item in store.unacked(waiter.uuid, after=waiter.after):
                             waiter.after = item.seq
                             if matches_wake_filter(item.type, item.kind_or_state, waiter.wake):
-                                answered.append((waiter, _message_event(item, ctx, memory)))
+                                if destroyed is None:
+                                    destroyed = idle_cleanup.destroyed_children(store, waiter.uuid)
+                                answered.append(
+                                    (waiter, _message_event(item, ctx, memory, destroyed))
+                                )
                         failure_key = f"grant-change:{ctx.sender.full}"
                         try:
                             change = _grant_change(waiter, ctx, memory)
@@ -647,26 +660,39 @@ def _grant_change(
 
 
 def _message_event(
-    row: StoredItem, ctx: ActionContext, memory: broker_state.BrokerMemory
+    row: StoredItem,
+    ctx: ActionContext,
+    memory: broker_state.BrokerMemory,
+    destroyed: Mapping[str, float],
 ) -> dict[str, object]:
     """A follower's message event: the item, when it was stored and, when known,
-    the state of the child that sent it (`destroyed` once it left the children view)."""
+    the state of the child that sent it."""
     event: dict[str, object] = {
         "kind": "message",
         "item": row.item,
         "created_at": created_iso(row.created_at),
     }
-    state = _sender_state(row, ctx, memory)
+    state = _sender_state(row, ctx, memory, destroyed)
     if state is not None:
         event["child_state"] = state
     return event
 
 
 def _sender_state(
-    row: StoredItem, ctx: ActionContext, memory: broker_state.BrokerMemory
+    row: StoredItem,
+    ctx: ActionContext,
+    memory: broker_state.BrokerMemory,
+    destroyed: Mapping[str, float],
 ) -> str | None:
+    """`destroyed` only for a destroy the broker recorded after the message was
+    stored (a reused name's new child is not the sender); otherwise the sender's
+    state in the children view, or None. A child that left the view without a
+    recorded destroy (released by adoption, say) still exists: None."""
     if row.type != "message" or not row.from_name or ctx.role() != "orchestrator":
         return None
+    destroyed_at = destroyed.get(row.from_name)
+    if destroyed_at is not None and destroyed_at >= row.created_at:
+        return "destroyed"
     view = memory.children.get(ctx.sender.full)
     if view is None:
         return None
@@ -675,11 +701,7 @@ def _sender_state(
             if child.get("done"):
                 return "done"
             return "running" if child.get("running") else "stopped"
-    if row.from_name == "broker" or row.created_at >= view.observed_at:
-        return None  # The view predates the message: a new child may be missing.
-    # An orchestrator hears only from its children and the broker itself (an
-    # orchestrator is never anyone's child): any other sender has been destroyed.
-    return "destroyed"
+    return None
 
 
 def _follow_events(

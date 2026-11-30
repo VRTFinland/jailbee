@@ -475,9 +475,10 @@ after the broker loads changes. `jailbee inbox wait` leaves those interval
 events disabled unless requested. One monitor process announces each message id
 once across reconnects; restarting the monitor announces the unread backlog again.
 Each announcement ends with the item's age and, for a child's message, the
-child's state, e.g. `(2d old; child destroyed)`: an old notice from a destroyed
-child is history that an earlier session already handled or skipped, not a
-live request. Read it to clear it, check `git log` and `jailbee inbox children`,
+child's state, e.g. `(2d old; child destroyed)`: an old notice from a child the
+broker destroyed is history that an earlier session already handled or
+skipped, not a live request. No state means the broker cannot tell (a
+released child still exists). Read it to clear it, check `git log` and `jailbee inbox children`,
 and ask the user only if it is still actionable.
 Read announced ids explicitly. Successful broker destruction of a child (explicit
 or `on_done: destroy`) marks that child's obsolete `idle` notices and its

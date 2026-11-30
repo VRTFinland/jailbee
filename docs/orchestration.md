@@ -796,8 +796,10 @@ again; following never acknowledges a message. Long message excerpts end at a
 word boundary with an ellipsis. Each announcement ends with what the broker
 knows about the item: its age and, for a message from one of your children,
 the child's state, e.g. `(2d old; child destroyed)` for a backlog item whose
-sender has since been merged and destroyed. Treat an old item from a destroyed
-child as history, not as a live request.
+sender the broker has since destroyed. `child destroyed` appears only for a
+destroy the broker recorded; a child that left the children view otherwise
+(released by adoption, for example) gets no state. Treat an old item from a
+destroyed child as history, not as a live request.
 When the broker successfully destroys a child, explicitly or through
 `on_done: destroy`, it marks that child's unread `idle` notices and its
 broker-written `blocked` notices (agent exit, API error) read in its

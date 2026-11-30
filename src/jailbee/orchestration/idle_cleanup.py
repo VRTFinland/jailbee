@@ -12,7 +12,7 @@ import json
 import logging
 from dataclasses import dataclass
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from jailbee.orchestration.state import atomic_write_text
 
@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from jailbee.orchestration.actions import ActionContext, Node
+    from jailbee.orchestration.store import BrokerStore
 
 
 log = logging.getLogger(__name__)
@@ -31,6 +32,43 @@ def obsolete_notice(item: Mapping[str, object]) -> bool:
     from jailbee.orchestration.protocol import is_broker_blocked
 
     return (item.get("type") == "message" and item.get("kind") == "idle") or is_broker_blocked(item)
+
+
+_DESTROYED_PREFIX = "destroyed-children:"
+_DESTROYED_KEEP_SECONDS = 180 * 86400
+
+
+def record_destroyed(store: BrokerStore, recipient_uuid: str, child: str, *, at: float) -> None:
+    """Remember that the broker destroyed `child` for this orchestrator at `at`.
+
+    Only a recorded destroy lets a notice be announced as from a destroyed
+    child: a released child also leaves the children view but still exists.
+    Records older than 180 days are dropped.
+    """
+
+    def mutate(docs: dict[str, dict[str, Any]]) -> bool:
+        doc = docs[key]
+        for name, stamp in list(doc.items()):
+            if not isinstance(stamp, (int, float)) or stamp < at - _DESTROYED_KEEP_SECONDS:
+                del doc[name]
+        previous = doc.get(child)
+        doc[child] = at if not isinstance(previous, (int, float)) else max(previous, at)
+        return True
+
+    key = _DESTROYED_PREFIX + recipient_uuid
+    store.update_documents([key], mutate)
+
+
+def destroyed_children(store: BrokerStore, recipient_uuid: str) -> dict[str, float]:
+    """When the broker last destroyed each of this orchestrator's children, by short name."""
+    doc = store.kv_get(_DESTROYED_PREFIX + recipient_uuid)
+    if not isinstance(doc, dict):
+        return {}
+    return {
+        str(name): float(stamp)
+        for name, stamp in doc.items()
+        if isinstance(stamp, (int, float)) and not isinstance(stamp, bool)
+    }
 
 
 def prepare(ctx: ActionContext, child: Node) -> Path | None:
@@ -135,7 +173,15 @@ def settle(root: Path, path: Path | None) -> None:
 
     if path is None or (intent := _load(path)) is None:
         return
+    from jailbee.orchestration.store import BrokerStore, store_path
+
     try:
+        record_destroyed(
+            BrokerStore(store_path(root)),
+            intent.recipient_uuid,
+            intent.child_short,
+            at=intent.at.timestamp(),
+        )
         settle_child_idle(
             root,
             intent.recipient_full,

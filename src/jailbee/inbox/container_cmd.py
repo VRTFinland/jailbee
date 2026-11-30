@@ -250,7 +250,8 @@ def wait(
     help=(
         "List unread messages, oldest first: <id> <type> <from or ref> "
         "<kind or state> <first 60 chars of text> <age>. Success statuses "
-        "(queued/started/done) are hidden unless --all or a status:<state> filter."
+        "(queued/started/done) are hidden unless --all, a status:<state> filter or a "
+        "bare queued/started token asks for them; a bare done means the message kind."
     ),
 )
 def ls(

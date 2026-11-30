@@ -260,6 +260,12 @@ def test_destroy_settles_only_its_childs_idle_notices(tmp_path, seams, automatic
     assert [item.id for item in st.unacked("other-uuid")] == ["idle"]
     assert st.get("orch-uuid", "already-read").acked_at == 2
     assert st.get("orch-uuid", "idle").acked_at == (None if fails else rig.ctx().now.timestamp())
+    # Only a successful destroy is recorded, so only then may a notice read "destroyed".
+    from jailbee.orchestration import idle_cleanup
+
+    assert idle_cleanup.destroyed_children(st, "orch-uuid") == (
+        {} if fails else {"c1": rig.ctx().now.timestamp()}
+    )
 
 
 @pytest.mark.parametrize("failure", ["store", "snapshot"])
