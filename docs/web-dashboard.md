@@ -407,7 +407,7 @@ question sets, explicit agent messages, child done or blocked reports, and
 completed background actions. These are separate from the action list on the ⋮
 button: that list retains command output, while user notifications tell you when attention
 is needed. Waiting, questions, agent messages, child reports and failed actions
-are enabled by default; successful actions are opt-in.
+are enabled by default; successful actions and prompt-cache cooling (a waiting or idle session whose cache is about to expire, once per episode) are opt-in.
 
 Open **Settings → Notifications** to enable notifications and choose types for
 this device. Preferences belong to its web login session, so your phone and

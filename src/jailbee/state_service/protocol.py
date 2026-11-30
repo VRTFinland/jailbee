@@ -89,7 +89,8 @@ from jailbee.update_check import UpdateNotice
 # 62 adds explicit sequential/parallel action batch execution.
 # 63 adds persisted user notifications and session question-set observations.
 # 64 adds AgentActivity.model and SessionMark.model and .cache_ttl_seconds (prompt-cache state).
-PROTOCOL = 64
+# 65 adds the cache_cooling user notification type.
+PROTOCOL = 65
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
