@@ -522,11 +522,11 @@ class StateClient:
             return False
         if isinstance(message, Drafts):
             with self._lock:
-                entries = message.entries
+                changed = message.entries
                 if message.full:
-                    entries = [*(self._draft_replay or []), *entries]
+                    changed = [*(self._draft_replay or []), *changed]
                     if message.more:
-                        self._draft_replay = entries
+                        self._draft_replay = changed
                         return False
                     self._draft_replay = None
                 # A change may come before the connection's full replay, which holds it.
@@ -534,7 +534,7 @@ class StateClient:
                 for key in message.removed:
                     if drafts is not None:
                         drafts.pop(key, None)
-                for draft in entries:
+                for draft in changed:
                     if drafts is not None:
                         drafts[draft.key] = draft
                     self._record_draft_outcome(
