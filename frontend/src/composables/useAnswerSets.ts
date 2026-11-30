@@ -3,6 +3,7 @@ import {apiFetch} from "../api"
 import {trackUnsentWork} from "../reloadDrafts"
 import {createAnswerDraftStore, createCompletionHistory, parseDraft, type AnswerDraft, type DraftSession} from "../answerDrafts"
 import type {Dashboard} from "../dashboard"
+import {createDraftSync} from "./draftSync"
 import {initialAnswers, parseQuestionSet, type Answer, type Question, type QuestionSet} from "../questions"
 
 export interface AnswerSource {id: string; text: string; kind?: 'assistant' | 'user'}
@@ -21,8 +22,6 @@ function validAnswers(set: QuestionSet, answers: Answer[]): boolean {
 
 /** Answer edits pause this long before they go to the server. */
 export const ANSWER_SEND_DELAY_MS = 500
-// One counter for the tab, so a write's revision never repeats on any key.
-let tabRevision = 0
 
 /** `sourceId:number` of a question in the merged sequence: what the open step is shared as. */
 export function openKey(sourceId: string, number: number): string {
@@ -43,8 +42,10 @@ function parseOpenKey(key: string): {sourceId: string; number: number} | null {
  * shared with the user's other devices as a draft keyed by the set's message
  * id: edits go out after a pause, a submit or discard as an immediate clear,
  * and another device's write replaces this tab's unless this tab holds a newer
- * edit the server has not acknowledged. A clear from anywhere is the
- * completion marker. Browser storage keeps the offline copy, sent on connect.
+ * edit the server has not settled. A clear from anywhere is the completion
+ * marker; the server holding nothing (revision 0: dropped by retention) is not.
+ * Browser storage keeps the offline copy, sent on connect, and the copy of a
+ * write the server refused.
  */
 export function useAnswerSets(session: () => DraftSession, sources: () => AnswerSource[], resolved?: (session: DraftSession, sources: string[]) => void, dashboard: Dashboard | null = null) {
     const store = createAnswerDraftStore()
@@ -55,16 +56,20 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
     const sourceOrder = new Map<string, number>()
     /** The open question as `sourceId:number`, as last chosen here or on another device. */
     const openQuestion = ref<string | null>(null)
-    /** Per message id: the newest local write the server has not acknowledged. */
-    const pending = reactive(new Map<string, number>())
     /** Message ids whose kept copy browser storage refused. */
     const unstored = reactive(new Set<string>())
-    const timers = new Map<string, ReturnType<typeof setTimeout>>()
-    // A reload loses nothing once the server holds the answers or, offline, browser
-    // storage does. A clear still on its way is no loss: the completion history
-    // here answers the stale copy with another clear.
+    const sync = createDraftSync(dashboard, ANSWER_SEND_DELAY_MS, id => {
+        const item = sets.value.find(set => set.id === id)
+        return {
+            key: {prefix: current.prefix, agent: current.agent, session_id: current.session, message_id: id},
+            content: item && edited.has(id) ? JSON.stringify(draftOf(item)) : "",
+        }
+    })
+    // A reload loses nothing once the server holds the answers or, offline (or
+    // refused by the server), browser storage does. A clear still on its way is
+    // no loss: the completion history here answers the stale copy with another clear.
     trackUnsentWork(computed(() => sets.value.some(item => edited.has(item.id) &&
-        (dashboard?.state.connected ? pending.has(item.id) : unstored.has(item.id)))))
+        (dashboard?.state.connected && !sync.refused.has(item.id) ? sync.pending.has(item.id) : unstored.has(item.id)))))
     function rememberSource(id: string) {
         if (!sourceOrder.has(id)) sourceOrder.set(id, Math.max(-1, ...sourceOrder.values()) + 1)
     }
@@ -124,43 +129,22 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
         if (store.save({...current, messageId: id}, draft, dirty)) unstored.delete(id)
         else unstored.add(id)
     }
-    function send(id: string) {
-        const timer = timers.get(id)
-        if (timer !== undefined) clearTimeout(timer)
-        timers.delete(id)
-        const revision = pending.get(id)
-        if (revision === undefined || dashboard === null) return
-        const item = sets.value.find(set => set.id === id)
-        const content = item && edited.has(id) ? JSON.stringify(draftOf(item)) : ""
-        dashboard.sendDraft({prefix: current.prefix, agent: current.agent, session_id: current.session, message_id: id}, content, revision)
-    }
-    /** Share `id`'s state as it is now: after a pause, or (`now`) at once. */
-    function share(id: string, now = false) {
-        if (dashboard === null) return
-        pending.set(id, ++tabRevision)
-        const timer = timers.get(id)
-        if (timer !== undefined) clearTimeout(timer)
-        timers.delete(id)
-        if (now) send(id)
-        else timers.set(id, setTimeout(() => send(id), ANSWER_SEND_DELAY_MS))
-    }
     function save(item: SessionAnswerSet) {
         keep(item.id, draftOf(item), dashboard !== null)
-        share(item.id)
+        sync.changed(item.id)
     }
     /** Forget `id`'s draft here and, at once, everywhere. */
     function drop(id: string) {
         edited.delete(id)
         unstored.delete(id)
         store.discard({...current, messageId: id})
-        share(id, true)
+        sync.changed(id, true)
     }
-    function flushTimers() {
-        for (const id of [...timers.keys()]) send(id)
-    }
-    function receive(id: string, content: string) {
+    function receive(id: string, content: string, revision: number) {
         // This tab's newer write is (or is about to be) on its way and wins by server order.
-        if (pending.has(id)) return
+        if (sync.pending.has(id)) return
+        // Nothing stored any more (dropped by retention): no completion, keep what is here.
+        if (revision === 0) return
         if (!content) {
             // Submitted or discarded on another device: the shared completion marker.
             if (dismissed.has(id) && !sets.value.some(set => set.id === id)) return
@@ -174,7 +158,7 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
         const set = draft && parseQuestionSet(draft.sourceText)
         if (!draft || !set || !validAnswers(set, draft.answers)) return
         if (dismissed.has(id)) {
-            share(id, true)  // finished here: the stale session is cleared everywhere
+            sync.changed(id, true)  // finished here: the stale session is cleared everywhere
             return
         }
         const live = sources().find(source => source.id === id)
@@ -194,30 +178,26 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
         unwatch = () => {}
         if (dashboard === null) return
         unwatch = dashboard.watchSessionDrafts({prefix: current.prefix, agent: current.agent, session_id: current.session}, {
-            onDraft: (id, content) => receive(id, content),
-            onAck(id, clientRevision) {
-                const revision = pending.get(id)
-                if (revision === undefined || clientRevision < revision) return
-                pending.delete(id)
+            onDraft: (id, content, revision) => receive(id, content, revision),
+            onAck(id, clientRevision, refused) {
+                // A refused write stays only in browser storage, still marked unsynced.
+                if (!sync.settle(id, clientRevision, refused) || refused) return
                 const item = sets.value.find(set => set.id === id)
                 if (item && edited.has(id)) keep(id, draftOf(item), false)
             },
         })
     }
-    watch(() => dashboard?.state.connected, connected => {
-        if (connected) for (const id of pending.keys()) if (!timers.has(id)) send(id)
-    }, {flush: "sync"})
     onScopeDispose(() => {
-        flushTimers()
+        sync.flush()
         unwatch()
     })
     watch(() => JSON.stringify([session().prefix, session().agent, session().session]), key => {
-        flushTimers()
+        sync.flush()
         current = {...session()}
         stateKey = key
         dismissed.clear()
         edited.clear()
-        pending.clear()
+        sync.clear()
         unstored.clear()
         openQuestion.value = null
         history.read(key).forEach(id => dismissed.add(id))
@@ -238,7 +218,7 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
             edited.add(draft.messageId)
             if (draft.open !== undefined) openQuestion.value = openKey(draft.messageId, draft.open)
             // An edit the server never stored (offline, or cut off by a reload) goes out now.
-            if (store.dirty({...current, messageId: draft.messageId})) share(draft.messageId, true)
+            if (store.dirty({...current, messageId: draft.messageId})) sync.changed(draft.messageId, true)
         }
         watchShared()
     }, {immediate: true, flush: "sync"})

@@ -3,6 +3,7 @@ import {effectScope, ref} from "vue"
 import {Dashboard, type SocketLike} from "../dashboard"
 import {PROTOCOL_VERSION, type ClientMessage, type DraftKey, type DraftUpdate, type ServerMessage} from "../protocol"
 import type {SocketHandlers} from "../socket"
+import {MAX_DRAFT_CHARS} from "./draftSync"
 import {DRAFT_SEND_DELAY_MS, useMessageDraft} from "./useMessageDraft"
 
 class FakeSocket implements SocketLike {
@@ -46,7 +47,7 @@ function setup({connect = true} = {}) {
     scope.run(() => useMessageDraft(() => key, draft, saved, dashboard))
     const updates = () => socket.sent.filter((m): m is DraftUpdate => m.type === "draft_update")
     const remote = (content: string, revision: number) => socket.deliver({type: "draft", v: PROTOCOL_VERSION, key, content, revision})
-    const ack = (clientRevision: number) => socket.deliver({type: "draft_ack", v: PROTOCOL_VERSION, key, client_revision: clientRevision})
+    const ack = (clientRevision: number, refused = false) => socket.deliver({type: "draft_ack", v: PROTOCOL_VERSION, key, client_revision: clientRevision, refused})
     return {dashboard, socket, draft, saved, scope, updates, remote, ack}
 }
 
@@ -146,6 +147,44 @@ describe("shared message draft", () => {
         expect(clean.draft.value).toBe("")
         expect(localStorage.getItem(storageKey)).toBeNull()
         clean.scope.stop()
+    })
+
+    it("stops waiting on a refused write: kept here as unsynced, and other devices' drafts fill the field again", () => {
+        const {draft, saved, remote, ack, updates, scope} = setup()
+        draft.value = "not allowed there"
+        vi.advanceTimersByTime(DRAFT_SEND_DELAY_MS)
+        ack(updates()[0].client_revision, true)
+        expect(draft.value).toBe("not allowed there")
+        expect(JSON.parse(localStorage.getItem(storageKey)!)).toEqual({text: "not allowed there", dirty: true})
+        // Browser storage holds it, so a reload loses nothing.
+        expect(saved.value).toBe(true)
+        remote("from the phone", 5)
+        expect(draft.value).toBe("from the phone")
+        scope.stop()
+    })
+
+    it("never sends a draft over the length cap, and does not wait for one", () => {
+        const {draft, remote, updates, scope} = setup()
+        draft.value = "x".repeat(MAX_DRAFT_CHARS + 1)
+        vi.advanceTimersByTime(DRAFT_SEND_DELAY_MS)
+        expect(updates()).toEqual([])
+        expect(JSON.parse(localStorage.getItem(storageKey)!).dirty).toBe(true)
+        remote("from the phone", 5)
+        expect(draft.value).toBe("from the phone")
+        scope.stop()
+    })
+
+    it("keeps a field edited here when the server drops the draft by retention", () => {
+        const {draft, remote, ack, updates, scope} = setup()
+        draft.value = "typed here"
+        vi.advanceTimersByTime(DRAFT_SEND_DELAY_MS)
+        ack(updates()[0].client_revision)
+        remote("", 0)
+        expect(draft.value).toBe("typed here")
+        // A real clear (a revision above 0) still empties it.
+        remote("", 6)
+        expect(draft.value).toBe("")
+        scope.stop()
     })
 
     it("reads a plain-text draft an older build stored as unsynced", () => {

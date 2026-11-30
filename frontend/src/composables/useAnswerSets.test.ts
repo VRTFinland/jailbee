@@ -400,8 +400,8 @@ describe("answer sessions shared with other devices", () => {
         const updates = () => socket.sent.filter((m): m is DraftUpdate => m.type === "draft_update")
         const remote = (messageId: string, content: string, revision: number) =>
             socket.deliver({type: "draft", v: PROTOCOL_VERSION, key: draftKey(messageId), content, revision})
-        const ack = (messageId: string, clientRevision: number) =>
-            socket.deliver({type: "draft_ack", v: PROTOCOL_VERSION, key: draftKey(messageId), client_revision: clientRevision})
+        const ack = (messageId: string, clientRevision: number, refused = false) =>
+            socket.deliver({type: "draft_ack", v: PROTOCOL_VERSION, key: draftKey(messageId), client_revision: clientRevision, refused})
         return {socket, dashboard, sources, scope, state, updates, remote, ack}
     }
 
@@ -491,6 +491,32 @@ describe("answer sessions shared with other devices", () => {
         const reloaded = setup(ref<AnswerSource[]>([{id: "old", text}]))
         expect(reloaded.state.sequence.value).toBeNull()
         reloaded.scope.stop()
+    })
+
+    it("a draft the server dropped by retention does not end the answer session", () => {
+        const {state, updates, remote, ack, scope} = connected()
+        state.updateAnswers([{value: "b", note: "still thinking"}])
+        vi.advanceTimersByTime(500)
+        ack("old", updates()[0]!.client_revision)
+        remote("old", "", 0)
+        expect(state.sequence.value?.answers).toEqual([{value: "b", note: "still thinking"}])
+        scope.stop()
+        const reloaded = setup(ref<AnswerSource[]>([{id: "old", text}]))
+        expect(reloaded.state.sequence.value?.answers).toEqual([{value: "b", note: "still thinking"}])
+        reloaded.scope.stop()
+    })
+
+    it("stops waiting on a refused write: kept here as unsynced, and another device's answers apply again", () => {
+        const {state, updates, remote, ack, scope} = connected()
+        state.updateAnswers([{value: "b", note: "refused"}])
+        vi.advanceTimersByTime(500)
+        ack("old", updates()[0]!.client_revision, true)
+        expect(createAnswerDraftStore().dirty({...session, messageId: "old"})).toBe(true)
+        // Browser storage holds it, so a reload loses nothing.
+        expect(hasUnsentWork.value).toBe(false)
+        remote("old", shared([{value: "a", note: "theirs"}]), 6)
+        expect(state.sequence.value?.answers).toEqual([{value: "a", note: "theirs"}])
+        scope.stop()
     })
 
     it("answers a stale draft of a session finished here with a clear", () => {
