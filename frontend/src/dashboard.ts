@@ -44,6 +44,9 @@ export interface SocketLike {
 export type AgentSessionReply = {entryId: number} | {reason: string}
 
 /** What a refused user-initiated send tells the user (the notification sheet's "Action refused" row). */
+/** How long a dismissed row stays hidden without any answer before it comes back. */
+const DISMISS_SETTLE_MS = 10_000
+
 export const NOT_CONNECTED_NOTICE = "Not connected to the server: nothing was sent. Try again once the connection is back."
 
 
@@ -202,6 +205,7 @@ export class Dashboard {
     private readonly details = new Map<string, (details: ContainerDetailsView | null, error?: string) => void>()
     /** Dismiss request id -> the row it hides until the server answers. */
     private readonly dismissRows = new Map<string, string>()
+    private readonly dismissTimers = new Map<string, ReturnType<typeof setTimeout>>()
     private unauthorized: () => void = () => {}
     private setupMode: () => void = () => {}
 
@@ -243,8 +247,7 @@ export class Dashboard {
     stop(): void {
         this.active = false
         this.state.notifications = []
-        this.state.pendingDismiss = []
-        this.dismissRows.clear()
+        this.clearDismissals()
         this.state.notificationsSynced = false
         this.notificationSettingsEpoch++
         this.notificationSettingsLoad = null
@@ -402,16 +405,30 @@ export class Dashboard {
 
     /** Hide `row` now; a refused or dropped request brings it back. */
     private hideRow(row: string): void {
-        if (!this.state.pendingDismiss.includes(row)) this.state.pendingDismiss.push(row)
+        if (this.state.pendingDismiss.includes(row)) return
+        this.state.pendingDismiss.push(row)
+        // A request the server accepts without a refusal or a new list never settles: show the row again.
+        const timer = setTimeout(() => { this.dismissTimers.delete(row); this.restoreRow(row) }, DISMISS_SETTLE_MS)
+        this.dismissTimers.set(row, timer)
     }
 
     private restoreRow(row: string): void {
+        clearTimeout(this.dismissTimers.get(row))
+        this.dismissTimers.delete(row)
         this.state.pendingDismiss = this.state.pendingDismiss.filter(key => key !== row)
     }
 
     /** The server's lists no longer hold these rows: the dismissal is confirmed. */
     private settleDismissals(present: (row: string) => boolean | null): void {
-        this.state.pendingDismiss = this.state.pendingDismiss.filter(row => present(row) !== false)
+        for (const row of this.state.pendingDismiss) if (present(row) === false) this.restoreRow(row)
+        for (const [request, row] of this.dismissRows) if (!this.state.pendingDismiss.includes(row)) this.dismissRows.delete(request)
+    }
+
+    private clearDismissals(): void {
+        for (const timer of this.dismissTimers.values()) clearTimeout(timer)
+        this.dismissTimers.clear()
+        this.dismissRows.clear()
+        this.state.pendingDismiss = []
     }
 
     resolveNotification(key: string): void {
@@ -647,8 +664,7 @@ export class Dashboard {
             case "hello":
                 this.state.notifications = []
                 // A request sent before a reconnect may never be answered: show its row again.
-                this.state.pendingDismiss = []
-                this.dismissRows.clear()
+                this.clearDismissals()
                 this.rootsVersion++
                 this.rootsLoaded = false
                 void this.loadFileRoots()

@@ -151,6 +151,19 @@ describe("Dashboard optimistic dismissal", () => {
         expect(dashboard.state.pendingDismiss).toEqual([])
     })
 
+    it("shows a dismissed row again when the server never answers", () => {
+        vi.useFakeTimers()
+        try {
+            const {dashboard} = ready()
+            dashboard.dismissActions(3)
+            expect(keys(dashboard)).not.toContain("entry:3")
+            vi.advanceTimersByTime(10_000)
+            expect(keys(dashboard)).toContain("entry:3")
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
     it("brings the entry back with the refusal when the server refuses the dismissal", () => {
         const {dashboard, socket} = ready()
         dashboard.dismissActions(3)
