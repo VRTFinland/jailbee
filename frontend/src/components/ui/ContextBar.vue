@@ -32,6 +32,6 @@ const text = computed(() => props.context?.context_window
 .context-fill { height: 100%; background: var(--md-primary); pointer-events: none; }
 .context-bar[data-level="warn"] .context-fill { background: var(--md-indicator-load-mid); }
 .context-bar[data-level="high"] .context-fill { background: var(--md-indicator-load-hi); }
-:global([data-profile="eink"]) .context-fill, :global([data-theme="eink"]) .context-fill { background: var(--md-indicator-load-hi); }
+[data-profile="eink"] .context-fill, [data-theme="eink"] .context-fill { background: var(--md-indicator-load-hi); }
 .context-tooltip { position: absolute; top: var(--md-target-min); right: var(--md-space-8); z-index: var(--md-layer-popover); padding: var(--md-space-8); background: var(--md-surface-container-high); color: var(--md-on-surface); box-shadow: var(--md-elevation-level-2); }
 </style>

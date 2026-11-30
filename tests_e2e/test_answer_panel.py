@@ -82,6 +82,7 @@ def open_questions(
     monkeypatch: pytest.MonkeyPatch,
     *,
     profile: str = "normal",
+    theme: str | None = None,
     latest: str = QUESTIONS,
     blocks: list[dict[str, object]] | None = None,
     uploads_enabled: bool = True,
@@ -135,12 +136,12 @@ def open_questions(
     server.push(snapshot_of(repo_group("work", container("work-1", agent_status=(summary,)))))
     log_in_with_pin(page, server.url, server.pin.current)
     page.evaluate(
-        """profile => {
+        """({profile, theme}) => {
             localStorage.setItem('jailbee.composerExpanded', '1');
             localStorage.setItem('jailbee.displayProfile', profile);
-            localStorage.setItem('jailbee.theme', profile === 'eink' ? 'eink' : 'light');
+            localStorage.setItem('jailbee.theme', theme ?? (profile === 'eink' ? 'eink' : 'light'));
         }""",
-        profile,
+        {"profile": profile, "theme": theme},
     )
     page.add_init_script(TRACK_CHAT_READY)
     page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION}")
@@ -420,3 +421,47 @@ def test_question_jump_handles_markdown_soft_breaks(
     panel.locator(".question-title").click()
     expect(page.locator(".question-highlight")).to_have_text("❓ Q1 - Owner: Who?")
     expect(page.locator(".question-highlight")).to_be_in_viewport()
+
+
+@pytest.mark.parametrize(
+    ("theme", "profile"),
+    [("dark", "normal"), ("light", "normal"), ("eink", "eink"), ("light", "eink")],
+)
+def test_answer_panel_stands_apart_from_the_transcript(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    theme: str,
+    profile: str,
+) -> None:
+    open_questions(page, make_server, tmp_path, monkeypatch, profile=profile, theme=theme)
+    expect(page.get_by_role("complementary", name="Answer questions")).to_be_visible()
+    # The answer panel sits flat in the composer footer, which carries its surface.
+    look = page.locator(".agent-composer").evaluate(
+        """el => {
+        const probe = name => {
+            const span = document.createElement('span');
+            span.style.color = `var(${name})`;
+            document.body.append(span);
+            const color = getComputedStyle(span).color;
+            span.remove();
+            return color;
+        };
+        const style = getComputedStyle(el);
+        return {
+            background: style.backgroundColor,
+            border: style.borderTopColor,
+            width: style.borderTopWidth,
+            high: probe('--md-surface-container-high'),
+            variant: probe('--md-outline-variant'),
+            onSurface: probe('--md-on-surface'),
+            page: getComputedStyle(document.body).backgroundColor,
+        };
+    }"""
+    )
+    assert look["background"] == look["high"], look
+    assert 0.5 < float(look["width"].removesuffix("px")) < 1.5, look  # 1px, scaled by the interface zoom
+    assert look["border"] == (look["onSurface"] if profile == "eink" else look["variant"]), look
+    if theme != "eink":
+        assert look["background"] != look["page"], look

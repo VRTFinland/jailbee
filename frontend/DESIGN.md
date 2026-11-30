@@ -33,7 +33,7 @@ All live in `src/components/ui/`.
 | A conversation's context usage | `ContextBar` | Session-owned nullable `context`, a thin progress fill for a known window, and exact numbers plus level on hover, focus or tap. Its full-size Context usage details trigger occupies a dedicated header cell (`embedded`); the bar alone spans the header bottom, without a transparent overlay across adjacent controls. Without a title bar, use the standalone full-size trigger and track. Use the card's load roles; e-ink uses black. The Context gallery shows every level. |
 | Sent transcript attachments | `TranscriptAttachments` | Renders trailing upload lines in user-message HTML as inert filename chips; no previews or file requests. Other text and code stay literal. The Reader gallery shows this state. |
 | A command with a text label | `Button` | `variant`: `primary` (one per screen), `tonal`, `text`, `danger`. Optional leading `icon`. `type="submit"` inside a form. |
-| Send or retry a message or answer set | `SendControl` | `label`, optional `error`, `description`, `busy`, `disabled` and `iconOnly`; emits `click` for ordinary activation. Owns the stable-size error-container state, corner badge and described tooltip on hover, focus or touch long-press (which does not retry). Callers clear errors on edit or delivery. Send controls gallery shows ready, busy and failed states. |
+| Send or retry a message or answer set | `SendControl` | `label`, optional `error`, `description`, `busy`, `disabled` and `iconOnly`; emits `click` for ordinary activation. Owns the stable-size error-container state, corner badge and described tooltip on hover or focus. A touch tap in the error state opens a dialog with the message, Retry and Close and never resends by itself; a mouse or keyboard activation retries. The error appears only here, never under the message field. Callers clear errors on edit or delivery. The answer panel's last-step send uses it `iconOnly`, as does the composer; the composer's Copy is an `IconButton` labelled "Copy message". Send controls gallery shows ready, busy and failed states. |
 | A menu trigger that carries notification state | `MenuButton` | `IconButton` (default icon `menu`) with an optional `severity` dot (`info`: `--md-indicator-info`, `attention`: primary, `failed`: error) and a `running` ring. Both are decorative: put the state in `label`. The ring spins only where motion is allowed; reduced motion and the e-ink profile draw it static and dashed, and e-ink draws the dot black. The container filter reuses it (icon `filter`, `attention` dot while a filter is active). The Notification trigger gallery group shows every state. |
 | Work in progress, icon-sized | `Spinner` | A small ring whose primary arc turns; static and dashed under reduced motion and e-ink. Decorative unless `label` names it (`role="img"`). Used by the quick menu's summary row and the notification sheet's running rows; shown in the Notification trigger gallery group. |
 | A notification row's leading mark | `NotificationMark` | `kind` (`running`, `question`, `waiting`, `failed`, `done`) is the one mapping to a symbol and colour role: the `Spinner` for running, primary for a question or a waiting agent, error for a failure, quiet `on-surface-variant` for done. Decorative unless `label` names it. Used by the notification sheet and the quick menu's summary rows; shown in the Notification trigger gallery group. |
@@ -207,7 +207,12 @@ use that `tokens.css` does not define.
 
 The theme (`light`, `dark`, `eink`) sets colours; the display profile
 (`normal`, `eink`) sets behaviour. Each is chosen on its own: light theme with
-the e-ink profile is valid.
+the e-ink profile is valid. One coupling (`settings.ts`): choosing the e-ink
+theme turns the e-ink profile on, and under the e-ink profile a dark (or auto)
+theme becomes the e-ink theme and only light and e-ink are offered; returning
+the profile to normal leaves the theme alone. An e-ink page is paper-coloured
+to the bottom of the viewport: a rule that paints the root must be scoped to
+the element it means, never a bare `:global([data-…])`.
 
 The e-ink theme is black on white: no greys for text, no tints, no state
 layers, black `--md-hairline` borders, underlined links. Shape, type, spacing and hit targets

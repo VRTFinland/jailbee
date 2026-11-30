@@ -1,4 +1,5 @@
-import {flushPromises, mount} from "@vue/test-utils"
+import {config, flushPromises, mount} from "@vue/test-utils"
+config.global.stubs.DialogPortal = {template: "<slot />"}
 import {beforeEach, describe, expect, it, vi} from "vitest"
 import {nextTick} from "vue"
 import {ICON_PATHS} from "./ui/material-symbols/paths"
@@ -19,41 +20,73 @@ it("exposes a failed send on the retry button without a status line", async () =
     expect(button.attributes('aria-describedby')).toBeUndefined()
 })
 
-it("opens the failure explanation on touch long press without sending", async () => {
-    vi.useFakeTimers()
-    const w = mount(AgentComposer, {props: {available: true, draft: 'Retry', error: 'Failed'}})
+it("shows a send error only on the send control, never under the field", () => {
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, draft: 'Hi', error: 'No live session'}})
+    expect(w.find('.message-field .ui-field-error').exists()).toBe(false)
+    expect(w.find('[role="alert"]').exists()).toBe(false)
+    expect(w.get('.send-control [role="tooltip"]').text()).toBe('No live session')
+    expect(w.get('[aria-label="Send message"]').attributes('data-variant')).toBe('error')
+})
+
+it("opens a dialog on a touch tap of the errored send button and sends nothing", async () => {
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, draft: 'Retry', error: 'No live session'}})
     const button = w.get('[aria-label="Send message"]')
     await button.trigger('pointerdown', {pointerType: 'touch'})
-    await vi.advanceTimersByTimeAsync(500)
-    expect(w.get('[role="tooltip"]').classes()).toContain('is-open')
     await button.trigger('pointerup', {pointerType: 'touch'})
     await button.trigger('click')
     expect(w.emitted('send')).toBeUndefined()
-    await button.trigger('click')
-    expect(w.emitted('send')?.[0]).toEqual(['Retry'])
-    w.unmount()
-    vi.useRealTimers()
+    const dialog = w.get('[role="dialog"]')
+    expect(dialog.text()).toContain('No live session')
+    await w.get('[data-send-retry]').trigger('click')
+    expect(w.emitted('send')).toEqual([['Retry']])
+    expect(w.find('[role="dialog"]').exists()).toBe(false)
 })
 
-it("exposes answer failures on long press, retries on tap and clears them on edit", async () => {
-    vi.useFakeTimers()
+it("closes the error dialog with Close without sending", async () => {
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, draft: 'Retry', error: 'No live session'}})
+    const button = w.get('[aria-label="Send message"]')
+    await button.trigger('pointerdown', {pointerType: 'touch'})
+    await button.trigger('click')
+    await w.get('[data-send-close]').trigger('click')
+    expect(w.find('[role="dialog"]').exists()).toBe(false)
+    expect(w.emitted('send')).toBeUndefined()
+})
+
+it("clears the error dialog and state when the message is edited", async () => {
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, draft: 'Retry', error: 'No live session'}})
+    const button = w.get('[aria-label="Send message"]')
+    await button.trigger('pointerdown', {pointerType: 'touch'})
+    await button.trigger('click')
+    expect(w.find('[role="dialog"]').exists()).toBe(true)
+    await w.get('textarea').setValue('Edited')
+    expect(w.find('[role="dialog"]').exists()).toBe(false)
+    expect(button.attributes('data-variant')).not.toBe('error')
+})
+
+it("retries on a mouse click of the errored send button", async () => {
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, draft: 'Retry', error: 'No live session'}})
+    const button = w.get('[aria-label="Send message"]')
+    await button.trigger('pointerdown', {pointerType: 'mouse'})
+    await button.trigger('click')
+    expect(w.emitted('send')?.[0]).toEqual(['Retry'])
+    expect(w.find('[role="dialog"]').exists()).toBe(false)
+})
+
+it("gives the answer panel's last-step send icon-only with the same error behaviour", async () => {
     const set = {questions: [{number: 1, title: 'Choose', body: 'Pick', options: [{letter: 'a', text: 'Alpha'}, {letter: 'b', text: 'Beta'}], recommendation: 'a', start: 0, end: 1}]}
     const w = mount(AgentComposer, {props: {available: true, set, error: 'Agent busy'}})
     const button = w.get('[aria-label="Send (Enter)"]')
-    expect(button.attributes('aria-describedby')).toBeTruthy()
-    await button.trigger('pointerdown', {pointerType: 'touch'})
-    await vi.advanceTimersByTimeAsync(500)
+    expect(button.text()).toBe('')
+    expect(button.find('svg').exists()).toBe(true)
     expect(w.get('[role="tooltip"]').text()).toBe('Agent busy')
-    await button.trigger('pointerup', {pointerType: 'touch'})
+    await button.trigger('pointerdown', {pointerType: 'touch'})
     await button.trigger('click')
     expect(w.emitted('send-answers')).toBeUndefined()
-    await button.trigger('click')
+    expect(w.get('[role="dialog"]').text()).toContain('Agent busy')
+    await w.get('[data-send-retry]').trigger('click')
     expect(w.emitted('send-answers')?.[0]).toEqual(['Q1: a'])
     await w.get('input[value="b"]').setValue()
-    expect(button.attributes('aria-describedby')).toBeUndefined()
     expect(w.find('[role="tooltip"]').exists()).toBe(false)
-    w.unmount()
-    vi.useRealTimers()
 })
 
 it("offers multiple file selection", () => {
@@ -414,7 +447,12 @@ describe("agent composer", () => {
             const writeText = vi.fn(async () => undefined)
             Object.defineProperty(navigator, "clipboard", {configurable: true, value: {writeText}})
             const w = mount(AgentComposer, {props: unavailable})
-            await w.get('[aria-label="Copy message"]').trigger("click")
+            const copy = w.get('[aria-label="Copy message"]')
+            expect(copy.classes()).toContain("icon-button")
+            expect(copy.text()).toBe("")
+            expect(copy.attributes("title")).toBe("Copy message")
+            expect(copy.get("path").attributes("d")).toBe(ICON_PATHS["content-copy"])
+            await copy.trigger("click")
             expect(writeText).toHaveBeenCalledWith("keep this")
         })
         it("announces that the draft was copied", async () => {

@@ -128,7 +128,7 @@ describe("GalleryView", {timeout: 30_000}, () => {
             "jump", "start", "end", "settings", "add", "remove", "waiting", "working", "idle", "error",
             "running", "stopped", "booting", "autostart", "job", "success", "failure",
             "outbox", "delete-sweep", "open-in-new", "upload", "link", "link-off", "sync", "merge", "download", "alt-route",
-            "difference", "fork", "commit", "edit", "key", "smart-toy", "shield", "lock-open", "restart", "history", "article",
+            "difference", "fork", "commit", "edit", "key", "smart-toy", "shield", "lock-open", "restart", "history", "article", "content-copy",
             "save", "photo-camera", "dns", "hard-drive", "eject", "hub", "more-horiz", "build", "stethoscope", "data-usage",
             "layers", "group", "notifications", "help", "logout", "keyboard", "deployed-code", "folder-open",
             "call-split", "filter", "refresh", "folder", "code", "child", "mail", "warning"]

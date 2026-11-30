@@ -167,11 +167,28 @@ function load<K extends keyof Settings>(name: K): Settings[K] {
     return field.parse(readItem(field.key)) ?? field.fallback()
 }
 
+/** The themes the choice offers: the e-ink profile has no dark or auto (which may resolve to dark). */
+export function availableThemes(profile: DisplayProfile): readonly Theme[] {
+    return profile === "eink" ? THEMES.filter(theme => theme === "light" || theme === "eink") : THEMES
+}
+
+/**
+ * The theme/profile coupling (ADR 0007): the e-ink theme brings the e-ink
+ * profile, and under that profile a theme that is not offered becomes e-ink.
+ * Light with the e-ink profile stays valid; returning the profile to normal
+ * leaves the theme alone.
+ */
+function coupled(theme: Theme, profile: DisplayProfile, patch: Partial<Settings>): Pick<Settings, "theme" | "displayProfile"> {
+    const displayProfile = patch.theme === "eink" ? "eink" : profile
+    return {displayProfile, theme: availableThemes(displayProfile).includes(theme) ? theme : "eink"}
+}
+
 function loadAll(): Settings {
+    const {theme, displayProfile} = coupled(load("theme"), load("displayProfile"), {})
     return {
-        theme: load("theme"),
+        theme,
         palette: load("palette"),
-        displayProfile: load("displayProfile"),
+        displayProfile,
         pageStep: load("pageStep"),
         interfaceScale: load("interfaceScale"),
         bodyFontSize: load("bodyFontSize"),
@@ -200,6 +217,9 @@ export function updateSettings(patch: Partial<Settings>): void {
     const next: Partial<Settings> = {...patch}
     if (next.bodyFontSize !== undefined) next.bodyFontSize = clampSize(next.bodyFontSize)
     if (next.codeFontSize !== undefined) next.codeFontSize = clampSize(next.codeFontSize)
+    if (next.theme !== undefined || next.displayProfile !== undefined) {
+        Object.assign(next, coupled(next.theme ?? settings.theme, next.displayProfile ?? settings.displayProfile, next))
+    }
     Object.assign(settings, next)
     for (const name of Object.keys(next) as (keyof Settings)[]) {
         const field = FIELDS[name] as Field<typeof name>

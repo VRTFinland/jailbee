@@ -1,6 +1,6 @@
 import {beforeEach, describe, expect, it, vi} from "vitest"
 import {readItem} from "./storage"
-import {reloadSettings, settings, startSettings, updateSettings} from "./settings"
+import {THEMES, availableThemes, reloadSettings, settings, startSettings, updateSettings} from "./settings"
 
 function stubScheme(dark: boolean) {
     vi.stubGlobal("matchMedia", (query: string) => ({
@@ -190,11 +190,52 @@ describe("settings", () => {
         updateSettings({displayProfile: "eink"})
         expect(document.documentElement.dataset.profile).toBe("eink")
         expect(readItem("jailbee.displayProfile")).toBe("eink")
-        updateSettings({theme: "dark"})
+        updateSettings({theme: "light"})
         expect(document.documentElement.dataset.profile).toBe("eink")
-        expect(document.documentElement.dataset.theme).toBe("dark")
+        expect(document.documentElement.dataset.theme).toBe("light")
         updateSettings({displayProfile: "normal"})
         reloadSettings()
         expect(settings.displayProfile).toBe("normal")
+    })
+
+    it("turns the e-ink profile on when the e-ink theme is chosen", () => {
+        updateSettings({theme: "eink"})
+        expect(settings.displayProfile).toBe("eink")
+        expect(readItem("jailbee.displayProfile")).toBe("eink")
+        reloadSettings()
+        expect(settings.displayProfile).toBe("eink")
+    })
+
+    it("resolves a dark theme to the e-ink theme under the e-ink profile", () => {
+        updateSettings({theme: "dark"})
+        updateSettings({displayProfile: "eink"})
+        expect(settings.theme).toBe("eink")
+        updateSettings({theme: "dark"})
+        expect(settings.theme).toBe("eink")
+        expect(readItem("jailbee.theme")).toBe("eink")
+    })
+
+    it("keeps light with the e-ink profile and leaves the theme when the profile returns to normal", () => {
+        updateSettings({theme: "light", displayProfile: "eink"})
+        expect(settings.theme).toBe("light")
+        updateSettings({displayProfile: "normal"})
+        expect(settings.theme).toBe("light")
+        updateSettings({theme: "eink"})
+        updateSettings({displayProfile: "normal"})
+        expect(settings.theme).toBe("eink")
+        expect(settings.displayProfile).toBe("normal")
+    })
+
+    it("normalises a stored dark theme with the e-ink profile on load", () => {
+        localStorage.setItem("jailbee.theme", "dark")
+        localStorage.setItem("jailbee.displayProfile", "eink")
+        reloadSettings()
+        expect(settings.theme).toBe("eink")
+        expect(settings.displayProfile).toBe("eink")
+    })
+
+    it("offers only light and e-ink under the e-ink profile", () => {
+        expect(availableThemes("normal")).toEqual(THEMES)
+        expect(availableThemes("eink")).toEqual(["light", "eink"])
     })
 })

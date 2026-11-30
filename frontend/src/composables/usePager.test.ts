@@ -573,6 +573,16 @@ describe("page turns", () => {
         expect(wrapper.get(".page-indicator").text()).toBe("3 / 3")
     })
 
+    it.each(["PageDown", "PageUp"])("turns pages on %s with only the e-ink theme chosen", (key) => {
+        const scrollTo = fakeLayout(1750)
+        updateSettings({displayProfile: "normal", theme: "eink"})
+        mount(Harness, {attachTo: document.body})
+        const event = new KeyboardEvent("keydown", {key, cancelable: true})
+        window.dispatchEvent(event)
+        expect(event.defaultPrevented).toBe(true)
+        expect(scrollTo).toHaveBeenCalled()
+    })
+
     it("follows the scroll position, e.g. after a keyboard or system scroll", async () => {
         fakeLayout(1750)
         updateSettings({displayProfile: "eink"})

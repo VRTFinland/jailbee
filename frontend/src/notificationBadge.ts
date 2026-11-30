@@ -1,3 +1,5 @@
+import markIcon from "./assets/jailbee-mark.png?inline"
+
 // Permission-independent tab attention, driven only by service notifications.
 export function createNotificationBadge() {
     const existing = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
@@ -17,12 +19,13 @@ export function createNotificationBadge() {
             else icon.removeAttribute('type')
             return
         }
-        // SVG data is numeric and static; no container-supplied text enters markup.
-        // The colours are literal, not design tokens: a favicon is rendered by the
-        // browser chrome outside the page, so CSS variables and the page theme do not
-        // reach it. A fixed blue badge with white digits reads on light and dark tab strips.
-        const label = count > 99 ? '99+' : String(count)
-        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#1565c0"/><text x="32" y="43" text-anchor="middle" font-family="sans-serif" font-size="32" font-weight="bold" fill="#fff">${label}</text></svg>`
+        // The existing icon (inlined: an SVG used as an image loads no external
+        // files) with a honey-yellow dot in the top-right corner. The colours are
+        // literal, not design tokens: a favicon is rendered by the browser chrome
+        // outside the page, so CSS variables and the page theme do not reach it.
+        // The dot's thin dark ring keeps it visible on light and dark tab strips.
+        // The count is not drawn here: it lives in the document title.
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 64 64"><image href="${markIcon}" xlink:href="${markIcon}" width="64" height="64"/><circle cx="50" cy="14" r="13" fill="#f5b700" stroke="#3b2a00" stroke-width="3"/></svg>`
         icon.type = 'image/svg+xml'
         objectUrl = URL.createObjectURL(new Blob([svg], {type: 'image/svg+xml'}))
         icon.href = objectUrl

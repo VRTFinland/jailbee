@@ -45,6 +45,41 @@ describe("SettingsView", () => {
         expect(document.documentElement.dataset.theme).toBe("eink")
     })
 
+    it("offers only light and e-ink themes under the e-ink profile", async () => {
+        const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}})
+        const themes = () => wrapper.findAll("input[name=theme]").map(input => input.attributes("value"))
+        expect(themes()).toEqual(["auto", "light", "dark", "eink"])
+        await wrapper.get("input[name=profile][value=eink]").setValue(true)
+        expect(themes()).toEqual(["light", "eink"])
+        await wrapper.get("input[name=profile][value=normal]").setValue(true)
+        expect(themes()).toEqual(["auto", "light", "dark", "eink"])
+        wrapper.unmount()
+    })
+
+    it("picking the e-ink theme selects the e-ink profile", async () => {
+        const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}})
+        await wrapper.get("input[name=theme][value=eink]").setValue(true)
+        expect((wrapper.get("input[name=profile][value=eink]").element as HTMLInputElement).checked).toBe(true)
+        wrapper.unmount()
+    })
+
+    it("shows the key and code of the last keydown and stores nothing", async () => {
+        const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}, attachTo: document.body})
+        const row = () => wrapper.get("[data-key-diagnostic]").text()
+        expect(row()).toContain("Press a key")
+        const before = JSON.stringify({...localStorage})
+        window.dispatchEvent(new KeyboardEvent("keydown", {key: "PageDown", code: "PageDown"}))
+        await wrapper.vm.$nextTick()
+        expect(row()).toContain("PageDown")
+        window.dispatchEvent(new KeyboardEvent("keydown", {key: "a", code: "KeyA"}))
+        await wrapper.vm.$nextTick()
+        expect(row()).toContain("key: a")
+        expect(row()).toContain("code: KeyA")
+        expect(JSON.stringify({...localStorage})).toBe(before)
+        wrapper.unmount()
+        window.dispatchEvent(new KeyboardEvent("keydown", {key: "z", code: "KeyZ"}))
+    })
+
     it("lets the user turn off live filtering and direct opening", async () => {
         const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}})
         for (const label of ["Show only live sessions", "Open the only live session directly"]) {
@@ -107,7 +142,7 @@ describe("SettingsView", () => {
         const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}})
         await wrapper.get("input[name=profile][value=eink]").setValue(true)
         expect(document.documentElement.dataset.profile).toBe("eink")
-        await wrapper.get("input[name=theme][value=dark]").setValue(true)
+        await wrapper.get("input[name=theme][value=light]").setValue(true)
         expect(document.documentElement.dataset.profile).toBe("eink")
         await wrapper.get("input[name=profile][value=normal]").setValue(true)
         expect(document.documentElement.dataset.profile).toBe("normal")

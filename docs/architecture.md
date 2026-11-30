@@ -477,6 +477,10 @@ that guard. Their visibility is checked fresh rather than cached. Scoped account
 queries select allowed repositories and holders before reading credentials, never
 filter a host-wide scan after the read. Action environments come from each
 request, not the service's startup shell.
+Every removal of a finished action entry (a dismissal from any dashboard, or
+retention pruning) resolves that action's notification in the same step, and the
+service resolves any action notice left without an entry when it starts, so the
+browser's tab count never outlives the queue.
 
 Version replacement queries live work first. Waiting drains the old service:
 new actions are refused while existing actions and questions finish. Explicit

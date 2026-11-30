@@ -178,7 +178,7 @@ function answerKey(event: KeyboardEvent) {
                     </div>
                     <div class="footer-group" role="group" aria-label="Question navigation">
                         <IconButton icon="back" label="Previous (Shift+Enter)" :disabled="step === 0 || busy" @click="selectStep(step - 1); focusAnswer()" />
-                        <SendControl v-if="question && lastStep" :label="nextLabel" :error="error" :busy="busy" :disabled="!!nextReason" @click="next()" />
+                        <SendControl v-if="question && lastStep" icon-only :label="nextLabel" :error="error" :busy="busy" :disabled="!!nextReason" @click="next()" />
                         <IconButton v-else-if="question" icon="forward" variant="tonal" :label="nextLabel" :disabled="!!nextReason" @click="next(); focusAnswer()" />
                     </div>
                 </template>
@@ -187,7 +187,7 @@ function answerKey(event: KeyboardEvent) {
 </template>
 
 <style scoped>
-.answer-panel { display: flex; flex-direction: column; background: var(--md-surface-container-low); color: var(--md-on-surface); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-medium); overflow: hidden; min-height: 0; max-height: var(--md-layout-answer-max); }
+.answer-panel { display: flex; flex-direction: column; background: var(--md-surface-container-high); color: var(--md-on-surface); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-medium); overflow: hidden; min-height: 0; max-height: var(--md-layout-answer-max); }
 .answer-panel.embedded { border: 0; border-radius: 0; background: transparent; }
 .panel-header, footer { display: flex; align-items: center; gap: var(--md-space-8); }
 .panel-header { flex: none; padding: var(--md-space-8); }

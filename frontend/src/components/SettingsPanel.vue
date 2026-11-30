@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Per-device display settings, kept in this browser, plus the name of this
 // login session, which lives on the server (`GET/PUT /api/session`).
-import {computed, onMounted, ref} from "vue"
+import {computed, onBeforeUnmount, onMounted, ref} from "vue"
 import {notificationTypes} from '../browserNotifications'
 import {enablePush, disablePush} from '../pushNotifications'
 import {needsHomeScreenInstall} from '../iosPush'
@@ -23,7 +23,7 @@ import {
     PALETTE_LABELS,
     type PageStep,
     settings,
-    THEMES,
+    availableThemes,
     THEME_LABELS,
     updateSettings,
     type DisplayProfile,
@@ -90,6 +90,14 @@ function toggleNotificationType(type: import('../protocol').UserNotificationType
 const deviceName = ref("")
 const deviceError = ref("")
 const deviceSaved = ref(false)
+
+// The last keydown, in memory only: lets a device's hardware buttons be checked.
+const lastKey = ref<{key: string; code: string} | null>(null)
+function recordKey(event: KeyboardEvent) {
+    lastKey.value = {key: event.key, code: event.code}
+}
+onMounted(() => window.addEventListener("keydown", recordKey, true))
+onBeforeUnmount(() => window.removeEventListener("keydown", recordKey, true))
 
 onMounted(async () => {
     void dashboard?.loadNotificationSettings()
@@ -194,7 +202,7 @@ function number(event: Event): number {
 
         <fieldset>
             <legend>Theme</legend>
-            <label v-for="t in THEMES" :key="t" class="choice">
+            <label v-for="t in availableThemes(settings.displayProfile)" :key="t" class="choice">
                 <input
                     type="radio"
                     name="theme"
@@ -278,6 +286,15 @@ function number(event: Event): number {
                 />
             </label>
             <p class="sample">The quick brown fox <code>jumps over()</code> the lazy dog.</p>
+        </fieldset>
+
+        <fieldset>
+            <legend>Hardware keys</legend>
+            <p data-key-diagnostic>
+                <template v-if="lastKey">Last key, key: <code>{{ lastKey.key }}</code>, code: <code>{{ lastKey.code }}</code></template>
+                <template v-else>Press a key to see what this device sends.</template>
+            </p>
+            <p class="muted">Shows the last key pressed; nothing is stored. Useful for checking a device's page-turn buttons.</p>
         </fieldset>
 
         <fieldset>

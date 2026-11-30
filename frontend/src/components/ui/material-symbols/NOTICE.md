@@ -74,6 +74,7 @@ The `theme-toggle` and `palette-toggle` glyphs are in-house, not Material Symbol
 | restart | restart_alt |
 | history | history |
 | article | article |
+| content-copy | content_copy |
 | save | save |
 | photo-camera | photo_camera |
 | dns | dns |

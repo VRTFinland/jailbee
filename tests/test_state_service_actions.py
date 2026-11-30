@@ -2704,3 +2704,111 @@ def test_notification_and_action_writes_never_overlap_and_both_survive_restart(
     # Shutdown drained both queues: every action and its notice reached the database.
     assert {entry.entry_id for entry in action_db.load(engine)} == {1, 2, 3}
     assert len(notification_db.load(engine)) == 3
+
+
+def _finished_action_notice_server(tmp_path):
+    class Child:
+        stdout = None
+
+        def __init__(self, sock):
+            sock.close()
+
+        def wait(self):
+            return 0
+
+        def kill(self):
+            pass
+
+    from jailbee.state_service import paths
+
+    paths.ensure_runtime_dir()
+    server = StateServer(
+        FakeGatherer(), version="v1", action_spawn=lambda *a, **kw: Child(kw["prompt_sock"])
+    )
+    thread = threading.Thread(
+        target=lambda: asyncio.run(server.serve(paths.socket_path())), daemon=True
+    )
+    thread.start()
+    track_server(server, thread)
+    _until(paths.socket_path().exists)
+    client = StateClient(
+        tmp_path, dashboard_id="one", version="v1", spawn=lambda: None, backoff=(0.05,)
+    )
+    client.start()
+    client.wait_first_snapshot(3)
+    for entry_id in (401, 402, 403):
+        client.run_action(
+            RunAction(
+                entry_id, ["ls"], str(tmp_path), "target", "one", "none", str(tmp_path), "repo"
+            )
+        )
+    _until(
+        lambda: all(
+            e is not None and e.finished
+            for e in (client.action_entries().get(i) for i in (401, 402, 403))
+        )
+    )
+    _until(lambda: sum(not n.resolved for n in client.notifications().values()) == 3)
+    return client
+
+
+def _unresolved(client):
+    return {n.key for n in client.notifications().values() if not n.resolved}
+
+
+def test_dismissing_one_action_resolves_only_its_notification(runtime_dir, tmp_path):
+    from jailbee.state_service.action_notifications import action_key
+
+    client = _finished_action_notice_server(tmp_path)
+    try:
+        client.dismiss_action(401)
+        _until(lambda: action_key(401) not in _unresolved(client))
+        assert _unresolved(client) == {action_key(402), action_key(403)}
+    finally:
+        client.close()
+
+
+def test_dismissing_every_finished_action_resolves_all_their_notifications(runtime_dir, tmp_path):
+    client = _finished_action_notice_server(tmp_path)
+    try:
+        for entry_id in list(client.action_entries()):
+            client.dismiss_action(entry_id)
+        _until(lambda: not _unresolved(client))
+    finally:
+        client.close()
+
+
+def test_a_persisted_action_notice_without_an_action_entry_is_resolved_on_start(tmp_path):
+    """A notice left by an already-dismissed action (an older service did not
+    resolve it) would hold the tab count up for good; its entry is gone."""
+    from datetime import UTC, datetime
+
+    from sqlalchemy import create_engine
+
+    from jailbee.db import _ensure_schema
+    from jailbee.db import notifications as notification_db
+    from jailbee.state_service.action_notifications import action_key
+    from jailbee.state_service.protocol import UserNotification
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'state.db'}")
+    _ensure_schema(engine)
+
+    def notice(key, type_):
+        return UserNotification(
+            key=key,
+            type=type_,
+            container="c",
+            session=None,
+            title="t",
+            body=None,
+            created_at=datetime.now(UTC),
+            prefix="p",
+            repo_root="/r",
+        )
+
+    orphan = notice(action_key(9), "action_failed")
+    other = notice("hook:abc", "waiting")
+    notification_db.save(engine, [orphan, other])
+    server = StateServer(FakeGatherer(), version="v1", engine=engine)
+    assert server.notifications.entries[orphan.key].resolved
+    assert not server.notifications.entries[other.key].resolved
