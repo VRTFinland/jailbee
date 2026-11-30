@@ -31,6 +31,18 @@ class Gathered:
         except queue.Empty:
             return None
 
+    def push_destroyed(self):
+        """A gather after alpha-one was destroyed: its repository lists no container."""
+        self.seq += 1
+        self.pending.put(
+            Snapshot(
+                self.seq,
+                T0 + timedelta(seconds=self.seq),
+                True,
+                [RepoGroup("alpha", None, None, [])],
+            )
+        )
+
     def push(self, state, **fields):
         mark = SessionMark(state, T0, "session-1", **fields)
         info = ContainerInfo(
@@ -165,6 +177,28 @@ def test_question_arrival_answer_and_discard_resolve_across_clients(notification
     finally:
         one.close()
         two.close()
+
+
+def test_question_notice_of_a_destroyed_container_is_dropped(notification_socket):
+    # Nothing can answer or open it any more, so it must not hold the tab count.
+    gathered = Gathered()
+    Running(gathered, notification_socket)
+    client = connect(notification_socket)
+    try:
+        gathered.push(
+            "idle", question_source="message-1", question_title="Deploy?", questions_known=True
+        )
+        client.wait_first_snapshot(3)
+        wait_until(
+            lambda: any(n.type == "questions" for n in client.notifications().values()), "questions"
+        )
+        gathered.push_destroyed()
+        wait_until(
+            lambda: not any(n.type == "questions" for n in client.notifications().values()),
+            "questions dropped with the container",
+        )
+    finally:
+        client.close()
 
 
 def test_resolved_question_survives_restart_and_stays_discarded(notification_socket):

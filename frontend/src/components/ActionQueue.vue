@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed, nextTick, reactive, watch} from 'vue'
+import {useRouter} from 'vue-router'
 import {settings} from '../settings'
 import {useDashboard} from '../dashboard'
 import Dialog from './ui/Dialog.vue'
@@ -8,23 +9,26 @@ import IconButton from './ui/IconButton.vue'
 import NotificationMark from './ui/NotificationMark.vue'
 import ListRow from './ui/ListRow.vue'
 import FilterChips from './ui/FilterChips.vue'
-import {filterRows, notificationRows, notificationSummary, rowActions, seenKey, type NotificationFilter, type NotificationKind} from '../actionNotifications'
+import {dashboardNotificationRows, filterRows, notificationSummary, rowActions, seenKey, sweepable, type NotificationFilter, type NotificationKind} from '../actionNotifications'
 import QueueEntry from './ui/QueueEntry.vue'
 import CommandQuestion from './ui/CommandQuestion.vue'
+import {notificationTarget} from '../browserNotifications'
+import type {UserNotification} from '../protocol'
 const dashboard = useDashboard()
+const router = useRouter()
 const entries = computed(() => dashboard?.state.actionEntries ?? [])
-const questions = computed(() => dashboard?.state.commandQuestions ?? [])
-// The notification sheet: one row per queue entry or question, filtered by
-// chip; a row's action answers its question or opens its log in the output
-// dialog below (expanded, with Dismiss).
-const rows = computed(() => notificationRows(entries.value, questions.value, dashboard?.state.actionNotice ?? null))
+// The notification sheet: one row per queue entry, question or unresolved
+// notice, filtered by chip; a row's action answers its question, opens its log
+// in the output dialog below (expanded, with Dismiss) or opens a notice's item.
+// The same rows drive the menu button and the tab count.
+const rows = computed(() => dashboard ? dashboardNotificationRows(dashboard.state) : [])
 const shown = computed(() => filterRows(rows.value, dashboard?.state.notificationFilter ?? 'all'))
 const chips = computed<{value: NotificationFilter; label: string; count?: number}[]>(() => {
     const summary = notificationSummary(rows.value)
     return [{value: 'all', label: 'All'}, {value: 'running', label: 'Running', count: summary.running},
         {value: 'questions', label: 'Questions', count: summary.questions}, {value: 'failed', label: 'Failed', count: summary.failed}]
 })
-const MARK_LABELS: Record<NotificationKind, string> = {running: 'running', question: 'question', failed: 'failed', done: 'finished'}
+const MARK_LABELS: Record<NotificationKind, string> = {running: 'running', question: 'question', waiting: 'waiting', failed: 'failed', done: 'finished', message: 'message'}
 // What the open sheet shows is read: the menu button's dot ignores it. Rows
 // the filter hides stay unread.
 watch([shown, () => dashboard?.state.questionQueueOpen], () => {
@@ -50,15 +54,22 @@ function showLog(entry_id: number) {
     dashboard.state.activeAction = entry_id
     dashboard.state.questionQueueOpen = false
 }
-function dismiss(entry_id: number | undefined) {
+function openNotice(notice: UserNotification) {
     if (!dashboard) return
-    if (entry_id === undefined) dashboard.state.actionNotice = null
+    dashboard.state.questionQueueOpen = false
+    void router.push(notificationTarget(notice))
+}
+function dismiss(entry_id: number | undefined, notice?: UserNotification) {
+    if (!dashboard) return
+    if (notice) dashboard.resolveNotification(notice.key)
+    else if (entry_id === undefined) dashboard.state.actionNotice = null
     else dashboard.dismissActions(entry_id)
 }
 function clearFinished() {
     if (!dashboard) return
     dashboard.state.actionNotice = null
-    dashboard.dismissActions()
+    for (const row of rows.value) if (row.notice && sweepable(row)) dashboard.resolveNotification(row.notice.key)
+    if (!dashboard.state.actionsDisabled) dashboard.dismissActions()
 }
 const active = computed(() => entries.value.find(e => e.entry_id === dashboard?.state.activeAction))
 const inlineQuestion = computed(() => dashboard?.state.activeQuestion?.entry_id === active.value?.entry_id ? dashboard?.state.activeQuestion : null)
@@ -74,19 +85,20 @@ watch([entries, () => settings.displayProfile], () => {
 }, {deep: true, immediate: true})
 </script>
 <template>
-    <Dialog v-if="dashboard && !dashboard.state.actionsDisabled" v-model:open="dashboard.state.questionQueueOpen" title="Notifications" placement="drawer" aria-label="Notifications" close-label="Close notifications" data-command-surface>
+    <Dialog v-if="dashboard" v-model:open="dashboard.state.questionQueueOpen" title="Notifications" placement="drawer" aria-label="Notifications" close-label="Close notifications" data-command-surface>
         <div class="notification-tools">
             <FilterChips v-model="dashboard.state.notificationFilter" label="Filter notifications" :options="chips" />
-            <IconButton icon="delete-sweep" label="Clear finished" :disabled="!rows.some(row => row.entry?.finished || row.key === 'refusal')" @click="clearFinished" />
+            <IconButton icon="delete-sweep" label="Clear finished" :disabled="!rows.some(sweepable)" @click="clearFinished" />
         </div>
         <ul v-if="shown.length" class="notification-rows">
             <ListRow v-for="row in shown" :key="row.key" class="notification-row" :title="row.title" :secondary="row.detail" :data-kind="row.kind">
-                <template #leading><NotificationMark :kind="row.kind" :label="MARK_LABELS[row.kind]" /></template>
+                <template #leading><NotificationMark :kind="row.kind === 'message' ? 'done' : row.kind" :label="MARK_LABELS[row.kind]" /></template>
                 <template #trailing>
                     <template v-for="action in rowActions(row)" :key="action">
                         <Button v-if="action === 'answer' && row.question" variant="text" :aria-label="`Answer pending question: ${row.question.prompt.question}`" @click="dashboard.openQuestion(row.question)">Answer</Button>
                         <Button v-else-if="action === 'log' && row.entry" variant="text" :aria-label="`Log for ${row.entry.argv.join(' ')}`" @click="showLog(row.entry.entry_id)">Log</Button>
-                        <Button v-else-if="action === 'dismiss'" variant="text" :aria-label="`Dismiss ${row.title}`" @click="dismiss(row.entry?.entry_id)">Dismiss</Button>
+                        <Button v-else-if="action === 'open' && row.notice" variant="text" :aria-label="`Open ${row.title}`" @click="openNotice(row.notice)">Open</Button>
+                        <Button v-else-if="action === 'dismiss'" variant="text" :aria-label="`Dismiss ${row.title}`" @click="dismiss(row.entry?.entry_id, row.notice)">Dismiss</Button>
                     </template>
                 </template>
             </ListRow>

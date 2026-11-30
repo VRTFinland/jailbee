@@ -177,14 +177,14 @@ describe("App", () => {
             sockets[0]!.handlers.onMessage({type: "notifications", v: PROTOCOL_VERSION, entries})
             await flushPromises()
         }
-        await publish([entry, {...entry, key: "questions-1", type: "questions" as "waiting"}])
+        await publish([entry, {...entry, key: "questions-1", type: "questions" as "waiting", session: "s2"}])
         expect(document.title).toBe("(2) JailBee")
         expect(icon.href).toBe('blob:notification-badge')
         const badge = await createIcon.mock.calls.at(-1)![0].text()
         expect(badge).toContain('<image href="data:image/png')
         expect(badge).toContain('fill="#f5b700"')
         expect(badge).not.toContain('<text')
-        await publish([{...entry, resolved: true}, {...entry, key: "questions-1"}])
+        await publish([{...entry, resolved: true}, {...entry, key: "questions-1", session: "s2"}])
         expect(document.title).toBe("(1) JailBee")
         expect(await createIcon.mock.calls.at(-1)![0].text()).not.toContain('<text')
         await publish([{...entry, resolved: true}])
@@ -229,6 +229,51 @@ describe("App", () => {
         expect(document.title).toBe("JailBee")
         expect(icon.getAttribute("href")).toBe("/icon-192.png")
         icon.remove()
+    })
+
+    it("counts in the tab title exactly the waiting items the notification sheet lists", async () => {
+        setToken("tok")
+        settings.displayProfile = 'normal'
+        Object.defineProperty(URL, 'createObjectURL', {value: vi.fn(() => 'blob:dot'), configurable: true})
+        Object.defineProperty(URL, 'revokeObjectURL', {value: vi.fn(), configurable: true})
+        vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+        const {wrapper, sockets} = await mountAt("/")
+        const socket = sockets[0]!
+        const push = async (message: object) => {
+            socket.handlers.onMessage(message as never)
+            await flushPromises()
+        }
+        const base = {container: "alpha-one", session: null as string | null, body: null, created_at: "2026-11-28T12:00:00Z", resolved: false, prefix: "alpha", repo_root: null, agent: null as string | null, source: null}
+        await push({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false})
+        await push({type: 'action_state', v: PROTOCOL_VERSION, entries: [
+            {entry_id: 1, argv: ['stop', 'beta'], target: 'beta', origin: 'Boox', transport: 'web', state: 'failed', finished: true, output: 'failure\n'},
+            {entry_id: 2, argv: ['new', 'gamma'], target: 'gamma', origin: 'Boox', transport: 'web', state: 'running', finished: false, output: ''},
+            {entry_id: 3, argv: ['start', 'delta'], target: 'delta', origin: 'Boox', transport: 'web', state: 'done', finished: true, output: ''},
+        ]})
+        await push({type: 'notifications', v: PROTOCOL_VERSION, entries: [
+            // The failed entry's own notice: the entry row stands for it.
+            {...base, key: '["action","1"]', type: 'action_failed', container: 'beta', title: 'Action failed: stop beta'},
+            // An action notice whose entry an older service dismissed.
+            {...base, key: '["action","9"]', type: 'action_succeeded', title: 'Action succeeded: start alpha-one'},
+            {...base, key: 'wait', type: 'waiting', session: 's1', agent: 'claude', title: 'alpha-one: session s1 is waiting'},
+            {...base, key: 'ask', type: 'questions', session: 's2', agent: 'claude', title: 'alpha-one: session s2 has questions'},
+            {...base, key: 'msg', type: 'agent', session: 's1', agent: 'claude', title: 'Build finished'},
+            {...base, key: 'child', type: 'child', container: 'gone-child', title: 'gone-child: done'},
+            {...base, key: 'old', type: 'agent', title: 'Already seen', resolved: true},
+            // Opening the container resolved this notice; its entry still waits to be dismissed.
+            {...base, key: '["action","3"]', type: 'action_succeeded', container: 'delta', title: 'Action succeeded: start delta', resolved: true},
+        ]})
+        await openQueue(wrapper)
+        const sheet = wrapper.get('[role="dialog"][aria-label="Notifications"]')
+        const listed = sheet.findAll('.notification-row').filter(row => row.attributes('data-kind') !== 'running')
+        const count = Number(/^\((\d+)\) JailBee$/.exec(document.title)?.[1] ?? 0)
+        expect(count).toBe(listed.length)
+        expect(count).toBe(7)
+        // Every counted item is in the sheet, and the resolved notice is not.
+        for (const title of ['stop beta', 'start delta', 'Action succeeded: start alpha-one', 'alpha-one: session s1 is waiting', 'alpha-one: session s2 has questions', 'Build finished', 'gone-child: done']) {
+            expect(sheet.text()).toContain(title)
+        }
+        expect(sheet.text()).not.toContain('Already seen')
     })
 
     it("has quick settings on every route, shares full-page settings and resets context on navigation", async () => {

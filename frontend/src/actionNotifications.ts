@@ -1,9 +1,11 @@
-// The web dashboard's notification list: the shared action queue and its
-// pending command questions, as rows with one kind each, and the summary the
-// menu button and the menu's summary rows show. Pure: no Vue, no socket.
-import type {ActionEntry, PendingCommandQuestion} from './protocol'
+// The web dashboard's notification list: the shared action queue, its pending
+// command questions and the service's unresolved user notifications, as rows
+// with one kind each, and the summary the menu button, the menu's summary rows
+// and the tab title show. Pure: no Vue, no socket.
+import type {ActionEntry, PendingCommandQuestion, UserNotification} from './protocol'
 
-export type NotificationKind = 'question' | 'running' | 'failed' | 'done'
+/** `message`: an agent message or child report, news but no finished work. */
+export type NotificationKind = 'question' | 'waiting' | 'running' | 'failed' | 'done' | 'message'
 /** The most severe unread state: finished work, something needing you, a failure. */
 export type NotificationSeverity = 'info' | 'attention' | 'failed'
 
@@ -16,6 +18,7 @@ export interface NotificationRow {
     target: string
     entry?: ActionEntry
     question?: PendingCommandQuestion
+    notice?: UserNotification
 }
 
 export interface NotificationSummary {
@@ -24,15 +27,37 @@ export interface NotificationSummary {
     questions: number
     failed: number
     finished: number
+    messages: number
     total: number
     /** Rows not yet seen in the sheet; a waiting question always counts. */
     unread: number
 }
 
-export type RowAction = 'answer' | 'log' | 'dismiss'
+export type RowAction = 'answer' | 'log' | 'open' | 'dismiss'
 
+/** What the sheet lists: the inputs of {@link notificationRows}. */
+export interface NotificationSources {
+    actionsDisabled: boolean
+    actionEntries?: ActionEntry[]
+    commandQuestions?: PendingCommandQuestion[]
+    actionNotice?: string | null
+    notifications?: UserNotification[]
+}
 
-const ORDER: NotificationKind[] = ['question', 'running', 'failed', 'done']
+const ORDER: NotificationKind[] = ['question', 'waiting', 'running', 'failed', 'done', 'message']
+
+const NOTICE_KINDS: Record<UserNotification['type'], NotificationKind> = {
+    waiting: 'waiting', questions: 'question', agent: 'message', child: 'message', action_succeeded: 'done', action_failed: 'failed',
+}
+
+function sessionOf(notice: UserNotification): string {
+    return JSON.stringify([notice.container, notice.session, notice.agent])
+}
+
+/** The service's key for an action entry's notice (`source_key("action", id)`). */
+function actionNoticeKey(entryId: number): string {
+    return JSON.stringify(['action', String(entryId)])
+}
 
 function entryKind(entry: ActionEntry): NotificationKind {
     if (entry.state === 'awaiting') return 'question'
@@ -41,8 +66,10 @@ function entryKind(entry: ActionEntry): NotificationKind {
     return entry.finished ? 'done' : 'running'
 }
 
-/** Rows in display order; `refusal` is the last request the server refused. */
-export function notificationRows(entries: ActionEntry[], questions: PendingCommandQuestion[], refusal: string | null): NotificationRow[] {
+/** Rows in display order; `refusal` is the last request the server refused.
+ *  Each unresolved notice is a row of its own unless its action entry's row
+ *  already stands for it. */
+export function notificationRows(entries: ActionEntry[], questions: PendingCommandQuestion[], refusal: string | null, notices: UserNotification[] = []): NotificationRow[] {
     const rows: NotificationRow[] = entries.map(entry => {
         const command = entry.argv.join(' ')
         const pending = questions.find(question => question.entry_id === entry.entry_id)
@@ -58,9 +85,37 @@ export function notificationRows(entries: ActionEntry[], questions: PendingComma
             detail: target || 'Question', target, question})
     }
     if (refusal) rows.push({key: 'refusal', kind: 'failed', title: 'Action refused', detail: refusal, target: ''})
+    const listed = new Set(entries.map(entry => actionNoticeKey(entry.entry_id)))
+    const asking = new Set(notices.filter(notice => !notice.resolved && notice.type === 'questions').map(sessionOf))
+    for (const notice of notices) {
+        // A waiting session whose question set waits too is one item: the questions.
+        if (notice.resolved || listed.has(notice.key) || (notice.type === 'waiting' && asking.has(sessionOf(notice)))) continue
+        rows.push({key: `notice:${notice.key}`, kind: NOTICE_KINDS[notice.type], title: notice.title,
+            detail: notice.body || notice.container || 'JailBee', target: notice.container, notice})
+    }
     return rows.map((row, index) => ({row, index}))
         .sort((a, b) => ORDER.indexOf(a.row.kind) - ORDER.indexOf(b.row.kind) || a.index - b.index)
         .map(({row}) => row)
+}
+
+/** The sheet's rows from dashboard state: the one source of the sheet, the
+ *  menu button and the tab count. Without actions only notices are listed. */
+export function dashboardNotificationRows(state: NotificationSources): NotificationRow[] {
+    const notices = state.notifications ?? []
+    return state.actionsDisabled
+        ? notificationRows([], [], null, notices)
+        : notificationRows(state.actionEntries ?? [], state.commandQuestions ?? [], state.actionNotice ?? null, notices)
+}
+
+/** The tab count: every listed row still waiting for the user, i.e. all but running work. */
+export function attentionCount(rows: NotificationRow[]): number {
+    return rows.filter(row => row.kind !== 'running').length
+}
+
+/** What the sheet's sweep clears: finished entries, the refusal and one-shot notices. */
+export function sweepable(row: NotificationRow): boolean {
+    if (row.notice) return row.notice.type !== 'waiting' && row.notice.type !== 'questions'
+    return !!row.entry?.finished || row.key === 'refusal'
 }
 
 /** What the sheet marks as seen: a row in one state (a rerun or a new failure is news again). */
@@ -71,14 +126,17 @@ export function seenKey(row: NotificationRow): string {
 /** Counts over all rows; the severity and `unread` over rows not in `seen`. */
 export function notificationSummary(rows: NotificationRow[], seen: ReadonlySet<string> = new Set()): NotificationSummary {
     const count = (kind: NotificationKind, among = rows) => among.filter(row => row.kind === kind).length
-    const unread = rows.filter(row => row.kind === 'question' || (row.kind !== 'running' && !seen.has(seenKey(row))))
-    const summary = {running: count('running'), questions: count('question'), failed: count('failed'), finished: count('done'), total: rows.length, unread: unread.length}
-    const severity: NotificationSeverity | null = count('failed', unread) ? 'failed' : count('question', unread) ? 'attention' : count('done', unread) ? 'info' : null
+    const unread = rows.filter(row => row.kind === 'question' || row.kind === 'waiting' || (row.kind !== 'running' && !seen.has(seenKey(row))))
+    const summary = {running: count('running'), questions: count('question'), failed: count('failed'), finished: count('done'), messages: count('message'), total: rows.length, unread: unread.length}
+    const severity: NotificationSeverity | null = count('failed', unread) ? 'failed' : count('question', unread) || count('waiting', unread) ? 'attention'
+        : count('done', unread) || count('message', unread) ? 'info' : null
     return {severity, ...summary}
 }
 
-/** A row's actions in display order: answer its question, open its log, or dismiss it. */
+/** A row's actions in display order: answer its question, open its log or
+ *  its item, or dismiss it. A waiting agent clears only when it stops waiting. */
 export function rowActions(row: NotificationRow): RowAction[] {
+    if (row.notice) return row.notice.type === 'waiting' ? ['open'] : ['open', 'dismiss']
     if (row.question) return row.entry?.output ? ['answer', 'log'] : ['answer']
     if (row.entry) return row.entry.output || !row.entry.finished || row.kind === 'failed' ? ['log'] : ['dismiss']
     return row.key === 'refusal' ? ['dismiss'] : []
@@ -91,9 +149,9 @@ export function filterRows(rows: NotificationRow[], filter: NotificationFilter):
     return filter === 'all' ? rows : rows.filter(row => row.kind === FILTER_KINDS[filter])
 }
 
-/** The activity part of the summary: "2 running · 1 failed · 3 finished". */
+/** The activity part of the summary: "2 running · 1 failed · 3 finished · 1 message". */
 export function activityParts(summary: NotificationSummary): string[] {
-    return [[summary.running, 'running'], [summary.failed, 'failed'], [summary.finished, 'finished']]
+    return [[summary.running, 'running'], [summary.failed, 'failed'], [summary.finished, 'finished'], [summary.messages, summary.messages === 1 ? 'message' : 'messages']]
         .filter(([count]) => count).map(([count, word]) => `${count} ${word}`)
 }
 

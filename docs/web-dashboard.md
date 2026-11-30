@@ -363,7 +363,13 @@ list, a side sheet on a desktop and a bottom sheet on a phone, with filter chips
 All, Running, Questions and Failed. Each row has one action: **Answer** opens a
 question, **Log** opens an action's live output with its origin device and
 Dismiss, and **Dismiss** removes a finished entry without output; the sweep
-button clears finished entries together. Merge, push-and-merge, pull and PR push
+button clears finished entries together. The list also holds every unresolved
+[user notification](#user-notifications) that no action row already stands for
+(waiting agents, question sets, agent messages, child reports, and action
+notices whose entry is gone; a waiting session with a waiting question set is
+one row): **Open** goes to its session or container, and **Dismiss** resolves
+it, except for a waiting agent, which clears when the agent stops waiting. The
+sweep button also clears agent messages and child reports, not question sets. Merge, push-and-merge, pull and PR push
 open their expanded output immediately; **Continue in background** returns them
 to the list. Diff, memory and log actions open their output too. Failures stay
 marked until dismissed.
@@ -403,14 +409,17 @@ Open **Settings → Notifications** to enable notifications and choose types for
 this device. Preferences belong to its web login session, so your phone and
 computer can differ. Enabling asks for browser permission. A hidden dashboard
 tab shows system notifications; a visible tab relies on its in-app indicators.
-The tab title (`(3) JailBee`) counts unresolved notifications even without
-browser permission, and while any is unresolved the favicon is the JailBee icon
-with a honey-yellow dot. Dismissing an action entry, from the web queue or the
-terminal dashboard, resolves its notification, so the count clears. Clicking opens the relevant session, with its questions when
+The tab title (`(3) JailBee`) counts what the notification list on the ⋮ menu
+shows as waiting for you (every row but running actions) even without browser
+permission, and while that count is above zero the favicon is the JailBee icon
+with a honey-yellow dot. Whatever is counted can be found, opened and dismissed
+in that list. Dismissing an action entry, from the web queue or the terminal
+dashboard, resolves its notification, so the count clears. Clicking opens the relevant session, with its questions when
 applicable, the container view when there is no session, or the dashboard
 itself for an action that ran outside any repository.
 
-Waiting and question notices clear when their cause ends. One-shot notices
+Waiting and question notices clear when their cause ends; a question set is
+dropped when its container is destroyed. One-shot notices
 (agent messages, child reports, finished actions) clear when you open the item:
 the session view clears that session's, the container view the container's
 notices that name no session, and clicking a notification clears that one. An

@@ -176,6 +176,13 @@ class NotificationProducer:
         for key, entry in list(self.entries.items()):
             if entry.type == "waiting" and key not in active:
                 changed |= self.resolve(key)
+        # A question set ends only through its session, so once its container is
+        # gone nothing can answer it and it would hold the tab count for good.
+        present = {container.name for group in snapshot.groups for container in group.containers}
+        for key, entry in list(self.entries.items()):
+            if entry.type == "questions" and entry.container not in present:
+                del self.entries[key]
+                changed = True
         cutoff = snapshot.gathered_at - MAX_RESOLVED_AGE
         for key, entry in list(self.entries.items()):
             if entry.type in ONE_SHOT_TYPES and not entry.resolved and entry.created_at < cutoff:
