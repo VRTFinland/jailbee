@@ -10,6 +10,15 @@ before editing `## Unreleased`.
 
 ### Added
 
+- Web dashboard cards show one pill per agent session on the title row, in
+  urgency order, each with the terminal dashboard's glyph and colour (◆ waiting,
+  ● busy, ◐ shell, ○ idle — bright when recently idle — ✖ error) and its age;
+  the state word is in the pill's tooltip. The title row stays on one line: a
+  long container name is cut with an ellipsis (full name in its tooltip) and
+  the menu never wraps away. The duplicate status chips and the CPU sparkline
+  are gone from the card, and the container's phase (stopped, booting, …) shows
+  only when it is not running
+  ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
 - The web dashboard's container action menus (card, container page and the
   session view's Container submenu) group Autostart, Git, PR, Lifecycle (Restart, Stop, Destroy) and Network
   actions into submenus the way the terminal dashboard does, and repository

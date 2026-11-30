@@ -49,7 +49,7 @@ from jailbee.state_service.protocol import UserNotification
 # 28 adds the open_agent_session request (New session, Resume) and
 #    TranscriptView.awaiting_transcript.
 # 29 groups repository menus too: a group may name the ``section`` it sits in.
-PROTOCOL_VERSION = 29
+PROTOCOL_VERSION = 30
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -412,6 +412,9 @@ class CardSession(BaseModel):
     context_tokens: int | None = None
     context_window: int | None = None
     context_level: Literal["ok", "warn", "high"] | None = None
+    # An idle session whose last real event is within the terminal dashboard's
+    # recent-idle window: its card pill is drawn bright instead of dim.
+    recent_idle: bool = False
 
 
 class CardCPU(BaseModel):

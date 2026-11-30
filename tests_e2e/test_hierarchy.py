@@ -111,8 +111,8 @@ def test_nested_eink_rows_keep_phase_chips_distinct(server: E2EServer, logged_in
     job = page.locator('[data-container="work-job"]')
     boot = page.locator('[data-container="work-boot"]')
     expect(rest.locator(".status-chip:not([data-plain])")).to_have_count(0)
-    expect(job.locator(".state-word")).to_have_text("job")
-    expect(boot.locator(".state-word")).to_have_text("booting")
+    expect(job.locator('.phase[data-status="job"]')).to_have_text("job")
+    expect(boot.locator('.phase[data-status="booting"]')).to_have_text("booting")
     assert job.locator(".ring svg path").get_attribute("d") != boot.locator(
         ".ring svg path"
     ).get_attribute("d")

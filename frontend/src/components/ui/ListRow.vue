@@ -25,6 +25,10 @@ defineProps<{
     linkDescription?: string
     /** Wrap long titles and trailing chips before the full-width body. */
     wrap?: boolean
+    /** Keep the title and the trailing slot on one line that never wraps: the
+     * title is cut with an ellipsis, the trailing slot takes at most half the
+     * row, and the body goes below at full width. */
+    oneLine?: boolean
     /** Supporting ancestor retained for orientation, not a primary result. */
     context?: boolean
     attention?: boolean
@@ -33,7 +37,7 @@ defineEmits<{activate: [event: MouseEvent]}>()
 </script>
 
 <template>
-    <li class="list-row" :class="{selected, wrap, 'filter-context': context, attention, linked: to !== undefined || action, 'ui-state-layer': to !== undefined || action}"
+    <li class="list-row" :class="{selected, wrap, 'one-line': oneLine, 'filter-context': context, attention, linked: to !== undefined || action, 'ui-state-layer': to !== undefined || action}"
         :aria-current="selected && to === undefined ? 'true' : undefined">
         <span v-if="$slots.leading" class="list-row-leading"><slot name="leading" /></span>
         <span class="list-row-title">
@@ -94,6 +98,19 @@ defineEmits<{activate: [event: MouseEvent]}>()
 .list-row.wrap .list-row-trailing { order: 1; max-width: 100%; }
 .list-row.wrap .list-row-secondary { order: 2; flex-basis: 100%; }
 .list-row.wrap .list-row-body { order: 3; flex-basis: 100%; }
+.list-row.one-line {
+    display: flex;
+    flex-wrap: wrap;
+    row-gap: var(--md-space-8);
+}
+.list-row.one-line .list-row-leading { flex: none; }
+/* A zero basis: the title never pushes the trailing slot onto a line of its own. */
+/* Size containment: a long title adds nothing to the row's min-content width,
+   so a grid or panel sized by content never widens to the full title. */
+.list-row.one-line .list-row-title { flex: 1 1 0; contain: inline-size; }
+.list-row.one-line .list-row-trailing { order: 1; flex: 0 1 auto; min-width: 0; max-width: 50%; }
+.list-row.one-line .list-row-secondary { order: 2; flex-basis: 100%; }
+.list-row.one-line .list-row-body { order: 3; flex-basis: 100%; }
 .list-row.selected {
     background: var(--md-primary-container);
     color: var(--md-on-primary-container);

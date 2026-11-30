@@ -10,6 +10,7 @@ import StatusChip from "./StatusChip.vue"
 import SettingsPanel from "../SettingsPanel.vue"
 import {getByRole} from "@testing-library/dom"
 import {MENU_SECTIONS} from "../../test-fixtures"
+import samples from "../../test-data/protocol-samples.json"
 
 const row: ContainerRow = {
     name: "alpha", agent: "waiting", state: "Running", phase: null,
@@ -496,41 +497,18 @@ describe("ContainerCard", () => {
         expect(card.find('[aria-label^="CPU history"]').exists()).toBe(false)
         card.unmount()
     })
-    it.each(['normal', 'eink'])('distinguishes live session states by accessible glyphs in the %s profile', profile => {
-        const sessions = ['waiting', 'busy', 'idle', 'shell', 'error:quota'].map(state => ({agent: state, state, activity_age_seconds: 1}))
-        const card = mount(ContainerCard, {props: {row: {...row, card: {...row.card!, sessions}}}, attrs: {'data-profile': profile}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
-        const dots = card.findAll('[data-session]')
-        expect(dots.every(dot => dot.attributes('role') === 'img' && !!dot.attributes('aria-label'))).toBe(true)
-        expect(new Set(dots.map(dot => dot.get('svg path').attributes('d'))).size).toBe(5)
-    })
-    it.each([["waiting", "waiting for you"], ["busy", "working"], ["idle", "idle"], ["shell", "shell"], ["error:quota", "API error: quota"], ["mystery", "mystery"]])("words and illustrates %s", (agent, label) => {
+    it.each([["waiting", "waiting for you"], ["busy", "working"], ["idle", "idle"], ["shell", "shell"], ["error:quota", "API error: quota"], ["mystery", "mystery"]])("words %s in its pill's label and keeps the ring's icon", (agent, label) => {
         const card = render({...row, agent, card: {...row.card!, sessions: [{agent: 'one', state: agent, activity_age_seconds: 1}]}})
-        expect(card.get(".state-word").text()).toBe(label)
+        expect(card.get(".session-pill").attributes("aria-label")).toBe(`one: ${label}, 1s`)
         expect(card.find(".ring svg").exists()).toBe(true)
     })
-    it("draws the title row's state and age as a plain StatusChip pill", () => {
-        const card = render(row)
-        const pill = card.findAllComponents(StatusChip).find(chip => chip.props("plain"))
-        expect(pill, "state pill").toBeDefined()
-        expect(pill!.find("svg").exists()).toBe(false)
-        expect(pill!.get(".state-word").text()).toBe(card.get(".state-word").text())
-        expect(card.get(".heading").element.contains(pill!.element)).toBe(true)
-    })
-    it.each(["Running", "Frozen", "Stopped"])("words container state %s without an agent", state => {
-        expect(render({...row, agent: null, state, card: {...row.card!, sessions: []}}).get(".state-word").text()).toBe(state.toLowerCase())
-    })
-    it("labels sessions and uses the selected state's age, not a newer unrelated session", () => {
-        const card = render(row)
-        expect(card.get('[aria-label="Latest activity 5m ago"]').text()).toContain("5m")
-        expect(card.get(".state-word").text()).toBe("waiting for you")
-        expect(card.find('[data-status="waiting"]').exists()).toBe(false)
-        expect(card.findAll("[data-session]").map(x => x.attributes("aria-label"))).toEqual(["one: waiting for you", "two: working"])
-    })
-    it("describes the container link with its state and activity", () => {
-        const card = render(row)
+    it("describes the container link with its phase and session pills", () => {
+        const card = render({...row, state: "Stopped"})
         const description = card.get('a').attributes('aria-describedby')
         expect(description).toBeTruthy()
-        expect(card.get(`[id="${description}"]`).text()).toBe('waiting for you · 5m')
+        const target = card.get(`[id="${description}"]`)
+        expect(target.get('[data-status="stopped"]').text()).toBe("stopped")
+        expect(target.findAll(".session-pill").map(p => p.attributes("aria-label"))).toEqual(["one: waiting for you, 5m", "two: working, 10s"])
     })
     it("provides words for load states independently of their colour", () => {
         const card = render({...row, card: {...row.card!, cpu: {...row.card!.cpu, percent: 380, load_level: "hi"}, memory: {...row.card!.memory, used_bytes: 1024, load_level: "mid"}}})
@@ -635,9 +613,9 @@ it("hides failed-job warnings on Card while retaining status, details and naviga
     await flushPromises()
     expect(card.text()).not.toContain("Failed job")
     expect(card.find('[data-status="failed"]').exists()).toBe(false)
-    expect(card.get('.state-word').text()).toBe('idle')
+    expect(card.get('.ring').attributes('data-ring-status')).toBe('idle')
     await card.setProps({row: {...row, agent: "waiting", phase: "failed"}})
-    expect(card.get('.state-word').text()).toBe('waiting for you')
+    expect(card.get('.ring').attributes('data-ring-status')).toBe('waiting')
     expect(card.find('[data-status="failed"]').exists()).toBe(false)
     const ring = card.get('button[aria-label="Show details for alpha"]')
     await ring.trigger('click')
@@ -667,13 +645,13 @@ it('renders several server defaults and explicit selections independently of Pop
     }})
     handlers.onMessage({type: 'card_settings', v: PROTOCOL_VERSION, fields, card: null, popup: ['memory']})
     await flushPromises()
-    expect(card.findAll('[data-session]')).toHaveLength(2)
+    expect(card.findAll('.session-pill')).toHaveLength(2)
     expect(card.find('[aria-label^="CPU "]').exists()).toBe(true)
     expect(card.find('[aria-label^="Memory "]').exists()).toBe(false)
     expect(card.find('[aria-label^="Git: "]').exists()).toBe(true)
     handlers.onMessage({type: 'card_settings', v: PROTOCOL_VERSION, fields, card: ['memory', 'git'], popup: ['cpu']})
     await flushPromises()
-    expect(card.findAll('[data-session]')).toHaveLength(0)
+    expect(card.findAll('.session-pill')).toHaveLength(0)
     expect(card.find('[aria-label^="CPU "]').exists()).toBe(false)
     expect(card.find('[aria-label^="Memory "]').exists()).toBe(true)
     expect(card.find('[aria-label^="Git: "]').exists()).toBe(true)
@@ -721,7 +699,7 @@ it("settings toggle sends independent lists and reset restores defaults", async 
 })
 
 describe("Fixed card slots", () => {
-    const ORDER = ["agent", "tokens", "resources", "sync", "pr", "attention"]
+    const ORDER = ["context", "tokens", "resources", "sync", "pr", "attention"]
     const full: ContainerRow = {...row, orchestrator: true, card: {...row.card!,
         context: {context_tokens: 82000, context_window: 200000, context_level: "ok"}, fresh_tokens: 812000,
         cpu: {percent: 12, limit_cores: null, load_level: "ok"}, memory: {used_bytes: 1048576, limit_bytes: null, load_level: "ok"},
@@ -752,8 +730,8 @@ describe("Fixed card slots", () => {
         const a = render(full), b = render(bare)
         expect(slots(a)).toEqual(ORDER)
         expect(slots(b)).toEqual(ORDER)
-        expect(a.get('[data-slot="agent"]').findAll("[data-session]")).toHaveLength(2)
-        expect(a.get('[data-slot="agent"]').find('[aria-label^="Context"]').exists()).toBe(true)
+        expect(a.findAll('[data-slot] .session-pill')).toHaveLength(0)
+        expect(a.get('[data-slot="context"]').find('[aria-label^="Context"]').exists()).toBe(true)
         expect(a.get('[data-slot="tokens"]').text()).toBe("812k tok")
         expect(a.get('[data-slot="resources"]').find('[aria-label^="CPU 12%"]').exists()).toBe(true)
         expect(a.get('[data-slot="resources"]').find('[aria-label^="Memory 1 MiB"]').exists()).toBe(true)
@@ -761,7 +739,7 @@ describe("Fixed card slots", () => {
         expect(a.get('[data-slot="pr"]').get('[aria-label="Pull request 42: open"]').text()).toContain("#42")
         expect(a.get('[data-slot="attention"]').find('[aria-label="2 unread inbox messages"]').exists()).toBe(true)
         expect(a.get('[data-slot="attention"]').find('[aria-label="Network: loose"]').exists()).toBe(true)
-        for (const name of ["agent", "tokens", "pr", "attention"]) {
+        for (const name of ["context", "tokens", "pr", "attention"]) {
             expect(b.get(`[data-slot="${name}"]`).text()).toBe("—")
             expect(b.get(`[data-slot="${name}"] .slot-empty`).attributes("aria-hidden")).toBe("true")
         }
@@ -838,4 +816,55 @@ it("settings choose the sync variant and keep it when a field changes", async ()
     expect(send).toHaveBeenLastCalledWith(expect.objectContaining({card: null, popup: null, sync: null}))
     panel.unmount()
     dashboard.stop()
+})
+
+describe("Session pills on the title row (protocol samples)", () => {
+    const sample = (page: keyof typeof samples.front_pages, name: string) =>
+        (samples.front_pages[page] as {repos: {containers: ContainerRow[]}[]}).repos[0]!.containers.find(c => c.name === name)!
+    it("shows exactly one status pill for one busy session, with no duplicate status chip", () => {
+        const card = render(sample("agent_sessions", "work-one"))
+        const pills = card.findAll(".list-row-trailing .session-pill")
+        expect(pills).toHaveLength(1)
+        expect(pills[0]!.attributes("data-state")).toBe("busy")
+        expect(pills[0]!.text()).toBe("●1m")
+        expect(card.findAllComponents(StatusChip)).toHaveLength(0)
+        expect(card.text()).not.toContain("working")
+    })
+    it("renders one pill per session in urgency order with the terminal's glyphs; words only in labels", () => {
+        const card = render(sample("agent_sessions", "work-many"))
+        const pills = card.findAll(".session-pill")
+        expect(pills.map(p => p.get(".session-pill-glyph").text()).join("")).toBe("✖◆●◐○○")
+        expect(pills.map(p => p.get(".session-pill-age").text())).toEqual(["3m", "6m", "2m", "5m", "4m", "1h"])
+        expect(pills.map(p => p.attributes("aria-label"))).toEqual([
+            "claude: API error: quota, 3m", "claude: waiting for you, 6m", "claude: working, 2m",
+            "claude: shell, 5m", "claude: idle, 4m", "claude: idle, 1h"])
+        expect(pills.map(p => p.attributes("data-recent") ?? null)).toEqual([null, null, null, null, "true", null])
+        expect(card.get(".list-row-trailing").text()).not.toMatch(/waiting|working|idle|shell|error/)
+    })
+    it("shows the phase of a stopped container but none for a running one", () => {
+        const stopped = render(sample("stopped_and_running", "work-main"))
+        expect(stopped.get('.list-row-trailing [data-status="stopped"]').text()).toBe("stopped")
+        const running = render(sample("stopped_and_running", "work-next"))
+        expect(running.findAllComponents(StatusChip)).toHaveLength(0)
+    })
+    it.each(["Frozen", "Stopped"])("shows the %s state, being not Running", state => {
+        expect(render({...row, state}).find(`.list-row-trailing [data-status="${state.toLowerCase()}"]`).exists()).toBe(true)
+    })
+    it("shows a row phase such as booting even while Running", () => {
+        expect(render({...row, phase: "booting"}).find('.list-row-trailing [data-status="booting"]').exists()).toBe(true)
+    })
+    it("keeps the title row on one line: name cut short with its full name as the tooltip", () => {
+        const card = render(sample("agent_sessions", "work-many"))
+        expect(card.classes()).toContain("one-line")
+        expect(card.get(".name").attributes("title")).toBe(card.get(".name").text())
+    })
+    it("distinguishes the states by glyph in the e-ink profile", () => {
+        const card = mount(ContainerCard, {props: {row: sample("agent_sessions", "work-many")}, attrs: {"data-profile": "eink"}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
+        expect(new Set(card.findAll(".session-pill-glyph").map(g => g.text())).size).toBe(5)
+    })
+    it("draws no resource sparkline on the card", () => {
+        const card = render({...row, card: {...row.card!, history: [{at: "2026-11-27T12:00:00Z", agent_state: "busy", cpu_percent: 10, memory_bytes: 1}]}})
+        expect(card.find('[aria-label^="CPU history"]').exists()).toBe(false)
+        expect(card.findComponent({name: "ResourceSparkline"}).exists()).toBe(false)
+    })
 })
