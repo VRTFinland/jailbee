@@ -22,9 +22,26 @@ resolves one, so a runaway container could otherwise hold thousands, each
 change persisted and shipped in full to every client."""
 
 
+ORPHAN_QUESTIONS_AFTER = timedelta(minutes=5)
+ORPHAN_QUESTIONS_SNAPSHOTS = 3
+"""How long, and over how many gathers in a row, a question set's container
+instance must be missing before the set is dropped as orphaned."""
+
+
 def source_key(source: str, *identity: str) -> str:
     """Unambiguous stable identity, including the container incarnation and agent."""
     return json.dumps([source, *identity], separators=(",", ":"))
+
+
+def _instance(key: str) -> tuple[str, str] | None:
+    """The (container name, uuid) a session-sourced key names, or None."""
+    try:
+        parts = json.loads(key)
+    except ValueError:
+        return None
+    if isinstance(parts, list) and len(parts) >= 3:
+        return (str(parts[1]), str(parts[2]))
+    return None
 
 
 class NotificationProducer:
@@ -33,6 +50,9 @@ class NotificationProducer:
         self._hook_bodies: dict[str, str] = {}
         self._pending_hooks: dict[str, tuple[datetime, str]] = {}
         self._session_keys: dict[tuple[str, str | None, str | None, str, str | None], str] = {}
+        # Question sets whose container instance the last gathers did not list:
+        # when the absence began and how many gathers in a row missed it.
+        self._absent: dict[str, tuple[datetime, int]] = {}
 
     def ingest(self, entry: UserNotification) -> bool:
         """Consume a host-validated spool entry without duplicating waiting notices."""
@@ -84,6 +104,41 @@ class NotificationProducer:
         self.entries[key] = replace(held, resolved=True)
         self._hook_bodies.pop(key, None)
         return True
+
+    def _drop_orphan_questions(self, snapshot: Snapshot) -> bool:
+        """Drop unanswered question sets whose container instance is gone.
+
+        A question set ends only through its session, so once its container is
+        destroyed nothing can answer it and it would hold the tab count for good.
+        The instance is the key's (name, uuid): a same-name container made anew
+        does not keep the old set alive. A gather can miss a live container (its
+        repository briefly unloadable), so only an absence lasting
+        ``ORPHAN_QUESTIONS_AFTER`` over ``ORPHAN_QUESTIONS_SNAPSHOTS`` gathers
+        counts. A resolved set is never dropped here: it is the record that
+        makes a discard final, and it ages out with the other resolved notices.
+        """
+        present = {
+            (container.name, container.uuid or "")
+            for group in snapshot.groups
+            for container in group.containers
+        }
+        changed = False
+        for key, entry in list(self.entries.items()):
+            if entry.type != "questions" or entry.resolved or _instance(key) in present:
+                self._absent.pop(key, None)
+                continue
+            since, seen = self._absent.get(key, (snapshot.gathered_at, 0))
+            self._absent[key] = (since, seen + 1)
+            if (
+                seen + 1 >= ORPHAN_QUESTIONS_SNAPSHOTS
+                and snapshot.gathered_at - since >= ORPHAN_QUESTIONS_AFTER
+            ):
+                del self.entries[key]
+                del self._absent[key]
+                changed = True
+        for key in self._absent.keys() - self.entries.keys():
+            del self._absent[key]
+        return changed
 
     def observe(self, snapshot: Snapshot) -> bool:
         active: set[str] = set()
@@ -176,13 +231,7 @@ class NotificationProducer:
         for key, entry in list(self.entries.items()):
             if entry.type == "waiting" and key not in active:
                 changed |= self.resolve(key)
-        # A question set ends only through its session, so once its container is
-        # gone nothing can answer it and it would hold the tab count for good.
-        present = {container.name for group in snapshot.groups for container in group.containers}
-        for key, entry in list(self.entries.items()):
-            if entry.type == "questions" and entry.container not in present:
-                del self.entries[key]
-                changed = True
+        changed |= self._drop_orphan_questions(snapshot)
         cutoff = snapshot.gathered_at - MAX_RESOLVED_AGE
         for key, entry in list(self.entries.items()):
             if entry.type in ONE_SHOT_TYPES and not entry.resolved and entry.created_at < cutoff:

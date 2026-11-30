@@ -31,19 +31,22 @@ class Gathered:
         except queue.Empty:
             return None
 
-    def push_destroyed(self):
-        """A gather after alpha-one was destroyed: its repository lists no container."""
+    def push_destroyed(self, at=None):
+        """A gather that lists no alpha-one (destroyed, or its repository briefly unloadable)."""
         self.seq += 1
         self.pending.put(
             Snapshot(
                 self.seq,
-                T0 + timedelta(seconds=self.seq),
+                at or T0 + timedelta(seconds=self.seq),
                 True,
                 [RepoGroup("alpha", None, None, [])],
             )
         )
 
-    def push(self, state, **fields):
+    def take(self):
+        return self.pending.get_nowait()
+
+    def push(self, state, uuid="instance-1", at=None, **fields):
         mark = SessionMark(state, T0, "session-1", **fields)
         info = ContainerInfo(
             name="alpha-one",
@@ -53,7 +56,7 @@ class Gathered:
             memory_limit=None,
             repo="alpha",
             mode="clone",
-            uuid="instance-1",
+            uuid=uuid,
             agent_status=(
                 AgentSummary(
                     "claude", state, T0, None, 1, session_ids=("session-1",), sessions=(mark,)
@@ -64,7 +67,7 @@ class Gathered:
         self.pending.put(
             Snapshot(
                 self.seq,
-                T0 + timedelta(seconds=self.seq),
+                at or T0 + timedelta(seconds=self.seq),
                 True,
                 [RepoGroup("alpha", None, None, [info])],
             )
@@ -192,13 +195,72 @@ def test_question_notice_of_a_destroyed_container_is_dropped(notification_socket
         wait_until(
             lambda: any(n.type == "questions" for n in client.notifications().values()), "questions"
         )
-        gathered.push_destroyed()
+        for minutes in (1, 3, 6):
+            gathered.push_destroyed(at=T0 + timedelta(minutes=minutes))
         wait_until(
             lambda: not any(n.type == "questions" for n in client.notifications().values()),
             "questions dropped with the container",
         )
     finally:
         client.close()
+
+
+QUESTION = {"question_source": "message-1", "question_title": "Deploy?", "questions_known": True}
+
+
+def _questions(producer):
+    return {key: e for key, e in producer.entries.items() if e.type == "questions"}
+
+
+def test_a_dismissed_question_set_stays_resolved_across_a_snapshot_gap():
+    from jailbee.state_service.notifications import NotificationProducer
+
+    producer, gathered = NotificationProducer(), Gathered()
+    gathered.push("idle", **QUESTION)
+    producer.observe(gathered.take())
+    [key] = _questions(producer)
+    assert producer.resolve(key)
+    # The repository is briefly unloadable, long enough to drop a live set...
+    for minutes in (1, 3, 6):
+        gathered.push_destroyed(at=T0 + timedelta(minutes=minutes))
+        producer.observe(gathered.take())
+    gathered.push("idle", at=T0 + timedelta(minutes=7), **QUESTION)
+    producer.observe(gathered.take())
+    # ...but the discard is final: the same source must not come back unresolved.
+    assert _questions(producer)[key].resolved
+
+
+def test_a_brief_snapshot_gap_keeps_an_unanswered_question_set():
+    from jailbee.state_service.notifications import NotificationProducer
+
+    producer, gathered = NotificationProducer(), Gathered()
+    gathered.push("idle", **QUESTION)
+    producer.observe(gathered.take())
+    [(key, notice)] = _questions(producer).items()
+    for seconds in (5, 10, 15):
+        gathered.push_destroyed(at=T0 + timedelta(seconds=seconds))
+        producer.observe(gathered.take())
+    assert _questions(producer) == {key: notice}
+    gathered.push("idle", at=T0 + timedelta(minutes=10), **QUESTION)
+    producer.observe(gathered.take())
+    # Seen again: the gap is forgotten, so a later gap starts counting afresh.
+    gathered.push_destroyed(at=T0 + timedelta(minutes=16))
+    producer.observe(gathered.take())
+    assert _questions(producer) == {key: notice}
+
+
+def test_a_same_name_container_with_a_new_uuid_drops_the_old_question_set():
+    from jailbee.state_service.notifications import NotificationProducer
+
+    producer, gathered = NotificationProducer(), Gathered()
+    gathered.push("idle", **QUESTION)
+    producer.observe(gathered.take())
+    [old] = _questions(producer)
+    # `jb destroy alpha-one` and `jb new alpha-one`: the name is back, the instance is not.
+    for minutes in (1, 3, 6):
+        gathered.push("busy", uuid="instance-2", at=T0 + timedelta(minutes=minutes))
+        producer.observe(gathered.take())
+    assert old not in producer.entries
 
 
 def test_resolved_question_survives_restart_and_stays_discarded(notification_socket):
