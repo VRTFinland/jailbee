@@ -219,10 +219,10 @@ onBeforeUnmount(() => viewportListeners(place, false))
 /* A sticky box stops at the scroller's content edge, below its padding, so the
    header carries the top padding itself and pins at the dialog's own top edge;
    otherwise scrolled rows show in the padding band above it. */
-.ui-dialog[data-placement="drawer"]:not([data-flush]),
-.ui-dialog[data-placement="sheet"]:not([data-flush]) { padding-top: 0; }
-.ui-dialog[data-placement="drawer"]:not([data-flush]) .ui-dialog-header,
-.ui-dialog[data-placement="sheet"]:not([data-flush]) .ui-dialog-header { padding-top: var(--md-space-32); }
+.ui-dialog[data-placement="drawer"]:not([data-flush], .ui-dialog-minimized),
+.ui-dialog[data-placement="sheet"]:not([data-flush], .ui-dialog-minimized) { padding-top: 0; }
+.ui-dialog[data-placement="drawer"]:not([data-flush], .ui-dialog-minimized) .ui-dialog-header,
+.ui-dialog[data-placement="sheet"]:not([data-flush], .ui-dialog-minimized) .ui-dialog-header { padding-top: var(--md-space-32); }
 .ui-dialog[data-flush][data-placement="drawer"] { padding-top: 0; }
 .ui-dialog[data-flush][data-placement="drawer"] .ui-dialog-header { margin-bottom: 0; padding: 0; }
 .ui-dialog[data-size="maximized"] {
