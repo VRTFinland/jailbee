@@ -381,6 +381,76 @@ def front_pages() -> dict[str, Any]:
             ),
         )
     )
+    # One session per prompt-cache state; the TTLs as a gather resolves them.
+    from jailbee.dashboard.prompt_cache import annotate_cache_ttl
+
+    cache_group = repo_group(
+        "work",
+        container(
+            "work-cache",
+            "work",
+            agent_status=(
+                AgentSummary(
+                    "claude",
+                    "waiting",
+                    START - 4 * m,
+                    None,
+                    3,
+                    sessions=(
+                        SessionMark(
+                            "waiting",
+                            START - 4 * m,
+                            session_id="cooling",
+                            last_event_at=START - 4 * m - timedelta(seconds=12),
+                            model="claude-opus-4-1-20250805",
+                        ),
+                        SessionMark(
+                            "idle",
+                            START - 40 * m,
+                            session_id="cold",
+                            last_event_at=START - 40 * m,
+                            model="claude-sonnet-4-5-20250929",
+                        ),
+                        SessionMark(
+                            "busy",
+                            START - m,
+                            session_id="warm",
+                            last_event_at=START - m,
+                            model="gpt-5",
+                        ),
+                    ),
+                ),
+            ),
+        ),
+    )
+    annotate_cache_ttl([cache_group], ())
+    snapshots["cache_sessions"] = snapshot_of(cache_group)
+    # One container per exception kind beside one at its baseline.
+    snapshots["exceptions"] = snapshot_of(
+        repo_group(
+            "work",
+            container("work-base", "work", configured_mounts=("docs", "ssh")),
+            container("work-loose", "work", network="loose", loose_until=START + 42 * m),
+            container("work-open", "work", network="loose"),
+            container(
+                "work-mounts",
+                "work",
+                configured_mounts=("docs", "ssh", "npm", "kube", "gh"),
+                optional_mounts=("docs", "npm", "kube", "gh", "legacy"),
+                mount_until={
+                    "docs": START + 42 * m,
+                    "npm": START + 5 * m,
+                    "kube": START + 120 * m,
+                    "gh": START + 300 * m,
+                },
+            ),
+            container(
+                "work-egress",
+                "work",
+                egress_extra=("pypi.org", "registry.npmjs.org"),
+            ),
+        )
+    )
     scope = RemoteRepoScope(frozenset())
     # Through a source, which adds each card's resource history as the real one does.
     sourced = {

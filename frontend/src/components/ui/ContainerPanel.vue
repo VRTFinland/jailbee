@@ -4,7 +4,7 @@
 // bottom sheet on a phone. It replaces the hover popup. The caller owns
 // whether it is open (the card keeps that in the route); the panel requests
 // the details while open and maximises to the container view.
-import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue"
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue"
 import {useRouter} from "vue-router"
 import type {ContainerDetailsView} from "../../protocol"
 import {useDashboard} from "../../dashboard"
@@ -15,7 +15,9 @@ import {dockSidePanel} from "./sidePanelDock"
 
 const props = defineProps<{name: string; title: string
     /** Fixed details (the gallery); otherwise they are requested while open. */
-    details?: ContainerDetailsView}>()
+    details?: ContainerDetailsView
+    /** A `ContainerDetails` section to scroll to once the details arrive. */
+    section?: string}>()
 const open = defineModel<boolean>("open", {default: false})
 const dashboard = useDashboard()
 const router = useRouter()
@@ -55,6 +57,17 @@ watch([open, phone], ([value, isPhone]) => {
     undock = value && !isPhone ? dockSidePanel() : null
 }, {immediate: true})
 onBeforeUnmount(() => { undock?.(); cancel?.() })
+
+// Scroll to the asked section once per opening (or per new section), not on
+// every details refresh, so the reader's own scrolling is kept.
+let scrolledTo: string | null = null
+watch([loaded, () => props.section], async ([value, section]) => {
+    if (!value) { scrolledTo = null; return }
+    if (!section || scrolledTo === section) return
+    scrolledTo = section
+    await nextTick()
+    document.getElementById(`container-${props.name}-${section}`)?.scrollIntoView({block: "start"})
+}, {flush: "post"})
 
 function maximize() { void router.push({name: "container", params: {name: props.name}}) }
 </script>

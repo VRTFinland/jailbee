@@ -665,3 +665,17 @@ def test_a_later_event_does_not_outrank_an_api_error_but_breaks_ties_between_err
     )["a"]
 
     assert summary.activity is not None and summary.activity.last_tool == "new"
+
+
+def test_each_session_mark_carries_its_own_transcripts_model():
+    models = {1010: "claude-opus-4-1", 1011: None}
+    (summary,) = agent_status.match_sessions(
+        {"a": [_s(10, 500, "idle"), _s(11, 501, "busy")]},
+        {"a": {1010: 500, 1011: 501}},
+        {1010: 10, 1011: 11}.get,
+        lambda container, session, pid: AgentActivity(None, None, model=models[pid]),
+    )["a"]
+    assert {(m.state, m.model) for m in summary.sessions} == {
+        ("idle", "claude-opus-4-1"),
+        ("busy", None),
+    }

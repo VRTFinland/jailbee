@@ -68,6 +68,7 @@ if TYPE_CHECKING:
     from jailbee.autostart_plan import AutostartPlan
     from jailbee.branch_config import EscalationVerdict
     from jailbee.config import Autostart
+    from jailbee.dashboard.prompt_cache import CacheState
     from jailbee.db.models import BackgroundJob
     from jailbee.orchestration.grant import ChildRights
     from jailbee.orchestration.runner import Runner
@@ -3896,6 +3897,15 @@ class AgentCompactMark:
     stamp: datetime | None
     colour: str | None
     emphasized: bool
+    cache: CacheState | None = None
+    """The session's prompt-cache state (`dashboard.prompt_cache`); dashboards only."""
+
+
+_CACHE_MARKERS: dict[str, tuple[str, str]] = {
+    "cooling": ("⧗", "dark_orange"),
+    "cold": ("❄", "dim blue"),
+}
+"""The `agent_compact` marker and Rich style per prompt-cache state; warm has none."""
 
 
 def agent_compact_marks(
@@ -3908,6 +3918,7 @@ def agent_compact_marks(
 ) -> list[AgentCompactMark]:
     """Resolve session freshness and emphasis once for every dashboard frontend."""
     from jailbee.agent_status import ERROR_PREFIX, rank_key
+    from jailbee.dashboard.prompt_cache import session_cache
 
     marks: list[AgentCompactMark] = []
     for summary in statuses:
@@ -3915,6 +3926,10 @@ def agent_compact_marks(
         entries = [(m.state, m.since) for m in summary.sessions] or [(summary.state, None)] * max(
             summary.count, 1
         )
+        caches = [
+            reading.state if activity_age and (reading := session_cache(m, now)) else None
+            for m in summary.sessions
+        ] or [None] * len(entries)
         activity = summary.activity
         event = activity.last_event_at if activity is not None else None
         event_state = activity.state if activity is not None else None
@@ -3940,7 +3955,7 @@ def agent_compact_marks(
             ):
                 colour = recent_idle_style
                 emphasized = True
-            marks.append(AgentCompactMark(state, stamp, colour, emphasized))
+            marks.append(AgentCompactMark(state, stamp, colour, emphasized, caches[i]))
     marks.sort(key=lambda mark: rank_key(mark.state, mark.stamp))
     return marks
 
@@ -3997,7 +4012,11 @@ def agent_compact_cell(
         if with_age and age_from is not None and age_from <= now:
             age = now - age_from
             text += f" {format_duration_coarse(age)}"
-        return f"[{colour}]{text}[/{colour}]" if colour else text
+        text = f"[{colour}]{text}[/{colour}]" if colour else text
+        if mark.cache in _CACHE_MARKERS:
+            marker, style = _CACHE_MARKERS[mark.cache]
+            text += f"[{style}]{marker}[/{style}]"
+        return text
 
     # One urgency-ordered list over every agent's sessions, so truncation drops
     # the least urgent session whichever agent owns it.

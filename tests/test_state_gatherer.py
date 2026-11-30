@@ -871,3 +871,31 @@ def test_an_exception_inside_pr_head_annotate_leaves_the_gather_intact(mocker):
     assert pr_heads.annotate.called
     assert not isinstance(result, GatherError)
     assert result.groups[0].containers[0].name == "x"
+
+
+def test_each_live_session_carries_its_model_cache_ttl_from_the_configured_rows(mocker):
+    from jailbee.agent_status import AgentSummary, SessionMark
+    from jailbee.global_config import PromptCacheTtl
+
+    marks = (
+        SessionMark("idle", model="claude-opus-4-1"),
+        SessionMark("idle", model="gpt-5"),
+        SessionMark("busy"),
+    )
+    info = _ci("x")
+    info.agent_status = (AgentSummary("claude", "busy", None, None, 3, sessions=marks),)
+    mocker.patch("jailbee.state_service.gatherer.sample_activity")
+    g = Gatherer(
+        mocker.Mock(),
+        CAD,
+        gather=lambda *a, **k: [RepoGroup("alpha", "/a", None, [info])],
+        clock=_Clock(),
+        sleep=lambda _s: None,
+        cache_ttl=[PromptCacheTtl(match="claude-opus-*", minutes=60)],
+    )
+
+    snap = g.tick(active=True, refresh=False, roots=[])
+
+    assert isinstance(snap, Snapshot)
+    (summary,) = snap.groups[0].containers[0].agent_status
+    assert [m.cache_ttl_seconds for m in summary.sessions] == [3600, 1800, 300]

@@ -1,3 +1,5 @@
+import {readFileSync} from "node:fs"
+import path from "node:path"
 import {mount} from "@vue/test-utils"
 import {describe, expect, it} from "vitest"
 import SessionPill from "./SessionPill.vue"
@@ -40,6 +42,37 @@ describe("SessionPill", () => {
         expect(mount(SessionPill, {props: {state: "idle", age: 1, recentIdle: true}}).attributes("data-recent")).toBe("true")
         expect(mount(SessionPill, {props: {state: "idle", age: 1}}).attributes("data-recent")).toBeUndefined()
         expect(mount(SessionPill, {props: {state: "busy", age: 1, recentIdle: true}}).attributes("data-recent")).toBeUndefined()
+    })
+
+    it.each([
+        ["cooling", "⧗", "prompt cache cooling, last model call 4m 12s ago"],
+        ["cold", "❄", "prompt cache cold, last model call 1h 3m ago"],
+    ] as const)("marks a %s prompt cache with %s and the exact age in the tooltip", (cache, marker, words) => {
+        const cacheAge = cache === "cooling" ? 252 : 3780
+        const pill = mount(SessionPill, {props: {state: "waiting", age: 252, agent: "claude", cache, cacheAge}})
+        expect(pill.get(".session-pill-marker").text()).toBe(marker)
+        expect(pill.get(".session-pill-marker").attributes("data-cache")).toBe(cache)
+        expect(pill.get(".session-pill-marker").attributes("aria-hidden")).toBe("true")
+        expect(pill.attributes("title")).toBe(`claude: waiting for you, 4m; ${words}`)
+        expect(pill.attributes("aria-label")).toBe(`claude: waiting for you, 4m; ${words}`)
+    })
+
+    it("shows nothing for a warm or unknown cache", () => {
+        for (const cache of ["warm", null, undefined] as const) {
+            const pill = mount(SessionPill, {props: {state: "busy", age: 5, cache, cacheAge: 5}})
+            expect(pill.find(".session-pill-marker").exists()).toBe(false)
+            expect(pill.attributes("title")).toBe("working, 5s")
+        }
+    })
+
+    it("keeps the marker in a box the size of the glyph's, so the pill height never changes", () => {
+        // jsdom has no layout: the stylesheet holds the height (the gallery checks pixels).
+        const source = readFileSync(path.join(import.meta.dirname, "SessionPill.vue"), "utf8")
+        const rule = (selector: string) => source.match(new RegExp(`(?:^|\\n)${selector.replace(/[.*]/g, "\\$&")}\\s*\\{([^}]*)\\}`))?.[1] ?? ""
+        expect(rule(".session-pill")).toMatch(/\bheight: var\(--md-pill-height\)/)
+        expect(rule(".session-pill-glyph, .session-pill-marker")).toMatch(/\bheight: var\(--md-type-label-small-line-height\)/)
+        const pill = mount(SessionPill, {props: {state: "idle", age: 1, cache: "cold", cacheAge: 400}})
+        expect(pill.findAll(".session-pill > span").map(s => s.classes()[0])).toEqual(["session-pill-glyph", "session-pill-age", "session-pill-marker"])
     })
 
     it("holds a trailing marker in its marker slot", () => {

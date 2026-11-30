@@ -42,7 +42,7 @@ import ContainerPanel from "../components/ui/ContainerPanel.vue"
 import type {ContainerDetailsView, HostStatus, MenuSection} from "../protocol"
 import type {MenuEntry} from "../components/ui/menuTree"
 import RepoCounts from "../components/ui/RepoCounts.vue"
-import type {ContainerRow} from "../protocol"
+import type {CardExceptions, ContainerRow} from "../protocol"
 import StatusChip, {STATUS_NAMES} from "../components/ui/StatusChip.vue"
 import Switch from "../components/ui/Switch.vue"
 import {rowStatuses} from "../components/ui/status"
@@ -110,6 +110,14 @@ const selectedTheme = reactive<Record<string, string>>(Object.fromEntries(
 const ORCHESTRATOR_CHIPS = rowStatuses({state: "Running", phase: null, agent: "busy"})
 const CHILD_CHIPS = rowStatuses({state: "Running", phase: "job", agent: "waiting"})
 
+const EXCEPTIONS_SAMPLE: CardExceptions = {loose: true, loose_seconds_left: 7980, egress: ["pypi.org", "registry.npmjs.org", "crates.io"], mounts: [
+    {kind: "docs", letter: "D", attached: true, configured: true, seconds_left: 2520, level: "hour"},
+    {kind: "claude-config", letter: "C", attached: false, configured: true, seconds_left: null, level: "off"},
+    {kind: "npm", letter: "N", attached: true, configured: true, seconds_left: 300, level: "short"},
+    {kind: "kube", letter: "K", attached: true, configured: true, seconds_left: 7200, level: "hours"},
+    {kind: "gh", letter: "G", attached: true, configured: true, seconds_left: 18000, level: "long"},
+    {kind: "ssh-agent", letter: "S", attached: true, configured: false, seconds_left: null, level: "unbounded"},
+]}
 const CARD_SAMPLES: ContainerRow[] = ["waiting", "busy", "idle", "shell", "error:quota", null].map(agent => ({
     name: `sample-${agent ?? 'stopped'}`, agent, state: agent ? "Running" : "Stopped", phase: null,
     cells: [agent ?? "stopped"], depth: 0,
@@ -120,7 +128,9 @@ const CARD_SAMPLES: ContainerRow[] = ["waiting", "busy", "idle", "shell", "error
         context: agent ? {context_tokens: 143000, context_window: 200000, context_level: 'warn'} : null,
         sessions: agent ? [{agent: "agent", state: agent, activity_age_seconds: 120, context_tokens: 143000, context_window: 200000, context_level: 'warn'}] : [],
         cpu: {percent: agent === "busy" ? 90 : 42, limit_cores: null, load_level: agent === "busy" ? "hi" : "ok"},
-        memory: {used_bytes: 1073741824, limit_bytes: null, load_level: "mid"}, git: {ahead: 1, behind: null, target: agent === "waiting" ? "orchestrator" : "host", fallback: agent === "waiting", diff: "+12 -3", ref_label: agent === "waiting" ? "vs host branch main (orchestrator orch not running or not seen yet)" : "vs host branch main"}, pr: agent === "waiting" ? {number: 42, state: "draft"} : null, inbox_unread: agent === "waiting" ? 3 : 0, warnings: agent === "waiting" ? [{kind: "conflict", label: "Conflict"}, {kind: "failed_job", label: "Failed job"}] : [], network: agent === "waiting" ? "loose" : "strict"},
+        memory: {used_bytes: 1073741824, limit_bytes: null, load_level: "mid"}, git: {ahead: 1, behind: null, target: agent === "waiting" ? "orchestrator" : "host", fallback: agent === "waiting", diff: "+12 -3", ref_label: agent === "waiting" ? "vs host branch main (orchestrator orch not running or not seen yet)" : "vs host branch main"}, pr: agent === "waiting" ? {number: 42, state: "draft"} : null, inbox_unread: agent === "waiting" ? 3 : 0, warnings: agent === "waiting" ? [{kind: "conflict", label: "Conflict"}, {kind: "failed_job", label: "Failed job"}] : [], network: agent === "waiting" ? "loose" : "strict",
+        // The waiting sample deviates from its baseline in every way: the exception row with each mount level.
+        exceptions: agent === "waiting" ? EXCEPTIONS_SAMPLE : {loose: false, loose_seconds_left: null, mounts: [], egress: []}},
 }))
 
 // Several sessions on one card, listed out of order (the card sorts them), under a name too long for the title row.
@@ -383,7 +393,8 @@ function typeStyle(token: string): Record<string, string> {
                             <SessionPill v-for="state in ['waiting', 'error:quota', 'busy', 'shell', 'idle']" :key="state" :state="state" :age="125" agent="claude" />
                             <SessionPill state="idle" :age="240" recent-idle agent="claude" />
                             <SessionPill state="mystery" :age="null" />
-                            <SessionPill state="waiting" :age="360"><template #marker>⧗</template></SessionPill>
+                            <SessionPill state="waiting" :age="360" cache="cooling" :cache-age="252" agent="claude" />
+                            <SessionPill state="idle" :age="2400" cache="cold" :cache-age="2400" agent="claude" />
                         </div>
                     </div>
 

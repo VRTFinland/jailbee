@@ -40,11 +40,29 @@ before editing `## Unreleased`.
   to the pull request on GitHub and coloured by state (open, draft, merged,
   closed), whatever the card settings are
   ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
+- Web dashboard cards show an exception row when a container deviates from
+  its baseline: a globe and the time left for a loose network (∞ with no
+  expiry), the terminal dashboard's mount letters (dim when off, coloured by
+  time left, red with no expiry, each with its own tooltip such as "docs —
+  attached, 42 min left") and a shield with the count of extra egress entries
+  (listed in its tooltip). Tapping an item opens the side panel at its
+  section, which lists the network mode, every mount and every egress entry in
+  full. The loose network no longer repeats in the card's attention slot
+  ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
 - Web dashboard: the front page shows a host bar like the terminal
   dashboard's: Mem, Swap (left out on a host without swap), load average with
   the CPU count, storage pools and the `/` disk, coloured ok, warn or crit with
   the terminal's thresholds, and collapsed to percentages on a phone. The
   browser and server speak protocol version 30 and ship together.
+- Both dashboards show each agent session's prompt-cache state: nothing while
+  warm, an amber ⧗ once 80 % of the model's cache TTL has passed since the
+  session's last real transcript event (answer soon), a dim blue ❄ once it has
+  all passed (the cache is lost). The web pill tooltip and the side panel give
+  the exact age and the session's model; the terminal dashboard's AI column
+  draws the same marker. The TTL per model is set with
+  `dashboard.prompt_cache_ttl` in `global.yaml` (`{match, minutes}` rows, first
+  match wins; built-in `claude-*` 5 min, `gpt-*` and `o*` 30 min, else 5)
+  ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
 - The web dashboard's container action menus (card, container page and the
   session view's Container submenu) group Autostart, Git, PR, Lifecycle (Restart, Stop, Destroy) and Network
   actions into submenus the way the terminal dashboard does, and repository

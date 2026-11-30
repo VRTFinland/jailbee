@@ -14,6 +14,7 @@ import StatusChip from "./StatusChip.vue"
 import SessionPill from "./SessionPill.vue"
 import {fitPills, NARROW_CARD_PX, sessionLabel, sessionsTooltip} from "./pillFit"
 import {agentStatus, containerStatus, sortSessions} from "./status"
+import {compactLeft, hasExceptions, looseLabel, mountLabel} from "./exceptions"
 import type {IconName} from "./material-symbols/paths"
 
 const SYNC_ICONS: Record<SyncTargetKind, IconName> = {host: "call-split", orchestrator: "hub", pr: "merge"}
@@ -99,7 +100,7 @@ function filled(name: SlotName, card: ContainerCardData): boolean {
     switch (name) {
         case "context": return !!card.context
         case "tokens": return card.fresh_tokens != null
-        case "attention": return shows("inbox") && !!card.inbox_unread || shows("warnings") && !!card.warnings?.length || shows("network") && card.network === "loose"
+        case "attention": return shows("inbox") && !!card.inbox_unread || shows("warnings") && !!card.warnings?.length
         default: return true
     }
 }
@@ -113,14 +114,23 @@ function contextMenu(event: MouseEvent) {
 let pointerType: string | undefined
 function pointer(event: PointerEvent) { pointerType = event.pointerType }
 /** The side panel (#200) is open while the route names this container. */
-const panelRoute = computed(() => ({query: {...route.query, details: props.row.name}, hash: route.hash}))
+function withoutPanel() {
+    const {details: _details, section: _section, ...query} = route.query
+    return query
+}
+const panelRoute = computed(() => ({query: {...withoutPanel(), details: props.row.name}, hash: route.hash}))
+/** The panel opened at one of its sections (the exception row's links). */
+function sectionRoute(section: string) { return {query: {...withoutPanel(), details: props.row.name, section}, hash: route.hash} }
+const panelSection = computed(() => panelOpen.value && typeof route.query.section === "string" ? route.query.section : undefined)
+/** The baseline deviations, only when there is one (#200). */
+const exceptions = computed(() => hasExceptions(props.row.card?.exceptions) ? props.row.card!.exceptions! : null)
+const attachedMounts = computed(() => exceptions.value?.mounts.some(m => m.attached) ?? false)
 const panelOpen = computed({
     get: () => route.query.details === props.row.name,
     set: value => { if (!value) closePanel() },
 })
 function closePanel() {
-    const {details: _details, ...query} = route.query
-    const target = {query, hash: route.hash}
+    const target = {query: withoutPanel(), hash: route.hash}
     // Opened by a card click: going back closes it without a stale entry.
     if (router.options.history.state.back === router.resolve(target).fullPath) router.back()
     else void router.replace(target)
@@ -204,7 +214,7 @@ function bytes(value: number | null): string {
         :data-timeline="row.card && shows('agent_timeline') || undefined" :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
         :data-panel-open="panelOpen || undefined" @pointerleave="cancelPress" @pointerdown="pointer">
         <template #title><span class="heading"><span v-if="row.orchestrator" class="role helm" data-role-icon role="img" aria-label="Orchestrator" title="Orchestrator">⎈</span><span v-else-if="childMarker && row.child" class="role" data-role-icon role="img" :aria-label="`Child of ${row.child.orchestrator_short_name}`" :title="`Child of ${row.child.orchestrator_short_name}`"><Icon name="child" size="small" /></span><span class="name" :title="row.cells[0]">{{ row.cells[0] }}</span></span></template>
-        <template #trailing><div ref="statusesEl" class="statuses"><span :id="descriptionId" ref="pillsEl" class="pills"><StatusChip v-if="phase" class="phase" v-bind="phase" /><template v-for="(session, index) in sessions" :key="session.session_id ?? index"><router-link v-if="sessionRoute(session)" :to="sessionRoute(session)!" class="pill-link ui-focus-ring" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" :tabindex="shownPills !== null && index >= shownPills ? -1 : undefined"><SessionPill :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" /></router-link><SessionPill v-else :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" /></template><Menu v-if="sessions.length > 1" class="pill-more-menu" :data-folded="!folded || undefined" :label="`More sessions in ${row.cells[0]}`" :items="foldedItems" @select="openSession"><template #trigger><button type="button" class="pill-more ui-focus-ring" data-pill-more :data-folded="!folded || undefined" :tabindex="folded ? undefined : -1" :aria-hidden="folded ? undefined : true" :title="moreTooltip" :aria-label="`${folded} more sessions: ${moreTooltip.replaceAll('\n', '; ')}`" @click.stop="emit('more', $event.currentTarget as HTMLElement)">+{{ folded || sessions.length - 1 }}</button></template></Menu></span><ContainerActions :name="row.name" v-model:open="actionOpen" /></div></template>
+        <template #trailing><div ref="statusesEl" class="statuses"><span :id="descriptionId" ref="pillsEl" class="pills"><StatusChip v-if="phase" class="phase" v-bind="phase" /><template v-for="(session, index) in sessions" :key="session.session_id ?? index"><router-link v-if="sessionRoute(session)" :to="sessionRoute(session)!" class="pill-link ui-focus-ring" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" :tabindex="shownPills !== null && index >= shownPills ? -1 : undefined"><SessionPill :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" :cache="session.cache_state" :cache-age="session.cache_age_seconds" /></router-link><SessionPill v-else :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" :cache="session.cache_state" :cache-age="session.cache_age_seconds" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" /></template><Menu v-if="sessions.length > 1" class="pill-more-menu" :data-folded="!folded || undefined" :label="`More sessions in ${row.cells[0]}`" :items="foldedItems" @select="openSession"><template #trigger><button type="button" class="pill-more ui-focus-ring" data-pill-more :data-folded="!folded || undefined" :tabindex="folded ? undefined : -1" :aria-hidden="folded ? undefined : true" :title="moreTooltip" :aria-label="`${folded} more sessions: ${moreTooltip.replaceAll('\n', '; ')}`" @click.stop="emit('more', $event.currentTarget as HTMLElement)">+{{ folded || sessions.length - 1 }}</button></template></Menu></span><ContainerActions :name="row.name" v-model:open="actionOpen" /></div></template>
         <div v-if="row.card && (visibleSlots.length || row.card.pr)" class="metrics">
             <div class="metrics-line">
             <div class="slots" :style="{'--slot-columns': slotColumns}">
@@ -222,15 +232,19 @@ function bytes(value: number | null): string {
                     <template v-else-if="slot.name === 'attention'">
                         <span v-if="shows('inbox') && row.card.inbox_unread" class="metric attention-item" :aria-label="`${row.card.inbox_unread} unread inbox messages`"><Icon name="mail" size="small" />{{ row.card.inbox_unread }}</span>
                         <template v-if="shows('warnings')"><span v-for="warning in row.card.warnings" :key="warning.kind" class="warning" :aria-label="warning.label"><Icon name="warning" size="small" />{{ warning.label }}</span></template>
-                        <span v-if="shows('network') && row.card.network === 'loose'" class="metric network" :aria-label="`Network: ${row.card.network}`"><Icon name="globe" size="small" />{{ row.card.network }}</span>
                     </template>
                 </span>
             </div>
             <span class="pr-cell"><component :is="prUrl ? 'a' : 'span'" v-if="row.card.pr" class="metric pr" :data-pr-state="row.card.pr.state ?? undefined" :href="prUrl ?? undefined" :target="prUrl ? '_blank' : undefined" :rel="prUrl ? 'noopener noreferrer' : undefined" :title="`Pull request #${row.card.pr.number}: ${row.card.pr.state ?? 'state unknown'}`" :aria-label="`Pull request ${row.card.pr.number}: ${row.card.pr.state ?? 'state unknown'}`"><Icon name="merge" size="small" />#{{ row.card.pr.number }}</component></span>
             </div>
         </div>
+        <div v-if="exceptions" class="exceptions" data-exceptions>
+            <router-link v-if="exceptions.loose" :to="sectionRoute('exceptions')" class="exception loose ui-focus-ring" data-exception="loose" :title="`Network loose, ${looseLabel(exceptions)}`" :aria-label="`Network loose, ${looseLabel(exceptions)}`"><Icon name="globe" size="small" />{{ exceptions.loose_seconds_left === null ? '∞' : compactLeft(exceptions.loose_seconds_left) }}</router-link>
+            <router-link v-if="attachedMounts" :to="sectionRoute('mounts')" class="exception mounts ui-focus-ring" data-exception="mounts" :aria-label="`Mounts: ${exceptions.mounts.map(mountLabel).join('; ')}`"><Icon name="folder" size="small" /><span v-for="mount in exceptions.mounts" :key="mount.kind" class="mount-letter" :data-level="mount.level" :title="mountLabel(mount)">{{ mount.letter }}</span></router-link>
+            <router-link v-if="exceptions.egress.length" :to="sectionRoute('exceptions')" class="exception egress ui-focus-ring" data-exception="egress" :title="`Extra egress entries: ${exceptions.egress.join(', ')}`" :aria-label="`${exceptions.egress.length} extra egress entries: ${exceptions.egress.join(', ')}`"><Icon name="shield" size="small" />+{{ exceptions.egress.length }}</router-link>
+        </div>
         <AgentTimeline v-if="row.card && shows('agent_timeline')" compact :samples="row.card.history ?? []" />
-        <ContainerPanel v-model:open="panelOpen" :name="row.name" :title="row.cells[0]" :details="details" @close-auto-focus="restoreFocus" />
+        <ContainerPanel v-model:open="panelOpen" :name="row.name" :title="row.cells[0]" :details="details" :section="panelSection" @close-auto-focus="restoreFocus" />
         <slot />
     </ListRow>
 </template>
@@ -289,7 +303,7 @@ function bytes(value: number | null): string {
 /* The diff wraps under the counts as a whole on a narrow card, cut off only when longer than the slot. */
 .metric.sync { flex-wrap: wrap; min-width: 0; max-width: 100%; }
 .git-diff { white-space: nowrap; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.metric[data-load], .git-ahead, .git-behind, .pr, .network { background: var(--md-indicator-surface); }
+.metric[data-load], .git-ahead, .git-behind, .pr, .loose { background: var(--md-indicator-surface); }
 .metric[data-load="ok"] { color: var(--md-indicator-load-ok); }
 .metric[data-load="mid"] { color: var(--md-indicator-load-mid); }
 .metric[data-load="hi"] { color: var(--md-indicator-load-hi); }
@@ -303,7 +317,24 @@ a.pr:hover { text-decoration: underline; }
 .pr[data-pr-state="open"] { color: var(--md-indicator-load-ok); }
 .pr[data-pr-state="draft"] { color: var(--md-on-surface-variant); }
 .pr[data-pr-state="closed"] { color: var(--md-indicator-load-hi); }
-.network { color: var(--md-indicator-network); }
+/* The exception row: compact links into the side panel, each with its tooltip. */
+.exceptions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--md-space-4) var(--md-space-12); margin-top: var(--md-space-8); font-family: var(--md-font-mono); color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; }
+.exception { display: inline-flex; align-items: center; gap: var(--md-space-4); border-radius: var(--md-shape-extra-small); color: inherit; text-decoration: none; }
+.loose { color: var(--md-indicator-network); }
+.mount-letter { font-weight: var(--md-type-emphasis-weight); }
+.mount-letter[data-level="off"] { font-weight: normal; color: var(--md-outline); }
+.mount-letter[data-level="short"] { color: var(--md-mount-short); }
+.mount-letter[data-level="hour"] { color: var(--md-mount-hour); }
+.mount-letter[data-level="hours"] { color: var(--md-mount-hours); }
+.mount-letter[data-level="long"] { color: var(--md-mount-long); }
+.mount-letter[data-level="unbounded"] { color: var(--md-mount-unbounded); }
+/* E-ink has no greys: an off letter is struck through instead of dimmed. */
+@scope ([data-theme="eink"]) to ([data-theme]) {
+    .mount-letter[data-level="off"] { color: inherit; text-decoration: line-through; }
+}
+@scope ([data-profile="eink"]) to ([data-profile]) {
+    .mount-letter[data-level="off"] { color: inherit; text-decoration: line-through; }
+}
 .load-word { display: none; margin-left: var(--md-space-4); }
 @scope ([data-theme="eink"]) to ([data-theme]) {
     .load-word { display: inline-block; }

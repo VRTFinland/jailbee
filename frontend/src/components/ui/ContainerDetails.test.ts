@@ -62,3 +62,19 @@ describe('container details sections', () => {
         expect(narrow.findAll('[data-section]').map(section => section.attributes('data-section'))).toEqual(['git'])
     })
 })
+
+describe('container prompt-cache details', () => {
+    it('gives each session its cache state, exact age and model; nothing without a known event', () => {
+        const value = {...details, card: {...details.card, sessions: [
+            {agent: 'claude', state: 'waiting', activity_age_seconds: 250, cache_state: 'cooling' as const, cache_age_seconds: 252, model: 'claude-opus-4-1'},
+            {agent: 'claude', state: 'idle', activity_age_seconds: 4000, cache_state: 'warm' as const, cache_age_seconds: 61, model: null},
+            {agent: 'other', state: 'idle', activity_age_seconds: null},
+        ]}}
+        const view = mount(ContainerDetails, {props: {details: value, fields: ['agent']}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
+        const items = view.findAll('[data-section="sessions"] li')
+        expect(items[0]!.get('[data-cache]').attributes('data-cache')).toBe('cooling')
+        expect(items[0]!.get('[data-cache]').text()).toBe('⧗ prompt cache cooling, last model call 4m 12s ago · claude-opus-4-1')
+        expect(items[1]!.get('[data-cache]').text()).toBe('prompt cache warm, last model call 1m 1s ago')
+        expect(items[2]!.find('[data-cache]').exists()).toBe(false)
+    })
+})

@@ -372,7 +372,6 @@ describe("ContainerCard", () => {
         expect(full.get('[aria-label="Pull request 42: draft"]').text()).toContain("42")
         expect(full.find('[aria-label="3 unread inbox messages"]').exists()).toBe(true)
         expect(full.find('[aria-label="Conflict"]').exists()).toBe(true)
-        expect(full.find('[aria-label="Network: loose"]').exists()).toBe(true)
     })
     it('uses resource-specific bundled symbols for CPU and memory', () => {
         const card = render(row)
@@ -579,7 +578,6 @@ describe("Fixed card slots", () => {
         expect(a.get('[data-slot="resources"]').find('[aria-label^="Memory 1 MiB"]').exists()).toBe(true)
         expect(a.get('[data-slot="sync"]').find("[data-sync]").exists()).toBe(true)
         expect(a.get('[data-slot="attention"]').find('[aria-label="2 unread inbox messages"]').exists()).toBe(true)
-        expect(a.get('[data-slot="attention"]').find('[aria-label="Network: loose"]').exists()).toBe(true)
         for (const name of ["context", "tokens", "attention"]) {
             expect(b.get(`[data-slot="${name}"]`).text()).toBe("—")
             expect(b.get(`[data-slot="${name}"] .slot-empty`).attributes("aria-hidden")).toBe("true")
@@ -715,6 +713,13 @@ describe("Session pills on the title row (protocol samples)", () => {
             "claude: shell, 5m", "claude: idle, 4m", "claude: idle, 1h"])
         expect(pills.map(p => p.attributes("data-recent") ?? null)).toEqual([null, null, null, null, "true", null])
         expect(card.get(".list-row-trailing").text()).not.toMatch(/waiting|working|idle|shell|error/)
+    })
+    it("marks each session's cooling or cold prompt cache on its pill, nothing when warm", () => {
+        const card = render(sample("cache_sessions", "work-cache"))
+        const pills = card.findAll(".list-row-trailing .session-pill")
+        expect(pills.map(p => p.find(".session-pill-marker").exists() ? p.get(".session-pill-marker").text() : "")).toEqual(["⧗", "", "❄"])
+        expect(pills[0]!.attributes("title")).toBe("claude: waiting for you, 4m; prompt cache cooling, last model call 4m 12s ago")
+        expect(pills[2]!.attributes("title")).toBe("claude: idle, 40m; prompt cache cold, last model call 40m 0s ago")
     })
     it("shows the phase of a stopped container but none for a running one", () => {
         const stopped = render(sample("stopped_and_running", "work-main"))

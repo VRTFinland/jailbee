@@ -4,9 +4,10 @@ import ResourceSparkline from "./ResourceSparkline.vue"
 import AgentTimeline from "./AgentTimeline.vue"
 import ContextMeter from "./ContextMeter.vue"
 import {compactNumber} from "./context"
-import {agentStatus} from "./status"
+import {agentStatus, exactAge} from "./status"
 import {tokenRates} from "./tokenRate"
 import {computed} from "vue"
+import {looseLabel, mountLabel} from "./exceptions"
 const props = defineProps<{details: ContainerDetailsView; fields?: string[] | null}>()
 /** Each section is addressable (`data-section`, and an id per container), so a
  * caller can open the side panel at one. */
@@ -23,6 +24,7 @@ const rates = computed(() => tokenRates(props.details.history))
             <p v-if="!details.card.sessions.length">No live sessions</p>
             <ul v-else><li v-for="(session, i) in details.card.sessions" :key="session.session_id ?? i">
                 <strong>{{ session.agent }}</strong> · {{ agentStatus(session.state)?.label ?? session.state }} · {{ age(session.activity_age_seconds) }}
+                <p v-if="session.cache_state" class="cache" :data-cache="session.cache_state"><span v-if="session.cache_state !== 'warm'" aria-hidden="true">{{ session.cache_state === 'cooling' ? '⧗' : '❄' }}</span> prompt cache {{ session.cache_state }}<template v-if="session.cache_age_seconds != null">, last model call {{ exactAge(session.cache_age_seconds) }} ago</template><template v-if="session.model"> · {{ session.model }}</template></p>
                 <p v-if="shows('agent')">{{ session.latest_task ?? 'Latest task unavailable' }}</p>
                 <ContextMeter v-if="shows('context') && session.context_tokens != null && session.context_level" :context="{context_tokens: session.context_tokens, context_window: session.context_window ?? null, context_level: session.context_level}" />
             </li></ul>
@@ -50,6 +52,16 @@ const rates = computed(() => tokenRates(props.details.history))
             <template v-if="shows('warnings')"><p v-for="warning in details.card.warnings" :key="warning.kind">{{ warning.label }}</p></template>
             <p v-if="shows('network')">Network: {{ details.card.network ?? 'unknown' }}</p>
         </section>
+        <section v-if="details.card.exceptions" :id="sectionId('exceptions')" data-section="exceptions" class="exceptions">
+            <h4>Exceptions</h4>
+            <p>Network: {{ details.card.exceptions.loose ? `loose, ${looseLabel(details.card.exceptions)}` : 'strict' }}</p>
+            <div :id="sectionId('mounts')" data-section="mounts">
+                <p v-if="!details.card.exceptions.mounts.length">Mounts: none</p>
+                <template v-else><p>Mounts:</p><ul><li v-for="mount in details.card.exceptions.mounts" :key="mount.kind" :data-level="mount.level"><span class="mount-letter">{{ mount.letter }}</span> {{ mountLabel(mount) }}</li></ul></template>
+            </div>
+            <p v-if="!details.card.exceptions.egress.length">Extra egress: none</p>
+            <div v-else data-egress><p>Extra egress:</p><ul><li v-for="entry in details.card.exceptions.egress" :key="entry">{{ entry }}</li></ul></div>
+        </section>
         <section v-if="shows('metadata')" :id="sectionId('metadata')" data-section="metadata">
             <p>Mode: {{ details.mode }}</p>
             <p>Uptime: {{ age(details.uptime_seconds) }} · Base image: {{ details.base_image ?? 'unknown' }}</p>
@@ -62,6 +74,11 @@ const rates = computed(() => tokenRates(props.details.history))
 .resources > * { min-width: 0; }
 h4 { margin: var(--md-space-8) 0; font-size: var(--md-type-title-small-size); }
 p { margin: var(--md-space-8) 0; overflow-wrap: anywhere; }
+.cache { color: var(--md-on-surface-variant); }
+.cache[data-cache="cooling"] > span { color: var(--md-cache-cooling); }
+.cache[data-cache="cold"] > span { color: var(--md-cache-cold); }
+.exceptions .mount-letter { font-family: var(--md-font-mono); font-weight: var(--md-type-emphasis-weight); }
+.exceptions [data-level="off"] .mount-letter { font-weight: normal; }
 ul { margin: 0; padding-left: var(--md-space-16); }
 a { display: inline-flex; align-items: center; min-height: var(--md-target-row); color: var(--md-primary); }
 </style>

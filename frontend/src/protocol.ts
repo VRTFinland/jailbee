@@ -109,6 +109,8 @@ export interface ColumnHead {
 
 export type LoadLevel = "ok" | "mid" | "hi"
 export type ContextLevel = "ok" | "warn" | "high"
+/** A session's prompt cache (`dashboard.prompt_cache`): warm, cooling (answer soon) or cold (lost). */
+export type CacheState = "warm" | "cooling" | "cold"
 export interface CardContext {context_tokens: number; context_window: number | null; context_level: ContextLevel}
 
 export type SyncTargetKind = "host" | "orchestrator" | "pr"
@@ -130,9 +132,24 @@ export interface CardGit {
     host_ref_label?: string | null
 }
 
+/** A mount kind's state by time left, bucketed by the terminal MOUNT column's rule. */
+export type MountLevel = "off" | "short" | "hour" | "hours" | "long" | "unbounded"
+/** One mount kind; the server assigns the letter (the terminal formatter's rule). */
+export interface CardMount {kind: string; letter: string; attached: boolean; configured: boolean; seconds_left: number | null; level: MountLevel}
+/** Deviations from the container's baseline (see `CardExceptions` in protocol.py). */
+export interface CardExceptions {
+    loose: boolean
+    /** Null while strict, or loose with no expiry. */
+    loose_seconds_left: number | null
+    /** Every mount kind, off ones too, whenever the repo has any. */
+    mounts: CardMount[]
+    /** The container's own extra egress entries. */
+    egress: string[]
+}
+
 export interface ContainerCardData {
     history?: HistorySample[]
-    sessions: {agent: string; state: string; activity_age_seconds: number | null; session_id?: string | null; latest_task?: string | null; context_tokens?: number | null; context_window?: number | null; context_level?: ContextLevel | null; recent_idle?: boolean}[]
+    sessions: {agent: string; state: string; activity_age_seconds: number | null; session_id?: string | null; latest_task?: string | null; context_tokens?: number | null; context_window?: number | null; context_level?: ContextLevel | null; recent_idle?: boolean; cache_state?: CacheState | null; cache_age_seconds?: number | null; model?: string | null}[]
     context?: CardContext | null
     fresh_tokens?: number | null
     cache_read_tokens?: number | null
@@ -143,6 +160,7 @@ export interface ContainerCardData {
     inbox_unread?: number | null
     warnings?: {kind: "conflict" | "failed_job"; label: string}[]
     network?: "strict" | "loose" | null
+    exceptions?: CardExceptions
 }
 
 export interface ContainerRow {
