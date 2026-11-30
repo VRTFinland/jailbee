@@ -178,7 +178,7 @@ function answerKey(event: KeyboardEvent) {
                     </div>
                     <div class="footer-group" role="group" aria-label="Question navigation">
                         <IconButton icon="back" label="Previous (Shift+Enter)" :disabled="step === 0 || busy" @click="selectStep(step - 1); focusAnswer()" />
-                        <SendControl v-if="question && lastStep" :label="nextLabel" :error="error" :busy="busy" :disabled="!!nextReason" @click="next()" />
+                        <SendControl v-if="question && lastStep" icon-only :label="nextLabel" :error="error" :busy="busy" :disabled="!!nextReason" @click="next()" />
                         <IconButton v-else-if="question" icon="forward" variant="tonal" :label="nextLabel" :disabled="!!nextReason" @click="next(); focusAnswer()" />
                     </div>
                 </template>

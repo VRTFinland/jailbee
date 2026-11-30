@@ -167,6 +167,7 @@ class StateServer:
         self._wake = asyncio.Event()
         self._notification_lock = asyncio.Lock()
         self._notifications_dirty = False
+        self._resolve_orphan_action_notices()
         # SQLite admits one writer: every database write of the service takes
         # this lock, so a slow notification save never fails an action save.
         self._db_write_lock = asyncio.Lock()
@@ -1024,6 +1025,20 @@ class StateServer:
         self._queue_persist(entry_id, None)
         self._notifications_dirty |= self.notifications.resolve(action_key(entry_id))
         self._wake.set()
+
+    def _resolve_orphan_action_notices(self) -> None:
+        """Resolve action notices whose entry is gone (dismissed by an older service).
+
+        Every removal of an entry resolves its notice, so an unresolved one
+        without an entry can only be such a leftover; it would hold the tab
+        count up for good.
+        """
+        from jailbee.state_service.action_notifications import action_key
+
+        live = {action_key(entry_id) for entry_id in self._actions}
+        for key, notice in list(self.notifications.entries.items()):
+            if notice.type in ("action_succeeded", "action_failed") and key not in live:
+                self._notifications_dirty |= self.notifications.resolve(key)
 
     def _queue_persist(self, entry_id: int, entry: ActionEntry | None) -> None:
         if self._engine is None or self._persistence_closed:

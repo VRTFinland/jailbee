@@ -1,33 +1,38 @@
 <script setup lang="ts">
-import {onBeforeUnmount, ref, useId} from 'vue'
+import {ref, useId, watch} from 'vue'
 import Button from './Button.vue'
+import Dialog from './Dialog.vue'
 import IconButton from './IconButton.vue'
 
-withDefaults(defineProps<{label: string; error?: string; description?: string; busy?: boolean; disabled?: boolean; iconOnly?: boolean}>(), {error: '', description: ''})
+const props = withDefaults(defineProps<{label: string; error?: string; description?: string; busy?: boolean; disabled?: boolean; iconOnly?: boolean}>(), {error: '', description: ''})
 const emit = defineEmits<{click: []}>()
 const id = useId()
 const open = ref(false)
-let timer: ReturnType<typeof setTimeout> | undefined
-let longPressed = false
-function cancelPress() { clearTimeout(timer) }
-function beginPress(event: PointerEvent, error: string) {
-    longPressed = false
-    if (event.pointerType !== 'touch' || !error) return
-    cancelPress()
-    timer = setTimeout(() => { open.value = true; longPressed = true }, 500)
-}
+const dialogOpen = ref(false)
+let touched = false
+// A tap in the error state explains the error instead of resending: the user decides in the dialog.
+function track(event: PointerEvent) { touched = event.pointerType === 'touch' }
 function activate() {
-    if (longPressed) { longPressed = false; return }
+    if (touched && props.error) { touched = false; dialogOpen.value = true; return }
+    touched = false
     emit('click')
 }
-onBeforeUnmount(cancelPress)
+function retry() { dialogOpen.value = false; emit('click') }
+watch(() => props.error, error => { if (!error) dialogOpen.value = false })
 </script>
 <template>
-    <span class="send-control" @mouseenter="open = true" @mouseleave="open = false" @focusin="open = true" @focusout="open = false" @pointerdown="beginPress($event, error)" @pointerup="cancelPress" @pointercancel="cancelPress" @pointermove="cancelPress">
+    <span class="send-control" @mouseenter="open = true" @mouseleave="open = false" @focusin="open = true" @focusout="open = false" @pointerdown="track">
         <IconButton v-if="iconOnly" icon="page-up" target="phone-row" :label="label" :variant="error ? 'error' : 'tonal'" :aria-busy="busy || undefined" :aria-describedby="error || description ? id : undefined" :disabled="disabled" @click="activate" />
         <Button v-else :variant="error ? 'error' : 'primary'" :aria-label="label" :title="label" :aria-busy="busy || undefined" :aria-describedby="error || description ? id : undefined" :disabled="disabled" @click="activate">Send</Button>
         <span v-if="error" class="error-badge" aria-hidden="true">!</span>
         <span v-if="error || description" :id="id" class="send-error" :class="{'is-open': open}" role="tooltip">{{ error || description }}</span>
+        <Dialog v-model:open="dialogOpen" title="Send failed" :description="error" close-label="Close">
+            <p class="dialog-error">{{ error }}</p>
+            <template #actions="{close}">
+                <Button variant="text" data-send-close @click="close()">Close</Button>
+                <Button variant="primary" data-send-retry @click="retry()">Retry</Button>
+            </template>
+        </Dialog>
     </span>
 </template>
 <style scoped>
