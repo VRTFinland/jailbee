@@ -35,7 +35,12 @@ class Gathered:
         """A gather after alpha-one was destroyed: its repository lists no container."""
         self.seq += 1
         self.pending.put(
-            Snapshot(self.seq, T0 + timedelta(seconds=self.seq), True, [RepoGroup("alpha", None, None, [])])
+            Snapshot(
+                self.seq,
+                T0 + timedelta(seconds=self.seq),
+                True,
+                [RepoGroup("alpha", None, None, [])],
+            )
         )
 
     def push(self, state, **fields):
