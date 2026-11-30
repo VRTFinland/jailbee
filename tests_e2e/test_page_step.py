@@ -9,7 +9,7 @@ from typing import TypedDict, cast
 import pytest
 from playwright.sync_api import Page, expect
 
-from jailbee.config.models_remote import RemoteWebConfig
+from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from jailbee.orchestration.view import ChildView
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.flows import pause_reader_follow
@@ -22,7 +22,7 @@ def server(make_server: Callable[..., E2EServer]) -> E2EServer:
     """No command menus: resolving them for the 121-container list takes
     seconds of server CPU, and cards that gain their menu mid-turn shift the
     page. View-only menu items still arrive, at once."""
-    fresh = make_server(action_policy=RemoteWebConfig(commands={"mode": "disabled"}))
+    fresh = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="disabled")))
     fresh.push(snapshot_of())
     return fresh
 
@@ -98,10 +98,9 @@ def test_each_step_overlaps_without_skipping_readable_text(
             expect(page.locator(".page-guide")).to_have_count(0)
 
 
-# The front page's wiring and the hidden-title boundary (title visible or not)
-# are FrontPage.test.ts cases; the repository and container lists have only
-# this real-geometry check.
-@pytest.mark.parametrize("view", ["repo", "container"])
+# The hidden-title boundary is a FrontPage.test.ts case (title visible or
+# not); each list keeps this real-geometry check with its title.
+@pytest.mark.parametrize("view", ["front", "repo", "container"])
 def test_list_page_turns_reserve_the_visible_title_boundary(
     server: E2EServer, logged_in: Page, view: str
 ) -> None:
@@ -120,7 +119,7 @@ def test_list_page_turns_reserve_the_visible_title_boundary(
         localStorage.setItem('jailbee.showTitleBar', '1');
         localStorage.setItem('jailbee.pageStep', '100');
     }""")
-    path = {"repo": "/repos/work", "container": "/containers/work-orch"}[view]
+    path = {"front": "/", "repo": "/repos/work", "container": "/containers/work-orch"}[view]
     page.goto(f"{server.url}/#{path}")
     page.reload()
     expect(page.get_by_role("button", name="Quick settings", exact=True)).to_be_visible()
