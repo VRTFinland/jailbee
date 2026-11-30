@@ -142,6 +142,8 @@ def tick(
         if isinstance(e.get("name"), str) and isinstance(e.get("config"), dict)
     }
     memory.forget_vanished({n for n in present if isinstance(n, str)}, present_keys)
+    if memory.store is not None:
+        idle_cleanup.prune_destroyed(memory.store, present_keys)
     # Warn workers before deleting a vanished parent's queued finish reports.
     unnotified = finishing.notify_orphaned_finishes(
         incus,
