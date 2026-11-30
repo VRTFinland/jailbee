@@ -88,7 +88,8 @@ from jailbee.update_check import UpdateNotice
 # 61 carries web-specific mount eligibility separately from SSH mount roots.
 # 62 adds explicit sequential/parallel action batch execution.
 # 63 adds persisted user notifications and session question-set observations.
-PROTOCOL = 63
+# 64 adds ``must_match`` to a command question's prompt.
+PROTOCOL = 64
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024

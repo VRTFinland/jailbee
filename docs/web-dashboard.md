@@ -1014,7 +1014,7 @@ Everything else under `remote.web` is the shared
 ## Themes and display profile
 
 Open **Quick settings** from the **⋮** menu at the right edge of the title bar on any page.
-It starts with theme, palette and scale buttons, then daily navigation, with
+It starts with theme and scale buttons, then daily navigation, with
 **Settings** and **Keyboard shortcuts** rows. Front-page and repository menus keep
 the container filter behind their **Show:** row. In the transcript
 reader it starts with up to three other live sessions most recently opened on
@@ -1030,10 +1030,10 @@ prompts. A back row or Escape returns to the main menu; Escape there closes it.
 Closing resets the menu. Normal displays scroll long menus; e-ink pages each view
 with whole-row pages, up/down buttons, PageUp/PageDown and **n**/**m**.
 
-Font sizes, interface scale, theme, palette, follow, show thinking, agent context,
+Font sizes, interface scale, theme, follow, show thinking, agent context,
 device name and log out live in Settings. Theme **Auto** follows the device's
-colour scheme, including changes while the page is open. Palette stays independent
-of theme and display profile; E-ink ignores palette selection. Choosing the E-ink
+colour scheme, including changes while the page is open. JailBee is the only palette (a stored Blue choice from an older
+version is ignored). Choosing the E-ink
 theme also selects the E-ink display profile (page turns without animation, so a
 device whose volume keys send PageUp/PageDown turns pages), and under that profile
 only Light and E-ink are offered; Light with the E-ink profile stays valid and
@@ -1042,7 +1042,7 @@ and code of the last key pressed (kept in memory only) so a device's hardware
 buttons can be checked. Interface scale applies
 to the whole UI independently of the existing text-size settings, with text inputs
 kept at an effective minimum of 16px on coarse pointers. Quick settings also offers
-one-tap theme cycling (Auto, Light, Dark), palette cycling and smaller/larger scale
+one-tap theme cycling (Auto, Light, Dark) and smaller/larger scale
 controls; E-ink remains selectable only in Settings. The desktop default scale is
 90% for a fine primary pointer and 100% for a coarse pointer; a saved choice wins.
 Follow edits the preference for the current display profile: on by default for

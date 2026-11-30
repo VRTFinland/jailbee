@@ -8,8 +8,29 @@ before editing `## Unreleased`.
 
 ## Unreleased
 
+### Changed
+
+- The web dashboard has one colour palette, JailBee. The Blue palette and the
+  palette pickers in Settings and Quick settings are removed; the theme choice
+  (Auto, Light, Dark, E-ink) and the display profile are unchanged, and a
+  previously stored Blue choice is ignored
+  ([#204](https://github.com/VRTFinland/jailbee/issues/204)).
+
 ### Added
 
+- Web dashboard: a command that asks for a value with suggestions shows them
+  in a searchable list, and when the command requires one of them (`git
+  retarget`'s base branch) only a suggestion can be answered; retarget's prompt
+  names the current base. The prompt channel carries `must_match` with a text
+  prompt's completions, and the web protocol is version 30
+  ([#204](https://github.com/VRTFinland/jailbee/issues/204)).
+- Web dashboard: Doctor and Disk usage open their live output in the log dialog
+  as soon as they start; closing it leaves the entry in the notification queue.
+  The server marks such menu items `show_output`
+  ([#204](https://github.com/VRTFinland/jailbee/issues/204)).
+- Web dashboard: drawers and side panels, the notification drawer included, run
+  to the bottom of the page and end above the composer only where one shows
+  ([#204](https://github.com/VRTFinland/jailbee/issues/204)).
 - The web dashboard's container action menus (card, container page and the
   session view's Container submenu) group Autostart, Git, PR, Lifecycle (Restart, Stop, Destroy) and Network
   actions into submenus the way the terminal dashboard does, and repository

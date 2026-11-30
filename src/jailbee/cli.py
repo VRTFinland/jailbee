@@ -6756,7 +6756,10 @@ def retarget(
 
         # Ctrl-C / Esc raises prompting.Cancelled, which Typer reports (exit 1).
         new_base = prompting.ask_text(
-            "base branch", validate=_base_problem, completions=candidates
+            f"base branch (current: {current})" if current else "base branch",
+            validate=_base_problem,
+            completions=candidates,
+            must_match=bool(candidates),
         ).strip()
 
     try:

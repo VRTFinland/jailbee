@@ -35,6 +35,8 @@ class Asked:
     # The terminal draws no "destructive" flag, so only the dashboard side knows it.
     destructive: bool = field(default=False, compare=False)
     detail: str | None = None
+    # The suggestions of a text prompt (the terminal's Tab completion list).
+    completions: tuple[str, ...] | None = None
 
 
 # What the user answers, by question: a bool for a confirmation, an option title for a choice,
@@ -88,6 +90,20 @@ def at_terminal(monkeypatch: pytest.MonkeyPatch, mocker: Any) -> Callable[[Answe
             ticked = answer(item)
             return [c.value for c in choices if c.title in ticked]
 
+        def autocomplete(message: str, choices: Any, **kwargs: Any) -> Any:
+            item = Asked(
+                "text", message, (), kwargs.get("default") or None, completions=tuple(choices)
+            )
+            asked.append(item)
+            return mocker.Mock(ask=lambda: answer(item))
+
+        def text(message: str, **kwargs: Any) -> Any:
+            item = Asked("text", message, (), kwargs.get("default") or None)
+            asked.append(item)
+            return mocker.Mock(ask=lambda: answer(item))
+
+        mocker.patch("questionary.autocomplete", side_effect=autocomplete)
+        mocker.patch("questionary.text", side_effect=text)
         mocker.patch("typer.confirm", side_effect=confirm)
         mocker.patch("questionary.select", side_effect=select)
         mocker.patch("jailbee.tui.checkbox", side_effect=checkbox)
@@ -139,6 +155,7 @@ def at_dashboard(
                 default,
                 p.destructive,
                 p.detail,
+                p.completions,
             )
             asked.append(item)
             reply = answer(item)
@@ -751,3 +768,53 @@ def test_agent_use_asks_the_same_profile_and_tier_questions(mocker, at_terminal,
     assert terminal[0].default == "grok (current)"
     assert dashboard == terminal
     assert t_result == d_result
+
+
+def test_text_with_suggestions_asks_the_same_suggestions(at_terminal, at_dashboard):
+    branches = ["develop", "main", "release"]
+
+    def answer(asked: Asked) -> Any:
+        return "release"
+
+    def run() -> Any:
+        return prompting.ask_text(
+            "base branch (current: main)", validate=lambda t: None, completions=branches
+        )
+
+    terminal, dashboard, t_result, d_result = _both(at_terminal, at_dashboard, answer, run)
+
+    # The terminal draws the label capitalised with a colon; the channel carries the noun.
+    assert [(a.kind, a.completions) for a in terminal] == [("text", tuple(branches))]
+    assert [(a.kind, a.completions) for a in dashboard] == [("text", tuple(branches))]
+    assert (t_result, d_result) == ("release", "release")
+
+
+@pytest.mark.parametrize("surface", ["terminal", "dashboard"])
+def test_must_match_text_re_asks_until_the_answer_is_a_suggestion(
+    surface, at_terminal, at_dashboard
+):
+    replies = iter(["nope", "main"])
+    start = at_terminal if surface == "terminal" else at_dashboard
+    asked = start(lambda _: next(replies))
+
+    result = prompting.ask_text(
+        "base branch", validate=lambda t: None, completions=["develop", "main"], must_match=True
+    )
+
+    assert result == "main"
+    assert len(asked) == 2  # "nope" was refused, not returned
+
+
+def test_must_match_is_carried_over_the_channel_and_not_set_by_default(
+    monkeypatch, request, at_dashboard
+):
+    seen: list[bool] = []
+
+    def handler(p: pc.Prompt) -> Any:
+        seen.append(p.must_match)
+        return "main"
+
+    _open_channel(monkeypatch, request, handler)
+    prompting.ask_text("a", validate=lambda t: None, completions=["main"], must_match=True)
+    prompting.ask_text("b", validate=lambda t: None, completions=["main"])
+    assert seen == [True, False]

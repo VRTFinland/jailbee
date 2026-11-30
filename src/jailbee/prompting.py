@@ -202,6 +202,7 @@ class PromptBackend(Protocol):
         default: str | None,
         completions: Sequence[str] | None,
         clear_shortcut: bool,
+        must_match: bool = False,
         context: PromptContext | None,
         alternative: str | None,
         error: str | None = None,
@@ -283,6 +284,7 @@ class TerminalBackend:
         default: str | None,
         completions: Sequence[str] | None,
         clear_shortcut: bool,
+        must_match: bool = False,
         context: PromptContext | None,
         alternative: str | None,
         error: str | None = None,
@@ -358,6 +360,7 @@ class NonInteractiveBackend:
         default: str | None,
         completions: Sequence[str] | None,
         clear_shortcut: bool,
+        must_match: bool = False,
         context: PromptContext | None,
         alternative: str | None,
         error: str | None = None,
@@ -569,6 +572,7 @@ class ChannelBackend:
         default: str | None,
         completions: Sequence[str] | None,
         clear_shortcut: bool,
+        must_match: bool = False,
         context: PromptContext | None,
         alternative: str | None,
         error: str | None = None,
@@ -580,6 +584,7 @@ class ChannelBackend:
                 noun,
                 default=default,
                 completions=None if completions is None else tuple(completions),
+                must_match=must_match,
                 clear_shortcut=clear_shortcut,
                 context=_wire_context(context),
                 error=error,
@@ -864,13 +869,15 @@ def ask_text(
     is_interactive: Callable[[], bool] | None = None,
     completions: Sequence[str] | None = None,
     clear_shortcut: bool = False,
+    must_match: bool = False,
     context: PromptContext | None = None,
 ) -> str:
     """Resolve a missing free-text value; re-ask while `validate` objects.
 
     `validate` returns an error message, or None when the text is acceptable.
     `completions` are offered for Tab completion; the answer is still free
-    text, so `validate` decides whether it must be one of them.
+    text unless `must_match` is set: then only one of the completions is
+    accepted (a dashboard offers just those; any other text is re-asked).
     `clear_shortcut` offers Ctrl-R and returns "" without validation when
     pressed; ordinary empty submissions are blocked by the text prompt.
 
@@ -884,6 +891,7 @@ def ask_text(
             default=default,
             completions=completions,
             clear_shortcut=clear_shortcut,
+            must_match=must_match,
             context=context,
             alternative=alternative,
             error=error,
@@ -893,6 +901,8 @@ def ask_text(
         if clear_shortcut and answer == "":
             return answer
         problem = validate(answer)
+        if problem is None and must_match and completions and answer.strip() not in completions:
+            problem = f"'{answer}' is not one of the choices"
         if problem is None:
             return answer
         _note(problem)
