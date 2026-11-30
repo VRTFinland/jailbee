@@ -10,7 +10,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from tests.web_fakes import container, repo_group, snapshot_of
-from tests_e2e.flows import log_in_with_pin
+from tests_e2e.flows import log_in_with_pin, open_settings_overlay
 from tests_e2e.server import E2EServer
 from tests_e2e.sessions import SESSION_ID, SESSION_TITLE, SUBAGENT_ID
 
@@ -110,3 +110,62 @@ def test_hidden_title_bar_menu_and_parent_navigation(page: Page, chrome_server: 
         expect(page).to_have_url(f"{chrome_server.url}/#{target}")
         page.evaluate("localStorage.setItem('jailbee.showTitleBar', '0')")
         page.reload()
+
+
+@pytest.mark.parametrize("width", [390, 1280], ids=["phone", "desktop"])
+@pytest.mark.parametrize("theme", ["light", "dark", "eink"])
+def test_settings_overlay_header_stays_topmost_and_opaque_when_scrolled(
+    page: Page, chrome_server: E2EServer, theme: str, width: int
+) -> None:
+    page.set_viewport_size({"width": width, "height": 500})
+    log_in_with_pin(page, chrome_server.url, chrome_server.pin.current)
+    page.evaluate("t => localStorage.setItem('jailbee.theme', t)", theme)
+    page.reload()
+    open_settings_overlay(page)
+    dialog = page.get_by_role("dialog", name="Settings")
+    expect(dialog).to_be_visible()
+    dialog.evaluate("el => { el.scrollTop = 600 }")
+    assert dialog.evaluate("el => el.scrollTop") > 100
+    result = dialog.evaluate(
+        """el => {
+        const header = el.querySelector('.ui-dialog-header');
+        const box = header.getBoundingClientRect();
+        const dialogBox = el.getBoundingClientRect();
+        const ys = [box.top + 1, box.top + box.height / 2, box.bottom - 1];
+        const xs = [box.left + 24, box.left + box.width / 2, box.right - 24]; // clear of rounded corners
+        const covered = ys.flatMap(y => xs.map(x => {
+            const hit = document.elementFromPoint(x, y);
+            return header.contains(hit) || hit === header;
+        }));
+        return {gap: box.top - dialogBox.top, covered};
+    }"""
+    )
+    assert result["gap"] <= 1.5, result  # the dialog's own 1px border
+    assert all(result["covered"]), result
+
+
+@pytest.mark.parametrize("theme", ["light", "dark", "eink"])
+def test_settings_title_bar_stays_topmost_and_opaque_when_scrolled(
+    page: Page, chrome_server: E2EServer, theme: str
+) -> None:
+    page.set_viewport_size({"width": 390, "height": 600})
+    log_in_with_pin(page, chrome_server.url, chrome_server.pin.current)
+    page.evaluate("t => localStorage.setItem('jailbee.theme', t)", theme)
+    page.goto(f"{chrome_server.url}/#/settings")
+    page.reload()
+    expect(page.get_by_role("heading", name="Settings", exact=True)).to_be_visible()
+    page.evaluate("window.scrollTo(0, 700)")
+    page.wait_for_function("window.scrollY > 300")
+    result = page.evaluate(
+        """() => {
+        const bar = document.querySelector('.title-bar');
+        const box = bar.getBoundingClientRect();
+        const probes = [box.left + 8, box.left + box.width / 2, box.right - 8].map(
+            x => document.elementFromPoint(x, box.top + box.height / 2));
+        const fill = getComputedStyle(bar).backgroundColor;
+        return {top: box.top, topmost: probes.map(el => bar.contains(el)), fill};
+    }"""
+    )
+    assert result["top"] == 0
+    assert all(result["topmost"]), result
+    assert not result["fill"].startswith("rgba(") or result["fill"].endswith(", 1)"), result
