@@ -107,7 +107,9 @@ def prune_argv() -> list[str]:
 class RepoExtras:
     """The repo-menu entries this module adds, already filtered by the SSH policy.
 
-    ``diagnostics`` becomes the ``Diagnostics →`` submenu, omitted when empty.
+    ``diagnostics`` lands in the ``Diagnostics →`` submenu by verb (see
+    ``menus._REPOSITORY_GROUPS``), omitted when empty; a new diagnostics leaf
+    needs its verb added there.
     """
 
     apply: Leaf | None

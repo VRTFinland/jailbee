@@ -113,7 +113,6 @@ def test_sections_describe_every_used_path_and_its_ancestors() -> None:
     menus = _rich_menus()
     sections = {s["path"]: s for s in menus["sections"]}
     used = {i["section"] for leaves in menus["containers"].values() for i in flat_items(leaves)}
-    used |= {i["section"] for leaves in menus["repositories"].values() for i in leaves}
     used |= {i["section"] for leaves in menus["repositories"].values() for i in flat_items(leaves)}
     used |= {i["section"] for i in menus["global_actions"]}
     for path in used - {""}:
