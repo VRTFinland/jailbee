@@ -52,7 +52,6 @@ SECTIONS: tuple[SectionSpec, ...] = (
     _spec("More/Services", "service", "submenu"),
     _spec("More/Mounts", "mount", "submenu"),
     _spec("More/Orchestration", "orchestration", "submenu"),
-    _spec("More/Autostart", "autostart", "submenu"),
     _spec("More/Settings", "settings", "group", ""),
     _spec("Lifecycle", "lifecycle", "group", ""),
 )
@@ -145,10 +144,6 @@ _MORE_GROUPS = {
     "mount": "Mounts",
     "unmount": "Mounts",
     "orchestration": "Orchestration",
-    "autostart-profile": "Autostart",
-    "autostart-rerun": "Autostart",
-    "autostart-status": "Autostart",
-    "autostart-cancel": "Autostart",
 }
 
 _OPEN_VERBS = frozenset(
@@ -166,7 +161,11 @@ _OPEN_VERBS = frozenset(
 
 def section(verb: str) -> str:
     """The container menu section path of ``verb``."""
-    if verb in _OPEN_VERBS:
+    from jailbee.dashboard.menus import autostart_verb
+
+    # Autostart leaves are grouped as ``Autostart →``; sorting them with the
+    # Open entries puts the group right after the job entries, as the terminal does.
+    if verb in _OPEN_VERBS or autostart_verb(verb) is not None:
         return "Open"
     if verb == "extra:restart-with":
         return "Lifecycle"
@@ -344,14 +343,15 @@ _PREFIX_ICONS: tuple[tuple[str, str], ...] = (
     ("apps ", "launch"),
 )
 
-# The icon of each terminal group the container menu nests (labels without the
-# terminal's " →" arrow, which the browser draws itself).
+# The icon of each terminal group the container and repository menus nest
+# (labels without the terminal's " →" arrow, which the browser draws itself).
 GROUP_ICONS: dict[str, str] = {
     "Launch": "launch",
     "Git": "git",
     "PR": "pull-request",
     "Network": "network",
     "Autostart": "autostart",
+    "Diagnostics": "doctor",
 }
 
 

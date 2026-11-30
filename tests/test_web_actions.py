@@ -341,7 +341,8 @@ def test_existing_grant_mount_and_autostart_narrowing_remain_independently_permi
         items = flat_items(receive(ws, "action_menus")["containers"]["alpha-one"])
         expected = {
             "Unmount aws": ["unmount", "--", "aws", "alpha-one"],
-            "Cancel autostart…": ["autostart", "cancel", "alpha-one"],
+            # Inside Autostart →, which labels its leaves as the terminal does.
+            "Cancel…": ["autostart", "cancel", "alpha-one"],
             "Revoke orchestration": ["orchestrate", "revoke", "--", "alpha-one"],
             "Save orchestration profile…": ["orchestrate", "profile", "save", "alpha-one"],
             "Adopt container…": ["orchestrate", "adopt", "alpha-one"],
@@ -401,7 +402,7 @@ def test_extra_lifecycle_autostart_and_memory_are_reachable_and_allowlist_filter
             "Restart with…": ["restart", "--choose-options", "alpha-one"],
             "Profile…": ["autostart", "profile", "--choose", "alpha-one"],
             "Re-run…": ["autostart", "run", "alpha-one"],
-            "Autostart status": ["autostart", "status", "alpha-one"],
+            "Status": ["autostart", "status", "alpha-one"],
             "Show memory": ["mem", "--show", "alpha-one"],
         }
         for label, argv in expected.items():
@@ -910,7 +911,7 @@ def test_full_policy_repository_menu_contains_maintenance_but_no_host_editors(ex
         receive(ws, "hello")
         send(ws, "get_action_menus")
         menus = receive(ws, "action_menus")
-        labels = {item["label"] for item in menus["repositories"]["alpha"]}
+        labels = {item["label"] for item in flat_items(menus["repositories"]["alpha"])}
         assert {"New container…", "New from PR…", "Prune stale containers…"} <= labels
         assert ("Doctor" in labels) is not excluded
         assert ("Disk usage" in labels) is not excluded

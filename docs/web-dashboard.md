@@ -322,18 +322,22 @@ explains the switch; the container menu then offers only **Files** and **Session
 
 Open a container card's action menu, or right-click it on desktop, to start a
 permitted action. On the container page the single title bar menu starts with a **Container** submenu holding the same actions. The
-menu opens with **Files**, **Sessions** and **Outbox**, then the **Git**, **PR**
-and **Network** submenus, grouped as in the terminal dashboard (a leaf the
-terminal leaves ungrouped, such as Fork, stays in the menu itself), the **More**
-submenu (snapshots, services, mounts, orchestration, autostart, rename,
-credential group), and Restart, Stop and Destroy last. In a session or chat,
+menu opens with **Files**, **Sessions** and **Outbox**, then the **Autostart**,
+**Git**, **PR** and **Network** submenus, grouped as in the terminal dashboard
+(a leaf the terminal leaves ungrouped, such as Fork, stays in the menu itself;
+**Update and merge from base**, which only the web offers, sits in **Git** next
+to **Update from base**), the **More** submenu (snapshots, services, mounts,
+orchestration, rename, credential group), and Restart, Stop and Destroy last.
+**Autostart** holds Re-run, Status, Cancel and Profile, each when it applies. In a session or chat,
 the ⋮ menu also has a **Container** submenu with the same grouping; it uses the
 card menu's server-owned actions, confirmations and execution path for the
 session's container, and offers only its browser views (Files, Sessions) under a
 read-only policy.
 Repository headings offer repository actions grouped as creating (New container,
-New from PR), configuring (Egress, Agent, Apply), maintenance (Doctor, Disk usage,
-Prune) and Build base image. On the dashboard the ⋮ menu lists **Containers**
+New from PR), configuring (a **Network** submenu with Egress, then Agent and
+Apply), maintenance (a **Diagnostics** submenu with Doctor and Disk usage, then
+Prune) and Build base image; the Network and Diagnostics submenus match the
+terminal dashboard's repository menu. On the dashboard the ⋮ menu lists **Containers**
 (Show, Resume, Stop all), then Notifications, Accounts, Settings, Keyboard
 shortcuts and Help; in a session these global actions move to an **Actions**
 submenu. Resume appears only when recovery candidates exist. Shell, tmux, IDE, browser and app launches, config editors and opening

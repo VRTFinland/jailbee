@@ -9,7 +9,9 @@ import {withDashboardMode} from "../test-http"
 import {updateSettings} from "../settings"
 import RepoView from "./RepoView.vue"
 import {DASHBOARD, Dashboard} from "../dashboard"
-import {orchestrationView} from "../test-fixtures"
+import {MENU_SECTIONS, orchestrationView} from "../test-fixtures"
+import {PROTOCOL_VERSION, type ClientMessage} from "../protocol"
+import type {SocketHandlers} from "../socket"
 
 function jsonResponse(status: number, body: unknown): Response {
     return new Response(JSON.stringify(body), {
@@ -247,5 +249,36 @@ describe("RepoView", () => {
         await wrapper.get('a[href="/"]').trigger("click")
         await flushPromises()
         expect(router.currentRoute.value.name).toBe("front")
+    })
+})
+
+describe("RepoView repository menu", () => {
+    it("draws the server's groups as submenus and runs a nested leaf", async () => {
+        let handlers!: SocketHandlers
+        const sent: ClientMessage[] = []
+        const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send: m => { sent.push(m) }} })
+        dashboard.start()
+        handlers.onConnectionChange?.(true)
+        handlers.onMessage({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, sections: MENU_SECTIONS, repositories: {alpha: [
+            {id: "new-id", label: "New container…", section: "Repository/Create", danger: false},
+            {label: "Network", icon: "network", section: "Repository/Configure", items: [{id: "egress-id", label: "Egress…", section: "", danger: false}]},
+            {id: "agent-id", label: "Agent…", section: "Repository/Configure", danger: false},
+            {label: "Diagnostics", icon: "doctor", section: "Repository/Maintenance", items: [{id: "doctor-id", label: "Doctor", section: "", danger: false}]},
+        ]}})
+        dashboard.state.view = orchestrationView()
+        const {wrapper} = await mountRepo(vi.fn().mockResolvedValue(jsonResponse(200, {sessions: []})), dashboard)
+        await wrapper.get('button[aria-label="Actions for repository alpha"]').trigger("click")
+        await flushPromises()
+        const rows = () => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")]
+        const press = async (label: string) => {
+            rows().find(row => row.textContent?.trim() === label)!.click()
+            await flushPromises()
+        }
+        // Grouped leaves are not top-level rows: they sit in their submenus.
+        expect(rows().map(row => row.textContent?.trim())).toEqual(["New container…", "Network", "Agent…", "Diagnostics"])
+        await press("Diagnostics")
+        await press("Doctor")
+        expect(sent).toContainEqual(expect.objectContaining({type: "run_menu_item", item_id: "doctor-id"}))
+        wrapper.unmount()
     })
 })

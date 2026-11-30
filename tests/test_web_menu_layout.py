@@ -13,6 +13,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from jailbee.config.models_remote import RemoteWebConfig, RemoteWebFilesConfig
+from jailbee.dashboard.model import RepoGroup
 from jailbee.db import get_engine
 from jailbee.lifecycle import ServiceState
 from jailbee.web.app import WebDeps, create_app
@@ -50,6 +51,11 @@ def _rich_menus(*, files: bool = True) -> dict:
     group.autostart_services = ("api",)
     group.autostart_profiles = ("full",)
     group.orchestration_profiles = ("worker",)
+    return menus_for(group, files=files)
+
+
+def menus_for(group: RepoGroup, *, files: bool = True) -> dict:
+    """The ``action_menus`` message a full-command web policy sends for ``group``."""
     factory = FakeSourceFactory(initial=snapshot_of(group))
     deps = WebDeps(
         snapshot_source=factory,
@@ -74,7 +80,11 @@ def test_every_container_repository_and_global_item_carries_a_known_icon_key() -
     containers = menus["containers"]
     items = [
         *(("container", i) for leaves in containers.values() for i in flat_items(leaves)),
-        *(("repository", i) for leaves in menus["repositories"].values() for i in leaves),
+        *(
+            ("repository", i)
+            for leaves in menus["repositories"].values()
+            for i in flat_items(leaves)
+        ),
         *(("global", i) for i in menus["global_actions"]),
     ]
     assert {kind for kind, _ in items} == {"container", "repository", "global"}
@@ -104,6 +114,7 @@ def test_sections_describe_every_used_path_and_its_ancestors() -> None:
     sections = {s["path"]: s for s in menus["sections"]}
     used = {i["section"] for leaves in menus["containers"].values() for i in flat_items(leaves)}
     used |= {i["section"] for leaves in menus["repositories"].values() for i in leaves}
+    used |= {i["section"] for leaves in menus["repositories"].values() for i in flat_items(leaves)}
     used |= {i["section"] for i in menus["global_actions"]}
     for path in used - {""}:
         parts = path.split("/")
@@ -141,7 +152,8 @@ def test_container_menu_follows_the_shared_grouping_order() -> None:
     items = menus["containers"]["alpha-one"]
     top = [i["section"].split("/")[0] if "items" not in i else i["label"] for i in items]
     # "" is the top-level leaves the terminal leaves out of its groups (Fork…).
-    assert _runs(top) == ["Open", "Git", "PR", "Network", "", "More", "Lifecycle"]
+    # Autostart follows the Open entries, as the terminal's follows the job entries.
+    assert _runs(top) == ["Open", "Autostart", "Git", "PR", "Network", "", "More", "Lifecycle"]
     assert [i["label"] for i in items[:3]] == ["Files", "Sessions", "Outbox"]
     leaves = flat_items(items)
     more = [i["section"] for i in leaves if i["section"].startswith("More/")]
@@ -150,7 +162,6 @@ def test_container_menu_follows_the_shared_grouping_order() -> None:
         "More/Services",
         "More/Mounts",
         "More/Orchestration",
-        "More/Autostart",
         "More/Settings",
     ]
     settings = [i["label"] for i in leaves if i["section"] == "More/Settings"]
@@ -211,13 +222,11 @@ def test_repository_menu_is_grouped_create_configure_maintain_base_image() -> No
     for item in items:
         by_section.setdefault(item["section"], []).append(item["label"])
     assert by_section["Repository/Create"] == ["New container…", "New from PR…"]
-    assert by_section["Repository/Configure"][:2] == ["Egress…", "Agent…"]
+    # Egress… sits in the Network group and the diagnostics in theirs, each
+    # group in its leaves' section (see test_web_menu_groups).
+    assert by_section["Repository/Configure"][:2] == ["Network", "Agent…"]
     assert repository_section("apply") == "Repository/Configure"
-    assert by_section["Repository/Maintenance"] == [
-        "Doctor",
-        "Disk usage",
-        "Prune stale containers…",
-    ]
+    assert by_section["Repository/Maintenance"] == ["Diagnostics", "Prune stale containers…"]
     sections = {s["path"]: s for s in menus["sections"]}
     for path in ("Repository/Create", "Repository/Configure", "Repository/Maintenance"):
         assert sections[path]["kind"] == "group"

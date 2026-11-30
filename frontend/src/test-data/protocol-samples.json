@@ -45,6 +45,13 @@
       },
       {
        "danger": false,
+       "icon": "git-merge",
+       "id": "Update and merge from base (git push --merge)",
+       "label": "Update and merge from base (git push --merge)",
+       "section": ""
+      },
+      {
+       "danger": false,
        "icon": "git-diff",
        "id": "Show diff (git diff)",
        "label": "Show diff (git diff)",
@@ -100,13 +107,6 @@
       }
      ],
      "label": "Network"
-    },
-    {
-     "danger": false,
-     "icon": "git-merge",
-     "id": "Update and merge from base (git push --merge)",
-     "label": "Update and merge from base (git push --merge)",
-     "section": ""
     },
     {
      "danger": false,
@@ -266,10 +266,17 @@
      "section": "Repository/Create"
     },
     {
-     "danger": false,
-     "icon": "egress",
-     "id": "Egress…",
-     "label": "Egress…",
+     "icon": "network",
+     "items": [
+      {
+       "danger": false,
+       "icon": "egress",
+       "id": "Egress…",
+       "label": "Egress…",
+       "section": ""
+      }
+     ],
+     "label": "Network",
      "section": "Repository/Configure"
     },
     {
@@ -280,17 +287,24 @@
      "section": "Repository/Configure"
     },
     {
-     "danger": false,
      "icon": "doctor",
-     "id": "Doctor",
-     "label": "Doctor",
-     "section": "Repository/Maintenance"
-    },
-    {
-     "danger": false,
-     "icon": "disk-usage",
-     "id": "Disk usage",
-     "label": "Disk usage",
+     "items": [
+      {
+       "danger": false,
+       "icon": "doctor",
+       "id": "Doctor",
+       "label": "Doctor",
+       "section": ""
+      },
+      {
+       "danger": false,
+       "icon": "disk-usage",
+       "id": "Disk usage",
+       "label": "Disk usage",
+       "section": ""
+      }
+     ],
+     "label": "Diagnostics",
      "section": "Repository/Maintenance"
     },
     {
@@ -358,12 +372,6 @@
     "path": "More/Orchestration"
    },
    {
-    "icon": "autostart",
-    "kind": "submenu",
-    "label": "Autostart",
-    "path": "More/Autostart"
-   },
-   {
     "icon": "settings",
     "kind": "group",
     "label": "",
@@ -425,7 +433,7 @@
    }
   ],
   "type": "action_menus",
-  "v": 28
+  "v": 29
  },
  "action_state": {
   "entries": [
@@ -447,7 +455,7 @@
    }
   ],
   "type": "action_state",
-  "v": 28
+  "v": 29
  },
  "answers": {
   "content_blocks": {
@@ -972,7 +980,7 @@
  },
  "front_page": {
   "type": "front_page",
-  "v": 28,
+  "v": 29,
   "view": {
    "columns": [
     {
@@ -1481,7 +1489,7 @@
    "max_files": 10,
    "max_request_mib": 50
   },
-  "v": 28
+  "v": 29
  },
  "transcript": {
   "agent": "claude",

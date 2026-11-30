@@ -27,6 +27,7 @@ from jailbee.dashboard.menus import (
     actions_for_container,
     global_action_argv,
     global_menu_actions,
+    group_repository_actions,
     repository_action_argv,
     repository_menu_actions,
 )
@@ -199,6 +200,10 @@ class BrowserActions:
                     group: dict[str, Any] = {"label": group_label, "items": nested}
                     if group_label in GROUP_ICONS:
                         group["icon"] = GROUP_ICONS[group_label]
+                    # A container group sits at the menu's top level, like the
+                    # terminal's; a repository group among its leaves' section.
+                    if kind == "repository" and entry.actions:
+                        group["section"] = repository_section(entry.actions[0][1])
                     items.append(group)
                     continue
                 label, verb = entry
@@ -249,7 +254,7 @@ class BrowserActions:
             for name, (views, disabled) in self.view_leaves().items()
         }
         repositories = {
-            prefix: wire("repository", prefix, leaves)
+            prefix: wire("repository", prefix, group_repository_actions(leaves))
             for prefix, leaves in ({} if commands_disabled else self.repositories()).items()
             if leaves
         }

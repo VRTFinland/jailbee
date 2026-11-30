@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 28
+export const PROTOCOL_VERSION = 29
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent'
 export interface UserNotification {
@@ -72,7 +72,8 @@ export interface OpenAgentSession {type: "open_agent_session"; v: number; reques
 /** `icon` is a stable icon key (see `components/ui/menu-icons.json`); unknown keys render without an icon. */
 export interface ActionMenuItem {id: string; label: string; section: string; danger: boolean; icon?: string; disabled?: boolean; view?: 'accounts' | 'notifications' | 'help' | 'egress' | 'files' | 'sessions'}
 /** A labelled group of leaves (the terminal dashboard's Git, PR, Network groups); drawn as a submenu. `icon` is an icon key. */
-export interface ActionMenuGroup {label: string; icon?: string; items: ActionMenuItem[]}
+/** A labelled group of leaves; `section` (repository menus) places it among that section's leaves, else it sits at the top level. */
+export interface ActionMenuGroup {label: string; icon?: string; section?: string; items: ActionMenuItem[]}
 /** A menu entry the server sends: an action leaf or a group of leaves. */
 export type ActionMenuEntry = ActionMenuItem | ActionMenuGroup
 /** How a slash-separated item `section` path renders: an inline group (heading, dividers) or a submenu. */

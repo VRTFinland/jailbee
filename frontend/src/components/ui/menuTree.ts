@@ -35,22 +35,25 @@ function leafEntry(member: ActionMenuItem): MenuItem {
     return {value: member.id, label: member.label, icon: menuIcon(member.icon), variant: member.danger ? "danger" : undefined, ...(member.disabled ? {disabled: true} : {})}
 }
 
-/** The menu tree of a server menu: a group is a submenu of its leaves; sectioned leaves around it keep the section tree. */
+/**
+ * The menu tree of a server menu: a group is a submenu of its leaves, placed
+ * in its `section` like a leaf (the top level when it names none); sectioned
+ * leaves around it keep the section tree.
+ */
 export function actionMenuEntries(items: readonly ActionMenuEntry[], sections: MenuSection[] = []): MenuEntry[] {
     const specs = new Map(sections.map(section => [section.path, section]))
     function level(members: readonly ActionMenuEntry[], prefix: string): MenuEntry[] {
-        const entries: (MenuEntry | {path: string; members: ActionMenuItem[]})[] = []
-        const buckets = new Map<string, ActionMenuItem[]>()
+        const entries: (MenuEntry | {path: string; members: ActionMenuEntry[]})[] = []
+        const buckets = new Map<string, ActionMenuEntry[]>()
         for (const member of members) {
-            if (isGroup(member)) {
-                entries.push({kind: "submenu", label: member.label, icon: menuIcon(member.icon), items: member.items.map(leafEntry)})
+            const section = member.section ?? ""
+            if (section === prefix) {
+                entries.push(isGroup(member)
+                    ? {kind: "submenu", label: member.label, icon: menuIcon(member.icon), items: member.items.map(leafEntry)}
+                    : leafEntry(member))
                 continue
             }
-            if (member.section === prefix) {
-                entries.push(leafEntry(member))
-                continue
-            }
-            const rest = prefix ? member.section.slice(prefix.length + 1) : member.section
+            const rest = prefix ? section.slice(prefix.length + 1) : section
             const path = prefix ? `${prefix}/${rest.split("/")[0]}` : rest.split("/")[0]!
             if (!buckets.has(path)) {
                 buckets.set(path, [])
