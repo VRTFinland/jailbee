@@ -3044,3 +3044,148 @@ def test_recreated_namesake_never_receives_old_spool_or_executes_finish(
     rig.tick(broker_state.BrokerMemory())
     assert rig.store.unacked("uuid-new") == []
     complete.assert_not_called()
+
+
+# -- obsolete broker-written blocked notices after a restart (#198) --------------
+
+
+def _seed_stale_notices(rig: Rig) -> None:
+    """The orchestrator inbox of a child whose previous agent run exited."""
+    from jailbee.orchestration import outbox
+    from jailbee.orchestration.state import pending_dir
+
+    exit_body = "[jailbee] the agent `claude` exited with status 0 without accepted done"
+    rows: list[dict[str, Any]] = [
+        {"id": "h-exit", "from": "kid", "kind": "blocked", "body": exit_body,
+         "in_reply_to": "s1", "broker_generated": True},
+        {"id": "h-legacy", "from": "kid", "kind": "blocked", "body": exit_body,
+         "in_reply_to": "s1"},
+        {"id": "h-cb", "from": "kid", "kind": "blocked", "body": "need net", "origin_id": "b1"},
+        {"id": "h-note", "from": "kid", "kind": "note", "body": "paused", "origin_id": "n1"},
+        {"id": "h-q", "from": "kid", "kind": "question", "body": "which?", "origin_id": "q1"},
+        {"id": "h-other", "from": "sib", "kind": "blocked", "body": exit_body,
+         "broker_generated": True},
+    ]  # fmt: skip
+    for row in rows:
+        rig.store.insert_item(
+            "orch-uuid", "proj-orch", {"version": 1, "type": "message", **row}, now=1.0
+        )
+    directory = pending_dir(rig.root, "proj-orch")
+    directory.mkdir(parents=True, exist_ok=True)
+    for ident, extra in (("p-exit", {"broker_generated": True}), ("p-cb", {"origin_id": "b2"})):
+        outbox.save_pending(
+            directory / f"20261025T000000Z-00000000-{ident}.json",
+            {"version": 1, "id": ident, "type": "message", "from": "kid", "kind": "blocked",
+             "body": exit_body, **extra},
+            recipient_uuid="orch-uuid",
+        )  # fmt: skip
+
+
+def _unread_ids(rig: Rig) -> list[str]:
+    return [item.id for item in rig.store.unacked("orch-uuid")]
+
+
+def _parked_acked(rig: Rig) -> dict[str, bool]:
+    from jailbee.orchestration import outbox
+    from jailbee.orchestration.state import pending_dir
+
+    return {
+        str(p.item["id"]): p.acked
+        for p in (
+            outbox.load_pending(path) for path in pending_dir(rig.root, "proj-orch").glob("*.json")
+        )
+    }
+
+
+@pytest.mark.parametrize(
+    "kind,agent_only,alive,settled",
+    [
+        ("restart", False, True, True),
+        ("restart", True, True, True),
+        ("restart", False, False, False),  # the restarted agent died: nothing settles
+        ("spawn", False, True, False),
+    ],
+)
+def test_confirmed_restart_acknowledges_previous_runs_broker_blocked(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, kind, agent_only, alive, settled
+) -> None:
+    from datetime import timedelta
+
+    from jailbee.orchestration import agent_watch
+
+    entry = watch.WatchEntry(
+        "r1",
+        "proj-kid",
+        kind,
+        NOW.isoformat(),
+        supervise=True,
+        agent_only=agent_only,
+        ready_since=(NOW - timedelta(seconds=5)).isoformat(),
+        live_since=(NOW - timedelta(seconds=5)).isoformat(),
+    )
+    watch.save_watch(rig.root, {"proj-orch": [entry]})
+    orch = _orch()
+    orch["config"]["volatile.uuid"] = "orch-uuid"
+    rig.incus.list_containers.return_value = [orch, _child()]
+    monkeypatch.setattr(broker, "has_pending", lambda root, full: False)
+    monkeypatch.setattr(watch, "read_jobs", lambda: {})
+    monkeypatch.setattr(broker_replies, "has_container_jailbee", lambda *a: True)
+    monkeypatch.setattr(
+        agent_watch,
+        "probe",
+        lambda *a, **k: agent_watch.AgentStatus(alive, "claude", rc=None if alive else 0),
+    )
+    monkeypatch.setattr(agent_watch, "output_tail", lambda *a, **k: "")
+    _seed_stale_notices(rig)
+    rig.tick()
+    states = [s.state for _, s in rig.statuses()]
+    assert states == (["done"] if alive else ["failed"])
+    stale = ["h-exit", "h-legacy"]
+    kept = ["h-cb", "h-note", "h-q", "h-other"]
+    if settled:
+        assert _unread_ids(rig) == kept
+        assert _parked_acked(rig) == {"p-exit": True, "p-cb": False}
+    else:
+        assert _unread_ids(rig) == [*stale, *kept]
+        assert _parked_acked(rig) == {"p-exit": False, "p-cb": False}
+
+
+def test_blocked_from_the_restarted_run_stays_unread(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from datetime import timedelta
+
+    from jailbee.orchestration import agent_watch
+
+    entry = watch.WatchEntry(
+        "r1",
+        "proj-kid",
+        "restart",
+        NOW.isoformat(),
+        supervise=True,
+        ready_since=(NOW - timedelta(seconds=5)).isoformat(),
+        live_since=(NOW - timedelta(seconds=5)).isoformat(),
+    )
+    watch.save_watch(rig.root, {"proj-orch": [entry]})
+    orch = _orch()
+    orch["config"]["volatile.uuid"] = "orch-uuid"
+    rig.incus.list_containers.return_value = [orch, _child()]
+    monkeypatch.setattr(broker, "has_pending", lambda root, full: False)
+    monkeypatch.setattr(watch, "read_jobs", lambda: {})
+    monkeypatch.setattr(broker_replies, "has_container_jailbee", lambda *a: True)
+    monkeypatch.setattr(
+        agent_watch, "probe", lambda *a, **k: agent_watch.AgentStatus(True, "claude")
+    )
+    monkeypatch.setattr(agent_watch, "idle_signal", lambda *a, **k: None)
+    rig.tick()
+    assert _watches(rig)[0].confirmed
+    # The new run's agent exits later: its notice must reach the orchestrator.
+    rig.store.insert_item(
+        "orch-uuid",
+        "proj-orch",
+        {"version": 1, "type": "message", "id": "h-new-exit", "from": "kid",
+         "kind": "blocked", "body": "[jailbee] the agent exited", "broker_generated": True},
+        now=2.0,
+    )  # fmt: skip
+    broker.tick(rig.incus, root=rig.root, journal=rig.journal, now=NOW + timedelta(seconds=30))
+    assert _unread_ids(rig) == ["h-new-exit"]

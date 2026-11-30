@@ -875,3 +875,103 @@ def test_same_sha_done_with_open_dangling_gitlinks_imports_again(
     msg = rig.insert_store.call_args.args[2]
     assert msg.imported_sha == SHA and msg.on_done == "destroy"
     assert out.state == "done" and "will be destroyed" in out.detail
+
+
+def _seed_child_notices(tmp_path: Path) -> None:
+    """Realistic stored rows of an orchestrator inbox before the child's done."""
+    from jailbee.orchestration.store import BrokerStore, store_path
+
+    store = BrokerStore(store_path(tmp_path))
+    rows: list[dict[str, Any]] = [
+        # Broker-written agent-exit notice (marked) and one stored before the marker.
+        {
+            "id": "h-exit",
+            "from": "fix-1",
+            "kind": "blocked",
+            "body": "[jailbee] the agent `claude` exited with status 0 without accepted done",
+            "in_reply_to": "spawn-1",
+            "broker_generated": True,
+        },
+        {
+            "id": "h-legacy-exit",
+            "from": "fix-1",
+            "kind": "blocked",
+            "body": "[jailbee] the agent `claude` exited with status 1 without accepted done",
+            "in_reply_to": "spawn-1",
+        },
+        # Child-authored messages, relayed with the child's own manifest id.
+        {"id": "h-cb", "from": "fix-1", "kind": "blocked", "body": "need net", "origin_id": "b1"},
+        {"id": "h-note", "from": "fix-1", "kind": "note", "body": "paused", "origin_id": "n1"},
+        {"id": "h-q", "from": "fix-1", "kind": "question", "body": "which?", "origin_id": "q1"},
+        # Another child's agent-exit notice.
+        {
+            "id": "h-other",
+            "from": "fix-2",
+            "kind": "blocked",
+            "body": "[jailbee] the agent exited",
+            "broker_generated": True,
+        },
+    ]
+    for row in rows:
+        store.insert_item(
+            "uuid-orch",
+            "myrepo-orch",
+            {"version": 1, "type": "message", **row},
+            now=1.0,
+        )
+
+
+@pytest.mark.parametrize("queued", [False, True])
+def test_accepted_done_acknowledges_the_childs_broker_blocked_notices(
+    tmp_path: Path, mocker: MockerFixture, queued: bool
+) -> None:
+    from dataclasses import replace
+
+    from jailbee.orchestration import finishing
+    from jailbee.orchestration.store import BrokerStore, store_path
+
+    rig = _make(tmp_path, mocker, orch_running=not queued)
+    mocker.stop(rig.insert_store)  # real sqlite insert
+    _seed_child_notices(tmp_path)
+    out = messages.handle_message(rig.ctx, _done())
+    store = BrokerStore(store_path(tmp_path))
+    if queued:
+        assert out.state == "queued"
+        # Parked: nothing is settled before the done reaches the inbox.
+        assert store.get("uuid-orch", "h-exit").acked_at is None
+        orch = replace(rig.ctx.nodes["myrepo-orch"], running=True)
+        rig.ctx.sender = orch
+        rig.ctx.nodes = {**rig.ctx.nodes, orch.full: orch}
+        outbox.flush_pending(
+            rig.incus,
+            tmp_path,
+            orch.full,
+            uid=None,
+            finish=finishing.flush_callback(rig.ctx),
+            recipient_uuid="uuid-orch",
+        )
+    else:
+        assert out.state == "done"
+    unread = [(s.id, s.item.get("kind")) for s in store.unacked("uuid-orch")]
+    assert [ident for ident, _ in unread[:-1]] == ["h-cb", "h-note", "h-q", "h-other"]
+    assert unread[-1][1] == "done"
+    assert store.get("uuid-orch", "h-exit").acked_at is not None
+    assert store.get("uuid-orch", "h-legacy-exit").acked_at is not None
+
+
+def test_retried_done_insert_leaves_later_broker_blocked_unread(
+    tmp_path: Path, mocker: MockerFixture
+) -> None:
+    from jailbee.orchestration.store import BrokerStore, store_path
+
+    rig = _make(tmp_path, mocker)
+    mocker.stop(rig.insert_store)
+    assert messages.handle_message(rig.ctx, _done()).state == "done"
+    store = BrokerStore(store_path(tmp_path))
+    [done_row] = store.unacked("uuid-orch")
+    _seed_child_notices(tmp_path)  # a new run's notices, after the done
+    # A crash-safe retry inserts the same done again (already stored).
+    assert outbox.insert_into_store(
+        tmp_path, "myrepo-orch", done_row.item, recipient_uuid="uuid-orch"
+    )
+    assert store.get("uuid-orch", "h-exit").acked_at is None

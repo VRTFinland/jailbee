@@ -1,4 +1,9 @@
-"""Durable post-destroy acknowledgement of obsolete child idle notices."""
+"""Durable post-destroy acknowledgement of a child's obsolete broker notices.
+
+A destroyed child can no longer act on its `idle` notices or on the `blocked`
+notices the broker wrote for it (agent exit, API error). Child-authored
+messages stay unread.
+"""
 
 from __future__ import annotations
 
@@ -21,6 +26,15 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 
+def obsolete_notice(item: Mapping[str, object]) -> bool:
+    """A notice that goes stale with its child: `idle`, or a broker-written `blocked`."""
+    from jailbee.orchestration.protocol import is_broker_blocked
+
+    return (item.get("type") == "message" and item.get("kind") == "idle") or is_broker_blocked(
+        item
+    )
+
+
 def prepare(ctx: ActionContext, child: Node) -> Path | None:
     """Persist intent before the irreversible destroy; missing identity cannot be guessed."""
     uuid = ctx.sender.config.get("volatile.uuid")
@@ -37,7 +51,7 @@ def prepare(ctx: ActionContext, child: Node) -> Path | None:
     ids = {
         row.id
         for row in BrokerStore(store_path(ctx.root)).unacked(uuid)
-        if row.type == "message" and row.kind_or_state == "idle" and row.from_name == child.short
+        if row.from_name == child.short and obsolete_notice(row.item)
     }
     pending: list[str] = []
     for entry in pending_dir(ctx.root, ctx.sender.full).glob("*.json"):
@@ -47,8 +61,7 @@ def prepare(ctx: ActionContext, child: Node) -> Path | None:
             continue
         if (
             parked.recipient_uuid == uuid
-            and parked.item.get("type") == "message"
-            and parked.item.get("kind") == "idle"
+            and obsolete_notice(parked.item)
             and parked.item.get("from") == child.short
             and isinstance(parked.item.get("id"), str)
         ):

@@ -432,12 +432,16 @@ class InboxMessage(BaseModel):
     autostart_profile: str | None = None
     services: list[str] | None = None
     on_done_reason: str | None = None
+    # True on a notice the broker writes on a supervised child's behalf (agent
+    # exit, API error, idle); such a notice is obsolete once the child is gone,
+    # finished or restarted. Child-authored messages never carry it.
+    broker_generated: bool | None = None
 
     @model_serializer(mode="wrap")
     def _serialize(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         result: dict[str, Any] = handler(self)
         # Absent rather than null when unset, so older readers see no new key.
-        for key in ("merged_head", "origin_id"):
+        for key in ("merged_head", "origin_id", "broker_generated"):
             if getattr(self, key) is None:
                 result.pop(key, None)
         return result
@@ -448,6 +452,17 @@ class InboxMessage(BaseModel):
         if value is not None and not re.fullmatch(r"[0-9a-f]{40}", value):
             raise ValueError("merged_head must be a 40-character lowercase commit id")
         return value
+
+
+def is_broker_blocked(item: Mapping[str, object]) -> bool:
+    """A `blocked` the broker wrote for a child (agent exit, API error), not one it sent.
+
+    Rows stored before the `broker_generated` marker fall back to "no
+    `origin_id`": every message relayed from a child carries one.
+    """
+    if item.get("type") != "message" or item.get("kind") != "blocked":
+        return False
+    return item.get("broker_generated") is True or not item.get("origin_id")
 
 
 class PendingFinish(BaseModel):

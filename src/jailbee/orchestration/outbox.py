@@ -13,7 +13,12 @@ from typing import TYPE_CHECKING, Literal
 from pydantic import ValidationError
 
 from jailbee.incus import IncusError
-from jailbee.orchestration.protocol import FINISH_SUFFIX, PendingFinish, inbox_file_name_for
+from jailbee.orchestration.protocol import (
+    FINISH_SUFFIX,
+    PendingFinish,
+    inbox_file_name_for,
+    is_broker_blocked,
+)
 from jailbee.orchestration.state import atomic_write_text, pending_dir
 
 if TYPE_CHECKING:
@@ -130,6 +135,13 @@ def insert_into_store(
     broker_store.insert_item(recipient_uuid, full, data, now=now, acked=acked)
     if acked:
         broker_store.ack(recipient_uuid, str(data["id"]), now=now)
+    if data.get("type") == "message" and data.get("kind") == "done":
+        # An accepted done makes the child's earlier agent-exit notices obsolete.
+        sender = data.get("from")
+        if isinstance(sender, str) and sender:
+            broker_store.ack_broker_blocked(
+                recipient_uuid, sender, before_id=str(data["id"]), now=now
+            )
     return True  # An already-inserted id is delivered too (crash-safe retry).
 
 
@@ -200,7 +212,8 @@ def settle_child_idle(
     pending_names: frozenset[str],
     ids: frozenset[str],
 ) -> None:
-    """A destroyed child can no longer act on its waiting-for-input notices."""
+    """A destroyed child can no longer act on its idle or broker-written blocked notices."""
+    from jailbee.orchestration.idle_cleanup import obsolete_notice
     from jailbee.orchestration.store import BrokerStore, store_path
 
     if not recipient_uuid:
@@ -219,8 +232,7 @@ def settle_child_idle(
         if (
             pending.recipient_uuid == recipient_uuid
             and not pending.acked
-            and item.get("type") == "message"
-            and item.get("kind") == "idle"
+            and obsolete_notice(item)
             and item.get("from") == child
         ):
             save_pending(
@@ -230,6 +242,55 @@ def settle_child_idle(
                 completed=pending.completed,
                 acked=True,
             )
+
+
+def settle_broker_blocked(
+    root: Path,
+    recipient_full: str,
+    child: str,
+    *,
+    recipient_uuid: str | None,
+    now: datetime,
+) -> None:
+    """Acknowledge `child`'s broker-written `blocked` notices, stored or parked.
+
+    Child-authored messages are left unread. Best effort: a store or spool
+    failure is logged and leaves the notices unread, never fails the caller.
+    """
+    from jailbee.orchestration.store import BrokerStore, StoreError, store_path
+
+    if not recipient_uuid:
+        return
+    log = logging.getLogger(__name__)
+    try:
+        BrokerStore(store_path(root)).ack_broker_blocked(
+            recipient_uuid, child, now=now.timestamp()
+        )
+    except StoreError:
+        log.exception("broker: could not settle %s's blocked notices", child)
+    directory = pending_dir(root, recipient_full)
+    if not directory.is_dir():
+        return
+    for path in directory.glob("*.json"):
+        if not _deliverable(path):
+            continue
+        try:
+            pending = load_pending(path)
+            if (
+                pending.recipient_uuid == recipient_uuid
+                and not pending.acked
+                and is_broker_blocked(pending.item)
+                and pending.item.get("from") == child
+            ):
+                save_pending(
+                    path,
+                    pending.item,
+                    recipient_uuid=recipient_uuid,
+                    completed=pending.completed,
+                    acked=True,
+                )
+        except (OSError, ValueError):
+            log.exception("broker: could not settle parked notice %s", path)
 
 
 def acknowledge_delivery(

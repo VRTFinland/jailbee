@@ -627,13 +627,54 @@ class BrokerStore:
             return row is not None
 
     def ack_child_idle(self, uuid: str, child: str, *, ids: frozenset[str], now: float) -> None:
-        """Settle the pre-destroy snapshot, even if a parked item arrived later."""
+        """Settle the pre-destroy snapshot, even if a parked item arrived later.
+
+        `ids` names the child's obsolete `idle` and broker-written `blocked`
+        notices; the kind check keeps a stale snapshot from touching anything else.
+        """
         with self._tx() as con:
             con.executemany(
                 "UPDATE items SET acked_at=? WHERE recipient_uuid=? AND acked_at IS NULL "
-                "AND type='message' AND kind_or_state='idle' AND from_name=? AND id=?",
+                "AND type='message' AND kind_or_state IN ('idle', 'blocked') "
+                "AND from_name=? AND id=?",
                 ((now, uuid, child, ident) for ident in ids),
             )
+
+    def ack_broker_blocked(
+        self, uuid: str, child: str, *, before_id: str | None = None, now: float
+    ) -> list[str]:
+        """Acknowledge `child`'s unread broker-written `blocked` notices, in one transaction.
+
+        With `before_id`, only rows stored before that item (none when it is
+        missing): a retried trigger never settles a later run's notice.
+        Child-authored messages are never touched. Returns the acked ids.
+        """
+        from jailbee.orchestration.protocol import is_broker_blocked
+
+        with self._tx() as con:
+            bound = -1
+            if before_id is not None:
+                row = con.execute(
+                    "SELECT seq FROM items WHERE recipient_uuid=? AND id=?", (uuid, before_id)
+                ).fetchone()
+                if row is None:
+                    return []
+                bound = int(row[0])
+            rows = [
+                _row_item(r)
+                for r in con.execute(
+                    f"SELECT {_ITEM_COLS} FROM items WHERE recipient_uuid=? AND acked_at IS NULL "
+                    "AND type='message' AND kind_or_state='blocked' AND from_name=? "
+                    "AND (? < 0 OR seq<?)",
+                    (uuid, child, bound, bound),
+                ).fetchall()
+            ]
+            ids = [row.id for row in rows if is_broker_blocked(row.item)]
+            con.executemany(
+                "UPDATE items SET acked_at=? WHERE recipient_uuid=? AND id=? AND acked_at IS NULL",
+                ((now, uuid, ident) for ident in ids),
+            )
+        return ids
 
     def ack_ok_statuses(self, uuid: str, *, now: float) -> int:
         """Acknowledge this recipient's unread success statuses in one transaction."""
