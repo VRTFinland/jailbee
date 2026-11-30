@@ -143,7 +143,15 @@ def host_status(system: SystemStatus | None) -> HostStatus | None:
                     )
                 )
             continue
-        kind = {"Mem": "mem", "Swap": "swap", "/": "root"}.get(seg.label, "pool")
+        kind: Literal["mem", "swap", "pool", "root"] = (
+            "mem"
+            if seg.label == "Mem"
+            else "swap"
+            if seg.label == "Swap"
+            else "root"
+            if seg.label == "/"
+            else "pool"
+        )
         segments.append(
             HostSegment(
                 kind=kind,
