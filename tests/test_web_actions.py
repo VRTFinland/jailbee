@@ -1056,6 +1056,51 @@ def test_bulk_intersection_and_one_web_batch_resolve_fresh_targets():
         assert len(factory.only.batches) == 1
 
 
+def test_menu_and_bulk_resolution_runs_off_the_event_loop(mocker):
+    """Resolving menus policy-checks every leaf of every container: seconds of
+    CPU on a large dashboard. It must not run on the event loop, where it
+    would stall every other request and socket of the server meanwhile."""
+    import asyncio
+
+    from jailbee.web.actions import BrowserActions
+
+    on_loop: dict[str, bool] = {}
+
+    def spy(name):
+        original = getattr(BrowserActions, name)
+
+        def wrapper(self, *args):
+            try:
+                asyncio.get_running_loop()
+                on_loop[name] = True
+            except RuntimeError:
+                on_loop[name] = False
+            return original(self, *args)
+
+        mocker.patch.object(BrowserActions, name, wrapper)
+
+    for name in ("menus", "bulk_menu", "run_bulk"):
+        spy(name)
+    deps = WebDeps(
+        snapshot_source=FakeSourceFactory(initial=snapshot("alpha-one")),
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        assert receive(ws, "action_menus")["containers"]["alpha-one"]
+        send(ws, "get_bulk_actions", request_id="menu", targets=["alpha-one"])
+        receive(ws, "bulk_actions")
+        send(ws, "run_bulk_action", request_id="run", verb="restart", targets=["missing"])
+        receive(ws, "action_rejected")
+    assert on_loop == {"menus": False, "bulk_menu": False, "run_bulk": False}
+
+
 def test_bulk_git_runs_once_per_repository_and_routes_every_child_question_to_its_tab():
     from jailbee.prompt_channel import Prompt
     from jailbee.state_service.protocol import ActionEntry, ActionQuestion

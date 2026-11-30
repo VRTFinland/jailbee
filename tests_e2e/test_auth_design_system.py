@@ -27,9 +27,20 @@ def appearance(control: Locator) -> dict[str, Any]:
     )
 
 
-@pytest.mark.parametrize("view", ["login", "setup"])
-@pytest.mark.parametrize("theme", ["light", "dark", "eink"])
-@pytest.mark.parametrize("width", [390, 1280])
+# Every view meets every theme (each a token set of its own). The auth views
+# and their form primitives have no width breakpoint, so width only bounds
+# the overflow check: each theme runs once at phone and once at desktop width.
+@pytest.mark.parametrize(
+    ("view", "theme", "width"),
+    [
+        ("login", "light", 390),
+        ("login", "dark", 1280),
+        ("login", "eink", 390),
+        ("setup", "light", 1280),
+        ("setup", "dark", 390),
+        ("setup", "eink", 1280),
+    ],
+)
 def test_auth_controls_match_the_gallery(
     make_server: Callable[..., E2EServer],
     page: Page,

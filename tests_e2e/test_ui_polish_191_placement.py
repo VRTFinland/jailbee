@@ -1,4 +1,10 @@
-"""Phone visual viewport placement in real Chrome."""
+"""Phone visual viewport placement in real Chrome.
+
+Phone widths share one placement path (the dialogs' only breakpoint is 48rem),
+so the phone cases use the tightest, 320 px. Root zoom is one division in
+`viewportPlacement.ts`; the maximized cases pair each width and placement
+with a zoom below and above 1.
+"""
 
 import pytest
 from playwright.sync_api import Page, expect
@@ -7,10 +13,8 @@ from tests_e2e.server import E2EServer
 
 
 @pytest.mark.parametrize("scale", [0.8, 1, 1.2])
-@pytest.mark.parametrize("width", [320, 390, 430])
-def test_quick_settings_stays_in_zoomed_visual_viewport(
-    logged_in: Page, width: int, scale: float
-) -> None:
+def test_quick_settings_stays_in_zoomed_visual_viewport(logged_in: Page, scale: float) -> None:
+    width = 320
     page = logged_in
     page.set_viewport_size({"width": width, "height": 844})
     page.goto(page.url.split("#")[0])
@@ -32,8 +36,8 @@ def test_quick_settings_stays_in_zoomed_visual_viewport(
     assert geometry["bottom"] <= geometry["y"] + geometry["height"], geometry
 
 
-@pytest.mark.parametrize("width", [320, 390, 430])
-def test_details_stays_visible_when_zoomed(logged_in: Page, server: E2EServer, width: int) -> None:
+def test_details_stays_visible_when_zoomed(logged_in: Page, server: E2EServer) -> None:
+    width = 320
     from tests.web_fakes import container, repo_group, snapshot_of
 
     page = logged_in
@@ -56,7 +60,9 @@ def test_details_stays_visible_when_zoomed(logged_in: Page, server: E2EServer, w
     assert geometry["bottom"] <= geometry["y"] + geometry["height"], geometry
 
 
-@pytest.mark.parametrize("width", [320, 390, 430])
+# At 320 px the 22rem menu must be clamped into the 280 px keyboard viewport;
+# at 430 px it fits unclamped.
+@pytest.mark.parametrize("width", [320, 430])
 def test_quick_settings_fits_simulated_keyboard_viewport(logged_in: Page, width: int) -> None:
     page = logged_in
     page.set_viewport_size({"width": width, "height": 844})
@@ -84,9 +90,10 @@ def test_quick_settings_fits_simulated_keyboard_viewport(logged_in: Page, width:
     assert box["y"] + box["height"] <= 205
 
 
-@pytest.mark.parametrize("scale", [0.8, 0.9, 1.2])
-@pytest.mark.parametrize("placement", ["drawer", "sheet"])
-@pytest.mark.parametrize("width", [390, 1280])
+@pytest.mark.parametrize(
+    ("width", "placement", "scale"),
+    [(390, "drawer", 0.8), (390, "sheet", 1.2), (1280, "drawer", 1.2), (1280, "sheet", 0.8)],
+)
 def test_maximized_dialog_fills_scaled_viewport(
     logged_in: Page, scale: float, placement: str, width: int
 ) -> None:
@@ -108,10 +115,8 @@ def test_maximized_dialog_fills_scaled_viewport(
         assert abs(box["y"]) < 2
 
 
-@pytest.mark.parametrize("scale", [0.8, 0.9, 1.2])
-def test_maximized_details_fills_scaled_viewport(
-    logged_in: Page, server: E2EServer, scale: float
-) -> None:
+def test_maximized_details_fills_scaled_viewport(logged_in: Page, server: E2EServer) -> None:
+    scale = 0.9
     from tests.web_fakes import container, repo_group, snapshot_of
 
     page = logged_in
