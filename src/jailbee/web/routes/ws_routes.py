@@ -326,11 +326,13 @@ async def _receive(
                     # Menu resolution policy-checks every leaf of every
                     # container: seconds of CPU on a large dashboard, which
                     # must not stall the event loop (every request and socket).
-                    await outbox.send(
-                        await run_in_threadpool(actions.run_bulk, message)
-                        if isinstance(message, RunBulkAction)
-                        else await run_in_threadpool(actions.bulk_menu, message)
-                    )
+                    if isinstance(message, RunBulkAction):
+                        actions.choosing()
+                        started = await run_in_threadpool(actions.run_bulk, message)
+                        actions.record(started)
+                        await outbox.send(started)
+                    else:
+                        await outbox.send(await run_in_threadpool(actions.bulk_menu, message))
                 elif isinstance(message, (GetActionMenus, RunMenuItem)):
                     if not await authorized():
                         return
@@ -339,7 +341,10 @@ async def _receive(
                         # Disabled means no action data, not a list of dead controls.
                         await outbox.send(menu_result, exclude_none=True)
                     else:
-                        await outbox.send(await run_in_threadpool(actions.run, message))
+                        actions.choosing()
+                        started = await run_in_threadpool(actions.run, message)
+                        actions.record(started)
+                        await outbox.send(started)
                 elif isinstance(message, (GetCardSettings, SetCardSettings)):
                     if not await authorized():
                         return

@@ -420,6 +420,25 @@ class BrowserActions:
             else ["net", "egress", "rm", entry, name]
         )
 
+    def choosing(self) -> None:
+        """A command was chosen. Event loop only, before the run is resolved.
+
+        Choosing a command closes its menu; a fast prompt must not race the
+        browser's overlay-removal observation."""
+        self.attention = self.attention.model_copy(update={"overlay": "none"})
+
+    def record(self, result: ActionStarted | ActionRejected) -> None:
+        """Track the runs a worker thread started. Event loop only.
+
+        `run`, `run_egress` and `run_bulk` resolve and dispatch in a worker
+        thread and leave the connection's run state alone: `updates` iterates
+        it on the loop, so a mutation from the worker could change it mid-loop.
+        """
+        if isinstance(result, ActionStarted):
+            ids = result.entry_ids or [result.entry_id]
+            self.runs.update(dict.fromkeys(ids, result.request_id))
+            self.router.dispatched(ids)
+
     def run_egress(self, message: RunMenuItem) -> ActionStarted | ActionRejected:
         try:
             name, entry = self.egress_choices[message.item_id]
@@ -468,9 +487,6 @@ class BrowserActions:
                     owner_id=self.ctx.hub.source.dashboard_id,
                 )
             )
-            self.runs[entry_id] = message.request_id
-            self.router.dispatched([entry_id])
-            self.attention = self.attention.model_copy(update={"overlay": "none"})
             self.audit("action_run", " ".join(argv))
             return ActionStarted(request_id=message.request_id, entry_id=entry_id)
         except (ValueError, RouteError, RuntimeError, OSError) as exc:
@@ -551,11 +567,6 @@ class BrowserActions:
                 owner_id=self.ctx.hub.source.dashboard_id,
             )
             self.ctx.hub.source.run_action(request)
-            self.runs[entry_id] = message.request_id
-            self.router.dispatched([entry_id])
-            # Choosing a command closes its menu; a fast prompt must not race
-            # the browser's overlay-removal observation.
-            self.attention = self.attention.model_copy(update={"overlay": "none"})
             self.audit("action_run", " ".join(argv))
             return ActionStarted(request_id=message.request_id, entry_id=entry_id)
         except (ValueError, RouteError, RuntimeError, OSError) as exc:
@@ -656,9 +667,6 @@ class BrowserActions:
                 )
             )
             ids = [request.entry_id for request in requests]
-            self.runs.update((entry_id, message.request_id) for entry_id in ids)
-            self.router.dispatched(ids)
-            self.attention = self.attention.model_copy(update={"overlay": "none"})
             for request in requests:
                 self.audit("action_run", " ".join(request.argv))
             return ActionStarted(request_id=message.request_id, entry_id=ids[0], entry_ids=ids)

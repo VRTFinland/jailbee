@@ -1220,3 +1220,55 @@ def test_queue_replay_and_finishing_entry_reach_both_tabs():
             factory.only.push(snapshot("alpha-one", seq=3))
             for ws in (one, two):
                 assert receive(ws, "action_state")["entries"][0]["finished"] is True
+
+
+def test_started_runs_are_recorded_on_the_event_loop_not_in_the_worker(mocker):
+    """A run is resolved and dispatched in a worker thread, but the run state the
+    push loop iterates (its runs, and the question attention) changes only on the
+    event loop: a worker mutating it mid-iteration would raise "dictionary
+    changed size" and silently drop the socket."""
+    from jailbee.web.actions import BrowserActions
+
+    unchanged: dict[str, bool] = {}
+    owners: list[BrowserActions] = []
+
+    def spy(name):
+        original = getattr(BrowserActions, name)
+
+        def wrapper(self, *args):
+            owners.append(self)
+            before = (dict(self.runs), self.attention)
+            result = original(self, *args)
+            unchanged[name] = (dict(self.runs), self.attention) == before
+            return result
+
+        mocker.patch.object(BrowserActions, name, wrapper)
+
+    for name in ("run", "run_bulk"):
+        spy(name)
+    deps = WebDeps(
+        snapshot_source=FakeSourceFactory(initial=snapshot("alpha-one")),
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "question_attention", overlay="other")
+        send(ws, "get_action_menus")
+        items = receive(ws, "action_menus")["containers"]["alpha-one"]
+        restart = next(item for item in items if item["label"] == "Restart")
+        send(ws, "run_menu_item", request_id="one", item_id=restart["id"])
+        single = receive(ws, "action_started")
+        send(ws, "run_bulk_action", request_id="bulk", verb="restart", targets=["alpha-one"])
+        bulk = receive(ws, "action_started")
+    assert unchanged == {"run": True, "run_bulk": True}
+    actions = owners[0]
+    assert actions.runs == {
+        single["entry_id"]: "one",
+        **dict.fromkeys(bulk["entry_ids"], "bulk"),
+    }
+    assert actions.attention.overlay == "none"
