@@ -71,7 +71,10 @@ before editing `## Unreleased`.
   full`, `orchestration: ssh`, host restriction always on), so commands and
   agent chat work out of the box; unset agent chat follows the command switch,
   while an explicit chat setting overrides it. With `remote.web.auth.enabled:
-  false` unset commands and orchestration default off instead
+  false` unset commands and orchestration default off instead. Actions run
+  with the web server's environment, like the terminal dashboard's;
+  `jb remote web enable` records the login `PATH` in the unit, and a dashboard
+  push that would need a credential prompt fails at once with a remedy
   ([#163](https://github.com/VRTFinland/jailbee/issues/163)).
 - The web transcript reader's quick menu offers three recent live sessions on
   this device, an all-live-session list grouped by state with a waiting count,

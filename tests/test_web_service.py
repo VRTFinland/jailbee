@@ -65,6 +65,51 @@ def test_enable_a_second_time_does_not_reload_an_unchanged_unit(
     ]
 
 
+def test_enable_records_the_login_path_so_actions_find_the_users_tools(
+    web_home: Path, mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A systemd user manager starts services with a minimal PATH: without the
+    enabling shell's PATH, a browser-started `jb pr push` finds no `gh` in
+    ~/.local/bin. Values are escaped for systemd's quoting and % specifiers."""
+    from jailbee.web.service import WEB_SERVICE, enable
+
+    monkeypatch.setenv("PATH", '/home/u/.local/bin:/opt/my tools/bin:/x%y:/q"z:/b\\s')
+    mocker.patch("shutil.which", return_value="/usr/local/bin/jailbee")
+    mocker.patch("subprocess.run")
+
+    enable()
+
+    unit = (web_home / ".config" / "systemd" / "user" / WEB_SERVICE).read_text()
+    lines = [line for line in unit.splitlines() if line.startswith("Environment=")]
+    assert lines == ['Environment="PATH=/home/u/.local/bin:/opt/my tools/bin:/x%%y:/q\\"z:/b\\\\s"']
+    service = unit.index("[Service]")
+    assert unit.index(lines[0]) > service
+
+
+def test_enable_restarts_a_running_unit_whose_file_changed(
+    web_home: Path, mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Re-running enable (e.g. after an upgrade, or with a new PATH) must reach a
+    server that is already running; `enable --now` alone leaves it as it was."""
+    from jailbee.web.service import WEB_SERVICE, enable
+
+    _ = web_home
+    mocker.patch("shutil.which", return_value="/usr/local/bin/jailbee")
+    monkeypatch.setenv("PATH", "/old/bin")
+    mocker.patch("subprocess.run")
+    enable()
+    monkeypatch.setenv("PATH", "/new/bin")
+    run = mocker.patch("subprocess.run")
+
+    enable()
+
+    assert [c.args[0] for c in run.call_args_list] == [
+        ["systemctl", "--user", "daemon-reload"],
+        ["systemctl", "--user", "enable", "--now", WEB_SERVICE],
+        ["systemctl", "--user", "try-restart", WEB_SERVICE],
+    ]
+
+
 def test_enable_without_jailbee_on_path_is_an_error(web_home: Path, mocker: MockerFixture) -> None:
     from jailbee.web.service import enable
 

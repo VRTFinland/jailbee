@@ -4,6 +4,7 @@ After=default.target
 
 [Service]
 Type=simple
+Environment={path_env}
 ExecStart={jailbee_bin} remote web serve
 Restart=on-failure
 RestartSec=2s

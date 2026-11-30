@@ -476,7 +476,8 @@ remote-policy exclusion; replay, output, questions, answers and dismissals share
 that guard. Their visibility is checked fresh rather than cached. Scoped account
 queries select allowed repositories and holders before reading credentials, never
 filter a host-wide scan after the read. Action environments come from each
-request, not the service's startup shell.
+request (the terminal dashboard's or the web server's own process environment,
+never a browser's), not the service's startup shell.
 Every removal of a finished action entry (a dismissal from any dashboard, or
 retention pruning) resolves that action's notification in the same step, so the
 browser's tab count never outlives the queue.

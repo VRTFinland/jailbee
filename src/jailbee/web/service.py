@@ -6,6 +6,7 @@ Never imports FastAPI: `enable` and `status` work without the web dependencies
 
 from __future__ import annotations
 
+import os
 import shlex
 import shutil
 import subprocess
@@ -40,17 +41,41 @@ class WebServiceStatus:
 
 
 def enable() -> None:
-    """Install, enable, and start the web user service."""
+    """Install, enable, and start the web user service.
+
+    The unit records the enabling shell's ``PATH``: a systemd user manager
+    starts services with a minimal one, and the server hands its environment
+    to every browser-started action (`jailbee.web.actions.host_environment`),
+    which needs the user's tools (``gh`` in ``~/.local/bin``, credential
+    helpers). A changed unit restarts a running server so the change applies.
+    """
     jailbee_bin = shutil.which("jailbee")
     if jailbee_bin is None:
         raise RuntimeError("jailbee is not on PATH")
     units_dir = systemd_user_dir()
     units_dir.mkdir(parents=True, exist_ok=True)
     template = (files("jailbee.templates.systemd") / WEB_SERVICE).read_text()
-    rendered = template.replace("{jailbee_bin}", shlex.quote(jailbee_bin))
-    if write_if_changed(units_dir / WEB_SERVICE, rendered):
+    rendered = template.replace("{jailbee_bin}", shlex.quote(jailbee_bin)).replace(
+        "{path_env}", _systemd_quoted(f"PATH={os.environ.get('PATH', os.defpath)}")
+    )
+    unit = units_dir / WEB_SERVICE
+    existed = unit.is_file()
+    changed = write_if_changed(unit, rendered)
+    if changed:
         subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
     subprocess.run(["systemctl", "--user", "enable", "--now", WEB_SERVICE], check=True)
+    if changed and existed:
+        # `enable --now` leaves a running server on its old unit and environment.
+        subprocess.run(["systemctl", "--user", "try-restart", WEB_SERVICE], check=True)
+
+
+def _systemd_quoted(assignment: str) -> str:
+    """``assignment`` as one double-quoted systemd ``Environment=`` word.
+
+    Escapes backslashes and quotes, and doubles ``%`` so no specifier expands.
+    """
+    escaped = assignment.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%")
+    return f'"{escaped}"'
 
 
 def disable() -> None:

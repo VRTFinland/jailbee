@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import secrets
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -68,6 +69,19 @@ from jailbee.web.protocol import (
 if TYPE_CHECKING:
     from jailbee.web.context import WebContext
     from jailbee.web.protocol import DismissActions, RunMenuItem
+
+
+def host_environment() -> dict[str, str]:
+    """The environment a browser-started action runs with: this web server's own.
+
+    The state service runs each action with the environment its request
+    carries, never its own startup shell's, so the web server sends the one it
+    was started with — the host user's (`jb serve` from a login shell, or the
+    user unit `jailbee remote web enable` installs with the login PATH), as the
+    terminal dashboard sends its own. Nothing a browser sends reaches it; the
+    state service adds the remote-session markers on top.
+    """
+    return dict(os.environ)
 
 
 def _on_loop(fn: Callable[..., None], *args: Any) -> None:
@@ -622,6 +636,7 @@ class BrowserActions:
             repo_root=root,
             prefix=prefix,
             excluded_prefixes=sorted(self.ctx.scope.excluded),
+            environment=host_environment(),
             owner_id=self.ctx.hub.source.dashboard_id,
         )
         self._start(request_id, [entry_id], lambda: self.ctx.hub.source.run_action(request))
@@ -716,6 +731,7 @@ class BrowserActions:
                         root,
                         prefix,
                         excluded_prefixes=sorted(self.ctx.scope.excluded),
+                        environment=host_environment(),
                         owner_id=self.ctx.hub.source.dashboard_id,
                     )
                 )
