@@ -244,11 +244,11 @@ function bytes(value: number | null): string {
 
 <template>
     <ListRow :selected="selected" @click.capture="selectClick" @pointerdown.capture="beginPress" @pointermove="hoverMove" @pointerup="cancelPress" @pointercancel="cancelPress" @contextmenu="contextMenu" one-line :to="{name: 'container', params: {name: row.name}}" :link-label="row.cells[0]" :link-description="descriptionId" :context="false"
-        class="row" :class="{nested: row.depth > 0}" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
+        class="row" :class="{nested: row.depth > 0, orchestrator: row.orchestrator}" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
         :data-timeline="row.card && shows('agent_timeline') || undefined" :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
         @pointerenter="enter" @pointerleave="rowLeave" @pointerdown="pointer" @focusout="focusLeave">
         <template #leading><button ref="ring" type="button" class="ring ui-focus-ring" :data-ring-status="state.status" :aria-label="`Show details for ${row.cells[0]}`" :aria-expanded="open" :aria-pressed="pinned" aria-haspopup="dialog" @focus="focus" @click.stop="pin"><Icon :name="icons[state.status] ?? 'question'" size="small" /></button></template>
-        <template #title><span class="heading"><span v-if="row.orchestrator" class="role" data-role-icon role="img" aria-label="Orchestrator" title="Orchestrator"><Icon name="hub" size="small" /></span><span v-else-if="childMarker && row.child" class="role" data-role-icon role="img" :aria-label="`Child of ${row.child.orchestrator_short_name}`" :title="`Child of ${row.child.orchestrator_short_name}`"><Icon name="child" size="small" /></span><span class="name" :title="row.cells[0]">{{ row.cells[0] }}</span></span></template>
+        <template #title><span class="heading"><span v-if="row.orchestrator" class="role helm" data-role-icon role="img" aria-label="Orchestrator" title="Orchestrator">⎈</span><span v-else-if="childMarker && row.child" class="role" data-role-icon role="img" :aria-label="`Child of ${row.child.orchestrator_short_name}`" :title="`Child of ${row.child.orchestrator_short_name}`"><Icon name="child" size="small" /></span><span class="name" :title="row.cells[0]">{{ row.cells[0] }}</span></span></template>
         <template #trailing><div class="statuses"><span :id="descriptionId" class="pills"><StatusChip v-if="phase" class="phase" v-bind="phase" /><SessionPill v-for="(session, index) in sessions" :key="session.session_id ?? index" :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" /></span><ContainerActions :name="row.name" v-model:open="actionOpen" /></div></template>
         <div v-if="row.card && (visibleSlots.length || row.card.pr)" class="metrics">
             <div class="metrics-line">
@@ -296,6 +296,9 @@ function bytes(value: number | null): string {
 .pills { display: inline-flex; align-items: center; gap: var(--md-space-4); flex: 0 1 auto; min-width: 0; overflow: hidden; }
 .phase { flex: none; }
 .role { display: inline-flex; flex: none; color: var(--md-on-surface-variant); }
+.helm { color: var(--md-primary); }
+/* The orchestrator stands out with an accent border; children stay neutral. An inset ring adds no layout width. */
+.row.orchestrator { border-color: var(--md-primary); box-shadow: inset 0 0 0 1px var(--md-primary); }
 .name { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name, .metrics { font-family: var(--md-font-mono); }
 @scope ([data-profile="eink"]) to ([data-profile]) {

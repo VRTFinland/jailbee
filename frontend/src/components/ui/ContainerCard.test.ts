@@ -779,6 +779,17 @@ describe("Fixed card slots", () => {
         expect(host.attributes("title")).toBe("vs host branch dev")
     })
 
+    it("emphasises only the orchestrator card", () => {
+        const orchestrator = render(full)
+        expect(orchestrator.classes()).toContain("orchestrator")
+        expect(orchestrator.get(".heading").text()).toMatch(/^⎈\s*alpha/)
+        const child = mount(ContainerCard, {props: {row: {...bare, child: {orchestrator: "alpha-orch", orchestrator_short_name: "orch", state: "working", runner: null}}, childMarker: true},
+            global: {plugins: [createAppRouter(createMemoryHistory())]}})
+        expect(child.classes()).not.toContain("orchestrator")
+        expect(child.text()).not.toContain("⎈")
+        expect(render(bare).classes()).not.toContain("orchestrator")
+    })
+
     it("always shows the pull request as a state-coloured GitHub link, whatever the card settings", async () => {
         const withPr = (state: "open" | "draft" | "merged" | "closed" | null, slug: string | null | undefined = "acme/widgets"): ContainerRow =>
             ({...full, card: {...full.card!, pr: {number: 42, state, slug}}})
@@ -805,7 +816,7 @@ describe("Fixed card slots", () => {
     it("marks an orchestrator and an unlisted orchestrator's child with icons", () => {
         const orchestrator = render(full)
         expect(orchestrator.get('[data-role-icon]').attributes("aria-label")).toBe("Orchestrator")
-        expect(orchestrator.get('[data-role-icon]').findComponent({name: "Icon"}).props("name")).toBe("hub")
+        expect(orchestrator.get('[data-role-icon]').text()).toBe("⎈")
         const child = mount(ContainerCard, {props: {row: {...bare, child: {orchestrator: "alpha-orch", orchestrator_short_name: "orch", state: "working", runner: null}}, childMarker: true},
             global: {plugins: [createAppRouter(createMemoryHistory())]}})
         expect(child.get('[data-role-icon]').attributes("aria-label")).toBe("Child of orch")

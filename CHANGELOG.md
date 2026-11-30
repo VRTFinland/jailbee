@@ -19,6 +19,11 @@ before editing `## Unreleased`.
   are gone from the card, and the container's phase (stopped, booting, …) shows
   only when it is not running
   ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
+- Web dashboard: the card list fills the page width with as many columns as
+  fit (300 px at least, no column cap; one on a phone), and the orchestrator's
+  card has an accent border and the ⎈ glyph before its name while its
+  children's cards stay neutral
+  ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
 - Web dashboard cards always show a container's pull request as `#N`, linked
   to the pull request on GitHub and coloured by state (open, draft, merged,
   closed), whatever the card settings are
