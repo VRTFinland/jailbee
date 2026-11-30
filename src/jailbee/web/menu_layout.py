@@ -365,20 +365,9 @@ def grouped(leaves: list[tuple[str, str]]) -> list[MenuItem]:
     (Start, Freeze, a lone Destroy) stay plain after the menu, Destroy last.
     Presentation only: no leaf is added, dropped or made eligible.
     """
-    from jailbee.dashboard.menus import MenuGroup, group_menu_actions
+    from jailbee.dashboard.menus import group_menu_actions
 
-    # The terminal names the restart-with prompt command without the web prefix.
-    to_terminal = {"extra:restart-with": "restart-with"}
-    to_web = {v: k for k, v in to_terminal.items()}
-    renamed = [(label, to_terminal.get(verb, verb)) for label, verb in leaves]
-    grouped_items = group_menu_actions(renamed, include_network=True, terminal_order=True)
-
-    def restore(item: MenuItem) -> MenuItem:
-        if isinstance(item, MenuGroup):
-            return MenuGroup(item.label, tuple((n, to_web.get(v, v)) for n, v in item.actions))
-        return (item[0], to_web.get(item[1], item[1]))
-
-    result = [restore(item) for item in grouped_items]
+    result = group_menu_actions(leaves, include_network=True, terminal_order=True)
     # The terminal drops "Clear name" (its Rename prompt clears); the browser
     # has no such prompt, so the leaf stays right after Rename.
     clear = next((leaf for leaf in leaves if leaf[1] == "rename --clear"), None)

@@ -258,9 +258,16 @@ AUTOSTART_MENU_LABELS: dict[str, str] = {
 }
 
 
+def bare_verb(verb: str) -> str:
+    """``verb`` as the terminal names it: a web leaf prefixes its prompt
+    commands with `dact.PROMPT_COMMAND_PREFIX`. Every grouping rule that
+    matches such a verb goes through here, so both frontends group alike."""
+    return verb.removeprefix(dact.PROMPT_COMMAND_PREFIX)
+
+
 def autostart_verb(verb: str) -> str | None:
     """The `AUTOSTART_MENU_LABELS` key ``verb`` stands for, on either frontend."""
-    base = verb.removeprefix(dact.PROMPT_COMMAND_PREFIX)
+    base = bare_verb(verb)
     return base if base in AUTOSTART_MENU_LABELS else None
 
 
@@ -353,7 +360,9 @@ def _terminal_order(items: list[MenuItem]) -> list[MenuItem]:
         session = max((n for n, i in enumerate(rest) if is_leaf(i, _SESSION_VERBS)), default=-1)
         rest.insert(session + 1, launch)
 
-    lifecycle = [i for i in rest if isinstance(i, tuple) and i[1] in _CONTAINER_LIFECYCLE_VERBS]
+    lifecycle = [
+        i for i in rest if isinstance(i, tuple) and bare_verb(i[1]) in _CONTAINER_LIFECYCLE_VERBS
+    ]
     git, pr, network = group("Git →"), group("PR →"), group("Network →")
     block: list[MenuItem] = [g for g in (git, pr) if g is not None]
     block += [MenuGroup("Lifecycle →", tuple(lifecycle))] if len(lifecycle) > 1 else lifecycle
