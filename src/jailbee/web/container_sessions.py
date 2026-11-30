@@ -67,6 +67,15 @@ class ContainerSessionView(BaseModel):
     models: list[str]
 
 
+class NewSessionOptions(BaseModel):
+    """What "New session" starts: the container's ``effective`` agent (None when
+    unknown) and the other ``agents`` its menu offers."""
+
+    model_config = ConfigDict(frozen=True)
+    effective: str | None
+    agents: list[str]
+
+
 class ContainerSessionListView(BaseModel):
     """`GET /api/containers/{name}/sessions` (the live sessions) and
     `GET /api/containers/{name}/sessions/history` (the recorded, not live ones)."""
@@ -75,6 +84,8 @@ class ContainerSessionListView(BaseModel):
     container: str
     repo: str
     sessions: list[ContainerSessionView]
+    new_session: NewSessionOptions | None = None
+    """Offered only where the web policy would run `agent open` (live list only)."""
 
 
 class ContainerSessionHistoryView(ContainerSessionListView):

@@ -10,6 +10,7 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query
 from starlette.concurrency import run_in_threadpool
 
+from jailbee.web.agent_sessions import new_session_options
 from jailbee.web.container_sessions import (
     ContainerSessionHistoryView,
     ContainerSessionListView,
@@ -30,7 +31,8 @@ async def sessions_of_container(
     view = await run_in_threadpool(live_sessions, snapshot, name, ctx.scope, ctx.repo_sessions)
     if view is None:
         raise HTTPException(status_code=404, detail="Unknown container")
-    return view
+    options = await run_in_threadpool(new_session_options, ctx, name)
+    return view.model_copy(update={"new_session": options})
 
 
 @router.get("/api/containers/{name}/sessions/history")

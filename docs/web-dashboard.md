@@ -75,7 +75,17 @@ transcript to its list never jumps back; reloading the list starts a new visit.
 
 A container page shows its live sessions as soon as they are known (they come
 from the state service's snapshot) and keeps them at the top, independently of
-history paging or search. Earlier sessions are recorded and attributed, newest
+history paging or search. A live session whose agent has not written a
+transcript yet opens as an empty session with a working message field; its
+transcript appears there once the agent writes it.
+
+**New session** above the list starts the container's effective agent in a new
+tmux window (`jailbee agent open`); the menu beside it starts another runner
+(`claude`, or `claude-jb` where LiteLLM serves profiles). The page then waits
+for the new session to go live and opens it. The control is a dedicated request,
+not a generic action menu item: the server builds the command itself and checks
+it against `remote.web` like any other action, and shows the control only where
+that check passes and the container is running. Earlier sessions are recorded and attributed, newest
 first, and fetched separately in pages of 20. **Previous** and **Next** buttons
 work in both normal and e-ink display profiles; there is no infinite scroll.
 If history shrinks while browsing, the list returns to and fetches the last valid page.

@@ -67,6 +67,8 @@ export interface SetCardSettings {type: "set_card_settings"; v: number; request_
 export interface GetActionState {type: 'get_action_state'; v: number}
 export interface GetActionMenus {type: "get_action_menus"; v: number}
 export interface RunMenuItem {type: "run_menu_item"; v: number; request_id: string; item_id: string}
+/** New session (no `session_id`) or Resume: `jailbee agent open` built and policy-checked by the server. */
+export interface OpenAgentSession {type: "open_agent_session"; v: number; request_id: string; container: string; agent?: string | null; session_id?: string | null}
 /** `icon` is a stable icon key (see `components/ui/menu-icons.json`); unknown keys render without an icon. */
 export interface ActionMenuItem {id: string; label: string; section: string; danger: boolean; icon?: string; disabled?: boolean; view?: 'accounts' | 'notifications' | 'help' | 'egress' | 'files' | 'sessions'}
 /** How a slash-separated item `section` path renders: an inline group (heading, dividers) or a submenu. */
@@ -93,7 +95,7 @@ export interface GetActionView {type: 'get_action_view'; v: number; request_id: 
 export interface AccountRow {agent: string; account: string | null; group: string | null; state: string; repos: string[]; containers: string[]; quota: {container: string; kind: string; detail: string; resets_at: string | null}[]}
 export interface EgressRow {entry: string; source: string; redundant: boolean; remove?: ActionMenuItem | null}
 export interface ActionView {type: 'action_view'; v: number; request_id: string; rows: (AccountRow | EgressRow)[]; error: string | null; add: ActionMenuItem | null}
-export type ClientMessage = NotificationVisibility | ResolveNotification | GetActionView | GetBulkActions | RunBulkAction | GetActionState | DismissActions | AnswerQuestion | QuestionAttention | GetActionMenus | RunMenuItem | ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | GetCardSettings | SetCardSettings
+export type ClientMessage = NotificationVisibility | ResolveNotification | GetActionView | GetBulkActions | RunBulkAction | GetActionState | DismissActions | AnswerQuestion | QuestionAttention | GetActionMenus | RunMenuItem | OpenAgentSession | ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | GetCardSettings | SetCardSettings
 
 export interface ColumnHead {
     name: string
@@ -262,10 +264,18 @@ export interface ContainerSession {
     models: string[]
 }
 
+/** What New session starts: the container's effective agent and the other agents its menu offers. */
+export interface NewSessionOptions {
+    effective: string | null
+    agents: string[]
+}
+
 export interface ContainerSessionList {
     container: string
     repo: string
     sessions: ContainerSession[]
+    /** Offered only where the web policy allows `agent open`; on the live list only. */
+    new_session?: NewSessionOptions | null
 }
 
 /** One server-side page from `GET /api/containers/{name}/sessions/history`. */

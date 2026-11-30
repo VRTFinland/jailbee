@@ -12251,12 +12251,20 @@ def agent_open_cmd(
             autocompletion=completion.complete_container,
         ),
     ] = None,
+    agent: Annotated[
+        str | None,
+        typer.Option(
+            "--agent",
+            help="Runner to start (claude or claude-jb) instead of the effective one.",
+        ),
+    ] = None,
     config: ConfigOption = None,
 ) -> None:
     """Start the container's effective agent in a new tmux window, now.
 
     The agent is the one autostart would launch (the container's own choice,
-    else the repo default). Running agent windows are left alone.
+    else the repo default), or the one `--agent` names. Running agent windows
+    are left alone.
     """
     from jailbee import agent_default
     from jailbee.incus import IncusError
@@ -12264,7 +12272,7 @@ def agent_open_cmd(
     cfg = _load_or_exit(config)
     incus, full = _resolve_existing(cfg, container)
     try:
-        window = agent_default.open_window(cfg, incus, full)
+        window = agent_default.open_window(cfg, incus, full, agent=agent)
     except (agent_default.SelectionError, IncusError) as e:
         error(str(e))
         raise typer.Exit(1) from e

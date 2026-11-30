@@ -40,6 +40,9 @@ export interface SocketLike {
 }
 
 /** What a refused user-initiated send tells the user (the notification sheet's "Action refused" row). */
+/** The answer to `openAgentSession`: the started run, or why it was refused. */
+export type AgentSessionReply = {entryId: number} | {reason: string}
+
 export const NOT_CONNECTED_NOTICE = "Not connected to the server: nothing was sent. Try again once the connection is back."
 
 
@@ -182,6 +185,7 @@ export class Dashboard {
     private bulkRequest: string | null = null
     private actionSerial = 0
     private readonly actionRequests = new Set<string>()
+    private readonly agentSessionReplies = new Map<string, (reply: AgentSessionReply) => void>()
     private readonly actionRuns = new Set<number>()
     private readonly actionOpened = new Set<number>()
     private socket: SocketLike | null = null
@@ -283,6 +287,23 @@ export class Dashboard {
         if (this.socket && this.socket.send(message) !== false) return true
         this.state.actionNotice = NOT_CONNECTED_NOTICE
         return false
+    }
+
+    /** New session (no `sessionId`) or Resume in `container`; resolves with the run's entry or the refusal. */
+    openAgentSession(container: string, agent: string | null, sessionId: string | null): Promise<AgentSessionReply> {
+        const request_id = `agent-session-${++this.actionSerial}`
+        this.actionRequests.add(request_id)
+        return new Promise(resolve => {
+            this.agentSessionReplies.set(request_id, resolve)
+            const sent = this.sendUserRequest({
+                type: "open_agent_session", v: PROTOCOL_VERSION, request_id, container,
+                ...(agent ? {agent} : {}), ...(sessionId ? {session_id: sessionId} : {}),
+            })
+            if (!sent) {
+                this.agentSessionReplies.delete(request_id)
+                resolve({reason: NOT_CONNECTED_NOTICE})
+            }
+        })
     }
 
     runMenuItem(item_id: string): void {
@@ -523,9 +544,13 @@ export class Dashboard {
                     for (const id of message.entry_ids ?? [message.entry_id]) this.actionRuns.add(id)
                     this.reportActionFinishes()
                 }
+                this.agentSessionReplies.get(message.request_id)?.({entryId: message.entry_id})
+                this.agentSessionReplies.delete(message.request_id)
                 break
             case "action_rejected":
                 if (this.actionRequests.has(message.request_id)) this.state.actionNotice = message.reason
+                this.agentSessionReplies.get(message.request_id)?.({reason: message.reason})
+                this.agentSessionReplies.delete(message.request_id)
                 break
             case 'action_output':
                 for (const delta of message.outputs) {

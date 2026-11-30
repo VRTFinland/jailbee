@@ -145,6 +145,18 @@ class RunMenuItem(_Message):
     item_id: str = Field(min_length=1, max_length=128)
 
 
+class OpenAgentSession(_Message):
+    """Start an agent in a new tmux window of a container: New session, or
+    Resume with ``session_id``. The server builds the `jailbee agent open`
+    command line itself and checks it like any web action (ADR 0006)."""
+
+    type: Literal["open_agent_session"] = "open_agent_session"
+    request_id: str = Field(min_length=1, max_length=128)
+    container: str = Field(min_length=1, max_length=128)
+    agent: str | None = Field(default=None, max_length=64)
+    session_id: str | None = Field(default=None, max_length=128)
+
+
 class GetBulkActions(_Message):
     type: Literal["get_bulk_actions"] = "get_bulk_actions"
     request_id: str = Field(min_length=1, max_length=128)
@@ -296,7 +308,8 @@ ClientMessage = Annotated[
     | NotificationVisibility
     | GetBulkActions
     | RunBulkAction
-    | RunMenuItem,
+    | RunMenuItem
+    | OpenAgentSession,
     Field(discriminator="type"),
 ]
 """Every client message type."""
@@ -319,6 +332,7 @@ _CLIENT: TypeAdapter[
     | GetBulkActions
     | RunBulkAction
     | RunMenuItem
+    | OpenAgentSession
 ] = TypeAdapter(ClientMessage)
 
 
@@ -342,6 +356,7 @@ def decode_client(
     | GetBulkActions
     | RunBulkAction
     | RunMenuItem
+    | OpenAgentSession
 ):
     try:
         return _CLIENT.validate_json(text)

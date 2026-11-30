@@ -25,7 +25,7 @@ from jailbee.config_writer import DELETE, YamlChange, patch_local_file
 from jailbee.dashboard.agent_choice import PLAIN
 from jailbee.incus import IncusError
 from jailbee.orchestration.runner import read_runner, runner_problems
-from jailbee.orchestration.runner_model import RUNNER_TIERS, Runner, model_tier
+from jailbee.orchestration.runner_model import RUNNER_AGENTS, RUNNER_TIERS, Runner, model_tier
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -314,11 +314,13 @@ def container_agent(cfg: Config, incus: Incus, container: str) -> tuple[str, str
     return None
 
 
-def open_window(cfg: Config, incus: Incus, container: str) -> str:
+def open_window(cfg: Config, incus: Incus, container: str, *, agent: str | None = None) -> str:
     """Start the effective agent in a new tmux window of a running container.
 
     Returns the window's name. The window is new (never replaces a running
-    agent's) and the choice is the one autostart would make.
+    agent's) and the choice is the one autostart would make, unless ``agent``
+    (`claude` or `claude-jb`) names the runner: the effective runner's profile
+    and model are kept when it is that same agent.
     """
     from jailbee import tmux
     from jailbee.agents import primary_agent
@@ -330,6 +332,8 @@ def open_window(cfg: Config, incus: Incus, container: str) -> str:
         raise SelectionError(f"{container} is not running")
     runner = read_runner(incus, container)
     default = cfg.orchestration_view().default_runner
+    if agent is not None:
+        runner = chosen_runner(cfg, effective_runner(cfg, runner, default, warn=False), agent)
     name = (
         "claude" if effective_runner(cfg, runner, default) is not None else primary_agent(cfg).name
     )
@@ -352,3 +356,18 @@ def open_window(cfg: Config, incus: Incus, container: str) -> str:
         {**cfg.autostart.env, **step.env, "REPO_DIR": repo_dir},
         repo_dir,
     )
+
+
+def chosen_runner(cfg: Config, effective: Runner | None, agent: str) -> Runner:
+    """The runner for an explicitly chosen ``agent`` (`claude` or `claude-jb`).
+
+    The ``effective`` runner is kept when it already runs that agent, so its
+    profile and model stay; otherwise the agent runs with its own defaults.
+    """
+    if agent not in RUNNER_AGENTS:
+        raise SelectionError(f"unknown agent {agent!r}; choose from: {', '.join(RUNNER_AGENTS)}")
+    if agent == "claude-jb" and not cfg.litellm_view().config.enabled:
+        raise SelectionError("claude-jb needs LiteLLM enabled in this repo")
+    if effective is not None and effective.agent == agent:
+        return effective
+    return Runner(agent="claude" if agent == "claude" else "claude-jb")

@@ -436,7 +436,8 @@ before editing `## Unreleased`.
   One container can override the repo default: `jailbee agent use PROFILE[/MODEL] --container NAME`
   sets its own runner label (`--clear` returns it to the repo default) and applies to its
   next session only; `jailbee agent open [NAME]` starts the effective agent in a new tmux
-  window of a running container now. The container menu has `Agent for this container…`
+  window of a running container now (`--agent claude|claude-jb` picks the runner for that
+  window). The container menu has `Agent for this container…`
   (key `i`, with a "repo default" row) and `Open a new agent window now` (key `Y`), and the
   context card says whether the agent comes from the container or the repo default; a
   default that autostart skips (`claude-jb` with LiteLLM off) is not shown or opened
@@ -561,7 +562,11 @@ before editing `## Unreleased`.
   search, including in the e-ink profile; shrinking history returns to the last
   valid page. A container's history also lists sessions run while no dashboard
   was open, attributed by the branch, directory and time each started
-  ([#152](https://github.com/VRTFinland/jailbee/issues/152)). Session
+  ([#152](https://github.com/VRTFinland/jailbee/issues/152)). A container page
+  starts a **New session** (the effective agent, or another runner from its
+  menu) in a new tmux window where the web action policy allows `agent open`,
+  then opens it once live; a live session opens writable before its agent has
+  written a transcript ([#197](https://github.com/VRTFinland/jailbee/issues/197)). Session
   titles and connection notices stay visible while reading. One jump button
   offers **Latest answer**, **Scroll to bottom** or **New messages** as needed,
   stays hidden at the transcript's end and aligns answer starts below the header.

@@ -416,3 +416,57 @@ def test_pilot_override_then_open_then_the_card_shows_the_source(labels, mocker)
     ]
     [card] = _REAL_LIST_CONTAINERS(_load_or_exit(None), incus)
     assert (card.agent_runner, card.agent_source) == ("grok/sonnet", "container")
+
+
+def _litellm_on() -> None:
+    """Enable LiteLLM in the host's global config, which the repo config reads."""
+    global_path = Path(os.environ["XDG_CONFIG_HOME"]) / "jailbee" / "global.yaml"
+    global_path.parent.mkdir(parents=True, exist_ok=True)
+    global_path.write_text(yaml.safe_dump({"litellm": {"enabled": True}}))
+
+
+def _opened(labels, mocker, *args: str):
+    """Run `agent open myrepo-a ARGS`; return the result and what reached Incus."""
+    _, incus = labels
+    incus.exec.reset_mock()
+    incus.exec.return_value = ""
+    mocker.patch("jailbee.tmux.ensure_session")
+    result = runner.invoke(app, ["agent", "open", "myrepo-a", *args])
+    return result, " ".join(str(c) for c in incus.exec.call_args_list)
+
+
+def test_open_with_agent_claude_jb_launches_claude_jb_in_a_new_window(labels, mocker):
+    _litellm_on()
+    result, sent = _opened(labels, mocker, "--agent", "claude-jb")
+    assert result.exit_code == 0, result.output
+    assert "new-window" in sent and "claude-jb" in sent
+    assert sent.count("new-window") == 1
+
+
+def test_open_with_agent_claude_overrides_a_claude_jb_label(labels, mocker):
+    runner.invoke(app, ["agent", "use", "grok/sonnet", "--container", "myrepo-a"])
+    result, sent = _opened(labels, mocker, "--agent", "claude")
+    assert result.exit_code == 0, result.output
+    assert "new-window" in sent and "claude-jb" not in sent and "-P grok" not in sent
+
+
+def test_open_with_the_effective_agent_keeps_its_profile_and_model(labels, mocker):
+    _litellm_on()
+    runner.invoke(app, ["agent", "use", "grok/sonnet", "--container", "myrepo-a"])
+    result, sent = _opened(labels, mocker, "--agent", "claude-jb")
+    assert result.exit_code == 0, result.output
+    assert "claude-jb" in sent and "-P grok" in sent and "--model sonnet" in sent
+
+
+@pytest.mark.parametrize("name", ["codex", "nope"])
+def test_open_with_an_unknown_agent_is_an_error_naming_the_choices(labels, mocker, name):
+    result, sent = _opened(labels, mocker, "--agent", name)
+    assert result.exit_code == 1
+    assert "claude, claude-jb" in result.output
+    assert "new-window" not in sent
+
+
+def test_open_with_claude_jb_needs_litellm(labels, mocker):
+    result, sent = _opened(labels, mocker, "--agent", "claude-jb")
+    assert result.exit_code == 1 and "LiteLLM" in result.output
+    assert "new-window" not in sent
