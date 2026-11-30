@@ -108,6 +108,20 @@ describe("RepoView", () => {
         wrapper.unmount()
     })
 
+    it("recognises an orchestrator listed in another repository", async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        const view = orchestrationView()
+        const [orch, task] = view.repos[0].containers
+        view.repos = [{prefix: "other", containers: [orch]}, {prefix: "alpha", containers: [task]}]
+        dashboard.state.view = view
+        const {wrapper} = await mountRepo(vi.fn().mockResolvedValue(jsonResponse(200, {sessions: []})), dashboard)
+        expect(wrapper.get('[data-container="alpha-task-a"]').text()).not.toContain("orchestrator not listed")
+        dashboard.state.view = {...view, repos: [view.repos[1]]}
+        await flushPromises()
+        expect(wrapper.get('[data-container="alpha-task-a"]').text()).toContain("orchestrator not listed")
+        wrapper.unmount()
+    })
+
     it("does not jump from a subagent's repository breadcrumb", async () => {
         updateSettings({liveSessionsOnly: true, openOnlyLiveSession: true})
         const {wrapper, router} = await mountRepo(vi.fn().mockResolvedValue(jsonResponse(200, {sessions})),
