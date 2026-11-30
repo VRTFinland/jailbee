@@ -292,15 +292,27 @@ def front_pages() -> dict[str, Any]:
     """`front_page_view` for the snapshots the TypeScript builders reproduce."""
     from dataclasses import replace
 
+    from jailbee.dashboard.system import PoolStatus, SystemStatus
     from jailbee.git_status import GitStatus
     from jailbee.host_target import SyncTarget
     from jailbee.remote_ssh.repo_scope import RemoteRepoScope
+    from jailbee.sysstat import DiskStatus, LoadStatus, MemoryStatus
     from jailbee.web.view import front_page_view
     from tests.web_fakes import START
 
     pr = SyncTarget("pr", "PR #7", "p", "pr")
+    gib = 1024**3
+    system = SystemStatus(
+        memory=MemoryStatus(
+            total=16 * gib, available=2 * gib, cache=0, swap_total=4 * gib, swap_free=4 * gib
+        ),
+        pools=(PoolStatus("default", DiskStatus(total=100 * gib, available=3 * gib)),),
+        root=DiskStatus(total=200 * gib, available=150 * gib),
+        load=LoadStatus(load1=5.0, cpus=8),
+    )
     snapshots = {
         "none": snapshot_of(),
+        "host_bar": replace(snapshot_of(), system=system),
         "empty_repo": snapshot_of(repo_group("work")),
         "stopped_and_running": snapshot_of(
             repo_group(

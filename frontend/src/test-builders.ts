@@ -102,6 +102,7 @@ export function snapshotOf(groups: RepoRow[] = [], {seq = 1, columns}: {seq?: nu
             running: filter(new Set(rows.filter(row => row.state === "Running").map(row => row.name))),
         },
         gathered_at: START,
+        host: null,
         repos: groups,
         seq,
     }

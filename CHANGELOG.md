@@ -10,6 +10,11 @@ before editing `## Unreleased`.
 
 ### Added
 
+- Web dashboard: the front page shows a host bar like the terminal
+  dashboard's: Mem, Swap (left out on a host without swap), load average with
+  the CPU count, storage pools and the `/` disk, coloured ok, warn or crit with
+  the terminal's thresholds, and collapsed to percentages on a phone. The
+  browser and server speak protocol version 30 and ship together.
 - The web dashboard's container action menus (card, container page and the
   session view's Container submenu) group Autostart, Git, PR, Lifecycle (Restart, Stop, Destroy) and Network
   actions into submenus the way the terminal dashboard does, and repository
