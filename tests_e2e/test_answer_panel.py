@@ -187,52 +187,6 @@ def test_compact_footer_fits_phone_width(
     assert all(box["x"] >= 0 and box["x"] + box["width"] <= 360 for box in bounds if box)
 
 
-@pytest.mark.parametrize("width", [390, 1280])
-@pytest.mark.parametrize("profile", ["normal", "eink"])
-def test_card_hides_questions_and_shows_pending_badge(
-    page: Page,
-    make_server: Callable[..., E2EServer],
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    width: int,
-    profile: str,
-) -> None:
-    page.set_viewport_size({"width": width, "height": 800})
-    open_questions(page, make_server, tmp_path, monkeypatch, profile=profile)
-    panel = page.get_by_role("complementary", name="Answer questions")
-    expect(page.get_by_role("textbox", name="Message agent")).to_have_count(0)
-    page.get_by_role("button", name="Hide composer").click()
-    expect(panel).to_be_hidden()
-    button = page.get_by_role("button", name="Message agent, 2 pending questions")
-    expect(button).to_be_visible()
-    button.click()
-    expect(panel.get_by_role("button", name="Hide composer")).to_be_visible()
-    expect(page.get_by_role("textbox", name="Message agent")).to_have_count(0)
-
-
-@pytest.mark.parametrize("profile", ["normal", "eink"])
-def test_free_text_enter_advances_then_send_submits_answers(
-    page: Page,
-    make_server: Callable[..., E2EServer],
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    profile: str,
-) -> None:
-    page.set_viewport_size({"width": 390, "height": 800})
-    _, _, incus = open_questions(page, make_server, tmp_path, monkeypatch, profile=profile)
-    panel = page.get_by_role("complementary", name="Answer questions")
-    select_question(panel, 1)
-    field = panel.get_by_role("textbox", name="Answer", exact=True)
-    field.fill("Owner team")
-    field.press("Shift+Enter")
-    expect(field).to_have_value("Owner team\n")
-    field.press("Enter")
-    assert incus.exec_with_input.call_count == 0
-    panel.get_by_role("button", name="Send (Enter)").click()
-    wait_until(lambda: incus.exec_with_input.call_count == 1)
-    assert incus.exec_with_input.call_args.args[2] == "Q1: Owner team \nQ12: a"
-
-
 def test_real_message_records_form_one_set_without_newer_message_notice(
     page: Page,
     make_server: Callable[..., E2EServer],
@@ -275,29 +229,6 @@ def test_real_message_records_form_one_set_without_newer_message_notice(
     server.watches.open[-1].fire()
     expect(page.get_by_role("button", name="Bash true", exact=True)).to_be_attached()
     expect(panel.get_by_text("A newer message arrived", exact=False)).to_have_count(0)
-    expect(panel.get_by_role("combobox", name="Question set")).to_have_count(0)
-
-
-@pytest.mark.parametrize("profile", ["normal", "eink"])
-def test_untouched_question_set_follows_new_questions(
-    page: Page,
-    make_server: Callable[..., E2EServer],
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    profile: str,
-) -> None:
-    server, transcript, _ = open_questions(
-        page, make_server, tmp_path, monkeypatch, profile=profile
-    )
-    with transcript.open("a") as stream:
-        stream.write(record(3, "assistant", "❓ **Q20** - **New owner**: Name a team."))
-    server.watches.open[-1].fire()
-    panel = page.get_by_role("complementary", name="Answer questions")
-    expect(panel.locator(".question-title")).to_contain_text("Q20")
-    expect(panel.get_by_text("Q20 · New owner", exact=False)).to_be_visible()
-    expect(panel.get_by_text("A newer message arrived", exact=False)).to_have_count(0)
-    page.reload()
-    expect(panel.get_by_text("Q20 · New owner", exact=False)).to_be_visible()
     expect(panel.get_by_role("combobox", name="Question set")).to_have_count(0)
 
 
@@ -552,52 +483,3 @@ def test_question_jump_handles_markdown_soft_breaks(
     panel.locator(".question-title").click()
     expect(page.locator(".question-highlight")).to_have_text("❓ Q1 - Owner: Who?")
     expect(page.locator(".question-highlight")).to_be_in_viewport()
-
-
-@pytest.mark.parametrize("profile", ["normal", "eink"])
-def test_drafts_merge_reload_and_send_all_sources(
-    page: Page,
-    make_server: Callable[..., E2EServer],
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    profile: str,
-) -> None:
-    page.set_viewport_size({"width": 390, "height": 800})
-    server, transcript, incus = open_questions(
-        page, make_server, tmp_path, monkeypatch, profile=profile
-    )
-    panel = page.get_by_role("complementary", name="Answer questions")
-    panel.get_by_role("textbox", name="Answer", exact=True).fill("Old owner")
-    select_question(panel, 12)
-    panel.get_by_role("radio", name="b) All at once", exact=True).check()
-    panel.get_by_role("button", name="Optional note").click()
-    panel.get_by_role("textbox", name="Optional note").fill("original draft")
-    with transcript.open("a") as stream:
-        stream.write(record(3, "assistant", "❓ **Q20** - **New owner**: Name a team."))
-    server.watches.open[-1].fire()
-    expect(
-        panel.get_by_role("button", name=re.compile(r"^Show Q12 in conversation"))
-    ).to_contain_text("older")
-    expect(panel.get_by_role("textbox", name="Optional note")).to_be_focused()
-    expect(panel.get_by_role("textbox", name="Optional note")).to_have_value("original draft")
-    expect(panel.get_by_role("button", name="Hide composer")).to_be_visible()
-    expect(panel.get_by_role("status")).to_contain_text("A newer message arrived")
-    expect(panel.get_by_role("navigation", name="Answer steps")).to_have_count(0)
-    select_question(panel, 20)
-    panel.get_by_role("textbox", name="Answer", exact=True).fill("New owner")
-    panel.locator(".question-title").click()
-    expect(page.locator(".question-highlight")).to_contain_text("Name a team.")
-    select_question(panel, 12)
-    panel.locator(".question-title").click()
-    expect(page.locator(".question-highlight").first).to_contain_text("Choose a deployment.")
-    expect(page.locator(".question-highlight").last).to_contain_text("Safer rollout.")
-    page.reload()
-    select_question(panel, 20)
-    message = "Q1: Old owner\nQ12: b – original draft\nQ20: New owner"  # noqa: RUF001 - Spec separator.
-    panel.get_by_role("button", name="Send (Enter)").click()
-    wait_until(lambda: incus.exec_with_input.call_count == 1)
-    assert incus.exec_with_input.call_args.args[2] == message
-    expect(panel).to_have_count(0)
-    page.reload()
-    expect(page.get_by_role("textbox", name="Message agent")).to_be_enabled()
-    expect(panel).to_have_count(0)

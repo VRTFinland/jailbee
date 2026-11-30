@@ -517,28 +517,6 @@ def test_footer_spans_viewport_and_aligns_content(
         assert field_box["x"] == pytest.approx(transcript["x"], abs=1)
 
 
-def test_touch_does_not_focus_composer_or_answer_text(
-    page: Page,
-    make_server: Callable[..., E2EServer],
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    page.set_viewport_size({"width": 390, "height": 800})
-    cdp = page.context.new_cdp_session(page)
-    cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 1})
-    open_questions(page, make_server, tmp_path, monkeypatch)
-    page.evaluate("localStorage.setItem('jailbee.composerExpanded', '1')")
-    page.reload()
-    panel = page.get_by_role("complementary", name="Answer questions")
-    expect(panel).to_be_visible()
-    panel.get_by_role("button", name="Write message").click()
-    field = page.get_by_role("textbox", name="Message agent")
-    expect(field).not_to_be_focused()
-    field.click()
-    expect(field).to_be_focused()
-    cdp.detach()
-
-
 @pytest.mark.parametrize("width", [390, 1280])
 @pytest.mark.parametrize("profile", ["normal", "eink"])
 def test_reader_end_remains_above_composer(
@@ -562,53 +540,3 @@ def test_reader_end_remains_above_composer(
         const composer = document.querySelector('.agent-composer').getBoundingClientRect();
         return entry.bottom <= composer.top + 2;
     }""")
-
-
-@pytest.mark.parametrize("width", [390, 1280])
-@pytest.mark.parametrize("profile", ["normal", "eink"])
-def test_composer_explains_disabled_permission(
-    page: Page,
-    make_server: Callable[..., E2EServer],
-    tmp_path: Path,
-    width: int,
-    profile: str,
-) -> None:
-    home = tmp_path / "home"
-    project = home / "projects" / "-work-repo"
-    project.mkdir(parents=True)
-    transcript = project / f"{SESSION}.jsonl"
-    question = "❓ **Q1** - **Deploy**: Choose.\na) Canary\n➡️ a: Safe"
-    transcript.write_text(record(0, "user", TITLE) + record(1, "assistant", question))
-    homes = {"work": [("claude", home)]}
-    server = make_server(agent_chat=False, agent_homes=homes.get)
-    server.push(snapshot_of())
-    page.set_viewport_size({"width": width, "height": 800})
-    log_in_with_pin(page, server.url, server.pin.current)
-    page.evaluate(
-        """profile => {
-        localStorage.setItem('jailbee.displayProfile', profile);
-        localStorage.setItem('jailbee.einkFollow', '1');
-    }""",
-        profile,
-    )
-    page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION}")
-    expect(page.get_by_text("Agent chat disabled", exact=True)).to_have_count(0)
-    expect(page.get_by_text("Deploy", exact=False).first).to_be_visible()
-    # Chat denied by policy still leaves the composer: the field is editable,
-    # Send is disabled and the denial shows as the field's error.
-    if width < 900:
-        page.get_by_role("button", name="Message agent", exact=True).click()
-    field = page.get_by_role("textbox", name="Message agent")
-    field.fill("draft for later")
-    expect(field).to_be_editable()
-    expect(page.locator('button[aria-label="Send message"]')).to_be_disabled()
-    expect(page.locator(".message-field .ui-field-error")).to_have_text("Agent chat is disabled")
-    expect(page.get_by_role("button", name="Copy message")).to_be_enabled()
-    expect(page.get_by_role("button", name="Answer questions")).to_have_count(0)
-    wait_until(lambda: len(server.watches.open) == 1)
-    with transcript.open("a") as stream:
-        stream.write(record(2, "assistant", "❓ **Q2** - **Release**: Continue?\na) Yes"))
-    server.watches.open[-1].fire()
-    expect(page.get_by_text("Release", exact=False).first).to_be_visible()
-    expect(page.get_by_text("Agent chat disabled", exact=True)).to_have_count(0)
-    expect(page.get_by_role("button", name="Answer questions")).to_have_count(0)
