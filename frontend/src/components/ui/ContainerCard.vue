@@ -258,9 +258,9 @@ function bytes(value: number | null): string {
 .pill-link, .pill-more-menu { display: inline-flex; flex: none; border-radius: var(--md-shape-full); color: inherit; text-decoration: none; }
 .role { display: inline-flex; flex: none; color: var(--md-on-surface-variant); }
 .helm { color: var(--md-primary); }
-/* The orchestrator stands out with a thicker accent border (the open card's is one pixel, so the two stay
-   distinguishable and an open orchestrator keeps both); children stay neutral. Padding gives back the extra pixel. */
-.row.orchestrator { border-width: var(--md-focus-ring-width); border-color: var(--md-primary); padding: calc(var(--md-space-8) - 1px) calc(var(--md-space-16) - 1px); }
+/* The orchestrator stands out with an accent border and a faint accent tint; the open card (a primary border
+   alone) stays distinguishable, and an open orchestrator keeps both. Children stay neutral. */
+.row.orchestrator { border-color: var(--md-primary); background: color-mix(in srgb, var(--md-primary-container) 35%, var(--md-surface-container-lowest)); }
 .name { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name, .metrics { font-family: var(--md-font-mono); }
 @scope ([data-profile="eink"]) to ([data-profile]) {

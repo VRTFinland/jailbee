@@ -52,6 +52,6 @@ def test_only_the_orchestrator_card_is_emphasised(server: E2EServer, logged_in: 
     ).strip()
     assert orchestrator.evaluate(border) != plain.evaluate(border)
     assert primary
-    # Thicker than the open card's one-pixel border, so the two never look alike.
-    width = "el => parseFloat(getComputedStyle(el).borderTopWidth)"
-    assert orchestrator.evaluate(width) > plain.evaluate(width)
+    # The open card has a primary border alone, so the orchestrator also carries a tint of its own.
+    fill = "el => getComputedStyle(el).backgroundColor"
+    assert orchestrator.evaluate(fill) != plain.evaluate(fill)
