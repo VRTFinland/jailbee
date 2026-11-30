@@ -147,6 +147,15 @@ describe("design tokens", () => {
             }
         } finally { palette = "blue" }
     })
+    it.each(["blue", "jailbee"] as const)("draws the answer panel's outline apart from its surface in %s, in every theme", (choice) => {
+        palette = choice
+        try {
+            for (const theme of THEMES) {
+                const ratio = contrast(resolve(theme, "--md-outline-variant"), resolve(theme, "--md-surface-container-high"))
+                expect(ratio, `${choice} ${theme}`).toBeGreaterThanOrEqual(1.1)
+            }
+        } finally { palette = "blue" }
+    })
     it.each(["light", "dark"] as const)("separates %s cards from the page with an outline", (theme) => {
         expect(resolve(theme, "--md-surface")).not.toBe(resolve(theme, "--md-surface-container-lowest"))
         expect(resolve(theme, "--md-hairline")).toBe(resolve(theme, "--md-outline-variant"))

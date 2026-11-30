@@ -462,6 +462,7 @@ def test_answer_panel_stands_apart_from_the_transcript(
     )
     assert look["background"] == look["high"], look
     assert 0.5 < float(look["width"].removesuffix("px")) < 1.5, look  # 1px, scaled by the interface zoom
-    assert look["border"] == (look["onSurface"] if profile == "eink" else look["variant"]), look
+    # The border colour is the theme's outline-variant (black in the e-ink theme), never a profile rule.
+    assert look["border"] == look["variant"], look
     if theme != "eink":
         assert look["background"] != look["page"], look

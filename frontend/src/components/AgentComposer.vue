@@ -207,7 +207,6 @@ function keydown(event: KeyboardEvent) {
 <style scoped>
 .composer { background: var(--md-surface-container-low); padding: var(--md-space-8) max(var(--md-space-16), env(safe-area-inset-right)) var(--guard-bottom) max(var(--md-space-16), env(safe-area-inset-left)); }
 .composer.answering { background: var(--md-surface-container-high); border-top: 1px solid var(--md-outline-variant); }
-[data-profile="eink"] .composer.answering { border-top-color: var(--md-on-surface); }
 .composer.collapsed { height: 0; padding: 0; background: transparent; }
 .collapsed .composer-input { position: absolute; right: max(var(--md-space-16), env(safe-area-inset-right)); bottom: 0; width: auto; }
 .floating-button, .question-button { position: relative; flex: none; }
