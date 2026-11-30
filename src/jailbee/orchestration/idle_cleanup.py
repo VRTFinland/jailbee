@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any
 from jailbee.orchestration.state import atomic_write_text
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Collection, Mapping
     from pathlib import Path
 
     from jailbee.orchestration.actions import ActionContext, Node
@@ -38,6 +38,10 @@ _DESTROYED_PREFIX = "destroyed-children:"
 _DESTROYED_KEEP_SECONDS = 180 * 86400
 
 
+def _destroyed_key(recipient_uuid: str) -> str:
+    return _DESTROYED_PREFIX + recipient_uuid
+
+
 def record_destroyed(store: BrokerStore, recipient_uuid: str, child: str, *, at: float) -> None:
     """Remember that the broker destroyed `child` for this orchestrator at `at`.
 
@@ -47,7 +51,7 @@ def record_destroyed(store: BrokerStore, recipient_uuid: str, child: str, *, at:
     """
 
     def mutate(docs: dict[str, dict[str, Any]]) -> bool:
-        doc = docs[key]
+        doc = docs[_destroyed_key(recipient_uuid)]
         for name, stamp in list(doc.items()):
             if not isinstance(stamp, (int, float)) or stamp < at - _DESTROYED_KEEP_SECONDS:
                 del doc[name]
@@ -55,13 +59,19 @@ def record_destroyed(store: BrokerStore, recipient_uuid: str, child: str, *, at:
         doc[child] = at if not isinstance(previous, (int, float)) else max(previous, at)
         return True
 
-    key = _DESTROYED_PREFIX + recipient_uuid
-    store.update_documents([key], mutate)
+    store.update_documents([_destroyed_key(recipient_uuid)], mutate)
+
+
+def prune_destroyed(store: BrokerStore, live_uuids: Collection[str]) -> None:
+    """Drop the destroy records of orchestrators that no longer exist."""
+    for key in store.kv_keys(_DESTROYED_PREFIX):
+        if key[len(_DESTROYED_PREFIX) :] not in live_uuids:
+            store.kv_delete(key)
 
 
 def destroyed_children(store: BrokerStore, recipient_uuid: str) -> dict[str, float]:
     """When the broker last destroyed each of this orchestrator's children, by short name."""
-    doc = store.kv_get(_DESTROYED_PREFIX + recipient_uuid)
+    doc = store.kv_get(_destroyed_key(recipient_uuid))
     if not isinstance(doc, dict):
         return {}
     return {

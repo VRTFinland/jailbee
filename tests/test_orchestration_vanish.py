@@ -96,6 +96,7 @@ DOCUMENT_LIFETIMES = {
     "publish-accepted.json": (INSTANCE, "publishing.prune checks UUID"),
     "publish-budget.json": (INSTANCE, "publishing.prune drops vanished names"),
     "publish-result:": (INSTANCE, "publishing.prune audits orphan results"),
+    "destroyed-children:": (INSTANCE, "idle_cleanup.prune_destroyed drops vanished orchestrators"),
     "socket-retired:": (GLOBAL, "security tombstone: never revive a copied socket generation"),
     "outbox.claim:": (
         PERSISTENT,
@@ -301,6 +302,11 @@ def test_every_memory_field_and_store_document_has_a_lifetime(tmp_path):
             "_result_key(entry.get('container_key', ctx.sender.full), entry['ref'])",
         },
         "orchestration/view.py": {"QUEUE_FILE"},
+        "orchestration/idle_cleanup.py": {
+            "_destroyed_key(recipient_uuid)",
+            "_DESTROYED_PREFIX",
+            "key",
+        },
     }
     for path in source.rglob("*.py"):
         relative = path.relative_to(source).as_posix()
@@ -325,6 +331,7 @@ def test_every_memory_field_and_store_document_has_a_lifetime(tmp_path):
                     "publish-result:",
                     "socket-retired:",
                     "outbox.claim:",
+                    "destroyed-children:",
                 }:
                     documents.add(node.value)
             if not isinstance(node, ast.Call):
@@ -382,6 +389,7 @@ def test_every_memory_field_and_store_document_has_a_lifetime(tmp_path):
                         "CANCELLATIONS",
                         "_BUDGET",
                         "_INFLIGHT",
+                        "_destroyed_key(recipient_uuid)",
                     }
                 else:
                     assert expression in allowed, (relative, expression)
@@ -570,6 +578,8 @@ def test_vanished_container_has_no_unclassified_surviving_state(tmp_path, monkey
     store.kv_put("publish-accepted.json", {UUID: ["publish-1"]})
     store.kv_put("publish-budget.json", {FULL: [NOW.timestamp()]})
     store.kv_put(result_key, {"state": "done", "ref": "publish-1"})
+    destroyed_key = f"destroyed-children:{UUID}"
+    store.kv_put(destroyed_key, {"kid": NOW.timestamp()})
     document_expectations = {
         "queue.json": ("queue.json", {"version": 1, "queues": {}}),
         "queue-cancellations": ("queue-cancellations", {}),
@@ -579,6 +589,7 @@ def test_vanished_container_has_no_unclassified_surviving_state(tmp_path, monkey
         "publish-accepted.json": ("publish-accepted.json", {}),
         "publish-budget.json": ("publish-budget.json", {}),
         "publish-result:": (result_key, None),
+        "destroyed-children:": (destroyed_key, None),
     }
     assert set(document_expectations) == {
         name for name, (kind, _) in DOCUMENT_LIFETIMES.items() if kind == INSTANCE
@@ -672,3 +683,14 @@ def test_vanished_container_has_no_unclassified_surviving_state(tmp_path, monkey
     assert publications.load(UUID, "issue", proposal.name) is not None
     assert publications.sent_for(UUID)
     assert not store.kv_keys("outbox.claim:")  # released by its owner, not by vanish
+
+
+def test_prune_destroyed_keeps_live_orchestrators(tmp_path):
+    from jailbee.orchestration import idle_cleanup
+
+    store = open_state_store(tmp_path)
+    idle_cleanup.record_destroyed(store, "uuid-live", "kid", at=NOW.timestamp())
+    idle_cleanup.record_destroyed(store, UUID, "kid", at=NOW.timestamp())
+    idle_cleanup.prune_destroyed(store, {"uuid-live"})
+    assert idle_cleanup.destroyed_children(store, "uuid-live") == {"kid": NOW.timestamp()}
+    assert idle_cleanup.destroyed_children(store, UUID) == {}
