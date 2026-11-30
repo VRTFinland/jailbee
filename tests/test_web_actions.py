@@ -793,6 +793,55 @@ def test_terminal_64_bit_entry_ids_remain_addressable_from_javascript():
         assert entry_id not in factory.only.entries
 
 
+@pytest.mark.parametrize(
+    "disposition,value,forwarded",
+    [("answer", "renamed", "renamed"), ("cancel", "ignored", None)],
+)
+def test_answer_and_cancel_forward_the_value_or_none_to_the_source(disposition, value, forwarded):
+    from jailbee.prompt_channel import Prompt
+    from jailbee.state_service.protocol import ActionEntry, ActionQuestion
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "action_state")
+        entry = ActionEntry(
+            7,
+            ["restart"],
+            "/repos/alpha",
+            "alpha-one",
+            "terminal-id",
+            "none",
+            "/repos/alpha",
+            "alpha",
+            state="awaiting",
+        )
+        factory.only.entries[7] = entry
+        factory.only.questions[7] = ActionQuestion(7, 1, Prompt(1, "text", "New name?"))
+        factory.only.push(snapshot("alpha-one", seq=2))
+        wire_id = receive(ws, "action_state")["entries"][0]["entry_id"]
+        receive(ws, "action_questions")
+        send(
+            ws,
+            "answer_question",
+            entry_id=wire_id,
+            question_id=1,
+            disposition=disposition,
+            value=value,
+        )
+        send(ws, "get_action_menus")
+        receive(ws, "action_menus")
+        assert factory.only.answers == [(7, 1, forwarded)]
+
+
 def test_queue_remains_available_after_last_container_disappears():
     factory = FakeSourceFactory(initial=snapshot())
     deps = WebDeps(
