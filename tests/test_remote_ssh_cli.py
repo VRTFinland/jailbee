@@ -869,24 +869,3 @@ def test_remote_ssh_serve_console_flag_sets_override(mocker: MockerFixture) -> N
 
     assert result.exit_code == 0, result.output
     serve.assert_called_once_with(mocker.ANY, ServeOverrides(console=True))
-
-
-def test_remote_ssh_serve_legacy_shell_flag_warns_and_sets_console(
-    mocker: MockerFixture,
-) -> None:
-    from jailbee.remote_ssh.overrides import ServeOverrides
-
-    result, serve = _serve_with(mocker, "--no-shell")
-
-    assert result.exit_code == 0, result.output
-    serve.assert_called_once_with(mocker.ANY, ServeOverrides(console=False))
-    assert "--shell/--no-shell is deprecated" in result.output
-
-
-def test_remote_ssh_serve_both_console_and_shell_is_a_usage_error(
-    mocker: MockerFixture,
-) -> None:
-    result, serve = _serve_with(mocker, "--console", "--shell")
-
-    assert result.exit_code == 2
-    assert not serve.called

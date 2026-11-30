@@ -18,7 +18,7 @@ request. This transcript-image endpoint does not serve arbitrary container files
 the separate read-only [container file reader](#container-files) does.
 
 Which container ran a session is recorded by the shared state service, which
-runs only while some dashboard (terminal, Qt or web) is connected. A session
+runs only while some dashboard (terminal or web) is connected. A session
 it never saw (one that started and ended with no dashboard open, or predates
 the recorder) is attributed from its own transcript instead: the directory and
 git branch it started in, and when. It belongs to a container whose branch

@@ -3,7 +3,7 @@
 Pure assessment: it reads a ``ContainerInfo`` that already carries a
 ``GitStatus`` (so no ``incus exec`` happens here) plus one local
 ``git cat-file -e`` on the host. That makes it cheap enough to call from
-the Qt GUI thread before spawning a detached destroy.
+a dashboard before spawning a detached destroy.
 
 The guard adds a confirmation; it never refuses. And it never reports
 "safe" from missing data — an unmeasured field is not a clean field. That
@@ -52,7 +52,7 @@ def status_is_unknown(ci: ContainerInfo) -> bool:
     where the warning is provably false.
 
     One implementation shared by the CLI (`cli._warn_before_destroy`) and
-    the Qt dialog (`qtui.app.AppController._confirm_destroy`).
+    the dashboards' destroy confirmation.
     """
     return ci.git_status is None and ci.mode != "mount"
 
@@ -60,7 +60,7 @@ def status_is_unknown(ci: ContainerInfo) -> bool:
 def unknown_status_warning(names: Sequence[str]) -> str:
     """The single wording for "jailbee could not measure these containers".
 
-    Shared verbatim by the CLI's pre-destroy note and the Qt confirm
+    Shared verbatim by the CLI's pre-destroy note and the dashboards' confirm
     dialog: the same container must not be described two different ways
     depending on which front-end asked. The CLI can pass several names at
     once (`--all`, the picker) as well as one, so the pronoun agrees with

@@ -1936,8 +1936,7 @@ def checkout_submodules_on_host(
     if resolved is None:
         raise SyncError(
             "Host is in detached HEAD; pass a branch to name what to place submodules on "
-            "(`jailbee branch <branch>`, or `-b <branch>` with the deprecated "
-            "`jailbee submodule checkout` alias)."
+            "(`jailbee branch <branch>`)."
         )
     if switch_superproject:
         try:
@@ -1991,8 +1990,7 @@ def checkout_submodules_in_container(
     if not resolved:
         raise SyncError(
             f"container '{short}' has no recorded branch (user.jailbee.branch); pass a "
-            f"branch explicitly (`jailbee branch <branch> --container {short}`, or "
-            f"`-b <branch>` with the deprecated `jailbee submodule checkout` alias)."
+            f"branch explicitly (`jailbee branch <branch> --container {short}`)."
         )
 
     repo_dir = container_repo_dir(cfg, incus, full_name)

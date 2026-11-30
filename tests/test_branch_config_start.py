@@ -50,19 +50,14 @@ def test_mount_uses_host_without_exec(mocker, tmp_path):
     incus.exec.assert_not_called()
 
 
-def test_legacy_path_and_missing_config(mocker, tmp_path, capsys):
+def test_missing_config_falls_back_to_host_without_trying_another_path(mocker, tmp_path, capsys):
     cfg = make_cfg(tmp_path)
     incus = mocker.Mock()
     incus.config_get.return_value = "clone"
-    incus.exec.side_effect = [
-        IncusError("missing"),
-        "container_prefix: test\nautostart:\n  on_start:\n    - name: old\n      run: make\n",
-    ]
-    result = branch_config.effective_autostart_config(cfg, incus, "box")
-    assert result.autostart.on_start[0].name == "old"
-    assert incus.exec.call_args.args[1][-1] == "HEAD:.gie/config.yaml"
     incus.exec.side_effect = IncusError("missing")
     assert branch_config.effective_autostart_config(cfg, incus, "box") is cfg
+    incus.exec.assert_called_once()
+    assert incus.exec.call_args.args[1][-1] == "HEAD:.jailbee/config.yaml"
     assert capsys.readouterr().out == ""
 
 
@@ -72,7 +67,8 @@ def test_legacy_path_and_missing_config(mocker, tmp_path, capsys):
         "container_prefix: test\nautostart: [broken]",
         "container_prefix: test\noptional_mounts:\n  unknown:\n"
         "    host: /tmp\n    container: /creds\nautostart:\n  on_start:\n"
-        "    - name: build\n      run: make\n      mounts: [unknown]\n",
+        "    - stage: build\n      mounts: [unknown]\n      steps:\n"
+        "        - name: build\n          run: make\n",
     ],
 )
 def test_invalid_or_incompatible_falls_back(mocker, tmp_path, capsys, text):
@@ -109,8 +105,8 @@ def test_widening_requires_local_approval(
     incus = mocker.Mock()
     incus.config_get.return_value = "clone"
     incus.exec.return_value = (
-        "container_prefix: test\nautostart:\n  on_start:\n    - name: open\n"
-        f"      run: make\n      {grant}\n"
+        "container_prefix: test\nautostart:\n  on_start:\n    - stage: open\n"
+        f"      {grant}\n      steps:\n        - name: open\n          run: make\n"
     )
     mocker.patch("jailbee.git.show_file_at_ref", return_value=None)
     mocker.patch("jailbee.git.remote_ref_exists", return_value=True)

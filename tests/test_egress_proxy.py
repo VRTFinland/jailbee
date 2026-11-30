@@ -723,7 +723,6 @@ def test_repo_scope_carries_every_entry_the_repo_acl_is_built_from(make_cfg, tmp
     from jailbee import egress_scope
 
     cfg = _cfg(make_cfg, tmp_path, egress_allow=["github.com:443", "10.0.0.0/8", "*.a.com"])
-    mocker.patch("jailbee.egress_scope.legacy_repo_extras", return_value=["legacy.example.com"])
     mocker.patch("jailbee.egress_scope.container_extras", return_value=[])
     incus = MagicMock()
     incus.list_containers.return_value = [_work(cfg, "myrepo-new")]
@@ -731,7 +730,6 @@ def test_repo_scope_carries_every_entry_the_repo_acl_is_built_from(make_cfg, tmp
     scopes = egress_proxy.collect_scopes(cfg, incus, session)
     assert list(scopes[0].entries) == egress_scope.effective_repo_entries(cfg, session)
     assert set(cfg.effective_egress_allow()) <= set(scopes[0].entries)
-    assert "legacy.example.com" in scopes[0].entries
 
 
 def _running_proxy_raw():

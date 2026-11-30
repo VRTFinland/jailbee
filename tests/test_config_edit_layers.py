@@ -72,10 +72,8 @@ def test_local_layer_disabled_paths_and_inherited_lists(tmp_path):
 
     local = local_specs()
     prefix = next(s for s in local if s.path == ("container_prefix",))
-    api_tokens = next(s for s in local if s.path == ("github", "api_tokens"))
     token = next(s for s in local if s.path == ("github", "token"))
     assert disabled_reason(prefix, "local")
-    assert disabled_reason(api_tokens, "local")
     assert disabled_reason(token, "local")
     global_token = next(s for s in global_specs() if s.path == ("github", "token"))
     assert "--local" in (disabled_reason(global_token, "global") or "")
@@ -149,10 +147,9 @@ def test_repo_github_enabled_is_editable_but_secrets_are_not():
     assert layers.disabled_reason(_spec("github.enabled"), "repo") is None
     assert layers.disabled_reason(_spec("github.project"), "repo") is None
 
-    for field in ("github.token", "github.api_tokens"):
-        reason = layers.disabled_reason(_spec(field), "repo")
-        assert reason is not None
-        assert "global.yaml" in reason
+    reason = layers.disabled_reason(_spec("github.token"), "repo")
+    assert reason is not None
+    assert "global.yaml" in reason
 
 
 def test_extra_boards_are_editable_only_in_local_layer():
@@ -162,8 +159,8 @@ def test_extra_boards_are_editable_only_in_local_layer():
     assert layers.disabled_reason(spec, "local") is None
 
 
-def test_github_is_editable_in_the_global_layer():
-    assert layers.disabled_reason(_spec("github.api_tokens"), "global") is None
+def test_github_enabled_is_editable_in_the_global_layer():
+    assert layers.disabled_reason(_spec("github.enabled"), "global") is None
 
 
 def test_repo_github_disabled_is_valid_but_enabling_it_is_rejected(opened):
@@ -216,93 +213,6 @@ def test_non_list_fields_inherit_nothing(tmp_path):
     _write(tmp_path / "global.yaml", "defaults:\n  cpu: 2\n")
     got = layers.read_layers(tmp_path / "repo.yaml", tmp_path / "global.yaml")
     assert layers.inherited_entries(_spec("defaults.cpu"), got, "repo") == ()
-
-
-def test_a_legacy_top_level_chrome_block_still_resolves_its_origin(tmp_path, capsys):
-    """`chrome:` is folded into `browsers.chrome` at config-load time
-    (`resolve_browsers_raw`), but `layers.resolve` reads the raw layers
-    directly and never applied that fold — so a host still on the legacy
-    spelling saw `browsers.chrome.enabled` reported as origin "default"
-    even though a real value is set. Not data loss (an explicit
-    `browsers:` block still wins on the next load), but the origin marker
-    lies, which is exactly what this test suite exists to prevent.
-
-    Quiet: `resolve_browsers_raw`'s deprecation hint must not fire here —
-    `resolve()` runs on every reload, including while the full-screen
-    editor `Application` is live, and printing to the terminal mid-session
-    would corrupt the display.
-    """
-    _write(tmp_path / "global.yaml", "chrome:\n  enabled: true\n")
-    got = layers.read_layers(tmp_path / "repo.yaml", tmp_path / "global.yaml")
-    origins = layers.resolve(repo_specs(), got)
-    assert origins[("browsers", "chrome", "enabled")] == layers.Origin("global", True)
-    assert capsys.readouterr().err == ""
-
-
-def test_a_legacy_top_level_chrome_block_in_the_repo_layer_also_resolves(tmp_path, capsys):
-    _write(tmp_path / "repo.yaml", "chrome:\n  enabled: true\n")
-    got = layers.read_layers(tmp_path / "repo.yaml", tmp_path / "global.yaml")
-    origins = layers.resolve(repo_specs(), got)
-    assert origins[("browsers", "chrome", "enabled")] == layers.Origin("repo", True)
-    assert capsys.readouterr().err == ""
-
-
-def test_resolving_a_legacy_chrome_block_does_not_rewrite_the_stored_raw(tmp_path):
-    """The fold is only for origin lookup. `raw_for` (the write path's base
-    mapping) must still show the file's real, un-migrated content — a save
-    of an unrelated field must not silently rewrite `chrome:` into
-    `browsers:` as a side effect.
-    """
-    _write(tmp_path / "global.yaml", "chrome:\n  enabled: true\n")
-    got = layers.read_layers(tmp_path / "repo.yaml", tmp_path / "global.yaml")
-    layers.resolve(repo_specs(), got)
-    assert layers.raw_for(got, "global") == {"chrome": {"enabled": True}}
-
-
-def test_a_legacy_credentials_block_still_resolves_its_origin(tmp_path, capsys):
-    """A host still spelling `claude_credentials:` must see its real group in
-    the editor, under the `credentials.*` rows the editor exposes.
-
-    `normalize_credentials_key` folds the legacy key on a copy of the global
-    layer, so the origin marker does not lie and say "default" for a value the
-    user has set. The fold is silent: `resolve()` runs on every reload while
-    the full-screen `Application` is live, so a deprecation notice printed here
-    would corrupt the display.
-    """
-    _write(tmp_path / "global.yaml", "claude_credentials:\n  group: work\n")
-    got = layers.read_layers(tmp_path / "repo.yaml", tmp_path / "global.yaml")
-
-    origins = layers.resolve(global_specs(), got)
-
-    assert origins[("credentials", "group")] == layers.Origin("global", "work")
-    assert capsys.readouterr().err == ""
-
-
-def test_resolving_a_legacy_credentials_block_does_not_rewrite_the_stored_raw(tmp_path):
-    """The fold is only for origin lookup. `raw_for` — the write path's base
-    mapping, which `credential_key_migration` reads — must still show the
-    file's real content, or an unrelated save would rewrite the block as a
-    side effect of displaying it.
-    """
-    _write(tmp_path / "global.yaml", "claude_credentials:\n  group: work\n")
-    got = layers.read_layers(tmp_path / "repo.yaml", tmp_path / "global.yaml")
-
-    layers.resolve(global_specs(), got)
-
-    assert layers.raw_for(got, "global") == {"claude_credentials": {"group": "work"}}
-
-
-def test_a_legacy_remote_ssh_shell_still_resolves_its_origin(tmp_path, capsys):
-    """A 1.6.0 `remote.ssh.shell: false` must show as `console` set in global,
-    not as the default."""
-    _write(tmp_path / "global.yaml", "remote:\n  ssh:\n    shell: false\n")
-    got = layers.read_layers(tmp_path / "repo.yaml", tmp_path / "global.yaml")
-
-    origins = layers.resolve(global_specs(), got)
-
-    assert origins[("remote", "ssh", "console")] == layers.Origin("global", False)
-    assert capsys.readouterr().err == ""
-    assert layers.raw_for(got, "global") == {"remote": {"ssh": {"shell": False}}}
 
 
 def test_an_explicit_null_in_the_repo_layer_is_also_a_set_value(tmp_path):
@@ -436,8 +346,8 @@ def opened(tmp_path, monkeypatch, mocker):
 @pytest.mark.parametrize("layer", ["repo", "global", "local"])
 def test_validate_runner_model_edits_in_each_layer(opened, layer):
     got = opened()
-    agent = YamlChange(("orchestration", "default_runner", "agent"), "claude")
-    path = ("orchestration", "default_runner", "model")
+    agent = YamlChange(("agents", "default_runner", "agent"), "claude")
+    path = ("agents", "default_runner", "model")
     assert layers.validate(got, layer, [agent, YamlChange(path, "sonnet[1m]")]) is None
     error = layers.validate(got, layer, [agent, YamlChange(path, "sonnet[2m]")])
     assert error is not None
@@ -470,23 +380,6 @@ def test_validate_rejects_container_prefix_in_the_local_layer(opened):
     assert "container_prefix" in error
 
 
-def test_validate_does_not_print_the_legacy_chrome_hint_mid_session(opened, capsys):
-    """`validate()` runs `load_config_from_layers` synchronously from the
-    editor's save handler while the full-screen `Application` is live.
-    `resolve_browsers_raw`'s deprecation hint writes straight to a Rich
-    stderr `Console`, bypassing prompt_toolkit entirely — printing it here
-    would corrupt the display, exactly the hazard `resolve()` already
-    guards against on reload (Ruling 30).
-
-    A host still on the legacy `chrome:` spelling must see this go quiet
-    for *any* staged change, not just one touching `browsers`.
-    """
-    got = opened("chrome:\n  enabled: true\n")
-    error = layers.validate(got, "repo", [YamlChange(("defaults", "cpu"), 8)])
-    assert error is None
-    assert capsys.readouterr().err == ""
-
-
 def test_validate_rejects_a_bad_value_and_names_the_field(opened):
     got = opened()
     error = layers.validate(got, "repo", [YamlChange(("defaults", "cpu"), "lots")])
@@ -502,36 +395,6 @@ def test_validate_checks_a_staged_global_layer_without_writing_it(opened):
 
     assert error is not None
     assert got.global_path.read_text() == "defaults:\n  cpu: 2\n", "nothing was written"
-
-
-def test_validate_migrates_a_legacy_credentials_block(opened):
-    """A staged `credentials.*` change over a legacy global file must validate.
-
-    Without the same migration `save.build_plan` applies, the staged mapping
-    would carry both `claude_credentials` and `credentials`, and the loader
-    refuses that pair outright — so every global save on a not-yet-migrated
-    host would fail before it could migrate the file.
-    """
-    got = opened("claude_credentials:\n  group: work\n")
-
-    error = layers.validate(
-        got, "global", [YamlChange(("credentials", "repos", "myrepo"), "personal")]
-    )
-
-    assert error is None
-    assert got.global_path.read_text() == "claude_credentials:\n  group: work\n", (
-        "validation must not write the migration"
-    )
-
-
-def test_validate_migrates_a_legacy_remote_ssh_shell(opened):
-    """An unrelated staged `remote.ssh.port` over `shell:` must validate."""
-    got = opened("remote:\n  ssh:\n    shell: false\n")
-
-    error = layers.validate(got, "global", [YamlChange(("remote", "ssh", "port"), 9000)])
-
-    assert error is None
-    assert got.global_path.read_text() == "remote:\n  ssh:\n    shell: false\n"
 
 
 def test_validate_catches_a_cross_field_rule_not_just_the_schema(opened):
@@ -640,7 +503,7 @@ def test_validate_global_runner_fields_enforces_runner_constraints(tmp_path):
     """The flattened editor fields still validate as one nested Runner."""
     global_path = _write(
         tmp_path / "global.yaml",
-        "orchestration:\n  default_runner:\n    agent: claude\n    profile: custom\n",
+        "agents:\n  default_runner:\n    agent: claude\n    profile: custom\n",
     )
     got = layers.read_layers(tmp_path / "repo" / "config.yaml", global_path)
 
@@ -758,7 +621,7 @@ def test_validate_entry_identifies_a_two_shape_entry_from_the_list_it_is_in():
 def test_validate_entry_identifies_a_flat_step_from_its_siblings_too():
     """The same list, in the legacy shape, must report the step's own field."""
     spec = _on_start_spec()
-    half_written = {"network": "loose"}
+    half_written = {"background": True}
     steps = [{"name": "first", "run": "echo hi"}, half_written]
 
     error = layers.validate_entry(spec, half_written, steps)

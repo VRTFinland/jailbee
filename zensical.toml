@@ -46,6 +46,7 @@ nav = [
     "remote-gui.md",
     "faq.md",
     "troubleshooting.md",
+    "upgrading-to-2.0.md",
   ] },
   { "Reference" = [
     "commands.md",

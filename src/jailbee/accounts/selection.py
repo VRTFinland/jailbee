@@ -46,8 +46,8 @@ def adapters_for(cfg: Config, agent: str | None) -> list[AccountAdapter]:
     An explicit `agent` is **not** filtered on `agents.<name>.enabled`. The pool
     is host-wide — the parked store and the group holders live under
     `XDG_DATA_HOME`, not in the repo — so naming an agent this repo happens not
-    to enable is a meaningful request, and refusing it broke every
-    `jailbee claude ...` alias for exactly the repos most likely to run one
+    to enable is a meaningful request, and refusing it broke the
+    account commands for exactly the repos most likely to run one
     (Claude off here, logins parked on the host). `None` still means "every
     enabled pooled agent", which is the repo-scoped reading.
 

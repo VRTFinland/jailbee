@@ -65,7 +65,6 @@ def test_outbox_clear_takes_containers_with_pending_manifests(tmp_path):
     assert action.mode == "parallel"
     assert action.label == "Clear outbox… (2)"
     assert bulk.BULK_KEYS[action.verb] == "X"
-    assert action.verb in bulk.TUI_ONLY_VERBS
     assert action.verb not in bulk.DETACHED_MENU_VERBS
     verbs = [a.verb for a in bulk.bulk_actions(groups, ["alpha-a"])]
     assert verbs[-2:] == ["outbox clear", "destroy"]
@@ -217,7 +216,7 @@ def test_orphans_take_orphan_destroy_when_the_frontend_allows_it(tmp_path):
     assert plan.eligible == ("ghost-a", "ghost-b")
     assert plan.skipped == (("alpha-a", "not an orphan"),)
     assert offered == ["orphan destroy"]
-    # The Qt window never passes `orphans`: orphans stay view-only there.
+    # Without `orphans` they stay view-only.
     assert bulk.bulk_actions([orphan], ["ghost-a"]) == []
 
 

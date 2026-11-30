@@ -7,13 +7,11 @@ import pytest
 from pydantic import ValidationError
 
 from jailbee.config import ConfigError
-from jailbee.config.common import normalize_remote_ssh_gui, normalize_remote_ssh_keys
 from jailbee.config.models_remote import (
     RemoteCommandPolicy,
     RemoteConfig,
     RemoteMountRoot,
     RemoteSSHConfig,
-    fold_legacy_gui,
 )
 from jailbee.global_config import GlobalConfig, validate_global_raw
 
@@ -288,67 +286,6 @@ def test_network_defaults_off_and_accepts_true() -> None:
     assert RemoteSSHConfig(network=True).network is True
 
 
-def test_fold_renames_shell_and_entrypoint() -> None:
-    raw: dict[str, object] = {
-        "remote": {"ssh": {"shell": False, "default_entrypoint": "shell", "port": 1}}
-    }
-    out, folded = normalize_remote_ssh_keys(raw, "g.yaml")
-    assert folded
-    assert out["remote"]["ssh"] == {  # type: ignore[index]  # JSON-shaped dict, indexed untyped
-        "console": False,
-        "default_entrypoint": "console",
-        "port": 1,
-    }
-    assert raw["remote"]["ssh"]["shell"] is False  # type: ignore[index]  # input untouched
-
-
-def test_fold_is_noop_without_legacy_keys() -> None:
-    raw: dict[str, object] = {"remote": {"ssh": {"console": True}}}
-    assert normalize_remote_ssh_keys(raw, "g.yaml") == (raw, False)
-    assert normalize_remote_ssh_keys({}, "g.yaml") == ({}, False)
-    assert normalize_remote_ssh_keys({"remote": None}, "g.yaml") == ({"remote": None}, False)
-
-
-def test_both_spellings_is_an_error_naming_both_keys() -> None:
-    with pytest.raises(ConfigError) as exc:
-        normalize_remote_ssh_keys({"remote": {"ssh": {"shell": True, "console": True}}}, "g.yaml")
-    assert "remote.ssh.console" in str(exc.value)
-    assert "remote.ssh.shell" in str(exc.value)
-
-
-def test_both_spellings_in_global_yaml_is_an_error() -> None:
-    with pytest.raises(ConfigError, match=r"remote\.ssh\.shell"):
-        validate_global_raw({"remote": {"ssh": {"shell": True, "console": True}}}, Path("/g.yaml"))
-
-
-def test_legacy_global_yaml_loads_with_notice(mocker) -> None:
-    emit = mocker.patch("jailbee.notices.emit")
-    cfg = validate_global_raw({"remote": {"ssh": {"shell": False}}}, Path("/g.yaml"))
-    assert cfg.remote.ssh.console is False
-    assert emit.call_args.args[0].key == "legacy-remote-ssh-shell"
-
-
-def test_legacy_fold_is_silent_without_emit_hint(mocker) -> None:
-    emit = mocker.patch("jailbee.notices.emit")
-    validate_global_raw({"remote": {"ssh": {"shell": False}}}, Path("/g.yaml"), emit_hint=False)
-    emit.assert_not_called()
-
-
-def test_legacy_default_entrypoint_shell_folds_to_console() -> None:
-    cfg = validate_global_raw(
-        {"remote": {"ssh": {"default_entrypoint": "shell"}}}, Path("/g.yaml"), emit_hint=False
-    )
-    assert cfg.remote.ssh.default_entrypoint == "console"
-
-
-def test_disabled_console_cannot_be_legacy_default_entrypoint() -> None:
-    with pytest.raises(ConfigError, match="enabled entry point"):
-        validate_global_raw(
-            {"remote": {"ssh": {"console": False, "default_entrypoint": "shell"}}},
-            Path("/g.yaml"),
-        )
-
-
 def test_rdp_off_and_waypipe_on_by_default() -> None:
     ssh = RemoteSSHConfig()
     assert ssh.rdp is False
@@ -380,49 +317,6 @@ def test_an_explicit_files_value_always_wins(explicit) -> None:
 def test_files_unset_survives_a_dump_round_trip() -> None:
     ssh = RemoteSSHConfig.model_validate_json(RemoteSSHConfig().model_dump_json())
     assert ssh.files is None
-
-
-@pytest.mark.parametrize("value", [True, False])
-def test_legacy_gui_maps_to_both_switches(value) -> None:
-    ssh = RemoteSSHConfig.model_validate({"gui": value})
-    assert (ssh.rdp, ssh.waypipe) == (value, value)
-    assert "gui" not in ssh.model_dump()
-
-
-@pytest.mark.parametrize("new_key", ["rdp", "waypipe"])
-def test_legacy_gui_with_a_new_key_is_an_error_naming_both(new_key) -> None:
-    with pytest.raises(ValueError) as exc:
-        RemoteSSHConfig.model_validate({"gui": True, new_key: False})
-    assert "remote.ssh.gui" in str(exc.value)
-    assert f"remote.ssh.{new_key}" in str(exc.value)
-
-
-def test_fold_legacy_gui_is_pure() -> None:
-    ssh = {"gui": False, "port": 1}
-    out, folded = fold_legacy_gui(ssh, "g.yaml")
-    assert folded
-    assert out == {"rdp": False, "waypipe": False, "port": 1}
-    assert ssh == {"gui": False, "port": 1}
-    assert fold_legacy_gui({"rdp": True}, "g.yaml") == ({"rdp": True}, False)
-
-
-def test_normalize_remote_ssh_gui_reports_the_fold() -> None:
-    raw: dict[str, object] = {"remote": {"ssh": {"gui": True}}}
-    out, folded = normalize_remote_ssh_gui(raw, "g.yaml")
-    assert folded
-    assert out["remote"]["ssh"] == {"rdp": True, "waypipe": True}  # type: ignore[index]  # JSON-shaped dict, indexed untyped
-    assert normalize_remote_ssh_gui({}, "g.yaml") == ({}, False)
-    assert normalize_remote_ssh_gui({"remote": None}, "g.yaml") == ({"remote": None}, False)
-
-
-def test_global_yaml_with_only_gui_false_turns_waypipe_off(tmp_path) -> None:
-    from jailbee.global_config import load_global_config
-
-    path = tmp_path / "global.yaml"
-    path.write_text("remote:\n  ssh:\n    gui: false\n")
-    config, _ = load_global_config(path)
-    assert config.remote.ssh.waypipe is False
-    assert config.remote.ssh.rdp is False
 
 
 def test_orchestration_setting_defaults_ssh() -> None:

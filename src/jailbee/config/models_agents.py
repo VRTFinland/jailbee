@@ -16,7 +16,6 @@ from pydantic import (
     Field,
     SecretStr,
     ValidationError,
-    ValidationInfo,
     field_validator,
     model_validator,
 )
@@ -101,22 +100,6 @@ class AutostartStep(BaseModel):
             "it."
         ),
     )
-    network: Literal["strict", "loose"] | None = Field(
-        default=None,
-        description=(
-            "Swaps the container's network profile to this mode for the step's duration, "
-            "restoring it afterward; null keeps the current profile. Steps run in list "
-            "order, so an earlier step's swap can affect a later one — reorder with care."
-        ),
-    )
-    mounts: list[str] = Field(
-        default_factory=list,
-        description=(
-            "`optional_mounts` keys to attach for this step's duration, validated against "
-            "`optional_mounts`. Steps run in list order, so a mount attached by an earlier "
-            "step is available to later ones."
-        ),
-    )
     env: dict[str, str] = Field(
         default_factory=dict,
         description=(
@@ -157,11 +140,6 @@ class AutostartStep(BaseModel):
             "this one didn't abort them (or this is true)."
         ),
     )
-
-    @field_validator("network", mode="before")
-    @classmethod
-    def _no_offline(cls, v: object) -> object:
-        return _reject_offline(v)
 
 
 class AutostartChain(BaseModel):
@@ -211,8 +189,7 @@ class AutostartStage(BaseModel):
         default=None,
         description=(
             "Network profile for the whole stage: switched once on entry, restored once on "
-            "exit. Null keeps whatever mode the container is already in. Set it here rather "
-            "than on a step — a step-level swap is what this level replaces."
+            "exit. Null keeps whatever mode the container is already in."
         ),
     )
     mounts: list[str] = Field(
@@ -268,39 +245,12 @@ class AutostartStage(BaseModel):
     @field_validator("network", mode="before")
     @classmethod
     def _no_offline(cls, v: object) -> object:
-        # The same guard `AutostartStep.network` carries. The stage is where
-        # `network:` belongs now, so a user moving one up from a step must
-        # not trade the explanation for a bare Literal error.
         return _reject_offline(v)
 
     @model_validator(mode="after")
     def _one_shape_only(self) -> AutostartStage:
         if self.chains and self.steps:
             raise ValueError(f"stage '{self.stage}' must set `chains` or `steps`, not both")
-        return self
-
-    @model_validator(mode="after")
-    def _no_container_scope_on_steps(self, info: ValidationInfo) -> AutostartStage:
-        # A worker job carries an execution block, not source configuration:
-        # normalize_stages preserves legal legacy per-step metadata in it.
-        if isinstance(info.context, dict) and info.context.get("autostart_job"):
-            return self
-        for chain in self.all_chains():
-            for step in chain.steps:
-                if step.network is not None:
-                    raise ValueError(
-                        f"autostart step '{step.name}' sets `network` inside stage "
-                        f"'{self.stage}' — move it to the stage: a stage owns the network "
-                        f"profile for all of its chains"
-                    )
-                if step.mounts and not (
-                    isinstance(info.context, dict) and info.context.get("repo_layer")
-                ):
-                    raise ValueError(
-                        f"autostart step '{step.name}' sets `mounts` inside stage "
-                        f"'{self.stage}' — move them to the stage: a stage owns its mounts "
-                        f"for all of its chains"
-                    )
         return self
 
     def is_services_slot(self) -> bool:
@@ -908,8 +858,7 @@ class PrConfig(BaseModel):
 class GithubConfig(BaseModel):
     """GitHub CLI (gh) integration inside containers.
 
-    The token is per repo: `token`, in the host-local file. The deprecated
-    `api_tokens` map may only be set in `~/.config/jailbee/global.yaml`.
+    The token is per repo: `token`, in the host-local file.
     A committed repo may set `enabled: false` and a default `project`;
     tokens and opt-in settings stay in the host-side layers.
     """
@@ -949,17 +898,6 @@ class GithubConfig(BaseModel):
             raise ValueError("must be a GitHub project in owner/positive-number form")
         return value
 
-    api_tokens: dict[str, SecretStr] = Field(
-        default_factory=dict,
-        description=(
-            "Deprecated, removed in 2.0.0: set `token` in each repo's host-local file "
-            "instead (`jailbee config migrate --apply` moves these entries). Map from "
-            "`container_prefix` to a fine-grained GitHub PAT with the same read-only "
-            "scopes as `token`. Each value is a secret — masked in `repr(cfg)` / config "
-            "dumps — and having any entry here requires `~/.config/jailbee/global.yaml` "
-            "to be mode 0600; `load_config_from_text` hard-fails otherwise."
-        ),
-    )
     token: SecretStr | None = Field(
         default=None,
         description=(
@@ -970,13 +908,13 @@ class GithubConfig(BaseModel):
             "apply`, `jailbee review apply`, `jailbee outbox apply`) instead, authenticated "
             "by the host's own `gh`, never this token. Valid only in the host-local file "
             "`~/.config/jailbee/repos/<container_prefix>.yaml`, which must then be mode "
-            "0600; wins over this repo's deprecated `api_tokens` entry."
+            "0600."
         ),
     )
 
     def token_for(self, container_prefix: str) -> SecretStr | None:
-        """The token this repo's containers get: `token`, else its `api_tokens` entry."""
-        return self.token if self.token is not None else self.api_tokens.get(container_prefix)
+        """The token this repo's containers get: `token`, or None."""
+        return self.token
 
 
 class AutostartProfile(BaseModel):

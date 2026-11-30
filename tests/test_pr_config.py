@@ -1,4 +1,4 @@
-"""The `pr:` block, the legacy `ai_pr_*` fold, and the `headless` agent field."""
+"""The `pr:` block, the retired `ai_pr_*` keys, and the `headless` agent field."""
 
 from __future__ import annotations
 
@@ -6,8 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 from jailbee.agent_presets import AGENT_PRESETS, claude_preset
-from jailbee.config import AgentConfig, ClaudeAgentConfig, PrConfig, resolve_agents_raw
-from jailbee.config.legacy_pr import fold_legacy_pr_keys
+from jailbee.config import AgentConfig, ClaudeAgentConfig, PrConfig
 from tests.conftest import make_cfg
 
 # --- PrConfig ----------------------------------------------------------------
@@ -72,7 +71,7 @@ def test_config_pr_defaults_when_absent(tmp_path):
     assert make_cfg(tmp_path).pr == PrConfig()
 
 
-# --- the legacy fold -----------------------------------------------------------
+# --- the retired PR keys -----------------------------------------------------------
 
 
 LEGACY = {
@@ -82,70 +81,6 @@ LEGACY = {
     "ai_pr_timeout": 900,
     "pr_prompt": "Mention the ticket.",
 }
-FOLDED = {
-    "ai_description": False,
-    "ai_branch": False,
-    "model": "haiku",
-    "timeout": 900,
-    "prompt": "Mention the ticket.",
-}
-
-
-def test_fold_moves_every_legacy_key_from_agents_claude():
-    out, folded = fold_legacy_pr_keys({"agents": {"claude": {"enabled": True, **LEGACY}}})
-    assert folded is True
-    assert out["pr"] == FOLDED
-    assert out["agents"]["claude"] == {"enabled": True}
-
-
-def test_fold_moves_every_legacy_key_from_the_legacy_claude_block():
-    out, folded = fold_legacy_pr_keys({"claude": {"enabled": True, **LEGACY}})
-    assert folded is True
-    assert out["pr"] == FOLDED
-    assert out["claude"] == {"enabled": True}
-
-
-def test_fold_keeps_an_explicit_null_model():
-    out, _ = fold_legacy_pr_keys({"claude": {"ai_pr_model": None}})
-    assert out["pr"] == {"model": None}
-
-
-def test_fold_lets_an_explicit_pr_key_win():
-    raw = {"pr": {"timeout": 1200}, "claude": {"ai_pr_timeout": 900, "ai_pr_model": "haiku"}}
-    out, folded = fold_legacy_pr_keys(raw)
-    assert folded is True
-    assert out["pr"] == {"timeout": 1200, "model": "haiku"}
-
-
-def test_fold_does_not_mutate_its_input():
-    raw = {"claude": {"ai_pr_timeout": 900}}
-    fold_legacy_pr_keys(raw)
-    assert raw == {"claude": {"ai_pr_timeout": 900}}
-
-
-def test_fold_is_a_noop_without_legacy_keys():
-    raw = {"agents": {"claude": {"enabled": True}}, "pr": {"agent": "codex"}}
-    out, folded = fold_legacy_pr_keys(raw)
-    assert folded is False
-    assert out == raw
-
-
-def test_fold_leaves_a_malformed_pr_block_for_validation_to_reject():
-    out, folded = fold_legacy_pr_keys({"pr": "nope", "claude": {"ai_pr_timeout": 900}})
-    assert folded is False
-    assert out["pr"] == "nope"
-
-
-def test_resolve_agents_raw_folds_the_legacy_keys_too():
-    """The merged-dict backstop: `make_cfg` and the editor reach it directly."""
-    out = resolve_agents_raw({"claude": {"enabled": True, "ai_pr_timeout": 900}})
-    assert out["pr"] == {"timeout": 900}
-    assert "ai_pr_timeout" not in out["agents"]["claude"]
-
-
-def test_make_cfg_accepts_the_legacy_spelling(tmp_path):
-    cfg = make_cfg(tmp_path, claude={"enabled": True, "ai_pr_timeout": 900})
-    assert cfg.pr.timeout == 900
 
 
 def test_claude_agent_no_longer_declares_the_pr_fields():
@@ -205,52 +140,11 @@ def _load(global_raw, repo_raw, tmp_path, **kwargs):
     )
 
 
-def test_the_load_path_reads_the_legacy_spelling(tmp_path):
-    cfg = _load({}, {"agents": {"claude": {"enabled": True, "ai_pr_timeout": 900}}}, tmp_path)
-    assert cfg.pr.timeout == 900
-
-
-def test_a_repos_legacy_key_beats_the_globals_pr_block(tmp_path):
-    """The repo is the more specific layer; folding after the merge would invert that."""
-    cfg = _load(
-        {"pr": {"timeout": 1200}},
-        {"agents": {"claude": {"enabled": True, "ai_pr_timeout": 900}}},
-        tmp_path,
-    )
-    assert cfg.pr.timeout == 900
-
-
-def test_a_pr_block_in_the_repo_beats_a_legacy_key_in_global(tmp_path):
-    cfg = _load(
-        {"claude": {"ai_pr_timeout": 1200}},
-        {"pr": {"timeout": 900}},
-        tmp_path,
-    )
-    assert cfg.pr.timeout == 900
-
-
 def test_global_yaml_can_pick_the_agent(tmp_path):
     cfg = _load({"pr": {"agent": "codex"}}, {}, tmp_path)
     assert cfg.pr.agent == "codex"
 
 
-def test_the_notice_names_the_file_that_carries_the_old_keys(tmp_path, capsys):
-    from jailbee.global_config import default_global_config_path
-
-    _load({"claude": {"ai_pr_timeout": 1200}}, {}, tmp_path)
-
-    err = _unwrapped_stderr(capsys)
-    assert "pr:" in err
-    assert str(default_global_config_path()) in err
-    assert str(tmp_path / ".jailbee" / "config.yaml") not in err
-
-
 def test_no_notice_without_old_keys(tmp_path, capsys):
     _load({"pr": {"agent": "codex"}}, {}, tmp_path)
     assert "pr:" not in capsys.readouterr().err
-
-
-def test_emit_hint_false_folds_silently(tmp_path, capsys):
-    cfg = _load({}, {"claude": {"ai_pr_timeout": 900}}, tmp_path, emit_hint=False)
-    assert cfg.pr.timeout == 900
-    assert capsys.readouterr().err == ""

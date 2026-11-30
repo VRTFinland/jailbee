@@ -19,7 +19,6 @@ from jailbee import __version__, completion, table_format
 from jailbee.cli_groups import hinting_group
 from jailbee.cli_outbox import app as outbox_app
 from jailbee.config import ConfigError, load_config, load_config_unsanitized
-from jailbee.constants import LEGACY_REMOVAL_VERSION
 from jailbee.global_config import (
     GlobalConfig,
     default_global_config_path,
@@ -27,6 +26,7 @@ from jailbee.global_config import (
 )
 from jailbee.paths import find_repo_config
 from jailbee.pr_push_run import print_fetch_summary as _print_fetch_summary
+from jailbee.removed_commands import RemovedAwareGroup
 from jailbee.services.cli_launch import LaunchCommand
 from jailbee.services.cli_launch import extra as launch_extra
 from jailbee.services.cli_launch import request as launch_request
@@ -47,6 +47,7 @@ app = typer.Typer(
     name="jailbee",
     help="Manage isolated development environments using Incus.",
     invoke_without_command=True,
+    cls=RemovedAwareGroup,
 )
 
 app.add_typer(outbox_app)
@@ -323,12 +324,6 @@ def remote_ssh_serve_cmd(
             "--console/--no-console", help="Override remote.ssh.console for this run only."
         ),
     ] = None,
-    legacy_shell: Annotated[
-        bool | None,
-        typer.Option(
-            "--shell/--no-shell", hidden=True, help="Deprecated alias of --console/--no-console."
-        ),
-    ] = None,
     exec_: Annotated[
         bool | None,
         typer.Option("--exec/--no-exec", help="Override remote.ssh.exec for this run only."),
@@ -372,17 +367,6 @@ def remote_ssh_serve_cmd(
     """
     from jailbee.remote_ssh import keys
     from jailbee.remote_ssh.overrides import ServeOverrides, apply_ssh_overrides
-
-    if legacy_shell is not None:
-        if console is not None:
-            error_plain("--shell is the deprecated spelling of --console; pass only one.")
-            raise typer.Exit(2)
-        warn_plain(
-            f"--shell/--no-shell is deprecated, use --console/--no-console "
-            f"(removed in {LEGACY_REMOVAL_VERSION}).",
-            stderr=True,
-        )
-        console = legacy_shell
 
     overrides = ServeOverrides(
         listen=listen,
@@ -1339,7 +1323,7 @@ def main(
         load=lambda: load_global_config(default_global_config_path())[0],
     )
     if warning is not None:
-        warn_plain(warning)
+        warn_plain(warning, stderr=True)
     if choice == "help":
         typer.echo(ctx.get_help())
         raise typer.Exit(0)
@@ -1347,7 +1331,7 @@ def main(
         from jailbee.remote_ssh.console import run_local
 
         raise typer.Exit(run_local(None))
-    raise typer.Exit(_run_dashboard(gui=choice == "gui", foreground=False))
+    raise typer.Exit(_run_dashboard())
 
 
 @app.command()
@@ -1611,30 +1595,15 @@ def config_validate(
         error_plain(str(e))
         raise typer.Exit(1) from e
 
-    # Deprecated-but-working spellings are a separate list on purpose (see
-    # `Config.deprecation_notices`): `branch_config` treats a runtime issue as
-    # "this config does not work on this host" and a deprecation is not that.
-    # This command is where both reach the user, so it prints them together
-    # and still exits non-zero on either — docs/config.md promises a CI check
-    # gated on `jailbee config validate` fails until the key is moved.
-    notices = cfg.deprecation_notices()
-
     if not issues:
-        # Said even when a deprecation notice follows: the paths really are
-        # fine, and the notice is about a key's spelling, not its target.
         success("Runtime paths OK")
-        if not notices:
-            return
+        return
 
-    for issue in issues + notices:
+    for issue in issues:
         # `warn_plain`, not `warn`: a runtime issue names the thing it is
         # about in square brackets — `host_mounts[0].host`,
-        # `autostart.on_start[deps-fetch].network` — and Rich reads those as
-        # style tags and silently deletes them. The autostart deprecation
-        # notices then arrive as "autostart.on_create.network is
-        # deprecated", naming no step, which in a trigger with several is
-        # exactly the half of the message that matters. Same call
-        # `branch_config` already makes for the identical strings.
+        # `autostart.on_start[deps-fetch].mounts` — and Rich reads those as
+        # style tags and silently deletes them.
         warn_plain(issue)
     raise typer.Exit(2)
 
@@ -1773,7 +1742,7 @@ def config_edit_cmd(
     from jailbee.config_edit.layers import LayerName, read_layers
     from jailbee.config_edit.save import WritePolicy, configured_policy, resolve_policy
     from jailbee.config_edit.schema import global_specs, local_specs, repo_specs
-    from jailbee.paths import repo_config_dir_name
+    from jailbee.paths import REPO_CONFIG_DIR
 
     write_policy: WritePolicy | None
     if local and global_:
@@ -1804,7 +1773,7 @@ def config_edit_cmd(
         cwd = Path.cwd()
         if not global_:
             _refuse_synthesized_repo(cwd)
-        repo_path = cwd / repo_config_dir_name(cwd) / "config.yaml"
+        repo_path = cwd / REPO_CONFIG_DIR / "config.yaml"
     global_path = default_global_config_path()
 
     local_path = _local_config_path_for(repo_path)
@@ -2316,11 +2285,7 @@ def list_cmd(
     # error. A typo'd column name is not fatal here (or anywhere but `jailbee
     # config validate`) — the helper already recovered from it and just
     # warns.
-    columns = models_columns.canonicalize_column_config(cfg.effective_ls_columns(_load_global()))
-    # An explicit --fields string reaches `emit` unparsed, so normalize its
-    # legacy group aliases here, before both the cpu/doing scan below and
-    # `emit` itself.
-    fields = models_columns.canonical_ls_fields_spec(fields)
+    columns = cfg.effective_ls_columns(_load_global())
     # An explicit --fields flag beats the configured `fields` list outright: if
     # the config's selection narrowed the candidates first, a flag naming a
     # column outside that selection would have nothing left to pick from.
@@ -2633,15 +2598,6 @@ def new_cmd(
             "--credential-group",
             help="Credential group for this container only, for its "
             "lifetime. Use `none` for no group.",
-            autocompletion=completion.complete_credential_group,
-        ),
-    ] = None,
-    claude_group: Annotated[
-        str | None,
-        typer.Option(
-            "--claude-group",
-            hidden=True,
-            help="Deprecated alias for --credential-group.",
             autocompletion=completion.complete_credential_group,
         ),
     ] = None,
@@ -3110,29 +3066,7 @@ def new_cmd(
     mirror_ca_path = extras.mirror_ca_path
     litellm_payload = extras.litellm_payload
 
-    if credential_group is not None and claude_group is not None:
-        error(
-            "--credential-group and --claude-group are the same option, "
-            "under two names; pass only one."
-        )
-        raise typer.Exit(2)
-
-    if claude_group is not None:
-        # The flag's own deprecation notice. `--claude-group` is typed by a
-        # human (or by a script a human maintains), so it warns like
-        # `jailbee claude ...` and unlike the label and column aliases, which
-        # are read out of state nobody is being asked to retype.
-        # Aliased: `new_cmd` already binds a local `hint` of its own further down.
-        from jailbee.tui import hint as emit_hint
-
-        emit_hint(
-            [
-                "`--claude-group` is deprecated — use `--credential-group` instead. "
-                f"It keeps working until {LEGACY_REMOVAL_VERSION}, where it is removed."
-            ]
-        )
-
-    group_flag = credential_group if credential_group is not None else claude_group
+    group_flag = credential_group
     resolved_credential_group: str | None = None
     if group_flag is not None:
         from jailbee.accounts import groups
@@ -3513,7 +3447,6 @@ def fork_cmd(
         warm=warm,
         no_warm=no_warm,
         credential_group=credential_group,
-        claude_group=None,
         yes=yes,
         background=background,
         no_background=no_background,
@@ -4356,28 +4289,8 @@ def tmux(
     raise typer.Exit(_attach_tmux(cfg, incus, name))
 
 
-_REFRESH_FLAG_HELP = "Deprecated, ignored: set dashboard.refresh in the global config."
-
-
 @app.command("dashboard")
 def dashboard_cmd(
-    interval: Annotated[
-        float | None, typer.Option("--interval", "-i", help=_REFRESH_FLAG_HELP)
-    ] = None,
-    git_interval: Annotated[
-        float | None, typer.Option("--git-interval", help=_REFRESH_FLAG_HELP)
-    ] = None,
-    no_git: Annotated[bool, typer.Option("--no-git", help=_REFRESH_FLAG_HELP)] = False,
-    gui: Annotated[
-        bool, typer.Option("--gui", help="Launch the graphical (Qt) dashboard.")
-    ] = False,
-    foreground: Annotated[
-        bool,
-        typer.Option(
-            "--foreground",
-            help="Run the GUI attached to this terminal instead of detaching to the background.",
-        ),
-    ] = False,
     remote_policy_json: Annotated[
         str | None,
         typer.Option(
@@ -4390,91 +4303,22 @@ def dashboard_cmd(
     """Live, auto-refreshing view of jailbee containers across all repos.
 
     Reads every RegisteredRepo plus the current directory's repo (if any),
-    grouped by repo. In the TUI: ↑/↓ to move, Enter for the action menu, r to
-    refresh, q to quit. Pass --gui (or run `jailbee gui`) for the Qt desktop app.
+    grouped by repo. ↑/↓ to move, Enter for the action menu, r to refresh,
+    q to quit. The browser dashboard is `jailbee serve`.
     """
-    _warn_ignored_refresh_flags(interval=interval, git_interval=git_interval, no_git=no_git)
-    raise typer.Exit(
-        _run_dashboard(
-            gui=gui,
-            foreground=foreground,
-            remote_policy_json=remote_policy_json,
-        )
-    )
+    raise typer.Exit(_run_dashboard(remote_policy_json=remote_policy_json))
 
 
 @app.command("tui")
-def tui_cmd(
-    interval: Annotated[
-        float | None, typer.Option("--interval", "-i", help=_REFRESH_FLAG_HELP)
-    ] = None,
-    git_interval: Annotated[
-        float | None, typer.Option("--git-interval", help=_REFRESH_FLAG_HELP)
-    ] = None,
-    no_git: Annotated[bool, typer.Option("--no-git", help=_REFRESH_FLAG_HELP)] = False,
-) -> None:
+def tui_cmd() -> None:
     """Launch the terminal dashboard — alias for `jailbee dashboard`."""
-    _warn_ignored_refresh_flags(interval=interval, git_interval=git_interval, no_git=no_git)
-    raise typer.Exit(
-        _run_dashboard(
-            gui=False,
-            foreground=False,
-        )
-    )
+    raise typer.Exit(_run_dashboard())
 
 
-@app.command("gui")
-def gui_cmd(
-    interval: Annotated[
-        float | None, typer.Option("--interval", "-i", help=_REFRESH_FLAG_HELP)
-    ] = None,
-    git_interval: Annotated[
-        float | None, typer.Option("--git-interval", help=_REFRESH_FLAG_HELP)
-    ] = None,
-    no_git: Annotated[bool, typer.Option("--no-git", help=_REFRESH_FLAG_HELP)] = False,
-    foreground: Annotated[
-        bool,
-        typer.Option(
-            "--foreground",
-            help="Run the GUI attached to this terminal instead of detaching to the background.",
-        ),
-    ] = False,
-) -> None:
-    """Launch the graphical (Qt) dashboard — alias for `jailbee dashboard --gui`."""
-    _warn_ignored_refresh_flags(interval=interval, git_interval=git_interval, no_git=no_git)
-    raise typer.Exit(
-        _run_dashboard(
-            gui=True,
-            foreground=foreground,
-        )
-    )
+def _run_dashboard(*, remote_policy_json: str | None = None) -> int:
+    """Shared dispatch for `dashboard`, `tui` and bare `jailbee`.
 
-
-def _warn_ignored_refresh_flags(
-    *, interval: float | None, git_interval: float | None, no_git: bool
-) -> None:
-    """The dashboards share one state service now, paced by the global config."""
-    for flag, given in (
-        ("--interval", interval is not None),
-        ("--git-interval", git_interval is not None),
-        ("--no-git", no_git),
-    ):
-        if given:
-            warn_plain(
-                f"{flag} is ignored; set dashboard.refresh in the global config", stderr=True
-            )
-
-
-def _run_dashboard(
-    *,
-    gui: bool,
-    foreground: bool,
-    remote_policy_json: str | None = None,
-) -> int:
-    """Shared dispatch for `dashboard` and `gui`: pick the TUI or Qt frontend.
-
-    Any SSH session, restricted or not, gets the TUI and never the Qt one: a
-    GUI would open on the host's display, not the client's. It also shows
+    An SSH session, restricted or not, shows
     registered repos only — the server's working directory is no repo anyone
     chose — and skips the setup offer, whose steps run on the host. A
     *restricted* session additionally gets the TUI in its restricted form
@@ -4495,9 +4339,6 @@ def _run_dashboard(
 
     remote = is_restricted_session()
     transport: Transport = policy_transport() if is_remote_session() else "none"
-    if transport != "none" and gui:
-        error("The graphical dashboard is not available over remote SSH.")
-        return 2
     ssh_policy: RemoteSSHConfig | None = None
     scope = None
     if transport != "none":
@@ -4538,42 +4379,6 @@ def _run_dashboard(
             cwd_root = Path.cwd()
         except (ConfigError, OSError):
             cwd_root = None
-
-    if gui:
-        try:
-            import jailbee.qtui.app as qtui_app
-        except ImportError:
-            # error_plain, not error: Rich reads `[gui]` as a style tag and
-            # drops it, so the command printed would be `install 'jailbee'`.
-            error_plain(
-                "The graphical dashboard requires PySide6 (the optional 'gui' extra).\n"
-                "Install it with:  uv tool install 'jailbee[gui]'\n"
-                "(or:  pipx install 'jailbee[gui]')\n"
-                "From a jailbee repo checkout:  make install"
-            )
-            return 1
-
-        if foreground:
-            return qtui_app.run(cwd_root=cwd_root)
-
-        if qtui_app.preflight(cwd_root) is None:
-            from jailbee.dashboard.model import NOTHING_TO_SHOW
-
-            error(NOTHING_TO_SHOW)
-            return 1
-
-        log_path = "/tmp/jailbee-gui.log"
-        child_argv = [sys.executable, "-m", "jailbee", "gui", "--foreground"]
-        with open(log_path, "ab") as logf:
-            subprocess.Popen(
-                child_argv,
-                stdin=subprocess.DEVNULL,
-                stdout=logf,
-                stderr=logf,
-                start_new_session=True,
-            )
-        info(f"Launched jailbee dashboard GUI in the background (logs: {log_path}).")
-        return 0
 
     from jailbee.dashboard.tui import app as tapp
 
@@ -8840,9 +8645,8 @@ def git_merge(
         typer.Option(
             "--confirm/--no-confirm",
             help="Ask once before merging when several containers are involved "
-            "(several sources or several targets). Off by default: the Qt "
-            "dashboard passes --confirm after picking the targets; the terminal "
-            "dashboard asks itself.",
+            "(several sources or several targets). Off by default: the "
+            "terminal dashboard asks itself.",
         ),
     ] = None,
     config: ConfigOption = None,
@@ -9379,6 +9183,7 @@ def pr_fetch_cmd(
 
 submodule_app = typer.Typer(
     name="submodule",
+    cls=RemovedAwareGroup,
     no_args_is_help=True,
     help="Manage git submodules.",
 )
@@ -9411,8 +9216,7 @@ def _align_tree_to_branch(
 ) -> None:
     """Put a repo tree — superproject and submodules — on one branch.
 
-    The single implementation behind `jailbee branch` and its hidden
-    `jailbee submodule checkout` alias. Purely local: moves nothing between
+    The implementation behind `jailbee branch`. Purely local: moves nothing between
     host and container (that is `jailbee git push`/`pull`).
     """
     from jailbee import sync
@@ -9503,47 +9307,6 @@ def branch_cmd(
     """
     cfg = _load_or_exit(config)
     _align_tree_to_branch(cfg, branch=branch, container=container, submodules_only=submodules_only)
-
-
-@submodule_app.command("checkout", hidden=True)
-def submodule_checkout(
-    name: Annotated[
-        str | None,
-        typer.Argument(
-            help=(
-                "Container whose submodules to align, named in full or by its "
-                "short name. Omitting it does NOT open a picker: the host "
-                "repo's own submodules are aligned instead."
-            ),
-            autocompletion=completion.complete_container,
-        ),
-    ] = None,
-    branch: Annotated[
-        str | None,
-        typer.Option("--branch", "-b", help="Branch to put the tree on (default: current)."),
-    ] = None,
-    submodules_only: Annotated[
-        bool,
-        typer.Option("--submodules-only", help="Align submodules only (host only)."),
-    ] = False,
-    config: ConfigOption = None,
-) -> None:
-    """Deprecated alias for `jailbee branch`. See `jailbee branch --help`.
-
-    Kept with its original argument shape — container as the positional,
-    branch behind `-b` — so existing scripts and muscle memory keep working.
-    """
-    from jailbee.tui import hint
-
-    cfg = _load_or_exit(config)
-    hint(
-        [
-            "`jailbee submodule checkout` is now `jailbee branch`. It keeps "
-            f"working until {LEGACY_REMOVAL_VERSION}, where it is removed.",
-            "  jailbee branch [BRANCH] [--container NAME] [--submodules-only]",
-        ]
-    )
-    _align_tree_to_branch(cfg, branch=branch, container=name, submodules_only=submodules_only)
 
 
 submodule_pr_app = typer.Typer(
@@ -9746,6 +9509,7 @@ def submodule_pr_cmd(
 net_app = typer.Typer(
     name="net",
     help="Switch container network mode.",
+    cls=RemovedAwareGroup,
     no_args_is_help=True,
 )
 app.add_typer(net_app)
@@ -10875,62 +10639,6 @@ def _print_egress_proxy_status(scope: "RemoteRepoScope | None" = None) -> None:
     typer.echo(line)
 
 
-@net_app.command("unregister")
-def net_unregister_cmd(
-    repo: Annotated[
-        Path | None,
-        typer.Option("--repo", help="Target repo (default: cwd)"),
-    ] = None,
-    prefix: Annotated[
-        str | None,
-        typer.Option("--prefix", help="Target container_prefix directly"),
-    ] = None,
-) -> None:
-    """Deprecated: use `jailbee repo rm` to remove a repository."""
-    warn(
-        "`jailbee net unregister` is deprecated — use `jailbee repo rm` instead. "
-        f"It keeps working until {LEGACY_REMOVAL_VERSION}, where it is removed."
-    )
-    from sqlmodel import Session
-
-    from jailbee.db import get_engine
-    from jailbee.db.models import RegisteredRepo
-
-    target_prefix: str
-    if prefix is not None:
-        target_prefix = prefix
-    else:
-        cfg = load_config(repo or Path.cwd())
-        target_prefix = cfg.container_prefix
-
-    with Session(get_engine()) as session:
-        row = session.get(RegisteredRepo, target_prefix)
-        if row is None:
-            typer.echo(f"not registered: {target_prefix}")
-            return
-        session.delete(row)
-        session.commit()
-        typer.echo(f"unregistered: {target_prefix}")
-
-
-@net_app.command("install")
-def net_install_cmd() -> None:
-    """Deprecated: use `jailbee setup --yes --only timer`.
-
-    This predates `jailbee setup`, which owns the timer as one of its three
-    steps and is what `make install` now runs. The two do the same work —
-    `install_systemd_units()` — so nothing is left that only this command can
-    do, and one place to install the timer is one place to keep correct.
-    """
-    from jailbee.init_command import install_systemd_units
-
-    warn(
-        "`jailbee net install` is deprecated — use `jailbee setup --yes --only timer` "
-        f"instead. It keeps working until {LEGACY_REMOVAL_VERSION}, where it is removed."
-    )
-    install_systemd_units()
-
-
 job_app = typer.Typer(
     name="job",
     help="Inspect and clear background job state (`jailbee new/destroy --background`).",
@@ -11833,9 +11541,35 @@ def _load_or_exit(config_path: Path | None) -> "Config":
         # rule the message exists to state.
         error_plain(str(e))
         raise typer.Exit(1) from e
+    _refuse_legacy_egress_rows(cfg.container_prefix)
     for w in cfg.column_warnings():
         warn(f"{label}: {w}")
     return cfg
+
+
+def _refuse_legacy_egress_rows(prefix: str) -> None:
+    """Exit 1 while this repo still has repo-scope egress rows in state.sqlite.
+
+    2.0 no longer applies them, and applying a smaller allowlist silently would
+    drop hosts the user granted. This is the load-time report (the database is
+    read here, not in `load_config`); `jb doctor` reports the same rows. An
+    unreadable database is not this check's diagnosis, so it is skipped.
+    """
+    from sqlalchemy.exc import SQLAlchemyError
+    from sqlmodel import Session
+
+    from jailbee.config.retired import RetiredConfigError
+    from jailbee.db import get_engine
+    from jailbee.egress_scope import legacy_egress_hits
+
+    try:
+        with Session(get_engine()) as session:
+            hits = legacy_egress_hits(session, prefix)
+    except (SQLAlchemyError, OSError):
+        return
+    if hits:
+        error_plain(str(RetiredConfigError(hits)))
+        raise typer.Exit(1)
 
 
 def _load_global() -> GlobalConfig:
@@ -14980,31 +14714,6 @@ account_app = typer.Typer(
 )
 app.add_typer(account_app)
 
-claude_app = typer.Typer(
-    name="claude",
-    help="Deprecated alias for `jailbee account`.",
-    no_args_is_help=True,
-)
-app.add_typer(claude_app, hidden=True)
-
-
-def _warn_claude_alias() -> None:
-    """The one deprecation warning every legacy `jailbee claude ...` alias emits.
-
-    The `chrome-pool` -> `pool` pattern, but on stderr: this command tree shares
-    a terminal with output scripts parse (`--format json`), and `hint` is the
-    helper that keeps advisories out of it. The old spelling keeps working until
-    `LEGACY_REMOVAL_VERSION`, and says so exactly once per invocation.
-    """
-    from jailbee.tui import hint
-
-    hint(
-        [
-            "`jailbee claude ...` is deprecated — use `jailbee account ...` instead. "
-            f"It keeps working until {LEGACY_REMOVAL_VERSION}, where it is removed."
-        ]
-    )
-
 
 def _account_ctx(config: Path | None) -> "tuple[Config, GlobalConfig]":
     """The two configs every pool command needs."""
@@ -15430,42 +15139,6 @@ def account_ls_cmd(
         raise typer.Exit(2) from e
 
 
-@claude_app.command("ls")
-def claude_ls_cmd(
-    fmt: Annotated[
-        str,
-        typer.Option(
-            "--format",
-            "-o",
-            help="Output format: table (default) or json.",
-            autocompletion=completion.complete_choices("table", "json"),
-        ),
-    ] = "table",
-    fields: Annotated[
-        str | None,
-        typer.Option(
-            "--fields",
-            help="Comma-separated fields. Allowed: agent, group, account, org, state, "
-            "used_by, repos, containers.",
-        ),
-    ] = None,
-    group: Annotated[
-        str | None,
-        typer.Option(
-            "--group",
-            "-g",
-            help="Show only this credential group, or `none` for the holders that "
-            "share no group. The parked store stays listed either way.",
-            autocompletion=completion.complete_credential_group,
-        ),
-    ] = None,
-    config: ConfigOption = None,
-) -> None:
-    """Deprecated: use `jailbee account ls`."""
-    _warn_claude_alias()
-    account_ls_cmd(fmt=fmt, fields=fields, agent="claude", group=group, config=config)
-
-
 def _pool_use(
     adapters: Sequence["AccountAdapter"],
     cfg: "Config",
@@ -15585,32 +15258,6 @@ def account_use_cmd(
         raise typer.Exit(2) from e
 
 
-@claude_app.command("use")
-def claude_use_cmd(
-    ref: Annotated[
-        str | None,
-        typer.Argument(
-            help="Account email, or the full slot name for an exact match. "
-            "Omit to pick from a menu.",
-            autocompletion=completion.complete_account,
-        ),
-    ] = None,
-    group: Annotated[
-        str | None,
-        typer.Option(
-            "--group",
-            "-g",
-            help="Act on this credential group instead of the repo's.",
-            autocompletion=completion.complete_credential_group,
-        ),
-    ] = None,
-    config: ConfigOption = None,
-) -> None:
-    """Deprecated: use `jailbee account use`."""
-    _warn_claude_alias()
-    account_use_cmd(ref, agent="claude", group=group, config=config)
-
-
 def _pool_park(
     adapters: Sequence["AccountAdapter"],
     cfg: "Config",
@@ -15717,24 +15364,6 @@ def account_park_cmd(
         raise typer.Exit(2) from e
 
 
-@claude_app.command("park")
-def claude_park_cmd(
-    group: Annotated[
-        str | None,
-        typer.Option(
-            "--group",
-            "-g",
-            help="Act on this credential group instead of the repo's.",
-            autocompletion=completion.complete_credential_group,
-        ),
-    ] = None,
-    config: ConfigOption = None,
-) -> None:
-    """Deprecated: use `jailbee account park`."""
-    _warn_claude_alias()
-    account_park_cmd(agent="claude", group=group, config=config)
-
-
 def _pool_rm(
     adapters: Sequence["AccountAdapter"],
     cfg: "Config",
@@ -15823,23 +15452,6 @@ def account_rm_cmd(
         raise typer.Exit(2) from e
 
 
-@claude_app.command("rm")
-def claude_rm_cmd(
-    ref: Annotated[
-        str | None,
-        typer.Argument(
-            help="Account email, or the full slot name. Omit to pick from a menu.",
-            autocompletion=completion.complete_account,
-        ),
-    ] = None,
-    yes: Annotated[bool, typer.Option("--yes", "-y", help="Skip the confirmation.")] = False,
-    config: ConfigOption = None,
-) -> None:
-    """Deprecated: use `jailbee account rm`."""
-    _warn_claude_alias()
-    account_rm_cmd(ref, agent="claude", yes=yes, config=config)
-
-
 group_app = typer.Typer(
     name="group",
     help="Create, remove and assign credential groups.",
@@ -15851,16 +15463,6 @@ group_app = typer.Typer(
     no_args_is_help=True,
 )
 account_app.add_typer(group_app)
-
-claude_group_app = typer.Typer(
-    name="group",
-    help="Deprecated alias for `jailbee account group`.",
-    no_args_is_help=True,
-)
-# Not hidden: the whole `claude` tree already is, and hiding `group` *inside*
-# it left a user migrating a script unable to discover from `jailbee claude
-# --help` that `jailbee claude group ...` exists at all, or what it maps to.
-claude_app.add_typer(claude_group_app)
 
 
 def _resolve_group_container(
@@ -16066,30 +15668,13 @@ def _reapply_binds_profile(config: Path | None) -> None:
 
 
 def _write_repo_group(config: Path | None, value: object) -> None:
-    """Set or clear this repo's local group, remove any legacy global entry.
-
-    The global cleanup prevents an old entry from silently overriding unset.
-    It also migrates a legacy `claude_credentials:` block.
-    """
+    """Set or clear this repo's local group."""
     from jailbee import config_writer
-    from jailbee.config.common import _read_yaml_or_empty, normalize_credentials_key
 
     cfg = _load_or_exit(config)
-    prefix = cfg.container_prefix
     config_writer.patch_local_file(
-        prefix, [config_writer.YamlChange(("credentials", "group"), value)]
+        cfg.container_prefix, [config_writer.YamlChange(("credentials", "group"), value)]
     )
-    path = _global_config_path_for_write()
-    raw = _read_yaml_or_empty(path)
-    folded, _ = normalize_credentials_key(raw, str(path))
-    block = folded.get("credentials")
-    repos = block.get("repos") if isinstance(block, dict) else None
-    if isinstance(repos, dict) and prefix in repos:
-        changes = config_writer.legacy_key_migrations(
-            raw,
-            [config_writer.YamlChange(("credentials", "repos", prefix), config_writer.DELETE)],
-        )
-        config_writer.patch_file(path, changes)
     _reapply_binds_profile(config)
 
 
@@ -16698,158 +16283,6 @@ def account_group_reset_cmd(
     _report_group_change(cfg, name, before=before, after=repo, redundant=True)
 
 
-# --- The hidden `jailbee claude group` aliases --------------------------------
-#
-# Each one warns once and forwards to the canonical `account group` command.
-# Group membership is a single shared name, so the wrappers add no `agent`
-# option: `account group` acts on every enabled adapter already.
-
-
-@claude_group_app.command("ls")
-def claude_group_ls_cmd(
-    fmt: Annotated[
-        str,
-        typer.Option(
-            "--format",
-            "-o",
-            help="Output format: table (default) or json.",
-            autocompletion=completion.complete_choices("table", "json"),
-        ),
-    ] = "table",
-    fields: Annotated[
-        str | None,
-        typer.Option(
-            "--fields",
-            help="Comma-separated fields. Allowed: agent, group, account, org, state, "
-            "used_by, repos, containers.",
-        ),
-    ] = None,
-    config: ConfigOption = None,
-) -> None:
-    """Deprecated: use `jailbee account group ls`."""
-    _warn_claude_alias()
-    account_group_ls_cmd(fmt=fmt, fields=fields, config=config)
-
-
-@claude_group_app.command("create")
-def claude_group_create_cmd(
-    group: Annotated[
-        str | None,
-        typer.Argument(help="Name for the new credential group. Asked for when omitted."),
-    ] = None,
-    config: ConfigOption = None,
-) -> None:
-    """Deprecated: use `jailbee account group create`."""
-    _warn_claude_alias()
-    account_group_create_cmd(group, config=config)
-
-
-@claude_group_app.command("rm")
-def claude_group_rm_cmd(
-    group: Annotated[
-        str | None,
-        typer.Argument(
-            help="Credential group to remove. Asked for when omitted.",
-            autocompletion=completion.complete_credential_group,
-        ),
-    ] = None,
-    yes: Annotated[
-        bool,
-        typer.Option("--yes", "-y", help="Park a login the group still holds without asking."),
-    ] = False,
-    config: ConfigOption = None,
-) -> None:
-    """Deprecated: use `jailbee account group rm`."""
-    _warn_claude_alias()
-    account_group_rm_cmd(group, yes=yes, config=config)
-
-
-@claude_group_app.command("set")
-def claude_group_set_cmd(
-    group: Annotated[
-        str | None,
-        typer.Argument(
-            help=(
-                "Group name, or `none` to keep this repo on its own login. Asked for when omitted."
-            ),
-            autocompletion=completion.complete_credential_group,
-        ),
-    ] = None,
-    force: Annotated[
-        bool,
-        typer.Option(
-            "--force",
-            help="Change the group even if an agent is running in any of this repo's containers.",
-        ),
-    ] = False,
-    config: ConfigOption = None,
-) -> None:
-    """Deprecated: use `jailbee account group set`."""
-    _warn_claude_alias()
-    account_group_set_cmd(group, force=force, config=config)
-
-
-@claude_group_app.command("unset")
-def claude_group_unset_cmd(
-    force: Annotated[
-        bool,
-        typer.Option(
-            "--force",
-            help="Change the group even if an agent is running in any of this repo's containers.",
-        ),
-    ] = False,
-    config: ConfigOption = None,
-) -> None:
-    """Deprecated: use `jailbee account group unset`."""
-    _warn_claude_alias()
-    account_group_unset_cmd(force=force, config=config)
-
-
-@claude_group_app.command("use")
-def claude_group_use_cmd(
-    group: Annotated[
-        str | None,
-        typer.Argument(
-            help="Group name, or `none` for no group. Asked for when omitted.",
-            autocompletion=completion.complete_credential_group,
-        ),
-    ] = None,
-    container: Annotated[
-        str | None,
-        typer.Argument(
-            help="Container to change. Omit to pick from this repo's containers.",
-            autocompletion=completion.complete_container,
-        ),
-    ] = None,
-    force: Annotated[
-        bool, typer.Option("--force", help="Change the group even if an agent is running.")
-    ] = False,
-    config: ConfigOption = None,
-) -> None:
-    """Deprecated: use `jailbee account group use`."""
-    _warn_claude_alias()
-    account_group_use_cmd(group, container, force=force, config=config)
-
-
-@claude_group_app.command("reset")
-def claude_group_reset_cmd(
-    container: Annotated[
-        str | None,
-        typer.Argument(
-            help="Container to reset. Omit to pick from this repo's containers.",
-            autocompletion=completion.complete_container,
-        ),
-    ] = None,
-    force: Annotated[
-        bool, typer.Option("--force", help="Reset even if an agent is running.")
-    ] = False,
-    config: ConfigOption = None,
-) -> None:
-    """Deprecated: use `jailbee account group reset`."""
-    _warn_claude_alias()
-    account_group_reset_cmd(container, force=force, config=config)
-
-
 pool_app = typer.Typer(
     name="pool",
     help="Per-container cache pool management.",
@@ -16863,8 +16296,7 @@ def _pools_or_exit(cfg: "Config", name: str | None) -> "list[Pool]":
 
     `None` means every configured pool. A given name is looked up with
     `pool.get` (a single-pool lookup) rather than filtering the full
-    `pools_for` list ourselves, so a caller mocking `pool.get` (as the
-    `chrome-pool` alias tests do) controls this path directly.
+    `pools_for` list ourselves, so a caller mocking `pool.get` controls this path directly.
     """
     from jailbee import pool as pool_mod
 
@@ -17018,55 +16450,6 @@ def pool_prune_cmd(
     incus = Incus()
     deleted = sum(pool_mod.prune(cfg, incus, p) for p in selected)
     success(f"Pruned {deleted} free slots")
-
-
-chrome_pool_app = typer.Typer(
-    name="chrome-pool",
-    help="Deprecated alias for `jailbee pool` (Chrome profile pool).",
-    no_args_is_help=True,
-)
-app.add_typer(chrome_pool_app, hidden=True)
-
-
-@chrome_pool_app.command("ls")
-def chrome_pool_ls_cmd(
-    fmt: Annotated[
-        str,
-        typer.Option(
-            "--format",
-            "-o",
-            help="Output format: table (default) or json.",
-            autocompletion=completion.complete_choices("table", "json"),
-        ),
-    ] = "table",
-    fields: Annotated[
-        str | None,
-        typer.Option(
-            "--fields",
-            help=(
-                "Comma-separated list of fields to show. Allowed: pool, slot, "
-                "container, warmth_mtime, size_bytes, size, path."
-            ),
-        ),
-    ] = None,
-    config: ConfigOption = None,
-) -> None:
-    """Deprecated: use `jailbee pool ls chrome-profile`."""
-    warn(
-        "`jailbee chrome-pool` is deprecated — use `jailbee pool` instead. "
-        f"It keeps working until {LEGACY_REMOVAL_VERSION}, where it is removed."
-    )
-    pool_ls_cmd(name="chrome-profile", fmt=fmt, fields=fields, config=config)
-
-
-@chrome_pool_app.command("prune")
-def chrome_pool_prune_cmd(config: ConfigOption = None) -> None:
-    """Deprecated: use `jailbee pool prune chrome-profile`."""
-    warn(
-        "`jailbee chrome-pool` is deprecated — use `jailbee pool` instead. "
-        f"It keeps working until {LEGACY_REMOVAL_VERSION}, where it is removed."
-    )
-    pool_prune_cmd(name="chrome-profile", config=config)
 
 
 @app.command("exec")

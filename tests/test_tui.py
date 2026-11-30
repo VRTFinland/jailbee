@@ -712,21 +712,21 @@ def test_warn_plain_stderr_keeps_bracketed_text_verbatim(capsys):
 def test_error_plain_keeps_bracketed_text_verbatim(capsys):
     """Same hazard as `warn_plain`, on stderr.
 
-    The two cases in the tree: a pip extra in the missing-PySide6 hint, and
+    The two cases in the tree: a pip extra such as `jailbee[ssh]`, and
     the `[<container>]` prefix on a batch-push failure. Under plain `error`
     both lose the brackets and everything between them.
     """
     from jailbee import tui
 
-    tui.error_plain("uv tool install 'jailbee[gui]' for [feat-wip]")
+    tui.error_plain("uv tool install 'jailbee[ssh]' for [feat-wip]")
     plain = capsys.readouterr().err
-    assert "jailbee[gui]" in plain
+    assert "jailbee[ssh]" in plain
     assert "[feat-wip]" in plain
     assert plain.startswith("✗ ")
 
-    tui.error("uv tool install 'jailbee[gui]' for [feat-wip]")
+    tui.error("uv tool install 'jailbee[ssh]' for [feat-wip]")
     marked_up = capsys.readouterr().err
-    assert "[gui]" not in marked_up  # silently deleted as a style tag
+    assert "[ssh]" not in marked_up  # silently deleted as a style tag
     assert "[feat-wip]" not in marked_up
 
 

@@ -2765,7 +2765,7 @@ def test_new_container_injects_github_token_even_with_no_autostart(tmp_path, moc
         update={
             "github": GithubConfig(
                 enabled=True,
-                api_tokens={cfg.container_prefix: "github_pat_xxx"},
+                token="github_pat_xxx",
             )
         }
     )
@@ -9587,11 +9587,11 @@ def test_mode_field_shows_only_when_a_mount_container_exists():
 
 
 def _setup_repo_with_gitmodules(tmp_path, name="myrepo"):
-    """Create a minimal fake repo directory with .gie/config.yaml and .gitmodules."""
+    """Create a minimal fake repo directory with .jailbee/config.yaml and .gitmodules."""
     repo = tmp_path / name
     (repo / ".git").mkdir(parents=True)
-    (repo / ".gie").mkdir()
-    (repo / ".gie" / "config.yaml").write_text("{}\n")
+    (repo / ".jailbee").mkdir()
+    (repo / ".jailbee" / "config.yaml").write_text("{}\n")
     (repo / ".gitmodules").write_text('[submodule "deps/libfoo"]\n\tpath = deps/libfoo\n')
     return repo
 
@@ -9607,7 +9607,7 @@ def test_ls_shows_submodule_rows_when_gitmodules_present(tmp_path, mocker):
     repo = _setup_repo_with_gitmodules(tmp_path, "myrepo")
     mocker.patch(
         "jailbee.cli._resolve_config_path",
-        return_value=repo / ".gie" / "config.yaml",
+        return_value=repo / ".jailbee" / "config.yaml",
     )
 
     containers = [
@@ -9648,7 +9648,7 @@ def test_ls_no_submodules_flag_suppresses_rows(tmp_path, mocker):
     repo = _setup_repo_with_gitmodules(tmp_path, "myrepo")
     mocker.patch(
         "jailbee.cli._resolve_config_path",
-        return_value=repo / ".gie" / "config.yaml",
+        return_value=repo / ".jailbee" / "config.yaml",
     )
 
     containers = [
@@ -9905,9 +9905,10 @@ def _wire_branch_autostart(cfg, mocker, *, branch, baseline, deviation=None):
 
 
 def _loose(name="seed", **kw):
-    from jailbee.config import Autostart, AutostartStep
+    from jailbee.config import Autostart, AutostartStage, AutostartStep
 
-    return Autostart(on_create=[AutostartStep(name=name, run="./s", network="loose", **kw)])
+    step = AutostartStep(name=name, run="./s", **kw)
+    return Autostart(on_create=[AutostartStage(stage=name, network="loose", steps=[step])])
 
 
 def test_network_widening_from_your_own_repo_warns_without_prompting(make_cfg, tmp_path, mocker):
@@ -10356,13 +10357,14 @@ def test_mount_escalation_prompts_without_a_pr_too(make_cfg, tmp_path, mocker):
     Unlike `loose`, it creates an asset the container did not otherwise hold —
     so it is gated even for a branch from the operator's own repo.
     """
-    from jailbee.config import Autostart, AutostartStep
+    from jailbee.config import Autostart, AutostartStage, AutostartStep
 
     cfg, incus = _new_env(make_cfg, tmp_path, mocker)
+    seed = AutostartStep(name="seed", run="./s")
     _wire_branch_autostart(
         cfg,
         mocker,
-        branch=Autostart(on_create=[AutostartStep(name="seed", run="./s", mounts=["aws"])]),
+        branch=Autostart(on_create=[AutostartStage(stage="seed", mounts=["aws"], steps=[seed])]),
         baseline=Autostart(),
     )
     confirm = mocker.Mock(return_value=False)

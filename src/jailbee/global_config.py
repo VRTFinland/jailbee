@@ -3,7 +3,7 @@
 Stored at $XDG_CONFIG_HOME/jailbee/global.yaml (default
 ~/.config/jailbee/global.yaml). Optional file — if absent, defaults are used.
 Carries `docker_registry_mirror`, `loose_auto_revert`, `mount_auto_revert`,
-`credentials`, `litellm`, and the `ls` / `dashboard` column preferences.
+`credentials`, `litellm`, the `ls` column preferences and the dashboard settings.
 
 Per-repo configuration lives in <repo>/.jailbee/config.yaml — see config.py.
 """
@@ -22,11 +22,9 @@ from pydantic import (
     Field,
     PrivateAttr,
     ValidationError,
-    model_validator,
 )
 
 from jailbee.config import (
-    DASHBOARD_DEFAULT_HIDE,
     ColumnConfig,
     ConfigError,
     Credentials,
@@ -34,13 +32,8 @@ from jailbee.config import (
     MountAutoRevert,
     _columns_already_sanitized,
     _split_host_keys,
-    normalize_credentials_key,
 )
-from jailbee.config.common import (
-    normalize_remote_ssh_gui,
-    normalize_remote_ssh_keys,
-    service_storage_pool_from_raw,
-)
+from jailbee.config.common import service_storage_pool_from_raw
 from jailbee.config.models_litellm import LiteLLMConfig
 from jailbee.config.models_orchestration import OrchestrationHostConfig
 from jailbee.config.models_remote import RemoteConfig
@@ -159,20 +152,6 @@ class ConfigEditPolicy(BaseModel):
     )
 
 
-class DashboardAutoHide(BaseModel):
-    """Deprecated and ignored: the terminal dashboard scrolls instead of hiding columns.
-
-    Still a model so a `global.yaml` written for 1.6.0 keeps loading;
-    `global_config_issues` reports it.
-    """
-
-    model_config = ConfigDict(extra="forbid")
-    hide_first: list[str] = Field(
-        default_factory=list,
-        description="Deprecated, no effect: the terminal dashboard scrolls with ←/→ instead.",
-    )
-
-
 class DashboardRefresh(BaseModel):
     """How often the shared dashboard state service gathers, for every dashboard."""
 
@@ -223,25 +202,10 @@ class TerminalNotificationConfig(BaseModel):
     )
 
 
-class DashboardConfig(ColumnConfig):
-    """New layout preferences alongside the legacy one-time column seed."""
+class DashboardConfig(BaseModel):
+    """Host-wide dashboard settings. Columns live in each dashboard's own settings."""
 
-    hide: list[str] = Field(
-        default_factory=lambda: list(DASHBOARD_DEFAULT_HIDE),
-        description="Legacy columns excluded from the one-time dashboard preference import.",
-    )
-
-    @model_validator(mode="before")
-    @classmethod
-    def accept_legacy_columns(cls, value: object) -> object:
-        if isinstance(value, ColumnConfig) and not isinstance(value, cls):
-            return value.model_dump(exclude_unset=True)
-        return value
-
-    auto_hide: DashboardAutoHide = Field(
-        default_factory=DashboardAutoHide,
-        description="Deprecated, no effect: the terminal dashboard no longer hides columns.",
-    )
+    model_config = ConfigDict(extra="forbid")
     refresh: DashboardRefresh = Field(
         default_factory=DashboardRefresh,
         description=(
@@ -309,10 +273,9 @@ class GlobalConfig(BaseModel):
     dashboard: DashboardConfig = Field(
         default_factory=DashboardConfig,
         description=(
-            "`auto_hide` is deprecated and inert; `refresh` sets "
-            "how often every dashboard updates. Legacy `fields`/`hide` are imported "
-            "once into each dashboard's remembered column settings; use F2 in the TUI "
-            "or View ▸ Columns in the GUI to change those."
+            "Host-wide dashboard settings: `refresh` sets how often every dashboard "
+            "updates, plus terminal notifications and mouse. Columns are chosen in "
+            "each dashboard's own settings."
         ),
     )
     credentials: Credentials = Field(
@@ -346,11 +309,11 @@ class GlobalConfig(BaseModel):
             "is not a repo's decision."
         ),
     )
-    default_command: Literal["dashboard", "gui", "console", "help"] = Field(
+    default_command: Literal["dashboard", "console", "help"] = Field(
         default="dashboard",
         description=(
             "What `jailbee` run with no arguments opens on a terminal: the TUI "
-            "`dashboard`, the Qt `gui`, the interactive `console`, or `help`. "
+            "`dashboard`, the interactive `console`, or `help`. "
             "Without a terminal (a pipe, a script, `JAILBEE_NONINTERACTIVE`) it "
             "always prints help. Host-level only (`common.py`'s `_HOST_LEVEL_KEYS`)."
         ),
@@ -415,6 +378,16 @@ class GlobalConfig(BaseModel):
     # host-wide service containers (egress proxy, registry mirror, LiteLLM,
     # display), which belong to no repo and so cannot read a repo's config.
     _service_storage_pool: str | None = PrivateAttr(default=None)
+    # `default_command: gui` named the Qt dashboard, removed in 2.0. The value is
+    # accepted rather than rejected (a hard error would block every command) and
+    # loads as `dashboard`; this records that the file said otherwise, for the
+    # bare-`jb` notice and the doctor warning.
+    _retired_default_command: bool = PrivateAttr(default=False)
+
+    @property
+    def retired_default_command(self) -> bool:
+        """True when the file held the removed `default_command: gui`."""
+        return self._retired_default_command
 
     @property
     def service_storage_pool(self) -> str | None:
@@ -423,7 +396,6 @@ class GlobalConfig(BaseModel):
 
 
 _LS_DEFAULT = ColumnConfig()
-_DASHBOARD_DEFAULT = DashboardConfig()
 
 
 def validate_global_raw(
@@ -439,16 +411,15 @@ def validate_global_raw(
     `_split_host_keys()` at `load_config()` time; here we discard them
     and validate only the host-level subset.
 
-    Genuine schema problems (a ``docker_registry_mirror``/``ls``/
-    ``dashboard`` block shaped wrong — e.g. ``fields`` not a list) raise
+    Genuine schema problems (a ``docker_registry_mirror``/``ls``
+    block shaped wrong — e.g. ``fields`` not a list) raise
     ``ConfigError``: those are host-level keys, and unlike a column *name*
     typo (see ``load_global_config``) there is nothing sensible to recover
     to.
 
-    `emit_hint` gates the legacy `claude_credentials:` deprecation notice,
-    mirroring `config.loader.load_config_from_layers`: the full-screen config
-    editor calls this synchronously from its save handler and passes `False`,
-    so a save never prints to the terminal the editor owns.
+    `emit_hint` mirrors `config.loader.load_config_from_layers`: the
+    full-screen config editor calls this synchronously from its save handler
+    and passes `False`, so a save never prints to the terminal the editor owns.
 
     Split from ``_load_unsanitized`` so a caller holding a mapping that is
     not on disk — the config editor validating a staged global layer
@@ -458,24 +429,19 @@ def validate_global_raw(
     it, ten of the twelve host-level paths the editor offers would be
     written unvalidated.
     """
-    raw, ssh_folded = normalize_remote_ssh_keys(raw, str(path))
-    if emit_hint and ssh_folded:
-        from jailbee.config.loader import _warn_legacy_remote_shell
+    # Every global load path comes through here: `github.api_tokens` and
+    # `credentials.repos` (retired in 2.0, `jailbee config migrate` moves them)
+    # must not be skipped by a loader that never reaches `load_config`.
+    from jailbee.config.retired import check_layers
 
-        _warn_legacy_remote_shell(str(path))
-    raw, gui_folded = normalize_remote_ssh_gui(raw, str(path))
-    if emit_hint and gui_folded:
-        from jailbee.config.loader import _warn_legacy_remote_gui
-
-        _warn_legacy_remote_gui(str(path))
-    raw, folded = normalize_credentials_key(raw, str(path))
-    if emit_hint and folded:
-        from jailbee.config.loader import _warn_legacy_credentials_block
-
-        _warn_legacy_credentials_block(str(path))
+    check_layers((("global", str(path), raw),))
     host_raw, _ = _split_host_keys(raw)
+    retired_gui = host_raw.get("default_command") == "gui"
+    if retired_gui:
+        host_raw = {**host_raw, "default_command": "dashboard"}
     try:
         config = GlobalConfig.model_validate(host_raw)
+        config._retired_default_command = retired_gui
         allow = config.remote.ssh.commands.allow
         if allow:
             from jailbee.remote_ssh.router import known_command_paths
@@ -531,14 +497,17 @@ def _load_unsanitized(path: Path) -> GlobalConfig:
         raise ConfigError(f"Invalid YAML in {path}: {e}") from e
     if not isinstance(raw, dict):
         raise ConfigError(f"Top level of {path} must be a mapping; got {type(raw).__name__}.")
+    from jailbee.config.retired import check_layers
+
+    check_layers([("global", str(path), raw)])
     return validate_global_raw(raw, path)
 
 
 def load_global_config(path: Path) -> tuple[GlobalConfig, list[str]]:
     """Load global config; return (config, warnings).
 
-    ``warnings`` lists column-name problems in the ``ls`` / ``dashboard``
-    blocks that were fixed up rather than rejected — an unknown name
+    ``warnings`` lists column-name problems in the ``ls`` block that were
+    fixed up rather than rejected — an unknown name
     dropped, a duplicate collapsed, an empty ``fields`` reset to the
     built-in default set (see ``config.sanitize_column_blocks``). Those
     blocks are host-level (``config._HOST_LEVEL_KEYS``) and read on every
@@ -566,25 +535,14 @@ def load_global_config(path: Path) -> tuple[GlobalConfig, list[str]]:
     # saved work is not one-time — the global-layer twin of `load_config`'s
     # short-circuit for the repo layer; see `_columns_already_sanitized` for
     # why comparing by value here is safe.
-    dashboard_columns = gcfg.dashboard.model_copy(
-        update={"auto_hide": DashboardAutoHide(), "refresh": DashboardRefresh()}
-    )
-    if _columns_already_sanitized(
-        [(gcfg.ls, _LS_DEFAULT), (dashboard_columns, _DASHBOARD_DEFAULT)]
-    ):
+    if _columns_already_sanitized([(gcfg.ls, _LS_DEFAULT)]):
         return gcfg, []
 
     # Local import: config.py imports names from this module, so a
     # module-level import would form a cycle.
     from jailbee.config import sanitize_column_blocks
 
-    # Applied unconditionally, not `if warnings`: an alias rewrite
-    # (`claude_group` -> `group`) is a fix that produces no warning by design,
-    # so gating on the warning list would drop it and leave the deprecated
-    # spelling in the loaded block — where nothing downstream understands it.
-    # `sanitize_column_blocks` returns each block unchanged (the same object)
-    # when it needed no fix, so this costs nothing in the common case.
-    fixed, warnings = sanitize_column_blocks([("ls", gcfg.ls), ("dashboard", gcfg.dashboard)])
+    fixed, warnings = sanitize_column_blocks([("ls", gcfg.ls)])
     gcfg = gcfg.model_copy(update=fixed)
     return gcfg, warnings
 
@@ -604,21 +562,5 @@ def global_config_issues(path: Path) -> list[str]:
     from jailbee.config import validate_column_blocks
 
     gcfg = _load_unsanitized(path)
-    issues = validate_column_blocks([("global.ls", gcfg.ls), ("global.dashboard", gcfg.dashboard)])
-    if (
-        "dashboard" in gcfg.model_fields_set
-        and {"fields", "hide"} & gcfg.dashboard.model_fields_set
-    ):
-        issues.append(
-            "global.dashboard.fields/hide: deprecated — the dashboards remember "
-            "their own columns now (press F2 in `jailbee dashboard`, or View ▸ "
-            "Columns in the GUI). These keys are imported once per frontend and "
-            "can then be removed."
-        )
-    if "dashboard" in gcfg.model_fields_set and "auto_hide" in gcfg.dashboard.model_fields_set:
-        issues.append(
-            "global.dashboard.auto_hide: deprecated — the terminal dashboard no "
-            "longer hides columns; scroll with ←/→ instead. The key has no "
-            "effect and can be removed."
-        )
+    issues = validate_column_blocks([("global.ls", gcfg.ls)])
     return issues

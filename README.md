@@ -231,8 +231,8 @@ the same repo first, see
 [Scratch configuration](https://jailbee.gisgro.io/docs/config/#scratch) for
 keeping its containers under the new config.
 
-Besides the TUI, `jb console` offers an interactive command prompt, and
-`uv tool install 'jailbee[gui]'` adds an optional Qt dashboard (`jb gui`).
+Besides the TUI, `jb console` offers an interactive command prompt and
+`jb serve` the web dashboard.
 
 ## Know the boundary
 

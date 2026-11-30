@@ -16,11 +16,10 @@ from rich.text import Text
 from jailbee import table_format
 from jailbee.config import (
     DASHBOARD_DEFAULT_HIDE,
-    ColumnConfig,
 )
 from jailbee.dashboard import format as dfmt
 from jailbee.dashboard.fork_tree import fork_layout, name_prefix
-from jailbee.dashboard.model import RepoGroup, global_config_or_defaults
+from jailbee.dashboard.model import RepoGroup
 from jailbee.dashboard.sorting import DEFAULT_SORT, SortSpec, active_sort, sort_mark
 from jailbee.dashboard.viewport import column_viewport
 from jailbee.db.view_prefs import ViewState, load_view_state, save_view_state
@@ -85,18 +84,7 @@ def column_set_migration_notice(applied: Sequence[str]) -> str:
 def seed_view_state(
     engine: Engine, frontend: str, *, on_migration: Callable[[str], None] | None = None
 ) -> ViewState:
-    """``frontend``'s view state, seeding its columns on first use.
-
-    The ``dashboard:`` config block is deprecated. It is read exactly once
-    per front-end — here — so that upgrading changes nobody's columns, and is
-    inert afterwards: a later edit to the YAML must not reach back into a
-    front-end the user has since configured through its own UI.
-
-    Only the **global** layer is consulted. The seeded value becomes a
-    personal setting that applies in every repo, so seeding it from whichever
-    repo the user happened to launch from first would let one repo's block
-    silently define their view everywhere. A repo-level block is reported as
-    deprecated *and* as not seeded by ``Config.validate_runtime``.
+    """``frontend``'s view state, starting from the default columns on first use.
 
     A stored column set is filtered against :func:`all_column_names` on the
     way out, falling back to :func:`default_columns` if nothing survives —
@@ -109,7 +97,7 @@ def seed_view_state(
     per front-end, recorded in ``columns_version``, and raises one notice only
     when a rule changed the set. Each
     front-end's own last-column guard (``jailbee.dashboard.settings.toggle_setting``
-    here, ``MainWindow._toggle_column`` in the Qt window) counts the *stored*
+    here) counts the *stored*
     length, so a phantom name inflates that count without ever being a real,
     keepable column — reaching zero real columns from a single ordinary
     toggle. Filtering here, before either guard sees the set, is what keeps
@@ -121,8 +109,8 @@ def seed_view_state(
     name survives in storage, though — the filtered value becomes the
     long-lived ``enabled`` / ``self._enabled_columns`` each front-end holds
     for the rest of the session, and *unrelated* actions save that same
-    value verbatim (folding a repo group, in both the TUI and the Qt
-    window, saves a `ViewState` built from it). So the first save triggered
+    value verbatim (folding a repo group in the TUI
+    saves a `ViewState` built from it). So the first save triggered
     by anything, not just a columns edit, drops the unknown name from
     storage for good. A column removed in one release and reintroduced in
     a later one will not come back for a user who reopens the dashboard and
@@ -162,26 +150,12 @@ def seed_view_state(
             )
             save_view_state(engine, frontend, state)
         stored = state.columns or ()
-        # Canonicalized *before* the filter: a stored set predating the
-        # `claude_group` -> `group` rename holds a name `all_column_names` no
-        # longer knows, and per this function's own contract the first save
-        # after that drops it for good — so a user who had the column on would
-        # silently and permanently lose it. The config-block half of the same
-        # rename is handled in the loaders (`sanitize_column_blocks`); this is
-        # the half that lives in the front-end's saved state instead.
-        from jailbee.config.models_columns import canonical_ls_field
-
         known = frozenset(all_column_names())
-        filtered = tuple(dict.fromkeys(c for n in stored if (c := canonical_ls_field(n)) in known))
+        filtered = tuple(dict.fromkeys(n for n in stored if n in known))
         return replace(
             state, columns=normalize_columns(filtered) if filtered else default_columns()
         )
-    gcfg = global_config_or_defaults()
-    seeded = replace(
-        state,
-        columns=normalize_columns(enabled_from_column_config(gcfg.dashboard)),
-        columns_version=COLUMNS_VERSION,
-    )
+    seeded = replace(state, columns=default_columns(), columns_version=COLUMNS_VERSION)
     save_view_state(engine, frontend, seeded)
     return seeded
 
@@ -212,37 +186,6 @@ def default_columns() -> tuple[str, ...]:
     )
 
 
-def enabled_from_column_config(columns: ColumnConfig) -> tuple[str, ...]:
-    """Resolve a legacy ``dashboard:`` block into an enabled-name tuple.
-
-    The one remaining dashboard use of ``table_format.apply_column_config``,
-    confined to seeding a front-end's `view_prefs` row from the deprecated
-    config block (see ``seed_view_state``). Going through the old resolver is
-    what guarantees the seeded set is *exactly* what that block used to
-    render, including its two quirks: an explicit ``fields`` list wins
-    outright, and ``hide`` replaces the built-in list rather than extending
-    it.
-
-    That guarantee holds fully for a ``fields:`` block — naming a column
-    forces ``default_dashboard=True`` on it (see
-    ``table_format.apply_column_config``), overriding whatever the current
-    built-in default says. It does **not** hold for a ``hide:``-shaped
-    block (``fields`` empty/absent): a column *not* named in ``hide``
-    passes through with its current spec unchanged, so its inclusion here
-    is decided by :func:`table_format.shows_by_default_in_dashboard` as it
-    stands *today* — not as it stood when the block was written. IP left
-    the dashboard defaults in this same release (Part 1), so a ``hide:``
-    block that never mentioned ``ip`` seeds a set without it, even though
-    that block used to render IP for its user.
-    """
-    resolved = table_format.apply_column_config(
-        ls_field_specs(now=datetime.now(UTC), all_repos=False),
-        fields=columns.fields,
-        hide=columns.hide,
-    )
-    return tuple(f.name for f in resolved if table_format.shows_by_default_in_dashboard(f))
-
-
 def all_column_names() -> tuple[str, ...]:
     """Every real column name, in canonical order (the Fields tab orders its own rows).
 
@@ -265,18 +208,6 @@ def normalize_columns(names: Sequence[str]) -> tuple[str, ...]:
     known = frozenset(all_column_names())
     rest = (n for n in dict.fromkeys(names) if n in known and n != "name")
     return ("name", *rest)
-
-
-def reorder_visible(enabled: Sequence[str], visible_order: Sequence[str]) -> tuple[str, ...]:
-    """``enabled`` with its visible columns rearranged into ``visible_order``.
-
-    A drag in the Qt header sees only the columns on screen; an enabled column
-    hidden by its ``show_if`` keeps its slot. Names not in ``enabled`` are ignored.
-    """
-    order = [n for n in visible_order if n in enabled]
-    moving = frozenset(order)
-    it = iter(order)
-    return tuple(next(it) if n in moving else n for n in enabled)
 
 
 def dynamic_column_names() -> frozenset[str]:
@@ -334,7 +265,7 @@ def _select_visible_fields(
     ``default_table``, which is why a column off by default everywhere can
     be turned on here — and ``enabled`` order is rendering order.
 
-    Qt's :func:`visible_fields` applies ``show_if`` on each render. The
+    :func:`visible_fields` applies ``show_if`` on each render. The
     terminal applies it in :func:`nonempty_columns`, recomputed on every refresh.
 
     Unknown names are skipped rather than rejected — a stored set can outlive
@@ -343,7 +274,7 @@ def _select_visible_fields(
     Returned field specs wrap lifecycle values with dashboard-only compact
     cells and labels. The standalone TTL column stays excluded from defaults.
 
-    Shared by the terminal's snapshot selection and both Qt views.
+    Shared by the terminal's snapshot selection and the web view.
     """
 
     names = default_columns() if enabled is None else enabled

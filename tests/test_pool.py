@@ -11,7 +11,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from jailbee import pool
-from jailbee.config import ChromeConfig, PoolSpec, load_config, load_config_from_text
+from jailbee.config import BrowserConfig, PoolSpec, load_config, load_config_from_text
 from jailbee.incus import IncusError
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -330,7 +330,7 @@ def test_allocate_startup_attaches_every_on_start_pool(tmp_path, mocker):
     """
     cfg = _cfg_gradle(tmp_path)
     cfg = cfg.model_copy(
-        update={"browsers": cfg.browsers.model_copy(update={"chrome": ChromeConfig(enabled=True)})}
+        update={"browsers": cfg.browsers.model_copy(update={"chrome": BrowserConfig(enabled=True)})}
     )
     incus = MagicMock()
     incus.list_containers.return_value = [{"name": "c1"}]
@@ -380,7 +380,7 @@ def test_release_all_releases_every_pool(tmp_path, mocker):
     """Two pools at once: gradle (on-start) and chrome-profile (on-demand)."""
     cfg = _cfg_gradle(tmp_path)
     cfg = cfg.model_copy(
-        update={"browsers": cfg.browsers.model_copy(update={"chrome": ChromeConfig(enabled=True)})}
+        update={"browsers": cfg.browsers.model_copy(update={"chrome": BrowserConfig(enabled=True)})}
     )
     incus = MagicMock()
     incus.list_containers.return_value = [{"name": "c1"}]
@@ -399,7 +399,7 @@ def test_release_all_releases_every_pool(tmp_path, mocker):
 def test_ensure_pools_creates_layout_for_every_pool(tmp_path):
     cfg = _cfg_gradle(tmp_path)
     cfg = cfg.model_copy(
-        update={"browsers": cfg.browsers.model_copy(update={"chrome": ChromeConfig(enabled=True)})}
+        update={"browsers": cfg.browsers.model_copy(update={"chrome": BrowserConfig(enabled=True)})}
     )
 
     pool.ensure_pools(cfg)

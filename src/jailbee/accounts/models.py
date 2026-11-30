@@ -310,7 +310,7 @@ class AgentActivity:
     """What one live agent session is doing, from what the agent itself wrote.
 
     Plain text, untrusted; `None` means unknown, never rendered as 0.
-    Renderers escape before it reaches Rich or Qt HTML.
+    Renderers escape before it reaches Rich or HTML.
     """
 
     last_tool: str | None

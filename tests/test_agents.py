@@ -153,7 +153,7 @@ def test_install_runs_when_check_fails(tmp_path, mocker):
     # Wrapped in a child `bash -c` so the command gets its own shell — see
     # `_ensure_one` and `test_install_step_is_safe_to_concatenate`.
     assert step.run == CODEX_INSTALL_RUN
-    assert step.network == "loose"  # codex's installer is a curl | sh
+    assert apply_step.call_args.kwargs["network"] == "loose"  # codex's installer is a curl | sh
 
 
 def test_update_runs_when_check_succeeds_and_auto_update(tmp_path, mocker):
@@ -193,12 +193,12 @@ def test_grok_install_step_swaps_to_loose(tmp_path, mocker):
 
     ensure_agents(cfg, incus, "c1", "/home/dev/repo")
 
-    (step,) = [c.args[3] for c in apply_step.call_args_list]
-    assert step.network == "loose"
+    (_step,) = [c.args[3] for c in apply_step.call_args_list]
+    assert apply_step.call_args.kwargs["network"] == "loose"
 
 
 def test_strict_install_step_leaves_network_unset(tmp_path, mocker):
-    """The default `install_network: strict` must emit `network=None`, i.e.
+    """The default `install_network: strict` must pass `network=None`, i.e.
     leave the container in whatever mode it is already in.
 
     Covered here on `aider` rather than `codex`: codex's preset moved to the
@@ -214,8 +214,8 @@ def test_strict_install_step_leaves_network_unset(tmp_path, mocker):
 
     ensure_agents(cfg, incus, "c1", "/home/dev/repo")
 
-    (step,) = [c.args[3] for c in apply_step.call_args_list]
-    assert step.network is None
+    (_step,) = [c.args[3] for c in apply_step.call_args_list]
+    assert apply_step.call_args.kwargs["network"] is None
 
 
 def test_install_runs_even_when_auto_update_off(tmp_path, mocker):

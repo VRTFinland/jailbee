@@ -62,35 +62,6 @@ def test_agents_default_runner_layers_local_over_repo_over_global(layers):
     assert view.default_runner_source == "local"
 
 
-def test_orchestration_default_runner_is_an_accepted_alias(layers):
-    repo_path, _ = layers
-    _write(repo_path, {"orchestration": {"default_runner": _runner("haiku")}})
-    view = _view(repo_path)
-    assert view.default_runner == Runner(agent="claude", model="haiku")
-    assert view.default_runner_source == "repo"
-
-
-def test_agents_key_beats_the_alias_within_a_layer(layers):
-    repo_path, _ = layers
-    _write(
-        repo_path,
-        {
-            "agents": {"default_runner": _runner("opus")},
-            "orchestration": {"default_runner": _runner("haiku")},
-        },
-    )
-    assert _view(repo_path).default_runner == Runner(agent="claude", model="opus")
-
-
-def test_a_higher_layer_alias_beats_a_lower_layer_agents_key(layers):
-    repo_path, _ = layers
-    _write(repo_path, {"container_prefix": "myrepo", "agents": {"default_runner": _runner("opus")}})
-    _write(local_config_path("myrepo"), {"orchestration": {"default_runner": _runner("haiku")}})
-    view = _view(repo_path)
-    assert view.default_runner == Runner(agent="claude", model="haiku")
-    assert view.default_runner_source == "local"
-
-
 def test_invalid_agents_default_runner_is_a_config_error(layers):
     repo_path, _ = layers
     _write(repo_path, {"agents": {"default_runner": {"agent": "claude", "model": "gpt5"}}})

@@ -81,10 +81,8 @@ def test_successful_worker_exit_does_not_turn_a_gathered_job_into_an_error(
     assert "[red]" not in dashboard_cell(field, container, now)
     job_field = next(f for f in jobs.job_field_specs(now=now, all_repos=False) if f.name == "phase")
     assert "(dead)" not in job_field.cell(job)
-    from jailbee.qtui.model import cell_tooltip
     from jailbee.tui import container_options
 
-    assert "(dead)" not in cell_tooltip(container, field).split("\n", 1)[1]
     assert "(dead)" not in container_options([container])[0].title
     assert list_containers(cfg, incus, with_background=True) == []
 

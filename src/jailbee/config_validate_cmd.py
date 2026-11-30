@@ -12,9 +12,9 @@ def report_repo_layer(report: RepoLayerReport) -> int:
         return 1
     success(f"Schema OK (repo layer only): {report.label}")
     info("Host layers (global.yaml, host-local repo file) are not checked here.")
-    for line in (*report.unchecked, *report.notices):
+    for line in report.unchecked:
         warn_plain(line)
-    return 2 if report.notices else 0
+    return 0
 
 
 def validate_repo_config(path: Path | None) -> int:

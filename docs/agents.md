@@ -305,8 +305,7 @@ current choice marked. One container can override the default: `jailbee agent us
 is offered. A `claude-jb` default is ignored,
 with a warning in the autostart log, while `litellm.enabled` is off, so a
 repo-committed value cannot start a failing window on a host without the proxy.
-The deprecated alias `orchestration.default_runner` used to affect only spawned
-children; it now applies to every container like the new key.
+`agents.default_runner` replaces 1.x's `orchestration.default_runner`, which no longer loads.
 
 ## 5. Which paths to share
 

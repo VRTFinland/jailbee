@@ -166,28 +166,6 @@ def test_config_validate_keeps_bracketed_text_in_a_validator_message(tmp_path) -
     assert "[a-z0-9][a-z0-9-]*" in result.stderr
 
 
-def test_config_validate_keeps_the_step_name_in_a_deprecation_warning(tmp_path) -> None:
-    """The runtime-issue list has the same bracket hazard as the fatal path.
-
-    `validate_runtime` names the offender in brackets —
-    `autostart.on_create[legacy].network`. Printed through `warn`, Rich reads
-    that as a style tag and deletes it, leaving
-    "autostart.on_create.network is deprecated" — which in a trigger holding
-    several steps points at none of them. `warn_plain` is what keeps it.
-    """
-    repo = _setup_repo_with_columns(
-        tmp_path,
-        "autostart:\n  on_create:\n    - name: legacy\n      run: echo hi\n      network: loose\n",
-    )
-
-    result = CliRunner().invoke(
-        app, ["config", "validate", "--config", str(repo / ".jailbee" / "config.yaml")]
-    )
-
-    assert result.exit_code == 2, result.stdout
-    assert "autostart.on_create[legacy].network is deprecated" in result.stdout
-
-
 def test_config_validate_fails_on_a_repo_column_typo(tmp_path) -> None:
     """The repo-layer mirror of `test_config_validate_fails_on_a_global_column_typo`:
     ordinary loading (`load_config`) now recovers from a typo in a repo's
@@ -219,7 +197,7 @@ def test_config_validate_fails_on_a_repo_empty_fields_list(tmp_path) -> None:
 
 
 def test_config_validate_fails_on_a_repo_duplicated_field(tmp_path) -> None:
-    repo = _setup_repo_with_columns(tmp_path, "dashboard:\n  fields: [name, state, name]\n")
+    repo = _setup_repo_with_columns(tmp_path, "ls:\n  fields: [name, state, name]\n")
 
     result = CliRunner().invoke(
         app, ["config", "validate", "--config", str(repo / ".jailbee" / "config.yaml")]
@@ -792,46 +770,6 @@ def test_pool_prune_rejects_an_unknown_pool_name(tmp_path, mocker):
     assert "nosuch" in result.output
 
 
-def test_chrome_pool_alias_still_works(tmp_path, mocker):
-    """The old `chrome-pool prune` name keeps working, as a deprecated alias."""
-    mocker.patch("jailbee.cli._load_or_exit", return_value=make_config(tmp_path))
-    prune = mocker.patch("jailbee.pool.prune", return_value=0)
-    mocker.patch("jailbee.pool.get", return_value=_fake_pool("chrome-profile"))
-    result = runner.invoke(app, ["chrome-pool", "prune"])
-    assert result.exit_code == 0
-    assert "deprecated" in result.stdout.lower()
-    prune.assert_called_once()
-
-
-def test_chrome_pool_ls_alias_still_works(tmp_path, mocker):
-    mocker.patch("jailbee.cli._load_or_exit", return_value=make_config(tmp_path))
-    mocker.patch("jailbee.pool.get", return_value=_fake_pool("chrome-profile"))
-    mocker.patch("jailbee.pool.list_slots", return_value=[])
-    mocker.patch("jailbee.pool.unique_bytes", return_value=0)
-    result = runner.invoke(app, ["chrome-pool", "ls"])
-    assert result.exit_code == 0, result.stdout
-    assert "deprecated" in result.stdout.lower()
-
-
-def test_chrome_pool_ls_alias_keeps_its_help_text():
-    """The alias's --format/--fields options must keep the help strings and
-    --format completion the pre-generalisation `chrome-pool ls` had — a fix
-    round found them dropped from the delegating alias's own Option()s."""
-    result = runner.invoke(app, ["chrome-pool", "ls", "--help"], env={"COLUMNS": "200"})
-    assert result.exit_code == 0, result.stdout
-    assert "Output format: table (default) or json." in result.stdout
-    assert "Allowed: pool, slot, container, warmth_mtime" in result.stdout
-
-
-def test_claude_command_tree_is_hidden_from_help():
-    """The legacy `jailbee claude ...` tree is kept as a deprecated alias, so it
-    must not appear in the top-level list of commands."""
-    result = runner.invoke(app, ["--help"])
-
-    assert result.exit_code == 0
-    assert "claude" not in result.output
-
-
 def test_ls_without_dot_jailbee_config_synthesizes_by_default(tmp_path, monkeypatch, mocker):
     """Superseded expectation: this used to assert `ls` exits 1 in a
     config-less directory. Scratch-config synthesis (`scratch.enabled`
@@ -906,7 +844,7 @@ def test_ls_default_filters_to_own_repo(mocker, tmp_path):
 
 
 def _setup_repo_with_columns(tmp_path, yaml_body: str, name="myrepo"):
-    """A repo whose .gie/config.yaml carries an `ls:` / `dashboard:` block."""
+    """A repo whose .jailbee/config.yaml carries an `ls:` block."""
     repo = tmp_path / name
     (repo / ".git").mkdir(parents=True)
     (repo / ".jailbee").mkdir()
@@ -1157,84 +1095,6 @@ def test_ls_renders_the_canonical_group_field_name(mocker, tmp_path):
     from jailbee.cli import app
 
     repo = _setup_repo_with_columns(tmp_path, "ls:\n  fields: [name, group]\n")
-    mocker.patch(
-        "jailbee.cli._resolve_config_path",
-        return_value=repo / ".jailbee" / "config.yaml",
-    )
-    _one_container_with_group(mocker)
-
-    result = CliRunner().invoke(app, ["ls"], env={"COLUMNS": "200"})
-
-    assert result.exit_code == 0, result.stdout
-    assert "GROUP" in result.stdout
-
-
-def test_ls_normalizes_a_configured_claude_field_alias(mocker, tmp_path):
-    """A `ls.fields` block still spelling the Claude-era short alias resolves."""
-    from typer.testing import CliRunner
-
-    from jailbee.cli import app
-
-    repo = _setup_repo_with_columns(tmp_path, "ls:\n  fields: [name, claude]\n")
-    mocker.patch(
-        "jailbee.cli._resolve_config_path",
-        return_value=repo / ".jailbee" / "config.yaml",
-    )
-    _one_container_with_group(mocker)
-
-    result = CliRunner().invoke(app, ["ls"], env={"COLUMNS": "200"})
-
-    assert result.exit_code == 0, result.stdout
-    assert "GROUP" in result.stdout
-
-
-def test_ls_normalizes_the_shipped_claude_group_alias_in_hide(mocker, tmp_path):
-    from typer.testing import CliRunner
-
-    from jailbee.cli import app
-
-    repo = _setup_repo_with_columns(tmp_path, "ls:\n  hide: [claude_group]\n")
-    mocker.patch(
-        "jailbee.cli._resolve_config_path",
-        return_value=repo / ".jailbee" / "config.yaml",
-    )
-    _one_container_with_group(mocker)
-
-    result = CliRunner().invoke(app, ["ls"], env={"COLUMNS": "200"})
-
-    assert result.exit_code == 0, result.stdout
-    assert "GROUP" not in result.stdout
-    assert "NAME" in result.stdout
-
-
-def test_ls_fields_flag_normalizes_a_legacy_group_alias(mocker, tmp_path):
-    from typer.testing import CliRunner
-
-    from jailbee.cli import app
-
-    repo = _setup_repo_with_columns(tmp_path, "{}\n")
-    mocker.patch(
-        "jailbee.cli._resolve_config_path",
-        return_value=repo / ".jailbee" / "config.yaml",
-    )
-    _one_container_with_group(mocker)
-
-    result = CliRunner().invoke(
-        app, ["ls", "--fields", "name,claude_group"], env={"COLUMNS": "200"}
-    )
-
-    assert result.exit_code == 0, result.stdout
-    assert "GROUP" in result.stdout
-
-
-def test_ls_normalizes_a_global_ls_field_alias(mocker, tmp_path, monkeypatch):
-    """The global block is a second config layer; it normalizes the same way."""
-    from typer.testing import CliRunner
-
-    from jailbee.cli import app
-
-    _write_global_columns(tmp_path, monkeypatch, "ls:\n  fields: [name, claude]\n")
-    repo = _setup_repo_with_columns(tmp_path, "{}\n")
     mocker.patch(
         "jailbee.cli._resolve_config_path",
         return_value=repo / ".jailbee" / "config.yaml",
@@ -2775,7 +2635,7 @@ def test_new_cmd_attach_shell_flag_invokes_shell(tmp_path, mocker):
 
 
 def test_new_cmd_after_new_config_drives_attach(tmp_path, mocker):
-    """`after_new: tmux` in .gie/config.yaml attaches tmux without any flag."""
+    """`after_new: tmux` in .jailbee/config.yaml attaches tmux without any flag."""
     from typer.testing import CliRunner
 
     from jailbee.cli import app
@@ -3223,7 +3083,7 @@ def test_init_resolves_mirror_endpoint_and_calls_run_init(tmp_path, mocker):
 
 
 def _setup_repo_with_ide(tmp_path, ide_value: str | None):
-    """Build a repo whose .gie/config.yaml sets jetbrains.ide: <value>.
+    """Build a repo whose .jailbee/config.yaml sets jetbrains.ide: <value>.
 
     Forces ``jetbrains.enabled: true`` so the ide CLI command isn't
     short-circuited by the master-switch default (`false`).
@@ -3371,9 +3231,9 @@ def _setup_repo_with_chrome_url(tmp_path, chrome_url: str | None):
     (repo / ".git").mkdir(parents=True)
     (repo / ".jailbee").mkdir()
     if chrome_url is None:
-        body = "chrome:\n  enabled: true\n"
+        body = "browsers:\n  chrome:\n    enabled: true\n"
     else:
-        body = f"chrome:\n  enabled: true\n  url: {chrome_url}\n"
+        body = f"browsers:\n  chrome:\n    enabled: true\n    url: {chrome_url}\n"
     (repo / ".jailbee" / "config.yaml").write_text(body)
     return repo
 
@@ -3435,7 +3295,7 @@ def test_chrome_cmd_errors_when_chrome_disabled(tmp_path, mocker):
     repo = tmp_path / "myrepo"
     (repo / ".git").mkdir(parents=True)
     (repo / ".jailbee").mkdir()
-    (repo / ".jailbee" / "config.yaml").write_text("chrome:\n  enabled: false\n")
+    (repo / ".jailbee" / "config.yaml").write_text("browsers:\n  chrome:\n    enabled: false\n")
     mocker.patch(
         "jailbee.cli._resolve_config_path",
         return_value=repo / ".jailbee" / "config.yaml",
@@ -6412,7 +6272,7 @@ def test_net_loose_does_not_prompt_when_policy_disabled(tmp_path, mocker):
 
 
 def test_net_loose_does_not_prompt_without_a_tty(tmp_path, mocker):
-    """The Qt dashboard's detached Popen and any script land here."""
+    """A detached Popen and any script land here."""
     incus, _ = _setup_net_test(tmp_path, mocker, pre_mode="strict")
     mocker.patch("jailbee.prompting.is_interactive", return_value=False)
     prompt = mocker.patch("jailbee.cli._prompt_loose_ttl")
@@ -8931,9 +8791,10 @@ def _stub_preflight(mocker, cfg, *, branch_autostart=None, deviation=None):
 
 def _mount_step_autostart(mount="aws"):
     """An autostart whose step attaches a host mount — always gated."""
-    from jailbee.config import Autostart, AutostartStep
+    from jailbee.config import Autostart, AutostartStage, AutostartStep
 
-    return Autostart(on_create=[AutostartStep(name="seed", run="./s", mounts=[mount])])
+    step = AutostartStep(name="seed", run="./s")
+    return Autostart(on_create=[AutostartStage(stage="seed", mounts=[mount], steps=[step])])
 
 
 def _background_new_env(make_cfg, tmp_path, monkeypatch, mocker):
@@ -9051,14 +8912,20 @@ def test_new_background_does_not_ask_about_a_trusted_network_widening(
     from typer.testing import CliRunner
 
     from jailbee.cli import app
-    from jailbee.config import Autostart, AutostartStep
+    from jailbee.config import Autostart, AutostartStage, AutostartStep
 
     cfg, popen_mock = _background_new_env(make_cfg, tmp_path, monkeypatch, mocker)
     _stub_preflight(
         mocker,
         cfg,
         branch_autostart=Autostart(
-            on_start=[AutostartStep(name="warmup", run="./w", network="loose")]
+            on_start=[
+                AutostartStage(
+                    stage="warmup",
+                    network="loose",
+                    steps=[AutostartStep(name="warmup", run="./w")],
+                )
+            ]
         ),
     )
     confirm = mocker.patch("jailbee.tui.default_confirm", return_value=False)
@@ -9531,44 +9398,6 @@ def test_new_cmd_threads_the_credential_group_into_opts(tmp_path, mocker):
     assert new_container.call_args.args[2].credential_group == "personal"
 
 
-def test_new_cmd_hidden_claude_group_alias_still_folds(tmp_path, mocker):
-    """The old spelling keeps working, as an alias for the canonical flag."""
-    from typer.testing import CliRunner
-
-    from jailbee.cli import app
-
-    _repo, new_container = _setup_new_cmd_env(tmp_path, mocker)
-
-    result = CliRunner().invoke(
-        app,
-        ["new", "feat/x", "--no-clone", "--no-autostart", "--claude-group", "personal"],
-    )
-
-    assert result.exit_code == 0, result.stdout
-    assert new_container.call_args.args[2].credential_group == "personal"
-
-
-def test_new_cmd_claude_group_alias_warns_once(tmp_path, mocker):
-    """A deprecated flag a human types has to say so, exactly once — the same
-    contract `jailbee claude ...` keeps. Without this the flag would simply
-    vanish in the next major release with no notice ever given."""
-    from typer.testing import CliRunner
-
-    from jailbee.cli import LEGACY_REMOVAL_VERSION, app
-
-    _setup_new_cmd_env(tmp_path, mocker)
-
-    result = CliRunner().invoke(
-        app,
-        ["new", "feat/x", "--no-clone", "--no-autostart", "--claude-group", "personal"],
-    )
-
-    assert result.exit_code == 0, result.stdout
-    assert "`--claude-group` is deprecated" in result.stderr
-    assert LEGACY_REMOVAL_VERSION in result.stderr
-    assert result.stderr.count("`--claude-group` is deprecated") == 1
-
-
 def test_new_cmd_canonical_credential_group_does_not_warn(tmp_path, mocker):
     """The other half: the canonical flag must stay silent."""
     from typer.testing import CliRunner
@@ -9601,34 +9430,6 @@ def test_new_cmd_resolves_none_to_no_group(tmp_path, mocker):
 
     assert result.exit_code == 0, result.stdout
     assert new_container.call_args.args[2].credential_group == groups.NO_GROUP
-
-
-def test_new_cmd_rejects_both_group_spellings(tmp_path, mocker):
-    """Two names for one value is a typo, not a merge."""
-    from typer.testing import CliRunner
-
-    from jailbee.cli import app
-
-    _repo, new_container = _setup_new_cmd_env(tmp_path, mocker)
-
-    result = CliRunner().invoke(
-        app,
-        [
-            "new",
-            "feat/x",
-            "--no-clone",
-            "--no-autostart",
-            "--credential-group",
-            "personal",
-            "--claude-group",
-            "work",
-        ],
-    )
-
-    assert result.exit_code == 2
-    combined = result.stdout + (result.stderr or "")
-    assert "only one" in combined
-    new_container.assert_not_called()
 
 
 def test_new_help_shows_the_canonical_group_flag_and_hides_the_alias():
@@ -11045,12 +10846,27 @@ def _bare(mocker, *, interactive: bool, choice: str = "dashboard", stdout_termin
 def test_bare_jb_opens_dashboard_on_a_terminal(mocker) -> None:
     dash, _, result = _bare(mocker, interactive=True)
     assert result.exit_code == 0
-    dash.assert_called_once_with(gui=False, foreground=False)
+    dash.assert_called_once_with()
 
 
-def test_bare_jb_gui(mocker) -> None:
-    dash, _, _ = _bare(mocker, interactive=True, choice="gui")
-    dash.assert_called_once_with(gui=True, foreground=False)
+def test_bare_jb_with_the_removed_gui_default_opens_the_dashboard_with_one_notice(
+    mocker, tmp_path
+) -> None:
+    """A stale `default_command: gui` in global.yaml must not lock the user out."""
+    glob = tmp_path / "global.yaml"
+    glob.write_text("default_command: gui\n")
+    mocker.patch("jailbee.global_config.default_global_config_path", return_value=glob)
+    mocker.patch("jailbee.prompting.is_interactive", return_value=True)
+    mocker.patch("jailbee.prompting.stdout_is_terminal", return_value=True)
+    dash = mocker.patch("jailbee.cli._run_dashboard", return_value=0)
+
+    result = CliRunner().invoke(app, [])
+
+    assert result.exit_code == 0, result.output
+    dash.assert_called_once_with()
+    notice = " ".join(result.stderr.replace("│", " ").split())
+    assert "default_command: gui was removed in 2.0" in notice
+    assert notice.count("⚠") == 1
 
 
 def test_bare_jb_console(mocker) -> None:

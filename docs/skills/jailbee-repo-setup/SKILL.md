@@ -38,8 +38,8 @@ a choice: if `jailbee new` refuses because the directory name slugifies to a
 
 `gie` is the pre-1.0 name of this tool. The `gie` command was **removed in
 1.1.0** and no longer exists — always use `jailbee` in every command you write
-or suggest. A repo whose config still lives in `.gie/` is still read
-(deprecated, removed in 2.0.0); when you touch such a repo, have the user run
+or suggest. A repo whose config still lives in `.gie/` is no longer read
+(removed in 2.0.0, no fallback); when you touch such a repo, have the user run
 `git mv .gie .jailbee` first and write `.jailbee/config.yaml` from then on.
 
 ## Workflow
@@ -59,7 +59,7 @@ Walk the repo root and look at top-level manifest files. Don't recurse — sub-p
 
 | File present | Implies | Maps to config |
 |---|---|---|
-| `pyproject.toml` / `requirements*.txt` / `setup.py` | Python | `golden.python` is deprecated/ignored (the image's `python3` tracks `golden.ubuntu_version`); add `python3.X` via `golden.extra_apt_packages` if a specific interpreter is needed, and `golden.stacks.python: true` for the venv/pip bootstrap. |
+| `pyproject.toml` / `requirements*.txt` / `setup.py` | Python | `golden.python` is removed (a load error; the image's `python3` tracks `golden.ubuntu_version`); add `python3.X` via `golden.extra_apt_packages` if a specific interpreter is needed, and `golden.stacks.python: true` for the venv/pip bootstrap. |
 | `package.json` | Node | `golden.stacks.node: <major>` (24, 22, 20 — check `engines.node` for the pin), or `true` for the default major. |
 | `pom.xml` / `build.gradle*` | Java | `golden.stacks.java: "corretto-<N>"` (e.g. `corretto-21`, `corretto-17`) or `"openjdk-<N>"` for a stock-archive JDK instead of Corretto. |
 | `Cargo.toml` | Rust | No first-class support — add `cargo` via `golden.extra_apt_packages: [cargo]` or write an `install.d/` snippet that installs rustup. |
@@ -340,7 +340,7 @@ golden:
 
 Don't pin a version the repo doesn't actually require — bumping the golden image rebuild is a 10–15 min cost.
 
-`golden.python` is deprecated and ignored — the container's Python is always the base image's system `python3` (a function of `golden.ubuntu_version`). Need a different interpreter? Add the apt package via `golden.extra_apt_packages` (e.g. `python3.12`), and set `golden.stacks.python: true` if you also want the venv/pip bootstrap from `40-python.sh`.
+`golden.python` is removed (a load error) — the container's Python is always the base image's system `python3` (a function of `golden.ubuntu_version`). Need a different interpreter? Add the apt package via `golden.extra_apt_packages` (e.g. `python3.12`), and set `golden.stacks.python: true` if you also want the venv/pip bootstrap from `40-python.sh`.
 
 `golden.enable_snippets` + a bare `golden.java`/`golden.node` version pin remain available directly as the low-level path when `stacks` doesn't cover what you need — see [Stacks](references/config-schema.md#stacks-goldenstacks) in the config schema reference.
 
@@ -475,12 +475,12 @@ autostart:
 > template does this for `jetbrains` and `browsers.chrome`, not for
 > `browsers.firefox`). If the repo-level config above doesn't seem to
 > launch the IDE or browser, check that the master switch is on. The
-> top-level `chrome:` block from before 1.3.0 is still accepted (with a
-> deprecation hint) — write `browsers.chrome` in anything you generate.
+> top-level `chrome:` block from before 1.3.0 is gone (a load error) — write
+> `browsers.chrome`.
 
 Inspect the repo's `package.json` scripts / `Makefile` targets / `README` quickstart section to figure out the right commands. Don't invent commands — if the repo's `README` says `make run`, use exactly that.
 
-Once this block is committed, it is not just the local default: `jailbee new <branch>` (clone mode) reads `autostart` from **whatever branch it clones**, at that branch's own commit — not from whoever runs the command. Every other key in this file stays under the operator's control regardless of branch. A step a branch adds with `network: loose` prompts the operator for confirmation before the container is created; see [Configuration](../../config.md#where-does-the-autostart-config-come-from) for the exact diff format.
+Once this block is committed, it is not just the local default: `jailbee new <branch>` (clone mode) reads `autostart` from **whatever branch it clones**, at that branch's own commit — not from whoever runs the command. Every other key in this file stays under the operator's control regardless of branch. A stage a branch adds with `network: loose` prompts the operator for confirmation before the container is created; see [Configuration](../../config.md#where-does-the-autostart-config-come-from) for the exact diff format.
 
 ### `defaults.memory` / `defaults.cpu` — match repo size
 

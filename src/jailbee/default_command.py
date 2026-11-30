@@ -10,7 +10,12 @@ from jailbee.config import ConfigError
 if TYPE_CHECKING:
     from jailbee.global_config import GlobalConfig
 
-DefaultCommand = Literal["dashboard", "gui", "console", "help"]
+DefaultCommand = Literal["dashboard", "console", "help"]
+
+RETIRED_GUI_NOTICE = (
+    "default_command: gui was removed in 2.0 (the Qt dashboard is gone); "
+    "opening the dashboard. Set default_command: dashboard (or console, help)."
+)
 
 
 def resolve(
@@ -27,6 +32,9 @@ def resolve(
     if not interactive:
         return "help", None
     try:
-        return load().default_command, None
+        gcfg = load()
     except (ConfigError, OSError) as exc:
         return "dashboard", f"{exc} — opening the dashboard"
+    if gcfg.retired_default_command:
+        return "dashboard", RETIRED_GUI_NOTICE
+    return gcfg.default_command, None

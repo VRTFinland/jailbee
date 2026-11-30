@@ -680,7 +680,11 @@ def test_container_groups_names_the_repo_of_an_ungrouped_container(monkeypatch, 
 def test_container_groups_attributes_a_container_to_its_longest_prefix(monkeypatch, tmp_path):
     """`app-web-x` belongs to `app-web`, not to `app`, when both are registered."""
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
-    gcfg = GlobalConfig.model_validate({"credentials": {"repos": {"app": "one", "app-web": "two"}}})
+    from jailbee.config.models_net import LocalCredentials
+
+    gcfg = GlobalConfig.model_validate({})
+    local = {"app": LocalCredentials(group="one"), "app-web": LocalCredentials(group="two")}
+    monkeypatch.setattr("jailbee.config.local_layer.local_credentials", local.get)
     rows = [_raw("app-web-x")]
     assert groups.container_groups(gcfg, rows, ["app", "app-web"]) == [
         ("app-web-x", "app-web", "two")

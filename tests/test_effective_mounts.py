@@ -82,7 +82,7 @@ def test_jetbrains_disabled_omits_all_jetbrains_auto_mounts(tmp_path):
 
 def test_chrome_enabled_adds_default_host_path_mount(tmp_path):
     """chrome.enabled=true with default host_path auto-mounts /opt/google/chrome."""
-    cfg = make_cfg(tmp_path, chrome={"enabled": True})
+    cfg = make_cfg(tmp_path, browsers={"chrome": {"enabled": True}})
     mounts = cfg.effective_host_mounts()
     matching = [m for m in mounts if str(m.container) == "/opt/google/chrome"]
     assert len(matching) == 1
@@ -92,7 +92,7 @@ def test_chrome_enabled_adds_default_host_path_mount(tmp_path):
 
 def test_chrome_host_path_override_adds_custom_mount(tmp_path):
     """chrome.host_path overrides the default Chrome install location."""
-    cfg = make_cfg(tmp_path, chrome={"enabled": True, "host_path": "/opt/chromium"})
+    cfg = make_cfg(tmp_path, browsers={"chrome": {"enabled": True, "host_path": "/opt/chromium"}})
     mounts = cfg.effective_host_mounts()
     matching = [m for m in mounts if str(m.container) == "/opt/google/chrome"]
     assert len(matching) == 1
@@ -101,7 +101,7 @@ def test_chrome_host_path_override_adds_custom_mount(tmp_path):
 
 
 def test_chrome_host_path_null_omits_mount(tmp_path):
-    cfg = make_cfg(tmp_path, chrome={"enabled": True, "host_path": None})
+    cfg = make_cfg(tmp_path, browsers={"chrome": {"enabled": True, "host_path": None}})
     mounts = cfg.effective_host_mounts()
     assert "/opt/google/chrome" not in _container_paths(mounts)
 
@@ -109,7 +109,9 @@ def test_chrome_host_path_null_omits_mount(tmp_path):
 def test_chrome_disabled_omits_host_path_mount(tmp_path):
     """chrome.enabled=false suppresses the host_path auto-mount regardless
     of host_path being set."""
-    cfg = make_cfg(tmp_path, chrome={"enabled": False, "host_path": "/opt/google/chrome"})
+    cfg = make_cfg(
+        tmp_path, browsers={"chrome": {"enabled": False, "host_path": "/opt/google/chrome"}}
+    )
     mounts = cfg.effective_host_mounts()
     assert "/opt/google/chrome" not in _container_paths(mounts)
 
@@ -121,7 +123,7 @@ def test_manual_chrome_mount_wins_over_auto_add(tmp_path):
         "container": "/opt/google/chrome",
         "readonly": False,
     }
-    cfg = make_cfg(tmp_path, host_mounts=[manual], chrome={"enabled": True})
+    cfg = make_cfg(tmp_path, host_mounts=[manual], browsers={"chrome": {"enabled": True}})
     mounts = cfg.effective_host_mounts()
     chrome_entries = [m for m in mounts if str(m.container) == "/opt/google/chrome"]
     assert len(chrome_entries) == 1
@@ -290,7 +292,7 @@ def test_effective_egress_allow_includes_github_hosts_when_enabled(tmp_path):
 
     cfg = make_cfg(
         tmp_path,
-        github={"enabled": True, "api_tokens": {"prefix": "github_pat_x"}},
+        github={"enabled": True, "token": "github_pat_x"},
     )
     allow = cfg.effective_egress_allow()
     for host in GITHUB_API_HOSTS:
@@ -303,12 +305,12 @@ def test_effective_egress_allow_omits_github_hosts_when_disabled(tmp_path):
     assert "api.github.com:443" not in allow
 
 
-def test_effective_egress_allow_includes_github_hosts_without_token_entry(tmp_path):
+def test_effective_egress_allow_includes_github_hosts_without_a_token(tmp_path):
     # Spec: egress auto-add fires on enabled=true alone, independent of
-    # whether this container's prefix has a token entry.
+    # whether a token is set.
     cfg = make_cfg(
         tmp_path,
-        github={"enabled": True, "api_tokens": {"other": "github_pat_x"}},
+        github={"enabled": True},
     )
     allow = cfg.effective_egress_allow()
     assert "api.github.com:443" in allow
@@ -317,7 +319,7 @@ def test_effective_egress_allow_includes_github_hosts_without_token_entry(tmp_pa
 def test_effective_egress_allow_dedupes_github_hosts(tmp_path):
     cfg = make_cfg(
         tmp_path,
-        github={"enabled": True, "api_tokens": {"prefix": "github_pat_x"}},
+        github={"enabled": True, "token": "github_pat_x"},
         egress_allow=["api.github.com:443"],
     )
     allow = cfg.effective_egress_allow()

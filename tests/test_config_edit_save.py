@@ -41,10 +41,15 @@ def _layers(tmp_path, repo_text="", global_text=""):
 
 @pytest.mark.parametrize("policy", ["patch", "regenerate"])
 def test_repo_github_reset_inherits_global_and_saves_valid_yaml(tmp_path, policy):
+    from jailbee.config.local_layer import local_config_path
+
+    local = local_config_path("demo")
+    local.parent.mkdir(parents=True, exist_ok=True)
+    local.write_text("github:\n  token: ghp_test\n")
     layers = _layers(
         tmp_path,
         repo_text="container_prefix: demo\ngithub:\n  enabled: false\n",
-        global_text="github:\n  enabled: true\n  api_tokens:\n    demo: ghp_test\n",
+        global_text="github:\n  enabled: true\n",
     )
     specs = repo_specs()
     state = st.open_editor(
@@ -76,7 +81,7 @@ def test_repo_github_reset_inherits_global_and_saves_valid_yaml(tmp_path, policy
 def test_github_reset_preserves_other_children_and_other_layers(tmp_path):
     for layer, repo, global_ in (
         ("repo", {"github": {"enabled": False, "unknown": "keep"}}, {}),
-        ("global", {}, {"github": {"enabled": False, "api_tokens": {"demo": "token"}}}),
+        ("global", {}, {"github": {"enabled": False, "project": "o/1"}}),
     ):
         layers = _layers(tmp_path, yaml.safe_dump(repo), yaml.safe_dump(global_))
         specs = repo_specs() if layer == "repo" else global_specs()
@@ -88,9 +93,7 @@ def test_github_reset_preserves_other_children_and_other_layers(tmp_path):
         )
         state = st.toggle_show_all(st.enter_crumb(state, "github"))
         result = apply_changes(raw_for(layers, layer), st.changes(st.reset_current(state)))
-        assert result["github"] == (
-            {"unknown": "keep"} if layer == "repo" else {"api_tokens": {"demo": "token"}}
-        )
+        assert result["github"] == ({"unknown": "keep"} if layer == "repo" else {"project": "o/1"})
 
 
 @pytest.mark.parametrize("policy", ["patch", "regenerate"])
@@ -186,24 +189,29 @@ def test_configured_policy_falls_back_to_auto_on_an_unreadable_global(tmp_path):
     assert configured_policy(ok) == "patch"
 
 
-def test_secret_values_finds_every_stored_token(tmp_path):
-    layers = _layers(
-        tmp_path,
-        global_text=(
-            "github:\n"
-            "  enabled: true\n"
-            "  api_tokens:\n"
-            "    github.com: ghp_short\n"
-            "    gitlab.com: ghp_much_longer_token\n"
-        ),
+def _token_map_spec() -> FieldSpec:
+    """A secret string map, the shape `secret_values` handles for any such field."""
+    return FieldSpec(
+        path=("vault", "tokens"),
+        label="tokens",
+        kind=FieldKind.STR_MAP,
+        description="",
+        default={},
+        secret=True,
     )
+
+
+def test_secret_values_finds_every_stored_token():
+    raw = {"vault": {"tokens": {"a.com": "ghp_short", "b.com": "ghp_much_longer_token"}}}
     # Exact order, not just membership: longest first is the contract that
     # makes `redact` mask a token-containing-a-token whole rather than
     # leaving a tail behind (see test_redact_masks_longest_first).
-    assert secret_values(layers.global_raw, global_specs()) == (
-        "ghp_much_longer_token",
-        "ghp_short",
-    )
+    assert secret_values(raw, [_token_map_spec()]) == ("ghp_much_longer_token", "ghp_short")
+
+
+def test_secret_values_finds_a_stored_scalar_token():
+    raw = {"github": {"token": "ghp_scalar"}}
+    assert secret_values(raw, local_specs()) == ("ghp_scalar",)
 
 
 def test_redact_masks_longest_first():
@@ -218,7 +226,7 @@ def test_redact_masks_longest_first():
     assert "def" not in masked
 
 
-def test_secret_values_feeds_redact_in_an_order_that_masks_containment_whole(tmp_path):
+def test_secret_values_feeds_redact_in_an_order_that_masks_containment_whole():
     """`secret_values`'s order and `redact`'s masking, wired together.
 
     Unlike the two tests above — which each fix one end of the contract in
@@ -228,17 +236,8 @@ def test_secret_values_feeds_redact_in_an_order_that_masks_containment_whole(tmp
     token out of the long one first, and a literal "def" tail would leak
     into the result — which the exact-string assertion below would catch.
     """
-    layers = _layers(
-        tmp_path,
-        global_text=(
-            "github:\n"
-            "  enabled: true\n"
-            "  api_tokens:\n"
-            "    a.example: ghp_abc\n"
-            "    b.example: ghp_abcdef\n"
-        ),
-    )
-    secrets = secret_values(layers.global_raw, global_specs())
+    raw = {"vault": {"tokens": {"a.example": "ghp_abc", "b.example": "ghp_abcdef"}}}
+    secrets = secret_values(raw, [_token_map_spec()])
     masked = redact("ghp_abcdef and ghp_abc", secrets)
     assert masked == "******** and ********"
 
@@ -284,15 +283,15 @@ def test_secret_values_reads_a_staged_scalar_secret_and_ignores_a_delete():
 
 
 def test_a_token_never_reaches_the_diff(tmp_path):
-    layers = _layers(
-        tmp_path,
-        global_text="github:\n  enabled: false\n  api_tokens:\n    github.com: ghp_secret\n",
-    )
+    local = tmp_path / "repos" / "demo.yaml"
+    local.parent.mkdir()
+    local.write_text("github:\n  token: ghp_secret\n")
+    layers = read_layers(tmp_path / "repo.yaml", tmp_path / "global.yaml", local)
     plan = build_plan(
-        layers, "global", (YamlChange(("github", "enabled"), True),), global_specs(), "patch"
+        layers, "local", (YamlChange(("jetbrains", "ide"), "idea"),), local_specs(), "patch"
     )
     assert "ghp_secret" not in plan.diff
-    assert "enabled" in plan.diff
+    assert "idea" in plan.diff
 
 
 def test_patch_keeps_comments_and_touches_one_key(tmp_path):
@@ -401,51 +400,6 @@ def test_a_plan_over_a_missing_file_starts_from_nothing(tmp_path):
     assert plan.old_text == ""
     assert "container_prefix: demo" in plan.new_text
     assert isinstance(plan, SavePlan)
-
-
-def test_build_plan_migrates_a_legacy_credentials_block(tmp_path):
-    """Both write policies migrate `claude_credentials:` in the same write.
-
-    A save that stages `credentials.repos.<prefix>` over a file still spelling
-    the legacy key must copy the old block, delete the old key and apply the
-    edit — otherwise the rendered file carries both spellings and will not
-    load. Pinning both policies matters: `patch` goes through `patch_yaml` and
-    `regenerate` through `apply_changes` + `render_global_yaml`, two different
-    code paths.
-    """
-    layers = _layers(
-        tmp_path,
-        global_text="claude_credentials:\n  group: work\n  repos:\n    side: old\n",
-    )
-    for policy in ("patch", "regenerate"):
-        plan = build_plan(
-            layers,
-            "global",
-            (YamlChange(("credentials", "repos", "side"), "new"),),
-            global_specs(),
-            policy,
-        )
-        parsed = yaml.safe_load(plan.new_text)
-        assert "claude_credentials" not in parsed, policy
-        assert parsed["credentials"] == {"group": "work", "repos": {"side": "new"}}, policy
-
-
-def test_build_plan_migrates_a_legacy_remote_ssh_shell(tmp_path):
-    """An unrelated save over `remote.ssh.shell` renames it, under both policies."""
-    layers = _layers(tmp_path, global_text="remote:\n  ssh:\n    shell: false\n")
-    for policy in ("patch", "regenerate"):
-        plan = build_plan(
-            layers,
-            "global",
-            (YamlChange(("remote", "ssh", "port"), 9000),),
-            global_specs(),
-            policy,
-        )
-        ssh = yaml.safe_load(plan.new_text)["remote"]["ssh"]
-        assert ssh["console"] is False, policy
-        assert ssh["port"] == 9000, policy
-        assert "shell" not in ssh, policy
-        assert "console: false" in plan.new_text, policy
 
 
 def test_render_layer_uses_the_two_pass_renderer_for_global(tmp_path):

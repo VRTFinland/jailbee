@@ -92,10 +92,6 @@ The browser frontend of the dashboard, served from the host, reachable from any
 device that can log in.
 _Avoid_: web UI, web app, web GUI
 
-**Qt dashboard**:
-The native desktop dashboard; deprecated in favour of the web dashboard.
-_Avoid_: GUI dashboard
-
 **Theme**:
 The colours and typography a dashboard frontend is drawn with.
 

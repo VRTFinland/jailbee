@@ -15,14 +15,14 @@ jetbrains:
   autostart: true
   userprefs_from_host: true
 
-chrome:
-  enabled: true
-  url: https://example.com
+browsers:
+  chrome:
+    enabled: true
+    source: host
+    url: https://example.com
 
 claude:
   enabled: true
 
 github:
   enabled: true
-  api_tokens:
-    myrepo: github_pat_TEST_FIXTURE_VALUE

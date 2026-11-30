@@ -52,9 +52,7 @@ before editing `## Unreleased`.
   becomes a full-height bottom sheet on phones. Folder listings include hidden
   file controls and symlink targets. Reads use the container user and existing
   repository scope, with configurable view, download and listing limits under
-  `remote.web.files`. Existing explicit `files: false` / `true` settings remain
-  accepted with a deprecation warning and map to `files.enabled` with default
-  limits, preserving explicit denials
+  `remote.web.files`
   ([#184](https://github.com/VRTFinland/jailbee/issues/184)).
 - The web dashboard runs policy-filtered container, repository and bulk actions
   through the shared state service, with command questions, live output and a
@@ -444,11 +442,10 @@ before editing `## Unreleased`.
   SSH) which runs `jailbee agent use` as a two-step picker (profile, then tier,
   the current choice marked), and the repo row shows the effective agent as
   `profile/model` (`claude/opus`, `codex`; in parentheses, `(grok)`, while only the legacy launch applies).
-  `orchestration.default_runner` stays as a deprecated alias. **Behaviour
-  change for alias users:** `orchestration.default_runner` used to affect only
-  spawned children; as an alias it now sets the runner of every container's
-  autostart, relaunch and refresh too, so move it to a children-only profile
-  `default_runner` if that is not wanted. A `claude-jb` default is ignored (with
+  It replaces `orchestration.default_runner`, which no longer loads: that key
+  affected only spawned children, so move it to `agents.default_runner` for
+  every container or to a profile's `default_runner` to keep it children-only.
+  A `claude-jb` default is ignored (with
   a warning) while `litellm.enabled` is off. `jailbee config edit` shows the key
   as its own fields rather than as an agent.
   One container can override the repo default: `jailbee agent use PROFILE[/MODEL] --container NAME`
@@ -779,6 +776,44 @@ before editing `## Unreleased`.
 
 ### Removed
 
+- The retired command spellings `jb claude …` (use `jb account …`), `jb
+  chrome-pool …` (`jb pool …`), `jb submodule checkout` (`jb branch`), `jb net
+  unregister` (`jb repo rm`) and `jb net install` (`jb setup --yes --only
+  timer`). Running one exits 2 and names the replacement. See
+  [Upgrading to 2.0](https://jailbee.gisgro.io/docs/upgrading-to-2.0/).
+- The flags `jb new --claude-group`, the already-ignored dashboard
+  `--interval`/`-i`, `--git-interval` and `--no-git`, and `jb remote ssh serve
+  --shell`/`--no-shell`; they now fail as unknown options. An `ssh … shell`
+  request to the remote SSH service is refused with a message naming `console`.
+  See [Upgrading to 2.0](https://jailbee.gisgro.io/docs/upgrading-to-2.0/).
+- `github.api_tokens` and `credentials.repos` in `global.yaml`, and repo-scope
+  egress overrides in `state.sqlite`, are no longer read. The first two fail
+  the config load, and a command exits 1 while the repo still has the rows, each
+  naming `jailbee config migrate`, which moves them into the repo's host-local
+  file and keeps doing so until 2.1.0. See
+  [Upgrading to 2.0](https://jailbee.gisgro.io/docs/upgrading-to-2.0/#config-migrate).
+- The Qt dashboard: `jb gui`, `jb dashboard --gui` and `--foreground`, and the
+  `jailbee[gui]` install extra. `jb dashboard` (terminal) and `jb serve` (web)
+  are the two dashboards; `jb gui` exits 2 and names them. A global
+  `default_command: gui` still loads and opens the terminal dashboard with a
+  notice, and `jb doctor` warns about it. The state database drops the stored
+  Qt window state on first use. See
+  [Upgrading to 2.0](https://jailbee.gisgro.io/docs/upgrading-to-2.0/).
+- The 1.x config spellings that still loaded with a deprecation notice: the
+  pre-1.0 `.gie/` config directory (`git mv .gie .jailbee`), the top-level
+  `chrome:` block (`browsers.chrome`), `claude_credentials:` (`credentials:`),
+  the `ai_pr_*`/`pr_prompt` keys on the Claude agent (`pr:`),
+  `remote.ssh.shell` and `default_entrypoint: shell` (`console`),
+  `remote.ssh.gui` (`rdp` and `waypipe`), a step's own `network:`/`mounts:` in
+  autostart (set them on the stage), the `dashboard:` column keys
+  (`fields`, `hide`, `auto_hide`, and the whole block in a repo or host-local
+  file), `golden.python`, and `orchestration.default_runner`
+  (`agents.default_runner`). A config holding any of them now fails to load
+  with one error that lists every hit with its file and fix. `jailbee config
+  migrate` no longer rewrites them, the dashboards no longer import columns
+  from config, and the `ls` column aliases `claude`/`claude_group` are gone
+  (use `group`). See
+  [Upgrading to 2.0](https://jailbee.gisgro.io/docs/upgrading-to-2.0/#removed-config-keys).
 - The hidden, deprecated `jailbee review ls`, `review show`, `review drop` and
   `issue show`. Use `jailbee outbox ls`, `outbox show` and `outbox drop`
   ([#144](https://github.com/VRTFinland/jailbee/issues/144)).

@@ -273,35 +273,11 @@ class BackgroundJob(SQLModel, table=True):
     updated_at: datetime = Field(sa_column=Column(_UTCDateTime, nullable=False))
 
 
-class GuiState(SQLModel, table=True):
-    """Single-row (id=1) persisted state for the Qt dashboard *widget* itself
-    (layout, header, card style).
-
-    Machine-written UI state — kept in the state DB (not config.yaml) so it
-    stays out of the user's hand-edited config. Written by the Qt app only;
-    the Rich TUI never touches it. The folded-repos set used to live here
-    too, but moved to ``ViewPrefs`` since it is dashboard *view* state
-    shared in spirit with the TUI's columns, not Qt-widget plumbing.
-    """
-
-    __tablename__ = "gui_state"
-
-    id: int = Field(default=1, primary_key=True)
-    layout: str = "cards"  # "table" | "cards"
-    table_header_state: str | None = None  # base64(QHeaderView.saveState())
-    # Unused since the shared state service (2026-10): the dashboards' cadence is
-    # `dashboard.refresh` in the global config. Kept because migrations are
-    # additive — an older jailbee reads this database as-is.
-    refresh_interval: float | None = None
-    refresh_paused: bool = False
-    card_style: str = "compact"  # "compact" | "grid"
-
-
 class ViewPrefs(SQLModel, table=True):
     """One dashboard front-end's persisted view state.
 
-    Keyed by front-end (``"tui"`` / ``"qt"``) because the two are
-    deliberately independent: a user may want a narrow TUI and a wide Qt
+    Keyed by front-end (``"tui"`` / ``"web"``) because the two are
+    deliberately independent: a user may want a narrow TUI and a wide web
     table, and neither follows the other. Machine-written UI state, so it
     lives here rather than in config.yaml — the ``dashboard:`` config block
     this replaces is deprecated (seeded once, then inert).
@@ -325,7 +301,7 @@ class ViewPrefs(SQLModel, table=True):
     upgrading).
 
     Two concurrent dashboards of the *same* front-end (two `jailbee
-    dashboard` processes, or two `jailbee gui` windows) share this one row
+    dashboard` processes) share this one row
     with no merge: each write is a full overwrite, so whichever process
     saves last wins and the other's unsaved change is silently lost. This
     is not guarded against — an unusual setup, and the two front-ends
@@ -434,7 +410,7 @@ class DismissedNotice(SQLModel, table=True):
       fingerprint is the highest firing note's version rather than the version
       of jailbee that happened to be running.
     - **Deprecation notices.** `scope` is the config file the notice names,
-      `key` is the notice id (`legacy-config-dir`, `legacy-chrome-block`), and
+      `key` is the notice id (e.g. `legacy-per-repo-map`), and
       `fingerprint` is ``""``. Such a notice never grows a new reason on its
       own, so its identity *is* ``(scope, key)`` and the dismissal holds until
       the config changes.

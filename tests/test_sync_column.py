@@ -51,7 +51,7 @@ def mixed_rows():
     ]
 
 
-@pytest.mark.parametrize("frontend", ["tui", "qt", "web"])
+@pytest.mark.parametrize("frontend", ["tui", "web"])
 @pytest.mark.parametrize("fold_saved", [False, True])
 def test_saved_previous_column_set_migrates_once(frontend, fold_saved):
     from sqlmodel import SQLModel, create_engine
@@ -83,24 +83,6 @@ def test_saved_previous_column_set_migrates_once(frontend, fold_saved):
     assert "target_diff" in notices[0] and "sync" in notices[0]
     save_view_state(engine, frontend, ViewState(columns=(*state.columns, "ahead_count")))
     assert seed_view_state(engine, frontend).columns == (*state.columns, "ahead_count")
-    engine.dispose()
-
-
-def test_first_launch_explicit_dashboard_fields_stay_legacy(mocker):
-    from sqlmodel import SQLModel, create_engine
-
-    from jailbee.dashboard.columns import seed_view_state
-    from jailbee.global_config import GlobalConfig
-
-    engine = create_engine("sqlite:///:memory:")
-    SQLModel.metadata.create_all(engine)
-    fields = ["name", "target_diff", "ahead_count", "behind_count"]
-    mocker.patch(
-        "jailbee.dashboard.model.load_global_config",
-        return_value=(GlobalConfig(dashboard={"fields": fields}), []),
-    )
-    assert seed_view_state(engine, "tui").columns == tuple(fields)
-    assert seed_view_state(engine, "tui").columns == tuple(fields)
     engine.dispose()
 
 

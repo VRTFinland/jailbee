@@ -412,7 +412,7 @@ a separate retirement protocol and is not performed.
 ## Dashboard state service
 
 The terminal dashboard (`dashboard/tui/`, built with Textual), web dashboard
-(`web/` and `frontend/`) and optional Qt frontend (`qtui/`) consume snapshots
+(`web/` and `frontend/`) consume snapshots
 through `state_service/client.py`'s `StateClient`; none runs its own
 status-gathering loop. One on-demand
 service per host user gathers container state and broadcasts snapshots over a
@@ -423,7 +423,7 @@ dashboards, running actions or pending questions. The idle timer restarts when
 the last work finishes, so closing a dashboard cannot cut a command off.
 
 Frontend-independent models, columns, menus and dispatch live in the shared
-`dashboard/` package; the state service and Qt frontend do not depend on the
+`dashboard/` package; the state service and the web server do not depend on the
 terminal UI. This split keeps status collection separate from rendering.
 
 The service also owns background dashboard actions. A dashboard sends the

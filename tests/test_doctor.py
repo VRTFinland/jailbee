@@ -1087,7 +1087,9 @@ def test_doctor_pool_row_is_ok_once_the_layout_exists(tmp_path):
 def test_doctor_pool_row_absent_when_nothing_is_pooled(tmp_path):
     from tests.conftest import make_cfg
 
-    cfg = make_cfg(tmp_path, shared_dir=tmp_path / "shared", chrome={"enabled": False})
+    cfg = make_cfg(
+        tmp_path, shared_dir=tmp_path / "shared", browsers={"chrome": {"enabled": False}}
+    )
     assert _check_pool_roots(cfg) == []
 
 
@@ -1115,14 +1117,14 @@ def test_check_github_skipped_when_disabled(tmp_path):
     assert _check_github(cfg) == []
 
 
-def test_check_github_info_when_prefix_absent_from_map(tmp_path):
+def test_check_github_info_when_no_token_is_configured(tmp_path):
     from jailbee.doctor import _check_github
     from tests.conftest import make_cfg
 
     cfg = make_cfg(
         tmp_path,
         container_prefix="some-other-repo",
-        github={"enabled": True, "api_tokens": {"sampleapp": "github_pat_xxx"}},
+        github={"enabled": True},
     )
     results = _check_github(cfg)
     assert len(results) == 1
@@ -1152,13 +1154,11 @@ def test_check_github_fine_grained_token_ok(tmp_path, monkeypatch):
         container_prefix="sampleapp",
         github={
             "enabled": True,
-            "api_tokens": {"sampleapp": "github_pat_xxx"},
+            "token": "github_pat_xxx",
         },
     )
     results = _check_github(cfg)
     names = {r.name: r for r in results}
-    assert names["github global.yaml perms"].ok is True
-    assert names["github global.yaml perms"].detail == "0600"
     assert names["github token non-empty"].ok is True
     assert names["github token shape"].ok is True
     assert names["github token shape"].detail == "fine-grained PAT"
@@ -1179,7 +1179,7 @@ def test_check_github_permissions_info_shown_for_any_nonempty_token(tmp_path, mo
         container_prefix="sampleapp",
         github={
             "enabled": True,
-            "api_tokens": {"sampleapp": "ghp_classic_token_value"},
+            "token": "ghp_classic_token_value",
         },
     )
     results = _check_github(cfg)
@@ -1201,7 +1201,7 @@ def test_check_github_classic_pat_warns(tmp_path, monkeypatch):
         container_prefix="sampleapp",
         github={
             "enabled": True,
-            "api_tokens": {"sampleapp": "ghp_classic_token_value"},
+            "token": "ghp_classic_token_value",
         },
     )
     results = _check_github(cfg)
@@ -1221,7 +1221,7 @@ def test_check_github_unknown_shape_warns(tmp_path, monkeypatch):
         container_prefix="sampleapp",
         github={
             "enabled": True,
-            "api_tokens": {"sampleapp": "weird_prefix_token"},
+            "token": "weird_prefix_token",
         },
     )
     results = _check_github(cfg)
@@ -1229,25 +1229,6 @@ def test_check_github_unknown_shape_warns(tmp_path, monkeypatch):
     assert shape.ok is False
     assert "unknown token format" in shape.detail
     assert "weird_prefix_token" not in shape.detail
-
-
-def test_check_github_insecure_global_perms(tmp_path, monkeypatch):
-    from jailbee.doctor import _check_github
-    from tests.conftest import make_cfg
-
-    _set_global_yaml_perms(monkeypatch, tmp_path, 0o644)
-    cfg = make_cfg(
-        tmp_path,
-        container_prefix="sampleapp",
-        github={
-            "enabled": True,
-            "api_tokens": {"sampleapp": "github_pat_xxx"},
-        },
-    )
-    results = _check_github(cfg)
-    perms = next(r for r in results if r.name == "github global.yaml perms")
-    assert perms.ok is False
-    assert "insecure perms" in perms.detail
 
 
 def test_check_github_reports_the_local_file_perms(tmp_path, monkeypatch):
@@ -1606,56 +1587,6 @@ def test_doctor_pool_check_recent_refresh_ok(tmp_path: Path, mocker) -> None:
 
 def _legacy_config(results):
     return next(r for r in results if r.name == "legacy repo config")
-
-
-def test_doctor_flags_a_repo_still_reading_dot_gie(tmp_path, mocker, make_cfg):
-    from jailbee.doctor import run_checks
-
-    repo = tmp_path / "repo"
-    (repo / ".gie").mkdir(parents=True)
-    (repo / ".gie" / "config.yaml").write_text("# legacy config\n")
-
-    check = _legacy_config(run_checks(make_cfg(repo), mocker.MagicMock()))
-
-    assert check.ok is False
-    # The fix is a `git mv` the user runs, and the deadline is the only
-    # reason to run it now rather than later — both belong in the detail.
-    assert "git mv .gie .jailbee" in check.detail
-    assert "2.0.0" in check.detail
-
-
-def test_doctor_is_happy_when_the_repo_uses_dot_jailbee(tmp_path, mocker, make_cfg):
-    from jailbee.doctor import run_checks
-
-    assert _legacy_config(run_checks(make_cfg(tmp_path / "repo"), mocker.MagicMock())).ok is True
-
-
-def test_doctor_checks_the_legacy_config_without_incus(tmp_path, mocker, make_cfg):
-    """The check must not sit behind the `incus` gate.
-
-    Its predecessor inspected pre-1.0 *host* state and so needed the binary.
-    What is left is a file test on the repo, and a host without Incus is
-    exactly where a stale `.gie/` is most likely to go unnoticed — doctor
-    reports plenty of red there already, and this line must still be one of
-    them rather than silently vanishing.
-    """
-    from jailbee.doctor import run_checks
-
-    repo = tmp_path / "repo"
-    (repo / ".gie").mkdir(parents=True)
-    (repo / ".gie" / "config.yaml").write_text("# legacy config\n")
-
-    # A `with` block, not `mocker.patch`: `jailbee.doctor.shutil` is the global
-    # shutil module, so this patches `shutil.which` process-wide, and mocker
-    # would undo it at fixture teardown — after the autouse `incus_on_path`
-    # context exits, i.e. in the wrong order, leaving `which` patched for the
-    # rest of the session. That broke two unrelated tests in
-    # tests/test_maintenance.py, which run later and shell out to `du`.
-    with patch("jailbee.doctor.shutil.which", return_value=None):
-        check = _legacy_config(run_checks(make_cfg(repo), mocker.MagicMock()))
-
-    assert check.ok is False
-    assert "git mv .gie .jailbee" in check.detail
 
 
 # ---- graphical session: Wayland is the only session GUI passthrough works on ----
@@ -2439,6 +2370,14 @@ def test_doctor_flags_a_half_finished_join(tmp_path, make_cfg, monkeypatch):
     assert "jailbee apply" in results[0].detail
 
 
+def _opt_out_locally(prefix: str) -> None:
+    from jailbee.config.local_layer import local_config_path
+
+    path = local_config_path(prefix)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("credentials:\n  group: null\n")
+
+
 def test_doctor_lists_other_group_members_but_not_self_or_outsiders(tmp_path, make_cfg):
     """`_credential_group_members` must exclude the calling repo itself and
     any repo resolving to a different group (or to none), and include a
@@ -2457,9 +2396,8 @@ def test_doctor_lists_other_group_members_but_not_self_or_outsiders(tmp_path, ma
     from jailbee.doctor import _credential_group_members
 
     cfg = make_cfg(tmp_path, credential_group="work")
-    gcfg = GlobalConfig.model_validate(
-        {"credentials": {"group": "work", "repos": {"solo-repo": None}}}
-    )
+    gcfg = GlobalConfig.model_validate({"credentials": {"group": "work"}})
+    _opt_out_locally("solo-repo")
     when = datetime(2026, 8, 27, tzinfo=UTC)
 
     with Session(get_engine()) as s:
@@ -3412,14 +3350,14 @@ def _write_global_yaml(monkeypatch, tmp_path, text: str) -> Path:
 def test_doctor_reports_pending_migrations(tmp_path, monkeypatch):
     from jailbee.doctor import _check_pending_migrations
 
-    _write_global_yaml(monkeypatch, tmp_path, "claude_credentials:\n  group: work\n")
+    _write_global_yaml(monkeypatch, tmp_path, "credentials:\n  repos:\n    myrepo: work\n")
 
     results = _check_pending_migrations()
 
     assert len(results) == 1
     assert results[0].name == "pending config migrations"
     assert results[0].ok is False
-    assert "claude_credentials" in results[0].detail
+    assert "credentials.repos" in results[0].detail
     assert "jailbee config migrate" in results[0].detail
 
 
@@ -3443,7 +3381,7 @@ def test_doctor_is_silent_without_a_global_config(tmp_path, monkeypatch):
 def test_run_checks_includes_pending_config_migrations(tmp_path, monkeypatch, make_cfg, mocker):
     from jailbee.doctor import run_checks
 
-    _write_global_yaml(monkeypatch, tmp_path, "claude_credentials: {}\n")
+    _write_global_yaml(monkeypatch, tmp_path, "credentials:\n  repos:\n    myrepo: work\n")
 
     names = {r.name for r in run_checks(make_cfg(tmp_path / "repo"), mocker.MagicMock())}
 
@@ -3839,21 +3777,33 @@ def test_live_view_does_not_window_off_a_terminal() -> None:
     assert "more above" not in out
 
 
-def test_doctor_reports_the_optional_qt_extra_without_failing(tmp_path: Path, mocker) -> None:
-    """`jailbee setup` cannot install it — that would mean reinstalling the
-    tool jailbee is running from — so doctor reports it and never fails on it."""
+def test_doctor_has_no_qt_dashboard_check(mocker) -> None:
     from jailbee.doctor import _check_user_setup
 
     mocker.patch("jailbee.setup_command.detect_shell", return_value="bash")
     mocker.patch("jailbee.setup_command.completions_status", return_value=_step(True, "ok"))
     mocker.patch("jailbee.setup_command.skills_status", return_value=_step(True, "ok"))
-    mocker.patch("jailbee.setup_command.qt_dashboard_status", return_value=(False, "not installed"))
 
     results = _check_user_setup(GlobalConfig())
 
-    check = next(r for r in results if r.name == "qt dashboard (optional)")
-    assert check.ok is True, "an optional extra must not fail doctor"
-    assert "not installed" in check.detail
+    assert not [r for r in results if "qt" in r.name.lower() or r.name == "default_command"]
+
+
+def test_doctor_warns_about_the_removed_gui_default_command(mocker) -> None:
+    """`default_command: gui` still loads (as `dashboard`); doctor names the fix."""
+    from jailbee.doctor import _check_user_setup
+    from jailbee.global_config import validate_global_raw
+
+    mocker.patch("jailbee.setup_command.detect_shell", return_value="bash")
+    mocker.patch("jailbee.setup_command.completions_status", return_value=_step(True, "ok"))
+    mocker.patch("jailbee.setup_command.skills_status", return_value=_step(True, "ok"))
+    gcfg = validate_global_raw({"default_command": "gui"}, Path("global.yaml"))
+
+    results = _check_user_setup(gcfg)
+
+    check = next(r for r in results if r.name == "default_command")
+    assert check.ok is False
+    assert "default_command: dashboard" in check.detail
 
 
 def test_upgrade_check_reports_a_dismissed_action(make_cfg, tmp_path, monkeypatch) -> None:

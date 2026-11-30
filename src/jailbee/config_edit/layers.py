@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Literal
 
 from pydantic import ValidationError
 
-from jailbee.config import ConfigError, load_config_from_layers, resolve_browsers_raw
+from jailbee.config import ConfigError, load_config_from_layers
 
 # `_HOST_LEVEL_KEYS` is the loader's own routing table: the keys
 # `_split_host_keys` lifts out of `global.yaml` *before* `deep_merge` runs.
@@ -32,13 +32,10 @@ from jailbee.config import ConfigError, load_config_from_layers, resolve_browser
 from jailbee.config.common import (
     _HOST_LEVEL_KEYS,
     _read_yaml_or_empty,
-    normalize_credentials_key,
-    normalize_remote_ssh_gui,
-    normalize_remote_ssh_keys,
 )
 from jailbee.config.models_agents import AGENT_SETTINGS_KEYS
 from jailbee.config_edit.schema import GLOBAL_ONLY_KEYS, FieldKind, dotted, entry_model
-from jailbee.config_writer import DELETE, KeyPath, YamlChange, legacy_key_migrations
+from jailbee.config_writer import DELETE, KeyPath, YamlChange
 from jailbee.global_config import validate_global_raw
 
 if TYPE_CHECKING:
@@ -166,34 +163,10 @@ def resolve(specs: Sequence[FieldSpec], layer_set: LayerSet) -> dict[KeyPath, Or
     Independent of which layer is open. A repo-layer editor still marks an
     inherited value `(global)`, so the user can see that editing it will
     create a repo-layer key rather than change the one they are looking at.
-
-    Looks up paths through `resolve_browsers_raw`'s fold rather than
-    `layer_set.repo_raw`/`global_raw` directly, so a legacy top-level
-    `chrome:` block still reports a real origin for `browsers.chrome.*`
-    instead of lying and saying "default". The same goes for a legacy
-    `claude_credentials:` block, folded to `credentials` on a copy of the
-    global layer so its rows report the real origin, and likewise 1.6.0's
-    `remote.ssh.shell` folded to `console`. All the folds are silent
-    by construction — the deprecation notices live in
-    `loader.load_config_from_layers`, not in the folds — which is what this
-    reload path needs: it runs on every reload, including while the editor
-    `Application` is live, where a notice written to the terminal
-    mid-session would corrupt the display. The stored
-    `layer_set.repo_raw`/`global_raw` are left untouched: they are also the
-    write path's base mapping (`raw_for`), and folding there would rewrite a
-    user's legacy block as a side effect of an unrelated save.
     """
-    repo_raw = resolve_browsers_raw(layer_set.repo_raw)
-    origin = str(layer_set.global_path)
-    global_raw = resolve_browsers_raw(
-        normalize_remote_ssh_gui(
-            normalize_remote_ssh_keys(
-                normalize_credentials_key(layer_set.global_raw, origin)[0], origin
-            )[0],
-            origin,
-        )[0]
-    )
-    local_raw = resolve_browsers_raw(layer_set.local_raw)
+    repo_raw = layer_set.repo_raw
+    global_raw = layer_set.global_raw
+    local_raw = layer_set.local_raw
     out: dict[KeyPath, Origin] = {}
     for spec in specs:
         for source, raw in (("local", local_raw), ("repo", repo_raw), ("global", global_raw)):
@@ -237,7 +210,7 @@ def disabled_reason(spec: FieldSpec, layer: LayerName) -> str | None:
     ):
         return (
             "Only `github: {enabled: false}` is allowed in a repo config — "
-            "set api_tokens in ~/.config/jailbee/global.yaml and github.token "
+            "enable GitHub in ~/.config/jailbee/global.yaml and set github.token "
             "in the host-local per-repo file."
         )
     if layer == "repo" and spec.path[0] in GLOBAL_ONLY_KEYS:
@@ -262,8 +235,6 @@ def disabled_reason(spec: FieldSpec, layer: LayerName) -> str | None:
             "Secrets are not editable here — the editor will not paint a token on a "
             "terminal. Edit the file by hand and keep it at mode 0600."
         )
-    if layer == "local" and spec.path[:2] == ("github", "api_tokens"):
-        return "This file is already per-repo — use `github.token` instead."
     return None
 
 
@@ -428,28 +399,14 @@ def validate(layer_set: LayerSet, layer: LayerName, changes: Sequence[YamlChange
 
     `emit_hint=False`: this runs synchronously from the editor's save
     handler while the full-screen `Application` is live. Without it, a
-    legacy top-level `chrome:` block would print the loader's deprecation
-    notice straight to the terminal on every save — the same hazard
-    `resolve()` already guards against on reload.
+    loader notice would print straight to the terminal on every save.
     """
     global_raw = layer_set.global_raw
     repo_raw = layer_set.repo_raw
     local_raw = layer_set.local_raw
-    # A write that touches a legacy `claude_credentials:` block must migrate it
-    # in the same write (copy to `credentials`, delete the old key) or the
-    # staged mapping would carry both spellings and `normalize_credentials_key`
-    # would refuse it. The editor's staged changes name `credentials.*`, so the
-    # migration has to run *before* `apply_changes`, exactly as it does in
-    # `save.build_plan` and the account-group writer.
     if layer == "repo":
-        # No migration on the repo layer: `credentials:` is host-level, so both
-        # spellings are banned there and `load_config_from_layers` refuses the
-        # file either way. Migrating first would make the refusal name
-        # `credentials` — a key that is not in the user's file — instead of the
-        # `claude_credentials` they actually wrote.
         repo_raw = apply_changes(repo_raw, changes)
     elif layer == "global":
-        changes = legacy_key_migrations(global_raw, changes)
         global_raw = apply_changes(global_raw, changes)
         if not layer_set.repo_path.exists() and not (
             lookup(global_raw, _PREFIX_PATH)[0] or lookup(repo_raw, _PREFIX_PATH)[0]

@@ -4217,7 +4217,6 @@ class DashboardSession:
             elif verb in dact.CONTAINER_VERBS:
                 self.overlay = self.open_container_entry(target, verb)
             elif verb == "outbox browse":
-                # Qt opens its own window; here it is the Outbox box.
                 self.outbox_parent = container_parent
                 self.overlay = self.open_outbox(target)
             elif verb == "git retarget":

@@ -341,7 +341,7 @@ guard. See [Git bridge](git-bridge.md).
 ## Driving it
 
 By default, bare `jailbee` opens the terminal dashboard (the default command
-is configurable); `jailbee gui` opens the optional Qt version. Both span repos and show git status, CPU use and Claude Code's
+is configurable); `jailbee serve` runs the web version. Both span repos and show git status, CPU use and Claude Code's
 busy/waiting/idle state, with actions on selected containers. CLI commands
 prompt for omitted required values on an interactive terminal, and
 `jailbee console` provides completion and history.

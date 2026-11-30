@@ -12,25 +12,17 @@ def _flat(*specs: dict[str, object]) -> Autostart:
     return Autostart.model_validate({"on_create": list(specs)})
 
 
-def test_flat_list_collapses_consecutive_same_network_into_one_stage():
+def test_flat_list_is_one_implicit_stage_without_network_or_mounts():
     block = _flat(
-        {"name": "a", "run": "true", "network": "loose"},
-        {"name": "b", "run": "true", "network": "loose"},
+        {"name": "a", "run": "true"},
+        {"name": "b", "run": "true"},
         {"name": "c", "run": "true"},
     )
     stages = normalize_stages(block.on_create)
-    assert [s.stage for s in stages] == ["a", "c"]
-    assert stages[0].network == "loose"
-    assert [st.name for st in stages[0].all_chains()[0].steps] == ["a", "b"]
-    assert stages[1].network is None
-    assert [st.name for st in stages[1].all_chains()[0].steps] == ["c"]
-
-
-def test_flat_list_keeps_per_step_mounts_on_the_step():
-    block = _flat({"name": "a", "run": "true", "mounts": ["aws"]})
-    stages = normalize_stages(block.on_create)
+    assert [s.stage for s in stages] == ["a"]
+    assert stages[0].network is None
     assert stages[0].mounts == []
-    assert stages[0].all_chains()[0].steps[0].mounts == ["aws"]
+    assert [st.name for st in stages[0].all_chains()[0].steps] == ["a", "b", "c"]
 
 
 def test_flat_list_produces_no_detached_stages():

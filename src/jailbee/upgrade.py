@@ -49,8 +49,8 @@ ACTION_KEYS: dict[Action, str] = {
 """The CLI spelling of each action, as `jailbee dismiss` takes and stores it.
 
 Kebab-case because the `dismissed_notice` key column is shared with the
-deprecation notice ids (`legacy-config-dir`), and one column holding both
-`base_build` and `legacy-config-dir` would be two conventions in one place.
+deprecation notice ids (`legacy-per-repo-map`), and one column holding both
+`base_build` and `legacy-per-repo-map` would be two conventions in one place.
 The mapping lives here, beside `ACTION_COMMANDS`, so the two spellings of an
 action cannot drift apart.
 """
@@ -1076,7 +1076,7 @@ def load_dismissals(session: Session, prefix: str) -> dict[Action, Dismissal]:
 
     The `dismissed_notice` table is host-wide and shared with the deprecation
     family, so both filters are load-bearing: another repo's `apply` must not
-    silence this one, and a `legacy-chrome-block` row is not an action at all.
+    silence this one, and a deprecation notice's row is not an action at all.
     """
     from jailbee import notices
 

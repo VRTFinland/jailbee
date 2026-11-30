@@ -64,14 +64,6 @@ def test_step_inside_a_stage_may_not_carry_mounts():
         )
 
 
-def test_flat_step_list_still_accepted_with_network_and_mounts():
-    block = Autostart.model_validate(
-        {"on_create": [{"name": "sync", "run": "uv sync", "network": "loose", "mounts": ["aws"]}]}
-    )
-    assert block.on_create[0].network == "loose"
-    assert block.on_create[0].mounts == ["aws"]
-
-
 def test_stage_list_accepted_on_a_trigger():
     block = Autostart.model_validate(
         {"on_start": [{"stage": "deps", "steps": [{"name": "a", "run": "true"}]}]}
@@ -229,24 +221,6 @@ def test_step_name_may_match_an_agent_that_does_not_autostart(tmp_path, mocker):
     repo = _write_repo(tmp_path, config_yaml=config_yaml)
     cfg = load_config(repo / ".jailbee" / "config.yaml")
     assert cfg.autostart.on_start[0].name == "claude"
-
-
-def test_step_level_network_is_deprecated_but_still_valid(tmp_path, make_cfg):
-    """The notice lives in `deprecation_notices`, not `validate_runtime`.
-
-    Both are printed by `jailbee config validate`, but only the latter is
-    read by `branch_config.load_branch_autostart` as "this config does not
-    fit this host" — and a deprecated spelling fits fine (see
-    `tests/test_branch_config.py::test_a_branch_using_the_legacy_per_step_network_is_accepted`).
-    """
-    cfg = make_cfg(
-        tmp_path,
-        autostart={"on_start": [{"name": "a", "run": "true", "network": "loose"}]},
-    )
-    assert any("deprecated" in n and "network" in n for n in cfg.deprecation_notices())
-    assert not any("deprecated" in i for i in cfg.validate_runtime())
-    # Deprecated, not broken: the value is untouched.
-    assert cfg.autostart.on_start[0].network == "loose"
 
 
 def test_agents_stage_with_own_steps_is_rejected(tmp_path, mocker):

@@ -118,7 +118,6 @@ def test_the_walk_sees_the_whole_tree() -> None:
 _DIRECT_PROMPT_ALLOWED = {
     "prompting.py": "the one module that renders questions",
     "config_edit/": "full-screen config editor: a terminal app of its own, not a question",
-    "qtui/": "deprecated Qt dashboard, out of scope of the prompt channel (spec #110)",
     "macsetup/cli.py::_confirm": (
         "`jailbee mac setup` runs on the Mac host before jailbee's prompt stack exists "
         "(vendor setup flow, stdlib only)"
@@ -314,7 +313,7 @@ def test_tui_renderers_are_only_called_as_prompting_pickers() -> None:
     offenders = []
     for path in sorted(SRC.rglob("*.py")):
         rel = path.relative_to(SRC).as_posix()
-        if rel in {"tui.py", "prompting.py"} or rel.startswith("qtui/"):
+        if rel in {"tui.py", "prompting.py"}:
             continue
         offenders += [f"{rel}:{line}" for line in _renderer_references(path.read_text())]
     assert offenders == [], (

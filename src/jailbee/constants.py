@@ -79,22 +79,12 @@ SHARED_SUBDIRS = (
 )
 
 
-# The release that drops every pre-1.3.0 spelling still accepted today. One
-# constant rather than a version literal per notice, so the promises cannot
-# drift apart — before this existed, `chrome:` named 1.4.0, `.gie/config.yaml`
-# named 2.0.0, and `jailbee chrome-pool` and `jailbee submodule checkout`
-# named no version at all.
-#
-# Grep this name to enumerate what goes away in that release:
-#   - `chrome:` config block   -> `browsers.chrome`   (config/loader.py)
-#   - `ChromeConfig` alias     -> `BrowserConfig`     (config/models_tools.py)
-#   - `.gie/config.yaml`       -> `.jailbee/config.yaml` (paths.py)
-#   - `jailbee chrome-pool`    -> `jailbee pool`      (cli.py)
-#   - `jailbee submodule checkout` -> `jailbee branch` (cli.py)
-#
-# Deliberately not covered: `golden.python`, `dashboard:` and
-# `global.dashboard`. Those keys are already *ignored* rather than honoured,
-# so they cannot break when they stop being read — their notices are cleanup
-# advice with no deadline, and giving them a version would imply a behaviour
-# change that will never come.
-LEGACY_REMOVAL_VERSION = "2.0.0"
+# The release that deletes the three `jailbee config migrate` moves that stay in
+# 2.0 (`github-api-tokens`, `credentials-repos`, `egress-db-rows`) together
+# with the `egress_override` table. Every kept piece names this constant in a
+# comment, so `grep CONFIG_MIGRATE_REMOVAL_VERSION` lists what 2.1 deletes.
+CONFIG_MIGRATE_REMOVAL_VERSION = "2.1.0"
+
+
+# The page that explains every 2.0 removal; error messages point at it.
+UPGRADE_URL = "https://jailbee.gisgro.io/docs/upgrading-to-2.0/"

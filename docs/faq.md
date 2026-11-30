@@ -65,13 +65,9 @@ process and one database, worktrees plus Compose may be enough.
 
 ```bash
 uv tool install jailbee            # or: pipx install jailbee
-# For the optional Qt dashboard, use this instead:
-uv tool install 'jailbee[gui]'      # or: pipx install 'jailbee[gui]'
 ```
 
-This installs `jailbee` and the short alias `jb`. To add extras to an existing
-pipx install, use `pipx install --force 'jailbee[gui]'`; include all extras
-you want to retain. JailBee is an ordinary PyPI package — a virtualenv you
+This installs `jailbee` and the short alias `jb`. JailBee is an ordinary PyPI package — a virtualenv you
 manage yourself works too. Ubuntu's externally managed system Python
 refuses a bare `pip install` (PEP 668).
 
@@ -216,8 +212,8 @@ clone), `jailbee tmux <name>` to attach to the autostart tmux session, and
 ### How do I see what containers exist?
 
 `jailbee ls` for this repo, `jailbee ls --all` for every jailbee-managed repo,
-`jailbee dashboard` for a live TUI across all repos, and `jailbee gui` for the
-Qt version. The dashboards also *act*: shell, tmux, IDE, PR, diff, update from
+`jailbee dashboard` for a live TUI across all repos, and `jailbee serve` for the
+web version. The dashboards also *act*: shell, tmux, IDE, PR, diff, update from
 base.
 
 → [Commands](commands.md)
@@ -330,9 +326,7 @@ travel over the same transport, and a sub-repo the peer lacks is created there
 first. Conflicting gitlinks are merged for you where possible, with a report of
 what is left. `jailbee branch <branch>` puts the whole tree —
 superproject and submodules — on one branch locally, which is how you jump
-back to `master` and out again in one command. `jailbee submodule checkout`
-is a hidden alias kept for compatibility; it prints a pointer to
-`jailbee branch`.
+back to `master` and out again in one command.
 
 One limitation: the transport enumerates the *sender's checked-out state*, so
 `-b <branch>` on `jailbee git merge` / `fetch` / `pull` — which reads a branch
@@ -662,8 +656,8 @@ container's `gh` can read but not publish changes: agents stage issue and PR
 writes in an outbox that you publish from the host.
 A repo's `.jailbee/config.yaml` may contain only `github: {enabled: false}`
 to opt out; all other GitHub settings are rejected there so tokens can't leak
-via git. `jailbee doctor` warns about classic (`ghp_*`) tokens. A pre-1.6 `github.api_tokens` map in `global.yaml` still works until
-2.0.0; `jailbee config migrate --apply` moves it.
+via git. `jailbee doctor` warns about classic (`ghp_*`) tokens. A pre-1.6 `github.api_tokens` map in `global.yaml` is an error since
+2.0; `jailbee config migrate --apply` moves it.
 
 → [GitHub CLI (`gh`) inside containers](git-bridge.md#github-cli-gh-inside-containers)
 
@@ -679,8 +673,7 @@ the single enabled one). All are opt-in (`jetbrains.enabled`,
 that belong in `global.yaml`). Only one IDEA-family IDE runs at a time
 across containers (shared profile); Chrome and Firefox each run
 per-container from their own profile pool (`jailbee pool ls/prune
-chrome-profile` / `firefox-profile`, or the deprecated `jailbee chrome-pool
-ls/prune` alias for the Chrome one). Beyond the two built-in browsers, an
+chrome-profile` / `firefox-profile`). Beyond the two built-in browsers, an
 `apps:` entry (an AppImage, a vendor binary, a wrapper script) launches with
 `jailbee apps run <name>` — see [`apps`](config.md#apps). Firefox defaults
 to `browsers.firefox.source: image`, so turning it on for the first time
@@ -689,15 +682,6 @@ only when later changing `source`.
 
 → [Limitations](security.md#limitations),
 [Configuration reference](config.md)
-
-### Is there a graphical dashboard?
-
-`jailbee gui` (or `jailbee dashboard --gui`) — the Qt counterpart to the TUI,
-requiring the `gui` extra. It detaches to the background by default and logs to
-`/tmp/jailbee-gui.log`; `--foreground` keeps it attached. Interactive actions
-open in a host terminal emulator (`$JAILBEE_TERMINAL` forces one).
-
-→ [`jailbee gui`](commands.md#jailbee-gui--jailbee-dashboard---gui)
 
 ### How do GPG signing and SSH work inside a container?
 
@@ -770,8 +754,8 @@ Then `jailbee base build`.
 `autostart.on_create` runs during `jailbee new`; `autostart.on_start` runs
 after it on that first boot, and on subsequent `jailbee start` / `restart`,
 unless autostart is skipped. Each step is a shell command run as the dev
-user, with optional `working_dir`, `background`, per-step `mounts` and
-`network`.
+user, with optional `working_dir` and `background`. Network profile and
+mounts are set on the enclosing stage.
 Auto-launching the IDE or a GUI app is configured *outside* that block, via
 `jetbrains.autostart`, `browsers.<name>.autostart` and `apps.<name>.autostart`.
 

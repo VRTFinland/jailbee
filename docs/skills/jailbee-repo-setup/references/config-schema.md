@@ -37,11 +37,11 @@ Both files are deep-merged at load time. Repo wins on scalars, repo list appends
 | `container_prefix` | string | `repo_root.name` | repo (only if name doesn't match regex) |
 | `agents` | dict of name → `{enabled, autostart, command, install, install_check, update, auto_update, install_network, shared, egress_allow, env, skills_dir, install_jailbee_skills, global_instructions, headless}` | `{}` (six presets available: `claude`, `codex`, `gemini`, `aider`, `opencode`, `grok`) | global for the master switch, repo appends |
 | `claude` | **legacy alias for `agents.claude`** — same fields, plus Claude-only ones (`plugins_enabled`, `agent_view`, `seed_onboarding`) | `enabled: false`, rest see below | global |
-| `pr` | `{agent, ai_description, ai_branch, model, prompt, timeout}` — how `jailbee pr push` writes PR text; see the `pr` section below. Replaces the old `claude.ai_pr_*` / `claude.pr_prompt` keys, which still load with a deprecation notice | `agent: auto`, rest see below | global for `agent`/`timeout`/`model`, repo for `prompt` |
-| `github` | `{enabled, token, project}` (+ deprecated `api_tokens`) | `enabled: false` (opt-in) | Opt in globally; committed repo config may set `github.project` and/or `github: {enabled: false}`; `token` only in host-local `repos/<prefix>.yaml` |
+| `pr` | `{agent, ai_description, ai_branch, model, prompt, timeout}` — how `jailbee pr push` writes PR text; see the `pr` section below. The old `claude.ai_pr_*` / `claude.pr_prompt` keys are gone (a load error naming the `pr.*` replacement) | `agent: auto`, rest see below | global for `agent`/`timeout`/`model`, repo for `prompt` |
+| `github` | `{enabled, token, project}` | `enabled: false` (opt-in) | Opt in globally; committed repo config may set `github.project` and/or `github: {enabled: false}`; `token` only in host-local `repos/<prefix>.yaml` |
 | `terminal` | `{kitty: {enabled, host_terminfo_path}}` | `kitty.enabled: "auto"` | global |
 | `loose_auto_revert` | `{enabled, after}` | `enabled: true`, `after: "15m"` | global/repo |
-| `ls` / `dashboard` | `{fields, hide}` | `fields: null`, `hide: []` (`dashboard.hide` defaults to `[repo, full_name, git_status, created, ttl]`) | global (personal display preference) |
+| `ls` | `{fields, hide}` | `fields: null`, `hide: []` | global (personal display preference) |
 | `pull` | `{destroy_container, delete_branch}` | both `prompt` | mixed |
 | `confirm` | `{auto_target}` | `auto_target: true` | global (personal preference) |
 | `push` | `{default_action, default_source, push_from, autofetch}` | `ask` / `base` / `origin` / `true` | mixed |
@@ -54,9 +54,7 @@ The schema is **fail-closed** — unknown keys are rejected at load. An empty fi
 ## `remote.web.files` (host-global)
 
 Read-only container files in the web dashboard. This is a block, unlike the
-`remote.ssh.files` SFTP/SCP boolean. Changes require a web server restart.
-Legacy `files: false` and `files: true` are accepted with a deprecation warning
-and map to `files.enabled` with the default limits. Prefer the block below.
+`remote.ssh.files` SFTP/SCP boolean; a boolean here is rejected. Changes require a web server restart.
 
 ```yaml
 remote:
@@ -160,7 +158,7 @@ optional_mounts:
     description: "AWS creds for ECR pulls"
 ```
 
-Named, not attached by default. Attach per-container with `jailbee new --mount aws`, or for an autostart run with `mounts: [aws]` on a **stage** (attached for the whole stage, detached when it ends) — or, in the legacy flat form only, on an individual step. `description` shows in `jailbee new --help` listings.
+Named, not attached by default. Attach per-container with `jailbee new --mount aws`, or for an autostart run with `mounts: [aws]` on a **stage** (attached for the whole stage, detached when it ends). `description` shows in `jailbee new --help` listings.
 
 ## `host_devices`
 
@@ -327,8 +325,7 @@ Two hardcoded modes, not user-extendable:
 
 Per-container default: `defaults.network`. Per-stage override:
 `autostart.<trigger>[].network` on a **stage** (restored once the stage's
-chains finish) — the legacy per-step `network` still works too, but only
-outside a stage; see `## autostart` below.
+chains finish) — step-level `network` is gone; see `## autostart` below.
 
 ## `defaults`
 
@@ -352,8 +349,7 @@ golden:
   java: amazon-corretto-17
   node: 24
   # (no `python:` key — the container Python is the base image's system
-  #  python3, determined by ubuntu_version; a stale `python:` is ignored
-  #  with a soft deprecation warning)
+  #  python3, determined by ubuntu_version; `golden.python` is a load error)
   provision_script: null          # null = bundled install.sh
   provision_env: {}
   extra_apt_packages: []
@@ -463,10 +459,8 @@ Chrome and Firefox, each the same `BrowserConfig` shape under
 
 Each enabled browser gets its own per-container profile pool
 (`chrome-profile` / `firefox-profile`), so two containers never fight over
-one profile directory. **The top-level `chrome:` block from before 1.3.0
-still works**, folded into `browsers.chrome` at load time with a deprecation
-hint — write `browsers.chrome` in anything you generate. It is removed in
-2.0.0.
+one profile directory. The top-level `chrome:` block from before 1.3.0
+is gone (a load error); write `browsers.chrome`.
 
 ## `apps`
 
@@ -639,13 +633,9 @@ A stage may set `chains` or `steps`, never both. Step schema (unchanged):
   continue_on_error: false     # non-zero exit warns instead of aborting
 ```
 
-**Do not set `network` or `mounts` on a step inside a stage** — that is a
-config error now (`jailbee config validate` names the enclosing stage).
-Put them on the stage instead, as in the `setup` example above. Those two
-step keys still exist and still work in the **legacy flat form** below —
-deprecated, removed in 2.0.0, and `jailbee config validate` warns on every
-one it finds — but a stage never accepts them, so generate the stage form
-and this never comes up.
+**`network` and `mounts` are stage keys only.** A step that sets either
+(inside a stage or in a flat list) is a load error naming the enclosing
+stage; see [Removed config keys](../../../upgrading-to-2.0.md#removed-config-keys).
 
 `jailbee config validate` also rejects: a duplicate stage name in one
 trigger, a duplicate chain name in one stage, a duplicate step name
@@ -661,15 +651,13 @@ you write `{stage: agents, ...}` yourself (to pin its position, `network`,
 explicit one under `on_create` is simply dropped (agents never autostart at
 creation time).
 
-**Legacy flat form** — a plain list of Step under `on_create`/`on_start`,
-with no `stage:` keys anywhere, still works exactly as before and is what
-`jailbee config init` and older repos may already have:
+A plain list of Step under `on_create`/`on_start`, with no `stage:` keys
+anywhere, still works as one implicit stage with no network switch and no
+mounts:
 
 ```yaml
 - name: dev                    # required, unique within trigger
   run: "pnpm dev"              # required, shell command as dev user
-  network: null                # strict|loose|null (null keeps current) — deprecated here too
-  mounts: []                   # optional_mounts keys to attach for this step — deprecated
   env: {}
   working_dir: ""
   background: false
@@ -677,11 +665,8 @@ with no `stage:` keys anywhere, still works exactly as before and is what
   continue_on_error: false
 ```
 
-Don't hand-write new flat-form entries with `network`/`mounts` — write the
-stage form instead. An existing flat config keeps running unchanged
-(consecutive steps sharing the same `network` are internally folded into
-one implicit stage, switching the profile once instead of once per step —
-the only behavioural difference from before).
+To switch the network or attach mounts, wrap the steps in a `- stage:`
+entry.
 
 Steps run inside a container-local tmux session named `autostart`. Attach with `jailbee tmux <container>`. Step windows are created detached, so a run in flight never steals focus from an attached user; a failed step keeps its window (and its output) open, a successful one closes it. Background steps keep running until the container stops.
 
@@ -774,8 +759,8 @@ foreground for one run.
 
 ## `ls` / `dashboard`
 
-Which columns `jailbee ls` shows by default. The dashboards (`jailbee
-dashboard`, `jailbee gui`) don't read this block — see below.
+Which columns `jailbee ls` shows by default. The dashboard (`jailbee
+dashboard`) doesn't read this block — see below.
 
 ```yaml
 ls:
@@ -843,27 +828,20 @@ and rare.
 
 ### The dashboards remember their own columns
 
-`jailbee dashboard` and `jailbee gui` do **not** read `dashboard.fields` or `dashboard.hide` as ongoing column preferences.
-Each remembers its own columns and its own folded repo groups in
-`state.sqlite`'s `view_prefs` table, one row per front-end — a wide Qt
-table and a narrow TUI is a supported setup. Change it in the TUI with
+`jailbee dashboard` does **not** read column preferences from config.
+It remembers its own columns and its own folded repo groups in
+`state.sqlite`'s `view_prefs` table, one row per front-end (terminal and web). Change it in the TUI with
 `F2` (or `S`): `↑`/`↓` move, `Shift+↑`/`Shift+↓` moves a column, `Space` toggle, `Tab` switch between Fields and
 Repos, `Esc` close — changes apply and persist immediately. Column order and
-row sort (`<`/`>`/`I`, header click) are remembered per front-end too. In the GUI, use
-View ▸ Columns, and drag a header to reorder. Enabling a column still means "show it when it has
+row sort (`<`/`>`/`I`, header click) are remembered per front-end too. Enabling a column still means "show it when it has
 something to say": the four dynamic columns (`job`, `ttl`, `pr`, `mode`)
 appear only when they apply, unlike `ls --fields`, where naming a column
 forces it on.
 
-**`dashboard.fields` and `dashboard.hide` in config are deprecated** — still accepted so an existing
-config keeps loading, but ignored. It is imported into each front-end's own
-row the first time you open that dashboard after upgrading, and can be
-deleted once both have been opened; only `~/.config/jailbee/global.yaml` is
-read this way — a repo-level `dashboard:` block is reported and dropped,
-not seeded, since the setting is personal and applies in every repo.
-`jailbee config validate` reports both. The Qt dashboard's Compact card
-style renders a hardcoded field selection regardless — use another card
-style to see any other enabled column, such as `local_diff`.
+**`dashboard.fields`, `dashboard.hide` and `dashboard.auto_hide` in global
+config, and any `dashboard:` block in repo or host-local config, are gone** (a
+load error; see [Removed config keys](../../../upgrading-to-2.0.md#removed-config-keys)).
+Dashboards start from the default columns.
 
 ### `dashboard.notifications` (host-global only)
 
@@ -950,7 +928,6 @@ GitHub CLI (`gh`) integration inside containers.
 |---|---|---|---|
 | `enabled` | bool | `false` | Master switch. Enable globally; a committed repo config may contain only `github: {enabled: false}` to override it. When `true`: auto-adds `api.github.com:443` to strict-mode egress, writes `/etc/profile.d/jailbee-github.sh` (exports the token) on boot and `jailbee apply` (removed again when disabled or the token is gone), and enables the `github` doctor checks. The `gh` binary is always in the golden image regardless. |
 | `token` | PAT | unset | This repo's fine-grained personal access token. A `SecretStr` (masked in config dumps). **Set only in the host-local file `~/.config/jailbee/repos/<container_prefix>.yaml`**, mode `0600` — `load_config` rejects tokens in the committed repo file and `github.token` in `global.yaml`. |
-| `api_tokens` | map `container_prefix` → PAT | `{}` | **Deprecated; removed in 2.0.0.** The pre-1.6 per-repo map in `global.yaml`; the host operator moves it with `jailbee config migrate --apply`. Don't write new entries. |
 
 With `enabled`, `api.github.com:443` is on the strict allowlist, so `gh` reads work in strict mode. Writes do not: the token is read-only (below), and `github.com` itself is reachable only over HTTPS when Claude's plugins add it, with no write credential.
 
@@ -1157,7 +1134,7 @@ Claude Code CLI integration. Defaults to disabled — opt-in via
 | `claude.command` | string | `"claude"` | Command line executed in the `claude` autostart step. |
 | `claude.auto_update` | bool | `true` | When `true`, `jailbee new` runs `claude update` inside the container so the CLI is current. |
 | `claude.agent_view` | bool | `false` | When `false`, containers get `CLAUDE_CODE_DISABLE_AGENT_VIEW=1` (no `claude agents`, `--bg`, `/background` or background daemon): the daemon's lock is in the `~/.claude` all containers of the repo share, so two containers' daemons kill each other's jobs. Set `true` only if one container of the repo runs at a time. |
-| `claude.install_jailbee_skills` | bool | `true` | When `true` (requires `enabled`), `jailbee new` and `jailbee apply` copy the eight bundled jailbee skills (`jailbee-container`, `jailbee-usage`, `jailbee-repo-setup`, `jailbee-pr-review`, `jailbee-issue-management`, `jailbee-bug-report`, `jailbee-orchestration`, `jailbee-orchestration-child`) into this agent's own shared skills directory so the **in-container agent understands JailBee** and can help edit `.jailbee/config.yaml`. A generic `agents.<name>` field, not Claude-only: every enabled skill-capable agent (`claude`, `codex`, `gemini`, `opencode`) gets the same treatment, each into its own `skills_dir` (claude's target stays `<shared_dir>/claude/skills/`; see the `skills_dir` row in the `agents` table above). Set it `false` to opt one agent out. Host-side file copy only, no network. **This is the mechanism that makes these very skills available inside a container** — the in-container CLI exposes only a subset of host commands. The pre-1.0 name `claude.install_gie_skills` was retired in 1.1.0: a config still using it fails to load with an error naming this key. |
+| `claude.install_jailbee_skills` | bool | `true` | When `true` (requires `enabled`), `jailbee new` and `jailbee apply` copy the eight bundled jailbee skills (`jailbee-container`, `jailbee-usage`, `jailbee-repo-setup`, `jailbee-pr-review`, `jailbee-issue-management`, `jailbee-bug-report`, `jailbee-orchestration`, `jailbee-orchestration-child`) into this agent's own shared skills directory so the **in-container agent understands JailBee** and can help edit `.jailbee/config.yaml`. A generic `agents.<name>` field, not Claude-only: every enabled skill-capable agent (`claude`, `codex`, `gemini`, `opencode`) gets the same treatment, each into its own `skills_dir` (claude's target stays `<shared_dir>/claude/skills/`; see the `skills_dir` row in the `agents` table above). Set it `false` to opt one agent out. Host-side file copy only, no network. **This is the mechanism that makes these very skills available inside a container** — the in-container CLI exposes only a subset of host commands. |
 | `claude.seed_onboarding` | bool | `true` | When `true` (requires `enabled`), `jailbee init` / `jailbee apply` mark a **fresh** `<shared_dir>/claude/.claude.json` as already onboarded and accept the trust dialog for the repo's in-container path — but only when the repo's credential group already holds a login. Claude Code's first-run wizard is gated on that flag alone and never inspects the mounted credential, so without this a new container asks for a `/login` the shared credential has already answered. With no shared login the wizard runs as before, and a config home Claude Code has already written is never touched. |
 Example global config:
 

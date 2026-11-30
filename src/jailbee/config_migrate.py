@@ -13,24 +13,10 @@ from typing import TYPE_CHECKING
 
 import yaml
 
-from jailbee.config.common import (
-    _HOST_LEVEL_KEYS,
-    _parse_yaml_text,
-    normalize_credentials_key,
-    normalize_remote_ssh_gui,
-    normalize_remote_ssh_keys,
-)
-from jailbee.config.legacy_pr import LEGACY_PR_KEYS
+from jailbee.config.common import _HOST_LEVEL_KEYS, _parse_yaml_text
 from jailbee.config.local_layer import local_config_dir, local_config_path, validate_local_raw
 from jailbee.config.models_host import _PREFIX_RE
-from jailbee.config_writer import (
-    DELETE,
-    YamlChange,
-    credential_key_migration,
-    patch_yaml,
-    remote_ssh_gui_migration,
-    remote_ssh_key_migration,
-)
+from jailbee.config_writer import DELETE, YamlChange, patch_yaml
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -38,11 +24,6 @@ if TYPE_CHECKING:
     from sqlmodel import Session
 
 MIGRATION_IDS: tuple[str, ...] = (
-    "chrome-block",
-    "legacy-pr-keys",
-    "claude-credentials-key",
-    "remote-ssh-console",
-    "remote-ssh-gui",
     "credentials-repos",
     "github-api-tokens",
     "egress-db-rows",
@@ -106,106 +87,8 @@ class _State:
             self.steps.append(Step(migration_id, summary, path, tuple(changes)))
 
 
-def _chrome_block(state: _State) -> None:
-    from jailbee.config.loader import resolve_browsers_raw
-
-    paths = [
-        state.inputs.global_path,
-        *sorted(p for p in state.texts if p != state.inputs.global_path),
-    ]
-    for path in paths:
-        raw = state.raw(path)
-        if isinstance(raw.get("chrome"), dict):
-            browsers = resolve_browsers_raw(raw)["browsers"]
-            state.change(
-                "chrome-block",
-                "`chrome:` → `browsers.chrome`",
-                path,
-                [YamlChange(("browsers",), browsers), YamlChange(("chrome",), DELETE)],
-            )
-
-
-def _legacy_pr_keys(state: _State) -> None:
-    """`ai_pr_*` / `pr_prompt` on the Claude block → the `pr:` block, in every file.
-
-    A key already present in `pr:` is kept and its old spelling just dropped,
-    matching `fold_legacy_pr_keys`. A Claude block this empties is removed: a
-    leftover `claude: {}` would still count as the legacy spelling when another
-    file carries `agents.claude`.
-    """
-    paths = [
-        state.inputs.global_path,
-        *sorted(p for p in state.texts if p != state.inputs.global_path),
-    ]
-    for path in paths:
-        raw = state.raw(path)
-        pr = raw.get("pr", {})
-        if not isinstance(pr, dict):
-            continue
-        agents = raw.get("agents")
-        blocks: list[tuple[tuple[str, ...], object]] = [
-            (("claude",), raw.get("claude")),
-            (("agents", "claude"), agents.get("claude") if isinstance(agents, dict) else None),
-        ]
-        changes: list[YamlChange] = []
-        moved: set[str] = set()
-        for key_path, block in blocks:
-            if not isinstance(block, dict):
-                continue
-            legacy = [key for key in LEGACY_PR_KEYS if key in block]
-            if not legacy:
-                continue
-            for old in legacy:
-                new = LEGACY_PR_KEYS[old]
-                if new not in pr and new not in moved:
-                    changes.append(YamlChange(("pr", new), block[old]))
-                    moved.add(new)
-            if len(legacy) == len(block):
-                # Take the now-empty `agents:` wrapper with it when Claude was its only entry.
-                sole_agent = (
-                    key_path[0] == "agents" and isinstance(agents, dict) and len(agents) == 1
-                )
-                changes.append(YamlChange(key_path[:1] if sole_agent else key_path, DELETE))
-            else:
-                changes.extend(YamlChange((*key_path, old), DELETE) for old in legacy)
-        state.change(
-            "legacy-pr-keys",
-            "`ai_pr_*` / `pr_prompt` → `pr:`",
-            path,
-            changes,
-        )
-
-
-def _claude_credentials_key(state: _State) -> None:
-    path = state.inputs.global_path
-    state.change(
-        "claude-credentials-key",
-        "`claude_credentials:` → `credentials:`",
-        path,
-        credential_key_migration(state.raw(path), []),
-    )
-
-
-def _remote_ssh_console(state: _State) -> None:
-    path = state.inputs.global_path
-    state.change(
-        "remote-ssh-console",
-        "`remote.ssh.shell` → `remote.ssh.console`",
-        path,
-        remote_ssh_key_migration(state.raw(path), []),
-    )
-
-
-def _remote_ssh_gui(state: _State) -> None:
-    path = state.inputs.global_path
-    state.change(
-        "remote-ssh-gui",
-        "`remote.ssh.gui` → `remote.ssh.rdp` + `remote.ssh.waypipe`",
-        path,
-        remote_ssh_gui_migration(state.raw(path), []),
-    )
-
-
+# `github-api-tokens` and `credentials-repos` (this function) and `egress-db-rows`
+# below stay until CONFIG_MIGRATE_REMOVAL_VERSION (jailbee.constants).
 def _per_repo_map(
     state: _State,
     *,
@@ -291,11 +174,6 @@ def _egress_db_rows(state: _State) -> None:
 def plan_migrations(inputs: MigrationInputs) -> Plan:
     """Run every migration in registry order over in-memory text. Pure."""
     state = _State(inputs)
-    _chrome_block(state)
-    _legacy_pr_keys(state)
-    _claude_credentials_key(state)
-    _remote_ssh_console(state)
-    _remote_ssh_gui(state)
     _per_repo_map(
         state,
         migration_id="credentials-repos",
@@ -369,24 +247,36 @@ def render_diff(inputs: MigrationInputs, plan: Plan) -> str:
     return text
 
 
+def _without_unmigrated_maps(raw: dict[str, object]) -> dict[str, object]:
+    """`raw` minus the per-repo maps a conflict left in place.
+
+    The loader refuses them (retired in 2.0), but a plan that skipped one on a
+    conflict must still validate, so the rest of it can be written.
+    """
+    out = dict(raw)
+    for block, key in (("github", "api_tokens"), ("credentials", "repos")):
+        value = out.get(block)
+        if isinstance(value, dict) and key in value:
+            out[block] = {k: v for k, v in value.items() if k != key}
+    return out
+
+
 def _validate(inputs: MigrationInputs, plan: Plan) -> None:
     """Validate each resulting file against its own layer before any writes."""
     from pydantic import ValidationError
 
     from jailbee.config import Config, ConfigError
-    from jailbee.config.loader import resolve_agents_raw, resolve_browsers_raw
+    from jailbee.config.loader import resolve_agents_raw
     from jailbee.global_config import validate_global_raw
 
     for path, text in plan.new_texts.items():
         raw = _parse_yaml_text(text, str(path))
         if path == inputs.global_path:
-            raw, _ = normalize_credentials_key(raw, str(path))
-            raw, _ = normalize_remote_ssh_keys(raw, str(path))
-            raw, _ = normalize_remote_ssh_gui(raw, str(path))
+            raw = _without_unmigrated_maps(raw)
             validate_global_raw(raw, path, emit_hint=False)
             overlay = {key: value for key, value in raw.items() if key not in _HOST_LEVEL_KEYS}
             try:
-                Config.model_validate(resolve_browsers_raw(resolve_agents_raw(overlay)))
+                Config.model_validate(resolve_agents_raw(overlay))
             except (ValidationError, ConfigError) as error:
                 raise ConfigError(f"Config validation failed in {path}:\n{error}") from error
         else:

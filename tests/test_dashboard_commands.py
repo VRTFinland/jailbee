@@ -272,7 +272,7 @@ def test_ssh_dashboard_gui_launchers_follow_the_gui_flag() -> None:
         check_dashboard_command(["chrome", "feat-1", "--force"], off, transport="ssh")
     check_dashboard_command(["chrome", "feat-1", "--force"], on, transport="ssh")
     with pytest.raises(RouteError, match="manages the host"):
-        check_dashboard_command(["gui"], on, transport="ssh")
+        check_dashboard_command(["init"], on, transport="ssh")
 
 
 def test_gui_flag_adds_the_launchers_to_the_allowed_and_offered_paths() -> None:
@@ -283,7 +283,7 @@ def test_gui_flag_adds_the_launchers_to_the_allowed_and_offered_paths() -> None:
     assert "chrome" not in allowed_command_paths(full)
     on = allowed_command_paths(full, unlocks=RemoteUnlocks(gui=True))
     assert {"chrome", "ide", "apps run"} <= on
-    assert "gui" not in on
+    assert "init" not in on
     assert "chrome" not in completion_candidates("chr", (), on, restrict_host=True)
     assert "chrome" in completion_candidates(
         "chr", (), on, restrict_host=True, unlocks=RemoteUnlocks(gui=True)

@@ -447,9 +447,11 @@ def test_members_of_a_group_include_other_registered_repos(tmp_path: Path, mocke
     _write_repo(other, shared=tmp_path / "other-shared")
     _register("other", other)
     _register("outsider", tmp_path / "outsider")
-    gcfg = GlobalConfig.model_validate(
-        {"credentials": {"group": "work", "repos": {"outsider": None}}}
-    )
+    gcfg = GlobalConfig.model_validate({"credentials": {"group": "work"}})
+    from jailbee.config.local_layer import local_config_path
+
+    local_config_path("outsider").parent.mkdir(parents=True, exist_ok=True)
+    local_config_path("outsider").write_text("credentials:\n  group: null\n")
 
     found, unreachable = engine.members(CLAUDE, cfg, gcfg)
 
@@ -2449,7 +2451,7 @@ def test_read_sessions_skips_an_oversized_file(tmp_path: Path) -> None:
 
 
 def test_read_sessions_strips_control_characters_and_bounds_the_text(tmp_path: Path) -> None:
-    """Both strings reach a terminal and a Qt label; the file is the container's."""
+    """Both strings reach a terminal and a label; the file is the container's."""
     home = _sessions_home(tmp_path)
     _write_session(home, "1", {**_REAL_SESSION, "status": "busy\x1b[2J", "waitingFor": "y" * 5000})
     _write_session(home, "2", {**_REAL_SESSION, "pid": 2, "status": "z" * 500})

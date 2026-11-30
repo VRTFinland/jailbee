@@ -450,11 +450,11 @@ def test_refresh_all_iterates_registered_repos(
     from jailbee import egress_pool
 
     repo_a = tmp_path / "a"
-    (repo_a / ".gie").mkdir(parents=True)
-    (repo_a / ".gie" / "config.yaml").write_text("# placeholder")
+    (repo_a / ".jailbee").mkdir(parents=True)
+    (repo_a / ".jailbee" / "config.yaml").write_text("# placeholder")
     repo_b = tmp_path / "b"
-    (repo_b / ".gie").mkdir(parents=True)
-    (repo_b / ".gie" / "config.yaml").write_text("# placeholder")
+    (repo_b / ".jailbee").mkdir(parents=True)
+    (repo_b / ".jailbee" / "config.yaml").write_text("# placeholder")
 
     db_session.add(
         RegisteredRepo(
@@ -676,8 +676,8 @@ def test_refresh_all_skips_on_prefix_mismatch(
     from jailbee import egress_pool
 
     repo = tmp_path / "moved"
-    (repo / ".gie").mkdir(parents=True)
-    (repo / ".gie" / "config.yaml").write_text("# placeholder")
+    (repo / ".jailbee").mkdir(parents=True)
+    (repo / ".jailbee" / "config.yaml").write_text("# placeholder")
 
     db_session.add(
         RegisteredRepo(
@@ -716,8 +716,8 @@ def test_refresh_all_invokes_loose_revert_per_repo(
     from jailbee import egress_pool
 
     repo_a = tmp_path / "a"
-    (repo_a / ".gie").mkdir(parents=True)
-    (repo_a / ".gie" / "config.yaml").write_text("# placeholder")
+    (repo_a / ".jailbee").mkdir(parents=True)
+    (repo_a / ".jailbee" / "config.yaml").write_text("# placeholder")
 
     db_session.add(
         RegisteredRepo(
@@ -770,8 +770,8 @@ def test_refresh_all_hands_loose_revert_the_mirror_endpoint(
     from jailbee import egress_pool
 
     repo_a = tmp_path / "a"
-    (repo_a / ".gie").mkdir(parents=True)
-    (repo_a / ".gie" / "config.yaml").write_text("# placeholder")
+    (repo_a / ".jailbee").mkdir(parents=True)
+    (repo_a / ".jailbee" / "config.yaml").write_text("# placeholder")
     db_session.add(
         RegisteredRepo(container_prefix="A", repo_root=str(repo_a), registered_at=frozen_now)
     )
@@ -810,8 +810,8 @@ def test_refresh_all_continues_when_loose_revert_raises(
     from jailbee import egress_pool
 
     repo_a = tmp_path / "a"
-    (repo_a / ".gie").mkdir(parents=True)
-    (repo_a / ".gie" / "config.yaml").write_text("# placeholder")
+    (repo_a / ".jailbee").mkdir(parents=True)
+    (repo_a / ".jailbee" / "config.yaml").write_text("# placeholder")
 
     db_session.add(
         RegisteredRepo(
@@ -1023,26 +1023,35 @@ def test_refresh_all_continues_when_one_repo_refresh_raises(
 # ---- Repo overrides in the ACL, container extras, and pool pruning ----
 
 
-def test_refresh_pool_includes_repo_overrides_in_the_acl(
+def test_refresh_pool_includes_the_config_repo_entries_but_not_legacy_db_rows(
     db_session: Session, make_cfg: Any, tmp_path: Path, mocker: MockerFixture, frozen_now: datetime
 ) -> None:
+    """2.0: the repo-scope source is the config (host-local layer included);
+    unmigrated state.sqlite override rows are no longer applied."""
     from jailbee.egress_pool import _refresh_pool_locked as refresh_pool
     from jailbee.global_config import GlobalConfig
 
-    cfg = make_cfg(tmp_path / "myrepo", egress_allow=["github.com"])
+    cfg = make_cfg(tmp_path / "myrepo", egress_allow=["github.com", "nexus.corp"])
     from jailbee.db.models import EgressOverride
 
     db_session.add(
         EgressOverride(
             container_prefix=cfg.container_prefix,
-            entry="nexus.corp",
+            entry="legacy.corp",
             added_at=frozen_now,
         )
     )
     db_session.commit()
     mocker.patch(
         "jailbee.egress_pool.resolve_with_status",
-        return_value=({"github.com": ["1.1.1.1"], "nexus.corp": ["10.0.5.7"]}, {}),
+        return_value=(
+            {
+                "github.com": ["1.1.1.1"],
+                "nexus.corp": ["10.0.5.7"],
+                "legacy.corp": ["10.0.5.8"],
+            },
+            {},
+        ),
     )
     incus = mocker.MagicMock()
     incus.list_containers.return_value = []
@@ -1052,6 +1061,7 @@ def test_refresh_pool_includes_repo_overrides_in_the_acl(
 
     acl_yaml = incus.network_acl_set_yaml.call_args_list[0][0][1]
     assert "nexus.corp" in acl_yaml
+    assert "legacy.corp" not in acl_yaml
 
 
 def test_container_pool_key_is_disjoint_from_repo_prefixes() -> None:

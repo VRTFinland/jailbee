@@ -201,14 +201,13 @@ def render_template(repo_root: Path) -> str:
 
 
 def write_template(repo_root: Path, *, force: bool = False) -> Path:
-    """Write .jailbee/config.yaml (or the repo's existing .gie/) under
-    repo_root. Returns the written path.
+    """Write .jailbee/config.yaml under repo_root. Returns the written path.
 
     Raises FileExistsError if the file already exists and force=False.
     """
-    from jailbee.paths import repo_config_dir_name
+    from jailbee.paths import REPO_CONFIG_DIR
 
-    cfg_dir = repo_root / repo_config_dir_name(repo_root)
+    cfg_dir = repo_root / REPO_CONFIG_DIR
     cfg_dir.mkdir(parents=True, exist_ok=True)
     cfg_path = cfg_dir / "config.yaml"
 
@@ -272,8 +271,8 @@ GLOBAL_SEED: dict[str, object] = {
     # Disabled by default (real behaviour, not just documentation): the
     # file must load cleanly without a token configured. Present so the
     # block is documented in every freshly generated file. The token itself
-    # is per repo and lives in the host-local file (`github.token`), so the
-    # deprecated `api_tokens` map is deliberately not seeded here.
+    # is per repo and lives in the host-local file (`github.token`), so it
+    # is deliberately not seeded here.
     "github": {"enabled": False},
     "loose_auto_revert": {"enabled": True, "after": "5m"},
 }

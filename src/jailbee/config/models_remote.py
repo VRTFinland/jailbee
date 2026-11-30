@@ -3,8 +3,6 @@ from __future__ import annotations
 import ipaddress
 import os
 import re
-import warnings
-from collections.abc import Mapping
 from pathlib import Path
 from typing import ClassVar, Literal, Self
 
@@ -20,30 +18,6 @@ CommandMode = Literal["disabled", "allowlist", "full"]
 RemoteTransport = Literal["ssh", "web"]
 
 _COMMAND_PATH_RE = re.compile(r"^[a-z][a-z0-9-]*(?: [a-z][a-z0-9-]*)*$")
-
-
-def fold_legacy_gui(ssh: Mapping[str, object], origin: str) -> tuple[dict[str, object], bool]:
-    """Fold the pre-split `remote.ssh.gui` into `rdp` + `waypipe`. Pure.
-
-    `gui` used to switch both the shared RDP display and `waypipe ssh`
-    sessions, so a written value keeps meaning exactly that: `true` turns
-    both on, `false` both off (an explicit "no GUI" must not gain waypipe on
-    upgrade). Next to either new key it is an error, not a precedence
-    question. Returns a new mapping; ``ssh`` is never mutated.
-    """
-    if "gui" not in ssh:
-        return dict(ssh), False
-    clash = [key for key in ("rdp", "waypipe") if key in ssh]
-    if clash:
-        named = " and ".join(f"`remote.ssh.{key}`" for key in clash)
-        raise ValueError(
-            f"Both {named} and deprecated `remote.ssh.gui` are set in {origin}; "
-            "remove the old key instead of making jailbee choose."
-        )
-    out = {key: value for key, value in ssh.items() if key != "gui"}
-    out["rdp"] = ssh["gui"]
-    out["waypipe"] = ssh["gui"]
-    return out, True
 
 
 def _jailbee_dirs() -> tuple[Path, ...]:
@@ -350,17 +324,6 @@ class RemoteSSHConfig(RemotePolicy):
         ipaddress.ip_address(value)
         return value
 
-    @model_validator(mode="before")
-    @classmethod
-    def _fold_legacy_gui(cls, data: object) -> object:
-        # Here as well as in `normalize_remote_ssh_gui`: a model built from a
-        # mapping that never went through the loader (a serve override, a
-        # policy JSON, a test) must read `gui` the same way.
-        if isinstance(data, Mapping):
-            folded, _ = fold_legacy_gui(data, "remote.ssh")
-            return folded
-        return data
-
     @model_validator(mode="after")
     def _entrypoints_are_usable(self) -> Self:
         if not (self.dashboard or self.console or self.exec):
@@ -461,19 +424,6 @@ class RemoteWebConfig(_RemotePolicyBase):
         default_factory=RemoteWebFilesConfig,
         description="Read-only container file settings and limits.",
     )
-
-    @field_validator("files", mode="before")
-    @classmethod
-    def _legacy_files_boolean(cls, value: object) -> object:
-        if isinstance(value, bool):
-            warnings.warn(
-                "remote.web.files as a boolean is deprecated; use "
-                "remote.web.files.enabled instead.",
-                FutureWarning,
-                stacklevel=2,
-            )
-            return {"enabled": value}
-        return value
 
     @field_validator("listen")
     @classmethod

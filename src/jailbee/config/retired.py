@@ -1,119 +1,281 @@
-"""Retired and removed config key checks.
+"""The retired-key report: config keys JailBee no longer reads.
 
-Raised early, on the raw dict, so users get a clear "moved to" or "removed"
-message instead of a confusing `extra="forbid"` validation error from
-Pydantic once the key reaches a model.
+Every layer (global, repo, host-local) is scanned on its raw dict before
+anything else reads it, and all hits are raised together as one
+`RetiredConfigError`, so a user fixes every retired key in one pass instead of
+one per run, and gets the fix instead of Pydantic's "Extra inputs are not
+permitted".
+
+Three registries feed the report; a later release adds entries, not code:
+
+- `RETIRED_KEYS`: a key at a fixed dotted path, optionally limited to some
+  layers.
+- `RAW_CHECKS`: a function of one raw layer, for what a fixed path cannot
+  name (a retired value, a key inside list items).
+- `REPO_CHECKS`: a function of the repo root, for retired on-disk layout.
+
+An entry with `migratable=True` tells the user `jailbee config migrate` can
+make the fix. Keys retired before 2.0 are not listed: they get the generic
+unknown-field error.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 from jailbee.config.errors import ConfigError
+from jailbee.constants import UPGRADE_URL
 
-_RETIRED_KEYS_TOP_LEVEL: dict[str, str] = {
-    "ide": "jetbrains.ide",
-    "chrome_url": "browsers.chrome.url",
-    "seed_ssh_from_host": "ssh.seed_from_host",
-    "jetbrains_userprefs_from_host": "jetbrains.userprefs_from_host",
-}
+Layer = Literal["global", "repo", "local"]
+ALL_LAYERS: frozenset[Layer] = frozenset({"global", "repo", "local"})
 
-_RETIRED_KEYS_AUTOSTART: dict[str, str] = {
-    "open_ide": "jetbrains.ide + jetbrains.autostart",
-    "open_chrome": "browsers.chrome.autostart",
-    "chrome_dark_mode": "browsers.chrome.dark_mode",
-}
+MIGRATE_NOTE = "`jailbee config migrate` can do this"
 
-# Renamed with the project itself. Accepted as a validation alias with a
-# deprecation warning through 1.0.x; retired in 1.1.0.
-_RETIRED_KEYS_CLAUDE: dict[str, str] = {
-    "install_gie_skills": "claude.install_jailbee_skills",
-}
 
-# Removed-without-replacement keys. Surface the same ConfigError as the
-# moved-key maps above, but with a human-readable reason instead of a
-# new location.
-_CLAUDE_SEED_REMOVED_MSG = (
-    "claude.seed_from_host has been removed — jailbee no longer seeds "
-    "~/.claude from the host. The container starts with an empty "
-    "<shared_dir>/claude and Claude Code runs its onboarding flow on "
-    "first launch. Remove this key from your config."
+@dataclass(frozen=True)
+class RetiredKey:
+    """A retired key at `path`, with the fix shown to the user."""
+
+    path: tuple[str, ...]
+    fix: str
+    migratable: bool = False
+    layers: frozenset[Layer] = ALL_LAYERS
+
+    @property
+    def key(self) -> str:
+        return ".".join(self.path)
+
+    def present_in(self, raw: Mapping[str, object]) -> bool:
+        node: object = raw
+        for part in self.path:
+            if not isinstance(node, Mapping) or part not in node:
+                return False
+            node = node[part]
+        return True
+
+
+@dataclass(frozen=True)
+class RetiredHit:
+    """One retired key found in one file."""
+
+    file: str
+    key: str
+    fix: str
+    migratable: bool = False
+
+    def line(self) -> str:
+        note = f" ({MIGRATE_NOTE})" if self.migratable else ""
+        return f"{self.file}: `{self.key}` — {self.fix}{note}"
+
+
+RawCheck = Callable[[Mapping[str, object], Layer], Iterable[RetiredKey]]
+"""Finds retired keys in one raw layer; `layers` of what it yields is ignored."""
+
+RepoCheck = Callable[[Path], Iterable[RetiredHit]]
+"""Finds retired on-disk layout under a repo root."""
+
+
+_ORCHESTRATION_KEYS: tuple[RetiredKey, ...] = (
+    # Released in 1.8.0 as the children's default; `agents.default_runner`
+    # (every container) replaced it, a grant profile's `default_runner` keeps
+    # the children-only meaning.
+    RetiredKey(
+        ("orchestration", "default_runner"),
+        "rename it to `agents.default_runner` (applies to every container), or set "
+        "`default_runner` on an orchestration profile to keep it children-only",
+    ),
 )
-_REMOVED_KEYS_TOP_LEVEL: dict[str, str] = {
-    "seed_claude_from_host": _CLAUDE_SEED_REMOVED_MSG,
+
+# --- 1.x legacy config forms, removed in 2.0 ---------------------------
+# Kept as one block, apart from the entries `jailbee config migrate` can fix.
+
+_REMOVE = "remove it"
+
+LEGACY_FORM_KEYS: tuple[RetiredKey, ...] = (
+    RetiredKey(
+        ("chrome",),
+        "move the block to `browsers.chrome` (add `source: host`, the old block's behaviour)",
+    ),
+    RetiredKey(("claude_credentials",), "rename it to `credentials`"),
+    RetiredKey(("remote", "ssh", "shell"), "rename it to `remote.ssh.console`"),
+    RetiredKey(
+        ("remote", "ssh", "gui"),
+        "replace it with `remote.ssh.rdp` and `remote.ssh.waypipe`, both set to its value",
+    ),
+    RetiredKey(
+        ("dashboard",),
+        f"{_REMOVE}: the dashboards keep their own columns (Settings in `jailbee dashboard`)",
+        layers=frozenset({"repo", "local"}),
+    ),
+    *(
+        RetiredKey(
+            ("dashboard", key),
+            f"{_REMOVE}: the dashboards keep their own columns (Settings in `jailbee dashboard`)",
+            layers=frozenset({"global"}),
+        )
+        for key in ("fields", "hide", "auto_hide")
+    ),
+    RetiredKey(
+        ("golden", "python"),
+        f"{_REMOVE}: the container's Python comes from the base image (`golden.ubuntu_version`)",
+    ),
+)
+
+LEGACY_PR_KEYS: Mapping[str, str] = {
+    "ai_pr_description": "ai_description",
+    "ai_pr_branch": "ai_branch",
+    "ai_pr_model": "model",
+    "ai_pr_timeout": "timeout",
+    "pr_prompt": "prompt",
 }
-_REMOVED_KEYS_CLAUDE: dict[str, str] = {
-    "seed_from_host": _CLAUDE_SEED_REMOVED_MSG,
-}
+"""The 1.x PR keys on the Claude block, and their name under `pr:`."""
 
 
-def _check_retired_keys(raw: dict[str, object]) -> None:
-    """Raise ConfigError if YAML contains keys retired in the host-tooling
-    config restructure. Names the new location in the error message.
-    """
-    for old, new in _RETIRED_KEYS_TOP_LEVEL.items():
-        if old in raw:
-            raise ConfigError(
-                f"Unknown field `{old}` in config: moved to `{new}`. "
-                f"See docs/config.md for the new schema."
-            )
-    for old, reason in _REMOVED_KEYS_TOP_LEVEL.items():
-        if old in raw:
-            raise ConfigError(reason)
-    autostart = raw.get("autostart", {})
-    if isinstance(autostart, dict):
-        for old, new in _RETIRED_KEYS_AUTOSTART.items():
-            if old in autostart:
-                raise ConfigError(
-                    f"Unknown field `autostart.{old}` in config: moved to "
-                    f"`{new}`. See docs/config.md for the new schema."
-                )
-    # Checked under both spellings: the legacy top-level `claude:` block and
-    # its `agents.claude` successor. A user who has already migrated to
-    # `agents.claude` still deserves the same retired-key error, not a
-    # confusing "unknown field" from Pydantic's `extra="forbid"`.
-    claude_blocks: list[tuple[str, object]] = [("claude", raw.get("claude", {}))]
-    agents = raw.get("agents", {})
-    if isinstance(agents, dict):
-        claude_blocks.append(("agents.claude", agents.get("claude", {})))
-    for label, claude in claude_blocks:
-        if not isinstance(claude, dict):
-            continue
-        for old, reason in _REMOVED_KEYS_CLAUDE.items():
-            if old in claude:
-                raise ConfigError(reason)
-        for old, new in _RETIRED_KEYS_CLAUDE.items():
-            if old in claude:
-                raise ConfigError(
-                    f"Unknown field `{label}.{old}` in config: renamed to "
-                    f"`{new}`. See docs/config.md for the new schema."
-                )
-
-
-def _check_pull_migration(
-    global_raw: dict[str, object],
-    repo_raw: dict[str, object],
-    global_path: Path,
-    repo_path: Path,
-) -> None:
-    """Raise ConfigError if either layer still uses the legacy `merge:` key.
-
-    The block was renamed when `jailbee git merge` became `jailbee git pull`.
-    Reports every file that carries the legacy key in a single message.
-    """
-    legacy_paths: list[Path] = []
-    if "merge" in global_raw:
-        legacy_paths.append(global_path)
-    if "merge" in repo_raw:
-        legacy_paths.append(repo_path)
-    if not legacy_paths:
-        return
-    paths_listed = "\n  ".join(str(p) for p in legacy_paths)
-    raise ConfigError(
-        f"Config key 'merge:' was renamed to 'pull:' "
-        f"(the 'jailbee git merge' command was renamed to 'jailbee git pull'). "
-        f"Update:\n  {paths_listed}"
+def _legacy_pr_keys(raw: Mapping[str, object], layer: Layer) -> Iterable[RetiredKey]:
+    agents = raw.get("agents")
+    blocks = (
+        (("claude",), raw.get("claude")),
+        (("agents", "claude"), agents.get("claude") if isinstance(agents, Mapping) else None),
     )
+    for path, block in blocks:
+        if not isinstance(block, Mapping):
+            continue
+        for old, new in LEGACY_PR_KEYS.items():
+            if old in block:
+                yield RetiredKey((*path, old), f"move it to `pr.{new}`")
+
+
+def _shell_entrypoint(raw: Mapping[str, object], layer: Layer) -> Iterable[RetiredKey]:
+    remote = raw.get("remote")
+    ssh = remote.get("ssh") if isinstance(remote, Mapping) else None
+    if isinstance(ssh, Mapping) and ssh.get("default_entrypoint") == "shell":
+        yield RetiredKey(
+            ("remote", "ssh", "default_entrypoint"), "set it to `console` instead of `shell`"
+        )
+
+
+def _autostart_step_scope(raw: Mapping[str, object], layer: Layer) -> Iterable[RetiredKey]:
+    """A step's own `network:` / `mounts:`; the staged form sets them on the stage."""
+    autostart = raw.get("autostart")
+    if not isinstance(autostart, Mapping):
+        return
+    for trigger in ("on_create", "on_start"):
+        entries = autostart.get(trigger)
+        if not isinstance(entries, list):
+            continue
+        for entry in entries:
+            if not isinstance(entry, Mapping):
+                continue
+            if "stage" in entry:
+                chains = entry.get("chains")
+                steps = [entry.get("steps")]
+                if isinstance(chains, list):
+                    steps += [c.get("steps") for c in chains if isinstance(c, Mapping)]
+                found = [s for lst in steps if isinstance(lst, list) for s in lst]
+            else:
+                found = [entry]
+            for step in found:
+                if not isinstance(step, Mapping):
+                    continue
+                for key in ("network", "mounts"):
+                    if key in step:
+                        yield RetiredKey(
+                            ("autostart", f"{trigger}[{step.get('name')}]", key),
+                            f"move it to the enclosing stage's `{key}:` (staged autostart "
+                            "form: `- stage: <name>` with the steps under `steps:`)",
+                        )
+
+
+def _gie_dir(repo_root: Path) -> Iterable[RetiredHit]:
+    """The pre-1.0 `.gie/` config directory, when `.jailbee/` has no config."""
+    legacy = repo_root / ".gie" / "config.yaml"
+    if legacy.is_file() and not (repo_root / ".jailbee" / "config.yaml").is_file():
+        yield RetiredHit(str(legacy), ".gie/", f"run `git mv .gie .jailbee` in {repo_root}")
+
+
+LEGACY_FORM_CHECKS: tuple[RawCheck, ...] = (
+    _legacy_pr_keys,
+    _shell_entrypoint,
+    _autostart_step_scope,
+)
+
+# --- end of 1.x legacy config forms -----------------------------------------
+
+RAW_CHECKS: tuple[RawCheck, ...] = LEGACY_FORM_CHECKS
+
+REPO_CHECKS: tuple[RepoCheck, ...] = (_gie_dir,)
+
+# ---- Moves `jailbee config migrate` still performs ------------------------
+# Kept until CONFIG_MIGRATE_REMOVAL_VERSION. Both keys are global-layer only:
+# the local and repo layers already refuse them with their own message.
+_MIGRATABLE_KEYS: tuple[RetiredKey, ...] = (
+    RetiredKey(
+        ("github", "api_tokens"),
+        "set `github.token` in the repo's host-local file instead",
+        migratable=True,
+        layers=frozenset({"global"}),
+    ),
+    RetiredKey(
+        ("credentials", "repos"),
+        "set `credentials.group` in the repo's host-local file instead",
+        migratable=True,
+        layers=frozenset({"global"}),
+    ),
+)
+
+RETIRED_KEYS: tuple[RetiredKey, ...] = (
+    *_ORCHESTRATION_KEYS,
+    *LEGACY_FORM_KEYS,
+    *_MIGRATABLE_KEYS,
+)
+
+# Repo-scope egress overrides in state.sqlite are reported where a database is
+# at hand, not here: see `egress_scope.legacy_egress_hits` (the CLI's config
+# load and `jb doctor` call it). A raw-layer check cannot see the database.
+
+
+class RetiredConfigError(ConfigError):
+    """Config holds retired keys; `hits` lists every one found."""
+
+    def __init__(self, hits: Sequence[RetiredHit]) -> None:
+        self.hits = tuple(hits)
+        listed = "\n".join(f"  {hit.line()}" for hit in self.hits)
+        super().__init__(
+            "Config uses keys JailBee 2.0 no longer reads. Fix each of them:\n"
+            f"{listed}\nSee {UPGRADE_URL}"
+        )
+
+
+def retired_hits(raw: Mapping[str, object], *, layer: Layer, file: str) -> list[RetiredHit]:
+    """Every retired key in one raw layer read from `file`."""
+    found = [entry for entry in RETIRED_KEYS if layer in entry.layers and entry.present_in(raw)]
+    for check in RAW_CHECKS:
+        found.extend(check(raw, layer))
+    return [RetiredHit(file, entry.key, entry.fix, entry.migratable) for entry in found]
+
+
+def repo_hits(repo_root: Path) -> list[RetiredHit]:
+    """Every retired on-disk layout under `repo_root`."""
+    return [hit for check in REPO_CHECKS for hit in check(repo_root)]
+
+
+def raise_retired(hits: Sequence[RetiredHit]) -> None:
+    """Raise one `RetiredConfigError` listing `hits`; nothing when empty."""
+    if hits:
+        raise RetiredConfigError(hits)
+
+
+def check_layers(
+    layers: Iterable[tuple[Layer, str, Mapping[str, object]]], repo_root: Path | None = None
+) -> None:
+    """Scan `(layer, file, raw)` layers and the repo root; raise once for all hits."""
+    hits = repo_hits(repo_root) if repo_root is not None else []
+    for layer, file, raw in layers:
+        hits.extend(retired_hits(raw, layer=layer, file=file))
+    raise_retired(hits)
 
 
 def _check_agents_spelling(
@@ -131,8 +293,7 @@ def _check_agents_spelling(
     of this conflict for an existing user is a `claude:` block left in
     `global.yaml` (what the old template wrote) meeting an `agents.claude` in
     a repo config — so the file the user must edit is precisely the one that
-    message would *not* name. Report every file that carries either spelling,
-    the way `_check_pull_migration` does for the renamed `merge:` key.
+    message would *not* name. Report every file that carries either spelling.
     """
 
     def _has_agents_claude(raw: dict[str, object]) -> bool:

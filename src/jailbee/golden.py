@@ -266,7 +266,7 @@ def resolved_snippet_paths(cfg: Config) -> list[Path]:
         return []
 
     from jailbee.global_config import default_global_config_path
-    from jailbee.paths import repo_config_dir_name
+    from jailbee.paths import REPO_CONFIG_DIR
 
     # Derived from the global config path so `XDG_CONFIG_HOME` is honoured
     # exactly as `global_config` does — hardcoding ~/.config would look in a
@@ -279,11 +279,7 @@ def resolved_snippet_paths(cfg: Config) -> list[Path]:
     # reaches it. Contrived (a `.jailbee/install.d` with no `config.yaml`
     # beside it) but host-wide when it happens, so the guard is here rather
     # than in a comment.
-    repo_install_d = (
-        None
-        if cfg.is_synthetic()
-        else cfg.repo_root / repo_config_dir_name(cfg.repo_root) / "install.d"
-    )
+    repo_install_d = None if cfg.is_synthetic() else cfg.repo_root / REPO_CONFIG_DIR / "install.d"
     enabled = list(
         dict.fromkeys(
             [
@@ -730,12 +726,6 @@ def build_golden_image(cfg: Config, incus: Incus) -> None:
                         ],
                     )
 
-        if cfg.golden.python:
-            warn(
-                "golden.python is deprecated and ignored; the container "
-                "Python comes from the base image (golden.ubuntu_version). "
-                "Remove the key from the golden: block."
-            )
         stack_node_major = stacks.node_major()
         exec_env = {
             "JAILBEE_CONTAINER_DEPS": " ".join(container_deps.pinned_requirements()),

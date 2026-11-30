@@ -21,7 +21,6 @@ import yaml
 from jailbee.config_edit.layers import LayerName, apply_changes, lookup, path_for, raw_for
 from jailbee.config_writer import (
     DELETE,
-    legacy_key_migrations,
     patch_yaml,
     render_documented,
     render_global_yaml,
@@ -228,13 +227,6 @@ def build_plan(
     path = path_for(layer_set, layer)
     old_text = path.read_text(encoding="utf-8") if path.exists() else ""
     raw = raw_for(layer_set, layer)
-    # A save that touches a legacy `claude_credentials:` block (or 1.6.0's
-    # `remote.ssh.shell`) migrates it in the same write (copy to the new
-    # spelling, delete the old key) before the staged changes land. Without it
-    # the rendered file would carry both spellings and no longer load.
-    # `layers.validate` applies the same migration to the staged mapping it
-    # checks.
-    changes = legacy_key_migrations(raw, changes)
     secrets = secret_values(raw, specs, changes)
     if policy == "patch":
         new_text = patch_yaml(old_text, changes)

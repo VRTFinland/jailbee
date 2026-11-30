@@ -101,24 +101,7 @@ the rationale, the security impact, and a verification recipe.
 uv tool install jailbee     # or: pipx install jailbee
 ```
 
-This installs the `jailbee` and `jb` commands. For the optional Qt dashboard
-(`jailbee gui`, and `jailbee dashboard --gui`), add the `gui` extra instead:
-
-```bash
-uv tool install 'jailbee[gui]'      # or: pipx install 'jailbee[gui]'
-```
-
-It is the one install step `jailbee setup` cannot do for you: the extra goes
-into jailbee's own environment, so installing it means reinstalling the tool
-that is running — and only you know whether uv, pipx or a virtualenv put it
-there. `jailbee doctor` reports whether it is present, and `jailbee gui`
-prints the command when it is not. To add extras to an existing install,
-rerun `uv tool install` with the extras, or use `pipx install --force`.
-Include every extra you want to retain, for example:
-
-```bash
-uv tool install 'jailbee[gui,ssh]'   # or: pipx install --force 'jailbee[gui,ssh]'
-```
+This installs the `jailbee` and `jb` commands.
 
 The authenticated SSH service is a separate optional extra and is never
 enabled by `jailbee setup`:
@@ -127,7 +110,7 @@ enabled by `jailbee setup`:
 uv tool install 'jailbee[ssh]'      # or: pipx install 'jailbee[ssh]'
 ```
 
-Extras can be combined as `jailbee[gui,ssh]`. Installing the dependency does
+Installing the dependency does
 not install or start a listener; [Optional SSH service](#optional-ssh-service)
 below is a second, explicit opt-in.
 
@@ -184,8 +167,7 @@ unless linger is enabled — `jailbee setup` prints the one-liner
 (`sudo loginctl enable-linger $USER`) when it is not.
 
 `jailbee setup --status` reports the three without installing anything, and
-`jailbee doctor` reports them afterwards — plus the optional `gui` extra from
-step 3. Before setup has been run or its first-run hint shown, interactive
+`jailbee doctor` reports them afterwards. Before setup has been run or its first-run hint shown, interactive
 `jailbee ls` and `jailbee dashboard` offer setup once if steps are missing;
 non-interactive commands print a hint instead. Running setup silences future
 offers even if you decline steps, so use `--status` or `doctor` to check
@@ -220,7 +202,7 @@ Install the extra as shown above, add one client public key, then explicitly
 enable the user service:
 
 ```bash
-uv tool install 'jailbee[ssh]'   # retain any other extras, e.g. 'jailbee[gui,ssh]'
+uv tool install 'jailbee[ssh]'
 jb remote ssh key add
 jb remote ssh enable
 jb remote ssh status

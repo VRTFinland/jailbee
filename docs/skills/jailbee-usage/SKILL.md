@@ -1,6 +1,6 @@
 ---
 name: jailbee-usage
-description: Use when running or explaining day-to-day `jailbee` (`jb`) commands against an already-set-up repo — creating/entering/destroying branch containers, the host↔container git bridge (`jailbee git push`/`pull`/`fetch`/`checkout`/`diff`), network modes (`jailbee net strict|loose`), egress overrides (`jailbee net egress ls|add|rm|export`, short alias `jailbee egress`), port forwarding (`jailbee port ls`/`to-container`/`to-host`/`rm`), the optional remote SSH service (`jailbee remote ssh`), the optional web dashboard (`jailbee remote web`, `jailbee serve`), `jailbee dashboard`, `jailbee console` (the interactive `jb>` prompt), bare `jailbee` and the `default_command` setting, `jailbee config edit`, `jailbee agent use|show` (the repo's default Claude runner), `jailbee litellm up|down|status|login|logout|logs` and in-container `claude-jb`, snapshots, mounts, `jailbee ide`/`jailbee chrome`/`jailbee firefox`/`jailbee browser`/`jailbee apps ls`/`jailbee apps run`/`jailbee exec --detach`, background ops, reviewing PRs with `jailbee new --pr`, opening/updating PRs with `jailbee pr push`/`jailbee submodule pr push`, publishing an in-container agent's staged review comments with `jailbee review apply` and issue actions with `jailbee issue project|apply|resolve` (stage project additions, field updates or removal with `jailbee issue project N`; details in [the project-action reference](references/commands.md#in-container-outbox-commands)), browsing both with `jailbee outbox`, settling an uncertain PR or issue action with `jailbee outbox resolve`, and discarding proposals with `jailbee outbox clear`, listing published actions with `jailbee outbox sent ls`, stored agent logins and credential groups (`jailbee account`, `jailbee account group`), the shared RDP display (`jailbee display up|down|status`) and attaching the host display (`jailbee display attach`), native windows over `waypipe ssh`, the optional work network (`jailbee net migrate`), host-local config (`jailbee config edit --local`, `jailbee config migrate`) and silencing advisories (`jailbee dismiss`). Trigger on "how do I use jailbee", "jailbee new/shell/git/net/port/dashboard/config edit", "jailbee litellm", "claude-jb", "jailbee remote ssh", "jailbee remote web", "jailbee serve", "web dashboard", "connect to Jailbee over SSH", "how do I use gie", "gie new/shell/git/net/port/dashboard" (`gie` was jailbee's pre-1.0 command name, removed in 1.1.0 — users may still say it out of habit), "edit jailbee config interactively", "jailbee config edit keys", "spin up a container for this branch", "push/pull/merge the container branch", "switch the container to loose/strict", "allow this container to reach X", "add a host to the allowlist", "why can't the container reach X", "forward a port into/out of the container", "expose adb inside the container", "review this PR in a container", "open a PR for a submodule", "publish this submodule's commits as a PR", "post my review comments", "apply the review", "jailbee review apply", "what's pending in the PR outbox", "luo kontti tälle branchille", "vie/tuo muutokset kontista", "välitä portti konttiin", "salli kontille pääsy hostiin", "lisää host sallittujen listalle", "avaa PR alimoduulille", "vie alimoduulin muutokset PR:ksi", "postaa katselmointikommentit", "julkaise katselmointi", "jailbee account ls/use/park", "jailbee account group", "jailbee claude ls/use/park" (deprecated alias of `jailbee account`), "jailbee issue apply", "apply the staged issues", "jailbee outbox", "what has the agent staged", "jailbee net migrate", "jailbee config migrate", "julkaise issuet", "switch which account the container uses", "switch the Claude account", "change which Claude login the container uses", "store this login", "store this Claude login", "vaihda tili", "vaihda Claude-tili", "mikä tili kontissa on käytössä", "mikä Claude-tili kontissa on käytössä", "jailbee display attach", "GUI app from the shell does not open a window", "jailbee apps", "jailbee browser", "jailbee firefox", "launch a GUI app in the container", "run a command in the background in the container", "käynnistä selain kontissa", "avaa gui-sovellus kontissa". For first-time repo configuration instead (writing `.jailbee/config.yaml`, `install.d/` snippets, golden-image tailoring) use the jailbee-repo-setup skill.
+description: Use when running or explaining day-to-day `jailbee` (`jb`) commands against an already-set-up repo — creating/entering/destroying branch containers, the host↔container git bridge (`jailbee git push`/`pull`/`fetch`/`checkout`/`diff`), network modes (`jailbee net strict|loose`), egress overrides (`jailbee net egress ls|add|rm|export`, short alias `jailbee egress`), port forwarding (`jailbee port ls`/`to-container`/`to-host`/`rm`), the optional remote SSH service (`jailbee remote ssh`), the optional web dashboard (`jailbee remote web`, `jailbee serve`), `jailbee dashboard`, `jailbee console` (the interactive `jb>` prompt), bare `jailbee` and the `default_command` setting, `jailbee config edit`, `jailbee agent use|show` (the repo's default Claude runner), `jailbee litellm up|down|status|login|logout|logs` and in-container `claude-jb`, snapshots, mounts, `jailbee ide`/`jailbee chrome`/`jailbee firefox`/`jailbee browser`/`jailbee apps ls`/`jailbee apps run`/`jailbee exec --detach`, background ops, reviewing PRs with `jailbee new --pr`, opening/updating PRs with `jailbee pr push`/`jailbee submodule pr push`, publishing an in-container agent's staged review comments with `jailbee review apply` and issue actions with `jailbee issue project|apply|resolve` (stage project additions, field updates or removal with `jailbee issue project N`; details in [the project-action reference](references/commands.md#in-container-outbox-commands)), browsing both with `jailbee outbox`, settling an uncertain PR or issue action with `jailbee outbox resolve`, and discarding proposals with `jailbee outbox clear`, listing published actions with `jailbee outbox sent ls`, stored agent logins and credential groups (`jailbee account`, `jailbee account group`), the shared RDP display (`jailbee display up|down|status`) and attaching the host display (`jailbee display attach`), native windows over `waypipe ssh`, the optional work network (`jailbee net migrate`), host-local config (`jailbee config edit --local`, `jailbee config migrate`) and silencing advisories (`jailbee dismiss`). Trigger on "how do I use jailbee", "jailbee new/shell/git/net/port/dashboard/config edit", "jailbee litellm", "claude-jb", "jailbee remote ssh", "jailbee remote web", "jailbee serve", "web dashboard", "connect to Jailbee over SSH", "how do I use gie", "gie new/shell/git/net/port/dashboard" (`gie` was jailbee's pre-1.0 command name, removed in 1.1.0 — users may still say it out of habit), "edit jailbee config interactively", "jailbee config edit keys", "spin up a container for this branch", "push/pull/merge the container branch", "switch the container to loose/strict", "allow this container to reach X", "add a host to the allowlist", "why can't the container reach X", "forward a port into/out of the container", "expose adb inside the container", "review this PR in a container", "open a PR for a submodule", "publish this submodule's commits as a PR", "post my review comments", "apply the review", "jailbee review apply", "what's pending in the PR outbox", "luo kontti tälle branchille", "vie/tuo muutokset kontista", "välitä portti konttiin", "salli kontille pääsy hostiin", "lisää host sallittujen listalle", "avaa PR alimoduulille", "vie alimoduulin muutokset PR:ksi", "postaa katselmointikommentit", "julkaise katselmointi", "jailbee account ls/use/park", "jailbee account group", "jailbee issue apply", "apply the staged issues", "jailbee outbox", "what has the agent staged", "jailbee net migrate", "jailbee config migrate", "julkaise issuet", "switch which account the container uses", "switch the Claude account", "change which Claude login the container uses", "store this login", "store this Claude login", "vaihda tili", "vaihda Claude-tili", "mikä tili kontissa on käytössä", "mikä Claude-tili kontissa on käytössä", "jailbee display attach", "GUI app from the shell does not open a window", "jailbee apps", "jailbee browser", "jailbee firefox", "launch a GUI app in the container", "run a command in the background in the container", "käynnistä selain kontissa", "avaa gui-sovellus kontissa". For first-time repo configuration instead (writing `.jailbee/config.yaml`, `install.d/` snippets, golden-image tailoring) use the jailbee-repo-setup skill.
 ---
 
 # Using JailBee day-to-day
@@ -13,7 +13,7 @@ and browser — no port/name/schema collisions between branches.
 `gie` is the pre-1.0 name of this tool. The `gie` command was **removed in
 1.1.0** and no longer exists — always use `jailbee` (or `jb`). If a user types
 `gie`, tell them the command is now `jailbee`; if a repo still keeps its config
-in `.gie/`, that directory is still read (deprecated, removed in 2.0.0) and the
+in `.gie/`, that directory is no longer read (removed in 2.0.0) and the
 fix is `git mv .gie .jailbee`.
 
 This skill is for **using** an already-configured repo (one that has
@@ -163,7 +163,7 @@ its arguments (`jb chrome feat --repo x`), but never after `--` (opaque
 payload). Only one global selector is accepted; it cannot be combined with
 `-c` / `--config`. Without it, local cwd / scratch behaviour is unchanged.
 A leaf's own `--repo` keeps its meaning after its name: `net egress add` / `rm`,
-`net refresh`, `net unregister`, `console`. Put the global selector before
+`net refresh`, `console`. Put the global selector before
 that leaf or group, e.g. `jb --repo x net egress add pypi.org --repo`.
 
 ## The daily loop
@@ -192,8 +192,7 @@ shared directory; overridden or overlapping/potentially shared paths and global
 config references are kept. If the egress proxy is down, the result notes
 that its fragment may remain and return on startup. `--force` bypasses
 running-agent and work-loss guards; `--yes` skips the final confirmation, not
-risk warnings. `jailbee net unregister` is deprecated: it only unregisters and
-leaves resources behind, so use `jailbee repo rm` instead.
+risk warnings.
 
 `jailbee dashboard` (alias: `jailbee tui`) is the live, cross-repo version of
 `jailbee ls` — an auto-refreshing TUI where you navigate containers and press Enter to act
@@ -213,46 +212,31 @@ completion and history: it starts in the repo containing the current directory
 A repo with no `.jailbee/config.yaml` (a scratch directory) is listed and acted
 on exactly like a configured one — no `--config` flag to pass, since the
 dashboard runs each action's child process from that repo's own root. To adjust
-one container's memory, use its **Memory** menu action in either dashboard; the
-TUI picker and Qt terminal action use `jailbee mem` behavior, including the
+one container's memory, use its **Memory** menu action in the dashboard;
+the TUI picker uses `jailbee mem` behavior, including the
 below-current-usage confirmation.
-`jailbee gui` (== `jailbee dashboard --gui`) opens the same dashboard as a graphical Qt
-window instead of a terminal TUI. Its **View** menu switches between a wide
-Table layout and a width-adaptive Cards layout (the default on a fresh
-install), and within Cards, between a denser **Compact** style and a
-**Grid** style; per-repo card groups are collapsible (click the group
-header). The chosen layout, card style, collapsed repo groups and table column
-widths/order persist across sessions (window size/position do not). The refresh
-cadence is not a per-window setting: it comes from the global config's
-`dashboard.refresh` and is shared by every dashboard through one on-demand state
-service (the `--interval`/`--git-interval`/`--no-git` flags are deprecated and
-ignored).
-Both dashboards include known repositories with no containers by default;
-toggle **Show empty repos** to hide or restore all such groups, or hide an
-individual repository by prefix. In the TUI, use **Settings > Visibility**
-(its first row, **Show system status**, hides or shows the host status bar);
-in Qt, use **View > Repositories**. The Qt repository menu tracks repositories
-as they become known, including hidden ones.
+The refresh cadence is not a per-window setting: it comes from the global
+config's `dashboard.refresh` and is shared by every dashboard through one
+on-demand state service.
+The terminal dashboard includes known repositories with no containers by
+default; toggle **Show empty repos** to hide or restore all such groups, or hide
+an individual repository by prefix, in **Settings > Visibility** (its first row,
+**Show system status**, hides or shows the host status bar).
 
-Both dashboards can also *create* a container. In the TUI, `n` asks for a
+The dashboard can also *create* a container. In the TUI, `n` asks for a
 branch name and a base branch (pre-filled with the branch that repo's host
 checkout is on) and then runs `jailbee new` in the terminal, so its own
 questions — reusing an existing branch, and a branch autostart config that
-widens network access — still get asked. The Qt dashboard does the same from
-`&Container → New…` (Ctrl+N) or a right-click on a repo group header, opening
-a terminal window for the run. Only those two fields are asked; network,
-memory, cpu, mount and autostart come from the repo's config exactly as they
-do for `jailbee new <branch> <base>` on the command line. The memory limit
+widens network access — still get asked. Only those two fields are asked;
+network, memory, cpu, mount and autostart come from the repo's config exactly as
+they do for `jailbee new <branch> <base>` on the command line. The memory limit
 comes from `defaults.memory` unless an explicit `--memory` override is supplied.
-For review containers, select **New from PR…** in the TUI repo menu or the
-Qt **Container** menu / repo header (the Cards view also has a **PR…** button).
+For review containers, select **New from PR…** in the TUI repo menu.
 Enter a positive PR number; the dashboard runs `jailbee new --pr N` in that
 repo and leaves the CLI's confirmations intact. A repo must have a usable
 directory; orphan groups cannot create either kind of container.
 An empty but registered repository can be targeted from its header: press `n`
-in the TUI, or use **View > Repositories** to restore it and then choose
-**Container > New…**, or **New…** on the Qt repository group header. Orphan
-groups remain view-only and cannot create containers.
+in the TUI. Orphan groups remain view-only and cannot create containers.
 
 ## Creating containers — `jailbee new`
 
@@ -633,7 +617,7 @@ that's the whole point of tracking the live state separately.
 Opt-in **H↑**/**H↓** (`host_ahead`/`host_behind`) always count against the host branch, whatever the sync target (equal to ↑/↓ on host-synced rows).
 
 Two more git-status columns exist but are **off by default** (opt in with
-`--fields` or the `ls:` config block — see [Configuration](../../config.md#ls--dashboard--remembered-columns)):
+`--fields` or the `ls:` config block — see [Configuration](../../config.md#ls--remembered-columns)):
 **LOCAL ±** (`local_diff`) and **L↑** (`local_count`) — the diff between the
 container's HEAD and the *host's currently checked-out branch*, as opposed to
 DIFF ±/↑/↓'s live target comparison. They show `?` when neither side happens
@@ -679,8 +663,7 @@ branch list shows as `other branches not checked`.
   is rejected (exit 2). `jailbee branch <b>` removes submodules `<b>` lacks
   (refuses if they have local changes) and restores them on return. No `-c`
   short form: `-c` is `--config` on every jailbee
-  command. `jailbee submodule checkout` is a hidden alias kept for
-  compatibility; it prints a pointer to `jailbee branch`.
+  command.
 
   ```bash
   jailbee branch                              # host, align to current branch
@@ -851,11 +834,12 @@ membership are worth warning a user about:
 Neither is reversible by jailbee, and neither can be run from inside a
 container — there is no `jb` binary there.
 
-Older `github.api_tokens`, `credentials.repos` and repo-scoped egress rows in
-`state.sqlite` can be migrated with `jailbee config migrate`. It is a dry run
-by default; review the diff, then pass `--apply`. Conflicts are left in place
-for manual resolution. `jailbee dismiss legacy-per-repo-map` dismisses the
-legacy-map notice after you've handled it.
+`github.api_tokens` and `credentials.repos` in `global.yaml`, and repo-scoped
+egress rows in `state.sqlite`, are no longer read in 2.0: a command that loads
+the config fails (exit 1) naming them until `jailbee config migrate` has moved
+them. It is a dry run by default; review the diff, then pass `--apply`.
+Conflicts are left in place for manual resolution. The three moves are removed
+in 2.1.0.
 
 ## Switching which account is in use — `jailbee account`
 
@@ -1038,9 +1022,8 @@ untouched). The profile and tier are validated against the LiteLLM config; an om
 argument is asked for on a terminal (exit 2 otherwise). `jailbee agent show` prints the
 effective choice and its source (`label`, `local`, `repo`, `global`, `legacy`). The terminal dashboard's repo menu `Agent…` (key `g`) runs the same picker; the repo row shows `profile/model` (`(profile)` in parentheses while only the legacy launch applies and no runner is set).
 `jailbee agent use ... --container NAME` sets one container's own runner label instead (`--clear`, or the picker's "repo default" row, removes it); it applies to the next session only. `jailbee agent open [NAME]` starts the effective agent in a new tmux window of a running container; `--agent claude|claude-jb` starts that runner instead (keeping the effective profile and tier when it is the same runner; `claude-jb` needs LiteLLM enabled), and `--resume SESSION_ID` reopens an earlier session with the agent's resume arguments (combine with `--agent` to resume with that runner). The dashboard's container menu has `Agent for this container…` (`i`) and `Open a new agent window now` (`Y`); the context card shows `agent X (this container)` or `(repo default, <source>)`.
-A `claude-jb` default is ignored (warning) while `litellm.enabled` is off. The old
-`orchestration.default_runner` is an alias that now applies to every container, not
-only spawned children. Allowed in a restricted remote SSH session.
+A `claude-jb` default is ignored (warning) while `litellm.enabled` is off. The 1.x
+`orchestration.default_runner` no longer loads; use `agents.default_runner`. Allowed in a restricted remote SSH session.
 
 `jailbee agent say [NAME] [TEXT] [--session ID]` sends a user turn to a live
 Claude session; use `-` as TEXT to read stdin. If Claude waits at a terminal
@@ -1247,11 +1230,9 @@ The `--` is for the client: OpenSSH keeps parsing its own options after the
 destination while the next word starts with `-`, so a bare `--repo` fails with
 `unknown option -- -`.
 
-Only the exact `ssh … shell` and `ssh … shell --repo PREFIX` forms mean the
-legacy console until 2.0.0; `ssh -t … shell NAME --repo PREFIX` runs `jb shell
-NAME` in a container. The old config/serve spellings (`remote.ssh.shell`,
-`default_entrypoint: shell`, `serve --shell`) also still work until 2.0.0;
-`jailbee config migrate --apply` renames them.
+The exact `ssh … shell` and `ssh … shell --repo PREFIX` forms (the console's
+former name) are refused with a message naming `console`; `ssh -t … shell NAME
+--repo PREFIX` runs `jb shell NAME` in a container.
 
 A commandless login prints the enabled forms and exits by default; set
 `remote.ssh.default_entrypoint: dashboard` (or `console`, if enabled) in the
@@ -1479,21 +1460,17 @@ latest outcome in `DOCKER`.
   confirmation and the assessment itself, on the single-name, `--all` and
   interactive-picker paths alike. `jailbee git pull`'s post-merge
   cleanup destroy runs the identical guard (its `always` cleanup policy is
-  its own `--force`-equivalent bypass); the Qt dashboard (`jailbee gui`) shows
-  the same summary in its own dialog instead, because its destroy runs as a
-  detached, `--force`-appended background process that cannot answer a
-  terminal prompt.
+  its own `--force`-equivalent bypass).
 - **GUI:** `jailbee ide <name>` (JetBrains; `--app webstorm` to override),
   `jailbee chrome <name> [URL]`, `jailbee firefox <name> [URL]`,
   `jailbee browser [<name>] [URL]` (whichever `browsers.default` names, or
   the single enabled browser). All require the matching `jetbrains`/
   `browsers.chrome`/`browsers.firefox` blocks enabled (usually in
   `~/.config/jailbee/global.yaml`; the pre-1.3.0 top-level `chrome:` block
-  still works too, with a deprecation hint). One JetBrains IDE runs at a
+  is gone). One JetBrains IDE runs at a
   time (shared profile); Chrome and Firefox are each per-container, from
   their own cache pool slot (`jailbee pool ls`/`prune chrome-profile` /
-  `firefox-profile`; the old `jailbee chrome-pool ls`/`prune` spelling
-  still works for Chrome, deprecated). Firefox defaults to `source: image`
+  `firefox-profile`). Firefox defaults to `source: image`
   (built into the golden image) — Ubuntu's own Firefox is a snap, not
   usefully mountable. A browser already open on another display (host,
   shared RDP, waypipe) is closed there and reopened here; `--move`/`--no-move`
@@ -1549,23 +1526,19 @@ latest outcome in `DOCKER`.
   ACL, /etc/hosts, dockerd proxy — after editing `.jailbee/config.yaml`; idempotent).
 - **Advisory warnings:** `jailbee dismiss [KEYS…] [--all] [--clear]` marks a
   repeating advisory read so it stops appearing on `jailbee ls`/`new`/`shell`.
-  Keys: `base-build` / `apply` (an owed action after an upgrade), `update`
-  (a newer JailBee release is on PyPI) and
-  `legacy-config-dir` / `legacy-chrome-block` / `legacy-credentials-block` /
-  `legacy-per-repo-map` / `legacy-pr-keys` / `legacy-remote-ssh-shell` (a deprecated config spelling —
-  `jailbee config migrate --apply` on the host moves most of them);
+  Keys: `base-build` / `apply` (an owed action after an upgrade) and `update`
+  (a newer JailBee release is on PyPI);
   `KEY@scope` picks one of several files raising the same notice. With no
   arguments it lists what applies and what has been dismissed. An owed action
   returns when a later release adds a **new** reason for it — upgrading alone
   does not; a dismissed `update` returns when a release newer than the
-  dismissed one appears; a deprecation stays dismissed until the config
-  changes. The dashboard shows an owed action on the repo card too (`⚠` on the
+  dismissed one appears. The dashboard shows an owed action on the repo card too (`⚠` on the
   header, `[run …]` and `[dismiss]` links; repo menu `Run base build`,
   `Dismiss notice…`, `Upgrade all repos…`).
   `jailbee doctor` never respects a dismissal: it still reports both, marked
   with the version they were dismissed at, so nothing is hidden from it.
   Warnings that answer the command you just typed (what `jailbee config
-  validate` reports, `jailbee base build`'s `golden.python` line, a deprecated
+  validate` reports, a deprecated
   alias) are deliberately not dismissible.
 - **Update notice:** `jailbee ls`/`new`/`shell` print one stderr line on every
   run, and the dashboard shows a row with a clickable `[dismiss]`, while a
@@ -1651,7 +1624,7 @@ command ran in the foreground or was backgrounded.
   `--trigger on_create|on_start` for ambiguous stage names. Runs are detached
   by default; `--wait` waits. See [command details](references/commands.md#jailbee-autostart-runcancelstatus-name).
 - The terminal dashboard has `Autostart →` (`u`) and `Services…` (`V`)
-  menus for eligible containers; Qt is unchanged. Remote SSH policy applies.
+  menus for eligible containers. Remote SSH policy applies.
 - `jailbee autostart status [<name>]` — one row per step, grouped by stage,
   for the run a detached supervisor is (or was) working through.
 - `jailbee autostart cancel [<name>]` — SIGTERM the supervisor; it unwinds
@@ -1772,8 +1745,7 @@ jailbee pr push feat-foo --web      # …and open it in the browser
 When source proposals are pending, a terminal run first offers the container's
 own branch and each pending proposal (title, head, base and file). Cancel aborts;
 picking a proposal uses the existing source publication confirmation and receipts.
-The dashboards' **Create/update PR** offers the same choice; Qt confirms a selected
-source in a terminal. Off a terminal, the own branch still publishes, with the
+The terminal dashboard's **Create/update PR** offers the same choice. Off a terminal, the own branch still publishes, with the
 pending source count and explicit-publication hints on stderr. Only `--config`,
 `--force` and `--yes` preserve the picker; other explicit options (including
 `--no-ai`, `--no-outbox`, `--title`, `--base` and draft/ready flags) select the own
@@ -1990,7 +1962,7 @@ command that publishes them later.
 `jailbee ls`'s PR column shows `✉N` for N manifests waiting (even before any
 PR exists, since a container can hold a description ahead of `jailbee pr push`
 opening one). The ISSUES column right after PR shows the same
-`✉N` for the container's issue outbox (see **jailbee-issue-management**). The dashboards fold both into one OUTBOX column (`✉N` = PR plus issue manifests; their PR cell shows only the number), the Qt cards show the same `✉N`, and the container menu offers "Apply N PR action(s)" and "Apply N issue action(s)" entries. `jailbee destroy`
+`✉N` for the container's issue outbox (see **jailbee-issue-management**). The dashboards fold both into one OUTBOX column (`✉N` = PR plus issue manifests; their PR cell shows only the number), and the container menu offers "Apply N PR action(s)" and "Apply N issue action(s)" entries. `jailbee destroy`
 warns about unapplied PR actions the same way it warns about an unpushed
 commit, since destroying the container deletes its staged proposals from the
 host outbox store (stopped and mount-mode containers included) — and about
@@ -2062,8 +2034,7 @@ other dashboards can answer them from the queue. Running actions do not block
 terminal hand-offs. Each modal accepts its first answer or Later/Abort
 choice only; repeated input queued for it cannot dismiss another screen.
 Output, URLs and failure reasons stay in the
-queue. PR creations use it too; only the standalone manager hands over a terminal. The
-Qt dashboard has a native window for it. Over remote SSH the manager is
+queue. PR creations use it too; only the standalone manager hands over a terminal. Over remote SSH the manager is
 read-only. The scriptable forms address a proposal as `pr/<manifest>.json` or
 `issue/<manifest>.json`:
 
@@ -2117,7 +2088,7 @@ exit 2 means usage/missing selection.
 
 The terminal dashboard alone offers **Clear outbox…** (`[X]`) in the container
 menu and **N selected** list. It always confirms with **No** first, even when
-general confirmations are disabled. Qt does not offer it. See
+general confirmations are disabled. See
 [clearing outboxes](../../git-bridge.md#clearing-outboxes) for the safety rules.
 
 ## Publishing a submodule PR — `jailbee submodule pr push`

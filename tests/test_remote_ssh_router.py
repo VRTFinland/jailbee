@@ -146,7 +146,7 @@ def test_one_shot_resolves_repo_and_drops_remote_selector(engine, repo) -> None:
     assert result.repo_root == repo
 
 
-@pytest.mark.parametrize("raw", ["--repo project ls", "shell --repo project"])
+@pytest.mark.parametrize("raw", ["--repo project ls", "console --repo project"])
 def test_excluded_repo_is_indistinguishable_from_unknown(raw: str, engine, repo) -> None:
     cfg = RemoteSSHConfig(
         exec=True,
@@ -200,8 +200,8 @@ def test_disabled_dashboard_and_extra_arguments_are_rejected() -> None:
 
 def test_console_routes_with_optional_registered_repo(engine, repo) -> None:
     cfg = RemoteSSHConfig(console=True, commands=RemoteCommandPolicy(mode="full"))
-    assert route("shell", cfg) == Route("console", ("_remote-console",), None, None, True)
-    assert route("shell --repo project", cfg, engine=engine) == Route(
+    assert route("console", cfg) == Route("console", ("_remote-console",), None, None, True)
+    assert route("console --repo project", cfg, engine=engine) == Route(
         "console",
         ("_remote-console", "--repo", "project"),
         "project",
@@ -217,12 +217,12 @@ def test_invalid_console_shapes_are_rejected(raw: str, engine) -> None:
         route(raw, cfg, engine=engine)
 
 
-def test_disabled_shell_and_exec_entrypoints_are_rejected(engine, repo) -> None:
+def test_disabled_console_and_exec_entrypoints_are_rejected(engine, repo) -> None:
     cfg = RemoteSSHConfig(console=False, exec=False, commands=RemoteCommandPolicy(mode="full"))
     with pytest.raises(RouteError, match="console is disabled"):
-        route("shell", cfg)
+        route("console", cfg)
     with pytest.raises(RouteError, match="console is disabled"):
-        route("shell --repo unregistered", cfg, engine=engine)
+        route("console --repo unregistered", cfg, engine=engine)
     with pytest.raises(RouteError, match="execution is disabled"):
         route("--repo project ls", cfg, engine=engine)
 
@@ -350,7 +350,7 @@ def test_disabled_policy_blocks_exec_but_routes_dashboard_and_shell(engine, repo
     with pytest.raises(RouteError, match="remote Jailbee commands are disabled"):
         route("--repo project ls", cfg, engine=engine)
     assert route("dashboard", cfg).kind == "dashboard"
-    assert route("shell", cfg).kind == "console"
+    assert route("console", cfg).kind == "console"
 
 
 # --- A: hidden aliases resolve to their canonical public path (Problem A) ---
@@ -1130,12 +1130,12 @@ def test_apps_run_follows_the_same_rule() -> None:
     )
 
 
-def test_the_qt_dashboard_launcher_stays_a_host_command_even_with_gui_on() -> None:
+def test_the_removed_gui_command_is_unknown_even_with_gui_on() -> None:
     from jailbee.remote_ssh.router import RemoteUnlocks
 
     policy = RemoteCommandPolicy(mode="full")
 
-    with pytest.raises(RouteError, match="manages the host"):
+    with pytest.raises(RouteError, match="unknown Jailbee command"):
         policy_allows(["gui"], policy, restrict_host=True, unlocks=RemoteUnlocks(gui=True))
 
 
@@ -1425,10 +1425,16 @@ def test_console_is_a_host_command() -> None:
     assert is_host_command("console")
 
 
-@pytest.mark.parametrize("word", ["console", "shell"])
-def test_console_entry_point_accepts_both_names(word: str, engine) -> None:
+def test_console_entry_point_routes(engine) -> None:
     cfg = RemoteSSHConfig(console=True)
-    assert route(word, cfg, engine=engine).kind == "console"
+    assert route("console", cfg, engine=engine).kind == "console"
+
+
+@pytest.mark.parametrize("raw", ["shell", "shell --repo project"])
+def test_legacy_shell_entrypoint_is_refused_naming_console(raw: str, engine, repo) -> None:
+    cfg = RemoteSSHConfig(console=True, commands=RemoteCommandPolicy(mode="full"))
+    with pytest.raises(RouteError, match=r"`shell` was removed in 2\.0; use `console`"):
+        route(raw, cfg, engine=engine)
 
 
 def test_help_text_names_console() -> None:
@@ -1510,9 +1516,7 @@ def test_leaf_owned_repo_still_meets_check_arguments(engine, repo):
     )
 
 
-def test_legacy_shell_shapes_only_are_console(engine, repo, configured_ssh):
-    assert route("shell", configured_ssh).kind == "console"
-    assert route("shell --repo project", configured_ssh, engine=engine).kind == "console"
+def test_shell_with_a_container_is_still_the_command(engine, repo, configured_ssh):
     assert route("shell feat-1 --repo project", configured_ssh, engine=engine) == Route(
         "command", ("shell", "feat-1"), "project", repo, False
     )

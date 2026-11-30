@@ -62,6 +62,14 @@ def _cfg(tmp_path: Path, *, group: str | None = None):
     return make_cfg(tmp_path / "myrepo", shared_dir=tmp_path / "shared", **extra)
 
 
+def _local_group(tmp_path: Path, prefix: str, group: str | None) -> None:
+    """A repo's host-local `credentials.group`, the only per-repo source in 2.0."""
+    path = tmp_path / "config" / "jailbee" / "repos" / f"{prefix}.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    value = "null" if group is None else group
+    path.write_text(f"credentials:\n  group: {value}\n", encoding="utf-8")
+
+
 def _gcfg(**creds) -> GlobalConfig:
     return GlobalConfig.model_validate({"credentials": creds} if creds else {})
 
@@ -101,12 +109,15 @@ def _row(overview: accounts_overview.Overview, group: str | None, prefix: str | 
 @pytest.fixture(autouse=True)
 def _xdg(monkeypatch, tmp_path: Path):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
 
 
 def test_scoped_overview_never_reads_hidden_repos_holders_or_parked_store(
     tmp_path: Path, mocker, monkeypatch
 ) -> None:
     cfg = _cfg(tmp_path, group="work")
+    _local_group(tmp_path, "myrepo", "work")
+    _local_group(tmp_path, "hidden", "private")
     hidden = tmp_path / "hidden"
     _write_repo(hidden, shared=tmp_path / "shared")
     _register("hidden", hidden)
@@ -127,7 +138,7 @@ def test_scoped_overview_never_reads_hidden_repos_holders_or_parked_store(
     result = accounts_overview.build(
         CLAUDE,
         cfg,
-        _gcfg(repos={"myrepo": "work", "hidden": "private"}),
+        _gcfg(),
         _incus(mocker, [_raw("myrepo-a"), _raw("hidden-secret", "private")]),
         allowed_prefixes=frozenset({"myrepo"}),
         allowed_containers=frozenset({"myrepo-a"}),
@@ -140,9 +151,10 @@ def test_scoped_overview_never_reads_hidden_repos_holders_or_parked_store(
 
 def test_a_group_row_names_the_login_from_the_holder_note(tmp_path: Path, mocker) -> None:
     cfg = _cfg(tmp_path, group="work")
+    _local_group(tmp_path, "myrepo", "work")
     _login_in(groups.group_dir("claude", "work"), "rt-work", account=ACCOUNT_BLOCK)
 
-    overview = accounts_overview.build(CLAUDE, cfg, _gcfg(repos={"myrepo": "work"}), _incus(mocker))
+    overview = accounts_overview.build(CLAUDE, cfg, _gcfg(), _incus(mocker))
 
     row = _row(overview, "work")
     assert row is not None
@@ -157,12 +169,11 @@ def test_a_group_row_falls_back_to_an_authoritative_member(tmp_path: Path, mocke
     """Holders predating the account note are named by a member repo's
     `oauthAccount` — the same rule `park` uses."""
     cfg = _cfg(tmp_path, group="work")
+    _local_group(tmp_path, "myrepo", "work")
     _login_in(groups.group_dir("claude", "work"), "rt-work")
     _identity_in(CLAUDE.config_home(cfg), ACCOUNT_BLOCK)
 
-    overview = accounts_overview.build(
-        CLAUDE, cfg, _gcfg(repos={"myrepo": "work"}), _incus(mocker, [_raw("myrepo-a")])
-    )
+    overview = accounts_overview.build(CLAUDE, cfg, _gcfg(), _incus(mocker, [_raw("myrepo-a")]))
 
     row = _row(overview, "work")
     assert row is not None
@@ -171,9 +182,10 @@ def test_a_group_row_falls_back_to_an_authoritative_member(tmp_path: Path, mocke
 
 def test_a_group_row_is_unidentified_when_nothing_names_the_login(tmp_path: Path, mocker) -> None:
     cfg = _cfg(tmp_path, group="work")
+    _local_group(tmp_path, "myrepo", "work")
     _login_in(groups.group_dir("claude", "work"), "rt-work")
 
-    overview = accounts_overview.build(CLAUDE, cfg, _gcfg(repos={"myrepo": "work"}), _incus(mocker))
+    overview = accounts_overview.build(CLAUDE, cfg, _gcfg(), _incus(mocker))
 
     row = _row(overview, "work")
     assert row is not None
@@ -199,12 +211,11 @@ def test_a_group_only_a_container_uses_lists_that_container(tmp_path: Path, mock
     """The temporary-override case: no repo resolves to `personal`, so nothing
     but the container label says the group is in use at all."""
     cfg = _cfg(tmp_path, group="work")
+    _local_group(tmp_path, "myrepo", "work")
     _login_in(groups.group_dir("claude", "personal"), "rt-personal", account=ACCOUNT_BLOCK)
     rows = [_raw("myrepo-a"), _raw("myrepo-b", "personal")]
 
-    overview = accounts_overview.build(
-        CLAUDE, cfg, _gcfg(repos={"myrepo": "work"}), _incus(mocker, rows)
-    )
+    overview = accounts_overview.build(CLAUDE, cfg, _gcfg(), _incus(mocker, rows))
 
     row = _row(overview, "personal")
     assert row is not None
@@ -230,10 +241,11 @@ def test_a_group_named_only_by_a_container_label_is_a_row(tmp_path: Path, mocker
 
 def test_the_repos_own_holder_is_marked_mine(tmp_path: Path, mocker) -> None:
     cfg = _cfg(tmp_path, group="work")
+    _local_group(tmp_path, "myrepo", "work")
     _login_in(groups.group_dir("claude", "work"), "rt-work", account=ACCOUNT_BLOCK)
     _login_in(groups.group_dir("claude", "other"), "rt-other")
 
-    overview = accounts_overview.build(CLAUDE, cfg, _gcfg(repos={"myrepo": "work"}), _incus(mocker))
+    overview = accounts_overview.build(CLAUDE, cfg, _gcfg(), _incus(mocker))
 
     assert _row(overview, "work").mine is True
     assert _row(overview, "other").mine is False
@@ -257,7 +269,7 @@ def test_a_group_row_lists_every_repo_resolving_to_it(tmp_path: Path, mocker) ->
 
 
 @pytest.mark.parametrize(
-    ("local_group", "legacy_group", "expected_group"),
+    ("local_group", "global_group", "expected_group"),
     [("local", "old", "local"), (None, "old", None)],
 )
 def test_overview_resolves_local_credential_group(
@@ -265,7 +277,7 @@ def test_overview_resolves_local_credential_group(
     mocker,
     monkeypatch,
     local_group: str | None,
-    legacy_group: str,
+    global_group: str,
     expected_group: str | None,
 ) -> None:
     config_home = tmp_path / "config"
@@ -279,7 +291,7 @@ def test_overview_resolves_local_credential_group(
         encoding="utf-8",
     )
     cfg = _cfg(tmp_path)
-    gcfg = _gcfg(repos={"myrepo": legacy_group})
+    gcfg = _gcfg(group=global_group)
 
     overview = accounts_overview.build(CLAUDE, cfg, gcfg, _incus(mocker))
 
@@ -287,7 +299,7 @@ def test_overview_resolves_local_credential_group(
         assert _row(overview, None, "myrepo") is not None
     else:
         assert _row(overview, expected_group) is not None
-    assert _row(overview, legacy_group) is None
+    assert _row(overview, global_group) is None
 
 
 def test_an_ungrouped_repo_holder_is_its_own_row(tmp_path: Path, mocker) -> None:
@@ -314,11 +326,12 @@ def test_an_ungrouped_repo_with_no_login_is_not_a_row(tmp_path: Path, mocker) ->
     is worth showing because someone created it on purpose."""
     _no_git(mocker)
     cfg = _cfg(tmp_path, group="work")
+    _local_group(tmp_path, "myrepo", "work")
     other = tmp_path / "other"
     _write_repo(other, shared=tmp_path / "other-shared")
     _register("other", other)
 
-    overview = accounts_overview.build(CLAUDE, cfg, _gcfg(repos={"myrepo": "work"}), _incus(mocker))
+    overview = accounts_overview.build(CLAUDE, cfg, _gcfg(), _incus(mocker))
 
     assert _row(overview, None, "other") is None
 
@@ -371,12 +384,13 @@ def test_a_live_row_colliding_with_a_parked_name_takes_the_live_suffix(
     """`park` then `/login` as the same account is the documented way to hold two
     grants; the ref a script reads back has to stay the one `claude use` knows."""
     cfg = _cfg(tmp_path, group="work")
+    _local_group(tmp_path, "myrepo", "work")
     _login_in(groups.group_dir("claude", "work"), "rt-live", account=ACCOUNT_BLOCK)
     store = engine.store_dir(CLAUDE)
     store.mkdir(parents=True)
     (store / "work@corp.com#ccccdddd.json").write_text(_grant("rt-parked"), encoding="utf-8")
 
-    overview = accounts_overview.build(CLAUDE, cfg, _gcfg(repos={"myrepo": "work"}), _incus(mocker))
+    overview = accounts_overview.build(CLAUDE, cfg, _gcfg(), _incus(mocker))
 
     assert _row(overview, "work").name == "work@corp.com#ccccdddd~live"
 
@@ -387,11 +401,12 @@ def test_containers_are_unknown_when_incus_cannot_be_listed(tmp_path: Path, mock
     from jailbee.incus import IncusError
 
     cfg = _cfg(tmp_path, group="work")
+    _local_group(tmp_path, "myrepo", "work")
     _login_in(groups.group_dir("claude", "work"), "rt-work", account=ACCOUNT_BLOCK)
     incus = mocker.MagicMock()
     incus.list_containers.side_effect = IncusError("connection refused")
 
-    overview = accounts_overview.build(CLAUDE, cfg, _gcfg(repos={"myrepo": "work"}), incus)
+    overview = accounts_overview.build(CLAUDE, cfg, _gcfg(), incus)
 
     assert overview.containers_known is False
     assert _row(overview, "work").account == "work@corp.com"
@@ -411,6 +426,7 @@ def test_a_member_repo_whose_config_will_not_load_is_reported(tmp_path: Path, mo
 
 def test_rows_are_ordered_live_then_empty_then_parked(tmp_path: Path, mocker) -> None:
     cfg = _cfg(tmp_path, group="work")
+    _local_group(tmp_path, "myrepo", "work")
     _login_in(groups.group_dir("claude", "work"), "rt-work", account=ACCOUNT_BLOCK)
     groups.group_dir("claude", "zzz-empty").mkdir(parents=True)
     _login_in(groups.group_dir("claude", "alpha"), "rt-alpha")
@@ -418,7 +434,7 @@ def test_rows_are_ordered_live_then_empty_then_parked(tmp_path: Path, mocker) ->
     store.mkdir(parents=True)
     (store / "parked@corp.com.json").write_text(_grant("rt-parked"), encoding="utf-8")
 
-    overview = accounts_overview.build(CLAUDE, cfg, _gcfg(repos={"myrepo": "work"}), _incus(mocker))
+    overview = accounts_overview.build(CLAUDE, cfg, _gcfg(), _incus(mocker))
 
     assert [(r.state, r.group) for r in overview.rows] == [
         ("live", "alpha"),

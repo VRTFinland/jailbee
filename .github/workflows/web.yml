@@ -58,11 +58,10 @@ jobs:
         with:
           # frontend/package.json requires ^24.15.0 (or a supported newer line).
           node-version: "24"
-      - name: Install Qt runtime libraries
-        # The dev group's pytest-qt plugin loads Qt even for browser tests.
+      - name: Install fonts
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libegl1 libgl1 fonts-dejavu-core
+          sudo apt-get install -y --no-install-recommends fonts-dejavu-core
       - name: Install uv
         # setup-uv stopped publishing floating major tags after v7.
         uses: astral-sh/setup-uv@v7

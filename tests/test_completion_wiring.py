@@ -207,7 +207,6 @@ def test_fixed_choice_options_complete_their_values():
         ("jailbee job ls", "fmt", ["table", "json"]),
         ("jailbee snapshot ls", "fmt", ["table", "json"]),
         ("jailbee pool ls", "fmt", ["table", "json"]),
-        ("jailbee chrome-pool ls", "fmt", ["table", "json"]),
         ("jailbee disk-usage", "fmt", ["table", "json"]),
         ("jailbee config show", "layer", ["global", "repo", "local", "effective"]),
         ("jailbee new", "attach", ["shell", "tmux", "none"]),
@@ -224,9 +223,7 @@ def test_fixed_choice_options_complete_their_values():
 # The container-name guard above keys on the parameter's *shape*. These are
 # shape-agnostic: every account login, every agent name and every credential
 # group must resolve to the one generic completer, however the option or
-# argument that carries it is spelled. The legacy `jailbee claude ...` wrappers
-# are checked too — they must reuse the generic completers, not keep a
-# Claude-only copy of their own.
+# argument that carries it is spelled.
 
 
 def test_agent_options_complete_agent_names():
@@ -247,8 +244,6 @@ def test_account_refs_complete_stored_logins():
     for cmd_path in [
         "jailbee account use",
         "jailbee account rm",
-        "jailbee claude use",
-        "jailbee claude rm",
     ]:
         assert _underlying_completer(_param(cmd_path, "ref")) is complete_account, cmd_path
 
@@ -258,19 +253,12 @@ def test_credential_group_parameters_complete_groups():
 
     cases = [
         ("jailbee new", "credential_group"),
-        ("jailbee new", "claude_group"),
         ("jailbee account ls", "group"),
         ("jailbee account use", "group"),
         ("jailbee account park", "group"),
         ("jailbee account group rm", "group"),
         ("jailbee account group set", "group"),
         ("jailbee account group use", "group"),
-        ("jailbee claude ls", "group"),
-        ("jailbee claude use", "group"),
-        ("jailbee claude park", "group"),
-        ("jailbee claude group rm", "group"),
-        ("jailbee claude group set", "group"),
-        ("jailbee claude group use", "group"),
     ]
     for cmd_path, param_name in cases:
         assert _underlying_completer(_param(cmd_path, param_name)) is complete_credential_group, (

@@ -243,7 +243,7 @@ object store, so a new host commit is counted normally), **↓** shows `↓•`
 `tracking_relation` and `upstream_ref`; per-submodule line fields are
 `target_ins`/`target_del`, while commit counts remain `ahead_commits` and
 `behind_commits`. The old `ahead_diff`, `ahead_ins` and `ahead_del` names are
-retired; see [column migration](config.md#ls--dashboard--remembered-columns).
+retired; see [column migration](config.md#ls--remembered-columns).
 
 ### Sync target
 
@@ -655,9 +655,6 @@ jailbee branch --container feat-foo         # container 'feat-foo', its branch
 jailbee branch master --container feat-foo
 ```
 
-`jailbee submodule checkout` is a hidden alias kept for compatibility; it
-prints a pointer to `jailbee branch`.
-
 On the host, a BRANCH argument checks that branch out in the superproject
 first and then aligns the submodules to it — one command to jump the whole
 tree back to `master` and out again, the counterpart of `jailbee git checkout
@@ -1020,11 +1017,10 @@ and the merge/rebase/plain choice follows
 [Configuration](config.md#push)) — a prompt on a TTY, and an error naming
 the config key off one. Pass the flag in scripts.
 
-Both dashboards offer this as **"Refresh from PR head"** in the action
+The terminal dashboard offers this as **"Refresh from PR head"** in the action
 menu, on review containers only: a PR JailBee opened from the container's
 own branch has its head downstream of the container, where the refresh
-could only be a no-op. The Qt dashboard asks the action in a dialog and
-never asks for a source, because `--pr` already is one.
+could only be a no-op. It never asks for a source, because `--pr` already is one.
 
 Publish your own commits — either into the PR, or as a PR of your own:
 
@@ -1179,7 +1175,7 @@ PATs are scoped per **resource owner** (one user or one org), so repos of
 different owners need different tokens; repos of one owner may share one.
 
 Before 1.6.0 the tokens lived in a `github.api_tokens` map in `global.yaml`.
-That map still loads but is deprecated and removed in 2.0.0;
+JailBee 2.0 no longer reads that map and reports it as an error;
 `jailbee config migrate --apply` moves each entry into its repo's host-local
 file.
 
@@ -1273,8 +1269,7 @@ and not GitHub IDs. Action and inline review-comment selectors are
 With neither selector, `drop` deletes the whole manifest; removing the last
 action deletes it too. Deleting an issue `create` with `issue_ref`
 dependents is refused unless `--with-dependents` explicitly includes them.
-The outbox manager names that cascade in its one confirmation;
-Qt shows the expanded scope in its confirmation dialog. Referenced body
+The outbox manager names that cascade in its one confirmation. Referenced body
 files are retained while another pending manifest in the same store still
 uses them. Surviving JSON fields are preserved, not rebuilt from defaults.
 
@@ -1403,8 +1398,7 @@ jb outbox sent clear [--repo PREFIX] [--before DATE] [-y]
 `sent clear` only deletes local records. The terminal dashboard shows the log as
 a Sent tab in the Outbox box (`o` opens the URL in the desktop browser, or
 shows a notice over remote SSH) and as a repo-header `Sent…` timeline, where
-`†` marks destroyed or earlier incarnations of a container. The Qt outbox
-dialog has Sent and Whole repo toggles and an Open in browser button. Over
+`†` marks destroyed or earlier incarnations of a container. Over
 remote SSH, `sent ls`/`show` are limited to the repositories the SSH session may see, and `sent clear` deletes local records only for those repositories.
 
 A PR manifest normally names a PR the container owns: the one it was created
@@ -1427,9 +1421,7 @@ never sent to another repository, and `jb review apply` (the PR-only form of
 `jb outbox apply`) and `jb pr push` keep the repository lock. For issue manifests, `--foreign`
 acknowledges a different boundary: a repository outside the superproject and
 its submodules, as described [below](#targeting-the-superproject-or-a-submodule).
-The Qt
-dashboard's publication terminal asks under the plan, so it needs no flag;
-the outbox manager (`jb outbox`, and the terminal dashboard's Outbox box)
+The outbox manager (`jb outbox`, and the terminal dashboard's Outbox box)
 shows the plan and its warnings above its own choice, and choosing Publish
 there is the consent (`--foreign` is passed only then). Publication asks exactly once, under the
 plan. `jb pr push`'s post-push
@@ -1522,27 +1514,19 @@ has finished. In the
 dashboard over remote SSH a key works, and appears in the hint line, only
 when the session's policy permits its command; `outbox apply -y` is refused there, so `p` runs
 the interactive `outbox apply … --revision` through the prompt channel, asking
-under its plan without releasing the dashboard terminal. The local Qt dashboard instead opens a native non-modal tree with
-plain, read-only proposal text, Refresh and Delete selected. Qt publication
-opens a host terminal running the exact selected `outbox apply` with its
-revision; that terminal owns the authoritative approval. Launching it is
-not evidence of publication. Refresh after returning. Closing during load
-hides the dialog while its owned worker finishes; shutdown waits for workers
-rather than terminating them.
+under its plan without releasing the dashboard terminal.
 
 The terminal dashboard also offers **Clear outbox…** (`[X]`) in the container
 menu and the **N selected** list for marked containers. It always confirms
 with **No** first, even if general confirmations are disabled, showing proposal
 counts and any skipped containers. It runs the same safe local cleanup
 [described above](#clearing-outboxes); protected or changed proposals remain.
-This entry is terminal-only: it is not offered in Qt.
 
 Over remote SSH `jb outbox` is always read-only, even in unrestricted mode:
 it lists and previews, offers no delete, publish, create-PR or clear key, and
 says so on its top line. Shorthand is policy-checked as `outbox browse`; use
 explicit `outbox drop` or `outbox apply` commands for mutations, each subject
-to remote command and host-protection policy. Native Qt is not offered over
-SSH.
+to remote command and host-protection policy.
 
 `jb review apply`, `jb issue apply/resolve`, `jb pr push` and `jb submodule pr push`
 workflows remain available. `jb review apply` and `jb issue apply` are

@@ -17,7 +17,7 @@ import yaml
 from sqlmodel import Session, select
 
 from jailbee.config import Config, ConfigError
-from jailbee.constants import LEGACY_REMOVAL_VERSION
+from jailbee.constants import CONFIG_MIGRATE_REMOVAL_VERSION
 from jailbee.db import get_engine
 from jailbee.egress_proxy import PROXY_CONTAINER
 from jailbee.git import detect_upstream_remote
@@ -624,7 +624,6 @@ def _check_reserved_group_name(cfg: Config, gcfg: GlobalConfig) -> list[CheckRes
 
     configured = {
         gcfg.credentials.group,
-        *gcfg.credentials.repos.values(),
         *all_local_credential_groups(),
     }
     offending = sorted(n for n in configured if n in RESERVED_GROUP_NAMES)
@@ -672,8 +671,8 @@ def _check_pending_migrations() -> list[CheckResult]:
             "pending config migrations",
             False,
             f"{', '.join(ids)} — {'; '.join(summaries)}. Run `jailbee config migrate` "
-            f"to review, then `--apply`. Old spellings keep working until "
-            f"{LEGACY_REMOVAL_VERSION}.",
+            f"to review, then `--apply`. JailBee no longer reads these; the "
+            f"migration stays available until {CONFIG_MIGRATE_REMOVAL_VERSION}.",
         )
     ]
 
@@ -1432,24 +1431,6 @@ def run_checks(cfg: Config, incus: Incus, *, gcfg: GlobalConfig | None = None) -
     # otherwise: the first-run hint fires once and then never again.
     results.extend(_check_user_setup(gcfg))
     results.extend(_check_remote_mount_roots(gcfg))
-
-    # 11. The one surviving piece of pre-1.0 compatibility: a repo whose config
-    # still lives in `.gie/`. Everything else `gie`-era — the migrator, the
-    # console script, the /etc/hosts sentinel, the data symlink — was removed
-    # in 1.1.0, so there is no host state left to inspect and no `jailbee
-    # migrate` to recommend. This is a plain file check, which is why it sits
-    # outside the `incus_available` gate the removed version needed.
-    if (cfg.repo_root / ".gie" / "config.yaml").is_file():
-        results.append(
-            CheckResult(
-                "legacy repo config",
-                False,
-                "reading .gie/config.yaml, deprecated and removed in 2.0.0 — "
-                "run `git mv .gie .jailbee` in this repo",
-            )
-        )
-    else:
-        results.append(CheckResult("legacy repo config", True, "none"))
 
     # 12. Config-declared forwards that never got attached — the container
     # predates the entry, or an `apply` was skipped. Only meaningful when the
@@ -2248,10 +2229,8 @@ def _check_user_setup(gcfg: GlobalConfig) -> list[CheckResult]:
     is what the check actually reports on.
     """
     from jailbee.setup_command import (
-        QT_EXTRA_TITLE,
         completions_status,
         detect_shell,
-        qt_dashboard_status,
         skills_status,
     )
 
@@ -2289,12 +2268,17 @@ def _check_user_setup(gcfg: GlobalConfig) -> list[CheckResult]:
         )
     )
 
-    # `ok` regardless: the Qt dashboard is an extra nobody has to want, and
-    # `jailbee setup` cannot install it anyway (it would have to reinstall
-    # the tool jailbee is running from). Reported so its absence is not a
-    # mystery when `jb gui` refuses to start.
-    _, qt_detail = qt_dashboard_status()
-    results.append(CheckResult(name=QT_EXTRA_TITLE.lower(), ok=True, detail=qt_detail))
+    if gcfg.retired_default_command:
+        results.append(
+            CheckResult(
+                name="default_command",
+                ok=False,
+                detail=(
+                    "`default_command: gui` was removed in 2.0 and opens the dashboard — "
+                    "set `default_command: dashboard` (or `console`, `help`) in global.yaml"
+                ),
+            )
+        )
     return results
 
 
@@ -2556,8 +2540,6 @@ def _check_github(cfg: Config) -> list[CheckResult]:
             ),
         ]
 
-    from jailbee.global_config import default_global_config_path
-
     results: list[CheckResult] = []
 
     def _token_file_perms(name: str, path: Path) -> CheckResult:
@@ -2572,12 +2554,9 @@ def _check_github(cfg: Config) -> list[CheckResult]:
             )
         return CheckResult(name=name, ok=True, detail="0600")
 
-    if cfg.github.token is not None:
-        results.append(
-            _token_file_perms("github local config perms", local_config_path(cfg.container_prefix))
-        )
-    else:
-        results.append(_token_file_perms("github global.yaml perms", default_global_config_path()))
+    results.append(
+        _token_file_perms("github local config perms", local_config_path(cfg.container_prefix))
+    )
 
     token = secret.get_secret_value().strip()
     if not token:

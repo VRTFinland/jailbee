@@ -9,11 +9,6 @@ import shlex
 import shutil
 import tempfile
 import weakref
-
-# Qt widget tests run headless in CI; select the offscreen platform plugin
-# unless the environment already chose one. Harmless for non-Qt tests.
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -23,7 +18,7 @@ import pytest
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, create_engine
 
-from jailbee.config import Config, resolve_agents_raw, resolve_browsers_raw
+from jailbee.config import Config, resolve_agents_raw
 from jailbee.db import _ENGINES, _ensure_schema
 
 
@@ -42,25 +37,12 @@ def make_config(
     Extra keyword args are forwarded to ``Config.model_validate`` so callers
     can pass e.g. ``gpg={"enabled": False}`` or ``host_mounts=[...]``.
 
-    Overrides are routed through ``resolve_agents_raw`` and
-    ``resolve_browsers_raw`` first — the same normalisation ``load_config``
-    applies to YAML — so a legacy ``claude={...}`` override, a legacy
-    ``chrome={...}`` override, and a preset-backed ``agents={...}`` override
-    all resolve exactly as they would from a real config file.
-
-    The fold happens, the deprecation notice does not: ``resolve_browsers_raw``
-    is a pure fold, and the notice belongs to ``load_config_from_layers``,
-    which knows which file spelled it the old way. Were it otherwise, every
-    ``make_cfg(chrome=...)`` call would write the notice to stderr, which is
-    harmless until the first test asserts on ``capsys.readouterr().err`` and
-    finds a line no code under test produced. Tests that want the notice go
-    through a real loader (see ``test_config_browsers.py``).
+    Overrides are routed through ``resolve_agents_raw`` first — the same
+    normalisation ``load_config`` applies to YAML — so a legacy ``claude={...}``
+    override and a preset-backed ``agents={...}`` override resolve exactly as
+    they would from a real config file.
     """
-    cfg = (
-        Config.model_validate(resolve_browsers_raw(resolve_agents_raw(overrides)))
-        if overrides
-        else Config()
-    )
+    cfg = Config.model_validate(resolve_agents_raw(overrides)) if overrides else Config()
     object.__setattr__(cfg, "repo_root", repo_root)
     object.__setattr__(cfg, "default_branch", default_branch)
     object.__setattr__(cfg, "upstream_remote", upstream_remote)
@@ -657,10 +639,9 @@ def _isolate_global_config(_test_isolation_dir, monkeypatch):
 def _reset_deprecation_notices():
     """Clear the once-per-process deprecation caches between tests.
 
-    Both notices are `functools.cache`-guarded so a command that loads the
-    config several times prints them once (see
-    `config.loader._warn_legacy_chrome_block` and
-    `paths._warn_legacy_config_dir`). In one pytest process that cap spans
+    The notices are `functools.cache`-guarded so a command that loads the
+    config several times prints them once (none exists in 2.0; the hook
+    stays for the next one). In one pytest process that cap spans
     the whole session, so without this fixture the first test to fold a
     legacy block would be the only one able to assert on the line, and
     every later test would read an empty stderr — a failure whose cause is

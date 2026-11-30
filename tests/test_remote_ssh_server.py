@@ -383,7 +383,7 @@ def test_commandless_dashboard_without_pty_is_rejected(child, mocker):
     child.assert_not_awaited()
 
 
-@pytest.mark.parametrize("command", ["dashboard", "shell", "shell --repo project"])
+@pytest.mark.parametrize("command", ["dashboard", "console", "console --repo project"])
 def test_interactive_routes_require_pty(command, child, configured, repo):
     _, channel = session(command)
     assert output(channel, 1) == b"This entry point requires a PTY; retry with ssh -t.\n"
@@ -396,8 +396,8 @@ def test_interactive_routes_require_pty(command, child, configured, repo):
     ("command", "arguments", "requires_pty", "has_repo"),
     [
         ("dashboard", ("dashboard",), True, False),
-        ("shell", ("_remote-console",), True, False),
-        ("shell --repo project", ("_remote-console", "--repo", "project"), True, True),
+        ("console", ("_remote-console",), True, False),
+        ("console --repo project", ("_remote-console", "--repo", "project"), True, True),
         ("--repo project ls --all", ("ls", "--all"), False, True),
         ('--repo project new "literal ; $(value)"', ("new", "literal ; $(value)"), False, True),
     ],
@@ -498,8 +498,10 @@ def test_audit_names_commands_without_a_leading_repo(child, configured, repo, ca
 @pytest.mark.parametrize(
     "command, expected",
     [
-        ("shell", ("console", None, "console")),
-        ("shell --repo project", ("console", "project", "console")),
+        ("console", ("console", None, "console")),
+        ("console --repo project", ("console", "project", "console")),
+        ("shell", ("command", None, "shell")),
+        ("shell --repo project", ("command", "project", "shell")),
         ("shell feat --repo project", ("command", "project", "shell")),
         ("--repo project shell feat", ("command", "project", "shell")),
         ("ls --repo", ("unknown", None, None)),
@@ -540,7 +542,7 @@ def test_console_receives_the_session_effective_policy_including_overrides(child
     )
     overrides = ServeOverrides(console=True, commands_mode="full")
 
-    session("shell", term="xterm", overrides=overrides)
+    session("console", term="xterm", overrides=overrides)
 
     argv = child.await_args.args[1].argv
     assert argv[:4] == (sys.executable, "-m", "jailbee", "_remote-console")
@@ -569,7 +571,7 @@ def test_optional_pty_remains_available_to_one_shot_child(child, configured, rep
     channel.exit.assert_called_once_with(7)
 
 
-@pytest.mark.parametrize("command", ["dashboard", "shell"])
+@pytest.mark.parametrize("command", ["dashboard", "console"])
 def test_fallback_state_cwd_exists_before_interactive_child_starts(
     command, child, configured, tmp_path, mocker
 ):
@@ -590,7 +592,7 @@ def test_fallback_state_cwd_exists_before_interactive_child_starts(
 
 def test_missing_registered_repo_is_not_recreated(child, configured, repo):
     repo.rmdir()
-    _, channel = session("shell --repo project", term="xterm")
+    _, channel = session("console --repo project", term="xterm")
     assert not repo.exists()
     assert b"directory is missing" in output(channel, 1)
     channel.exit.assert_called_once_with(2)
@@ -599,7 +601,7 @@ def test_missing_registered_repo_is_not_recreated(child, configured, repo):
 
 def test_route_rejection_uses_crlf_when_a_pty_was_negotiated(child, configured):
     """Same CRLF fix, exercised on a rejection message rather than help text."""
-    _, channel = session("shell --repo missing", term="xterm")
+    _, channel = session("console --repo missing", term="xterm")
     assert output(channel, 1) == b"unknown registered repo: missing\r\n"
     channel.exit.assert_called_once_with(2)
 
@@ -1555,13 +1557,13 @@ def test_startup_does_not_call_a_gui_launcher_refused_when_gui_is_on(listener, c
     config = RemoteSSHConfig(
         exec=True,
         rdp=True,
-        commands=RemoteCommandPolicy(mode="allowlist", allow=["ls", "chrome", "gui"]),
+        commands=RemoteCommandPolicy(mode="allowlist", allow=["ls", "chrome", "init"]),
     )
 
     with caplog.at_level(logging.INFO, logger=server.__name__):
         asyncio.run(server.serve_async(config))
 
-    assert "allowlisted but refused while host restrictions are on: gui" in caplog.text
+    assert "allowlisted but refused while host restrictions are on: init" in caplog.text
 
 
 def test_startup_reports_network_widening_when_on(listener, caplog, monkeypatch):
@@ -2392,3 +2394,10 @@ def test_the_files_override_beats_the_command_policy() -> None:
         ServeOverrides(files=True),
     )
     assert merged.files_enabled() is True
+
+
+def test_legacy_shell_request_is_refused_naming_console(child, configured, repo):
+    _, channel = session("shell", term="xterm")
+    assert b"`shell` was removed in 2.0; use `console`" in output(channel, 1)
+    channel.exit.assert_called_once_with(2)
+    child.assert_not_awaited()

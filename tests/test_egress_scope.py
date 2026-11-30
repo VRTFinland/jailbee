@@ -91,9 +91,7 @@ def test_adding_entry_rejects_explicit_local_empty_reset(tmp_path, monkeypatch):
     assert path.read_text() == "egress_allow: []\n"
 
 
-def test_effective_entries_include_legacy_rows_during_transition(
-    make_cfg, db_session, frozen_now, tmp_path
-):
+def test_effective_entries_ignore_legacy_rows_since_2_0(make_cfg, db_session, frozen_now, tmp_path):
     from jailbee.db.models import EgressOverride
 
     cfg = make_cfg(tmp_path / "myrepo").model_copy(update={"egress_allow": ["c.org"]})
@@ -102,8 +100,7 @@ def test_effective_entries_include_legacy_rows_during_transition(
     )
     db_session.commit()
     entries = egress_scope.effective_repo_entries(cfg, db_session)
-    assert entries[0] == "c.org"
-    assert "old.org" in entries
+    assert entries == ["c.org"]
 
 
 def test_classify_labels_config_local_and_legacy(
@@ -226,7 +223,7 @@ def test_extra_acl_name_is_deterministic():
     assert egress_scope.extra_acl_name(long) == egress_scope.extra_acl_name(long)
 
 
-def test_effective_repo_entries_appends_overrides_after_config(
+def test_effective_repo_entries_leave_out_unmigrated_rows(
     db_session, make_cfg, tmp_path, frozen_now
 ):
     cfg = make_cfg(tmp_path / "myrepo", egress_allow=["github.com"])
@@ -234,15 +231,11 @@ def test_effective_repo_entries_appends_overrides_after_config(
 
     entries = egress_scope.effective_repo_entries(cfg, db_session)
 
-    assert entries[0] == "github.com"
-    assert "nexus.corp:443" in entries
+    assert entries == ["github.com"]
 
 
-def test_effective_repo_entries_dedupes_an_override_already_in_config(
-    db_session, make_cfg, tmp_path, frozen_now
-):
-    cfg = make_cfg(tmp_path / "myrepo", egress_allow=["github.com"])
-    _add_legacy_extra(db_session, cfg.container_prefix, "github.com", now=frozen_now)
+def test_effective_repo_entries_drop_duplicate_config_entries(db_session, make_cfg, tmp_path):
+    cfg = make_cfg(tmp_path / "myrepo", egress_allow=["github.com", "github.com"])
 
     assert egress_scope.effective_repo_entries(cfg, db_session).count("github.com") == 1
 

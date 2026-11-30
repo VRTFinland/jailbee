@@ -1,4 +1,4 @@
-"""Column-selection config model and its `ls:` / `dashboard:` block helpers."""
+"""Column-selection config model and its `ls:` block helpers."""
 
 from __future__ import annotations
 
@@ -60,66 +60,15 @@ class ColumnConfig(BaseModel):
     )
 
 
-# Repo-layer default for both `Config.ls` and `Config.dashboard`. Unlike the
-# global layer — where `GlobalConfig.dashboard`'s default already carries
-# `DASHBOARD_DEFAULT_HIDE` (see `global_config._DASHBOARD_DEFAULT`) — a
-# repo's own block defaults to a plain, unset `ColumnConfig`; the
-# dashboard-hide default is applied later, when `jailbee.dashboard.columns.seed_view_state`
-# reads the global block into a front-end's `view_prefs` row. So both repo
-# fields share one default here. Used by `load_config`'s sanitize
+# Repo-layer default for `Config.ls`, used by `load_config`'s sanitize
 # short-circuit.
 _COLUMN_DEFAULT = ColumnConfig()
 
-
-# Column-name aliases from the Claude-specific era of the credential-group
-# column. The canonical name is `group`; a config block or an explicit
-# `--fields` string spelling either alias is normalized before it is
-# validated or rendered, so `claude_group` (the name shipped before the
-# rename) and the short `claude` both keep working.
-_LS_FIELD_ALIASES: dict[str, str] = {
-    "claude": "group",
-    "claude_group": "group",
-}
 
 RETIRED_DIFF_FIELD_NOTICE = (
     "'ahead_diff' was retired; use 'target_diff' for the live host-target tree diff "
     "or `jailbee git diff --incoming` for the former contribution diff"
 )
-
-
-def canonical_ls_field(name: str) -> str:
-    """`name` with a legacy credential-group alias normalized to `group`."""
-    return _LS_FIELD_ALIASES.get(name, name)
-
-
-def canonical_ls_fields_spec(spec: str | None) -> str | None:
-    """Normalize the comma-separated names in an explicit `--fields` string.
-
-    ``None`` passes through, as does a string already naming only canonical
-    columns; the result is what ``table_format.emit`` parses.
-    """
-    if spec is None:
-        return None
-    return ",".join(canonical_ls_field(part.strip()) for part in spec.split(",") if part.strip())
-
-
-def canonicalize_column_config(block: ColumnConfig) -> ColumnConfig:
-    """`block` with legacy field aliases rewritten to canonical names.
-
-    Returns ``block`` itself when it names no alias, so the caller's
-    ``model_fields_set`` — and thus the repo-vs-global merge in
-    ``Config._effective_columns`` — is untouched for the common case.
-    """
-    fields = None if block.fields is None else [canonical_ls_field(n) for n in block.fields]
-    hide = [canonical_ls_field(n) for n in block.hide]
-    if fields == block.fields and hide == block.hide:
-        return block
-    updates: dict[str, object] = {}
-    if fields != block.fields:
-        updates["fields"] = fields
-    if hide != block.hide:
-        updates["hide"] = hide
-    return block.model_copy(update=updates)
 
 
 def _known_ls_field_names() -> set[str]:
@@ -137,7 +86,7 @@ def _known_ls_field_names() -> set[str]:
 
 
 def validate_column_blocks(blocks: Sequence[tuple[str, ColumnConfig]]) -> list[str]:
-    """Return human-readable problems in `ls:` / `dashboard:` column blocks.
+    """Return human-readable problems in `ls:` column blocks.
 
     Used wherever a column typo should be *reported as an error*:
     ``Config.validate_runtime`` for a repo's ``.jailbee/config.yaml``, and
@@ -164,16 +113,14 @@ def validate_column_blocks(blocks: Sequence[tuple[str, ColumnConfig]]) -> list[s
                 f"name at least one column"
             )
         seen: set[str] = set()
-        for raw_name in block.fields or []:
-            name = canonical_ls_field(raw_name)
+        for name in block.fields or []:
             if name in seen:
                 issues.append(
                     f"{block_name}: duplicate field {name!r} in fields; "
                     f"each column may be named once"
                 )
             seen.add(name)
-        for raw_name in list(block.fields or []) + list(block.hide):
-            name = canonical_ls_field(raw_name)
+        for name in list(block.fields or []) + list(block.hide):
             if name not in known:
                 issues.append(
                     f"{block_name}: {RETIRED_DIFF_FIELD_NOTICE}"
@@ -186,7 +133,7 @@ def validate_column_blocks(blocks: Sequence[tuple[str, ColumnConfig]]) -> list[s
 def sanitize_column_blocks(
     blocks: Sequence[tuple[str, ColumnConfig]],
 ) -> tuple[dict[str, ColumnConfig], list[str]]:
-    """Recover from problems in `ls:` / `dashboard:` blocks instead of rejecting them.
+    """Recover from problems in `ls:` blocks instead of rejecting them.
 
     Companion to ``validate_column_blocks``: same three problems, same
     "which names are real" data, opposite remedy. Used both by
@@ -235,7 +182,7 @@ def sanitize_column_blocks(
 
         hide: list[str] = []
         for raw_name in block.hide:
-            name = canonical_ls_field(raw_name)
+            name = raw_name
             if name in known:
                 hide.append(name)
             else:
@@ -262,7 +209,7 @@ def sanitize_column_blocks(
             seen: set[str] = set()
             cleaned: list[str] = []
             for raw_name in block.fields:
-                name = canonical_ls_field(raw_name)
+                name = raw_name
                 if name not in known:
                     warnings.append(
                         f"{block_name}.fields: {RETIRED_DIFF_FIELD_NOTICE}; ignored"
