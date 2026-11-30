@@ -578,3 +578,41 @@ def test_remote_dashboard_action_audit_record_carries_the_ssh_client(mocker, tmp
 
     assert records[0]["transport"] == "ssh"
     assert records[0]["client"] == "SHA256:abc"
+
+
+def test_terminal_dismissal_goes_to_the_state_service_for_each_finished_entry(mocker, tmp_path):
+    """The service resolves an entry's notification when it is told of the
+    dismissal, so the terminal must send every dismissed entry there."""
+    from jailbee.dashboard.model import RepoTarget
+    from jailbee.dashboard.tui.session import QUEUE_DISMISS_FINISHED, PickerEntry
+
+    session, terminal = bare_session(mocker, [_group(tmp_path)])
+
+    def run(runs, done, progress=None):
+        def failing(argv, *, on_output, **kwargs):
+            raise RuntimeError("boom")
+
+        done(drunner.run_actions(runs, run=failing))
+
+    terminal.run_actions = run
+    for label in ("one", "two", "three"):
+        session.run_action(RepoTarget(tmp_path, None), ["ls"], style="output", label=label)
+    ids = [entry.id for entry in session.queue]
+    assert len(ids) == 3
+
+    class Client:
+        def __init__(self):
+            self.dismissed: list[int] = []
+
+        def action_entries(self):
+            return {entry_id: object() for entry_id in ids}
+
+        def dismiss_action(self, entry_id):
+            self.dismissed.append(entry_id)
+
+    session.client = Client()
+    session._queue_chosen(session.queue_entry_picker(ids[0]), PickerEntry("Dismiss", "dismiss", "d"))
+    assert session.client.dismissed == [ids[0]]
+    session._queue_chosen(session.queue_picker(), PickerEntry("All", QUEUE_DISMISS_FINISHED, "x"))
+    assert sorted(session.client.dismissed) == sorted(ids)
+    assert len(session.queue) == 0
