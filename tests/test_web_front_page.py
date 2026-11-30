@@ -23,6 +23,7 @@ from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.dashboard import format as dfmt
 from jailbee.dashboard.columns import default_columns, visible_fields
 from jailbee.db import get_engine
+from jailbee.global_config import PromptCacheTtl
 from jailbee.remote_ssh.repo_scope import RemoteRepoScope
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
@@ -995,7 +996,7 @@ def test_the_page_updates_on_each_snapshot(
 
 
 def _cache_cards(
-    sessions: list[tuple[str | None, float]], rules: tuple[object, ...] = ()
+    sessions: list[tuple[str | None, float]], rules: tuple[PromptCacheTtl, ...] = ()
 ) -> list[dict[str, Any]]:
     """Card sessions for one container whose sessions used ``model`` ``age`` seconds ago.
 
@@ -1005,15 +1006,18 @@ def _cache_cards(
     from jailbee.web.view import front_page_view
 
     marks = tuple(
-        SessionMark("idle", session_id=f"s{i}", last_event_at=START - timedelta(seconds=age),
-                    model=model)
+        SessionMark(
+            "idle", session_id=f"s{i}", last_event_at=START - timedelta(seconds=age), model=model
+        )
         for i, (model, age) in enumerate(sessions)
     )
     summary = AgentSummary("claude", "idle", None, None, len(marks), sessions=marks)
     group = repo_group("alpha", container("alpha-one", agent_status=(summary,)))
-    annotate_cache_ttl([group], rules)  # type: ignore[arg-type]
+    annotate_cache_ttl([group], rules)
     row = front_page_view(snapshot_of(group), RemoteRepoScope(frozenset()), START)
-    by_id = {s["session_id"]: s for s in row.repos[0].containers[0].model_dump()["card"]["sessions"]}
+    by_id = {
+        s["session_id"]: s for s in row.repos[0].containers[0].model_dump()["card"]["sessions"]
+    }
     return [by_id[f"s{i}"] for i in range(len(marks))]
 
 
@@ -1053,8 +1057,6 @@ def test_card_session_cache_state_follows_the_model_ttl(
 
 
 def test_configured_cache_ttl_rows_win_in_order_before_the_defaults() -> None:
-    from jailbee.global_config import PromptCacheTtl
-
     rules = (
         PromptCacheTtl(match="claude-opus-*", minutes=60),
         PromptCacheTtl(match="claude-*", minutes=10),

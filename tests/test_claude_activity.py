@@ -1026,9 +1026,16 @@ def test_the_latest_real_model_is_recorded_and_synthetic_or_unknown_records_igno
     paths = ActivityPaths(transcript, tmp_path / "subagents")
     lines = [
         _real_record("claude-opus-4-1-20250805", stamp="2026-11-30T10:00:00.000Z"),
-        json.dumps({"type": "user", "timestamp": "2026-11-30T10:00:01.000Z",
-                    "message": {"role": "user", "content": [
-                        {"type": "tool_result", "tool_use_id": "t", "content": "x"}]}}),
+        json.dumps(
+            {
+                "type": "user",
+                "timestamp": "2026-11-30T10:00:01.000Z",
+                "message": {
+                    "role": "user",
+                    "content": [{"type": "tool_result", "tool_use_id": "t", "content": "x"}],
+                },
+            }
+        ),
         _real_record("claude-sonnet-4-5-20250929", stamp="2026-11-30T10:00:02.000Z"),
         json.dumps({"type": "summary", "summary": "s", "leafUuid": "u"}),
         json.dumps({"type": "file-history-snapshot", "messageId": "m", "snapshot": {}}),
@@ -1051,8 +1058,10 @@ def test_a_transcript_without_a_real_reply_has_no_model(tmp_path: Path) -> None:
     transcript = _transcript(tmp_path)
     paths = ActivityPaths(transcript, tmp_path / "subagents")
     transcript.write_text(
-        _real_record("<synthetic>", stamp="2026-11-30T10:00:04.000Z") + "\n"
-        + _real_record(42, stamp="2026-11-30T10:00:05.000Z") + "\n"
+        _real_record("<synthetic>", stamp="2026-11-30T10:00:04.000Z")
+        + "\n"
+        + _real_record(42, stamp="2026-11-30T10:00:05.000Z")
+        + "\n"
     )
 
     activity = ca.read_activity(paths, now=2_000_000_000.0)

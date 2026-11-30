@@ -20,8 +20,8 @@ from rich.text import Text
 
 from jailbee.dashboard.columns import default_columns, nonempty_columns, visible_fields
 from jailbee.dashboard.fork_tree import fork_layout
-from jailbee.dashboard.prompt_cache import session_cache
 from jailbee.dashboard.format import RECENT_IDLE, row_phase
+from jailbee.dashboard.prompt_cache import session_cache
 from jailbee.dashboard.sorting import DEFAULT_SORT, sort_groups
 from jailbee.dashboard.system_bar import host_segments
 from jailbee.dashboard.visibility import filter_repo_groups, visible_repo_groups

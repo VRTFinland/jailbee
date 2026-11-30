@@ -7704,8 +7704,9 @@ def test_dashboard_agent_compact_cell_marks_a_cooling_or_cold_prompt_cache():
             ip=None,
             memory_limit=None,
             repo="myrepo",
-            agent_status=(AgentSummary("claude", marks[0].state, None, None, len(marks),
-                                       sessions=marks),),
+            agent_status=(
+                AgentSummary("claude", marks[0].state, None, None, len(marks), sessions=marks),
+            ),
         )
         return dashboard_cell(spec, c, now)
 
