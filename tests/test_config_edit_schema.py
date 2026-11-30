@@ -292,11 +292,9 @@ def test_build_specs_covers_every_config_leaf():
     adds one more: 108 + 1 = 109. `container.tmpfs` (`enabled`, `size`) adds two:
     109 + 2 = 111. The host-level `orchestration` block (`profiles`,
     `default_profile`) brings the global model to 54 leaves.
-    `remote.ssh.orchestration` makes 55. The host and repo
-    `orchestration.default_runner` submodel adds its `agent`, `profile`, and
-    `model` leaves to GlobalConfig, bringing it to 58; these are editable
-    individually at each layer, with save-time validation enforcing Runner's
-    cross-field constraints.
+    `remote.ssh.orchestration` makes 55. `agents.default_runner` is editable
+    as its `agent`, `profile` and `model` leaves at each layer, with save-time
+    validation enforcing Runner's cross-field constraints.
     """
     from jailbee.config_edit.schema import build_specs
 
@@ -311,8 +309,9 @@ def test_build_specs_covers_every_config_leaf():
     # Upload settings add four editable fields. Replacing remote.web.files' bool
     # with four file-reader settings adds three leaves: 79 + 3 = 82.
     # `dashboard.notifications` adds enabled, method, osc9 and types: 86.
+    # Removing the host `orchestration.default_runner` drops its three leaves: 83.
     specs = build_specs(GlobalConfig)
-    assert len(specs) == 86
+    assert len(specs) == 83
     assert {s.path for s in specs if s.path[:3] == ("remote", "web", "files")} == {
         ("remote", "web", "files", "enabled"),
         ("remote", "web", "files", "max_view_mib"),
@@ -861,9 +860,9 @@ def test_runner_config_is_editable_as_fields_in_each_layer():
     from jailbee.config_edit.schema import FieldKind, global_specs, local_specs, repo_specs
 
     expected = {
-        ("orchestration", "default_runner", "agent"): FieldKind.CHOICE,
-        ("orchestration", "default_runner", "profile"): FieldKind.STR,
-        ("orchestration", "default_runner", "model"): FieldKind.STR,
+        ("agents", "default_runner", "agent"): FieldKind.CHOICE,
+        ("agents", "default_runner", "profile"): FieldKind.STR,
+        ("agents", "default_runner", "model"): FieldKind.STR,
     }
     for specs in (repo_specs(), global_specs(), local_specs()):
         by_path = {spec.path: spec for spec in specs}

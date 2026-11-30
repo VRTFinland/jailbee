@@ -1,17 +1,12 @@
-"""Existing web policy booleans survive the file-reader configuration upgrade."""
+"""`remote.web.files` is a block; the never-released boolean form is rejected."""
 
 import pytest
+from pydantic import ValidationError
 
 from jailbee.config.models_remote import RemoteWebConfig
 
 
 @pytest.mark.parametrize("enabled", [False, True])
-def test_legacy_files_boolean_keeps_explicit_policy(enabled):
-    original = {"files": enabled}
-    with pytest.warns(FutureWarning, match=r"remote\.web\.files.*enabled"):
-        config = RemoteWebConfig.model_validate(original)
-    assert config.files.enabled is enabled
-    assert config.files.max_view_mib == 2
-    assert config.files.max_download_mib == 50
-    assert config.files.max_dir_entries == 2000
-    assert original == {"files": enabled}
+def test_boolean_files_is_rejected(enabled):
+    with pytest.raises(ValidationError, match=r"files"):
+        RemoteWebConfig.model_validate({"files": enabled})

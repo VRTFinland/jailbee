@@ -229,10 +229,6 @@ class OrchestrationHostConfig(BaseModel):
         default=None, description="Profile applied when none is named; must be a key of `profiles`."
     )
 
-    default_runner: Runner | None = Field(
-        default=None, description="Preferred runner for spawned children."
-    )
-
     @field_validator("profiles")
     @classmethod
     def _names_valid(cls, v: dict[str, OrchestrationProfile]) -> dict[str, OrchestrationProfile]:
@@ -351,10 +347,6 @@ class RepoOrchestration(BaseModel):
         default=None, description="`false` forbids handing loose network to children in this repo."
     )
 
-    default_runner: Runner | None = Field(
-        default=None, description="Preferred runner for spawned children of this repo."
-    )
-
     @field_validator("egress")
     @classmethod
     def _egress_valid(cls, v: list[str] | None) -> list[str] | None:
@@ -414,9 +406,7 @@ def build_view(
 ) -> OrchestrationView:
     """Merge global and host-local blocks; local profiles replace global ones by name.
 
-    The default runner layers local -> repo -> global; within a layer the
-    `agents.default_runner` key beats its deprecated alias
-    `orchestration.default_runner`.
+    The default runner (`agents.default_runner`) layers local -> repo -> global.
 
     Raises `ValueError` when the resulting default names no profile.
     """
@@ -429,17 +419,12 @@ def build_view(
             default = local.default_profile
     if default is not None and default not in profiles:
         raise ValueError(f"default_profile {default!r} is not in `profiles`")
-    local_alias = (
-        local.default_runner
-        if local is not None and "default_runner" in local.model_fields_set
-        else None
-    )
     runner: Runner | None = None
     source: DefaultRunnerSource | None = None
     layered: tuple[tuple[DefaultRunnerSource, Runner | None], ...] = (
-        ("local", agents.local or local_alias),
-        ("repo", agents.repo or repo.default_runner),
-        ("global", agents.host or host.default_runner),
+        ("local", agents.local),
+        ("repo", agents.repo),
+        ("global", agents.host),
     )
     for layer, candidate in layered:
         if candidate is not None:

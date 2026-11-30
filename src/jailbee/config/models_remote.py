@@ -3,7 +3,6 @@ from __future__ import annotations
 import ipaddress
 import os
 import re
-import warnings
 from collections.abc import Mapping
 from pathlib import Path
 from typing import ClassVar, Literal, Self
@@ -461,19 +460,6 @@ class RemoteWebConfig(_RemotePolicyBase):
         default_factory=RemoteWebFilesConfig,
         description="Read-only container file settings and limits.",
     )
-
-    @field_validator("files", mode="before")
-    @classmethod
-    def _legacy_files_boolean(cls, value: object) -> object:
-        if isinstance(value, bool):
-            warnings.warn(
-                "remote.web.files as a boolean is deprecated; use "
-                "remote.web.files.enabled instead.",
-                FutureWarning,
-                stacklevel=2,
-            )
-            return {"enabled": value}
-        return value
 
     @field_validator("listen")
     @classmethod
