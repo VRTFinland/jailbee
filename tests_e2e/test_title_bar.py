@@ -124,6 +124,8 @@ def test_settings_overlay_header_stays_topmost_and_opaque_when_scrolled(
     open_settings_overlay(page)
     dialog = page.get_by_role("dialog", name="Settings")
     expect(dialog).to_be_visible()
+    # The slide-in animation moves the header sideways; measure once it has settled.
+    dialog.evaluate("el => Promise.all(el.getAnimations().map((a) => a.finished))")
     dialog.evaluate("el => { el.scrollTop = 600 }")
     assert dialog.evaluate("el => el.scrollTop") > 100
     result = dialog.evaluate(
