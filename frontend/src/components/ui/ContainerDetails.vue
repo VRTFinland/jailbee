@@ -7,6 +7,7 @@ import {compactNumber} from "./context"
 import {agentStatus, exactAge} from "./status"
 import {tokenRates} from "./tokenRate"
 import {computed} from "vue"
+import {looseLabel, mountLabel} from "./exceptions"
 const props = defineProps<{details: ContainerDetailsView; fields?: string[] | null}>()
 /** Each section is addressable (`data-section`, and an id per container), so a
  * caller can open the side panel at one. */
@@ -51,6 +52,16 @@ const rates = computed(() => tokenRates(props.details.history))
             <template v-if="shows('warnings')"><p v-for="warning in details.card.warnings" :key="warning.kind">{{ warning.label }}</p></template>
             <p v-if="shows('network')">Network: {{ details.card.network ?? 'unknown' }}</p>
         </section>
+        <section v-if="details.card.exceptions" :id="sectionId('exceptions')" data-section="exceptions" class="exceptions">
+            <h4>Exceptions</h4>
+            <p>Network: {{ details.card.exceptions.loose ? `loose, ${looseLabel(details.card.exceptions)}` : 'strict' }}</p>
+            <div :id="sectionId('mounts')" data-section="mounts">
+                <p v-if="!details.card.exceptions.mounts.length">Mounts: none</p>
+                <template v-else><p>Mounts:</p><ul><li v-for="mount in details.card.exceptions.mounts" :key="mount.kind" :data-level="mount.level"><span class="mount-letter">{{ mount.letter }}</span> {{ mountLabel(mount) }}</li></ul></template>
+            </div>
+            <p v-if="!details.card.exceptions.egress.length">Extra egress: none</p>
+            <div v-else data-egress><p>Extra egress:</p><ul><li v-for="entry in details.card.exceptions.egress" :key="entry">{{ entry }}</li></ul></div>
+        </section>
         <section v-if="shows('metadata')" :id="sectionId('metadata')" data-section="metadata">
             <p>Mode: {{ details.mode }}</p>
             <p>Uptime: {{ age(details.uptime_seconds) }} · Base image: {{ details.base_image ?? 'unknown' }}</p>
@@ -66,6 +77,8 @@ p { margin: var(--md-space-8) 0; overflow-wrap: anywhere; }
 .cache { color: var(--md-on-surface-variant); }
 .cache[data-cache="cooling"] > span { color: var(--md-cache-cooling); }
 .cache[data-cache="cold"] > span { color: var(--md-cache-cold); }
+.exceptions .mount-letter { font-family: var(--md-font-mono); font-weight: var(--md-type-emphasis-weight); }
+.exceptions [data-level="off"] .mount-letter { font-weight: normal; }
 ul { margin: 0; padding-left: var(--md-space-16); }
 a { display: inline-flex; align-items: center; min-height: var(--md-target-row); color: var(--md-primary); }
 </style>

@@ -1120,7 +1120,8 @@ def test_card_exceptions_carry_bounded_and_unbounded_loose_network() -> None:
     assert unbounded["loose"] is True
     assert unbounded["loose_seconds_left"] is None
     # A stale deadline on a strict container is no exception.
-    assert _exceptions(network="strict", loose_until=START + timedelta(hours=1))["loose"] is False
+    stale = _exceptions(network="strict", loose_until=START + timedelta(hours=1))
+    assert (stale["loose"], stale["loose_seconds_left"]) == (False, None)
 
 
 def test_card_exceptions_list_mounts_with_the_terminal_letters_and_ttl_levels() -> None:
