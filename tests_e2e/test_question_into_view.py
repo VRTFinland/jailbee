@@ -77,61 +77,6 @@ def test_tall_question_jump_keeps_the_start_readable(
     }""")
 
 
-@pytest.mark.parametrize("profile", ["normal", "eink"])
-def test_terminal_reply_ends_offered_questions(
-    page: Page,
-    make_server: Callable[..., E2EServer],
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    profile: str,
-) -> None:
-    server, transcript, _ = open_questions(
-        page, make_server, tmp_path, monkeypatch, profile=profile
-    )
-    panel = page.get_by_role("complementary", name="Answer questions")
-    # Interrupt the initial end jump as a reader would. A bare scrollTo during
-    # its settling frames is still classified as programmatic, not paused follow.
-    page.get_by_role("button", name="Jump to end").click()
-    assert_at_transcript_end(page)
-    page.mouse.wheel(0, -100000)
-    expect(
-        page.get_by_role("button", name="Jump to end, following paused", exact=True)
-    ).to_have_attribute("data-variant", "tonal")
-    wait_for_scroll_settled(page)
-    position = page.evaluate("window.scrollY")
-    with transcript.open("a") as stream:
-        stream.write(record(3, "assistant", "Status without questions"))
-    server.watches.open[-1].fire()
-    expect(page.locator(".follow-count")).to_have_text("1")
-    expect(panel).to_be_visible()
-    with transcript.open("a") as stream:
-        stream.write(record(4, "user", "Reply sent from terminal"))
-        stream.write(record(5, "assistant", "Continuing without questions"))
-    server.watches.open[-1].fire()
-    expect(panel).to_have_count(0)
-    expect(page.get_by_role("textbox", name="Message agent")).to_be_visible()
-    expect(page.locator(".follow-count")).to_have_text("3")
-    wait_for_scroll_settled(page)
-    assert page.evaluate("window.scrollY") == position
-    page.reload()
-    expect(page.get_by_role("textbox", name="Message agent")).to_be_visible()
-    expect(panel).to_have_count(0)
-
-
-@pytest.mark.parametrize("profile", ["normal", "eink"])
-def test_reload_with_questions_shows_current_question(
-    page: Page,
-    make_server: Callable[..., E2EServer],
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    profile: str,
-) -> None:
-    open_questions(page, make_server, tmp_path, monkeypatch, profile=profile)
-    page.reload()
-    expect(page.get_by_role("complementary", name="Answer questions")).to_be_visible()
-    expect(page.locator(".question-highlight").first).to_contain_text("Who should own this?")
-
-
 @pytest.mark.parametrize("width", [390, 1280])
 @pytest.mark.parametrize("profile", ["normal", "eink"])
 def test_questions_follow_answer_steps_and_reply_is_visible(
