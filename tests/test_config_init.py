@@ -296,12 +296,13 @@ def test_global_template_round_trips_through_load_config(tmp_path, monkeypatch, 
     """Rendered global template must parse cleanly (no retired keys)."""
     import yaml as yaml_mod
 
-    from jailbee.config import _build_config_from_dict, _check_retired_keys, _split_host_keys
+    from jailbee.config import _build_config_from_dict, _split_host_keys
+    from jailbee.config.retired import retired_hits
 
     mocker.patch("jailbee.config.loader.detect_default_branch", return_value="main")
     text = render_global_template()
     raw = yaml_mod.safe_load(text)
-    _check_retired_keys(raw)  # must not raise
+    assert retired_hits(raw, layer="global", file="template") == []
 
     # Host-level keys (`credentials`, `ls`, `dashboard`, ...) never
     # reach the Config layer: `load_config` splits them off before merging,
