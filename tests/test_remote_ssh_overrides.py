@@ -175,3 +175,37 @@ def test_files_override_is_reported_in_the_summary() -> None:
         "overrides (not from global.yaml): files=on"
     )
     assert not ServeOverrides(files=False).is_empty()
+
+
+@pytest.mark.parametrize(
+    ("entry", "replacement"),
+    [
+        ("gui", "jb dashboard"),
+        ("net install", "jb setup --yes --only timer"),
+        ("net unregister", "jb repo rm"),
+    ],
+)
+def test_retired_allow_entry_names_its_replacement(tmp_path, entry, replacement) -> None:
+    from jailbee.global_config import load_global_config
+
+    path = tmp_path / "global.yaml"
+    path.write_text(
+        f"remote:\n  ssh:\n    commands:\n      mode: allowlist\n      allow: ['{entry}']\n"
+    )
+    with pytest.raises(ConfigError) as excinfo:
+        load_global_config(path)
+    text = str(excinfo.value)
+    assert f"unknown remote Jailbee command path(s): {entry}" in text
+    assert f"use `{replacement}" in text
+
+
+def test_unknown_allow_entry_gets_no_replacement_hint(tmp_path) -> None:
+    from jailbee.global_config import load_global_config
+
+    path = tmp_path / "global.yaml"
+    path.write_text(
+        "remote:\n  ssh:\n    commands:\n      mode: allowlist\n      allow: ['git explode']\n"
+    )
+    with pytest.raises(ConfigError) as excinfo:
+        load_global_config(path)
+    assert "removed in 2.0" not in str(excinfo.value)

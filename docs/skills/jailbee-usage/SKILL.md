@@ -834,10 +834,11 @@ membership are worth warning a user about:
 Neither is reversible by jailbee, and neither can be run from inside a
 container — there is no `jb` binary there.
 
-`github.api_tokens` and `credentials.repos` in `global.yaml`, and repo-scoped
-egress rows in `state.sqlite`, are no longer read in 2.0: a command that loads
-the config fails (exit 1) naming them until `jailbee config migrate` has moved
-them. It is a dry run by default; review the diff, then pass `--apply`.
+`github.api_tokens` and `credentials.repos` in `global.yaml` are no longer read
+in 2.0; repo-scoped egress rows in `state.sqlite` are still applied until
+migrated (2.1.0 removes them). A command that loads the config fails (exit 1)
+naming them until `jailbee config migrate` has moved them; `jailbee doctor`
+still runs and lists them. It is a dry run by default; review the diff, then pass `--apply`.
 Conflicts are left in place for manual resolution. The three moves are removed
 in 2.1.0.
 

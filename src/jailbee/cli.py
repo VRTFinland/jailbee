@@ -4413,6 +4413,7 @@ if TYPE_CHECKING:
     from jailbee.config.models_agents import AutostartStep
     from jailbee.config.models_behaviour import FfPolicy, TagPolicy
     from jailbee.config.models_remote import RemotePolicy
+    from jailbee.config.retired import RetiredHit
     from jailbee.dashboard.columns import TableWindow
     from jailbee.db.models import BackgroundJob
     from jailbee.docker_seed import SeedOutcome
@@ -11505,7 +11506,7 @@ def base_usage_cmd(
 # ---- Registry mirror commands ----
 
 
-def _load_or_exit(config_path: Path | None) -> "Config":
+def _load_or_exit(config_path: Path | None, *, refuse_egress_rows: bool = True) -> "Config":
     """Load config or exit cleanly with error.
 
     A typo'd column name in the repo's own ``ls``/``dashboard`` blocks is a
@@ -11523,8 +11524,13 @@ def _load_or_exit(config_path: Path | None) -> "Config":
     does not exist stays an error: that is a typo, not an invitation to
     synthesize. `scratch.enabled: false` restores the previous behaviour, via
     the `ConfigNotFoundError` the loader still raises.
+
+    Unmigrated repo-scope egress rows in state.sqlite exit 1 too, listed in the
+    same report as any retired keys. `refuse_egress_rows=False` loads past them
+    for `jb doctor`, whose own check reports them.
     """
     from jailbee.config import SCRATCH_ORIGIN_SUFFIX, load_repo_config
+    from jailbee.config.retired import RetiredConfigError
 
     try:
         path = _resolve_config_path_or_none(config_path)
@@ -11534,6 +11540,10 @@ def _load_or_exit(config_path: Path | None) -> "Config":
         else:
             cfg = load_config(path)
             label = str(path)
+    except RetiredConfigError as e:
+        rows = _legacy_egress_hits(e.prefix) if e.prefix and refuse_egress_rows else []
+        error_plain(str(RetiredConfigError([*e.hits, *rows]) if rows else e))
+        raise typer.Exit(1) from e
     except ConfigError as e:
         # `error_plain`: a validator message can carry square brackets — the
         # `host_ports` name rule quotes the regex `[a-z0-9][a-z0-9-]*` — and
@@ -11541,7 +11551,8 @@ def _load_or_exit(config_path: Path | None) -> "Config":
         # rule the message exists to state.
         error_plain(str(e))
         raise typer.Exit(1) from e
-    _refuse_legacy_egress_rows(cfg.container_prefix)
+    if refuse_egress_rows:
+        _refuse_legacy_egress_rows(cfg.container_prefix)
     for w in cfg.column_warnings():
         warn(f"{label}: {w}")
     return cfg
@@ -11550,26 +11561,35 @@ def _load_or_exit(config_path: Path | None) -> "Config":
 def _refuse_legacy_egress_rows(prefix: str) -> None:
     """Exit 1 while this repo still has repo-scope egress rows in state.sqlite.
 
-    2.0 no longer applies them, and applying a smaller allowlist silently would
-    drop hosts the user granted. This is the load-time report (the database is
-    read here, not in `load_config`); `jb doctor` reports the same rows. An
-    unreadable database is not this check's diagnosis, so it is skipped.
+    The rows stay applied until CONFIG_MIGRATE_REMOVAL_VERSION drops the table;
+    refusing here makes the user move them before then. This is the load-time
+    report (the database is read here, not in `load_config`); `jb doctor`
+    reports the same rows.
+    """
+    from jailbee.config.retired import RetiredConfigError
+
+    hits = _legacy_egress_hits(prefix)
+    if hits:
+        error_plain(str(RetiredConfigError(hits)))
+        raise typer.Exit(1)
+
+
+def _legacy_egress_hits(prefix: str) -> "list[RetiredHit]":
+    """This repo's state.sqlite egress-row hit; empty when the database is unreadable.
+
+    An unreadable database is not this report's diagnosis, so it is skipped.
     """
     from sqlalchemy.exc import SQLAlchemyError
     from sqlmodel import Session
 
-    from jailbee.config.retired import RetiredConfigError
     from jailbee.db import get_engine
     from jailbee.egress_scope import legacy_egress_hits
 
     try:
         with Session(get_engine()) as session:
-            hits = legacy_egress_hits(session, prefix)
+            return legacy_egress_hits(session, prefix)
     except (SQLAlchemyError, OSError):
-        return
-    if hits:
-        error_plain(str(RetiredConfigError(hits)))
-        raise typer.Exit(1)
+        return []
 
 
 def _load_global() -> GlobalConfig:
@@ -16823,7 +16843,8 @@ def doctor(config: ConfigOption = None) -> None:
     from jailbee.doctor import run_checks
     from jailbee.incus import Incus
 
-    cfg = _load_or_exit(config)
+    # Unmigrated egress rows must not stop the one command that reports them.
+    cfg = _load_or_exit(config, refuse_egress_rows=False)
     results = _run_deferred_checks(run_checks(cfg, Incus(), gcfg=_load_global()))
     if any(not r.ok and not r.skipped for r in results):
         raise typer.Exit(1)

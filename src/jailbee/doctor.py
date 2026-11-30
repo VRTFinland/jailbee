@@ -671,8 +671,9 @@ def _check_pending_migrations() -> list[CheckResult]:
             "pending config migrations",
             False,
             f"{', '.join(ids)} — {'; '.join(summaries)}. Run `jailbee config migrate` "
-            f"to review, then `--apply`. JailBee no longer reads these; the "
-            f"migration stays available until {CONFIG_MIGRATE_REMOVAL_VERSION}.",
+            f"to review, then `--apply`. JailBee no longer reads the config keys; "
+            f"state.sqlite egress rows stay applied until migrated. The migration "
+            f"stays available until {CONFIG_MIGRATE_REMOVAL_VERSION}.",
         )
     ]
 

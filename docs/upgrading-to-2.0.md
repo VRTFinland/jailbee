@@ -8,15 +8,16 @@ with status 2 and prints the replacement; a removed flag fails with the usual
 ## Removed commands
 
 Running one prints "`jb <old>` was removed in 2.0; use `jb <new>`" and exits 2.
-Arguments after the command word carry over: `jb claude use alice` is answered
-with `jb account use alice`.
+Words after the command carry over only where they still mean the same:
+`jb claude use alice` is answered with `jb account use alice`, but `jb claude
+login` (no such command now) with just `jb account`.
 
 | Removed | Use instead |
 | --- | --- |
 | `jb claude ls`, `use`, `park`, `rm` | `jb account ls`, `use`, `park`, `rm` |
 | `jb claude group …` | `jb account group …` |
 | `jb chrome-pool ls`, `prune` | `jb pool ls`, `prune` (`jb pool ls chrome-profile` for Chrome only) |
-| `jb submodule checkout` | [`jb branch`](commands.md) (note the argument shape: the branch is the positional) |
+| `jb submodule checkout` | [`jb branch`](commands.md) (the old positional was a container: `jb branch [BRANCH] --container NAME`; `-b` is dropped) |
 | `jb net unregister` | `jb repo rm` |
 | `jb net install` | `jb setup --yes --only timer` |
 | `jb gui` | `jb dashboard` (terminal) or `jb serve` (web) |
@@ -83,9 +84,10 @@ a container, is unchanged.
 
 Three per-repo settings that 1.x still read from their old homes are now
 errors, so a token, a credential group or an allowed host is never dropped
-silently:
+silently. The two `global.yaml` keys are no longer read; the egress rows are
+still applied until migrated, and 2.1.0 removes them:
 
-| No longer read | Moves to | `config migrate` id |
+| Old home | Moves to | `config migrate` id |
 | --- | --- | --- |
 | `github.api_tokens` in `global.yaml` | `github.token` in the repo's host-local file | `github-api-tokens` |
 | `credentials.repos` in `global.yaml` | `credentials.group` in the repo's host-local file | `credentials-repos` |
@@ -97,7 +99,9 @@ that loads a repo's config exits 1 naming the repo's rows until they are moved,
 and `jailbee doctor` lists them under "pending config migrations". They are
 reported there, not by `load_config`, because loading a config reads no
 database (the dashboards load every repo's config on each refresh, and a
-container has no state database). Nothing is applied from the old rows in 2.0.
+container has no state database). Until they are moved the rows stay in the
+allowlist, so the egress refresh timer, which loads no config through the CLI,
+keeps their hosts.
 
 Run `jailbee config migrate` to preview the move and `jailbee config migrate
 --apply` to write it (existing files are kept as `.bak`; conflicts are reported

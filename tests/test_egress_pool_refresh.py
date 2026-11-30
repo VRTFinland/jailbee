@@ -1023,11 +1023,12 @@ def test_refresh_all_continues_when_one_repo_refresh_raises(
 # ---- Repo overrides in the ACL, container extras, and pool pruning ----
 
 
-def test_refresh_pool_includes_the_config_repo_entries_but_not_legacy_db_rows(
+def test_refresh_pool_includes_the_config_repo_entries_and_legacy_db_rows(
     db_session: Session, make_cfg: Any, tmp_path: Path, mocker: MockerFixture, frozen_now: datetime
 ) -> None:
-    """2.0: the repo-scope source is the config (host-local layer included);
-    unmigrated state.sqlite override rows are no longer applied."""
+    """The repo-scope source is the config (host-local layer included); unmigrated
+    state.sqlite override rows stay applied until `jailbee config migrate` moves
+    them (the table goes in 2.1)."""
     from jailbee.egress_pool import _refresh_pool_locked as refresh_pool
     from jailbee.global_config import GlobalConfig
 
@@ -1061,7 +1062,49 @@ def test_refresh_pool_includes_the_config_repo_entries_but_not_legacy_db_rows(
 
     acl_yaml = incus.network_acl_set_yaml.call_args_list[0][0][1]
     assert "nexus.corp" in acl_yaml
-    assert "legacy.corp" not in acl_yaml
+    assert "legacy.corp" in acl_yaml
+
+
+def test_refresh_all_keeps_a_legacy_row_host_in_the_acl(
+    db_session: Session, make_cfg: Any, tmp_path: Path, mocker: MockerFixture, frozen_now: datetime
+) -> None:
+    """The timer path (`jb net refresh`) has no CLI load guard: a legacy row's
+    host must survive a tick, or upgrading silently drops it."""
+    from jailbee import egress_pool
+    from jailbee.db.models import EgressOverride
+    from jailbee.global_config import GlobalConfig
+
+    repo = tmp_path / "myrepo"
+    (repo / ".jailbee").mkdir(parents=True)
+    (repo / ".jailbee" / "config.yaml").write_text("# placeholder")
+    cfg = make_cfg(repo, egress_allow=["github.com"])
+    db_session.add(
+        RegisteredRepo(
+            container_prefix=cfg.container_prefix, repo_root=str(repo), registered_at=frozen_now
+        )
+    )
+    db_session.add(
+        EgressOverride(
+            container_prefix=cfg.container_prefix, entry="legacy.corp", added_at=frozen_now
+        )
+    )
+    db_session.commit()
+    mocker.patch("jailbee.egress_pool.load_repo_config", return_value=cfg)
+    mocker.patch(
+        "jailbee.egress_pool.resolve_with_status",
+        return_value=({"github.com": ["1.1.1.1"], "legacy.corp": ["10.0.5.8"]}, {}),
+    )
+    mocker.patch("jailbee.egress_pool._compute_mirror_endpoint", return_value=None)
+    incus = mocker.MagicMock()
+    incus.list_containers.return_value = []
+    incus.config_get.return_value = None
+    incus.instance_snapshot.side_effect = contextlib.nullcontext
+
+    results = egress_pool.refresh_all(db_session, GlobalConfig(), incus, now=frozen_now)
+
+    assert results[cfg.container_prefix].status in ("ok", "partial")
+    acl_yaml = incus.network_acl_set_yaml.call_args_list[0][0][1]
+    assert "legacy.corp" in acl_yaml
 
 
 def test_container_pool_key_is_disjoint_from_repo_prefixes() -> None:

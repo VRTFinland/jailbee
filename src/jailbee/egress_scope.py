@@ -110,11 +110,12 @@ def remove_local_entry(prefix: str, entry: str) -> bool:
 
 
 # ---- repo scope, legacy (state.sqlite) -----------------------------------
-# No longer applied since 2.0: `effective_repo_entries` ignores these rows, and
-# the CLI's config load refuses to run for a repo that still has some
-# (`legacy_egress_hits`), so an allowed host never vanishes silently. They are
-# kept to be reported and to be moved by `jailbee config migrate` (`egress-db-rows`).
-# Removed with the table in CONFIG_MIGRATE_REMOVAL_VERSION (constants.py).
+# Still applied until migrated: `effective_repo_entries` appends these rows, so
+# every ACL path (the refresh timer included, which runs no CLI load) keeps
+# their hosts. The CLI's config load refuses to run for a repo that still has
+# some and `jb doctor` names them (`legacy_egress_hits`), so the user moves them
+# with `jailbee config migrate` (`egress-db-rows`). Removed with the table in
+# CONFIG_MIGRATE_REMOVAL_VERSION (constants.py).
 
 
 def legacy_repo_extras(session: Session, prefix: str) -> list[str]:
@@ -157,10 +158,11 @@ def legacy_egress_hits(session: Session, prefix: str) -> list[RetiredHit]:
     return [
         RetiredHit(
             "state.sqlite",
-            f"egress overrides for `{prefix}`: {', '.join(entries)}",
-            "no longer applied; move them to `egress_allow` or the hosts drop out of the "
-            f"allowlist (the move stays available until {CONFIG_MIGRATE_REMOVAL_VERSION})",
+            f"egress overrides for {prefix}: {', '.join(entries)}",
+            "still applied until migrated; move them to `egress_allow` before "
+            f"{CONFIG_MIGRATE_REMOVAL_VERSION}, which drops these rows",
             migratable=True,
+            record=True,
         )
     ]
 
@@ -437,12 +439,16 @@ class EntryRow:
 def effective_repo_entries(cfg: Config, session: Session) -> list[str]:
     """Every raw entry that applies to this repo's shared ACL.
 
-    Config (all three layers, host-local included) plus feature auto-additions.
-    Order is preserved and duplicates are dropped. Unmigrated state.sqlite rows
-    are not applied since 2.0 (see `legacy_egress_hits`); `session` stays in the
-    signature for the callers that hold one.
+    Config (all three layers, host-local included) plus feature auto-additions,
+    then unmigrated state.sqlite rows, which stay applied until
+    CONFIG_MIGRATE_REMOVAL_VERSION (see `legacy_egress_hits`). Order is
+    preserved and duplicates are dropped.
     """
-    return list(dict.fromkeys(cfg.effective_egress_allow()))
+    return list(
+        dict.fromkeys(
+            [*cfg.effective_egress_allow(), *legacy_repo_extras(session, cfg.container_prefix)]
+        )
+    )
 
 
 def repo_file_egress_allow(config_path: Path) -> list[str]:

@@ -792,11 +792,11 @@ before editing `## Unreleased`.
   --shell`/`--no-shell`; they now fail as unknown options. An `ssh … shell`
   request to the remote SSH service is refused with a message naming `console`.
   See [Upgrading to 2.0](https://jailbee.gisgro.io/docs/upgrading-to-2.0/).
-- `github.api_tokens` and `credentials.repos` in `global.yaml`, and repo-scope
-  egress overrides in `state.sqlite`, are no longer read. The first two fail
-  the config load, and a command exits 1 while the repo still has the rows, each
-  naming `jailbee config migrate`, which moves them into the repo's host-local
-  file and keeps doing so until 2.1.0. See
+- `github.api_tokens` and `credentials.repos` in `global.yaml` are no longer
+  read and fail the config load. Repo-scope egress overrides in `state.sqlite`
+  stay applied until migrated, but a command that loads the repo's config exits
+  1 naming them. Each error names `jailbee config migrate`, which moves them
+  into the repo's host-local file and keeps doing so until 2.1.0. See
   [Upgrading to 2.0](https://jailbee.gisgro.io/docs/upgrading-to-2.0/#config-migrate).
 - The Qt dashboard: `jb gui`, `jb dashboard --gui` and `--foreground`, and the
   `jailbee[gui]` install extra. `jb dashboard` (terminal) and `jb serve` (web)
