@@ -1382,6 +1382,38 @@ def test_push_to_remote_legacy_raises_git_error_on_failure(mocker, tmp_path):
         push_to_remote(tmp_path, "origin", "refs/jailbee/x/feat/y", "feat/y")
 
 
+def test_push_to_remote_without_a_terminal_names_the_credential_remedy(
+    mocker, tmp_path, monkeypatch
+):
+    """Run by a dashboard, git cannot prompt (GIT_TERMINAL_PROMPT=0): the error
+    must say how to make the push work without one, not only the exit code."""
+    from jailbee.git import GitError, push_to_remote
+
+    monkeypatch.setenv("GIT_TERMINAL_PROMPT", "0")
+    mocker.patch("jailbee.git.subprocess.call", return_value=128)
+
+    with pytest.raises(GitError) as raised:
+        push_to_remote(tmp_path, "origin", "refs/jailbee/x/feat/y", "feat/y")
+
+    message = str(raised.value)
+    assert "git push failed (exit 128)" in message
+    assert "without a terminal" in message
+    assert "gh auth setup-git" in message
+    assert "ssh-agent" in message
+
+
+def test_push_to_remote_at_a_terminal_adds_no_credential_hint(mocker, tmp_path, monkeypatch):
+    from jailbee.git import GitError, push_to_remote
+
+    monkeypatch.delenv("GIT_TERMINAL_PROMPT", raising=False)
+    mocker.patch("jailbee.git.subprocess.call", return_value=128)
+
+    with pytest.raises(GitError) as raised:
+        push_to_remote(tmp_path, "origin", "refs/jailbee/x/feat/y", "feat/y")
+
+    assert str(raised.value) == "git push failed (exit 128)"
+
+
 def test_check_ref_format_valid(mocker):
     from jailbee.git import check_ref_format
 

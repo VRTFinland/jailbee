@@ -721,7 +721,7 @@ indentation and a `Child of` label, not the e-ink job-phase edge style.
 | Command | What it does |
 |---|---|
 | `jailbee serve` / `jailbee remote web serve [--listen IP] [--port N]` | Run the server in the foreground; prints the URL (default `127.0.0.1:8910`) and a one-time PIN. Flags apply to this run only. |
-| `jailbee remote web enable` / `disable` / `status` | Install+start / stop / inspect the `jailbee-web.service` systemd user unit. It restarts itself when the JailBee version changes. |
+| `jailbee remote web enable` / `disable` / `status` | Install+start / stop / inspect the `jailbee-web.service` systemd user unit. It restarts itself when the JailBee version changes. `enable` records the current shell's `PATH` in the unit (browser-started actions run with the server's environment); re-run it after a `PATH` change. Dashboard actions never get a git credential prompt — a push needing one fails; use a credential helper (`gh auth setup-git`) or an SSH key. |
 | `jailbee remote web open` | Open the browser already logged in (one-time localhost link). |
 
 The app entry point is served without caching and hashed assets are immutable.

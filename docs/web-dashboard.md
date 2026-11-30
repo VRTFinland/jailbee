@@ -843,6 +843,23 @@ jb remote web disable
 The service exits and is restarted by systemd when the installed JailBee
 version changes, so an upgrade needs no manual restart.
 
+Actions started from the browser run as you, with the web server's own
+environment — the same as actions from the terminal dashboard, plus the
+remote-session markers. With `jb serve` that is the shell you started it from.
+A systemd user service starts with a minimal `PATH`, so `enable` records the
+`PATH` of the shell you run it from in the unit; re-run `jb remote web enable`
+after changing your `PATH` (a changed unit restarts a running server). Other
+variables come from the systemd user manager: if a browser-started
+`jb pr push` cannot reach your SSH agent, check `systemctl --user
+show-environment` and add the variable with `systemctl --user
+import-environment SSH_AUTH_SOCK` (or an `environment.d` file, which also
+survives a reboot), then restart the service.
+
+A dashboard action has no terminal, so git never asks for a username or
+password there: a push that needs one fails at once and says so. Set up a
+credential helper (`gh auth setup-git` for GitHub over HTTPS) or an SSH remote
+with a loaded key, or run the push from a terminal.
+
 `open` creates a one-time link that logs that browser in without a PIN. It is
 the easy way to use the dashboard locally without turning authentication off.
 The link is valid for 60 seconds and works once, for whoever presents it

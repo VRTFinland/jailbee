@@ -131,6 +131,37 @@ def test_run_action_uses_explicit_environment_base(tmp_path: Path, monkeypatch) 
     assert "PATH" not in spawn.calls[0]["env"]
 
 
+@pytest.mark.parametrize("transport", ["none", "web", "ssh"])
+def test_action_child_keeps_the_host_environment_and_never_prompts_for_git_credentials(
+    tmp_path: Path, transport: Any
+) -> None:
+    """A dashboard action has no terminal: git must fail at once rather than ask
+    for a username, and the base environment (HOME, PATH, the SSH agent) that git
+    finds its config and credentials through reaches the child unchanged."""
+    spawn = Spawns()
+    environment = {
+        "HOME": "/home/u",
+        "PATH": "/home/u/.local/bin:/usr/bin",
+        "SSH_AUTH_SOCK": "/run/agent.sock",
+        "GIT_TERMINAL_PROMPT": "1",
+    }
+    policy = None if transport == "none" else _policy("ls")
+
+    result, _ = _run(
+        ["ls"], spawn, tmp_path, transport=transport, policy=policy, environment=environment
+    )
+
+    assert result.status == 0
+    env = spawn.calls[0]["env"]
+    assert env["GIT_TERMINAL_PROMPT"] == "0"
+    assert env["HOME"] == "/home/u"
+    assert env["PATH"] == "/home/u/.local/bin:/usr/bin"
+    assert env["SSH_AUTH_SOCK"] == "/run/agent.sock"
+    if transport != "none":
+        assert env["JAILBEE_REMOTE_SESSION"] == "1"
+        assert env["JAILBEE_REMOTE_TRANSPORT"] == transport
+
+
 @pytest.mark.parametrize(
     "argv",
     [

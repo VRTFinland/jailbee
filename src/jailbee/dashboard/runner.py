@@ -243,20 +243,32 @@ def _child_env(
     *,
     base: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
+    """The child's environment: ``base`` (default: this process's), plus the
+    remote-session markers for a remote ``transport``.
+
+    A dashboard child has no terminal (stdin is /dev/null, its own session), so
+    git is told never to prompt: a push that needs a username fails at once with
+    a clear message instead of "could not read Username".
+    """
     environment = os.environ if base is None else base
     if transport == "none" or policy is None:
-        return dict(environment)
-    from jailbee.remote_ssh.repo_scope import scope_for_session
-    from jailbee.remote_ssh.session import child_environment, host_restricted
+        env = dict(environment)
+    else:
+        from jailbee.remote_ssh.repo_scope import scope_for_session
+        from jailbee.remote_ssh.session import child_environment, host_restricted
 
-    excluded = sorted(scope_for_session(environment).excluded | frozenset(policy.excluded_repos))
-    return child_environment(
-        environment,
-        transport=transport,
-        restricted=host_restricted(policy.restrict_host, environment),
-        excluded_repos=excluded,
-        client=client,
-    )
+        excluded = sorted(
+            scope_for_session(environment).excluded | frozenset(policy.excluded_repos)
+        )
+        env = child_environment(
+            environment,
+            transport=transport,
+            restricted=host_restricted(policy.restrict_host, environment),
+            excluded_repos=excluded,
+            client=client,
+        )
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    return env
 
 
 OUTPUT_KEEP_CHARS = 64_000

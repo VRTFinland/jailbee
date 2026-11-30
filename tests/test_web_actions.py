@@ -1285,3 +1285,47 @@ def test_started_runs_are_recorded_on_the_event_loop_not_in_the_worker(mocker):
         **dict.fromkeys(bulk["entry_ids"], "bulk"),
     }
     assert actions.attention.overlay == "none"
+
+
+def test_web_actions_run_with_the_web_servers_host_environment(monkeypatch):
+    """A browser-started action gets the host user's environment (HOME, PATH,
+    the SSH agent), the same as a terminal-dashboard action; without it `git
+    push` finds no config or credentials. The environment is the web server
+    process's own: the wire protocol has no field a browser could set it with."""
+    from tests.web_fakes import container, repo_group, snapshot_of
+
+    monkeypatch.setenv("HOME", "/home/web-user")
+    monkeypatch.setenv("PATH", "/home/web-user/.local/bin:/usr/bin")
+    monkeypatch.setenv("SSH_AUTH_SOCK", "/run/user/1000/agent.sock")
+    initial = snapshot_of(repo_group("alpha", container("alpha-one"), container("alpha-two")))
+    factory = FakeSourceFactory(initial=initial)
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "allowlist", "allow": ["restart"]}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        items = flat_items(receive(ws, "action_menus")["containers"]["alpha-one"])
+        restart = next(item for item in items if item["label"] == "Restart")
+        send(ws, "run_menu_item", request_id="one", item_id=restart["id"])
+        receive(ws, "action_started")
+        send(
+            ws,
+            "run_bulk_action",
+            request_id="bulk",
+            verb="restart",
+            targets=["alpha-one", "alpha-two"],
+        )
+        receive(ws, "action_started")
+    requests = [factory.only.runs[0], *factory.only.batches[0].requests]
+    assert len(requests) == 3
+    for request in requests:
+        assert request.environment["HOME"] == "/home/web-user"
+        assert request.environment["PATH"] == "/home/web-user/.local/bin:/usr/bin"
+        assert request.environment["SSH_AUTH_SOCK"] == "/run/user/1000/agent.sock"
