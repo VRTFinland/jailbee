@@ -29,6 +29,7 @@ import MenuButton from "../components/ui/MenuButton.vue"
 import FilterChips from "../components/ui/FilterChips.vue"
 import Spinner from "../components/ui/Spinner.vue"
 import NotificationMark from "../components/ui/NotificationMark.vue"
+import NotificationRowControls from "../components/NotificationRowControls.vue"
 import ListRow from "../components/ui/ListRow.vue"
 import ContainerCard from "../components/ui/ContainerCard.vue"
 import ContainerDetails from "../components/ui/ContainerDetails.vue"
@@ -289,6 +290,32 @@ function typeStyle(token: string): Record<string, string> {
                             <NotificationMark v-for="kind in (['running', 'question', 'waiting', 'failed', 'done'] as const)" :key="kind" :kind="kind" />
                         </div>
                         <FilterChips v-model="notificationFilter" label="Filter notifications sample" :options="[{value: 'all', label: 'All'}, {value: 'running', label: 'Running', count: 2}, {value: 'questions', label: 'Questions', count: 1}, {value: 'failed', label: 'Failed', count: 1}]" />
+                    </div>
+
+                    <div class="group" data-group="notification-rows">
+                        <h3 class="group-title">Notification rows</h3>
+                        <ul class="notification-rows-sample">
+                            <ListRow title="Merge child-3?" secondary="orchestrator · merge child-3">
+                                <template #leading><NotificationMark kind="question" label="question" /></template>
+                                <template #trailing><NotificationRowControls title="Merge child-3?" :items="[{value: 'answer', label: 'Answer', icon: 'chat'}, {value: 'log', label: 'Show log', icon: 'article'}]" :dismissable="false" /></template>
+                            </ListRow>
+                            <ListRow title="destroy feat-x" secondary="running · feat-x">
+                                <template #leading><NotificationMark kind="running" label="running" /></template>
+                                <template #trailing><NotificationRowControls title="destroy feat-x" :items="[{value: 'log', label: 'Show log', icon: 'article'}]" :dismissable="false" /></template>
+                            </ListRow>
+                            <ListRow title="fork review-2" secondary="disk quota">
+                                <template #leading><NotificationMark kind="failed" label="failed" /></template>
+                                <template #trailing><NotificationRowControls title="fork review-2" :items="[{value: 'log', label: 'Show log', icon: 'article'}]" dismissable /></template>
+                            </ListRow>
+                            <ListRow title="Build finished" secondary="alpha-one">
+                                <template #leading><NotificationMark kind="done" label="finished" /></template>
+                                <template #trailing><NotificationRowControls title="Build finished" :items="[{value: 'open', label: 'Open', icon: 'open-in-new'}]" dismissable /></template>
+                            </ListRow>
+                            <ListRow title="git pull child-1" secondary="done · child-1">
+                                <template #leading><NotificationMark kind="done" label="finished" /></template>
+                                <template #trailing><NotificationRowControls title="git pull child-1" :items="[]" dismissable /></template>
+                            </ListRow>
+                        </ul>
                     </div>
 
                     <div class="group">
@@ -584,6 +611,7 @@ function typeStyle(token: string): Record<string, string> {
 </template>
 
 <style scoped>
+.notification-rows-sample { margin: 0; padding: 0; list-style: none; }
 .gallery {
     padding: var(--md-space-16);
 }

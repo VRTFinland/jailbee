@@ -5,7 +5,7 @@
 import {inject, reactive, type InjectionKey} from "vue"
 import {apiFetch, getToken, NO_LOGIN_TOKEN} from "./api"
 import type {NotificationSettings} from './browserNotifications'
-import type {NotificationFilter} from './actionNotifications'
+import {actionNoticeKey, type NotificationFilter} from './actionNotifications'
 import {flatMenuItems} from "./components/ui/menuTree"
 
 export interface FileRoot {name: string; path: string | null; state: string}
@@ -44,9 +44,13 @@ export interface SocketLike {
 /** The answer to `openAgentSession`: the started run, or why it was refused. */
 export type AgentSessionReply = {entryId: number} | {reason: string}
 
+/** How long a dismissed row stays hidden without any answer before it comes back. */
+const DISMISS_SETTLE_MS = 10_000
+
 /** What a refused user-initiated send tells the user (the notification sheet's "Action refused" row). */
 export const NOT_CONNECTED_NOTICE = "Not connected to the server: nothing was sent. Try again once the connection is back."
 
+const DISMISS_UNCONFIRMED_NOTICE = "The server did not confirm the dismissal. The item is shown again."
 
 export type SocketFactory = (handlers: SocketHandlers) => SocketLike
 
@@ -75,6 +79,8 @@ export interface DashboardState {
     questionSending: boolean
     /** The last request the server refused, until dismissed in the notification sheet. */
     actionNotice: string | null
+    /** Rows (`NotificationRow.key`) dismissed here whose removal the server has not confirmed: hidden at once, back if the request fails. */
+    pendingDismiss: string[]
     activeAction: number | null
     expandedActions: Record<number, boolean>
     view: FrontPageView | null
@@ -137,6 +143,7 @@ export class Dashboard {
         seenNotifications: [],
         questionSending: false,
         actionNotice: null,
+        pendingDismiss: [],
         activeAction: null,
         expandedActions: {},
         view: null,
@@ -198,9 +205,14 @@ export class Dashboard {
     private readonly follows = new Map<string, Follow>()
     private settingsSerial = 0
     private pendingSettings: string | null = null
+    /** After a reconnect, dismissed entries stay hidden until the first fresh action list arrives. */
+    private awaitFreshActions = false
     private settingsTimeout: ReturnType<typeof setTimeout> | null = null
     private detailsSerial = 0
     private readonly details = new Map<string, (details: ContainerDetailsView | null, error?: string) => void>()
+    /** Dismiss request id -> the row it hides until the server answers. */
+    private readonly dismissRows = new Map<string, string>()
+    private readonly dismissTimers = new Map<string, ReturnType<typeof setTimeout>>()
     private unauthorized: () => void = () => {}
     private setupMode: () => void = () => {}
 
@@ -242,6 +254,7 @@ export class Dashboard {
     stop(): void {
         this.active = false
         this.state.notifications = []
+        this.clearDismissals()
         this.state.notificationsSynced = false
         this.notificationSettingsEpoch++
         this.notificationSettingsLoad = null
@@ -406,8 +419,44 @@ export class Dashboard {
         this.socket?.send({type: 'notification_visibility', v: PROTOCOL_VERSION, visible})
     }
 
+    /** Hide `row` now; a refused or dropped request brings it back. */
+    private hideRow(row: string, announce = true): void {
+        if (this.state.pendingDismiss.includes(row)) return
+        this.state.pendingDismiss.push(row)
+        // A request the server accepts without a refusal or a new list never settles: show the row again.
+        const timer = setTimeout(() => {
+            this.dismissTimers.delete(row)
+            this.restoreRow(row)
+            if (announce) this.state.actionNotice = DISMISS_UNCONFIRMED_NOTICE
+        }, DISMISS_SETTLE_MS)
+        this.dismissTimers.set(row, timer)
+    }
+
+    private restoreRow(row: string): void {
+        clearTimeout(this.dismissTimers.get(row))
+        this.dismissTimers.delete(row)
+        this.state.pendingDismiss = this.state.pendingDismiss.filter(key => key !== row)
+        if (!this.state.pendingDismiss.some(key => key.startsWith('entry:'))) this.awaitFreshActions = false
+    }
+
+    /** The server's lists no longer hold these rows: the dismissal is confirmed. */
+    private settleDismissals(present: (row: string) => boolean | null): void {
+        for (const row of this.state.pendingDismiss) if (present(row) === false) this.restoreRow(row)
+        for (const [request, row] of this.dismissRows) if (!this.state.pendingDismiss.includes(row)) this.dismissRows.delete(request)
+    }
+
+    private clearDismissals(): void {
+        for (const timer of this.dismissTimers.values()) clearTimeout(timer)
+        this.dismissTimers.clear()
+        this.dismissRows.clear()
+        this.awaitFreshActions = false
+        this.state.pendingDismiss = []
+    }
+
     resolveNotification(key: string): void {
-        this.socket?.send({type: 'resolve_notification', v: PROTOCOL_VERSION, key})
+        const row = `notice:${key}`
+        this.hideRow(row)
+        if (!this.sendUserRequest({type: 'resolve_notification', v: PROTOCOL_VERSION, key})) this.restoreRow(row)
     }
 
     dismissSessionQuestions(prefix: string, agent: string, session: string, sources: string[]): void {
@@ -422,7 +471,23 @@ export class Dashboard {
     dismissActions(entry_id?: number): void {
         const request_id = `dismiss-${++this.actionSerial}`
         this.actionRequests.add(request_id)
-        this.sendUserRequest({type: 'dismiss_actions', v: PROTOCOL_VERSION, request_id, ...(entry_id === undefined ? {} : {entry_id})})
+        if (entry_id !== undefined) {
+            this.hideRow(`entry:${entry_id}`)
+            this.dismissRows.set(request_id, `entry:${entry_id}`)
+            // The entry's own notice is resolved only on the server's next gather: hide it with the entry.
+            // It may not have been listed yet, and a timeout of this paired row says nothing on its own.
+            this.hideRow(`notice:${actionNoticeKey(entry_id)}`, false)
+        }
+        if (!this.sendUserRequest({type: 'dismiss_actions', v: PROTOCOL_VERSION, request_id, ...(entry_id === undefined ? {} : {entry_id})}) && entry_id !== undefined) {
+            this.dismissRows.delete(request_id)
+            this.restoreEntryRows(entry_id)
+        }
+    }
+
+    /** An entry's row and its own notice's row come back together. */
+    private restoreEntryRows(entry_id: number): void {
+        this.restoreRow(`entry:${entry_id}`)
+        this.restoreRow(`notice:${actionNoticeKey(entry_id)}`)
     }
 
     actionOrigin(entry: ActionEntry): string {
@@ -526,6 +591,7 @@ export class Dashboard {
         switch (message.type) {
             case 'notifications':
                 this.state.notifications = message.entries
+                this.settleDismissals(row => row.startsWith('notice:') ? message.entries.some(n => !n.resolved && `notice:${n.key}` === row) : null)
                 this.state.notificationsSynced = true
                 break
             case 'action_view': {
@@ -586,7 +652,12 @@ export class Dashboard {
                 const agentSession = this.agentSessionReplies.get(message.request_id)
                 this.outputRequests.delete(message.request_id)
                 if (agentSession) agentSession({reason: message.reason})
-                else if (this.actionRequests.has(message.request_id)) this.state.actionNotice = message.reason
+                else if (this.actionRequests.has(message.request_id)) {
+                    this.state.actionNotice = message.reason
+                    const row = this.dismissRows.get(message.request_id)
+                    if (row) this.restoreEntryRows(Number(row.slice('entry:'.length)))
+                }
+                this.dismissRows.delete(message.request_id)
                 break
             }
             case 'action_output':
@@ -601,6 +672,19 @@ export class Dashboard {
                 break
             case "action_state":
                 this.state.actionEntries = message.entries
+                this.settleDismissals(row => row.startsWith('entry:') ? message.entries.some(e => `entry:${e.entry_id}` === row) : null)
+                // An entry's paired notice row stays only while the server still lists that notice unresolved.
+                for (const row of [...this.state.pendingDismiss]) {
+                    const key = row.slice('notice:'.length)
+                    if (row.startsWith('notice:') && key.startsWith('["action"')
+                        && !this.state.pendingDismiss.includes(`entry:${(JSON.parse(key) as string[])[1]}`)
+                        && !this.state.notifications.some(n => !n.resolved && n.key === key)) this.restoreRow(row)
+                }
+                if (this.awaitFreshActions) {
+                    // A request sent before the reconnect may never be answered: what the fresh list still holds comes back.
+                    this.awaitFreshActions = false
+                    for (const row of [...this.state.pendingDismiss]) if (row.startsWith('entry:')) this.restoreRow(row)
+                }
                 if (!message.entries.some(entry => entry.entry_id === this.state.activeAction)) this.state.activeAction = null
                 for (const id of Object.keys(this.state.expandedActions)) {
                     if (!message.entries.some(entry => entry.entry_id === Number(id))) delete this.state.expandedActions[Number(id)]
@@ -626,6 +710,11 @@ export class Dashboard {
             }
             case "hello":
                 this.state.notifications = []
+                // A request sent before a reconnect may never be answered: show its notice rows again at once
+                // (the list was cleared); entries stay hidden until the fresh action list says otherwise.
+                for (const row of [...this.state.pendingDismiss]) if (row.startsWith('notice:')) this.restoreRow(row)
+                this.dismissRows.clear()
+                this.awaitFreshActions = this.state.pendingDismiss.length > 0
                 this.rootsVersion++
                 this.rootsLoaded = false
                 void this.loadFileRoots()

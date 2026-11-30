@@ -68,6 +68,12 @@ def open_notifications(page: Page, summary: str = "activity") -> Locator:
     return sheet
 
 
+def choose_row_action(sheet: Locator, title: str, item: str) -> None:
+    """Open a notification row's actions menu and pick one of its items."""
+    sheet.get_by_role("button", name=f"Actions for {title}", exact=True).click()
+    sheet.page.get_by_role("menuitem", name=item, exact=True).click()
+
+
 # The container filter choices, behind the global menu's "Show: …" row.
 FILTER_CHOICES = {("button", "All"), ("button", "Running"), ("button", "Active")}
 

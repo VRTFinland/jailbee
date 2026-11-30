@@ -38,7 +38,12 @@ before editing `## Unreleased`.
   anything waits; the count stays in the tab title only. The tab count and the
   notification list on the ⋮ menu now come from the same rows: the list also
   shows unresolved user notifications (waiting agents, questions, agent
-  messages, child reports) with Open and Dismiss, and the title counts every
+  messages, child reports). Each row has one three-dot menu (Answer, Show log,
+  Open) and, when it can be dismissed, a separate × (finished actions, notices
+  and the refusal; not running work, a waiting agent or unanswered questions).
+  Dismissing, from a row or from the output dialog, hides the item at once and
+  restores it with an error if the server refuses, does not confirm or the
+  connection is down. The title counts every
   listed row but running actions, so nothing is counted that the list cannot
   show or clear. A destroyed container's unanswered question set no longer
   stays unresolved.

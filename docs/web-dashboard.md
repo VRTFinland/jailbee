@@ -366,15 +366,21 @@ and the menu has no Notifications item), and on the
 dashboard "N agents waiting for you", which opens the first waiting container;
 the Notifications row counts unread entries. A summary row opens the notification
 list, a side sheet on a desktop and a bottom sheet on a phone, with filter chips
-All, Running, Questions and Failed. Each row has one action: **Answer** opens a
-question, **Log** opens an action's live output with its origin device and
-Dismiss, and **Dismiss** removes a finished entry without output; the sweep
+All, Running, Questions and Failed. Each row has one three-dot actions menu:
+**Answer** opens a question, **Show log** opens an action's live output with its
+origin device and Dismiss, and **Open** goes to a notice's session or container.
+Beside the menu a separate **×** dismisses the row. Only a dismissable row has
+one: a finished action entry (also a failed one), the refusal and a one-shot
+notice, but not running work, an unanswered question or an agent that is still
+waiting, whose menu keeps its place. Dismissing is instant, from a row or from
+the output dialog: the entry disappears at once and comes back with an error
+if the server refuses or the connection is down; other open dashboards clear it
+when the server confirms. The sweep
 button clears finished entries together. The list also holds every unresolved
 [user notification](#user-notifications) that no action row already stands for
 (waiting agents, question sets, agent messages, child reports, and action
 notices whose entry is gone; a waiting session with a waiting question set is
-one row): **Open** goes to its session or container, and **Dismiss** resolves
-it, except for a waiting agent, which clears when the agent stops waiting. The
+one row). A waiting agent clears when the agent stops waiting. The
 sweep button also clears agent messages and child reports, not question sets. Merge, push-and-merge, pull and PR push
 open their expanded output immediately; **Continue in background** returns them
 to the list. Diff, memory and log actions open their output too. Failures stay

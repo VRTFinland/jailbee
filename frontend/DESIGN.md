@@ -303,6 +303,7 @@ and desktop drawers use the shared level-2 elevation in light/dark. Under
   accessible name retain the complete prompt (the tooltip also retains session
   metadata). Only the title-bar agent StatusChip is icon-only, with state words
   in its tooltip and accessible name; status chips elsewhere keep their words.
+- Notification drawer rows end in `NotificationRowControls` (`components/`, built from `Menu` and `IconButton`, no new primitive): one three-dot actions menu with all the row's actions and a separate × that dismisses it. A row that cannot be dismissed (running work, an unanswered question, a still-waiting agent) keeps the × slot empty, and a row without actions keeps the menu slot empty, so the controls of every row line up. Dismissal is optimistic (the store's pending-dismiss set hides the row at once and restores it with an error on refusal). The Notification rows gallery group shows the combinations.
 - Menu, Select and preferences use extra-small corners, level-2 elevation and
   8px list padding; rows share padded `--md-target-row` geometry. Preferences
   remain a dialog because they contain form controls, not menu actions.

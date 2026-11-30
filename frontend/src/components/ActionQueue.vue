@@ -5,18 +5,20 @@ import {settings} from '../settings'
 import {useDashboard} from '../dashboard'
 import Dialog from './ui/Dialog.vue'
 import Button from './ui/Button.vue'
+import NotificationRowControls from './NotificationRowControls.vue'
+import type {MenuItem} from './ui/Menu.vue'
 import IconButton from './ui/IconButton.vue'
 import NotificationMark from './ui/NotificationMark.vue'
 import ListRow from './ui/ListRow.vue'
 import FilterChips from './ui/FilterChips.vue'
-import {dashboardNotificationRows, filterRows, notificationSummary, rowActions, seenKey, sweepable, type NotificationFilter, type NotificationKind} from '../actionNotifications'
+import {dashboardNotificationRows, filterRows, notificationSummary, menuActions, dismissable, seenKey, sweepable, type NotificationFilter, type RowAction, type NotificationKind, type NotificationRow} from '../actionNotifications'
 import QueueEntry from './ui/QueueEntry.vue'
 import CommandQuestion from './ui/CommandQuestion.vue'
 import {notificationTarget} from '../browserNotifications'
 import type {UserNotification} from '../protocol'
 const dashboard = useDashboard()
 const router = useRouter()
-const entries = computed(() => dashboard?.state.actionEntries ?? [])
+const entries = computed(() => (dashboard?.state.actionEntries ?? []).filter(e => !dashboard?.state.pendingDismiss.includes(`entry:${e.entry_id}`)))
 // The notification sheet: one row per queue entry, question or unresolved
 // notice, filtered by chip; a row's action answers its question, opens its log
 // in the output dialog below (expanded, with Dismiss) or opens a notice's item.
@@ -59,11 +61,26 @@ function openNotice(notice: UserNotification) {
     dashboard.state.questionQueueOpen = false
     void router.push(notificationTarget(notice))
 }
+function dismissActive(entry_id: number) {
+    if (!dashboard) return
+    dashboard.state.activeAction = null
+    dashboard.dismissActions(entry_id)
+}
 function dismiss(entry_id: number | undefined, notice?: UserNotification) {
     if (!dashboard) return
     if (notice) dashboard.resolveNotification(notice.key)
     else if (entry_id === undefined) dashboard.state.actionNotice = null
     else dashboard.dismissActions(entry_id)
+}
+const ACTION_ITEMS: Record<Exclude<RowAction, 'dismiss'>, Pick<MenuItem, 'label' | 'icon'>> = {
+    answer: {label: 'Answer', icon: 'chat'}, log: {label: 'Show log', icon: 'article'}, open: {label: 'Open', icon: 'open-in-new'},
+}
+const menuItems = (row: NotificationRow): MenuItem[] => menuActions(row).map(action => ({value: action, ...ACTION_ITEMS[action]}))
+function runAction(row: NotificationRow, action: RowAction) {
+    if (!dashboard) return
+    if (action === 'answer' && row.question) dashboard.openQuestion(row.question)
+    else if (action === 'log' && row.entry) showLog(row.entry.entry_id)
+    else if (action === 'open' && row.notice) openNotice(row.notice)
 }
 function clearFinished() {
     if (!dashboard) return
@@ -94,12 +111,8 @@ watch([entries, () => settings.displayProfile], () => {
             <ListRow v-for="row in shown" :key="row.key" class="notification-row" :title="row.title" :secondary="row.detail" :data-kind="row.kind">
                 <template #leading><NotificationMark :kind="row.kind === 'message' ? 'done' : row.kind" :label="MARK_LABELS[row.kind]" /></template>
                 <template #trailing>
-                    <template v-for="action in rowActions(row)" :key="action">
-                        <Button v-if="action === 'answer' && row.question" variant="text" :aria-label="`Answer pending question: ${row.question.prompt.question}`" @click="dashboard.openQuestion(row.question)">Answer</Button>
-                        <Button v-else-if="action === 'log' && row.entry" variant="text" :aria-label="`Log for ${row.entry.argv.join(' ')}`" @click="showLog(row.entry.entry_id)">Log</Button>
-                        <Button v-else-if="action === 'open' && row.notice" variant="text" :aria-label="`Open ${row.title}`" @click="openNotice(row.notice)">Open</Button>
-                        <Button v-else-if="action === 'dismiss'" variant="text" :aria-label="`Dismiss ${row.title}`" @click="dismiss(row.entry?.entry_id, row.notice)">Dismiss</Button>
-                    </template>
+                    <NotificationRowControls :title="row.title" :items="menuItems(row)" :dismissable="dismissable(row)"
+                        @select="value => runAction(row, value as RowAction)" @dismiss="dismiss(row.entry?.entry_id, row.notice)" />
                 </template>
             </ListRow>
         </ul>
@@ -108,7 +121,7 @@ watch([entries, () => settings.displayProfile], () => {
     <Dialog v-if="dashboard && !dashboard.state.actionsDisabled" :open="!!active && (!dashboard.state.activeQuestion || !!inlineQuestion)" :title="active?.argv.join(' ') ?? 'Action output'" aria-label="Action output" data-command-surface close-label="Close action output"
         @update:open="open => { if (!open) dashboard?.backgroundAction() }">
         <QueueEntry v-if="active" :entry="{...active, output: rendered[active.entry_id]}" :origin-label="dashboard.actionOrigin(active)" v-model:expanded="dashboard.state.expandedActions[active.entry_id]"
-            :new-output="settings.displayProfile === 'eink' && rendered[active.entry_id] !== (active.output ?? '')" @refresh="rendered[active.entry_id] = active.output ?? ''" @dismiss="dashboard.dismissActions(active.entry_id)">
+            :new-output="settings.displayProfile === 'eink' && rendered[active.entry_id] !== (active.output ?? '')" @refresh="rendered[active.entry_id] = active.output ?? ''" @dismiss="dismissActive(active.entry_id)">
             <CommandQuestion v-if="inlineQuestion" :key="`${inlineQuestion.entry_id}/${inlineQuestion.question_id}`" :prompt="inlineQuestion.prompt" :can-answer="inlineQuestion.can_answer" :reason="inlineQuestion.reason" :pending="dashboard.state.questionSending"
                 @answer="value => dashboard?.answerQuestion('answer', value)" @cancel="dashboard.answerQuestion('cancel')" @later="dashboard.backgroundAction()" />
         </QueueEntry>

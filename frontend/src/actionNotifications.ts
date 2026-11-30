@@ -44,6 +44,8 @@ export interface NotificationSources {
     commandQuestions?: PendingCommandQuestion[]
     actionNotice?: string | null
     notifications?: UserNotification[]
+    /** Row keys dismissed here and not yet confirmed by the server: not listed. */
+    pendingDismiss?: string[]
 }
 
 const ORDER: NotificationKind[] = ['question', 'waiting', 'running', 'failed', 'done', 'message']
@@ -57,7 +59,7 @@ function sessionOf(notice: UserNotification): string {
 }
 
 /** The service's key for an action entry's notice (`source_key("action", id)`). */
-function actionNoticeKey(entryId: number): string {
+export function actionNoticeKey(entryId: number): string {
     return JSON.stringify(['action', String(entryId)])
 }
 
@@ -104,9 +106,11 @@ export function notificationRows(entries: ActionEntry[], questions: PendingComma
  *  menu button and the tab count. Without actions only notices are listed. */
 export function dashboardNotificationRows(state: NotificationSources): NotificationRow[] {
     const notices = state.notifications ?? []
-    return state.actionsDisabled
+    const rows = state.actionsDisabled
         ? notificationRows([], [], null, notices)
         : notificationRows(state.actionEntries ?? [], state.commandQuestions ?? [], state.actionNotice ?? null, notices)
+    const hidden = state.pendingDismiss ?? []
+    return hidden.length ? rows.filter(row => !hidden.includes(row.key)) : rows
 }
 
 /** The tab count: every listed row still waiting for the user, i.e. all but running work. */
@@ -138,10 +142,23 @@ export function notificationSummary(rows: NotificationRow[], seen: ReadonlySet<s
 /** A row's actions in display order: answer its question, open its log or
  *  its item, or dismiss it. A waiting agent clears only when it stops waiting. */
 export function rowActions(row: NotificationRow): RowAction[] {
-    if (row.notice) return row.notice.type === 'waiting' ? ['open'] : ['open', 'dismiss']
+    if (row.notice) return row.notice.type === 'waiting' || row.notice.type === 'questions' ? ['open'] : ['open', 'dismiss']
     if (row.question) return row.entry?.output ? ['answer', 'log'] : ['answer']
     if (row.entry) return row.entry.output || !row.entry.finished || row.kind === 'failed' ? ['log'] : ['dismiss']
     return row.key === 'refusal' ? ['dismiss'] : []
+}
+
+/** The actions behind a row's menu: everything but the dismissal, which is the row's own ×. */
+export function menuActions(row: NotificationRow): Exclude<RowAction, 'dismiss'>[] {
+    return rowActions(row).filter((action): action is Exclude<RowAction, 'dismiss'> => action !== 'dismiss')
+}
+
+/** Whether the row has a ×: finished work, a one-shot notice or the refusal. Ongoing
+ *  entries, a pending command question and a still-waiting session have none. */
+export function dismissable(row: NotificationRow): boolean {
+    if (row.notice) return row.notice.type !== 'waiting' && row.notice.type !== 'questions'
+    if (row.question) return false
+    return row.entry ? row.entry.finished : row.key === 'refusal'
 }
 
 export type NotificationFilter = 'all' | 'running' | 'questions' | 'failed'

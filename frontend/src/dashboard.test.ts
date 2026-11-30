@@ -1,7 +1,8 @@
 import {describe, expect, it, vi} from "vitest"
 import {clearToken, NO_LOGIN_TOKEN, setToken} from "./api"
 import {Dashboard, type SocketLike} from "./dashboard"
-import {PROTOCOL_VERSION, type ClientMessage, type FollowKey, type ServerMessage} from "./protocol"
+import {dashboardNotificationRows} from "./actionNotifications"
+import {PROTOCOL_VERSION, type ActionEntry, type ClientMessage, type FollowKey, type ServerMessage} from "./protocol"
 import type {SocketHandlers} from "./socket"
 
 class FakeSocket implements SocketLike {
@@ -120,6 +121,162 @@ describe("Dashboard notification settings", () => {
         dashboard.stop()
         clearToken()
         vi.unstubAllGlobals()
+    })
+})
+
+describe("Dashboard optimistic dismissal", () => {
+    const finished: ActionEntry = {entry_id: 3, argv: ["git", "pull"], target: "child-1", origin: "Phone", state: "done", finished: true}
+    const notice = {key: "n1", type: "agent" as const, container: "alpha-one", session: null, title: "Built", body: null, created_at: "2026-11-28T12:00:00Z", resolved: false, prefix: "alpha", repo_root: null, agent: null, source: null}
+    function ready() {
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        const socket = sockets[0]!
+        socket.hello()
+        dashboard.state.actionsDisabled = false
+        socket.deliver({type: "action_state", v: PROTOCOL_VERSION, entries: [finished]})
+        socket.deliver({type: "notifications", v: PROTOCOL_VERSION, entries: [notice]})
+        return {dashboard, socket}
+    }
+    const keys = (dashboard: Dashboard) => dashboardNotificationRows(dashboard.state).map(row => row.key)
+
+    it("hides a dismissed entry before any server reply and forgets the id once the server drops it", () => {
+        const {dashboard, socket} = ready()
+        expect(keys(dashboard)).toContain("entry:3")
+        dashboard.dismissActions(3)
+        expect(keys(dashboard)).not.toContain("entry:3")
+        // A broadcast still listing it (sent before the server handled the request) keeps it hidden.
+        socket.deliver({type: "action_state", v: PROTOCOL_VERSION, entries: [finished]})
+        expect(keys(dashboard)).not.toContain("entry:3")
+        socket.deliver({type: "action_state", v: PROTOCOL_VERSION, entries: []})
+        expect(dashboard.state.pendingDismiss).toEqual([])
+    })
+
+    it("shows a dismissed row again when the server never answers", () => {
+        vi.useFakeTimers()
+        try {
+            const {dashboard} = ready()
+            dashboard.dismissActions(3)
+            expect(keys(dashboard)).not.toContain("entry:3")
+            vi.advanceTimersByTime(10_000)
+            expect(keys(dashboard)).toContain("entry:3")
+            expect(dashboard.state.actionNotice).toMatch(/did not confirm/i)
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
+    it("hides the entry's own notice with it until the server resolves that too", () => {
+        const {dashboard, socket} = ready()
+        const own = {...notice, key: JSON.stringify(["action", "3"]), title: "git pull finished"}
+        socket.deliver({type: "notifications", v: PROTOCOL_VERSION, entries: [own]})
+        // Without the entry row, an unresolved notice would pop up as its own row.
+        dashboard.dismissActions(3)
+        socket.deliver({type: "action_state", v: PROTOCOL_VERSION, entries: []})
+        expect(keys(dashboard).filter(key => key !== "notice:n1")).toEqual([])
+        socket.deliver({type: "notifications", v: PROTOCOL_VERSION, entries: [{...own, resolved: true}, notice]})
+        expect(dashboard.state.pendingDismiss).toEqual([])
+    })
+
+    it("keeps a dismissed entry hidden across a reconnect until the fresh action list arrives", () => {
+        const {dashboard, socket} = ready()
+        dashboard.dismissActions(3)
+        socket.drop()
+        socket.hello()
+        expect(keys(dashboard)).not.toContain("entry:3")
+        socket.deliver({type: "action_state", v: PROTOCOL_VERSION, entries: [finished]})
+        expect(keys(dashboard)).toContain("entry:3")
+        expect(dashboard.state.pendingDismiss).toEqual([])
+    })
+
+    it("clears its settle timers on hello and stop", () => {
+        vi.useFakeTimers()
+        try {
+            const {dashboard, socket} = ready()
+            dashboard.resolveNotification("n1")
+            socket.drop()
+            socket.hello()
+            expect(vi.getTimerCount()).toBe(0)
+            dashboard.dismissActions(3)
+            expect(vi.getTimerCount()).toBe(2)
+            dashboard.stop()
+            expect(vi.getTimerCount()).toBe(0)
+            expect(dashboard.state.pendingDismiss).toEqual([])
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
+    it("brings the entry back with the refusal when the server refuses the dismissal", () => {
+        const {dashboard, socket} = ready()
+        dashboard.dismissActions(3)
+        const request = socket.sent.find(message => message.type === "dismiss_actions")!
+        socket.deliver({type: "action_rejected", v: PROTOCOL_VERSION, request_id: (request as {request_id: string}).request_id, reason: "Entry is still running"})
+        expect(keys(dashboard)).toContain("entry:3")
+        expect(dashboard.state.actionNotice).toBe("Entry is still running")
+    })
+
+    it("hides the entry's notice even when it is listed only after the dismissal, without a timeout error of its own", () => {
+        vi.useFakeTimers()
+        try {
+            const {dashboard, socket} = ready()
+            dashboard.dismissActions(3)
+            const own = {...notice, key: JSON.stringify(["action", "3"]), title: "git pull finished"}
+            socket.deliver({type: "notifications", v: PROTOCOL_VERSION, entries: [own]})
+            expect(keys(dashboard)).not.toContain("notice:" + own.key)
+            socket.deliver({type: "action_state", v: PROTOCOL_VERSION, entries: []})
+            vi.advanceTimersByTime(10_000)
+            expect(dashboard.state.actionNotice).toBeNull()
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
+    it("does not let a stale reconnect wait restore a later dismissal", () => {
+        vi.useFakeTimers()
+        try {
+            const {dashboard, socket} = ready()
+            dashboard.dismissActions(3)
+            socket.drop()
+            socket.hello()
+            vi.advanceTimersByTime(10_000)
+            dashboard.dismissActions(3)
+            socket.deliver({type: "action_state", v: PROTOCOL_VERSION, entries: [finished]})
+            expect(keys(dashboard)).not.toContain("entry:3")
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
+    it("brings the entry's own notice back with it on a refusal", () => {
+        const {dashboard, socket} = ready()
+        const own = {...notice, key: JSON.stringify(["action", "3"]), title: "git pull finished"}
+        socket.deliver({type: "notifications", v: PROTOCOL_VERSION, entries: [own]})
+        dashboard.dismissActions(3)
+        expect(dashboard.state.pendingDismiss).toEqual(["entry:3", "notice:" + own.key])
+        const request = socket.sent.find(message => message.type === "dismiss_actions")!
+        socket.deliver({type: "action_rejected", v: PROTOCOL_VERSION, request_id: (request as {request_id: string}).request_id, reason: "no"})
+        expect(dashboard.state.pendingDismiss).toEqual([])
+    })
+
+    it("brings the entry back with an error when the socket drops the request", () => {
+        const {dashboard, socket} = ready()
+        socket.accepting = false
+        dashboard.dismissActions(3)
+        expect(keys(dashboard)).toContain("entry:3")
+        expect(dashboard.state.actionNotice).toMatch(/not connected/i)
+    })
+
+    it("hides a resolved notice at once and restores it when the send fails", () => {
+        const {dashboard, socket} = ready()
+        dashboard.resolveNotification("n1")
+        expect(keys(dashboard)).not.toContain("notice:n1")
+        socket.deliver({type: "notifications", v: PROTOCOL_VERSION, entries: [{...notice, resolved: true}]})
+        expect(dashboard.state.pendingDismiss).toEqual([])
+        socket.deliver({type: "notifications", v: PROTOCOL_VERSION, entries: [notice]})
+        socket.accepting = false
+        dashboard.resolveNotification("n1")
+        expect(keys(dashboard)).toContain("notice:n1")
+        expect(dashboard.state.actionNotice).toMatch(/not connected/i)
     })
 })
 

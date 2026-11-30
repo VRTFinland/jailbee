@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
 from dataclasses import replace
 
@@ -12,7 +13,7 @@ from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from jailbee.prompt_channel import Prompt
 from jailbee.state_service.protocol import ActionEntry, ActionQuestion
 from tests.web_fakes import snapshot, wait_until
-from tests_e2e.flows import log_in_with_pin, open_notifications
+from tests_e2e.flows import choose_row_action, log_in_with_pin, open_notifications
 from tests_e2e.server import E2EServer
 
 
@@ -165,9 +166,7 @@ def test_show_diff_opens_expanded_safe_output(
     expect(output).to_contain_text("another line")
     dialog.get_by_role("button", name="Continue in background", exact=True).click()
     expect(dialog).to_have_count(0)
-    open_notifications(page).get_by_role(
-        "button", name="Log for git diff alpha-one", exact=True
-    ).click()
+    choose_row_action(open_notifications(page), "git diff alpha-one", "Show log")
     expect(
         page.get_by_role("dialog", name="git diff alpha-one").get_by_label(
             "Output for git diff alpha-one", exact=True
@@ -360,6 +359,10 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
         assert abs(box["width"] - width) < 2 and abs(box["y"] + box["height"] - 844) < 2
     else:
         assert box["x"] > width / 2 and abs(box["y"]) < 2
+        # The drawer runs the full page height: pinned to both edges (the page may be
+        # zoomed, so no pixel sum).
+        edges = queue.evaluate("el => [getComputedStyle(el).top, getComputedStyle(el).bottom]")
+        assert edges == ["0px", "0px"]
     if profile == "eink":
         expect(queue).to_have_css("animation-duration", "0s")
     chips = queue.get_by_role("group", name="Filter notifications", exact=True)
@@ -369,7 +372,15 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
     chips.get_by_role("button", name="Failed 0", exact=True).click()
     expect(queue.get_by_text("Nothing here.", exact=True)).to_be_visible()
     chips.get_by_role("button", name="All", exact=True).click()
-    queue.get_by_role("button", name="Log for restart alpha-one", exact=True).click()
+    # Ongoing work has a menu but no ×; a finished entry has both, side by side.
+    expect(
+        queue.get_by_role("button", name="Actions for restart alpha-one", exact=True)
+    ).to_be_visible()
+    expect(queue.get_by_role("button", name="Dismiss restart alpha-one", exact=True)).to_have_count(
+        0
+    )
+    expect(queue.get_by_role("button", name="Dismiss stop alpha-one", exact=True)).to_be_visible()
+    choose_row_action(queue, "restart alpha-one", "Show log")
     expect(queue).to_have_count(0)
     log = page.get_by_role("dialog", name="restart alpha-one", exact=True)
     output = log.get_by_label("Output for restart alpha-one", exact=True)
@@ -382,7 +393,21 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
     expect(output).to_have_text("first\nsecond\n")
     log.get_by_role("button", name="Continue in background", exact=True).click()
     queue = open_notifications(page)
-    queue.get_by_role("button", name="Dismiss stop alpha-one", exact=True).click()
+    # Hold the server's handling of the dismissal: the row must vanish before any reply.
+    release = threading.Event()
+    handle = source.dismiss_action
+
+    def held_dismiss(entry_id: int) -> None:
+        release.wait(timeout=10)
+        handle(entry_id)
+
+    source.dismiss_action = held_dismiss  # type: ignore[method-assign]  # hold the fake's reply
+    try:
+        queue.get_by_role("button", name="Dismiss stop alpha-one", exact=True).click()
+        expect(queue.get_by_text("stop alpha-one", exact=True)).to_have_count(0)
+        assert 2 in source.entries
+    finally:
+        release.set()
     wait_until(lambda: 2 not in source.entries)
     expect(queue.get_by_role("button", name="Dismiss stop alpha-one", exact=True)).to_have_count(0)
     source.entries[entry.entry_id] = replace(
