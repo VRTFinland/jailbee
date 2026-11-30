@@ -699,11 +699,15 @@ def test_repository_heading_keeps_its_height_when_action_menus_arrive(
             break
         page.wait_for_timeout(20)
     assert held, "the action menus never arrived"
-    before = heading.bounding_box()
+    card = page.locator('[data-container="work-1"]')
+    before, card_before = heading.bounding_box(), card.bounding_box()
     for route, message in held:
         route.send(message)
     menu = page.get_by_role("button", name="Actions for repository work", exact=True)
     expect(menu).to_be_visible()
-    after = heading.bounding_box()
+    expect(page.get_by_role("button", name="Actions for work-1", exact=True)).to_be_visible()
+    after, card_after = heading.bounding_box(), card.bounding_box()
     assert before is not None and after is not None
+    assert card_before is not None and card_after is not None
     assert after["height"] == pytest.approx(before["height"], abs=0.5)
+    assert card_after["height"] == pytest.approx(card_before["height"], abs=0.5)
