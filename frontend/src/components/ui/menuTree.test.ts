@@ -1,7 +1,7 @@
 import {describe, expect, it} from "vitest"
 import {ICON_PATHS} from "./material-symbols/paths"
 import MENU_ICONS from "./menu-icons.json"
-import {actionMenuEntries, menuIcon, menuRows, type MenuEntry, type MenuSection} from "./menuTree"
+import {actionMenuEntries, flatMenuItems, menuIcon, menuRows, type MenuEntry, type MenuSection} from "./menuTree"
 import type {ActionMenuItem} from "../../protocol"
 
 const item = (id: string, section: string, icon?: string, danger = false): ActionMenuItem =>
@@ -64,6 +64,29 @@ describe("actionMenuEntries", () => {
         expect(actionMenuEntries([item("x", "Extra")])).toEqual([
             {kind: "submenu", label: "Extra", icon: undefined, items: [{value: "x", label: "x", icon: undefined, variant: undefined}]},
         ])
+    })
+
+    it("draws a server group as a submenu of its leaves, keeping their icons, among ungrouped leaves", () => {
+        const entries = actionMenuEntries([
+            item("files", "", "files"),
+            {label: "Git", icon: "git", items: [item("pull", "", "git-pull"), item("diff", "", "git-diff", false)]},
+            {label: "Network", items: [item("egress", "")]},
+            item("restart", "", "restart"),
+        ])
+        expect(entries).toEqual([
+            {value: "files", label: "files", icon: "folder-open", variant: undefined},
+            {kind: "submenu", label: "Git", icon: menuIcon("git"), items: [
+                {value: "pull", label: "pull", icon: "download", variant: undefined},
+                {value: "diff", label: "diff", icon: menuIcon("git-diff"), variant: undefined},
+            ]},
+            {kind: "submenu", label: "Network", icon: undefined, items: [{value: "egress", label: "egress", icon: undefined, variant: undefined}]},
+            {value: "restart", label: "restart", icon: "restart", variant: undefined},
+        ])
+    })
+
+    it("flattens grouped items to the leaves a selection can resolve", () => {
+        const leaves = flatMenuItems([item("a", ""), {label: "Git", items: [item("b", ""), item("c", "")]}])
+        expect(leaves.map(leaf => leaf.id)).toEqual(["a", "b", "c"])
     })
 
     it("carries a disabled item through as a disabled row", () => {

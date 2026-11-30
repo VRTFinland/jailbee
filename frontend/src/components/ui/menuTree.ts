@@ -5,7 +5,7 @@
 // submenu). This module only interprets that data, so regrouping a menu is a
 // server change. Icon keys map to bundled symbols through `menu-icons.json`;
 // an unknown key renders without an icon.
-import type {ActionMenuItem, MenuSection} from "../../protocol"
+import type {ActionMenuEntry, ActionMenuGroup, ActionMenuItem, MenuSection} from "../../protocol"
 import {ICON_PATHS, type IconName} from "./material-symbols/paths"
 import MENU_ICONS from "./menu-icons.json"
 
@@ -24,14 +24,30 @@ export function menuIcon(key: string | undefined): IconName | undefined {
     return name !== undefined && Object.hasOwn(ICON_PATHS, name) ? name as IconName : undefined
 }
 
-export function actionMenuEntries(items: ActionMenuItem[], sections: MenuSection[] = []): MenuEntry[] {
+const isGroup = (entry: ActionMenuEntry): entry is ActionMenuGroup => "items" in entry
+
+/** The action leaves of a server menu, each group's leaves in place of the group. */
+export function flatMenuItems(entries: readonly ActionMenuEntry[]): ActionMenuItem[] {
+    return entries.flatMap(entry => isGroup(entry) ? flatMenuItems(entry.items) : [entry])
+}
+
+function leafEntry(member: ActionMenuItem): MenuItem {
+    return {value: member.id, label: member.label, icon: menuIcon(member.icon), variant: member.danger ? "danger" : undefined, ...(member.disabled ? {disabled: true} : {})}
+}
+
+/** The menu tree of a server menu: a group is a submenu of its leaves; sectioned leaves around it keep the section tree. */
+export function actionMenuEntries(items: readonly ActionMenuEntry[], sections: MenuSection[] = []): MenuEntry[] {
     const specs = new Map(sections.map(section => [section.path, section]))
-    function level(members: ActionMenuItem[], prefix: string): MenuEntry[] {
+    function level(members: readonly ActionMenuEntry[], prefix: string): MenuEntry[] {
         const entries: (MenuEntry | {path: string; members: ActionMenuItem[]})[] = []
         const buckets = new Map<string, ActionMenuItem[]>()
         for (const member of members) {
+            if (isGroup(member)) {
+                entries.push({kind: "submenu", label: member.label, icon: menuIcon(member.icon), items: member.items.map(leafEntry)})
+                continue
+            }
             if (member.section === prefix) {
-                entries.push({value: member.id, label: member.label, icon: menuIcon(member.icon), variant: member.danger ? "danger" : undefined, ...(member.disabled ? {disabled: true} : {})})
+                entries.push(leafEntry(member))
                 continue
             }
             const rest = prefix ? member.section.slice(prefix.length + 1) : member.section

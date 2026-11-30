@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import secrets
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -22,6 +22,8 @@ from jailbee.dashboard.bulk import (
 from jailbee.dashboard.commands import check_dashboard_command, dashboard_action_argv
 from jailbee.dashboard.menus import (
     ATTACH_VERBS,
+    MenuGroup,
+    MenuItem,
     actions_for_container,
     global_action_argv,
     global_menu_actions,
@@ -36,8 +38,10 @@ from jailbee.web import auth_admin
 from jailbee.web.menu_layout import (
     DANGER_VERBS,
     FILES_VERB,
+    GROUP_ICONS,
     SESSIONS_VERB,
     global_section,
+    grouped,
     icon_key,
     ordered,
     ordered_global,
@@ -73,6 +77,16 @@ def _on_loop(fn: Callable[..., None], *args: Any) -> None:
         anyio.from_thread.run_sync(fn, *args)
     else:
         fn(*args)
+
+
+def _container_section(verb: str) -> str:
+    """A container leaf's section; the groups the terminal nests are not sections here.
+
+    A Git, PR or Network leaf the terminal leaves ungrouped (Fork, say) sits at
+    the menu's top level rather than under a heading of the same name as a group.
+    """
+    path = section(verb)
+    return "" if path in {"Git", "PR", "Network"} else path
 
 
 class BrowserActions:
@@ -171,11 +185,22 @@ class BrowserActions:
         def wire(
             kind: str,
             name: str,
-            leaves: list[tuple[str, str]],
+            leaves: Sequence[MenuItem],
             disabled: frozenset[str] = frozenset(),
-        ) -> list[dict[str, str | bool]]:
-            items: list[dict[str, str | bool]] = []
-            for label, verb in leaves:
+        ) -> list[dict[str, Any]]:
+            items: list[dict[str, Any]] = []
+            for entry in leaves:
+                if isinstance(entry, MenuGroup):
+                    group_label = entry.label.removesuffix(" →")
+                    nested = wire(kind, name, list(entry.actions), disabled)
+                    for leaf in nested:
+                        leaf["section"] = ""
+                    group: dict[str, Any] = {"label": group_label, "items": nested}
+                    if group_label in GROUP_ICONS:
+                        group["icon"] = GROUP_ICONS[group_label]
+                    items.append(group)
+                    continue
+                label, verb = entry
                 key = (kind, name, verb)
                 live.add(key)
                 item_id = self.ids.setdefault(key, secrets.token_urlsafe(18))
@@ -183,7 +208,7 @@ class BrowserActions:
                     "id": item_id,
                     "label": label,
                     "section": (
-                        section(verb)
+                        _container_section(verb)
                         if kind == "container"
                         else repository_section(verb)
                         if kind == "repository"
@@ -214,7 +239,12 @@ class BrowserActions:
         # keeps them even when commands are disabled or none is allowed.
         available = {} if commands_disabled else self.available()
         containers = {
-            name: wire("container", name, ordered([*views, *available.get(name, [])]), disabled)
+            name: wire(
+                "container",
+                name,
+                grouped(ordered([*views, *available.get(name, [])])),
+                disabled,
+            )
             for name, (views, disabled) in self.view_leaves().items()
         }
         repositories = {

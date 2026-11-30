@@ -16,7 +16,7 @@ import Dialog from "./ui/Dialog.vue"
 import ReaderShortcuts from "./ReaderShortcuts.vue"
 import AccountsView from './AccountsView.vue'
 import type {ActionMenuItem, MenuSection} from "../protocol"
-import {actionMenuEntries, menuRows, type MenuEntry, type MenuSubmenu} from "./ui/menuTree"
+import {actionMenuEntries, flatMenuItems, menuRows, type MenuEntry, type MenuSubmenu} from "./ui/menuTree"
 import type {IconName} from "./ui/material-symbols/paths"
 import MenuRowList from "./MenuRowList.vue"
 import EgressPanel from './EgressPanel.vue'
@@ -43,7 +43,7 @@ function globalAction(id: string) {
     else dashboard?.runMenuItem(item.id)
 }
 
-const props = defineProps<{container?: string | null; context?: "containers" | "session" | null; session?: {agent: string; models: string[]; id: string} | null; parent?: {label: string; to: RouteLocationRaw}; followCount?: number; followAttention?: boolean; canJumpToEnd?: boolean}>()
+const props = defineProps<{container?: string | null; context?: "containers" | "container" | "session" | null; session?: {agent: string; models: string[]; id: string} | null; parent?: {label: string; to: RouteLocationRaw}; followCount?: number; followAttention?: boolean; canJumpToEnd?: boolean}>()
 const emit = defineEmits<{"jump-to-end": []}>()
 const countLabel = computed(() => `${props.followCount} new ${props.followCount === 1 ? "message" : "messages"}`)
 // The shared action queue as notifications: the trigger's dot and ring, the
@@ -98,7 +98,7 @@ const {openView} = useContainerViews()
 // View items (Files, Sessions) open even when commands are disabled; the
 // server then sends nothing else for a container.
 function containerAction(id: string) {
-    const item = containerItems.value.find(entry => entry.id === id)
+    const item = flatMenuItems(containerItems.value).find(entry => entry.id === id)
     if (!dashboard || !item || item.disabled) return
     void close(false)
     if (item.view === 'egress') egressOpen.value = true
@@ -371,6 +371,9 @@ onBeforeUnmount(() => {
             :variant="settings.showTitleBar ? 'text' : 'tonal'" aria-haspopup="dialog" :aria-expanded="open" /></template>
 
             <template v-if="view === 'main'">
+            <div v-if="context === 'container' && containerItems.length" role="group" aria-label="Page context" class="context-start">
+                <MenuRow action type="button" class="menu-row submenu-row" icon="deployed-code" data-action="container-actions" @click="openSubmenu('container')"><span class="submenu-label">Container</span><Icon name="forward" size="small" /></MenuRow>
+            </div>
             <div v-if="summaryRows.length" role="group" aria-label="Notifications summary">
                 <MenuRow v-for="row in summaryRows" :key="row.key" action type="button" class="menu-row summary-row" :data-summary="row.key" @click="openSummary(row)">
                     <NotificationMark :kind="row.mark" />
@@ -454,6 +457,7 @@ onBeforeUnmount(() => {
 .follow-count { position: absolute; top: 0; right: 0; pointer-events: none; min-width: var(--md-space-16); text-align: center; border-radius: var(--md-shape-full); background: var(--md-surface-container-highest); color: var(--md-on-surface); font-size: var(--md-type-label-small-size); }
 .follow-count.attention { min-height: var(--md-space-16); border: 1px solid var(--md-on-surface); background: var(--md-primary); color: var(--md-on-primary); }
 .menu-row[hidden], .menu-pages[hidden] { display: none; }
+.context-start { border-bottom: 1px solid var(--md-outline-variant); }
 .display-shortcuts { display: flex; align-items: center; justify-content: space-around; gap: var(--md-space-4); min-height: var(--md-target-row); }
 .session-row { gap: var(--md-space-8); }
 .session-row > span:last-child { min-width: 0; flex: 1; }
