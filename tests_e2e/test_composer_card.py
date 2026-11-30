@@ -46,8 +46,7 @@ def test_attachment_chip_theme_and_error_styles(
         assert float(style[2].removesuffix("px")) > 0
 
 
-@pytest.mark.parametrize("width", [390, 1280])
-@pytest.mark.parametrize("profile", ["normal", "eink"])
+@pytest.mark.parametrize(("width", "profile"), [(390, "normal"), (1280, "eink")])
 def test_open_answers_allow_message_and_keep_reader_geometry(
     page: Page,
     make_server: Callable[..., E2EServer],

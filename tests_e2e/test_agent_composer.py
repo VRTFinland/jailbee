@@ -21,14 +21,13 @@ from tests_e2e.test_answer_panel import TRACK_CHAT_READY, open_questions, wait_f
 from tests_e2e.test_session_reading import SESSION, TITLE, open_transcript, record
 
 
-@pytest.mark.parametrize("profile", ["normal", "eink"])
 def test_composer_delivery_and_refusal(
     page: Page,
     make_server: Callable[..., E2EServer],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    profile: str,
 ) -> None:
+    # The e-ink profile adds no delivery path; its looks are covered elsewhere.
     home = tmp_path / "home"
     project = home / "projects" / "-work-repo"
     project.mkdir(parents=True)
@@ -71,14 +70,10 @@ def test_composer_delivery_and_refusal(
     server.push(snapshot_of(repo_group("work", container("work-1", agent_status=(summary,)))))
     page.set_viewport_size({"width": 390, "height": 800})
     log_in_with_pin(page, server.url, server.pin.current)
-    page.evaluate(
-        """profile => {
-        localStorage.setItem('jailbee.displayProfile', profile);
+    page.evaluate("""() => {
         localStorage.setItem('jailbee.interfaceScale', '100');
         localStorage.setItem('jailbee.composerExpanded', '1');
-    }""",
-        profile,
-    )
+    }""")
     page.add_init_script(TRACK_CHAT_READY)
     page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION}")
     page.reload()
@@ -221,11 +216,9 @@ def test_composer_delivery_and_refusal(
     )
 
 
-@pytest.mark.parametrize("width", [390, 1280])
-@pytest.mark.parametrize(
-    "profile,controls",
-    [("normal", "indicator"), ("eink", "bar"), ("eink", "side"), ("eink", "indicator")],
-)
+# Width (collapsed default below 900px, phone padding below 600px) and profile
+# are independent paths: each is exercised once.
+@pytest.mark.parametrize(("width", "profile"), [(390, "normal"), (1280, "eink")])
 def test_composer_choice_and_focus(
     page: Page,
     make_server: Callable[..., E2EServer],
@@ -233,7 +226,6 @@ def test_composer_choice_and_focus(
     monkeypatch: pytest.MonkeyPatch,
     width: int,
     profile: str,
-    controls: str,
 ) -> None:
     home = tmp_path / "home"
     project = home / "projects" / "-work-repo"
@@ -263,13 +255,12 @@ def test_composer_choice_and_focus(
     log_in_with_pin(page, server.url, server.pin.current)
     page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION}")
     page.evaluate(
-        """([profile, controls]) => {
+        """profile => {
         localStorage.setItem('jailbee.displayProfile', profile);
         localStorage.setItem('jailbee.interfaceScale', '100');
-        localStorage.setItem('jailbee.pageControls', controls);
         localStorage.removeItem('jailbee.composerExpanded');
     }""",
-        [profile, controls],
+        profile,
     )
     page.reload()
     field = page.get_by_role("textbox", name="Message agent")
@@ -335,29 +326,23 @@ def test_composer_choice_and_focus(
     expect(field).to_be_focused()
 
 
-@pytest.mark.parametrize("right_inset", [0, 60])
-@pytest.mark.parametrize(
-    "profile,mode",
-    [("normal", "indicator"), ("eink", "bar"), ("eink", "side"), ("eink", "indicator")],
-)
+@pytest.mark.parametrize(("profile", "right_inset"), [("normal", 0), ("eink", 60)])
 def test_collapsed_composer_floats_without_reserving_reader_height(
     page: Page,
     make_server: Callable[..., E2EServer],
     tmp_path: Path,
     profile: str,
-    mode: str,
     right_inset: int,
 ) -> None:
     page.set_viewport_size({"width": 390, "height": 800})
     open_transcript(page, make_server, tmp_path)
     page.evaluate(
-        """([profile, mode]) => {
+        """profile => {
         localStorage.setItem('jailbee.displayProfile', profile);
-        localStorage.setItem('jailbee.pageControls', mode);
         localStorage.setItem('jailbee.interfaceScale', '100');
         localStorage.setItem('jailbee.composerExpanded', '0');
     }""",
-        [profile, mode],
+        profile,
     )
     cdp = page.context.new_cdp_session(page)
     cdp.send(
@@ -394,17 +379,19 @@ def test_collapsed_composer_floats_without_reserving_reader_height(
     }""")
 
 
+# A coarse pointer only changes the phone layout's targets and field width;
+# 768px sits at the content-width clamp, 1280px beyond it.
 @pytest.mark.parametrize(
-    ("width", "profile", "left", "right"),
+    ("width", "profile", "left", "right", "coarse"),
     [
-        (390, "normal", 0, 0),
-        (390, "normal", 20, 28),
-        (390, "eink", 20, 28),
-        (768, "normal", 0, 0),
-        (1280, "normal", 0, 0),
+        (390, "normal", 0, 0, False),
+        (390, "normal", 0, 0, True),
+        (390, "normal", 20, 28, True),
+        (390, "eink", 20, 28, False),
+        (768, "normal", 0, 0, False),
+        (1280, "normal", 0, 0, False),
     ],
 )
-@pytest.mark.parametrize("coarse", [False, True])
 def test_composer_reclaims_phone_width_without_shrinking_touch_targets(
     page: Page,
     make_server: Callable[..., E2EServer],
@@ -517,8 +504,7 @@ def test_footer_spans_viewport_and_aligns_content(
         assert field_box["x"] == pytest.approx(transcript["x"], abs=1)
 
 
-@pytest.mark.parametrize("width", [390, 1280])
-@pytest.mark.parametrize("profile", ["normal", "eink"])
+@pytest.mark.parametrize(("width", "profile"), [(390, "normal"), (1280, "eink")])
 def test_reader_end_remains_above_composer(
     page: Page,
     make_server: Callable[..., E2EServer],

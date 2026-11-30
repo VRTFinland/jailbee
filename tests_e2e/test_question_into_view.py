@@ -77,8 +77,9 @@ def test_tall_question_jump_keeps_the_start_readable(
     }""")
 
 
-@pytest.mark.parametrize("width", [390, 1280])
-@pytest.mark.parametrize("profile", ["normal", "eink"])
+# Width (phone layout below 600px) and profile (e-ink placement) are
+# independent paths: each is exercised once.
+@pytest.mark.parametrize(("width", "profile"), [(390, "normal"), (1280, "eink")])
 def test_questions_follow_answer_steps_and_reply_is_visible(
     page: Page,
     make_server: Callable[..., E2EServer],

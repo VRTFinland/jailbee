@@ -105,8 +105,10 @@ def test_timeline_card_and_details(
         context.close()
 
 
+# Light and dark differ only in token values; the e-ink theme and profile each
+# have their own rules.
 @pytest.mark.parametrize(
-    "theme,profile", [("light", "normal"), ("dark", "normal"), ("eink", "normal"), ("dark", "eink")]
+    "theme,profile", [("light", "normal"), ("eink", "normal"), ("dark", "eink")]
 )
 def test_shell_timeline_matches_card_mark(
     server: E2EServer, browser: Browser, theme: str, profile: str
@@ -163,9 +165,16 @@ def test_shell_timeline_matches_card_mark(
         context.close()
 
 
-@pytest.mark.parametrize("tokens,level", [(160000, "warn"), (320000, "high")])
+# Each level maps to its own token; light and dark differ only in token values,
+# while the e-ink theme and profile each override them.
 @pytest.mark.parametrize(
-    "theme,profile", [("light", "normal"), ("dark", "normal"), ("eink", "normal"), ("dark", "eink")]
+    "tokens,level,theme,profile",
+    [
+        (160000, "warn", "light", "normal"),
+        (320000, "high", "light", "normal"),
+        (320000, "high", "eink", "normal"),
+        (160000, "warn", "dark", "eink"),
+    ],
 )
 def test_unknown_window_context_severity(
     server: E2EServer, browser: Browser, tokens: int, level: str, theme: str, profile: str

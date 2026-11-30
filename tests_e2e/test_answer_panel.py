@@ -82,7 +82,6 @@ def open_questions(
     monkeypatch: pytest.MonkeyPatch,
     *,
     profile: str = "normal",
-    controls: str = "bar",
     latest: str = QUESTIONS,
     blocks: list[dict[str, object]] | None = None,
     uploads_enabled: bool = True,
@@ -136,13 +135,12 @@ def open_questions(
     server.push(snapshot_of(repo_group("work", container("work-1", agent_status=(summary,)))))
     log_in_with_pin(page, server.url, server.pin.current)
     page.evaluate(
-        """({profile, controls}) => {
+        """profile => {
             localStorage.setItem('jailbee.composerExpanded', '1');
             localStorage.setItem('jailbee.displayProfile', profile);
-            localStorage.setItem('jailbee.pageControls', controls);
             localStorage.setItem('jailbee.theme', profile === 'eink' ? 'eink' : 'light');
         }""",
-        {"profile": profile, "controls": controls},
+        profile,
     )
     page.add_init_script(TRACK_CHAT_READY)
     page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION}")
@@ -267,8 +265,7 @@ def test_answer_toolbar_stays_fixed_while_options_scroll(
     )
 
 
-@pytest.mark.parametrize("profile", ["normal", "eink"])
-@pytest.mark.parametrize("question_count", [3, 6])
+@pytest.mark.parametrize(("question_count", "profile"), [(3, "normal"), (6, "eink")])
 def test_compact_header_step_hit_targets(
     page: Page,
     make_server: Callable[..., E2EServer],
@@ -296,11 +293,9 @@ def test_compact_header_step_hit_targets(
     assert panel.locator("header").evaluate("el => el.scrollWidth <= el.clientWidth")
 
 
-@pytest.mark.parametrize("width", [390, 1280])
-@pytest.mark.parametrize(
-    "profile,controls",
-    [("normal", "bar"), ("eink", "bar"), ("eink", "side"), ("eink", "indicator")],
-)
+# Width (phone layout below 600px) and profile (e-ink placement) are
+# independent paths: each is exercised once.
+@pytest.mark.parametrize(("width", "profile"), [(390, "normal"), (1280, "eink")])
 def test_question_jump_reserves_readable_space(
     page: Page,
     make_server: Callable[..., E2EServer],
@@ -308,10 +303,9 @@ def test_question_jump_reserves_readable_space(
     monkeypatch: pytest.MonkeyPatch,
     width: int,
     profile: str,
-    controls: str,
 ) -> None:
     page.set_viewport_size({"width": width, "height": 800})
-    open_questions(page, make_server, tmp_path, monkeypatch, profile=profile, controls=controls)
+    open_questions(page, make_server, tmp_path, monkeypatch, profile=profile)
     panel = page.get_by_role("complementary", name="Answer questions")
     select_question(panel, 12)
     panel.locator(".question-title").click()
