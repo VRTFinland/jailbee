@@ -154,7 +154,7 @@ function answerKey(event: KeyboardEvent) {
     <aside ref="root" class="answer-panel" :class="{embedded}" aria-label="Answer questions" tabindex="-1" @keydown="answerKey($event)">
         <header class="panel-header">
             <button v-if="question" type="button" class="question-title ui-focus-ring" :aria-label="`Show Q${question.number} in conversation${sourceSuffix}`" :title="`Q${question.number}${sourceSuffix} · ${question.title}`" @click="emit('show', step)">Q{{ question.number }}{{ question.older ? ' · older' : '' }} · <span v-if="question.titleHtml !== undefined" v-html="question.titleHtml" /><span v-else>{{ question.title }}</span></button>
-            <span v-if="question" class="progress" :aria-label="`Question ${step + 1} of ${set.questions.length}, ${answeredCount} answered`">{{ step + 1 }} / {{ set.questions.length }}</span>
+            <span v-if="question" class="progress" role="img" :aria-label="`Question ${step + 1} of ${set.questions.length}, ${answeredCount} answered`">{{ step + 1 }} / {{ set.questions.length }}</span>
             <div v-if="question && !phone && set.questions.length > 1" class="dots" role="group" aria-label="Questions">
                 <button v-for="(item, index) in set.questions" :key="questionKey(item)" type="button" class="dot ui-focus-ring" :class="{answered: answered(index), current: index === step}" :aria-label="`Q${item.number}${answered(index) ? ' answered' : ' unanswered'}`" :aria-current="index === step ? 'step' : undefined" :title="`Q${item.number} · ${item.title}`" @click="selectStep(index)"><span /></button>
             </div>
@@ -173,7 +173,7 @@ function answerKey(event: KeyboardEvent) {
                 </template>
                 <fieldset v-if="hasOptions" :class="{inline}">
                     <legend>Answer</legend>
-                    <label v-if="question.recommendation === 'yes'" class="option"><input :checked="!isOther" type="radio" value="yes" :disabled="busy" :name="`answer-${question.number}`" @change="updateAnswer(step, 'value', 'yes', false)"> <span>Yes <strong>(recommended)</strong></span></label>
+                    <label v-if="question.recommendation === 'yes'" class="option"><input :checked="answers[step].value === 'yes' && !isOther" type="radio" value="yes" :disabled="busy" :name="`answer-${question.number}`" @change="updateAnswer(step, 'value', 'yes', false)"> <span>Yes <strong>(recommended)</strong></span></label>
                     <label v-for="option in question.options" :key="option.letter" class="option">
                         <input :checked="answers[step].value === option.letter" type="radio" :value="option.letter" :aria-label="`${option.letter}) ${option.text}${question.recommendation === option.letter ? ' Recommendation' : ''}`" :disabled="busy" :name="`answer-${question.number}`" @change="updateAnswer(step, 'value', option.letter, false)">
                         <span>{{ option.letter }}) <span v-if="option.html !== undefined" v-html="option.html" /><span v-else>{{ option.text }}</span> <strong v-if="question.recommendation === option.letter">Recommendation</strong></span>
@@ -181,7 +181,7 @@ function answerKey(event: KeyboardEvent) {
                     <label class="option"><input :checked="isOther" type="radio" value="other" :disabled="busy" :name="`answer-${question.number}`" @change="chooseOther"> <span>Other</span></label>
                 </fieldset>
                 <Field v-if="!question.options.length && !yesOnly" :model-value="answers[step].value" label="Answer" multiline placeholder="Enter for next step; Shift+Enter for a new line" enterkeyhint="next" :disabled="busy" @update:model-value="updateAnswer(step, 'value', $event)" />
-                <Field v-if="noteOpen" :model-value="isOther ? answers[step].value : answers[step].note" :label="isOther ? 'Other answer' : 'Optional note'" :disabled="busy" @update:model-value="updateAnswer(step, isOther ? 'value' : 'note', $event)" />
+                <Field v-if="noteOpen" :model-value="isOther ? answers[step].value : answers[step].note" :label="isOther ? 'Other answer' : 'Optional note'" :placeholder="isOther && question.options.length ? 'Free text; a lone letter counts as that option' : undefined" :disabled="busy" @update:model-value="updateAnswer(step, isOther ? 'value' : 'note', $event)" />
             </template>
         </div>
             <footer>

@@ -10,14 +10,6 @@ before editing `## Unreleased`.
 
 ### Added
 
-- The web dashboard's answer panel is compact and full width: its header shows
-  "Q<n> · title" with progress (`3 / 7`) and clickable question dots (count only
-  on phones, where a "Show question" expander reveals the body), every lettered
-  question ends with an "Other" free-text choice, and short options sit side by
-  side.
-- Clarifying questions numbered `Q2.1`, `Q2.2` reach the web answer panel and
-  the terminal's question notifications, and are answered `Q2.1: a`; the agent
-  instructions describe the form.
 - The web dashboard's container action menus (card, container page and the
   session view's Container submenu) group Autostart, Git, PR, Lifecycle (Restart, Stop, Destroy) and Network
   actions into submenus the way the terminal dashboard does, and repository
@@ -167,6 +159,12 @@ before editing `## Unreleased`.
   that preserve drafts. Collapsed, it leaves a floating edit icon with a
   pending-question badge, with no bar or reserved status row. Expanding shows unavailability reasons or
   a send result still within its five-second freshness window.
+  The answer sheet is compact and full width: its header shows "Q<n> · title"
+  with progress (`3 / 7`) and clickable question dots (count only on phones,
+  where a "Show question" expander reveals the body), every lettered question
+  ends with an "Other" free-text choice, and short options sit side by side.
+  Clarifying questions numbered `Q2.1`, `Q2.2` reach it and the terminal's
+  question notifications and are answered `Q2.1: a`.
   The answer sheet shares the status line, hides optional notes behind an icon,
   offers Yes/Other for recommendation-only questions, and uses compact footer
   icons with shortcut tooltips. Opening it or changing steps reveals the question
@@ -196,7 +194,7 @@ before editing `## Unreleased`.
   Claude containers also default to unattended mode for both `claude` and
   `claude-jb`: bypass permissions without the acceptance dialog, no
   AskUserQuestion or EnterPlanMode tools, automatic rejection of remaining
-  permission prompts, and numbered ❓ questions in managed-policy memory.
+  permission prompts, and numbered ❓ questions, with `Q2.1` clarifying follow-ups, in managed-policy memory.
   ExitPlanMode remains available for user-entered plan mode. Run `jb apply`,
   restart running containers for the policy mounts, and start a new agent session;
   set `agents.claude.unattended: false` to retain the previous behaviour

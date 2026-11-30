@@ -327,3 +327,20 @@ it("offers yes and open answers and reports external draft changes", async () =>
     await wrapper.get('[aria-label="Show Q2 in conversation"]').trigger("click")
     expect(wrapper.emitted("show")?.[0]).toEqual([0])
 })
+
+it("re-checks Yes on the next lettered question after a letter was chosen on the previous one", async () => {
+    stubPhone(false)
+    const set = {questions: [q("1", ["First", "Second"], {recommendation: "yes"}), q("2", ["First", "Second"], {recommendation: "yes"})]}
+    const wrapper = mount(AnswerPanel, {props: {set, available: true}})
+    await wrapper.get('input[value="b"]').setValue(true)
+    await wrapper.get('button[aria-label^="Next"]').trigger("click")
+    const checked = wrapper.findAll('input[type="radio"]').filter(input => (input.element as HTMLInputElement).checked).map(input => (input.element as HTMLInputElement).value)
+    expect(checked).toEqual(["yes"])
+})
+
+it("hints that a lone letter typed into Other counts as that option", async () => {
+    stubPhone(false)
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [q("1", ["First", "Second"])]}, available: true}})
+    await wrapper.get('input[value="other"]').setValue(true)
+    expect(wrapper.get('input[type="text"]').attributes("placeholder")).toContain("lone letter")
+})
