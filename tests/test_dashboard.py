@@ -7684,3 +7684,45 @@ def test_dashboard_agent_compact_cell_abbreviates_past_the_column_cap():
 
     assert "+" in cell
     assert Text.from_markup(cell).cell_len <= 24
+
+
+def test_dashboard_agent_compact_cell_marks_a_cooling_or_cold_prompt_cache():
+    from rich.text import Text
+
+    from jailbee.agent_status import AgentSummary, SessionMark
+    from jailbee.dashboard.format import dashboard_cell
+    from jailbee.lifecycle import ContainerInfo, ls_field_specs
+
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    spec = next(f for f in ls_field_specs(now=now) if f.name == "agent_compact")
+
+    def cell(*marks: SessionMark) -> str:
+        c = ContainerInfo(
+            name="myrepo-b",
+            state="Running",
+            network=None,
+            ip=None,
+            memory_limit=None,
+            repo="myrepo",
+            agent_status=(AgentSummary("claude", marks[0].state, None, None, len(marks),
+                                       sessions=marks),),
+        )
+        return dashboard_cell(spec, c, now)
+
+    def mark(state: str, minutes: float, ttl: float | None = 300) -> SessionMark:
+        at = now - timedelta(minutes=minutes)
+        return SessionMark(state, at, last_event_at=at, cache_ttl_seconds=ttl)
+
+    warm = cell(mark("waiting", 3))
+    cooling = cell(mark("waiting", 4))
+    cold = cell(mark("waiting", 5))
+    assert Text.from_markup(warm).plain == "◆ 3m"
+    assert Text.from_markup(cooling).plain == "◆ 4m⧗"
+    assert Text.from_markup(cold).plain == "◆ 5m❄"
+    assert "[dark_orange]⧗[/dark_orange]" in cooling
+    assert "[dim blue]❄[/dim blue]" in cold
+    # Each session carries its own marker; a TTL from the configured rows decides.
+    two = cell(mark("waiting", 4, ttl=3600), mark("idle", 50, ttl=3600))
+    assert Text.from_markup(two).plain == "◆ 4m ○ 50m⧗"
+    # A session without a real event has no cache state.
+    assert Text.from_markup(cell(SessionMark("busy", now))).plain == "● 0s"
