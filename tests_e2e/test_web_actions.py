@@ -75,6 +75,8 @@ def test_phone_restarts_from_card_and_observes_completion(
     page.set_viewport_size({"width": 390, "height": 844})
     log_in_with_pin(page, server.url, server.pin.current)
     page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
+    # Restart and Restart with… form the terminal's Lifecycle group.
+    page.get_by_role("menuitem", name="Lifecycle", exact=True).click()
     page.get_by_role("menuitem", name="Restart", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))
     request = server.snapshots.only.runs[0]
