@@ -214,6 +214,21 @@ describe("session answer drafts", () => {
         reloaded.scope.stop()
     })
 
+    it("discards every merged source by default, including after reload", async () => {
+        const {state, sources, scope} = setup()
+        state.updateAnswers([{value: "b", note: "keep"}])
+        sources.value.push({id: "new", text: newer})
+        await nextTick()
+        expect(state.sequence.value?.sourceIds).toEqual(["old", "new"])
+        state.dismiss()
+        expect(state.sequence.value).toBeNull()
+        expect(createAnswerDraftStore().list(session)).toEqual([])
+        scope.stop()
+        const reloaded = setup(sources)
+        expect(reloaded.state.sequence.value).toBeNull()
+        reloaded.scope.stop()
+    })
+
     it("remembers completion of untouched sent recommendations replaced during sending", async () => {
         const unsorted = text + "\n❓ **Q2** - **Owner**: Confirm owner.\n➡️ Recommended"
         const {state, sources, scope} = setup(ref([{id: "old", text: unsorted}]))

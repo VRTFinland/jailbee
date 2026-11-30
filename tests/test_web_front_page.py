@@ -107,6 +107,22 @@ def test_incomplete_claude_session_makes_container_totals_unknown(
     assert card["history"][-1]["fresh_tokens"] == (None if unknown_agent == "claude" else 50)
 
 
+def test_container_token_totals_sum_every_claude_session(
+    started: tuple[TestClient, str], factory: FakeSourceFactory
+) -> None:
+    client, token = started
+    sessions = (
+        SessionMark("busy", fresh_tokens=700000, cache_read_tokens=200000),
+        SessionMark("idle", fresh_tokens=500000, cache_read_tokens=150000),
+    )
+    summary = AgentSummary("claude", "busy", None, None, 2, sessions=sessions)
+    snap = snapshot_of(repo_group("alpha", container("alpha-one", agent_status=(summary,))))
+    page = json.loads(first_page(client, token, factory, snap))
+    card = page["view"]["repos"][0]["containers"][0]["card"]
+    assert (card["fresh_tokens"], card["cache_read_tokens"]) == (1200000, 350000)
+    assert card["history"][-1]["fresh_tokens"] == 1200000
+
+
 def test_filtered_repos_account_for_quiet_and_stopped_containers() -> None:
     from jailbee.web.view import front_page_view
 

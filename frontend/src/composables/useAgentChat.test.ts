@@ -78,4 +78,12 @@ describe("agent chat", () => {
         expect(refused.draft.value).toBe("keep")
         expect(refused.error.value).toBe("No pane")
     })
+    it("explains a failed request and keeps the draft for a retry", async () => {
+        const chat = useAgentChat(() => true, async () => { throw new Error("HTTP 500") })
+        chat.draft.value = "keep"
+        expect(await chat.send("keep")).toBe(false)
+        expect(chat.error.value).toBe("The message could not be sent.")
+        expect(chat.draft.value).toBe("keep")
+        expect(chat.busy.value).toBe(false)
+    })
 })

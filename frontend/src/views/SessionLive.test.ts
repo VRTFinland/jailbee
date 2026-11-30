@@ -537,6 +537,24 @@ describe("SessionView in the e-ink profile", () => {
         expect(wrapper.get('button[aria-label="Jump to end, 3 new messages"]').text()).toBe("")
     })
 
+    it("ends offered questions on a held reply before it is shown", async () => {
+        localStorage.setItem("jailbee.composerExpanded", "1")
+        vi.spyOn(window, "scrollTo").mockImplementation(() => {})
+        setPageGeometry(1000, 200)
+        updateSettings({displayProfile: "eink"})
+        const {wrapper, append} = await mountLive("/repos/alpha/sessions/claude/s-1")
+        const question: RenderedEntry = {kind: "assistant", id: "q1", timestamp: null, model: "m", html: "<p>❓ <strong>Q1</strong> - <strong>Deploy</strong>: Choose.</p>", text: "❓ **Q1** - **Deploy**: Choose.\na) Canary"}
+        await append(sessionKey, [question])
+        expect(wrapper.find('[aria-label="Show Q1 in conversation"]').exists()).toBe(true)
+        const reply: RenderedEntry = {kind: "user", id: "u2", timestamp: null, html: "<p>Q1: a</p>", text: "Q1: a", meta: false, label: null, expandable: false}
+        await append(sessionKey, [reply, {...answer, id: "a9"}])
+        // Held, yet the reply still ends the questions it answered.
+        expect(wrapper.find('button[aria-label$="2 new messages"]').exists()).toBe(true)
+        expect(wrapper.findAll(".entry.user")).toHaveLength(1)
+        expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
+        localStorage.removeItem("jailbee.composerExpanded")
+    })
+
     it("applies held entries through settings when the title bar is hidden", async () => {
         updateSettings({displayProfile: "eink", showTitleBar: false})
         const {wrapper, append} = await mountLive("/repos/alpha/sessions/claude/s-1")

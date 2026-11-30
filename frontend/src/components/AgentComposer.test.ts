@@ -167,7 +167,7 @@ it("blocks an oversized attachment before send", async () => {
 it("allows an attachment-only message and removal", async () => {
     const file = new File(["abc"], "notes.txt")
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, uploadsEnabled: true, attachments: [file]}})
-    expect(w.text()).toContain("notes.txt")
+    expect(w.text()).toContain("notes.txt (3 bytes)")
     await w.get('[aria-label="Send message"]').trigger('click')
     expect(w.emitted('send')?.[0]).toEqual([""])
     await w.get('[aria-label="Remove notes.txt"]').trigger('click')
