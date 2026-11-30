@@ -203,9 +203,9 @@ describe("GalleryView", {timeout: 30_000}, () => {
             expect(rows[7].get(".list-row-body a").text()).toBe("dev-ork")
             expect(rows[8].classes()).toContain("one-line")
             const pills = panel.findAll('.group').find(group => group.get('.group-title').text() === 'Session pills')!.findAll('.session-pill')
-            expect(pills.map(pill => pill.attributes('data-state'))).toEqual(["waiting", "error", "busy", "shell", "idle", "idle", "unknown", "waiting"])
+            expect(pills.map(pill => pill.attributes('data-state'))).toEqual(["waiting", "error", "busy", "shell", "idle", "idle", "unknown", "waiting", "idle"])
             expect(pills[5]!.attributes('data-recent')).toBe("true")
-            expect(pills[7]!.find('.session-pill-marker').exists()).toBe(true)
+            expect(pills.slice(7).map(pill => pill.get('.session-pill-marker').attributes('data-cache'))).toEqual(["cooling", "cold"])
         }
         // The row's sample switch works, each panel its own.
         const follow = wrapper.findAll('[role="switch"][aria-label="Follow live"]')

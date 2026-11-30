@@ -4,8 +4,10 @@
 // tooltip and accessible name, so a row of pills stays narrow. The glyph shape
 // alone tells the states apart, which is what e-ink (all black) relies on.
 // Every pill has the same height whatever its `marker` slot holds (a cache
-// marker, say), so a row of pills never looks ragged.
+// marker, say), so a row of pills never looks ragged. A cooling or cold
+// prompt cache (`cache`) draws its own marker there: ⧗ amber, ❄ dim blue.
 import {computed} from "vue"
+import {sessionLabel} from "./pillFit"
 import {agentStatus, compactAge, sessionGlyph} from "./status"
 
 const props = defineProps<{
@@ -17,10 +19,17 @@ const props = defineProps<{
     recentIdle?: boolean
     /** The agent's name, leading the tooltip. */
     agent?: string
+    /** The session's prompt-cache state: cooling ⧗ and cold ❄ are marked, warm is not. */
+    cache?: "warm" | "cooling" | "cold" | null
+    /** Seconds since the last real model call, for the tooltip. */
+    cacheAge?: number | null
 }>()
+const CACHE_MARKERS = {cooling: "⧗", cold: "❄"} as const
+const cacheMarker = computed(() => props.cache === "cooling" || props.cache === "cold" ? CACHE_MARKERS[props.cache] : null)
+
 const status = computed(() => agentStatus(props.state)!)
 const ageText = computed(() => props.age == null ? null : compactAge(props.age))
-const label = computed(() => `${props.agent ? `${props.agent}: ` : ""}${status.value.label}${ageText.value ? `, ${ageText.value}` : ""}`)
+const label = computed(() => sessionLabel({agent: props.agent, state: props.state, activity_age_seconds: props.age ?? null, cache_state: props.cache, cache_age_seconds: props.cacheAge}))
 </script>
 
 <template>
@@ -28,7 +37,8 @@ const label = computed(() => `${props.agent ? `${props.agent}: ` : ""}${status.v
         :data-recent="recentIdle && status.status === 'idle' || undefined"
         ><span class="session-pill-glyph" aria-hidden="true">{{ sessionGlyph(status.status) }}</span
         ><span v-if="ageText" class="session-pill-age">{{ ageText }}</span
-        ><span v-if="$slots.marker" class="session-pill-marker"><slot name="marker" /></span></span>
+        ><span v-if="$slots.marker" class="session-pill-marker"><slot name="marker" /></span
+        ><span v-else-if="cacheMarker" class="session-pill-marker" :data-cache="cache" aria-hidden="true">{{ cacheMarker }}</span></span>
 </template>
 
 <style scoped>
@@ -59,6 +69,8 @@ const label = computed(() => `${props.agent ? `${props.agent}: ` : ""}${status.v
     overflow: hidden;
 }
 .session-pill-glyph { font-size: var(--md-type-label-medium-size); }
+.session-pill-marker[data-cache="cooling"] { color: var(--md-cache-cooling); }
+.session-pill-marker[data-cache="cold"] { color: var(--md-cache-cold); }
 .session-pill[data-state="waiting"] { border-color: var(--md-agent-waiting); }
 .session-pill[data-state="waiting"] .session-pill-glyph { color: var(--md-agent-waiting); }
 .session-pill[data-state="busy"] .session-pill-glyph { color: var(--md-agent-busy); }

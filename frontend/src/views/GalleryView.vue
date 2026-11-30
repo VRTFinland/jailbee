@@ -383,7 +383,8 @@ function typeStyle(token: string): Record<string, string> {
                             <SessionPill v-for="state in ['waiting', 'error:quota', 'busy', 'shell', 'idle']" :key="state" :state="state" :age="125" agent="claude" />
                             <SessionPill state="idle" :age="240" recent-idle agent="claude" />
                             <SessionPill state="mystery" :age="null" />
-                            <SessionPill state="waiting" :age="360"><template #marker>⧗</template></SessionPill>
+                            <SessionPill state="waiting" :age="360" cache="cooling" :cache-age="252" agent="claude" />
+                            <SessionPill state="idle" :age="2400" cache="cold" :cache-age="2400" agent="claude" />
                         </div>
                     </div>
 
