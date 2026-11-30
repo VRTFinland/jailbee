@@ -425,7 +425,7 @@
    }
   ],
   "type": "action_menus",
-  "v": 27
+  "v": 28
  },
  "action_state": {
   "entries": [
@@ -447,7 +447,7 @@
    }
   ],
   "type": "action_state",
-  "v": 27
+  "v": 28
  },
  "answers": {
   "content_blocks": {
@@ -972,7 +972,7 @@
  },
  "front_page": {
   "type": "front_page",
-  "v": 27,
+  "v": 28,
   "view": {
    "columns": [
     {
@@ -1481,7 +1481,7 @@
    "max_files": 10,
    "max_request_mib": 50
   },
-  "v": 27
+  "v": 28
  },
  "transcript": {
   "agent": "claude",

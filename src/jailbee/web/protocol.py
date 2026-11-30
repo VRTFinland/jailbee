@@ -46,7 +46,7 @@ from jailbee.state_service.protocol import UserNotification
 #    view items in a commands-disabled menu.
 # 26 adds the card sync variant to the card settings.
 # 27 groups container action menu items: an item is a leaf or a labelled group of leaves.
-PROTOCOL_VERSION = 27
+PROTOCOL_VERSION = 28
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
