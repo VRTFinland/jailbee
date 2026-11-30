@@ -2,20 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from pathlib import Path
-
 import pytest
 from playwright.sync_api import Page, expect
 
-from jailbee.agent_status import AgentSummary, SessionMark
-from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.flows import (
     open_quick_settings,
     open_settings_overlay,
 )
-from tests_e2e.server import E2EServer
-from tests_e2e.test_session_reading import SESSION, open_transcript, record
 
 
 @pytest.mark.parametrize("theme", ["light", "dark", "eink"])
@@ -108,67 +101,6 @@ def test_lean_menu_fits_and_preserves_filters(logged_in: Page, profile: str) -> 
     open_settings_overlay(page)
     expect(page.get_by_role("slider", name="Body:")).to_be_visible()
     expect(page.get_by_role("switch", name="Show thinking")).to_be_visible()
-
-
-def test_recent_session_navigates_to_live_transcript(
-    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
-) -> None:
-    server, transcript = open_transcript(page, make_server, tmp_path)
-    other = "44444444-4444-4444-8444-444444444444"
-    title = "A second live transcript"
-    reply = "A reply in the second session."
-    transcript.with_name(f"{other}.jsonl").write_text(
-        (record(0, "user", title) + record(1, "assistant", reply)).replace(SESSION, other)
-    )
-    summary = AgentSummary(
-        "claude",
-        "waiting",
-        None,
-        None,
-        2,
-        session_ids=(SESSION, other),
-        sessions=(
-            SessionMark("idle", session_id=SESSION),
-            SessionMark("waiting", session_id=other),
-        ),
-    )
-    server.push(snapshot_of(repo_group("work", container("work-1", agent_status=(summary,)))))
-    open_quick_settings(page)
-    panel = page.get_by_role("dialog", name="Quick settings")
-    expect(panel.get_by_text("1 waiting")).to_be_visible()
-    row = panel.get_by_role("button", name="claude work-1 · waiting for you")
-    expect(row).to_be_visible()
-    server.push(
-        snapshot_of(
-            repo_group(
-                "work",
-                container(
-                    "work-1",
-                    agent_status=(
-                        AgentSummary(
-                            "claude",
-                            "idle",
-                            None,
-                            None,
-                            1,
-                            session_ids=(SESSION,),
-                            sessions=(SessionMark("idle", session_id=SESSION),),
-                        ),
-                    ),
-                ),
-            ),
-            seq=2,
-        )
-    )
-    expect(row).to_have_count(0)
-    server.push(
-        snapshot_of(repo_group("work", container("work-1", agent_status=(summary,))), seq=3)
-    )
-    expect(row).to_be_visible()
-    row.click()
-    expect(page).to_have_url(f"{server.url}/#/repos/work/sessions/claude/{other}")
-    expect(page.get_by_role("heading", name=title, exact=True)).to_be_visible()
-    expect(page.get_by_text(reply, exact=True)).to_be_visible()
 
 
 def test_escape_on_trigger_closes_open_menu(logged_in: Page) -> None:

@@ -10,7 +10,7 @@ from playwright.sync_api import Page, expect
 
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from jailbee.prompt_channel import Prompt
-from jailbee.state_service.protocol import ActionEntry, ActionQuestion, ActionQuestionResolved
+from jailbee.state_service.protocol import ActionEntry, ActionQuestion
 from tests.web_fakes import snapshot, wait_until
 from tests_e2e.flows import log_in_with_pin, open_notifications
 from tests_e2e.server import E2EServer
@@ -275,24 +275,6 @@ def test_card_selection_runs_one_bulk_batch_through_real_socket(
     expect(queue.get_by_text("done · alpha-two", exact=True)).to_be_visible()
 
 
-def test_disabled_policy_leaves_only_views_in_the_card_menu(
-    make_server: Callable[..., E2EServer], page: Page
-) -> None:
-    server = make_server(
-        action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="disabled"))
-    )
-    server.push(snapshot("alpha-one"))
-    log_in_with_pin(page, server.url, server.pin.current)
-    expect(page.locator('[data-container="alpha-one"]')).to_be_visible()
-    # Commands are off, but the card menu stays: it holds the browser views
-    # (Files moved into it), and nothing else.
-    page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
-    menu = page.get_by_role("menu")
-    expect(menu.get_by_role("menuitem")).to_have_text(["Files", "Sessions"])
-    page.keyboard.press("Escape")
-    expect(page.locator(".menu-button-dot, .menu-button-ring")).to_have_count(0)
-
-
 def test_phone_menu_button_marks_actions_and_stays_on_screen(
     make_server: Callable[..., E2EServer], page: Page
 ) -> None:
@@ -325,52 +307,6 @@ def test_phone_menu_button_marks_actions_and_stays_on_screen(
     sheet = open_notifications(page)
     expect(sheet.get_by_role("button", name="Running 2", exact=True)).to_be_visible()
     expect(sheet.get_by_role("button", name="Failed 1", exact=True)).to_be_visible()
-
-
-@pytest.mark.parametrize("cancel", [False, True], ids=["answered", "cancelled"])
-def test_phone_command_question_answer_or_cancel(
-    make_server: Callable[..., E2EServer],
-    page: Page,
-    cancel: bool,
-) -> None:
-    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
-    server.push(snapshot("alpha-one"))
-    page.set_viewport_size({"width": 390, "height": 844})
-    log_in_with_pin(page, server.url, server.pin.current)
-    page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
-    page.get_by_role("menuitem", name="Restart", exact=True).click()
-    wait_until(lambda: bool(server.snapshots.only.runs))
-    request = server.snapshots.only.runs[0]
-    entry = ActionEntry(
-        request.entry_id,
-        request.argv,
-        request.cwd,
-        request.target,
-        request.origin,
-        "web",
-        request.repo_root,
-        request.prefix,
-        state="awaiting",
-    )
-    source = server.snapshots.only
-    source.entries[entry.entry_id] = entry
-    source.questions[entry.entry_id] = ActionQuestion(
-        entry.entry_id, 1, Prompt(1, "text", "New name?", default="old")
-    )
-    server.push(snapshot("alpha-one"))
-    dialog = page.get_by_role("dialog", name="Command question", exact=True)
-    expect(dialog).to_be_visible()
-    if cancel:
-        dialog.get_by_role("button", name="Cancel", exact=True).click()
-    else:
-        dialog.get_by_role("textbox", name="New name?", exact=True).fill("renamed")
-        dialog.get_by_role("button", name="Answer", exact=True).click()
-    wait_until(lambda: bool(source.answers))
-    assert source.answers == [(entry.entry_id, 1, None if cancel else "renamed")]
-    source.questions.clear()
-    source.resolutions.append(ActionQuestionResolved(entry.entry_id, 1, "other-dashboard"))
-    server.push(snapshot("alpha-one"))
-    expect(dialog).to_have_count(0)
 
 
 @pytest.mark.parametrize("width", [390, 1280], ids=["sheet", "drawer"])

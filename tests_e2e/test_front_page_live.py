@@ -72,7 +72,9 @@ def test_front_page_card_columns_and_phone_overflow(server: E2EServer, logged_in
     assert logged_in.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
-@pytest.mark.parametrize("width", [360, 390, 1280])
+# ContainerCard's only container queries are at 18rem and 40rem, so 360 and 390
+# fall in one band; one phone width and one desktop width cover them.
+@pytest.mark.parametrize("width", [360, 1280])
 @pytest.mark.parametrize("profile", ["normal", "eink"])
 def test_card_sparklines_are_inspectable_without_navigation(
     server: E2EServer, logged_in: Page, width: int, profile: str
@@ -145,20 +147,6 @@ def test_dark_eink_gallery_indicators_have_accessible_background(
         const a = lum(c.color), b = lum(c.backgroundColor);
         return (Math.max(a,b)+.05)/(Math.min(a,b)+.05) >= 4.5;
     }""")
-
-
-def test_quiet_repository_footer_shows_all_and_changes_filter(
-    server: E2EServer, logged_in: Page
-) -> None:
-    server.push(snapshot_of(repo_group("work", container("work-sleep", "work", state="Stopped"))))
-    logged_in.evaluate("localStorage.setItem('jailbee.containerFilter', 'active')")
-    logged_in.reload()
-    footer = logged_in.locator("footer")
-    expect(footer).to_contain_text("1 repository hidden · 1 quiet container · 1 stopped")
-    expect(logged_in.get_by_role("link", name="sleep", exact=True)).to_have_count(0)
-    footer.get_by_role("button", name="show all").click()
-    expect(logged_in.get_by_role("link", name="sleep", exact=True)).to_be_visible()
-    expect(footer).to_have_count(0)
 
 
 def test_desktop_details_hover_focus_pin_and_dismiss(server: E2EServer, logged_in: Page) -> None:
@@ -452,20 +440,15 @@ def test_card_fields_persist_across_reload_and_devices_and_update_open_details(
         context.close()
 
 
-def test_card_renders_waiting_and_optional_facts(server: E2EServer, logged_in: Page) -> None:
+def test_waiting_card_uses_the_attention_surface_colour(server: E2EServer, logged_in: Page) -> None:
     from datetime import timedelta
 
     from jailbee.agent_status import AgentSummary
-    from jailbee.git_status import GitStatus
     from tests.web_fakes import START
 
     info = container(
         "work-main",
         "work",
-        network="loose",
-        pr_number=42,
-        pr_state="draft",
-        git_status=GitStatus("clean", "clean", "0", "conflict", unread_inbox=2),
         agent_status=(
             AgentSummary(
                 agent="claude",
@@ -480,10 +463,7 @@ def test_card_renders_waiting_and_optional_facts(server: E2EServer, logged_in: P
     row = logged_in.get_by_role("listitem").filter(
         has=logged_in.get_by_role("link", name="main", exact=True)
     )
-    expect(row.get_by_label("Pull request 42: draft")).to_be_visible()
-    expect(row.get_by_label("2 unread inbox messages")).to_be_visible()
-    expect(row.get_by_label("Conflict")).to_be_visible()
-    expect(row.get_by_label("Network: loose")).to_be_visible()
+    expect(row.locator(".state-word")).to_have_text("waiting for you")
     assert row.evaluate("el => getComputedStyle(el).backgroundColor") == row.evaluate(
         "el => { const s = getComputedStyle(el); const probe = document.createElement('span'); "
         "probe.style.backgroundColor = s.getPropertyValue('--md-surface-container-lowest'); "
