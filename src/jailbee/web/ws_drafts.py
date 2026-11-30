@@ -112,7 +112,9 @@ class ConnectionDrafts:
             for key, write in list(self._writes.items()):
                 if self._writes.get(key) is not write:
                     continue  # superseded, or settled meanwhile
-                if write.sent_on is not None and (connection is None or write.sent_on >= connection):
+                if write.sent_on is not None and (
+                    connection is None or write.sent_on >= connection
+                ):
                     continue  # on its way on the current connection
                 try:
                     write.sent_on = await asyncio.to_thread(

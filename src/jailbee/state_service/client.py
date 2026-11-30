@@ -24,8 +24,8 @@ from typing import IO, TYPE_CHECKING, Any, Literal
 
 from jailbee import __version__
 from jailbee.state_service import StaleDashboard, StateServiceError, StateServiceUnavailable
-from jailbee.state_service.paths import ensure_runtime_dir, log_path, socket_path, spawn_lock_path
 from jailbee.state_service.drafts import DraftOutcome, DraftView
+from jailbee.state_service.paths import ensure_runtime_dir, log_path, socket_path, spawn_lock_path
 from jailbee.state_service.protocol import (
     MAX_WIRE_LINE_BYTES,
     PROTOCOL,
