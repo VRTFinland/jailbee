@@ -33,6 +33,18 @@ afterEach(() => {
 })
 
 describe("FileDrawer navigation", () => {
+    it("follows a Markdown link to a sibling file inside the drawer", async () => {
+        vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(JSON.stringify(url.includes("sibling.md")
+            ? {path: "/repo/sibling.md", kind: "markdown", size: 7, mtime: 0, html: "<p>Sibling document</p>"}
+            : {path: "/repo/readme.md", kind: "markdown", size: 8, mtime: 0, html: '<p><a href="#" data-container-file="/repo/sibling.md">Sibling</a></p>'}),
+        {headers: {"Content-Type": "application/json"}})))
+        const {router} = await render("/session?file=%2Frepo%2Freadme.md")
+        getByRole(document.body, "link", {name: "Sibling"}).click()
+        await settle()
+        expect(router.currentRoute.value.query.file).toBe("/repo/sibling.md")
+        expect(getByRole(document.body, "dialog", {name: "/repo/sibling.md"}).textContent).toContain("Sibling document")
+    })
+
     it("restores a minimized drawer for a new link, and Back/Forward walk files before closing", async () => {
         const {router} = await render("/session?keep=yes")
         await router.push({query: {keep: "yes", file: "/repo/one.md", line: "42"}})
