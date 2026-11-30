@@ -51,7 +51,9 @@ from jailbee.state_service.protocol import UserNotification
 #    TranscriptView.awaiting_transcript.
 # 29 groups repository menus too: a group may name the ``section`` it sits in.
 # 30 adds shared message drafts: draft_update, draft and draft_ack.
-# 31 adds DraftAck.refused: a write that was not stored ends its wait too.
+# 31 adds DraftAck.refused: a write that was not stored ends its wait too;
+#    DraftUpdate.base_revision makes a write conditional (DraftAck.stale), and
+#    DraftAck.revision names the stored revision.
 PROTOCOL_VERSION = 31
 
 CLOSE_UNAUTHORIZED = 4001
@@ -131,12 +133,16 @@ class DraftKey(BaseModel):
 class DraftUpdate(_Message):
     """Store this tab's draft text (empty clears it) for every device. The
     tab numbers its writes with an increasing ``client_revision``; the
-    server answers `DraftAck` once the state service stored it."""
+    server answers `DraftAck` once the state service stored it.
+    ``base_revision`` is the stored revision the tab's text is based on (0:
+    it knows of none): a write based on an older draft than another
+    connection's newer one is refused as stale, and the stored copy wins."""
 
     type: Literal["draft_update"] = "draft_update"
     key: DraftKey
     content: str
     client_revision: int = Field(ge=0, lt=2**53)
+    base_revision: int = Field(default=0, ge=0, lt=2**53)
 
 
 class ContainerDetailsRequest(_Message):
@@ -842,13 +848,18 @@ class DraftState(_Message):
 
 class DraftAck(_Message):
     """This connection's write ``client_revision`` is settled: stored by the
-    state service or, ``refused``, never to be (too long, not allowed, or too
-    many writes waiting). Either way the tab stops waiting for it."""
+    state service at ``revision`` or, ``refused``, never to be (too long, not
+    allowed, or too many writes waiting). Either way the tab stops waiting for
+    it. A ``stale`` refusal (another device's draft is newer than the write's
+    base) is always followed by a `DraftState` with the stored copy, which
+    replaces the tab's."""
 
     type: Literal["draft_ack"] = "draft_ack"
     key: DraftKey
     client_revision: int
     refused: bool = False
+    revision: int = 0
+    stale: bool = False
 
 
 class SubscribeError(_Message):

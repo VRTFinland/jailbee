@@ -62,10 +62,14 @@ class FakeDrafts:
             return
         self.updates.append(update)
         draft = None
-        if update.key.prefix not in self.refused_prefixes:
+        stale = self.store.stale(update)
+        if update.key.prefix not in self.refused_prefixes and not stale:
             draft, _ = self.store.update(update, datetime.now(UTC))
-        refused = draft is None
-        self.outcomes[(update.key, update.origin)] = DraftOutcome(update.client_revision, refused)
+        self.outcomes[(update.key, update.origin)] = (
+            DraftOutcome(update.client_revision, revision=draft.revision)
+            if draft is not None
+            else DraftOutcome(update.client_revision, refused=True, stale=stale)
+        )
         for source in list(self.sources):
             if not source.closed:
                 source.on_update()

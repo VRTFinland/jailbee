@@ -114,7 +114,9 @@ def unsubscribe(ws: WebSocketTestSession, session: str = SESSION) -> None:
     ws.send_json({"type": "unsubscribe", "v": PROTOCOL_VERSION, "key": follow})
 
 
-def write(ws: WebSocketTestSession, content: str, revision: int, **target: Any) -> None:
+def write(
+    ws: WebSocketTestSession, content: str, revision: int, base: int = 0, **target: Any
+) -> None:
     ws.send_json(
         {
             "type": "draft_update",
@@ -122,6 +124,7 @@ def write(ws: WebSocketTestSession, content: str, revision: int, **target: Any) 
             "key": key(**target),
             "content": content,
             "client_revision": revision,
+            "base_revision": base,
         }
     )
 
@@ -177,20 +180,26 @@ def test_a_draft_reaches_the_other_device_and_only_an_ack_its_writer(client) -> 
         assert draft(phone) == (key(), "")
         assert draft(desk) == (key(), "")
         write(phone, "half a thought", 1)
-        assert next_of(phone, "draft_ack", "draft") == {
+        ack = next_of(phone, "draft_ack", "draft")
+        assert ack == {
             "type": "draft_ack",
             "v": PROTOCOL_VERSION,
             "key": key(),
             "client_revision": 1,
             "refused": False,
+            "revision": ack["revision"],
+            "stale": False,
         }
-        assert draft(desk) == (key(), "half a thought")
-        write(desk, "half a thought, finished", 1)
+        shown = next_of(desk, "draft")
+        assert (shown["key"], shown["content"]) == (key(), "half a thought")
+        assert shown["revision"] == ack["revision"] > 0
+        write(desk, "half a thought, finished", 1, base=shown["revision"])
         assert next_of(desk, "draft_ack", "draft")["type"] == "draft_ack"
         # Pushes are ordered per connection: an echo of the phone's own write
         # would have come before the desk's newer one.
-        assert draft(phone) == (key(), "half a thought, finished")
-        write(phone, "", 2)
+        finished = next_of(phone, "draft")
+        assert (finished["key"], finished["content"]) == (key(), "half a thought, finished")
+        write(phone, "", 2, base=finished["revision"])
         assert next_of(phone, "draft_ack", "draft")["client_revision"] == 2
         assert draft(desk) == (key(), "")
 
@@ -201,11 +210,11 @@ def test_a_reconnecting_device_gets_the_current_draft(client, factory) -> None:
         subscribe(phone)
         draft(phone)
         write(phone, "keep me", 1)
-        next_of(phone, "draft_ack")
+        stored = next_of(phone, "draft_ack")["revision"]
     with connect(client) as desk:
         subscribe(desk)
         message = next_of(desk, "draft")
-        assert (message["content"], message["revision"]) == ("keep me", 1)
+        assert (message["content"], message["revision"]) == ("keep me", stored)
 
 
 @pytest.mark.timeout(10)
@@ -213,6 +222,7 @@ def test_a_device_on_another_session_does_not_receive_the_draft(client) -> None:
     with connect(client) as phone, connect(client) as desk:
         subscribe(phone)
         subscribe(desk, OTHER)
+        subscribe(phone, OTHER)
         assert draft(desk) == (key(OTHER), "")
         write(phone, "for this session only", 1)
         next_of(phone, "draft_ack")
@@ -224,6 +234,7 @@ def test_a_device_on_another_session_does_not_receive_the_draft(client) -> None:
 @pytest.mark.timeout(10)
 def test_a_draft_for_a_hidden_repository_is_refused(client, factory) -> None:
     with connect(client) as phone:
+        subscribe(phone)
         write(phone, "smuggled", 1, prefix="secret")
         refused = next_of(phone, "draft_ack")
         assert (refused["key"], refused["client_revision"], refused["refused"]) == (
@@ -251,6 +262,7 @@ def test_a_draft_over_the_length_cap_is_refused_not_left_waiting(client, factory
 def test_a_write_the_service_refuses_is_refused_to_the_browser(client, factory) -> None:
     factory.drafts.refused_prefixes.add("alpha")
     with connect(client) as phone:
+        subscribe(phone)
         write(phone, "not in the service's scope", 4)
         ack = next_of(phone, "draft_ack")
         assert (ack["key"], ack["client_revision"], ack["refused"]) == (key(), 4, True)
@@ -278,6 +290,7 @@ def test_writes_waiting_on_the_service_are_bounded(client, factory, monkeypatch)
 def test_a_write_lost_in_the_service_is_sent_again_after_it_reconnects(client, factory) -> None:
     with connect(client) as phone:
         wait_until(lambda: len(factory.made) == 1)
+        subscribe(phone)
         factory.drafts.losing = True  # sent, then the service dies before storing it
         write(phone, "lost once", 1)
         factory.push(snapshot("alpha-one"))
@@ -308,6 +321,7 @@ def test_no_draft_is_shown_before_the_service_replay(client, factory) -> None:
 def test_a_write_the_service_could_not_take_is_retried(client, factory) -> None:
     with connect(client) as phone:
         wait_until(lambda: len(factory.made) == 1)
+        subscribe(phone)
         factory.only.drafts_down = True
         write(phone, "offline at the service", 1)
         wait_until(lambda: factory.only.refused_drafts >= 1)
@@ -337,6 +351,7 @@ def test_a_cleared_message_draft_reaches_the_other_device(client) -> None:
 @pytest.mark.timeout(10)
 def test_a_pruned_draft_reaches_a_browser_as_nothing_stored_not_a_clear(client, factory) -> None:
     with connect(client) as phone, connect(client) as desk:
+        subscribe(phone)
         subscribe(desk)
         draft(desk)
         write(phone, ANSWERS, 1, message="m-12")
@@ -366,9 +381,10 @@ def test_an_answer_session_reaches_the_other_device_and_a_submit_clears_both(cli
         draft(desk)
         write(phone, ANSWERS, 1, message="m-12")
         assert next_of(phone, "draft_ack", "draft")["key"] == key(message="m-12")
-        assert draft(desk) == (key(message="m-12"), ANSWERS)
+        shown = next_of(desk, "draft")
+        assert (shown["key"], shown["content"]) == (key(message="m-12"), ANSWERS)
         # Submitting (or discarding) on the desk is an empty update: the phone hears the clear.
-        write(desk, "", 1, message="m-12")
+        write(desk, "", 1, base=shown["revision"], message="m-12")
         assert next_of(desk, "draft_ack", "draft")["type"] == "draft_ack"
         assert draft(phone) == (key(message="m-12"), "")
 
@@ -454,7 +470,9 @@ def test_a_write_is_stored_once_while_the_push_task_flushes_too() -> None:
         hub=SimpleNamespace(connected=True, source=source),
         scope=SimpleNamespace(allows=lambda prefix: True),
     )
-    follows = SimpleNamespace(sessions=lambda: set())
+    from jailbee.web.ws_follow import SessionRef
+
+    follows = SimpleNamespace(sessions=lambda: {SessionRef("alpha", "claude", SESSION)})
     subscriber = SimpleNamespace(notify=lambda: None)
 
     async def send(message: Any) -> None:
@@ -531,3 +549,94 @@ def test_an_ack_never_comes_before_an_older_draft_its_write_replaced() -> None:
     asyncio.run(scenario())
     # While the browser still waits for its write it ignores the older draft.
     assert sent == ["draft older remote", "ack 1"]
+
+
+@pytest.mark.timeout(10)
+def test_a_write_based_on_an_older_draft_is_stale_and_the_stored_copy_follows(client) -> None:
+    with connect(client) as phone, connect(client) as desk:
+        subscribe(phone)
+        subscribe(desk)
+        draft(phone)
+        assert draft(desk) == (key(), "")
+        write(phone, "newer, on the phone", 1)
+        stored = next_of(phone, "draft_ack")["revision"]
+        assert draft(desk) == (key(), "newer, on the phone")
+        # The desk's edit was based on nothing stored (offline, say): it loses.
+        write(desk, "older, on the desk", 1, base=0)
+        ack = next_of(desk, "draft_ack")
+        assert (ack["refused"], ack["stale"]) == (True, True)
+        # Shown before, but the stored copy comes again for the desk to take.
+        message = next_of(desk, "draft")
+        assert (message["key"], message["content"], message["revision"]) == (
+            key(),
+            "newer, on the phone",
+            stored,
+        )
+        nothing_of(phone, "draft")
+
+
+@pytest.mark.timeout(10)
+def test_a_write_before_its_session_is_followed_is_stored_once_it_is(client, factory) -> None:
+    with connect(client) as phone:
+        wait_until(lambda: len(factory.made) == 1)
+        write(phone, "sent before the subscribe", 1)
+        nothing_of(phone, "draft_ack")
+        assert factory.drafts.updates == []
+        subscribe(phone)
+        ack = next_of(phone, "draft_ack")
+        assert (ack["client_revision"], ack["refused"]) == (1, False)
+        assert [u.content for u in factory.drafts.updates] == ["sent before the subscribe"]
+
+
+@pytest.mark.timeout(10)
+def test_a_write_to_a_session_never_followed_is_never_stored(client, factory) -> None:
+    with connect(client) as phone:
+        subscribe(phone)
+        draft(phone)
+        for revision, message in enumerate(("junk-1", "junk-2"), start=1):
+            write(phone, "junk", revision, session=OTHER, message=message)
+        factory.push(snapshot("alpha-one"))
+        nothing_of(phone, "draft_ack")
+        assert factory.drafts.updates == []
+
+
+def test_a_followed_session_outside_the_scope_shows_no_draft() -> None:
+    """Followed sessions are in scope today; the push filters on scope itself,
+    so a session that leaves the scope is not shown its drafts."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from jailbee.web.protocol import DraftState
+    from jailbee.web.ws_drafts import ConnectionDrafts
+    from jailbee.web.ws_follow import SessionRef
+
+    hidden = DraftKey("secret", "claude", SESSION)
+    visible = DraftKey("alpha", "claude", SESSION)
+    at = datetime.now(UTC)
+    drafts_view = DraftView(
+        {
+            hidden: Draft(hidden, "hidden", 5, "other-tab", 1, at),
+            visible: Draft(visible, "visible", 6, "other-tab", 1, at),
+        },
+        {},
+        1,
+    )
+    source = SimpleNamespace(update_draft=lambda update: 1, draft_view=lambda origin: drafts_view)
+    ctx = SimpleNamespace(
+        hub=SimpleNamespace(connected=True, source=source),
+        scope=SimpleNamespace(allows=lambda prefix: prefix != "secret"),
+    )
+    follows = SimpleNamespace(sessions=lambda: {SessionRef.of(hidden), SessionRef.of(visible)})
+    sent: list[str] = []
+
+    async def send(message: Any) -> None:
+        if isinstance(message, DraftState):
+            sent.append(message.content)
+
+    async def scenario() -> None:
+        # Duck-typed stand-ins for the web context, follows and subscriber.
+        drafts = ConnectionDrafts(ctx, send, follows, SimpleNamespace(notify=lambda: None))  # type: ignore[arg-type]
+        await drafts.push()
+
+    asyncio.run(scenario())
+    assert sent == ["visible"]

@@ -8,6 +8,11 @@ connection, so the browser can tell an older remote draft from a newer one.
 Every write ends in a `DraftAck`, stored or refused: a write is kept here until
 the state service's drafts show what became of it, and sent again when the
 service connection it went out on ended before they did.
+
+A write goes to the service only for a session this connection follows: one
+for a session not (yet) followed waits here, so a tab that sends its offline
+copy before it re-subscribes is stored once it has, while no connection can
+write to sessions it is not shown.
 """
 
 from __future__ import annotations
@@ -90,7 +95,9 @@ class ConnectionDrafts:
     async def update(self, message: DraftUpdate) -> None:
         key = message.key
         stored = StoredKey(key.prefix, key.agent, key.session_id, key.message_id)
-        update = StoredUpdate(stored, message.content, self.origin, message.client_revision)
+        update = StoredUpdate(
+            stored, message.content, self.origin, message.client_revision, message.base_revision
+        )
         if (
             not self._ctx.scope.allows(key.prefix)
             or not valid_update(update)
@@ -109,9 +116,12 @@ class ConnectionDrafts:
         from jailbee.state_service import StateServiceUnavailable
 
         async with self._flushing:
+            followed = self._follows.sessions()
             for key, write in list(self._writes.items()):
                 if self._writes.get(key) is not write:
                     continue  # superseded, or settled meanwhile
+                if SessionRef.of(key) not in followed:
+                    continue  # waits until its session is followed
                 if write.sent_on is not None and (
                     connection is None or write.sent_on >= connection
                 ):
@@ -141,11 +151,15 @@ class ConnectionDrafts:
                 continue
             if self._writes.get(key) is write:
                 del self._writes[key]
+            if outcome.stale:
+                self._shown[key] = -1  # the stored copy follows, even if shown before
             await self._send(
                 DraftAck(
                     key=_wire(key),
                     client_revision=outcome.client_revision,
                     refused=outcome.refused,
+                    revision=outcome.revision,
+                    stale=outcome.stale,
                 )
             )
         if self._writes:
