@@ -82,11 +82,12 @@ def _on_loop(fn: Callable[..., None], *args: Any) -> None:
 def _container_section(verb: str) -> str:
     """A container leaf's section; the groups the terminal nests are not sections here.
 
-    A Git, PR or Network leaf the terminal leaves ungrouped (Fork, say) sits at
-    the menu's top level rather than under a heading of the same name as a group.
+    A leaf of a section named like a terminal group (`GROUP_ICONS`: Git, PR,
+    Network) that the terminal leaves ungrouped (Fork, say) sits at the menu's
+    top level rather than under a heading of the same name as a group.
     """
     path = section(verb)
-    return "" if path in {"Git", "PR", "Network"} else path
+    return "" if path in GROUP_ICONS else path
 
 
 class BrowserActions:
