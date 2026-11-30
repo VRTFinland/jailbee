@@ -55,11 +55,20 @@ async function openQueue(wrapper: VueWrapper) {
     await flushPromises()
 }
 
-/** Opens a queue entry's log (the output dialog) from the notification sheet. */
-async function openLog(wrapper: VueWrapper, command: string) {
-    await openQueue(wrapper)
-    await wrapper.get(`[aria-label="Log for ${command}"]`).trigger('click')
+/** Picks `item` from the notification row `title`'s actions menu. */
+async function chooseRowAction(scope: {get(selector: string): {trigger(event: string): Promise<void>}}, title: string, item: string) {
+    await scope.get(`[aria-label="Actions for ${title}"]`).trigger('click')
     await flushPromises()
+    const row = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(el => el.textContent?.trim() === item)
+    expect(row, `menu item ${item}`).toBeDefined()
+    row!.click()
+    await flushPromises()
+}
+
+/** Opens a queue entry's log (the output dialog) from the notification sheet. */
+async function openLog(wrapper: VueWrapper, command: string, title = command) {
+    await openQueue(wrapper)
+    await chooseRowAction(wrapper, title, 'Show log')
     return wrapper.get('[role="dialog"][aria-label="Action output"]')
 }
 
@@ -220,6 +229,9 @@ describe("App", () => {
         await push({type: 'notifications', v: PROTOCOL_VERSION, entries: [notice(1, false), notice(2, false)]})
         expect(document.title).toBe("(2) JailBee")
         expect(icon.href).toBe("blob:dot")
+        // The dismissed entry is gone at once; a newly finished one is what Clear finished sweeps.
+        push({type: 'action_state', v: 16, entries: [{entry_id: 3, argv: ['git', 'pull', 'alpha'], target: 'alpha', origin: 'Boox', transport: 'web', state: 'done', finished: true}]})
+        await flushPromises()
         await openQueue(wrapper)
         await wrapper.get('[aria-label="Clear finished"]').trigger('click')
         expect(socket.sent.at(-1)).toMatchObject({type: 'dismiss_actions'})
@@ -444,15 +456,13 @@ describe("App", () => {
         expect(wrapper.text()).toContain('1 question waiting')
         await wrapper.get('.summary-row').trigger('click')
         await flushPromises()
-        await wrapper.get('[aria-label="Answer pending question: New name?"]').trigger('click')
-        await flushPromises()
+        await chooseRowAction(wrapper, 'New name?', 'Answer')
         await wrapper.get('[aria-label="Later question"]').trigger('click')
         expect(socket.sent.at(-1)).toMatchObject({type: 'answer_question', disposition: 'later'})
         await flushPromises()
         expect(wrapper.find('[aria-label="Command question"]').exists()).toBe(false)
         await openQueue(wrapper)
-        await wrapper.get('[aria-label="Answer pending question: New name?"]').trigger('click')
-        await flushPromises()
+        await chooseRowAction(wrapper, 'New name?', 'Answer')
         await wrapper.get('[aria-label="Command question"] button[type="button"][data-cancel]').trigger('click')
         expect(socket.sent.at(-1)).toMatchObject({type: 'answer_question', disposition: 'cancel'})
         socket.handlers.onMessage({type: 'question_resolved', v: 15, entry_id: 9, question_id: 2, answered_by: 'terminal'})
@@ -571,8 +581,7 @@ describe("App", () => {
         expect(queue.attributes('data-placement')).toBe('drawer')
         expect(queue.text()).toContain('restart alpha')
         expect(queue.text()).toContain('stop beta')
-        await queue.get('[aria-label="Log for restart alpha"]').trigger('click')
-        await flushPromises()
+        await chooseRowAction(queue, 'restart alpha', 'Show log')
         const log = wrapper.get('[role="dialog"][aria-label="Action output"]')
         expect(log.text()).toContain('From Terminal dashboard')
         push({type: 'action_output', v: 16, outputs: [{entry_id: 1, offset: 6, text: 'second\n', reset: false}]})
@@ -585,6 +594,9 @@ describe("App", () => {
         await failed.get('[aria-label="Dismiss stop beta"]').trigger('click')
         expect(socket.sent.at(-1)).toMatchObject({type: 'dismiss_actions', entry_id: 2})
         await failed.findAll('button').find(b => b.text() === 'Continue in background')!.trigger('click')
+        // The dismissed entry is gone at once; a newly finished one is what Clear finished sweeps.
+        push({type: 'action_state', v: 16, entries: [{entry_id: 3, argv: ['git', 'pull', 'alpha'], target: 'alpha', origin: 'Boox', transport: 'web', state: 'done', finished: true}]})
+        await flushPromises()
         await openQueue(wrapper)
         await wrapper.get('[aria-label="Clear finished"]').trigger('click')
         expect(socket.sent.at(-1)).toMatchObject({type: 'dismiss_actions'})
@@ -699,8 +711,7 @@ describe("App", () => {
         expect(wrapper.find('[aria-label="Command question"]').exists()).toBe(false)
         expect(wrapper.get('button.quick-trigger').attributes('aria-label')).toBe('Quick settings, 1 question waiting')
         await openQueue(wrapper)
-        await wrapper.get('[aria-label="Answer pending question: Merge now?"]').trigger('click')
-        await flushPromises()
+        await chooseRowAction(wrapper, 'Merge now?', 'Answer')
         expect(wrapper.find('[role="dialog"][aria-label="Notifications"]').exists()).toBe(false)
         await wrapper.get('[aria-label="Command question"] form').trigger('submit')
         expect(socket.sent.at(-1)).toMatchObject({type: 'answer_question', entry_id: 9, question_id: 1, value: true})
@@ -748,7 +759,7 @@ describe("App", () => {
         expect(wrapper.find('[aria-label="Action output"]').exists()).toBe(false)
         expect(socket.sent.some(m => m.type === 'answer_question' && m.disposition === 'later')).toBe(true)
         expect(socket.sent.some(m => m.type === 'answer_question' && m.disposition === 'cancel')).toBe(false)
-        expect((await openLog(wrapper, argv.join(' '))).get('pre').text()).toContain('Preparing')
+        expect((await openLog(wrapper, argv.join(' '), 'Merge now?')).get('pre').text()).toContain('Preparing')
     })
 
     it.each([

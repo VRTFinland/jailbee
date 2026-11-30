@@ -10,6 +10,12 @@ before editing `## Unreleased`.
 
 ### Added
 
+- Web dashboard: each row of the notification list has one three-dot actions
+  menu (Answer, Show log, Open) and a separate × that dismisses it, shown only
+  on rows that can be dismissed (finished actions, notices, the refusal; not
+  running work or a still-waiting agent). Dismissing, from a row or from the
+  output dialog, now hides the entry at once and restores it with an error if
+  the server refuses or the connection is down.
 - The web dashboard's container action menus (card, container page and the
   session view's Container submenu) group Autostart, Git, PR, Lifecycle (Restart, Stop, Destroy) and Network
   actions into submenus the way the terminal dashboard does, and repository

@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {activityParts, attentionCount, dashboardNotificationRows, filterRows, notificationRows, notificationSummary, questionsText, rowActions, seenKey, sweepable} from './actionNotifications'
+import {activityParts, attentionCount, dashboardNotificationRows, filterRows, notificationRows, notificationSummary, questionsText, rowActions, menuActions, dismissable, seenKey, sweepable} from './actionNotifications'
 import type {ActionEntry, PendingCommandQuestion, UserNotification} from './protocol'
 
 const entry = (entry_id: number, state: string, extra: Partial<ActionEntry> = {}): ActionEntry => ({
@@ -143,5 +143,38 @@ describe('action notifications', () => {
     it('lists only notices while commands are disabled', () => {
         const rows = dashboardNotificationRows({actionsDisabled: true, actionEntries: [entry(1, 'done')], commandQuestions: [question(1, 'Go?')], actionNotice: 'refused', notifications: [notice({})]})
         expect(rows.map(row => row.key)).toEqual(['notice:k'])
+    })
+})
+
+describe('row menu and dismissability', () => {
+    const entry = (fields: Partial<ActionEntry>): ActionEntry => ({entry_id: 1, argv: ['stop', 'a'], target: 'a', origin: 'Phone', state: 'done', finished: true, ...fields})
+    const notice = (fields: Partial<UserNotification>): UserNotification => ({key: 'k', type: 'agent', container: 'a', session: null, title: 'T', body: null, created_at: '2026-11-28T12:00:00Z', resolved: false, prefix: 'alpha', repo_root: null, agent: null, source: null, ...fields})
+    const q: PendingCommandQuestion = {entry_id: 1, question_id: 1, can_answer: true, reason: null, show_now: false, prompt: {id: 1, kind: 'confirm', question: 'Sure?', options: [], context: {}}}
+    const first = (entries: ActionEntry[], questions: PendingCommandQuestion[] = [], refusal: string | null = null, notices: UserNotification[] = []) => notificationRows(entries, questions, refusal, notices)[0]!
+
+    it('gives every finished entry, even a failed one with a log, a × next to its menu', () => {
+        const failed = first([entry({state: 'failed', error: 'x', output: 'boom'})])
+        expect(menuActions(failed)).toEqual(['log'])
+        expect(dismissable(failed)).toBe(true)
+        expect(dismissable(first([entry({})]))).toBe(true)
+        expect(menuActions(first([entry({})]))).toEqual([])
+    })
+
+    it('gives ongoing work and unanswered questions no ×, but keeps their menu', () => {
+        const running = first([entry({state: 'running', finished: false, output: 'x'})])
+        expect(dismissable(running)).toBe(false)
+        expect(menuActions(running)).toEqual(['log'])
+        const asking = first([entry({state: 'awaiting', finished: false, output: 'x'})], [q])
+        expect(dismissable(asking)).toBe(false)
+        expect(menuActions(asking)).toEqual(['answer', 'log'])
+        expect(dismissable(first([], [q]))).toBe(false)
+    })
+
+    it('lets a notice be dismissed unless its session is still waiting, and the refusal always', () => {
+        expect(dismissable(first([], [], null, [notice({type: 'waiting', session: 's'})]))).toBe(false)
+        expect(menuActions(first([], [], null, [notice({type: 'waiting', session: 's'})]))).toEqual(['open'])
+        expect(dismissable(first([], [], null, [notice({})]))).toBe(true)
+        expect(menuActions(first([], [], null, [notice({})]))).toEqual(['open'])
+        expect(dismissable(first([], [], 'Busy'))).toBe(true)
     })
 })

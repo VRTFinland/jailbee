@@ -2,7 +2,7 @@ import {describe, expect, it, vi} from "vitest"
 import {clearToken, NO_LOGIN_TOKEN, setToken} from "./api"
 import {Dashboard, type SocketLike} from "./dashboard"
 import {dashboardNotificationRows} from "./actionNotifications"
-import {PROTOCOL_VERSION, type ClientMessage, type FollowKey, type ServerMessage} from "./protocol"
+import {PROTOCOL_VERSION, type ActionEntry, type ClientMessage, type FollowKey, type ServerMessage} from "./protocol"
 import type {SocketHandlers} from "./socket"
 
 class FakeSocket implements SocketLike {
@@ -125,7 +125,7 @@ describe("Dashboard notification settings", () => {
 })
 
 describe("Dashboard optimistic dismissal", () => {
-    const finished = {entry_id: 3, argv: ["git", "pull"], target: "child-1", origin: "Phone", state: "done", finished: true} as const
+    const finished: ActionEntry = {entry_id: 3, argv: ["git", "pull"], target: "child-1", origin: "Phone", state: "done", finished: true}
     const notice = {key: "n1", type: "agent" as const, container: "alpha-one", session: null, title: "Built", body: null, created_at: "2026-11-28T12:00:00Z", resolved: false, prefix: "alpha", repo_root: null, agent: null, source: null}
     function ready() {
         const {dashboard, sockets} = setup()

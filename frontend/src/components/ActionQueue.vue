@@ -5,11 +5,13 @@ import {settings} from '../settings'
 import {useDashboard} from '../dashboard'
 import Dialog from './ui/Dialog.vue'
 import Button from './ui/Button.vue'
+import NotificationRowControls from './NotificationRowControls.vue'
+import type {MenuItem} from './ui/Menu.vue'
 import IconButton from './ui/IconButton.vue'
 import NotificationMark from './ui/NotificationMark.vue'
 import ListRow from './ui/ListRow.vue'
 import FilterChips from './ui/FilterChips.vue'
-import {dashboardNotificationRows, filterRows, notificationSummary, rowActions, seenKey, sweepable, type NotificationFilter, type NotificationKind} from '../actionNotifications'
+import {dashboardNotificationRows, filterRows, notificationSummary, menuActions, dismissable, seenKey, sweepable, type NotificationFilter, type RowAction, type NotificationKind, type NotificationRow} from '../actionNotifications'
 import QueueEntry from './ui/QueueEntry.vue'
 import CommandQuestion from './ui/CommandQuestion.vue'
 import {notificationTarget} from '../browserNotifications'
@@ -65,6 +67,16 @@ function dismiss(entry_id: number | undefined, notice?: UserNotification) {
     else if (entry_id === undefined) dashboard.state.actionNotice = null
     else dashboard.dismissActions(entry_id)
 }
+const ACTION_ITEMS: Record<Exclude<RowAction, 'dismiss'>, Pick<MenuItem, 'label' | 'icon'>> = {
+    answer: {label: 'Answer', icon: 'chat'}, log: {label: 'Show log', icon: 'article'}, open: {label: 'Open', icon: 'open-in-new'},
+}
+const menuItems = (row: NotificationRow): MenuItem[] => menuActions(row).map(action => ({value: action, ...ACTION_ITEMS[action]}))
+function runAction(row: NotificationRow, action: RowAction) {
+    if (!dashboard) return
+    if (action === 'answer' && row.question) dashboard.openQuestion(row.question)
+    else if (action === 'log' && row.entry) showLog(row.entry.entry_id)
+    else if (action === 'open' && row.notice) openNotice(row.notice)
+}
 function clearFinished() {
     if (!dashboard) return
     dashboard.state.actionNotice = null
@@ -94,12 +106,8 @@ watch([entries, () => settings.displayProfile], () => {
             <ListRow v-for="row in shown" :key="row.key" class="notification-row" :title="row.title" :secondary="row.detail" :data-kind="row.kind">
                 <template #leading><NotificationMark :kind="row.kind === 'message' ? 'done' : row.kind" :label="MARK_LABELS[row.kind]" /></template>
                 <template #trailing>
-                    <template v-for="action in rowActions(row)" :key="action">
-                        <Button v-if="action === 'answer' && row.question" variant="text" :aria-label="`Answer pending question: ${row.question.prompt.question}`" @click="dashboard.openQuestion(row.question)">Answer</Button>
-                        <Button v-else-if="action === 'log' && row.entry" variant="text" :aria-label="`Log for ${row.entry.argv.join(' ')}`" @click="showLog(row.entry.entry_id)">Log</Button>
-                        <Button v-else-if="action === 'open' && row.notice" variant="text" :aria-label="`Open ${row.title}`" @click="openNotice(row.notice)">Open</Button>
-                        <Button v-else-if="action === 'dismiss'" variant="text" :aria-label="`Dismiss ${row.title}`" @click="dismiss(row.entry?.entry_id, row.notice)">Dismiss</Button>
-                    </template>
+                    <NotificationRowControls :title="row.title" :items="menuItems(row)" :dismissable="dismissable(row)"
+                        @select="value => runAction(row, value as RowAction)" @dismiss="dismiss(row.entry?.entry_id, row.notice)" />
                 </template>
             </ListRow>
         </ul>

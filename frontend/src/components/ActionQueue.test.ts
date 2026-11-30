@@ -9,6 +9,19 @@ import {createMemoryHistory} from "vue-router"
 import {createAppRouter} from "../router"
 import {clearToken, setToken} from "../api"
 
+/** Opens the actions menu of the row `title` and returns its items' labels, optionally picking one. */
+async function rowMenu(panel: () => {get(selector: string): {trigger(event: string): Promise<void>}}, title: string, pick?: string): Promise<string[]> {
+    await panel().get(`[aria-label="Actions for ${title}"]`).trigger('click')
+    await flushPromises()
+    const items = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+    const labels = items.map(item => item.textContent?.trim() ?? '')
+    if (pick) items.find(item => item.textContent?.trim() === pick)!.click()
+    else document.querySelector('[role="menu"]')?.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))
+    await flushPromises()
+    return labels
+}
+const controls = (row: {findAll(selector: string): {attributes(name: string): string | undefined}[]}) => row.findAll('.list-row-trailing button').map(button => button.attributes('aria-label'))
+
 const mounted: {unmount(): void}[] = []
 afterEach(() => { for (const wrapper of mounted.splice(0)) wrapper.unmount(); clearToken() })
 
@@ -59,15 +72,16 @@ describe("Notification sheet", () => {
         await flushPromises()
         const panel = () => wrapper.get('[role="dialog"][aria-label="Notifications"]')
         const rows = panel().findAll('.notification-row')
-        expect(rows.map(row => [row.get('.list-row-title').text(), row.attributes('data-kind'), row.findAll('.list-row-trailing button').map(button => button.text())])).toEqual([
-            ['alpha-one: session s1 is waiting', 'waiting', ['Open']],
-            ['Build finished', 'message', ['Open', 'Dismiss']],
-            ['gone-child: done', 'message', ['Open', 'Dismiss']],
+        expect(rows.map(row => [row.get('.list-row-title').text(), row.attributes('data-kind'), controls(row)])).toEqual([
+            // A still-waiting session cannot be dismissed, but its menu keeps the × slot's place.
+            ['alpha-one: session s1 is waiting', 'waiting', ['Actions for alpha-one: session s1 is waiting']],
+            ['Build finished', 'message', ['Actions for Build finished', 'Dismiss Build finished']],
+            ['gone-child: done', 'message', ['Actions for gone-child: done', 'Dismiss gone-child: done']],
         ])
         expect(rows[1]!.text()).toContain('All green')
         await panel().get('[aria-label="Dismiss gone-child: done"]').trigger('click')
         expect(sent.at(-1)).toMatchObject({type: 'resolve_notification', key: 'child'})
-        await panel().get('[aria-label="Open alpha-one: session s1 is waiting"]').trigger('click')
+        expect(await rowMenu(panel, 'alpha-one: session s1 is waiting', 'Open')).toEqual(['Open'])
         await flushPromises()
         expect(router.currentRoute.value.name).toBe('session')
         expect(router.currentRoute.value.params).toMatchObject({prefix: 'alpha', agent: 'claude', sessionId: 's1'})
@@ -95,8 +109,11 @@ describe("Notification sheet", () => {
         await flushPromises()
         expect(panel().attributes('data-placement')).toBe('drawer')
         expect(titles()).toEqual(['Merge child-3?', 'destroy feat-x', 'fork review-2', 'git pull child-1'])
-        const actions = panel().findAll('.notification-row').map(row => row.findAll('.list-row-trailing button').map(button => button.text()))
-        expect(actions).toEqual([['Answer'], ['Log'], ['Log'], ['Dismiss']])
+        // Menu on every row with actions; × only on finished entries (the failed one too), never on the question or running work.
+        const actions = panel().findAll('.notification-row').map(controls)
+        expect(actions).toEqual([['Actions for Merge child-3?'], ['Actions for destroy feat-x'], ['Actions for fork review-2', 'Dismiss fork review-2'], ['Dismiss git pull child-1']])
+        expect(await rowMenu(panel, 'Merge child-3?')).toEqual(['Answer'])
+        expect(await rowMenu(panel, 'destroy feat-x')).toEqual(['Show log'])
         expect(panel().get('.notification-row:nth-child(3)').text()).toContain('disk quota')
     })
 
@@ -139,7 +156,8 @@ describe("Notification sheet", () => {
         const {panel} = sheet(dashboard => { dashboard.state.actionEntries = [awaiting] })
         await flushPromises()
         const row = panel().get('.notification-row')
-        expect(row.findAll('.list-row-trailing button').map(button => button.attributes('aria-label'))).toEqual(['Answer pending question: Merge child-3?', 'Log for merge child-3'])
+        expect(controls(row)).toEqual(['Actions for Merge child-3?'])
+        expect(await rowMenu(panel, 'Merge child-3?')).toEqual(['Answer', 'Show log'])
     })
 
     it("filters by chip, with counts, starting at the filter the menu chose", async () => {
@@ -171,15 +189,14 @@ describe("Notification sheet", () => {
         const {panel, dashboard} = sheet()
         const open = vi.spyOn(dashboard, 'openQuestion')
         await flushPromises()
-        await panel().get('[aria-label="Answer pending question: Merge child-3?"]').trigger('click')
+        await rowMenu(panel, 'Merge child-3?', 'Answer')
         expect(open).toHaveBeenCalledWith(question)
     })
 
     it("opens an action's log in the output dialog and closes the sheet", async () => {
         const {wrapper, panel, dashboard} = sheet()
         await flushPromises()
-        await panel().get('[aria-label="Log for fork review-2"]').trigger('click')
-        await flushPromises()
+        await rowMenu(panel, 'fork review-2', 'Show log')
         expect(dashboard.state.questionQueueOpen).toBe(false)
         expect(dashboard.state.activeAction).toBe(2)
         const output = wrapper.get('[role="dialog"][aria-label="Action output"]')

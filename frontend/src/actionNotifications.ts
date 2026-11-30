@@ -148,6 +148,19 @@ export function rowActions(row: NotificationRow): RowAction[] {
     return row.key === 'refusal' ? ['dismiss'] : []
 }
 
+/** The actions behind a row's menu: everything but the dismissal, which is the row's own ×. */
+export function menuActions(row: NotificationRow): Exclude<RowAction, 'dismiss'>[] {
+    return rowActions(row).filter((action): action is Exclude<RowAction, 'dismiss'> => action !== 'dismiss')
+}
+
+/** Whether the row has a ×: finished work, a one-shot notice or the refusal. Ongoing
+ *  entries, a pending command question and a still-waiting session have none. */
+export function dismissable(row: NotificationRow): boolean {
+    if (row.notice) return row.notice.type !== 'waiting'
+    if (row.question) return false
+    return row.entry ? row.entry.finished : row.key === 'refusal'
+}
+
 export type NotificationFilter = 'all' | 'running' | 'questions' | 'failed'
 const FILTER_KINDS: Record<Exclude<NotificationFilter, 'all'>, NotificationKind> = {running: 'running', questions: 'question', failed: 'failed'}
 
