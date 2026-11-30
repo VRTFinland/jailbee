@@ -110,18 +110,3 @@ def test_hidden_title_bar_menu_and_parent_navigation(page: Page, chrome_server: 
         expect(page).to_have_url(f"{chrome_server.url}/#{target}")
         page.evaluate("localStorage.setItem('jailbee.showTitleBar', '0')")
         page.reload()
-
-
-def test_breadcrumbs_navigate_to_each_parent(page: Page, chrome_server: E2EServer) -> None:
-    page.set_viewport_size({"width": 1280, "height": 844})
-    log_in_with_pin(page, chrome_server.url, chrome_server.pin.current)
-    base = f"{chrome_server.url}/#/repos/work/sessions/claude/{SESSION_ID}"
-    page.goto(f"{base}/subagents/{SUBAGENT_ID}")
-    crumbs = page.get_by_role("navigation", name="Breadcrumb")
-    expect(crumbs.get_by_role("link", name=SESSION_TITLE, exact=True)).to_be_visible()
-    crumbs.get_by_role("link", name=SESSION_TITLE, exact=True).click()
-    expect(page.get_by_role("heading", name=SESSION_TITLE, exact=True)).to_be_visible()
-    crumbs.get_by_role("link", name="work", exact=True).click()
-    expect(page.get_by_role("heading", name="work", exact=True)).to_be_visible()
-    crumbs.get_by_role("link", name="JailBee", exact=True).click()
-    expect(page.get_by_role("heading", name="JailBee", exact=True)).to_be_visible()

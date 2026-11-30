@@ -390,6 +390,25 @@ describe("ContainerView", () => {
         expect(wrapper.get(".parent").text()).toContain("orchestrator not listed")
     })
 
+    it("finds an orchestrator and its children across repositories", async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        const view = orchestrationView()
+        const [orch, taskA] = view.repos[0].containers
+        taskA.name = "beta-task"
+        taskA.cells = ["task"]
+        view.repos = [{prefix: "alpha", containers: [orch]}, {prefix: "beta", containers: [taskA]}]
+        dashboard.state.view = view
+        const parent = (await mountContainer(serve(), dashboard, "alpha-orch")).wrapper
+        expect(parent.get(".children h2").text()).toBe("Children (1)")
+        expect(parent.get(".children a").attributes("href")).toBe("/containers/beta-task")
+        const child = (await mountContainer(serve(), dashboard, "beta-task")).wrapper
+        expect(child.get(".parent a").attributes("href")).toBe("/containers/alpha-orch")
+        expect(child.get(".parent").text()).not.toContain("orchestrator not listed")
+        dashboard.state.view = {...view, repos: [view.repos[1]]}
+        await flushPromises()
+        expect(child.get(".parent").text()).toContain("orchestrator not listed")
+    })
+
     it("loads the selected child's sessions when following a relationship link", async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         dashboard.state.view = orchestrationView()
