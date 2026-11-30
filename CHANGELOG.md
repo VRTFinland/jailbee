@@ -763,6 +763,21 @@ before editing `## Unreleased`.
   --shell`/`--no-shell`; they now fail as unknown options. An `ssh … shell`
   request to the remote SSH service is refused with a message naming `console`.
   See [Upgrading to 2.0](https://jailbee.gisgro.io/docs/upgrading-to-2.0/).
+- The 1.x config spellings that still loaded with a deprecation notice: the
+  pre-1.0 `.gie/` config directory (`git mv .gie .jailbee`), the top-level
+  `chrome:` block (`browsers.chrome`), `claude_credentials:` (`credentials:`),
+  the `ai_pr_*`/`pr_prompt` keys on the Claude agent (`pr:`),
+  `remote.ssh.shell` and `default_entrypoint: shell` (`console`),
+  `remote.ssh.gui` (`rdp` and `waypipe`), a step's own `network:`/`mounts:` in
+  autostart (set them on the stage), the `dashboard:` column keys
+  (`fields`, `hide`, `auto_hide`, and the whole block in a repo or host-local
+  file), `golden.python`, and `orchestration.default_runner`
+  (`agents.default_runner`). A config holding any of them now fails to load
+  with one error that lists every hit with its file and fix. `jailbee config
+  migrate` no longer rewrites them, the dashboards no longer import columns
+  from config, and the `ls` column aliases `claude`/`claude_group` are gone
+  (use `group`). See
+  [Upgrading to 2.0](https://jailbee.gisgro.io/docs/upgrading-to-2.0/#removed-config-keys).
 - The hidden, deprecated `jailbee review ls`, `review show`, `review drop` and
   `issue show`. Use `jailbee outbox ls`, `outbox show` and `outbox drop`
   ([#144](https://github.com/VRTFinland/jailbee/issues/144)).

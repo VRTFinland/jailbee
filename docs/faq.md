@@ -767,8 +767,8 @@ Then `jailbee base build`.
 `autostart.on_create` runs during `jailbee new`; `autostart.on_start` runs
 after it on that first boot, and on subsequent `jailbee start` / `restart`,
 unless autostart is skipped. Each step is a shell command run as the dev
-user, with optional `working_dir`, `background`, per-step `mounts` and
-`network`.
+user, with optional `working_dir` and `background`. Network profile and
+mounts are set on the enclosing stage.
 Auto-launching the IDE or a GUI app is configured *outside* that block, via
 `jetbrains.autostart`, `browsers.<name>.autostart` and `apps.<name>.autostart`.
 

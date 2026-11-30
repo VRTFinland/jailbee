@@ -758,7 +758,7 @@ the file limit; restart the web server to apply changes.
 | `jailbee config init [--global]` | Write a fully-commented `.jailbee/config.yaml` (or `~/.config/jailbee/global.yaml` with `--global`). The template comments ARE the schema docs. |
 | `jailbee config show [--layer global\|repo\|local\|effective]` | Print the merged effective config (global + per-repo + host-local, the default `effective`) as YAML, or one layer's raw YAML. Use to check active `push.default_*`, `new.background`, etc. Prints the resolved `agents:` block too — preset fields filled in whether or not the repo's own config mentions them, so it's the way to check what a `claude`/`codex`/… preset actually resolved to rather than re-deriving it by hand. |
 | `jailbee config validate` | Schema + cross-field + runtime-path checks. Fail-closed: unknown keys, bad `container_prefix`, malformed `egress_allow`, reserved `provision_env` keys, duplicate autostart step names, and unknown `optional_mounts` references are rejected. |
-| `jailbee config migrate [--apply]` | Move deprecated spellings and storage to their current homes: `claude_credentials:` → `credentials:`, `agents.claude.ai_pr_*`/`pr_prompt` → `pr.*`, legacy `chrome:` → `browsers.chrome`, and `github.api_tokens`, `credentials.repos` and repo-scope egress overrides from `global.yaml`/`state.sqlite` into each repo's host-local file. Shows the diff only; `--apply` writes (keeping `.bak` copies). Conflicts are reported and left in place. Host-only. |
+| `jailbee config migrate [--apply]` | Move deprecated spellings and storage to their current homes: `github.api_tokens`, `credentials.repos` and repo-scope egress overrides from `global.yaml`/`state.sqlite` into each repo's host-local file. Shows the diff only; `--apply` writes (keeping `.bak` copies). Conflicts are reported and left in place. Host-only. |
 
 The three layers, lowest first: `~/.config/jailbee/global.yaml` (personal,
 every repo), the committed `.jailbee/config.yaml`, and the host-local
@@ -927,7 +927,7 @@ with a warning to your checkout's autostart. `--no-autostart` skips the branch
 config entirely — no steps run, so there is nothing to diff or confirm.
 For existing clones, `jailbee start`/`restart`, `apply` restarts, and
 `autostart run` read `autostart` + `services` from the container checkout's
-committed HEAD (`.jailbee/config.yaml`, falling back to `.gie/config.yaml`),
+committed HEAD (`.jailbee/config.yaml`),
 not uncommitted edits. Mount-mode containers retain the host working-tree config.
 Start/restart ask before any network or mount privilege widening against the
 reviewed baseline; `--yes` accepts in the foreground. Without an interactive
@@ -1230,7 +1230,7 @@ full selected field sets.
 | `--all` | Containers from every jailbee-managed repo (adds a REPO column). Default: cwd repo only. |
 | `--wide` / `-w` | Show every selected column without fitting to terminal width. |
 | `-o` / `--format <fmt>` | `table` (default) or `json`. |
-| `--fields <list>` | Comma-separated columns. Allowed: `name, full_name, alias, repo, mode, base, state, created, job, network, ttl, loose_until, mounts, ip, memory_limit, mem, mem_used, mem_pct, wt, sync, target_diff, ahead_count, behind_count, conflict, host_ahead, host_behind, local_diff, local_count, git_status, pr, issues, outbox, group, autostart_profile, role, children, inbox, cpu, doing, agent, agent_compact`. `claude` and `claude_group` are accepted aliases for `group`. Wins outright over the `ls:` config block, and applies to every `--format`. |
+| `--fields <list>` | Comma-separated columns. Allowed: `name, full_name, alias, repo, mode, base, state, created, job, network, ttl, loose_until, mounts, ip, memory_limit, mem, mem_used, mem_pct, wt, sync, target_diff, ahead_count, behind_count, conflict, host_ahead, host_behind, local_diff, local_count, git_status, pr, issues, outbox, group, autostart_profile, role, children, inbox, cpu, doing, agent, agent_compact`. Wins outright over the `ls:` config block, and applies to every `--format`. |
 
 Git-status columns: **BASE** (base branch), **WT** (uncommitted: `+adds -dels`),
 **SYNC** (target marker, right-aligned ↑/↓ unique-commit counts, then the direct
@@ -1351,7 +1351,7 @@ the same commit — intended, not a bug.
 
 The column set for the table is configurable per repo or globally (`ls:` in
 `~/.config/jailbee/global.yaml` / `.jailbee/config.yaml`) — see [Configuration:
-`ls:`/`dashboard:`](../../../config.md#ls--dashboard--remembered-columns).
+`ls:`](../../../config.md#ls--remembered-columns).
 It narrows the **table** only: `-o json` keeps its own built-in field set
 regardless of `ls.fields`/`ls.hide` (an explicit `--fields` flag still
 narrows JSON too). A repo block overrides the global one field by field
@@ -1580,7 +1580,7 @@ moves an enabled column (never across `name`, which is always first). Changes ap
 — there is no OK/Cancel. This is where the TUI's own column set and folded
 repo groups live now, with its column order and row sort (in `state.sqlite`'s `view_prefs` table); the `dashboard:`
 config block is deprecated (still accepted, but ignored — see
-[Configuration](../../../config.md#ls--dashboard--remembered-columns)). The
+[Configuration](../../../config.md#ls--remembered-columns)). The
 Qt dashboard (`jailbee gui`) keeps an independent set of its own, via
 View ▸ Columns; there a header click sorts and a header drag reorders the columns.
 

@@ -13,7 +13,7 @@ and browser — no port/name/schema collisions between branches.
 `gie` is the pre-1.0 name of this tool. The `gie` command was **removed in
 1.1.0** and no longer exists — always use `jailbee` (or `jb`). If a user types
 `gie`, tell them the command is now `jailbee`; if a repo still keeps its config
-in `.gie/`, that directory is still read (deprecated, removed in 2.0.0) and the
+in `.gie/`, that directory is no longer read (removed in 2.0.0) and the
 fix is `git mv .gie .jailbee`.
 
 This skill is for **using** an already-configured repo (one that has
@@ -631,7 +631,7 @@ that's the whole point of tracking the live state separately.
 Opt-in **H↑**/**H↓** (`host_ahead`/`host_behind`) always count against the host branch, whatever the sync target (equal to ↑/↓ on host-synced rows).
 
 Two more git-status columns exist but are **off by default** (opt in with
-`--fields` or the `ls:` config block — see [Configuration](../../config.md#ls--dashboard--remembered-columns)):
+`--fields` or the `ls:` config block — see [Configuration](../../config.md#ls--remembered-columns)):
 **LOCAL ±** (`local_diff`) and **L↑** (`local_count`) — the diff between the
 container's HEAD and the *host's currently checked-out branch*, as opposed to
 DIFF ±/↑/↓'s live target comparison. They show `?` when neither side happens
@@ -1483,7 +1483,7 @@ latest outcome in `DOCKER`.
   the single enabled browser). All require the matching `jetbrains`/
   `browsers.chrome`/`browsers.firefox` blocks enabled (usually in
   `~/.config/jailbee/global.yaml`; the pre-1.3.0 top-level `chrome:` block
-  still works too, with a deprecation hint). One JetBrains IDE runs at a
+  is gone). One JetBrains IDE runs at a
   time (shared profile); Chrome and Firefox are each per-container, from
   their own cache pool slot (`jailbee pool ls`/`prune chrome-profile` /
   `firefox-profile`). Firefox defaults to `source: image`
@@ -1544,9 +1544,8 @@ latest outcome in `DOCKER`.
   repeating advisory read so it stops appearing on `jailbee ls`/`new`/`shell`.
   Keys: `base-build` / `apply` (an owed action after an upgrade), `update`
   (a newer JailBee release is on PyPI) and
-  `legacy-config-dir` / `legacy-chrome-block` / `legacy-credentials-block` /
-  `legacy-per-repo-map` / `legacy-pr-keys` / `legacy-remote-ssh-shell` (a deprecated config spelling —
-  `jailbee config migrate --apply` on the host moves most of them);
+  `legacy-per-repo-map` (a deprecated config spelling —
+  `jailbee config migrate --apply` on the host moves it);
   `KEY@scope` picks one of several files raising the same notice. With no
   arguments it lists what applies and what has been dismissed. An owed action
   returns when a later release adds a **new** reason for it — upgrading alone
@@ -1558,7 +1557,7 @@ latest outcome in `DOCKER`.
   `jailbee doctor` never respects a dismissal: it still reports both, marked
   with the version they were dismissed at, so nothing is hidden from it.
   Warnings that answer the command you just typed (what `jailbee config
-  validate` reports, `jailbee base build`'s `golden.python` line, a deprecated
+  validate` reports, a deprecated
   alias) are deliberately not dismissible.
 - **Update notice:** `jailbee ls`/`new`/`shell` print one stderr line on every
   run, and the dashboard shows a row with a clickable `[dismiss]`, while a

@@ -841,7 +841,7 @@ are declared in config but missing from a running container.
 
 An `autostart` stage that sets `network: loose` widens the container's
 egress for as long as *the whole stage* runs — every chain, every step in
-it — not just for one step's duration the way the deprecated step-level
+it — not just for one step's duration the way the removed step-level
 `network` did. A stage with several parallel chains genuinely needs this:
 nothing may flip the profile out from under a chain that's still running,
 so the switch and its restore bracket the stage as a unit. See [Stages and

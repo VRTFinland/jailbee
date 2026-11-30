@@ -254,8 +254,8 @@ by enabled agents, JetBrains or GitHub; those integrations have their own gates.
 The local file is a per-repo overlay, not another host-global config. It
 rejects `container_prefix`, computed fields such as `credential_group` and
 `claude_credentials_dir`, the host-only keys `scratch`, `config_edit`,
-`update_check`, `default_command`, `install_host_skills`, `agent_instructions`, `remote`, and
-`claude_credentials`, and `github.api_tokens`. Other `Config` fields—including `ls`, `dashboard`, and
+`update_check`, `default_command`, `install_host_skills`, `agent_instructions`, `remote`,
+`dashboard`, and `github.api_tokens`. Other `Config` fields—including `ls` and
 `docker_registry_mirror`—are allowed in the local overlay. Refused keys either
 describe the file/repo identity, apply to the whole host, or are legacy
 per-repo maps; put host-wide settings in `global.yaml` and per-repo secrets in
@@ -270,20 +270,16 @@ this repo's `claude-jb` (merged per route field and profile tier, not appended).
 ### Migrating older per-repo settings
 
 `jailbee config migrate` previews migrations without writing anything. Review
-the diff, then pass `--apply` to write changes. It moves legacy `chrome:`
-blocks found in `global.yaml` or host-local files to `browsers.chrome`; a
-`chrome:` block in a committed repo config must be updated there manually.
-It renames global `claude_credentials:` to
-`credentials:`, moves `github.api_tokens` and `credentials.repos` entries into
-the matching local files, and repo-scoped egress overrides from `state.sqlite`
-into local `egress_allow` lists. It also moves legacy PR settings into `pr:`
-renames `remote.ssh.shell` to `console` and rewrites the deprecated
-`remote.ssh.gui` to `rdp` and `waypipe`. Existing edited files are backed up
-as `.bak` files.
+the diff, then pass `--apply` to write changes. It moves `github.api_tokens`
+and `credentials.repos` entries into the matching local files, and repo-scoped
+egress overrides from `state.sqlite` into local `egress_allow` lists. Existing
+edited files are backed up as `.bak` files.
 Conflicts while moving tokens, credential groups and egress entries, malformed
 local lists, and invalid repo prefixes are reported for manual resolution.
-Legacy PR aliases differ: an explicit `pr:` value wins and the old spelling is
-removed even when its value differs. Review the preview before applying. After migration, run `jailbee apply` in affected repos to apply
+Review the preview before applying. The 1.x spellings removed in 2.0 (`chrome:`,
+`claude_credentials:`, the old PR keys, `remote.ssh.shell`/`gui`) are not
+migrated: the config error names each one with its fix, and
+[Upgrading to 2.0](upgrading-to-2.0.md#removed-config-keys) lists them. After migration, run `jailbee apply` in affected repos to apply
 egress changes. Legacy settings remain readable until migrated (the deprecated
 spellings are scheduled for removal in 2.0.0).
 
@@ -316,11 +312,11 @@ Several keys are exempt from this pipeline — see [Keys that bypass the deep-me
 | `browsers.chrome.host_path` | global | Personal Chrome install path (default `/opt/google/chrome`). Firefox has no host default — it defaults to `source: image` instead. |
 | `browsers.default` | global | Personal — which browser `jailbee browser` opens when more than one is enabled |
 | `apps.<name>` | repo | A GUI app is part of the repo's tooling, like `agents:` |
-| `ls` (column preference) | global | Which columns `jailbee ls` shows is personal; see [`ls:`](#ls--dashboard--remembered-columns). Dashboard column *selection* is remembered by each front-end. |
+| `ls` (column preference) | global | Which columns `jailbee ls` shows is personal; see [`ls:`](#ls--remembered-columns). Dashboard column *selection* is remembered by each front-end. |
 | `egress_allow` (Claude API, JetBrains license hosts) | global | Cross-cutting, repo appends |
 | `optional_mounts` (personal `~/.m2`, `~/.aws`) | global | Personal opt-in caches |
 | `defaults.{memory,cpu,...}` | repo | Repo size determines limits |
-| `golden.{java,node,ubuntu_version}` | repo | Stack-specific (`golden.python` is deprecated — see below) |
+| `golden.{java,node,ubuntu_version}` | repo | Stack-specific |
 | `golden.stacks` | repo | Repo's runtime/tool set — see [Stacks](#stacks-goldenstacks) |
 | `golden.docker_seed` | repo, host-local opt-out | Repo's tagged Docker images are copied into the golden; hosts can disable with `enabled: false` locally |
 | `golden.extra_apt_packages` | repo | Repo's system-level deps |
@@ -358,9 +354,8 @@ Thirteen top-level keys are read from `~/.config/jailbee/global.yaml` into
 merged field-by-field instead
 (repo block over global block) — the generic pipeline would *append* its
 `fields`/`hide` lists and concatenate the two layers' column lists rather
-than let one replace the other. `dashboard` is deprecated and is never
-merged this way — see
-[`ls:`/`dashboard:`](#ls--dashboard--remembered-columns).
+than let one replace the other. `dashboard` holds host-wide dashboard
+settings (`refresh`, `notifications`, `mouse`); it is global-only.
 `credentials` is resolved to the single computed field
 `Config.credential_group` instead of being merged at all — see
 [`credentials`](#credentials) below. `scratch` and
@@ -1405,7 +1400,6 @@ Stack-derived Java/Node values override `golden.java`/`golden.node`, including
 | `ubuntu_version` | string | `26.04` | Ubuntu image tag pulled from `images:`. |
 | `java` | string | `amazon-corretto-17` | Java identifier. `amazon-corretto-N` maps to apt package `java-N-amazon-corretto-jdk`; everything else is passed through as an apt package name. Only takes effect when the matching snippet is staged (`golden.stacks.java` or `golden.enable_snippets`). |
 | `node` | int | `24` | Node.js major version (used by NodeSource). Only takes effect when the `nodejs` snippet is staged (`golden.stacks.node` or `golden.enable_snippets`). |
-| `python` | string | `""` | **Deprecated and ignored.** The container's Python is always the base image's system `python3` (its version is a function of `ubuntu_version` — the Ubuntu archive ships one `python3.X` per release). Setting this raises a soft warning in `jailbee config validate` and `jailbee base build`; the value has no effect. Need a different Python? Add it via `extra_apt_packages` (e.g. `python3.12`, if the base archive has it). |
 | `provision_script` | path | `null` (= bundled `install.sh`) | Path to an alternative provisioning script. Relative paths resolve against the repo root. |
 | `provision_env` | map | `{}` | Extra env vars passed to the provisioning script. Reserved keys — `CONTAINER_UID`, `CONTAINER_GID`, `JAVA_PACKAGE`, `NODE_MAJOR`, `EXTRA_APT_PACKAGES`, `JAILBEE_USER_HOME`, `JAILBEE_PROVISION_DIR` — raise `ConfigError` (the bundled `install.sh` relies on them). |
 | `extra_apt_packages` | list[string] | `[]` | Extra apt package names installed by the bundled `05-extra-apt.sh` snippet (via `EXTRA_APT_PACKAGES`). Each entry must match `[a-z0-9][a-z0-9+\-.]*`. |
@@ -1684,20 +1678,9 @@ Each enabled browser gets its own per-container profile pool
 so two containers running the same browser never fight over one profile
 directory.
 
-**The top-level `chrome:` block from before 1.3.0 still works**, folded into
-`browsers.chrome` at load time with a deprecation hint on stderr naming
-`docs/config.md` and the source file — once per source file per process,
-however many times the config is loaded. Unlike the `agents`/`claude` legacy
-alias, defining both is not an error: an explicit `browsers.chrome` overlays the folded legacy block
-field-by-field, so a half-migrated config behaves the way the newer spelling
-says. It is removed entirely in 2.0.0, alongside `.gie/config.yaml` —
-migrate to `browsers.chrome`.
-
-The fold runs on the **merged** global+repo dict, so `browsers:` wins over
-`chrome:` regardless of which layer each one sits in — a `browsers.chrome`
-block in `~/.config/jailbee/global.yaml` overlays a repo's legacy
-`chrome:` block, not the other way round. Migrate the global layer last,
-or a repo still on the old spelling silently loses its overrides.
+The top-level `chrome:` block from before 1.3.0 is no longer read: a config
+that still has one fails to load and names `browsers.chrome` as the fix (see
+[Upgrading to 2.0](upgrading-to-2.0.md#removed-config-keys)).
 
 ### `apps`
 
@@ -1906,11 +1889,8 @@ list — they are auto-added by `Config.effective_shared_caches()` when
 
 How `jailbee pr push` writes a pull request's title, body and head branch name.
 These settings used to hang off the Claude agent (`claude.ai_pr_*`,
-`claude.pr_prompt`); they describe `jailbee pr push`, not Claude, so they moved. The
-old spelling still loads — each key is folded into `pr:` before the layers merge
-(so a repo's old key still beats the global `pr:`), with a deprecation notice
-naming the file — and is removed in 2.0.0. `jailbee config migrate --apply` rewrites it in
-`global.yaml` and the host-local files for you.
+`claude.pr_prompt`); that spelling no longer loads, and the config error names
+the `pr:` key for each.
 
 | Key | Type | Default | Description |
 |---|---|---|---|
@@ -2163,8 +2143,6 @@ Each step is `{name, run, ...}`:
 |---|---|---|---|
 | `name` | string | required | Identifier; unique across the **whole trigger** (not just its chain) — step names are tmux window names, and with parallel chains a colliding name can kill a running sibling's window. |
 | `run` | string | required | Shell command run as the dev user. Always `cd`'d into `working_dir` first. |
-| `network` | `strict`/`loose`/`null` | `null` | Legacy, flat form only — see [Deprecated: step-level `network`/`mounts`](#deprecated-step-level-networkmounts) below. Set on the enclosing stage instead. |
-| `mounts` | list[string] | `[]` | Legacy, flat form only — see the deprecation note below. Set on the enclosing stage instead. |
 | `env` | map | `{}` | Per-step env (merged on top of `autostart.env`). |
 | `working_dir` | string | `""` | Path relative to `repo_dir`. Empty = `repo_dir` itself. |
 | `background` | bool | `false` | Run in a detached tmux window; do not wait for completion. Attach via `jailbee tmux <container>` to see output. |
@@ -2322,40 +2300,30 @@ created relative to the hand-off, not which window ends up focused. Later
 attaches return to the window you were last on; see
 [Where the generated launch steps go](agents.md#where-the-generated-launch-steps-go).
 
-#### Deprecated: step-level `network`/`mounts`
+#### Network and mounts belong to the stage
 
-A step's own `network`/`mounts` are **legal only in the flat form** — the
-pre-stage shape jailbee still reads and runs exactly as before. Inside a
-stage they are a config error: move them to the enclosing stage, which is
-the level that now owns both.
+A step has no `network` or `mounts` of its own. 1.x accepted both on a flat
+step; 2.0 refuses such a config and names the step and the fix: move them to
+the enclosing stage.
 
 ```diff
- - stage: install
-+  network: loose
-   steps:
-     - name: deps
-       run: "pnpm install"
+ autostart:
+   on_create:
+-    - name: deps
+-      run: "pnpm install"
 -      network: loose
++    - stage: install
++      network: loose
++      steps:
++        - name: deps
++          run: "pnpm install"
 ```
 
-A flat step that still sets `network` or `mounts` loads and runs exactly
-as before — `jailbee new`, `jailbee apply` and every other command are
-unaffected. `jailbee config validate` alone reports it, naming the
-(implicit) enclosing stage's key to move it to; that reported issue still
-makes `jailbee config validate` itself exit non-zero, so a CI check gated
-on it fails until you move the key, even though nothing else does. Removal
-is planned for **2.0.0**.
+#### The flat form
 
-#### Legacy compatibility: the flat form
-
-A flat list of steps under `on_create`/`on_start` keeps working exactly as
-it always has — nothing needs converting. Internally, `jailbee` normalizes
-it into stages before running it: consecutive steps that share the same
-`network` collapse into one implicit single-chain stage, named after the
-first step in that run. This is the one observable behaviour change: a run
-of several steps sharing a network mode switches the profile **once**
-rather than once per step. Ordering, per-step `mounts` (still honoured, if
-deprecated), and everything else about a flat config are unaffected.
+A flat list of steps under `on_create`/`on_start` keeps working. Internally,
+`jailbee` runs it as one implicit single-chain stage named after the first
+step, with no network switch and no mounts.
 
 #### Where do my autostart steps run?
 
@@ -2495,8 +2463,7 @@ define) warns and falls back the same way.
 
 For an existing clone-mode container, `jailbee start` and `jailbee restart`
 read both blocks from the container checkout's **HEAD commit** using
-`git show HEAD:.jailbee/config.yaml` (with `.gie/config.yaml` as a legacy
-fallback). Uncommitted config edits in the container do not count. Profile
+`git show HEAD:.jailbee/config.yaml`. Uncommitted config edits in the container do not count. Profile
 resolution and the services-stage/selection decision use this same effective
 config; a detached autostart worker receives the selected block in its job file.
 Service definitions themselves still come from the container's working tree,
@@ -2876,7 +2843,7 @@ source, skipping the action/source pickers and the fetch (`current` implies
 the local ref). The automatic fast-forward policy may still ask for confirmation
 when the container is on that same branch and the histories have diverged.
 
-### `ls:` / `dashboard:` — remembered columns
+### `ls:` — remembered columns
 
 Which columns `jailbee ls` and the dashboards show, by default.
 
@@ -2893,9 +2860,7 @@ with no container carrying one). `hide` is subtractive and only prunes the
 *built-in* default set — a dynamic rule such as `pr`'s "show only when
 something has one" still applies to a hidden-by-config column, unlike
 `fields`. This one rule is implemented once, in
-`table_format.apply_column_config`, and used by `jailbee ls`; the deprecated
-`dashboard:` block followed the same rule for its one-time import into
-`view_prefs` (see below).
+`table_format.apply_column_config`, and used by `jailbee ls`.
 
 On terminals, the default `jailbee ls` table drops low-priority columns until
 it fits the width, keeping NAME. Setting `ls.fields` or passing `--fields`
@@ -2962,8 +2927,8 @@ Allowed names (also the `jailbee ls --fields` vocabulary): `name`, `full_name`, 
 `repo`, `mode`, `base`, `state`, `created`, `job`, `network`, `ttl`,
 `loose_until`, `mounts`, `ip`, `memory_limit`, `mem`, `mem_used`, `mem_pct`, `wt`, `sync`, `target_diff`,
 `ahead_count`, `behind_count`, `conflict`, `host_ahead`, `host_behind`, `local_diff`, `local_count`, `git_status`, `pr`,
-`issues`, `outbox`, `group`, `autostart_profile`, `role`, `children`, `inbox`, `cpu`, `doing`, `agent`, `agent_compact`. `claude` and `claude_group`
-are accepted aliases for `group`. `sync` is table-only; use `git_status` for
+`issues`, `outbox`, `group`, `autostart_profile`, `role`, `children`, `inbox`, `cpu`, `doing`, `agent`, `agent_compact`. The 1.x
+aliases `claude` and `claude_group` are gone; use `group`. `sync` is table-only; use `git_status` for
 structured JSON. Saved dashboard column sets replace `target_diff` with `sync`
 and remove the separate `ahead_count`/`behind_count` columns once on upgrade.
 Explicit YAML field lists keep their legacy fields, and dashboard settings can
@@ -3031,9 +2996,8 @@ remembered preference, not a lock.
 
 ### The dashboards remember their own columns
 
-`jailbee dashboard` and `jailbee gui` do **not** read `dashboard.fields` or
-`dashboard.hide` as ongoing column preferences. Each remembers its own columns
-and its own folded repo groups, because a
+`jailbee dashboard` and `jailbee gui` do not take their columns from config.
+Each remembers its own columns and its own folded repo groups, because a
 live view can own the state you are looking at:
 
 - In the TUI, press **F2** (or `S`) for the settings overlay: `↑`/`↓` moves,
@@ -3073,18 +3037,10 @@ membership, resets widths to their fixed default budgets and scrolls back to
 the first column.
 Only unfolded, visible repositories contribute to the snapshot.
 
-`dashboard.auto_hide.hide_first`, which chose the columns to hide first, is
-deprecated and has no effect; `jailbee config validate` reports it, and it can
-be deleted.
-
-**`dashboard.fields` and `dashboard.hide` are deprecated too.** These keys
-remain accepted so an existing config keeps loading: they are imported into each
-front-end's own settings the first time you open that dashboard after
-upgrading, and can be deleted once both have been opened at least once.
-`jailbee config validate` says so. Only `~/.config/jailbee/global.yaml` is
-imported this way — the setting is personal and applies in every repo, so a
-repo-level `dashboard:` block is reported and dropped rather than seeded.
-`ls:` is unaffected and still lives in config.
+A dashboard opened for the first time starts from the built-in default
+columns. The 1.x keys `dashboard.fields`, `dashboard.hide` and
+`dashboard.auto_hide`, and a repo-level `dashboard:` block, no longer load;
+delete them. `ls:` is unaffected and still lives in config.
 
 The Qt dashboard's **Compact** card style is the one exception: it renders a
 hardcoded selection — name, state, `mode`/`base`/`network`, a job badge and
@@ -3713,9 +3669,8 @@ remote:
 | `excluded_repos` | list[string] | `[]` | Host-controlled exact registered `container_prefix` values unavailable through SSH. Filters repo routes, dashboard/console listings and supported aggregate views. Requires `restrict_host: true`; see [Security](security.md#remote-ssh). |
 | `commands.allow` | list[str] | `[]` | Public command leaves retained for allowlist mode, for example `ls` or `git pull`. Entries must be unique lowercase command paths made of letters, digits and hyphens, separated by single spaces. Every entry is validated against the current public CLI even when another mode is active. |
 
-**Deprecated: `gui`.** `remote.ssh.gui` was split into `rdp` and `waypipe`. `gui: true` means
-`rdp: true` plus `waypipe: true`, and `gui: false` turns both off. Setting `gui` next to
-either new key is an error. `jailbee config migrate` rewrites it.
+The 1.x `remote.ssh.gui` key, split into `rdp` and `waypipe`, no longer loads; set
+both new keys to its old value.
 
 Publish rights in an orchestration grant require the same SSH policy
 permission as the corresponding manual command (`issue apply`, `pr push
@@ -3778,7 +3733,7 @@ enables console and one-shot command entry points on an already-enabled SSH
 service unless its host-global configuration explicitly disables them; review
 `global.yaml` and authorized client keys before upgrading.
 
-The old `shell` spelling of the remote entry point was removed in 2.0: `ssh … shell` is refused with a message naming `console`, and `serve --shell` no longer exists.
+The old `shell` spelling of the remote entry point was removed in 2.0: `ssh … shell` is refused with a message naming `console`, and `serve --shell` no longer exists. The config keys `remote.ssh.shell` and `default_entrypoint: shell` no longer load either; use `console`.
 
 `jb remote ssh serve` accepts command-line flags that override any of the
 above for that one foreground run, for trying out a different policy without
@@ -3902,12 +3857,8 @@ separate `shared_dir` paths, each repo retains its own agent config home
 also share history, MCP config, sessions and onboarding state. See [Shared credential groups](agents.md#shared-credential-groups-credentials)
 in `agents.md` for the mechanism.
 
-> **Compatibility.** The old `claude_credentials:` spelling of this key is
-> still read, with a deprecation warning; setting both keys is an error.
-> Any write jailbee makes to `global.yaml` — saving from `jailbee config edit
-> --global`, or `jailbee account group set`/`unset` when they remove a legacy
-> `repos` entry for this repo — renames the key to `credentials:` in place, in
-> the same write, even when the change itself was to an unrelated key.
+> The 1.x spelling `claude_credentials:` no longer loads; rename it to
+> `credentials:`.
 
 Joining a group requires `jailbee apply`: it creates the group directory
 (mode `0700`) and **moves** this repo's `.credentials.json` into it.
