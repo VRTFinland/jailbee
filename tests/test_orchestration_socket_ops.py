@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from jailbee.orchestration import broker_state, labels, socket_ops, wire
+from jailbee.orchestration import broker_state, idle_cleanup, labels, socket_ops, wire
 from jailbee.orchestration.actions import Outcome
 from jailbee.orchestration.grant import Grant, RepoCap
 from jailbee.orchestration.socket_ops import NextArgs, Waiter, Waiters
@@ -657,6 +657,8 @@ def test_follower_message_events_carry_age_and_sender_child_state(env: Env) -> N
     env.put("from-live", kind="note", frm="kid", at=CREATED)
     env.put("from-gone", kind="blocked", frm="feat-192", at=CREATED)
     env.put("from-broker", kind="note", frm="broker", at=CREATED)
+    # The broker destroyed feat-192 after its notice was stored.
+    idle_cleanup.record_destroyed(env.store, env.orch, "feat-192", at=CREATED + 5)
     env.store.insert_item(
         env.orch,
         "proj-orch",
@@ -709,3 +711,38 @@ def test_follower_does_not_call_a_sender_newer_than_the_view_destroyed(env: Env)
     events = ws.evaluate(env.memory, env.store, now=CREATED + 30, mono=0.0)
     [event] = [r for _, r in events if r["kind"] == "message"]
     assert "child_state" not in event
+
+
+def _follow_events(env: Env, now: float) -> dict[str, dict[str, object]]:
+    ws = Waiters()
+    ws.add(env.waiter(follow=True))
+    return {
+        str(result["item"]["id"]): result  # type: ignore[index]
+        for _, result in env.evaluate(ws, now=now)
+        if result["kind"] == "message"
+    }
+
+
+def test_a_released_child_is_never_announced_as_destroyed(env: Env) -> None:
+    # Adoption released `kid` (SPAWNED_BY unset): it left the children view but
+    # still exists. Only a destroy the broker recorded may claim `destroyed`.
+    env.put("from-released", kind="question", frm="kid", at=CREATED)
+    env.memory.children["proj-orch"] = broker_state.ChildrenView(CREATED + 10, [])
+    events = _follow_events(env, CREATED + 20)
+    assert "child_state" not in events["from-released"]
+
+
+def test_a_reused_name_does_not_make_the_destroyed_childs_notice_live(env: Env) -> None:
+    # The old `kid` was destroyed at +5; a new `kid` (in the view, running) wrote later.
+    env.put("old-kid", kind="blocked", frm="kid", at=CREATED)
+    idle_cleanup.record_destroyed(env.store, env.orch, "kid", at=CREATED + 5)
+    env.put("new-kid", kind="note", frm="kid", at=CREATED + 8)
+    events = _follow_events(env, CREATED + 20)
+    assert events["old-kid"]["child_state"] == "destroyed"
+    assert events["new-kid"]["child_state"] == "running"
+
+
+def test_destroyed_record_is_per_orchestrator(env: Env) -> None:
+    env.put("m", kind="blocked", frm="feat-192", at=CREATED)
+    idle_cleanup.record_destroyed(env.store, "another-orch", "feat-192", at=CREATED + 5)
+    assert "child_state" not in _follow_events(env, CREATED + 20)["m"]

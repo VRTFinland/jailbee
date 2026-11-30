@@ -90,7 +90,8 @@ For interactive Claude Code, the managed JailBee plugin automatically runs
 `jailbee inbox follow`, a non-acknowledging notification stream; read announced
 items with `jailbee inbox read ID`. Each id is announced once per follower process,
 even after reconnects; a new follower announces unread items again, each with
-its age and the sending child's state, e.g. `(2d old; child destroyed)`.
+its age and the sending child's state, e.g. `(2d old; child destroyed)`
+(`destroyed` only for a destroy the broker recorded; otherwise no state).
 Successful broker destruction of a child settles only its obsolete `idle` and
 broker-written `blocked` notices; an accepted `done` or a restart confirmed
 alive settles its earlier broker-written `blocked` too. `jailbee inbox ls`
