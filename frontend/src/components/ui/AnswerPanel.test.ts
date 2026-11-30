@@ -37,7 +37,9 @@ it("keeps the question title and actions in one compact header with a discard fo
     expect(wrapper.get('.panel-content').element.contains(wrapper.get('footer').element)).toBe(false)
     expect(wrapper.get('button[aria-label="Discard answers"] path').attributes('d')).toBe(ICON_PATHS.delete)
     expect(wrapper.get('button[aria-label="Discard answers"]').attributes('data-variant')).toBe('danger')
-    expect(wrapper.get('button[aria-label^="Send (Enter)"]').attributes('data-variant')).toBe('primary')
+    const send = wrapper.get('button[aria-label^="Send (Enter)"]')
+    expect(send.classes()).toContain('icon-button')
+    expect(send.text()).toBe('')
 })
 
 it("identifies the source of an older question in its accessible name and tooltip", () => {
