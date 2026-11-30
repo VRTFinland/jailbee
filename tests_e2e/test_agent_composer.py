@@ -17,6 +17,7 @@ from jailbee.config import Config, resolve_agents_raw
 from tests.web_fakes import container, repo_group, snapshot_of, wait_until
 from tests_e2e.flows import log_in_with_pin, pause_reader_follow
 from tests_e2e.server import E2EServer
+from tests_e2e.test_answer_panel import TRACK_CHAT_READY, open_questions, wait_for_chat_ready
 from tests_e2e.test_session_reading import SESSION, TITLE, open_transcript, record
 
 
@@ -78,30 +79,15 @@ def test_composer_delivery_and_refusal(
     }""",
         profile,
     )
-    page.add_init_script("""(() => {
-        const Socket = WebSocket;
-        window.WebSocket = class extends Socket {
-            constructor(...args) {
-                super(...args);
-                this.addEventListener('message', event => {
-                    const message = JSON.parse(event.data);
-                    if (message.type === 'append' && message.chat &&
-                        message.chat.code !== 'checking')
-                        window.initialChatReady = true;
-                });
-            }
-        };
-    })()""")
+    page.add_init_script(TRACK_CHAT_READY)
     page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION}")
     page.reload()
     field = page.get_by_role("textbox", name="Message agent")
-    # REST can enable the field before subscribe's checking/available appends.
-    # Measure the empty baseline only after that handshake has finished.
-    page.wait_for_function("() => window.initialChatReady === true")
+    # Measure the empty baseline only after the chat availability handshake.
+    wait_for_chat_ready(page)
     expect(field).to_be_enabled()
     # Nothing is announced; the action outcome live region stays mounted but empty.
     expect(page.get_by_role("status").filter(has_text=re.compile(r"\S"))).to_have_count(0)
-    page.evaluate("() => document.fonts.ready.then(() => undefined)")
     wait_until(lambda: len(server.watches.open) == 1)
     message = "  **bold**\nsecond\tline  "
     empty_composer = page.locator(".agent-composer").bounding_box()
@@ -430,8 +416,6 @@ def test_composer_reclaims_phone_width_without_shrinking_touch_targets(
     coarse: bool,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from tests_e2e.test_answer_panel import open_questions
-
     page.set_viewport_size({"width": width, "height": 800})
     open_questions(page, make_server, tmp_path, monkeypatch, profile=profile)
     page.evaluate(
@@ -505,8 +489,6 @@ def test_footer_spans_viewport_and_aligns_content(
     monkeypatch: pytest.MonkeyPatch,
     width: int,
 ) -> None:
-    from tests_e2e.test_answer_panel import open_questions
-
     page.set_viewport_size({"width": width, "height": 800})
     open_questions(page, make_server, tmp_path, monkeypatch)
     page.evaluate("localStorage.setItem('jailbee.composerExpanded', '1')")
@@ -541,8 +523,6 @@ def test_touch_does_not_focus_composer_or_answer_text(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from tests_e2e.test_answer_panel import open_questions
-
     page.set_viewport_size({"width": 390, "height": 800})
     cdp = page.context.new_cdp_session(page)
     cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 1})

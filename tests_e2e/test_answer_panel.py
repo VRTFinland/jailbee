@@ -50,6 +50,31 @@ def select_question(panel: Locator, number: int) -> None:
     raise AssertionError(f"Question {number} not found")
 
 
+# Marks the page once the live socket reports the chat availability check's
+# outcome. REST can enable the composer before subscribe's checking/available
+# appends arrive; geometry measured before then can shift under load.
+TRACK_CHAT_READY = """(() => {
+    const Socket = WebSocket;
+    window.WebSocket = class extends Socket {
+        constructor(...args) {
+            super(...args);
+            this.addEventListener('message', event => {
+                const message = JSON.parse(event.data);
+                if (message.type === 'append' && message.chat &&
+                    message.chat.code !== 'checking')
+                    window.initialChatReady = true;
+            });
+        }
+    };
+})()"""
+
+
+def wait_for_chat_ready(page: Page) -> None:
+    """Wait for the reloaded page's chat availability and its web fonts."""
+    page.wait_for_function("() => window.initialChatReady === true")
+    page.evaluate("() => document.fonts.ready.then(() => undefined)")
+
+
 def open_questions(
     page: Page,
     make_server: Callable[..., E2EServer],
@@ -119,9 +144,11 @@ def open_questions(
         }""",
         {"profile": profile, "controls": controls},
     )
+    page.add_init_script(TRACK_CHAT_READY)
     page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION}")
     page.reload()
     expect(page.get_by_role("complementary", name="Answer questions")).to_be_visible()
+    wait_for_chat_ready(page)
     wait_until(lambda: len(server.watches.open) == 1)
     return server, transcript, incus
 

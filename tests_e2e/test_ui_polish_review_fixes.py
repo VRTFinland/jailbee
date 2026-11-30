@@ -12,7 +12,7 @@ import pytest
 from playwright.sync_api import Page, Route, WebSocketRoute, expect
 
 from tests_e2e.server import E2EServer
-from tests_e2e.test_answer_panel import open_questions
+from tests_e2e.test_answer_panel import open_questions, wait_for_chat_ready
 
 
 def intercept_socket(
@@ -46,7 +46,8 @@ def intercept_socket(
 
     page.route_web_socket("**/api/ws", connect)
     page.reload()
-    page.wait_for_function("() => document.querySelector('textarea')")
+    # Closing the socket before chat availability arrives would leave Send disabled.
+    wait_for_chat_ready(page)
     return connections
 
 
