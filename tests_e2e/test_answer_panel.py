@@ -545,3 +545,34 @@ def test_answer_session_continues_on_another_device(
     assert incus.exec_with_input.call_args.args[2] == "Q1: Owner team\nQ12: b"
     expect(desk).to_have_count(0)
     expect(phone).to_have_count(0)
+
+
+def test_other_answer_continues_on_another_device(
+    page: Page,
+    browser: Browser,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    server, _, incus = open_questions(page, make_server, tmp_path, monkeypatch)
+    phone = page.get_by_role("complementary", name="Answer questions")
+    phone.get_by_role("textbox", name="Answer").fill("Owner team")
+    phone.get_by_role("button", name="Next (Enter)").click()
+    phone.get_by_role("radio", name="Other").check()
+    phone.get_by_role("textbox", name="Other answer").fill("Staged, one region a day")
+
+    desk_page = browser.new_context().new_page()
+    log_in_with_pin(desk_page, server.url, server.pin.current)
+    desk_page.evaluate("() => localStorage.setItem('jailbee.composerExpanded', '1')")
+    desk_page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION}")
+    desk = desk_page.get_by_role("complementary", name="Answer questions")
+    # The free-text Other answer arrives as Other, not as a rejected letter.
+    expect(desk.get_by_role("radio", name="Other")).to_be_checked()
+    expect(desk.get_by_role("textbox", name="Other answer")).to_have_value(
+        "Staged, one region a day"
+    )
+    desk.get_by_role("button", name=re.compile(r"^Send \(Enter\)")).click()
+    wait_until(lambda: incus.exec_with_input.call_count == 1)
+    assert (
+        incus.exec_with_input.call_args.args[2] == "Q1: Owner team\nQ12: Staged, one region a day"
+    )

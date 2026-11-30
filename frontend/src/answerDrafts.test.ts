@@ -1,7 +1,18 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createAnswerDraftStore, createCompletionHistory } from './answerDrafts'
+import { createAnswerDraftStore, createCompletionHistory, parseDraft } from './answerDrafts'
 
 describe('answer drafts', () => {
+  it('keeps a sub-question open label and an Other answer through JSON', () => {
+    const draft = { sourceText: 'q', answers: [{ value: 'a', note: '' }, { value: 'after lunch', note: 'ask ops', other: true }], open: '2.1' }
+    expect(parseDraft(JSON.stringify(draft))).toEqual(draft)
+    const store = createAnswerDraftStore(new MemoryStorage())
+    const key = { prefix: 'repo', agent: 'claude', session: 's1', messageId: 'm1' }
+    store.save(key, draft)
+    expect(store.load(key)).toEqual(draft)
+    expect(parseDraft(JSON.stringify({ ...draft, open: '2.x' }))).toEqual({ sourceText: 'q', answers: draft.answers })
+    expect(parseDraft(JSON.stringify({ ...draft, open: 2 }))).toEqual({ sourceText: 'q', answers: draft.answers })
+  })
+
   it('saves, restores, lists and discards drafts by session and source message', () => {
     const storage = new MemoryStorage()
     const store = createAnswerDraftStore(storage)

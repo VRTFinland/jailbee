@@ -418,6 +418,29 @@ describe("answer sessions shared with other devices", () => {
         scope.stop()
     })
 
+    it("round-trips a Q2.1 session with an Other answer between devices", async () => {
+        const subText = "❓ **Q2** - **Deploy**: Choose.\na) Canary\nb) All\n\n❓ **Q2.1** - **Window**: When?\na) Now\nb) Tonight"
+        const phone = connected()
+        phone.sources.value = [{id: "sub", text: subText}]
+        await nextTick()
+        phone.state.updateAnswers([{value: "a", note: ""}, {value: "after lunch", note: "ask ops", other: true}])
+        phone.state.setOpen("sub:2.1")
+        vi.advanceTimersByTime(500)
+        const content = phone.updates().at(-1)!.content
+        expect(JSON.parse(content)).toMatchObject({answers: [{value: "a", note: ""}, {value: "after lunch", note: "ask ops", other: true}], open: "2.1"})
+        phone.scope.stop()
+        localStorage.clear()
+
+        const desk = connected()
+        desk.sources.value = []
+        await nextTick()
+        desk.remote("sub", content, 3)
+        expect(desk.state.sequence.value?.set.questions.map(q => q.number)).toEqual(["2", "2.1"])
+        expect(desk.state.sequence.value?.answers).toEqual([{value: "a", note: ""}, {value: "after lunch", note: "ask ops", other: true}])
+        expect(desk.state.openQuestion.value).toBe("sub:2.1")
+        desk.scope.stop()
+    })
+
     it("restores a set of a message this device has not loaded yet", async () => {
         const {state, sources, remote, scope} = connected()
         sources.value = []

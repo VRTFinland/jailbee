@@ -14,7 +14,7 @@ export interface SessionAnswerSet extends AnswerSource {set: QuestionSet; answer
 function validAnswers(set: QuestionSet, answers: Answer[]): boolean {
     return answers.length === set.questions.length && answers.every((answer, index) => {
         const question = set.questions[index]!
-        return answer.value === "" || !question.options.length ||
+        return answer.value === "" || answer.other === true || !question.options.length ||
             question.options.some(option => option.letter === answer.value) ||
             (question.recommendation === "yes" && answer.value === "yes")
     })

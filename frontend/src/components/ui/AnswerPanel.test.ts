@@ -368,6 +368,14 @@ it("reports a step the user opens as the open question, not one only displayed",
     expect(wrapper.emitted('update:openQuestion')).toEqual([["m:2"], ["m:1"]])
 })
 
+it("follows a shared open sub-question such as Q2.1", async () => {
+    const questions = ["2", "2.1", "3"].map(number => ({number, title: `Step ${number}`, body: "Choose", options: [], recommendation: null, start: 0, end: 1, sourceId: "m"}))
+    const wrapper = mount(AnswerPanel, {props: {set: {questions}, available: true, openQuestion: "m:2.1"}})
+    expect(wrapper.get('header').text()).toContain("Step 2.1")
+    await wrapper.get('[aria-label="Next (Enter)"]').trigger('click')
+    expect(wrapper.emitted('update:openQuestion')).toEqual([["m:3"]])
+})
+
 it("goes to the shared open question when its set arrives after it", async () => {
     const question = {number: "1", title: "First", body: "Choose", options: [], recommendation: null, start: 0, end: 1, sourceId: "m"}
     const wrapper = mount(AnswerPanel, {props: {set: {questions: [question]}, available: true, openQuestion: "late:7"}})
