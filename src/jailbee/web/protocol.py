@@ -49,7 +49,8 @@ from jailbee.state_service.protocol import UserNotification
 # 28 adds the open_agent_session request (New session, Resume) and
 #    TranscriptView.awaiting_transcript.
 # 29 groups repository menus too: a group may name the ``section`` it sits in.
-PROTOCOL_VERSION = 29
+# 30 adds shared message drafts: draft_update, draft and draft_ack.
+PROTOCOL_VERSION = 30
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -112,6 +113,28 @@ class Subscribe(_Message):
 class Unsubscribe(_Message):
     type: Literal["unsubscribe"] = "unsubscribe"
     key: FollowKey
+
+
+class DraftKey(BaseModel):
+    """Which shared draft: a session's free message, or (``message_id``) another
+    draft of that session. Hashable."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    prefix: str = Field(min_length=1, max_length=512)
+    agent: str = Field(min_length=1, max_length=512)
+    session_id: str = Field(min_length=1, max_length=512)
+    message_id: str | None = Field(default=None, min_length=1, max_length=512)
+
+
+class DraftUpdate(_Message):
+    """Store this tab's draft text (empty clears it) for every device. The
+    tab numbers its writes with an increasing ``client_revision``; the
+    server answers `DraftAck` once the state service stored it."""
+
+    type: Literal["draft_update"] = "draft_update"
+    key: DraftKey
+    content: str
+    client_revision: int = Field(ge=0, lt=2**53)
 
 
 class ContainerDetailsRequest(_Message):
@@ -313,7 +336,8 @@ ClientMessage = Annotated[
     | GetBulkActions
     | RunBulkAction
     | RunMenuItem
-    | OpenAgentSession,
+    | OpenAgentSession
+    | DraftUpdate,
     Field(discriminator="type"),
 ]
 """Every client message type."""
@@ -337,6 +361,7 @@ _CLIENT: TypeAdapter[
     | RunBulkAction
     | RunMenuItem
     | OpenAgentSession
+    | DraftUpdate
 ] = TypeAdapter(ClientMessage)
 
 
@@ -361,6 +386,7 @@ def decode_client(
     | RunBulkAction
     | RunMenuItem
     | OpenAgentSession
+    | DraftUpdate
 ):
     try:
         return _CLIENT.validate_json(text)
@@ -799,6 +825,25 @@ class TranscriptAppend(_Message):
     context: CardContext | None = None
 
 
+class DraftState(_Message):
+    """A followed session's shared draft as another device (or no one) left it:
+    sent when the session is subscribed and on every later write by another
+    connection. ``revision`` 0 with empty ``content``: no draft is stored."""
+
+    type: Literal["draft"] = "draft"
+    key: DraftKey
+    content: str
+    revision: int
+
+
+class DraftAck(_Message):
+    """The state service stored this connection's write ``client_revision``."""
+
+    type: Literal["draft_ack"] = "draft_ack"
+    key: DraftKey
+    client_revision: int
+
+
 class SubscribeError(_Message):
     """A subscription refused: unknown, hidden or invalid. Nothing follows."""
 
@@ -824,6 +869,8 @@ ServerMessageType = (
     | Status
     | TranscriptAppend
     | SubscribeError
+    | DraftState
+    | DraftAck
     | ContainerDetails
     | ContainerDetailsError
     | CardSettings

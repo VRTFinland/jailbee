@@ -1,0 +1,160 @@
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
+import {effectScope, ref} from "vue"
+import {Dashboard, type SocketLike} from "../dashboard"
+import {PROTOCOL_VERSION, type ClientMessage, type DraftKey, type DraftUpdate, type ServerMessage} from "../protocol"
+import type {SocketHandlers} from "../socket"
+import {DRAFT_SEND_DELAY_MS, useMessageDraft} from "./useMessageDraft"
+
+class FakeSocket implements SocketLike {
+    sent: ClientMessage[] = []
+    constructor(readonly handlers: SocketHandlers) {}
+    start() {}
+    stop() {}
+    send(message: ClientMessage) {
+        this.sent.push(message)
+        return true
+    }
+    hello() {
+        this.handlers.onConnectionChange?.(true)
+        this.handlers.onMessage({type: "hello", v: PROTOCOL_VERSION, device_name: "boox"})
+    }
+    drop() {
+        this.handlers.onConnectionChange?.(false)
+    }
+    deliver(message: ServerMessage) {
+        this.handlers.onMessage(message)
+    }
+}
+
+const key: DraftKey = {prefix: "alpha", agent: "claude", session_id: "s-1", message_id: null}
+const storageKey = 'jailbee:message-draft:["alpha","claude","s-1"]'
+
+function setup({connect = true} = {}) {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})))
+    const sockets: FakeSocket[] = []
+    const dashboard = new Dashboard(handlers => {
+        const socket = new FakeSocket(handlers)
+        sockets.push(socket)
+        return socket
+    })
+    dashboard.start()
+    const socket = sockets[0]
+    if (connect) socket.hello()
+    const draft = ref("")
+    const saved = ref(false)
+    const scope = effectScope()
+    scope.run(() => useMessageDraft(() => key, draft, saved, dashboard))
+    const updates = () => socket.sent.filter((m): m is DraftUpdate => m.type === "draft_update")
+    const remote = (content: string, revision: number) => socket.deliver({type: "draft", v: PROTOCOL_VERSION, key, content, revision})
+    const ack = (clientRevision: number) => socket.deliver({type: "draft_ack", v: PROTOCOL_VERSION, key, client_revision: clientRevision})
+    return {dashboard, socket, draft, saved, scope, updates, remote, ack}
+}
+
+beforeEach(() => { vi.useFakeTimers() })
+afterEach(() => { vi.useRealTimers() })
+
+describe("shared message draft", () => {
+    it("sends typing once it pauses, with the newest text and an increasing revision", async () => {
+        const {draft, updates, scope} = setup()
+        draft.value = "h"
+        draft.value = "he"
+        vi.advanceTimersByTime(DRAFT_SEND_DELAY_MS - 1)
+        expect(updates()).toEqual([])
+        draft.value = "hello"
+        vi.advanceTimersByTime(DRAFT_SEND_DELAY_MS - 1)
+        expect(updates()).toEqual([])
+        vi.advanceTimersByTime(1)
+        expect(updates().map(u => u.content)).toEqual(["hello"])
+        draft.value = "hello again"
+        vi.advanceTimersByTime(DRAFT_SEND_DELAY_MS)
+        const [first, second] = updates()
+        expect(second.client_revision).toBeGreaterThan(first.client_revision)
+        expect(second.key).toEqual(key)
+        scope.stop()
+    })
+
+    it("clears everywhere at once, without waiting for a pause", () => {
+        const {draft, updates, scope} = setup()
+        draft.value = "almost sent"
+        draft.value = ""
+        expect(updates().map(u => u.content)).toEqual([""])
+        scope.stop()
+    })
+
+    it("fills the field with another device's draft", async () => {
+        const {draft, remote, updates, scope} = setup()
+        remote("from the phone", 4)
+        expect(draft.value).toBe("from the phone")
+        // Applying it is not an edit of this tab: nothing is sent back.
+        vi.advanceTimersByTime(DRAFT_SEND_DELAY_MS)
+        expect(updates()).toEqual([])
+        expect(JSON.parse(localStorage.getItem(storageKey)!)).toEqual({text: "from the phone", dirty: false})
+        scope.stop()
+    })
+
+    it("keeps a newer local edit over an older remote draft until the server acknowledges it", () => {
+        const {draft, saved, remote, ack, updates, scope} = setup()
+        draft.value = "mine"
+        vi.advanceTimersByTime(DRAFT_SEND_DELAY_MS)
+        const sent = updates()[0].client_revision
+        expect(saved.value).toBe(false)
+        remote("theirs, written before mine reached the server", 7)
+        expect(draft.value).toBe("mine")
+        draft.value = "mine, longer"
+        ack(sent)
+        // An acknowledgement of an older write leaves the newer edit pending.
+        remote("theirs again", 8)
+        expect(draft.value).toBe("mine, longer")
+        vi.advanceTimersByTime(DRAFT_SEND_DELAY_MS)
+        ack(updates().at(-1)!.client_revision)
+        expect(saved.value).toBe(true)
+        remote("theirs, newer than mine", 9)
+        expect(draft.value).toBe("theirs, newer than mine")
+        scope.stop()
+    })
+
+    it("sends an edit made while disconnected once the connection is back", async () => {
+        const {socket, draft, saved, remote, updates, scope} = setup({connect: false})
+        draft.value = "typed offline"
+        vi.advanceTimersByTime(DRAFT_SEND_DELAY_MS)
+        expect(updates()).toEqual([])
+        // Browser storage holds it, so a reload loses nothing.
+        expect(saved.value).toBe(true)
+        expect(JSON.parse(localStorage.getItem(storageKey)!)).toEqual({text: "typed offline", dirty: true})
+        socket.hello()
+        expect(updates().map(u => u.content)).toEqual(["typed offline"])
+        remote("", 0)
+        expect(draft.value).toBe("typed offline")
+        scope.stop()
+    })
+
+    it("restores a dirty local copy in a new tab and sends it; a synced copy yields to the server", async () => {
+        localStorage.setItem(storageKey, JSON.stringify({text: "unsent before reload", dirty: true}))
+        const dirty = setup()
+        expect(dirty.draft.value).toBe("unsent before reload")
+        expect(dirty.updates().map(u => u.content)).toEqual(["unsent before reload"])
+        dirty.remote("stale server copy", 3)
+        expect(dirty.draft.value).toBe("unsent before reload")
+        dirty.scope.stop()
+        dirty.dashboard.stop()
+
+        localStorage.setItem(storageKey, JSON.stringify({text: "synced earlier", dirty: false}))
+        const clean = setup()
+        expect(clean.draft.value).toBe("synced earlier")
+        expect(clean.updates()).toEqual([])
+        clean.remote("", 0)
+        expect(clean.draft.value).toBe("")
+        expect(localStorage.getItem(storageKey)).toBeNull()
+        clean.scope.stop()
+    })
+
+    it("reads a plain-text draft an older build stored as unsynced", () => {
+        localStorage.setItem(storageKey, "old format")
+        const {draft, updates, scope} = setup()
+        expect(draft.value).toBe("old format")
+        expect(updates().map(u => u.content)).toEqual(["old format"])
+        scope.stop()
+    })
+})
+
+

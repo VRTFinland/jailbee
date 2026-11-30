@@ -180,7 +180,7 @@ const chat = useAgentChat(
     },
 )
 const {draft, sending, awaiting, error: sendError, status: sendStatus, send: sendMessage} = chat
-useMessageDraft(() => [prefix.value, agent.value, sessionId.value], draft, chat.draftSaved)
+useMessageDraft(() => ({prefix: prefix.value, agent: agent.value, session_id: sessionId.value, message_id: null}), draft, chat.draftSaved, dashboard)
 const chatDisabled = computed(() => agentId.value === null && transcript.value?.chat?.code === "permission_denied")
 const thinking = computed(() => settings.showThinking)
 const parentTitle = ref("Parent session")

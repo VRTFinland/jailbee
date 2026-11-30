@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 29
+export const PROTOCOL_VERSION = 30
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent'
 export interface UserNotification {
@@ -49,6 +49,15 @@ export interface Unsubscribe {
     v: number
     key: FollowKey
 }
+
+/** Which shared draft: a session's free message (`message_id` null) or another draft of it. */
+export interface DraftKey {prefix: string; agent: string; session_id: string; message_id: string | null}
+/** Store this tab's draft (empty clears it); `client_revision` increases per write. */
+export interface DraftUpdate {type: "draft_update"; v: number; key: DraftKey; content: string; client_revision: number}
+/** A followed session's draft as another device left it; revision 0 and empty: none stored. */
+export interface DraftState {type: "draft"; v: number; key: DraftKey; content: string; revision: number}
+/** The server stored this connection's write `client_revision`. */
+export interface DraftAck {type: "draft_ack"; v: number; key: DraftKey; client_revision: number}
 
 export interface ContainerDetailsRequest {type: "container_details"; v: number; request_id: string; name: string}
 export interface HistorySample {at: string; cpu_percent: number | null; memory_bytes: number | null; agent_state?: string | null; fresh_tokens?: number | null; fresh_token_delta?: number | null}
@@ -100,7 +109,7 @@ export interface GetActionView {type: 'get_action_view'; v: number; request_id: 
 export interface AccountRow {agent: string; account: string | null; group: string | null; state: string; repos: string[]; containers: string[]; quota: {container: string; kind: string; detail: string; resets_at: string | null}[]}
 export interface EgressRow {entry: string; source: string; redundant: boolean; remove?: ActionMenuItem | null}
 export interface ActionView {type: 'action_view'; v: number; request_id: string; rows: (AccountRow | EgressRow)[]; error: string | null; add: ActionMenuItem | null}
-export type ClientMessage = NotificationVisibility | ResolveNotification | GetActionView | GetBulkActions | RunBulkAction | GetActionState | DismissActions | AnswerQuestion | QuestionAttention | GetActionMenus | RunMenuItem | OpenAgentSession | ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | GetCardSettings | SetCardSettings
+export type ClientMessage = NotificationVisibility | ResolveNotification | GetActionView | GetBulkActions | RunBulkAction | GetActionState | DismissActions | AnswerQuestion | QuestionAttention | GetActionMenus | RunMenuItem | OpenAgentSession | ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | GetCardSettings | SetCardSettings | DraftUpdate
 
 export interface ColumnHead {
     name: string
@@ -241,7 +250,7 @@ export interface SubscribeError {
     message: string
 }
 
-export type ServerMessage = UserNotifications | ActionView | BulkActions | ActionOutput | ActionQuestions | QuestionResolved | QuestionRefused | ActionMenus | ActionStarted | ActionRejected | ActionState | ServerHello | FrontPage | Status | TranscriptAppend | SubscribeError | ContainerDetails | ContainerDetailsError | CardSettings | CardSettingsError
+export type ServerMessage = UserNotifications | ActionView | BulkActions | ActionOutput | ActionQuestions | QuestionResolved | QuestionRefused | ActionMenus | ActionStarted | ActionRejected | ActionState | ServerHello | FrontPage | Status | TranscriptAppend | SubscribeError | DraftState | DraftAck | ContainerDetails | ContainerDetailsError | CardSettings | CardSettingsError
 
 /** One row of `GET /api/repos/{prefix}/sessions` (REST, not the WebSocket). */
 export interface SessionSummary {

@@ -497,6 +497,14 @@ The host can disable uploads or change their limits in
 [`remote.web.uploads`](config.md#remoteweb); restart the web server afterwards.
 Files remain until the container's `/tmp` is cleared.
 
+The message draft is shared by every browser and device signed in to the
+dashboard: the state service keeps it per session, text typed on one device
+appears in the field on the others within about half a second, and sending or
+clearing the message clears it everywhere. When two devices type at once, the
+last write the server receives wins; a device never loses its own newer typing
+to an older update from another. The browser also keeps the draft in its
+storage, so a draft typed while disconnected survives and is sent on reconnect.
+
 The composer field starts at one row, grows with text up to six rows, then scrolls
 inside; deleting text shrinks it again. Enter sends and Shift+Enter adds a line.
 There is no insert-newline button; the phone keyboard's Enter key is labelled Send.
@@ -669,7 +677,8 @@ Without the built app, `jb remote web serve` exits with a message saying so.
 
 The app entry point is served without caching and hashed assets are immutable.
 Long-lived clients compare their build id with the server's WebSocket hello; on a
-mismatch they reload, subject to the reload guard. An unsent composer draft or
+mismatch they reload, subject to the reload guard. A composer draft not yet
+stored by the server (or, while disconnected, by browser storage) or an unsent
 answer draft defers the reload and shows a quiet update notice until the draft is
 sent or cleared. This also detects development installs that replace built assets
 without changing the package version. The build id arrives only in the hello, so an

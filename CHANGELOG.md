@@ -10,6 +10,13 @@ before editing `## Unreleased`.
 
 ### Added
 
+- Web dashboard: a session's message draft is shared between every browser
+  and device signed in to the dashboard. Text typed on one appears on the
+  others within about half a second, and sending (or clearing) the message
+  clears it everywhere. The state service keeps the drafts, so they survive a
+  restart; a draft typed while disconnected stays in the browser and is sent
+  on reconnect ([#202](https://github.com/VRTFinland/jailbee/issues/202)).
+
 - The web dashboard's container action menus (card, container page and the
   session view's Container submenu) group Autostart, Git, PR, Lifecycle (Restart, Stop, Destroy) and Network
   actions into submenus the way the terminal dashboard does, and repository
@@ -18,7 +25,7 @@ before editing `## Unreleased`.
   starts with a **Container** submenu holding those actions, instead of a
   separate container actions button. With this and the container page's New
   session and Resume requests, the browser and server speak protocol version
-  29 and ship together.
+  30 (with the shared drafts below) and ship together.
 - Web dashboard: the answer panel stands out from the transcript with a
   higher tonal surface in every theme.
 - The web dashboard's e-ink theme now also turns on the e-ink display profile, so

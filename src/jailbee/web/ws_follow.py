@@ -64,6 +64,11 @@ class ConnectionFollows:
             return
         await self._subscribe(message.key, message.offset, message.meta)
 
+    def sessions(self) -> set[tuple[str, str, str]]:
+        """The (prefix, agent, session id) of every followed transcript, its
+        subagents' included: what this connection is shown."""
+        return {(key.prefix, key.agent, key.session_id) for key in self._followers}
+
     def close(self) -> None:
         for key in list(self._followers):
             self._drop(key)

@@ -119,7 +119,7 @@ afterEach(() => {
 describe("SessionView", () => {
     it("shows the followed session context as an accessible live progress bar", async () => {
         let handler: ((entries: never[], chat: undefined, state: undefined, context: {context_tokens: number, context_window: number | null, context_level: 'ok' | 'warn' | 'high'} | null) => void) | undefined
-        const dashboard = {state: {connected: true}, follow: vi.fn((_key, _offset, _mode, handlers) => { handler = handlers.onAppend; return () => {} })} as unknown as Dashboard
+        const dashboard = {state: {connected: true}, watchDraft: () => () => {}, sendDraft: () => true, follow: vi.fn((_key, _offset, _mode, handlers) => { handler = handlers.onAppend; return () => {} })} as unknown as Dashboard
         const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, transcript)), dashboard)
         expect(wrapper.find('[role="progressbar"]').exists()).toBe(false)
         handler?.([], undefined, undefined, {context_tokens: 124000, context_window: 200000, context_level: 'ok'})

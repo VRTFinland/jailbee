@@ -24,6 +24,9 @@ if TYPE_CHECKING:
         ActionQuestionResolved,
         ActionViewReply,
         ContainerDetailsReply,
+        Draft,
+        DraftKey,
+        DraftUpdate,
         RunAction,
         RunActionBatch,
         Snapshot,
@@ -69,6 +72,12 @@ class SnapshotSource(Protocol):
     def notifications(self) -> dict[str, UserNotification]: ...
 
     def resolve_notification(self, key: str) -> None: ...
+
+    def drafts(self) -> dict[DraftKey, Draft] | None: ...
+
+    def draft_ack(self, key: DraftKey, origin: str) -> int | None: ...
+
+    def update_draft(self, update: DraftUpdate) -> None: ...
 
     def status(self) -> str | None: ...
 

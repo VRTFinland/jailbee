@@ -37,6 +37,7 @@ from jailbee.web.protocol import (
     ContainerDetailsRequest,
     ContainerDetailsView,
     DismissActions,
+    DraftUpdate,
     FrontPage,
     GetActionMenus,
     GetActionState,
@@ -61,6 +62,7 @@ from jailbee.web.protocol import (
 )
 from jailbee.web.state import Subscriber
 from jailbee.web.view import _card, front_page_view
+from jailbee.web.ws_drafts import ConnectionDrafts
 from jailbee.web.ws_follow import ConnectionFollows
 
 if TYPE_CHECKING:
@@ -138,6 +140,7 @@ async def _push(
     outbox: _Outbox,
     follows: ConnectionFollows,
     actions: BrowserActions,
+    drafts: ConnectionDrafts,
 ) -> None:
     """Send what changed on each wake-up; stop once the session is revoked."""
     last_view: FrontPage | None = None
@@ -187,6 +190,7 @@ async def _push(
             if notices != last_notifications:
                 await outbox.send(notices)
             last_notifications = notices
+        await drafts.push()
         snapshot = ctx.hub.latest()
         # Notification-only wakes must not recalculate time-varying card ages
         # and enqueue a duplicate of the previous gathered page.
@@ -271,6 +275,7 @@ async def _receive(
     actions: BrowserActions,
     session_id: int,
     login: str,
+    drafts: ConnectionDrafts,
 ) -> None:
     """Dispatch client messages until the browser disconnects.
 
@@ -409,8 +414,13 @@ async def _receive(
                         with contextlib.suppress(asyncio.CancelledError):
                             await pending
                     pending = asyncio.create_task(_details(ctx, message, outbox))
+                elif isinstance(message, DraftUpdate):
+                    if not await authorized():
+                        return
+                    await drafts.update(message)
                 elif not isinstance(message, ClientAuth):
                     await follows.handle(message)
+                    drafts.wake()
     finally:
         if pending is not None:
             pending.cancel()
@@ -441,10 +451,21 @@ async def websocket_endpoint(ws: WebSocket) -> None:
     ctx.card_listeners[outbox] = authorized
     follows = ConnectionFollows(ctx, outbox.send_quietly, authorized)
     actions = BrowserActions(ctx, session.device_name)
+    drafts = ConnectionDrafts(ctx, outbox.send_quietly, follows, subscriber)
     tasks = [
-        asyncio.create_task(_push(ctx, subscriber, authorized, outbox, follows, actions)),
+        asyncio.create_task(_push(ctx, subscriber, authorized, outbox, follows, actions, drafts)),
         asyncio.create_task(
-            _receive(ws, follows, ctx, authorized, outbox, actions, session.id, token_hash(token))
+            _receive(
+                ws,
+                follows,
+                ctx,
+                authorized,
+                outbox,
+                actions,
+                session.id,
+                token_hash(token),
+                drafts,
+            )
         ),
     ]
     try:
