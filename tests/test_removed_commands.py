@@ -33,6 +33,8 @@ def _flat(output: str) -> str:
         (["submodule", "checkout", "feat"], "jb submodule checkout feat", "jb branch feat"),
         (["net", "unregister", "--prefix", "p"], "jb net unregister", "jb repo rm"),
         (["net", "install"], "jb net install", "jb setup --yes --only timer"),
+        (["gui"], "jb gui", "jb dashboard"),
+        (["gui", "--foreground"], "jb gui", "jb dashboard"),
     ],
 )
 def test_removed_path_exits_2_and_names_replacement(argv: list[str], old: str, new: str) -> None:
@@ -108,3 +110,17 @@ def test_group_entries_match_on_prefix() -> None:
     assert hit is not None
     assert hit[0] == ("claude",)
     assert removed_commands.lookup(("net", "migrate")) is None
+
+
+def test_gui_names_both_dashboards() -> None:
+    result = runner.invoke(app, ["gui"])
+    text = _flat(result.output)
+    assert result.exit_code == 2, text
+    assert "use `jb dashboard` or `jb serve`" in text
+
+
+@pytest.mark.parametrize("argv", [["dashboard", "--gui"], ["dashboard", "--foreground"]])
+def test_dashboard_has_no_gui_flags(argv: list[str]) -> None:
+    result = runner.invoke(app, argv)
+    assert result.exit_code == 2
+    assert "No such option" in _flat(result.output)

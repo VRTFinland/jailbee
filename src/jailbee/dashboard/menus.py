@@ -1,6 +1,6 @@
 """What can be done to a container or repo: action lists, verb sets and gates.
 
-Frontend-agnostic: the terminal menus and the Qt action menu both read it.
+Frontend-agnostic: the terminal menus and the web action menu both read it.
 """
 
 from __future__ import annotations
@@ -225,8 +225,8 @@ def group_menu_actions(
     this function never changes eligibility or adds executable verbs.
 
     ``terminal_order`` is the terminal dashboard's presentation, see
-    :func:`_terminal_order`. It is opt-in because the Qt dashboard shares this
-    function and keeps its order.
+    :func:`_terminal_order`. It is opt-in: without it the list keeps its
+    canonical order.
     """
     pr_verbs = _PR_MENU_VERBS - _PENDING_APPLY_VERBS if terminal_order else _PR_MENU_VERBS
     launch_actions = tuple(action for action in actions if action[0].startswith("Launch "))
@@ -426,9 +426,8 @@ def menu_actions(ctx: MenuContext) -> list[tuple[str, str]]:
     counted no manifest in both outboxes and the container has no Sent records
     (``ctx.sent_count``); an
     unknown count still offers it. Its fixed stores do not require
-    a clone or an existing PR. The Qt dashboard opens its own
-    window for it; the terminal dashboard its Outbox box
-    (`jailbee.dashboard.tui.outbox_box`).
+    a clone or an existing PR. The terminal dashboard opens its Outbox box
+    for it (`jailbee.dashboard.tui.outbox_box`).
     With manifests pending in the PR or issue outbox (read from
     the store counts, else ``ctx.git_status``) it leads the menu and
     carries the count; with an unknown count it follows "Open shell".
@@ -534,7 +533,7 @@ _CONTAINER_LIFECYCLE_VERBS = frozenset(
 _JOB_VERBS = frozenset({"job clear", "job log", "job log --follow"})
 
 # Container-menu verbs the terminal dashboard handles itself. They are never in
-# the Qt-shared `menu_actions` list and never passed to `dispatch`.
+# the shared `menu_actions` list and never passed to `dispatch`.
 TERMINAL_MENU_VERBS: frozenset[str] = frozenset(
     {"credential-group", "autostart-profile", "restart-with", *dact.CONTAINER_VERBS}
 )
@@ -590,13 +589,12 @@ def actions_for_container(
 ) -> list[tuple[str, str]]:
     """Resolve the ``(label, verb)`` action list for a container by name.
 
-    Single source of truth shared by the TUI action menu, the Qt table view,
-    and the Qt card view. Returns ``[]`` for an unknown container or a
+    Single source of truth shared by the TUI action menu and the web
+    dashboard. Returns ``[]`` for an unknown container or a
     view-only (orphan) group — unless ``orphans`` is set, which only the
     terminal dashboard does: it gives an orphan the :func:`orphan_actions`
     (`jailbee orphan …`, never offered remotely: they are host commands).
-    ``remote`` is :attr:`MenuContext.remote`; the Qt views never pass it,
-    since a remote session never gets them.
+    ``remote`` is :attr:`MenuContext.remote`.
     """
     group = _find_group(groups, name)
     if group is None or name is None:
@@ -706,7 +704,7 @@ def view_only_note(groups: list[RepoGroup], name: str | None) -> str | None:
     ``None`` when there is nothing to explain: the container has actions, or
     it isn't on screen at all (a stale selection). Every front-end shows this
     the way its medium allows — a transient subtitle notice in the TUI, a
-    disabled entry in the Qt menus — because an action menu that silently
+    disabled entry in the web menus — because an action menu that silently
     declines to open
     is indistinguishable from a broken one.
 
@@ -751,8 +749,8 @@ def new_container_reject_note_for_prefix(groups: list[RepoGroup], prefix: str) -
     The prefix-keyed counterpart to :func:`new_container_reject_note`, shared
     by both front-ends so a single sentence is authored per refusal reason
     rather than each front-end wording it independently (that duplication is
-    what let the Qt dashboard's "No repo selected" dialog fire for an orphan
-    group it actually had a real prefix for). The TUI, which resolves a
+    what let a "No repo selected" dialog fire for an orphan
+    group that had a real prefix). The TUI, which resolves a
     ``Row`` rather than a bare prefix, delegates to this for its repo-header
     case. An empty or unrecognised ``prefix`` gets the generic "select a
     repo" wording; a real group with no repo root names itself.
@@ -911,10 +909,8 @@ def new_pr_container_argv(target: RepoTarget, number: int, extra: Sequence[str] 
 # have already shown that state in the JOB column, so the question would only
 # ask the operator to re-read what they were looking at when they acted on the
 # row — hence both dispatch these with `--force`. Shared rather than copied, for
-# the same reason as :data:`PRINTING_VERBS` (`qtui/actions.py` imports this).
+# the same reason as :data:`PRINTING_VERBS`.
 #
-# `qtui/actions.py` derives `_ASSUME_YES_VERBS` from this at import time,
-# before any `Config` exists, so it must stay a plain module-level constant.
 # The one place that decides `--force` at runtime (`_dispatch_action`, below)
 # takes a `RepoTarget` — repo_root/config_path, no loaded `Config` — so it too
 # reads this constant rather than a repo's own `apps:` entries. A config-aware
@@ -929,8 +925,7 @@ _GUI_VERBS: frozenset[str] = ATTACH_VERBS - {"shell", "tmux"}
 # entry (see its docstring). These are attach verbs too — the app launches
 # in a container exactly like `ide`/`chrome` — but can't join ATTACH_VERBS
 # itself: each carries its own app name, so there is no fixed set of them to
-# enumerate. Checked by prefix instead, in :func:`_dispatch_action` and (the
-# same reason as :data:`PRINTING_VERBS`) `qtui/actions.py`'s own dispatch.
+# enumerate. Checked by prefix instead, in :func:`_dispatch_action`.
 APPS_RUN_PREFIX = "apps run "
 
 
@@ -939,9 +934,8 @@ def _is_gui_verb(verb: str) -> bool:
 
 
 # Verbs whose whole point is the text they print, rather than the state they
-# change. Both front-ends need to know which those are — the TUI to keep their
-# output on screen, the Qt dashboard to route it into a window of its own
-# (`qtui/actions.py` imports this) — so the list lives here, beside
+# change. The TUI needs to know which those are, to keep their
+# output on screen, so the list lives here, beside
 # :func:`menu_actions`, which is where the verb vocabulary is defined.
 #
 # Matched exactly, not by leading token: `pr open` only opens a browser, and

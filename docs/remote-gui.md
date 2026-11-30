@@ -200,7 +200,6 @@ fails; close it on the other display and retry.
 - No GPU. Rendering is in software.
 - One RDP screen for all containers, and one shared clipboard. Neither SSH
   command permissions nor repository exclusions isolate its windows.
-- `jb gui` (the Qt dashboard) stays a host command.
 - When SSH repository exclusions are active (`remote.ssh.excluded_repos` is
   non-empty), the GUI launchers (`ide`, the browsers, `apps run`) are refused
   over SSH even with `rdp` or `waypipe` on, because the scoped command allow-list does not

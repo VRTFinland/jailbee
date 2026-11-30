@@ -139,7 +139,7 @@ is host-only:
   `stop`/`destroy` instead.
 - `jailbee issue ...`, `jailbee pr ...`, `jailbee outbox ...` ([outbox commands](#in-container-outbox-commands))
 
-The terminal dashboard container menu offers `Autostart →` (`u`): `Re-run…` (`r`), `Status` (`T`), `Cancel…` (`C`), and `Profile…` (`p`) when applicable. The re-run picker puts failures first and asks for confirmation; failed or interrupted outcomes also mark the container row. `Services…` (`V`) on running containers lists services and offers start or stop/restart as appropriate, refresh and logs; an empty list is reported. Entries honor remote SSH policy; elevated service refresh may require the host. These new menus are terminal-only; Qt is unchanged.
+The terminal dashboard container menu offers `Autostart →` (`u`): `Re-run…` (`r`), `Status` (`T`), `Cancel…` (`C`), and `Profile…` (`p`) when applicable. The re-run picker puts failures first and asks for confirmation; failed or interrupted outcomes also mark the container row. `Services…` (`V`) on running containers lists services and offers start or stop/restart as appropriate, refresh and logs; an empty list is reported. Entries honor remote SSH policy; elevated service refresh may require the host. These new menus are terminal-only.
 
 ## Services
 
@@ -425,7 +425,7 @@ Explicit `--title` or `--body` skips the agent run, even with `--ai`; a missing
 field uses the normal fallback on creation and stays unchanged on update.
 Existing outbox descriptions are used without this question or an agent run. The policy
 also applies to `jailbee submodule pr push`, the terminal dashboard and remote
-SSH; Qt opens PR flows in a terminal for the same question.
+SSH.
 
 
 > A container labelled `user.jailbee.claude_group` (the pre-rename spelling)
@@ -460,9 +460,8 @@ create/update is journaled in the store: when a run is interrupted during it,
 the proposal reads `uncertain` and the next push asks before publishing again
 (an orchestrator request is refused). Without pending sources there is no extra
 question.
-The dashboards' **Create/update PR** offers the same choice: the terminal
-frontend uses the CLI picker; Qt shows a native choice and opens a terminal for
-source publication confirmation.
+The terminal dashboard's **Create/update PR** offers the same choice through
+the CLI picker.
 
 A single matching own-branch description proposal is also used off a terminal.
 Explicit `--branch`, `--pr`, `--as`, `--stacked`, `--title`, `--body` and
@@ -877,37 +876,10 @@ and keeps drawing while it runs; the status line names the running command.
   (a full-screen editor), a followed `job log` and the outbox publish
   hand-offs.
 
-### `jailbee gui` / `jailbee dashboard --gui`
-
-The graphical (Qt) counterpart to the terminal dashboard — the same live,
-cross-repo container view with per-container actions via right-click / popup
-menus. Requires the optional PySide6 extra:
-
-    uv tool install 'jailbee[gui]'     # or: pipx install --force 'jailbee[gui]'
-
-(from a checkout of the JailBee repo: `make install`, or
-`uv tool install -e '.[gui]'`)
-
-By default the GUI **detaches to the background**: the command prints a
-"Launched jailbee dashboard GUI in the background" message and returns
-immediately, with the window's stdout/stderr logged to `/tmp/jailbee-gui.log`
-(useful if the window fails to appear — e.g. missing PySide6 platform
-plugins). Pass `--foreground` to run it attached to the current terminal
-instead (blocks until the window closes; errors surface directly).
-
-Interactive actions (shell, tmux) open in a host terminal emulator. Set
-`$JAILBEE_TERMINAL` to force a specific emulator; otherwise JailBee auto-detects one
-(x-terminal-emulator, ptyxis, gnome-terminal, konsole, foot, alacritty, kitty, xterm). IDE,
-Chrome and Firefox launches reuse the same `jailbee ide` / `jailbee chrome` /
-`jailbee firefox` behaviour; the action menu also lists every other
-`apps:` entry as a "Launch `<name>`" item — dispatched as
-`jailbee apps run <name> --container <container>` regardless of
-`top_level`, so it launches in the highlighted row's own container whether
-or not the entry is promoted to a top-level command.
+### Terminal dashboard container menu
 
 The shared per-container action menu also offers **Merge into…** when the git
-bridge is available, with the highlighted container as the source. The Qt
-dashboard starts `jailbee merge` and leaves target selection to the CLI prompt.
+bridge is available, with the highlighted container as the source.
 The terminal dashboard picks the targets in the table itself, with every column
 in view: the source rows show `◆`, rows that cannot be a target (another repo,
 stopped, mount mode) are dimmed and the cursor skips them. Entry keeps the
@@ -923,12 +895,11 @@ equivalent `!merge` command follows the selected-container default described
 above. **Fork…** and **Rename…** ask for the new container's name and the
 alias: inline in the terminal dashboard (`[f]` and `[R]` in the container
 menu), where Fork runs `jailbee fork --background` and Rename `jailbee rename`
-(an empty alias clears it); the Qt dashboard opens `jailbee fork <container>`
-or `jailbee rename <container>` in a terminal, where the CLI asks. Rename starts
+(an empty alias clears it). Rename starts
 with the current alias, or the container's short name when no alias is set,
 so a suffix can be appended directly. Ctrl-R clears the name immediately in
-the terminal dashboard's rename prompt and in the CLI prompt used by Qt
-(the CLI offers the shortcut only when an alias exists). An empty Enter
+the terminal dashboard's rename prompt (the CLI prompt offers the shortcut only
+when an alias exists). An empty Enter
 response also clears the alias in the terminal dashboard, but not in the CLI.
 The single-container menu has only **Rename…**; **Clear name** is available
 in the multi-selection menu and skips containers without aliases. That menu
@@ -938,30 +909,11 @@ The terminal dashboard alone offers **Clear outbox…** (`[X]`) in the
 container menu and the **N selected** menu. It always asks for confirmation
 with **No** first, even when general confirmations are disabled, then clears
 eligible proposals in that container or the marked eligible containers.
-Protected or changed proposals remain; Qt does not offer this action.
+Protected or changed proposals remain.
 **Change base branch** asks for
-the base itself: inline in the terminal dashboard, in a dialog in the Qt
-dashboard, with the host's other local branches as suggestions. A branch the
+the base itself inline, with the host's other local branches as suggestions. A branch the
 host does not have is refused. The dashboard then runs
 `jailbee git retarget` with both the container and the base.
-
-The commands that exist for the text they print — `pr`, `git push`, `git pull`,
-`git diff`, `git retarget`, `job log` — get no terminal emulator: they run inside the GUI and
-stream their output into a JailBee window with **Stop** and **Copy** buttons and
-the exit code on its status line. The window is non-modal, so the dashboard
-keeps refreshing behind it and several commands can be watched at once. Stop
-matters for `job log` on a live job, which follows the worker's log until it is
-stopped.
-
-Because that child process has no stdin, whatever the CLI would prompt for is
-collected in a dialog first and passed as a flag — and only where the CLI would
-ask: `git push`'s merge/rebase/plain choice when the repo's
-`push.default_action` is `ask`, its source when `push.default_source` is `ask`
-(see [Configuration](config.md#push)), `pr`'s draft/ready, description and
-existing-PR-head choices, and a confirmation for `git pull`, which merges into
-the host's own branch. Cancelling a dialog dispatches nothing.
-
-`--foreground` (GUI-only) keeps it attached to the terminal.
 
 #### AI activity age
 
@@ -979,42 +931,13 @@ uses event age too. Both `ls` agent columns retain status duration; the JSON
 
 #### Refresh
 
-Every dashboard — `jailbee dashboard`, `jailbee tui`, `jailbee gui` — shows what
+Both dashboards — `jailbee dashboard` (also `jailbee tui`) and `jailbee serve` — show what
 one shared background service (`jailbee _state-service`) gathers. It starts on
 demand and exits 30 seconds after the last dashboard closes. Its pace is set by
 [`dashboard.refresh`](config.md#dashboardrefresh--how-often-the-dashboards-update)
 in the global config; its log is `~/.local/state/jailbee/state-service.log`.
-The Qt **Refresh** menu has only **Refresh now**.
-A minimised window, or a dashboard whose terminal is running `jailbee tmux` or
-`jailbee shell`, does not make the service gather.
-
-#### Layouts: Table vs Cards
-
-A **View** menu switches the container list between two layouts:
-
-- **Table** — the original wide, sortable columns view.
-- **Cards** — a width-adaptive card grid; cards re-wrap to fill the window
-  (one column when narrow, several side by side when wide).
-
-Both layouts offer the same single-container actions. **Table** also supports
-multi-selection and a bulk action menu; **Cards** selects one container at a
-time, and right-click selects that card before opening its menu.
-Fresh installs (no prior GUI session) open in **Cards**.
-
-#### Persisted state
-
-Between sessions the GUI remembers, per-machine, in the same SQLite state DB
-used for other JailBee state (`state.sqlite`):
-
-- the selected layout (Table or Cards) and card style (Compact or Grid),
-- enabled columns, their order, and the table's column widths,
-- folded and hidden repositories, and whether empty repositories are shown,
-- sort field and direction.
-
-View preferences are stored separately for the terminal and Qt frontends.
-
-**Not** persisted: window size and position — that's left to the window
-manager.
+A dashboard whose terminal is running `jailbee tmux` or
+`jailbee shell` does not make the service gather.
 
 ---
 

@@ -9,11 +9,6 @@ import shlex
 import shutil
 import tempfile
 import weakref
-
-# Qt widget tests run headless in CI; select the offscreen platform plugin
-# unless the environment already chose one. Harmless for non-Qt tests.
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path

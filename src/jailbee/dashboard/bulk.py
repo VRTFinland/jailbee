@@ -1,7 +1,7 @@
 """Several containers, one action: which can take it, how it runs, what came of it.
 
 Frontend-agnostic like `jailbee.dashboard.menus`: the terminal dashboard and the
-Qt window both plan through here. Eligibility is never decided twice — a marked
+web dashboard both plan through here. Eligibility is never decided twice — a marked
 container takes a bulk verb exactly when its own menu offers that verb
 (:func:`jailbee.dashboard.menus.actions_for_container`).
 """
@@ -67,7 +67,6 @@ TRACKED_VERBS: frozenset[str] = frozenset({"start", "restart", "destroy"})
 # rather than taking the terminal: they print nothing worth reading and can
 # take minutes.
 DETACHED_MENU_VERBS: frozenset[str] = frozenset({"start", "stop", "restart"})
-TUI_ONLY_VERBS: frozenset[str] = frozenset({"outbox clear"})
 BULK_LABELS: dict[str, str] = {
     "start": "Start",
     "stop": "Stop",
@@ -102,7 +101,7 @@ BULK_KEYS: dict[str, str] = {
 _GIT_VERBS = frozenset({"git push", "git pull", "merge"})
 # Verbs that put their own question to the user. `destroy` shows its risk
 # summary; `merge` is asked once the targets are picked (by the terminal
-# dashboard itself, by the CLI for Qt), so the question can name both ends.
+# dashboard itself), so the question can name both ends.
 ASKS_ITSELF: frozenset[str] = frozenset({"destroy", "orphan destroy", "merge", "outbox clear"})
 # Foreground verbs the dashboard confirms itself: their CLI run is told not to
 # ask again (`--no-confirm`).
@@ -410,10 +409,10 @@ def outbox_clear_lines(groups: Sequence[RepoGroup], names: Sequence[str]) -> tup
 def destroy_risk_lines(groups: Sequence[RepoGroup], names: Sequence[str]) -> tuple[str, ...]:
     """What destroying ``names`` would discard: one line per risky container.
 
-    The same assessment `destroy --all` prints (`cli._warn_before_destroy`) and
-    the Qt confirm shows. Each repo's config is loaded once, from its root (a
-    repo with no config file still has the synthesized one). An unreadable
-    config degrades to "no risk shown", as in the Qt dialog.
+    The same assessment `destroy --all` prints (`cli._warn_before_destroy`).
+    Each repo's config is loaded once, from its root (a repo with no config
+    file still has the synthesized one). An unreadable config degrades to
+    "no risk shown".
     """
     from jailbee.config import load_repo_config
     from jailbee.destroy_guard import (
@@ -458,7 +457,7 @@ def destroy_risk_lines(groups: Sequence[RepoGroup], names: Sequence[str]) -> tup
 
 
 # The "N selected" entry that opens the optional-mount list. Not a verb of
-# BULK_VERBS: the terminal dashboard offers it, the Qt window has no mounts.
+# BULK_VERBS: only the terminal dashboard offers it.
 MOUNTS_ENTRY = "mounts"
 MOUNTS_KEY = "o"
 _MOUNTABLE_STATES = frozenset({"Running", "Stopped"})

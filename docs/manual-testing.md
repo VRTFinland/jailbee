@@ -3486,20 +3486,6 @@ jailbee dashboard
 #                   -> the base-branch question shows "dev" (branch "feat")
 #    Enter h h h    -> help shows once, nothing crashes
 
-# TUI and GUI settings are independent:
-#  With the TUI dashboard open, toggle a column or fold a repo in its
-#     overlay. Then, in another terminal, run `jailbee gui` and check
-#     View ▸ Columns and the card view's fold state: neither reflects what
-#     you just did in the TUI. Change something in the GUI, close it,
-#     reopen the TUI dashboard (or press F2 again) -- the TUI's own state is
-#     still exactly what you left it. Each front-end has its own row in
-#     state.sqlite's view_prefs table.
-#  The same goes for order and sort: in `jailbee gui` (table layout), click a
-#     header -> rows sort and the header shows an indicator; drag a header ->
-#     the column moves (`name` cannot be dragged); View ▸ Columns lists the
-#     enabled columns in that order, then the rest alphabetically. Close and
-#     reopen -> both are kept, and the TUI's order and sort are unchanged.
-
 # Refresh: base state (state/ip/op) updates every ~3s; git columns
 # (WT/DIFF ±/↑/↓/MERGE) every ~10s. The pace is `dashboard.refresh` in the
 # global config. The old --interval/--git-interval/--no-git flags no longer exist.
@@ -3510,7 +3496,7 @@ jailbee dashboard
 # `jailbee orphan <verb> <name>` in the terminal; Destroy asks there. Make one by
 # creating a container and then moving its repo away, then refresh. CLI:
 # `jailbee orphan ls`, `jailbee orphan tmux`, `jailbee orphan destroy <full-name>`.
-# Qt and remote SSH sessions still show it view-only.
+# Remote SSH sessions still show it view-only.
 
 # Cleanup:
 jailbee destroy feat-dashsmoke --force
@@ -3814,82 +3800,14 @@ Afterwards, clean up: `jailbee destroy` the containers created above, remove
 throwaway) delete `<xdg_data_home>/jailbee/claude-credentials/worktest*/` by
 hand — jailbee never deletes a group directory automatically.
 
-## GUI dashboard (`jailbee gui`)
-
-Requires a real Incus daemon, at least one JailBee container, and PySide6
-(`uv tool install -e '.[gui]'`).
-
-1. `jailbee gui` (or `jailbee dashboard --gui`) — the command detaches to the
-   background and returns immediately (prints "Launched jailbee dashboard GUI
-   in the background…"); a window then appears listing containers grouped
-   by repo, refreshing live. If no window appears, check
-   `/tmp/jailbee-gui.log` for the failure (e.g. missing PySide6 platform
-   plugins). Use `jailbee gui --foreground` to run attached instead, so
-   errors surface directly in this shell.
-2. Right-click a running container → the action menu (tmux/shell/ide/chrome/
-   restart/stop/destroy). Left-click to select; the selection survives a
-   refresh.
-3. Choose **Open shell** → a host terminal opens running `jailbee shell <name>`.
-   (If none opens, install a terminal emulator or set `$JAILBEE_TERMINAL`.)
-4. Choose **Launch Chrome** / **Launch IDE** → the app appears on your desktop.
-5. Choose **Destroy** → confirm the dialog; the row disappears on the next
-   refresh.
-6. Stop a container from the CLI in another shell; confirm the GUI reflects it
-   within `dashboard.refresh.interval` seconds (default 3).
-7. **View** menu → switch **Table** ↔ **Cards**. Cards should re-wrap columns
-   as you resize the window (one column when narrow, several when wide);
-   right-click actions and selection should work identically in both.
-8. Resize a Table column and switch layout via the **View** menu, then close
-   the window and relaunch `jailbee gui`. Confirm the layout and column
-   widths/order came back — but the window's size/position did not (that's left
-   to the window manager).
-9. Open `jailbee dashboard` in a terminal beside the GUI: both follow the one
-   shared state service (`pgrep -fa _state-service` shows a single process) at
-   the pace of `dashboard.refresh` in the global config. The **Refresh** menu
-   has only **Refresh now**. `jailbee gui --interval 7` prints
-   "--interval is ignored; set dashboard.refresh in the global config" and
-   changes nothing. Close every dashboard: the service exits after ~30 s.
-
-### Workflow commands in the Qt dashboard
-
-The point of these checks is that nothing opens a terminal emulator and no
-output disappears. Use a container with a commit of its own (see the
-`git diff`/`git pull` recipes above).
-
-1. Right-click a running container → **Show diff (git diff)**. Expect a JailBee
-   window (not a terminal) with the diff in a monospace font, `exited 0` on its
-   status line, and a working **Copy** button. The dashboard behind it keeps
-   refreshing.
-2. Open a second output window while the first is up (e.g. **Job log** on a
-   container mid-`jailbee new`). Both should stay usable — the windows are
-   non-modal.
-3. On that live job, press **Stop**: the status line must say `stopped`, not
-   `exited 0`, and `pgrep -f "jailbee job log"` must find nothing afterwards.
-   Closing the window with the command still running must do the same.
-4. **Update from base (git push)** in a repo whose `push.default_action` is
-   `ask` → a dialog asks merge/rebase/plain first, then the output window shows
-   the push. **Cancel** in the dialog must dispatch nothing at all. In a repo
-   that pins `push.default_action`, expect no dialog.
-5. **Send commits to host (git pull)** → a confirmation naming the host branch
-   the merge lands on; declining dispatches nothing.
-6. **Create/update PR** → a dialog for draft/ready, description regeneration
-   and the existing-PR-head confirmation, then the output window (AI generation
-   takes a while — expect `running…` for a bit, not a frozen window).
-7. A `--mount` container offers none of these entries; a stopped one offers
-   only `start`/`destroy` (plus `Open PR` when it has a PR).
-
-### Clearing a failed job from the dashboards
+## Clearing a failed job from the dashboard
 
 1. Make a background create fail (see the `feat-bgfail` recipe above).
 2. `jailbee dashboard` → highlight the container → `Enter`.
    Expect **Clear failed job** as the *first* menu entry. Choose it.
    Expect the JOB column to go empty on the next refresh; the container
    stays running.
-3. `jailbee gui` → the container's card shows a red `failed` pill in its header
-   (both Compact and Grid styles); hover it for the recorded error.
-   Right-click the card → **Clear failed job**. Expect the pill to vanish
-   on the next refresh.
-4. `jailbee job clear <name>` on a container whose worker is still alive must
+3. `jailbee job clear <name>` on a container whose worker is still alive must
    refuse with a "still running" message and leave the row in place.
 
 ## Verifying `list_containers` reads config from the list payload
@@ -5385,14 +5303,13 @@ then run `jailbee dashboard` under `tmux` and press `v` on the container row.
    message is cut first (its last line ends in `…`).
 5. Moving the cursor between a container, an idle container and a repo
    heading does not resize the table.
-6. In the Qt dashboard the agent tooltip carries the state, the tool and the message cut at 200 characters (the terminal panel shows up to 1000, wrapped).
-7. Full-screen frame: at 80×24, 120×40 and 200×60 (`tmux resize-window -x W -y H`) the frame's bottom border is on the last terminal row; with a short table the panel sits at the bottom with blank rows above it, and at 120×40 and larger the history under the message fills the panel, newest first, ending in a `…` row when it does not fit. A picker (e.g. `Snapshots…`) without the details panel still opens right under the table.
+6. Full-screen frame: at 80×24, 120×40 and 200×60 (`tmux resize-window -x W -y H`) the frame's bottom border is on the last terminal row; with a short table the panel sits at the bottom with blank rows above it, and at 120×40 and larger the history under the message fills the panel, newest first, ending in a `…` row when it does not fit. A picker (e.g. `Snapshots…`) without the details panel still opens right under the table.
 
 ## Unified outbox: isolated inspection and deletion
 
 These checks must use a disposable fixture or an explicitly approved,
 isolated nested Incus rig, never real postbox entries. Do not start system
-services or create a rig implicitly. Record PTY, offscreen Qt and rig results
+services or create a rig implicitly. Record PTY and rig results
 separately; mocked tests alone do not verify real terminal navigation or
 container ownership. No recipe in this section authorizes a GitHub write,
 `jb pr push`, push, or a real-display GUI launch. The older publication smoke
@@ -5492,7 +5409,7 @@ obtain a new token; do not automatically retry approval. Exercise an agent
 change while the deletion confirmation is open too: accepting the stale
 scope must refuse. Check raw survivor JSON, not just displayed text.
 
-### Terminal PTY and native Qt lifetimes
+### Terminal PTY lifetimes
 
 Drive `outbox browse smoke` through a real PTY with the injected fixture:
 select proposal, action 0, comment 1; Back returns one level at a time.
@@ -5504,19 +5421,6 @@ proposal may remain selected, but stale action/comment selections must reset.
 Exit/cancel must return without recursion or a hanging prompt. Off-TTY
 `outbox smoke` prints the overview, not an interactive picker. Exercise
 `outbox browse ls` with a disposable container named `ls`.
-
-Run a dedicated `QT_QPA_PLATFORM=offscreen` harness with mocked Incus and
-temporary journals; do not launch `jb gui` on the operator's display.
-Open the native `OutboxDialog`: tree selection shows full plain text,
-Refresh reloads and Delete selected uses the frozen revision-checked plan.
-Hold the injected loader at a barrier, close during load, then release it:
-the hidden dialog must remain owned until the worker finishes, retire once,
-and neither crash nor update a destroyed widget. Repeat during deletion and
-application shutdown, including a persistence failure; workers must finish
-and mutation completion must still invalidate counts. Mock terminal launch:
-publication must pass exactly the selected logical ID and revision to
-`outbox apply`, without `--yes`, and launch is not a receipt. Refresh on
-return. This harness does not verify a real terminal emulator or display.
 
 Over a separately approved disposable SSH fixture, browsing must expose no
 mutation callbacks even under full policy. Check shorthand routes to
@@ -5537,7 +5441,7 @@ an unavailable record/error (exit 2), not an empty queue; `outbox show` and
 `drop` refuse without auto-starting it. In a disposable older-container
 fixture with absent stores, inspection reports absence without creating
 directories. Idempotent user `mkdir -p` can then stage proposals. Destroy only
-resources created by this approved rig. If the daemon, PTY, Qt dependency
+resources created by this approved rig. If the daemon, PTY
 or approved rig is unavailable, report the exact omitted check as pending,
 not verified. Real-display and live GitHub publication remain separate,
 explicitly authorized checks.
@@ -5832,9 +5736,6 @@ push step). Run `jb dashboard`.
    Choose the mount entry: one "No"-first question naming both, then one TTL
    picker; afterwards both rows' MOUNT column shows `●` with the new deadline.
    Mark both again, `o`, unmount: both detach, one notice.
-8. Qt (`jb dashboard --gui`): select two rows with Ctrl+click and right-click.
-   Expected: a "2 selected" menu; a bulk action reports skipped rows and launch
-   failures once.
 
 ## Outbox manager (dashboard box and `jailbee outbox`)
 

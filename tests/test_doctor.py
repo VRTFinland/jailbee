@@ -3825,21 +3825,33 @@ def test_live_view_does_not_window_off_a_terminal() -> None:
     assert "more above" not in out
 
 
-def test_doctor_reports_the_optional_qt_extra_without_failing(tmp_path: Path, mocker) -> None:
-    """`jailbee setup` cannot install it — that would mean reinstalling the
-    tool jailbee is running from — so doctor reports it and never fails on it."""
+def test_doctor_has_no_qt_dashboard_check(mocker) -> None:
     from jailbee.doctor import _check_user_setup
 
     mocker.patch("jailbee.setup_command.detect_shell", return_value="bash")
     mocker.patch("jailbee.setup_command.completions_status", return_value=_step(True, "ok"))
     mocker.patch("jailbee.setup_command.skills_status", return_value=_step(True, "ok"))
-    mocker.patch("jailbee.setup_command.qt_dashboard_status", return_value=(False, "not installed"))
 
     results = _check_user_setup(GlobalConfig())
 
-    check = next(r for r in results if r.name == "qt dashboard (optional)")
-    assert check.ok is True, "an optional extra must not fail doctor"
-    assert "not installed" in check.detail
+    assert not [r for r in results if "qt" in r.name.lower() or r.name == "default_command"]
+
+
+def test_doctor_warns_about_the_removed_gui_default_command(mocker) -> None:
+    """`default_command: gui` still loads (as `dashboard`); doctor names the fix."""
+    from jailbee.doctor import _check_user_setup
+    from jailbee.global_config import validate_global_raw
+
+    mocker.patch("jailbee.setup_command.detect_shell", return_value="bash")
+    mocker.patch("jailbee.setup_command.completions_status", return_value=_step(True, "ok"))
+    mocker.patch("jailbee.setup_command.skills_status", return_value=_step(True, "ok"))
+    gcfg = validate_global_raw({"default_command": "gui"}, Path("global.yaml"))
+
+    results = _check_user_setup(gcfg)
+
+    check = next(r for r in results if r.name == "default_command")
+    assert check.ok is False
+    assert "default_command: dashboard" in check.detail
 
 
 def test_upgrade_check_reports_a_dismissed_action(make_cfg, tmp_path, monkeypatch) -> None:

@@ -224,7 +224,7 @@ is applied before probing, rendering, totals, or actions. The unified
 `outbox` commands, `outbox ls --all-repos` included, are refused outright
 while any repo is excluded. Unknown and excluded repo selections give the same error. This is one
 host-wide visibility boundary for all keys, not per-key authorization, and it
-does not alter local CLI, TUI, or Qt behavior. Each new command channel takes
+does not alter local CLI or TUI behavior. Each new command channel takes
 a routing/repo-scope policy snapshot; a running channel keeps that snapshot.
 Mount grants are checked separately against freshly loaded host policy at
 mount time, and new GUI forwarding requests re-read the `rdp` and `waypipe` flags.
@@ -264,8 +264,8 @@ Every remote session, restricted or not, carries `JAILBEE_REMOTE_SESSION=1`
 and `JAILBEE_REMOTE_TRANSPORT` (`ssh` or `web`; the markers are
 transport-neutral, only the waypipe and GUI-port ones are SSH-only). An SSH
 session therefore carries
-`JAILBEE_REMOTE_TRANSPORT=ssh`, which keeps the dashboard to registered repos, the
-Qt dashboard refused and the post-install setup offer unmade: the one at the
+`JAILBEE_REMOTE_TRANSPORT=ssh`, which keeps the dashboard to registered repos and leaves the
+post-install setup offer unmade: the one at the
 other end is not at this host.
 
 `stop --all` and `resume` are permitted when the command policy allows their
@@ -443,8 +443,8 @@ This detects version changes, not every editable-source modification (see
 argument checks and stops adding `JAILBEE_REMOTE_RESTRICTED` and `LESSSECURE` to
 child processes. Treat admitted commands as host-user capabilities. It does
 not disable the command policy, reserved/internal-route checks or the general
-`JAILBEE_REMOTE_TRANSPORT` marker: the dashboard still lists registered repos only,
-Qt is refused and the setup offer stays suppressed. The startup log announces
+`JAILBEE_REMOTE_TRANSPORT` marker: the dashboard still lists registered repos only
+and the setup offer stays suppressed. The startup log announces
 `host restrictions: OFF`. A server started from inside a restricted session
 inherits its restricted marker and stays restricted whatever the setting says.
 

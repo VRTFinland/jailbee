@@ -104,7 +104,7 @@ def _inventory(
 def resolve_target(cfg: Config, incus: Incus, name: str) -> tuple[Config, str]:
     """Resolve public full/short names and fresh target-owned config before I/O.
 
-    Browser/Qt callbacks must call this boundary again, not retain a Config in
+    Browser callbacks must call this boundary again, not retain a Config in
     an immutable view. A missing config file can be a valid synthesized config;
     a missing root, failed load or changed prefix cannot fall back to the caller.
     """

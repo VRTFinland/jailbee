@@ -58,7 +58,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-gui = ["PySide6>=6.7"]
 ssh = ["asyncssh>=2.24"]
 # The web dashboard's dependencies are core since 1.8.10; the empty extra keeps
 # `jailbee[web]` install commands working.
@@ -82,8 +81,6 @@ dev = [
     "ruff>=0.5",
     "mypy>=1.10",
     "types-PyYAML>=6.0",
-    "pytest-qt>=4.4",
-    "PySide6>=6.7",
     "pytest-timeout>=2.3",
     "pytest-xdist>=3.6",
     "asyncssh>=2.24",

@@ -3448,7 +3448,7 @@ def _destroy_container_locked(
         # budget and pull the plug if it expires rather than leaving the
         # user's destroy wedged for incusd's ten minutes.
         #
-        # show_progress=False: the dashboard and the Qt UI call this with an
+        # show_progress=False: the dashboards call this with an
         # `on_phase` reporter while their own Rich Live display is up.
         stop_container(
             incus,

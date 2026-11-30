@@ -425,133 +425,6 @@ def test_migrate_to_v2_is_idempotent() -> None:
     assert "op_kind" in cols
 
 
-def test_gui_state_single_row_defaults() -> None:
-    from jailbee.db.models import GuiState
-
-    engine = create_engine("sqlite:///:memory:")
-    SQLModel.metadata.create_all(engine)
-    with Session(engine) as s:
-        s.add(GuiState())  # all defaults
-        s.commit()
-        got = s.get(GuiState, 1)
-    assert got is not None
-    assert got.id == 1
-    assert got.layout == "cards"
-    assert got.table_header_state is None
-    assert got.refresh_interval is None
-    assert got.refresh_paused is False
-
-
-def test_v2_db_migrates_to_current_adding_gui_state() -> None:
-    """An existing v2 DB gains a usable gui_state table, preserving
-    unrelated data. _ensure_schema always migrates straight to
-    CURRENT_SCHEMA_VERSION, not just the next version, so this lands
-    on 6 rather than 3."""
-    from datetime import UTC, datetime
-
-    from jailbee.db import _ensure_schema
-    from jailbee.db.models import GuiState, RegisteredRepo, SchemaMeta
-
-    engine = create_engine("sqlite:///:memory:")
-    SQLModel.metadata.create_all(engine)
-    now = datetime(2026, 7, 20, tzinfo=UTC)
-    with Session(engine) as s:
-        s.add(SchemaMeta(id=1, version=2))
-        s.add(RegisteredRepo(container_prefix="p", repo_root="/r", registered_at=now))
-        s.commit()
-
-    _ensure_schema(engine)
-
-    with Session(engine) as s:
-        s.add(GuiState(id=1, layout="table"))
-        s.commit()
-        meta = s.get(SchemaMeta, 1)
-        repo = s.get(RegisteredRepo, "p")
-        state = s.get(GuiState, 1)
-    assert meta is not None and meta.version == CURRENT_SCHEMA_VERSION
-    assert repo is not None  # unrelated data preserved
-    assert state is not None and state.layout == "table"
-
-
-def test_migrate_to_v3_is_idempotent() -> None:
-    from jailbee.db import _migrate_to_v3
-
-    engine = create_engine("sqlite:///:memory:")
-    SQLModel.metadata.create_all(engine)
-    with engine.begin() as conn:
-        _migrate_to_v3(conn)  # must not raise; gui_state already exists
-        tables = {
-            row[0]
-            for row in conn.exec_driver_sql("SELECT name FROM sqlite_master WHERE type='table'")
-        }
-    assert "gui_state" in tables
-
-
-def test_v3_db_migrates_to_v4_adding_gui_state_columns() -> None:
-    """An existing v3 DB (gui_state without card_style/collapsed_repos) is
-    migrated in place straight to the current version: v4 adds both columns, a pre-existing row
-    is back-filled with the default card_style, and unrelated tables
-    (registered_repo) survive. Re-running the bootstrap is a no-op."""
-    from jailbee.db import _ensure_schema
-    from jailbee.db.models import GuiState, RegisteredRepo, SchemaMeta
-
-    engine = create_engine("sqlite:///:memory:")
-    SQLModel.metadata.create_all(engine)
-    now = datetime(2026, 7, 21, tzinfo=UTC)
-    with Session(engine) as s:
-        s.add(SchemaMeta(id=1, version=3))
-        s.add(RegisteredRepo(container_prefix="p", repo_root="/r", registered_at=now))
-        s.commit()
-    # Simulate the v3 gui_state shape: drop card_style (collapsed_repos is no
-    # longer declared on GuiState at all, so create_all already omits it —
-    # nothing to drop there), then insert a row the way a v3-era app would
-    # have written it (no card_style / collapsed_repos).
-    with engine.begin() as conn:
-        conn.exec_driver_sql("ALTER TABLE gui_state DROP COLUMN card_style")
-        conn.exec_driver_sql(
-            "INSERT INTO gui_state "
-            "(id, layout, table_header_state, refresh_interval, refresh_paused) "
-            "VALUES (1, 'table', NULL, NULL, 0)"
-        )
-
-    _ensure_schema(engine)
-
-    with engine.connect() as conn:
-        cols = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(gui_state)")}
-    with Session(engine) as s:
-        meta = s.get(SchemaMeta, 1)
-        repo = s.get(RegisteredRepo, "p")
-        state = s.get(GuiState, 1)
-    assert {"card_style", "collapsed_repos"} <= cols
-    assert state is not None
-    assert state.card_style == "compact"  # back-filled default
-    assert meta is not None and meta.version == CURRENT_SCHEMA_VERSION
-    assert repo is not None  # unrelated data preserved (non-destructive)
-
-    # Idempotency: re-running the bootstrap must not error or change state.
-    _ensure_schema(engine)
-    with Session(engine) as s:
-        meta2 = s.get(SchemaMeta, 1)
-    assert meta2 is not None and meta2.version == CURRENT_SCHEMA_VERSION
-
-
-def test_migrate_to_v4_is_idempotent() -> None:
-    from jailbee.db import _migrate_to_v4
-
-    engine = create_engine("sqlite:///:memory:")
-    # card_style already present via create_all. collapsed_repos is not —
-    # GuiState no longer declares it, so create_all builds the current
-    # model's shape without it — put it back by hand so this test still
-    # exercises the "already present" guard for both columns, the same way
-    # the v6 tests restore the pre-v6 physical shape.
-    SQLModel.metadata.create_all(engine)
-    with engine.begin() as conn:
-        conn.exec_driver_sql("ALTER TABLE gui_state ADD COLUMN collapsed_repos VARCHAR")
-        _migrate_to_v4(conn)  # must not raise on an already-migrated table
-        cols = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(gui_state)")}
-    assert {"card_style", "collapsed_repos"} <= cols
-
-
 def test_repo_upgrade_state_primary_key_is_container_prefix() -> None:
     from jailbee.db.models import RepoUpgradeState
 
@@ -629,79 +502,6 @@ def test_migrate_to_v5_is_idempotent() -> None:
     assert "repo_upgrade_state" in names
 
 
-def test_v4_db_migrates_to_current_moving_collapsed_repos_to_view_prefs() -> None:
-    """An existing v4 DB gains the view_prefs table, and the Qt card view's
-    folded set moves from gui_state.collapsed_repos to view_prefs('qt').
-    The physical gui_state column is deliberately left in place: SQLite
-    column drops are avoidable here and an unused nullable column is
-    harmless. Unrelated data survives."""
-    from jailbee.db import _ensure_schema
-    from jailbee.db.models import RegisteredRepo, SchemaMeta, ViewPrefs
-
-    engine = create_engine("sqlite:///:memory:")
-    SQLModel.metadata.create_all(engine)
-    now = datetime(2026, 8, 25, tzinfo=UTC)
-    with Session(engine) as s:
-        s.add(SchemaMeta(id=1, version=4))
-        s.add(RegisteredRepo(container_prefix="p", repo_root="/r", registered_at=now))
-        s.commit()
-    # Simulate a v4 DB: view_prefs does not exist yet, and gui_state still
-    # has the physical collapsed_repos column the v4-era Qt app wrote to.
-    # `create_all` builds the *current* schema, where GuiState no longer
-    # declares that column, so the older shape has to be put back by hand —
-    # the mirror image of test_v3_db_migrates_to_v4 dropping columns.
-    with engine.begin() as conn:
-        conn.exec_driver_sql("DROP TABLE view_prefs")
-        conn.exec_driver_sql("ALTER TABLE gui_state ADD COLUMN collapsed_repos VARCHAR")
-        conn.exec_driver_sql(
-            "INSERT INTO gui_state "
-            "(id, layout, table_header_state, refresh_interval, refresh_paused, "
-            " card_style, collapsed_repos) "
-            "VALUES (1, 'cards', NULL, NULL, 0, 'compact', '[\"gisgro\",\"other\"]')"
-        )
-
-    _ensure_schema(engine)
-
-    with Session(engine) as s:
-        meta = s.get(SchemaMeta, 1)
-        repo = s.get(RegisteredRepo, "p")
-        qt = s.get(ViewPrefs, "qt")
-    assert meta is not None and meta.version == CURRENT_SCHEMA_VERSION
-    assert repo is not None  # unrelated data preserved (non-destructive)
-    assert qt is not None
-    assert qt.folded_repos == '["gisgro","other"]'
-    assert qt.columns is None  # columns are seeded by the front-end, not here
-
-
-def test_migrate_to_v6_does_not_clobber_an_existing_qt_row() -> None:
-    """_ensure_schema re-runs the whole chain if the process dies before the
-    version bump, so the copy must insert only when no qt row exists —
-    otherwise a crash would revert folds the user has since changed."""
-    from jailbee.db import _migrate_to_v6
-    from jailbee.db.models import ViewPrefs
-
-    engine = create_engine("sqlite:///:memory:")
-    SQLModel.metadata.create_all(engine)
-    with Session(engine) as s:
-        s.add(ViewPrefs(frontend="qt", columns='["name"]', folded_repos="[]"))
-        s.commit()
-    with engine.begin() as conn:
-        conn.exec_driver_sql("ALTER TABLE gui_state ADD COLUMN collapsed_repos VARCHAR")
-        conn.exec_driver_sql(
-            "INSERT INTO gui_state "
-            "(id, layout, refresh_paused, card_style, collapsed_repos) "
-            "VALUES (1, 'cards', 0, 'compact', '[\"stale\"]')"
-        )
-        _migrate_to_v6(conn)
-        _migrate_to_v6(conn)  # idempotent
-
-    with Session(engine) as s:
-        qt = s.get(ViewPrefs, "qt")
-    assert qt is not None
-    assert qt.folded_repos == "[]"  # untouched
-    assert qt.columns == '["name"]'
-
-
 def test_view_prefs_rows_are_independent_per_frontend() -> None:
     from jailbee.db.models import ViewPrefs
 
@@ -709,12 +509,12 @@ def test_view_prefs_rows_are_independent_per_frontend() -> None:
     SQLModel.metadata.create_all(engine)
     with Session(engine) as s:
         s.add(ViewPrefs(frontend="tui", columns='["name","state"]'))
-        s.add(ViewPrefs(frontend="qt", columns='["name","ip"]'))
+        s.add(ViewPrefs(frontend="web", columns='["name","ip"]'))
         s.commit()
         tui = s.get(ViewPrefs, "tui")
-        qt = s.get(ViewPrefs, "qt")
+        web = s.get(ViewPrefs, "web")
     assert tui is not None and tui.columns == '["name","state"]'
-    assert qt is not None and qt.columns == '["name","ip"]'
+    assert web is not None and web.columns == '["name","ip"]'
 
 
 def test_host_setup_state_is_a_singleton_with_empty_timestamps() -> None:
@@ -1088,14 +888,14 @@ def test_v15_db_gains_columns_version_defaulting_zero() -> None:
     SQLModel.metadata.create_all(engine)
     with Session(engine) as session:
         session.add(SchemaMeta(id=1, version=15))
-        session.add(ViewPrefs(frontend="qt", columns='["name", "mem"]', show_details=False))
+        session.add(ViewPrefs(frontend="web", columns='["name", "mem"]', show_details=False))
         session.commit()
     with engine.begin() as conn:
         conn.exec_driver_sql("ALTER TABLE view_prefs DROP COLUMN columns_version")
 
     _ensure_schema(engine)
     with Session(engine) as session:
-        row = session.get(ViewPrefs, "qt")
+        row = session.get(ViewPrefs, "web")
         meta = session.get(SchemaMeta, 1)
     assert row is not None
     assert row.columns_version == 0
@@ -1619,3 +1419,72 @@ def test_removing_a_push_subscription_removes_its_receipts() -> None:
     with engine.begin() as conn:
         conn.exec_driver_sql("DELETE FROM web_push_subscriptions WHERE session_id = 7")
     assert _web_notification_rows(engine)["web_push_receipts"] == 0
+
+
+def _tables(conn) -> set[str]:
+    sql = "SELECT name FROM sqlite_master WHERE type='table'"
+    return {row[0] for row in conn.exec_driver_sql(sql)}
+
+
+def test_v37_database_drops_gui_state_and_qt_view_prefs() -> None:
+    """The Qt dashboard's window state is gone: the table and the `qt` view
+    preferences are removed, the terminal's and the web's are untouched."""
+    from jailbee.db import _ensure_schema
+    from jailbee.db.models import RegisteredRepo, SchemaMeta, ViewPrefs
+
+    engine = create_engine("sqlite:///:memory:")
+    SQLModel.metadata.create_all(engine)
+    now = datetime(2026, 11, 30, tzinfo=UTC)
+    with Session(engine) as s:
+        s.add(SchemaMeta(id=1, version=37))
+        s.add(RegisteredRepo(container_prefix="p", repo_root="/r", registered_at=now))
+        s.add(ViewPrefs(frontend="tui", columns='["name","state"]', folded_repos='["a"]'))
+        s.add(ViewPrefs(frontend="qt", columns='["name","ip"]', folded_repos='["b"]'))
+        s.add(ViewPrefs(frontend="web", columns='["name"]'))
+        s.commit()
+    # The 1.x shape: the table existed and held the Qt window's row.
+    with engine.begin() as conn:
+        conn.exec_driver_sql(
+            "CREATE TABLE gui_state (id INTEGER PRIMARY KEY, layout VARCHAR, "
+            "card_style VARCHAR, collapsed_repos VARCHAR)"
+        )
+        conn.exec_driver_sql("INSERT INTO gui_state VALUES (1, 'table', 'compact', NULL)")
+
+    _ensure_schema(engine)
+
+    with engine.connect() as conn:
+        assert "gui_state" not in _tables(conn)
+    with Session(engine) as s:
+        meta = s.get(SchemaMeta, 1)
+        frontends = {row.frontend for row in s.exec(select(ViewPrefs)).all()}
+        tui = s.get(ViewPrefs, "tui")
+        repo = s.get(RegisteredRepo, "p")
+    assert meta is not None and meta.version == CURRENT_SCHEMA_VERSION
+    assert frontends == {"tui", "web"}
+    assert tui is not None
+    assert tui.columns == '["name","state"]'
+    assert tui.folded_repos == '["a"]'
+    assert repo is not None
+
+    _ensure_schema(engine)  # replaying the chain is a no-op
+    with engine.connect() as conn:
+        assert "gui_state" not in _tables(conn)
+
+
+def test_a_v2_database_without_gui_state_still_migrates_to_current() -> None:
+    """The v3/v4/v6 steps once built and filled `gui_state`; with the table
+    gone from the models, replaying them on an old database must not fail."""
+    from jailbee.db import _ensure_schema
+    from jailbee.db.models import SchemaMeta
+
+    engine = create_engine("sqlite:///:memory:")
+    SQLModel.metadata.create_all(engine)
+    with Session(engine) as s:
+        s.add(SchemaMeta(id=1, version=2))
+        s.commit()
+
+    _ensure_schema(engine)
+
+    with Session(engine) as s:
+        meta = s.get(SchemaMeta, 1)
+    assert meta is not None and meta.version == CURRENT_SCHEMA_VERSION

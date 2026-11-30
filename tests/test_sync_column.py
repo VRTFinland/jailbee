@@ -51,7 +51,7 @@ def mixed_rows():
     ]
 
 
-@pytest.mark.parametrize("frontend", ["tui", "qt", "web"])
+@pytest.mark.parametrize("frontend", ["tui", "web"])
 @pytest.mark.parametrize("fold_saved", [False, True])
 def test_saved_previous_column_set_migrates_once(frontend, fold_saved):
     from sqlmodel import SQLModel, create_engine

@@ -1,7 +1,7 @@
 """Row order inside each repo group: which column, which way, and the transitions.
 
 Frontend-agnostic and pure. Both dashboards sort with :func:`sort_groups` on
-every refresh; the terminal's keys and header clicks and the Qt header clicks
+every refresh; the terminal's keys and header clicks
 move the state with :func:`click_sort`, :func:`cycle_sort` and
 :func:`invert_sort`. Groups are never reordered, only the containers inside
 them.

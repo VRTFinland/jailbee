@@ -117,7 +117,7 @@ class StateClient:
     """One dashboard's live view of the state service.
 
     ``on_update`` is called from the reader thread after every snapshot or
-    status change — the Qt frontend turns it into a signal; the TUI polls
+    status change; the TUI polls
     `latest`/`status` each frame and passes none.
     """
 

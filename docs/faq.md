@@ -65,13 +65,9 @@ process and one database, worktrees plus Compose may be enough.
 
 ```bash
 uv tool install jailbee            # or: pipx install jailbee
-# For the optional Qt dashboard, use this instead:
-uv tool install 'jailbee[gui]'      # or: pipx install 'jailbee[gui]'
 ```
 
-This installs `jailbee` and the short alias `jb`. To add extras to an existing
-pipx install, use `pipx install --force 'jailbee[gui]'`; include all extras
-you want to retain. JailBee is an ordinary PyPI package — a virtualenv you
+This installs `jailbee` and the short alias `jb`. JailBee is an ordinary PyPI package — a virtualenv you
 manage yourself works too. Ubuntu's externally managed system Python
 refuses a bare `pip install` (PEP 668).
 
@@ -216,8 +212,8 @@ clone), `jailbee tmux <name>` to attach to the autostart tmux session, and
 ### How do I see what containers exist?
 
 `jailbee ls` for this repo, `jailbee ls --all` for every jailbee-managed repo,
-`jailbee dashboard` for a live TUI across all repos, and `jailbee gui` for the
-Qt version. The dashboards also *act*: shell, tmux, IDE, PR, diff, update from
+`jailbee dashboard` for a live TUI across all repos, and `jailbee serve` for the
+web version. The dashboards also *act*: shell, tmux, IDE, PR, diff, update from
 base.
 
 → [Commands](commands.md)
@@ -686,15 +682,6 @@ only when later changing `source`.
 
 → [Limitations](security.md#limitations),
 [Configuration reference](config.md)
-
-### Is there a graphical dashboard?
-
-`jailbee gui` (or `jailbee dashboard --gui`) — the Qt counterpart to the TUI,
-requiring the `gui` extra. It detaches to the background by default and logs to
-`/tmp/jailbee-gui.log`; `--foreground` keeps it attached. Interactive actions
-open in a host terminal emulator (`$JAILBEE_TERMINAL` forces one).
-
-→ [`jailbee gui`](commands.md#jailbee-gui--jailbee-dashboard---gui)
 
 ### How do GPG signing and SSH work inside a container?
 

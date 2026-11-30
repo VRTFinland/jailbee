@@ -261,8 +261,7 @@ def parse_ttl(raw: str) -> timedelta | None:
     """Parse a user-supplied TTL. ``never`` → None (no auto-revert).
 
     The single definition of the duration syntax accepted by `jailbee net
-    loose --for`, `jailbee mount --for`, the CLI's interactive prompt and the
-    Qt dashboard's dialog. Raises `ValueError`.
+    loose --for`, `jailbee mount --for`, and the CLI's interactive prompt. Raises `ValueError`.
     """
     value = raw.strip()
     if value.lower() == "never":

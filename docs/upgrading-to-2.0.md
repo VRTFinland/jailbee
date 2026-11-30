@@ -19,6 +19,7 @@ with `jb account use alice`.
 | `jb submodule checkout` | [`jb branch`](commands.md) (note the argument shape: the branch is the positional) |
 | `jb net unregister` | `jb repo rm` |
 | `jb net install` | `jb setup --yes --only timer` |
+| `jb gui` | `jb dashboard` (terminal) or `jb serve` (web) |
 
 ## Removed flags
 
@@ -27,6 +28,23 @@ with `jb account use alice`.
 | `jb new --claude-group` | Use `--credential-group`. |
 | `jb dashboard`/`tui` `--interval`/`-i`, `--git-interval`, `--no-git` | They were already ignored. Set [`dashboard.refresh`](config.md#dashboardrefresh--how-often-the-dashboards-update) in the global config. |
 | `jb remote ssh serve --shell`/`--no-shell` | Use `--console`/`--no-console`. |
+| `jb dashboard --gui`, `--foreground` | The Qt dashboard is gone; use `jb dashboard` or `jb serve`. |
+
+## The Qt dashboard
+
+The Qt dashboard and its install extra are gone: `uv tool install 'jailbee[gui]'`
+no longer adds anything, and `pip` warns that the extra does not exist. The
+terminal dashboard (`jb dashboard`) and the web dashboard (`jb serve`) cover what
+it did.
+
+- A global config with `default_command: gui` still loads. Bare `jb` opens the
+  terminal dashboard and prints one notice; `jb doctor` warns. Set
+  `default_command: dashboard` (or `console`, `help`) to clear both.
+- The stored Qt window state (`gui_state`) and the Qt view preferences are removed
+  from the state database on first use. Terminal and web view preferences are
+  untouched.
+- Container GUI apps (`jb exec --gui`, `jb ide`, `jb chrome`, `jb firefox`) are
+  unrelated and unchanged.
 
 ## Remote SSH
 

@@ -1130,12 +1130,12 @@ def test_apps_run_follows_the_same_rule() -> None:
     )
 
 
-def test_the_qt_dashboard_launcher_stays_a_host_command_even_with_gui_on() -> None:
+def test_the_removed_gui_command_is_unknown_even_with_gui_on() -> None:
     from jailbee.remote_ssh.router import RemoteUnlocks
 
     policy = RemoteCommandPolicy(mode="full")
 
-    with pytest.raises(RouteError, match="manages the host"):
+    with pytest.raises(RouteError, match="unknown Jailbee command"):
         policy_allows(["gui"], policy, restrict_host=True, unlocks=RemoteUnlocks(gui=True))
 
 

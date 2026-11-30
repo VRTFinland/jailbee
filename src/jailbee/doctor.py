@@ -2247,10 +2247,8 @@ def _check_user_setup(gcfg: GlobalConfig) -> list[CheckResult]:
     is what the check actually reports on.
     """
     from jailbee.setup_command import (
-        QT_EXTRA_TITLE,
         completions_status,
         detect_shell,
-        qt_dashboard_status,
         skills_status,
     )
 
@@ -2288,12 +2286,17 @@ def _check_user_setup(gcfg: GlobalConfig) -> list[CheckResult]:
         )
     )
 
-    # `ok` regardless: the Qt dashboard is an extra nobody has to want, and
-    # `jailbee setup` cannot install it anyway (it would have to reinstall
-    # the tool jailbee is running from). Reported so its absence is not a
-    # mystery when `jb gui` refuses to start.
-    _, qt_detail = qt_dashboard_status()
-    results.append(CheckResult(name=QT_EXTRA_TITLE.lower(), ok=True, detail=qt_detail))
+    if gcfg.retired_default_command:
+        results.append(
+            CheckResult(
+                name="default_command",
+                ok=False,
+                detail=(
+                    "`default_command: gui` was removed in 2.0 and opens the dashboard — "
+                    "set `default_command: dashboard` (or `console`, `help`) in global.yaml"
+                ),
+            )
+        )
     return results
 
 
