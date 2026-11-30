@@ -28,7 +28,7 @@ before editing `## Unreleased`.
   starts with a **Container** submenu holding those actions, instead of a
   separate container actions button. With this and the container page's New
   session and Resume requests, the browser and server speak protocol version
-  30 (with the shared drafts below) and ship together.
+  31 (with the shared drafts above) and ship together.
 - Web dashboard: the answer panel stands out from the transcript with a
   higher tonal surface in every theme.
 - The web dashboard's e-ink theme now also turns on the e-ink display profile, so
