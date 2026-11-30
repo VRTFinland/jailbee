@@ -89,10 +89,10 @@ from jailbee.update_check import UpdateNotice
 # 62 adds explicit sequential/parallel action batch execution.
 # 63 adds persisted user notifications and session question-set observations.
 # 64 adds shared web message drafts: DraftUpdate and Drafts.
-# 65 adds DraftRefused: the writer hears of a draft write the service refused;
-#    DraftUpdate.base_revision makes a write conditional (DraftRefused.stale),
-#    and a connect replay may span several Drafts lines (``more``).
-PROTOCOL = 65
+# 65 adds DraftRefused: the writer hears of a draft write the service refused.
+# 66 adds DraftUpdate.base_revision, a conditional write (DraftRefused.stale),
+#    and a connect replay of drafts spanning several lines (Drafts.more).
+PROTOCOL = 66
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
