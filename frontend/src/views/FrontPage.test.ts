@@ -172,6 +172,9 @@ describe("FrontPage", () => {
         const {wrapper} = setup()
         try {
             await nextTick()
+            // E-ink pages turn from the margins too, without page chrome.
+            expect(wrapper.findAll(".tap-zone")).toHaveLength(2)
+            expect(wrapper.find('nav[aria-label="Pages"]').exists()).toBe(false)
             window.dispatchEvent(new KeyboardEvent("keydown", {key: "m"}))
             expect(scroll).toHaveBeenLastCalledWith(0, visible ? 726 : 770)
         } finally {
