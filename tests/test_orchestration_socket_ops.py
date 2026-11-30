@@ -697,3 +697,15 @@ def test_child_follower_events_name_no_child_state(env: Env) -> None:
     ws.add(env.waiter(uuid=env.kid, follow=True))
     [(_, event)] = env.evaluate(ws, now=CREATED + 10)
     assert event["created_at"] == CREATED_ISO and "child_state" not in event
+
+
+def test_follower_does_not_call_a_sender_newer_than_the_view_destroyed(env: Env) -> None:
+    # A new child's message stored after the children view was last observed.
+    env.put("from-new", kind="note", frm="fix-9", at=CREATED + 20)
+    ws = Waiters()
+    ws.add(env.waiter(follow=True))
+    view = env.memory.children["proj-orch"]
+    env.memory.children["proj-orch"] = broker_state.ChildrenView(CREATED + 10, view.children)
+    events = ws.evaluate(env.memory, env.store, now=CREATED + 30, mono=0.0)
+    [event] = [r for _, r in events if r["kind"] == "message"]
+    assert "child_state" not in event

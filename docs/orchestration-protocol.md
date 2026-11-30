@@ -93,7 +93,7 @@ client exits 4 (`jb apply` / restart the broker to align versions).
 | `status` | `child` (string or null) | Like `children`, narrowed to one child. |
 | `grant` | none | The container's [grant document](#grantjson), with `default_runner_source`. |
 | `host.status` | none | Every container: `{"load1", "cpus", "memory_total", "memory_available", "storage_pool", "disk_available", "running_containers"}`. Memory/disk figures are bytes; unavailable readings are null. |
-| `follow` | none (the host repo's `orchestration.follow` policy applies to orchestrators) | A stream of events: `{"kind":"message","item":{...},"created_at":ISO,"child_state":...}` for each unread item, plus orchestrator-only `quiet-child`, `digest` and `grant-changed` events. `child_state` is present only on an orchestrator's message from one of its children: `running`, `stopped`, `done`, or `destroyed` once the sender is no longer in the children view. Older brokers send neither `created_at` nor `child_state`. Nothing is marked read. |
+| `follow` | none (the host repo's `orchestration.follow` policy applies to orchestrators) | A stream of events: `{"kind":"message","item":{...},"created_at":ISO,"child_state":...}` for each unread item, plus orchestrator-only `quiet-child`, `digest` and `grant-changed` events. `child_state` is present only on an orchestrator's message from one of its children: `running`, `stopped`, `done`, or `destroyed` when a children view observed after the message no longer lists the sender. Older brokers send neither `created_at` nor `child_state`. Nothing is marked read. |
 
 The broker serves `list`, `read` and `ack` outside the executor, including
 while a long-running handler is executing. Each container may have at most two

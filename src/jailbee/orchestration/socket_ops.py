@@ -675,9 +675,11 @@ def _sender_state(
             if child.get("done"):
                 return "done"
             return "running" if child.get("running") else "stopped"
+    if row.from_name == "broker" or row.created_at >= view.observed_at:
+        return None  # The view predates the message: a new child may be missing.
     # An orchestrator hears only from its children and the broker itself (an
     # orchestrator is never anyone's child): any other sender has been destroyed.
-    return None if row.from_name == "broker" else "destroyed"
+    return "destroyed"
 
 
 def _follow_events(
