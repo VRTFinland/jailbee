@@ -592,6 +592,17 @@ watch(autoFollow, async () => {
     else measureVisibility()
 })
 
+/** How often a live session without a transcript tries to follow it again. */
+const AWAITING_RETRY_MS = 2000
+let awaitingRetry: ReturnType<typeof setTimeout> | null = null
+
+function stopFollowing() {
+    if (awaitingRetry !== null) clearTimeout(awaitingRetry)
+    awaitingRetry = null
+    unfollow?.()
+    unfollow = null
+}
+
 function startFollowing(view: TranscriptView) {
     if (unmounted) return // left before the transcript arrived
     const activeTranscript = transcript.value
@@ -612,6 +623,15 @@ function startFollowing(view: TranscriptView) {
             appendQueue = appendQueue.then(async () => {
                 if (!unmounted && transcript.value === activeTranscript) await onLiveAppend(entries)
             })
+        },
+        // A live session without a transcript is refused until its agent writes
+        // one; follow it again from the start until then.
+        onError: () => {
+            if (!view.awaiting_transcript || unmounted || transcript.value !== activeTranscript) return
+            awaitingRetry = setTimeout(() => {
+                awaitingRetry = null
+                if (!unmounted && transcript.value === activeTranscript) startFollowing(view)
+            }, AWAITING_RETRY_MS)
         }},
     ) ?? null
 }
@@ -619,8 +639,7 @@ function startFollowing(view: TranscriptView) {
 onBeforeUnmount(() => {
     unmounted = true
     chat.reset({sessionChanged: true})
-    unfollow?.()
-    unfollow = null
+    stopFollowing()
 })
 
 function selectJump(target: string) {
@@ -800,8 +819,7 @@ async function load() {
             `/api/repos/${transcriptPath.value}?meta=${mode}`,
         )
         if (mode !== settings.agentContext || sourceSession !== answerSessionKey.value) return // superseded load
-        unfollow?.()
-        unfollow = null
+        stopFollowing()
         details.reset()
         openThinking.value = {}
         // Blocks reused across the reload must be watched again for the new text.
@@ -884,8 +902,7 @@ watch(
     () => settings.agentContext,
     () => {
         // Stop the old-mode appends at once; `load` resubscribes with the new mode.
-        unfollow?.()
-        unfollow = null
+        stopFollowing()
         void load()
     },
 )
@@ -908,7 +925,7 @@ watch(
             <p v-if="error" class="notice ui-notice">{{ error }}</p>
             <p v-else-if="transcript === null" class="muted">Loading…</p>
             <template v-else>
-                <p v-if="transcript.entries.length === 0 && olderStart === 0" class="muted">This session is empty.</p>
+                <p v-if="transcript.entries.length === 0 && olderStart === 0" class="muted">{{ transcript.awaiting_transcript ? 'No messages yet.' : 'This session is empty.' }}</p>
                 <div v-if="olderStart > 0" class="older-entries">
                     <Button class="load-older" variant="text" :disabled="loadingOlder" @click="void loadOlder()">
                         {{ loadingOlder ? "Loading earlier entries…" : olderFailed ? "Earlier entries could not be loaded. Retry" : "Show earlier entries" }}

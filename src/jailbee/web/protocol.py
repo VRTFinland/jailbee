@@ -714,6 +714,9 @@ class TranscriptView(BaseModel):
     zero, and ``before=start`` asks for them."""
     prompts: list[PromptRef] = []
     """Every typed prompt of the session, oldest first; only on the tail page."""
+    awaiting_transcript: bool = False
+    """The session is live but its agent has not written a transcript yet: the
+    view is empty, and a live `Subscribe` succeeds once the transcript exists."""
 
 
 class QuietAggregate(BaseModel):

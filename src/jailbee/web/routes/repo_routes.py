@@ -145,7 +145,10 @@ async def _transcript_view(
     subagent: bool = False,
     parent_session: str | None = None,
     subagent_id: str | None = None,
+    live: tuple[str, str] | None = None,
 ) -> TranscriptView:
+    """One page of a transcript; with ``live`` (agent, session id), a session
+    that is live in the repository but has no transcript yet is an empty view."""
     # Unknown and excluded repositories, agents, sessions and subagents all
     # answer the same 404, so the answer reveals nothing about what exists.
     if not ctx.scope.allows(prefix):
@@ -194,9 +197,33 @@ async def _transcript_view(
         )
 
     view = await run_in_threadpool(build)
+    if view is None and live is not None and await _live_here(ctx, prefix, *live):
+        view = await run_in_threadpool(_awaiting_transcript, ctx, prefix, *live)
     if view is None:
         raise HTTPException(status_code=404, detail="Unknown session")
     return view
+
+
+async def _live_here(ctx: Context, prefix: str, agent: str, session_id: str) -> bool:
+    """Whether the snapshot's agent status names the session live in ``prefix``.
+
+    The caller has already checked the repository's scope."""
+    return (agent, session_id) in live_session_containers(await ctx.snapshot(), prefix)
+
+
+def _awaiting_transcript(ctx: Context, prefix: str, agent: str, session_id: str) -> TranscriptView:
+    """The empty view of a live session whose agent has not written anything yet."""
+    return TranscriptView(
+        session_id=session_id,
+        agent=agent,
+        title="",
+        last_activity=None,
+        models=[],
+        entries=[],
+        agent_state=live_session_state(ctx.hub.latest(), prefix, agent, session_id),
+        chat=chat.availability(ctx, prefix, agent, session_id),
+        awaiting_transcript=True,
+    )
 
 
 @router.get("/api/repos/{prefix}/sessions/{agent}/{session_id}")
@@ -217,6 +244,7 @@ async def session_transcript(
         lambda: ctx.repo_sessions.transcript(prefix, agent, session_id),
         meta,
         Page(before=before, limit=limit, until=until),
+        live=(agent, session_id),
     )
 
 
@@ -287,7 +315,7 @@ async def send_message(
     if ctx.deps.agent_chat:
         await ctx.snapshot()
     found = await run_in_threadpool(ctx.repo_sessions.transcript_exists, prefix, agent, session_id)
-    if not found:
+    if not found and not await _live_here(ctx, prefix, agent, session_id):
         raise HTTPException(status_code=404, detail="Unknown session")
     attachments = []
     if request.headers.get("content-type", "").lower().startswith("multipart/form-data"):
@@ -359,7 +387,18 @@ async def session_summary(
     rows = await run_in_threadpool(ctx.repo_sessions.rows, prefix, [(agent, session_id)])
     row = rows.get((agent, session_id))
     if row is None:
-        raise HTTPException(status_code=404, detail="Unknown session")
+        live = live_session_containers(await ctx.snapshot(), prefix)
+        if (agent, session_id) not in live:
+            raise HTTPException(status_code=404, detail="Unknown session")
+        return SessionView(
+            session_id=session_id,
+            agent=agent,
+            title="",
+            last_activity=None,
+            models=[],
+            container=live[(agent, session_id)],
+            live=True,
+        )
     containers = await run_in_threadpool(
         session_containers, ctx.hub.latest(), prefix, ctx.deps.engine, [row]
     )

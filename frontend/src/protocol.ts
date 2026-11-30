@@ -396,4 +396,7 @@ export interface TranscriptView {
     start?: number
     /** Every typed prompt, oldest first; only on the tail page. */
     prompts?: PromptRef[]
+    /** Live, but its agent has not written a transcript yet: the view is empty
+     * and a subscription succeeds only once the transcript exists. */
+    awaiting_transcript?: boolean
 }
