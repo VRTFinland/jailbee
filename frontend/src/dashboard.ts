@@ -103,6 +103,15 @@ export interface DraftHandlers {
     onAck(clientRevision: number): void
 }
 
+/** Every message-keyed draft of one session (its answer sessions), by message id. */
+export interface SessionDraftHandlers {
+    onDraft(messageId: string, content: string, revision: number): void
+    onAck(messageId: string, clientRevision: number): void
+}
+
+/** One agent session whose message-keyed drafts a view follows. */
+export interface DraftSessionKey {prefix: string; agent: string; session_id: string}
+
 interface Follow {
     key: FollowKey
     offset: number
@@ -116,6 +125,10 @@ function keyId(key: FollowKey): string {
 
 export function draftId(key: DraftKey): string {
     return JSON.stringify([key.prefix, key.agent, key.session_id, key.message_id])
+}
+
+function draftSessionId(key: DraftSessionKey): string {
+    return JSON.stringify([key.prefix, key.agent, key.session_id])
 }
 
 function opensOutput(argv: string[]): boolean {
@@ -205,6 +218,7 @@ export class Dashboard {
     private attention: Omit<QuestionAttention, 'type' | 'v'> | null = null
     private readonly follows = new Map<string, Follow>()
     private readonly drafts = new Map<string, DraftHandlers>()
+    private readonly sessionDrafts = new Map<string, SessionDraftHandlers>()
     private settingsSerial = 0
     private pendingSettings: string | null = null
     private settingsTimeout: ReturnType<typeof setTimeout> | null = null
@@ -290,6 +304,13 @@ export class Dashboard {
         const id = draftId(key)
         this.drafts.set(id, handlers)
         return () => { if (this.drafts.get(id) === handlers) this.drafts.delete(id) }
+    }
+
+    /** Hear every message-keyed draft of a session (and acks of this tab's writes to them). */
+    watchSessionDrafts(session: DraftSessionKey, handlers: SessionDraftHandlers): () => void {
+        const id = draftSessionId(session)
+        this.sessionDrafts.set(id, handlers)
+        return () => { if (this.sessionDrafts.get(id) === handlers) this.sessionDrafts.delete(id) }
     }
 
     /** Send this tab's draft write; false when not connected (the caller keeps it and retries). */
@@ -671,12 +692,18 @@ export class Dashboard {
                 entry.handlers.onAppend(message.entries, message.chat, message.agent_state, message.context)
                 break
             }
-            case "draft":
-                this.drafts.get(draftId(message.key))?.onDraft(message.content, message.revision)
+            case "draft": {
+                const {message_id: messageId} = message.key
+                if (messageId === null) this.drafts.get(draftId(message.key))?.onDraft(message.content, message.revision)
+                else this.sessionDrafts.get(draftSessionId(message.key))?.onDraft(messageId, message.content, message.revision)
                 break
-            case "draft_ack":
-                this.drafts.get(draftId(message.key))?.onAck(message.client_revision)
+            }
+            case "draft_ack": {
+                const {message_id: messageId} = message.key
+                if (messageId === null) this.drafts.get(draftId(message.key))?.onAck(message.client_revision)
+                else this.sessionDrafts.get(draftSessionId(message.key))?.onAck(messageId, message.client_revision)
                 break
+            }
             case "subscribe_error": {
                 const id = keyId(message.key)
                 const entry = this.follows.get(id)

@@ -628,12 +628,19 @@ all source questions in one message. There is no separate summary or answer-page
 pagination. Send failures retain the draft and expose retry and error details on
 the Send control.
 
-Editing an answer creates a draft in this browser, keyed by session and source
-message. Untouched recommendations follow the newest questions automatically.
-Closing the panel or reloading preserves edited drafts when browser storage is
-available. The browser retains at most 100 drafts and completion history for 100
-sessions, with at most 100 dismissed question sets per session. They do
-not sync between devices, and blocked storage falls back to an in-memory draft.
+Editing an answer, or moving to another question, starts an answer session
+keyed by session and source message. Like the message draft, it is shared by
+every browser and device signed in to the dashboard: another device shows the
+same answers, notes and "other" texts and opens the panel at the same question,
+within about half a second. Sending or discarding the answers on any device ends
+the session everywhere and removes the panel's answers from the others. Scroll
+position, whether the composer is expanded and focus stay per device.
+Untouched recommendations follow the newest questions automatically.
+The browser also keeps the answer session in its storage, so closing the panel or
+reloading preserves it and answers chosen while disconnected are sent on
+reconnect. The browser retains at most 100 drafts and completion history for 100
+sessions, with at most 100 dismissed question sets per session; blocked storage
+falls back to an in-memory draft.
 Questionless follow-up replies never hide unanswered questions. Sending a user
 message, including from the terminal, ends the preceding question sets. Sent numbered
 answers in the expected `Q<n>: <choice>` format (with optional notes) render in the
@@ -677,9 +684,9 @@ Without the built app, `jb remote web serve` exits with a message saying so.
 
 The app entry point is served without caching and hashed assets are immutable.
 Long-lived clients compare their build id with the server's WebSocket hello; on a
-mismatch they reload, subject to the reload guard. A composer draft not yet
-stored by the server (or, while disconnected, by browser storage) or an unsent
-answer draft defers the reload and shows a quiet update notice until the draft is
+mismatch they reload, subject to the reload guard. A composer draft or answer
+session not yet stored by the server (or, while disconnected, by browser
+storage) defers the reload and shows a quiet update notice until the draft is
 sent or cleared. This also detects development installs that replace built assets
 without changing the package version. The build id arrives only in the hello, so an
 open tab picks up a new build on its next connection or reconnection, such as

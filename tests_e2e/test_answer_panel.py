@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
-from playwright.sync_api import Locator, Page, Route, expect
+from playwright.sync_api import Browser, Locator, Page, Route, expect
 
 from jailbee.accounts.adapters.base import get_adapter
 from jailbee.agent_status import AgentSummary
@@ -466,3 +466,42 @@ def test_answer_panel_stands_apart_from_the_transcript(
     assert look["border"] == look["variant"], look
     if theme != "eink":
         assert look["background"] != look["page"], look
+
+
+def test_answer_session_continues_on_another_device(
+    page: Page,
+    browser: Browser,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    server, _, incus = open_questions(page, make_server, tmp_path, monkeypatch)
+    phone = page.get_by_role("complementary", name="Answer questions")
+    phone.get_by_role("textbox", name="Answer").fill("Owner team")
+    phone.get_by_role("button", name="Next (Enter)").click()
+    phone.get_by_role("radio", name=re.compile(r"^b\) All at once")).check()
+
+    desk_page = browser.new_context().new_page()
+    log_in_with_pin(desk_page, server.url, server.pin.current)
+    desk_page.evaluate("() => localStorage.setItem('jailbee.composerExpanded', '1')")
+    desk_page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION}")
+    desk = desk_page.get_by_role("complementary", name="Answer questions")
+    # The desk opens at the phone's question with the phone's answers.
+    expect(desk.locator(".question-title")).to_have_attribute(
+        "aria-label", re.compile(r"Show Q12 in conversation")
+    )
+    expect(desk.get_by_role("radio", name=re.compile(r"^b\) All at once"))).to_be_checked()
+    desk.get_by_role("button", name="Previous (Shift+Enter)").click()
+    expect(desk.get_by_role("textbox", name="Answer")).to_have_value("Owner team")
+    # ...and the phone follows the desk to the question it opened.
+    expect(phone.locator(".question-title")).to_have_attribute(
+        "aria-label", re.compile(r"Show Q1 in conversation")
+    )
+
+    # Submitting at the desk ends the answer session on the phone as well.
+    desk.get_by_role("button", name="Next (Enter)").click()
+    desk.get_by_role("button", name=re.compile(r"^Send \(Enter\)")).click()
+    wait_until(lambda: incus.exec_with_input.call_count == 1)
+    assert incus.exec_with_input.call_args.args[2] == "Q1: Owner team\nQ12: b"
+    expect(desk).to_have_count(0)
+    expect(phone).to_have_count(0)

@@ -9,7 +9,7 @@ import Field from "./ui/Field.vue"
 import IconButton from "./ui/IconButton.vue"
 import {focusUnlessCoarseText} from "./ui/focus"
 
-const props = withDefaults(defineProps<{available: boolean, reason?: string, error?: string, sending?: boolean, awaiting?: boolean, status?: string, initialExpanded?: boolean, uploadsEnabled?: boolean, attachments?: File[], maxFiles?: number, maxFileBytes?: number, maxRequestBytes?: number, set?: {questions: (Question & Partial<AnswerStep>)[]} | null, answers?: Answer[], newer?: boolean, answerKey?: string}>(), {initialExpanded: undefined})
+const props = withDefaults(defineProps<{available: boolean, reason?: string, error?: string, sending?: boolean, awaiting?: boolean, status?: string, initialExpanded?: boolean, uploadsEnabled?: boolean, attachments?: File[], maxFiles?: number, maxFileBytes?: number, maxRequestBytes?: number, set?: {questions: (Question & Partial<AnswerStep>)[]} | null, answers?: Answer[], newer?: boolean, answerKey?: string, openQuestion?: string | null}>(), {initialExpanded: undefined, openQuestion: null})
 const errorCleared = ref(false)
 const sendError = computed(() => errorCleared.value || props.sending ? '' : props.error || '')
 const reasonText = computed(() => !props.available ? props.reason || 'Messaging is unavailable' : '')
@@ -30,7 +30,7 @@ const sendDescription = computed(() => !props.available ? props.reason || 'Messa
 watch(() => props.error, () => { errorCleared.value = false })
 watch(() => props.sending, value => { if (value) errorCleared.value = true })
 function editAnswers(value: Answer[]) { errorCleared.value = true; emit('update:answers', value) }
-const emit = defineEmits<{send: [text: string]; "send-answers": [text: string]; "build-answers": []; "update:answers": [value: Answer[]]; "update:attachments": [value: File[]]; show: [index: number]; "answer-visible": [index: number]; discard: []}>()
+const emit = defineEmits<{send: [text: string]; "send-answers": [text: string]; "build-answers": []; "update:answers": [value: Answer[]]; "update:attachments": [value: File[]]; show: [index: number]; "answer-visible": [index: number]; discard: []; "update:openQuestion": [key: string]}>()
 const text = defineModel<string>("draft", {default: ""})
 watch(text, () => { errorCleared.value = true; copyStatus.value = '' })
 const saved = readItem("jailbee.composerExpanded")
@@ -174,8 +174,8 @@ function keydown(event: KeyboardEvent) {
 <template>
     <div ref="root" class="composer" :class="{collapsed: !expanded, answering: expanded && mode === 'answer' && !!set}" @paste="paste" @dragover="$event.preventDefault()" @drop="drop">
         <div class="composer-input">
-            <AnswerPanel ref="answerPanel" embedded v-if="set" v-show="expanded && mode === 'answer'" :visible="expanded && mode === 'answer'" :key="answerKey" :set="set" :answers="answers" :available="available" :busy="sending || awaiting" :error="sendError"
-                @update:answers="editAnswers" @send="emit('build-answers'); emit('send-answers', $event)" @write-message="focusMessage()" @show="emit('show', $event)" @discard="emit('discard')">
+            <AnswerPanel ref="answerPanel" embedded v-if="set" v-show="expanded && mode === 'answer'" :visible="expanded && mode === 'answer'" :key="answerKey" :set="set" :answers="answers" :open-question="openQuestion" :available="available" :busy="sending || awaiting" :error="sendError"
+                @update:answers="editAnswers" @update:open-question="emit('update:openQuestion', $event)" @send="emit('build-answers'); emit('send-answers', $event)" @write-message="focusMessage()" @show="emit('show', $event)" @discard="emit('discard')">
                 <template #header><IconButton icon="collapse-content" target="phone-row" label="Hide composer" @click="toggle(false)" /></template>
                 <template #sets><p v-if="newer" role="status" class="ui-notice">A newer message arrived. These answers still belong to their original questions.</p></template>
             </AnswerPanel>

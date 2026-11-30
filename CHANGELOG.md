@@ -10,12 +10,15 @@ before editing `## Unreleased`.
 
 ### Added
 
-- Web dashboard: a session's message draft is shared between every browser
-  and device signed in to the dashboard. Text typed on one appears on the
-  others within about half a second, and sending (or clearing) the message
-  clears it everywhere. The state service keeps the drafts, so they survive a
-  restart; a draft typed while disconnected stays in the browser and is sent
-  on reconnect ([#202](https://github.com/VRTFinland/jailbee/issues/202)).
+- Web dashboard: a session's message draft and the answer session for its
+  questions (answers, notes and the open question) are shared between every
+  browser and device signed in to the dashboard. Text typed or answers chosen
+  on one appear on the others within about half a second, and another device
+  opens the answer panel at the same question. Sending the message, or
+  submitting or discarding the answers, clears them everywhere. The state
+  service keeps the drafts, so they survive a restart; a draft typed while
+  disconnected stays in the browser and is sent on reconnect
+  ([#202](https://github.com/VRTFinland/jailbee/issues/202)).
 
 - The web dashboard's container action menus (card, container page and the
   session view's Container submenu) group Autostart, Git, PR, Lifecycle (Restart, Stop, Destroy) and Network
