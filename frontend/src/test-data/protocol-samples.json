@@ -1180,10 +1180,13 @@
          {
           "activity_age_seconds": 60.0,
           "agent": "claude",
+          "cache_age_seconds": null,
+          "cache_state": null,
           "context_level": null,
           "context_tokens": null,
           "context_window": null,
           "latest_task": null,
+          "model": null,
           "recent_idle": false,
           "session_id": null,
           "state": "busy"
@@ -1249,10 +1252,13 @@
          {
           "activity_age_seconds": 5400.0,
           "agent": "claude",
+          "cache_age_seconds": null,
+          "cache_state": null,
           "context_level": null,
           "context_tokens": null,
           "context_window": null,
           "latest_task": null,
+          "model": null,
           "recent_idle": false,
           "session_id": null,
           "state": "idle"
@@ -1260,10 +1266,13 @@
          {
           "activity_age_seconds": 120.0,
           "agent": "claude",
+          "cache_age_seconds": null,
+          "cache_state": null,
           "context_level": null,
           "context_tokens": null,
           "context_window": null,
           "latest_task": null,
+          "model": null,
           "recent_idle": false,
           "session_id": null,
           "state": "busy"
@@ -1271,10 +1280,13 @@
          {
           "activity_age_seconds": 240.0,
           "agent": "claude",
+          "cache_age_seconds": null,
+          "cache_state": null,
           "context_level": null,
           "context_tokens": null,
           "context_window": null,
           "latest_task": null,
+          "model": null,
           "recent_idle": true,
           "session_id": null,
           "state": "idle"
@@ -1282,10 +1294,13 @@
          {
           "activity_age_seconds": 360.0,
           "agent": "claude",
+          "cache_age_seconds": null,
+          "cache_state": null,
           "context_level": null,
           "context_tokens": null,
           "context_window": null,
           "latest_task": null,
+          "model": null,
           "recent_idle": false,
           "session_id": null,
           "state": "waiting"
@@ -1293,10 +1308,13 @@
          {
           "activity_age_seconds": 300.0,
           "agent": "claude",
+          "cache_age_seconds": null,
+          "cache_state": null,
           "context_level": null,
           "context_tokens": null,
           "context_window": null,
           "latest_task": null,
+          "model": null,
           "recent_idle": false,
           "session_id": null,
           "state": "shell"
@@ -1304,10 +1322,13 @@
          {
           "activity_age_seconds": 180.0,
           "agent": "claude",
+          "cache_age_seconds": null,
+          "cache_state": null,
           "context_level": null,
           "context_tokens": null,
           "context_window": null,
           "latest_task": null,
+          "model": null,
           "recent_idle": false,
           "session_id": null,
           "state": "error:quota"
@@ -1324,6 +1345,156 @@
        "child_count": 0,
        "depth": 0,
        "name": "work-many",
+       "orchestrator": false,
+       "phase": null,
+       "state": "Running"
+      }
+     ],
+     "prefix": "work"
+    }
+   ],
+   "seq": 1
+  },
+  "cache_sessions": {
+   "columns": [
+    {
+     "header": "NAME",
+     "name": "name"
+    },
+    {
+     "header": "ST",
+     "name": "state"
+    },
+    {
+     "header": "AI",
+     "name": "agent_compact"
+    }
+   ],
+   "filters": {
+    "active": {
+     "aggregate": {
+      "hidden_repositories": 0,
+      "quiet_containers": 0,
+      "stopped": 0
+     },
+     "context": [],
+     "visible": [
+      "work-cache"
+     ]
+    },
+    "running": {
+     "aggregate": {
+      "hidden_repositories": 0,
+      "quiet_containers": 0,
+      "stopped": 0
+     },
+     "context": [],
+     "visible": [
+      "work-cache"
+     ]
+    }
+   },
+   "gathered_at": "2026-11-21T12:00:00Z",
+   "host": null,
+   "repos": [
+    {
+     "containers": [
+      {
+       "agent": "waiting",
+       "agent_recent_idle": null,
+       "card": {
+        "cache_read_tokens": null,
+        "context": null,
+        "cpu": {
+         "limit_cores": null,
+         "load_level": "ok",
+         "percent": null
+        },
+        "fresh_tokens": null,
+        "git": {
+         "ahead": null,
+         "behind": null,
+         "diff": null,
+         "fallback": false,
+         "host_ahead": null,
+         "host_behind": null,
+         "host_ref_label": null,
+         "ref_label": null,
+         "target": null
+        },
+        "history": [
+         {
+          "agent_state": "waiting",
+          "at": "2026-11-21T12:00:00Z",
+          "cpu_percent": null,
+          "fresh_token_delta": null,
+          "fresh_tokens": null,
+          "memory_bytes": null
+         }
+        ],
+        "inbox_unread": null,
+        "memory": {
+         "limit_bytes": null,
+         "load_level": "ok",
+         "used_bytes": null
+        },
+        "network": "strict",
+        "pr": null,
+        "sessions": [
+         {
+          "activity_age_seconds": 252.0,
+          "agent": "claude",
+          "cache_age_seconds": 252.0,
+          "cache_state": "cooling",
+          "context_level": null,
+          "context_tokens": null,
+          "context_window": null,
+          "latest_task": null,
+          "model": "claude-opus-4-1-20250805",
+          "recent_idle": false,
+          "session_id": "cooling",
+          "state": "waiting"
+         },
+         {
+          "activity_age_seconds": 2400.0,
+          "agent": "claude",
+          "cache_age_seconds": 2400.0,
+          "cache_state": "cold",
+          "context_level": null,
+          "context_tokens": null,
+          "context_window": null,
+          "latest_task": null,
+          "model": "claude-sonnet-4-5-20250929",
+          "recent_idle": false,
+          "session_id": "cold",
+          "state": "idle"
+         },
+         {
+          "activity_age_seconds": 60.0,
+          "agent": "claude",
+          "cache_age_seconds": 60.0,
+          "cache_state": "warm",
+          "context_level": null,
+          "context_tokens": null,
+          "context_window": null,
+          "latest_task": null,
+          "model": "gpt-5",
+          "recent_idle": false,
+          "session_id": "warm",
+          "state": "busy"
+         }
+        ],
+        "warnings": []
+       },
+       "cells": [
+        "cache",
+        "▶",
+        "◆ 4m ● 1m ○ 40m"
+       ],
+       "child": null,
+       "child_count": 0,
+       "depth": 0,
+       "name": "work-cache",
        "orchestrator": false,
        "phase": null,
        "state": "Running"

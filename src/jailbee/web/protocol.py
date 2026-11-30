@@ -416,6 +416,10 @@ class CardSession(BaseModel):
     # An idle session whose last real event is within the terminal dashboard's
     # recent-idle window: its card pill is drawn bright instead of dim.
     recent_idle: bool = False
+    # The prompt cache (`dashboard.prompt_cache`): None without a real event.
+    cache_state: Literal["warm", "cooling", "cold"] | None = None
+    cache_age_seconds: float | None = None
+    model: str | None = None
 
 
 class CardCPU(BaseModel):
