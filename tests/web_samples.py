@@ -430,9 +430,7 @@ def front_pages() -> dict[str, Any]:
         repo_group(
             "work",
             container("work-base", "work", configured_mounts=("docs", "ssh")),
-            container(
-                "work-loose", "work", network="loose", loose_until=START + 42 * m
-            ),
+            container("work-loose", "work", network="loose", loose_until=START + 42 * m),
             container("work-open", "work", network="loose"),
             container(
                 "work-mounts",
