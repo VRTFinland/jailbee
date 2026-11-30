@@ -338,6 +338,8 @@ class AgentActivity:
     api_error: AgentApiError | None = None
     """The API error the latest turn ended in, while no progress followed it;
     None for an agent whose adapter does not detect them."""
+    model: str | None = None
+    """The model id of the latest real reply; None when unknown (TTL falls back)."""
 
 
 @dataclass(frozen=True)
