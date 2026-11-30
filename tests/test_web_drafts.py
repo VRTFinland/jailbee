@@ -247,9 +247,7 @@ def test_an_answer_session_reaches_the_other_device_and_a_submit_clears_both(cli
 
 
 @pytest.mark.timeout(10)
-def test_a_message_draft_and_an_answer_session_of_one_session_are_separate(
-    client, factory
-) -> None:
+def test_a_message_draft_and_an_answer_session_of_one_session_are_separate(client, factory) -> None:
     with connect(client) as phone, connect(client) as desk:
         subscribe(phone)
         subscribe(desk)
