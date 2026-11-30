@@ -1,6 +1,7 @@
 import {config, flushPromises, mount} from "@vue/test-utils"
 config.global.stubs.DialogPortal = {template: "<slot />"}
 import {afterEach, describe, expect, it, vi} from "vitest"
+import {PROTOCOL_VERSION} from '../protocol'
 import {DASHBOARD, Dashboard} from "../dashboard"
 import ActionQueue from "./ActionQueue.vue"
 import type {ActionEntry, PendingCommandQuestion, UserNotification} from "../protocol"
@@ -104,6 +105,33 @@ describe("Notification sheet", () => {
         await flushPromises()
         await panel().get('[aria-label="Dismiss git pull child-1"]').trigger('click')
         expect(sent.at(-1)).toMatchObject({type: 'dismiss_actions', entry_id: 3})
+    })
+
+    it("removes a dismissed row at once, before any server reply, and restores it when the dismissal is refused", async () => {
+        const {panel, titles, sent, dashboard} = sheet()
+        await flushPromises()
+        await panel().get('[aria-label="Dismiss git pull child-1"]').trigger('click')
+        await flushPromises()
+        expect(titles()).not.toContain('git pull child-1')
+        const request = sent.at(-1) as {request_id: string}
+        // The server refuses: the row returns and the refusal is listed.
+        ;(dashboard as unknown as {handle(message: unknown): void}).handle({type: 'action_rejected', v: PROTOCOL_VERSION, request_id: request.request_id, reason: 'Still busy'})
+        await flushPromises()
+        expect(titles()).toContain('git pull child-1')
+        expect(titles()).toContain('Action refused')
+    })
+
+    it("dismisses from the output dialog the same instant", async () => {
+        const {wrapper, dashboard} = sheet()
+        await flushPromises()
+        dashboard.state.activeAction = 2
+        dashboard.state.questionQueueOpen = false
+        await flushPromises()
+        const output = wrapper.get('[role="dialog"][aria-label="Action output"]')
+        await output.get('[aria-label="Dismiss fork review-2"]').trigger('click')
+        await flushPromises()
+        expect(dashboard.state.pendingDismiss).toContain('entry:2')
+        expect(wrapper.find('[role="dialog"][aria-label="Action output"]').exists()).toBe(false)
     })
 
     it("keeps an awaiting entry's log beside its Answer", async () => {

@@ -16,7 +16,7 @@ import {notificationTarget} from '../browserNotifications'
 import type {UserNotification} from '../protocol'
 const dashboard = useDashboard()
 const router = useRouter()
-const entries = computed(() => dashboard?.state.actionEntries ?? [])
+const entries = computed(() => (dashboard?.state.actionEntries ?? []).filter(e => !dashboard?.state.pendingDismiss.includes(`entry:${e.entry_id}`)))
 // The notification sheet: one row per queue entry, question or unresolved
 // notice, filtered by chip; a row's action answers its question, opens its log
 // in the output dialog below (expanded, with Dismiss) or opens a notice's item.

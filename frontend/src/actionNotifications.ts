@@ -44,6 +44,8 @@ export interface NotificationSources {
     commandQuestions?: PendingCommandQuestion[]
     actionNotice?: string | null
     notifications?: UserNotification[]
+    /** Row keys dismissed here and not yet confirmed by the server: not listed. */
+    pendingDismiss?: string[]
 }
 
 const ORDER: NotificationKind[] = ['question', 'waiting', 'running', 'failed', 'done', 'message']
@@ -104,9 +106,11 @@ export function notificationRows(entries: ActionEntry[], questions: PendingComma
  *  menu button and the tab count. Without actions only notices are listed. */
 export function dashboardNotificationRows(state: NotificationSources): NotificationRow[] {
     const notices = state.notifications ?? []
-    return state.actionsDisabled
+    const rows = state.actionsDisabled
         ? notificationRows([], [], null, notices)
         : notificationRows(state.actionEntries ?? [], state.commandQuestions ?? [], state.actionNotice ?? null, notices)
+    const hidden = state.pendingDismiss ?? []
+    return hidden.length ? rows.filter(row => !hidden.includes(row.key)) : rows
 }
 
 /** The tab count: every listed row still waiting for the user, i.e. all but running work. */

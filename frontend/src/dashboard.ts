@@ -74,6 +74,8 @@ export interface DashboardState {
     questionSending: boolean
     /** The last request the server refused, until dismissed in the notification sheet. */
     actionNotice: string | null
+    /** Rows (`NotificationRow.key`) dismissed here whose removal the server has not confirmed: hidden at once, back if the request fails. */
+    pendingDismiss: string[]
     activeAction: number | null
     expandedActions: Record<number, boolean>
     view: FrontPageView | null
@@ -136,6 +138,7 @@ export class Dashboard {
         seenNotifications: [],
         questionSending: false,
         actionNotice: null,
+        pendingDismiss: [],
         activeAction: null,
         expandedActions: {},
         view: null,
@@ -197,6 +200,8 @@ export class Dashboard {
     private settingsTimeout: ReturnType<typeof setTimeout> | null = null
     private detailsSerial = 0
     private readonly details = new Map<string, (details: ContainerDetailsView | null, error?: string) => void>()
+    /** Dismiss request id -> the row it hides until the server answers. */
+    private readonly dismissRows = new Map<string, string>()
     private unauthorized: () => void = () => {}
     private setupMode: () => void = () => {}
 
@@ -238,6 +243,8 @@ export class Dashboard {
     stop(): void {
         this.active = false
         this.state.notifications = []
+        this.state.pendingDismiss = []
+        this.dismissRows.clear()
         this.state.notificationsSynced = false
         this.notificationSettingsEpoch++
         this.notificationSettingsLoad = null
@@ -393,8 +400,24 @@ export class Dashboard {
         this.socket?.send({type: 'notification_visibility', v: PROTOCOL_VERSION, visible})
     }
 
+    /** Hide `row` now; a refused or dropped request brings it back. */
+    private hideRow(row: string): void {
+        if (!this.state.pendingDismiss.includes(row)) this.state.pendingDismiss.push(row)
+    }
+
+    private restoreRow(row: string): void {
+        this.state.pendingDismiss = this.state.pendingDismiss.filter(key => key !== row)
+    }
+
+    /** The server's lists no longer hold these rows: the dismissal is confirmed. */
+    private settleDismissals(present: (row: string) => boolean | null): void {
+        this.state.pendingDismiss = this.state.pendingDismiss.filter(row => present(row) !== false)
+    }
+
     resolveNotification(key: string): void {
-        this.socket?.send({type: 'resolve_notification', v: PROTOCOL_VERSION, key})
+        const row = `notice:${key}`
+        this.hideRow(row)
+        if (!this.sendUserRequest({type: 'resolve_notification', v: PROTOCOL_VERSION, key})) this.restoreRow(row)
     }
 
     dismissSessionQuestions(prefix: string, agent: string, session: string, sources: string[]): void {
@@ -409,7 +432,15 @@ export class Dashboard {
     dismissActions(entry_id?: number): void {
         const request_id = `dismiss-${++this.actionSerial}`
         this.actionRequests.add(request_id)
-        this.sendUserRequest({type: 'dismiss_actions', v: PROTOCOL_VERSION, request_id, ...(entry_id === undefined ? {} : {entry_id})})
+        const row = entry_id === undefined ? null : `entry:${entry_id}`
+        if (row) {
+            this.hideRow(row)
+            this.dismissRows.set(request_id, row)
+        }
+        if (!this.sendUserRequest({type: 'dismiss_actions', v: PROTOCOL_VERSION, request_id, ...(entry_id === undefined ? {} : {entry_id})}) && row) {
+            this.dismissRows.delete(request_id)
+            this.restoreRow(row)
+        }
     }
 
     actionOrigin(entry: ActionEntry): string {
@@ -513,6 +544,7 @@ export class Dashboard {
         switch (message.type) {
             case 'notifications':
                 this.state.notifications = message.entries
+                this.settleDismissals(row => row.startsWith('notice:') ? message.entries.some(n => !n.resolved && `notice:${n.key}` === row) : null)
                 this.state.notificationsSynced = true
                 break
             case 'action_view': {
@@ -568,7 +600,12 @@ export class Dashboard {
                 // An agent session request's refusal is shown by the page that sent it.
                 const agentSession = this.agentSessionReplies.get(message.request_id)
                 if (agentSession) agentSession({reason: message.reason})
-                else if (this.actionRequests.has(message.request_id)) this.state.actionNotice = message.reason
+                else if (this.actionRequests.has(message.request_id)) {
+                    this.state.actionNotice = message.reason
+                    const row = this.dismissRows.get(message.request_id)
+                    if (row) this.restoreRow(row)
+                }
+                this.dismissRows.delete(message.request_id)
                 break
             }
             case 'action_output':
@@ -583,6 +620,7 @@ export class Dashboard {
                 break
             case "action_state":
                 this.state.actionEntries = message.entries
+                this.settleDismissals(row => row.startsWith('entry:') ? message.entries.some(e => `entry:${e.entry_id}` === row) : null)
                 if (!message.entries.some(entry => entry.entry_id === this.state.activeAction)) this.state.activeAction = null
                 for (const id of Object.keys(this.state.expandedActions)) {
                     if (!message.entries.some(entry => entry.entry_id === Number(id))) delete this.state.expandedActions[Number(id)]
@@ -608,6 +646,9 @@ export class Dashboard {
             }
             case "hello":
                 this.state.notifications = []
+                // A request sent before a reconnect may never be answered: show its row again.
+                this.state.pendingDismiss = []
+                this.dismissRows.clear()
                 this.rootsVersion++
                 this.rootsLoaded = false
                 void this.loadFileRoots()
