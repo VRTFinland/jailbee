@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import ContainerActions from "../components/ContainerActions.vue"
 import TitleBar from "../components/TitleBar.vue"
 import {computed, nextTick, ref, watch} from "vue"
 import {useRoute, useRouter} from "vue-router"
@@ -9,9 +8,11 @@ import Button from "../components/ui/Button.vue"
 import IconButton from "../components/ui/IconButton.vue"
 import Field from "../components/ui/Field.vue"
 import ListRow from "../components/ui/ListRow.vue"
+import Menu from "../components/ui/Menu.vue"
 import StatusChip from "../components/ui/StatusChip.vue"
 import Switch from "../components/ui/Switch.vue"
 import {useSessionList} from "../composables/useSessionList"
+import {useAgentSessionStart} from "../composables/useAgentSessionStart"
 import {sessionStatus} from "../components/ui/status"
 import {useDashboard} from "../dashboard"
 import {usePager} from "../composables/usePager"
@@ -54,6 +55,21 @@ watch(search, (value, _previous, onCleanup) => {
     onCleanup(() => window.clearTimeout(timer))
 })
 const historyFailed = ref(false)
+const {start: startSession, starting, notice: startNotice} = useAgentSessionStart(() => name.value)
+const newSession = computed(() => live.value?.new_session ?? null)
+const newSessionLabel = computed(() => newSession.value?.effective ? `New session (${newSession.value.effective})` : "New session")
+const otherAgents = computed(() => (newSession.value?.agents ?? []).map(agent => ({value: agent, label: `New session with ${agent}`})))
+function openSession(agent: string | null = null) {
+    void startSession({agent})
+}
+/** Whether Resume reopens `session`: an ended session of an agent the server can resume. */
+function canResume(session: ContainerSession): boolean {
+    return !session.live && (newSession.value?.resumable ?? []).includes(session.agent)
+}
+/** Resume an ended session with the container's effective runner, which runs its agent. */
+function resumeSession(session: ContainerSession) {
+    void startSession({sessionId: session.session_id})
+}
 const error = ref<string | null>(null)
 /** Live sessions first: they come from the snapshot and render at once. The
  * history is a request of its own and joins the list when it arrives. */
@@ -151,7 +167,7 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
 
 <template>
     <div>
-        <TitleBar @readable-top="readableTop = $event" :title="name" :crumbs="crumbs"><ContainerActions :name="name" /></TitleBar>
+        <TitleBar @readable-top="readableTop = $event" :title="name" :crumbs="crumbs" context="container" :container="name" />
         <div class="page">
             <IconButton v-if="fileRoot" icon="folder" :disabled="fileRoot.state !== 'Running' || !fileRoot.path" :label="fileRoot.state !== 'Running' ? 'Browse files (container stopped)' : !fileRoot.path ? 'Browse files (repository directory unavailable)' : 'Browse files'" @click="openFiles" />
             <p v-if="info?.child" class="parent">
@@ -175,6 +191,14 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
                 </ul>
             </section>
             <h2>Sessions</h2>
+            <div v-if="newSession" class="new-session">
+                <Button variant="tonal" icon="add" :aria-label="newSessionLabel" :disabled="starting" @click="openSession()">New session</Button>
+                <Menu v-if="otherAgents.length" label="New session with another agent" :items="otherAgents" @select="openSession($event)">
+                    <template #trigger><IconButton icon="expand" label="New session with another agent" :disabled="starting" /></template>
+                </Menu>
+                <span v-if="starting" class="muted" role="status">Starting the agent…</span>
+            </div>
+            <p v-if="startNotice" class="notice ui-notice" role="status">{{ startNotice }}</p>
             <label class="session-filter">
                 <Switch v-model="liveOnly" label="Live only" />
                 <span>Live only</span>
@@ -194,8 +218,9 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
                     class="session" :data-live="s.live" :link-label="sessionLinkLabel(s)" wrap
                     :to="{name: 'session', params: {prefix: live.repo, agent: s.agent, sessionId: s.session_id}}">
                     <template #title><span class="title">{{ s.title || "Untitled session" }}</span></template>
-                    <template #trailing v-if="sessionStatus(s)">
-                        <StatusChip v-bind="sessionStatus(s)!" />
+                    <template #trailing v-if="sessionStatus(s) || canResume(s)">
+                        <StatusChip v-if="sessionStatus(s)" v-bind="sessionStatus(s)!" />
+                        <IconButton v-if="canResume(s)" icon="history" :label="`Resume ${s.title || 'Untitled session'}`" :disabled="starting" @click="resumeSession(s)" />
                     </template>
                     <template #secondary>
                         <span class="meta">
@@ -233,6 +258,13 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
 }
 .muted {
     color: var(--md-on-surface-variant);
+}
+.new-session {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--md-space-8);
+    margin-block-end: var(--md-space-16);
 }
 .session-filter {
     display: flex;

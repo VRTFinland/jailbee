@@ -6,7 +6,7 @@ import {settings} from "../settings"
 import logo from "../assets/jailbee-mark.png"
 import type {RouteLocationRaw} from "vue-router"
 
-const props = defineProps<{container?: string | null; title: string; crumbs?: {label: string; to: RouteLocationRaw}[]; context?: "containers" | "session" | null; session?: {agent: string; models: string[]; id: string} | null; followCount?: number; followAttention?: boolean; canJumpToEnd?: boolean}>()
+const props = defineProps<{container?: string | null; title: string; crumbs?: {label: string; to: RouteLocationRaw}[]; context?: "containers" | "container" | "session" | null; session?: {agent: string; models: string[]; id: string} | null; followCount?: number; followAttention?: boolean; canJumpToEnd?: boolean}>()
 const emit = defineEmits<{"readable-top": [bottom: number]; "jump-to-end": []}>()
 const bar = ref<HTMLElement | null>(null)
 // The logo is the home link and stands for the "JailBee" breadcrumb and title.

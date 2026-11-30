@@ -75,7 +75,19 @@ transcript to its list never jumps back; reloading the list starts a new visit.
 
 A container page shows its live sessions as soon as they are known (they come
 from the state service's snapshot) and keeps them at the top, independently of
-history paging or search. Earlier sessions are recorded and attributed, newest
+history paging or search. A live session whose agent has not written a
+transcript yet opens as an empty session with a working message field; its
+transcript appears there once the agent writes it.
+
+**New session** above the list starts the container's effective agent in a new
+tmux window (`jailbee agent open`); the menu beside it starts another runner
+(`claude`, or `claude-jb` where LiteLLM serves profiles). **Resume** on a
+session that is not live reopens it with the effective agent
+(`agent open --resume`). The page then waits for the session to go live and
+opens it. The control is a dedicated request,
+not a generic action menu item: the server builds the command itself and checks
+it against `remote.web` like any other action, and shows the control only where
+that check passes and the container is running. Earlier sessions are recorded and attributed, newest
 first, and fetched separately in pages of 20. **Previous** and **Next** buttons
 work in both normal and e-ink display profiles; there is no infinite scroll.
 If history shrinks while browsing, the list returns to and fetches the last valid page.
@@ -309,11 +321,12 @@ explains the switch; the container menu then offers only **Files** and **Session
 `orchestration` unlocks still apply. There is no free-form web command line.
 
 Open a container card's action menu, or right-click it on desktop, to start a
-permitted action. The container page has the same menu in its title row. The
-menu opens with **Files**, **Sessions** and **Outbox**, then the **Git** and
-**Pull request** sections, the **Network** and **More** submenus (snapshots,
-services, mounts, orchestration, autostart, rename, credential group, base
-branch), and Restart, Stop and Destroy last. In a session or chat,
+permitted action. On the container page the single title bar menu starts with a **Container** submenu holding the same actions. The
+menu opens with **Files**, **Sessions** and **Outbox**, then the **Git**, **PR**
+and **Network** submenus, grouped as in the terminal dashboard (a leaf the
+terminal leaves ungrouped, such as Fork, stays in the menu itself), the **More**
+submenu (snapshots, services, mounts, orchestration, autostart, rename,
+credential group), and Restart, Stop and Destroy last. In a session or chat,
 the ⋮ menu also has a **Container** submenu with the same grouping; it uses the
 card menu's server-owned actions, confirmations and execution path for the
 session's container, and offers only its browser views (Files, Sessions) under a

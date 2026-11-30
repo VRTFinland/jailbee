@@ -148,6 +148,7 @@ export function transcriptView(entries: RenderedEntry[], overrides: Partial<Tran
     return {
         agent: "claude",
         agent_state: null,
+        awaiting_transcript: false,
         chat: {available: false, code: "no_live_session", message: "No live session"},
         entries,
         last_activity: entries.at(-1)?.timestamp ?? null,

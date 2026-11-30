@@ -277,7 +277,7 @@ speculatively.
 |---|---|
 | `jailbee agent use [PROFILE[/MODEL]] [--clear]` | Write `agents.default_runner` to the repo's host-local config (`claude/opus` = plain Claude, other profile = `claude-jb` on it; model optional), validated against the LiteLLM config, then resync `claude-jb`'s default profile in running containers. `--clear` removes it. Allowed in a restricted remote SSH session. |
 | `jailbee agent use [PROFILE[/MODEL]] --container NAME [--clear]` | Set or remove one container's own runner label (outranks the repo default at its next autostart; running sessions untouched). Without an argument the picker starts with a "repo default" row. |
-| `jailbee agent open [NAME]` | Start the effective agent in a new tmux window of a running container. |
+| `jailbee agent open [NAME] [--agent claude\|claude-jb] [--resume SESSION_ID]` | Start the effective agent, or the `--agent` runner, in a new tmux window of a running container; `--resume` reopens that session. |
 | `jailbee agent say [NAME] [TEXT] [--session ID]` | Send a user turn to a live Claude tmux session; use `-` as TEXT to read stdin. If Claude is waiting at a terminal dialog, sending is refused with `waiting_at_dialog` and `The agent is waiting at a dialog in the terminal; answer it there first.` No paste or Enter is sent, and the command exits nonzero. Busy Claude queues the turn. A paste joins real text already typed in the terminal, while Claude replaces its ghost suggestion. |
 | `jailbee agent show` | Effective default runner and its source (`local`/`repo`/`global`/`legacy`); lists containers whose own runner label overrides it. Host-only. |
 

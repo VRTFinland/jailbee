@@ -38,6 +38,7 @@ from tests.web_fakes import (
     FakeSourceFactory,
     commands_disabled_web_config,
     container,
+    flat_items,
     repo_group,
     snapshot_of,
 )
@@ -376,7 +377,7 @@ def protocol(home: Path) -> dict[str, Any]:
     # Menu item ids are random per connection; the label names an item stably.
     groups = [menus.get("containers"), menus.get("repositories"), {"": menus.get("global_actions")}]
     for items in (items for group in groups for items in (group or {}).values()):
-        for item in items or []:
+        for item in flat_items(items or []):
             item["id"] = item["label"]
     return {
         "hello": hello,

@@ -112,10 +112,14 @@ A **container override** changes one container only, for its next session:
 jailbee agent use claude/haiku --container my-branch
 jailbee agent use --container my-branch --clear   # follow the repo default again
 jailbee agent open my-branch                      # start the effective agent now
+jailbee agent open my-branch --agent claude-jb    # start that runner instead
+jailbee agent open my-branch --resume SESSION_ID  # reopen an earlier session
 ```
 
 `agent open` starts it in a new tmux window of a running container right away
-and leaves running agent windows alone. With an override set, an initial
+and leaves running agent windows alone. `--agent claude` or `--agent claude-jb`
+picks the runner for this window only, and `--resume` reopens an earlier session
+in it. With an override set, an initial
 `--prompt` and `service refresh` go to `claude` whatever `primary_agent` says.
 
 In the terminal dashboard the same choices are menu entries: the repo menu's

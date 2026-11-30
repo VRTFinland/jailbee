@@ -242,7 +242,7 @@ def _agent_label(cfg: Config, runner: Runner | None) -> str | None:
 
     A legacy value is parenthesised: no runner is set, so the picker marks no row current.
     """
-    from jailbee.dashboard.agent_choice import runner_label
+    from jailbee.dashboard.agent_choice import legacy_label, runner_label
 
     if runner is not None:
         return runner_label(runner)
@@ -251,9 +251,9 @@ def _agent_label(cfg: Config, runner: Runner | None) -> str | None:
 
     if litellm_autostart_on(cfg):
         profile = cfg.litellm_view().config.default_profile
-        return f"({profile})" if profile else None
+        return legacy_label(profile) if profile else None
     name = primary_agent(cfg).name
-    return f"({name})" if name else None
+    return legacy_label(name) if name else None
 
 
 @dataclass(frozen=True)

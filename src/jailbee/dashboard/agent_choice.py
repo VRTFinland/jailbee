@@ -37,6 +37,29 @@ def runner_label(runner: Runner) -> str:
     return f"{profile}/{model}" if model else str(profile)
 
 
+def legacy_label(name: str) -> str:
+    """The label of a legacy launch (no runner set): ``(codex)``, ``(grok)``.
+
+    Parenthesised so the picker marks no row current.
+    """
+    return f"({name})"
+
+
+def label_profile(label: str) -> tuple[str, bool]:
+    """The profile a :func:`runner_label` or :func:`legacy_label` names, and
+    whether the label is a legacy one."""
+    legacy = label.startswith("(") and label.endswith(")")
+    body = label[1:-1] if legacy else label
+    return body.partition("/")[0], legacy
+
+
+def runner_agents(litellm_enabled: bool) -> tuple[str, ...]:
+    """The runners an agent may be started with: `claude-jb` runs only through LiteLLM."""
+    from jailbee.orchestration.runner_model import RUNNER_AGENTS
+
+    return tuple(a for a in RUNNER_AGENTS if a == PLAIN or litellm_enabled)
+
+
 def profile_options(
     offered: Mapping[str, Sequence[str]], current: str | None, *, repo_default: bool = False
 ) -> list[Option[str]]:

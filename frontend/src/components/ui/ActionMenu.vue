@@ -6,10 +6,10 @@ import {computed} from "vue"
 import IconButton from "./IconButton.vue"
 import Menu from "./Menu.vue"
 import {actionMenuEntries} from "./menuTree"
-import type {ActionMenuItem, MenuSection} from "../../protocol"
+import type {ActionMenuEntry, ActionMenuItem, MenuSection} from "../../protocol"
 
 export type {ActionMenuItem}
-const props = defineProps<{label: string; items: ActionMenuItem[]; sections?: MenuSection[]}>()
+const props = defineProps<{label: string; items: ActionMenuEntry[]; sections?: MenuSection[]}>()
 defineEmits<{select: [id: string]}>()
 const open = defineModel<boolean>("open", {default: false})
 const entries = computed(() => actionMenuEntries(props.items, props.sections))

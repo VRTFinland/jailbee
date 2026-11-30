@@ -10,6 +10,13 @@ before editing `## Unreleased`.
 
 ### Added
 
+- The web dashboard's container action menus (card, container page and the
+  session view's Container submenu) group Git, PR and Network actions into
+  submenus the way the terminal dashboard does. A container's page has one
+  three-dot title bar menu, which starts with a **Container** submenu holding
+  those actions, instead of a separate container actions button. With this and
+  the container page's New session and Resume requests, the browser and server
+  speak protocol version 28 and ship together.
 - `jailbee git fetch`, `checkout`, `pull` and `merge`, and the orchestration
   import, warn when an incoming superproject commit records a submodule commit
   the host does not hold on a ref — typically one rebased or amended after the
@@ -436,7 +443,8 @@ before editing `## Unreleased`.
   One container can override the repo default: `jailbee agent use PROFILE[/MODEL] --container NAME`
   sets its own runner label (`--clear` returns it to the repo default) and applies to its
   next session only; `jailbee agent open [NAME]` starts the effective agent in a new tmux
-  window of a running container now. The container menu has `Agent for this container…`
+  window of a running container now (`--agent claude|claude-jb` picks the runner for that
+  window, `--resume SESSION_ID` reopens an earlier session). The container menu has `Agent for this container…`
   (key `i`, with a "repo default" row) and `Open a new agent window now` (key `Y`), and the
   context card says whether the agent comes from the container or the repo default; a
   default that autostart skips (`claude-jb` with LiteLLM off) is not shown or opened
@@ -561,7 +569,11 @@ before editing `## Unreleased`.
   search, including in the e-ink profile; shrinking history returns to the last
   valid page. A container's history also lists sessions run while no dashboard
   was open, attributed by the branch, directory and time each started
-  ([#152](https://github.com/VRTFinland/jailbee/issues/152)). Session
+  ([#152](https://github.com/VRTFinland/jailbee/issues/152)). A container page
+  starts a **New session** (the effective agent, or another runner from its
+  menu) in a new tmux window, or **Resume**s an ended one, where the web action
+  policy allows `agent open`, then opens it once live; a live session opens writable before its agent has
+  written a transcript ([#197](https://github.com/VRTFinland/jailbee/issues/197)). Session
   titles and connection notices stay visible while reading. One jump button
   offers **Latest answer**, **Scroll to bottom** or **New messages** as needed,
   stays hidden at the transcript's end and aligns answer starts below the header.

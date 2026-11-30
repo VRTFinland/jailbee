@@ -27,68 +27,93 @@
      "section": "Open"
     },
     {
-     "danger": false,
-     "icon": "git-pull",
-     "id": "Send commits to host (git pull)",
-     "label": "Send commits to host (git pull)",
-     "section": "Git"
+     "icon": "git",
+     "items": [
+      {
+       "danger": false,
+       "icon": "git-pull",
+       "id": "Send commits to host (git pull)",
+       "label": "Send commits to host (git pull)",
+       "section": ""
+      },
+      {
+       "danger": false,
+       "icon": "git-update",
+       "id": "Update from base (git push)",
+       "label": "Update from base (git push)",
+       "section": ""
+      },
+      {
+       "danger": false,
+       "icon": "git-diff",
+       "id": "Show diff (git diff)",
+       "label": "Show diff (git diff)",
+       "section": ""
+      },
+      {
+       "danger": false,
+       "icon": "git-merge",
+       "id": "Merge into…",
+       "label": "Merge into…",
+       "section": ""
+      },
+      {
+       "danger": false,
+       "icon": "git-retarget",
+       "id": "Change base branch (git retarget)",
+       "label": "Change base branch (git retarget)",
+       "section": ""
+      }
+     ],
+     "label": "Git"
     },
     {
-     "danger": false,
-     "icon": "git-update",
-     "id": "Update from base (git push)",
-     "label": "Update from base (git push)",
-     "section": "Git"
+     "icon": "pull-request",
+     "items": [
+      {
+       "danger": false,
+       "icon": "pr-push",
+       "id": "Create/update PR",
+       "label": "Create/update PR",
+       "section": ""
+      },
+      {
+       "danger": false,
+       "icon": "pr-bind",
+       "id": "Bind to PR…",
+       "label": "Bind to PR…",
+       "section": ""
+      }
+     ],
+     "label": "PR"
+    },
+    {
+     "icon": "network",
+     "items": [
+      {
+       "danger": false,
+       "icon": "egress",
+       "id": "Egress…",
+       "label": "Egress…",
+       "section": "",
+       "view": "egress"
+      }
+     ],
+     "label": "Network"
     },
     {
      "danger": false,
      "icon": "git-merge",
      "id": "Update and merge from base (git push --merge)",
      "label": "Update and merge from base (git push --merge)",
-     "section": "Git"
-    },
-    {
-     "danger": false,
-     "icon": "git-diff",
-     "id": "Show diff (git diff)",
-     "label": "Show diff (git diff)",
-     "section": "Git"
-    },
-    {
-     "danger": false,
-     "icon": "git-merge",
-     "id": "Merge into…",
-     "label": "Merge into…",
-     "section": "Git"
+     "section": ""
     },
     {
      "danger": false,
      "icon": "fork",
      "id": "Fork…",
      "label": "Fork…",
-     "section": "Git"
-    },
-    {
-     "danger": false,
-     "icon": "pr-push",
-     "id": "Create/update PR",
-     "label": "Create/update PR",
-     "section": "PR"
-    },
-    {
-     "danger": false,
-     "icon": "pr-bind",
-     "id": "Bind to PR…",
-     "label": "Bind to PR…",
-     "section": "PR"
-    },
-    {
-     "danger": false,
-     "icon": "egress",
-     "id": "Egress…",
-     "label": "Egress…",
-     "section": "Network",
-     "view": "egress"
+     "section": ""
     },
     {
      "danger": false,
@@ -137,13 +162,6 @@
      "icon": "rename",
      "id": "Rename…",
      "label": "Rename…",
-     "section": "More/Settings"
-    },
-    {
-     "danger": false,
-     "icon": "git-retarget",
-     "id": "Change base branch (git retarget)",
-     "label": "Change base branch (git retarget)",
      "section": "More/Settings"
     },
     {
@@ -407,7 +425,7 @@
    }
   ],
   "type": "action_menus",
-  "v": 26
+  "v": 28
  },
  "action_state": {
   "entries": [
@@ -429,12 +447,13 @@
    }
   ],
   "type": "action_state",
-  "v": 26
+  "v": 28
  },
  "answers": {
   "content_blocks": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "no_live_session",
@@ -509,6 +528,7 @@
   "long_question": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "no_live_session",
@@ -565,6 +585,7 @@
   "malformed_latest": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "no_live_session",
@@ -621,6 +642,7 @@
   "no_questions_latest": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "no_live_session",
@@ -677,6 +699,7 @@
   "one_question": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "no_live_session",
@@ -733,6 +756,7 @@
   "questions": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "no_live_session",
@@ -789,6 +813,7 @@
   "shared_message": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "no_live_session",
@@ -862,6 +887,7 @@
   "shared_message_tool": {
    "agent": "claude",
    "agent_state": null,
+   "awaiting_transcript": false,
    "chat": {
     "available": false,
     "code": "no_live_session",
@@ -946,7 +972,7 @@
  },
  "front_page": {
   "type": "front_page",
-  "v": 26,
+  "v": 28,
   "view": {
    "columns": [
     {
@@ -1455,11 +1481,12 @@
    "max_files": 10,
    "max_request_mib": 50
   },
-  "v": 26
+  "v": 28
  },
  "transcript": {
   "agent": "claude",
   "agent_state": null,
+  "awaiting_transcript": false,
   "chat": {
    "available": false,
    "code": "no_live_session",

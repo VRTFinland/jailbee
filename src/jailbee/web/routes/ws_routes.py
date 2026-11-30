@@ -19,6 +19,7 @@ from starlette.concurrency import run_in_threadpool
 
 from jailbee.web import assets, card_settings
 from jailbee.web.actions import BrowserActions
+from jailbee.web.agent_sessions import open_agent_session
 from jailbee.web.auth import SessionInfo, token_hash
 from jailbee.web.context import WebContext
 from jailbee.web.deps import anonymous_session, get_context
@@ -44,6 +45,7 @@ from jailbee.web.protocol import (
     GetCardSettings,
     HistorySample,
     NotificationVisibility,
+    OpenAgentSession,
     ProtocolError,
     QuestionAttention,
     QuestionResolved,
@@ -331,6 +333,11 @@ async def _receive(
                         await outbox.send(await run_in_threadpool(actions.run_bulk, message))
                     else:
                         await outbox.send(await run_in_threadpool(actions.bulk_menu, message))
+                elif isinstance(message, OpenAgentSession):
+                    if not await authorized():
+                        return
+                    actions.choosing()
+                    await outbox.send(await run_in_threadpool(open_agent_session, actions, message))
                 elif isinstance(message, (GetActionMenus, RunMenuItem)):
                     if not await authorized():
                         return

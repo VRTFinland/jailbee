@@ -45,7 +45,10 @@ from jailbee.state_service.protocol import UserNotification
 # 25 adds disabled menu items, Files/Sessions container view items, and container
 #    view items in a commands-disabled menu.
 # 26 adds the card sync variant to the card settings.
-PROTOCOL_VERSION = 26
+# 27 groups container action menu items: an item is a leaf or a labelled group of leaves.
+# 28 adds the open_agent_session request (New session, Resume) and
+#    TranscriptView.awaiting_transcript.
+PROTOCOL_VERSION = 28
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -145,6 +148,18 @@ class RunMenuItem(_Message):
     item_id: str = Field(min_length=1, max_length=128)
 
 
+class OpenAgentSession(_Message):
+    """Start an agent in a new tmux window of a container: New session, or
+    Resume with ``session_id``. The server builds the `jailbee agent open`
+    command line itself and checks it like any web action (ADR 0006)."""
+
+    type: Literal["open_agent_session"] = "open_agent_session"
+    request_id: str = Field(min_length=1, max_length=128)
+    container: str = Field(min_length=1, max_length=128)
+    agent: str | None = Field(default=None, max_length=64)
+    session_id: str | None = Field(default=None, max_length=128)
+
+
 class GetBulkActions(_Message):
     type: Literal["get_bulk_actions"] = "get_bulk_actions"
     request_id: str = Field(min_length=1, max_length=128)
@@ -173,8 +188,8 @@ class DismissActions(_Message):
 class ActionMenus(_Message):
     type: Literal["action_menus"] = "action_menus"
     disabled: bool
-    containers: dict[str, list[dict[str, str | bool]]] | None = None
-    repositories: dict[str, list[dict[str, str | bool]]] | None = None
+    containers: dict[str, list[dict[str, Any]]] | None = None
+    repositories: dict[str, list[dict[str, Any]]] | None = None
     global_actions: list[dict[str, str | bool]] | None = None
     sections: list[dict[str, str]] | None = None
 
@@ -296,7 +311,8 @@ ClientMessage = Annotated[
     | NotificationVisibility
     | GetBulkActions
     | RunBulkAction
-    | RunMenuItem,
+    | RunMenuItem
+    | OpenAgentSession,
     Field(discriminator="type"),
 ]
 """Every client message type."""
@@ -319,6 +335,7 @@ _CLIENT: TypeAdapter[
     | GetBulkActions
     | RunBulkAction
     | RunMenuItem
+    | OpenAgentSession
 ] = TypeAdapter(ClientMessage)
 
 
@@ -342,6 +359,7 @@ def decode_client(
     | GetBulkActions
     | RunBulkAction
     | RunMenuItem
+    | OpenAgentSession
 ):
     try:
         return _CLIENT.validate_json(text)
@@ -714,6 +732,9 @@ class TranscriptView(BaseModel):
     zero, and ``before=start`` asks for them."""
     prompts: list[PromptRef] = []
     """Every typed prompt of the session, oldest first; only on the tail page."""
+    awaiting_transcript: bool = False
+    """The session is live but its agent has not written a transcript yet: the
+    view is empty, and a live `Subscribe` succeeds once the transcript exists."""
 
 
 class QuietAggregate(BaseModel):

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import secrets
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -22,6 +22,8 @@ from jailbee.dashboard.bulk import (
 from jailbee.dashboard.commands import check_dashboard_command, dashboard_action_argv
 from jailbee.dashboard.menus import (
     ATTACH_VERBS,
+    MenuGroup,
+    MenuItem,
     actions_for_container,
     global_action_argv,
     global_menu_actions,
@@ -36,8 +38,10 @@ from jailbee.web import auth_admin
 from jailbee.web.menu_layout import (
     DANGER_VERBS,
     FILES_VERB,
+    GROUP_ICONS,
     SESSIONS_VERB,
     global_section,
+    grouped,
     icon_key,
     ordered,
     ordered_global,
@@ -73,6 +77,17 @@ def _on_loop(fn: Callable[..., None], *args: Any) -> None:
         anyio.from_thread.run_sync(fn, *args)
     else:
         fn(*args)
+
+
+def _container_section(verb: str) -> str:
+    """A container leaf's section; the groups the terminal nests are not sections here.
+
+    A leaf of a section named like a terminal group (`GROUP_ICONS`: Git, PR,
+    Network) that the terminal leaves ungrouped (Fork, say) sits at the menu's
+    top level rather than under a heading of the same name as a group.
+    """
+    path = section(verb)
+    return "" if path in GROUP_ICONS else path
 
 
 class BrowserActions:
@@ -171,11 +186,22 @@ class BrowserActions:
         def wire(
             kind: str,
             name: str,
-            leaves: list[tuple[str, str]],
+            leaves: Sequence[MenuItem],
             disabled: frozenset[str] = frozenset(),
-        ) -> list[dict[str, str | bool]]:
-            items: list[dict[str, str | bool]] = []
-            for label, verb in leaves:
+        ) -> list[dict[str, Any]]:
+            items: list[dict[str, Any]] = []
+            for entry in leaves:
+                if isinstance(entry, MenuGroup):
+                    group_label = entry.label.removesuffix(" →")
+                    nested = wire(kind, name, list(entry.actions), disabled)
+                    for leaf in nested:
+                        leaf["section"] = ""
+                    group: dict[str, Any] = {"label": group_label, "items": nested}
+                    if group_label in GROUP_ICONS:
+                        group["icon"] = GROUP_ICONS[group_label]
+                    items.append(group)
+                    continue
+                label, verb = entry
                 key = (kind, name, verb)
                 live.add(key)
                 item_id = self.ids.setdefault(key, secrets.token_urlsafe(18))
@@ -183,7 +209,7 @@ class BrowserActions:
                     "id": item_id,
                     "label": label,
                     "section": (
-                        section(verb)
+                        _container_section(verb)
                         if kind == "container"
                         else repository_section(verb)
                         if kind == "repository"
@@ -214,7 +240,12 @@ class BrowserActions:
         # keeps them even when commands are disabled or none is allowed.
         available = {} if commands_disabled else self.available()
         containers = {
-            name: wire("container", name, ordered([*views, *available.get(name, [])]), disabled)
+            name: wire(
+                "container",
+                name,
+                grouped(ordered([*views, *available.get(name, [])])),
+                disabled,
+            )
             for name, (views, disabled) in self.view_leaves().items()
         }
         repositories = {
@@ -489,36 +520,15 @@ class BrowserActions:
                 )
             ):
                 raise ValueError(reply.error or "Rule no longer removable; refresh this view")
-            # Scope/policy must still hold after the state-service read.
+            # Scope/policy must still hold after the state-service read
+            # (`start_command` checks the policy again).
             if group not in self.view_groups():
                 raise ValueError("Repository scope changed")
-            check_dashboard_command(
-                argv,
-                self.ctx.deps.action_policy.policy,
-                transport="web",
-                excluded_prefixes=self.ctx.scope.excluded,
+            return self.start_command(
+                message.request_id, argv, target=name, root=group.repo_root, prefix=group.prefix
             )
-            entry_id = secrets.randbelow(2**52 - 1) + 1
-            egress = RunAction(
-                entry_id,
-                argv,
-                group.repo_root,
-                name,
-                self.device,
-                "web",
-                group.repo_root,
-                group.prefix,
-                excluded_prefixes=sorted(self.ctx.scope.excluded),
-                owner_id=self.ctx.hub.source.dashboard_id,
-            )
-            self._start(
-                message.request_id, [entry_id], lambda: self.ctx.hub.source.run_action(egress)
-            )
-            self.audit("action_run", " ".join(argv))
-            return ActionStarted(request_id=message.request_id, entry_id=entry_id)
         except (ValueError, RouteError, RuntimeError, OSError) as exc:
-            self.audit("action_refused", str(exc))
-            return ActionRejected(request_id=message.request_id, reason=str(exc))
+            return self.refused(message.request_id, exc)
 
     def run(self, message: RunMenuItem) -> ActionStarted | ActionRejected:
         if message.item_id in self.egress_choices:
@@ -574,33 +584,49 @@ class BrowserActions:
                     argv = (
                         commands[verb][1] if verb in commands else dashboard_action_argv(verb, name)
                     )
-            check_dashboard_command(
-                argv,
-                self.ctx.deps.action_policy.policy,
-                transport="web",
-                excluded_prefixes=self.ctx.scope.excluded,
+            return self.start_command(
+                message.request_id, argv, target=name, root=root, prefix=prefix
             )
-            entry_id = secrets.randbelow(2**52 - 1) + 1
-            request = RunAction(
-                entry_id,
-                argv,
-                root,
-                name,
-                self.device,
-                "web",
-                root,
-                prefix,
-                excluded_prefixes=sorted(self.ctx.scope.excluded),
-                owner_id=self.ctx.hub.source.dashboard_id,
-            )
-            self._start(
-                message.request_id, [entry_id], lambda: self.ctx.hub.source.run_action(request)
-            )
-            self.audit("action_run", " ".join(argv))
-            return ActionStarted(request_id=message.request_id, entry_id=entry_id)
         except (ValueError, RouteError, RuntimeError, OSError) as exc:
-            self.audit("action_refused", str(exc))
-            return ActionRejected(request_id=message.request_id, reason=str(exc))
+            return self.refused(message.request_id, exc)
+
+    def start_command(
+        self, request_id: str, argv: list[str], *, target: str, root: str, prefix: str
+    ) -> ActionStarted:
+        """Check ``argv`` against the web policy, then run it on the action runner.
+
+        ``target`` names the run (a container, a repository or ``Host``), run
+        from ``root`` in the repository ``prefix``. Audited as `action_run`;
+        a refusal raises (`RouteError`, or the runner's `RuntimeError`/`OSError`)
+        for the caller to answer with :meth:`refused`.
+        """
+        check_dashboard_command(
+            argv,
+            self.ctx.deps.action_policy.policy,
+            transport="web",
+            excluded_prefixes=self.ctx.scope.excluded,
+        )
+        entry_id = secrets.randbelow(2**52 - 1) + 1
+        request = RunAction(
+            entry_id=entry_id,
+            argv=argv,
+            cwd=root,
+            target=target,
+            origin=self.device,
+            transport="web",
+            repo_root=root,
+            prefix=prefix,
+            excluded_prefixes=sorted(self.ctx.scope.excluded),
+            owner_id=self.ctx.hub.source.dashboard_id,
+        )
+        self._start(request_id, [entry_id], lambda: self.ctx.hub.source.run_action(request))
+        self.audit("action_run", " ".join(argv))
+        return ActionStarted(request_id=request_id, entry_id=entry_id)
+
+    def refused(self, request_id: str, exc: Exception) -> ActionRejected:
+        """The audited refusal of a request, with the exception's text as its reason."""
+        self.audit("action_refused", str(exc))
+        return ActionRejected(request_id=request_id, reason=str(exc))
 
     def bulk_plans(self, targets: list[str]) -> list[BulkAction]:
         snapshot = self.ctx.hub.latest()

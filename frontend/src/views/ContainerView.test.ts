@@ -502,6 +502,16 @@ describe("ContainerView", () => {
     })
 })
 
+async function openContainerSubmenu(wrapper: ReturnType<typeof mount>) {
+    await wrapper.get('header [aria-haspopup="dialog"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-action="container-actions"]').trigger('click')
+    await flushPromises()
+}
+async function pressRow(wrapper: ReturnType<typeof mount>, label: string) {
+    await wrapper.findAll('[role="dialog"] button').find(button => button.text().trim() === label)!.trigger('click')
+    await flushPromises()
+}
 
 it('opens scoped egress rules from the container menu and sends remove/add without forms', async () => {
     updateSettings({liveSessionsOnly: false, openOnlyLiveSession: false})
@@ -514,14 +524,9 @@ it('opens scoped egress rules from the container menu and sends remove/add witho
         'alpha-1': [{id: 'egress', label: 'Egress…', section: 'Network', danger: false, view: 'egress'}],
     }})
     const {wrapper} = await mountContainer(serve(), dashboard)
-    await wrapper.get('header [aria-label="Actions for alpha-1"]').trigger('click')
-    await flushPromises()
-    const network = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent?.includes('Network'))!
-    network.click()
-    await flushPromises()
-    const egress = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent?.includes('Egress'))!
-    egress.click()
-    await flushPromises()
+    await openContainerSubmenu(wrapper)
+    await pressRow(wrapper, 'Network')
+    await pressRow(wrapper, 'Egress…')
     const request = sent.find(m => m.type === 'get_action_view')!
     expect(request).toMatchObject({view: 'egress', name: 'alpha-1'})
     const remove = {id: 'remove-extra', label: 'Remove', section: 'Network', danger: false}
@@ -551,42 +556,13 @@ it('opens scoped egress rules from the container menu and sends remove/add witho
     expect(sent.at(-1)).toMatchObject({type: 'run_menu_item', item_id: 'remove-extra'})
     await flushPromises()
     expect(wrapper.find('[aria-label="Egress for alpha-1"]').exists()).toBe(false)
-    await wrapper.get('header [aria-label="Actions for alpha-1"]').trigger('click')
-    await flushPromises()
-    ;[...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent?.includes('Network'))!.click()
-    await flushPromises()
-    ;[...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent?.includes('Egress'))!.click()
-    await flushPromises()
+    await openContainerSubmenu(wrapper)
+    await pressRow(wrapper, 'Network')
+    await pressRow(wrapper, 'Egress…')
     const next = sent.filter(m => m.type === 'get_action_view').at(-1)!
     handlers.onMessage({type: 'action_view', v: PROTOCOL_VERSION, request_id: next.request_id, error: null, rows: [], add})
     await flushPromises()
     await wrapper.get('[aria-label="Egress for alpha-1"]').findAll('button').find(button => button.text() === 'Add rule')!.trigger('click')
     expect(sent.at(-1)).toMatchObject({type: 'run_menu_item', item_id: 'add-rule'})
-    wrapper.unmount()
-})
-
-it("offers the same opaque restart action in the container title row", async () => {
-    updateSettings({liveSessionsOnly: false, openOnlyLiveSession: false})
-    let handlers!: SocketHandlers
-    const send = vi.fn()
-    const dashboard = new Dashboard(h => {
-        handlers = h
-        return {start() {}, stop() {}, send}
-    })
-    dashboard.start()
-    handlers.onMessage({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, sections: MENU_SECTIONS, containers: {
-        "alpha-1": [{id: "restart-title", label: "Restart", section: "Lifecycle", danger: false}],
-    }})
-    const {wrapper} = await mountContainer(serve(), dashboard)
-    await wrapper.get('header [aria-label="Actions for alpha-1"]').trigger("click")
-    await flushPromises()
-    const item = document.querySelector<HTMLElement>('[role="menuitem"]')
-        ?? wrapper.find('[role="menuitem"]').element as HTMLElement
-    item.click()
-    await flushPromises()
-    expect(send).toHaveBeenCalledWith(expect.objectContaining({type: "run_menu_item", item_id: "restart-title"}))
-    handlers.onMessage({type: "action_menus", v: PROTOCOL_VERSION, disabled: true})
-    await flushPromises()
-    expect(wrapper.find('[aria-label="Actions for alpha-1"]').exists()).toBe(false)
     wrapper.unmount()
 })
