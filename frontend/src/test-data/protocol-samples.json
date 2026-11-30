@@ -1021,6 +1021,7 @@
     }
    },
    "gathered_at": "2026-11-21T12:00:00Z",
+   "host": null,
    "repos": [
     {
      "containers": [
@@ -1130,6 +1131,7 @@
     }
    },
    "gathered_at": "2026-11-21T12:00:00Z",
+   "host": null,
    "repos": [
     {
      "containers": [
@@ -1360,6 +1362,7 @@
     }
    },
    "gathered_at": "2026-11-21T12:00:00Z",
+   "host": null,
    "repos": [
     {
      "containers": [],
@@ -1415,6 +1418,7 @@
     }
    },
    "gathered_at": "2026-11-21T12:00:00Z",
+   "host": null,
    "repos": [
     {
      "containers": [
@@ -1542,6 +1546,81 @@
    ],
    "seq": 1
   },
+  "host_bar": {
+   "columns": [
+    {
+     "header": "NAME",
+     "name": "name"
+    }
+   ],
+   "filters": {
+    "active": {
+     "aggregate": {
+      "hidden_repositories": 0,
+      "quiet_containers": 0,
+      "stopped": 0
+     },
+     "context": [],
+     "visible": []
+    },
+    "running": {
+     "aggregate": {
+      "hidden_repositories": 0,
+      "quiet_containers": 0,
+      "stopped": 0
+     },
+     "context": [],
+     "visible": []
+    }
+   },
+   "gathered_at": "2026-11-21T12:00:00Z",
+   "host": {
+    "segments": [
+     {
+      "fraction": 0.875,
+      "kind": "mem",
+      "label": "Mem",
+      "level": "warn",
+      "short": "88%",
+      "text": "14.0G/16.0G"
+     },
+     {
+      "fraction": 0.0,
+      "kind": "swap",
+      "label": "Swap",
+      "level": "ok",
+      "short": "0%",
+      "text": "0B/4.0G"
+     },
+     {
+      "fraction": null,
+      "kind": "load",
+      "label": "Load",
+      "level": "ok",
+      "short": "5.00",
+      "text": "5.00 / 8 CPU"
+     },
+     {
+      "fraction": 0.97,
+      "kind": "pool",
+      "label": "Pool",
+      "level": "crit",
+      "short": "97%",
+      "text": "97.0G/100.0G"
+     },
+     {
+      "fraction": 0.25,
+      "kind": "root",
+      "label": "/",
+      "level": "ok",
+      "short": "25%",
+      "text": "50.0G/200.0G"
+     }
+    ]
+   },
+   "repos": [],
+   "seq": 1
+  },
   "none": {
    "columns": [
     {
@@ -1570,6 +1649,7 @@
     }
    },
    "gathered_at": "2026-11-21T12:00:00Z",
+   "host": null,
    "repos": [],
    "seq": 1
   },
@@ -1607,6 +1687,7 @@
     }
    },
    "gathered_at": "2026-11-21T12:00:00Z",
+   "host": null,
    "repos": [
     {
      "containers": [
