@@ -88,7 +88,8 @@ from jailbee.update_check import UpdateNotice
 # 61 carries web-specific mount eligibility separately from SSH mount roots.
 # 62 adds explicit sequential/parallel action batch execution.
 # 63 adds persisted user notifications and session question-set observations.
-PROTOCOL = 63
+# 64 adds shared web message drafts: DraftUpdate and Drafts.
+PROTOCOL = 64
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
@@ -245,6 +246,51 @@ class Notifications:
 
 
 @dataclass(frozen=True)
+class DraftKey:
+    """Which draft: a session's free message (``message_id`` None), or another
+    draft of that session named by ``message_id`` (such as an answer session)."""
+
+    prefix: str
+    agent: str
+    session_id: str
+    message_id: str | None = None
+
+
+@dataclass(frozen=True)
+class Draft:
+    """A stored draft. ``revision`` is the service's write order, increasing over
+    all drafts; ``origin`` and ``client_revision`` name the write that made it.
+    Empty ``content`` is a cleared draft, kept a while so every client hears of it."""
+
+    key: DraftKey
+    content: str
+    revision: int
+    origin: str
+    client_revision: int
+    updated_at: datetime
+
+
+@dataclass(frozen=True)
+class DraftUpdate:
+    """Replace a draft's content (opaque text; empty clears it)."""
+
+    key: DraftKey
+    content: str
+    origin: str
+    client_revision: int
+
+
+@dataclass(frozen=True)
+class Drafts:
+    """In-scope draft changes. ``full`` replaces the client's whole draft state
+    (sent on connect); otherwise ``entries`` changed and ``removed`` were pruned."""
+
+    entries: list[Draft]
+    removed: list[DraftKey] = field(default_factory=list)
+    full: bool = False
+
+
+@dataclass(frozen=True)
 class RunAction:
     entry_id: int
     argv: list[str]
@@ -368,6 +414,8 @@ Message = (
     | GatherError
     | Notifications
     | ResolveNotification
+    | DraftUpdate
+    | Drafts
     | ContainerDetailsQuery
     | ContainerDetailsReply
     | ActionViewQuery
@@ -412,6 +460,8 @@ _NAMES: dict[type[Any], str] = {
     GatherError: "error",
     Notifications: "notifications",
     ResolveNotification: "resolve_notification",
+    DraftUpdate: "draft_update",
+    Drafts: "drafts",
     ContainerDetailsQuery: "container_details_query",
     ContainerDetailsReply: "container_details_reply",
     ActionViewQuery: "action_view_query",

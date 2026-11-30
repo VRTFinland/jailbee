@@ -45,6 +45,8 @@ from jailbee.state_service.protocol import (
     ContainerDetailsReply,
     DismissAction,
     Drain,
+    Drafts,
+    DraftUpdate,
     Hello,
     Notifications,
     ProtocolError,
@@ -66,7 +68,12 @@ if TYPE_CHECKING:
     from jailbee.dashboard.runner import ActionCancellation, Spawner
     from jailbee.incus import Incus
     from jailbee.state_service.gatherer import Gatherer
-    from jailbee.state_service.protocol import ResourceSample, UserNotification
+    from jailbee.state_service.protocol import (
+        Draft,
+        DraftKey,
+        ResourceSample,
+        UserNotification,
+    )
     from jailbee.state_service.service_probe import ServiceProbe
 
 log = logging.getLogger(__name__)
@@ -132,6 +139,10 @@ class StateServer:
         from jailbee.db.notifications import load_cursors
 
         self._notification_cursors = load_cursors(engine) if engine else {}
+        from jailbee.db.drafts import load as load_drafts
+        from jailbee.state_service.drafts import DraftStore
+
+        self.drafts = DraftStore(load_drafts(engine) if engine else ())
         self._view_incus = view_incus
         self._action_spawn = action_spawn
         self._engine = engine
@@ -243,6 +254,8 @@ class StateServer:
                     from jailbee.state_service.child_notifications import observe_reports
 
                     changed = self.notifications.observe(result)
+                    if removed := self.drafts.observe(result):
+                        await self._drafts_changed([], removed)
                     reports, cursors = await asyncio.to_thread(
                         observe_reports, result, dict(self._notification_cursors)
                     )
@@ -318,6 +331,43 @@ class StateServer:
             return self._in_scope(action, client)
         return client.transport == "none" and not client.excluded_prefixes
 
+    def _draft_visible(self, client: _Client, prefix: str) -> bool:
+        """A draft is as visible as its repository: never under an excluded
+        prefix, and for a client scoped to a directory only for a gathered
+        repository inside it."""
+        if prefix in client.excluded_prefixes:
+            return False
+        if client.cwd_root is None:
+            return True
+        groups = self._latest.groups if self._latest else []
+        return any(
+            group.prefix == prefix
+            and group.repo_root is not None
+            and Path(group.repo_root).is_relative_to(client.cwd_root)
+            for group in groups
+        )
+
+    def _draft_state(self, client: _Client) -> Drafts:
+        return Drafts(
+            [d for d in self.drafts.entries.values() if self._draft_visible(client, d.key.prefix)],
+            full=True,
+        )
+
+    async def _drafts_changed(self, changed: list[Draft], removed: list[DraftKey]) -> None:
+        """Persist a draft change, then send it to every client that may see it."""
+        if self._engine is not None:
+            from jailbee.db.drafts import save
+
+            try:
+                await self._write(save, self._engine, changed, removed)
+            except Exception:
+                log.exception("Could not persist message drafts")
+        for recipient in list(self._clients):
+            entries = [d for d in changed if self._draft_visible(recipient, d.key.prefix)]
+            gone = [key for key in removed if self._draft_visible(recipient, key.prefix)]
+            if entries or gone:
+                self._send_action(recipient, Drafts(entries, gone))
+
     def _card_history(self, groups: list[RepoGroup]) -> dict[str, list[ResourceSample]]:
         return {
             info.name: self._history.card_samples(info.name, info.uuid)
@@ -392,6 +442,7 @@ class StateServer:
                 # Always, even empty: a frontend treats this first replay as
                 # history already seen, and only later changes as new.
                 writer.write(encode(self._notification_state(client)))
+                writer.write(encode(self._draft_state(client)))
                 if self._latest is not None:
                     writer.write(encode(self._latest))
                     await writer.drain()
@@ -423,6 +474,11 @@ class StateServer:
                     ):
                         if self.notifications.resolve(message.key):
                             await self.publish_notifications()
+                elif isinstance(message, DraftUpdate):
+                    if self._draft_visible(client, message.key.prefix):
+                        draft, evicted = self.drafts.update(message, datetime.now(UTC))
+                        if draft is not None:
+                            await self._drafts_changed([draft], evicted)
                 elif isinstance(message, ActionViewQuery):
                     reply = await asyncio.to_thread(self._read_action_view, client, message)
                     writer.write(encode(reply))
@@ -1067,7 +1123,8 @@ class StateServer:
         | ActionSyncEnd
         | ActionQuestion
         | ActionQuestionResolved
-        | Notifications,
+        | Notifications
+        | Drafts,
         *,
         replay: bool = False,
     ) -> bool:

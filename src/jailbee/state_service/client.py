@@ -46,6 +46,10 @@ from jailbee.state_service.protocol import (
     ContainerDetailsReply,
     DismissAction,
     Drain,
+    Draft,
+    DraftKey,
+    Drafts,
+    DraftUpdate,
     GatherError,
     Hello,
     Message,
@@ -76,6 +80,8 @@ BACKOFF_SECONDS: tuple[float, ...] = (1.0, 2.0, 4.0, 8.0, 10.0)
 SETTLE_SECONDS = 8.0
 """How long the service gathers fast after `StateClient.refresh`."""
 DISCONNECTED = "state service disconnected — reconnecting"
+MAX_DRAFT_ACKS = 4096
+"""Remembered (draft, origin) acknowledgements; the oldest are forgotten first."""
 
 
 def spawn_server() -> None:
@@ -157,6 +163,8 @@ class StateClient:
         self._latest: Snapshot | None = None
         self._notifications: dict[str, UserNotification] = {}
         self._notifications_synced = False
+        self._drafts: dict[DraftKey, Draft] | None = None
+        self._draft_acks: dict[tuple[DraftKey, str], int] = {}
         self._action_entries: dict[int, ActionEntry] = {}
         self._action_questions: dict[int, ActionQuestion] = {}
         self._replay_questions: dict[int, ActionQuestion] | None = None
@@ -239,6 +247,26 @@ class StateClient:
         """Current service-produced notifications, keyed by source identity."""
         with self._lock:
             return self._notifications.copy()
+
+    def drafts(self) -> dict[DraftKey, Draft] | None:
+        """The shared drafts in scope; None until this connection's replay arrived."""
+        with self._lock:
+            return None if self._drafts is None else self._drafts.copy()
+
+    def draft_ack(self, key: DraftKey, origin: str) -> int | None:
+        """The newest client revision of ``origin`` the service stored for ``key``.
+
+        Every write is seen here, even one a later write replaced before the
+        dashboard looked, so a writer always learns its own write was stored.
+        """
+        with self._lock:
+            return self._draft_acks.get((key, origin))
+
+    def update_draft(self, update: DraftUpdate) -> None:
+        with self._lock:
+            if self._sock is None:
+                raise StateServiceUnavailable("state service disconnected")
+            self._sock.sendall(encode(update))
 
     def container_details(self, name: str, timeout: float = 5.0) -> ContainerDetailsReply:
         """One correlated query, never retained as client state after return."""
@@ -428,6 +456,7 @@ class StateClient:
                 self._connection_generation += 1
                 self._action_synced = False
                 self._notifications_synced = False
+                self._drafts = None
                 # Replayed under the lock, so a concurrent `set_active` lands
                 # wholly before this send (and is what we replay) or after it.
                 if not self._active:
@@ -467,6 +496,24 @@ class StateClient:
             with self._lock:
                 self._notifications = {entry.key: entry for entry in message.entries}
                 self._notifications_synced = True
+            self._notify()
+            return False
+        if isinstance(message, Drafts):
+            with self._lock:
+                # A change may come before the connection's full replay, which holds it.
+                drafts = {} if message.full else self._drafts
+                for key in message.removed:
+                    if drafts is not None:
+                        drafts.pop(key, None)
+                for draft in message.entries:
+                    if drafts is not None:
+                        drafts[draft.key] = draft
+                    ack = (draft.key, draft.origin)
+                    self._draft_acks.pop(ack, None)  # re-inserted as the newest
+                    self._draft_acks[ack] = draft.client_revision
+                while len(self._draft_acks) > MAX_DRAFT_ACKS:
+                    del self._draft_acks[next(iter(self._draft_acks))]
+                self._drafts = drafts
             self._notify()
             return False
         if isinstance(message, ActionViewReply):
