@@ -95,13 +95,20 @@ def connect(client: tuple[TestClient, str]) -> Iterator[WebSocketTestSession]:
         yield ws
 
 
-def key(session: str = SESSION, prefix: str = "alpha") -> dict[str, Any]:
-    return {"prefix": prefix, "agent": "claude", "session_id": session, "message_id": None}
+def key(
+    session: str = SESSION, prefix: str = "alpha", message: str | None = None
+) -> dict[str, Any]:
+    return {"prefix": prefix, "agent": "claude", "session_id": session, "message_id": message}
 
 
 def subscribe(ws: WebSocketTestSession, session: str = SESSION) -> None:
     follow = {"prefix": "alpha", "agent": "claude", "session_id": session}
     ws.send_json({"type": "subscribe", "v": PROTOCOL_VERSION, "key": follow, "offset": 0})
+
+
+def unsubscribe(ws: WebSocketTestSession, session: str = SESSION) -> None:
+    follow = {"prefix": "alpha", "agent": "claude", "session_id": session}
+    ws.send_json({"type": "unsubscribe", "v": PROTOCOL_VERSION, "key": follow})
 
 
 def write(ws: WebSocketTestSession, content: str, revision: int, **target: Any) -> None:
@@ -216,3 +223,129 @@ def test_a_write_the_service_could_not_take_is_retried(client, factory) -> None:
             lambda: [u.content for u in factory.drafts.updates] == ["offline at the service"]
         )
         assert next_of(phone, "draft_ack")["client_revision"] == 1
+
+
+ANSWERS = json.dumps(
+    {"sourceText": "Q12", "answers": [{"value": "a", "note": "canary first"}], "open": 12}
+)
+
+
+@pytest.mark.timeout(10)
+def test_an_answer_session_reaches_the_other_device_and_a_submit_clears_both(client) -> None:
+    with connect(client) as phone, connect(client) as desk:
+        subscribe(phone)
+        subscribe(desk)
+        draft(phone)
+        draft(desk)
+        write(phone, ANSWERS, 1, message="m-12")
+        assert next_of(phone, "draft_ack", "draft")["key"] == key(message="m-12")
+        assert draft(desk) == (key(message="m-12"), ANSWERS)
+        # Submitting (or discarding) on the desk is an empty update: the phone hears the clear.
+        write(desk, "", 1, message="m-12")
+        assert next_of(desk, "draft_ack", "draft")["type"] == "draft_ack"
+        assert draft(phone) == (key(message="m-12"), "")
+
+
+@pytest.mark.timeout(10)
+def test_a_message_draft_and_an_answer_session_of_one_session_are_separate(
+    client, factory
+) -> None:
+    with connect(client) as phone, connect(client) as desk:
+        subscribe(phone)
+        subscribe(desk)
+        draft(desk)
+        write(phone, "free text", 1)
+        assert draft(desk) == (key(), "free text")
+        write(phone, ANSWERS, 2, message="m-12")
+        assert draft(desk) == (key(message="m-12"), ANSWERS)
+        write(phone, "", 3, message="m-12")
+        assert draft(desk) == (key(message="m-12"), "")
+        # Each write stored once, though the receive and push tasks both flush.
+        assert [update.content for update in factory.drafts.updates] == ["free text", ANSWERS, ""]
+    with connect(client) as laptop:
+        subscribe(laptop)
+        shown = {json.dumps(k, sort_keys=True): c for k, c in (draft(laptop), draft(laptop))}
+        assert shown == {
+            json.dumps(key(), sort_keys=True): "free text",
+            json.dumps(key(message="m-12"), sort_keys=True): "",
+        }
+
+
+@pytest.mark.timeout(10)
+def test_resubscribing_without_a_push_in_between_shows_the_current_draft_again(
+    client, factory
+) -> None:
+    with connect(client) as phone, connect(client) as desk:
+        subscribe(phone)
+        subscribe(desk)
+        draft(phone)
+        draft(desk)
+        write(phone, "first", 1)
+        assert draft(desk) == (key(), "first")
+        # Pushes find nothing while the service is unsynced: A -> B -> A happens
+        # within the connection with no draft push between the steps.
+        factory.only.drafts_synced = False
+        unsubscribe(desk)
+        subscribe(desk, OTHER)
+        unsubscribe(desk, OTHER)
+        subscribe(desk)
+        next_of(desk, "append")
+        factory.only.drafts_synced = True
+        factory.push(snapshot("alpha-one"))
+        # The re-subscribed session's draft comes again, ahead of the first
+        # front page the same wake sends.
+        message = next_of(desk, "draft", "front_page")
+        assert (message["type"], message.get("key"), message.get("content")) == (
+            "draft",
+            key(),
+            "first",
+        )
+
+
+def test_a_write_is_stored_once_while_the_push_task_flushes_too() -> None:
+    """The receive task's flush and the push task's flush overlap: the write
+    the first one is still storing must not be stored again by the second."""
+    import asyncio
+    import threading
+    from types import SimpleNamespace
+
+    from jailbee.web.protocol import DraftUpdate as WireUpdate
+    from jailbee.web.ws_drafts import ConnectionDrafts
+
+    storing = threading.Event()
+    release = threading.Event()
+    stored: list[str] = []
+
+    def update_draft(update: DraftUpdate) -> None:
+        storing.set()
+        release.wait(5)
+        stored.append(update.content)
+
+    source = SimpleNamespace(
+        update_draft=update_draft, drafts=lambda: {}, draft_ack=lambda key, origin: None
+    )
+    ctx = SimpleNamespace(
+        hub=SimpleNamespace(connected=True, source=source),
+        scope=SimpleNamespace(allows=lambda prefix: True),
+    )
+    follows = SimpleNamespace(sessions=lambda: set())
+    subscriber = SimpleNamespace(notify=lambda: None)
+
+    async def send(message: Any) -> None:
+        pass
+
+    async def scenario() -> None:
+        # Duck-typed stand-ins for the web context, follows and subscriber.
+        drafts = ConnectionDrafts(ctx, send, follows, subscriber)  # type: ignore[arg-type]
+        message = WireUpdate.model_validate(
+            {"key": key(), "content": "once", "client_revision": 1, "v": PROTOCOL_VERSION}
+        )
+        writing = asyncio.create_task(drafts.update(message))
+        await asyncio.to_thread(storing.wait, 5)
+        pushing = asyncio.create_task(drafts.push())
+        await asyncio.sleep(0.05)
+        release.set()
+        await asyncio.wait_for(asyncio.gather(writing, pushing), 5)
+
+    asyncio.run(scenario())
+    assert stored == ["once"]

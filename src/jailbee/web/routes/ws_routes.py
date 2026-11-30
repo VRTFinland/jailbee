@@ -56,6 +56,7 @@ from jailbee.web.protocol import (
     ServerHello,
     SetCardSettings,
     Status,
+    Subscribe,
     UserNotifications,
     decode_client,
     encode,
@@ -419,6 +420,10 @@ async def _receive(
                         return
                     await drafts.update(message)
                 elif not isinstance(message, ClientAuth):
+                    if isinstance(message, Subscribe):
+                        # Before following: a push in between must not show it twice.
+                        follow = message.key
+                        drafts.resend((follow.prefix, follow.agent, follow.session_id))
                     await follows.handle(message)
                     drafts.wake()
     finally:

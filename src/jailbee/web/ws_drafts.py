@@ -55,9 +55,22 @@ class ConnectionDrafts:
         self._acked: dict[StoredKey, int] = {}
         # Writes the state service could not take yet; retried on each wake.
         self._unsent: dict[StoredKey, StoredUpdate] = {}
+        # The receive and push tasks both flush: one at a time, or a write is stored twice.
+        self._flushing = asyncio.Lock()
+
+    def resend(self, session: tuple[str, str, str]) -> None:
+        """Show ``session``'s drafts again on the next push. Called just before
+        the session is (re)subscribed: the browser view that subscribes starts
+        from nothing, so it needs the current drafts even when this connection
+        showed them before and no push ran since it last left the session."""
+        self._shown = {
+            key: shown
+            for key, shown in self._shown.items()
+            if (key.prefix, key.agent, key.session_id) != session
+        }
 
     def wake(self) -> None:
-        """Push now: a new subscription gets its session's draft at once."""
+        """Push now: a new subscription gets its session's drafts at once."""
         self._subscriber.notify()
 
     async def update(self, message: DraftUpdate) -> None:
@@ -74,14 +87,17 @@ class ConnectionDrafts:
     async def _flush(self) -> None:
         from jailbee.state_service import StateServiceUnavailable
 
-        for key, update in list(self._unsent.items()):
-            try:
-                await asyncio.to_thread(self._ctx.hub.source.update_draft, update)
-            except (StateServiceUnavailable, OSError, RuntimeError):
-                log.debug("draft update deferred: state service unavailable", exc_info=True)
-                return
-            if self._unsent.get(key) is update:
-                del self._unsent[key]
+        async with self._flushing:
+            for key, update in list(self._unsent.items()):
+                if self._unsent.get(key) is not update:
+                    continue  # superseded, or stored by the flush this one waited for
+                try:
+                    await asyncio.to_thread(self._ctx.hub.source.update_draft, update)
+                except (StateServiceUnavailable, OSError, RuntimeError):
+                    log.debug("draft update deferred: state service unavailable", exc_info=True)
+                    return
+                if self._unsent.get(key) is update:
+                    del self._unsent[key]
 
     async def push(self) -> None:
         """Send acknowledgements, then other connections' writes, for followed sessions."""
