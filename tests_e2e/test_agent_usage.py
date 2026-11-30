@@ -3,7 +3,6 @@
 import json
 from dataclasses import replace
 from datetime import timedelta
-from pathlib import Path
 
 import pytest
 from playwright.sync_api import Browser, expect
@@ -16,9 +15,7 @@ from tests_e2e.server import E2EServer
 
 
 @pytest.mark.parametrize("touch", [False, True])
-def test_timeline_card_and_details(
-    server: E2EServer, browser: Browser, touch: bool, tmp_path: Path
-) -> None:
+def test_timeline_card_and_details(server: E2EServer, browser: Browser, touch: bool) -> None:
     save(server.engine, ["agent_timeline", "network", "git"], ["agent_timeline"])
     context = browser.new_context(
         has_touch=touch, viewport={"width": 390 if touch else 1280, "height": 844}
@@ -66,7 +63,6 @@ def test_timeline_card_and_details(
         ):
             metric_box = metric.bounding_box()
             assert box and metric_box and metric_box["y"] + metric_box["height"] <= box["y"]
-        card.screenshot(path=tmp_path / "timeline-card.png")
         band.focus()
         page.keyboard.press("ArrowRight")
         expect(card.locator("output")).to_contain_text("Waiting")
@@ -86,7 +82,6 @@ def test_timeline_card_and_details(
         )
         # Slack: a fractional offset reads the 44 px box as 43.9999.
         assert timeline.evaluate("el => el.getBoundingClientRect().height") >= 44 - 0.01
-        panel.screenshot(path=tmp_path / "timeline-details.png")
         panel.get_by_text("Agent timeline samples").click()
         expect(panel.get_by_role("table", name="Agent timeline history")).to_contain_text("Waiting")
         page.keyboard.press("Escape")
