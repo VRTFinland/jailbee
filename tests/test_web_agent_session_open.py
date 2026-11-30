@@ -32,6 +32,8 @@ ALLOWED = RemoteWebConfig(commands={"mode": "allowlist", "allow": ["agent open"]
 """Only `agent open` is allowed."""
 OTHER = RemoteWebConfig(commands={"mode": "allowlist", "allow": ["restart"]})
 DISABLED = RemoteWebConfig(commands={"mode": "disabled"})
+NOT_ALLOWED = "Jailbee command is not allowed: agent open"
+DISABLED_REASON = "remote Jailbee commands are disabled"
 
 
 def _snapshot(*, runner: str | None = "claude/opus", profiles: tuple[str, ...] = ("grok",)):
@@ -98,41 +100,54 @@ def test_new_session_with_an_agent_passes_it_on() -> None:
         assert factory.only.runs[0].argv == ["agent", "open", "alpha-one", "--agent", "claude-jb"]
 
 
+UNAVAILABLE = "Container unavailable, stopped or outside repository scope"
+
+
 @pytest.mark.parametrize(
-    "fields",
+    "fields,reason",
     [
-        {"container": "alpha-one", "agent": "codex"},  # not a runner the web offers
-        {"container": "alpha-one", "agent": "--config=/etc"},
-        {"container": "nope"},  # unknown container
-        {"container": "alpha-off"},  # not running
+        (
+            {"container": "alpha-one", "agent": "codex"},
+            "Unknown agent; choose from: claude, claude-jb",
+        ),  # not a runner the web offers
+        (
+            {"container": "alpha-one", "agent": "--config=/etc"},
+            "Unknown agent; choose from: claude, claude-jb",
+        ),
+        ({"container": "nope"}, UNAVAILABLE),  # unknown container
+        ({"container": "alpha-off"}, UNAVAILABLE),  # not running
     ],
 )
-def test_invalid_new_session_requests_are_refused(fields: dict[str, Any]) -> None:
+def test_invalid_new_session_requests_are_refused(fields: dict[str, Any], reason: str) -> None:
     with opened() as (_, ws, factory, _deps):
-        assert _open(ws, **fields)["type"] == "action_rejected"
+        answer = _open(ws, **fields)
+        assert answer["type"] == "action_rejected"
+        assert answer["reason"] == reason
         assert factory.only.runs == []
 
 
 @pytest.mark.parametrize(
-    "policy,excluded",
+    "policy,excluded,reason",
     [
-        (OTHER, frozenset()),  # the allowlist does not name `agent open`
-        (DISABLED, frozenset()),  # commands disabled
-        (ALLOWED, frozenset({"alpha"})),  # the repository is outside the web's scope
+        (OTHER, frozenset(), NOT_ALLOWED),  # the allowlist does not name `agent open`
+        (DISABLED, frozenset(), DISABLED_REASON),  # commands disabled
+        (ALLOWED, frozenset({"alpha"}), UNAVAILABLE),  # the repository is outside the web's scope
         (
             RemoteWebConfig(
                 commands={"mode": "allowlist", "allow": ["agent open"]}, excluded_repos=["alpha"]
             ),
             frozenset(),
+            UNAVAILABLE,
         ),  # excluded by the web action policy
     ],
 )
 def test_new_session_is_refused_where_the_web_policy_disallows_it(
-    policy: RemoteWebConfig, excluded: frozenset[str]
+    policy: RemoteWebConfig, excluded: frozenset[str], reason: str
 ) -> None:
     with opened(policy, excluded) as (_, ws, factory, deps):
         answer = _open(ws, container="alpha-one")
         assert answer["type"] == "action_rejected"
+        assert answer["reason"] == reason
         assert factory.only.runs == []
     from jailbee.web.auth_admin import recent_events
 
@@ -206,12 +221,16 @@ def test_resume_with_an_agent_passes_both_on() -> None:
 @pytest.mark.parametrize("session_id", ["s-past", "--config=/etc/x", f"{RESUMED} --agent x", ""])
 def test_resume_refuses_an_invalid_session_id(session_id: str) -> None:
     with opened() as (_, ws, factory, _deps):
-        assert _open(ws, container="alpha-one", session_id=session_id)["type"] == "action_rejected"
+        answer = _open(ws, container="alpha-one", agent="claude", session_id=session_id)
+        assert answer["type"] == "action_rejected"
+        assert answer["reason"] == "Invalid session id"
         assert factory.only.runs == []
 
 
-@pytest.mark.parametrize("policy", [OTHER, DISABLED])
-def test_resume_obeys_the_same_web_policy(policy: RemoteWebConfig) -> None:
+@pytest.mark.parametrize("policy,reason", [(OTHER, NOT_ALLOWED), (DISABLED, DISABLED_REASON)])
+def test_resume_obeys_the_same_web_policy(policy: RemoteWebConfig, reason: str) -> None:
     with opened(policy) as (_, ws, factory, _deps):
-        assert _open(ws, container="alpha-one", session_id=RESUMED)["type"] == "action_rejected"
+        answer = _open(ws, container="alpha-one", agent="claude", session_id=RESUMED)
+        assert answer["type"] == "action_rejected"
+        assert answer["reason"] == reason
         assert factory.only.runs == []
