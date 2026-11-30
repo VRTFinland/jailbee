@@ -142,6 +142,9 @@ class NotificationProducer:
 
     def observe(self, snapshot: Snapshot) -> bool:
         active: set[str] = set()
+        # Question sets a session shows now: their discard record stays while
+        # it does, or the next gather would republish a dismissed set.
+        shown_questions: set[str] = set()
         changed = False
         self._pending_hooks = {
             key: pending
@@ -212,6 +215,7 @@ class NotificationProducer:
                                 ):
                                     changed |= self.resolve(held.key)
                             if session.question_source:
+                                shown_questions.add(key)
                                 current = self.entries.get(key)
                                 # A deliberate discard is final for that source message.
                                 if current is None or not current.resolved:
@@ -238,7 +242,11 @@ class NotificationProducer:
                 del self.entries[key]
                 changed = True
         resolved = sorted(
-            (entry for entry in self.entries.values() if entry.resolved),
+            (
+                entry
+                for entry in self.entries.values()
+                if entry.resolved and entry.key not in shown_questions
+            ),
             key=lambda entry: entry.created_at,
             reverse=True,
         )

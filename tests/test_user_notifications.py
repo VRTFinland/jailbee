@@ -249,6 +249,28 @@ def test_a_brief_snapshot_gap_keeps_an_unanswered_question_set():
     assert _questions(producer) == {key: notice}
 
 
+def test_a_dismissed_live_question_set_outlives_the_resolved_retention():
+    # The discard record of a set its session still shows is no history to trim:
+    # without it the next gather republishes the set and Web Push sends it again.
+    from jailbee.state_service.notifications import MAX_RESOLVED, NotificationProducer
+    from jailbee.state_service.protocol import UserNotification
+
+    producer, gathered = NotificationProducer(), Gathered()
+    gathered.push("idle", **QUESTION)
+    producer.observe(gathered.take())
+    [key] = _questions(producer)
+    producer.resolve(key)
+    for index in range(MAX_RESOLVED + 5):
+        newer = T0 + timedelta(minutes=1, seconds=index)
+        producer.publish(UserNotification(f"agent-{index}", "agent", "alpha-one", None, "m", None, newer))
+        producer.resolve(f"agent-{index}")
+    for at in (T0 + timedelta(minutes=10), T0 + timedelta(minutes=11), T0 + timedelta(days=8)):
+        gathered.push("idle", at=at, **QUESTION)
+        producer.observe(gathered.take())
+        held = producer.entries.get(key)
+        assert held is not None and held.resolved, f"discard lost at {at}"
+
+
 def test_two_missed_gathers_keep_a_question_set_however_long_apart():
     # An idle service gathers rarely: elapsed time alone is no lasting absence.
     from jailbee.state_service.notifications import NotificationProducer
