@@ -509,9 +509,7 @@ def _write_global(tmp_path, monkeypatch, global_yaml: str = ""):
 
 
 def test_repo_disables_globally_enabled_github(tmp_path, monkeypatch, mocker):
-    _write_global(
-        tmp_path, monkeypatch, "github:\n  enabled: true\n  api_tokens:\n    myrepo: secret\n"
-    )
+    _write_global(tmp_path, monkeypatch, "github:\n  enabled: true\n")
     mocker.patch("jailbee.config.loader.detect_default_branch", return_value="main")
     repo = _write_repo(tmp_path, name="myrepo", config_yaml="github: {enabled: false}\n")
 
@@ -2034,27 +2032,24 @@ def test_github_config_defaults_are_disabled():
 
     cfg = GithubConfig()
     assert cfg.enabled is False
-    assert cfg.api_tokens == {}
-
-
-def test_github_config_accepts_token_map():
-    from jailbee.config import GithubConfig
-
-    cfg = GithubConfig(
-        enabled=True,
-        api_tokens={"sampleapp": "github_pat_xxx", "personal": "github_pat_yyy"},
-    )
-    assert cfg.enabled is True
-    assert cfg.api_tokens["sampleapp"].get_secret_value() == "github_pat_xxx"
-    assert cfg.api_tokens["personal"].get_secret_value() == "github_pat_yyy"
+    assert cfg.token is None
 
 
 def test_github_config_secretstr_masks_repr():
     from jailbee.config import GithubConfig
 
-    cfg = GithubConfig(enabled=True, api_tokens={"x": "github_pat_secret"})
+    cfg = GithubConfig(enabled=True, token="github_pat_secret")
     assert "github_pat_secret" not in repr(cfg)
     assert "github_pat_secret" not in str(cfg)
+
+
+def test_github_config_no_longer_has_the_api_tokens_map():
+    from pydantic import ValidationError
+
+    from jailbee.config import GithubConfig
+
+    with pytest.raises(ValidationError):
+        GithubConfig(enabled=True, api_tokens={"x": "github_pat_secret"})
 
 
 def test_github_config_rejects_unknown_fields():
@@ -2078,10 +2073,9 @@ def test_validate_runtime_flags_empty_token_for_this_repo(tmp_path):
     cfg = make_cfg(
         tmp_path,
         container_prefix="sampleapp",
-        github={"enabled": True, "api_tokens": {"sampleapp": "   "}},
+        github={"enabled": True, "token": "   "},
     )
-    issues = cfg.validate_runtime()
-    assert any("github.api_tokens['sampleapp'] is empty" in i for i in issues)
+    assert "github.token is empty" in cfg.validate_runtime()
 
 
 def test_validate_runtime_accepts_non_empty_token_for_this_repo(tmp_path):
@@ -2090,22 +2084,9 @@ def test_validate_runtime_accepts_non_empty_token_for_this_repo(tmp_path):
     cfg = make_cfg(
         tmp_path,
         container_prefix="sampleapp",
-        github={"enabled": True, "api_tokens": {"sampleapp": "github_pat_xxx"}},
+        github={"enabled": True, "token": "github_pat_xxx"},
     )
-    issues = cfg.validate_runtime()
-    assert not any("github" in i for i in issues)
-
-
-def test_validate_runtime_silent_when_prefix_absent_from_token_map(tmp_path):
-    from tests.conftest import make_cfg
-
-    cfg = make_cfg(
-        tmp_path,
-        container_prefix="some-other-repo",
-        github={"enabled": True, "api_tokens": {"sampleapp": "github_pat_xxx"}},
-    )
-    issues = cfg.validate_runtime()
-    assert not any("github" in i for i in issues)
+    assert not any("github" in i for i in cfg.validate_runtime())
 
 
 def test_validate_runtime_silent_when_github_disabled(tmp_path):
@@ -2114,10 +2095,9 @@ def test_validate_runtime_silent_when_github_disabled(tmp_path):
     cfg = make_cfg(
         tmp_path,
         container_prefix="sampleapp",
-        github={"enabled": False, "api_tokens": {"sampleapp": "   "}},
+        github={"enabled": False, "token": "   "},
     )
-    issues = cfg.validate_runtime()
-    assert not any("github" in i for i in issues)
+    assert not any("github" in i for i in cfg.validate_runtime())
 
 
 # --- LooseAutoRevert ---------------------------------------------------------
@@ -3960,14 +3940,23 @@ def test_a_repo_dashboard_block_reports_deprecated_and_not_seeded(make_cfg, tmp_
     assert any("not seeded" in i or "not imported" in i for i in issues)
 
 
-def test_credentials_group_for_uses_default_and_repo_override():
-    from jailbee.config import Credentials
+def test_credentials_group_for_uses_the_default_and_a_local_override():
+    from jailbee.config import Credentials, LocalCredentials
 
-    creds = Credentials(group="work", repos={"side": "personal", "solo": None})
+    creds = Credentials(group="work")
 
     assert creds.group_for("other") == "work"
-    assert creds.group_for("side") == "personal"
-    assert creds.group_for("solo") is None
+    assert creds.group_for("side", LocalCredentials(group="personal")) == "personal"
+    assert creds.group_for("solo", LocalCredentials(group=None)) is None
+
+
+def test_credentials_no_longer_has_the_repos_map():
+    from pydantic import ValidationError
+
+    from jailbee.config import Credentials
+
+    with pytest.raises(ValidationError):
+        Credentials(group="work", repos={"side": "personal"})
 
 
 def test_credentials_absent_block_shares_nothing():

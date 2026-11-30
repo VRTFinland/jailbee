@@ -301,7 +301,8 @@ def test_build_specs_covers_every_config_leaf():
     # Services add a model-map leaf; fork.warm_paths adds a string-list leaf;
     # golden.docker_seed contributes its four editable submodel leaves.
     # github.project and the host-local github.projects add two editable leaves.
-    assert len(build_specs(Config)) == 125
+    # Retiring `github.api_tokens` in 2.0 removes one leaf: 125 - 1 = 124.
+    assert len(build_specs(Config)) == 124
     # remote.ssh.gpg adds one opt-in global boolean.
     # remote.web adds the ten `RemotePolicy` leaves: 59 + 10 = 69.
     # The web server's `listen`, `port` and `auth.enabled` make 72;
@@ -311,7 +312,8 @@ def test_build_specs_covers_every_config_leaf():
     # `dashboard.notifications` adds enabled, method, osc9 and types: 86.
     # Removing the host `orchestration.default_runner` drops its three leaves: 83.
     specs = build_specs(GlobalConfig)
-    assert len(specs) == 83
+    # `credentials.repos` retired in 2.0: 83 - 1 = 82.
+    assert len(specs) == 82
     assert {s.path for s in specs if s.path[:3] == ("remote", "web", "files")} == {
         ("remote", "web", "files", "enabled"),
         ("remote", "web", "files", "max_view_mib"),
@@ -386,7 +388,7 @@ def test_global_specs_keeps_the_config_overlay_keys():
     assert ("gpg", "enabled") in paths
     assert ("host_mounts",) in paths
     assert ("credentials", "group") in paths, "host-level, from GlobalConfig"
-    assert ("credentials", "repos") in paths, "the per-repo overrides are editable too"
+    assert ("credentials", "repos") not in paths, "retired in 2.0"
     # The editor exposes the generic key only: a legacy `claude_credentials`
     # row would offer the user a key the loader folds away on the next load.
     assert not any(path and path[0] == "claude_credentials" for path in paths)

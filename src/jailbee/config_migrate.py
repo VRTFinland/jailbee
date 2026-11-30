@@ -206,6 +206,8 @@ def _remote_ssh_gui(state: _State) -> None:
     )
 
 
+# `github-api-tokens` and `credentials-repos` (this function) and `egress-db-rows`
+# below stay until CONFIG_MIGRATE_REMOVAL_VERSION (jailbee.constants).
 def _per_repo_map(
     state: _State,
     *,
@@ -369,6 +371,20 @@ def render_diff(inputs: MigrationInputs, plan: Plan) -> str:
     return text
 
 
+def _without_unmigrated_maps(raw: dict[str, object]) -> dict[str, object]:
+    """`raw` minus the per-repo maps a conflict left in place.
+
+    The loader refuses them (retired in 2.0), but a plan that skipped one on a
+    conflict must still validate, so the rest of it can be written.
+    """
+    out = dict(raw)
+    for block, key in (("github", "api_tokens"), ("credentials", "repos")):
+        value = out.get(block)
+        if isinstance(value, dict) and key in value:
+            out[block] = {k: v for k, v in value.items() if k != key}
+    return out
+
+
 def _validate(inputs: MigrationInputs, plan: Plan) -> None:
     """Validate each resulting file against its own layer before any writes."""
     from pydantic import ValidationError
@@ -380,6 +396,7 @@ def _validate(inputs: MigrationInputs, plan: Plan) -> None:
     for path, text in plan.new_texts.items():
         raw = _parse_yaml_text(text, str(path))
         if path == inputs.global_path:
+            raw = _without_unmigrated_maps(raw)
             raw, _ = normalize_credentials_key(raw, str(path))
             raw, _ = normalize_remote_ssh_keys(raw, str(path))
             raw, _ = normalize_remote_ssh_gui(raw, str(path))

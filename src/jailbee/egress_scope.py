@@ -37,6 +37,7 @@ if TYPE_CHECKING:
     from sqlmodel import Session
 
     from jailbee.config import Config
+    from jailbee.config.retired import RetiredHit
     from jailbee.egress import EgressEntry
     from jailbee.incus import Incus
 
@@ -108,7 +109,12 @@ def remove_local_entry(prefix: str, entry: str) -> bool:
     return True
 
 
-# ---- repo scope, legacy (state.sqlite) — remove in 2.0.0 ----------------
+# ---- repo scope, legacy (state.sqlite) -----------------------------------
+# No longer applied since 2.0: `effective_repo_entries` ignores these rows, and
+# the CLI's config load refuses to run for a repo that still has some
+# (`legacy_egress_hits`), so an allowed host never vanishes silently. They are
+# kept to be reported and to be moved by `jailbee config migrate` (`egress-db-rows`).
+# Removed with the table in CONFIG_MIGRATE_REMOVAL_VERSION (constants.py).
 
 
 def legacy_repo_extras(session: Session, prefix: str) -> list[str]:
@@ -127,6 +133,36 @@ def remove_legacy_repo_extra(session: Session, prefix: str, entry: str) -> bool:
     session.delete(row)
     session.commit()
     return True
+
+
+def legacy_egress_hits(session: Session, prefix: str) -> list[RetiredHit]:
+    """The retired-config hit for one repo's state.sqlite rows; empty when it has none.
+
+    Reported where a database session is at hand — the CLI's `_load_or_exit`
+    and `jb doctor` — rather than in `load_config`, which reads no database
+    (the dashboards load every repo's config on each refresh tick, and a
+    container-side load has no state database at all).
+    """
+    from jailbee.config.retired import RetiredHit
+    from jailbee.constants import CONFIG_MIGRATE_REMOVAL_VERSION
+
+    entries = sorted(
+        row.entry
+        for row in session.exec(
+            select(EgressOverride).where(EgressOverride.container_prefix == prefix)
+        ).all()
+    )
+    if not entries:
+        return []
+    return [
+        RetiredHit(
+            "state.sqlite",
+            f"egress overrides for `{prefix}`: {', '.join(entries)}",
+            "no longer applied; move them to `egress_allow` or the hosts drop out of the "
+            f"allowlist (the move stays available until {CONFIG_MIGRATE_REMOVAL_VERSION})",
+            migratable=True,
+        )
+    ]
 
 
 def legacy_rows_by_prefix(session: Session) -> dict[str, list[str]]:
@@ -401,16 +437,12 @@ class EntryRow:
 def effective_repo_entries(cfg: Config, session: Session) -> list[str]:
     """Every raw entry that applies to this repo's shared ACL.
 
-    Config (all three layers, host-local included) plus feature auto-additions,
-    then unmigrated legacy rows. Order is preserved and duplicates are dropped.
+    Config (all three layers, host-local included) plus feature auto-additions.
+    Order is preserved and duplicates are dropped. Unmigrated state.sqlite rows
+    are not applied since 2.0 (see `legacy_egress_hits`); `session` stays in the
+    signature for the callers that hold one.
     """
-    seen: dict[str, None] = {}
-    for entry in [
-        *cfg.effective_egress_allow(),
-        *legacy_repo_extras(session, cfg.container_prefix),
-    ]:
-        seen.setdefault(entry, None)
-    return list(seen)
+    return list(dict.fromkeys(cfg.effective_egress_allow()))
 
 
 def repo_file_egress_allow(config_path: Path) -> list[str]:

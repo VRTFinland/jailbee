@@ -234,7 +234,6 @@ def clear_emit_caches() -> None:
     from jailbee.config.loader import (
         _warn_legacy_chrome_block,
         _warn_legacy_credentials_block,
-        _warn_legacy_per_repo_entry,
         _warn_legacy_pr_keys,
         _warn_legacy_remote_shell,
     )
@@ -242,7 +241,6 @@ def clear_emit_caches() -> None:
 
     _warn_legacy_chrome_block.cache_clear()
     _warn_legacy_credentials_block.cache_clear()
-    _warn_legacy_per_repo_entry.cache_clear()
     _warn_legacy_pr_keys.cache_clear()
     _warn_legacy_remote_shell.cache_clear()
     _warn_legacy_config_dir.cache_clear()

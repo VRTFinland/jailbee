@@ -72,10 +72,8 @@ def test_local_layer_disabled_paths_and_inherited_lists(tmp_path):
 
     local = local_specs()
     prefix = next(s for s in local if s.path == ("container_prefix",))
-    api_tokens = next(s for s in local if s.path == ("github", "api_tokens"))
     token = next(s for s in local if s.path == ("github", "token"))
     assert disabled_reason(prefix, "local")
-    assert disabled_reason(api_tokens, "local")
     assert disabled_reason(token, "local")
     global_token = next(s for s in global_specs() if s.path == ("github", "token"))
     assert "--local" in (disabled_reason(global_token, "global") or "")
@@ -149,10 +147,9 @@ def test_repo_github_enabled_is_editable_but_secrets_are_not():
     assert layers.disabled_reason(_spec("github.enabled"), "repo") is None
     assert layers.disabled_reason(_spec("github.project"), "repo") is None
 
-    for field in ("github.token", "github.api_tokens"):
-        reason = layers.disabled_reason(_spec(field), "repo")
-        assert reason is not None
-        assert "global.yaml" in reason
+    reason = layers.disabled_reason(_spec("github.token"), "repo")
+    assert reason is not None
+    assert "global.yaml" in reason
 
 
 def test_extra_boards_are_editable_only_in_local_layer():
@@ -162,8 +159,8 @@ def test_extra_boards_are_editable_only_in_local_layer():
     assert layers.disabled_reason(spec, "local") is None
 
 
-def test_github_is_editable_in_the_global_layer():
-    assert layers.disabled_reason(_spec("github.api_tokens"), "global") is None
+def test_github_enabled_is_editable_in_the_global_layer():
+    assert layers.disabled_reason(_spec("github.enabled"), "global") is None
 
 
 def test_repo_github_disabled_is_valid_but_enabling_it_is_rejected(opened):
@@ -515,7 +512,7 @@ def test_validate_migrates_a_legacy_credentials_block(opened):
     got = opened("claude_credentials:\n  group: work\n")
 
     error = layers.validate(
-        got, "global", [YamlChange(("credentials", "repos", "myrepo"), "personal")]
+        got, "global", [YamlChange(("credentials", "group"), "personal")]
     )
 
     assert error is None

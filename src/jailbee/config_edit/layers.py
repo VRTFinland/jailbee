@@ -237,7 +237,7 @@ def disabled_reason(spec: FieldSpec, layer: LayerName) -> str | None:
     ):
         return (
             "Only `github: {enabled: false}` is allowed in a repo config — "
-            "set api_tokens in ~/.config/jailbee/global.yaml and github.token "
+            "enable GitHub in ~/.config/jailbee/global.yaml and set github.token "
             "in the host-local per-repo file."
         )
     if layer == "repo" and spec.path[0] in GLOBAL_ONLY_KEYS:
@@ -262,8 +262,6 @@ def disabled_reason(spec: FieldSpec, layer: LayerName) -> str | None:
             "Secrets are not editable here — the editor will not paint a token on a "
             "terminal. Edit the file by hand and keep it at mode 0600."
         )
-    if layer == "local" and spec.path[:2] == ("github", "api_tokens"):
-        return "This file is already per-repo — use `github.token` instead."
     return None
 
 

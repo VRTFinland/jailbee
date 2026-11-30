@@ -2765,7 +2765,7 @@ def test_new_container_injects_github_token_even_with_no_autostart(tmp_path, moc
         update={
             "github": GithubConfig(
                 enabled=True,
-                api_tokens={cfg.container_prefix: "github_pat_xxx"},
+                token="github_pat_xxx",
             )
         }
     )

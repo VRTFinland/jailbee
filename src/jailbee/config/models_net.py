@@ -217,36 +217,21 @@ class Credentials(BaseModel):
             "sharing — each repo keeps its own credential."
         ),
     )
-    repos: dict[str, str | None] = Field(
-        default={},
-        description=(
-            "Per-repo override keyed by `container_prefix`. Wins over `group`, "
-            "including when the value is `null` — the only way to keep one repo on "
-            "its own credential while the rest of the host shares one."
-        ),
-    )
 
     @field_validator("group")
     @classmethod
     def _check_group(cls, value: str | None) -> str | None:
         return _validated_group(value)
 
-    @field_validator("repos")
-    @classmethod
-    def _check_repos(cls, value: dict[str, str | None]) -> dict[str, str | None]:
-        for group in value.values():
-            _validated_group(group)
-        return value
-
     def group_for(self, container_prefix: str, local: LocalCredentials | None = None) -> str | None:
         """The credential group one repo resolves to, or None when it shares none.
 
         A local `credentials.group` key wins (including explicit `null`), then
-        a `repos` entry (also including `null`), then the host default.
+        the host default.
         """
         if local is not None and "group" in local.model_fields_set:
             return local.group
-        return self.repos[container_prefix] if container_prefix in self.repos else self.group
+        return self.group
 
 
 class LocalCredentials(BaseModel):

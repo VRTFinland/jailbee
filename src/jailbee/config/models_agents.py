@@ -908,8 +908,7 @@ class PrConfig(BaseModel):
 class GithubConfig(BaseModel):
     """GitHub CLI (gh) integration inside containers.
 
-    The token is per repo: `token`, in the host-local file. The deprecated
-    `api_tokens` map may only be set in `~/.config/jailbee/global.yaml`.
+    The token is per repo: `token`, in the host-local file.
     A committed repo may set `enabled: false` and a default `project`;
     tokens and opt-in settings stay in the host-side layers.
     """
@@ -949,17 +948,6 @@ class GithubConfig(BaseModel):
             raise ValueError("must be a GitHub project in owner/positive-number form")
         return value
 
-    api_tokens: dict[str, SecretStr] = Field(
-        default_factory=dict,
-        description=(
-            "Deprecated, removed in 2.0.0: set `token` in each repo's host-local file "
-            "instead (`jailbee config migrate --apply` moves these entries). Map from "
-            "`container_prefix` to a fine-grained GitHub PAT with the same read-only "
-            "scopes as `token`. Each value is a secret — masked in `repr(cfg)` / config "
-            "dumps — and having any entry here requires `~/.config/jailbee/global.yaml` "
-            "to be mode 0600; `load_config_from_text` hard-fails otherwise."
-        ),
-    )
     token: SecretStr | None = Field(
         default=None,
         description=(
@@ -970,13 +958,13 @@ class GithubConfig(BaseModel):
             "apply`, `jailbee review apply`, `jailbee outbox apply`) instead, authenticated "
             "by the host's own `gh`, never this token. Valid only in the host-local file "
             "`~/.config/jailbee/repos/<container_prefix>.yaml`, which must then be mode "
-            "0600; wins over this repo's deprecated `api_tokens` entry."
+            "0600."
         ),
     )
 
     def token_for(self, container_prefix: str) -> SecretStr | None:
-        """The token this repo's containers get: `token`, else its `api_tokens` entry."""
-        return self.token if self.token is not None else self.api_tokens.get(container_prefix)
+        """The token this repo's containers get: `token`, or None."""
+        return self.token
 
 
 class AutostartProfile(BaseModel):

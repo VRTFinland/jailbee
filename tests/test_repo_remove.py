@@ -248,7 +248,7 @@ def test_plan_shared_alias_and_overridden_data(db_engine, tmp_path, mocker, make
     )
     mocker.patch(
         "jailbee.repo_remove.load_global_config",
-        return_value=(GlobalConfig(credentials={"repos": {"foo": None}}), []),
+        return_value=(GlobalConfig(), []),
     )
     incus = MagicMock()
     incus.profile_list.return_value = []
@@ -259,7 +259,7 @@ def test_plan_shared_alias_and_overridden_data(db_engine, tmp_path, mocker, make
     assert plan.golden_images == []
     assert shared in plan.kept_files
     assert shared not in plan.purge_files
-    assert plan.global_refs == ["credentials.repos"]
+    assert plan.global_refs == []
 
 
 def test_scratch_golden_is_kept_and_not_counted_as_container(db_engine, tmp_path, mocker, make_cfg):

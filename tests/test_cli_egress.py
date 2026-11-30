@@ -677,13 +677,14 @@ def test_alias_is_hidden_from_root_help_but_named_in_the_group_help():
 # --- visibility in `config show` and `net status` ------------------------
 
 
-def test_config_show_effective_includes_repo_overrides(tmp_path, mocker):
+def test_config_show_effective_leaves_out_unmigrated_rows(tmp_path, mocker):
     _repo(tmp_path, mocker, egress_allow=["github.com"])
     mocker.patch("jailbee.egress_scope.legacy_repo_extras", return_value=["nexus.corp:443"])
 
     result = runner.invoke(app, ["config", "show"])
 
-    assert "nexus.corp:443" in result.output
+    assert "github.com" in result.output
+    assert "nexus.corp:443" not in result.output
 
 
 def test_config_show_repo_layer_is_untouched_by_overrides(tmp_path, mocker):

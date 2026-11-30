@@ -17,7 +17,7 @@ import yaml
 from sqlmodel import Session, select
 
 from jailbee.config import Config, ConfigError
-from jailbee.constants import LEGACY_REMOVAL_VERSION
+from jailbee.constants import CONFIG_MIGRATE_REMOVAL_VERSION
 from jailbee.db import get_engine
 from jailbee.egress_proxy import PROXY_CONTAINER
 from jailbee.git import detect_upstream_remote
@@ -624,7 +624,6 @@ def _check_reserved_group_name(cfg: Config, gcfg: GlobalConfig) -> list[CheckRes
 
     configured = {
         gcfg.credentials.group,
-        *gcfg.credentials.repos.values(),
         *all_local_credential_groups(),
     }
     offending = sorted(n for n in configured if n in RESERVED_GROUP_NAMES)
@@ -672,8 +671,8 @@ def _check_pending_migrations() -> list[CheckResult]:
             "pending config migrations",
             False,
             f"{', '.join(ids)} — {'; '.join(summaries)}. Run `jailbee config migrate` "
-            f"to review, then `--apply`. Old spellings keep working until "
-            f"{LEGACY_REMOVAL_VERSION}.",
+            f"to review, then `--apply`. JailBee no longer reads these; the "
+            f"migration stays available until {CONFIG_MIGRATE_REMOVAL_VERSION}.",
         )
     ]
 
@@ -2556,8 +2555,6 @@ def _check_github(cfg: Config) -> list[CheckResult]:
             ),
         ]
 
-    from jailbee.global_config import default_global_config_path
-
     results: list[CheckResult] = []
 
     def _token_file_perms(name: str, path: Path) -> CheckResult:
@@ -2572,12 +2569,9 @@ def _check_github(cfg: Config) -> list[CheckResult]:
             )
         return CheckResult(name=name, ok=True, detail="0600")
 
-    if cfg.github.token is not None:
-        results.append(
-            _token_file_perms("github local config perms", local_config_path(cfg.container_prefix))
-        )
-    else:
-        results.append(_token_file_perms("github global.yaml perms", default_global_config_path()))
+    results.append(
+        _token_file_perms("github local config perms", local_config_path(cfg.container_prefix))
+    )
 
     token = secret.get_secret_value().strip()
     if not token:

@@ -397,13 +397,12 @@ def test_global_config_parses_credentials(tmp_path):
     from jailbee.global_config import load_global_config
 
     path = tmp_path / "global.yaml"
-    path.write_text("credentials:\n  group: work\n  repos:\n    side: personal\n    solo: null\n")
+    path.write_text("credentials:\n  group: work\n")
 
     gcfg, warnings = load_global_config(path)
 
     assert warnings == []
     assert gcfg.credentials.group == "work"
-    assert gcfg.credentials.repos == {"side": "personal", "solo": None}
     assert notices.active() == ()
 
 
@@ -412,15 +411,12 @@ def test_global_config_parses_legacy_claude_credentials(tmp_path):
     from jailbee.global_config import load_global_config
 
     path = tmp_path / "global.yaml"
-    path.write_text(
-        "claude_credentials:\n  group: work\n  repos:\n    side: personal\n    solo: null\n"
-    )
+    path.write_text("claude_credentials:\n  group: work\n")
 
     gcfg, warnings = load_global_config(path)
 
     assert warnings == []
     assert gcfg.credentials.group == "work"
-    assert gcfg.credentials.repos == {"side": "personal", "solo": None}
     active = notices.active()
     assert len(active) == 1
     assert active[0].key == "legacy-credentials-block"

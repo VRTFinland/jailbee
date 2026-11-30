@@ -562,8 +562,6 @@ def plan_removal(
             ).append(path)
     global_cfg, _ = load_global_config(default_global_config_path())
     refs = []
-    if prefix in global_cfg.credentials.repos:
-        refs.append("credentials.repos")
     if prefix in global_cfg.remote.ssh.excluded_repos:
         refs.append("remote.ssh.excluded_repos")
     for i, root in enumerate(global_cfg.remote.ssh.mount_roots):

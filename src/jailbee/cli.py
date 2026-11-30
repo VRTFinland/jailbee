@@ -11646,9 +11646,35 @@ def _load_or_exit(config_path: Path | None) -> "Config":
         # rule the message exists to state.
         error_plain(str(e))
         raise typer.Exit(1) from e
+    _refuse_legacy_egress_rows(cfg.container_prefix)
     for w in cfg.column_warnings():
         warn(f"{label}: {w}")
     return cfg
+
+
+def _refuse_legacy_egress_rows(prefix: str) -> None:
+    """Exit 1 while this repo still has repo-scope egress rows in state.sqlite.
+
+    2.0 no longer applies them, and applying a smaller allowlist silently would
+    drop hosts the user granted. This is the load-time report (the database is
+    read here, not in `load_config`); `jb doctor` reports the same rows. An
+    unreadable database is not this check's diagnosis, so it is skipped.
+    """
+    from sqlalchemy.exc import SQLAlchemyError
+    from sqlmodel import Session
+
+    from jailbee.config.retired import RetiredConfigError
+    from jailbee.db import get_engine
+    from jailbee.egress_scope import legacy_egress_hits
+
+    try:
+        with Session(get_engine()) as session:
+            hits = legacy_egress_hits(session, prefix)
+    except (SQLAlchemyError, OSError):
+        return
+    if hits:
+        error_plain(str(RetiredConfigError(hits)))
+        raise typer.Exit(1)
 
 
 def _load_global() -> GlobalConfig:
@@ -15735,30 +15761,13 @@ def _reapply_binds_profile(config: Path | None) -> None:
 
 
 def _write_repo_group(config: Path | None, value: object) -> None:
-    """Set or clear this repo's local group, remove any legacy global entry.
-
-    The global cleanup prevents an old entry from silently overriding unset.
-    It also migrates a legacy `claude_credentials:` block.
-    """
+    """Set or clear this repo's local group."""
     from jailbee import config_writer
-    from jailbee.config.common import _read_yaml_or_empty, normalize_credentials_key
 
     cfg = _load_or_exit(config)
-    prefix = cfg.container_prefix
     config_writer.patch_local_file(
-        prefix, [config_writer.YamlChange(("credentials", "group"), value)]
+        cfg.container_prefix, [config_writer.YamlChange(("credentials", "group"), value)]
     )
-    path = _global_config_path_for_write()
-    raw = _read_yaml_or_empty(path)
-    folded, _ = normalize_credentials_key(raw, str(path))
-    block = folded.get("credentials")
-    repos = block.get("repos") if isinstance(block, dict) else None
-    if isinstance(repos, dict) and prefix in repos:
-        changes = config_writer.legacy_key_migrations(
-            raw,
-            [config_writer.YamlChange(("credentials", "repos", prefix), config_writer.DELETE)],
-        )
-        config_writer.patch_file(path, changes)
     _reapply_binds_profile(config)
 
 

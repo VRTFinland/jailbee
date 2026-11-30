@@ -447,9 +447,11 @@ def test_members_of_a_group_include_other_registered_repos(tmp_path: Path, mocke
     _write_repo(other, shared=tmp_path / "other-shared")
     _register("other", other)
     _register("outsider", tmp_path / "outsider")
-    gcfg = GlobalConfig.model_validate(
-        {"credentials": {"group": "work", "repos": {"outsider": None}}}
-    )
+    gcfg = GlobalConfig.model_validate({"credentials": {"group": "work"}})
+    from jailbee.config.local_layer import local_config_path
+
+    local_config_path("outsider").parent.mkdir(parents=True, exist_ok=True)
+    local_config_path("outsider").write_text("credentials:\n  group: null\n")
 
     found, unreachable = engine.members(CLAUDE, cfg, gcfg)
 

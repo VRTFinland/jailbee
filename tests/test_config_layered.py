@@ -7,7 +7,6 @@ import yaml
 
 from jailbee.config import ConfigError, load_config
 from jailbee.config.local_layer import local_config_path
-from tests.conftest import flat_output
 
 
 def _write(path: Path, data: dict) -> None:
@@ -253,45 +252,6 @@ def test_load_config_rejects_github_block_in_repo_yaml(repo_and_global):
         load_config(repo_path)
 
 
-def test_load_config_warns_on_insecure_global_yaml_with_tokens(repo_and_global, capsys):
-    _, repo_path, global_path = repo_and_global
-    _write(
-        global_path,
-        {
-            "github": {
-                "enabled": True,
-                "api_tokens": {"sampleapp": "github_pat_xxx"},
-            }
-        },
-    )
-    global_path.chmod(0o644)
-    _write(repo_path, {"container_prefix": "sampleapp"})
-
-    cfg = load_config(repo_path)
-
-    assert cfg.container_prefix == "sampleapp"
-    assert "insecure perms" in flat_output(capsys.readouterr().err)
-
-
-def test_load_config_accepts_secure_global_yaml_with_tokens(repo_and_global):
-    _, repo_path, global_path = repo_and_global
-    _write(
-        global_path,
-        {
-            "github": {
-                "enabled": True,
-                "api_tokens": {"sampleapp": "github_pat_xxx"},
-            }
-        },
-    )
-    global_path.chmod(0o600)
-    _write(repo_path, {"container_prefix": "sampleapp"})
-
-    cfg = load_config(repo_path)
-    assert cfg.github.enabled is True
-    assert cfg.github.api_tokens["sampleapp"].get_secret_value() == "github_pat_xxx"
-
-
 def test_load_config_rejects_github_enabled_with_empty_tokens(repo_and_global):
     _, repo_path, global_path = repo_and_global
     _write(global_path, {"github": {"enabled": True}})
@@ -315,10 +275,12 @@ def test_full_global_config_with_github_loads_cleanly(repo_and_global):
     global_path.chmod(0o600)
     _write(repo_path, {"container_prefix": "myrepo"})
 
+    _write_local("myrepo", {"github": {"token": "github_pat_TEST_FIXTURE_VALUE"}})
+
     cfg = load_config(repo_path)
     assert cfg.github.enabled is True
-    assert "myrepo" in cfg.github.api_tokens
-    assert cfg.github.api_tokens["myrepo"].get_secret_value() == "github_pat_TEST_FIXTURE_VALUE"
+    token = cfg.github.token
+    assert token is not None and token.get_secret_value() == "github_pat_TEST_FIXTURE_VALUE"
     # Sanity: the other blocks come through too.
     assert cfg.gpg.enabled is True
     assert cfg.claude.enabled is True
@@ -391,11 +353,9 @@ def test_credential_group_is_none_without_the_block(repo_and_global):
 
 def test_credential_group_honours_a_per_repo_opt_out(repo_and_global):
     _, repo_path, global_path = repo_and_global
-    _write(
-        global_path,
-        {"credentials": {"group": "work", "repos": {"myrepo": None}}},
-    )
+    _write(global_path, {"credentials": {"group": "work"}})
     _write(repo_path, {})
+    _write_local("myrepo", {"credentials": {"group": None}})
 
     assert load_config(repo_path).credential_group is None
 
@@ -538,21 +498,9 @@ def test_local_token_is_used_and_warns_unless_0600(repo_and_global, capsys):
     assert "chmod 600" in capsys.readouterr().err
 
 
-def test_runtime_validation_uses_local_token_over_empty_legacy_entry(repo_and_global):
-    _, repo_path, global_path = repo_and_global
-    _write(global_path, {"github": {"enabled": True, "api_tokens": {"myrepo": "  "}}})
-    global_path.chmod(0o600)
-    _write(repo_path, {"container_prefix": "myrepo"})
-    _write_local("myrepo", {"github": {"token": "ghp_local"}})
-
-    cfg = load_config(repo_path)
-
-    assert not any("github" in issue for issue in cfg.validate_runtime())
-
-
 def test_runtime_validation_names_empty_local_token_source(repo_and_global):
     _, repo_path, global_path = repo_and_global
-    _write(global_path, {"github": {"enabled": True, "api_tokens": {"myrepo": "ghp_legacy"}}})
+    _write(global_path, {"github": {"enabled": True}})
     global_path.chmod(0o600)
     _write(repo_path, {"container_prefix": "myrepo"})
     _write_local("myrepo", {"github": {"token": "  "}})
@@ -580,30 +528,6 @@ def test_token_in_global_yaml_is_refused(repo_and_global):
     _write(repo_path, {"container_prefix": "myrepo"})
     with pytest.raises(ConfigError, match=r"github\.token.*per-repo"):
         load_config(repo_path)
-
-
-def test_local_group_wins_over_the_legacy_map_and_warns_on_conflict(repo_and_global, mocker):
-    hint = mocker.patch("jailbee.tui.hint")
-    _, repo_path, global_path = repo_and_global
-    _write(global_path, {"credentials": {"repos": {"myrepo": "old"}}})
-    _write(repo_path, {"container_prefix": "myrepo"})
-    _write_local("myrepo", {"credentials": {"group": "new"}})
-    assert load_config(repo_path).credential_group == "new"
-    text = " ".join(line for call in hint.call_args_list for line in call.args[0])
-    assert "credentials.repos.myrepo" in text
-    assert "jailbee config migrate" in text
-    assert "different value" in text
-
-
-def test_legacy_map_alone_still_works_and_points_at_migrate(repo_and_global, mocker):
-    hint = mocker.patch("jailbee.tui.hint")
-    _, repo_path, global_path = repo_and_global
-    _write(global_path, {"credentials": {"repos": {"myrepo": "old"}}})
-    _write(repo_path, {"container_prefix": "myrepo"})
-    assert load_config(repo_path).credential_group == "old"
-    text = " ".join(line for call in hint.call_args_list for line in call.args[0])
-    assert "jailbee config migrate" in text
-    assert "different value" not in text
 
 
 def test_branch_autostart_gets_local_tweaks(repo_and_global):

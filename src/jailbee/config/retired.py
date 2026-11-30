@@ -93,6 +93,28 @@ RAW_CHECKS: tuple[RawCheck, ...] = ()
 
 REPO_CHECKS: tuple[RepoCheck, ...] = ()
 
+# ---- Moves `jailbee config migrate` still performs (ticket 05) ------------
+# Kept until CONFIG_MIGRATE_REMOVAL_VERSION. Both keys are global-layer only:
+# the local and repo layers already refuse them with their own message.
+RETIRED_KEYS = (
+    *RETIRED_KEYS,
+    RetiredKey(
+        ("github", "api_tokens"),
+        "set `github.token` in the repo's host-local file instead",
+        migratable=True,
+        layers=frozenset({"global"}),
+    ),
+    RetiredKey(
+        ("credentials", "repos"),
+        "set `credentials.group` in the repo's host-local file instead",
+        migratable=True,
+        layers=frozenset({"global"}),
+    ),
+)
+# Repo-scope egress overrides in state.sqlite are reported where a database is
+# at hand, not here: see `egress_scope.legacy_egress_hits` (the CLI's config
+# load and `jb doctor` call it). A raw-layer check cannot see the database.
+
 
 class RetiredConfigError(ConfigError):
     """Config holds retired keys; `hits` lists every one found."""

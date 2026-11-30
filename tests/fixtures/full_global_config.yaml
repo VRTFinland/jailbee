@@ -24,5 +24,3 @@ claude:
 
 github:
   enabled: true
-  api_tokens:
-    myrepo: github_pat_TEST_FIXTURE_VALUE

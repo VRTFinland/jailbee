@@ -67,8 +67,6 @@ from jailbee.paths import REPO_CONFIG_DIRS, repo_config_path_warned, xdg_data_ho
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from jailbee.config.models_net import LocalCredentials
-
     # Runtime import would be a cycle: `global_config` imports from
     # `jailbee.config` at module level. `from __future__ import annotations`
     # keeps the `scratch_repo_layer` annotation a string, so this is enough.
@@ -486,50 +484,6 @@ def _warn_legacy_remote_gui(source: str) -> None:
     )
 
 
-@functools.cache
-def _warn_legacy_per_repo_entry(
-    source: str, key: str, prefix: str, local_path: str, conflict: bool
-) -> None:
-    """Warn once about a repo entry in a deprecated global per-repo map."""
-    from jailbee.notices import Notice, emit
-
-    lines = [
-        f"`{key}.{prefix}` in {source} is deprecated — per-repo values move to "
-        f"{local_path}. Run `jailbee config migrate` to move it. It keeps working "
-        f"until {LEGACY_REMOVAL_VERSION}.",
-    ]
-    if conflict:
-        lines.append(f"{local_path} also sets it, with a different value; that one wins.")
-    emit(Notice(key="legacy-per-repo-map", scope=source, lines=tuple(lines)))
-
-
-def _warn_per_repo_maps(
-    global_from: str,
-    host_raw: dict[str, object],
-    cfg: Config,
-    local_creds: LocalCredentials | None,
-) -> None:
-    """Emit deprecation notices for this repo's entries in old global maps."""
-    prefix = cfg.container_prefix
-    local_path = str(local_config_path(prefix))
-    legacy_token = cfg.github.api_tokens.get(prefix)
-    if legacy_token is not None:
-        local_token = cfg.github.token
-        conflict = local_token is not None and (
-            local_token.get_secret_value() != legacy_token.get_secret_value()
-        )
-        _warn_legacy_per_repo_entry(global_from, "github.api_tokens", prefix, local_path, conflict)
-    block = host_raw.get("credentials")
-    repos = block.get("repos") if isinstance(block, dict) else None
-    if isinstance(repos, dict) and prefix in repos:
-        conflict = (
-            local_creds is not None
-            and "group" in local_creds.model_fields_set
-            and local_creds.group != repos[prefix]
-        )
-        _warn_legacy_per_repo_entry(global_from, "credentials.repos", prefix, local_path, conflict)
-
-
 def resolve_browsers_raw(raw: dict[str, object]) -> dict[str, object]:
     """Fold a legacy top-level `chrome:` block into `browsers.chrome`.
 
@@ -877,7 +831,7 @@ def load_config_from_layers(
         raise ConfigError(
             "Only `github: {enabled: false}` is allowed in repo .jailbee/config.yaml; "
             "github.project may also specify a default project; "
-            "enable GitHub and keep legacy api_tokens in ~/.config/jailbee/global.yaml; "
+            "enable GitHub in ~/.config/jailbee/global.yaml; "
             f"put github.token in the host-local {local_config_path('<container_prefix>')}."
         )
 
@@ -981,32 +935,16 @@ def load_config_from_layers(
 
     # Token security: a file holding a token should be private. Advisory only.
     if emit_hint:
-        if cfg.github.api_tokens:
-            gy = default_global_config_path()
-            if gy.exists():
-                mode = gy.stat().st_mode & 0o777
-                if mode & 0o077 != 0:
-                    _warn_insecure_perms(
-                        f"{gy} contains github.api_tokens but has insecure perms "
-                        f"(0{mode:03o}). Run `chmod 600 {gy}`."
-                    )
         if local_path is not None and local_origin is None:
             local_warning = token_perms_warning(local_path, local_overlay)
             if local_warning is not None:
                 _warn_insecure_perms(local_warning)
 
-    if (
-        cfg.github.enabled
-        and not cfg.github.api_tokens
-        and cfg.github.token_for(cfg.container_prefix) is None
-    ):
+    if cfg.github.enabled and cfg.github.token is None:
         raise ConfigError(
             "github.enabled=true but no github.token is set in "
             f"{local_config_path(cfg.container_prefix)}. Set one there (mode 0600)."
         )
-
-    if emit_hint:
-        _warn_per_repo_maps(global_from, host_raw, cfg, local_creds)
 
     return cfg
 

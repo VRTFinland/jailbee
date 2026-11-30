@@ -98,3 +98,9 @@ SHARED_SUBDIRS = (
 # advice with no deadline, and giving them a version would imply a behaviour
 # change that will never come.
 LEGACY_REMOVAL_VERSION = "2.0.0"
+
+# The release that deletes the three `jailbee config migrate` moves that stay in
+# 2.0 (`github-api-tokens`, `credentials-repos`, `egress-db-rows`) together
+# with the `egress_override` table. Every kept piece names this constant in a
+# comment, so `grep CONFIG_MIGRATE_REMOVAL_VERSION` lists what 2.1 deletes.
+CONFIG_MIGRATE_REMOVAL_VERSION = "2.1.0"

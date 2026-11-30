@@ -162,32 +162,25 @@ def test_credentials_block_rejects_unknown_keys():
 
 
 def test_explicit_null_group_opts_out_over_the_global_default():
-    creds = Credentials(group="shared", repos={"myapp": "other"})
+    creds = Credentials(group="shared")
     assert creds.group_for("myapp", LocalCredentials(group=None)) is None
 
 
-def test_local_group_wins_over_the_legacy_map():
-    creds = Credentials(group="shared", repos={"myapp": "other"})
+def test_local_group_wins_over_the_global_default():
+    creds = Credentials(group="shared")
     assert creds.group_for("myapp", LocalCredentials(group="mine")) == "mine"
 
 
 def test_empty_local_credentials_block_falls_through():
-    creds = Credentials(group="shared", repos={"myapp": "other"})
-    assert creds.group_for("myapp", LocalCredentials()) == "other"
-    assert creds.group_for("elsewhere", LocalCredentials()) == "shared"
+    creds = Credentials(group="shared")
+    assert creds.group_for("myapp", LocalCredentials()) == "shared"
 
 
-def test_token_wins_over_the_map():
-    gh = GithubConfig(token=SecretStr("local"), api_tokens={"myapp": SecretStr("legacy")})
+def test_token_for_is_the_local_token():
+    gh = GithubConfig(token=SecretStr("local"))
     secret = gh.token_for("myapp")
     assert secret is not None and secret.get_secret_value() == "local"
-
-
-def test_map_is_used_without_a_token():
-    gh = GithubConfig(api_tokens={"myapp": SecretStr("legacy")})
-    secret = gh.token_for("myapp")
-    assert secret is not None and secret.get_secret_value() == "legacy"
-    assert gh.token_for("other") is None
+    assert GithubConfig().token_for("myapp") is None
 
 
 def test_token_file_should_be_private():

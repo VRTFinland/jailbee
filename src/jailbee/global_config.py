@@ -458,6 +458,12 @@ def validate_global_raw(
     it, ten of the twelve host-level paths the editor offers would be
     written unvalidated.
     """
+    # Every global load path comes through here: `github.api_tokens` and
+    # `credentials.repos` (retired in 2.0, `jailbee config migrate` moves them)
+    # must not be skipped by a loader that never reaches `load_config`.
+    from jailbee.config.retired import check_layers
+
+    check_layers((("global", str(path), raw),))
     raw, ssh_folded = normalize_remote_ssh_keys(raw, str(path))
     if emit_hint and ssh_folded:
         from jailbee.config.loader import _warn_legacy_remote_shell

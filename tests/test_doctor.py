@@ -1115,14 +1115,14 @@ def test_check_github_skipped_when_disabled(tmp_path):
     assert _check_github(cfg) == []
 
 
-def test_check_github_info_when_prefix_absent_from_map(tmp_path):
+def test_check_github_info_when_no_token_is_configured(tmp_path):
     from jailbee.doctor import _check_github
     from tests.conftest import make_cfg
 
     cfg = make_cfg(
         tmp_path,
         container_prefix="some-other-repo",
-        github={"enabled": True, "api_tokens": {"sampleapp": "github_pat_xxx"}},
+        github={"enabled": True},
     )
     results = _check_github(cfg)
     assert len(results) == 1
@@ -1152,13 +1152,11 @@ def test_check_github_fine_grained_token_ok(tmp_path, monkeypatch):
         container_prefix="sampleapp",
         github={
             "enabled": True,
-            "api_tokens": {"sampleapp": "github_pat_xxx"},
+            "token": "github_pat_xxx",
         },
     )
     results = _check_github(cfg)
     names = {r.name: r for r in results}
-    assert names["github global.yaml perms"].ok is True
-    assert names["github global.yaml perms"].detail == "0600"
     assert names["github token non-empty"].ok is True
     assert names["github token shape"].ok is True
     assert names["github token shape"].detail == "fine-grained PAT"
@@ -1179,7 +1177,7 @@ def test_check_github_permissions_info_shown_for_any_nonempty_token(tmp_path, mo
         container_prefix="sampleapp",
         github={
             "enabled": True,
-            "api_tokens": {"sampleapp": "ghp_classic_token_value"},
+            "token": "ghp_classic_token_value",
         },
     )
     results = _check_github(cfg)
@@ -1201,7 +1199,7 @@ def test_check_github_classic_pat_warns(tmp_path, monkeypatch):
         container_prefix="sampleapp",
         github={
             "enabled": True,
-            "api_tokens": {"sampleapp": "ghp_classic_token_value"},
+            "token": "ghp_classic_token_value",
         },
     )
     results = _check_github(cfg)
@@ -1221,7 +1219,7 @@ def test_check_github_unknown_shape_warns(tmp_path, monkeypatch):
         container_prefix="sampleapp",
         github={
             "enabled": True,
-            "api_tokens": {"sampleapp": "weird_prefix_token"},
+            "token": "weird_prefix_token",
         },
     )
     results = _check_github(cfg)
@@ -1229,25 +1227,6 @@ def test_check_github_unknown_shape_warns(tmp_path, monkeypatch):
     assert shape.ok is False
     assert "unknown token format" in shape.detail
     assert "weird_prefix_token" not in shape.detail
-
-
-def test_check_github_insecure_global_perms(tmp_path, monkeypatch):
-    from jailbee.doctor import _check_github
-    from tests.conftest import make_cfg
-
-    _set_global_yaml_perms(monkeypatch, tmp_path, 0o644)
-    cfg = make_cfg(
-        tmp_path,
-        container_prefix="sampleapp",
-        github={
-            "enabled": True,
-            "api_tokens": {"sampleapp": "github_pat_xxx"},
-        },
-    )
-    results = _check_github(cfg)
-    perms = next(r for r in results if r.name == "github global.yaml perms")
-    assert perms.ok is False
-    assert "insecure perms" in perms.detail
 
 
 def test_check_github_reports_the_local_file_perms(tmp_path, monkeypatch):
@@ -2439,6 +2418,14 @@ def test_doctor_flags_a_half_finished_join(tmp_path, make_cfg, monkeypatch):
     assert "jailbee apply" in results[0].detail
 
 
+def _opt_out_locally(prefix: str) -> None:
+    from jailbee.config.local_layer import local_config_path
+
+    path = local_config_path(prefix)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("credentials:\n  group: null\n")
+
+
 def test_doctor_lists_other_group_members_but_not_self_or_outsiders(tmp_path, make_cfg):
     """`_credential_group_members` must exclude the calling repo itself and
     any repo resolving to a different group (or to none), and include a
@@ -2457,9 +2444,8 @@ def test_doctor_lists_other_group_members_but_not_self_or_outsiders(tmp_path, ma
     from jailbee.doctor import _credential_group_members
 
     cfg = make_cfg(tmp_path, credential_group="work")
-    gcfg = GlobalConfig.model_validate(
-        {"credentials": {"group": "work", "repos": {"solo-repo": None}}}
-    )
+    gcfg = GlobalConfig.model_validate({"credentials": {"group": "work"}})
+    _opt_out_locally("solo-repo")
     when = datetime(2026, 8, 27, tzinfo=UTC)
 
     with Session(get_engine()) as s:
