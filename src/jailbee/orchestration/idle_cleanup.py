@@ -30,9 +30,7 @@ def obsolete_notice(item: Mapping[str, object]) -> bool:
     """A notice that goes stale with its child: `idle`, or a broker-written `blocked`."""
     from jailbee.orchestration.protocol import is_broker_blocked
 
-    return (item.get("type") == "message" and item.get("kind") == "idle") or is_broker_blocked(
-        item
-    )
+    return (item.get("type") == "message" and item.get("kind") == "idle") or is_broker_blocked(item)
 
 
 def prepare(ctx: ActionContext, child: Node) -> Path | None:

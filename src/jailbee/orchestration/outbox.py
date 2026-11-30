@@ -263,9 +263,7 @@ def settle_broker_blocked(
         return
     log = logging.getLogger(__name__)
     try:
-        BrokerStore(store_path(root)).ack_broker_blocked(
-            recipient_uuid, child, now=now.timestamp()
-        )
+        BrokerStore(store_path(root)).ack_broker_blocked(recipient_uuid, child, now=now.timestamp())
     except StoreError:
         log.exception("broker: could not settle %s's blocked notices", child)
     directory = pending_dir(root, recipient_full)

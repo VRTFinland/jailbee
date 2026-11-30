@@ -89,13 +89,18 @@ def test_backlog_announcement_names_age_and_destroyed_sender() -> None:
     ("event", "suffix"),
     [
         ({"created_at": "2026-11-30T09:55:00Z"}, " (5m old)"),
-        ({"created_at": "2026-11-30T07:00:00Z", "child_state": "running"}, " (3h old; child running)"),
+        (
+            {"created_at": "2026-11-30T07:00:00Z", "child_state": "running"},
+            " (3h old; child running)",
+        ),
         ({"child_state": "stopped"}, " (child stopped)"),
         ({"created_at": "not a time", "child_state": 7}, ""),
         ({}, ""),  # an older broker sends neither
     ],
 )
-def test_announcement_suffix_shows_only_what_is_known(event: dict[str, object], suffix: str) -> None:
+def test_announcement_suffix_shows_only_what_is_known(
+    event: dict[str, object], suffix: str
+) -> None:
     line = render_event(_blocked(**event), now=NOW)
     assert line is not None
     assert line.split(" — read it with:")[0].endswith("accepted done" + suffix)
