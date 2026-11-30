@@ -139,13 +139,6 @@ golden:
   # shared npm cache. No Java: nothing in jailbee needs a JDK.
   # python is not configurable — the container Python is the base image's
   # system python3 (26.04 → 3.14).
-  # libgl1 ships libGL.so.1 (the libglvnd dispatcher), which the optional
-  # `[gui]` extra (PySide6/Qt) needs at import time — even fully offscreen
-  # via QT_QPA_PLATFORM=offscreen. 60-gui-libs.sh already installs
-  # libgl1-mesa-dri for JetBrains/Chrome host-display rendering, but that
-  # alone doesn't provide libGL.so.1. Repo-specific (not every jailbee repo
-  # runs Qt), so it lives here rather than in the bundled snippet.
-  #
   # ttyd + ffmpeg are two of VHS's three dependencies, used to render the
   # website's terminal demos (website/demo/render.sh). The third, vhs itself,
   # plus a system Chrome, are installed by .jailbee/install.d/65-vhs.sh —
@@ -172,7 +165,6 @@ golden:
   stacks:
     node: 24
   extra_apt_packages:
-    - libgl1
     - ttyd
     - ffmpeg
 

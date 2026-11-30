@@ -39,7 +39,7 @@ _PAGED_VERBS: frozenset[str] = frozenset({"git diff"})
 # The printing verbs whose clean run leaves nothing to read: the pause is kept
 # for a failure or a warning only. `git push --pr` is not one — its PR URL is.
 _REPORT_VERBS: frozenset[str] = frozenset({"git push", "git pull"})
-# The orphan lifecycle verbs: terminal-dashboard only (so not in the Qt-shared
+# The orphan lifecycle verbs: terminal-dashboard only (so not in
 # `PRINTING_VERBS`), and nothing else says whether they worked.
 _ORPHAN_OUTPUT_VERBS: frozenset[str] = frozenset({"orphan start", "orphan stop", "orphan destroy"})
 _OUTPUT_VERBS: frozenset[str] = (

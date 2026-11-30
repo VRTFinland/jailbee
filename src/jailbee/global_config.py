@@ -312,7 +312,7 @@ class GlobalConfig(BaseModel):
             "`auto_hide` is deprecated and inert; `refresh` sets "
             "how often every dashboard updates. Legacy `fields`/`hide` are imported "
             "once into each dashboard's remembered column settings; use F2 in the TUI "
-            "or View ▸ Columns in the GUI to change those."
+            "to change those."
         ),
     )
     credentials: Credentials = Field(
@@ -346,11 +346,11 @@ class GlobalConfig(BaseModel):
             "is not a repo's decision."
         ),
     )
-    default_command: Literal["dashboard", "gui", "console", "help"] = Field(
+    default_command: Literal["dashboard", "console", "help"] = Field(
         default="dashboard",
         description=(
             "What `jailbee` run with no arguments opens on a terminal: the TUI "
-            "`dashboard`, the Qt `gui`, the interactive `console`, or `help`. "
+            "`dashboard`, the interactive `console`, or `help`. "
             "Without a terminal (a pipe, a script, `JAILBEE_NONINTERACTIVE`) it "
             "always prints help. Host-level only (`common.py`'s `_HOST_LEVEL_KEYS`)."
         ),
@@ -415,6 +415,16 @@ class GlobalConfig(BaseModel):
     # host-wide service containers (egress proxy, registry mirror, LiteLLM,
     # display), which belong to no repo and so cannot read a repo's config.
     _service_storage_pool: str | None = PrivateAttr(default=None)
+    # `default_command: gui` named the Qt dashboard, removed in 2.0. The value is
+    # accepted rather than rejected (a hard error would block every command) and
+    # loads as `dashboard`; this records that the file said otherwise, for the
+    # bare-`jb` notice and the doctor warning.
+    _retired_default_command: bool = PrivateAttr(default=False)
+
+    @property
+    def retired_default_command(self) -> bool:
+        """True when the file held the removed `default_command: gui`."""
+        return self._retired_default_command
 
     @property
     def service_storage_pool(self) -> str | None:
@@ -474,8 +484,12 @@ def validate_global_raw(
 
         _warn_legacy_credentials_block(str(path))
     host_raw, _ = _split_host_keys(raw)
+    retired_gui = host_raw.get("default_command") == "gui"
+    if retired_gui:
+        host_raw = {**host_raw, "default_command": "dashboard"}
     try:
         config = GlobalConfig.model_validate(host_raw)
+        config._retired_default_command = retired_gui
         allow = config.remote.ssh.commands.allow
         if allow:
             from jailbee.remote_ssh.router import known_command_paths

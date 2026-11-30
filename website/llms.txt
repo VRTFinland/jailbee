@@ -48,8 +48,8 @@ scope.
   direction. Forwards are Incus proxy devices, so they bypass the egress ACL by
   construction; `jailbee net status` lists the open ones next to the allowlist.
 - **One dashboard across every repo.** A live, mouse-enabled TUI
-  (`jailbee dashboard`, also what bare `jailbee` opens) or Qt GUI
-  (`jailbee gui`) lists every container on the host and acts on it — shell,
+  (`jailbee dashboard`, also what bare `jailbee` opens) or web dashboard
+  (`jailbee serve`) lists every container on the host and acts on it — shell,
   tmux, IDE, create or update the PR, update from base, read the diff, follow a
   background job's log — each offered only when it would do something.
 - **GUI passthrough.** A JetBrains IDE and Chrome run *inside* the container

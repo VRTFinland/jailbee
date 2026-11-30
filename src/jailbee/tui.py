@@ -223,7 +223,7 @@ def error_plain(msg: str) -> None:
     """Like `error`, but the body is never reinterpreted as Rich markup.
 
     The `warn` / `warn_plain` hazard, on the error path: a message carrying
-    square brackets — a pip extra (``jailbee[gui]``), a bracketed container
+    square brackets — a pip extra (``jailbee[ssh]``), a bracketed container
     name in a batch summary — has them read as style tags and *silently
     deleted*, so the user is told to install ``'jailbee'`` or sees which
     container failed replaced by nothing. Highlighting is off too, so Rich
@@ -386,7 +386,7 @@ def confirm_destroy_risk(
     caller's own confirmation stays the only prompt in the common case. A
     container whose git status is unknown still gets a note — silence is
     never rendered as safety. That note's wording comes from
-    `destroy_guard.unknown_status_warning` so the Qt dashboard's confirm
+    `destroy_guard.unknown_status_warning` so the dashboards' confirm
     dialog says the same thing about the same container. Never refuses
     outright: the worst outcome is one more prompt.
 

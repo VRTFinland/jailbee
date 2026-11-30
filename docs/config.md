@@ -1332,17 +1332,13 @@ a TTY, `JAILBEE_NONINTERACTIVE` is unset, and the effective policy is enabled.
 The prompt offers a preset list with `after` pre-selected and labelled
 *(config default)*, plus `no auto-revert`, `custom…` (type any accepted
 duration) and `cancel` (aborts without switching). Anywhere else — a script,
-a CI job, `JAILBEE_NONINTERACTIVE=1`, or the Qt dashboard, which launches actions
-detached with no stdin — no question is asked and `after` applies. To stay
-non-interactive *and* explicit, pass `--for` or `--no-revert`.
-
-The Qt dashboard asks in a dialog instead, pre-selecting the same configured
-default and validating a typed value with the same parser as the CLI.
+a CI job, or `JAILBEE_NONINTERACTIVE=1` — no question is asked and `after`
+applies. To stay non-interactive *and* explicit, pass `--for` or `--no-revert`.
 
 ##### With `enabled: false`
 
 A disabled policy means JailBee **schedules** no TTL of its own: `jailbee net loose`
-writes no labels, and neither the CLI prompt nor the GUI dialog appears.
+writes no labels, and the prompt does not appear.
 It does not veto an explicit request — `--for 2h` still writes the labels and
 the timer still reverts the container when they expire. A stated intent wins
 over the config switch, so what `jailbee ls` and `jailbee net status` display always
@@ -2825,15 +2821,8 @@ defaults. With `"ask"`, the command opens a `questionary` prompt; in a
 non-TTY environment, the command errors and points at the relevant config
 key.
 
-The dashboards follow the same rule from the other side. `jailbee dashboard`
-hands over the real terminal, so the `questionary` prompt appears exactly as it
-would on the command line. The Qt dashboard cannot — its child process has no
-stdin — so it asks in a dialog instead and passes the answer as a flag, and
-**only** for a key that is `"ask"`: pin `default_action` or `default_source` and
-the GUI stops asking about it. Its source dialog offers the container's recorded
-base branch and the host's checked-out branch, the two choices it can express
-without reading the host repo; for `"default-branch"`, set `default_source` in
-the config rather than answering per push.
+`jailbee dashboard` hands over the real terminal, so the `questionary` prompt
+appears exactly as it would on the command line.
 
 #### Why `push_from` defaults to `origin`
 
@@ -2927,7 +2916,7 @@ settings UI, or ask for it from `ls` with `--fields ip`.
 
 **Dashboard presentation only.** Field names and `ls`/JSON output stay unchanged.
 The dashboards label state **ST** (▶ Running, ■ Stopped, Ⅱ Frozen), creation
-**AGE** (elapsed seconds/minutes/hours/days), network **LOOSE** (empty for strict; a red **●** and the remaining auto-revert time for loose, `● 45m`, or `● ∞` with no deadline; Qt cards show the same text without the colour), target diff **DIFF**, local diff **L DIFF**, combined status **GIT**, full name **FULL**, memory
+**AGE** (elapsed seconds/minutes/hours/days), network **LOOSE** (empty for strict; a red **●** and the remaining auto-revert time for loose, `● 45m`, or `● ∞` with no deadline), target diff **DIFF**, local diff **L DIFF**, combined status **GIT**, full name **FULL**, memory
 limit **LIMIT**, memory in use **USED**, its share of the limit **MEM%**, loose deadline **UNTIL**, optional mounts **MOUNT** (empty when none are attached; a red **●** — the same flag as LOOSE — and the time remaining until the last attached mount detaches, e.g. `● 12m`, or `● ∞` if one has no deadline), pending issues **ISS** (when selected), and staged PR plus issue manifests **OUTBOX** (`✉N`), orchestration role **ROLE** (`orch`, `child`, or a red `child!` when the orchestrator is not running), **CHILDREN** and **INBOX**. **AI** uses
 ✖ API error (the latest turn ended in an API error the agent gave up retrying, followed by its kind: `✖ quota`, `rate_limit`, `auth`, `overloaded` or `other`), ◆ waiting, ● busy, ◐ shell (idle with a background job still running; the inbox follower is not one), ○ idle — bright when the agent went idle less than 30 minutes ago, dim after that — and ? for an unknown agent state. One glyph per live session, all agents ordered by urgency; past 24 columns the ages drop, then the least urgent sessions fold into `+N`. Full
 **AGENT** remains unchanged. **BASE**'s ↗ marks a remote-tracking base;
@@ -2942,8 +2931,7 @@ presentation applies in `jailbee ls` and the dashboards; a clean diff is shown
 as `clean` in `ls` and `✓` in the dashboards. **DOING** uses ×N for process counts; **JOB** shortens
 working verbs (`start`, `create`, `clone`, `stop`, `delete`, `destroy`) and
 `autostart:<stage>` to `auto:<stage>`, preserving `failed` and `(dead)`.
-Qt table tooltips expand the labels, exact timestamps and agent details;
-the TUI's `h` help contains the legend. MERGE keeps its meaning; **PR** shows only `#123` / `#123↓` (the `✉N` that `jailbee ls` appends moves to OUTBOX). A column set stored by an older release is migrated once — `mem` → `mem_used` + `mem_pct`, `issues` → `outbox`, `doing` removed, and ROLE, CHILDREN and INBOX added after OUTBOX in stored views that still show OUTBOX — with one notice; turning any of them back on afterwards sticks.
+The TUI's `h` help contains the legend. MERGE keeps its meaning; **PR** shows only `#123` / `#123↓` (the `✉N` that `jailbee ls` appends moves to OUTBOX). A column set stored by an older release is migrated once — `mem` → `mem_used` + `mem_pct`, `issues` → `outbox`, `doing` removed, and ROLE, CHILDREN and INBOX added after OUTBOX in stored views that still show OUTBOX — with one notice; turning any of them back on afterwards sticks.
 
 Eleven columns are dynamic and appear only when they have
 something to say: `job` (a background job is running), `ttl` (a container is
@@ -3036,8 +3024,8 @@ remembered preference, not a lock.
 
 ### The dashboards remember their own columns
 
-`jailbee dashboard` and `jailbee gui` do **not** read `dashboard.fields` or
-`dashboard.hide` as ongoing column preferences. Each remembers its own columns
+`jailbee dashboard` does **not** read `dashboard.fields` or
+`dashboard.hide` as ongoing column preferences. It remembers its own columns
 and its own folded repo groups, because a
 live view can own the state you are looking at:
 
@@ -3052,17 +3040,12 @@ live view can own the state you are looking at:
   column; the sorted column's header shows `▲`/`▼`. A sort column that is not enabled
   (or, in the terminal dashboard, not shown because every value in it is empty)
   sorts by the default order; the sort is kept and applies again once it is shown.
-- In the GUI, use **View ▸ Columns** (enabled columns in order, then the rest
-  alphabetically); drag a header to reorder the columns (`name` stays first) and
-  click one to sort by it.
+State lives in `state.sqlite`'s `view_prefs` table, one row
+per front-end — the enabled columns, their order and the row sort are each remembered separately for the terminal and web dashboards. It is machine-written, so it stays out of your hand-edited config.
 
-The two are independent on purpose: a wide Qt table and a narrow TUI is a
-supported setup. State lives in `state.sqlite`'s `view_prefs` table, one row
-per front-end — the enabled columns, their order and the row sort are each remembered separately for the terminal and the Qt dashboard. It is machine-written, so it stays out of your hand-edited config.
-
-In the Qt dashboard, enabling a conditional column means "show it when it has
+Enabling a conditional column means "show it when it has
 something to say"; empty dynamic columns are omitted. The terminal dashboard
-does the same on every refresh: a selected column appears as soon as it has
+does this on every refresh: a selected column appears as soon as it has
 something to show (a mount attached, a container turned loose) and goes again once
 every cell in it is empty. Empty columns remain selected in your preferences. `ls --fields` also forces named columns on.
 
@@ -3091,16 +3074,10 @@ imported this way — the setting is personal and applies in every repo, so a
 repo-level `dashboard:` block is reported and dropped rather than seeded.
 `ls:` is unaffected and still lives in config.
 
-The Qt dashboard's **Compact** card style is the one exception: it renders a
-hardcoded selection — name, state, `mode`/`base`/`network`, a job badge and
-a folded `wt`/`sync`/`conflict` summary (or the selected legacy diff/count fields) — so a
-configured column outside that set (`local_diff`, say) reaches the tree and
-the Grid card style but never Compact. Switch card style to see it.
-
 ### `dashboard.refresh` — how often the dashboards update
 
-Global config only. Every open dashboard — `jailbee dashboard`, `jailbee tui`,
-`jailbee gui` — shows what one shared background service gathers, so this sets
+Global config only. Every open dashboard — `jailbee dashboard`, `jailbee tui`
+— shows what one shared background service gathers, so this sets
 the pace for all of them at once:
 
 ```yaml
@@ -3116,8 +3093,7 @@ For the live agent session with the most recently written readable transcript,
 the dashboard's details panel shows the state with its duration and `~N subagents` / `N shells`, the last
 tool call while the session is active, and the last assistant message, wrapped in full up to 1000 characters.
 When the terminal has room it then lists the session's recent tool calls and messages, newest first (the
-last 20 events, minus the newest tool call and message while those are shown above; each cut at 200 characters). The Qt
-dashboard puts the state, the tool and the message (cut at 200 characters) in the agent tooltip. All of it
+last 20 events, minus the newest tool call and message while those are shown above; each cut at 200 characters). All of it
 comes from the session transcript, which contains prompts and code, so turn `agent_activity` off on a
 shared screen. The subagent count is an estimate (a subagent file written in
 the last 30 seconds).
@@ -3682,7 +3658,7 @@ restrictions disabled, including `jb remote ssh serve --no-restrict-host`.
 The policy is loaded when each SSH channel opens. That channel's console,
 dashboard, and child commands retain the same exclusion snapshot for their
 lifetime; editing `global.yaml` affects new channels, not sessions already
-running. This setting changes SSH visibility only: local CLI, TUI, and Qt
+running. This setting changes SSH visibility only: local CLI and TUI
 behavior is unchanged.
 
 To restrict command execution to selected public command leaves, replace
@@ -4237,12 +4213,12 @@ What `jailbee` (or `jb`) run with no arguments opens. Host-level only: it
 describes how you like to work, not a repo.
 
 ```yaml
-default_command: dashboard   # dashboard (default) | gui | console | help
+default_command: dashboard   # dashboard (default) | console | help
 ```
 
 | Key | Default | Description |
 |---|---|---|
-| `default_command` | `dashboard` | `dashboard` opens the TUI, `gui` the Qt dashboard, `console` the interactive console, `help` prints the help text. Without a terminal (a pipe, a script, `JAILBEE_NONINTERACTIVE`) bare `jailbee` always prints help, whatever this says. A broken `global.yaml` falls back to `dashboard` with a warning. |
+| `default_command` | `dashboard` | `dashboard` opens the TUI, `console` the interactive console, `help` prints the help text (a stale `gui` loads as `dashboard` with a notice; `jb doctor` warns). Without a terminal (a pipe, a script, `JAILBEE_NONINTERACTIVE`) bare `jailbee` always prints help, whatever this says. A broken `global.yaml` falls back to `dashboard` with a warning. |
 
 ### `update_check`
 

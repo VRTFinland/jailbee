@@ -47,7 +47,7 @@ TRANSPORT_SSH: RemoteTransport = "ssh"
 TRANSPORT_WEB: RemoteTransport = "web"
 # Set for every child of a remote transport, restricted or not. It says only
 # that the person at the other end is not at this host's keyboard — which
-# decides what is pointless to offer (a Qt window, the setup steps, the
+# decides what is pointless to offer (a window on the host, the setup steps, the
 # server's own working directory as a repo) rather than what is forbidden.
 REMOTE_SESSION_ENV = "JAILBEE_REMOTE_SESSION"
 # The name of the transport that started the session (`TRANSPORT_SSH`, ...).

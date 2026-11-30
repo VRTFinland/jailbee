@@ -314,7 +314,7 @@ def test_gather_rows_includes_a_repo_with_no_config_file(tmp_path, monkeypatch, 
 
 
 def test_gather_rows_carries_the_repos_loose_ttl_default(tmp_path, mocker, make_cfg):
-    """The Qt duration dialog pre-selects this, so it must be the repo's own
+    """The duration prompt pre-selects this, so it must be the repo's own
     configured `loose_auto_revert.after`, not the first preset."""
     cfg = make_cfg(tmp_path / "alpha", loose_auto_revert={"after": "45m"})
     root = tmp_path / "alpha"
@@ -524,7 +524,7 @@ def test_gather_rows_carries_the_repos_agent_homes(tmp_path, mocker, make_cfg):
 
 
 def test_gather_rows_records_the_repos_push_defaults(tmp_path, mocker, make_cfg):
-    """The Qt dashboard asks the merge/rebase question itself, and only when
+    """The dashboard asks the merge/rebase question itself, and only when
     the repo left it unanswered — so the group has to carry the answer."""
     cfg = make_cfg(
         tmp_path / "alpha",
@@ -1874,7 +1874,7 @@ def test_open_menu_captures_the_actions_and_opens_at_the_root_top(tmp_path):
     assert menu is not None
     assert menu.container == "alpha-x"
     assert (menu.start_group, menu.start_index) == (None, 0)
-    # the shared (Qt too) action list, plus the terminal-only entries
+    # the shared action list, plus the terminal-only entries
     assert [a for a in menu.actions if a[1] not in dmenus.TERMINAL_MENU_VERBS] == (
         dmenus.actions_for_container([group], "alpha-x")
     )
@@ -2396,12 +2396,6 @@ def test_dispatch_action_routes_a_non_top_level_app_to_a_real_command(mocker, tm
     )
 
 
-def test_qtui_still_imports_the_constant():
-    # qtui/actions.py derives _ASSUME_YES_VERBS from ATTACH_VERBS at import
-    # time, before any Config exists — it must stay a plain module constant.
-    assert {"shell", "tmux", "ide", "chrome", "firefox", "browser"} == dmenus.ATTACH_VERBS
-
-
 def test_dispatch_action_reports_the_commands_exit_code(mocker, tmp_path):
     run = mocker.patch.object(tsession.subprocess, "run")
     run.return_value.returncode = 2
@@ -2916,20 +2910,6 @@ def test_normalize_columns_puts_name_first_and_drops_unknowns():
     assert dcolumns.normalize_columns([]) == ("name",)
 
 
-def test_reorder_visible_keeps_hidden_columns_in_their_slots():
-    enabled = ("name", "pr", "state", "job", "cpu")
-    # pr and job are hidden (show_if); the user dragged cpu before state.
-    assert dcolumns.reorder_visible(enabled, ("name", "cpu", "state")) == (
-        "name",
-        "pr",
-        "cpu",
-        "job",
-        "state",
-    )
-    # A name not in enabled is ignored rather than inserted.
-    assert dcolumns.reorder_visible(("name", "state"), ("name", "ip", "state")) == ("name", "state")
-
-
 def test_visible_fields_still_applies_show_if_to_an_enabled_column():
     """The deliberate difference from `ls --fields`, where naming a column
     clears its `show_if`. Here enabling PR means "show it when a container
@@ -3114,7 +3094,7 @@ def test_seed_view_state_ignores_a_repo_level_block(mocker):
 def test_seed_view_state_seeds_the_two_frontends_independently(mocker):
     from sqlmodel import SQLModel, create_engine
 
-    from jailbee.db.view_prefs import FRONTEND_QT, FRONTEND_TUI, ViewState, save_view_state
+    from jailbee.db.view_prefs import FRONTEND_TUI, ViewState, save_view_state
     from jailbee.global_config import GlobalConfig
 
     engine = create_engine("sqlite:///:memory:")
@@ -3124,7 +3104,7 @@ def test_seed_view_state_seeds_the_two_frontends_independently(mocker):
     save_view_state(engine, FRONTEND_TUI, ViewState(columns=("name",)))
 
     assert dcolumns.seed_view_state(engine, FRONTEND_TUI).columns == ("name",)
-    assert dcolumns.seed_view_state(engine, FRONTEND_QT).columns == ("name", "state")
+    assert dcolumns.seed_view_state(engine, "web").columns == ("name", "state")
 
 
 def test_seed_view_state_filters_a_stale_column_name(mocker):
@@ -3132,7 +3112,7 @@ def test_seed_view_state_filters_a_stale_column_name(mocker):
     the returned state — an all-phantom set would otherwise be able to reach
     the front-ends' last-column guards without those guards ever firing
     (the stored length is nonzero, but nothing real is left after both the
-    TUI's and the Qt window's own filtering skip the unknown name)."""
+    TUI's own filtering skips the unknown name)."""
     from sqlmodel import SQLModel, create_engine
 
     from jailbee.db.view_prefs import FRONTEND_TUI, ViewState, save_view_state
@@ -3189,21 +3169,21 @@ def test_seed_view_state_retired_diff_notice_when_no_v4_migration_follows():
 def test_seed_view_state_persists_retired_diff_migration_so_notice_shows_once(mocker):
     from sqlmodel import SQLModel, create_engine
 
-    from jailbee.db.view_prefs import FRONTEND_QT, ViewState, load_view_state, save_view_state
+    from jailbee.db.view_prefs import ViewState, load_view_state, save_view_state
 
     engine = create_engine("sqlite:///:memory:")
     SQLModel.metadata.create_all(engine)
     folded = frozenset({"p"})
-    save_view_state(engine, FRONTEND_QT, ViewState(columns=("name", "ahead_diff"), folded=folded))
+    save_view_state(engine, "web", ViewState(columns=("name", "ahead_diff"), folded=folded))
 
     first: list[str] = []
-    dcolumns.seed_view_state(engine, FRONTEND_QT, on_migration=first.append)
-    stored = load_view_state(engine, FRONTEND_QT)
+    dcolumns.seed_view_state(engine, "web", on_migration=first.append)
+    stored = load_view_state(engine, "web")
     assert stored.columns == ("name", "sync")
     assert stored.folded == folded
 
     second: list[str] = []
-    state = dcolumns.seed_view_state(engine, FRONTEND_QT, on_migration=second.append)
+    state = dcolumns.seed_view_state(engine, "web", on_migration=second.append)
     assert len(first) == 1
     assert second == []
     assert state.columns == ("name", "sync")
@@ -4444,26 +4424,6 @@ def test_local_dashboard_is_not_remote(mocker, monkeypatch) -> None:
     assert run.call_args.kwargs["remote"] is False
 
 
-@pytest.mark.parametrize("argv", [["dashboard", "--gui"], ["gui"], ["gui", "--foreground"]])
-def test_remote_session_never_gets_the_qt_dashboard(mocker, monkeypatch, argv) -> None:
-    """A Qt window would open on the host's display, not the SSH client's."""
-    monkeypatch.setenv("JAILBEE_REMOTE_RESTRICTED", "1")
-    monkeypatch.setenv("JAILBEE_REMOTE_EXCLUDED_REPOS", "[]")
-    mocker.patch("jailbee.cli._advise_setup")
-    mocker.patch("jailbee.incus.Incus")
-    preflight = mocker.patch("jailbee.qtui.app.preflight", return_value=[Path("/tmp/x")])
-    qrun = mocker.patch("jailbee.qtui.app.run", return_value=0)
-    popen = mocker.patch("subprocess.Popen")
-
-    result = CliRunner().invoke(app, argv)
-
-    assert result.exit_code == 2
-    assert "not available over remote SSH" in result.output
-    preflight.assert_not_called()
-    qrun.assert_not_called()
-    popen.assert_not_called()
-
-
 def test_remote_merge_menu_refusal_does_not_spawn_command(mocker, tmp_path) -> None:
     from jailbee.config.models_remote import RemoteCommandPolicy, RemoteSSHConfig
     from jailbee.remote_ssh.router import RouteError
@@ -5132,7 +5092,7 @@ def test_credential_group_falls_back_to_before_lifecycle_or_last(verbs, expected
 
 
 def test_shared_action_list_stays_free_of_the_terminal_only_entry(tmp_path):
-    """The Qt dashboard reads `actions_for_container`; it has no handler for the verb."""
+    """The web dashboard reads `actions_for_container`; it has no handler for the verb."""
     group = dmodel.RepoGroup("alpha", str(tmp_path), None, [_ci("alpha-x", "alpha")])
     assert "credential-group" not in {
         v for _l, v in dmenus.actions_for_container([group], "alpha-x")
@@ -5389,7 +5349,7 @@ def test_remote_action_menu_never_opens_the_pr_in_a_host_browser():
 def test_unrestricted_ssh_dashboard_is_registered_only_but_not_restricted(mocker, monkeypatch):
     """`restrict_host: false` lifts the restrictions, not the facts of being
     remote: the server's cwd is still no repo, the setup offer is still for
-    someone at the host, and a Qt window would still open on its display."""
+    someone at the host."""
     monkeypatch.delenv("JAILBEE_REMOTE_RESTRICTED", raising=False)
     monkeypatch.setenv("JAILBEE_REMOTE_TRANSPORT", "ssh")
     monkeypatch.setenv("JAILBEE_REMOTE_EXCLUDED_REPOS", "[]")
@@ -5493,7 +5453,7 @@ def test_terminal_order_stopped_menu_groups_restart_with_and_destroy(tmp_path):
     assert [verb for _, verb in lifecycle.actions] == ["restart-with", "destroy"]
 
 
-def test_group_menu_actions_default_order_is_unchanged_for_qt():
+def test_group_menu_actions_default_order_without_terminal_order():
     leaves = [
         ("Create/update PR", "pr push"),
         ("Apply 2 PR action(s) (review apply)", "review apply"),
@@ -6531,7 +6491,6 @@ def test_dashboard_formatting_contracts():
 
     from jailbee.dashboard.format import dashboard_header
     from jailbee.lifecycle import ContainerInfo, ls_field_specs
-    from jailbee.qtui.model import card_content
 
     def container(**overrides):
         values = {
@@ -6628,11 +6587,6 @@ def test_dashboard_formatting_contracts():
     memory = container(memory_usage=1_073_741_824)
     assert mem.cell(memory) == "1.0G/4 GiB"
     assert mem.json(memory) == {"usage": 1_073_741_824, "limit": "4 GiB", "override": False}
-
-    content = card_content(
-        container(), dcolumns.visible_fields(now, [container()], ["name", "state"])
-    )
-    assert content.state == "Running"
 
 
 def test_dashboard_remaining_compact_cells_preserve_canonical_data(mocker):
@@ -6836,7 +6790,7 @@ def _view_engine():
     return engine
 
 
-@pytest.mark.parametrize("frontend", ["tui", "qt"])
+@pytest.mark.parametrize("frontend", ["tui", "web"])
 def test_seed_view_state_migrates_a_pre_version_set_once_with_one_notice(frontend):
     from jailbee.db.view_prefs import ViewState, load_view_state, save_view_state
 
@@ -6924,22 +6878,22 @@ def test_seed_view_state_bumps_a_set_without_retired_names_silently():
 
 
 def test_seed_view_state_migration_survives_a_fold_save_and_a_readded_column():
-    from jailbee.db.view_prefs import FRONTEND_QT, ViewState, load_view_state, save_view_state
+    from jailbee.db.view_prefs import ViewState, load_view_state, save_view_state
 
     engine = _view_engine()
-    save_view_state(engine, FRONTEND_QT, ViewState(columns=("name", "mem")))
-    migrated = dcolumns.seed_view_state(engine, FRONTEND_QT)
+    save_view_state(engine, "web", ViewState(columns=("name", "mem")))
+    migrated = dcolumns.seed_view_state(engine, "web")
     assert migrated.columns is not None
     # What both front-ends' fold/toggle saves look like: no version carried.
     readded = (*migrated.columns, "mem")
-    save_view_state(engine, FRONTEND_QT, ViewState(columns=readded, folded=frozenset({"p"})))
+    save_view_state(engine, "web", ViewState(columns=readded, folded=frozenset({"p"})))
 
     shown: list[str] = []
-    state = dcolumns.seed_view_state(engine, FRONTEND_QT, on_migration=shown.append)
+    state = dcolumns.seed_view_state(engine, "web", on_migration=shown.append)
 
     assert shown == []
     assert state.columns == ("name", "mem_used", "mem_pct", "mem")
-    assert load_view_state(engine, FRONTEND_QT).columns_version == dcolumns.COLUMNS_VERSION
+    assert load_view_state(engine, "web").columns_version == dcolumns.COLUMNS_VERSION
 
 
 def test_seed_view_state_first_launch_seed_starts_at_the_current_version(mocker):
@@ -7351,7 +7305,7 @@ def test_waypipe_session_offers_gui_actions_without_rdp(monkeypatch, in_waypipe)
 
 
 def test_actions_for_container_gives_an_orphan_nothing_unless_asked():
-    """The Qt views cannot dispatch an orphan, so they keep seeing a view-only row."""
+    """The web views cannot dispatch an orphan, so they keep seeing a view-only row."""
     groups = [dmodel.RepoGroup("gamma", None, None, [_ci("gamma-x", "gamma")])]
 
     assert dmenus.actions_for_container(groups, "gamma-x") == []

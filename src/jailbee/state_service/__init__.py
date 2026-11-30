@@ -1,6 +1,6 @@
 """The dashboard state service: one gatherer shared by every dashboard.
 
-Every `jb dashboard`/`jb gui` used to poll incus on its own, so incusd's load
+Every dashboard used to poll incus on its own, so incusd's load
 grew with the number of open dashboards. The service gathers once per host
 user and pushes each snapshot to every connected dashboard over a unix
 socket; the dashboards only render. It is spawned on demand by the first

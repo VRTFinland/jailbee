@@ -265,7 +265,7 @@ speculatively.
 | `jailbee base seed [--docker-from CONTAINER] [--keep-seed]` | Seed Docker images into the current golden without rebuilding. The default temporary `docker-seed` source is deleted afterward unless `--keep-seed`; `--docker-from` uses an existing running container. Refuses shared goldens. Preflight failure exits 2; a seed failure exits 1. |
 | `jailbee base prune [--all] [--days N] [--yes-to-all]` | Remove dated golden-image archives (`<alias>-YYYY-MM-DD`) left by jailbee before 1.7.5 (builds now remove them, so normally nothing to prune). Lists all candidates up front and confirms once — a single batch confirmation, not per-archive — printing the total count + size before prompting. The live base image is always kept; archives currently in use by a container are skipped (batch continues, exit 0). `--all` prunes archives for every registered repo, not just the current one. `--days N` limits removal to archives older than N days (omitted: every dated archive is a candidate). `--yes-to-all` skips the confirmation prompt entirely. |
 | `jailbee base usage [--all]` | Show disk usage of golden base images: each live base (image or golden instance) and any leftover dated archive with its size, a per-repo subtotal, a prunable figure (archives only, i.e. what `jailbee base prune` would reclaim), a grand total, and the latest Docker-seed result in the `DOCKER` column. `--all` includes every registered repo, not just the current one. |
-| `jailbee doctor` | Host- and repo-level diagnostics: Incus running, bridges, `uid delegation` (the `/etc/subuid` + `/etc/subgid` lines `raw.idmap` needs — without them containers are created but stay `STOPPED`), `network <bridge> reachability` (probes each bridge's DHCP lease, DNS and egress from a running container, to tell a host firewall's three missing openings apart; silent when no container runs on that bridge), keyring limits, registry mirror, registry cache integrity (every digest-keyed cache entry hashed against its digest — minutes on a large cache, with live progress; Ctrl+C skips just that row, which then shows SKIPPED and does not fail doctor), GitHub token perms, agent setup, port forwards, the `jailbee setup` steps (`shell completions`, `agent skills (host)`), `qt dashboard (optional)` (whether PySide6 is present for `jailbee gui` — reported, never a failure, since `jailbee setup` cannot install an extra into the environment it is running from), and `upgrade actions` — whether this repo still owes a `jailbee base build` / `jailbee apply` after a jailbee upgrade. Exits non-zero if any check fails, a pending upgrade action included. Not purely read-only: the first run in a repo inserts that repo's upgrade-watermark row. |
+| `jailbee doctor` | Host- and repo-level diagnostics: Incus running, bridges, `uid delegation` (the `/etc/subuid` + `/etc/subgid` lines `raw.idmap` needs — without them containers are created but stay `STOPPED`), `network <bridge> reachability` (probes each bridge's DHCP lease, DNS and egress from a running container, to tell a host firewall's three missing openings apart; silent when no container runs on that bridge), keyring limits, registry mirror, registry cache integrity (every digest-keyed cache entry hashed against its digest — minutes on a large cache, with live progress; Ctrl+C skips just that row, which then shows SKIPPED and does not fail doctor), GitHub token perms, agent setup, port forwards, the `jailbee setup` steps (`shell completions`, `agent skills (host)`), and `upgrade actions` — whether this repo still owes a `jailbee base build` / `jailbee apply` after a jailbee upgrade. Exits non-zero if any check fails, a pending upgrade action included. Not purely read-only: the first run in a repo inserts that repo's upgrade-watermark row. |
 | `jailbee registry up [--recreate]\|down\|status\|verify [--purge]` | Control the Incus-hosted Docker registry mirror (rpardini proxy; caches all upstreams). `up` is idempotent and self-repairing: if an earlier provisioning run died partway (a network drop during `apt-get install`), it reinstalls the proxy rather than failing forever. `--recreate` deletes and rebuilds the container for damage reinstalling can't fix; the host-side cache and CA survive. `status`: `running`/`stopped`/`degraded`/`missing`. `verify` checks cached blobs/manifests against their digests and removes corrupt ones on confirmation (`--purge`: without asking) — the fix when a pull fails with `unexpected commit digest`. Host-only: the container has no `jailbee`. |
 | `jailbee display up [--recreate]\|down\|status\|attach [name]` | Shared RDP display for GUI apps launched over remote SSH. `up` provisions the `jailbee-display` container (weston) and prints how to connect; `down` stops it and revokes SSH forwarding to it; `--recreate` rebuilds it. Only meaningful with `remote.ssh.rdp: true`. `up` and `down` are host-only (the container has no `jailbee`); `status` also works over remote SSH. `attach` (host only) attaches the host's Wayland display to a running container, for GUI apps started from a shell; the GUI launchers do it themselves (see `gui.wayland` in `docs/config.md`). On a Linux laptop or a Mac (Cocoa-Way), `waypipe ssh` gives native windows instead (on by default via `remote.ssh.waypipe`; titles carry a `[<container>] ` prefix); see `docs/remote-gui.md`. |
 | `jailbee version` / `jailbee --version` | Print package version plus source commit when known, e.g. `1.8.9 (abc1234)` or `1.8.9 (abc1234-dirty)` for uncommitted source changes. Editable installs read their checkout; wheels retain build-time identity; containers report the staged host code, not their repo HEAD. Without build info, print just the version. |
@@ -412,8 +412,7 @@ In every mode, `full` included, a remote command may not set a path-typed
 option or argument (`--config`, `net refresh --repo`, ...) nor `new --mount`;
 the command's own parser decides, so `-c/path`, `--config=/path` and `-bm`
 are refused too. The remote dashboard has no config editor (`e`/`E`), no diff
-pager and no GUI app launches, and `jb dashboard --gui`/`jb gui` refuse to
-start over SSH. The git bridge moves refs only: `git checkout`, host
+pager and no GUI app launches. The git bridge moves refs only: `git checkout`, host
 `branch`, `git pull` into the checked-out branch or with `--checkout` and a
 `git fetch` moving the checked-out branch are refused (pull `--into` / fetch
 `--as` another branch instead), a submodule new in the container is skipped
@@ -846,8 +845,8 @@ config, only discarded wholesale by emptying the list — deleting every entry
 of your own down to none stages an explicit `[]`, which overrides the merge
 instead of appending to it.
 
-Reachable from both dashboards: `e` (repo) and `E` (global) in
-`jailbee dashboard`, and the **Config** menu in the Qt GUI.
+Reachable from the terminal dashboard: `e` (repo) and `E` (global) in
+`jailbee dashboard`.
 
 ## Create & lifecycle
 
@@ -1097,7 +1096,7 @@ In the terminal dashboard, `Autostart →` (`u`) offers `Re-run…` (`r`),
 lead the picker and a confirmation precedes execution. `Services…` (`V`)
 lists services for running containers with state-dependent start, stop/restart,
 refresh and logs; no services produces a notice. SSH policy controls entries,
-and elevated refresh may require the host. Qt is unchanged.
+and elevated refresh may require the host.
 
 Inspect and stop a container's **detached** autostart run — the part of
 `on_create`/`on_start` that kept going in a background supervisor after a
@@ -1153,7 +1152,7 @@ rows the dashboard files under `(orphan)`).
 and pooled cache slots (the pool reclaims them itself). A `NAME` that belongs to
 a repo that does load exits 1 — use the ordinary command from that repo. All six
 are host commands over remote SSH. The terminal dashboard's orphan rows run
-these; the Qt dashboard still shows them view-only.
+these.
 
 **The destroy guard.** Before the confirmation above, JailBee assesses what the
 destroy would discard: a dirty working tree, a changed submodule, commits
@@ -1210,11 +1209,7 @@ still runs — it serves the listing, not just the guard. `jailbee git pull`'s
 post-merge cleanup destroy (`pull:
 destroy_container: prompt`) runs the identical guard; setting that policy to
 `always` is this call's own `--force` equivalent and bypasses it the same
-way. The Qt dashboard (`jailbee gui`) shows the same summary — and the same
-unknown-status sentence — in its own dialog instead of the CLI's: it launches
-destroy as a detached, `--force`-appended background process, so the CLI's
-prompt (and its guard) never run there — the dialog is the *only* guard in
-that path.
+way.
 
 ## Inspect
 
@@ -1356,8 +1351,7 @@ It narrows the **table** only: `-o json` keeps its own built-in field set
 regardless of `ls.fields`/`ls.hide` (an explicit `--fields` flag still
 narrows JSON too). A repo block overrides the global one field by field
 (`hide` alone in the repo keeps the global `fields`); a `hide` list
-*replaces* rather than extends, and the Qt dashboard's Compact card style
-ignores `fields` entirely.
+*replaces* rather than extends.
 
 ### `jailbee dashboard` (alias: `jailbee tui`)
 
@@ -1374,11 +1368,9 @@ use ✓ for clean. SYNC compares against the sync target and shows its marker
 once, followed by aligned ↑/↓ counts and the diff last; separate legacy fields
 are unmarked. L DIFF compares against checked-out host HEAD. A PR-bound container's details card adds a git row per
 target (host branch, PR #N head) with its ↑/↓ and short sha, the sync target
-marked. TUI details and Qt tooltips retain network expiry times;
-Qt cards show the same LOOSE text without the colour. DOING uses ×N process counts. JOB
+marked. TUI details retain network expiry times. DOING uses ×N process counts. JOB
 shortens working verbs and uses auto:stage, while failed and (dead) remain distinct.
-Full AGENT and MERGE stay unchanged. Qt table tooltips provide full
-meanings, exact timestamps and agent details; `h` shows the TUI legend.
+Full AGENT and MERGE stay unchanged. `h` shows the TUI legend.
 
 Live, auto-refreshing TUI of all JailBee containers across registered repos + the cwd
 repo, grouped by repo. Keys: `↑/↓` or `j/k` move (spans repos; repo headers
@@ -1580,9 +1572,7 @@ moves an enabled column (never across `name`, which is always first). Changes ap
 — there is no OK/Cancel. This is where the TUI's own column set and folded
 repo groups live now, with its column order and row sort (in `state.sqlite`'s `view_prefs` table); the `dashboard:`
 config block is deprecated (still accepted, but ignored — see
-[Configuration](../../../config.md#ls--dashboard--remembered-columns)). The
-Qt dashboard (`jailbee gui`) keeps an independent set of its own, via
-View ▸ Columns; there a header click sorts and a header drag reorders the columns.
+[Configuration](../../../config.md#ls--dashboard--remembered-columns)).
 
 The **Notifications** settings tab controls desktop notifications: enabled,
 `auto` / `dbus` / `osc` / `off`, OSC 9 (otherwise OSC 777), and each type
@@ -1620,10 +1610,10 @@ what one shared background service (`jailbee _state-service`, started on demand,
 exits 30 s after the last dashboard closes) gathers; the pace comes from
 `dashboard.refresh` (`interval` 3s, `git_interval` 10s, `git`, `agent_activity`) in the *global*
 config (`agent_activity: false` stops the service reading an agent's
-transcript, so the details panel and Qt tooltip show no activity lines), and the service log is `~/.local/state/jailbee/state-service.log`.
-A minimised window, or a dashboard running `tmux`/`shell`, does not
+transcript, so the details panel shows no activity lines), and the service log is `~/.local/state/jailbee/state-service.log`.
+A dashboard running `tmux`/`shell` does not
 make the service gather. Requires a TTY on stdin, stdout and stderr (`jailbee dashboard 2>file` is refused). Orphan containers (jailbee-managed but
-repo not registered) get a small menu in the terminal dashboard — Attach tmux, Open shell, Start/Stop, Destroy — running `jailbee orphan …`; the Qt dashboard and remote SSH sessions show them view-only.
+repo not registered) get a small menu in the terminal dashboard — Attach tmux, Open shell, Start/Stop, Destroy — running `jailbee orphan …`; remote SSH sessions show them view-only.
 
 `Space` toggles a container's mark without moving the cursor. Marked rows show `●`;
 while anything is marked, Enter on a container opens an *N selected*
@@ -1636,8 +1626,7 @@ the terminal dashboard, `Mounts…` (`o`) lists each `optional_mounts` kind the 
 containers' repos configure, as `mount (N)` — `renew TTL (N)` for those already attached —
 and `unmount (N)`; the chosen one runs in parallel with one TTL asked once. In
 the terminal dashboard, with marks present, Enter or right-click on any container row opens
-the *N selected* menu for the marks, even if the cursor row is unmarked; the Qt table acts
-on the right-clicked row alone when it is not part of the selection.
+the *N selected* menu for the marks, even if the cursor row is unmarked.
 
 **Merge into…** (`Git →` `m`, or the *N selected* menu) picks its targets in the
 terminal dashboard's table, with every column in view: the sources (the
@@ -1649,8 +1638,7 @@ without moving the cursor, `Enter` runs
 `jailbee merge <sources> --into <t>…` over the marked targets (none marked: the
 highlighted row), `Esc` cancels and gives the bulk marks back; a successful
 merge unmarks its sources. A line under the table names the sources and targets
-throughout, and a source that disappears in a refresh ends the mode. The Qt
-dashboard still leaves the target to the CLI's picker.
+throughout, and a source that disappears in a refresh ends the mode.
 
 Mouse (on by default; `M` toggles it for the session, `dashboard.mouse: false` in
 the global config turns it off): click selects a row, double- or right-click opens
@@ -1658,49 +1646,6 @@ its menu, Ctrl+click marks a row (a Ctrl double-click is two toggles), `▾`/`�
 suggestions and settings tabs are clickable; the wheel scrolls the view, never the
 selection; Shift-drag still selects text. The `!` line and every question edit like a
 text field, and keys typed ahead act in order on what the key before them opened.
-
-`jailbee dashboard --gui` (alias: `jailbee gui`) launches a **graphical Qt** dashboard
-instead of the terminal TUI; it detaches to the background by default (`--foreground`
-keeps it bound to the terminal). Same deprecated, ignored refresh flags; its
-Refresh menu has only "Refresh now".
-It offers the same menu entries under the same rules, but runs them as a GUI
-rather than in a terminal: only `shell`/`tmux` open a host terminal emulator,
-while `pr`, `git push`, `git pull`, `git diff` and `job log` stream their output
-into a JailBee window with Stop and Copy buttons and the exit code on its status
-line (non-modal, so the dashboard keeps updating behind it). Stop is what ends
-a `job log --follow`.
-
-Creating a container joins `shell`/`tmux` as a terminal-window action, for the
-same reason: `jailbee new` has questions to ask and the GUI's detached children
-have no stdin. `&Container → New…` (Ctrl+N) and the repo-group context menu
-open a dialog for the branch and base, then run the command in a terminal.
-
-Its child process has no stdin, so anything the CLI would prompt for is asked
-first in a dialog and passed as a flag — and only where the CLI would ask:
-`git push` asks merge/rebase/plain when the repo's `push.default_action` is
-`ask` (its default) and the source when `push.default_source` is `ask`, `pr`
-asks about draft/ready, regenerating the description and publishing to an
-existing PR's head, and `git pull` asks for confirmation because it merges into
-the host's own branch. Cancelling any of those dispatches nothing.
-`git push --pr` asks the action the same way but never the source — the PR head
-*is* the source, and the CLI rejects `--from`/`--current` alongside `--pr` — so
-a repo with a pinned `push.default_action` sees no dialog there at all.
-
-The Qt GUI has a **View** menu to switch between a wide **Table** layout and
-a width-adaptive **Cards** layout (cards re-wrap to fill the window). Within
-Cards, the same menu picks a card style — **Compact** (default; hides clean
-git rows) or **Grid**; Compact renders a hardcoded field selection and
-ignores whichever columns are enabled — switch to Grid or Table to see one
-that Compact doesn't show. **View ▸ Columns** toggles which columns are
-enabled, independently of the TUI's own set (see `jailbee dashboard` above),
-listing the enabled ones in column order and then the rest alphabetically
-— at least one must stay checked. A header click sorts the rows by that column
-(indicator in the header; a second click flips it) and dragging a header
-reorders the columns (`name` cannot be dragged); both are remembered. Each repo's card group has a header that
-can be clicked to collapse/expand it. It persists, between sessions, in the
-SQLite state DB: the chosen layout, card style, collapsed repo groups, the
-enabled columns, the table's column widths/order — but never the window size or position.
-Fresh installs default to the Cards layout.
 
 ### `jailbee job`
 
@@ -1939,7 +1884,7 @@ container from `feat/a` to `main`.
 The base may be a local branch or an already-fetched upstream branch, as with
 `jailbee new`. Local wins when both exist; a remote-only base is anchored from
 `refs/remotes/<upstream>/<NEWBASE>` without creating a local branch. The CLI,
-terminal dashboard and Qt dashboard offer the same base candidates, excluding
+terminal dashboard offer the same base candidates, excluding
 the current base. Retarget itself does not fetch from the network.
 
 | Flag | Effect |
@@ -1954,9 +1899,8 @@ On a terminal, pending source proposals add a source picker: the container's own
 branch first, then each proposal's title, head, base and file name. A selected
 manifest follows the existing source publication gates and confirmation; cancel
 publishes nothing. Own-branch descriptions and already-published source receipts
-are not separate candidates. No sources means no extra prompt. Both dashboards'
-**Create/update PR** offers the choice (Qt uses a native dialog and confirms source
-publication in a terminal).
+are not separate candidates. No sources means no extra prompt. The terminal dashboard's
+**Create/update PR** offers the choice.
 
 Off a terminal, publish the own branch as before and print the pending count and
 `--source-manifest <file>` / `jailbee outbox NAME` hints on stderr. Any explicit
@@ -2093,8 +2037,7 @@ not AI consent. Off-TTY or with `JAILBEE_NONINTERACTIVE`, no agent runs without
 `--ai`; a single stderr info line explains the flag. Explicit `--title` or `--body` skips the agent run entirely, even with `--ai`;
 the missing field uses the normal fallback on creation. Existing outbox descriptions
 are used without this confirmation or an agent run. The same policy applies to submodule PRs,
-the terminal dashboard and remote SSH. Qt's PR flows open a terminal for the
-question, after its source picker and publication options.
+the terminal dashboard and remote SSH.
 
 Generation reads the commits and cumulative diff, `.github/pull_request_template.md`,
 the spec or issue the branch implements, and `CONTRIBUTING.md` / `CLAUDE.md` /
@@ -2314,11 +2257,11 @@ the batch. The standalone manager still uses terminal hand-offs and refuses Esc,
 
 | Command | What it does |
 |---|---|
-| `jailbee outbox [CONTAINER]` / `outbox browse [CONTAINER] [--all-repos]` | The full-screen outbox manager on a TTY — this repo's containers, the named one, or (`--all-repos`, `a` inside) every registered repo's, as a tree with a preview: `Space` mark a row and everything under it, `d` delete the marked, `p` publish the marked proposals (or the one under the cursor) after one question (a PR creation runs `pr push`), `X` clear, `v`/`m` preview/raw, `f` full-screen reader, `r` refresh, `q` quit — and the overview table off one. A container with `--all-repos` is exit 2. `browse` is the unambiguous spelling for a container named like a subcommand. Read-only over remote SSH. The Qt dashboard has a native window for it. |
+| `jailbee outbox [CONTAINER]` / `outbox browse [CONTAINER] [--all-repos]` | The full-screen outbox manager on a TTY — this repo's containers, the named one, or (`--all-repos`, `a` inside) every registered repo's, as a tree with a preview: `Space` mark a row and everything under it, `d` delete the marked, `p` publish the marked proposals (or the one under the cursor) after one question (a PR creation runs `pr push`), `X` clear, `v`/`m` preview/raw, `f` full-screen reader, `r` refresh, `q` quit — and the overview table off one. A container with `--all-repos` is exit 2. `browse` is the unambiguous spelling for a container named like a subcommand. Read-only over remote SSH. |
 | `jailbee outbox ls [CONTAINER] [--all-repos] [-o table\|json]` | List proposals, including containers whose outbox cannot be read. |
 | `jailbee outbox show [CONTAINER] [PROPOSAL] [-o table\|json] [--color\|--no-color]` | The complete proposal, with zero-based action and inline-comment indices. Markdown bodies are rendered on a terminal, verbatim in a pipe unless `--color`. |
 | `jailbee outbox drop [CONTAINER] [PROPOSAL] [--action N [--comment M]] [--with-dependents] [--archive-journal] [-y] [--revision TOKEN]` | Delete locally — the whole proposal, one action, or one inline review comment — after showing the exact scope. `--with-dependents` takes issue `create` actions others refer to; `--revision` refuses if the proposal changed since you inspected it. `-y` only confirms. |
-| `jailbee outbox clear [CONTAINER...] [--dry-run] [-y\|--yes]` | Discard eligible whole PR and issue proposals in the named containers without publishing. Omitted names open a destructive single-container picker even with one candidate (exit 2 off-terminal). Shows delete/keep reasons; `--dry-run` only previews, `-y` skips only deletion confirmation. Uncertain issue actions, PR publication evidence and changed revisions are protected; newly arrived proposals are excluded. Settled issue journals are archived and shared body files retained. Exit 0: no kept/failed items or declined confirmation; 1: kept/unavailable/failed (also in dry-run); 2: usage/missing selection. See [clearing outboxes](../../../git-bridge.md#clearing-outboxes). Terminal dashboard only: **Clear outbox…** (`[X]`) in the container and **N selected** menus, always confirmed with **No** first, regardless of general confirmation settings; not offered in Qt. |
+| `jailbee outbox clear [CONTAINER...] [--dry-run] [-y\|--yes]` | Discard eligible whole PR and issue proposals in the named containers without publishing. Omitted names open a destructive single-container picker even with one candidate (exit 2 off-terminal). Shows delete/keep reasons; `--dry-run` only previews, `-y` skips only deletion confirmation. Uncertain issue actions, PR publication evidence and changed revisions are protected; newly arrived proposals are excluded. Settled issue journals are archived and shared body files retained. Exit 0: no kept/failed items or declined confirmation; 1: kept/unavailable/failed (also in dry-run); 2: usage/missing selection. See [clearing outboxes](../../../git-bridge.md#clearing-outboxes). Terminal dashboard only: **Clear outbox…** (`[X]`) in the container and **N selected** menus, always confirmed with **No** first, regardless of general confirmation settings |
 | `jailbee outbox apply [CONTAINER] [PROPOSAL] [--dry-run] [--force] [--foreign] [-y] [--revision TOKEN]` | Publish one whole manifest through the same code as `review apply` / `issue apply`, which are its kind-scoped aliases. `--force` is the PR stale-anchor override and `--foreign` admits a PR the container does not own — here even in a repository that is not the container's — under `-y`; both are invalid for issues. A PR creation (a description awaiting its PR, a pinned source) hands over to `jailbee pr push` / `submodule pr push` / `pr push --source-manifest` instead, its questions reaching you; `-y` skips only the publish confirmation (for `submodule pr push` it is passed on); the choices `pr push` makes, such as pushing into a foreign PR head or which submodules to publish, are still asked, and off a terminal they exit 2 naming the missing choice, and `--draft`/`--force`/`--foreign` are refused for it. |
 | `jailbee outbox sent ls [<container>] [--repo PREFIX] [-o table\|json] [--limit N]` | The Sent log: what JailBee published to GitHub from the outbox (reviews, replies, issue actions, PR descriptions, source PRs), newest first, with publisher (`user` or `orchestrator`), state (`applied` or `uncertain`) and GitHub URL. Records outlive the container; a record of a destroyed container is marked `†`. `<container>` shows only that container's current incarnation. Local, never calls GitHub |
 | `jailbee outbox sent show <id> [-o table\|json]` | One published action in full, with its URL |

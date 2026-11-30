@@ -32,7 +32,7 @@ log = logging.getLogger(__name__)
 # merges the constant cleanly (both wrote the same literal), so the lost
 # `_MIGRATIONS` step is silent: keep one at N, renumber the other to N+1,
 # bump this, and register the step.
-CURRENT_SCHEMA_VERSION = 37
+CURRENT_SCHEMA_VERSION = 38
 
 
 def state_dir() -> Path:
@@ -125,6 +125,8 @@ def _migrate_to_v4(conn: Connection) -> None:
     own ``PRAGMA table_info`` check, so re-running is a no-op only where a
     column already exists — not a whole-step no-op if just one is missing."""
     cols = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(gui_state)")}
+    if not cols:  # the table is gone from the models (see `_migrate_to_v38`)
+        return
     if "card_style" not in cols:
         conn.exec_driver_sql(
             "ALTER TABLE gui_state ADD COLUMN card_style VARCHAR NOT NULL DEFAULT 'compact'"
@@ -422,6 +424,14 @@ def _migrate_to_v37(conn: Connection) -> None:
         conn.exec_driver_sql("ALTER TABLE view_prefs ADD COLUMN card_sync VARCHAR")
 
 
+def _migrate_to_v38(conn: Connection) -> None:
+    """The Qt dashboard is gone: drop its ``gui_state`` table and its ``qt``
+    view preferences. The terminal's and the web's rows are untouched; both
+    statements are no-ops on a database that never had either."""
+    conn.exec_driver_sql("DROP TABLE IF EXISTS gui_state")
+    conn.exec_driver_sql("DELETE FROM view_prefs WHERE frontend = 'qt'")
+
+
 # target_version -> non-destructive migration step
 _MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     2: _migrate_to_v2,
@@ -460,6 +470,7 @@ _MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     35: _migrate_to_v35,
     36: _migrate_to_v36,
     37: _migrate_to_v37,
+    38: _migrate_to_v38,
 }
 
 

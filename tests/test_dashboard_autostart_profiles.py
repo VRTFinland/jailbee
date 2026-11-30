@@ -199,7 +199,7 @@ def test_gather_rerunnable_uses_effective_stored_profile(mocker, tmp_path, make_
     assert [c.autostart_rerunnable for c in groups[0].containers] == [True, False, False]
 
 
-def test_autostart_submenu_has_fixed_unique_mnemonics_and_does_not_change_qt(tmp_path):
+def test_autostart_submenu_has_fixed_unique_mnemonics_and_does_not_change_the_plain_list(tmp_path):
     from jailbee.dashboard import actions, menus
     from jailbee.dashboard.tui import menu_state
 
@@ -236,7 +236,7 @@ def test_autostart_submenu_has_fixed_unique_mnemonics_and_does_not_change_qt(tmp
         assert all(
             menu_state._preferred_menu_key(e) == k for e, k in zip(entries, keys, strict=True)
         )
-    assert menus.group_menu_actions(leaves) == leaves  # Qt does not opt in.
+    assert menus.group_menu_actions(leaves) == leaves  # unchanged without terminal_order
     c = ContainerInfo("alpha-x", "Running", None, None, None)
     extras = actions.container_extras(c, (), None, transport="none")
     empty = menu_state.MenuState("alpha-x", list(extras.after_job))

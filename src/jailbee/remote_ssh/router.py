@@ -257,7 +257,7 @@ def command_path(argv: Sequence[str]) -> str:
 #   - a host path or service brought into a container: `mount` (an
 #     `optional_mounts` entry) unless `remote.ssh.mount_roots` or
 #     `remote.ssh.mounts` unlocks it (`RemoteUnlocks`), `port to-container`;
-#   - windows on the host's display: `gui`, `ide`, the browsers, `apps run`;
+#   - windows on the host's display: `ide`, the browsers, `apps run`;
 #   - a second console: `console` runs with the local, unrestricted policy;
 #   - containers no repo owns: `orphan` — the excluded-repo scope has no repo
 #     to check them against;
@@ -315,7 +315,6 @@ _HOST_COMMANDS: frozenset[str] = frozenset(
         "account group reset",
         "mount",
         "port to-container",
-        "gui",
         "ide",
         "chrome",
         "firefox",
@@ -331,12 +330,11 @@ _HOST_COMMANDS: frozenset[str] = frozenset(
 # The GUI app launchers that `remote.ssh.rdp` (or `remote.ssh.waypipe`, in a
 # `waypipe ssh` session) turn from host commands into container commands: they
 # draw on the shared RDP display or on the client, not on the host's screen.
-# `gui` (the Qt dashboard) is deliberately not here: it always opens a window on the host.
 _GUI_APP_COMMANDS: frozenset[str] = frozenset({"ide", "chrome", "firefox", "browser", "apps run"})
 
 
 def is_gui_app_command(argv: Sequence[str]) -> bool:
-    """Whether ``argv`` is one of the GUI app launchers (the Qt dashboard excluded)."""
+    """Whether ``argv`` is one of the GUI app launchers."""
     try:
         return command_path(argv) in _GUI_APP_COMMANDS
     except RouteError:

@@ -109,7 +109,7 @@ def seed_view_state(
     per front-end, recorded in ``columns_version``, and raises one notice only
     when a rule changed the set. Each
     front-end's own last-column guard (``jailbee.dashboard.settings.toggle_setting``
-    here, ``MainWindow._toggle_column`` in the Qt window) counts the *stored*
+    here) counts the *stored*
     length, so a phantom name inflates that count without ever being a real,
     keepable column — reaching zero real columns from a single ordinary
     toggle. Filtering here, before either guard sees the set, is what keeps
@@ -121,8 +121,8 @@ def seed_view_state(
     name survives in storage, though — the filtered value becomes the
     long-lived ``enabled`` / ``self._enabled_columns`` each front-end holds
     for the rest of the session, and *unrelated* actions save that same
-    value verbatim (folding a repo group, in both the TUI and the Qt
-    window, saves a `ViewState` built from it). So the first save triggered
+    value verbatim (folding a repo group in the TUI
+    saves a `ViewState` built from it). So the first save triggered
     by anything, not just a columns edit, drops the unknown name from
     storage for good. A column removed in one release and reintroduced in
     a later one will not come back for a user who reopens the dashboard and
@@ -267,18 +267,6 @@ def normalize_columns(names: Sequence[str]) -> tuple[str, ...]:
     return ("name", *rest)
 
 
-def reorder_visible(enabled: Sequence[str], visible_order: Sequence[str]) -> tuple[str, ...]:
-    """``enabled`` with its visible columns rearranged into ``visible_order``.
-
-    A drag in the Qt header sees only the columns on screen; an enabled column
-    hidden by its ``show_if`` keeps its slot. Names not in ``enabled`` are ignored.
-    """
-    order = [n for n in visible_order if n in enabled]
-    moving = frozenset(order)
-    it = iter(order)
-    return tuple(next(it) if n in moving else n for n in enabled)
-
-
 def dynamic_column_names() -> frozenset[str]:
     """Columns whose ``show_if`` can prune them even when enabled.
 
@@ -334,7 +322,7 @@ def _select_visible_fields(
     ``default_table``, which is why a column off by default everywhere can
     be turned on here — and ``enabled`` order is rendering order.
 
-    Qt's :func:`visible_fields` applies ``show_if`` on each render. The
+    :func:`visible_fields` applies ``show_if`` on each render. The
     terminal applies it in :func:`nonempty_columns`, recomputed on every refresh.
 
     Unknown names are skipped rather than rejected — a stored set can outlive
@@ -343,7 +331,7 @@ def _select_visible_fields(
     Returned field specs wrap lifecycle values with dashboard-only compact
     cells and labels. The standalone TTL column stays excluded from defaults.
 
-    Shared by the terminal's snapshot selection and both Qt views.
+    Shared by the terminal's snapshot selection and the web view.
     """
 
     names = default_columns() if enabled is None else enabled

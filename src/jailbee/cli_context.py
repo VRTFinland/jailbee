@@ -50,7 +50,6 @@ HOST_COMMANDS: frozenset[str] = frozenset(
         "firefox",
         "fork",
         "git",
-        "gui",
         "ide",
         "init",
         "job",

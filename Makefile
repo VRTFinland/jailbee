@@ -1,4 +1,4 @@
-.PHONY: install install-gui install-web install-skill check build publish-testpypi \
+.PHONY: install install-web install-skill check build publish-testpypi \
         changelog release site site-check docs-serve web web-test web-e2e web-e2e-full web-e2e-snapshots web-e2e-sweep web-corpus shots webshots
 
 # Use bash for recipe lines — the `release` target relies on bash features
@@ -6,14 +6,13 @@
 SHELL := /bin/bash
 
 # Install/reinstall the `jailbee` CLI globally from the current checkout WITH
-# the optional Qt GUI extra (PySide6) and the optional SSH extra (asyncssh),
+# the optional SSH extra (asyncssh),
 # then run the post-install steps: shell completions for `jailbee` and `jb`,
 # the egress-refresh user timer, and the bundled agent skills when host-level
 # `install_host_skills` is on (off by default). `jailbee setup` is idempotent
 # and `--yes` keeps it non-interactive (it never edits a shell rc in that
-# mode), so re-running this target is safe. Requires libGL on the host;
-# `jailbee gui` and `jailbee dashboard --gui` work after this, and `jailbee
-# remote ssh enable`/`serve` no longer need a separate `uv tool install`.
+# mode), so re-running this target is safe. `jailbee remote ssh
+# enable`/`serve` need no separate `uv tool install` after this.
 # The web dashboard's Python dependencies are core. Its browser app is
 # gitignored and must be in the tree when the wheel is built, so it is built
 # first whenever npm is available; without npm the install goes on and
@@ -24,7 +23,7 @@ install:
 	else \
 		echo "warning: npm not found; the web dashboard's browser app is not built (needs Node.js 22.22+ or 24.15+)" >&2; \
 	fi
-	uv tool install '.[gui,ssh]' --force --reinstall
+	uv tool install '.[ssh]' --force --reinstall
 	jailbee setup --yes
 	@# The SSH, broker and web dashboard services run the old code until
 	@# restarted (the broker restarts itself when the version changes, but a
@@ -44,10 +43,6 @@ install:
 	@# the service's whole argv tail (`spawn_server`), so a shell or editor that
 	@# merely mentions it survives; `[_]` keeps it off this recipe's own shell.
 	@pkill -u "$$(id -u)" -f -- ' -m jailbee [_]state-service$$' || true
-
-# Alias for `make install` — kept for back-compat and discoverability now that
-# `make install` includes the optional Qt GUI and SSH extras by default.
-install-gui: install
 
 # `make install` that requires the web dashboard's browser app: fails without
 # npm instead of installing without it.

@@ -280,7 +280,7 @@ def _seed_sent(cfg: Any) -> None:
 
 
 def _dashboard_sent_loaders(cfg: Any, incus: Any) -> object:
-    """The dashboard and Qt Sent loaders: one container's tab and the repo timeline."""
+    """The dashboard Sent loaders: one container's tab and the repo timeline."""
     from jailbee.dashboard import outbox as dob
 
     _seed_sent(cfg)
@@ -376,7 +376,7 @@ ENTRY_POINTS: dict[str, Callable[[Any, Any], object]] = {
     "orchestrator stop/destroy/finish outbox count": _child_outbox_count,
     "orchestrator send publish (issue)": _orchestrator_publish_issue,
     "jb outbox clear": _outbox_clear,
-    "dashboard and Qt Sent loaders": _dashboard_sent_loaders,
+    "dashboard Sent loaders": _dashboard_sent_loaders,
     "host teardown": _host_teardown,
     "jb repo rm": _repo_remove,
     "jb ls outbox counts": _ls_counts,

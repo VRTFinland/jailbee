@@ -212,45 +212,31 @@ completion and history: it starts in the repo containing the current directory
 A repo with no `.jailbee/config.yaml` (a scratch directory) is listed and acted
 on exactly like a configured one — no `--config` flag to pass, since the
 dashboard runs each action's child process from that repo's own root. To adjust
-one container's memory, use its **Memory** menu action in either dashboard; the
-TUI picker and Qt terminal action use `jailbee mem` behavior, including the
+one container's memory, use its **Memory** menu action in the dashboard;
+the TUI picker uses `jailbee mem` behavior, including the
 below-current-usage confirmation.
-`jailbee gui` (== `jailbee dashboard --gui`) opens the same dashboard as a graphical Qt
-window instead of a terminal TUI. Its **View** menu switches between a wide
-Table layout and a width-adaptive Cards layout (the default on a fresh
-install), and within Cards, between a denser **Compact** style and a
-**Grid** style; per-repo card groups are collapsible (click the group
-header). The chosen layout, card style, collapsed repo groups and table column
-widths/order persist across sessions (window size/position do not). The refresh
-cadence is not a per-window setting: it comes from the global config's
-`dashboard.refresh` and is shared by every dashboard through one on-demand state
-service.
-Both dashboards include known repositories with no containers by default;
-toggle **Show empty repos** to hide or restore all such groups, or hide an
-individual repository by prefix. In the TUI, use **Settings > Visibility**
-(its first row, **Show system status**, hides or shows the host status bar);
-in Qt, use **View > Repositories**. The Qt repository menu tracks repositories
-as they become known, including hidden ones.
+The refresh cadence is not a per-window setting: it comes from the global
+config's `dashboard.refresh` and is shared by every dashboard through one
+on-demand state service.
+The terminal dashboard includes known repositories with no containers by
+default; toggle **Show empty repos** to hide or restore all such groups, or hide
+an individual repository by prefix, in **Settings > Visibility** (its first row,
+**Show system status**, hides or shows the host status bar).
 
-Both dashboards can also *create* a container. In the TUI, `n` asks for a
+The dashboard can also *create* a container. In the TUI, `n` asks for a
 branch name and a base branch (pre-filled with the branch that repo's host
 checkout is on) and then runs `jailbee new` in the terminal, so its own
 questions — reusing an existing branch, and a branch autostart config that
-widens network access — still get asked. The Qt dashboard does the same from
-`&Container → New…` (Ctrl+N) or a right-click on a repo group header, opening
-a terminal window for the run. Only those two fields are asked; network,
-memory, cpu, mount and autostart come from the repo's config exactly as they
-do for `jailbee new <branch> <base>` on the command line. The memory limit
+widens network access — still get asked. Only those two fields are asked;
+network, memory, cpu, mount and autostart come from the repo's config exactly as
+they do for `jailbee new <branch> <base>` on the command line. The memory limit
 comes from `defaults.memory` unless an explicit `--memory` override is supplied.
-For review containers, select **New from PR…** in the TUI repo menu or the
-Qt **Container** menu / repo header (the Cards view also has a **PR…** button).
+For review containers, select **New from PR…** in the TUI repo menu.
 Enter a positive PR number; the dashboard runs `jailbee new --pr N` in that
 repo and leaves the CLI's confirmations intact. A repo must have a usable
 directory; orphan groups cannot create either kind of container.
 An empty but registered repository can be targeted from its header: press `n`
-in the TUI, or use **View > Repositories** to restore it and then choose
-**Container > New…**, or **New…** on the Qt repository group header. Orphan
-groups remain view-only and cannot create containers.
+in the TUI. Orphan groups remain view-only and cannot create containers.
 
 ## Creating containers — `jailbee new`
 
@@ -1474,10 +1460,7 @@ latest outcome in `DOCKER`.
   confirmation and the assessment itself, on the single-name, `--all` and
   interactive-picker paths alike. `jailbee git pull`'s post-merge
   cleanup destroy runs the identical guard (its `always` cleanup policy is
-  its own `--force`-equivalent bypass); the Qt dashboard (`jailbee gui`) shows
-  the same summary in its own dialog instead, because its destroy runs as a
-  detached, `--force`-appended background process that cannot answer a
-  terminal prompt.
+  its own `--force`-equivalent bypass).
 - **GUI:** `jailbee ide <name>` (JetBrains; `--app webstorm` to override),
   `jailbee chrome <name> [URL]`, `jailbee firefox <name> [URL]`,
   `jailbee browser [<name>] [URL]` (whichever `browsers.default` names, or
@@ -1645,7 +1628,7 @@ command ran in the foreground or was backgrounded.
   `--trigger on_create|on_start` for ambiguous stage names. Runs are detached
   by default; `--wait` waits. See [command details](references/commands.md#jailbee-autostart-runcancelstatus-name).
 - The terminal dashboard has `Autostart →` (`u`) and `Services…` (`V`)
-  menus for eligible containers; Qt is unchanged. Remote SSH policy applies.
+  menus for eligible containers. Remote SSH policy applies.
 - `jailbee autostart status [<name>]` — one row per step, grouped by stage,
   for the run a detached supervisor is (or was) working through.
 - `jailbee autostart cancel [<name>]` — SIGTERM the supervisor; it unwinds
@@ -1766,8 +1749,7 @@ jailbee pr push feat-foo --web      # …and open it in the browser
 When source proposals are pending, a terminal run first offers the container's
 own branch and each pending proposal (title, head, base and file). Cancel aborts;
 picking a proposal uses the existing source publication confirmation and receipts.
-The dashboards' **Create/update PR** offers the same choice; Qt confirms a selected
-source in a terminal. Off a terminal, the own branch still publishes, with the
+The terminal dashboard's **Create/update PR** offers the same choice. Off a terminal, the own branch still publishes, with the
 pending source count and explicit-publication hints on stderr. Only `--config`,
 `--force` and `--yes` preserve the picker; other explicit options (including
 `--no-ai`, `--no-outbox`, `--title`, `--base` and draft/ready flags) select the own
@@ -1984,7 +1966,7 @@ command that publishes them later.
 `jailbee ls`'s PR column shows `✉N` for N manifests waiting (even before any
 PR exists, since a container can hold a description ahead of `jailbee pr push`
 opening one). The ISSUES column right after PR shows the same
-`✉N` for the container's issue outbox (see **jailbee-issue-management**). The dashboards fold both into one OUTBOX column (`✉N` = PR plus issue manifests; their PR cell shows only the number), the Qt cards show the same `✉N`, and the container menu offers "Apply N PR action(s)" and "Apply N issue action(s)" entries. `jailbee destroy`
+`✉N` for the container's issue outbox (see **jailbee-issue-management**). The dashboards fold both into one OUTBOX column (`✉N` = PR plus issue manifests; their PR cell shows only the number), and the container menu offers "Apply N PR action(s)" and "Apply N issue action(s)" entries. `jailbee destroy`
 warns about unapplied PR actions the same way it warns about an unpushed
 commit, since destroying the container deletes its staged proposals from the
 host outbox store (stopped and mount-mode containers included) — and about
@@ -2056,8 +2038,7 @@ other dashboards can answer them from the queue. Running actions do not block
 terminal hand-offs. Each modal accepts its first answer or Later/Abort
 choice only; repeated input queued for it cannot dismiss another screen.
 Output, URLs and failure reasons stay in the
-queue. PR creations use it too; only the standalone manager hands over a terminal. The
-Qt dashboard has a native window for it. Over remote SSH the manager is
+queue. PR creations use it too; only the standalone manager hands over a terminal. Over remote SSH the manager is
 read-only. The scriptable forms address a proposal as `pr/<manifest>.json` or
 `issue/<manifest>.json`:
 
@@ -2111,7 +2092,7 @@ exit 2 means usage/missing selection.
 
 The terminal dashboard alone offers **Clear outbox…** (`[X]`) in the container
 menu and **N selected** list. It always confirms with **No** first, even when
-general confirmations are disabled. Qt does not offer it. See
+general confirmations are disabled. See
 [clearing outboxes](../../git-bridge.md#clearing-outboxes) for the safety rules.
 
 ## Publishing a submodule PR — `jailbee submodule pr push`

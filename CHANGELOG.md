@@ -766,6 +766,13 @@ before editing `## Unreleased`.
   --shell`/`--no-shell`; they now fail as unknown options. An `ssh … shell`
   request to the remote SSH service is refused with a message naming `console`.
   See [Upgrading to 2.0](https://jailbee.gisgro.io/docs/upgrading-to-2.0/).
+- The Qt dashboard: `jb gui`, `jb dashboard --gui` and `--foreground`, and the
+  `jailbee[gui]` install extra. `jb dashboard` (terminal) and `jb serve` (web)
+  are the two dashboards; `jb gui` exits 2 and names them. A global
+  `default_command: gui` still loads and opens the terminal dashboard with a
+  notice, and `jb doctor` warns about it. The state database drops the stored
+  Qt window state on first use. See
+  [Upgrading to 2.0](https://jailbee.gisgro.io/docs/upgrading-to-2.0/).
 - The hidden, deprecated `jailbee review ls`, `review show`, `review drop` and
   `issue show`. Use `jailbee outbox ls`, `outbox show` and `outbox drop`
   ([#144](https://github.com/VRTFinland/jailbee/issues/144)).

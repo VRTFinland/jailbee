@@ -1,9 +1,8 @@
 """Load/save of one dashboard front-end's persisted view state.
 
-Kept separate from ``db/__init__.py`` (engine + schema) and from
-``db/gui_state.py`` (Qt widget state) so both front-ends have one small,
-testable surface for the state they actually share a *shape* with but never
-a *value*: the TUI and the Qt dashboard keep independent rows.
+Kept separate from ``db/__init__.py`` (engine + schema) so every front-end
+has one small, testable surface for the state they actually share a *shape*
+with but never a *value*: each front-end keeps its own row.
 
 Every decode here degrades rather than raises. View state is a personal
 display preference; a corrupted or hand-edited value must never be able to
@@ -24,7 +23,6 @@ if TYPE_CHECKING:
     from sqlalchemy.engine import Engine
 
 FRONTEND_TUI = "tui"
-FRONTEND_QT = "qt"
 
 
 @dataclass(frozen=True)

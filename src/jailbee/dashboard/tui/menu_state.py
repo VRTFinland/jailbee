@@ -95,7 +95,7 @@ def open_menu(
     The terminal menu also offers ``Credential group…`` and the
     :mod:`jailbee.dashboard.actions` entries (autostart, snapshots, mounts),
     which the dashboard handles itself rather than dispatching. They are added
-    here, not in :func:`menu_actions`, because the Qt dashboard shares that list.
+    here, not in :func:`menu_actions`, because the web dashboard shares that list.
     """
     actions = actions_for_container(
         groups, name, remote=remote, ssh_policy=ssh_policy, transport=transport, orphans=True

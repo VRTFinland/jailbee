@@ -446,7 +446,7 @@ def _as_int(value: object) -> int | None:
 def _printable(text: str, limit: int) -> str:
     """Printable characters only, at most `limit` of them.
 
-    The value reaches a terminal and a Qt label, and it came from a file the
+    The value reaches a terminal and a label, and it came from a file the
     container wrote.
     """
     return "".join(ch for ch in text if ch.isprintable())[:limit]

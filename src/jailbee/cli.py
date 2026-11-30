@@ -1323,7 +1323,7 @@ def main(
         load=lambda: load_global_config(default_global_config_path())[0],
     )
     if warning is not None:
-        warn_plain(warning)
+        warn_plain(warning, stderr=True)
     if choice == "help":
         typer.echo(ctx.get_help())
         raise typer.Exit(0)
@@ -1331,7 +1331,7 @@ def main(
         from jailbee.remote_ssh.console import run_local
 
         raise typer.Exit(run_local(None))
-    raise typer.Exit(_run_dashboard(gui=choice == "gui", foreground=False))
+    raise typer.Exit(_run_dashboard())
 
 
 @app.command()
@@ -4310,16 +4310,6 @@ def tmux(
 
 @app.command("dashboard")
 def dashboard_cmd(
-    gui: Annotated[
-        bool, typer.Option("--gui", help="Launch the graphical (Qt) dashboard.")
-    ] = False,
-    foreground: Annotated[
-        bool,
-        typer.Option(
-            "--foreground",
-            help="Run the GUI attached to this terminal instead of detaching to the background.",
-        ),
-    ] = False,
     remote_policy_json: Annotated[
         str | None,
         typer.Option(
@@ -4332,58 +4322,22 @@ def dashboard_cmd(
     """Live, auto-refreshing view of jailbee containers across all repos.
 
     Reads every RegisteredRepo plus the current directory's repo (if any),
-    grouped by repo. In the TUI: ↑/↓ to move, Enter for the action menu, r to
-    refresh, q to quit. Pass --gui (or run `jailbee gui`) for the Qt desktop app.
+    grouped by repo. ↑/↓ to move, Enter for the action menu, r to refresh,
+    q to quit. The browser dashboard is `jailbee serve`.
     """
-    raise typer.Exit(
-        _run_dashboard(
-            gui=gui,
-            foreground=foreground,
-            remote_policy_json=remote_policy_json,
-        )
-    )
+    raise typer.Exit(_run_dashboard(remote_policy_json=remote_policy_json))
 
 
 @app.command("tui")
 def tui_cmd() -> None:
     """Launch the terminal dashboard — alias for `jailbee dashboard`."""
-    raise typer.Exit(
-        _run_dashboard(
-            gui=False,
-            foreground=False,
-        )
-    )
+    raise typer.Exit(_run_dashboard())
 
 
-@app.command("gui")
-def gui_cmd(
-    foreground: Annotated[
-        bool,
-        typer.Option(
-            "--foreground",
-            help="Run the GUI attached to this terminal instead of detaching to the background.",
-        ),
-    ] = False,
-) -> None:
-    """Launch the graphical (Qt) dashboard — alias for `jailbee dashboard --gui`."""
-    raise typer.Exit(
-        _run_dashboard(
-            gui=True,
-            foreground=foreground,
-        )
-    )
+def _run_dashboard(*, remote_policy_json: str | None = None) -> int:
+    """Shared dispatch for `dashboard`, `tui` and bare `jailbee`.
 
-
-def _run_dashboard(
-    *,
-    gui: bool,
-    foreground: bool,
-    remote_policy_json: str | None = None,
-) -> int:
-    """Shared dispatch for `dashboard` and `gui`: pick the TUI or Qt frontend.
-
-    Any SSH session, restricted or not, gets the TUI and never the Qt one: a
-    GUI would open on the host's display, not the client's. It also shows
+    An SSH session, restricted or not, shows
     registered repos only — the server's working directory is no repo anyone
     chose — and skips the setup offer, whose steps run on the host. A
     *restricted* session additionally gets the TUI in its restricted form
@@ -4404,9 +4358,6 @@ def _run_dashboard(
 
     remote = is_restricted_session()
     transport: Transport = policy_transport() if is_remote_session() else "none"
-    if transport != "none" and gui:
-        error("The graphical dashboard is not available over remote SSH.")
-        return 2
     ssh_policy: RemoteSSHConfig | None = None
     scope = None
     if transport != "none":
@@ -4447,42 +4398,6 @@ def _run_dashboard(
             cwd_root = Path.cwd()
         except (ConfigError, OSError):
             cwd_root = None
-
-    if gui:
-        try:
-            import jailbee.qtui.app as qtui_app
-        except ImportError:
-            # error_plain, not error: Rich reads `[gui]` as a style tag and
-            # drops it, so the command printed would be `install 'jailbee'`.
-            error_plain(
-                "The graphical dashboard requires PySide6 (the optional 'gui' extra).\n"
-                "Install it with:  uv tool install 'jailbee[gui]'\n"
-                "(or:  pipx install 'jailbee[gui]')\n"
-                "From a jailbee repo checkout:  make install"
-            )
-            return 1
-
-        if foreground:
-            return qtui_app.run(cwd_root=cwd_root)
-
-        if qtui_app.preflight(cwd_root) is None:
-            from jailbee.dashboard.model import NOTHING_TO_SHOW
-
-            error(NOTHING_TO_SHOW)
-            return 1
-
-        log_path = "/tmp/jailbee-gui.log"
-        child_argv = [sys.executable, "-m", "jailbee", "gui", "--foreground"]
-        with open(log_path, "ab") as logf:
-            subprocess.Popen(
-                child_argv,
-                stdin=subprocess.DEVNULL,
-                stdout=logf,
-                stderr=logf,
-                start_new_session=True,
-            )
-        info(f"Launched jailbee dashboard GUI in the background (logs: {log_path}).")
-        return 0
 
     from jailbee.dashboard.tui import app as tapp
 
@@ -8749,9 +8664,8 @@ def git_merge(
         typer.Option(
             "--confirm/--no-confirm",
             help="Ask once before merging when several containers are involved "
-            "(several sources or several targets). Off by default: the Qt "
-            "dashboard passes --confirm after picking the targets; the terminal "
-            "dashboard asks itself.",
+            "(several sources or several targets). Off by default: the "
+            "terminal dashboard asks itself.",
         ),
     ] = None,
     config: ConfigOption = None,

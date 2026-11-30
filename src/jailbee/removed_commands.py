@@ -21,6 +21,8 @@ class Replacement:
 
     command: tuple[str, ...]
     extra: str = ""
+    also: tuple[str, ...] = ()
+    """A second command offered as an alternative (`jb serve` next to `jb dashboard`)."""
 
 
 REMOVED_COMMANDS: dict[tuple[str, ...], Replacement] = {
@@ -29,6 +31,7 @@ REMOVED_COMMANDS: dict[tuple[str, ...], Replacement] = {
     ("submodule", "checkout"): Replacement(("branch",)),
     ("net", "unregister"): Replacement(("repo", "rm")),
     ("net", "install"): Replacement(("setup",), "--yes --only timer"),
+    ("gui",): Replacement(("dashboard",), also=("serve",)),
 }
 
 
@@ -62,6 +65,8 @@ def message(path: tuple[str, ...], args: list[str]) -> str | None:
     new = " ".join(["jb", *replacement.command, *words])
     if replacement.extra:
         new = f"{new} {replacement.extra}"
+    if replacement.also:
+        new = f"{new}` or `{' '.join(['jb', *replacement.also])}"
     return f"`{old}` was removed in 2.0; use `{new}`. See {UPGRADE_URL}"
 
 

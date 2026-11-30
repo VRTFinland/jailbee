@@ -3,7 +3,7 @@
 The CLI prints the same advice as hints (`upgrade.advice_lines`,
 `notices.emit`); a dashboard cannot print, so the state service gathers it into
 `RepoAdvisory` values on each `RepoGroup` and the front-ends render and dismiss
-them. Frontend-agnostic: nothing here knows about Textual or Qt.
+them. Frontend-agnostic: nothing here knows about Textual or the browser.
 """
 
 from __future__ import annotations

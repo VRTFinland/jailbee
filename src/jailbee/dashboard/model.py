@@ -1,6 +1,6 @@
 """The dashboards' shared data model: repo groups, targets, rows and selection.
 
-Frontend-agnostic: the state service, the Qt window and the terminal
+Frontend-agnostic: the state service, the web dashboard and the terminal
 dashboard all build on it. Must not import ``jailbee.dashboard.tui``.
 """
 
@@ -56,7 +56,7 @@ NOTHING_TO_SHOW = (
     "directory. Run `jailbee config init` here, `jailbee config validate` if a "
     "config file already exists, or start the dashboard from a registered repo."
 )
-"""Launch-time guard message shared by the TUI, the Qt window and `cli`.
+"""Launch-time guard message shared by the TUI and `cli`.
 
 Deliberately does not name a cause: the current directory resolves to nothing
 whether it has no `.jailbee/config.yaml` and `scratch.enabled` is false, or it
@@ -771,7 +771,6 @@ def sample_activity(
     agent is doing, read from the repo's shared config home; the reader
     forgets sessions that were not live this tick.
 
-    Shared with the Qt worker, which owns its own sampler.
     """
     annotate_activity([c for g in groups for c in g.containers], sampler)
     if reader is not None:

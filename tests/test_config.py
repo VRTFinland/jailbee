@@ -520,6 +520,25 @@ def test_repo_disables_globally_enabled_github(tmp_path, monkeypatch, mocker):
     assert cfg.github.enabled is False
 
 
+def test_the_removed_gui_default_command_does_not_stop_a_repo_config_loading(
+    tmp_path, monkeypatch, mocker
+):
+    """`default_command: gui` is a stale value, not a retired key: a hard error
+    would block every command, so it loads and means `dashboard`."""
+    from jailbee.global_config import load_global_config
+
+    glob = _write_global(tmp_path, monkeypatch, "default_command: gui\n")
+    mocker.patch("jailbee.config.loader.detect_default_branch", return_value="main")
+    repo = _write_repo(tmp_path, name="myrepo")
+
+    cfg = load_config(repo / ".jailbee" / "config.yaml")
+    gcfg, _ = load_global_config(glob)
+
+    assert cfg.container_prefix == "myrepo"
+    assert gcfg.default_command == "dashboard"
+    assert gcfg.retired_default_command is True
+
+
 @pytest.mark.parametrize(
     "github",
     [
@@ -2358,7 +2377,7 @@ def test_loose_auto_revert_rejects_1y_unit():
 
 
 def test_parse_loose_ttl_accepts_the_documented_syntax():
-    """The one definition of `--for` / prompt / Qt-dialog duration syntax."""
+    """The one definition of `--for` / prompt duration syntax."""
     from datetime import timedelta
 
     from jailbee.config import parse_ttl

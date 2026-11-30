@@ -50,7 +50,6 @@ def test_save_is_upsert_not_duplicate() -> None:
 
 def test_the_two_frontends_do_not_share_state() -> None:
     from jailbee.db.view_prefs import (
-        FRONTEND_QT,
         FRONTEND_TUI,
         ViewState,
         load_view_state,
@@ -70,7 +69,6 @@ def test_the_two_frontends_do_not_share_state() -> None:
     )
     save_view_state(
         engine,
-        FRONTEND_QT,
         ViewState(
             columns=("name", "ip"),
             folded=frozenset(),
@@ -81,12 +79,12 @@ def test_the_two_frontends_do_not_share_state() -> None:
 
     assert load_view_state(engine, FRONTEND_TUI).columns == ("name",)
     assert load_view_state(engine, FRONTEND_TUI).folded == frozenset({"a"})
-    assert load_view_state(engine, FRONTEND_QT).columns == ("name", "ip")
-    assert load_view_state(engine, FRONTEND_QT).folded == frozenset()
+    assert load_view_state(engine, "web").columns == ("name", "ip")
+    assert load_view_state(engine, "web").folded == frozenset()
     assert load_view_state(engine, FRONTEND_TUI).show_empty_repos is False
     assert load_view_state(engine, FRONTEND_TUI).hidden_repos == frozenset({"alpha"})
-    assert load_view_state(engine, FRONTEND_QT).show_empty_repos is False
-    assert load_view_state(engine, FRONTEND_QT).hidden_repos == frozenset({"beta"})
+    assert load_view_state(engine, "web").show_empty_repos is False
+    assert load_view_state(engine, "web").hidden_repos == frozenset({"beta"})
 
 
 def test_malformed_json_degrades_instead_of_raising() -> None:
@@ -191,13 +189,13 @@ def test_columns_version_defaults_to_zero_and_round_trips() -> None:
 def test_a_save_without_a_version_never_lowers_the_stored_one() -> None:
     """Both front-ends build the `ViewState` they save from their own fields
     (version 0); folding a repo must not undo a column migration."""
-    from jailbee.db.view_prefs import FRONTEND_QT, ViewState, load_view_state, save_view_state
+    from jailbee.db.view_prefs import ViewState, load_view_state, save_view_state
 
     engine = _engine()
-    save_view_state(engine, FRONTEND_QT, ViewState(columns=("name",), columns_version=1))
-    save_view_state(engine, FRONTEND_QT, ViewState(columns=("name",), folded=frozenset({"a"})))
+    save_view_state(engine, "web", ViewState(columns=("name",), columns_version=1))
+    save_view_state(engine, "web", ViewState(columns=("name",), folded=frozenset({"a"})))
 
-    state = load_view_state(engine, FRONTEND_QT)
+    state = load_view_state(engine, "web")
     assert state.columns_version == 1
     assert state.folded == frozenset({"a"})
 
@@ -217,11 +215,11 @@ def test_sort_defaults_to_none_and_round_trips() -> None:
 
 
 def test_stored_column_order_round_trips() -> None:
-    from jailbee.db.view_prefs import FRONTEND_QT, ViewState, load_view_state, save_view_state
+    from jailbee.db.view_prefs import ViewState, load_view_state, save_view_state
 
     engine = _engine()
-    save_view_state(engine, FRONTEND_QT, ViewState(columns=("name", "cpu", "state")))
-    assert load_view_state(engine, FRONTEND_QT).columns == ("name", "cpu", "state")
+    save_view_state(engine, "web", ViewState(columns=("name", "cpu", "state")))
+    assert load_view_state(engine, "web").columns == ("name", "cpu", "state")
 
 
 def test_show_system_defaults_true_and_round_trips() -> None:

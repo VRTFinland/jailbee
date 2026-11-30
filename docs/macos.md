@@ -470,7 +470,6 @@ or through the bridge (setup B). The full list is in
 | Audio, GPU acceleration | None; the display renders in software |
 | A separate screen per container | One shared screen and clipboard for every container (see [Security](security.md#remote-gui)) |
 | GPG signing with a key held on the Mac (e.g. a YubiKey) | Not bridged. In setup A, containers sign with the Linux host's gpg-agent as usual |
-| The Qt dashboard (`jb gui`) | Host only; use `ssh -t jb dashboard` |
 
 ### A dev server in the Mac's browser (setup A)
 

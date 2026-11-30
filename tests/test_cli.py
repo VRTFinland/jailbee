@@ -6372,7 +6372,7 @@ def test_net_loose_does_not_prompt_when_policy_disabled(tmp_path, mocker):
 
 
 def test_net_loose_does_not_prompt_without_a_tty(tmp_path, mocker):
-    """The Qt dashboard's detached Popen and any script land here."""
+    """A detached Popen and any script land here."""
     incus, _ = _setup_net_test(tmp_path, mocker, pre_mode="strict")
     mocker.patch("jailbee.prompting.is_interactive", return_value=False)
     prompt = mocker.patch("jailbee.cli._prompt_loose_ttl")
@@ -10939,12 +10939,27 @@ def _bare(mocker, *, interactive: bool, choice: str = "dashboard", stdout_termin
 def test_bare_jb_opens_dashboard_on_a_terminal(mocker) -> None:
     dash, _, result = _bare(mocker, interactive=True)
     assert result.exit_code == 0
-    dash.assert_called_once_with(gui=False, foreground=False)
+    dash.assert_called_once_with()
 
 
-def test_bare_jb_gui(mocker) -> None:
-    dash, _, _ = _bare(mocker, interactive=True, choice="gui")
-    dash.assert_called_once_with(gui=True, foreground=False)
+def test_bare_jb_with_the_removed_gui_default_opens_the_dashboard_with_one_notice(
+    mocker, tmp_path
+) -> None:
+    """A stale `default_command: gui` in global.yaml must not lock the user out."""
+    glob = tmp_path / "global.yaml"
+    glob.write_text("default_command: gui\n")
+    mocker.patch("jailbee.global_config.default_global_config_path", return_value=glob)
+    mocker.patch("jailbee.prompting.is_interactive", return_value=True)
+    mocker.patch("jailbee.prompting.stdout_is_terminal", return_value=True)
+    dash = mocker.patch("jailbee.cli._run_dashboard", return_value=0)
+
+    result = CliRunner().invoke(app, [])
+
+    assert result.exit_code == 0, result.output
+    dash.assert_called_once_with()
+    notice = " ".join(result.stderr.replace("│", " ").split())
+    assert "default_command: gui was removed in 2.0" in notice
+    assert notice.count("⚠") == 1
 
 
 def test_bare_jb_console(mocker) -> None:

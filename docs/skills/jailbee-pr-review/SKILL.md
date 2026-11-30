@@ -220,8 +220,7 @@ publishes with `jb pr push <container> --source-manifest <file>`.
 Tell the human they can inspect on the **host** with `jb outbox <container>`
 (or `jb outbox browse <container>`) and
 `jb outbox show <container> pr/NNN-topic.json`. A container named `ls` needs
-`jb outbox browse ls`. The local Qt dashboard also has native Outbox
-inspection; SSH browsing is read-only.
+`jb outbox browse ls`. SSH browsing is read-only.
 
 For human approval on the host, `jb outbox apply <container>
 pr/NNN-topic.json --revision TOKEN` publishes all pending actions in that
