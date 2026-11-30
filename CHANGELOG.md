@@ -19,6 +19,10 @@ before editing `## Unreleased`.
   are gone from the card, and the container's phase (stopped, booting, …) shows
   only when it is not running
   ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
+- Web dashboard cards always show a container's pull request as `#N`, linked
+  to the pull request on GitHub and coloured by state (open, draft, merged,
+  closed), whatever the card settings are
+  ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
 - Web dashboard: the front page shows a host bar like the terminal
   dashboard's: Mem, Swap (left out on a host without swap), load average with
   the CPU count, storage pools and the `/` disk, coloured ok, warn or crit with

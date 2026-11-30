@@ -699,7 +699,7 @@ it("settings toggle sends independent lists and reset restores defaults", async 
 })
 
 describe("Fixed card slots", () => {
-    const ORDER = ["context", "tokens", "resources", "sync", "pr", "attention"]
+    const ORDER = ["context", "tokens", "resources", "sync", "attention"]
     const full: ContainerRow = {...row, orchestrator: true, card: {...row.card!,
         context: {context_tokens: 82000, context_window: 200000, context_level: "ok"}, fresh_tokens: 812000,
         cpu: {percent: 12, limit_cores: null, load_level: "ok"}, memory: {used_bytes: 1048576, limit_bytes: null, load_level: "ok"},
@@ -736,10 +736,9 @@ describe("Fixed card slots", () => {
         expect(a.get('[data-slot="resources"]').find('[aria-label^="CPU 12%"]').exists()).toBe(true)
         expect(a.get('[data-slot="resources"]').find('[aria-label^="Memory 1 MiB"]').exists()).toBe(true)
         expect(a.get('[data-slot="sync"]').find("[data-sync]").exists()).toBe(true)
-        expect(a.get('[data-slot="pr"]').get('[aria-label="Pull request 42: open"]').text()).toContain("#42")
         expect(a.get('[data-slot="attention"]').find('[aria-label="2 unread inbox messages"]').exists()).toBe(true)
         expect(a.get('[data-slot="attention"]').find('[aria-label="Network: loose"]').exists()).toBe(true)
-        for (const name of ["context", "tokens", "pr", "attention"]) {
+        for (const name of ["context", "tokens", "attention"]) {
             expect(b.get(`[data-slot="${name}"]`).text()).toBe("—")
             expect(b.get(`[data-slot="${name}"] .slot-empty`).attributes("aria-hidden")).toBe("true")
         }
@@ -778,6 +777,29 @@ describe("Fixed card slots", () => {
         expect(host.find(".git-diff").exists()).toBe(false)
         expect(host.attributes("aria-label")).toBe("Git vs host branch dev: ahead 9, behind 2")
         expect(host.attributes("title")).toBe("vs host branch dev")
+    })
+
+    it("always shows the pull request as a state-coloured GitHub link, whatever the card settings", async () => {
+        const withPr = (state: "open" | "draft" | "merged" | "closed" | null, slug: string | null | undefined = "acme/widgets"): ContainerRow =>
+            ({...full, card: {...full.card!, pr: {number: 42, state, slug}}})
+        for (const state of ["open", "draft", "merged", "closed"] as const) {
+            const link = render(withPr(state)).get("a.pr")
+            expect(link.attributes("href")).toBe("https://github.com/acme/widgets/pull/42")
+            expect(link.attributes("data-pr-state")).toBe(state)
+            expect(link.text()).toContain("#42")
+        }
+        // Slot settings never hide it: it is not a slot.
+        let handlers!: SocketHandlers
+        const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send() {}} })
+        dashboard.start()
+        handlers.onMessage({type: "card_settings", v: PROTOCOL_VERSION, fields: [{name: "pr", label: "pr", card_default: true}], card: [], popup: null})
+        const hidden = mount(ContainerCard, {props: {row: withPr("open")}, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD as symbol]: dashboard}}})
+        expect(hidden.get("a.pr").attributes("data-pr-state")).toBe("open")
+        // Without a slug there is no URL: the number stays, unlinked.
+        const unlinked = render(withPr("open", null))
+        expect(unlinked.find("a.pr").exists()).toBe(false)
+        expect(unlinked.get(".pr").text()).toContain("#42")
+        expect(render(bare).find(".pr").exists()).toBe(false)
     })
 
     it("marks an orchestrator and an unlisted orchestrator's child with icons", () => {

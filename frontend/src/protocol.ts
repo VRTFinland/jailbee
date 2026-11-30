@@ -139,7 +139,7 @@ export interface ContainerCardData {
     cpu: {percent: number | null; limit_cores: number | null; load_level: LoadLevel}
     memory: {used_bytes: number | null; limit_bytes: number | null; load_level: LoadLevel}
     git: CardGit
-    pr?: {number: number; state: "open" | "draft" | "merged" | "closed" | null} | null
+    pr?: {number: number; state: "open" | "draft" | "merged" | "closed" | null; slug?: string | null} | null
     inbox_unread?: number | null
     warnings?: {kind: "conflict" | "failed_job"; label: string}[]
     network?: "strict" | "loose" | null

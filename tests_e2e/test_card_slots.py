@@ -17,7 +17,7 @@ from tests_e2e.server import E2EServer
 if TYPE_CHECKING:
     from jailbee.lifecycle import ContainerInfo
 
-SLOTS = ("context", "tokens", "resources", "sync", "pr", "attention")
+SLOTS = ("context", "tokens", "resources", "sync", "attention")
 
 
 def _cards() -> list[ContainerInfo]:
@@ -32,6 +32,7 @@ def _cards() -> list[ContainerInfo]:
             pr_state="open",
             grant=GrantView(4, (), (), False, ()),
         ),
+        pr_slug="acme/widgets",
         git_status=GitStatus(
             "clean",
             "clean",
@@ -76,7 +77,12 @@ def test_slots_share_columns_across_cards(
                 rows.add(round(slot["y"]))
     assert all(len(xs) == 1 for xs in lefts.values()), lefts
     stopped = cards.nth(2)
-    expect(stopped.locator('[data-slot="pr"]')).to_have_text("—")
+    # The PR is not a slot: only the card that has one shows it.
+    expect(cards.nth(0).locator("a.pr")).to_have_text("#192")
+    expect(cards.nth(0).locator("a.pr")).to_have_attribute(
+        "href", "https://github.com/acme/widgets/pull/192"
+    )
+    expect(stopped.locator(".pr")).to_have_count(0)
     if width == 390:
         assert len(rows) > 1, "slots wrap onto further rows on a phone"
     assert logged_in.evaluate("document.documentElement.scrollWidth <= innerWidth")
