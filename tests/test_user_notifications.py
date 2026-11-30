@@ -262,7 +262,9 @@ def test_a_dismissed_live_question_set_outlives_the_resolved_retention():
     producer.resolve(key)
     for index in range(MAX_RESOLVED + 5):
         newer = T0 + timedelta(minutes=1, seconds=index)
-        producer.publish(UserNotification(f"agent-{index}", "agent", "alpha-one", None, "m", None, newer))
+        producer.publish(
+            UserNotification(f"agent-{index}", "agent", "alpha-one", None, "m", None, newer)
+        )
         producer.resolve(f"agent-{index}")
     for at in (T0 + timedelta(minutes=10), T0 + timedelta(minutes=11), T0 + timedelta(days=8)):
         gathered.push("idle", at=at, **QUESTION)
