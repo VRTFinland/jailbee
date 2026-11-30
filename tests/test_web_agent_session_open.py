@@ -149,7 +149,11 @@ def test_the_sessions_list_offers_new_session_with_the_effective_agent_first() -
     "runner,profiles,expected",
     [
         ("grok/sonnet", ("grok",), {"effective": "claude-jb", "agents": ["claude"]}),
-        ("(grok)", ("grok",), {"effective": "claude-jb", "agents": ["claude"]}),  # litellm.autostart
+        (
+            "(grok)",
+            ("grok",),
+            {"effective": "claude-jb", "agents": ["claude"]},
+        ),  # litellm.autostart
         ("(claude)", (), {"effective": "claude", "agents": []}),  # no LiteLLM, no claude-jb
         ("(codex)", ("grok",), {"effective": "codex", "agents": ["claude", "claude-jb"]}),
         (None, (), {"effective": None, "agents": ["claude"]}),
