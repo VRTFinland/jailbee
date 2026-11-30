@@ -136,11 +136,12 @@ export function createAnswerDraftStore(storage?: Storage | null) {
   }
   /**
    * Keep `draft`; `dirty` while the server has not stored it (an edit here, not
-   * yet acknowledged). True when browser storage holds it, so a reload keeps it.
+   * yet acknowledged); `base` is the server revision of the stored draft it is
+   * based on (0: none known). True when browser storage holds it, so a reload keeps it.
    */
-  function save(key: DraftKey, draft: AnswerDraft, dirty = true): boolean {
+  function save(key: DraftKey, draft: AnswerDraft, dirty = true, base = 0): boolean {
     const id = keyFor(key)
-    const raw = JSON.stringify({...draft, dirty})
+    const raw = JSON.stringify({...draft, dirty, base})
     memory.delete(id)
     memory.set(id, raw)
     let stored = false
@@ -156,16 +157,28 @@ export function createAnswerDraftStore(storage?: Storage | null) {
     while (memory.size > 100) memory.delete(memory.keys().next().value!)
     return stored
   }
-  /** Whether the kept draft is an edit the server has not stored; drafts of older builds never were. */
-  function dirty(key: DraftKey): boolean {
+  function record(key: DraftKey): Record<string, unknown> | null {
     const id = keyFor(key)
     let raw: string | null
     if (memory.has(id)) raw = memory.get(id) ?? null
     else {
       try { raw = getStorage()?.getItem(id) ?? null } catch { raw = null }
     }
-    if (raw === null) return false
-    try { return (JSON.parse(raw) as {dirty?: unknown}).dirty !== false } catch { return false }
+    if (raw === null) return null
+    try {
+      const value: unknown = JSON.parse(raw)
+      return value && typeof value === 'object' ? value as Record<string, unknown> : null
+    } catch { return null }
+  }
+  /** Whether the kept draft is an edit the server has not stored; drafts of older builds never were. */
+  function dirty(key: DraftKey): boolean {
+    const value = record(key)
+    return value !== null && value.dirty !== false
+  }
+  /** The server revision the kept draft is based on; 0 when none is known (or an older build kept it). */
+  function base(key: DraftKey): number {
+    const value = record(key)?.base
+    return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : 0
   }
   function discard(key: DraftKey): void {
     const id = keyFor(key)
@@ -195,5 +208,5 @@ export function createAnswerDraftStore(storage?: Storage | null) {
     }
     return drafts
   }
-  return { save, load, list, discard, dirty }
+  return { save, load, list, discard, dirty, base }
 }

@@ -47,7 +47,8 @@ function setup({connect = true} = {}) {
     scope.run(() => useMessageDraft(() => key, draft, saved, dashboard))
     const updates = () => socket.sent.filter((m): m is DraftUpdate => m.type === "draft_update")
     const remote = (content: string, revision: number) => socket.deliver({type: "draft", v: PROTOCOL_VERSION, key, content, revision})
-    const ack = (clientRevision: number, refused = false) => socket.deliver({type: "draft_ack", v: PROTOCOL_VERSION, key, client_revision: clientRevision, refused})
+    const ack = (clientRevision: number, refused = false, revision = refused ? 0 : 100, stale = false) =>
+        socket.deliver({type: "draft_ack", v: PROTOCOL_VERSION, key, client_revision: clientRevision, refused, revision, stale})
     return {dashboard, socket, draft, saved, scope, updates, remote, ack}
 }
 
@@ -89,7 +90,7 @@ describe("shared message draft", () => {
         // Applying it is not an edit of this tab: nothing is sent back.
         vi.advanceTimersByTime(DRAFT_SEND_DELAY_MS)
         expect(updates()).toEqual([])
-        expect(JSON.parse(localStorage.getItem(storageKey)!)).toEqual({text: "from the phone", dirty: false})
+        expect(JSON.parse(localStorage.getItem(storageKey)!)).toEqual({text: "from the phone", dirty: false, base: 4})
         scope.stop()
     })
 
@@ -121,7 +122,7 @@ describe("shared message draft", () => {
         expect(updates()).toEqual([])
         // Browser storage holds it, so a reload loses nothing.
         expect(saved.value).toBe(true)
-        expect(JSON.parse(localStorage.getItem(storageKey)!)).toEqual({text: "typed offline", dirty: true})
+        expect(JSON.parse(localStorage.getItem(storageKey)!)).toEqual({text: "typed offline", dirty: true, base: 0})
         socket.hello()
         expect(updates().map(u => u.content)).toEqual(["typed offline"])
         remote("", 0)
@@ -155,7 +156,7 @@ describe("shared message draft", () => {
         vi.advanceTimersByTime(DRAFT_SEND_DELAY_MS)
         ack(updates()[0].client_revision, true)
         expect(draft.value).toBe("not allowed there")
-        expect(JSON.parse(localStorage.getItem(storageKey)!)).toEqual({text: "not allowed there", dirty: true})
+        expect(JSON.parse(localStorage.getItem(storageKey)!)).toEqual({text: "not allowed there", dirty: true, base: 0})
         // Browser storage holds it, so a reload loses nothing.
         expect(saved.value).toBe(true)
         remote("from the phone", 5)
@@ -185,6 +186,102 @@ describe("shared message draft", () => {
         remote("", 6)
         expect(draft.value).toBe("")
         scope.stop()
+    })
+
+    it("resends a dirty local copy conditionally, on the server revision it was based on", () => {
+        localStorage.setItem(storageKey, JSON.stringify({text: "typed offline", dirty: true, base: 5}))
+        const {updates, scope} = setup()
+        expect(updates().map(u => [u.content, u.base_revision])).toEqual([["typed offline", 5]])
+        scope.stop()
+    })
+
+    it("bases a live edit on the last remote draft applied here, then on its own stored write", () => {
+        const {draft, remote, ack, updates, scope} = setup()
+        remote("from the phone", 4)
+        draft.value = "from the phone, edited"
+        vi.advanceTimersByTime(DRAFT_SEND_DELAY_MS)
+        expect(updates().at(-1)!.base_revision).toBe(4)
+        ack(updates().at(-1)!.client_revision, false, 11)
+        draft.value = "edited again"
+        vi.advanceTimersByTime(DRAFT_SEND_DELAY_MS)
+        expect(updates().at(-1)!.base_revision).toBe(11)
+        scope.stop()
+    })
+
+    it("keeps the revision of a stored earlier write with a newer unsent edit, for the resend after a reload", () => {
+        const {draft, ack, updates, scope} = setup()
+        draft.value = "first"
+        vi.advanceTimersByTime(DRAFT_SEND_DELAY_MS)
+        draft.value = "first, then more"
+        ack(updates()[0].client_revision, false, 12)
+        expect(JSON.parse(localStorage.getItem(storageKey)!)).toEqual({text: "first, then more", dirty: true, base: 12})
+        scope.stop()
+    })
+
+    it("does not advance the base on a remote draft ignored while this tab's write is pending", () => {
+        const {draft, remote, updates, scope} = setup()
+        remote("from the phone", 4)
+        draft.value = "mine"
+        remote("from the laptop, meanwhile", 9)
+        vi.advanceTimersByTime(DRAFT_SEND_DELAY_MS)
+        expect(draft.value).toBe("mine")
+        expect(updates().at(-1)!.base_revision).toBe(4)
+        expect(JSON.parse(localStorage.getItem(storageKey)!).base).toBe(4)
+        scope.stop()
+    })
+
+    it("drops a live edit the server refuses as stale: the stored draft that follows fills the field", () => {
+        const {draft, saved, remote, ack, updates, scope} = setup()
+        remote("from the phone", 4)
+        draft.value = "mine, on an old base"
+        vi.advanceTimersByTime(DRAFT_SEND_DELAY_MS)
+        ack(updates().at(-1)!.client_revision, true, 0, true)
+        // The edit is discarded, not kept as unsynced: a reload would not resend it.
+        expect(JSON.parse(localStorage.getItem(storageKey)!).dirty).toBe(false)
+        remote("from the laptop, stored first", 9)
+        expect(draft.value).toBe("from the laptop, stored first")
+        expect(JSON.parse(localStorage.getItem(storageKey)!)).toEqual({text: "from the laptop, stored first", dirty: false, base: 9})
+        expect(saved.value).toBe(true)
+        scope.stop()
+    })
+
+    it("empties the field when a stale offline copy meets a draft since cleared and pruned (revision 0)", () => {
+        localStorage.setItem(storageKey, JSON.stringify({text: "typed offline, sent elsewhere since", dirty: true, base: 5}))
+        const {draft, saved, remote, ack, updates, scope} = setup()
+        ack(updates()[0].client_revision, true, 0, true)
+        remote("", 0)
+        expect(draft.value).toBe("")
+        expect(localStorage.getItem(storageKey)).toBeNull()
+        expect(saved.value).toBe(true)
+        // Nothing to resend: no later write goes out.
+        vi.advanceTimersByTime(DRAFT_SEND_DELAY_MS)
+        expect(updates()).toHaveLength(1)
+        scope.stop()
+    })
+
+    it("empties a field edited here when its write is stale and the server holds nothing (revision 0)", () => {
+        const {draft, remote, ack, updates, scope} = setup()
+        remote("from the phone", 4)
+        draft.value = "mine, on a draft since sent and pruned"
+        vi.advanceTimersByTime(DRAFT_SEND_DELAY_MS)
+        ack(updates().at(-1)!.client_revision, true, 0, true)
+        remote("", 0)
+        expect(draft.value).toBe("")
+        expect(localStorage.getItem(storageKey)).toBeNull()
+        scope.stop()
+    })
+
+    it("counts nothing unsent after a stale ack, even when browser storage cannot keep the field", () => {
+        const put = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw Error("blocked") })
+        try {
+            const {draft, saved, ack, updates, scope} = setup()
+            draft.value = "mine, on an old base"
+            vi.advanceTimersByTime(DRAFT_SEND_DELAY_MS)
+            expect(saved.value).toBe(false)
+            ack(updates().at(-1)!.client_revision, true, 0, true)
+            expect(saved.value).toBe(true)
+            scope.stop()
+        } finally { put.mockRestore() }
     })
 
     it("reads a plain-text draft an older build stored as unsynced", () => {

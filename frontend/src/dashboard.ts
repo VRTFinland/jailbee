@@ -99,14 +99,15 @@ export interface FollowHandlers {
 export interface DraftHandlers {
     /** Another device's draft, or none stored (revision 0, empty: no clear), in the server's write order. */
     onDraft(content: string, revision: number): void
-    /** The server settled this tab's write `clientRevision` (and every earlier one): stored, or `refused`. */
-    onAck(clientRevision: number, refused: boolean): void
+    /** The server settled this tab's write `clientRevision` (and every earlier one): stored at
+     * `revision`, or `refused`; `stale` when refused for an outdated base (the stored copy follows). */
+    onAck(clientRevision: number, refused: boolean, stale: boolean, revision: number): void
 }
 
 /** Every message-keyed draft of one session (its answer sessions), by message id. */
 export interface SessionDraftHandlers {
     onDraft(messageId: string, content: string, revision: number): void
-    onAck(messageId: string, clientRevision: number, refused: boolean): void
+    onAck(messageId: string, clientRevision: number, refused: boolean, stale: boolean, revision: number): void
 }
 
 /** One agent session whose message-keyed drafts a view follows. */
@@ -313,10 +314,11 @@ export class Dashboard {
         return () => { if (this.sessionDrafts.get(id) === handlers) this.sessionDrafts.delete(id) }
     }
 
-    /** Send this tab's draft write; false when not connected (the caller keeps it and retries). */
-    sendDraft(key: DraftKey, content: string, clientRevision: number): boolean {
+    /** Send this tab's draft write, based on the stored draft at server revision `baseRevision`
+     * (0: none known); false when not connected (the caller keeps it and retries). */
+    sendDraft(key: DraftKey, content: string, clientRevision: number, baseRevision: number): boolean {
         if (!this.socket || !this.state.connected) return false
-        return this.socket.send({type: "draft_update", v: PROTOCOL_VERSION, key, content, client_revision: clientRevision}) !== false
+        return this.socket.send({type: "draft_update", v: PROTOCOL_VERSION, key, content, client_revision: clientRevision, base_revision: baseRevision}) !== false
     }
 
     actionView(view: 'accounts' | 'egress', name: string | undefined, receive: (reply: ActionView) => void): () => void {
@@ -700,8 +702,8 @@ export class Dashboard {
             }
             case "draft_ack": {
                 const {message_id: messageId} = message.key
-                if (messageId === null) this.drafts.get(draftId(message.key))?.onAck(message.client_revision, message.refused)
-                else this.sessionDrafts.get(draftSessionId(message.key))?.onAck(messageId, message.client_revision, message.refused)
+                if (messageId === null) this.drafts.get(draftId(message.key))?.onAck(message.client_revision, message.refused, message.stale, message.revision)
+                else this.sessionDrafts.get(draftSessionId(message.key))?.onAck(messageId, message.client_revision, message.refused, message.stale, message.revision)
                 break
             }
             case "subscribe_error": {

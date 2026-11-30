@@ -400,8 +400,8 @@ describe("answer sessions shared with other devices", () => {
         const updates = () => socket.sent.filter((m): m is DraftUpdate => m.type === "draft_update")
         const remote = (messageId: string, content: string, revision: number) =>
             socket.deliver({type: "draft", v: PROTOCOL_VERSION, key: draftKey(messageId), content, revision})
-        const ack = (messageId: string, clientRevision: number, refused = false) =>
-            socket.deliver({type: "draft_ack", v: PROTOCOL_VERSION, key: draftKey(messageId), client_revision: clientRevision, refused})
+        const ack = (messageId: string, clientRevision: number, refused = false, revision = refused ? 0 : 100, stale = false) =>
+            socket.deliver({type: "draft_ack", v: PROTOCOL_VERSION, key: draftKey(messageId), client_revision: clientRevision, refused, revision, stale})
         return {socket, dashboard, sources, scope, state, updates, remote, ack}
     }
 
@@ -526,7 +526,8 @@ describe("answer sessions shared with other devices", () => {
         const before = updates().length
         remote("old", shared([{value: "b", note: "late"}]), 7)
         expect(state.sequence.value).toBeNull()
-        expect(updates().slice(before)).toMatchObject([{key: draftKey("old"), content: ""}])
+        // Based on the stale draft it answers, or the server would refuse the clear as stale too.
+        expect(updates().slice(before)).toMatchObject([{key: draftKey("old"), content: "", base_revision: 7}])
         scope.stop()
     })
 
@@ -542,6 +543,78 @@ describe("answer sessions shared with other devices", () => {
         expect(hasUnsentWork.value).toBe(true)
         ack("old", updates()[0]!.client_revision)
         expect(hasUnsentWork.value).toBe(false)
+        scope.stop()
+    })
+
+    it("does not resurrect an offline session submitted elsewhere: the stale resend yields to the server", () => {
+        createAnswerDraftStore().save({...session, messageId: "old"}, {sourceText: text, answers: [{value: "b", note: "offline"}]}, true, 3)
+        const {state, updates, remote, ack, scope} = connected()
+        expect(updates().map(update => [update.key.message_id, update.base_revision])).toEqual([["old", 3]])
+        ack("old", updates()[0]!.client_revision, true, 0, true)
+        // Cleared elsewhere and since pruned: nothing stored any more.
+        remote("old", "", 0)
+        expect(state.sequence.value?.answers).toEqual([{value: "a", note: ""}])
+        expect(createAnswerDraftStore().list(session)).toEqual([])
+        expect(hasUnsentWork.value).toBe(false)
+        vi.advanceTimersByTime(500)
+        expect(updates()).toHaveLength(1)
+        scope.stop()
+    })
+
+    it("bases an edit on the last session applied here, then on its own stored write", () => {
+        const {state, updates, remote, ack, scope} = connected()
+        remote("old", shared([{value: "a", note: "from the phone"}]), 4)
+        state.updateAnswers([{value: "b", note: "mine"}])
+        vi.advanceTimersByTime(500)
+        expect(updates().at(-1)!.base_revision).toBe(4)
+        ack("old", updates().at(-1)!.client_revision, false, 11)
+        expect(createAnswerDraftStore().base({...session, messageId: "old"})).toBe(11)
+        state.updateAnswers([{value: "b", note: "mine, again"}])
+        vi.advanceTimersByTime(500)
+        expect(updates().at(-1)!.base_revision).toBe(11)
+        scope.stop()
+    })
+
+    it("keeps the revision of a stored earlier write with a newer unsent edit, for the resend after a reload", () => {
+        const {state, updates, ack, scope} = connected()
+        state.updateAnswers([{value: "b", note: "first"}])
+        vi.advanceTimersByTime(500)
+        state.updateAnswers([{value: "b", note: "first, then more"}])
+        ack("old", updates()[0]!.client_revision, false, 12)
+        const kept = {...session, messageId: "old"}
+        expect([createAnswerDraftStore().dirty(kept), createAnswerDraftStore().base(kept)]).toEqual([true, 12])
+        scope.stop()
+    })
+
+    it("does not advance the base on another device's session ignored while this tab's write is pending", () => {
+        const {state, updates, remote, scope} = connected()
+        remote("old", shared([{value: "a", note: "from the phone"}]), 4)
+        state.updateAnswers([{value: "b", note: "mine"}])
+        remote("old", shared([{value: "a", note: "from the laptop, meanwhile"}]), 9)
+        vi.advanceTimersByTime(500)
+        expect(state.sequence.value?.answers).toEqual([{value: "b", note: "mine"}])
+        expect(updates().at(-1)!.base_revision).toBe(4)
+        scope.stop()
+    })
+
+    it("drops a live edit the server refuses as stale: the stored session that follows replaces it", () => {
+        const {state, updates, remote, ack, scope} = connected()
+        state.updateAnswers([{value: "b", note: "mine, on an old base"}])
+        vi.advanceTimersByTime(500)
+        ack("old", updates().at(-1)!.client_revision, true, 0, true)
+        expect(createAnswerDraftStore().list(session)).toEqual([])
+        expect(hasUnsentWork.value).toBe(false)
+        remote("old", shared([{value: "a", note: "stored first"}]), 9)
+        expect(state.sequence.value?.answers).toEqual([{value: "a", note: "stored first"}])
+        scope.stop()
+    })
+
+    it("ends a stale session whose stored copy is a clear", () => {
+        createAnswerDraftStore().save({...session, messageId: "old"}, {sourceText: text, answers: [{value: "b", note: "offline"}]}, true, 3)
+        const {state, updates, remote, ack, scope} = connected()
+        ack("old", updates()[0]!.client_revision, true, 0, true)
+        remote("old", "", 8)
+        expect(state.sequence.value).toBeNull()
         scope.stop()
     })
 
