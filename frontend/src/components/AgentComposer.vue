@@ -7,7 +7,6 @@ import type {Answer, Question} from "../questions"
 import type {AnswerStep} from "../composables/useAnswerSets"
 import Field from "./ui/Field.vue"
 import IconButton from "./ui/IconButton.vue"
-import Button from "./ui/Button.vue"
 import {focusUnlessCoarseText} from "./ui/focus"
 
 const props = withDefaults(defineProps<{available: boolean, reason?: string, error?: string, sending?: boolean, awaiting?: boolean, status?: string, initialExpanded?: boolean, uploadsEnabled?: boolean, attachments?: File[], maxFiles?: number, maxFileBytes?: number, maxRequestBytes?: number, set?: {questions: (Question & Partial<AnswerStep>)[]} | null, answers?: Answer[], newer?: boolean, answerKey?: string}>(), {initialExpanded: undefined})
@@ -189,7 +188,7 @@ function keydown(event: KeyboardEvent) {
                 <input v-if="uploadsEnabled" ref="fileInput" type="file" multiple hidden @change="chooseFile" />
                 <Field class="message-field" v-model="text" label="Message agent" hide-label multiline auto-grow enterkeyhint="send" placeholder="Message agent"
                     :disabled="sending" :readonly="awaiting" :error="reasonText" @keydown="keydown" />
-                <Button v-if="!available" class="copy-draft" aria-label="Copy message" :disabled="!text" @click="copyDraft">Copy</Button>
+                <IconButton v-if="!available" class="copy-draft" icon="content-copy" target="phone-row" label="Copy message" :disabled="!text" @click="copyDraft" />
                 <span v-if="!available && copyStatus" class="copy-status ui-notice" role="status">{{ copyStatus }}</span>
                 <IconButton v-if="uploadsEnabled" icon="add" target="phone-row" label="Attach file" :disabled="!available || sending || awaiting" @click="fileInput?.click()" />
                 <div v-if="set" class="question-button"><IconButton icon="question" target="phone-row" variant="tonal" :label="`Back to questions (${set.questions.length})`" @click="openAnswers()" /><span class="badge" aria-hidden="true">{{ set.questions.length }}</span></div>

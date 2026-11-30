@@ -14,6 +14,7 @@ before editing `## Unreleased`.
   dismissed (notices left behind by earlier versions are resolved when the state
   service starts), and the tab icon is the JailBee icon with a honey-yellow dot
   while anything waits; the number stays in the tab title.
+- Web dashboard: a failed send is shown only on the send button (error state with a tooltip; a touch tap opens a dialog with the message, Retry and Close and never resends by itself), and the composer's Copy and the answer panel's last-step send are icon buttons.
 - `jailbee git fetch`, `checkout`, `pull` and `merge`, and the orchestration
   import, warn when an incoming superproject commit records a submodule commit
   the host does not hold on a ref — typically one rebased or amended after the
