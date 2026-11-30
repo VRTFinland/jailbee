@@ -86,7 +86,7 @@ def test_dark_eink_gallery_indicators_have_accessible_background(
         ".git-ahead",
         ".git-behind",
         ".metric.pr",
-        ".metric.network",
+        ".exception.loose",
     ):
         indicator = panel.locator(selector).first
         expect(indicator).to_be_visible()

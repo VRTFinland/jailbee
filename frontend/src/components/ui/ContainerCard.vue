@@ -291,7 +291,7 @@ function bytes(value: number | null): string {
 /* The diff wraps under the counts as a whole on a narrow card, cut off only when longer than the slot. */
 .metric.sync { flex-wrap: wrap; min-width: 0; max-width: 100%; }
 .git-diff { white-space: nowrap; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.metric[data-load], .git-ahead, .git-behind, .pr, .loose, .mounts, .egress { background: var(--md-indicator-surface); }
+.metric[data-load], .git-ahead, .git-behind, .pr, .loose { background: var(--md-indicator-surface); }
 .metric[data-load="ok"] { color: var(--md-indicator-load-ok); }
 .metric[data-load="mid"] { color: var(--md-indicator-load-mid); }
 .metric[data-load="hi"] { color: var(--md-indicator-load-hi); }
