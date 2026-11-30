@@ -109,7 +109,9 @@ def test_chrome_host_path_null_omits_mount(tmp_path):
 def test_chrome_disabled_omits_host_path_mount(tmp_path):
     """chrome.enabled=false suppresses the host_path auto-mount regardless
     of host_path being set."""
-    cfg = make_cfg(tmp_path, browsers={"chrome": {"enabled": False, "host_path": "/opt/google/chrome"}})
+    cfg = make_cfg(
+        tmp_path, browsers={"chrome": {"enabled": False, "host_path": "/opt/google/chrome"}}
+    )
     mounts = cfg.effective_host_mounts()
     assert "/opt/google/chrome" not in _container_paths(mounts)
 
