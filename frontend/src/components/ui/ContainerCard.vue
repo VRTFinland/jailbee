@@ -233,7 +233,7 @@ function bytes(value: number | null): string {
 <style scoped>
 .row[data-timeline] { padding-bottom: var(--md-target-min); }
 /* The card whose details the side panel shows. */
-.row[data-panel-open] { box-shadow: inset 0 0 0 1px var(--md-primary); }
+.row[data-panel-open] { border-color: var(--md-primary); }
 .heading, .statuses, .metric { display: inline-flex; align-items: center; gap: var(--md-space-4); }
 .heading, .statuses { gap: var(--md-space-8); flex-wrap: nowrap; min-width: 0; max-width: 100%; }
 /* The title row keeps the menu button's height before the menus arrive, so a card never grows. */
