@@ -69,6 +69,7 @@ def test_the_two_frontends_do_not_share_state() -> None:
     )
     save_view_state(
         engine,
+        "web",
         ViewState(
             columns=("name", "ip"),
             folded=frozenset(),

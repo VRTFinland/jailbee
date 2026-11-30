@@ -888,14 +888,14 @@ def test_v15_db_gains_columns_version_defaulting_zero() -> None:
     SQLModel.metadata.create_all(engine)
     with Session(engine) as session:
         session.add(SchemaMeta(id=1, version=15))
-        session.add(ViewPrefs(frontend="qt", columns='["name", "mem"]', show_details=False))
+        session.add(ViewPrefs(frontend="web", columns='["name", "mem"]', show_details=False))
         session.commit()
     with engine.begin() as conn:
         conn.exec_driver_sql("ALTER TABLE view_prefs DROP COLUMN columns_version")
 
     _ensure_schema(engine)
     with Session(engine) as session:
-        row = session.get(ViewPrefs, "qt")
+        row = session.get(ViewPrefs, "web")
         meta = session.get(SchemaMeta, 1)
     assert row is not None
     assert row.columns_version == 0
