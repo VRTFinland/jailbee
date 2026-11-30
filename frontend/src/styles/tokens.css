@@ -186,6 +186,9 @@
     --md-agent-shell: #00797c;
     --md-agent-idle: #78756e;
     --md-agent-error: #b3261e;
+    /* Prompt-cache markers on a session pill: amber cooling, dim blue cold. */
+    --md-cache-cooling: #b0530a;
+    --md-cache-cold: #2f6fb0;
 }
 
 /* Dark: the same seed's dark scheme. */
@@ -238,6 +241,8 @@
     --md-agent-shell: #5fd8dc;
     --md-agent-idle: #8b919b;
     --md-agent-error: #ff8a80;
+    --md-cache-cooling: #ffb15c;
+    --md-cache-cold: #8cc4ff;
 }
 
 /* JailBee's warm palette; scoped panels override the page palette. */
@@ -329,6 +334,8 @@
     --md-agent-shell: #000000;
     --md-agent-idle: #000000;
     --md-agent-error: #000000;
+    --md-cache-cooling: #000000;
+    --md-cache-cold: #000000;
     --md-state-hover-opacity: 0;
     --md-state-pressed-opacity: 0;
     --md-disabled-content-opacity: 1;

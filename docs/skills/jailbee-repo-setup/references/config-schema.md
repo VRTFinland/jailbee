@@ -862,6 +862,30 @@ Otherwise delivery is informational. OSC text is sanitized; OSC cannot close
 resolved notifications. Reconnects do not replay already delivered keys within
 one dashboard run. No base rebuild or apply is required for these preferences.
 
+### `dashboard.prompt_cache_ttl` (host-global only)
+
+The prompt-cache TTL per model, for the cache marker on each agent session in
+both dashboards: nothing while warm, an amber `⧗` once 80 % of the TTL has
+passed since the session's last real transcript event (answer soon to keep the
+cache), a dim blue `❄` at 100 % (the cache is lost). The pill tooltip and the
+side panel give the exact age; the model id is the session's latest real
+(non-synthetic) reply. A list of `{match, minutes}` rows, tried in order
+before the built-in rows `claude-*` 5, `gpt-*` 30 and `o*` 30; the first
+shell-style glob matching the model id wins, and an unknown or unmatched model
+gets 5 minutes. Read when the dashboard state service starts.
+
+```yaml
+dashboard:
+  prompt_cache_ttl:
+    - match: "claude-opus-*"   # e.g. a 1-hour cache
+      minutes: 60
+```
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `match` | string (glob) | required | Matched against the session's model id. |
+| `minutes` | number > 0 | required | Cache lifetime of matching models. |
+
 ## `pull`
 
 Post-merge cleanup policy for `jailbee git pull`. Each step is `prompt` (ask, the default), `always`, or `never`.

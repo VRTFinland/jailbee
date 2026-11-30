@@ -1,7 +1,7 @@
 // How many session pills a card's title row keeps (#200): the most urgent
 // stay, the rest fold into a "+N" chip. Pure arithmetic over measured widths,
 // so the thresholds are testable without a layout engine.
-import {agentStatus, compactAge} from "./status"
+import {agentStatus, compactAge, exactAge} from "./status"
 
 /** A card narrower than this always shows one pill plus "+N". */
 export const NARROW_CARD_PX = 300
@@ -25,12 +25,24 @@ export function fitPills(input: {widths: readonly number[]; gap: number; chip: n
     return best
 }
 
-interface SessionLike {agent?: string; state: string; activity_age_seconds: number | null}
+export interface SessionLike {
+    agent?: string
+    state: string
+    activity_age_seconds: number | null
+    cache_state?: "warm" | "cooling" | "cold" | null
+    cache_age_seconds?: number | null
+}
 
-/** One session as the pill's tooltip words it: "agent: state, age". */
+/**
+ * One session as the pill's tooltip words it: "agent: state, age", then a
+ * cooling or cold prompt cache with the exact time since the last model call.
+ */
 export function sessionLabel(session: SessionLike): string {
-    const age = session.activity_age_seconds === null ? null : compactAge(session.activity_age_seconds)
-    return `${session.agent ? `${session.agent}: ` : ""}${agentStatus(session.state)!.label}${age ? `, ${age}` : ""}`
+    const age = session.activity_age_seconds == null ? null : compactAge(session.activity_age_seconds)
+    const cache = session.cache_state === "cooling" || session.cache_state === "cold"
+        ? `; prompt cache ${session.cache_state}${session.cache_age_seconds == null ? "" : `, last model call ${exactAge(session.cache_age_seconds)} ago`}`
+        : ""
+    return `${session.agent ? `${session.agent}: ` : ""}${agentStatus(session.state)!.label}${age ? `, ${age}` : ""}${cache}`
 }
 
 /** The "+N" chip's tooltip: every session, one per line. */

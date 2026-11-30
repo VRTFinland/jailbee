@@ -109,6 +109,8 @@ export interface ColumnHead {
 
 export type LoadLevel = "ok" | "mid" | "hi"
 export type ContextLevel = "ok" | "warn" | "high"
+/** A session's prompt cache (`dashboard.prompt_cache`): warm, cooling (answer soon) or cold (lost). */
+export type CacheState = "warm" | "cooling" | "cold"
 export interface CardContext {context_tokens: number; context_window: number | null; context_level: ContextLevel}
 
 export type SyncTargetKind = "host" | "orchestrator" | "pr"
@@ -132,7 +134,7 @@ export interface CardGit {
 
 export interface ContainerCardData {
     history?: HistorySample[]
-    sessions: {agent: string; state: string; activity_age_seconds: number | null; session_id?: string | null; latest_task?: string | null; context_tokens?: number | null; context_window?: number | null; context_level?: ContextLevel | null; recent_idle?: boolean}[]
+    sessions: {agent: string; state: string; activity_age_seconds: number | null; session_id?: string | null; latest_task?: string | null; context_tokens?: number | null; context_window?: number | null; context_level?: ContextLevel | null; recent_idle?: boolean; cache_state?: CacheState | null; cache_age_seconds?: number | null; model?: string | null}[]
     context?: CardContext | null
     fresh_tokens?: number | null
     cache_read_tokens?: number | null

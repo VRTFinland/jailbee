@@ -21,6 +21,7 @@ from rich.text import Text
 from jailbee.dashboard.columns import default_columns, nonempty_columns, visible_fields
 from jailbee.dashboard.fork_tree import fork_layout
 from jailbee.dashboard.format import RECENT_IDLE, row_phase
+from jailbee.dashboard.prompt_cache import session_cache
 from jailbee.dashboard.sorting import DEFAULT_SORT, sort_groups
 from jailbee.dashboard.system_bar import host_segments
 from jailbee.dashboard.visibility import filter_repo_groups, visible_repo_groups
@@ -222,6 +223,7 @@ def _sessions(info: ContainerInfo, now: datetime) -> list[CardSession]:
     for summary in info.agent_status:
         if summary.sessions:
             for source in summary.sessions:
+                cache = session_cache(source, now)
                 stamp = source.last_event_at or source.since
                 if (
                     not source.session_id
@@ -242,6 +244,9 @@ def _sessions(info: ContainerInfo, now: datetime) -> list[CardSession]:
                         if stamp
                         else None,
                         recent_idle=_recent_idle(source.state, stamp, now),
+                        cache_state=cache.state if cache else None,
+                        cache_age_seconds=cache.age_seconds if cache else None,
+                        model=source.model,
                     )
                 )
         else:

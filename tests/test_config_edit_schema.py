@@ -315,7 +315,8 @@ def test_build_specs_covers_every_config_leaf():
     # The retired `dashboard.fields`, `.hide` and `.auto_hide` drop three more: 80.
     specs = build_specs(GlobalConfig)
     # `credentials.repos` retired in 2.0: 80 - 1 = 79.
-    assert len(specs) == 79
+    # `dashboard.prompt_cache_ttl` (a model-list leaf) makes 80.
+    assert len(specs) == 80
     assert {s.path for s in specs if s.path[:3] == ("remote", "web", "files")} == {
         ("remote", "web", "files", "enabled"),
         ("remote", "web", "files", "max_view_mib"),

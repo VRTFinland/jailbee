@@ -79,6 +79,10 @@ class SessionMark:
     question_source: str | None = None
     question_title: str | None = None
     questions_known: bool = False
+    model: str | None = None
+    """The session's latest real model id, from its transcript; None when unknown."""
+    cache_ttl_seconds: float | None = None
+    """The model's prompt-cache TTL, set by the state service (`prompt_cache`)."""
 
 
 @dataclass(frozen=True)
@@ -187,6 +191,7 @@ def summarize(
                     found.question_source if found else None,
                     found.question_title if found else None,
                     found.questions_known if found else False,
+                    found.model if found else None,
                 )
             )
         state, since, waiting_for = top.state, top.since, top.waiting_for

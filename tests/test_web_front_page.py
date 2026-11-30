@@ -23,6 +23,7 @@ from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.dashboard import format as dfmt
 from jailbee.dashboard.columns import default_columns, visible_fields
 from jailbee.db import get_engine
+from jailbee.global_config import PromptCacheTtl
 from jailbee.remote_ssh.repo_scope import RemoteRepoScope
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
@@ -992,3 +993,100 @@ def test_the_page_updates_on_each_snapshot(
         second = ws.receive_json()["view"]
     assert [c["name"] for c in first["repos"][0]["containers"]] == ["a1"]
     assert [c["name"] for c in second["repos"][0]["containers"]] == ["a2"]
+
+
+def _cache_cards(
+    sessions: list[tuple[str | None, float]], rules: tuple[PromptCacheTtl, ...] = ()
+) -> list[dict[str, Any]]:
+    """Card sessions for one container whose sessions used ``model`` ``age`` seconds ago.
+
+    The marks go through the state service's TTL annotation, as a gather does.
+    """
+    from jailbee.dashboard.prompt_cache import annotate_cache_ttl
+    from jailbee.web.view import front_page_view
+
+    marks = tuple(
+        SessionMark(
+            "idle", session_id=f"s{i}", last_event_at=START - timedelta(seconds=age), model=model
+        )
+        for i, (model, age) in enumerate(sessions)
+    )
+    summary = AgentSummary("claude", "idle", None, None, len(marks), sessions=marks)
+    group = repo_group("alpha", container("alpha-one", agent_status=(summary,)))
+    annotate_cache_ttl([group], rules)
+    row = front_page_view(snapshot_of(group), RemoteRepoScope(frozenset()), START)
+    by_id = {
+        s["session_id"]: s for s in row.repos[0].containers[0].model_dump()["card"]["sessions"]
+    }
+    return [by_id[f"s{i}"] for i in range(len(marks))]
+
+
+@pytest.mark.parametrize(
+    ("model", "age", "state"),
+    [
+        # Claude: 5-minute TTL, cooling from 80 % (240 s), cold at 100 % (300 s).
+        ("claude-sonnet-4-5-20250929", 0, "warm"),
+        ("claude-sonnet-4-5-20250929", 239, "warm"),
+        ("claude-sonnet-4-5-20250929", 240, "cooling"),
+        ("claude-opus-4-1-20250805", 299, "cooling"),
+        ("claude-opus-4-1-20250805", 300, "cold"),
+        # OpenAI: 30 minutes, cooling from 1440 s, cold at 1800 s.
+        ("gpt-5", 1439, "warm"),
+        ("gpt-5", 1440, "cooling"),
+        ("gpt-5", 1799, "cooling"),
+        ("gpt-5", 1800, "cold"),
+        ("o3", 300, "warm"),
+        ("o3", 1440, "cooling"),
+        # Unknown or missing model: the 5-minute default.
+        ("llama-3.1-70b", 239, "warm"),
+        ("llama-3.1-70b", 240, "cooling"),
+        ("llama-3.1-70b", 300, "cold"),
+        (None, 240, "cooling"),
+        (None, 300, "cold"),
+    ],
+)
+def test_card_session_cache_state_follows_the_model_ttl(
+    model: str | None, age: float, state: str
+) -> None:
+    (session,) = _cache_cards([(model, age)])
+    assert (session["cache_state"], session["cache_age_seconds"], session["model"]) == (
+        state,
+        float(age),
+        model,
+    )
+
+
+def test_configured_cache_ttl_rows_win_in_order_before_the_defaults() -> None:
+    rules = (
+        PromptCacheTtl(match="claude-opus-*", minutes=60),
+        PromptCacheTtl(match="claude-*", minutes=10),
+        PromptCacheTtl(match="claude-opus-4-1*", minutes=1),  # shadowed: first match wins
+    )
+    states = [
+        s["cache_state"]
+        for s in _cache_cards(
+            [
+                ("claude-opus-4-1-20250805", 2879),  # 60 min: warm until 48 min
+                ("claude-opus-4-1-20250805", 2880),
+                ("claude-opus-4-1-20250805", 3600),
+                ("claude-sonnet-4-5", 479),  # 10 min: warm until 8 min
+                ("claude-sonnet-4-5", 480),
+                ("gpt-5", 1440),  # no row matches: the built-in 30 minutes still apply
+                ("llama", 300),  # nor here: the 5-minute fallback
+            ],
+            rules,
+        )
+    ]
+    assert states == ["warm", "cooling", "cold", "warm", "cooling", "cooling", "cold"]
+
+
+def test_a_session_without_a_real_event_has_no_cache_state() -> None:
+    from jailbee.web.view import front_page_view
+
+    summary = AgentSummary(
+        "claude", "idle", None, None, 1, sessions=(SessionMark("idle", model="claude-x"),)
+    )
+    snap = snapshot_of(repo_group("alpha", container("alpha-one", agent_status=(summary,))))
+    row = front_page_view(snap, RemoteRepoScope(frozenset()), START).repos[0].containers[0]
+    (session,) = row.model_dump()["card"]["sessions"]
+    assert (session["cache_state"], session["cache_age_seconds"]) == (None, None)

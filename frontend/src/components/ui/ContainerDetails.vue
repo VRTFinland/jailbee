@@ -4,7 +4,7 @@ import ResourceSparkline from "./ResourceSparkline.vue"
 import AgentTimeline from "./AgentTimeline.vue"
 import ContextMeter from "./ContextMeter.vue"
 import {compactNumber} from "./context"
-import {agentStatus} from "./status"
+import {agentStatus, exactAge} from "./status"
 import {tokenRates} from "./tokenRate"
 import {computed} from "vue"
 const props = defineProps<{details: ContainerDetailsView; fields?: string[] | null}>()
@@ -23,6 +23,7 @@ const rates = computed(() => tokenRates(props.details.history))
             <p v-if="!details.card.sessions.length">No live sessions</p>
             <ul v-else><li v-for="(session, i) in details.card.sessions" :key="session.session_id ?? i">
                 <strong>{{ session.agent }}</strong> · {{ agentStatus(session.state)?.label ?? session.state }} · {{ age(session.activity_age_seconds) }}
+                <p v-if="session.cache_state" class="cache" :data-cache="session.cache_state"><span v-if="session.cache_state !== 'warm'" aria-hidden="true">{{ session.cache_state === 'cooling' ? '⧗' : '❄' }}</span> prompt cache {{ session.cache_state }}<template v-if="session.cache_age_seconds != null">, last model call {{ exactAge(session.cache_age_seconds) }} ago</template><template v-if="session.model"> · {{ session.model }}</template></p>
                 <p v-if="shows('agent')">{{ session.latest_task ?? 'Latest task unavailable' }}</p>
                 <ContextMeter v-if="shows('context') && session.context_tokens != null && session.context_level" :context="{context_tokens: session.context_tokens, context_window: session.context_window ?? null, context_level: session.context_level}" />
             </li></ul>
@@ -62,6 +63,9 @@ const rates = computed(() => tokenRates(props.details.history))
 .resources > * { min-width: 0; }
 h4 { margin: var(--md-space-8) 0; font-size: var(--md-type-title-small-size); }
 p { margin: var(--md-space-8) 0; overflow-wrap: anywhere; }
+.cache { color: var(--md-on-surface-variant); }
+.cache[data-cache="cooling"] > span { color: var(--md-cache-cooling); }
+.cache[data-cache="cold"] > span { color: var(--md-cache-cold); }
 ul { margin: 0; padding-left: var(--md-space-16); }
 a { display: inline-flex; align-items: center; min-height: var(--md-target-row); color: var(--md-primary); }
 </style>
