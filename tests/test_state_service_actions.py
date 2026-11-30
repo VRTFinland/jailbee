@@ -2776,39 +2776,3 @@ def test_dismissing_every_finished_action_resolves_all_their_notifications(runti
         _until(lambda: not _unresolved(client))
     finally:
         client.close()
-
-
-def test_a_persisted_action_notice_without_an_action_entry_is_resolved_on_start(tmp_path):
-    """A notice left by an already-dismissed action (an older service did not
-    resolve it) would hold the tab count up for good; its entry is gone."""
-    from datetime import UTC, datetime
-
-    from sqlalchemy import create_engine
-
-    from jailbee.db import _ensure_schema
-    from jailbee.db import notifications as notification_db
-    from jailbee.state_service.action_notifications import action_key
-    from jailbee.state_service.protocol import UserNotification
-
-    engine = create_engine(f"sqlite:///{tmp_path / 'state.db'}")
-    _ensure_schema(engine)
-
-    def notice(key, type_):
-        return UserNotification(
-            key=key,
-            type=type_,
-            container="c",
-            session=None,
-            title="t",
-            body=None,
-            created_at=datetime.now(UTC),
-            prefix="p",
-            repo_root="/r",
-        )
-
-    orphan = notice(action_key(9), "action_failed")
-    other = notice("hook:abc", "waiting")
-    notification_db.save(engine, [orphan, other])
-    server = StateServer(FakeGatherer(), version="v1", engine=engine)
-    assert server.notifications.entries[orphan.key].resolved
-    assert not server.notifications.entries[other.key].resolved

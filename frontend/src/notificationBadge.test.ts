@@ -1,0 +1,20 @@
+import {readFileSync} from "node:fs"
+import {afterEach, expect, it, vi} from "vitest"
+import {createNotificationBadge} from "./notificationBadge"
+
+afterEach(() => document.head.querySelectorAll('link[rel="icon"]').forEach(link => link.remove()))
+
+it("draws the dot on the page's own favicon image, not on other artwork", async () => {
+    const link = document.createElement("link")
+    link.rel = "icon"
+    link.href = "/icon-192.png"
+    document.head.append(link)
+    const create = vi.fn((_blob: Blob) => "blob:dot")
+    Object.defineProperty(URL, "createObjectURL", {value: create, configurable: true})
+    Object.defineProperty(URL, "revokeObjectURL", {value: vi.fn(), configurable: true})
+    createNotificationBadge().update(3)
+    const svg = await create.mock.calls[0]![0].text()
+    const icon = readFileSync("public/icon-192.png").toString("base64")
+    expect(svg).toContain(`data:image/png;base64,${icon}`)
+    expect(svg).toContain('fill="#f5b700"')
+})

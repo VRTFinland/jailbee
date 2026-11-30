@@ -186,7 +186,6 @@ describe("App", () => {
         expect(badge).not.toContain('<text')
         await publish([{...entry, resolved: true}, {...entry, key: "questions-1"}])
         expect(document.title).toBe("(1) JailBee")
-        expect(document.title).toBe("(1) JailBee")
         expect(await createIcon.mock.calls.at(-1)![0].text()).not.toContain('<text')
         await publish([{...entry, resolved: true}])
         expect(document.title).toBe("JailBee")
@@ -199,24 +198,34 @@ describe("App", () => {
         icon.remove()
     })
 
-    it("clears the title count and returns the plain icon once the service resolves a dismissed action's notice", async () => {
+    it("clears the title count and returns the plain icon after every action entry is dismissed from the queue", async () => {
         setToken("tok")
+        settings.displayProfile = 'normal'
         const icon = document.createElement("link")
         icon.rel = "icon"
         icon.href = "/icon-192.png"
         document.head.append(icon)
         Object.defineProperty(URL, 'createObjectURL', {value: vi.fn(() => 'blob:dot'), configurable: true})
         Object.defineProperty(URL, 'revokeObjectURL', {value: vi.fn(), configurable: true})
-        const {sockets} = await mountAt("/")
-        const notice = (id: string, resolved: boolean) => ({key: `["action","${id}"]`, type: "action_failed" as const, container: "alpha-one", session: null, title: "Action failed", body: null, created_at: "2026-11-28T12:00:00Z", resolved, prefix: "alpha", repo_root: null, agent: null, source: null})
-        const publish = async (entries: ReturnType<typeof notice>[]) => {
-            sockets[0]!.handlers.onMessage({type: "notifications", v: PROTOCOL_VERSION, entries})
+        const {wrapper, sockets} = await mountAt("/")
+        const socket = sockets[0]!
+        const notice = (id: number, resolved: boolean) => ({key: `["action","${id}"]`, type: "action_failed" as const, container: "alpha-one", session: null, title: "Action failed", body: null, created_at: "2026-11-28T12:00:00Z", resolved, prefix: "alpha", repo_root: null, agent: null, source: null})
+        const entry = (id: number) => ({entry_id: id, argv: ['stop', 'beta'], target: 'beta', origin: 'Boox', transport: 'web', state: 'failed', finished: true, output: 'failure\n'})
+        const push = async (message: object) => {
+            socket.handlers.onMessage(message as never)
             await flushPromises()
         }
-        await publish([notice("1", false), notice("2", false)])
+        await push({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false})
+        await push({type: 'action_state', v: PROTOCOL_VERSION, entries: [entry(1), entry(2)]})
+        await push({type: 'notifications', v: PROTOCOL_VERSION, entries: [notice(1, false), notice(2, false)]})
         expect(document.title).toBe("(2) JailBee")
         expect(icon.href).toBe("blob:dot")
-        await publish([notice("1", true), notice("2", true)])
+        await openQueue(wrapper)
+        await wrapper.get('[aria-label="Clear finished"]').trigger('click')
+        expect(socket.sent.at(-1)).toMatchObject({type: 'dismiss_actions'})
+        // The service answers the one request with the entries gone and their notices resolved.
+        await push({type: 'action_state', v: PROTOCOL_VERSION, entries: []})
+        await push({type: 'notifications', v: PROTOCOL_VERSION, entries: [notice(1, true), notice(2, true)]})
         expect(document.title).toBe("JailBee")
         expect(icon.getAttribute("href")).toBe("/icon-192.png")
         icon.remove()

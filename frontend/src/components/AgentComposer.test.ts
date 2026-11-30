@@ -42,6 +42,18 @@ it("opens a dialog on a touch tap of the errored send button and sends nothing",
     expect(w.find('[role="dialog"]').exists()).toBe(false)
 })
 
+it("shows the error text once in the dialog and names its two close controls apart", async () => {
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, draft: 'Retry', error: 'No live session'}})
+    const button = w.get('[aria-label="Send message"]')
+    await button.trigger('pointerdown', {pointerType: 'touch'})
+    await button.trigger('click')
+    const dialog = w.get('[role="dialog"]')
+    expect(dialog.text().split('No live session').length - 1).toBe(1)
+    const names = dialog.findAll('button').map(b => b.attributes('aria-label') ?? b.text())
+    expect(names.filter(n => n === 'Close')).toHaveLength(1)
+    expect(new Set(names).size).toBe(names.length)
+})
+
 it("closes the error dialog with Close without sending", async () => {
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, draft: 'Retry', error: 'No live session'}})
     const button = w.get('[aria-label="Send message"]')

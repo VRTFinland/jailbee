@@ -1,4 +1,4 @@
-import markIcon from "./assets/jailbee-mark.png?inline"
+import markIcon from "../public/icon-192.png?inline"
 
 // Permission-independent tab attention, driven only by service notifications.
 export function createNotificationBadge() {
