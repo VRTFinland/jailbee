@@ -96,7 +96,7 @@ const lastKey = ref<{key: string; code: string} | null>(null)
 function recordKey(event: KeyboardEvent) {
     lastKey.value = {key: event.key, code: event.code}
 }
-window.addEventListener("keydown", recordKey, true)
+onMounted(() => window.addEventListener("keydown", recordKey, true))
 onBeforeUnmount(() => window.removeEventListener("keydown", recordKey, true))
 
 onMounted(async () => {

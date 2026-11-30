@@ -27,7 +27,7 @@ watch(() => props.error, error => { if (!error) dialogOpen.value = false })
         <span v-if="error" class="error-badge" aria-hidden="true">!</span>
         <span v-if="error || description" :id="id" class="send-error" :class="{'is-open': open}" role="tooltip">{{ error || description }}</span>
         <Dialog v-model:open="dialogOpen" title="Send failed" :description="error" close-label="Close">
-            <p class="dialog-error">{{ error }}</p>
+            <p>{{ error }}</p>
             <template #actions="{close}">
                 <Button variant="text" data-send-close @click="close()">Close</Button>
                 <Button variant="primary" data-send-retry @click="retry()">Retry</Button>
