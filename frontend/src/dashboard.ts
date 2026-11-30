@@ -407,14 +407,14 @@ export class Dashboard {
     }
 
     /** Hide `row` now; a refused or dropped request brings it back. */
-    private hideRow(row: string): void {
+    private hideRow(row: string, announce = true): void {
         if (this.state.pendingDismiss.includes(row)) return
         this.state.pendingDismiss.push(row)
         // A request the server accepts without a refusal or a new list never settles: show the row again.
         const timer = setTimeout(() => {
             this.dismissTimers.delete(row)
             this.restoreRow(row)
-            this.state.actionNotice = DISMISS_UNCONFIRMED_NOTICE
+            if (announce) this.state.actionNotice = DISMISS_UNCONFIRMED_NOTICE
         }, DISMISS_SETTLE_MS)
         this.dismissTimers.set(row, timer)
     }
@@ -423,6 +423,7 @@ export class Dashboard {
         clearTimeout(this.dismissTimers.get(row))
         this.dismissTimers.delete(row)
         this.state.pendingDismiss = this.state.pendingDismiss.filter(key => key !== row)
+        if (!this.state.pendingDismiss.some(key => key.startsWith('entry:'))) this.awaitFreshActions = false
     }
 
     /** The server's lists no longer hold these rows: the dismissal is confirmed. */
@@ -457,19 +458,23 @@ export class Dashboard {
     dismissActions(entry_id?: number): void {
         const request_id = `dismiss-${++this.actionSerial}`
         this.actionRequests.add(request_id)
-        const row = entry_id === undefined ? null : `entry:${entry_id}`
-        if (row) {
-            this.hideRow(row)
-            this.dismissRows.set(request_id, row)
+        if (entry_id !== undefined) {
+            this.hideRow(`entry:${entry_id}`)
+            this.dismissRows.set(request_id, `entry:${entry_id}`)
             // The entry's own notice is resolved only on the server's next gather: hide it with the entry.
-            const noticeKey = actionNoticeKey(entry_id!)
-            if (this.state.notifications.some(n => !n.resolved && n.key === noticeKey)) this.hideRow(`notice:${noticeKey}`)
+            // It may not have been listed yet, and a timeout of this paired row says nothing on its own.
+            this.hideRow(`notice:${actionNoticeKey(entry_id)}`, false)
         }
-        if (!this.sendUserRequest({type: 'dismiss_actions', v: PROTOCOL_VERSION, request_id, ...(entry_id === undefined ? {} : {entry_id})}) && row) {
+        if (!this.sendUserRequest({type: 'dismiss_actions', v: PROTOCOL_VERSION, request_id, ...(entry_id === undefined ? {} : {entry_id})}) && entry_id !== undefined) {
             this.dismissRows.delete(request_id)
-            this.restoreRow(row)
-            this.restoreRow(`notice:${actionNoticeKey(entry_id!)}`)
+            this.restoreEntryRows(entry_id)
         }
+    }
+
+    /** An entry's row and its own notice's row come back together. */
+    private restoreEntryRows(entry_id: number): void {
+        this.restoreRow(`entry:${entry_id}`)
+        this.restoreRow(`notice:${actionNoticeKey(entry_id)}`)
     }
 
     actionOrigin(entry: ActionEntry): string {
@@ -632,10 +637,7 @@ export class Dashboard {
                 else if (this.actionRequests.has(message.request_id)) {
                     this.state.actionNotice = message.reason
                     const row = this.dismissRows.get(message.request_id)
-                    if (row) {
-                        this.restoreRow(row)
-                        this.restoreRow(`notice:${actionNoticeKey(Number(row.slice(6)))}`)
-                    }
+                    if (row) this.restoreEntryRows(Number(row.slice('entry:'.length)))
                 }
                 this.dismissRows.delete(message.request_id)
                 break
@@ -653,6 +655,13 @@ export class Dashboard {
             case "action_state":
                 this.state.actionEntries = message.entries
                 this.settleDismissals(row => row.startsWith('entry:') ? message.entries.some(e => `entry:${e.entry_id}` === row) : null)
+                // An entry's paired notice row stays only while the server still lists that notice unresolved.
+                for (const row of [...this.state.pendingDismiss]) {
+                    const key = row.slice('notice:'.length)
+                    if (row.startsWith('notice:') && key.startsWith('["action"')
+                        && !this.state.pendingDismiss.includes(`entry:${(JSON.parse(key) as string[])[1]}`)
+                        && !this.state.notifications.some(n => !n.resolved && n.key === key)) this.restoreRow(row)
+                }
                 if (this.awaitFreshActions) {
                     // A request sent before the reconnect may never be answered: what the fresh list still holds comes back.
                     this.awaitFreshActions = false

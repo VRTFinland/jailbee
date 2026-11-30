@@ -402,10 +402,12 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
         handle(entry_id)
 
     source.dismiss_action = held_dismiss  # type: ignore[method-assign]  # hold the fake's reply
-    queue.get_by_role("button", name="Dismiss stop alpha-one", exact=True).click()
-    expect(queue.get_by_text("stop alpha-one", exact=True)).to_have_count(0)
-    assert 2 in source.entries
-    release.set()
+    try:
+        queue.get_by_role("button", name="Dismiss stop alpha-one", exact=True).click()
+        expect(queue.get_by_text("stop alpha-one", exact=True)).to_have_count(0)
+        assert 2 in source.entries
+    finally:
+        release.set()
     wait_until(lambda: 2 not in source.entries)
     expect(queue.get_by_role("button", name="Dismiss stop alpha-one", exact=True)).to_have_count(0)
     source.entries[entry.entry_id] = replace(
