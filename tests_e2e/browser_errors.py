@@ -173,6 +173,8 @@ class BrowserErrors:
         Playwright's sync API dispatches events only while it waits on the
         browser; without this an error raised just before the check is missed.
         """
+        if not self._contexts:  # nothing attached (a collector fed by hand)
+            return
         from playwright.sync_api import Error
 
         for context in self._contexts:

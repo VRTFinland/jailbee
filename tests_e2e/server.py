@@ -150,3 +150,19 @@ class E2EServer:
     def restart(self) -> None:
         self.stop()
         self.start()
+
+
+def stop_and_dispose(servers: list[E2EServer]) -> None:
+    """Stop every server and dispose its engine; one failure never skips the rest."""
+    failures: list[Exception] = []
+    for fresh in servers:
+        try:
+            fresh.stop()
+        except Exception as error:
+            failures.append(error)
+        try:
+            fresh.engine.dispose()
+        except Exception as error:
+            failures.append(error)
+    if failures:
+        raise ExceptionGroup("e2e server cleanup failed", failures)
