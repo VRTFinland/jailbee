@@ -27,11 +27,11 @@ from pathlib import Path
 from typing import Literal
 
 from jailbee.config.errors import ConfigError
+from jailbee.constants import UPGRADE_URL
 
 Layer = Literal["global", "repo", "local"]
 ALL_LAYERS: frozenset[Layer] = frozenset({"global", "repo", "local"})
 
-UPGRADE_DOC_URL = "https://jailbee.gisgro.io/docs/upgrading-to-2.0/"
 MIGRATE_NOTE = "`jailbee config migrate` can do this"
 
 
@@ -78,7 +78,7 @@ RepoCheck = Callable[[Path], Iterable[RetiredHit]]
 """Finds retired on-disk layout under a repo root."""
 
 
-RETIRED_KEYS: tuple[RetiredKey, ...] = (
+_ORCHESTRATION_KEYS: tuple[RetiredKey, ...] = (
     # Released in 1.8.0 as the children's default; `agents.default_runner`
     # (every container) replaced it, a grant profile's `default_runner` keeps
     # the children-only meaning.
@@ -89,7 +89,7 @@ RETIRED_KEYS: tuple[RetiredKey, ...] = (
     ),
 )
 
-# --- 1.x legacy config forms (#34), removed in 2.0 ---------------------------
+# --- 1.x legacy config forms, removed in 2.0 ---------------------------
 # Kept as one block, apart from the entries `jailbee config migrate` can fix.
 
 _REMOVE = "remove it"
@@ -204,17 +204,14 @@ LEGACY_FORM_CHECKS: tuple[RawCheck, ...] = (
 
 # --- end of 1.x legacy config forms -----------------------------------------
 
-RETIRED_KEYS += LEGACY_FORM_KEYS
-
-RAW_CHECKS: tuple[RawCheck, ...] = (*LEGACY_FORM_CHECKS,)
+RAW_CHECKS: tuple[RawCheck, ...] = LEGACY_FORM_CHECKS
 
 REPO_CHECKS: tuple[RepoCheck, ...] = (_gie_dir,)
 
-# ---- Moves `jailbee config migrate` still performs (ticket 05) ------------
+# ---- Moves `jailbee config migrate` still performs ------------------------
 # Kept until CONFIG_MIGRATE_REMOVAL_VERSION. Both keys are global-layer only:
 # the local and repo layers already refuse them with their own message.
-RETIRED_KEYS = (
-    *RETIRED_KEYS,
+_MIGRATABLE_KEYS: tuple[RetiredKey, ...] = (
     RetiredKey(
         ("github", "api_tokens"),
         "set `github.token` in the repo's host-local file instead",
@@ -228,6 +225,13 @@ RETIRED_KEYS = (
         layers=frozenset({"global"}),
     ),
 )
+
+RETIRED_KEYS: tuple[RetiredKey, ...] = (
+    *_ORCHESTRATION_KEYS,
+    *LEGACY_FORM_KEYS,
+    *_MIGRATABLE_KEYS,
+)
+
 # Repo-scope egress overrides in state.sqlite are reported where a database is
 # at hand, not here: see `egress_scope.legacy_egress_hits` (the CLI's config
 # load and `jb doctor` call it). A raw-layer check cannot see the database.
@@ -241,7 +245,7 @@ class RetiredConfigError(ConfigError):
         listed = "\n".join(f"  {hit.line()}" for hit in self.hits)
         super().__init__(
             "Config uses keys JailBee 2.0 no longer reads. Fix each of them:\n"
-            f"{listed}\nSee {UPGRADE_DOC_URL}"
+            f"{listed}\nSee {UPGRADE_URL}"
         )
 
 

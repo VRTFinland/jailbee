@@ -3487,8 +3487,7 @@ jailbee dashboard
 #    Enter h h h    -> help shows once, nothing crashes
 
 # Refresh: base state (state/ip/op) updates every ~3s; git columns
-# (WT/DIFF ±/↑/↓/MERGE) every ~10s. The pace is `dashboard.refresh` in the
-# global config. The old --interval/--git-interval/--no-git flags no longer exist.
+# (WT/DIFF ±/↑/↓/MERGE) every ~10s. The pace is `dashboard.refresh` in the global config.
 
 # Orphans: a jailbee-managed container whose repo isn't registered and isn't the
 # cwd repo shows under its prefix as "(orphan — no config)". Enter opens a small

@@ -176,7 +176,7 @@ def _require_index(node: Any, index: int, so_far: KeyPath) -> None:
 _DEFAULT_MODE = 0o600
 """Mode for a config file this module creates.
 
-jailbee's global config can carry `github.api_tokens`, which
+A host-local config file can carry `github.token`, which
 `load_config` refuses to read at a wider mode. Creating the file
 world-readable and tightening it later would leave a window; creating it
 at 0600 has none, and no config file jailbee writes wants to be wider.
@@ -192,9 +192,9 @@ def write_text_atomic(path: Path, text: str, *, mode: int | None = None) -> None
     readable by more people than it was a moment ago.
 
     `mode` defaults to the target's own mode when it exists and to
-    `_DEFAULT_MODE` (0600) when it does not: jailbee's global config can carry
-    `github.api_tokens`, and `load_config` refuses to read those at a wider
-    mode. Creating the file world-readable and tightening it afterwards would
+    `_DEFAULT_MODE` (0600) when it does not: a host-local config file can carry
+    `github.token`, and `load_config` refuses to read it at a wider mode.
+    Creating the file world-readable and tightening it afterwards would
     leave a window; creating it at 0600 has none.
     """
     if mode is None:
@@ -328,7 +328,7 @@ def _spelled_map(values: dict[str, object]) -> dict[str, object]:
 def _reject_secrets(value: object) -> None:
     """Raise if a raw `SecretStr` object is anywhere in the tree.
 
-    `github.api_tokens` is `dict[str, SecretStr]`. A caller passing
+    `github.token` is a `SecretStr`. A caller passing
     `model_dump()` output (python mode) would hand us live SecretStr
     objects, and rendering one would overwrite the user's real token with
     a placeholder on the next save — silent credential loss. This function

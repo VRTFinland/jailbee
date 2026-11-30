@@ -271,8 +271,8 @@ GLOBAL_SEED: dict[str, object] = {
     # Disabled by default (real behaviour, not just documentation): the
     # file must load cleanly without a token configured. Present so the
     # block is documented in every freshly generated file. The token itself
-    # is per repo and lives in the host-local file (`github.token`), so the
-    # deprecated `api_tokens` map is deliberately not seeded here.
+    # is per repo and lives in the host-local file (`github.token`), so it
+    # is deliberately not seeded here.
     "github": {"enabled": False},
     "loose_auto_revert": {"enabled": True, "after": "5m"},
 }

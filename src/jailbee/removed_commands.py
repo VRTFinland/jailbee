@@ -12,7 +12,7 @@ from typer._click import Command, Context
 from typer._click.exceptions import UsageError
 from typer.core import TyperGroup
 
-UPGRADE_URL = "https://jailbee.gisgro.io/docs/upgrading-to-2.0/"
+from jailbee.constants import UPGRADE_URL
 
 
 @dataclass(frozen=True)

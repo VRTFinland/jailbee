@@ -7,10 +7,9 @@ from typer.testing import CliRunner
 
 from jailbee import removed_commands
 from jailbee.cli import app
+from jailbee.constants import UPGRADE_URL
 
 runner = CliRunner()
-
-UPGRADE_URL = "https://jailbee.gisgro.io/docs/upgrading-to-2.0/"
 
 
 def _flat(output: str) -> str:

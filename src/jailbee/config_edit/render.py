@@ -111,7 +111,7 @@ def edit_block(spec: FieldSpec, layer: LayerName) -> str | None:
     stays refused). A collection of models used to be a third cause; it now
     has its own drill-down screen (`collection_pane`/`body_pane`, spec
     11.2/11.7), so it is no longer refused here. A secret **map**
-    (`github.api_tokens`) follows the same path since Task 9: `is_drilldown`
+    follows the same path since Task 9: `is_drilldown`
     is true for it too, so this falls through to `None` and
     `app.Editor.enter` opens the map's own screen instead — masked keys, a
     hidden-input prompt, never a value on screen. `OPAQUE` (`scratch.config`)

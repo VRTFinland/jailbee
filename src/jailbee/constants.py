@@ -84,3 +84,7 @@ SHARED_SUBDIRS = (
 # with the `egress_override` table. Every kept piece names this constant in a
 # comment, so `grep CONFIG_MIGRATE_REMOVAL_VERSION` lists what 2.1 deletes.
 CONFIG_MIGRATE_REMOVAL_VERSION = "2.1.0"
+
+
+# The page that explains every 2.0 removal; error messages point at it.
+UPGRADE_URL = "https://jailbee.gisgro.io/docs/upgrading-to-2.0/"

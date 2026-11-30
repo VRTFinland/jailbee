@@ -195,8 +195,9 @@ class Credentials(BaseModel):
     machine's working set: committed to a repo's config it would apply to
     every teammate and name a group that exists on one machine only.
 
-    `group` is the default for every repo on the host; `repos` overrides it per
-    `container_prefix`, and an explicit `null` there opts one repo out. Absent
+    `group` is the default for every repo on the host; a repo's host-local file
+    overrides it with its own `credentials.group`, and an explicit `null` there
+    opts that repo out. Absent
     block, or no resolved group, means the repo keeps its own credential inside
     its config home — today's behaviour.
 
