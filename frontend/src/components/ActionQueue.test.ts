@@ -3,7 +3,10 @@ config.global.stubs.DialogPortal = {template: "<slot />"}
 import {afterEach, describe, expect, it, vi} from "vitest"
 import {DASHBOARD, Dashboard} from "../dashboard"
 import ActionQueue from "./ActionQueue.vue"
-import type {ActionEntry, PendingCommandQuestion} from "../protocol"
+import type {ActionEntry, PendingCommandQuestion, UserNotification} from "../protocol"
+import {createMemoryHistory} from "vue-router"
+import {createAppRouter} from "../router"
+import {clearToken, setToken} from "../api"
 
 const mounted: {unmount(): void}[] = []
 afterEach(() => { for (const wrapper of mounted.splice(0)) wrapper.unmount() })
@@ -31,6 +34,52 @@ function sheet(setup: (dashboard: Dashboard) => void = () => {}) {
 }
 
 describe("Notification sheet", () => {
+    const notice = (fields: Partial<UserNotification>): UserNotification => ({key: 'k', type: 'agent', container: 'alpha-one', session: null, title: 'Notice', body: null,
+        created_at: '2026-11-28T12:00:00Z', resolved: false, prefix: 'alpha', repo_root: null, agent: null, source: null, ...fields})
+
+    it("lists unresolved notices that no action row stands for, and opens or dismisses them", async () => {
+        setToken('tok')
+        const router = createAppRouter(createMemoryHistory())
+        await router.push('/')
+        const sent: unknown[] = []
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send(message) { sent.push(message) }}))
+        dashboard.start()
+        // Commands disabled by policy: the sheet still lists the notices the tab counts.
+        dashboard.state.actionsDisabled = true
+        dashboard.state.notifications = [
+            notice({key: 'wait', type: 'waiting', session: 's1', agent: 'claude', title: 'alpha-one: session s1 is waiting'}),
+            notice({key: 'msg', type: 'agent', title: 'Build finished', body: 'All green'}),
+            notice({key: 'child', type: 'child', container: 'gone-child', title: 'gone-child: done'}),
+            notice({key: 'seen', title: 'Resolved', resolved: true}),
+        ]
+        dashboard.state.questionQueueOpen = true
+        const wrapper = mount(ActionQueue, {attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+        mounted.push(wrapper)
+        await flushPromises()
+        const panel = () => wrapper.get('[role="dialog"][aria-label="Notifications"]')
+        const rows = panel().findAll('.notification-row')
+        expect(rows.map(row => [row.get('.list-row-title').text(), row.attributes('data-kind'), row.findAll('.list-row-trailing button').map(button => button.text())])).toEqual([
+            ['alpha-one: session s1 is waiting', 'waiting', ['Open']],
+            ['Build finished', 'done', ['Open', 'Dismiss']],
+            ['gone-child: done', 'done', ['Open', 'Dismiss']],
+        ])
+        expect(rows[1]!.text()).toContain('All green')
+        await panel().get('[aria-label="Dismiss gone-child: done"]').trigger('click')
+        expect(sent.at(-1)).toMatchObject({type: 'resolve_notification', key: 'child'})
+        await panel().get('[aria-label="Open alpha-one: session s1 is waiting"]').trigger('click')
+        await flushPromises()
+        expect(router.currentRoute.value.name).toBe('session')
+        expect(router.currentRoute.value.params).toMatchObject({prefix: 'alpha', agent: 'claude', sessionId: 's1'})
+        expect(dashboard.state.questionQueueOpen).toBe(false)
+        clearToken()
+    })
+
+    it("shows an action's notice once, as the action's own row", async () => {
+        const {titles} = sheet(dashboard => { dashboard.state.notifications = [notice({key: '["action","2"]', type: 'action_failed', title: 'Action failed: fork review-2'})] })
+        await flushPromises()
+        expect(titles()).toEqual(['Merge child-3?', 'destroy feat-x', 'fork review-2', 'git pull child-1'])
+    })
+
     it("is a side sheet listing questions, running, failed and finished rows with one action each", async () => {
         const {panel, titles} = sheet()
         await flushPromises()

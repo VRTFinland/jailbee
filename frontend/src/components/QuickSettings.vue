@@ -21,7 +21,7 @@ import type {IconName} from "./ui/material-symbols/paths"
 import MenuRowList from "./MenuRowList.vue"
 import EgressPanel from './EgressPanel.vue'
 import MenuButton from "./ui/MenuButton.vue"
-import {activityParts, notificationRows, notificationSummary, questionsText, type NotificationFilter} from "../actionNotifications"
+import {activityParts, dashboardNotificationRows, notificationSummary, questionsText, type NotificationFilter} from "../actionNotifications"
 import NotificationMark, {type NotificationMarkKind} from "./ui/NotificationMark.vue"
 import {cardStatus} from "./ui/status"
 
@@ -52,8 +52,7 @@ const emit = defineEmits<{"jump-to-end": []}>()
 const countLabel = computed(() => `${props.followCount} new ${props.followCount === 1 ? "message" : "messages"}`)
 // The shared action queue as notifications: the trigger's dot and ring, the
 // summary rows that start the menu, and the Notifications row's count.
-const notifications = computed(() => dashboard && !dashboard.state.actionsDisabled
-    ? notificationRows(dashboard.state.actionEntries ?? [], dashboard.state.commandQuestions ?? [], dashboard.state.actionNotice ?? null) : [])
+const notifications = computed(() => dashboard ? dashboardNotificationRows(dashboard.state) : [])
 const notificationState = computed(() => notificationSummary(notifications.value, new Set(dashboard?.state.seenNotifications ?? [])))
 // Containers whose agent waits for the user (the former front-page banner);
 // the read view's More sessions row already counts waiting sessions.
@@ -65,7 +64,7 @@ const summaryRows = computed(() => {
     const activity = activityParts(state)
     if (activity.length) {
         rows.push({key: "activity", filter: "all", title: activity.join(" · "), mark: state.running ? "running" : state.failed ? "failed" : "done",
-            detail: notifications.value.filter(row => row.kind !== "question").map(row => row.title).join(" · ")})
+            detail: notifications.value.filter(row => row.kind !== "question" && row.kind !== "waiting").map(row => row.title).join(" · ")})
     }
     const question = notifications.value.find(row => row.kind === "question")
     if (question) rows.push({key: "questions", filter: "questions", title: questionsText(state.questions), mark: "question", detail: question.target ? `${question.target} · ${question.title}` : question.title})
