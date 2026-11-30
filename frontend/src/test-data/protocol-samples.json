@@ -1,0 +1,1580 @@
+{
+ "action_menus": {
+  "containers": {
+   "alpha-one": [
+    {
+     "danger": false,
+     "disabled": true,
+     "icon": "files",
+     "id": "Files",
+     "label": "Files",
+     "section": "Open",
+     "view": "files"
+    },
+    {
+     "danger": false,
+     "icon": "sessions",
+     "id": "Sessions",
+     "label": "Sessions",
+     "section": "Open",
+     "view": "sessions"
+    },
+    {
+     "danger": false,
+     "icon": "outbox",
+     "id": "Outbox",
+     "label": "Outbox",
+     "section": "Open"
+    },
+    {
+     "danger": false,
+     "icon": "git-pull",
+     "id": "Send commits to host (git pull)",
+     "label": "Send commits to host (git pull)",
+     "section": "Git"
+    },
+    {
+     "danger": false,
+     "icon": "git-update",
+     "id": "Update from base (git push)",
+     "label": "Update from base (git push)",
+     "section": "Git"
+    },
+    {
+     "danger": false,
+     "icon": "git-merge",
+     "id": "Update and merge from base (git push --merge)",
+     "label": "Update and merge from base (git push --merge)",
+     "section": "Git"
+    },
+    {
+     "danger": false,
+     "icon": "git-diff",
+     "id": "Show diff (git diff)",
+     "label": "Show diff (git diff)",
+     "section": "Git"
+    },
+    {
+     "danger": false,
+     "icon": "git-merge",
+     "id": "Merge into…",
+     "label": "Merge into…",
+     "section": "Git"
+    },
+    {
+     "danger": false,
+     "icon": "fork",
+     "id": "Fork…",
+     "label": "Fork…",
+     "section": "Git"
+    },
+    {
+     "danger": false,
+     "icon": "pr-push",
+     "id": "Create/update PR",
+     "label": "Create/update PR",
+     "section": "PR"
+    },
+    {
+     "danger": false,
+     "icon": "pr-bind",
+     "id": "Bind to PR…",
+     "label": "Bind to PR…",
+     "section": "PR"
+    },
+    {
+     "danger": false,
+     "icon": "egress",
+     "id": "Egress…",
+     "label": "Egress…",
+     "section": "Network",
+     "view": "egress"
+    },
+    {
+     "danger": false,
+     "icon": "list",
+     "id": "List snapshots",
+     "label": "List snapshots",
+     "section": "More/Snapshots"
+    },
+    {
+     "danger": false,
+     "icon": "create",
+     "id": "Create snapshot",
+     "label": "Create snapshot",
+     "section": "More/Snapshots"
+    },
+    {
+     "danger": true,
+     "icon": "restore",
+     "id": "Restore snapshot…",
+     "label": "Restore snapshot…",
+     "section": "More/Snapshots"
+    },
+    {
+     "danger": true,
+     "icon": "delete",
+     "id": "Delete snapshot…",
+     "label": "Delete snapshot…",
+     "section": "More/Snapshots"
+    },
+    {
+     "danger": false,
+     "icon": "orchestration",
+     "id": "Show orchestration",
+     "label": "Show orchestration",
+     "section": "More/Orchestration"
+    },
+    {
+     "danger": false,
+     "icon": "orchestration-grant",
+     "id": "Grant orchestration with defaults",
+     "label": "Grant orchestration with defaults",
+     "section": "More/Orchestration"
+    },
+    {
+     "danger": false,
+     "icon": "rename",
+     "id": "Rename…",
+     "label": "Rename…",
+     "section": "More/Settings"
+    },
+    {
+     "danger": false,
+     "icon": "git-retarget",
+     "id": "Change base branch (git retarget)",
+     "label": "Change base branch (git retarget)",
+     "section": "More/Settings"
+    },
+    {
+     "danger": false,
+     "icon": "memory",
+     "id": "Memory: unknown…",
+     "label": "Memory: unknown…",
+     "section": "More/Settings"
+    },
+    {
+     "danger": false,
+     "icon": "memory",
+     "id": "Show memory",
+     "label": "Show memory",
+     "section": "More/Settings"
+    },
+    {
+     "danger": false,
+     "icon": "agent",
+     "id": "Agent for this container…",
+     "label": "Agent for this container…",
+     "section": "More/Settings"
+    },
+    {
+     "danger": false,
+     "icon": "restart",
+     "id": "Restart",
+     "label": "Restart",
+     "section": "Lifecycle"
+    },
+    {
+     "danger": false,
+     "icon": "restart",
+     "id": "Restart with…",
+     "label": "Restart with…",
+     "section": "Lifecycle"
+    },
+    {
+     "danger": false,
+     "icon": "stop",
+     "id": "Stop",
+     "label": "Stop",
+     "section": "Lifecycle"
+    },
+    {
+     "danger": true,
+     "icon": "destroy",
+     "id": "Destroy",
+     "label": "Destroy",
+     "section": "Lifecycle"
+    }
+   ]
+  },
+  "disabled": false,
+  "global_actions": [
+   {
+    "danger": true,
+    "icon": "stop-all",
+    "id": "Stop all…",
+    "label": "Stop all…",
+    "section": "Containers"
+   },
+   {
+    "danger": false,
+    "icon": "notifications",
+    "id": "Notifications",
+    "label": "Notifications",
+    "section": "Views",
+    "view": "notifications"
+   },
+   {
+    "danger": false,
+    "icon": "accounts",
+    "id": "Accounts",
+    "label": "Accounts",
+    "section": "Views",
+    "view": "accounts"
+   },
+   {
+    "danger": false,
+    "icon": "help",
+    "id": "Help",
+    "label": "Help",
+    "section": "Settings",
+    "view": "help"
+   }
+  ],
+  "repositories": {
+   "alpha": [
+    {
+     "danger": false,
+     "icon": "new",
+     "id": "New container…",
+     "label": "New container…",
+     "section": "Repository/Create"
+    },
+    {
+     "danger": false,
+     "icon": "new-pr",
+     "id": "New from PR…",
+     "label": "New from PR…",
+     "section": "Repository/Create"
+    },
+    {
+     "danger": false,
+     "icon": "egress",
+     "id": "Egress…",
+     "label": "Egress…",
+     "section": "Repository/Configure"
+    },
+    {
+     "danger": false,
+     "icon": "agent",
+     "id": "Agent…",
+     "label": "Agent…",
+     "section": "Repository/Configure"
+    },
+    {
+     "danger": false,
+     "icon": "doctor",
+     "id": "Doctor",
+     "label": "Doctor",
+     "section": "Repository/Maintenance"
+    },
+    {
+     "danger": false,
+     "icon": "disk-usage",
+     "id": "Disk usage",
+     "label": "Disk usage",
+     "section": "Repository/Maintenance"
+    },
+    {
+     "danger": true,
+     "icon": "prune",
+     "id": "Prune stale containers…",
+     "label": "Prune stale containers…",
+     "section": "Repository/Maintenance"
+    }
+   ]
+  },
+  "sections": [
+   {
+    "icon": "files",
+    "kind": "group",
+    "label": "",
+    "path": "Open"
+   },
+   {
+    "icon": "git",
+    "kind": "group",
+    "label": "Git",
+    "path": "Git"
+   },
+   {
+    "icon": "pull-request",
+    "kind": "group",
+    "label": "Pull request",
+    "path": "PR"
+   },
+   {
+    "icon": "network",
+    "kind": "submenu",
+    "label": "Network",
+    "path": "Network"
+   },
+   {
+    "icon": "more",
+    "kind": "submenu",
+    "label": "More",
+    "path": "More"
+   },
+   {
+    "icon": "snapshot",
+    "kind": "submenu",
+    "label": "Snapshots",
+    "path": "More/Snapshots"
+   },
+   {
+    "icon": "service",
+    "kind": "submenu",
+    "label": "Services",
+    "path": "More/Services"
+   },
+   {
+    "icon": "mount",
+    "kind": "submenu",
+    "label": "Mounts",
+    "path": "More/Mounts"
+   },
+   {
+    "icon": "orchestration",
+    "kind": "submenu",
+    "label": "Orchestration",
+    "path": "More/Orchestration"
+   },
+   {
+    "icon": "autostart",
+    "kind": "submenu",
+    "label": "Autostart",
+    "path": "More/Autostart"
+   },
+   {
+    "icon": "settings",
+    "kind": "group",
+    "label": "",
+    "path": "More/Settings"
+   },
+   {
+    "icon": "lifecycle",
+    "kind": "group",
+    "label": "",
+    "path": "Lifecycle"
+   },
+   {
+    "icon": "new",
+    "kind": "group",
+    "label": "",
+    "path": "Repository"
+   },
+   {
+    "icon": "new",
+    "kind": "group",
+    "label": "",
+    "path": "Repository/Create"
+   },
+   {
+    "icon": "config",
+    "kind": "group",
+    "label": "",
+    "path": "Repository/Configure"
+   },
+   {
+    "icon": "doctor",
+    "kind": "group",
+    "label": "",
+    "path": "Repository/Maintenance"
+   },
+   {
+    "icon": "base-build",
+    "kind": "group",
+    "label": "",
+    "path": "Repository/Base image"
+   },
+   {
+    "icon": "stop-all",
+    "kind": "group",
+    "label": "Containers",
+    "path": "Containers"
+   },
+   {
+    "icon": "notifications",
+    "kind": "group",
+    "label": "",
+    "path": "Views"
+   },
+   {
+    "icon": "settings",
+    "kind": "group",
+    "label": "",
+    "path": "Settings"
+   }
+  ],
+  "type": "action_menus",
+  "v": 26
+ },
+ "action_state": {
+  "entries": [
+   {
+    "argv": [
+     "restart",
+     "alpha-one"
+    ],
+    "entry_id": 7,
+    "error": null,
+    "finished": false,
+    "origin": "Phone",
+    "output": "",
+    "refused": null,
+    "state": "running",
+    "status": null,
+    "target": "alpha-one",
+    "transport": "web"
+   }
+  ],
+  "type": "action_state",
+  "v": 26
+ },
+ "answers": {
+  "content_blocks": {
+   "agent": "claude",
+   "agent_state": null,
+   "chat": {
+    "available": false,
+    "code": "no_live_session",
+    "message": "No live session"
+   },
+   "entries": [
+    {
+     "answers": null,
+     "expandable": false,
+     "html": "<p>Investigate the long session transcript</p>",
+     "id": "entry-0:0",
+     "image": null,
+     "kind": "user",
+     "label": null,
+     "message_id": null,
+     "meta": false,
+     "text": "Investigate the long session transcript",
+     "timestamp": "2026-11-02T10:00:00Z"
+    },
+    {
+     "html": "<p>❓ <strong>Q40</strong> - <strong>First</strong>: First question?</p>",
+     "id": "entry-2:0",
+     "kind": "assistant",
+     "message_id": "entry-2",
+     "model": "test-model",
+     "text": "❓ **Q40** - **First**: First question?",
+     "timestamp": "2026-11-02T10:00:00Z"
+    },
+    {
+     "html": "<p>a) First option\nb) Second option\n➡️ a: Safer choice</p>",
+     "id": "entry-2:1",
+     "kind": "assistant",
+     "message_id": "entry-2",
+     "model": "test-model",
+     "text": "a) First option\nb) Second option\n➡️ a: Safer choice",
+     "timestamp": "2026-11-02T10:00:00Z"
+    },
+    {
+     "html": "<p>❓ <strong>Q41</strong> - <strong>Second</strong>: Second question?</p>",
+     "id": "entry-2:2",
+     "kind": "assistant",
+     "message_id": "entry-2",
+     "model": "test-model",
+     "text": "❓ **Q41** - **Second**: Second question?",
+     "timestamp": "2026-11-02T10:00:00Z"
+    },
+    {
+     "html": "<p>A closing note with no questions.</p>",
+     "id": "entry-2:3",
+     "kind": "assistant",
+     "message_id": "entry-2",
+     "model": "test-model",
+     "text": "A closing note with no questions.",
+     "timestamp": "2026-11-02T10:00:00Z"
+    }
+   ],
+   "last_activity": "2026-11-02T10:00:00Z",
+   "models": [
+    "test-model"
+   ],
+   "offset": 733,
+   "prompts": [
+    {
+     "id": "entry-0:0",
+     "text": "Investigate the long session transcript"
+    }
+   ],
+   "session_id": "00000007-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+   "start": 0,
+   "title": "Investigate the long session transcript"
+  },
+  "long_question": {
+   "agent": "claude",
+   "agent_state": null,
+   "chat": {
+    "available": false,
+    "code": "no_live_session",
+    "message": "No live session"
+   },
+   "entries": [
+    {
+     "answers": null,
+     "expandable": false,
+     "html": "<p>Investigate the long session transcript</p>",
+     "id": "entry-0:0",
+     "image": null,
+     "kind": "user",
+     "label": null,
+     "message_id": null,
+     "meta": false,
+     "text": "Investigate the long session transcript",
+     "timestamp": "2026-11-02T10:00:00Z"
+    },
+    {
+     "html": "<p>This paragraph mentions Q1 and Q12 but is not either question.</p>\n<div class=\"highlight\"><pre><span></span><code>❓ <span class=\"gs\">**Q1**</span> - <span class=\"gs\">**Example only**</span>: Never highlight this code sample.\n</code></pre></div>\n\n<p>❓ <strong>Q12</strong> - <strong>Deployment</strong>: Choose a deployment.</p>\n<p>a) Canary deployment\nb) All at once\n➡️ a: Safer rollout.</p>\n<p>❓ <strong>Q1</strong> - <strong>Owner</strong>: Who should own this?</p>\n<p>Keep this context visible while answering.</p>",
+     "id": "entry-1:0",
+     "kind": "assistant",
+     "message_id": "entry-1",
+     "model": "test-model",
+     "text": "This paragraph mentions Q1 and Q12 but is not either question.\n\n```markdown\n❓ **Q1** - **Example only**: Never highlight this code sample.\n```\n\n❓ **Q12** - **Deployment**: Choose a deployment.\n\na) Canary deployment\nb) All at once\n➡️ a: Safer rollout.\n\n❓ **Q1** - **Owner**: Who should own this?\n\nKeep this context visible while answering.\n",
+     "timestamp": "2026-11-02T10:00:00Z"
+    },
+    {
+     "html": "<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>❓ <strong>Q50</strong> - <strong>Long question</strong>: Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. \na) Canary\nb) All\n➡️ a: Safe</p>",
+     "id": "entry-2:0",
+     "kind": "assistant",
+     "message_id": "entry-2",
+     "model": "test-model",
+     "text": "Earlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\n❓ **Q50** - **Long question**: Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. Read the full reasoning carefully. \na) Canary\nb) All\n➡️ a: Safe",
+     "timestamp": "2026-11-02T10:00:00Z"
+    }
+   ],
+   "last_activity": "2026-11-02T10:00:00Z",
+   "models": [
+    "test-model"
+   ],
+   "offset": 4118,
+   "prompts": [
+    {
+     "id": "entry-0:0",
+     "text": "Investigate the long session transcript"
+    }
+   ],
+   "session_id": "00000004-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+   "start": 0,
+   "title": "Investigate the long session transcript"
+  },
+  "malformed_latest": {
+   "agent": "claude",
+   "agent_state": null,
+   "chat": {
+    "available": false,
+    "code": "no_live_session",
+    "message": "No live session"
+   },
+   "entries": [
+    {
+     "answers": null,
+     "expandable": false,
+     "html": "<p>Investigate the long session transcript</p>",
+     "id": "entry-0:0",
+     "image": null,
+     "kind": "user",
+     "label": null,
+     "message_id": null,
+     "meta": false,
+     "text": "Investigate the long session transcript",
+     "timestamp": "2026-11-02T10:00:00Z"
+    },
+    {
+     "html": "<p>This paragraph mentions Q1 and Q12 but is not either question.</p>\n<div class=\"highlight\"><pre><span></span><code>❓ <span class=\"gs\">**Q1**</span> - <span class=\"gs\">**Example only**</span>: Never highlight this code sample.\n</code></pre></div>\n\n<p>❓ <strong>Q12</strong> - <strong>Deployment</strong>: Choose a deployment.</p>\n<p>a) Canary deployment\nb) All at once\n➡️ a: Safer rollout.</p>\n<p>❓ <strong>Q1</strong> - <strong>Owner</strong>: Who should own this?</p>\n<p>Keep this context visible while answering.</p>",
+     "id": "entry-1:0",
+     "kind": "assistant",
+     "message_id": "entry-1",
+     "model": "test-model",
+     "text": "This paragraph mentions Q1 and Q12 but is not either question.\n\n```markdown\n❓ **Q1** - **Example only**: Never highlight this code sample.\n```\n\n❓ **Q12** - **Deployment**: Choose a deployment.\n\na) Canary deployment\nb) All at once\n➡️ a: Safer rollout.\n\n❓ **Q1** - **Owner**: Who should own this?\n\nKeep this context visible while answering.\n",
+     "timestamp": "2026-11-02T10:00:00Z"
+    },
+    {
+     "html": "<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>❓ <strong>Q99</strong> wrong format</p>",
+     "id": "entry-2:0",
+     "kind": "assistant",
+     "message_id": "entry-2",
+     "model": "test-model",
+     "text": "Earlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\n❓ **Q99** wrong format",
+     "timestamp": "2026-11-02T10:00:00Z"
+    }
+   ],
+   "last_activity": "2026-11-02T10:00:00Z",
+   "models": [
+    "test-model"
+   ],
+   "offset": 1974,
+   "prompts": [
+    {
+     "id": "entry-0:0",
+     "text": "Investigate the long session transcript"
+    }
+   ],
+   "session_id": "00000002-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+   "start": 0,
+   "title": "Investigate the long session transcript"
+  },
+  "no_questions_latest": {
+   "agent": "claude",
+   "agent_state": null,
+   "chat": {
+    "available": false,
+    "code": "no_live_session",
+    "message": "No live session"
+   },
+   "entries": [
+    {
+     "answers": null,
+     "expandable": false,
+     "html": "<p>Investigate the long session transcript</p>",
+     "id": "entry-0:0",
+     "image": null,
+     "kind": "user",
+     "label": null,
+     "message_id": null,
+     "meta": false,
+     "text": "Investigate the long session transcript",
+     "timestamp": "2026-11-02T10:00:00Z"
+    },
+    {
+     "html": "<p>This paragraph mentions Q1 and Q12 but is not either question.</p>\n<div class=\"highlight\"><pre><span></span><code>❓ <span class=\"gs\">**Q1**</span> - <span class=\"gs\">**Example only**</span>: Never highlight this code sample.\n</code></pre></div>\n\n<p>❓ <strong>Q12</strong> - <strong>Deployment</strong>: Choose a deployment.</p>\n<p>a) Canary deployment\nb) All at once\n➡️ a: Safer rollout.</p>\n<p>❓ <strong>Q1</strong> - <strong>Owner</strong>: Who should own this?</p>\n<p>Keep this context visible while answering.</p>",
+     "id": "entry-1:0",
+     "kind": "assistant",
+     "message_id": "entry-1",
+     "model": "test-model",
+     "text": "This paragraph mentions Q1 and Q12 but is not either question.\n\n```markdown\n❓ **Q1** - **Example only**: Never highlight this code sample.\n```\n\n❓ **Q12** - **Deployment**: Choose a deployment.\n\na) Canary deployment\nb) All at once\n➡️ a: Safer rollout.\n\n❓ **Q1** - **Owner**: Who should own this?\n\nKeep this context visible while answering.\n",
+     "timestamp": "2026-11-02T10:00:00Z"
+    },
+    {
+     "html": "<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>No questions in this answer.</p>",
+     "id": "entry-2:0",
+     "kind": "assistant",
+     "message_id": "entry-2",
+     "model": "test-model",
+     "text": "Earlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nNo questions in this answer.",
+     "timestamp": "2026-11-02T10:00:00Z"
+    }
+   ],
+   "last_activity": "2026-11-02T10:00:00Z",
+   "models": [
+    "test-model"
+   ],
+   "offset": 1978,
+   "prompts": [
+    {
+     "id": "entry-0:0",
+     "text": "Investigate the long session transcript"
+    }
+   ],
+   "session_id": "00000001-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+   "start": 0,
+   "title": "Investigate the long session transcript"
+  },
+  "one_question": {
+   "agent": "claude",
+   "agent_state": null,
+   "chat": {
+    "available": false,
+    "code": "no_live_session",
+    "message": "No live session"
+   },
+   "entries": [
+    {
+     "answers": null,
+     "expandable": false,
+     "html": "<p>Investigate the long session transcript</p>",
+     "id": "entry-0:0",
+     "image": null,
+     "kind": "user",
+     "label": null,
+     "message_id": null,
+     "meta": false,
+     "text": "Investigate the long session transcript",
+     "timestamp": "2026-11-02T10:00:00Z"
+    },
+    {
+     "html": "<p>This paragraph mentions Q1 and Q12 but is not either question.</p>\n<div class=\"highlight\"><pre><span></span><code>❓ <span class=\"gs\">**Q1**</span> - <span class=\"gs\">**Example only**</span>: Never highlight this code sample.\n</code></pre></div>\n\n<p>❓ <strong>Q12</strong> - <strong>Deployment</strong>: Choose a deployment.</p>\n<p>a) Canary deployment\nb) All at once\n➡️ a: Safer rollout.</p>\n<p>❓ <strong>Q1</strong> - <strong>Owner</strong>: Who should own this?</p>\n<p>Keep this context visible while answering.</p>",
+     "id": "entry-1:0",
+     "kind": "assistant",
+     "message_id": "entry-1",
+     "model": "test-model",
+     "text": "This paragraph mentions Q1 and Q12 but is not either question.\n\n```markdown\n❓ **Q1** - **Example only**: Never highlight this code sample.\n```\n\n❓ **Q12** - **Deployment**: Choose a deployment.\n\na) Canary deployment\nb) All at once\n➡️ a: Safer rollout.\n\n❓ **Q1** - **Owner**: Who should own this?\n\nKeep this context visible while answering.\n",
+     "timestamp": "2026-11-02T10:00:00Z"
+    },
+    {
+     "html": "<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>❓ <strong>Q1</strong> - <strong>Deploy</strong>: Choose.\na) Canary\nb) Stable</p>",
+     "id": "entry-2:0",
+     "kind": "assistant",
+     "message_id": "entry-2",
+     "model": "test-model",
+     "text": "Earlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\n❓ **Q1** - **Deploy**: Choose.\na) Canary\nb) Stable",
+     "timestamp": "2026-11-02T10:00:00Z"
+    }
+   ],
+   "last_activity": "2026-11-02T10:00:00Z",
+   "models": [
+    "test-model"
+   ],
+   "offset": 2004,
+   "prompts": [
+    {
+     "id": "entry-0:0",
+     "text": "Investigate the long session transcript"
+    }
+   ],
+   "session_id": "00000003-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+   "start": 0,
+   "title": "Investigate the long session transcript"
+  },
+  "questions": {
+   "agent": "claude",
+   "agent_state": null,
+   "chat": {
+    "available": false,
+    "code": "no_live_session",
+    "message": "No live session"
+   },
+   "entries": [
+    {
+     "answers": null,
+     "expandable": false,
+     "html": "<p>Investigate the long session transcript</p>",
+     "id": "entry-0:0",
+     "image": null,
+     "kind": "user",
+     "label": null,
+     "message_id": null,
+     "meta": false,
+     "text": "Investigate the long session transcript",
+     "timestamp": "2026-11-02T10:00:00Z"
+    },
+    {
+     "html": "<p>This paragraph mentions Q1 and Q12 but is not either question.</p>\n<div class=\"highlight\"><pre><span></span><code>❓ <span class=\"gs\">**Q1**</span> - <span class=\"gs\">**Example only**</span>: Never highlight this code sample.\n</code></pre></div>\n\n<p>❓ <strong>Q12</strong> - <strong>Deployment</strong>: Choose a deployment.</p>\n<p>a) Canary deployment\nb) All at once\n➡️ a: Safer rollout.</p>\n<p>❓ <strong>Q1</strong> - <strong>Owner</strong>: Who should own this?</p>\n<p>Keep this context visible while answering.</p>",
+     "id": "entry-1:0",
+     "kind": "assistant",
+     "message_id": "entry-1",
+     "model": "test-model",
+     "text": "This paragraph mentions Q1 and Q12 but is not either question.\n\n```markdown\n❓ **Q1** - **Example only**: Never highlight this code sample.\n```\n\n❓ **Q12** - **Deployment**: Choose a deployment.\n\na) Canary deployment\nb) All at once\n➡️ a: Safer rollout.\n\n❓ **Q1** - **Owner**: Who should own this?\n\nKeep this context visible while answering.\n",
+     "timestamp": "2026-11-02T10:00:00Z"
+    },
+    {
+     "html": "<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>Earlier reasoning.</p>\n<p>This paragraph mentions Q1 and Q12 but is not either question.</p>\n<div class=\"highlight\"><pre><span></span><code>❓ <span class=\"gs\">**Q1**</span> - <span class=\"gs\">**Example only**</span>: Never highlight this code sample.\n</code></pre></div>\n\n<p>❓ <strong>Q12</strong> - <strong>Deployment</strong>: Choose a deployment.</p>\n<p>a) Canary deployment\nb) All at once\n➡️ a: Safer rollout.</p>\n<p>❓ <strong>Q1</strong> - <strong>Owner</strong>: Who should own this?</p>\n<p>Keep this context visible while answering.</p>",
+     "id": "entry-2:0",
+     "kind": "assistant",
+     "message_id": "entry-2",
+     "model": "test-model",
+     "text": "Earlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nEarlier reasoning.\n\nThis paragraph mentions Q1 and Q12 but is not either question.\n\n```markdown\n❓ **Q1** - **Example only**: Never highlight this code sample.\n```\n\n❓ **Q12** - **Deployment**: Choose a deployment.\n\na) Canary deployment\nb) All at once\n➡️ a: Safer rollout.\n\n❓ **Q1** - **Owner**: Who should own this?\n\nKeep this context visible while answering.\n",
+     "timestamp": "2026-11-02T10:00:00Z"
+    }
+   ],
+   "last_activity": "2026-11-02T10:00:00Z",
+   "models": [
+    "test-model"
+   ],
+   "offset": 2314,
+   "prompts": [
+    {
+     "id": "entry-0:0",
+     "text": "Investigate the long session transcript"
+    }
+   ],
+   "session_id": "00000000-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+   "start": 0,
+   "title": "Investigate the long session transcript"
+  },
+  "shared_message": {
+   "agent": "claude",
+   "agent_state": null,
+   "chat": {
+    "available": false,
+    "code": "no_live_session",
+    "message": "No live session"
+   },
+   "entries": [
+    {
+     "answers": null,
+     "expandable": false,
+     "html": "<p>Investigate the long session transcript</p>",
+     "id": "entry-0:0",
+     "image": null,
+     "kind": "user",
+     "label": null,
+     "message_id": null,
+     "meta": false,
+     "text": "Investigate the long session transcript",
+     "timestamp": "2026-11-02T10:00:00Z"
+    },
+    {
+     "id": "entry-1:0",
+     "kind": "thinking",
+     "message_id": "msg_shared",
+     "model": "test-model",
+     "redacted": false,
+     "timestamp": "2026-11-02T10:00:00Z"
+    },
+    {
+     "html": "<p>❓ <strong>Q21</strong> - <strong>Deploy</strong>: Choose.\na) Canary</p>",
+     "id": "entry-2:0",
+     "kind": "assistant",
+     "message_id": "msg_shared",
+     "model": "test-model",
+     "text": "❓ **Q21** - **Deploy**: Choose.\na) Canary\n",
+     "timestamp": "2026-11-02T10:00:00Z"
+    },
+    {
+     "html": "<p>b) Direct\n➡️ a: Safe</p>",
+     "id": "entry-2:1",
+     "kind": "assistant",
+     "message_id": "msg_shared",
+     "model": "test-model",
+     "text": "b) Direct\n➡️ a: Safe\n",
+     "timestamp": "2026-11-02T10:00:00Z"
+    },
+    {
+     "html": "<p>❓ <strong>Q22</strong> - <strong>Owner</strong>: Who?</p>",
+     "id": "entry-3:0",
+     "kind": "assistant",
+     "message_id": "msg_shared",
+     "model": "test-model",
+     "text": "❓ **Q22** - **Owner**: Who?",
+     "timestamp": "2026-11-02T10:00:00Z"
+    }
+   ],
+   "last_activity": "2026-11-02T10:00:00Z",
+   "models": [
+    "test-model"
+   ],
+   "offset": 1158,
+   "prompts": [
+    {
+     "id": "entry-0:0",
+     "text": "Investigate the long session transcript"
+    }
+   ],
+   "session_id": "00000005-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+   "start": 0,
+   "title": "Investigate the long session transcript"
+  },
+  "shared_message_tool": {
+   "agent": "claude",
+   "agent_state": null,
+   "chat": {
+    "available": false,
+    "code": "no_live_session",
+    "message": "No live session"
+   },
+   "entries": [
+    {
+     "answers": null,
+     "expandable": false,
+     "html": "<p>Investigate the long session transcript</p>",
+     "id": "entry-0:0",
+     "image": null,
+     "kind": "user",
+     "label": null,
+     "message_id": null,
+     "meta": false,
+     "text": "Investigate the long session transcript",
+     "timestamp": "2026-11-02T10:00:00Z"
+    },
+    {
+     "id": "entry-1:0",
+     "kind": "thinking",
+     "message_id": "msg_shared",
+     "model": "test-model",
+     "redacted": false,
+     "timestamp": "2026-11-02T10:00:00Z"
+    },
+    {
+     "html": "<p>❓ <strong>Q21</strong> - <strong>Deploy</strong>: Choose.\na) Canary</p>",
+     "id": "entry-2:0",
+     "kind": "assistant",
+     "message_id": "msg_shared",
+     "model": "test-model",
+     "text": "❓ **Q21** - **Deploy**: Choose.\na) Canary\n",
+     "timestamp": "2026-11-02T10:00:00Z"
+    },
+    {
+     "html": "<p>b) Direct\n➡️ a: Safe</p>",
+     "id": "entry-2:1",
+     "kind": "assistant",
+     "message_id": "msg_shared",
+     "model": "test-model",
+     "text": "b) Direct\n➡️ a: Safe\n",
+     "timestamp": "2026-11-02T10:00:00Z"
+    },
+    {
+     "html": "<p>❓ <strong>Q22</strong> - <strong>Owner</strong>: Who?</p>",
+     "id": "entry-3:0",
+     "kind": "assistant",
+     "message_id": "msg_shared",
+     "model": "test-model",
+     "text": "❓ **Q22** - **Owner**: Who?",
+     "timestamp": "2026-11-02T10:00:00Z"
+    },
+    {
+     "call_id": "call-1",
+     "description": null,
+     "id": "entry-4:0",
+     "kind": "tool_call",
+     "message_id": "msg_shared",
+     "model": "test-model",
+     "name": "Bash",
+     "summary": "Bash  true",
+     "timestamp": "2026-11-02T10:00:00Z"
+    }
+   ],
+   "last_activity": "2026-11-02T10:00:00Z",
+   "models": [
+    "test-model"
+   ],
+   "offset": 1467,
+   "prompts": [
+    {
+     "id": "entry-0:0",
+     "text": "Investigate the long session transcript"
+    }
+   ],
+   "session_id": "00000006-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+   "start": 0,
+   "title": "Investigate the long session transcript"
+  }
+ },
+ "front_page": {
+  "type": "front_page",
+  "v": 26,
+  "view": {
+   "columns": [
+    {
+     "header": "NAME",
+     "name": "name"
+    },
+    {
+     "header": "ST",
+     "name": "state"
+    }
+   ],
+   "filters": {
+    "active": {
+     "aggregate": {
+      "hidden_repositories": 1,
+      "quiet_containers": 1,
+      "stopped": 0
+     },
+     "context": [],
+     "visible": []
+    },
+    "running": {
+     "aggregate": {
+      "hidden_repositories": 0,
+      "quiet_containers": 0,
+      "stopped": 0
+     },
+     "context": [],
+     "visible": [
+      "alpha-one"
+     ]
+    }
+   },
+   "gathered_at": "2026-11-21T12:00:00Z",
+   "repos": [
+    {
+     "containers": [
+      {
+       "agent": null,
+       "agent_recent_idle": null,
+       "card": {
+        "cache_read_tokens": null,
+        "context": null,
+        "cpu": {
+         "limit_cores": null,
+         "load_level": "ok",
+         "percent": null
+        },
+        "fresh_tokens": null,
+        "git": {
+         "ahead": null,
+         "behind": null,
+         "diff": null,
+         "fallback": false,
+         "host_ahead": null,
+         "host_behind": null,
+         "host_ref_label": null,
+         "ref_label": null,
+         "target": null
+        },
+        "history": [
+         {
+          "agent_state": null,
+          "at": "2026-11-21T12:00:00Z",
+          "cpu_percent": null,
+          "fresh_token_delta": null,
+          "fresh_tokens": null,
+          "memory_bytes": null
+         }
+        ],
+        "inbox_unread": null,
+        "memory": {
+         "limit_bytes": null,
+         "load_level": "ok",
+         "used_bytes": null
+        },
+        "network": "strict",
+        "pr": null,
+        "sessions": [],
+        "warnings": []
+       },
+       "cells": [
+        "one",
+        "▶"
+       ],
+       "child": null,
+       "child_count": 0,
+       "depth": 0,
+       "name": "alpha-one",
+       "orchestrator": false,
+       "phase": null,
+       "state": "Running"
+      }
+     ],
+     "prefix": "alpha"
+    }
+   ],
+   "seq": 1
+  }
+ },
+ "front_pages": {
+  "empty_repo": {
+   "columns": [
+    {
+     "header": "NAME",
+     "name": "name"
+    }
+   ],
+   "filters": {
+    "active": {
+     "aggregate": {
+      "hidden_repositories": 1,
+      "quiet_containers": 0,
+      "stopped": 0
+     },
+     "context": [],
+     "visible": []
+    },
+    "running": {
+     "aggregate": {
+      "hidden_repositories": 1,
+      "quiet_containers": 0,
+      "stopped": 0
+     },
+     "context": [],
+     "visible": []
+    }
+   },
+   "gathered_at": "2026-11-21T12:00:00Z",
+   "repos": [
+    {
+     "containers": [],
+     "prefix": "work"
+    }
+   ],
+   "seq": 1
+  },
+  "git_counts": {
+   "columns": [
+    {
+     "header": "NAME",
+     "name": "name"
+    },
+    {
+     "header": "ST",
+     "name": "state"
+    },
+    {
+     "header": "WT",
+     "name": "wt"
+    },
+    {
+     "header": "SYNC",
+     "name": "sync"
+    },
+    {
+     "header": "MERGE",
+     "name": "conflict"
+    }
+   ],
+   "filters": {
+    "active": {
+     "aggregate": {
+      "hidden_repositories": 1,
+      "quiet_containers": 2,
+      "stopped": 0
+     },
+     "context": [],
+     "visible": []
+    },
+    "running": {
+     "aggregate": {
+      "hidden_repositories": 0,
+      "quiet_containers": 0,
+      "stopped": 0
+     },
+     "context": [],
+     "visible": [
+      "work-host",
+      "work-pr"
+     ]
+    }
+   },
+   "gathered_at": "2026-11-21T12:00:00Z",
+   "repos": [
+    {
+     "containers": [
+      {
+       "agent": null,
+       "agent_recent_idle": null,
+       "card": {
+        "cache_read_tokens": null,
+        "context": null,
+        "cpu": {
+         "limit_cores": null,
+         "load_level": "ok",
+         "percent": null
+        },
+        "fresh_tokens": null,
+        "git": {
+         "ahead": 1,
+         "behind": 123,
+         "diff": null,
+         "fallback": false,
+         "host_ahead": null,
+         "host_behind": null,
+         "host_ref_label": null,
+         "ref_label": null,
+         "target": null
+        },
+        "history": [
+         {
+          "agent_state": null,
+          "at": "2026-11-21T12:00:00Z",
+          "cpu_percent": null,
+          "fresh_token_delta": null,
+          "fresh_tokens": null,
+          "memory_bytes": null
+         }
+        ],
+        "inbox_unread": null,
+        "memory": {
+         "limit_bytes": null,
+         "load_level": "ok",
+         "used_bytes": null
+        },
+        "network": "strict",
+        "pr": null,
+        "sessions": [],
+        "warnings": []
+       },
+       "cells": [
+        "host",
+        "▶",
+        "✓",
+        "    ↑  1 ↓123 ?",
+        "ok"
+       ],
+       "child": null,
+       "child_count": 0,
+       "depth": 0,
+       "name": "work-host",
+       "orchestrator": false,
+       "phase": null,
+       "state": "Running"
+      },
+      {
+       "agent": null,
+       "agent_recent_idle": null,
+       "card": {
+        "cache_read_tokens": null,
+        "context": null,
+        "cpu": {
+         "limit_cores": null,
+         "load_level": "ok",
+         "percent": null
+        },
+        "fresh_tokens": null,
+        "git": {
+         "ahead": 123,
+         "behind": 2,
+         "diff": null,
+         "fallback": false,
+         "host_ahead": null,
+         "host_behind": null,
+         "host_ref_label": null,
+         "ref_label": "vs PR #7 head",
+         "target": "pr"
+        },
+        "history": [
+         {
+          "agent_state": null,
+          "at": "2026-11-21T12:00:00Z",
+          "cpu_percent": null,
+          "fresh_token_delta": null,
+          "fresh_tokens": null,
+          "memory_bytes": null
+         }
+        ],
+        "inbox_unread": null,
+        "memory": {
+         "limit_bytes": null,
+         "load_level": "ok",
+         "used_bytes": null
+        },
+        "network": "strict",
+        "pr": null,
+        "sessions": [],
+        "warnings": []
+       },
+       "cells": [
+        "pr",
+        "▶",
+        "✓",
+        "pr  ↑123 ↓  2 ?",
+        "ok"
+       ],
+       "child": null,
+       "child_count": 0,
+       "depth": 0,
+       "name": "work-pr",
+       "orchestrator": false,
+       "phase": null,
+       "state": "Running"
+      }
+     ],
+     "prefix": "work"
+    }
+   ],
+   "seq": 1
+  },
+  "none": {
+   "columns": [
+    {
+     "header": "NAME",
+     "name": "name"
+    }
+   ],
+   "filters": {
+    "active": {
+     "aggregate": {
+      "hidden_repositories": 0,
+      "quiet_containers": 0,
+      "stopped": 0
+     },
+     "context": [],
+     "visible": []
+    },
+    "running": {
+     "aggregate": {
+      "hidden_repositories": 0,
+      "quiet_containers": 0,
+      "stopped": 0
+     },
+     "context": [],
+     "visible": []
+    }
+   },
+   "gathered_at": "2026-11-21T12:00:00Z",
+   "repos": [],
+   "seq": 1
+  },
+  "stopped_and_running": {
+   "columns": [
+    {
+     "header": "NAME",
+     "name": "name"
+    },
+    {
+     "header": "ST",
+     "name": "state"
+    }
+   ],
+   "filters": {
+    "active": {
+     "aggregate": {
+      "hidden_repositories": 1,
+      "quiet_containers": 2,
+      "stopped": 1
+     },
+     "context": [],
+     "visible": []
+    },
+    "running": {
+     "aggregate": {
+      "hidden_repositories": 0,
+      "quiet_containers": 1,
+      "stopped": 1
+     },
+     "context": [],
+     "visible": [
+      "work-next"
+     ]
+    }
+   },
+   "gathered_at": "2026-11-21T12:00:00Z",
+   "repos": [
+    {
+     "containers": [
+      {
+       "agent": null,
+       "agent_recent_idle": null,
+       "card": {
+        "cache_read_tokens": null,
+        "context": null,
+        "cpu": {
+         "limit_cores": null,
+         "load_level": "ok",
+         "percent": null
+        },
+        "fresh_tokens": null,
+        "git": {
+         "ahead": null,
+         "behind": null,
+         "diff": null,
+         "fallback": false,
+         "host_ahead": null,
+         "host_behind": null,
+         "host_ref_label": null,
+         "ref_label": null,
+         "target": null
+        },
+        "history": [
+         {
+          "agent_state": null,
+          "at": "2026-11-21T12:00:00Z",
+          "cpu_percent": null,
+          "fresh_token_delta": null,
+          "fresh_tokens": null,
+          "memory_bytes": null
+         }
+        ],
+        "inbox_unread": null,
+        "memory": {
+         "limit_bytes": null,
+         "load_level": "ok",
+         "used_bytes": null
+        },
+        "network": "strict",
+        "pr": null,
+        "sessions": [],
+        "warnings": []
+       },
+       "cells": [
+        "main",
+        "■"
+       ],
+       "child": null,
+       "child_count": 0,
+       "depth": 0,
+       "name": "work-main",
+       "orchestrator": false,
+       "phase": null,
+       "state": "Stopped"
+      },
+      {
+       "agent": null,
+       "agent_recent_idle": null,
+       "card": {
+        "cache_read_tokens": null,
+        "context": null,
+        "cpu": {
+         "limit_cores": null,
+         "load_level": "ok",
+         "percent": null
+        },
+        "fresh_tokens": null,
+        "git": {
+         "ahead": null,
+         "behind": null,
+         "diff": null,
+         "fallback": false,
+         "host_ahead": null,
+         "host_behind": null,
+         "host_ref_label": null,
+         "ref_label": null,
+         "target": null
+        },
+        "history": [
+         {
+          "agent_state": null,
+          "at": "2026-11-21T12:00:00Z",
+          "cpu_percent": null,
+          "fresh_token_delta": null,
+          "fresh_tokens": null,
+          "memory_bytes": null
+         }
+        ],
+        "inbox_unread": null,
+        "memory": {
+         "limit_bytes": null,
+         "load_level": "ok",
+         "used_bytes": null
+        },
+        "network": "strict",
+        "pr": null,
+        "sessions": [],
+        "warnings": []
+       },
+       "cells": [
+        "next",
+        "▶"
+       ],
+       "child": null,
+       "child_count": 0,
+       "depth": 0,
+       "name": "work-next",
+       "orchestrator": false,
+       "phase": null,
+       "state": "Running"
+      }
+     ],
+     "prefix": "work"
+    }
+   ],
+   "seq": 1
+  }
+ },
+ "hello": {
+  "build_id": null,
+  "device_name": "local (no login)",
+  "type": "hello",
+  "uploads": {
+   "enabled": true,
+   "max_file_mib": 25,
+   "max_files": 10,
+   "max_request_mib": 50
+  },
+  "v": 26
+ },
+ "transcript": {
+  "agent": "claude",
+  "agent_state": null,
+  "chat": {
+   "available": false,
+   "code": "no_live_session",
+   "message": "No live session"
+  },
+  "entries": [
+   {
+    "answers": null,
+    "expandable": false,
+    "html": "<p>Fix the login bug</p>",
+    "id": "entry-0:0",
+    "image": null,
+    "kind": "user",
+    "label": null,
+    "message_id": null,
+    "meta": false,
+    "text": "Fix the login bug",
+    "timestamp": "2026-11-02T10:00:00Z"
+   },
+   {
+    "id": "entry-1:0",
+    "kind": "thinking",
+    "message_id": "entry-1",
+    "model": "claude-opus-5-5",
+    "redacted": false,
+    "timestamp": "2026-11-02T10:00:01Z"
+   },
+   {
+    "html": "<p>Plan:</p>\n<ul>\n<li>read</li>\n<li>fix</li>\n</ul>",
+    "id": "entry-1:1",
+    "kind": "assistant",
+    "message_id": "entry-1",
+    "model": "claude-opus-5-5",
+    "text": "Plan:\n\n- read\n- fix",
+    "timestamp": "2026-11-02T10:00:01Z"
+   },
+   {
+    "call_id": "toolu_1",
+    "description": null,
+    "id": "entry-1:2",
+    "kind": "tool_call",
+    "message_id": "entry-1",
+    "model": "claude-opus-5-5",
+    "name": "Bash",
+    "summary": "Bash  pytest",
+    "timestamp": "2026-11-02T10:00:01Z"
+   },
+   {
+    "call_id": "toolu_1",
+    "full_length": 8,
+    "html": "<pre class=\"tool-output\">1 passed</pre>",
+    "id": "entry-2:0",
+    "images": [],
+    "is_error": false,
+    "kind": "tool_result",
+    "message_id": null,
+    "timestamp": "2026-11-02T10:00:02Z",
+    "truncated": false
+   },
+   {
+    "call_id": "toolu_2",
+    "description": "Review it",
+    "id": "entry-3:0",
+    "kind": "tool_call",
+    "message_id": "entry-3",
+    "model": "claude-opus-5-5",
+    "name": "Agent",
+    "summary": "Agent  Review it",
+    "timestamp": "2026-11-02T10:00:03Z"
+   },
+   {
+    "call_id": "toolu_2",
+    "full_length": 11,
+    "html": "<pre class=\"tool-output\">Looks fine.</pre>",
+    "id": "entry-4:0",
+    "images": [],
+    "is_error": false,
+    "kind": "tool_result",
+    "message_id": null,
+    "timestamp": "2026-11-02T10:00:04Z",
+    "truncated": false
+   },
+   {
+    "agent_id": "a0123456789abcdef",
+    "agent_type": "general-purpose",
+    "call_id": "toolu_2",
+    "description": "Review it",
+    "id": "entry-4:0:agent",
+    "kind": "subagent",
+    "message_id": null,
+    "timestamp": "2026-11-02T10:00:04Z"
+   },
+   {
+    "html": "<p>Done.</p>",
+    "id": "entry-5:0",
+    "kind": "assistant",
+    "message_id": "entry-5",
+    "model": "claude-opus-5-5",
+    "text": "Done.",
+    "timestamp": "2026-11-02T10:00:05Z"
+   }
+  ],
+  "last_activity": "2026-11-02T10:00:05Z",
+  "models": [
+   "claude-opus-5-5"
+  ],
+  "offset": 1783,
+  "prompts": [
+   {
+    "id": "entry-0:0",
+    "text": "Fix the login bug"
+   }
+  ],
+  "session_id": "33333333-3333-4333-8333-333333333333",
+  "start": 0,
+  "title": "Fix the login bug"
+ }
+}
