@@ -500,14 +500,18 @@ Files remain until the container's `/tmp` is cleared.
 The message draft is shared by every browser and device signed in to the
 dashboard: the state service keeps it per session, text typed on one device
 appears in the field on the others within about half a second, and sending or
-clearing the message clears it everywhere. When two devices type at once, the
-last write the server receives wins; a device never loses its own newer typing
-to an older update from another. The browser also keeps the draft in its
-storage, so a draft typed while disconnected survives and is sent on reconnect.
+clearing the message clears it everywhere. A write replaces the shared draft
+only when it is based on the latest one the server holds: when two devices type
+at once, the first write the server receives wins and the other device takes
+it. The browser also keeps the draft in its storage, so a draft typed while
+disconnected survives and is sent on reconnect; if another device changed or
+cleared the draft meanwhile, that newer state wins and the offline edit is
+dropped, so a submitted answer session never comes back.
 A draft the server cannot keep (over 262,144 characters) stays only in that
-browser. The state service drops a draft left untouched for 30 days, or whose
-repository is gone; that never empties a field typed in on the device itself,
-nor ends an answer session.
+browser. The state service keeps at most 200 drafts, and 8 MiB of them, per
+repository, dropping that repository's least recently written first. It drops
+a draft left untouched for 30 days, or whose repository is gone; that never
+empties a field typed in on the device itself, nor ends an answer session.
 
 The composer field starts at one row, grows with text up to six rows, then scrolls
 inside; deleting text shrinks it again. Enter sends and Shift+Enter adds a line.

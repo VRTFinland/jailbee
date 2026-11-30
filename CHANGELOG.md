@@ -17,7 +17,8 @@ before editing `## Unreleased`.
   opens the answer panel at the same question. Sending the message, or
   submitting or discarding the answers, clears them everywhere. The state
   service keeps the drafts, so they survive a restart; a draft typed while
-  disconnected stays in the browser and is sent on reconnect
+  disconnected stays in the browser and is sent on reconnect, unless another
+  device changed or cleared the draft meanwhile
   ([#202](https://github.com/VRTFinland/jailbee/issues/202)).
 
 - The web dashboard's container action menus (card, container page and the
