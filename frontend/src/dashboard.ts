@@ -40,10 +40,10 @@ export interface SocketLike {
     send(message: ClientMessage): boolean | void
 }
 
-/** What a refused user-initiated send tells the user (the notification sheet's "Action refused" row). */
 /** The answer to `openAgentSession`: the started run, or why it was refused. */
 export type AgentSessionReply = {entryId: number} | {reason: string}
 
+/** What a refused user-initiated send tells the user (the notification sheet's "Action refused" row). */
 export const NOT_CONNECTED_NOTICE = "Not connected to the server: nothing was sent. Try again once the connection is back."
 
 
@@ -221,6 +221,8 @@ export class Dashboard {
                 this.state.connected = connected
                 // An answer in flight may not have arrived; the replayed questions say what is still open.
                 this.state.questionSending = false
+                // A request whose reply was in flight is lost with the socket; its caller hears so.
+                if (!connected) this.settleAgentSessions({reason: "The connection dropped before the server answered; check the sessions list and try again."})
                 if (!connected && this.state.cardSettingsPending) {
                     this.clearSettingsPending()
                     this.state.cardSettingsError = "Card settings could not be saved: disconnected."
@@ -290,21 +292,34 @@ export class Dashboard {
         return false
     }
 
-    /** New session (no `sessionId`) or Resume in `container`; resolves with the run's entry or the refusal. */
+    /**
+     * New session (no `sessionId`) or Resume in `container`; resolves with the run's entry or the refusal.
+     *
+     * The caller shows a refusal itself, so it never becomes the global action
+     * notice. A reply that does not arrive (a dropped connection, or none within
+     * 6 s) settles as a refusal; a late reply is then ignored.
+     */
     openAgentSession(container: string, agent: string | null, sessionId: string | null): Promise<AgentSessionReply> {
         const request_id = `agent-session-${++this.actionSerial}`
-        this.actionRequests.add(request_id)
         return new Promise(resolve => {
-            this.agentSessionReplies.set(request_id, resolve)
-            const sent = this.sendUserRequest({
+            const timeout = setTimeout(() => settle({reason: "The server did not answer in time (request timed out); check the sessions list and try again."}), 6000)
+            const settle = (reply: AgentSessionReply) => {
+                clearTimeout(timeout)
+                this.agentSessionReplies.delete(request_id)
+                resolve(reply)
+            }
+            this.agentSessionReplies.set(request_id, settle)
+            const sent = this.socket !== null && this.socket.send({
                 type: "open_agent_session", v: PROTOCOL_VERSION, request_id, container,
                 ...(agent ? {agent} : {}), ...(sessionId ? {session_id: sessionId} : {}),
-            })
-            if (!sent) {
-                this.agentSessionReplies.delete(request_id)
-                resolve({reason: NOT_CONNECTED_NOTICE})
-            }
+            }) !== false
+            if (sent) this.actionRequests.add(request_id)
+            else settle({reason: NOT_CONNECTED_NOTICE})
         })
+    }
+
+    private settleAgentSessions(reply: AgentSessionReply): void {
+        for (const settle of [...this.agentSessionReplies.values()]) settle(reply)
     }
 
     runMenuItem(item_id: string): void {
@@ -546,13 +561,14 @@ export class Dashboard {
                     this.reportActionFinishes()
                 }
                 this.agentSessionReplies.get(message.request_id)?.({entryId: message.entry_id})
-                this.agentSessionReplies.delete(message.request_id)
                 break
-            case "action_rejected":
-                if (this.actionRequests.has(message.request_id)) this.state.actionNotice = message.reason
-                this.agentSessionReplies.get(message.request_id)?.({reason: message.reason})
-                this.agentSessionReplies.delete(message.request_id)
+            case "action_rejected": {
+                // An agent session request's refusal is shown by the page that sent it.
+                const agentSession = this.agentSessionReplies.get(message.request_id)
+                if (agentSession) agentSession({reason: message.reason})
+                else if (this.actionRequests.has(message.request_id)) this.state.actionNotice = message.reason
                 break
+            }
             case 'action_output':
                 for (const delta of message.outputs) {
                     const entry = this.state.actionEntries.find(e => e.entry_id === delta.entry_id)
