@@ -20,9 +20,11 @@ from tests_e2e.test_session_reading import TITLE, open_transcript, wait_for_scro
 @pytest.fixture
 def server(make_server: Callable[..., E2EServer]) -> E2EServer:
     """No command menus: resolving them for the 121-container list takes
-    seconds of server CPU, and cards that gain their menu mid-turn shift the
-    page. View-only menu items still arrive, at once."""
-    fresh = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="disabled")))
+    seconds of server CPU, and a card that gains its menu mid-turn can shift
+    the page. View-only menu items still arrive, at once."""
+    fresh = make_server(
+        action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="disabled"))
+    )
     fresh.push(snapshot_of())
     return fresh
 
