@@ -264,7 +264,8 @@ class Draft:
     """A stored draft. ``revision`` is the service's write order: the write's
     time in microseconds, raised past the previous write when needed, so it
     increases over all drafts and across restarts; ``origin`` and
-    ``client_revision`` name the write that made it. ``content`` is a cleared draft, kept a while so every client hears of it."""
+    ``client_revision`` name the write that made it. Empty ``content`` is a
+    cleared draft, kept a while so every client hears of it."""
 
     key: DraftKey
     content: str
