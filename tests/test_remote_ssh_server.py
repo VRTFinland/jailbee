@@ -1557,13 +1557,13 @@ def test_startup_does_not_call_a_gui_launcher_refused_when_gui_is_on(listener, c
     config = RemoteSSHConfig(
         exec=True,
         rdp=True,
-        commands=RemoteCommandPolicy(mode="allowlist", allow=["ls", "chrome", "gui"]),
+        commands=RemoteCommandPolicy(mode="allowlist", allow=["ls", "chrome", "init"]),
     )
 
     with caplog.at_level(logging.INFO, logger=server.__name__):
         asyncio.run(server.serve_async(config))
 
-    assert "allowlisted but refused while host restrictions are on: gui" in caplog.text
+    assert "allowlisted but refused while host restrictions are on: init" in caplog.text
 
 
 def test_startup_reports_network_widening_when_on(listener, caplog, monkeypatch):
