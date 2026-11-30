@@ -7,14 +7,14 @@ import Button from "./Button.vue"
 import DetailsPopover from "./DetailsPopover.vue"
 import Dialog from "./Dialog.vue"
 import ContainerDetails from "./ContainerDetails.vue"
-import ResourceSparkline from "./ResourceSparkline.vue"
 import AgentTimeline from "./AgentTimeline.vue"
 import {compactNumber, contextLabel, contextPercent} from "./context"
 import ContainerActions from "../ContainerActions.vue"
 import ListRow from "./ListRow.vue"
 import Icon from "./Icon.vue"
 import StatusChip from "./StatusChip.vue"
-import {agentStatus, cardStatus, listStatuses} from "./status"
+import SessionPill from "./SessionPill.vue"
+import {agentStatus, cardStatus, containerStatus, sortSessions} from "./status"
 import type {IconName} from "./material-symbols/paths"
 
 const HOVER_OPEN_DELAY_MS = 800
@@ -38,7 +38,7 @@ function syncLabel(sync: SyncView): string {
  * fields is selected, and order and widths never change.
  */
 const SLOTS = [
-    {name: "agent", fields: ["agent", "context"], width: "6.5rem"},
+    {name: "context", fields: ["context"], width: "6.5rem"},
     {name: "tokens", fields: ["tokens"], width: "4.5rem"},
     {name: "resources", fields: ["cpu", "memory"], width: "10.5rem"},
     {name: "sync", fields: ["git"], width: "7.5rem"},
@@ -99,7 +99,7 @@ const slotColumns = computed(() => visibleSlots.value.map(slot => slot.width).jo
 const sync = computed(() => props.row.card ? syncView(props.row.card.git, dashboard?.state.cardSettings?.sync ?? "target") : null)
 function filled(name: SlotName, card: ContainerCardData): boolean {
     switch (name) {
-        case "agent": return shows("agent") && card.sessions.length > 0 || shows("context") && !!card.context
+        case "context": return !!card.context
         case "tokens": return card.fresh_tokens != null
         case "pr": return !!card.pr
         case "attention": return shows("inbox") && !!card.inbox_unread || shows("warnings") && !!card.warnings?.length || shows("network") && card.network === "loose"
@@ -219,15 +219,15 @@ const loadWords = {ok: "normal load", mid: "moderate load", hi: "high load"} as 
 const cpuLoad = computed(() => props.row.card?.cpu.percent === null ? "load unavailable" : loadWords[props.row.card?.cpu.load_level ?? "ok"])
 const memoryLoad = computed(() => props.row.card?.memory.used_bytes === null ? "load unavailable" : loadWords[props.row.card?.memory.load_level ?? "ok"])
 const state = computed(() => cardStatus(props.row))
-const chips = computed(() => listStatuses(props.row).filter(chip =>
-    (chip.status !== 'failed' || shows('warnings')) && (chip.status !== state.value.status || chip.emphasis)))
-const icons: Record<string, IconName> = {waiting: "waiting", busy: "working", idle: "idle", shell: "job", error: "error", running: "running", frozen: "idle", stopped: "stopped", booting: "booting", autostart: "autostart", job: "job", failed: "failure"}
-const ages = computed(() => (props.row.card?.sessions ?? []).filter(s => agentStatus(s.state)?.status === state.value.status).map(s => s.activity_age_seconds).filter((age): age is number => age !== null))
-const age = computed(() => {
-    if (!ages.value.length) return null
-    const seconds = Math.max(0, Math.min(...ages.value))
-    return seconds < 60 ? `${Math.floor(seconds)}s` : seconds < 3600 ? `${Math.floor(seconds / 60)}m` : seconds < 86400 ? `${Math.floor(seconds / 3600)}h` : `${Math.floor(seconds / 86400)}d`
+/** The container's own phase, only when it is not plainly Running. A failed
+ * job's phase follows the warnings field, like its warning. */
+const phase = computed(() => {
+    if (!props.row.phase && props.row.state === "Running") return null
+    const status = containerStatus(props.row)
+    return status.status === "failed" && !shows("warnings") ? null : status
 })
+const sessions = computed(() => shows("agent") ? sortSessions(props.row.card?.sessions ?? []) : [])
+const icons: Record<string, IconName> = {waiting: "waiting", busy: "working", idle: "idle", shell: "job", error: "error", running: "running", frozen: "idle", stopped: "stopped", booting: "booting", autostart: "autostart", job: "job", failed: "failure"}
 function bytes(value: number | null): string {
     if (value === null) return "?"
     if (value < 1024) return `${value} B`
@@ -240,26 +240,23 @@ function bytes(value: number | null): string {
 </script>
 
 <template>
-    <ListRow :selected="selected" @click.capture="selectClick" @pointerdown.capture="beginPress" @pointermove="hoverMove" @pointerup="cancelPress" @pointercancel="cancelPress" @contextmenu="contextMenu" wrap :to="{name: 'container', params: {name: row.name}}" :link-label="row.cells[0]" :link-description="descriptionId" :context="false"
+    <ListRow :selected="selected" @click.capture="selectClick" @pointerdown.capture="beginPress" @pointermove="hoverMove" @pointerup="cancelPress" @pointercancel="cancelPress" @contextmenu="contextMenu" one-line :to="{name: 'container', params: {name: row.name}}" :link-label="row.cells[0]" :link-description="descriptionId" :context="false"
         class="row" :class="{nested: row.depth > 0}" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
         :data-timeline="row.card && shows('agent_timeline') || undefined" :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
         @pointerenter="enter" @pointerleave="rowLeave" @pointerdown="pointer" @focusout="focusLeave">
         <template #leading><button ref="ring" type="button" class="ring ui-focus-ring" :data-ring-status="state.status" :aria-label="`Show details for ${row.cells[0]}`" :aria-expanded="open" :aria-pressed="pinned" aria-haspopup="dialog" @focus="focus" @click.stop="pin"><Icon :name="icons[state.status] ?? 'question'" size="small" /></button></template>
-        <template #title><span class="heading"><span v-if="row.orchestrator" class="role" data-role-icon role="img" aria-label="Orchestrator" title="Orchestrator"><Icon name="hub" size="small" /></span><span v-else-if="childMarker && row.child" class="role" data-role-icon role="img" :aria-label="`Child of ${row.child.orchestrator_short_name}`" :title="`Child of ${row.child.orchestrator_short_name}`"><Icon name="child" size="small" /></span><span class="name" :title="row.cells[0]">{{ row.cells[0] }}</span><StatusChip :id="descriptionId" class="age" plain :status="state.status"><span class="state-word">{{ state.label }}</span><span v-if="shows('agent') && age" :aria-label="`Latest activity ${age} ago`"> · {{ age }}</span></StatusChip></span></template>
-        <template #trailing><div class="statuses"><StatusChip v-for="(chip, index) in chips" :key="index" v-bind="chip" /><ContainerActions :name="row.name" v-model:open="actionOpen" /></div></template>
+        <template #title><span class="heading"><span v-if="row.orchestrator" class="role" data-role-icon role="img" aria-label="Orchestrator" title="Orchestrator"><Icon name="hub" size="small" /></span><span v-else-if="childMarker && row.child" class="role" data-role-icon role="img" :aria-label="`Child of ${row.child.orchestrator_short_name}`" :title="`Child of ${row.child.orchestrator_short_name}`"><Icon name="child" size="small" /></span><span class="name" :title="row.cells[0]">{{ row.cells[0] }}</span></span></template>
+        <template #trailing><div class="statuses"><span :id="descriptionId" class="pills"><StatusChip v-if="phase" class="phase" v-bind="phase" /><SessionPill v-for="(session, index) in sessions" :key="session.session_id ?? index" :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" /></span><ContainerActions :name="row.name" v-model:open="actionOpen" /></div></template>
         <div v-if="row.card && visibleSlots.length" class="metrics">
             <div class="slots" :style="{'--slot-columns': slotColumns}">
                 <span v-for="slot in visibleSlots" :key="slot.name" class="slot" :data-slot="slot.name">
                     <span v-if="!filled(slot.name, row.card)" class="slot-empty" aria-hidden="true">—</span>
-                    <template v-else-if="slot.name === 'agent'">
-                        <template v-if="shows('agent')"><span v-for="(session, index) in row.card.sessions" :key="index" class="session-dot" role="img" data-session :data-session-status="agentStatus(session.state)?.status" :aria-label="`${session.agent}: ${agentStatus(session.state)?.label ?? session.state}`" :title="`${session.agent}: ${agentStatus(session.state)?.label ?? session.state}`"><Icon :name="icons[agentStatus(session.state)?.status ?? 'unknown'] ?? 'question'" size="small" /></span></template>
-                        <span v-if="shows('context') && row.card.context" class="metric context" :data-level="row.card.context.context_level" :aria-label="contextLabel(row.card.context)">ctx {{ contextPercent(row.card.context) !== null ? `${contextPercent(row.card.context)}%` : compactNumber(row.card.context.context_tokens) }}<span v-if="row.card.context.context_level !== 'ok'" class="load-word">{{ row.card.context.context_level === 'warn' ? 'Warn' : 'High' }}</span></span>
+                    <template v-else-if="slot.name === 'context'">
+                        <span v-if="row.card.context" class="metric context" :data-level="row.card.context.context_level" :aria-label="contextLabel(row.card.context)">ctx {{ contextPercent(row.card.context) !== null ? `${contextPercent(row.card.context)}%` : compactNumber(row.card.context.context_tokens) }}<span v-if="row.card.context.context_level !== 'ok'" class="load-word">{{ row.card.context.context_level === 'warn' ? 'Warn' : 'High' }}</span></span>
                     </template>
                     <span v-else-if="slot.name === 'tokens'" class="metric" :aria-label="`Fresh tokens ${row.card.fresh_tokens}`">{{ compactNumber(row.card.fresh_tokens!) }} tok</span>
                     <template v-else-if="slot.name === 'resources'">
                         <span v-if="shows('cpu')" class="metric" :data-load="row.card.cpu.load_level" :aria-label="`CPU ${row.card.cpu.percent === null ? 'unknown' : `${row.card.cpu.percent}%`}: ${cpuLoad}`"><Icon name="cpu" size="small" />{{ row.card.cpu.percent === null ? '?' : `${Math.round(row.card.cpu.percent)}%` }}<span class="load-word">{{ cpuLoad }}</span></span>
-                        <ResourceSparkline v-if="row.card.history?.length && shows('cpu')" compact label="CPU" unit="%" :value="row.card.cpu.percent" :limit="row.card.cpu.limit_cores === null ? null : row.card.cpu.limit_cores * 100" :samples="row.card.history.map(s => ({at: s.at, value: s.cpu_percent}))" />
-                        <ResourceSparkline v-else-if="row.card.history?.length" compact label="MEM" unit="MiB" :value="row.card.memory.used_bytes === null ? null : row.card.memory.used_bytes / 1048576" :limit="row.card.memory.limit_bytes === null ? null : row.card.memory.limit_bytes / 1048576" :samples="row.card.history.map(s => ({at: s.at, value: s.memory_bytes === null ? null : s.memory_bytes / 1048576}))" />
                         <span v-if="shows('memory')" class="metric" :data-load="row.card.memory.load_level" :aria-label="`Memory ${bytes(row.card.memory.used_bytes)}: ${memoryLoad}`"><Icon name="memory" size="small" />{{ bytes(row.card.memory.used_bytes) }}<span class="load-word">{{ memoryLoad }}</span></span>
                     </template>
                     <span v-else-if="slot.name === 'sync' && sync" class="metric sync" :data-sync="sync.kind ?? undefined" :data-fallback="sync.fallback || undefined" :title="sync.ref ?? undefined" :aria-label="syncLabel(sync)"><template v-if="sync.kind"><Icon :name="SYNC_ICONS[sync.kind]" size="small" /><span v-if="sync.fallback" class="sync-fallback">?</span></template><span class="git-ahead">↑{{ sync.ahead ?? '?' }}</span> <span class="git-behind">↓{{ sync.behind ?? '?' }}</span><span v-if="sync.diff" class="git-diff">{{ sync.diff === 'clean' ? '✓' : sync.diff }}</span></span>
@@ -289,7 +286,10 @@ function bytes(value: number | null): string {
 <style scoped>
 .row[data-timeline] { padding-bottom: var(--md-target-min); }
 .heading, .statuses, .metric { display: inline-flex; align-items: center; gap: var(--md-space-4); }
-.heading, .statuses { gap: var(--md-space-8); flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.heading, .statuses { gap: var(--md-space-8); flex-wrap: nowrap; min-width: 0; max-width: 100%; }
+/* Pills shrink and clip before the menu does; the menu never leaves the row. */
+.pills { display: inline-flex; align-items: center; gap: var(--md-space-4); flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.phase { flex: none; }
 .role { display: inline-flex; flex: none; color: var(--md-on-surface-variant); }
 .name { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name, .metrics { font-family: var(--md-font-mono); }
@@ -341,10 +341,4 @@ function bytes(value: number | null): string {
 }
 .warning { display: inline-flex; align-items: center; gap: var(--md-space-4); padding: 0 var(--md-space-8); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-full); }
 .warning { color: var(--md-on-error-container); background: var(--md-error-container); border-color: var(--md-error); }
-.session-dot { display: inline-flex; color: var(--md-on-surface-variant); }
-.session-dot[data-session-status="waiting"] { color: var(--md-primary); }
-.session-dot[data-session-status="busy"] { color: var(--md-phase-job); }
-.session-dot[data-session-status="shell"] { color: var(--md-phase-autostart); }
-.session-dot[data-session-status="idle"] { color: var(--md-on-surface-variant); }
-.session-dot[data-session-status="error"] { color: var(--md-error); }
 </style>

@@ -31,6 +31,7 @@ import Spinner from "../components/ui/Spinner.vue"
 import NotificationMark from "../components/ui/NotificationMark.vue"
 import ListRow from "../components/ui/ListRow.vue"
 import ContainerCard from "../components/ui/ContainerCard.vue"
+import SessionPill from "../components/ui/SessionPill.vue"
 import ContainerDetails from "../components/ui/ContainerDetails.vue"
 import ContextMeter from "../components/ui/ContextMeter.vue"
 import ContextBar from "../components/ui/ContextBar.vue"
@@ -121,6 +122,16 @@ const CARD_SAMPLES: ContainerRow[] = ["waiting", "busy", "idle", "shell", "error
         cpu: {percent: agent === "busy" ? 90 : 42, limit_cores: null, load_level: agent === "busy" ? "hi" : "ok"},
         memory: {used_bytes: 1073741824, limit_bytes: null, load_level: "mid"}, git: {ahead: 1, behind: null, target: agent === "waiting" ? "orchestrator" : "host", fallback: agent === "waiting", diff: "+12 -3", ref_label: agent === "waiting" ? "vs host branch main (orchestrator orch not running or not seen yet)" : "vs host branch main"}, pr: agent === "waiting" ? {number: 42, state: "draft"} : null, inbox_unread: agent === "waiting" ? 3 : 0, warnings: agent === "waiting" ? [{kind: "conflict", label: "Conflict"}, {kind: "failed_job", label: "Failed job"}] : [], network: agent === "waiting" ? "loose" : "strict"},
 }))
+
+// Several sessions on one card, listed out of order (the card sorts them), under a name too long for the title row.
+CARD_SAMPLES.push({...CARD_SAMPLES[0], name: "sample-sessions", agent: "waiting", orchestrator: false, child: null,
+    cells: ["experiment-very-long-container-name-that-does-not-fit-anywhere"],
+    card: {...CARD_SAMPLES[0].card!, pr: null, inbox_unread: 0, warnings: [], network: "strict", sessions: [
+        {agent: "claude", state: "idle", activity_age_seconds: 5400},
+        {agent: "claude", state: "busy", activity_age_seconds: 31},
+        {agent: "claude", state: "idle", activity_age_seconds: 240, recent_idle: true},
+        {agent: "claude", state: "waiting", activity_age_seconds: 360},
+    ]}})
 
 const detailOpen = reactive<Record<string, boolean>>({})
 const detailAnchors: Record<string, HTMLElement | null> = {}
@@ -368,6 +379,16 @@ function typeStyle(token: string): Record<string, string> {
                     </div>
 
                     <div class="group">
+                        <h3 class="group-title">Session pills</h3>
+                        <div class="samples">
+                            <SessionPill v-for="state in ['waiting', 'error:quota', 'busy', 'shell', 'idle']" :key="state" :state="state" :age="125" agent="claude" />
+                            <SessionPill state="idle" :age="240" recent-idle agent="claude" />
+                            <SessionPill state="mystery" :age="null" />
+                            <SessionPill state="waiting" :age="360"><template #marker>⧗</template></SessionPill>
+                        </div>
+                    </div>
+
+                    <div class="group">
                         <h3 class="group-title">Page summary</h3>
                         <RepoCounts :waiting="2" :working="3" :error="1" />
                     </div>
@@ -446,6 +467,12 @@ function typeStyle(token: string): Record<string, string> {
                                     :to="{name: 'gallery', query: {row: 'dev-ork'}}">dev-ork</router-link> · running</p>
                                 <template #trailing>
                                     <StatusChip v-for="chip in CHILD_CHIPS" :key="chip.status" v-bind="chip" />
+                                </template>
+                            </ListRow>
+                            <ListRow one-line title="A long container name cut short so its trailing chips and menu stay on the same line" secondary="One line: ellipsis title, trailing at most half the row">
+                                <template #trailing>
+                                    <StatusChip status="stopped" />
+                                    <IconButton icon="menu" label="Actions for the long row" />
                                 </template>
                             </ListRow>
                         </ul>

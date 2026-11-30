@@ -172,6 +172,7 @@ describe("GalleryView", {timeout: 30_000}, () => {
                 "waiting", "busy", "idle", "shell", "error", "error", "unknown", "idle", "busy", undefined, "waiting",
                 "running", "booting", "failed", // the list rows' trailing chips
                 "running", "busy", "booting", "job", "waiting", // linked and wrapping rows
+                "stopped", // the one-line row
             ])
             expect(panel.text()).toContain("API error: overloaded")
             const rows = primitives.filter(group => group.get('.group-title').text() === 'List rows').flatMap(group => group.findAll(".list-row"))
@@ -181,9 +182,9 @@ describe("GalleryView", {timeout: 30_000}, () => {
             expect(output.get('.ui-output-added').text()).toBe('+new value')
             expect(output.get('[aria-label="Outbox proposals"]').findAll('li')).toHaveLength(2)
             expect(output.text()).toContain('The merge stopped on a conflict. What now?')
-            expect(rows.map((r) => r.attributes("aria-current") ?? null)).toEqual(["true", null, null, null, null, null, null, null])
+            expect(rows.map((r) => r.attributes("aria-current") ?? null)).toEqual(["true", null, null, null, null, null, null, null, null])
             expect(rows.flatMap(row => row.findAll('.icon-button')).map(button => button.attributes('aria-label')))
-                .toEqual(['Actions for feat-reader-chrome', 'Actions for dev-ork'])
+                .toEqual(['Actions for feat-reader-chrome', 'Actions for dev-ork', 'Actions for the long row'])
             expect(rows[0].find(".status-chip").exists()).toBe(true)
             expect(rows[3].find('[aria-label="Open docs"]').exists()).toBe(true)
             expect(rows[4].find('[role="switch"]').exists()).toBe(true)
@@ -195,6 +196,11 @@ describe("GalleryView", {timeout: 30_000}, () => {
             expect(rows[6].text()).toContain("A long container name that wraps instead of truncating")
             expect(rows[7].get("a.list-row-link").attributes("aria-current")).toBe("true")
             expect(rows[7].get(".list-row-body a").text()).toBe("dev-ork")
+            expect(rows[8].classes()).toContain("one-line")
+            const pills = panel.findAll('.group').find(group => group.get('.group-title').text() === 'Session pills')!.findAll('.session-pill')
+            expect(pills.map(pill => pill.attributes('data-state'))).toEqual(["waiting", "error", "busy", "shell", "idle", "idle", "unknown", "waiting"])
+            expect(pills[5]!.attributes('data-recent')).toBe("true")
+            expect(pills[7]!.find('.session-pill-marker').exists()).toBe(true)
         }
         // The row's sample switch works, each panel its own.
         const follow = wrapper.findAll('[role="switch"][aria-label="Follow live"]')

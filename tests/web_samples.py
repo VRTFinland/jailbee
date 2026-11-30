@@ -291,7 +291,9 @@ def _receive(ws: Any, kind: str) -> dict[str, Any]:
 def front_pages() -> dict[str, Any]:
     """`front_page_view` for the snapshots the TypeScript builders reproduce."""
     from dataclasses import replace
+    from datetime import timedelta
 
+    from jailbee.agent_status import AgentSummary, SessionMark
     from jailbee.dashboard.system import PoolStatus, SystemStatus
     from jailbee.git_status import GitStatus
     from jailbee.host_target import SyncTarget
@@ -337,6 +339,48 @@ def front_pages() -> dict[str, Any]:
             )
         ),
     }
+    m = timedelta(minutes=1)
+    snapshots["agent_sessions"] = snapshot_of(
+        repo_group(
+            "work",
+            container(
+                "work-one",
+                "work",
+                agent_status=(
+                    AgentSummary(
+                        "claude",
+                        "busy",
+                        START - m,
+                        None,
+                        1,
+                        sessions=(SessionMark("busy", START - m),),
+                    ),
+                ),
+            ),
+            # Listed out of urgency order: the card sorts them.
+            container(
+                "work-many",
+                "work",
+                agent_status=(
+                    AgentSummary(
+                        "claude",
+                        "error:quota",
+                        START - 3 * m,
+                        None,
+                        6,
+                        sessions=(
+                            SessionMark("idle", START - 90 * m),
+                            SessionMark("busy", START - 2 * m),
+                            SessionMark("idle", START - 4 * m),
+                            SessionMark("waiting", START - 6 * m),
+                            SessionMark("shell", START - 5 * m),
+                            SessionMark("error:quota", START - 3 * m),
+                        ),
+                    ),
+                ),
+            ),
+        )
+    )
     scope = RemoteRepoScope(frozenset())
     # Through a source, which adds each card's resource history as the real one does.
     sourced = {

@@ -101,7 +101,8 @@ describe("RepoList", () => {
         expect(wrapper.get('h2').text()).toContain('1 waiting')
         expect(wrapper.get('h2').text()).not.toContain('error')
         expect(wrapper.get('[data-ring-status]').attributes('data-ring-status')).toBe('waiting')
-        expect(wrapper.get('.state-word').text()).toBe('waiting for you')
+        // The pills keep the core's urgency order, an API error first.
+        expect(wrapper.findAll('.session-pill').map(pill => pill.attributes('data-state'))).toEqual(['error', 'waiting'])
         expect(wrapper.findComponent({name: 'ListRow'}).props('attention')).toBeFalsy()
     })
 
@@ -190,7 +191,7 @@ describe("RepoList", () => {
         expect(card.text()).toContain("1 GiB")
         expect(card.text()).toContain("↑3")
         expect(card.text()).toContain("↓2")
-        expect(card.findAll('[data-session]').length).toBe(2)
+        expect(card.findAll('.session-pill').length).toBe(2)
         expect(card.get("a").attributes("href")).toBe("/containers/alpha-1")
         expect(card.find("dl").exists()).toBe(false)
     })
@@ -204,22 +205,20 @@ describe("RepoList", () => {
         expect(phase.text()).toBe("booting")
         expect(phase.find('svg[aria-hidden="true"]').exists()).toBe(true)
         expect(row.find('[data-status="stopped"]').exists()).toBe(false)
-        expect(row.get('.state-word').text()).toBe("waiting for you")
         expect(row.find('[data-status="waiting"]').exists()).toBe(false)
         expect(row.get("a").attributes("href")).toBe("/containers/alpha-1")
     })
 
-    it("preserves the absence of a separate Running or Frozen state label without a phase", async () => {
+    it("shows the container state only when it is not Running", async () => {
         const wrapper = mountList()
         for (const state of ["Running", "Frozen"]) {
             await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [
                 {...view.repos[0].containers[0], state, phase: null, agent: null},
             ]}]}})
-            // Only the title row's plain state pill, no separate status chip.
-            expect(wrapper.find(".status-chip:not([data-plain])").exists()).toBe(false)
+            expect(wrapper.find(".status-chip").exists()).toBe(state !== "Running")
             expect(wrapper.get(".ring").attributes("aria-label")).toBe("Show details for 1")
-            expect(wrapper.get(".state-word").text()).toBe(state.toLowerCase())
         }
+        expect(wrapper.get('.status-chip[data-status="frozen"]').text()).toBe("frozen")
     })
 
     it("switches persisted filters, retains context, hides empty repos and follows live membership", async () => {
@@ -302,21 +301,15 @@ describe("RepoList", () => {
         expect(wrapper.get('[data-family] [data-container="alpha-b"]').text()).not.toMatch(/[└├⑂]/)
     })
 
-    it("explains recent-idle membership with a highlighted age", async () => {
+    it("explains recent-idle membership with a bright idle pill beside a more urgent one", async () => {
         const wrapper = mountList()
-        const fresh = {...view.repos[0].containers[0], agent: "idle", agent_recent_idle: "5m"}
+        const base = view.repos[0].containers[0]
+        const sessions = [{agent: "claude", state: "idle", activity_age_seconds: 300, recent_idle: true}, {agent: "claude", state: "waiting", activity_age_seconds: 60}]
+        const fresh = {...base, agent: "waiting", agent_recent_idle: "5m", card: {sessions, cpu: {percent: null, limit_cores: null, load_level: "ok" as const}, memory: {used_bytes: null, limit_bytes: null, load_level: "ok" as const}, git: {ahead: null, behind: null}}}
         await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [fresh]}]}})
-        expect(wrapper.get('[data-status="idle"]').text()).toBe("idle 5m")
-        expect(wrapper.get('[data-status="idle"]').attributes("data-emphasis")).toBe("true")
-    })
-
-    it("keeps recent-idle emphasis beside a more urgent session", async () => {
-        const wrapper = mountList()
-        const waiting = {...view.repos[0].containers[0], agent_recent_idle: "5m"}
-        await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [waiting]}]}})
-        expect(wrapper.get('.state-word').text()).toBe("waiting for you")
-        expect(wrapper.find('[data-status="waiting"]').exists()).toBe(false)
-        expect(wrapper.get('[data-status="idle"]').text()).toBe("idle 5m")
+        const pills = wrapper.findAll(".session-pill")
+        expect(pills.map(p => [p.attributes("data-state"), p.attributes("data-recent") ?? null])).toEqual([["waiting", null], ["idle", "true"]])
+        expect(pills[1]!.text()).toBe("○5m")
     })
 
     it("visibly nests children and shows orchestration facts without colour", async () => {
@@ -395,7 +388,6 @@ describe("RepoList", () => {
         const wrapper = mountList()
         const rows = wrapper.findAll("li.row")
         expect(rows[0].attributes("data-agent")).toBe("waiting")
-        expect(rows[0].get('.state-word').text()).toBe("waiting for you")
         expect(rows[0].find('[data-status="waiting"]').exists()).toBe(false)
         expect(rows[1].attributes("data-agent")).toBeUndefined()
         expect(rows[1].find('.status-chip:not([data-status="stopped"]):not([data-plain])').exists()).toBe(false)
@@ -407,7 +399,6 @@ describe("RepoList", () => {
         await wrapper.setProps({view: {...view, repos: [{prefix: "alpha", containers: [stuck]}]}})
         const row = wrapper.get("li.row")
         expect(row.attributes("data-agent")).toBe("error")
-        expect(row.get('.state-word').text()).toBe("API error: quota")
         expect(row.find('[data-status="error"]').exists()).toBe(false)
     })
 
@@ -422,8 +413,7 @@ describe("RepoList", () => {
     it("names the phase and stopped state in text so neither relies on colour (e-ink)", () => {
         const rows = mountList().findAll("li.row")
         expect(rows[0].get('[data-status="booting"]').text()).toBe("booting")
-        expect(rows[1].get('.state-word').text()).toBe("stopped")
-        expect(rows[1].find('[data-status="stopped"]').exists()).toBe(false)
+        expect(rows[1].get('[data-status="stopped"]').text()).toBe("stopped")
     })
 
 })

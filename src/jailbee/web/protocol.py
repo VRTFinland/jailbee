@@ -413,6 +413,9 @@ class CardSession(BaseModel):
     context_tokens: int | None = None
     context_window: int | None = None
     context_level: Literal["ok", "warn", "high"] | None = None
+    # An idle session whose last real event is within the terminal dashboard's
+    # recent-idle window: its card pill is drawn bright instead of dim.
+    recent_idle: bool = False
 
 
 class CardCPU(BaseModel):

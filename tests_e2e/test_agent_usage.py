@@ -150,7 +150,7 @@ def test_shell_timeline_matches_card_mark(
                 "data-ring-status", "shell"
             )
         card = page.locator('[data-container="work-main"]')
-        mark = card.locator('[data-session-status="shell"]')
+        mark = card.locator('.session-pill[data-state="shell"] .session-pill-glyph')
         segment = card.locator('rect[data-state="shell"]')
         expect(segment).to_have_count(1)
         assert segment.evaluate("el => getComputedStyle(el).fill") == mark.evaluate(

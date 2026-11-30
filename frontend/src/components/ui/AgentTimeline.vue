@@ -58,11 +58,12 @@ onBeforeUnmount(() => { document.removeEventListener('pointerdown', outside); do
 <style scoped>
 figure { margin: var(--md-space-12) 0; min-width: 0; }
 svg { display: block; width: 100%; height: var(--md-target-min); padding-block: var(--md-space-16); box-sizing: border-box; }
-rect { fill: var(--md-on-surface-variant); }
-rect[data-state="waiting"] { fill: var(--md-primary); }
-rect[data-state="busy"] { fill: var(--md-phase-job); }
-rect[data-state="shell"] { fill: var(--md-phase-autostart); }
-rect[data-state="error"] { fill: var(--md-error); }
+/* The session pills' hues (SessionPill), so a strip reads like the pills above it. */
+rect { fill: var(--md-agent-idle); }
+rect[data-state="waiting"] { fill: var(--md-agent-waiting); }
+rect[data-state="busy"] { fill: var(--md-agent-busy); }
+rect[data-state="shell"] { fill: var(--md-agent-shell); }
+rect[data-state="error"] { fill: var(--md-agent-error); }
 line { display: none; stroke: var(--md-on-surface); stroke-width: 4; vector-effect: non-scaling-stroke; }
 @scope ([data-theme="eink"]) to ([data-theme]) {
     rect { display: none; }

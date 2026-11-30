@@ -13,7 +13,7 @@ WebSocket message.
 from __future__ import annotations
 
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Literal
 
 from rich.text import Text
@@ -212,6 +212,11 @@ def context_level(tokens: int | None, window: int | None) -> Literal["ok", "warn
     return "ok"
 
 
+def _recent_idle(state: str, stamp: datetime | None, now: datetime) -> bool:
+    """The terminal dashboard's bright-idle rule (`agent_compact_marks`) for one session."""
+    return state == "idle" and stamp is not None and timedelta(0) <= now - stamp < RECENT_IDLE
+
+
 def _sessions(info: ContainerInfo, now: datetime) -> list[CardSession]:
     result = []
     for summary in info.agent_status:
@@ -236,6 +241,7 @@ def _sessions(info: ContainerInfo, now: datetime) -> list[CardSession]:
                         activity_age_seconds=max(0.0, (now - stamp).total_seconds())
                         if stamp
                         else None,
+                        recent_idle=_recent_idle(source.state, stamp, now),
                     )
                 )
         else:
@@ -247,6 +253,7 @@ def _sessions(info: ContainerInfo, now: datetime) -> list[CardSession]:
                         activity_age_seconds=max(0.0, (now - mark.stamp).total_seconds())
                         if mark.stamp
                         else None,
+                        recent_idle=_recent_idle(mark.state, mark.stamp, now),
                     )
                 )
     return result

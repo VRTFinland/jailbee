@@ -72,52 +72,6 @@ def test_front_page_card_columns_and_phone_overflow(server: E2EServer, logged_in
     assert logged_in.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
-# ContainerCard's only container queries are at 18rem and 40rem, so 360 and 390
-# fall in one band; one phone width and one desktop width cover them.
-@pytest.mark.parametrize("width", [360, 1280])
-@pytest.mark.parametrize("profile", ["normal", "eink"])
-def test_card_sparklines_are_inspectable_without_navigation(
-    server: E2EServer, logged_in: Page, width: int, profile: str
-) -> None:
-    page = logged_in
-    page.set_viewport_size({"width": width, "height": 844})
-    page.evaluate("p => document.documentElement.dataset.profile = p", profile)
-    server.push(
-        snapshot_of(
-            repo_group(
-                "work", container("work-main", "work", cpu_percent=980, memory_usage=12 * 1024**3)
-            )
-        )
-    )
-    row = page.locator('[data-container="work-main"]')
-    cpu = row.get_by_role("button", name=re.compile("CPU history"))
-    expect(cpu).to_be_visible()
-    # The fixed CPU/memory slot plots CPU only; details keep both histories.
-    expect(row.get_by_role("button", name=re.compile("MEM history"))).to_have_count(0)
-    box = cpu.bounding_box()
-    scale = page.evaluate("parseFloat(getComputedStyle(document.documentElement).zoom)")
-    assert box and box["height"] >= 44 * scale - 0.1
-    assert box["width"] >= 44 * scale - 0.1
-    url = page.url
-    cpu.hover(position={"x": 10, "y": 22})
-    expect(row.locator("output").first).to_contain_text("980 %")
-    cpu.focus()
-    page.keyboard.press("ArrowRight")
-    expect(row.locator("output").first).to_contain_text("980 %")
-    page.keyboard.press("Enter")
-    expect(row.get_by_role("table", name="CPU history")).to_be_visible()
-    assert page.url == url
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    bounds = row.get_by_role("table", name="CPU history").bounding_box()
-    assert bounds and bounds["x"] >= 0 and bounds["x"] + bounds["width"] <= width
-    page.keyboard.press("Escape")
-    expect(row.get_by_role("table", name="CPU history")).to_have_count(0)
-    expect(cpu).to_be_focused()
-    cpu.click()
-    page.mouse.click(width - 5, 800)
-    expect(row.get_by_role("table", name="CPU history")).to_have_count(0)
-
-
 def test_dark_eink_gallery_indicators_have_accessible_background(
     server: E2EServer, logged_in: Page
 ) -> None:
@@ -463,7 +417,7 @@ def test_waiting_card_uses_the_attention_surface_colour(server: E2EServer, logge
     row = logged_in.get_by_role("listitem").filter(
         has=logged_in.get_by_role("link", name="main", exact=True)
     )
-    expect(row.locator(".state-word")).to_have_text("waiting for you")
+    expect(row.locator(".session-pill")).to_have_attribute("data-state", "waiting")
     assert row.evaluate("el => getComputedStyle(el).backgroundColor") == row.evaluate(
         "el => { const s = getComputedStyle(el); const probe = document.createElement('span'); "
         "probe.style.backgroundColor = s.getPropertyValue('--md-surface-container-lowest'); "
@@ -472,26 +426,55 @@ def test_waiting_card_uses_the_attention_surface_colour(server: E2EServer, logge
     )
 
 
-def test_row_header_stays_above_cells_and_long_names_remain_readable(
-    server: E2EServer, logged_in: Page
+@pytest.mark.parametrize("card_width", [None, 300])
+@pytest.mark.parametrize("width", [1280, 390])
+def test_title_row_stays_on_one_line_with_a_long_name_cut_short(
+    server: E2EServer, logged_in: Page, width: int, card_width: int | None
 ) -> None:
+    from datetime import timedelta
+
+    from jailbee.agent_status import AgentSummary, SessionMark
+    from tests.web_fakes import START
+
     name = "a-very-long-container-name-" * 6
-    server.push(snapshot_of(repo_group("work", container(f"work-{name}", "work", state="Stopped"))))
+    sessions = (
+        SessionMark("waiting", START - timedelta(minutes=6)),
+        SessionMark("busy", START - timedelta(minutes=2)),
+    )
+    summary = AgentSummary("claude", "waiting", START, None, 2, sessions=sessions)
+    server.push(
+        snapshot_of(repo_group("work", container(f"work-{name}", "work", agent_status=(summary,))))
+    )
+    logged_in.set_viewport_size({"width": width, "height": 844})
     row = logged_in.get_by_role("listitem")
-    for width in (1280, 390):
-        logged_in.set_viewport_size({"width": width, "height": 844})
-        link = row.get_by_role("link", name=name, exact=True)
-        expect(link).to_be_visible()
-        title = row.locator(".list-row-title")
-        assert title.evaluate("el => el.scrollWidth <= el.clientWidth")
-        assert title.evaluate("el => getComputedStyle(el).whiteSpace") != "nowrap"
-        heading, cells = (
-            row.locator(".heading").bounding_box(),
-            row.locator(".metrics").bounding_box(),
-        )
-        assert heading and cells
-        assert heading["y"] + heading["height"] <= cells["y"]
-        assert logged_in.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    expect(row.get_by_role("link", name=name, exact=True)).to_be_visible()
+    if card_width:
+        row.evaluate("(el, w) => { el.style.width = w + 'px' }", card_width)
+    label = row.locator(".name")
+    expect(label).to_have_attribute("title", name)
+    assert label.evaluate("el => el.scrollWidth > el.clientWidth"), "the name is cut short"
+    assert label.evaluate("el => getComputedStyle(el).textOverflow") == "ellipsis"
+    title = row.locator(".list-row-title").bounding_box()
+    menu = row.get_by_role("button", name=re.compile("^Actions for")).bounding_box()
+    pill = row.locator(".session-pill").first.bounding_box()
+    box = row.bounding_box()
+    assert title and menu and pill and box
+    # Name, first pill and menu share one line, inside the card.
+    centre = title["y"] + title["height"] / 2
+    for other in (menu, pill):
+        assert abs(other["y"] + other["height"] / 2 - centre) < pill["height"] / 2, (other, title)
+    assert menu["x"] + menu["width"] <= box["x"] + box["width"]
+    assert pill["x"] > title["x"]
+    # The name keeps at least half the row's width for itself.
+    trailing = row.locator(".list-row-trailing").bounding_box()
+    assert trailing and trailing["width"] <= box["width"] / 2
+    heights = row.locator(".session-pill").evaluate_all(
+        "els => els.map(el => el.getBoundingClientRect().height)"
+    )
+    assert len(set(heights)) == 1, heights
+    metrics = row.locator(".metrics").bounding_box()
+    assert metrics and title["y"] + title["height"] <= metrics["y"]
+    assert logged_in.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
 def test_container_opens_from_row_metadata_not_only_its_name(
@@ -548,7 +531,7 @@ def test_row_phases_have_distinct_icons_and_labels_in_the_eink_theme(
             has=logged_in.get_by_role("link", name=name, exact=True)
         )
         expect(row).to_be_visible()
-        expect(row.locator(".state-word")).to_have_text(label)
+        expect(row.locator(".phase")).to_have_text(label)
         ring = row.locator(".ring")
         expect(ring).to_be_visible()
         expect(ring).to_have_css("color", "rgb(0, 0, 0)")
