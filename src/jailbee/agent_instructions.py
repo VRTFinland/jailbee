@@ -45,6 +45,8 @@ b) option
 ➡️ <letter>: rationale
 
 Use decimal question numbers unique across the conversation, including answered questions.
+Number a clarifying follow-up to question 2 as Q2.1, Q2.2 (answered 2.1a). Every question
+number is either Q<n> or Q<n>.<m>; anything else is not recognised as a question.
 The recommendation line is optional; its leading letter selects an option. Without a letter,
 ➡️ recommends yes. No options means an open question. Accept answers such as 12a / Q12a
 (or Q12: a); "yes" accepts the recommendation. Keep questions in the conversation so they

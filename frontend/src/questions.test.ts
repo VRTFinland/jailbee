@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { parseQuestionSet, initialAnswers, buildAnswerMessage } from './questions'
+import { parseQuestionSet, initialAnswers, buildAnswerMessage, compareNumbers } from './questions'
 
 describe('question sets', () => {
   it('parses choices and builds recommended answers', () => {
     const set = parseQuestionSet('❓ **Q12** - **Deploy**: Choose one\na) Now\nb) Later\n➡️ b: safer')!
-    expect(set.questions[0]).toMatchObject({ number: 12, title: 'Deploy', body: 'Choose one', options: [{ letter: 'a', text: 'Now' }, { letter: 'b', text: 'Later' }], recommendation: 'b' })
+    expect(set.questions[0]).toMatchObject({ number: '12', title: 'Deploy', body: 'Choose one', options: [{ letter: 'a', text: 'Now' }, { letter: 'b', text: 'Later' }], recommendation: 'b' })
     expect(buildAnswerMessage(set, initialAnswers(set))).toBe('Q12: b')
   })
 
@@ -24,21 +24,21 @@ describe('question sets', () => {
   it('parses the instruction format with CRLF and letter recommendations', () => {
     const source = '❓ **Q12** - **Title**: question text\r\na) option\r\nb) option\r\n➡️ a: rationale\r\n'
     const set = parseQuestionSet(source)!
-    expect(set.questions[0]).toMatchObject({ number: 12, title: 'Title', body: 'question text', recommendation: 'a', options: [{ letter: 'a', text: 'option' }, { letter: 'b', text: 'option' }] })
+    expect(set.questions[0]).toMatchObject({ number: '12', title: 'Title', body: 'question text', recommendation: 'a', options: [{ letter: 'a', text: 'option' }, { letter: 'b', text: 'option' }] })
     expect(source.slice(set.questions[0]!.start, set.questions[0]!.end)).toBe(source)
   })
 
   it('parses the Store build questions when the first title has no colon', () => {
     const set = parseQuestionSet('❓ **Q6** - **Mikä build lähtee ensimmäisenä Storeen?** Paketti pitää joka tapauksessa rakentaa uudelleen...\na) Nykyinen\nb) Uusi\n❓ **Q7** - **Entra ID Partner Centerissä**: Onko tili valmis?\na) Kyllä\nb) Ei\n➡️ b')!
     expect(set?.questions.map(q => ({ number: q.number, title: q.title, body: q.body }))).toEqual([
-      { number: 6, title: 'Mikä build lähtee ensimmäisenä Storeen?', body: 'Paketti pitää joka tapauksessa rakentaa uudelleen...' },
-      { number: 7, title: 'Entra ID Partner Centerissä', body: 'Onko tili valmis?' },
+      { number: '6', title: 'Mikä build lähtee ensimmäisenä Storeen?', body: 'Paketti pitää joka tapauksessa rakentaa uudelleen...' },
+      { number: '7', title: 'Entra ID Partner Centerissä', body: 'Onko tili valmis?' },
     ])
   })
 
   it.each(['–', '—'])('accepts %s as the header dash', dash => {
     const set = parseQuestionSet(`❓ **Q3** ${dash} **Deploy**: Choose\na) Now\n➡️ a: ready`)
-    expect(set?.questions[0]).toMatchObject({ number: 3, title: 'Deploy', body: 'Choose', recommendation: 'a' })
+    expect(set?.questions[0]).toMatchObject({ number: '3', title: 'Deploy', body: 'Choose', recommendation: 'a' })
   })
 
   it('accepts a title-only header but not body text glued to its title', () => {
@@ -100,15 +100,15 @@ describe('question sets', () => {
     const source = `${first}${malformed}\nIgnored continuation\n${last}`
     const set = parseQuestionSet(source)
     expect(set?.questions.map(q => ({ number: q.number, body: q.body, options: q.options, recommendation: q.recommendation }))).toEqual([
-      { number: 1, body: 'Original body', options: [], recommendation: null },
-      { number: 3, body: 'Final body', options: [{ letter: 'a', text: 'Safe' }], recommendation: 'a' },
+      { number: '1', body: 'Original body', options: [], recommendation: null },
+      { number: '3', body: 'Final body', options: [{ letter: 'a', text: 'Safe' }], recommendation: 'a' },
     ])
     expect(source.slice(set!.questions[0]!.start, set!.questions[0]!.end)).toBe(first)
     expect(source.slice(set!.questions[1]!.start, set!.questions[1]!.end)).toBe(last)
   })
 
   it('recovers after a malformed first question', () => {
-    expect(parseQuestionSet('❓ Q1: broken\na) Ignore\n❓ **Q2** - **Valid**: Keep')?.questions).toMatchObject([{ number: 2, body: 'Keep', options: [] }])
+    expect(parseQuestionSet('❓ Q1: broken\na) Ignore\n❓ **Q2** - **Valid**: Keep')?.questions).toMatchObject([{ number: '2', body: 'Keep', options: [] }])
   })
 
   it('ignores fenced examples and rejects malformed standalone blocks', () => {
@@ -116,5 +116,20 @@ describe('question sets', () => {
     expect(parseQuestionSet('❓ **Q1** - **One**: Text\na) One\na) Duplicate')).toBeNull()
     expect(parseQuestionSet('❓ **Q1** - **One**: Text\n```\n❓ Q2: example\n```\nMore context')?.questions[0]?.body).toBe('Text\n```\n❓ Q2: example\n```\nMore context')
     expect(parseQuestionSet('❓ **Q1** - **One**: Text\n❓ Q2: broken\nBad\u0000control\n❓ **Q3** - **Three**: Text')).toBeNull()
+  })
+})
+
+describe('sub-numbered questions', () => {
+  it('follows the shared corpus shared with the Python parser', async () => {
+    const corpus = (await import('../../tests/fixtures/question_headers.json')).default
+    const set = parseQuestionSet(corpus.text)!
+    expect(set.questions[0]).toMatchObject({ number: '2.1', title: corpus.first_title, body: 'Pick the base.', recommendation: 'b', options: [{ letter: 'a', text: 'main' }, { letter: 'b', text: 'dev' }] })
+    for (const c of corpus.cases) expect(parseQuestionSet(c.line)?.questions[0]?.title ?? null, c.line).toBe(c.title)
+  })
+
+  it('orders 2 < 2.1 < 2.2 < 2.10 < 3 and answers as Q2.1', () => {
+    expect(['3', '2.10', '2.2', '2', '2.1'].sort(compareNumbers)).toEqual(['2', '2.1', '2.2', '2.10', '3'])
+    const set = parseQuestionSet('❓ **Q2.1** - **Sub**: Pick\na) one\n➡️ a')!
+    expect(buildAnswerMessage(set, initialAnswers(set))).toBe('Q2.1: a')
   })
 })

@@ -1,5 +1,6 @@
+/** Question label: `2` or a clarifying sub-number `2.1`. Ordering is by appearance, see compareNumbers. */
 export interface Question {
-  number: number
+  number: string
   title: string
   body: string
   titleHtml?: string
@@ -12,13 +13,23 @@ export interface Question {
   occurrence?: number
 }
 
+/** Numeric order of labels: 2 < 2.1 < 2.2 < 2.10 < 3. */
+export function compareNumbers(a: string, b: string): number {
+  const [aMajor = 0, aMinor = 0] = a.split('.').map(Number)
+  const [bMajor = 0, bMinor = 0] = b.split('.').map(Number)
+  return aMajor - bMajor || aMinor - bMinor
+}
+
+/** Options at most this long (characters) sit side by side in the answer panel; any longer one stacks them all. */
+export const INLINE_OPTION_MAX_LENGTH = 24
+
 export interface QuestionSet { questions: (Question & {sourceId?: string; sourceLabel?: string})[] }
 export interface Answer { value: string; note: string; other?: boolean }
 
 export function parseQuestionSet(text: string): QuestionSet | null {
   const lines = text.match(/[^\n]*(?:\n|$)/g)?.filter(Boolean) ?? []
   const questions: Question[] = []
-  const occurrences = new Map<number, number>()
+  const occurrences = new Map<string, number>()
   let current: Question | null = null
   let offset = 0
   let fence: { char: string; length: number } | null = null
@@ -48,12 +59,12 @@ export function parseQuestionSet(text: string): QuestionSet | null {
     if (/^\s*❓/.test(line)) {
       // Every marker ends the previous block, even when its own header is invalid.
       finishQuestion(offset)
-      const markerNumber = line.match(/^[ \t]*❓ \*\*Q([1-9]\d*)\*\* [-–—] /)
-      const number = Number(markerNumber?.[1])
+      const markerNumber = line.match(/^[ \t]*❓ \*\*Q([1-9]\d*(?:\.[1-9]\d*)?)\*\* [-–—] /)
+      const number = markerNumber?.[1] ?? ''
       const occurrence = occurrences.get(number) ?? 0
       if (markerNumber) occurrences.set(number, occurrence + 1)
-      const header = line.match(/^❓ \*\*Q([1-9]\d*)\*\* [-–—] \*\*(.+?)\*\*(?::\s*|\s+|$)(.*)$/)
-      if (header && header[2]!.trim() && Number.isSafeInteger(number) && !questions.some(q => q.number === number)) {
+      const header = line.match(/^❓ \*\*Q([1-9]\d*(?:\.[1-9]\d*)?)\*\* [-–—] \*\*(.+?)\*\*(?::\s*|\s+|$)(.*)$/)
+      if (header && header[2]!.trim() && number.split('.').every(part => Number.isSafeInteger(Number(part))) && !questions.some(q => q.number === number)) {
         current = { number, title: header[2]!, body: header[3]!, options: [], recommendation: null, start: offset, end: text.length, occurrence }
       }
     } else if (current) {

@@ -104,7 +104,7 @@ describe("session answer drafts", () => {
         await nextTick()
         const merged = first.state.sequence.value!
         expect(merged.set.questions.map(q => [q.number, q.sourceId, q.sourceIndex, q.older])).toEqual([
-            [2, "new", 1, false], [12, "old", 0, true], [13, "new", 0, false],
+            ["2", "new", 1, false], ["12", "old", 0, true], ["13", "new", 0, false],
         ])
         expect(first.state.hasNewer.value).toBe(true)
         first.state.updateAnswers([{value: "SRE", note: ""}, {value: "b", note: "after review"}, {value: "Platform", note: ""}])
@@ -275,7 +275,7 @@ describe("session answer drafts", () => {
         sources.value = [{id: "old", text: text + "\n\n" + newer}]
         await nextTick()
         state.complete(sent)
-        expect(state.sequence.value?.set.questions.map(question => question.number)).toEqual([12, 13])
+        expect(state.sequence.value?.set.questions.map(question => question.number)).toEqual(["12", "13"])
         expect(state.sequence.value?.answers[0]).toEqual({value: "b", note: "sent"})
         scope.stop()
     })
@@ -296,7 +296,7 @@ describe("session answer drafts", () => {
             sourceText: newer, answers: [{value: "corrupt source answer", note: ""}],
         })
         const {state, scope} = setup()
-        expect(state.sequence.value?.set.questions[0]?.number).toBe(12)
+        expect(state.sequence.value?.set.questions[0]?.number).toBe("12")
         expect(state.sequence.value?.answers).toEqual([{value: "a", note: ""}])
         scope.stop()
     })

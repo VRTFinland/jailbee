@@ -1,11 +1,91 @@
-import {expect, it} from "vitest"
+import {afterEach, expect, it, vi} from "vitest"
 import {mount} from "@vue/test-utils"
 import AnswerPanel from "./AnswerPanel.vue"
+import {INLINE_OPTION_MAX_LENGTH} from "../../questions"
 import {ICON_PATHS} from "./material-symbols/paths"
 
-it("renders server Markdown while preserving plain option names", () => {
-    const question = {number: 1, title: 'Pick `one`', titleHtml: 'Pick <code>one</code>', body: '**Bold**', bodyHtml: '<p><strong>Bold</strong></p><ul><li>Item</li></ul><pre><code>Example</code></pre>', options: [{letter: 'a', text: 'Use `code`', html: 'Use <code>code</code>'}], recommendation: null, start: 0, end: 1}
+function stubPhone(phone: boolean) {
+    vi.stubGlobal("matchMedia", vi.fn(() => ({matches: phone, addEventListener: vi.fn(), removeEventListener: vi.fn()})))
+}
+afterEach(() => vi.unstubAllGlobals())
+const q = (number: string, options: string[] = [], extra: object = {}) => ({number, title: `Title ${number}`, body: `Body ${number}`, options: options.map((text, i) => ({letter: "abcdef"[i]!, text})), recommendation: null, start: 0, end: 1, ...extra})
+
+it("does not repeat the question body at desktop width and has no expander", () => {
+    stubPhone(false)
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [q("1", ["x"])]}, available: true}})
+    expect(wrapper.text()).not.toContain("Body 1")
+    expect(wrapper.find(".show-question").exists()).toBe(false)
+})
+
+it("reveals the body behind a Show question expander at phone width", async () => {
+    stubPhone(true)
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [q("1", ["x"]), q("2")]}, available: true}})
+    expect(wrapper.text()).not.toContain("Body 1")
+    const toggle = wrapper.get(".show-question")
+    expect(toggle.text()).toBe("Show question")
+    await toggle.trigger("click")
+    expect(wrapper.get(".question-body").text()).toBe("Body 1")
+    expect(wrapper.get(".show-question").attributes("aria-expanded")).toBe("true")
+    await wrapper.get('button[aria-label^="Next"]').trigger("click")
+    expect(wrapper.find(".question-body").exists()).toBe(false)
+})
+
+it("ends every lettered question with Other, which opens a field and sends its text", async () => {
+    stubPhone(false)
+    const sent: string[] = []
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [q("2.1", ["First", "Second"])]}, available: true, onSend: (text: string) => sent.push(text)}})
+    const labels = wrapper.findAll("fieldset label").map(label => label.text())
+    expect(labels.at(-1)).toBe("Other")
+    expect(wrapper.find('input[type="text"]').exists()).toBe(false)
+    await wrapper.get('input[value="other"]').setValue(true)
+    await wrapper.get('input[type="text"]').setValue("my own")
+    await wrapper.get('button[aria-label^="Send"]').trigger("click")
+    expect(sent).toEqual(["Q2.1: my own"])
+})
+
+it("keeps the note beside a chosen letter and leaves Other empty-blocking", async () => {
+    stubPhone(false)
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [q("1", ["First"])]}, available: true}})
+    await wrapper.get('input[value="a"]').setValue(true)
+    await wrapper.get('button[aria-label="Optional note"]').trigger("click")
+    expect(wrapper.text()).toContain("Optional note")
+    await wrapper.get('input[value="other"]').setValue(true)
+    expect(wrapper.get('button[aria-label^="Send"]').attributes("disabled")).toBeDefined()
+})
+
+it("lays options side by side only when every one is short", () => {
+    stubPhone(false)
+    const short = "x".repeat(INLINE_OPTION_MAX_LENGTH)
+    const inline = mount(AnswerPanel, {props: {set: {questions: [q("1", [short, "y"])]}, available: true}})
+    expect(inline.get("fieldset").classes()).toContain("inline")
+    const stacked = mount(AnswerPanel, {props: {set: {questions: [q("1", [short + "x", "y"])]}, available: true}})
+    expect(stacked.get("fieldset").classes()).not.toContain("inline")
+})
+
+it("shows progress and dots by answered state; a dot opens its question; phones get the count only", async () => {
+    stubPhone(false)
+    const set = {questions: [q("1", ["a1"], {recommendation: "a"}), q("2", ["a2"]), q("3", ["a3"])]}
+    const wrapper = mount(AnswerPanel, {props: {set, available: true}})
+    expect(wrapper.get(".progress").text()).toBe("1 / 3")
+    const dots = wrapper.findAll(".dot")
+    expect(dots.map(dot => dot.classes().includes("answered"))).toEqual([true, false, false])
+    expect(dots[0]!.classes()).toContain("current")
+    await dots[2]!.trigger("click")
+    expect(wrapper.get(".progress").text()).toBe("3 / 3")
+    expect(wrapper.findAll(".dot")[2]!.classes()).toContain("current")
+    await wrapper.get('input[value="a"]').setValue(true)
+    expect(wrapper.findAll(".dot")[2]!.classes()).toContain("answered")
+    stubPhone(true)
+    const phone = mount(AnswerPanel, {props: {set, available: true}})
+    expect(phone.get(".progress").text()).toBe("1 / 3")
+    expect(phone.find(".dot").exists()).toBe(false)
+})
+
+it("renders Markdown while preserving plain option names", async () => {
+    const question = {number: '1', title: 'Pick `one`', titleHtml: 'Pick <code>one</code>', body: '**Bold**', bodyHtml: '<p><strong>Bold</strong></p><ul><li>Item</li></ul><pre><code>Example</code></pre>', options: [{letter: 'a', text: 'Use `code`', html: 'Use <code>code</code>'}], recommendation: null, start: 0, end: 1}
+    stubPhone(true)
     const wrapper = mount(AnswerPanel, {props: {set: {questions: [question]}, available: true}})
+    await wrapper.get('.show-question').trigger('click')
     expect(wrapper.find('header code').text()).toBe('one')
     expect(wrapper.find('ul li').text()).toBe('Item')
     expect(wrapper.find('pre code').text()).toBe('Example')
@@ -14,7 +94,7 @@ it("renders server Markdown while preserving plain option names", () => {
 })
 
 it("groups note and discard opposite previous and next", () => {
-    const questions = [1, 2].map(number => ({number, title: 'Choice', body: 'Choose', options: [], recommendation: null, start: 0, end: 1}))
+    const questions = ['1', '2'].map(number => ({number, title: 'Choice', body: 'Choose', options: [], recommendation: null, start: 0, end: 1}))
     const wrapper = mount(AnswerPanel, {props: {set: {questions}, available: true}})
     const footer = wrapper.get('footer')
     const groups = footer.findAll('[role="group"]')
@@ -25,14 +105,14 @@ it("groups note and discard opposite previous and next", () => {
 })
 
 it("keeps the question title and actions in one compact header with a discard footer", () => {
-    const set = {questions: [{number: 1, title: "Deploy", body: "Choose the safest route", options: [], recommendation: null, start: 0, end: 1}]}
+    const set = {questions: [{number: '1', title: "Deploy", body: "Choose the safest route", options: [], recommendation: null, start: 0, end: 1}]}
     const wrapper = mount(AnswerPanel, {props: {set, available: true}})
     const header = wrapper.get('header')
     expect(header.text()).toContain('Q1 · Deploy')
-    expect(header.text()).toContain('Choose the safest route')
+    expect(header.text()).not.toContain('Choose the safest route')
     expect(header.find('[aria-label="Answer steps"]').exists()).toBe(false)
     expect(wrapper.find('footer [aria-label="Show in conversation"]').exists()).toBe(false)
-    expect(header.get('button[aria-label="Show Q1 in conversation"]').attributes('title')).toContain('Choose the safest route')
+    expect(header.get('button[aria-label="Show Q1 in conversation"]').attributes('title')).toBe('Q1 · Deploy')
     expect(wrapper.get('.panel-content').element.contains(wrapper.get('textarea').element)).toBe(true)
     expect(wrapper.get('.panel-content').element.contains(wrapper.get('footer').element)).toBe(false)
     expect(wrapper.get('button[aria-label="Discard answers"] path').attributes('d')).toBe(ICON_PATHS.delete)
@@ -43,7 +123,7 @@ it("keeps the question title and actions in one compact header with a discard fo
 })
 
 it("identifies the source of an older question in its accessible name and tooltip", () => {
-    const question = {number: 2, title: "Old", body: "Earlier question", options: [], recommendation: null, start: 0, end: 1, older: true, sourceLabel: "earlier message 1"}
+    const question = {number: '2', title: "Old", body: "Earlier question", options: [], recommendation: null, start: 0, end: 1, older: true, sourceLabel: "earlier message 1"}
     const wrapper = mount(AnswerPanel, {props: {set: {questions: [question]}, available: true}})
     const title = wrapper.get('button[aria-label^="Show Q2 in conversation"]')
     expect(title.attributes('aria-label')).toContain('earlier message 1')
@@ -52,8 +132,8 @@ it("identifies the source of an older question in its accessible name and toolti
 
 it("marks merged steps with their source and sends the entire sequence", async () => {
     const questions = [
-        {number: 2, title: "Old", body: "Earlier question", options: [], recommendation: null, start: 0, end: 1, sourceId: "old-message", sourceIndex: 0, older: true},
-        {number: 12, title: "New", body: "Latest question", options: [], recommendation: null, start: 0, end: 1, sourceId: "new-message", sourceIndex: 0, older: false},
+        {number: '2', title: "Old", body: "Earlier question", options: [], recommendation: null, start: 0, end: 1, sourceId: "old-message", sourceIndex: 0, older: true},
+        {number: '12', title: "New", body: "Latest question", options: [], recommendation: null, start: 0, end: 1, sourceId: "new-message", sourceIndex: 0, older: false},
     ]
     const wrapper = mount(AnswerPanel, {props: {set: {questions}, answers: [{value: "Operations", note: ""}, {value: "Platform", note: ""}], available: true}})
     expect(wrapper.get('button[aria-label="Show Q2 in conversation"]').text()).toContain("older")
@@ -63,16 +143,16 @@ it("marks merged steps with their source and sends the entire sequence", async (
 })
 
 it("keeps the open state, current source question and note focus when earlier steps merge", async () => {
-    const current = {number: 12, title: "Current", body: "Choose", options: [], recommendation: null, start: 0, end: 1, sourceId: "old"}
+    const current = {number: '12', title: "Current", body: "Choose", options: [], recommendation: null, start: 0, end: 1, sourceId: "old"}
     const wrapper = mount(AnswerPanel, {attachTo: document.body, props: {
-        set: {questions: [{...current, number: 3}, current]}, available: true,
+        set: {questions: [{...current, number: '3'}, current]}, available: true,
         answers: [{value: "first", note: ""}, {value: "second", note: "keep"}],
     }})
     try {
         await wrapper.get('[aria-label="Next (Enter)"]').trigger("click")
         const note = wrapper.get('input[type="text"]').element as HTMLInputElement
         note.focus()
-        await wrapper.setProps({set: {questions: [{...current, number: 1, sourceId: "new"}, {...current, number: 3}, current]},
+        await wrapper.setProps({set: {questions: [{...current, number: '1', sourceId: "new"}, {...current, number: '3'}, current]},
             answers: [{value: "", note: ""}, {value: "first", note: ""}, {value: "second", note: "keep"}]})
         expect(wrapper.find('[aria-label="Show Q12 in conversation"]').exists()).toBe(true)
         expect(document.activeElement).toBe(note)
@@ -81,7 +161,7 @@ it("keeps the open state, current source question and note focus when earlier st
 })
 
 it("opens a completely new source on its first question instead of the previous summary", async () => {
-    const question = {number: 1, title: "Old", body: "Who?", options: [], recommendation: null, start: 0, end: 1, sourceId: "old"}
+    const question = {number: '1', title: "Old", body: "Who?", options: [], recommendation: null, start: 0, end: 1, sourceId: "old"}
     const wrapper = mount(AnswerPanel, {props: {set: {questions: [question]}, available: true}})
     await wrapper.setProps({set: {questions: [{...question, sourceId: "new", title: "New"}]}})
     expect(wrapper.find('[aria-label="Show Q1 in conversation"]').exists()).toBe(true)
@@ -90,11 +170,11 @@ it("opens a completely new source on its first question instead of the previous 
 })
 
 it("places questions only on user open or step actions, not initial display or source arrival", async () => {
-    const question = {number: 1, title: "Choice", body: "Choose", options: [], recommendation: null, start: 0, end: 1, sourceId: "old"}
+    const question = {number: '1', title: "Choice", body: "Choose", options: [], recommendation: null, start: 0, end: 1, sourceId: "old"}
     const wrapper = mount(AnswerPanel, {props: {set: {questions: [question]}, available: true}})
     await wrapper.vm.$nextTick()
     expect(wrapper.emitted('show')).toBeUndefined()
-    await wrapper.setProps({set: {questions: [{...question, sourceId: 'new'}, {...question, number: 2, sourceId: 'new'}]}})
+    await wrapper.setProps({set: {questions: [{...question, sourceId: 'new'}, {...question, number: '2', sourceId: 'new'}]}})
     expect(wrapper.emitted('show')).toBeUndefined()
     await wrapper.setProps({visible: false})
     await wrapper.setProps({visible: true})
@@ -108,7 +188,7 @@ it("places questions only on user open or step actions, not initial display or s
 })
 
 it("advances free-text Enter through questions to the summary without sending", async () => {
-    const set = {questions: [1, 2].map(number => ({number, title: "Choice", body: "Choose", options: [], recommendation: number === 2 ? "yes" : null, start: 0, end: 1}))}
+    const set = {questions: ['1', '2'].map(number => ({number, title: "Choice", body: "Choose", options: [], recommendation: number === '2' ? "yes" : null, start: 0, end: 1}))}
     const wrapper = mount(AnswerPanel, {props: {set, available: true}})
     for (const options of [{shiftKey: true}, {isComposing: true}, {keyCode: 229}]) {
         const event = new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true, ...options})
@@ -128,7 +208,7 @@ it("advances free-text Enter through questions to the summary without sending", 
 })
 
 it("keeps an answer when collapsed and offers send only in the summary", async () => {
-    const wrapper = mount(AnswerPanel, {props: {set: {questions: [{number: 1, title: "Choice", body: "Choose", options: [{letter: "a", text: "First"}, {letter: "b", text: "Second"}], recommendation: "a", start: 0, end: 1}]}, available: true}})
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [{number: '1', title: "Choice", body: "Choose", options: [{letter: "a", text: "First"}, {letter: "b", text: "Second"}], recommendation: "a", start: 0, end: 1}]}, available: true}})
     expect(wrapper.text()).toContain("Q1 · Choice")
     expect(wrapper.find('button[aria-label="Send answers"]').exists()).toBe(false)
     await wrapper.get('input[value="b"]').setValue()
@@ -138,7 +218,7 @@ it("keeps an answer when collapsed and offers send only in the summary", async (
 })
 
 it("requires confirmation before discarding the answer set and lets the user keep it", async () => {
-    const set = {questions: [{number: 1, title: "Choice", body: "Choose", options: [], recommendation: null, start: 0, end: 1}]}
+    const set = {questions: [{number: '1', title: "Choice", body: "Choose", options: [], recommendation: null, start: 0, end: 1}]}
     const wrapper = mount(AnswerPanel, {props: {set, available: true}})
     await wrapper.get('textarea').setValue('keep this')
     await wrapper.get('[aria-label="Discard answers"]').trigger('click')
@@ -152,7 +232,7 @@ it("requires confirmation before discarding the answer set and lets the user kee
 })
 
 it("keeps the discard confirmation when the same questions arrive with rendered Markdown", async () => {
-    const question = {number: 1, title: "Choice", body: "Choose", options: [], recommendation: null, start: 0, end: 1, sourceId: "m1"}
+    const question = {number: '1', title: "Choice", body: "Choose", options: [], recommendation: null, start: 0, end: 1, sourceId: "m1"}
     const wrapper = mount(AnswerPanel, {props: {set: {questions: [question]}, available: true}})
     await wrapper.get('[aria-label="Discard answers"]').trigger('click')
     await wrapper.setProps({set: {questions: [{...question, titleHtml: "<em>Choice</em>", bodyHtml: "<p>Choose</p>"}]}})
@@ -161,7 +241,7 @@ it("keeps the discard confirmation when the same questions arrive with rendered 
 })
 
 it("keeps an opened empty note when the same questions arrive with rendered Markdown", async () => {
-    const question = {number: 1, title: "Choice", body: "Choose", options: [], recommendation: null, start: 0, end: 1, sourceId: "m1"}
+    const question = {number: '1', title: "Choice", body: "Choose", options: [], recommendation: null, start: 0, end: 1, sourceId: "m1"}
     const wrapper = mount(AnswerPanel, {props: {set: {questions: [question]}, available: true}})
     await wrapper.get('[aria-label="Optional note"]').trigger('click')
     expect(wrapper.find('input[type="text"]').exists()).toBe(true)
@@ -170,7 +250,7 @@ it("keeps an opened empty note when the same questions arrive with rendered Mark
 })
 
 it("opens Other as a focused answer and builds its text without a duplicate note", async () => {
-    const set = {questions: [{number: 2, title: "Confirm", body: "Proceed?", options: [], recommendation: "yes", start: 0, end: 1}]}
+    const set = {questions: [{number: '2', title: "Confirm", body: "Proceed?", options: [], recommendation: "yes", start: 0, end: 1}]}
     const wrapper = mount(AnswerPanel, {attachTo: document.body, props: {set, available: true}})
     try {
         expect(wrapper.find('textarea').exists()).toBe(false)
@@ -185,7 +265,7 @@ it("opens Other as a focused answer and builds its text without a duplicate note
 })
 
 it("toggles notes, retains them across steps and exposes footer tooltips", async () => {
-    const questions = [1, 2].map(number => ({number, title: 'Choice', body: 'Choose', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}))
+    const questions = ['1', '2'].map(number => ({number, title: 'Choice', body: 'Choose', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}))
     const wrapper = mount(AnswerPanel, {props: {set: {questions}, available: true}})
     const footer = wrapper.get('footer')
     for (const button of footer.findAll('button')) expect(button.attributes('title')).toBe(button.attributes('aria-label'))
@@ -201,7 +281,7 @@ it("toggles notes, retains them across steps and exposes footer tooltips", async
 })
 
 it("last Next returns to the first unanswered question and places it", async () => {
-    const questions = [1, 2, 3].map(number => ({number, title: 'Who', body: 'Choose', options: [], recommendation: null, start: 0, end: 1}))
+    const questions = ['1', '2', '3'].map(number => ({number, title: 'Who', body: 'Choose', options: [], recommendation: null, start: 0, end: 1}))
     const wrapper = mount(AnswerPanel, {props: {set: {questions}, available: true,
         answers: [{value: '', note: ''}, {value: 'filled', note: ''}, {value: 'last', note: ''}]}})
     await wrapper.get('[aria-label="Next (Enter)"]').trigger('click')
@@ -213,7 +293,7 @@ it("last Next returns to the first unanswered question and places it", async () 
 })
 
 it("disables last Next with a reason while chat is unavailable", async () => {
-    const question = {number: 1, title: 'Who', body: 'Choose', options: [], recommendation: 'yes', start: 0, end: 1}
+    const question = {number: '1', title: 'Who', body: 'Choose', options: [], recommendation: 'yes', start: 0, end: 1}
     const wrapper = mount(AnswerPanel, {props: {set: {questions: [question]}, available: false}})
     const next = wrapper.get('footer [aria-label^="Send (Enter)"]')
     expect(next.attributes('disabled')).toBeDefined()
@@ -222,7 +302,7 @@ it("disables last Next with a reason while chat is unavailable", async () => {
 })
 
 it("keeps Other selected when its text is yes and explains why empty text cannot advance", async () => {
-    const set = {questions: [{number: 2, title: "Confirm", body: "Proceed?", options: [], recommendation: "yes", start: 0, end: 1}]}
+    const set = {questions: [{number: '2', title: "Confirm", body: "Proceed?", options: [], recommendation: "yes", start: 0, end: 1}]}
     const wrapper = mount(AnswerPanel, {props: {set, available: true}})
     await wrapper.get('input[value="other"]').setValue()
     const next = wrapper.get('footer [aria-label^="Send (Enter)"]')
@@ -237,7 +317,7 @@ it("keeps Other selected when its text is yes and explains why empty text cannot
 })
 
 it("offers yes and open answers and reports external draft changes", async () => {
-    const set = {questions: [{number: 2, title: "Open", body: "Explain", options: [], recommendation: "yes", start: 0, end: 1}]}
+    const set = {questions: [{number: '2', title: "Open", body: "Explain", options: [], recommendation: "yes", start: 0, end: 1}]}
     const wrapper = mount(AnswerPanel, {props: {set, available: false, answers: [{value: "yes", note: ""}]}})
     expect((wrapper.get('input[value="yes"]').element as HTMLInputElement).checked).toBe(true)
     await wrapper.get('input[value="other"]').setValue()
@@ -246,4 +326,21 @@ it("offers yes and open answers and reports external draft changes", async () =>
     expect(wrapper.emitted("update:answers")?.at(-1)).toEqual([[{value: "A custom answer", note: ""}]])
     await wrapper.get('[aria-label="Show Q2 in conversation"]').trigger("click")
     expect(wrapper.emitted("show")?.[0]).toEqual([0])
+})
+
+it("re-checks Yes on the next lettered question after a letter was chosen on the previous one", async () => {
+    stubPhone(false)
+    const set = {questions: [q("1", ["First", "Second"], {recommendation: "yes"}), q("2", ["First", "Second"], {recommendation: "yes"})]}
+    const wrapper = mount(AnswerPanel, {props: {set, available: true}})
+    await wrapper.get('input[value="b"]').setValue(true)
+    await wrapper.get('button[aria-label^="Next"]').trigger("click")
+    const checked = wrapper.findAll('input[type="radio"]').filter(input => (input.element as HTMLInputElement).checked).map(input => (input.element as HTMLInputElement).value)
+    expect(checked).toEqual(["yes"])
+})
+
+it("hints that a lone letter typed into Other counts as that option", async () => {
+    stubPhone(false)
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [q("1", ["First", "Second"])]}, available: true}})
+    await wrapper.get('input[value="other"]').setValue(true)
+    expect(wrapper.get('input[type="text"]').attributes("placeholder")).toContain("lone letter")
 })

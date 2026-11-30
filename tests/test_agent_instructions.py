@@ -48,6 +48,7 @@ def test_unattended_question_contract_and_opt_out(homes, claude_cfg):
         "a) option",
         "➡️ <letter>: rationale",
         "unique across the conversation",
+        "Q2.1, Q2.2 (answered 2.1a)",
         "12a",
         "Q12a",
         '"yes" accepts the recommendation',

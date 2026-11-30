@@ -585,7 +585,7 @@ data. `remote.ssh.agent_chat` is a separate right, on by default because SSH com
 ### Answer numbered questions
 
 When an assistant reply contains well-formed numbered ❓ questions, the composer
-offers an answer sheet. Switch to **Write message** or hide the entire card to read on without losing
+offers an answer sheet. Numbers are whole (`Q2`) or clarifying sub-numbers (`Q2.1`); the sent answer line reads `Q2.1: a`. Switch to **Write message** or hide the entire card to read on without losing
 answers; discarding is separate. The conversation remains scrollable, and e-ink
 uses hairlines without animation.
 
@@ -599,7 +599,7 @@ above the composer so earlier context stays visible; a question taller than the
 reading area starts below the title bar instead. E-ink turns to the question's page.
 Use the title-bar down arrow to return to the live end. Recommended lettered choices
 are preselected; a recommendation-only question offers **Yes (recommended)** and
-**Other**. Other opens and focuses the note, whose text becomes the answer.
+**Other**; every lettered question also ends with **Other**. Other opens and focuses a text field whose text becomes the answer, and the note icon stays available beside a chosen letter. Options sit side by side when every one is at most 24 characters, and stack otherwise.
 Questions without options or a recommendation keep a visible answer field. Question
 bodies and option text render as sanitised Markdown; raw HTML is neutralised using
 the server's existing renderer. The browser requests rendering for combined question
@@ -607,9 +607,8 @@ content, including questions assembled across transcript entries and stored draf
 The optional note is otherwise collapsed behind its icon; an existing note opens
 automatically and marks the icon active.
 
-The compact question title is a button: activate it to show the current question
-in the conversation. Its tooltip retains the full question text, and earlier
-sources are marked **older**. There are no step dots or separate fold control.
+The compact header reads "Q<n> · title" and never repeats the question body (the reading view already highlights it). The title is a button: activate it to show the current question
+in the conversation; earlier sources are marked **older**. Beside it sit the progress (`3 / 7`) and, off phones, one dot per question (filled when answered, ringed when current); a dot opens its question. On a phone a **Show question** expander reveals the body. In the reading view the panel spans the full view width while the transcript keeps its margins. There is no separate fold control.
 Only the question and its options scroll; the header and footer stay visible.
 Footer controls are grouped: note and **Discard answers** on the left, **Previous**
 and **Next** on the right. The discard icon uses the error colour and retains its

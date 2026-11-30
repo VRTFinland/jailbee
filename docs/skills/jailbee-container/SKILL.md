@@ -123,7 +123,7 @@ b) second option
 Keep numbers unique across the conversation. Options and recommendation are
 optional; no options means an open question. A recommendation without a leading
 letter recommends yes. Answers `12a`, `Q12a`, `Q12: a` select the option; "yes"
-accepts the recommendation. The instruction is in managed-policy memory, not just
+accepts the recommendation. A clarifying follow-up to question 2 is `Q2.1`, `Q2.2` (answer `2.1a`); other forms stay plain text. The instruction is in managed-policy memory, not just
 this skill. The host can set `agents.claude.unattended: false`, run `jb apply`,
 restart running containers for the changed policy mounts, and start a new session
 to restore the previous behaviour. Settings use the existing managed drop-in plus `--settings` on JailBee launches

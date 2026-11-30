@@ -49,10 +49,15 @@ import iconLicence from "../components/ui/material-symbols/LICENSE?url&no-inline
 import iconNotice from "../components/ui/material-symbols/NOTICE.md?url&no-inline"
 const sampleAttachment = new File(['example'], 'notes.txt')
 const sampleImage = new File([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a6r8AAAAASUVORK5CYII='), c => c.charCodeAt(0))], 'photo.png', {type: 'image/png'})
-const sampleQuestions = {questions: [{number: 1, title: "Choose an approach", body: "Which approach should we take?", options: [{letter: "a", text: "Keep the current approach"}, {letter: "b", text: "Try a new approach"}], recommendation: "a", start: 0, end: 1}]}
+const progressQuestions = {questions: [
+    {number: '3', title: 'Card minimum width', body: 'Which minimum width?', options: [{letter: 'a', text: '300 px'}, {letter: 'b', text: '340 px'}, {letter: 'c', text: '380 px'}], recommendation: 'a', start: 0, end: 1},
+    {number: '3.1', title: 'Side panel height', body: 'How tall?', options: [{letter: 'a', text: 'Content height'}, {letter: 'b', text: 'A fixed share of the window, scrolling inside'}], recommendation: null, start: 0, end: 1},
+    {number: '4', title: 'Anything else', body: 'Add detail.', options: [], recommendation: null, start: 0, end: 1},
+]}
+const sampleQuestions = {questions: [{number: '1', title: "Choose an approach", body: "Which approach should we take?", options: [{letter: "a", text: "Keep the current approach"}, {letter: "b", text: "Try a new approach"}], recommendation: "a", start: 0, end: 1}]}
 const mergedQuestions = {questions: [
     {...sampleQuestions.questions[0]!, sourceId: 'message-1', sourceIndex: 0, older: true},
-    {number: 12, title: 'Owner', body: 'Who should own this?', options: [], recommendation: null, start: 0, end: 1, sourceId: 'message-2', sourceIndex: 0, older: false},
+    {number: '12', title: 'Owner', body: 'Who should own this?', options: [], recommendation: null, start: 0, end: 1, sourceId: 'message-2', sourceIndex: 0, older: false},
 ]}
 const THEMES = [
     {id: "light", label: "Light"},
@@ -492,6 +497,10 @@ function typeStyle(token: string): Record<string, string> {
                     <div class="group">
                         <h3 class="group-title">Answer open</h3>
                         <AnswerPanel :set="sampleQuestions" :available="true" />
+                    </div>
+                    <div class="group">
+                        <h3 class="group-title">Answer progress and inline options</h3>
+                        <AnswerPanel :set="progressQuestions" :available="true" />
                     </div>
                     <div class="group">
                         <h3 class="group-title">Answer unavailable</h3>

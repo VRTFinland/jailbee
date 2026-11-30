@@ -1,0 +1,13 @@
+{
+  "text": "Some analysis first.\n\n❓ **Q2.1** - **Which branch?**: Pick the base.\na) main\nb) dev\n➡️ b: matches the release train\n",
+  "first_title": "Which branch?",
+  "cases": [
+    {"line": "❓ **Q2.1** - **Sub**: body", "title": "Sub"},
+    {"line": "❓ **Q2.10** - **Tenth**: body", "title": "Tenth"},
+    {"line": "❓ **Q2** - **Whole**: body", "title": "Whole"},
+    {"line": "❓ **Q2'** - **Prime**: body", "title": null},
+    {"line": "❓ **Q2.** - **Dangling**: body", "title": null},
+    {"line": "❓ **Q2.0** - **Zero**: body", "title": null},
+    {"line": "❓ **Q2.1.1** - **Deep**: body", "title": null}
+  ]
+}

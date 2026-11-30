@@ -85,7 +85,7 @@ it("retries on a mouse click of the errored send button", async () => {
 })
 
 it("gives the answer panel's last-step send icon-only with the same error behaviour", async () => {
-    const set = {questions: [{number: 1, title: 'Choose', body: 'Pick', options: [{letter: 'a', text: 'Alpha'}, {letter: 'b', text: 'Beta'}], recommendation: 'a', start: 0, end: 1}]}
+    const set = {questions: [{number: '1', title: 'Choose', body: 'Pick', options: [{letter: 'a', text: 'Alpha'}, {letter: 'b', text: 'Beta'}], recommendation: 'a', start: 0, end: 1}]}
     const w = mount(AgentComposer, {props: {available: true, set, error: 'Agent busy'}})
     const button = w.get('[aria-label="Send (Enter)"]')
     expect(button.text()).toBe('')
@@ -181,7 +181,7 @@ it("pastes images without intercepting ordinary text", async () => {
 })
 
 it("ignores pasted and dropped files while answering questions", async () => {
-    const set = {questions: [{number: 1, title: 'Choose', body: 'Pick', options: [], recommendation: null, start: 0, end: 1}]}
+    const set = {questions: [{number: '1', title: 'Choose', body: 'Pick', options: [], recommendation: null, start: 0, end: 1}]}
     const w = mount(AgentComposer, {props: {available: true, uploadsEnabled: true, set}})
     const image = new File(['a'], 'image.png', {type: 'image/png'})
     const event = new Event('paste', {bubbles: true, cancelable: true})
@@ -221,7 +221,7 @@ it("allows an attachment-only message and removal", async () => {
 
 describe("agent composer", () => {
     it.each(['message', 'answer'])("uses the collapse symbol to hide %s mode without losing the draft", async mode => {
-        const set = mode === 'answer' ? {questions: [{number: 1, title: 'Choose', body: 'Pick', options: [], recommendation: null, start: 0, end: 1}]} : undefined
+        const set = mode === 'answer' ? {questions: [{number: '1', title: 'Choose', body: 'Pick', options: [], recommendation: null, start: 0, end: 1}]} : undefined
         const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, draft: 'Keep this draft', set}})
         expect(w.get('[aria-label="Hide composer"] svg path').attributes('d')).toBe(ICON_PATHS["collapse-content"])
         await w.get('[aria-label="Hide composer"]').trigger('click')
@@ -232,7 +232,7 @@ describe("agent composer", () => {
     })
     it("shows the current question on opening and navigating answers", async () => {
         const question = {title: 'Choose', body: 'Pick', options: [], recommendation: null, start: 0, end: 1}
-        const w = mount(AgentComposer, {props: {available: true, set: {questions: [{...question, number: 1}, {...question, number: 2}]}}})
+        const w = mount(AgentComposer, {props: {available: true, set: {questions: [{...question, number: '1'}, {...question, number: '2'}]}}})
         await w.vm.$nextTick()
         expect(w.emitted('show')).toBeUndefined()
         await w.vm.openAnswers()
@@ -246,7 +246,7 @@ describe("agent composer", () => {
         expect(w.emitted('show')?.at(-1)).toEqual([0])
     })
     it("switches between answers and message while preserving a draft", async () => {
-        const set = {questions: [{number: 1, title: "Deploy", body: "Choose", options: [], recommendation: null, start: 0, end: 1}]}
+        const set = {questions: [{number: '1', title: "Deploy", body: "Choose", options: [], recommendation: null, start: 0, end: 1}]}
         const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, set}})
         expect(w.find('[aria-label="Answer questions"]').exists()).toBe(true)
         expect(w.find('.composer-controls textarea').exists()).toBe(false)
@@ -259,7 +259,7 @@ describe("agent composer", () => {
         expect((w.get('.composer-controls textarea').element as HTMLTextAreaElement).value).toBe('draft')
     })
     it.each([[1, "1 pending question"], [2, "2 pending questions"]])("keeps the pending badge when the composer is hidden (%i)", async (count, label) => {
-        const set = {questions: Array.from({length: count}, (_, i) => ({number: i + 1, title: "Deploy", body: "Choose", options: [], recommendation: null, start: 0, end: 1}))}
+        const set = {questions: Array.from({length: count}, (_, i) => ({number: String(i + 1), title: "Deploy", body: "Choose", options: [], recommendation: null, start: 0, end: 1}))}
         const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, set}})
         await w.get('[aria-label="Hide composer"]').trigger('click')
         expect(w.get('[aria-label="Answer questions"]').isVisible()).toBe(false)
@@ -271,7 +271,7 @@ describe("agent composer", () => {
         w.unmount()
     })
     it("sends answers directly without replacing a message draft", async () => {
-        const set = {questions: [{number: 1, title: 'Choose', body: 'Pick', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
+        const set = {questions: [{number: '1', title: 'Choose', body: 'Pick', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
         const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set, draft: 'Unsent draft'}})
         await w.get('button[aria-label="Send (Enter)"]').trigger('click')
         expect(w.emitted('build-answers')).toHaveLength(1)
@@ -503,13 +503,13 @@ describe("agent composer", () => {
 })
 
 it("reports the visible current question when the active source changes", async () => {
-    const first = {number: 1, title: 'First', body: 'Pick', options: [], recommendation: null, start: 0, end: 1, sourceId: 'one', older: false}
-    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set: {questions: [first, {...first, number: 2}]}}})
+    const first = {number: '1', title: 'First', body: 'Pick', options: [], recommendation: null, start: 0, end: 1, sourceId: 'one', older: false}
+    const w = mount(AgentComposer, {props: {available: true, initialExpanded: true, set: {questions: [first, {...first, number: '2'}]}}})
     await w.vm.$nextTick()
     await w.vm.$nextTick()
     expect(w.emitted('answer-visible')?.at(-1)).toEqual([0])
     await w.get('[aria-label="Next (Enter)"]').trigger('click')
-    await w.setProps({set: {questions: [{...first, older: true}, {...first, number: 2, sourceId: 'two'}]}})
+    await w.setProps({set: {questions: [{...first, older: true}, {...first, number: '2', sourceId: 'two'}]}})
     await w.vm.$nextTick()
     expect(w.emitted('answer-visible')?.at(-1)).toEqual([0])
     w.unmount()

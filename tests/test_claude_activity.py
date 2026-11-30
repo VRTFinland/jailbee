@@ -995,3 +995,12 @@ def test_one_line_of_a_huge_argument_reads_only_what_it_shows() -> None:
     text = _ReadCounter("word " * 4_000_000)
     assert ca.one_line(text, 40) == ("word " * 8)[:39] + "…"
     assert text.read <= 1024, f"read {text.read} characters for a 40-character summary"
+
+
+def test_question_headers_follow_the_shared_corpus_with_sub_numbers():
+    from jailbee.transcripts.questions import question_title
+
+    corpus = json.loads((Path(__file__).parent / "fixtures" / "question_headers.json").read_text())
+    assert question_title(corpus["text"]) == corpus["first_title"]
+    for case in corpus["cases"]:
+        assert question_title(case["line"]) == case["title"], case["line"]
