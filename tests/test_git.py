@@ -1397,7 +1397,7 @@ def test_push_to_remote_without_a_terminal_names_the_credential_remedy(
 
     message = str(raised.value)
     assert "git push failed (exit 128)" in message
-    assert "without a terminal" in message
+    assert "terminal prompts are disabled" in message
     assert "gh auth setup-git" in message
     assert "ssh-agent" in message
 
@@ -1412,6 +1412,20 @@ def test_push_to_remote_at_a_terminal_adds_no_credential_hint(mocker, tmp_path, 
         push_to_remote(tmp_path, "origin", "refs/jailbee/x/feat/y", "feat/y")
 
     assert str(raised.value) == "git push failed (exit 128)"
+
+
+def test_push_to_remote_rejected_non_fast_forward_adds_no_credential_hint(
+    mocker, tmp_path, monkeypatch
+):
+    from jailbee.git import GitError, push_to_remote
+
+    monkeypatch.setenv("GIT_TERMINAL_PROMPT", "0")
+    mocker.patch("jailbee.git.subprocess.call", return_value=1)
+
+    with pytest.raises(GitError) as raised:
+        push_to_remote(tmp_path, "origin", "refs/jailbee/x/feat/y", "feat/y")
+
+    assert str(raised.value) == "git push failed (exit 1)"
 
 
 def test_check_ref_format_valid(mocker):

@@ -891,8 +891,9 @@ def set_upstream(repo_root: Path, branch: str, upstream: str) -> None:
 
 
 NO_TERMINAL_PUSH_HINT = (
-    "git cannot ask for credentials here: this push runs without a terminal "
-    "(a dashboard action). Make the push work without a prompt, e.g. a git "
+    "git cannot ask for credentials here: terminal prompts are disabled "
+    "(GIT_TERMINAL_PROMPT=0, as in every dashboard action). Make the push work "
+    "without a prompt, e.g. a git "
     "credential helper (`gh auth setup-git` for GitHub over HTTPS) or an SSH "
     "remote with a key loaded in a running ssh-agent; or run it from a terminal."
 )
@@ -920,7 +921,8 @@ def push_to_remote(
 
     Output is inherited by the parent process so the user sees push
     progress and any SSH auth prompt directly. Under a dashboard, which sets
-    `GIT_TERMINAL_PROMPT=0`, a failure also names `NO_TERMINAL_PUSH_HINT`.
+    `GIT_TERMINAL_PROMPT=0` (`dashboard.runner._child_env`), a fatal failure
+    (exit 128) also names `NO_TERMINAL_PUSH_HINT`.
     """
     cmd = ["git", "push"]
     if force_with_lease is not None:
@@ -929,7 +931,9 @@ def push_to_remote(
     returncode = subprocess.call(cmd, cwd=repo_root)
     if returncode != 0:
         message = f"git push failed (exit {returncode})"
-        if os.environ.get("GIT_TERMINAL_PROMPT") == "0":
+        # 128 is git's fatal exit (a refused credential among them); a rejected
+        # non-fast-forward is 1 and needs no credential advice.
+        if returncode == 128 and os.environ.get("GIT_TERMINAL_PROMPT") == "0":
             message += f"\n{NO_TERMINAL_PUSH_HINT}"
         raise GitError(message)
 

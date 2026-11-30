@@ -73,7 +73,7 @@ def test_enable_records_the_login_path_so_actions_find_the_users_tools(
     ~/.local/bin. Values are escaped for systemd's quoting and % specifiers."""
     from jailbee.web.service import WEB_SERVICE, enable
 
-    monkeypatch.setenv("PATH", '/home/u/.local/bin:/opt/my tools/bin:/x%y:/q"z')
+    monkeypatch.setenv("PATH", '/home/u/.local/bin:/opt/my tools/bin:/x%y:/q"z:/b\\s')
     mocker.patch("shutil.which", return_value="/usr/local/bin/jailbee")
     mocker.patch("subprocess.run")
 
@@ -81,7 +81,7 @@ def test_enable_records_the_login_path_so_actions_find_the_users_tools(
 
     unit = (web_home / ".config" / "systemd" / "user" / WEB_SERVICE).read_text()
     lines = [line for line in unit.splitlines() if line.startswith("Environment=")]
-    assert lines == ['Environment="PATH=/home/u/.local/bin:/opt/my tools/bin:/x%%y:/q\\"z"']
+    assert lines == ['Environment="PATH=/home/u/.local/bin:/opt/my tools/bin:/x%%y:/q\\"z:/b\\\\s"']
     service = unit.index("[Service]")
     assert unit.index(lines[0]) > service
 
