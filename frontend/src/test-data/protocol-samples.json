@@ -95,6 +95,40 @@
      "label": "PR"
     },
     {
+     "icon": "lifecycle",
+     "items": [
+      {
+       "danger": false,
+       "icon": "restart",
+       "id": "Restart",
+       "label": "Restart",
+       "section": ""
+      },
+      {
+       "danger": false,
+       "icon": "restart",
+       "id": "Restart with…",
+       "label": "Restart with…",
+       "section": ""
+      },
+      {
+       "danger": false,
+       "icon": "stop",
+       "id": "Stop",
+       "label": "Stop",
+       "section": ""
+      },
+      {
+       "danger": true,
+       "icon": "destroy",
+       "id": "Destroy",
+       "label": "Destroy",
+       "section": ""
+      }
+     ],
+     "label": "Lifecycle"
+    },
+    {
      "icon": "network",
      "items": [
       {
@@ -184,34 +218,6 @@
      "id": "Agent for this container…",
      "label": "Agent for this container…",
      "section": "More/Settings"
-    },
-    {
-     "danger": false,
-     "icon": "restart",
-     "id": "Restart",
-     "label": "Restart",
-     "section": "Lifecycle"
-    },
-    {
-     "danger": false,
-     "icon": "restart",
-     "id": "Restart with…",
-     "label": "Restart with…",
-     "section": "Lifecycle"
-    },
-    {
-     "danger": false,
-     "icon": "stop",
-     "id": "Stop",
-     "label": "Stop",
-     "section": "Lifecycle"
-    },
-    {
-     "danger": true,
-     "icon": "destroy",
-     "id": "Destroy",
-     "label": "Destroy",
-     "section": "Lifecycle"
     }
    ]
   },
