@@ -10,6 +10,12 @@ before editing `## Unreleased`.
 
 ### Added
 
+- The web dashboard's e-ink theme now also turns on the e-ink display profile, so
+  page turns work without animation on a device (such as a Boox) whose volume
+  keys send PageUp/PageDown; under that profile only the light and e-ink themes
+  are offered, and a stored dark theme becomes e-ink. Settings gains a read-only
+  row with the last key's `key` and `code`, to check what a device's buttons send
+  ([#197](https://github.com/VRTFinland/jailbee/issues/197)).
 - `jailbee git fetch`, `checkout`, `pull` and `merge`, and the orchestration
   import, warn when an incoming superproject commit records a submodule commit
   the host does not hold on a ref — typically one rebased or amended after the

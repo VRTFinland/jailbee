@@ -207,7 +207,12 @@ use that `tokens.css` does not define.
 
 The theme (`light`, `dark`, `eink`) sets colours; the display profile
 (`normal`, `eink`) sets behaviour. Each is chosen on its own: light theme with
-the e-ink profile is valid.
+the e-ink profile is valid. One coupling (`settings.ts`): choosing the e-ink
+theme turns the e-ink profile on, and under the e-ink profile a dark (or auto)
+theme becomes the e-ink theme and only light and e-ink are offered; returning
+the profile to normal leaves the theme alone. An e-ink page is paper-coloured
+to the bottom of the viewport: a rule that paints the root must be scoped to
+the element it means, never a bare `:global([data-…])`.
 
 The e-ink theme is black on white: no greys for text, no tints, no state
 layers, black `--md-hairline` borders, underlined links. Shape, type, spacing and hit targets

@@ -101,7 +101,8 @@ The colours and typography a dashboard frontend is drawn with.
 
 **Display profile**:
 How the web dashboard behaves for one kind of screen — normal or e-ink —
-independently of its theme.
+independently of its theme, except that choosing the e-ink theme also turns
+on the e-ink profile and the e-ink profile has no dark theme.
 _Avoid_: e-ink mode, e-ink theme (for the behaviour)
 
 **Design token**:

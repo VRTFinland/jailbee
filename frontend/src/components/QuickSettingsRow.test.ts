@@ -31,7 +31,7 @@ describe('quick settings row', () => {
         updateSettings({theme: 'auto', palette: 'jailbee'})
         startSettings()
         const wrapper = await open('session')
-        for (const [current, next] of [['auto', 'light'], ['light', 'dark'], ['dark', 'auto'], ['eink', 'auto']] as const) {
+        for (const [current, next] of [['auto', 'light'], ['light', 'dark'], ['dark', 'auto']] as const) {
             updateSettings({theme: current})
             await flushPromises()
             const button = wrapper.get(`[aria-label="Theme: ${current}. Switch to ${next}"]`)
@@ -45,6 +45,16 @@ describe('quick settings row', () => {
         expect(document.documentElement.dataset.palette).toBe('blue')
         reloadSettings()
         expect(settings.palette).toBe('blue')
+    })
+    it('cycles only light and e-ink under the e-ink profile', async () => {
+        updateSettings({theme: 'light', displayProfile: 'eink'})
+        const wrapper = await open('session')
+        await wrapper.get('[aria-label="Theme: light. Switch to eink"]').trigger('click')
+        expect(settings.theme).toBe('eink')
+        await flushPromises()
+        await wrapper.get('[aria-label="Theme: eink. Switch to light"]').trigger('click')
+        expect(settings.theme).toBe('light')
+        expect(settings.displayProfile).toBe('eink')
     })
     it('steps interface scale within the supported limits', async () => {
         updateSettings({interfaceScale: 80})

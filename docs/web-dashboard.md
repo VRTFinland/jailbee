@@ -1000,8 +1000,14 @@ with whole-row pages, up/down buttons, PageUp/PageDown and **n**/**m**.
 
 Font sizes, interface scale, theme, palette, follow, show thinking, agent context,
 device name and log out live in Settings. Theme **Auto** follows the device's
-colour scheme, including changes while the page is open. Theme, palette and display
-profile remain independent; E-ink ignores palette selection. Interface scale applies
+colour scheme, including changes while the page is open. Palette stays independent
+of theme and display profile; E-ink ignores palette selection. Choosing the E-ink
+theme also selects the E-ink display profile (page turns without animation, so a
+device whose volume keys send PageUp/PageDown turns pages), and under that profile
+only Light and E-ink are offered; Light with the E-ink profile stays valid and
+switching the profile back to Normal leaves the theme. Settings also shows the key
+and code of the last key pressed (kept in memory only) so a device's hardware
+buttons can be checked. Interface scale applies
 to the whole UI independently of the existing text-size settings, with text inputs
 kept at an effective minimum of 16px on coarse pointers. Quick settings also offers
 one-tap theme cycling (Auto, Light, Dark), palette cycling and smaller/larger scale

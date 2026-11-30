@@ -25,7 +25,11 @@ import {activityParts, notificationRows, notificationSummary, questionsText, typ
 import NotificationMark, {type NotificationMarkKind} from "./ui/NotificationMark.vue"
 import {cardStatus} from "./ui/status"
 
-const nextTheme = computed<Theme>(() => settings.theme === 'auto' ? 'light' : settings.theme === 'light' ? 'dark' : 'auto')
+const nextTheme = computed<Theme>(() => {
+    // The e-ink profile offers light and e-ink only; the toggle never picks the e-ink theme otherwise.
+    if (settings.displayProfile === "eink") return settings.theme === "light" ? "eink" : "light"
+    return settings.theme === 'auto' ? 'light' : settings.theme === 'light' ? 'dark' : 'auto'
+})
 const nextPalette = computed(() => PALETTES[(PALETTES.indexOf(settings.palette) + 1) % PALETTES.length]!)
 const scaleIndex = computed(() => INTERFACE_SCALES.indexOf(settings.interfaceScale))
 function stepScale(direction: -1 | 1) {
