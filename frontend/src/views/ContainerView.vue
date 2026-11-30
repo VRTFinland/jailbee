@@ -60,11 +60,15 @@ const newSession = computed(() => live.value?.new_session ?? null)
 const newSessionLabel = computed(() => newSession.value?.effective ? `New session (${newSession.value.effective})` : "New session")
 const otherAgents = computed(() => (newSession.value?.agents ?? []).map(agent => ({value: agent, label: `New session with ${agent}`})))
 function openSession(agent: string | null = null) {
-    void startSession({agent}, live.value?.sessions ?? [])
+    void startSession({agent})
 }
-/** Resume an ended session with the container's effective agent. */
+/** Whether Resume reopens `session`: an ended session of an agent the server can resume. */
+function canResume(session: ContainerSession): boolean {
+    return !session.live && (newSession.value?.resumable ?? []).includes(session.agent)
+}
+/** Resume an ended session with the agent that recorded it. */
 function resumeSession(session: ContainerSession) {
-    void startSession({sessionId: session.session_id}, live.value?.sessions ?? [])
+    void startSession({agent: session.agent, sessionId: session.session_id})
 }
 const error = ref<string | null>(null)
 /** Live sessions first: they come from the snapshot and render at once. The
@@ -214,9 +218,9 @@ watch([name, historyPage, historyQuery, liveOnly], async ([selected, page, query
                     class="session" :data-live="s.live" :link-label="sessionLinkLabel(s)" wrap
                     :to="{name: 'session', params: {prefix: live.repo, agent: s.agent, sessionId: s.session_id}}">
                     <template #title><span class="title">{{ s.title || "Untitled session" }}</span></template>
-                    <template #trailing v-if="sessionStatus(s) || (newSession && !s.live)">
+                    <template #trailing v-if="sessionStatus(s) || canResume(s)">
                         <StatusChip v-if="sessionStatus(s)" v-bind="sessionStatus(s)!" />
-                        <IconButton v-if="newSession && !s.live" icon="history" :label="`Resume ${s.title || 'Untitled session'}`" :disabled="starting" @click="resumeSession(s)" />
+                        <IconButton v-if="canResume(s)" icon="history" :label="`Resume ${s.title || 'Untitled session'}`" :disabled="starting" @click="resumeSession(s)" />
                     </template>
                     <template #secondary>
                         <span class="meta">

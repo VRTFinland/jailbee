@@ -100,6 +100,8 @@ def test_new_session_with_an_agent_passes_it_on() -> None:
         assert factory.only.runs[0].argv == ["agent", "open", "alpha-one", "--agent", "claude-jb"]
 
 
+RES = ["claude"]
+"""Session agents Resume reopens: those with resume arguments the server can open."""
 UNAVAILABLE = "Container unavailable, stopped or outside repository scope"
 
 
@@ -157,21 +159,37 @@ def test_new_session_is_refused_where_the_web_policy_disallows_it(
 def test_the_sessions_list_offers_new_session_with_the_effective_agent_first() -> None:
     with opened() as (client, _ws, _factory, _deps):
         view = client.get("/api/containers/alpha-one/sessions").json()
-        assert view["new_session"] == {"effective": "claude", "agents": ["claude-jb"]}
+        assert view["new_session"] == {
+            "effective": "claude",
+            "agents": ["claude-jb"],
+            "resumable": ["claude"],
+        }
 
 
 @pytest.mark.parametrize(
     "runner,profiles,expected",
     [
-        ("grok/sonnet", ("grok",), {"effective": "claude-jb", "agents": ["claude"]}),
+        (
+            "grok/sonnet",
+            ("grok",),
+            {"effective": "claude-jb", "agents": ["claude"], "resumable": RES},
+        ),
         (
             "(grok)",
             ("grok",),
-            {"effective": "claude-jb", "agents": ["claude"]},
+            {"effective": "claude-jb", "agents": ["claude"], "resumable": RES},
         ),  # litellm.autostart
-        ("(claude)", (), {"effective": "claude", "agents": []}),  # no LiteLLM, no claude-jb
-        ("(codex)", ("grok",), {"effective": "codex", "agents": ["claude", "claude-jb"]}),
-        (None, (), {"effective": None, "agents": ["claude"]}),
+        (
+            "(claude)",
+            (),
+            {"effective": "claude", "agents": [], "resumable": RES},
+        ),  # no LiteLLM, no claude-jb
+        (
+            "(codex)",
+            ("grok",),
+            {"effective": "codex", "agents": ["claude", "claude-jb"], "resumable": RES},
+        ),
+        (None, (), {"effective": None, "agents": ["claude"], "resumable": RES}),
     ],
 )
 def test_new_session_names_the_containers_effective_agent(

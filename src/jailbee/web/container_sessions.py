@@ -69,11 +69,13 @@ class ContainerSessionView(BaseModel):
 
 class NewSessionOptions(BaseModel):
     """What "New session" starts: the container's ``effective`` agent (None when
-    unknown) and the other ``agents`` its menu offers."""
+    unknown) and the other ``agents`` its menu offers. ``resumable`` names the
+    session agents Resume reopens (sent back as the request's agent)."""
 
     model_config = ConfigDict(frozen=True)
     effective: str | None
     agents: list[str]
+    resumable: list[str] = []
 
 
 class ContainerSessionListView(BaseModel):

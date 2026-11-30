@@ -2,7 +2,7 @@ import {onBeforeUnmount, ref} from "vue"
 import {useRouter} from "vue-router"
 import {apiFetch} from "../api"
 import {useDashboard} from "../dashboard"
-import type {ContainerSession, ContainerSessionList} from "../protocol"
+import type {ContainerSessionList} from "../protocol"
 
 /** How often the container's live sessions are read while a started agent comes up. */
 export const SESSION_POLL_MS = 1500
@@ -15,9 +15,11 @@ const key = (s: {agent: string; session_id: string}) => `${s.agent}/${s.session_
  * New session and Resume in one container: send the request, then wait for
  * the session to be live in the container's sessions and open it.
  *
- * A New session is the first live session that was not live before; a Resume
- * is the resumed id, or a new one if the agent gave the resumed session a
- * fresh id. A refused request or a failed run ends the wait with a notice.
+ * A New session is the first live session that was not live just before the
+ * request was sent (read then, not at page load, so a session that went live
+ * meanwhile is not taken for it); a Resume is the resumed id, or a new one if
+ * the agent gave the resumed session a fresh id. A refused request or a failed
+ * run ends the wait with a notice.
  */
 export function useAgentSessionStart(container: () => string) {
     const dashboard = useDashboard()
@@ -27,11 +29,12 @@ export function useAgentSessionStart(container: () => string) {
     let generation = 0
     onBeforeUnmount(() => { generation++ })
 
-    async function start(options: {agent?: string | null; sessionId?: string | null}, liveBefore: ContainerSession[]) {
+    const sessionsOf = (name: string) => apiFetch<ContainerSessionList>(`/api/containers/${encodeURIComponent(name)}/sessions`)
+
+    async function start(options: {agent?: string | null; sessionId?: string | null}) {
         if (!dashboard) return
         const current = ++generation
         const name = container()
-        const before = new Set(liveBefore.filter(s => s.live).map(key))
         notice.value = null
         starting.value = true
         const finish = (message: string | null) => {
@@ -39,6 +42,13 @@ export function useAgentSessionStart(container: () => string) {
             starting.value = false
             notice.value = message
         }
+        let before: Set<string>
+        try {
+            before = new Set((await sessionsOf(name)).sessions.filter(s => s.live).map(key))
+        } catch {
+            return finish("Could not read the container's sessions; nothing was started. Try again.")
+        }
+        if (current !== generation) return
         const reply = await dashboard.openAgentSession(name, options.agent ?? null, options.sessionId ?? null)
         if (current !== generation) return
         if ("reason" in reply) return finish(reply.reason)
@@ -48,7 +58,7 @@ export function useAgentSessionStart(container: () => string) {
             if (current !== generation) return
             let list: ContainerSessionList
             try {
-                list = await apiFetch<ContainerSessionList>(`/api/containers/${encodeURIComponent(name)}/sessions`)
+                list = await sessionsOf(name)
             } catch {
                 continue
             }

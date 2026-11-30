@@ -268,10 +268,12 @@ export interface ContainerSession {
     models: string[]
 }
 
-/** What New session starts: the container's effective agent and the other agents its menu offers. */
+/** What New session starts: the container's effective agent and the other agents its menu offers.
+ * `resumable` names the session agents Resume reopens (sent back as the request's agent). */
 export interface NewSessionOptions {
     effective: string | null
     agents: string[]
+    resumable: string[]
 }
 
 export interface ContainerSessionList {

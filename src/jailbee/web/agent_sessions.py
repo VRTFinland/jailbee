@@ -98,7 +98,23 @@ def new_session_options(ctx: WebContext, name: str) -> NewSessionOptions | None:
     return NewSessionOptions(
         effective=effective,
         agents=[a for a in offered if a != effective],
+        resumable=[a for a in offered if _resumes(a)],
     )
+
+
+def _resumes(agent: str) -> bool:
+    """Whether sessions recorded under ``agent`` reopen with that runner: it is
+    a session agent (an adapter) with resume arguments `agent open` passes on."""
+    from jailbee.accounts.adapters.base import get_adapter
+
+    try:
+        return get_adapter(agent).resume_args(_PROBE_ID) is not None
+    except KeyError:
+        return False
+
+
+_PROBE_ID = "00000000-0000-4000-8000-000000000000"
+"""A well-formed session id, to ask an adapter whether it resumes at all."""
 
 
 def open_agent_session(

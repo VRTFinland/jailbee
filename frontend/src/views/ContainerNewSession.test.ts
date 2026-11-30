@@ -20,14 +20,14 @@ const running: ContainerSession = {session_id: "s-live", agent: "claude", live: 
 const ended: ContainerSession = {session_id: "s-past", agent: "claude", live: false, title: "Earlier work", last_activity: "2026-10-30T10:00:00Z", models: []}
 const started: ContainerSession = {session_id: "s-new", agent: "claude", live: true, title: "", last_activity: null, models: []}
 
-const offered = {effective: "claude", agents: ["claude-jb"]}
+const offered = {effective: "claude", agents: ["claude-jb"], resumable: ["claude"]}
 
 /** The live list answers `lists` in turn (the last one repeats); history is fixed. */
-function serve(lists: ContainerSessionList[]) {
+function serve(lists: ContainerSessionList[], history: ContainerSession[] = [ended]) {
     let calls = 0
     return vi.fn<typeof fetch>(async (input) => {
         const url = String(input)
-        if (url.includes("/sessions/history?")) return json(200, {container: "alpha-1", repo: "alpha", sessions: [ended], total: 1, limit: 20, offset: 0})
+        if (url.includes("/sessions/history?")) return json(200, {container: "alpha-1", repo: "alpha", sessions: history, total: history.length, limit: 20, offset: 0})
         return json(200, lists[Math.min(calls++, lists.length - 1)])
     })
 }
@@ -86,6 +86,27 @@ describe("ContainerView New session", () => {
         wrapper.unmount()
     })
 
+    it("does not open a session that went live after the page loaded but before the click", async () => {
+        // Autostart or another tab started `s-other` while this page was open:
+        // it is live by the time New session is clicked, so it is not the new one.
+        const other: ContainerSession = {session_id: "s-other", agent: "claude", live: true, title: "", last_activity: null, models: []}
+        const {wrapper, router, opens, answer} = await mountView(serve([
+            list([running]),
+            list([other, running]),
+            list([other, running]),
+            list([started, other, running]),
+        ]))
+        await wrapper.get('[aria-label="New session (claude)"]').trigger("click")
+        await flushPromises()
+        vi.useFakeTimers()
+        answer({type: "action_started", request_id: opens()[0]!.request_id, entry_id: 9})
+        await vi.advanceTimersByTimeAsync(10_000)
+        vi.useRealTimers()
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe("/repos/alpha/sessions/claude/s-new")
+        wrapper.unmount()
+    })
+
     it("starts another agent from its menu", async () => {
         const {wrapper, opens} = await mountView(serve([list([running])]))
         await wrapper.get('[aria-label="New session with another agent"]').trigger("click")
@@ -119,6 +140,14 @@ describe("ContainerView Resume", () => {
         wrapper.unmount()
     })
 
+    it("is offered only on sessions of an agent the server can resume", async () => {
+        const foreign: ContainerSession = {session_id: "s-codex", agent: "codex", live: false, title: "Codex work", last_activity: "2026-10-29T10:00:00Z", models: []}
+        const {wrapper} = await mountView(serve([list([running])], [ended, foreign]))
+        expect(wrapper.find('[aria-label="Resume Earlier work"]').exists()).toBe(true)
+        expect(wrapper.find('[aria-label="Resume Codex work"]').exists()).toBe(false)
+        wrapper.unmount()
+    })
+
     it("is not offered where New session is not", async () => {
         const {wrapper} = await mountView(serve([list([running], null)]))
         expect(wrapper.find('[aria-label^="Resume"]').exists()).toBe(false)
@@ -131,7 +160,7 @@ describe("ContainerView Resume", () => {
         await wrapper.get('[aria-label="Resume Earlier work"]').trigger("click")
         await flushPromises()
         expect(opens()).toHaveLength(1)
-        expect(opens()[0]).toMatchObject({container: "alpha-1", session_id: "s-past"})
+        expect(opens()[0]).toMatchObject({container: "alpha-1", agent: "claude", session_id: "s-past"})
         vi.useFakeTimers()
         answer({type: "action_started", request_id: opens()[0]!.request_id, entry_id: 8})
         await vi.advanceTimersByTimeAsync(10_000)
