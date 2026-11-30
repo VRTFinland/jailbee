@@ -5,6 +5,16 @@ for this suite. The latter builds the production app, type-checks the suite
 and drives a fresh real dashboard server in the installed Chrome. No live
 Incus or agent is needed. Dependencies belong to the `e2e` uv group.
 
+A test belongs here only when it needs a real browser or server: layout
+geometry, computed CSS, scrolling, the real WebSocket and HTTP contract, the
+service worker, media. Rendering, component state, keyboard handling and a
+server message turned into DOM belong in Vitest. There,
+`frontend/src/test-harness.ts` mounts the whole app over a fake socket and a
+fetch router, `test-builders.ts` builds protocol messages, and `test-data/`
+holds server output recorded by `tests/web_samples.py` (the transcript corpus,
+rendered answer scenarios, builder samples). `tests/test_web_samples.py` fails
+while that recording is stale; `uv run python -m tests.web_samples` renews it.
+
 ## Tiers
 
 `make web-e2e` is the everyday tier: every test except the whole

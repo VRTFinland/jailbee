@@ -12,7 +12,7 @@ import pytest
 from playwright.sync_api import Page, Route, WebSocketRoute, expect
 
 from tests_e2e.server import E2EServer
-from tests_e2e.test_answer_panel import open_questions
+from tests_e2e.test_answer_panel import open_questions, wait_for_chat_ready
 
 
 def intercept_socket(
@@ -46,36 +46,9 @@ def intercept_socket(
 
     page.route_web_socket("**/api/ws", connect)
     page.reload()
-    page.wait_for_function("() => document.querySelector('textarea')")
+    # Closing the socket before chat availability arrives would leave Send disabled.
+    wait_for_chat_ready(page)
     return connections
-
-
-@pytest.mark.parametrize("finish", ["remove", "send"])
-def test_protocol_update_preserves_attachment_only_draft(
-    page: Page,
-    make_server: Callable[..., E2EServer],
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    finish: str,
-) -> None:
-    open_questions(page, make_server, tmp_path, monkeypatch)
-    connections = intercept_socket(page)
-    page.get_by_role("button", name="Write message").click()
-    page.locator('input[type="file"]').set_input_files(
-        {"name": "draft.txt", "mimeType": "text/plain", "buffer": b"unsent attachment"}
-    )
-    expect(page.get_by_role("button", name="Remove draft.txt")).to_be_visible()
-    page.evaluate("window.reviewPageIdentity = 1")
-    connections[-1][0].close(code=4002, reason="protocol updated")
-    expect(page.get_by_role("status").filter(has_text="A new version is ready")).to_be_visible()
-    assert page.evaluate("window.reviewPageIdentity") == 1
-    expect(page.get_by_role("textbox", name="Message agent")).to_have_value("")
-    if finish == "remove":
-        page.get_by_role("button", name="Remove draft.txt").click()
-    else:
-        page.route("**/messages", lambda route: route.fulfill(json={"code": "delivered"}))
-        page.get_by_role("button", name="Send message", exact=True).click()
-    page.wait_for_function("() => typeof window.reviewPageIdentity === 'undefined'")
 
 
 @pytest.mark.parametrize("width", [390, 1280])

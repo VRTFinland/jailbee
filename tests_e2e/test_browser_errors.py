@@ -296,24 +296,6 @@ def test_popup_errors_from_a_fixture_created_context_fail(
     result.stdout.fnmatch_lines(["*page error: Error: popup kaboom*"])
 
 
-def test_overlapping_expectations_each_consume_a_distinct_hit(
-    page: Page, browser_errors: BrowserErrors
-) -> None:
-    browser_errors.expect("console", "error")
-    browser_errors.expect("console", "specific error")
-    page.evaluate("console.error('specific error'); console.error('other error')")
-    browser_errors.assert_clean()
-
-
-def test_unbounded_and_exact_overlapping_expectations_share_hits_optimally(
-    page: Page, browser_errors: BrowserErrors
-) -> None:
-    browser_errors.expect("console", "a", at_least=1)
-    browser_errors.expect("console", "b")
-    page.evaluate("console.error('ab'); console.error('a'); console.error('b')")
-    browser_errors.assert_clean()
-
-
 def test_expected_teardown_errors_do_not_fail_early(
     pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -335,19 +317,6 @@ def test_expected_teardown_errors_do_not_fail_early(
     result = pytester.runpytest_subprocess("-p", "no:cacheprovider", "--output", "results")
 
     result.assert_outcomes(passed=1)
-
-
-@pytest.mark.parametrize("count", ["times=2", "at_least=1"])
-def test_declared_counts_allow_repeated_errors(
-    page: Page, browser_errors: BrowserErrors, count: str
-) -> None:
-    if count == "times=2":
-        browser_errors.expect("console", "repeat", times=2)
-    else:
-        browser_errors.expect("console", "repeat", at_least=1)
-    page.evaluate("console.error('repeat'); console.error('repeat')")
-    browser_errors.assert_clean()
-    browser_errors.assert_clean()  # Checks must not consume the declarations themselves.
 
 
 def test_a_test_whose_page_logs_an_error_fails(

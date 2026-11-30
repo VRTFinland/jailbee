@@ -72,6 +72,18 @@ afterEach(() => {
 })
 
 describe("App", () => {
+    it('announces a held build update while a draft keeps the page', async () => {
+        const {updateReady} = await import('./reloadDrafts')
+        setToken('tok')
+        const {wrapper} = await mountAt('/')
+        expect(wrapper.find('[role="status"].outdated').exists()).toBe(false)
+        updateReady.value = true
+        try {
+            await flushPromises()
+            expect(wrapper.get('[role="status"].outdated').text()).toBe('A new version is ready; it will load when your draft is sent or cleared.')
+        } finally { updateReady.value = false }
+    })
+
     it('delivers persisted enabled notifications and closes them when login ends', async () => {
         setToken('tok')
         vi.stubGlobal('isSecureContext', true)

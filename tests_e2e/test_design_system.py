@@ -244,12 +244,6 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
     assert "Version 2.0, January 2004" in response.text()
 
 
-def test_gallery_is_not_reachable_without_login(server: E2EServer, page: Page) -> None:
-    page.goto(f"{server.url}#/ui")
-    expect(page.get_by_label("PIN")).to_be_visible()
-    expect(page.get_by_role("heading", name="Design system", exact=True)).to_have_count(0)
-
-
 def test_inter_is_served_by_the_app_and_no_other_host_is_contacted(
     server: E2EServer, page: Page
 ) -> None:

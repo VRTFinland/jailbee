@@ -157,9 +157,11 @@ function counts(rows: ContainerRow[]) {
     <p v-if="showFilterNotice && settings.containerFilter !== 'all'" class="filter-notice muted" role="status">Showing: {{ settings.containerFilter === 'active' ? 'Active' : 'Running' }} · <Button variant="text" @click="updateSettings({containerFilter: 'all'})">show all</Button></p>
     <p v-if="repos.length === 0" class="muted">{{ settings.containerFilter === 'all' ? 'No repositories.' : 'No matching containers.' }}</p>
     <section v-for="repo in repos" :key="repo.prefix" class="repo" :data-repo="repo.prefix">
-        <h2 v-if="showHeadings" class="repo-heading">
-            <router-link :to="{name: 'repo', params: {prefix: repo.prefix}}">{{ repo.prefix }}</router-link>
-            <RepoCounts v-bind="counts(repo.containers)" />
+        <h2 v-if="showHeadings" class="repo-heading" :class="{live: !!dashboard}">
+            <span class="repo-title">
+                <router-link :to="{name: 'repo', params: {prefix: repo.prefix}}">{{ repo.prefix }}</router-link>
+                <RepoCounts v-bind="counts(repo.containers)" />
+            </span>
             <Menu v-if="dashboard && !dashboard.state.actionsDisabled && repoItems(repo.prefix).length" :label="`Actions for repository ${repo.prefix}`" :items="repoItems(repo.prefix)" @select="dashboard.runMenuItem($event)">
                 <template #trigger><IconButton icon="menu" :label="`Actions for repository ${repo.prefix}`" /></template>
             </Menu>
@@ -198,7 +200,14 @@ function counts(rows: ContainerRow[]) {
     margin: 0 0 var(--md-space-8);
     color: var(--md-on-surface-variant);
 }
-.repo-heading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--md-space-12); }
+.repo-heading { display: flex; align-items: center; gap: var(--md-space-12); }
+/* The name and counts wrap among themselves; the actions button stays on their
+   line, so it never adds a line of its own when it arrives. */
+.repo-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--md-space-12); min-width: 0; }
+.repo-title a { overflow-wrap: anywhere; }
+/* Reserve the actions button's height before the menus arrive, which can take
+   seconds: a heading growing then shifts every card under an e-ink page turn. */
+.repo-heading.live { min-height: var(--md-target-min); }
 .repo-heading a { color: inherit; text-decoration: none; }
 .repo-heading a:hover { text-decoration: underline; }
 .muted { color: var(--md-on-surface-variant); }

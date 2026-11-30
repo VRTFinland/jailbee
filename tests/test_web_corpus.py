@@ -889,3 +889,27 @@ def test_host_identity_takes_only_identifying_account_values(
     assert "admin" not in identity.secrets
     assert "stripe_subscription" not in identity.secrets
     assert find_leaks("the administrator role", identity) == []
+
+
+def test_the_manifest_names_every_recorded_transcript() -> None:
+    """A recording the manifest misses would silently go unwalked (the e2e walks
+    in `tests_e2e/test_corpus.py` are parametrised from the manifest)."""
+    sessions = _manifest()["sessions"]
+    project = CORPUS_DIR / "projects" / TOY_PROJECT
+    assert list(project.glob("*.jsonl")), f"no recorded transcripts in {project}"
+    assert {p.stem for p in project.glob("*.jsonl")} == {s["session_id"] for s in sessions}
+    assert {p.stem.removeprefix("agent-") for p in project.glob("*/subagents/*.jsonl")} == {
+        a["agent_id"] for s in sessions for a in s["subagents"]
+    }
+
+
+def test_every_shape_the_walks_depend_on_was_recorded() -> None:
+    """An empty parameter list would skip its e2e walk instead of failing it."""
+    sessions = _manifest()["sessions"]
+    shapes = {shape for s in sessions for shape in s["shapes"]}
+    assert sessions
+    assert any("tool_call" in s["shapes"] for s in sessions)
+    assert any("thinking" in s["shapes"] for s in sessions)
+    assert any(s["subagents"] for s in sessions)
+    assert shapes & {"compaction", "interrupted"}
+    assert {"tool_error", "long_output"} <= shapes

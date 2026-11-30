@@ -1,4 +1,8 @@
-"""Non-security-key login paths through the real server and browser app."""
+"""Non-security-key login paths through the real server and browser app.
+
+A failed logout's retry and history entry (SettingsView.test.ts) and the
+login redirect of a protected route (router.test.ts) are Vitest cases.
+"""
 
 from __future__ import annotations
 
@@ -84,7 +88,9 @@ def test_authenticator_code_signs_in(make_server: Callable[..., E2EServer], page
     expect(page.get_by_text("No repositories.")).to_be_visible()
 
 
-@pytest.mark.parametrize("link_state", ["fresh", "used", "expired"])
+# An expired link gets the same 401 as a used one; its server-side expiry is
+# tests/test_web_login_link.py "test_an_expired_link_is_rejected".
+@pytest.mark.parametrize("link_state", ["fresh", "used"])
 def test_one_time_link_signs_in_only_while_fresh(
     make_server: Callable[..., E2EServer],
     page: Page,
@@ -103,8 +109,6 @@ def test_one_time_link_signs_in_only_while_fresh(
         reveal_setting(page, "button", "Log out")
         page.get_by_role("button", name="Log out").click()
         expect(page.get_by_role("button", name="Log in", exact=True)).to_be_visible()
-    elif link_state == "expired":
-        clock.advance(timedelta(seconds=61))
 
     if link_state != "fresh":
         browser_errors.expect(
@@ -199,31 +203,6 @@ def test_logout_returns_to_login_and_invalidates_the_old_token(
     expect(page).to_have_url(server.url + "/#/login")
 
 
-def test_drawer_logout_failure_can_be_retried_without_a_stale_history_entry(
-    server: E2EServer, page: Page, browser_errors: BrowserErrors
-) -> None:
-    log_in_with_pin(page, server.url, server.pin.current)
-    open_settings_overlay(page)
-    browser_errors.expect(
-        "console", "Failed to load resource: the server responded with a status of 503"
-    )
-    page.route(
-        "**/api/logout", lambda route: route.fulfill(status=503, json={"error": "unavailable"})
-    )
-    drawer = page.get_by_role("dialog", name="Settings", exact=True)
-    drawer.get_by_role("button", name="Log out", exact=True).click()
-    expect(drawer.get_by_role("alert")).to_have_text("Could not log out. Please try again.")
-    expect(drawer.get_by_role("button", name="Log out", exact=True)).to_be_enabled()
-    expect(page).to_have_url(server.url + "/#/")
-    page.unroute("**/api/logout")
-    drawer.get_by_role("button", name="Log out", exact=True).click()
-    expect(page).to_have_url(server.url + "/#/login")
-    assert page.evaluate("history.state?.jailbeeSettings") is None
-    page.go_back()
-    expect(page.get_by_role("dialog", name="Settings", exact=True)).to_have_count(0)
-    expect(page.get_by_role("button", name="Log in", exact=True)).to_be_visible()
-
-
 def test_admin_revocation_closes_the_live_socket_and_returns_to_login(
     server: E2EServer, page: Page
 ) -> None:
@@ -268,13 +247,3 @@ def test_auth_disabled_opens_the_dashboard_without_a_login(
     expect(page).to_have_url(server.url + "/#/")
     expect(page.get_by_role("button", name="Log in", exact=True)).to_have_count(0)
     expect(page.get_by_label("PIN", exact=True)).to_have_count(0)
-
-
-def test_protected_route_without_a_session_redirects_to_login(
-    server: E2EServer, page: Page
-) -> None:
-    page.goto(server.url + "/#/settings")
-
-    expect(page).to_have_url(server.url + "/#/login")
-    expect(page.get_by_role("button", name="Log in", exact=True)).to_be_visible()
-    expect(page.get_by_role("heading", name="Settings", exact=True)).to_have_count(0)

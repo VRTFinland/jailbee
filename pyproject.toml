@@ -99,6 +99,8 @@ dev = [
     "fido2>=2.0",
     "types-markdown>=3.11.3.20261108",
     "types-pygments>=2.21.0.20261115",
+    # tests/test_e2e_image_snapshots.py exercises tests_e2e.image_snapshots, which is Pillow-only.
+    "pillow>=12.0",
 ]
 # The documentation site generator. Pinned exactly rather than floored: it is
 # 0.0.x, so any release may break the build, and an upgrade should be a commit

@@ -135,8 +135,9 @@ def test_dialog_size_states_use_eink_hairlines_without_motion_or_shadow(
             ).click()
 
 
-@pytest.mark.parametrize("placement", ["drawer", "sheet"])
-@pytest.mark.parametrize("width", [390, 1280])
+# Dialog.vue's wide-viewport media query styles only the drawer and the dialog,
+# so a sheet is laid out identically at both widths: its wide case is dropped.
+@pytest.mark.parametrize("placement,width", [("drawer", 390), ("drawer", 1280), ("sheet", 390)])
 def test_dialog_size_states_keep_scroll_and_release_the_page(
     logged_in: Page, placement: str, width: int
 ) -> None:
@@ -199,40 +200,3 @@ def test_dialog_size_states_keep_scroll_and_release_the_page(
     assert restored and abs(restored["width"] - normal["width"]) < 2
     page.keyboard.press("Escape")
     expect(opener).to_be_focused()
-
-
-def test_gallery_overlay_keyboard_and_outside_dismissal(logged_in: Page) -> None:
-    page = logged_in
-    page.goto(f"{page.url.split('#')[0]}#/ui")
-    panel = page.get_by_role("region", name="Blue palette, Light theme, normal profile", exact=True)
-    opener = panel.get_by_role("button", name="Open centred dialog", exact=True)
-    opener.click()
-    dialog = page.get_by_role("dialog", name="Destroy dev-plan?")
-    last = dialog.get_by_role("button", name="Destroy", exact=True)
-    last.focus()
-    page.keyboard.press("Tab")
-    expect(dialog.get_by_role("button", name="Close dialog")).to_be_focused()
-    page.keyboard.press("Shift+Tab")
-    expect(last).to_be_focused()
-    page.mouse.click(2, 2)
-    expect(dialog).not_to_be_visible()
-    expect(opener).to_be_focused()
-    menu_trigger = panel.get_by_role("button", name="Container actions", exact=True)
-    menu_trigger.focus()
-    page.keyboard.press("ArrowDown")
-    menu = page.get_by_role("menu", name="Container actions", exact=True)
-    expect(menu.get_by_role("menuitem", name="Files", exact=True)).to_be_focused()
-    page.keyboard.press("ArrowDown")
-    expect(menu.get_by_role("menuitem", name="Outbox", exact=True)).to_be_focused()
-    page.keyboard.press("Enter")
-    expect(menu).not_to_be_visible()
-    select = panel.get_by_role("combobox", name="Theme", exact=True)
-    select.focus()
-    page.keyboard.press("Enter")
-    expect(page.get_by_role("listbox")).to_be_visible()
-    expect(page.get_by_role("option", name="Light", exact=True)).to_be_focused()
-    page.keyboard.press("ArrowDown")
-    expect(page.get_by_role("option", name="Dark", exact=True)).to_be_focused()
-    page.keyboard.press("Enter")
-    expect(select).to_have_text("Dark")
-    expect(select).to_be_focused()

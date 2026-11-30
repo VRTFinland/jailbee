@@ -793,6 +793,55 @@ def test_terminal_64_bit_entry_ids_remain_addressable_from_javascript():
         assert entry_id not in factory.only.entries
 
 
+@pytest.mark.parametrize(
+    "disposition,value,forwarded",
+    [("answer", "renamed", "renamed"), ("cancel", "ignored", None)],
+)
+def test_answer_and_cancel_forward_the_value_or_none_to_the_source(disposition, value, forwarded):
+    from jailbee.prompt_channel import Prompt
+    from jailbee.state_service.protocol import ActionEntry, ActionQuestion
+
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "action_state")
+        entry = ActionEntry(
+            7,
+            ["restart"],
+            "/repos/alpha",
+            "alpha-one",
+            "terminal-id",
+            "none",
+            "/repos/alpha",
+            "alpha",
+            state="awaiting",
+        )
+        factory.only.entries[7] = entry
+        factory.only.questions[7] = ActionQuestion(7, 1, Prompt(1, "text", "New name?"))
+        factory.only.push(snapshot("alpha-one", seq=2))
+        wire_id = receive(ws, "action_state")["entries"][0]["entry_id"]
+        receive(ws, "action_questions")
+        send(
+            ws,
+            "answer_question",
+            entry_id=wire_id,
+            question_id=1,
+            disposition=disposition,
+            value=value,
+        )
+        send(ws, "get_action_menus")
+        receive(ws, "action_menus")
+        assert factory.only.answers == [(7, 1, forwarded)]
+
+
 def test_queue_remains_available_after_last_container_disappears():
     factory = FakeSourceFactory(initial=snapshot())
     deps = WebDeps(
@@ -1007,6 +1056,51 @@ def test_bulk_intersection_and_one_web_batch_resolve_fresh_targets():
         assert len(factory.only.batches) == 1
 
 
+def test_menu_and_bulk_resolution_runs_off_the_event_loop(mocker):
+    """Resolving menus policy-checks every leaf of every container: seconds of
+    CPU on a large dashboard. It must not run on the event loop, where it
+    would stall every other request and socket of the server meanwhile."""
+    import asyncio
+
+    from jailbee.web.actions import BrowserActions
+
+    on_loop: dict[str, bool] = {}
+
+    def spy(name):
+        original = getattr(BrowserActions, name)
+
+        def wrapper(self, *args):
+            try:
+                asyncio.get_running_loop()
+                on_loop[name] = True
+            except RuntimeError:
+                on_loop[name] = False
+            return original(self, *args)
+
+        mocker.patch.object(BrowserActions, name, wrapper)
+
+    for name in ("menus", "bulk_menu", "run_bulk"):
+        spy(name)
+    deps = WebDeps(
+        snapshot_source=FakeSourceFactory(initial=snapshot("alpha-one")),
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        assert receive(ws, "action_menus")["containers"]["alpha-one"]
+        send(ws, "get_bulk_actions", request_id="menu", targets=["alpha-one"])
+        receive(ws, "bulk_actions")
+        send(ws, "run_bulk_action", request_id="run", verb="restart", targets=["missing"])
+        receive(ws, "action_rejected")
+    assert on_loop == {"menus": False, "bulk_menu": False, "run_bulk": False}
+
+
 def test_bulk_git_runs_once_per_repository_and_routes_every_child_question_to_its_tab():
     from jailbee.prompt_channel import Prompt
     from jailbee.state_service.protocol import ActionEntry, ActionQuestion
@@ -1126,3 +1220,69 @@ def test_queue_replay_and_finishing_entry_reach_both_tabs():
             factory.only.push(snapshot("alpha-one", seq=3))
             for ws in (one, two):
                 assert receive(ws, "action_state")["entries"][0]["finished"] is True
+
+
+def test_started_runs_are_recorded_on_the_event_loop_not_in_the_worker(mocker):
+    """A run is resolved in a worker thread, but the run state the push loop
+    iterates changes only on the event loop (a worker mutating it mid-iteration
+    would raise "dictionary changed size" and drop the socket), and it is
+    recorded before the dispatch, so a question the run asks at once is routed
+    as this connection's own."""
+    import threading
+
+    from jailbee.web.actions import BrowserActions
+
+    owners: list[BrowserActions] = []
+    loop_threads: set[int] = set()
+    mutations: list[tuple[int, bool]] = []
+
+    class Runs(dict):
+        def __init__(self, source):
+            super().__init__()
+            self.source = source
+
+        def update(self, *args, **kwargs):
+            # Dispatched yet? The fake source records each run it is asked for.
+            mutations.append((threading.get_ident(), bool(self.source.runs)))
+            super().update(*args, **kwargs)
+
+    original_choosing = BrowserActions.choosing
+
+    def choosing(self):
+        loop_threads.add(threading.get_ident())
+        if not owners:
+            owners.append(self)
+            self.runs = Runs(self.ctx.hub.source)
+        original_choosing(self)
+
+    mocker.patch.object(BrowserActions, "choosing", choosing)
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
+    deps = WebDeps(
+        snapshot_source=factory,
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "question_attention", overlay="other")
+        send(ws, "get_action_menus")
+        items = receive(ws, "action_menus")["containers"]["alpha-one"]
+        restart = next(item for item in items if item["label"] == "Restart")
+        send(ws, "run_menu_item", request_id="one", item_id=restart["id"])
+        single = receive(ws, "action_started")
+        send(ws, "run_bulk_action", request_id="bulk", verb="restart", targets=["alpha-one"])
+        bulk = receive(ws, "action_started")
+    assert len(loop_threads) == 1
+    assert [thread for thread, _ in mutations] == [*loop_threads, *loop_threads]
+    # Recorded before the source was asked to run anything.
+    assert mutations[0][1] is False
+    actions = owners[0]
+    assert dict(actions.runs) == {
+        single["entry_id"]: "one",
+        **dict.fromkeys(bulk["entry_ids"], "bulk"),
+    }
+    assert actions.attention.overlay == "none"

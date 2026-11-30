@@ -21,7 +21,7 @@ FIXTURES = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "transcr
 def session_list_preferences(page: Page) -> None:
     """Keep these list/reader regression cases in their explicit all-sessions mode.
 
-    Default live filtering and shortcut navigation are covered in test_live_sessions.
+    Default live filtering and shortcut navigation are Vitest cases (RepoView, ContainerView).
     """
     page.add_init_script(
         "localStorage.setItem('jailbee.liveSessionsOnly', '0'); "
@@ -36,36 +36,6 @@ def server(make_server: Callable[..., E2EServer], tmp_path: Path) -> E2EServer:
     server = make_server(agent_homes={"work": [("claude", home)]}.get)
     server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
     return server
-
-
-@pytest.mark.parametrize("width", [390, 1440])
-def test_family_cards_match_independent_card_width(
-    server: E2EServer, logged_in: Page, width: int
-) -> None:
-    from jailbee.orchestration.view import ChildView
-
-    server.push(
-        snapshot_of(
-            repo_group(
-                "work",
-                container("work-parent"),
-                container("work-child-a", child=ChildView("work-parent", "working", (), False, ())),
-                container("work-child-b", child=ChildView("work-parent", "working", (), False, ())),
-                container("work-independent"),
-            )
-        )
-    )
-    logged_in.set_viewport_size({"width": width, "height": 900})
-    logged_in.reload()
-    cards = logged_in.locator('[data-repo="work"] [data-container]')
-    expect(cards).to_have_count(4)
-    expect(logged_in.locator("[data-family]")).to_contain_text("2 children")
-    boxes = [cards.nth(i).bounding_box() for i in range(4)]
-    assert all(box is not None for box in boxes)
-    widths = [box["width"] for box in boxes if box]
-    assert max(widths) - min(widths) < 1
-    if width == 390:
-        assert len({round(box["x"]) for box in boxes if box}) == 1
 
 
 @pytest.mark.parametrize("theme", ["light", "dark", "eink"])

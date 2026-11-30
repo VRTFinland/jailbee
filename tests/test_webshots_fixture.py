@@ -1,5 +1,7 @@
 """The web shots fixture parser validates author-facing input."""
 
+from pathlib import Path
+
 import pytest
 
 from website.shots.fixture import FixtureError
@@ -26,3 +28,17 @@ def test_web_steps_and_defaults() -> None:
 def test_invalid_web_input_names_path(raw: object, path: str) -> None:
     with pytest.raises(FixtureError, match=path):
         parse_web(raw)
+
+
+def test_missing_browser_build_explains_remedy(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from jailbee.web import assets
+    from website.shots.fixture import load_world
+    from website.webshots.runner import NullRecorder, RunOptions, run
+
+    fixture = Path(__file__).resolve().parents[1] / "website/shots/fixtures/web-home.yaml"
+    monkeypatch.setattr(assets, "default_static_dir", lambda: tmp_path / "missing")
+    with pytest.raises(ValueError, match="run make web"):
+        run(load_world(fixture), RunOptions(parse_web({"steps": []}), tmp_path), NullRecorder())

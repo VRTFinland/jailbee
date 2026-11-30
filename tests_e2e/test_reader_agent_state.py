@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-import pytest
 from playwright.sync_api import Page, expect
 
 from jailbee.agent_status import AgentSummary, SessionMark
@@ -14,15 +13,13 @@ from tests_e2e.server import E2EServer
 from tests_e2e.test_session_reading import SESSION, open_transcript
 
 
-@pytest.mark.parametrize("profile", ["normal", "eink"])
 def test_reader_state_changes_without_new_transcript_entries(
     page: Page,
     make_server: Callable[..., E2EServer],
     tmp_path: Path,
-    profile: str,
 ) -> None:
     server, _ = open_transcript(page, make_server, tmp_path)
-    page.evaluate("profile => localStorage.setItem('jailbee.displayProfile', profile)", profile)
+    page.evaluate("localStorage.setItem('jailbee.displayProfile', 'normal')")
     page.reload()
     header = page.locator(".title-bar")
 
@@ -43,10 +40,17 @@ def test_reader_state_changes_without_new_transcript_entries(
     expect(chip).to_be_visible()
     expect(chip).to_have_text("")
     expect(chip).to_have_attribute("title", "working")
-    animation = chip.locator("svg").evaluate("el => getComputedStyle(el).animationName")
-    assert (animation == "none") == (profile == "eink")
+    animation = """el => getComputedStyle(el).animationName"""
+    assert chip.locator("svg").evaluate(animation) != "none"
     page.emulate_media(reduced_motion="reduce")
-    assert chip.locator("svg").evaluate("el => getComputedStyle(el).animationName") == "none"
+    assert chip.locator("svg").evaluate(animation) == "none"
+    # The e-ink profile stills the working spinner even without reduced motion.
+    page.emulate_media(reduced_motion="no-preference")
+    page.evaluate("localStorage.setItem('jailbee.displayProfile', 'eink')")
+    page.reload()
+    push_state("busy")
+    expect(chip).to_be_visible()
+    assert chip.locator("svg").evaluate(animation) == "none"
 
     push_state("waiting")
     waiting = header.get_by_label("waiting for you", exact=True)

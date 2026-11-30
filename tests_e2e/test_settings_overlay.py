@@ -1,4 +1,8 @@
-"""Settings preserve the live reader beneath a responsive overlay."""
+"""Settings preserve the live reader beneath a responsive overlay.
+
+History (Back, Forward, one step to close) and focus return after the title
+bar is toggled are App.test.ts cases.
+"""
 
 from collections.abc import Callable
 from pathlib import Path
@@ -32,33 +36,6 @@ def test_settings_scrim_covers_floating_trigger_even_if_trigger_is_later_in_dom(
         const top = document.elementFromPoint(x, y);
         return !el.contains(top);
     }""")
-
-
-def test_browser_forward_reopens_settings_and_close_leaves_reader(logged_in: Page) -> None:
-    page = logged_in
-    url = page.url
-    open_settings_overlay(page)
-    dialog = page.get_by_role("dialog", name="Settings", exact=True)
-    page.go_back()
-    expect(dialog).to_have_count(0)
-    page.go_forward()
-    expect(dialog).to_be_visible()
-    page.get_by_role("button", name="Close settings").click()
-    expect(dialog).to_have_count(0)
-    open_settings_overlay(page)
-    page.keyboard.press("Escape")
-    expect(dialog).to_have_count(0)
-    assert page.url == url
-
-
-def test_title_bar_toggle_restores_focus_to_visible_menu(logged_in: Page) -> None:
-    page = logged_in
-    open_settings_overlay(page)
-    page.get_by_role("switch", name="Show title bar").uncheck()
-    page.get_by_role("button", name="Close settings").click()
-    expect(page.get_by_role("dialog", name="Settings", exact=True)).to_have_count(0)
-    expect(page.get_by_role("button", name="Quick settings", exact=True)).to_be_focused()
-    expect(page.locator(".title-bar")).to_have_count(0)
 
 
 def test_settings_keeps_active_follow_at_the_live_end(

@@ -59,6 +59,7 @@ describe("page turns", () => {
         fakeLayout(1750)
         const wrapper = mount(Harness, {attachTo: document.body})
         expect(wrapper.find(".page-nav").exists()).toBe(false)
+        expect(wrapper.find(".tap-zone").exists()).toBe(false)
     })
 
     it("turns pages without navigation chrome in the e-ink profile", async () => {

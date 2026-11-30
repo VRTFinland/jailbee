@@ -1,4 +1,9 @@
-"""The reader opens at the latest content; explicit message anchors take precedence."""
+"""The reader opens at the latest content; explicit message anchors take precedence.
+
+Following at the end and holding still while reading earlier content are
+SessionLive.test.ts cases ("keeps following a burst…", "leaves the scroll
+position alone when the reader was further up").
+"""
 
 from collections.abc import Callable
 from pathlib import Path
@@ -8,7 +13,7 @@ from playwright.sync_api import Page, expect
 
 from tests_e2e.flows import pause_reader_follow
 from tests_e2e.server import E2EServer
-from tests_e2e.test_session_reading import TITLE, open_transcript, record, wait_for_scroll_settled
+from tests_e2e.test_session_reading import TITLE, open_transcript, wait_for_scroll_settled
 
 
 def assert_at_transcript_end(page: Page) -> None:
@@ -75,28 +80,3 @@ def test_explicit_message_anchor_wins_over_initial_end(
     }""",
         arg=anchor,
     )
-
-
-def test_end_follows_but_reading_earlier_content_does_not_jump(
-    page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
-) -> None:
-    server, transcript = open_transcript(page, make_server, tmp_path)
-    assert_at_transcript_end(page)
-    with transcript.open("a") as stream:
-        stream.write(record(25, "assistant", "Following initial end.\n\n" * 30))
-    server.watches.open[-1].fire()
-    expect(page.get_by_text("Following initial end.", exact=True).first).to_be_attached()
-    assert_at_transcript_end(page)
-    page.mouse.move(400, 300)
-    page.mouse.wheel(0, -1500)
-    page.wait_for_function(
-        "() => document.querySelector('.transcript').getBoundingClientRect().bottom "
-        "> innerHeight + 500"
-    )
-    wait_for_scroll_settled(page)
-    position = page.evaluate("window.scrollY")
-    with transcript.open("a") as stream:
-        stream.write(record(26, "assistant", "Do not jump while reading.\n\n" * 30))
-    server.watches.open[-1].fire()
-    expect(page.get_by_text("Do not jump while reading.", exact=True).first).to_be_attached()
-    assert page.evaluate("window.scrollY") == position

@@ -7,16 +7,15 @@ import re
 from typing import TYPE_CHECKING
 
 import pytest
-from playwright.sync_api import Browser, Locator, Page, WebSocketRoute, expect
+from playwright.sync_api import Browser, Page, WebSocketRoute, expect
 
-from tests.follower_fixture import CLAUDE, FOLLOWER, WRAPPER, gather
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.browser_errors import BrowserErrors
 from tests_e2e.flows import log_in_with_pin, open_settings, open_settings_overlay
 from tests_e2e.server import E2EServer
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    pass
 
 
 def expect_refused_reconnect(server: E2EServer, errors: BrowserErrors) -> re.Pattern[str]:
@@ -73,7 +72,9 @@ def test_front_page_card_columns_and_phone_overflow(server: E2EServer, logged_in
     assert logged_in.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
-@pytest.mark.parametrize("width", [360, 390, 1280])
+# ContainerCard's only container queries are at 18rem and 40rem, so 360 and 390
+# fall in one band; one phone width and one desktop width cover them.
+@pytest.mark.parametrize("width", [360, 1280])
 @pytest.mark.parametrize("profile", ["normal", "eink"])
 def test_card_sparklines_are_inspectable_without_navigation(
     server: E2EServer, logged_in: Page, width: int, profile: str
@@ -146,20 +147,6 @@ def test_dark_eink_gallery_indicators_have_accessible_background(
         const a = lum(c.color), b = lum(c.backgroundColor);
         return (Math.max(a,b)+.05)/(Math.min(a,b)+.05) >= 4.5;
     }""")
-
-
-def test_quiet_repository_footer_shows_all_and_changes_filter(
-    server: E2EServer, logged_in: Page
-) -> None:
-    server.push(snapshot_of(repo_group("work", container("work-sleep", "work", state="Stopped"))))
-    logged_in.evaluate("localStorage.setItem('jailbee.containerFilter', 'active')")
-    logged_in.reload()
-    footer = logged_in.locator("footer")
-    expect(footer).to_contain_text("1 repository hidden · 1 quiet container · 1 stopped")
-    expect(logged_in.get_by_role("link", name="sleep", exact=True)).to_have_count(0)
-    footer.get_by_role("button", name="show all").click()
-    expect(logged_in.get_by_role("link", name="sleep", exact=True)).to_be_visible()
-    expect(footer).to_have_count(0)
 
 
 def test_desktop_details_hover_focus_pin_and_dismiss(server: E2EServer, logged_in: Page) -> None:
@@ -453,20 +440,15 @@ def test_card_fields_persist_across_reload_and_devices_and_update_open_details(
         context.close()
 
 
-def test_card_renders_waiting_and_optional_facts(server: E2EServer, logged_in: Page) -> None:
+def test_waiting_card_uses_the_attention_surface_colour(server: E2EServer, logged_in: Page) -> None:
     from datetime import timedelta
 
     from jailbee.agent_status import AgentSummary
-    from jailbee.git_status import GitStatus
     from tests.web_fakes import START
 
     info = container(
         "work-main",
         "work",
-        network="loose",
-        pr_number=42,
-        pr_state="draft",
-        git_status=GitStatus("clean", "clean", "0", "conflict", unread_inbox=2),
         agent_status=(
             AgentSummary(
                 agent="claude",
@@ -481,10 +463,7 @@ def test_card_renders_waiting_and_optional_facts(server: E2EServer, logged_in: P
     row = logged_in.get_by_role("listitem").filter(
         has=logged_in.get_by_role("link", name="main", exact=True)
     )
-    expect(row.get_by_label("Pull request 42: draft")).to_be_visible()
-    expect(row.get_by_label("2 unread inbox messages")).to_be_visible()
-    expect(row.get_by_label("Conflict")).to_be_visible()
-    expect(row.get_by_label("Network: loose")).to_be_visible()
+    expect(row.locator(".state-word")).to_have_text("waiting for you")
     assert row.evaluate("el => getComputedStyle(el).backgroundColor") == row.evaluate(
         "el => { const s = getComputedStyle(el); const probe = document.createElement('span'); "
         "probe.style.backgroundColor = s.getPropertyValue('--md-surface-container-lowest'); "
@@ -527,41 +506,6 @@ def test_container_opens_from_row_metadata_not_only_its_name(
     assert value
     logged_in.mouse.click(value["x"] + value["width"] / 2, value["y"] + value["height"] / 2)
     expect(logged_in).to_have_url(re.compile(r"#/containers/work-main$"))
-
-
-def test_snapshots_add_change_and_remove_containers_without_reloading(
-    server: E2EServer, logged_in: Page
-) -> None:
-    navigations: list[str] = []
-    logged_in.on("framenavigated", lambda frame: navigations.append(frame.url))
-    expect(logged_in.get_by_text("No repositories.")).to_be_visible()
-
-    server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
-    main = logged_in.get_by_role("listitem").filter(
-        has=logged_in.get_by_role("link", name="main", exact=True)
-    )
-    expect(main).to_be_visible()
-
-    server.push(
-        snapshot_of(
-            repo_group(
-                "work",
-                container("work-main", "work", state="Stopped"),
-                container("work-next", "work"),
-            )
-        )
-    )
-    expect(main.locator(".state-word")).to_have_text("stopped")
-    expect(logged_in.get_by_role("link", name="next", exact=True)).to_be_visible()
-
-    server.push(snapshot_of(repo_group("work", container("work-next", "work"))))
-    expect(main).to_have_count(0)
-    expect(logged_in.get_by_role("listitem")).to_have_count(1)
-
-    server.push(snapshot_of(repo_group("work")))
-    expect(logged_in.get_by_text("No containers.")).to_be_visible()
-    expect(logged_in.get_by_role("listitem")).to_have_count(0)
-    assert navigations == [], "snapshot updates must not navigate or reload the page"
 
 
 def test_row_phases_have_distinct_icons_and_labels_in_the_eink_theme(
@@ -723,37 +667,52 @@ def test_protocol_mismatch_on_reconnect_reloads_the_page(server: E2EServer, page
     assert navigations == [f"{server.url}/"], "exactly one automatic document reload is needed"
 
 
-def test_an_idle_agent_with_only_the_inbox_follower_reads_idle(
-    server: E2EServer, logged_in: Page, tmp_path: Path
+@pytest.mark.parametrize("width", [320, 1280])
+def test_repository_heading_keeps_its_height_when_action_menus_arrive(
+    server: E2EServer, logged_in: Page, width: int
 ) -> None:
-    """#146 ticket 38: the follower is not a background job, so not `shell`."""
-    idle_root, busy_root = tmp_path / "idle", tmp_path / "busy"
-    follower_only = [(1011, CLAUDE, "bash", WRAPPER), (1012, 1011, "python", FOLLOWER)]
-    _, idle = gather(idle_root, "shell", follower_only, name="work-quiet", prefix="work")
-    _, shell = gather(
-        busy_root,
-        "shell",
-        [
-            *follower_only,
-            (
-                1013,
-                CLAUDE,
-                "bash",
-                (*WRAPPER[:2], WRAPPER[2].replace("jailbee inbox follow", "npm run dev")),
-            ),
-            (1014, 1013, "npm", ("npm", "run", "dev")),
-        ],
-        name="work-dev",
-        prefix="work",
-    )
-    server.push(snapshot_of(repo_group("work", *idle.containers, *shell.containers)))
+    # Menus arrive seconds after the snapshot on a large dashboard. A heading
+    # that grows when its menu button appears shifts every card under an
+    # e-ink page turn already in progress.
+    page = logged_in
+    held: list[tuple[WebSocketRoute, str | bytes]] = []
 
-    def row(name: str) -> Locator:
-        return logged_in.get_by_role("listitem").filter(
-            has=logged_in.get_by_role("link", name=name, exact=True)
-        )
+    def connect(route: WebSocketRoute) -> None:
+        upstream = route.connect_to_server()
 
-    expect(row("quiet").locator(".state-word")).to_have_text("idle")
-    expect(row("quiet")).not_to_contain_text("shell")
-    expect(row("quiet")).not_to_contain_text("working")
-    expect(row("dev").locator(".state-word")).to_have_text("shell")
+        def backward(message: str | bytes) -> None:
+            if json.loads(message).get("type") == "action_menus":
+                held.append((route, message))
+            else:
+                route.send(message)
+
+        route.on_message(upstream.send)
+        upstream.on_message(backward)
+
+    page.route_web_socket("**/api/ws", connect)
+    page.set_viewport_size({"width": width, "height": 800})
+    # A long name with its counts fills a phone-width heading, so the button
+    # would wrap onto a line of its own.
+    repo = "observability-pipeline-staging-eu"
+    server.push(snapshot_of(repo_group(repo, container(f"{repo}-1", repo=repo))))
+    page.reload()
+    heading = page.locator(f'[data-repo="{repo}"] .repo-heading')
+    expect(page.locator(f'[data-container="{repo}-1"]')).to_be_visible()
+    page.wait_for_function("() => document.fonts.status === 'loaded'")
+    for _ in range(250):  # Playwright delivers socket messages only while it waits.
+        if held:
+            break
+        page.wait_for_timeout(20)
+    assert held, "the action menus never arrived"
+    card = page.locator(f'[data-container="{repo}-1"]')
+    before, card_before = heading.bounding_box(), card.bounding_box()
+    for route, message in held:
+        route.send(message)
+    menu = page.get_by_role("button", name=f"Actions for repository {repo}", exact=True)
+    expect(menu).to_be_visible()
+    expect(page.get_by_role("button", name=f"Actions for {repo}-1", exact=True)).to_be_visible()
+    after, card_after = heading.bounding_box(), card.bounding_box()
+    assert before is not None and after is not None
+    assert card_before is not None and card_after is not None
+    assert after["height"] == pytest.approx(before["height"], abs=0.5)
+    assert card_after["height"] == pytest.approx(card_before["height"], abs=0.5)

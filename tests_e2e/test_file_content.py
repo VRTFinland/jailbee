@@ -11,7 +11,9 @@ from tests_e2e.server import E2EServer
 from tests_e2e.test_file_drawer import open_files
 
 
-@pytest.mark.parametrize("scale", [90, 100])
+# At 90 % the reader converts zoomed rectangles into scroll offsets; 100 %
+# is the same code with a factor of 1.
+@pytest.mark.parametrize("scale", [90])
 def test_cited_line_is_visible(
     page: Page,
     make_server: Callable[..., E2EServer],

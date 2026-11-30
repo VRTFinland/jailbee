@@ -32,7 +32,7 @@ from jailbee.web import assets
 from tests.web_fakes import snapshot_of
 from tests_e2e.browser_errors import BrowserErrors
 from tests_e2e.flows import log_in_with_pin
-from tests_e2e.server import E2EServer
+from tests_e2e.server import E2EServer, stop_and_dispose
 
 expect.set_options(timeout=10_000)
 
@@ -103,18 +103,7 @@ def make_server(
         return fresh
 
     yield make
-    failures: list[Exception] = []
-    for fresh in made:
-        try:
-            fresh.stop()
-        except Exception as error:
-            failures.append(error)
-        try:
-            fresh.engine.dispose()
-        except Exception as error:
-            failures.append(error)
-    if failures:
-        raise ExceptionGroup("e2e server cleanup failed", failures)
+    stop_and_dispose(made)
 
 
 @pytest.fixture(scope="session", autouse=True)

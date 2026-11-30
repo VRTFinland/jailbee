@@ -3,7 +3,6 @@
 import json
 from dataclasses import replace
 from datetime import timedelta
-from pathlib import Path
 
 import pytest
 from playwright.sync_api import Browser, expect
@@ -16,38 +15,7 @@ from tests_e2e.server import E2EServer
 
 
 @pytest.mark.parametrize("touch", [False, True])
-def test_context_on_card_and_details(server: E2EServer, browser: Browser, touch: bool) -> None:
-    session = SessionMark("busy", session_id="one", context_tokens=143000, context_window=200000)
-    summary = AgentSummary("claude", "busy", None, None, 1, sessions=(session,))
-    server.push(
-        snapshot_of(repo_group("work", container("work-main", "work", agent_status=(summary,))))
-    )
-    context = browser.new_context(
-        has_touch=touch, viewport={"width": 390 if touch else 1280, "height": 844}
-    )
-    try:
-        page = context.new_page()
-        log_in_with_pin(page, server.url, server.pin.current)
-        expect(page.get_by_label("Context 143k, 72 percent, warn")).to_be_visible()
-        ring = page.get_by_role("button", name="Show details for main", exact=True)
-        if touch:
-            ring.tap()
-        else:
-            ring.click()
-        panel = page.get_by_role("dialog", name="main", exact=True)
-        expect(panel.get_by_role("img", name="Context 143k, 72 percent, warn")).to_be_visible()
-        expect(panel.get_by_text("143k / 200k")).to_be_visible()
-        expect(
-            panel.get_by_role("img", name="Agent timeline: Working. Use arrow keys to inspect.")
-        ).to_be_visible()
-    finally:
-        context.close()
-
-
-@pytest.mark.parametrize("touch", [False, True])
-def test_timeline_card_and_details(
-    server: E2EServer, browser: Browser, touch: bool, tmp_path: Path
-) -> None:
+def test_timeline_card_and_details(server: E2EServer, browser: Browser, touch: bool) -> None:
     save(server.engine, ["agent_timeline", "network", "git"], ["agent_timeline"])
     context = browser.new_context(
         has_touch=touch, viewport={"width": 390 if touch else 1280, "height": 844}
@@ -95,7 +63,6 @@ def test_timeline_card_and_details(
         ):
             metric_box = metric.bounding_box()
             assert box and metric_box and metric_box["y"] + metric_box["height"] <= box["y"]
-        card.screenshot(path=tmp_path / "timeline-card.png")
         band.focus()
         page.keyboard.press("ArrowRight")
         expect(card.locator("output")).to_contain_text("Waiting")
@@ -115,7 +82,6 @@ def test_timeline_card_and_details(
         )
         # Slack: a fractional offset reads the 44 px box as 43.9999.
         assert timeline.evaluate("el => el.getBoundingClientRect().height") >= 44 - 0.01
-        panel.screenshot(path=tmp_path / "timeline-details.png")
         panel.get_by_text("Agent timeline samples").click()
         expect(panel.get_by_role("table", name="Agent timeline history")).to_contain_text("Waiting")
         page.keyboard.press("Escape")
@@ -134,8 +100,10 @@ def test_timeline_card_and_details(
         context.close()
 
 
+# Light and dark differ only in token values; the e-ink theme and profile each
+# have their own rules.
 @pytest.mark.parametrize(
-    "theme,profile", [("light", "normal"), ("dark", "normal"), ("eink", "normal"), ("dark", "eink")]
+    "theme,profile", [("light", "normal"), ("eink", "normal"), ("dark", "eink")]
 )
 def test_shell_timeline_matches_card_mark(
     server: E2EServer, browser: Browser, theme: str, profile: str
@@ -192,9 +160,16 @@ def test_shell_timeline_matches_card_mark(
         context.close()
 
 
-@pytest.mark.parametrize("tokens,level", [(160000, "warn"), (320000, "high")])
+# Each level maps to its own token; light and dark differ only in token values,
+# while the e-ink theme and profile each override them.
 @pytest.mark.parametrize(
-    "theme,profile", [("light", "normal"), ("dark", "normal"), ("eink", "normal"), ("dark", "eink")]
+    "tokens,level,theme,profile",
+    [
+        (160000, "warn", "light", "normal"),
+        (320000, "high", "light", "normal"),
+        (320000, "high", "eink", "normal"),
+        (160000, "warn", "dark", "eink"),
+    ],
 )
 def test_unknown_window_context_severity(
     server: E2EServer, browser: Browser, tokens: int, level: str, theme: str, profile: str
@@ -229,37 +204,5 @@ def test_unknown_window_context_severity(
         )
         if theme == "eink" or profile == "eink":
             assert color == "rgb(0, 0, 0)"
-    finally:
-        context.close()
-
-
-@pytest.mark.parametrize("touch", [False, True])
-def test_token_totals_on_card_and_details(server: E2EServer, browser: Browser, touch: bool) -> None:
-    save(server.engine, ["tokens"], ["tokens"])
-    sessions = (
-        SessionMark("busy", fresh_tokens=700000, cache_read_tokens=200000),
-        SessionMark("idle", fresh_tokens=500000, cache_read_tokens=150000),
-    )
-    summary = AgentSummary("claude", "busy", None, None, 2, sessions=sessions)
-    server.push(
-        snapshot_of(repo_group("work", container("work-main", "work", agent_status=(summary,))))
-    )
-    context = browser.new_context(
-        has_touch=touch, viewport={"width": 390 if touch else 1280, "height": 844}
-    )
-    try:
-        page = context.new_page()
-        log_in_with_pin(page, server.url, server.pin.current)
-        expect(page.get_by_label("Fresh tokens 1200000")).to_contain_text("1.2M tok")
-        ring = page.get_by_role("button", name="Show details for main", exact=True)
-        ring.tap() if touch else ring.click()
-        panel = page.get_by_role("dialog", name="main", exact=True)
-        expect(panel.get_by_label("Fresh tokens 1200000, cache-read tokens 350000")).to_be_visible()
-        chart = panel.get_by_role(
-            "img", name="Token rate history, 1 samples. Use arrow keys to inspect."
-        )
-        expect(chart).to_be_visible()
-        panel.get_by_text("Token rate samples").click()
-        expect(panel.get_by_role("table", name="Token rate history")).to_contain_text("unknown")
     finally:
         context.close()

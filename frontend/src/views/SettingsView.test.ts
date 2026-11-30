@@ -72,6 +72,8 @@ describe("SettingsView", () => {
         expect(wrapper.find('[aria-label="Page step"]').exists()).toBe(false)
         await wrapper.get("input[name=profile][value=eink]").setValue(true)
         const select = wrapper.get('[aria-label="Page step"]')
+        // The removed page-controls choice (bar, side, indicator) stays gone.
+        expect(wrapper.text()).not.toContain("Page controls")
         expect(select.findAll("option").map(option => option.text())).toEqual(["100 %", "90 %", "75 %", "66 %", "50 %"])
         expect((select.element as HTMLSelectElement).value).toBe("100")
         await select.setValue("75")

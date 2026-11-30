@@ -323,19 +323,23 @@ async def _receive(
                 elif isinstance(message, (GetBulkActions, RunBulkAction)):
                     if not await authorized():
                         return
-                    await outbox.send(
-                        actions.run_bulk(message)
-                        if isinstance(message, RunBulkAction)
-                        else actions.bulk_menu(message)
-                    )
+                    # Menu resolution policy-checks every leaf of every
+                    # container: seconds of CPU on a large dashboard, which
+                    # must not stall the event loop (every request and socket).
+                    if isinstance(message, RunBulkAction):
+                        actions.choosing()
+                        await outbox.send(await run_in_threadpool(actions.run_bulk, message))
+                    else:
+                        await outbox.send(await run_in_threadpool(actions.bulk_menu, message))
                 elif isinstance(message, (GetActionMenus, RunMenuItem)):
                     if not await authorized():
                         return
                     if isinstance(message, GetActionMenus):
-                        menu_result = actions.menus()
+                        menu_result = await run_in_threadpool(actions.menus)
                         # Disabled means no action data, not a list of dead controls.
                         await outbox.send(menu_result, exclude_none=True)
                     else:
+                        actions.choosing()
                         await outbox.send(await run_in_threadpool(actions.run, message))
                 elif isinstance(message, (GetCardSettings, SetCardSettings)):
                     if not await authorized():

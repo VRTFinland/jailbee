@@ -120,77 +120,49 @@ def test_setup_mode_routes_old_dashboard_urls_to_key_registration(
     expect(page.get_by_text("Registered Recovered tab key.", exact=True)).to_be_visible()
 
 
-@pytest.mark.parametrize("signed_in", [False, True], ids=["login", "dashboard"])
-def test_open_tab_switches_to_setup_without_a_reload(
-    make_server: Callable[..., E2EServer], page: Page, virtual_key: VirtualKey, signed_in: bool
+# Switching an open tab to setup and back is covered layer by layer: the
+# setup server's 4003 close (tests/test_web_fido2_auth.py), its mapping to
+# onSetupMode (socket.test.ts), the login and setup mode polls and the resumed
+# route (App.test.ts "setup view").
+
+
+def test_signed_in_tab_switches_to_setup_without_a_reload(
+    make_server: Callable[..., E2EServer], page: Page, virtual_key: VirtualKey
 ) -> None:
+    # End to end across a real restart into setup mode: the reconnecting
+    # dashboard socket's 4003 close and the in-place switch. The layers have
+    # their own tests (socket.test.ts, App.test.ts, test_web_fido2_auth).
+    page.add_init_script("""(() => {
+        window.socketCloseCodes = [];
+        const Socket = WebSocket;
+        window.WebSocket = class extends Socket {
+            constructor(...args) {
+                super(...args);
+                this.addEventListener('close', event => window.socketCloseCodes.push(event.code));
+            }
+        };
+    })()""")
     server = make_server()
     server.push(snapshot_of())
     url = f"http://localhost:{server.port}"
-    if signed_in:
-        # Finish dashboard capability discovery before deliberately taking its
-        # server offline. A visible title does not imply HTTP initialization is done.
-        with page.expect_response("**/api/files/roots") as roots:
-            log_in_with_pin(page, url, server.pin.current)
-        assert roots.value.status == 200
-        roots.value.finished()
-    else:
-        page.goto(f"{url}/#/login")
-        expect(page.get_by_label("PIN")).to_be_visible()
+    # Finish dashboard capability discovery before deliberately taking its
+    # server offline. A visible title does not imply HTTP initialization is done.
+    with page.expect_response("**/api/files/roots") as roots:
+        log_in_with_pin(page, url, server.pin.current)
+    assert roots.value.status == 200
+    roots.value.finished()
+    page.evaluate("window.setupTabIdentity = 1")
 
     server.stop()
     server.start(setup=True)
 
     expect(page.get_by_label("Setup PIN")).to_be_visible()
+    assert page.evaluate("window.setupTabIdentity") == 1
+    assert 4003 in page.evaluate("window.socketCloseCodes")
     page.get_by_label("Key name").fill("Open tab key")
     page.get_by_label("Setup PIN").fill(server.pin.current)
     page.get_by_role("button", name="Register key", exact=True).click()
     expect(page.get_by_text("Registered Open tab key.", exact=True)).to_be_visible()
-
-
-def test_setup_tab_leaves_for_login_when_the_dashboard_returns_without_a_reload(
-    make_server: Callable[..., E2EServer], page: Page, virtual_key: VirtualKey
-) -> None:
-    server = make_server(setup=True)
-    server.push(snapshot_of())
-    url = register_key(page, server)
-    page.evaluate("window.__sameDocument = true")
-
-    # The CLI stops setup mode and starts the dashboard at the very same origin.
-    server.stop()
-    server.start()
-
-    # The setup view polls the mode; the marker proves no document reload.
-    expect(page.get_by_role("button", name="Use security key", exact=True)).to_be_visible()
-    expect(page).to_have_url(f"{url}/index.html#/login")
-    assert page.evaluate("window.__sameDocument") is True
-
-
-def test_signed_in_tab_returns_to_its_page_after_setup_ends_without_a_new_login(
-    make_server: Callable[..., E2EServer], page: Page, virtual_key: VirtualKey
-) -> None:
-    server = make_server()
-    server.push(snapshot_of())
-    url = f"http://localhost:{server.port}"
-    log_in_with_pin(page, url, server.pin.current)
-    page.goto(f"{url}/#/settings")
-    page.evaluate("window.__sameDocument = true")
-
-    server.stop()
-    server.start(setup=True)
-    expect(page.get_by_label("Setup PIN")).to_be_visible()
-
-    # Device sessions persist in the state DB, so the stored token stays valid.
-    # The setup view's poll may land in the gap between the two servers; answer
-    # it as the setup server would, so Chrome logs no refused connection.
-    page.route("**/api/mode", lambda route: route.fulfill(json={"mode": "setup"}))
-    server.stop()
-    server.start()
-    page.unroute("**/api/mode")
-
-    expect(page).to_have_url(re.compile(r"#/settings$"))
-    expect(page.get_by_role("heading", name="Settings", level=1)).to_be_visible()
-    assert page.evaluate("window.__sameDocument") is True
 
 
 @pytest.mark.parametrize("counter_rollback", [1, 2], ids=["equal-counter", "lower-counter"])

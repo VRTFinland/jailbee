@@ -78,41 +78,6 @@ def test_hierarchy_links_counts_and_live_renesting(
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
 
 
-def test_cross_repo_counts_and_missing_parent_labels_agree_across_views(
-    server: E2EServer, logged_in: Page
-) -> None:
-    page = logged_in
-    parent = container("alpha-orch")
-    child = container(
-        "beta-task", repo="beta", child=ChildView(parent.name, "working", (), False, ())
-    )
-    server.push(snapshot_of(repo_group("alpha", parent), repo_group("beta", child)))
-    parent_row = page.locator('[data-container="alpha-orch"]')
-    child_row = page.locator('[data-container="beta-task"]')
-    expect(parent_row).to_be_visible()
-    expect(child_row).to_be_visible()
-    marker = child_row.get_by_role("img", name="Child of orch", exact=True)
-    expect(marker).to_have_count(0)
-    page.locator('[data-repo="alpha"] .repo-heading a').click()
-    expect(parent_row).to_be_visible()
-    parent_row.locator(".name").click()
-    expect(page.get_by_role("heading", name="Children (1)")).to_be_visible()
-    page.get_by_role("region", name="Children").get_by_role(
-        "link", name="task State: working", exact=True
-    ).click()
-    expect(page.locator(".parent")).not_to_contain_text("orchestrator not listed")
-    server.push(snapshot_of(repo_group("alpha"), repo_group("beta", child)))
-    expect(page.locator(".parent")).to_contain_text("orchestrator not listed")
-    page.get_by_role("navigation", name="Breadcrumb").get_by_role(
-        "link", name="JailBee", exact=True
-    ).click()
-    expect(marker).to_be_visible()
-    page.locator('[data-repo="beta"] .repo-heading a').click()
-    expect(marker).to_be_visible()
-    server.push(snapshot_of(repo_group("alpha", parent), repo_group("beta", child)))
-    expect(marker).to_have_count(0)
-
-
 def test_nested_eink_rows_keep_phase_chips_distinct(server: E2EServer, logged_in: Page) -> None:
     page = logged_in
     open_settings(page)

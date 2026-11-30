@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import secrets
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+
+import anyio.from_thread
 
 from jailbee.dashboard import actions as dact
 from jailbee.dashboard.bulk import (
@@ -59,6 +63,16 @@ from jailbee.web.protocol import (
 if TYPE_CHECKING:
     from jailbee.web.context import WebContext
     from jailbee.web.protocol import DismissActions, RunMenuItem
+
+
+def _on_loop(fn: Callable[..., None], *args: Any) -> None:
+    """Run ``fn`` on the event loop: directly there, or from a threadpool worker."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        anyio.from_thread.run_sync(fn, *args)
+    else:
+        fn(*args)
 
 
 class BrowserActions:
@@ -420,6 +434,37 @@ class BrowserActions:
             else ["net", "egress", "rm", entry, name]
         )
 
+    def choosing(self) -> None:
+        """A command was chosen. Event loop only, before the run is resolved.
+
+        Choosing a command closes its menu; a fast prompt must not race the
+        browser's overlay-removal observation."""
+        self.attention = self.attention.model_copy(update={"overlay": "none"})
+
+    def _track(self, ids: list[int], request_id: str) -> None:
+        self.runs.update(dict.fromkeys(ids, request_id))
+        self.router.dispatched(ids)
+
+    def _untrack(self, ids: list[int]) -> None:
+        for entry_id in ids:
+            self.runs.pop(entry_id, None)
+            self.router.finished(entry_id)
+
+    def _start(self, request_id: str, ids: list[int], send: Callable[[], None]) -> None:
+        """Track the runs, then dispatch them.
+
+        `run`, `run_egress` and `run_bulk` resolve in a worker thread, but the
+        run state `updates` iterates belongs to the event loop: it is changed
+        there, before the dispatch, so a question the run asks at once is
+        already routed as this connection's own.
+        """
+        _on_loop(self._track, ids, request_id)
+        try:
+            send()
+        except BaseException:
+            _on_loop(self._untrack, ids)
+            raise
+
     def run_egress(self, message: RunMenuItem) -> ActionStarted | ActionRejected:
         try:
             name, entry = self.egress_choices[message.item_id]
@@ -454,23 +499,21 @@ class BrowserActions:
                 excluded_prefixes=self.ctx.scope.excluded,
             )
             entry_id = secrets.randbelow(2**52 - 1) + 1
-            self.ctx.hub.source.run_action(
-                RunAction(
-                    entry_id,
-                    argv,
-                    group.repo_root,
-                    name,
-                    self.device,
-                    "web",
-                    group.repo_root,
-                    group.prefix,
-                    excluded_prefixes=sorted(self.ctx.scope.excluded),
-                    owner_id=self.ctx.hub.source.dashboard_id,
-                )
+            egress = RunAction(
+                entry_id,
+                argv,
+                group.repo_root,
+                name,
+                self.device,
+                "web",
+                group.repo_root,
+                group.prefix,
+                excluded_prefixes=sorted(self.ctx.scope.excluded),
+                owner_id=self.ctx.hub.source.dashboard_id,
             )
-            self.runs[entry_id] = message.request_id
-            self.router.dispatched([entry_id])
-            self.attention = self.attention.model_copy(update={"overlay": "none"})
+            self._start(
+                message.request_id, [entry_id], lambda: self.ctx.hub.source.run_action(egress)
+            )
             self.audit("action_run", " ".join(argv))
             return ActionStarted(request_id=message.request_id, entry_id=entry_id)
         except (ValueError, RouteError, RuntimeError, OSError) as exc:
@@ -550,12 +593,9 @@ class BrowserActions:
                 excluded_prefixes=sorted(self.ctx.scope.excluded),
                 owner_id=self.ctx.hub.source.dashboard_id,
             )
-            self.ctx.hub.source.run_action(request)
-            self.runs[entry_id] = message.request_id
-            self.router.dispatched([entry_id])
-            # Choosing a command closes its menu; a fast prompt must not race
-            # the browser's overlay-removal observation.
-            self.attention = self.attention.model_copy(update={"overlay": "none"})
+            self._start(
+                message.request_id, [entry_id], lambda: self.ctx.hub.source.run_action(request)
+            )
             self.audit("action_run", " ".join(argv))
             return ActionStarted(request_id=message.request_id, entry_id=entry_id)
         except (ValueError, RouteError, RuntimeError, OSError) as exc:
@@ -650,15 +690,13 @@ class BrowserActions:
                 )
             if not requests:
                 raise ValueError("Repository unavailable")
-            self.ctx.hub.source.run_action_batch(
-                RunActionBatch(
-                    requests, mode="sequential" if plan.mode == "foreground" else "parallel"
-                )
-            )
             ids = [request.entry_id for request in requests]
-            self.runs.update((entry_id, message.request_id) for entry_id in ids)
-            self.router.dispatched(ids)
-            self.attention = self.attention.model_copy(update={"overlay": "none"})
+            batch = RunActionBatch(
+                requests, mode="sequential" if plan.mode == "foreground" else "parallel"
+            )
+            self._start(
+                message.request_id, ids, lambda: self.ctx.hub.source.run_action_batch(batch)
+            )
             for request in requests:
                 self.audit("action_run", " ".join(request.argv))
             return ActionStarted(request_id=message.request_id, entry_id=ids[0], entry_ids=ids)

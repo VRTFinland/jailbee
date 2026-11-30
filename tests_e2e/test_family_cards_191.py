@@ -20,6 +20,8 @@ def test_family_card_width_and_long_name(server: E2EServer, logged_in: Page, wid
                 "work",
                 container("work-parent"),
                 container("work-child", child=ChildView("work-parent", "working", (), False, ())),
+                container("work-child-b", child=ChildView("work-parent", "working", (), False, ())),
+                container("work-independent"),
                 container(long_name),
             )
         )
@@ -27,9 +29,10 @@ def test_family_card_width_and_long_name(server: E2EServer, logged_in: Page, wid
     logged_in.set_viewport_size({"width": width, "height": 900})
     logged_in.goto(server.url)
     cards = logged_in.locator('[data-repo="work"] [data-container]')
-    expect(cards).to_have_count(3)
+    expect(cards).to_have_count(5)
     expect(logged_in.locator("[data-family]")).to_contain_text("orchestrator")
-    boxes = [cards.nth(i).bounding_box() for i in range(3)]
+    expect(logged_in.locator("[data-family]")).to_contain_text("2 children")
+    boxes = [cards.nth(i).bounding_box() for i in range(5)]
     assert all(box is not None for box in boxes)
     widths = [box["width"] for box in boxes if box]
     assert max(widths) - min(widths) < 1

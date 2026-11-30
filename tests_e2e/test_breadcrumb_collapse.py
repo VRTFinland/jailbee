@@ -37,24 +37,6 @@ def breadcrumb_page(make_server: Callable[..., E2EServer], page: Page, tmp_path:
     return page
 
 
-def test_parent_title_needs_neither_the_parent_document_nor_the_repository_list(
-    breadcrumb_page: Page,
-) -> None:
-    page = breadcrumb_page
-    page.route("**/api/repos/work/sessions", lambda route: route.fulfill(json={"sessions": []}))
-    page.route(
-        f"**/api/repos/work/sessions/claude/{SESSION_ID}?*",
-        lambda route: route.fulfill(json={"title": "Wrong parent"}),
-    )
-    page.reload()
-    expect(page.get_by_role("heading", name=SUBAGENT_TITLE, exact=True)).to_be_visible()
-    expect(
-        page.get_by_role("navigation", name="Breadcrumb").get_by_role(
-            "link", name=SESSION_TITLE, exact=True
-        )
-    ).to_be_visible()
-
-
 def test_narrow_parent_keeps_every_level_and_navigates_without_a_viewport_breakpoint(
     breadcrumb_page: Page,
 ) -> None:
@@ -122,9 +104,12 @@ def test_wide_phone_and_resize_restore_the_subagent_path(breadcrumb_page: Page) 
     expect(page.get_by_role("heading", name="JailBee", exact=True)).to_be_visible()
 
 
-@pytest.mark.parametrize("width", [360, 1280])
-@pytest.mark.parametrize("font_size", [16, 28])
-@pytest.mark.parametrize("subagent", [False, True])
+# An orthogonal subset of {width} x {font size} x {subagent}: every level and every
+# pair of levels still occurs. The only breakpoint is TitleBar's one container query.
+@pytest.mark.parametrize(
+    "width,font_size,subagent",
+    [(360, 16, False), (360, 28, True), (1280, 16, True), (1280, 28, False)],
+)
 def test_long_session_title_keeps_root_repo_and_container(
     breadcrumb_page: Page, width: int, font_size: int, subagent: bool
 ) -> None:

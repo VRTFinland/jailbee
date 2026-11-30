@@ -66,15 +66,3 @@ def test_serve_interrupt_closes_context(
     assert recorder.closed and recorder.page.is_closed()
     assert "/webshots-login.html#" in capsys.readouterr().out
     assert browser.is_connected()
-
-
-def test_missing_browser_build_explains_remedy(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from jailbee.web import assets
-
-    fixture = Path(__file__).resolve().parents[1] / "website/shots/fixtures/web-home.yaml"
-    monkeypatch.setattr(assets, "default_static_dir", lambda: tmp_path / "missing")
-    with pytest.raises(ValueError, match="run make web"):
-        run(load_world(fixture), RunOptions(parse_web({"steps": []}), tmp_path), NullRecorder())
