@@ -854,7 +854,7 @@ session and persist for future sessions. Restricted remote sessions are read-onl
 | `enabled` | bool | `true` | Enable desktop delivery. |
 | `method` | `auto` / `dbus` / `osc` / `off` | `auto` | Display (`DISPLAY` or `WAYLAND_DISPLAY`) plus `DBUS_SESSION_BUS_ADDRESS`: `notify-send`; otherwise OSC, and always OSC over SSH (`SSH_CONNECTION` or `SSH_TTY`). |
 | `osc9` | bool | `false` | OSC 9 instead of OSC 777 when using terminal delivery. |
-| `types` | list | `[waiting, questions, child, action_failed, agent]` | Enabled types; also accepts `action_succeeded` (opt-in). An empty list disables all types. |
+| `types` | list | `[waiting, questions, child, action_failed, agent]` | Enabled types; also accepts `action_succeeded` and `cache_cooling` (opt-in). An empty list disables all types. |
 
 D-Bus tools are optional. `gdbus` enables close-on-resolution and capability
 probing; actions can focus an X11 terminal with `wmctrl` and `WINDOWID`.

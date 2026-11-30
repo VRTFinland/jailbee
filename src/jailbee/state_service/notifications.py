@@ -7,6 +7,7 @@ from collections.abc import Iterable
 from dataclasses import replace
 from datetime import datetime, timedelta
 
+from jailbee.dashboard.prompt_cache import session_cache
 from jailbee.notification_types import ONE_SHOT_TYPES
 from jailbee.state_service.protocol import Snapshot, UserNotification
 
@@ -145,6 +146,7 @@ class NotificationProducer:
         # Question sets a session shows now: their discard record stays while
         # it does, or the next gather would republish a dismissed set.
         shown_questions: set[str] = set()
+        cooling: set[str] = set()
         changed = False
         self._pending_hooks = {
             key: pending
@@ -203,6 +205,31 @@ class NotificationProducer:
                                     body=self._hook_bodies.get(key, session.latest_task),
                                 )
                             )
+                        reading = session_cache(session, snapshot.gathered_at)
+                        if (
+                            session.state in ("waiting", "idle")
+                            and reading is not None
+                            and reading.state == "cooling"
+                            and session.last_event_at is not None
+                        ):
+                            # One notice per episode: the last event names it, so a
+                            # resolved one is final and a new turn starts a new one.
+                            key = source_key(
+                                "cache_cooling", *identity, session.last_event_at.isoformat()
+                            )
+                            cooling.add(key)
+                            if key not in self.entries:
+                                changed |= self.publish(
+                                    replace(
+                                        template,
+                                        key=key,
+                                        type="cache_cooling",
+                                        title=(
+                                            f"{container.name}: session {session.session_id} "
+                                            "prompt cache is cooling"
+                                        ),
+                                    )
+                                )
                         if session.questions_known:
                             key = source_key("questions", *identity, session.question_source or "")
                             for held in list(self.entries.values()):
@@ -234,6 +261,8 @@ class NotificationProducer:
                                     )
         for key, entry in list(self.entries.items()):
             if entry.type == "waiting" and key not in active:
+                changed |= self.resolve(key)
+            elif entry.type == "cache_cooling" and key not in cooling:
                 changed |= self.resolve(key)
         changed |= self._drop_orphan_questions(snapshot)
         cutoff = snapshot.gathered_at - MAX_RESOLVED_AGE

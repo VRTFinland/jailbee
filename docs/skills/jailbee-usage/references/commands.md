@@ -1576,7 +1576,7 @@ column keys are gone in 2.0 (see
 The **Notifications** settings tab controls desktop notifications: enabled,
 `auto` / `dbus` / `osc` / `off`, OSC 9 (otherwise OSC 777), and each type
 (`waiting`, `questions`, `child`, `action_failed`, `agent` on by default;
-`action_succeeded` off). Changes persist under `dashboard.notifications` in
+`action_succeeded` and `cache_cooling` off). Changes persist under `dashboard.notifications` in
 host-global config, not `view_prefs`, and apply immediately to this dashboard.
 Restricted remote sessions cannot edit host preferences. Auto selects
 `notify-send` with `DISPLAY` or `WAYLAND_DISPLAY` plus a session bus, OSC otherwise

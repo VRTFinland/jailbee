@@ -26,7 +26,7 @@ def notification_payload(notice: UserNotification) -> dict[str, Any]:
         notice.session
         and notice.agent
         and notice.prefix
-        and notice.type in {"waiting", "questions", "agent"}
+        and notice.type in {"waiting", "questions", "agent", "cache_cooling"}
     ):
         url = "./#/repos/{}/sessions/{}/{}".format(
             *(quote(v, safe="") for v in (notice.prefix, notice.agent, notice.session))

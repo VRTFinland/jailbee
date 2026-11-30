@@ -22,6 +22,7 @@ it('loads per-login choices and requests permission only when enabling, then sav
     expect(wrapper.get('[aria-label="Browser notifications"]').attributes('aria-checked')).toBe('false')
     expect(wrapper.get('[aria-label="Successful actions"]').attributes('aria-checked')).toBe('false')
     expect(wrapper.get('[aria-label="Agent waiting"]').attributes('aria-checked')).toBe('true')
+    expect(wrapper.get('[aria-label="Prompt cache cooling"]').attributes('aria-checked')).toBe('false')
     expect(Notification.requestPermission).not.toHaveBeenCalled()
     await wrapper.get('[aria-label="Browser notifications"]').trigger('click')
     await flushPromises()
