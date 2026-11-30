@@ -42,8 +42,12 @@ def _resize(page: Page, width: int) -> None:
         """width => {
             // A constructed sheet: the page's CSP refuses an inline <style>.
             const sheet = window.__pinCardWidth ??= new CSSStyleSheet()
-            sheet.replaceSync(`li[data-container] { box-sizing: border-box; width: ${width}px !important; max-width: none !important; }`)
-            if (!document.adoptedStyleSheets.includes(sheet)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
+            sheet.replaceSync(`li[data-container] {
+                box-sizing: border-box; width: ${width}px !important; max-width: none !important;
+            }`)
+            if (!document.adoptedStyleSheets.includes(sheet)) {
+                document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
+            }
         }""",
         width,
     )
@@ -74,7 +78,9 @@ def test_four_sessions_on_a_300px_card_fold_within_half_the_row(
     assert name["width"] >= 60
 
 
-def test_a_wide_card_keeps_every_pill_and_hides_the_chip(server: E2EServer, logged_in: Page) -> None:
+def test_a_wide_card_keeps_every_pill_and_hides_the_chip(
+    server: E2EServer, logged_in: Page
+) -> None:
     card = _card_at(logged_in, server, 4, 900)
     expect(_shown(card)).to_have_count(4)
     expect(card.locator("[data-pill-more]")).to_be_hidden()
