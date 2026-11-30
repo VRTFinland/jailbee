@@ -35,10 +35,7 @@ def valid_update(update: DraftUpdate) -> bool:
         0 <= update.client_revision < 2**63
         and len(update.content) <= MAX_DRAFT_CHARS
         and 0 < len(update.origin) <= MAX_ORIGIN_CHARS
-        and all(
-            0 < len(part) <= MAX_KEY_CHARS
-            for part in (key.prefix, key.agent, key.session_id)
-        )
+        and all(0 < len(part) <= MAX_KEY_CHARS for part in (key.prefix, key.agent, key.session_id))
         and (key.message_id is None or 0 < len(key.message_id) <= MAX_KEY_CHARS)
     )
 
@@ -88,7 +85,8 @@ class DraftStore:
         gone = {
             prefix
             for prefix, (since, seen) in self._absent.items()
-            if seen >= ORPHAN_DRAFTS_SNAPSHOTS and snapshot.gathered_at - since >= ORPHAN_DRAFTS_AFTER
+            if seen >= ORPHAN_DRAFTS_SNAPSHOTS
+            and snapshot.gathered_at - since >= ORPHAN_DRAFTS_AFTER
         }
         for key, entry in list(self.entries.items()):
             age = snapshot.gathered_at - entry.updated_at

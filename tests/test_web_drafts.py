@@ -212,5 +212,7 @@ def test_a_write_the_service_could_not_take_is_retried(client, factory) -> None:
         wait_until(lambda: factory.only.refused_drafts == 1)
         factory.only.drafts_down = False
         factory.push(snapshot("alpha-one"))
-        wait_until(lambda: [u.content for u in factory.drafts.updates] == ["offline at the service"])
+        wait_until(
+            lambda: [u.content for u in factory.drafts.updates] == ["offline at the service"]
+        )
         assert next_of(phone, "draft_ack")["client_revision"] == 1
