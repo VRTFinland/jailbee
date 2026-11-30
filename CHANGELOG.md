@@ -17,7 +17,11 @@ before editing `## Unreleased`.
   long container name is cut with an ellipsis (full name in its tooltip) and
   the menu never wraps away. The duplicate status chips and the CPU sparkline
   are gone from the card, and the container's phase (stopped, booting, …) shows
-  only when it is not running
+  only when it is not running. When the pills would take more than half of
+  the title row, the most urgent stay and the rest fold into a focusable "+N"
+  chip whose tooltip lists every session with its state and age; a card
+  narrower than 300 px always shows one pill plus "+N", and the fit follows
+  resizing
   ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
 - Web dashboard: the front page shows a host bar like the terminal
   dashboard's: Mem, Swap (left out on a host without swap), load average with

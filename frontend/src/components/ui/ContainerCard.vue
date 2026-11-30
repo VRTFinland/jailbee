@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from "vue"
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from "vue"
 import type {CardGit, ContainerCardData, ContainerRow, ContainerDetailsView, SyncTargetKind} from "../../protocol"
 import {useDashboard} from "../../dashboard"
 import {useRoute, useRouter} from "vue-router"
@@ -14,6 +14,7 @@ import ListRow from "./ListRow.vue"
 import Icon from "./Icon.vue"
 import StatusChip from "./StatusChip.vue"
 import SessionPill from "./SessionPill.vue"
+import {fitPills, NARROW_CARD_PX, sessionsTooltip} from "./pillFit"
 import {agentStatus, cardStatus, containerStatus, sortSessions} from "./status"
 import type {IconName} from "./material-symbols/paths"
 
@@ -50,7 +51,7 @@ type SlotName = typeof SLOTS[number]["name"]
 const props = defineProps<{row: ContainerRow; context?: boolean; details?: ContainerDetailsView; selectionEnabled?: boolean; selecting?: boolean; selected?: boolean
     /** Mark the card as a child whose orchestrator is not listed beside it. */
     childMarker?: boolean}>()
-const emit = defineEmits<{select: [gesture: {shiftKey: boolean; ctrlKey: boolean}]}>()
+const emit = defineEmits<{select: [gesture: {shiftKey: boolean; ctrlKey: boolean}]; more: [trigger: HTMLElement]}>()
 let pressTimer: ReturnType<typeof setTimeout> | undefined
 let pressStart: {x: number; y: number} | undefined
 let suppressClick = false
@@ -227,6 +228,36 @@ const phase = computed(() => {
     return status.status === "failed" && !shows("warnings") ? null : status
 })
 const sessions = computed(() => shows("agent") ? sortSessions(props.row.card?.sessions ?? []) : [])
+/** Pills kept on the title row; the rest fold into the "+N" chip (#200). Null
+ * until measured, and while there is no layout, every pill shows. */
+const shownPills = ref<number | null>(null)
+const rowEl = ref<{$el: HTMLElement} | null>(null)
+const pillsEl = ref<HTMLElement | null>(null)
+const statusesEl = ref<HTMLElement | null>(null)
+const folded = computed(() => shownPills.value === null ? 0 : Math.max(0, sessions.value.length - shownPills.value))
+const moreTooltip = computed(() => sessionsTooltip(sessions.value))
+function fitSessions() {
+    const row = rowEl.value?.$el, pills = pillsEl.value, statuses = statusesEl.value
+    if (!row || !pills || !statuses) return
+    const style = getComputedStyle(row)
+    const inner = row.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+    if (!(inner > 0)) { shownPills.value = null; return }
+    const widths = [...pills.querySelectorAll<HTMLElement>(".session-pill")].map(pill => pill.offsetWidth)
+    const chip = pills.querySelector<HTMLElement>("[data-pill-more]")?.offsetWidth ?? 0
+    const phaseEl = pills.querySelector<HTMLElement>(".phase")
+    const actions = statuses.lastElementChild as HTMLElement | null
+    const gap = parseFloat(getComputedStyle(pills).columnGap) || 0
+    const outer = parseFloat(getComputedStyle(statuses).columnGap) || 0
+    const budget = inner / 2 - (actions?.offsetWidth ?? 0) - outer - (phaseEl ? phaseEl.offsetWidth + gap : 0)
+    shownPills.value = fitPills({widths, gap, chip, budget, narrow: row.offsetWidth < NARROW_CARD_PX})
+}
+let observer: ResizeObserver | undefined
+onMounted(() => {
+    fitSessions()
+    if (typeof ResizeObserver !== "undefined" && rowEl.value) { observer = new ResizeObserver(fitSessions); observer.observe(rowEl.value.$el) }
+})
+onBeforeUnmount(() => observer?.disconnect())
+watch(sessions, () => nextTick(fitSessions), {flush: "post"})
 const icons: Record<string, IconName> = {waiting: "waiting", busy: "working", idle: "idle", shell: "job", error: "error", running: "running", frozen: "idle", stopped: "stopped", booting: "booting", autostart: "autostart", job: "job", failed: "failure"}
 function bytes(value: number | null): string {
     if (value === null) return "?"
@@ -240,13 +271,13 @@ function bytes(value: number | null): string {
 </script>
 
 <template>
-    <ListRow :selected="selected" @click.capture="selectClick" @pointerdown.capture="beginPress" @pointermove="hoverMove" @pointerup="cancelPress" @pointercancel="cancelPress" @contextmenu="contextMenu" one-line :to="{name: 'container', params: {name: row.name}}" :link-label="row.cells[0]" :link-description="descriptionId" :context="false"
+    <ListRow ref="rowEl" :selected="selected" @click.capture="selectClick" @pointerdown.capture="beginPress" @pointermove="hoverMove" @pointerup="cancelPress" @pointercancel="cancelPress" @contextmenu="contextMenu" one-line :to="{name: 'container', params: {name: row.name}}" :link-label="row.cells[0]" :link-description="descriptionId" :context="false"
         class="row" :class="{nested: row.depth > 0}" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
         :data-timeline="row.card && shows('agent_timeline') || undefined" :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
         @pointerenter="enter" @pointerleave="rowLeave" @pointerdown="pointer" @focusout="focusLeave">
         <template #leading><button ref="ring" type="button" class="ring ui-focus-ring" :data-ring-status="state.status" :aria-label="`Show details for ${row.cells[0]}`" :aria-expanded="open" :aria-pressed="pinned" aria-haspopup="dialog" @focus="focus" @click.stop="pin"><Icon :name="icons[state.status] ?? 'question'" size="small" /></button></template>
         <template #title><span class="heading"><span v-if="row.orchestrator" class="role" data-role-icon role="img" aria-label="Orchestrator" title="Orchestrator"><Icon name="hub" size="small" /></span><span v-else-if="childMarker && row.child" class="role" data-role-icon role="img" :aria-label="`Child of ${row.child.orchestrator_short_name}`" :title="`Child of ${row.child.orchestrator_short_name}`"><Icon name="child" size="small" /></span><span class="name" :title="row.cells[0]">{{ row.cells[0] }}</span></span></template>
-        <template #trailing><div class="statuses"><span :id="descriptionId" class="pills"><StatusChip v-if="phase" class="phase" v-bind="phase" /><SessionPill v-for="(session, index) in sessions" :key="session.session_id ?? index" :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" /></span><ContainerActions :name="row.name" v-model:open="actionOpen" /></div></template>
+        <template #trailing><div ref="statusesEl" class="statuses"><span :id="descriptionId" ref="pillsEl" class="pills"><StatusChip v-if="phase" class="phase" v-bind="phase" /><SessionPill v-for="(session, index) in sessions" :key="session.session_id ?? index" :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" /><button v-if="sessions.length > 1" type="button" class="pill-more ui-focus-ring" data-pill-more :data-folded="!folded || undefined" :tabindex="folded ? undefined : -1" :aria-hidden="folded ? undefined : true" :title="moreTooltip" :aria-label="`${folded} more sessions: ${moreTooltip.replaceAll('\n', '; ')}`" @click.stop="emit('more', $event.currentTarget as HTMLElement)">+{{ folded || sessions.length - 1 }}</button></span><ContainerActions :name="row.name" v-model:open="actionOpen" /></div></template>
         <div v-if="row.card && visibleSlots.length" class="metrics">
             <div class="slots" :style="{'--slot-columns': slotColumns}">
                 <span v-for="slot in visibleSlots" :key="slot.name" class="slot" :data-slot="slot.name">
@@ -288,8 +319,17 @@ function bytes(value: number | null): string {
 .heading, .statuses, .metric { display: inline-flex; align-items: center; gap: var(--md-space-4); }
 .heading, .statuses { gap: var(--md-space-8); flex-wrap: nowrap; min-width: 0; max-width: 100%; }
 /* Pills shrink and clip before the menu does; the menu never leaves the row. */
-.pills { display: inline-flex; align-items: center; gap: var(--md-space-4); flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.pills { position: relative; display: inline-flex; align-items: center; gap: var(--md-space-4); flex: 0 1 auto; min-width: 0; overflow: hidden; }
 .phase { flex: none; }
+/* A folded pill (or an unused chip) stays in the DOM, out of flow, so it can still be measured. */
+.pills :deep([data-folded]) { position: absolute; visibility: hidden; pointer-events: none; }
+.pill-more {
+    flex: none; box-sizing: border-box; height: var(--md-pill-height); padding: 0 var(--md-space-8);
+    border: 1px solid var(--md-hairline); border-radius: var(--md-shape-full);
+    background: var(--md-surface-container-low); color: var(--md-on-surface-variant);
+    font-family: var(--md-font-mono); font-size: var(--md-type-label-small-size);
+    line-height: var(--md-type-label-small-line-height); white-space: nowrap; cursor: pointer;
+}
 .role { display: inline-flex; flex: none; color: var(--md-on-surface-variant); }
 .name { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name, .metrics { font-family: var(--md-font-mono); }
