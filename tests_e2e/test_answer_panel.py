@@ -466,3 +466,43 @@ def test_answer_panel_stands_apart_from_the_transcript(
     assert look["border"] == look["variant"], look
     if theme != "eink":
         assert look["background"] != look["page"], look
+
+
+def test_panel_spans_the_view_while_the_transcript_keeps_its_column(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page.set_viewport_size({"width": 1400, "height": 800})
+    open_questions(page, make_server, tmp_path, monkeypatch)
+    panel = page.get_by_role("complementary", name="Answer questions")
+    panel_box = panel.bounding_box()
+    column_box = page.locator(".page").bounding_box()
+    assert panel_box is not None and column_box is not None
+    viewport = page.evaluate("document.documentElement.clientWidth")
+    # The composer pads each side by 16px; the panel fills what is left, far wider
+    # than the 48rem transcript column.
+    assert panel_box["width"] >= viewport - 2 * 16 - 1, (panel_box, viewport)
+    assert column_box["width"] <= 48 * 16 + 1, column_box
+    assert panel_box["width"] > column_box["width"] + 200
+
+
+def test_dots_show_progress_and_navigate(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page.set_viewport_size({"width": 1280, "height": 800})
+    open_questions(page, make_server, tmp_path, monkeypatch)
+    panel = page.get_by_role("complementary", name="Answer questions")
+    expect(panel.locator(".progress")).to_have_text("1 / 2")
+    expect(panel.locator(".question-title")).to_contain_text("Q1 · Owner")
+    expect(panel.get_by_text("Who should own this?")).to_have_count(0)
+    panel.get_by_role("button", name="Q12 unanswered").or_(
+        panel.get_by_role("button", name="Q12 answered")
+    ).click()
+    expect(panel.locator(".progress")).to_have_text("2 / 2")
+    expect(panel.locator(".question-title")).to_contain_text("Q12 · Deployment")
+    expect(panel.get_by_role("radio", name="Other")).to_be_visible()

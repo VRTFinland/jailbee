@@ -916,7 +916,7 @@ b) second option
 Numbers are unique across the conversation. Options and recommendations are
 optional; no options means an open question. A recommendation without a leading
 letter recommends yes. Answer `12a`, `Q12a` or `Q12: a`; "yes" accepts the
-recommendation. Do not use dialogs for questions.
+recommendation. Do not use dialogs for questions. A clarifying follow-up to question 2 is numbered `Q2.1`, `Q2.2` and answered `2.1a` or `Q2.1: a`; other forms such as `Q2'` stay plain text.
 
 For the old behaviour set `agents.claude.unattended: false` on the host, run
 `jb apply`, restart running containers to switch the policy mounts, and start a

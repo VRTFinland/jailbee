@@ -10,6 +10,14 @@ before editing `## Unreleased`.
 
 ### Added
 
+- The web dashboard's answer panel is compact and full width: its header shows
+  "Q<n> · title" with progress (`3 / 7`) and clickable question dots (count only
+  on phones, where a "Show question" expander reveals the body), every lettered
+  question ends with an "Other" free-text choice, and short options sit side by
+  side.
+- Clarifying questions numbered `Q2.1`, `Q2.2` reach the web answer panel and
+  the terminal's question notifications, and are answered `Q2.1: a`; the agent
+  instructions describe the form.
 - The web dashboard's container action menus (card, container page and the
   session view's Container submenu) group Autostart, Git, PR, Lifecycle (Restart, Stop, Destroy) and Network
   actions into submenus the way the terminal dashboard does, and repository

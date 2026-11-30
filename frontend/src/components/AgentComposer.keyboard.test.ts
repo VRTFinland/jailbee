@@ -15,7 +15,7 @@ it('leaves the message field on Escape without hiding the card', async () => {
 
 it('focuses the visible hide control on Escape with answers retained', async () => {
     const user = userEvent.setup()
-    const set = {questions: [{number: 1, title: 'Choose', body: 'Pick', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
+    const set = {questions: [{number: '1', title: 'Choose', body: 'Pick', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
     const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set}})
     await user.click(w.get('[aria-label="Write message"]').element)
     await user.keyboard('{Escape}')
@@ -25,7 +25,7 @@ it('focuses the visible hide control on Escape with answers retained', async () 
 
 it('focuses the recommended option when answers open', async () => {
     const user = userEvent.setup()
-    const set = {questions: [{number: 1, title: 'Choose', body: 'Pick one', options: [{letter: 'a', text: 'Alpha'}, {letter: 'b', text: 'Beta'}], recommendation: 'b', start: 0, end: 1}]}
+    const set = {questions: [{number: '1', title: 'Choose', body: 'Pick one', options: [{letter: 'a', text: 'Alpha'}, {letter: 'b', text: 'Beta'}], recommendation: 'b', start: 0, end: 1}]}
     const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set}})
     await w.vm.openAnswers()
     expect(document.activeElement).toBe(w.get('input[value="b"]').element)
@@ -46,7 +46,7 @@ it('focuses the recommended option when answers open', async () => {
 
 it('accepts yes and escapes from a note to the option then folds', async () => {
     const user = userEvent.setup()
-    const set = {questions: [{number: 1, title: 'Confirm', body: 'Proceed', options: [], recommendation: 'yes', start: 0, end: 1}]}
+    const set = {questions: [{number: '1', title: 'Confirm', body: 'Proceed', options: [], recommendation: 'yes', start: 0, end: 1}]}
     const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set}})
     await w.vm.openAnswers()
     await user.keyboard('y')
@@ -65,7 +65,7 @@ it('reserves e-ink page letters while accepting other options', async () => {
     const host = document.createElement('div')
     host.dataset.profile = 'eink'
     document.body.append(host)
-    const set = {questions: [{number: 1, title: 'Choose', body: 'Pick', options: [{letter: 'a', text: 'Alpha'}, {letter: 'n', text: 'North'}, {letter: 'm', text: 'More'}], recommendation: 'a', start: 0, end: 1}]}
+    const set = {questions: [{number: '1', title: 'Choose', body: 'Pick', options: [{letter: 'a', text: 'Alpha'}, {letter: 'n', text: 'North'}, {letter: 'm', text: 'More'}], recommendation: 'a', start: 0, end: 1}]}
     const w = mount(AgentComposer, {attachTo: host, props: {available: true, initialExpanded: true, set}})
     await w.vm.openAnswers()
     await user.keyboard('nm')
@@ -80,7 +80,7 @@ it('reserves e-ink page letters while accepting other options', async () => {
 
 it('does not send while busy or while discard confirmation is open', async () => {
     const user = userEvent.setup()
-    const set = {questions: [{number: 1, title: 'Choose', body: 'Pick', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
+    const set = {questions: [{number: '1', title: 'Choose', body: 'Pick', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1}]}
     const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set}})
     await w.vm.openAnswers()
     await w.setProps({sending: true})
@@ -101,7 +101,7 @@ it('does not send while busy or while discard confirmation is open', async () =>
 
 it('Escape keeps answers during discard confirmation and restores answer focus', async () => {
     const user = userEvent.setup()
-    const set = {questions: [{number: 1, title: 'Choose', body: 'Pick', options: [{letter: 'a', text: 'Alpha'}], recommendation: null, start: 0, end: 1}]}
+    const set = {questions: [{number: '1', title: 'Choose', body: 'Pick', options: [{letter: 'a', text: 'Alpha'}], recommendation: null, start: 0, end: 1}]}
     const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, draft: 'draft message', set}})
     await w.vm.openAnswers()
     await user.click(w.get('[aria-label="Discard answers"]').element)
@@ -118,8 +118,8 @@ it('Escape keeps answers during discard confirmation and restores answer focus',
 it('returns from a free-text note to its answer and preserves Shift+Enter newlines', async () => {
     const user = userEvent.setup()
     const set = {questions: [
-        {number: 1, title: 'Choose', body: 'Pick', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1},
-        {number: 2, title: 'Explain', body: 'Details?', options: [], recommendation: null, start: 2, end: 3},
+        {number: '1', title: 'Choose', body: 'Pick', options: [{letter: 'a', text: 'Alpha'}], recommendation: 'a', start: 0, end: 1},
+        {number: '2', title: 'Explain', body: 'Details?', options: [], recommendation: null, start: 2, end: 3},
     ]}
     const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set}})
     await w.vm.openAnswers()
@@ -138,8 +138,8 @@ it('returns from a free-text note to its answer and preserves Shift+Enter newlin
 
 it('keeps focus and draft when a new source merges', async () => {
     const user = userEvent.setup()
-    const first = {number: 1, title: 'First', body: 'Explain', options: [], recommendation: null, start: 0, end: 1, sourceId: 'one'}
-    const second = {number: 2, title: 'Next', body: 'Choose', options: [{letter: 'a', text: 'Alpha'}], recommendation: null, start: 2, end: 3, sourceId: 'two'}
+    const first = {number: '1', title: 'First', body: 'Explain', options: [], recommendation: null, start: 0, end: 1, sourceId: 'one'}
+    const second = {number: '2', title: 'Next', body: 'Choose', options: [{letter: 'a', text: 'Alpha'}], recommendation: null, start: 2, end: 3, sourceId: 'two'}
     const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set: {questions: [first]}}})
     await w.vm.openAnswers()
     const field = w.get('textarea[placeholder^="Enter for next"]')
@@ -153,7 +153,7 @@ it('keeps focus and draft when a new source merges', async () => {
 it('does not programmatically focus text fields on coarse pointers', async () => {
     const original = window.matchMedia
     window.matchMedia = vi.fn().mockReturnValue({matches: true})
-    const set = {questions: [{number: 1, title: 'First', body: 'Who?', options: [], recommendation: null, start: 0, end: 1}]}
+    const set = {questions: [{number: '1', title: 'First', body: 'Who?', options: [], recommendation: null, start: 0, end: 1}]}
     const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set}})
     try {
         await w.vm.openAnswers()
@@ -166,8 +166,8 @@ it('does not programmatically focus text fields on coarse pointers', async () =>
 it('supports notes, reverse navigation and escape without hijacking typed letters', async () => {
     const user = userEvent.setup()
     const set = {questions: [
-        {number: 1, title: 'First', body: 'Choose', options: [{letter: 'a', text: 'Alpha'}, {letter: 'b', text: 'Beta'}], recommendation: 'a', start: 0, end: 1},
-        {number: 2, title: 'Second', body: 'Explain', options: [], recommendation: null, start: 2, end: 3},
+        {number: '1', title: 'First', body: 'Choose', options: [{letter: 'a', text: 'Alpha'}, {letter: 'b', text: 'Beta'}], recommendation: 'a', start: 0, end: 1},
+        {number: '2', title: 'Second', body: 'Explain', options: [], recommendation: null, start: 2, end: 3},
     ]}
     const w = mount(AgentComposer, {attachTo: document.body, props: {available: true, initialExpanded: true, set}})
     await w.vm.openAnswers()

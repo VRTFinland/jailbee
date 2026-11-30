@@ -3,9 +3,12 @@
 import re
 
 # All three dash characters belong to the answer-sheet grammar.
-# At most 16 digits: `int()` refuses more than 4300, and no real question
+# A number is `<int>` or a clarifying sub-number `<int>.<int>`. At most 16
+# digits per part: `int()` refuses more than 4300, and no real question
 # number comes near the 2**53 - 1 cap below.
-_HEADER = re.compile(r"^❓ \*\*Q([1-9]\d{0,15})\*\* [-–—] \*\*(.+?)\*\*(?::\s*|\s+|$)")  # noqa: RUF001
+_HEADER = re.compile(
+    r"^❓ \*\*Q([1-9]\d{0,15}(?:\.[1-9]\d{0,15})?)\*\* [-–—] \*\*(.+?)\*\*(?::\s*|\s+|$)"  # noqa: RUF001
+)
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 _OPTION = re.compile(r"^([a-z])\)\s+(.+)$")
 _RECOMMENDATION = re.compile(r"^➡️\s*(.*)$")
@@ -38,7 +41,11 @@ def question_title(text: str) -> str | None:
             if title is not None:
                 return title
             match = _HEADER.match(line)
-            title = match[2].strip()[:300] if match and int(match[1]) <= 9007199254740991 else None
+            title = (
+                match[2].strip()[:300]
+                if match and all(int(part) <= 9007199254740991 for part in match[1].split("."))
+                else None
+            )
             options = set()
             recommended = False
         elif title is not None:

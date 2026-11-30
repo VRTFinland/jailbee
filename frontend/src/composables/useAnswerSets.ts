@@ -2,7 +2,7 @@ import {computed, reactive, ref, watch} from "vue"
 import {apiFetch} from "../api"
 import {trackUnsentWork} from "../reloadDrafts"
 import {createAnswerDraftStore, createCompletionHistory, type DraftSession} from "../answerDrafts"
-import {initialAnswers, parseQuestionSet, type Answer, type Question, type QuestionSet} from "../questions"
+import {compareNumbers, initialAnswers, parseQuestionSet, type Answer, type Question, type QuestionSet} from "../questions"
 
 export interface AnswerSource {id: string; text: string; kind?: 'assistant' | 'user'}
 export interface AnswerStep extends Question {sourceId: string; sourceIndex: number; older: boolean; sourceLabel: string}
@@ -45,7 +45,7 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
         return {questions: ordered.flatMap((item, sourceIndex) => item.set.questions.map((question, index) => ({
             ...question, sourceId: item.id, sourceIndex: index, older: item.id !== latestId.value,
             sourceLabel: item.id === latestId.value ? "latest message" : `earlier message ${sourceIndex + 1}`,
-        }))).sort((a, b) => a.number - b.number)}
+        }))).sort((a, b) => compareNumbers(a.number, b.number))}
     })
     const sequence = computed<AnswerSequence | null>(() => mergedSet.value.questions.length ? {
         set: mergedSet.value,
@@ -177,7 +177,7 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
     }
     const contents = (set: QuestionSet, answers?: Answer[]) => JSON.stringify(set.questions.map((question, index) =>
         ({number: question.number, title: question.title, body: question.body,
-            options: question.options.map(({letter, text}) => ({letter, text})), recommendation: question.recommendation, answer: answers?.[index]})).sort((a, b) => a.number - b.number))
+            options: question.options.map(({letter, text}) => ({letter, text})), recommendation: question.recommendation, answer: answers?.[index]})).sort((a, b) => compareNumbers(a.number, b.number)))
     const sourceContents = (value: AnswerSequence, id: string, includeAnswers = true) => {
         const indices = value.set.questions.flatMap((question, index) => question.sourceId === id ? [index] : [])
         return contents({questions: indices.map(index => value.set.questions[index]!)}, includeAnswers ? indices.map(index => value.answers[index]!) : undefined)

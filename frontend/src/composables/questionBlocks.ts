@@ -28,8 +28,8 @@ export function questionBlocks(prose: Element | Element[], set: QuestionSet, ind
         }
     }
     const blocks = documents.flatMap(document => Array.from(document.children)) as HTMLElement[]
-    const isHeader = (el: HTMLElement, n: number) => el.tagName === "P" &&
-        new RegExp(`^❓ Q${n} [-–—] `).test(el.textContent?.trimStart() ?? "") &&
+    const isHeader = (el: HTMLElement, n: string) => el.tagName === "P" &&
+        new RegExp(`^❓ Q${n.replaceAll('.', '\\.')} [-–—] `).test(el.textContent?.trimStart() ?? "") &&
         el.firstElementChild?.tagName === "STRONG" && el.firstElementChild.textContent === `Q${n}`
     const headers = blocks.filter(el => isHeader(el, number))
     const target = headers[set.questions[index]?.occurrence ?? 0]

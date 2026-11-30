@@ -5,7 +5,8 @@ import SendControl from "./SendControl.vue"
 import IconButton from "./IconButton.vue"
 import Field from "./Field.vue"
 import {focusUnlessCoarseText} from "./focus"
-import {buildAnswerMessage, initialAnswers} from "../../questions"
+import {buildAnswerMessage, initialAnswers, INLINE_OPTION_MAX_LENGTH} from "../../questions"
+import {usePhoneWidth} from "../../composables/usePhoneWidth"
 import type {Answer, Question} from "../../questions"
 import type {AnswerStep} from "../../composables/useAnswerSets"
 
@@ -21,6 +22,9 @@ function updateAnswer(index: number, key: 'value' | 'note', value: string, other
     emit("update:answers", updated)
 }
 const step = ref(0)
+const phone = usePhoneWidth()
+const bodyOpen = ref(false)
+watch(step, () => { bodyOpen.value = false })
 const confirmingDiscard = ref(false)
 const questionKey = (question: PanelQuestion) => `${question.sourceId ?? ''}:${question.number}`
 // A getter returning a fresh array fires on every set rebuild (rendered Markdown
@@ -48,10 +52,15 @@ function selectStep(index: number) {
 }
 const noteOpen = ref(false)
 const yesOnly = computed(() => !!question.value && !question.value.options.length && question.value.recommendation === 'yes')
-const isOther = computed(() => answers.value[step.value]?.other ?? (answers.value[step.value]?.value !== 'yes'))
+// "Other" ends every lettered and yes-only question: a text field whose text is the answer.
+const isOther = computed(() => yesOnly.value ? (answers.value[step.value]?.other ?? (answers.value[step.value]?.value !== 'yes')) : answers.value[step.value]?.other === true)
+const hasOptions = computed(() => !!question.value && (question.value.options.length > 0 || yesOnly.value))
+const inline = computed(() => hasOptions.value && question.value!.options.every(option => option.text.length <= INLINE_OPTION_MAX_LENGTH))
+const answered = (index: number) => !!answers.value[index]?.value.trim()
+const answeredCount = computed(() => props.set.questions.filter((_, index) => answered(index)).length)
 // Keyed by question identity, not the array: set rebuilds must not collapse an open note.
 watch([step, () => props.set.questions.map(questionKey).join('\n')], () => {
-    noteOpen.value = !!answers.value[step.value]?.note || (yesOnly.value && isOther.value)
+    noteOpen.value = !!answers.value[step.value]?.note || isOther.value
 }, {immediate: true})
 async function confirmDiscard() {
     confirmingDiscard.value = true
@@ -137,33 +146,42 @@ function answerKey(event: KeyboardEvent) {
         const key = event.key.toLowerCase()
         radio = radios.find(item => item.value === key || (key === 'y' && item.value === 'yes'))
     }
-    if (radio) { event.preventDefault(); if (radio.value === 'other' && yesOnly.value) void chooseOther(); else { updateAnswer(step.value, 'value', radio.value, yesOnly.value ? false : undefined); radio.focus() } }
+    if (radio) { event.preventDefault(); if (radio.value === 'other') void chooseOther(); else { updateAnswer(step.value, 'value', radio.value, false); radio.focus() } }
 }
 </script>
 
 <template>
     <aside ref="root" class="answer-panel" :class="{embedded}" aria-label="Answer questions" tabindex="-1" @keydown="answerKey($event)">
         <header class="panel-header">
-            <button v-if="question" type="button" class="question-title ui-focus-ring" :aria-label="`Show Q${question.number} in conversation${sourceSuffix}`" :title="`Q${question.number}${sourceSuffix} · ${question.title} — ${question.body}`" @click="emit('show', step)">Q{{ question.number }}{{ question.older ? ' · older' : '' }} · <span v-if="question.titleHtml !== undefined" v-html="question.titleHtml" /><span v-else>{{ question.title }}</span> — {{ question.body }}</button>
+            <button v-if="question" type="button" class="question-title ui-focus-ring" :aria-label="`Show Q${question.number} in conversation${sourceSuffix}`" :title="`Q${question.number}${sourceSuffix} · ${question.title}`" @click="emit('show', step)">Q{{ question.number }}{{ question.older ? ' · older' : '' }} · <span v-if="question.titleHtml !== undefined" v-html="question.titleHtml" /><span v-else>{{ question.title }}</span></button>
+            <span v-if="question" class="progress" :aria-label="`Question ${step + 1} of ${set.questions.length}, ${answeredCount} answered`">{{ step + 1 }} / {{ set.questions.length }}</span>
+            <div v-if="question && !phone && set.questions.length > 1" class="dots" role="group" aria-label="Questions">
+                <button v-for="(item, index) in set.questions" :key="questionKey(item)" type="button" class="dot ui-focus-ring" :class="{answered: answered(index), current: index === step}" :aria-label="`Q${item.number}${answered(index) ? ' answered' : ' unanswered'}`" :aria-current="index === step ? 'step' : undefined" :title="`Q${item.number} · ${item.title}`" @click="selectStep(index)"><span /></button>
+            </div>
             <IconButton target="phone-row" icon="edit-square" label="Write message" @click="emit('write-message')" />
             <slot name="header" />
         </header>
         <div ref="content" class="panel-content">
             <slot name="sets" />
             <template v-if="question">
-                <div v-if="question.bodyHtml !== undefined" class="question-body" v-html="question.bodyHtml" />
-                <div v-else-if="question.body" class="question-body">{{ question.body }}</div>
-                <fieldset v-if="question.options.length || question.recommendation === 'yes'">
+                <template v-if="phone && (question.body || question.bodyHtml)">
+                    <button type="button" class="show-question ui-focus-ring" :aria-expanded="bodyOpen" @click="bodyOpen = !bodyOpen">{{ bodyOpen ? 'Hide question' : 'Show question' }}</button>
+                    <template v-if="bodyOpen">
+                        <div v-if="question.bodyHtml !== undefined" class="question-body" v-html="question.bodyHtml" />
+                        <div v-else class="question-body">{{ question.body }}</div>
+                    </template>
+                </template>
+                <fieldset v-if="hasOptions" :class="{inline}">
                     <legend>Answer</legend>
                     <label v-if="question.recommendation === 'yes'" class="option"><input :checked="!isOther" type="radio" value="yes" :disabled="busy" :name="`answer-${question.number}`" @change="updateAnswer(step, 'value', 'yes', false)"> <span>Yes <strong>(recommended)</strong></span></label>
-                    <label v-if="yesOnly" class="option"><input :checked="isOther" type="radio" value="other" :disabled="busy" :name="`answer-${question.number}`" @change="chooseOther"> <span>Other</span></label>
                     <label v-for="option in question.options" :key="option.letter" class="option">
-                        <input :checked="answers[step].value === option.letter" type="radio" :value="option.letter" :aria-label="`${option.letter}) ${option.text}${question.recommendation === option.letter ? ' Recommendation' : ''}`" :disabled="busy" :name="`answer-${question.number}`" @change="updateAnswer(step, 'value', option.letter)">
+                        <input :checked="answers[step].value === option.letter" type="radio" :value="option.letter" :aria-label="`${option.letter}) ${option.text}${question.recommendation === option.letter ? ' Recommendation' : ''}`" :disabled="busy" :name="`answer-${question.number}`" @change="updateAnswer(step, 'value', option.letter, false)">
                         <span>{{ option.letter }}) <span v-if="option.html !== undefined" v-html="option.html" /><span v-else>{{ option.text }}</span> <strong v-if="question.recommendation === option.letter">Recommendation</strong></span>
                     </label>
+                    <label class="option"><input :checked="isOther" type="radio" value="other" :disabled="busy" :name="`answer-${question.number}`" @change="chooseOther"> <span>Other</span></label>
                 </fieldset>
                 <Field v-if="!question.options.length && !yesOnly" :model-value="answers[step].value" label="Answer" multiline placeholder="Enter for next step; Shift+Enter for a new line" enterkeyhint="next" :disabled="busy" @update:model-value="updateAnswer(step, 'value', $event)" />
-                <Field v-if="noteOpen" :model-value="yesOnly && isOther ? answers[step].value : answers[step].note" :label="yesOnly && isOther ? 'Other answer' : 'Optional note'" :disabled="busy" @update:model-value="updateAnswer(step, yesOnly && isOther ? 'value' : 'note', $event)" />
+                <Field v-if="noteOpen" :model-value="isOther ? answers[step].value : answers[step].note" :label="isOther ? 'Other answer' : 'Optional note'" :disabled="busy" @update:model-value="updateAnswer(step, isOther ? 'value' : 'note', $event)" />
             </template>
         </div>
             <footer>
@@ -173,7 +191,7 @@ function answerKey(event: KeyboardEvent) {
                 </template>
                 <template v-else>
                     <div class="footer-group" role="group" aria-label="Answer actions">
-                        <IconButton v-if="question" icon="chat" label="Optional note" :aria-pressed="noteOpen" :variant="(answers[step].note || (yesOnly && isOther && answers[step].value)) ? 'tonal' : 'text'" @click="toggleNote()" />
+                        <IconButton v-if="question" icon="chat" label="Optional note" :aria-pressed="noteOpen" :variant="(answers[step].note || (isOther && answers[step].value)) ? 'tonal' : 'text'" @click="toggleNote()" />
                         <IconButton icon="delete" variant="danger" label="Discard answers" :disabled="busy" @click="confirmDiscard()" />
                     </div>
                     <div class="footer-group" role="group" aria-label="Question navigation">
@@ -201,6 +219,18 @@ function answerKey(event: KeyboardEvent) {
 .question-body { min-width: 0; overflow-wrap: anywhere; }
 .question-body :deep(pre) { max-width: 100%; overflow-x: auto; }
 .question-title :deep(code) { overflow-wrap: anywhere; }
+.progress { flex: none; color: var(--md-on-surface-variant); font-size: var(--md-type-label-small-size); font-variant-numeric: tabular-nums; }
+.dots { display: flex; flex: none; max-width: 50%; overflow-x: auto; }
+.dot { display: grid; place-items: center; width: var(--md-target-min); height: var(--md-target-min); flex: none; padding: 0; background: transparent; border: 0; cursor: pointer; }
+.dot > span { width: var(--md-space-12); height: var(--md-space-12); box-sizing: border-box; border-radius: var(--md-shape-full); border: 2px solid var(--md-outline); }
+.dot.answered > span { background: var(--md-primary); border-color: var(--md-primary); }
+.dot.current > span { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+[data-profile="eink"] .dot > span { border-color: var(--md-on-surface); }
+[data-profile="eink"] .dot.answered > span { background: var(--md-on-surface); }
+.show-question { font: inherit; color: var(--md-primary); background: transparent; border: 0; cursor: pointer; min-height: var(--md-target-min); padding: 0 var(--md-space-8); }
+.question-body { margin-bottom: var(--md-space-8); }
+fieldset.inline { display: flex; flex-wrap: wrap; gap: var(--md-space-8); margin: 0; min-width: 0; }
+fieldset.inline .option { width: auto; margin-bottom: 0; }
 [data-profile="eink"] .answer-panel { border-color: var(--md-on-surface); }
 .panel-content { overflow: auto; padding: var(--md-space-16); min-height: 0; }
 .option { display: flex; width: 100%; gap: var(--md-space-8); padding: var(--md-space-12); margin-bottom: var(--md-space-8); min-height: var(--md-target-row); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-small); }
