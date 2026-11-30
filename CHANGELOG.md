@@ -642,6 +642,13 @@ before editing `## Unreleased`.
 
 ### Changed
 
+- `jailbee inbox ls` lists only messages and failed/refused statuses by
+  default, matching the dashboard INBOX count; `--all` adds the
+  queued/started/done success acks, and a `status:<state>` filter still lists
+  them. Each line ends with the item's age, `jailbee inbox read` output
+  includes `created_at`, and the inbox monitor's announcements end with the
+  item's age and the sending child's state, e.g. `(2d old; child destroyed)`
+  ([#198](https://github.com/VRTFinland/jailbee/issues/198)).
 - The web dashboard polishes its answer sheet and full-width footer, adds
   independently selectable interface scale and color palettes, groups container
   families into equal-size cards, and adds session context, maximized details,
@@ -761,6 +768,12 @@ before editing `## Unreleased`.
 
 ### Fixed
 
+- An orchestrator inbox no longer keeps the broker's obsolete agent-exit and
+  API-error `blocked` notices unread: they are marked read when the child is
+  destroyed, when its `done` report is delivered and when a restart of it is
+  confirmed alive, so a new orchestrator session is not re-announced stale
+  notices. Child-sent messages stay unread
+  ([#198](https://github.com/VRTFinland/jailbee/issues/198)).
 - Pulling a container into a fetched-only base no longer creates the host's
   local base branch at the container tip without checking the upstream history.
   It fast-forwards only when the fetched base is included; diverged histories

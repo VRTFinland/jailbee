@@ -474,9 +474,17 @@ notifications default to 120 minutes; digests are off. The host repo's
 after the broker loads changes. `jailbee inbox wait` leaves those interval
 events disabled unless requested. One monitor process announces each message id
 once across reconnects; restarting the monitor announces the unread backlog again.
+Each announcement ends with the item's age and, for a child's message, the
+child's state, e.g. `(2d old; child destroyed)`: an old notice from a destroyed
+child is history that an earlier session already handled or skipped, not a
+live request. Read it to clear it, check `git log` and `jailbee inbox children`,
+and ask the user only if it is still actionable.
 Read announced ids explicitly. Successful broker destruction of a child (explicit
-or `on_done: destroy`) marks only that child's obsolete `idle` notices read;
-questions, blocked/done reports and other messages remain unread.
+or `on_done: destroy`) marks that child's obsolete `idle` notices and its
+broker-written `blocked` notices (agent exit, API error) read; an accepted
+`done` and a restart confirmed alive also mark its earlier broker-written
+`blocked` read. Questions, notes, done reports and a `blocked` the child sent
+itself remain unread.
 The monitor also announces a change of your own grant (`your orchestration grant
 changed (...)`, e.g. `max_running_children: 2 -> 5`, `grant revoked`) once per
 change, never on an unchanged republish; re-read it with `jailbee inbox grant`
@@ -497,7 +505,9 @@ broker; two minutes of continuous unavailability ends the waiter with exit 4.
 Run the waiter in the background if your agent supports it (for example
 background Bash), or use a /loop-style cycle. If you must poll, never poll more
 often than every 5 min. After `wait` returns, run `jailbee inbox ls` and handle
-**every** unread child message and failed/refused status before waiting again:
+**every** unread child message and failed/refused status before waiting again
+(`ls` lists exactly those, with each item's age last; `ls --all` adds the
+success acks):
 replies to several manifests arrive as a burst. Inspect any useful success
 details (for example published issue URLs), then run
 `jailbee inbox read --ok-statuses` to clear unread queued/started/done acks in
@@ -516,8 +526,10 @@ wakes on `delivered to` acks); `msg:<kind>` matches only messages and
 spawn/restart overrides the filter even if it is a note; read history prevents
 later notes from overriding again. Explicitly read messages by id, not filename,
 or a matching unread message keeps waking you. `inbox ls --wake-on TOKENS`
-uses the same bare/prefixed filter for listing only matching unread items;
-it does not apply the waiter's first-child-message override or mark anything read.
+uses the same bare/prefixed filter for listing only matching unread items
+(`status:done` lists `delivered to` acks; a bare `done` lists only done
+reports); it does not apply the waiter's first-child-message override or mark
+anything read.
 
 `--quiet-after 60m` also returns exit 0 with `quiet-child CHILD` (not a path)
 when a running child that has not reported done shows no activity for an hour.

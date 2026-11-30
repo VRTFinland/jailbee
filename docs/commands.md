@@ -124,7 +124,10 @@ is host-only:
 - `jailbee inbox ...` ([orchestration](orchestration.md)), including
   `inbox follow` (interactive Claude Code's managed plugin runs this
   non-acknowledging notification stream; read each announced id with
-  `inbox read ID`), `inbox hook session-start|stop` (plugin hook handlers), and
+  `inbox read ID`; each announcement ends with the item's age and the sending
+  child's state), `inbox ls [--all] [--wake-on TOKENS]` (unread messages and
+  failed/refused statuses with each item's age last; `--all` adds success
+  acks), `inbox hook session-start|stop` (plugin hook handlers), and
   `inbox send cancel (--request ID | --child SHORT) [--wait] [--timeout DUR]`
   for an orchestrator's queued spawn/restart. Follow is automatic only in
   interactive Claude Code; headless Claude sessions and other agents use

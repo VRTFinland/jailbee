@@ -89,8 +89,13 @@ or `--kind question` when a result is needed.
 For interactive Claude Code, the managed JailBee plugin automatically runs
 `jailbee inbox follow`, a non-acknowledging notification stream; read announced
 items with `jailbee inbox read ID`. Each id is announced once per follower process,
-even after reconnects; a new follower announces unread items again. Successful
-broker destruction of a child settles only its obsolete `idle` notices.
+even after reconnects; a new follower announces unread items again, each with
+its age and the sending child's state, e.g. `(2d old; child destroyed)`.
+Successful broker destruction of a child settles only its obsolete `idle` and
+broker-written `blocked` notices; an accepted `done` or a restart confirmed
+alive settles its earlier broker-written `blocked` too. `jailbee inbox ls`
+lists messages and failed/refused statuses with each item's age last (`--all`
+adds success acks); `jailbee inbox read` output includes `created_at`.
 Its handlers are
 `jailbee inbox hook session-start`, `jailbee inbox hook session-end` and
 `jailbee inbox hook stop`. Start/end hooks maintain the live Claude session
