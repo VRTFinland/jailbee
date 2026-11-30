@@ -1223,31 +1223,42 @@ def test_queue_replay_and_finishing_entry_reach_both_tabs():
 
 
 def test_started_runs_are_recorded_on_the_event_loop_not_in_the_worker(mocker):
-    """A run is resolved and dispatched in a worker thread, but the run state the
-    push loop iterates (its runs, and the question attention) changes only on the
-    event loop: a worker mutating it mid-iteration would raise "dictionary
-    changed size" and silently drop the socket."""
+    """A run is resolved in a worker thread, but the run state the push loop
+    iterates changes only on the event loop (a worker mutating it mid-iteration
+    would raise "dictionary changed size" and drop the socket), and it is
+    recorded before the dispatch, so a question the run asks at once is routed
+    as this connection's own."""
+    import threading
+
     from jailbee.web.actions import BrowserActions
 
-    unchanged: dict[str, bool] = {}
     owners: list[BrowserActions] = []
+    loop_threads: set[int] = set()
+    mutations: list[tuple[int, bool]] = []
 
-    def spy(name):
-        original = getattr(BrowserActions, name)
+    class Runs(dict):
+        def __init__(self, source):
+            super().__init__()
+            self.source = source
 
-        def wrapper(self, *args):
+        def update(self, *args, **kwargs):
+            # Dispatched yet? The fake source records each run it is asked for.
+            mutations.append((threading.get_ident(), bool(self.source.runs)))
+            super().update(*args, **kwargs)
+
+    original_choosing = BrowserActions.choosing
+
+    def choosing(self):
+        loop_threads.add(threading.get_ident())
+        if not owners:
             owners.append(self)
-            before = (dict(self.runs), self.attention)
-            result = original(self, *args)
-            unchanged[name] = (dict(self.runs), self.attention) == before
-            return result
+            self.runs = Runs(self.ctx.hub.source)
+        original_choosing(self)
 
-        mocker.patch.object(BrowserActions, name, wrapper)
-
-    for name in ("run", "run_bulk"):
-        spy(name)
+    mocker.patch.object(BrowserActions, "choosing", choosing)
+    factory = FakeSourceFactory(initial=snapshot("alpha-one"))
     deps = WebDeps(
-        snapshot_source=FakeSourceFactory(initial=snapshot("alpha-one")),
+        snapshot_source=factory,
         engine=get_engine(),
         pin=PinHolder(),
         auth_enabled=False,
@@ -1265,9 +1276,12 @@ def test_started_runs_are_recorded_on_the_event_loop_not_in_the_worker(mocker):
         single = receive(ws, "action_started")
         send(ws, "run_bulk_action", request_id="bulk", verb="restart", targets=["alpha-one"])
         bulk = receive(ws, "action_started")
-    assert unchanged == {"run": True, "run_bulk": True}
+    assert len(loop_threads) == 1
+    assert [thread for thread, _ in mutations] == [*loop_threads, *loop_threads]
+    # Recorded before the source was asked to run anything.
+    assert mutations[0][1] is False
     actions = owners[0]
-    assert actions.runs == {
+    assert dict(actions.runs) == {
         single["entry_id"]: "one",
         **dict.fromkeys(bulk["entry_ids"], "bulk"),
     }

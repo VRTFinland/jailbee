@@ -328,9 +328,7 @@ async def _receive(
                     # must not stall the event loop (every request and socket).
                     if isinstance(message, RunBulkAction):
                         actions.choosing()
-                        started = await run_in_threadpool(actions.run_bulk, message)
-                        actions.record(started)
-                        await outbox.send(started)
+                        await outbox.send(await run_in_threadpool(actions.run_bulk, message))
                     else:
                         await outbox.send(await run_in_threadpool(actions.bulk_menu, message))
                 elif isinstance(message, (GetActionMenus, RunMenuItem)):
@@ -342,9 +340,7 @@ async def _receive(
                         await outbox.send(menu_result, exclude_none=True)
                     else:
                         actions.choosing()
-                        started = await run_in_threadpool(actions.run, message)
-                        actions.record(started)
-                        await outbox.send(started)
+                        await outbox.send(await run_in_threadpool(actions.run, message))
                 elif isinstance(message, (GetCardSettings, SetCardSettings)):
                     if not await authorized():
                         return
