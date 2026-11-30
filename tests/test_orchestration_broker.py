@@ -3189,3 +3189,20 @@ def test_blocked_from_the_restarted_run_stays_unread(
     )  # fmt: skip
     broker.tick(rig.incus, root=rig.root, journal=rig.journal, now=NOW + timedelta(seconds=30))
     assert _unread_ids(rig) == ["h-new-exit"]
+
+
+@pytest.mark.parametrize("state", ["refused", "failed"])
+def test_unsuccessful_restart_acknowledges_nothing(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, state: str
+) -> None:
+    monkeypatch.setattr(watch, "read_jobs", lambda: None)
+    orch = _orch()
+    orch["config"]["volatile.uuid"] = "orch-uuid"
+    rig.incus.list_containers.return_value = [orch, _child(running=False)]
+    _seed_stale_notices(rig)
+    rig.requests["proj-orch"] = [_restart_raw()]
+    rig.dispatch.return_value = Outcome(state, "child `kid` could not be restarted")
+    rig.tick()
+    assert [s.state for _, s in rig.statuses()] == [state]
+    assert _unread_ids(rig) == ["h-exit", "h-legacy", "h-cb", "h-note", "h-q", "h-other"]
+    assert _parked_acked(rig) == {"p-exit": False, "p-cb": False}

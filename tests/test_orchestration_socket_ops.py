@@ -357,11 +357,14 @@ def test_list_stays_under_wire_cap_and_keeps_ls_line(env: Env) -> None:
             "import_error": big,
         }
         env.store.insert_item(env.orch, "proj-orch", item, now=100.0 + n)
-    full = [r.item for r in env.store.unacked(env.orch)]
+    full = [
+        {**r.item, "created_at": socket_ops.created_iso(r.created_at)}
+        for r in env.store.unacked(env.orch)
+    ]
     got = socket_ops.handle_list(env.store, env.orch, after=0)["items"]
     resp = wire.encode_response(wire.Response(ok=True, result=got))
     assert len(resp) < wire.MAX_LINE_BYTES
-    assert [ls_line(i) for i in got] == [ls_line(i) for i in full]
+    assert [ls_line(i, now=200.0) for i in got] == [ls_line(i, now=200.0) for i in full]
 
 
 def test_quiet_without_children_view_is_bad_request(env: Env) -> None:

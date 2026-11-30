@@ -13,16 +13,7 @@ from typing import TYPE_CHECKING
 
 from jailbee.inbox.render import jq_tostring
 from jailbee.inbox.waiting import matches_wake_filter
-from jailbee.lifecycle import short_name
-from jailbee.orchestration import (
-    broker_replies,
-    broker_state,
-    labels,
-    manifests,
-    publishing,
-    wake,
-    wire,
-)
+from jailbee.orchestration import broker_replies, broker_state, manifests, publishing, wake, wire
 from jailbee.orchestration.actions import Outcome, refused
 from jailbee.orchestration.outbox import acknowledge_delivery, deliver, grant_json_text
 from jailbee.orchestration.protocol import ManifestError, body_file_of, parse_manifest
@@ -684,10 +675,9 @@ def _sender_state(
             if child.get("done"):
                 return "done"
             return "running" if child.get("running") else "stopped"
-    parent = ctx.sender.config.get(labels.SPAWNED_BY)
-    if row.from_name == "broker" or (parent and row.from_name == short_name(ctx.cfg, parent)):
-        return None  # Not a child of this orchestrator.
-    return "destroyed"
+    # An orchestrator hears only from its children and the broker itself (an
+    # orchestrator is never anyone's child): any other sender has been destroyed.
+    return None if row.from_name == "broker" else "destroyed"
 
 
 def _follow_events(
