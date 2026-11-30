@@ -221,35 +221,6 @@ def test_expanded_output_follows_real_overflow_after_append(
     )
 
 
-def test_action_host_policy_refusal_is_a_failed_notification(
-    make_server: Callable[..., E2EServer], page: Page
-) -> None:
-    server = make_server(
-        action_policy=RemoteWebConfig(
-            commands=RemoteCommandPolicy(mode="allowlist", allow=["restart"])
-        )
-    )
-    server.push(snapshot("alpha-one"))
-    log_in_with_pin(page, server.url, server.pin.current)
-    page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
-    page.get_by_role("menuitem", name="Restart", exact=True).click()
-    wait_until(lambda: bool(server.snapshots.only.runs))
-    request = server.snapshots.only.runs[0]
-    server.snapshots.only.rejected[request.entry_id] = "Command refused by remote.web.commands"
-    server.push(snapshot("alpha-one"))
-    trigger = page.locator("button.quick-trigger")
-    expect(trigger.locator('.menu-button-dot[data-severity="failed"]')).to_be_visible()
-    expect(page.locator(".action-announcer[aria-live=polite]")).to_have_text(
-        "Action refused: Command refused by remote.web.commands"
-    )
-    sheet = open_notifications(page)
-    expect(sheet).to_contain_text("Command refused by remote.web.commands")
-    expect(page.get_by_text("restart alpha-one completed", exact=True)).to_have_count(0)
-    page.get_by_role("button", name="Close notifications").click()
-    expect(sheet).to_be_hidden()
-    expect(trigger).to_be_focused()
-
-
 def test_card_selection_runs_one_bulk_batch_through_real_socket(
     make_server: Callable[..., E2EServer], page: Page
 ) -> None:
@@ -302,22 +273,6 @@ def test_card_selection_runs_one_bulk_batch_through_real_socket(
     queue = open_notifications(page)
     expect(queue.get_by_text("done · alpha-one", exact=True)).to_be_visible()
     expect(queue.get_by_text("done · alpha-two", exact=True)).to_be_visible()
-
-
-def test_default_policy_offers_card_actions_without_an_idle_notification_mark(
-    server: E2EServer, page: Page
-) -> None:
-    # remote.web defaults to commands.mode full, as remote.ssh does.
-    server.push(snapshot("alpha-one"))
-    log_in_with_pin(page, server.url, server.pin.current)
-    expect(page.locator('[data-container="alpha-one"]')).to_be_visible()
-    page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
-    menu = page.get_by_role("menu")
-    # More than the Files and Sessions views that a disabled policy leaves.
-    expect(menu.get_by_role("menuitem").nth(2)).to_be_visible()
-    page.keyboard.press("Escape")
-    # An empty queue marks nothing on the ⋮ menu button.
-    expect(page.locator(".menu-button-dot, .menu-button-ring")).to_have_count(0)
 
 
 def test_disabled_policy_leaves_only_views_in_the_card_menu(

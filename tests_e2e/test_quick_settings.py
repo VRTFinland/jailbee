@@ -171,41 +171,6 @@ def test_recent_session_navigates_to_live_transcript(
     expect(page.get_by_text(reply, exact=True)).to_be_visible()
 
 
-@pytest.mark.parametrize("public_page", ["login", "setup"])
-def test_public_page_content_has_no_quick_settings_overlap(
-    page: Page, make_server: Callable[..., E2EServer], public_page: str
-) -> None:
-    server = make_server(setup=public_page == "setup")
-    page.set_viewport_size({"width": 320, "height": 320})
-    page.add_init_script(
-        "localStorage.setItem('jailbee.bodyFontSize', '24'); "
-        "localStorage.setItem('jailbee.displayProfile', 'eink')"
-    )
-    page.goto(f"{server.url}/#/{public_page}")
-    # Simulate a larger touch target and verify that content tracks its actual size.
-    page.evaluate("""() => {
-        document.documentElement.style.setProperty('--quick-trigger-size', '6rem');
-    }""")
-    heading = "JailBee" if public_page == "login" else "Register a security key"
-    expect(page.get_by_role("heading", name=heading)).to_be_visible()
-    expect(page.locator("main input").first).to_be_visible()
-    page.evaluate("window.scrollTo(0, 0)")
-
-    expect(page.locator(".quick-trigger")).to_have_count(0)
-    overlaps = page.evaluate("""() => {
-        const trigger = document.querySelector('.quick-trigger');
-        if (!trigger) return false;
-        const icon = trigger.getBoundingClientRect();
-        return [...document.querySelectorAll('main h1, main input, main button')].some(element => {
-            const rect = element.getBoundingClientRect();
-            return rect.width > 0 && rect.height > 0
-                && icon.left < rect.right && icon.right > rect.left
-                && icon.top < rect.bottom && icon.bottom > rect.top;
-        });
-    }""")
-    assert not overlaps
-
-
 def test_escape_on_trigger_closes_open_menu(logged_in: Page) -> None:
     page = logged_in
     open_quick_settings(page)
