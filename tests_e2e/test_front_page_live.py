@@ -123,7 +123,7 @@ def test_dark_eink_gallery_indicators_have_accessible_background(
 ) -> None:
     logged_in.goto(f"{server.url}/#/ui")
     panel = logged_in.get_by_role(
-        "region", name="Blue palette, Dark theme, e-ink profile", exact=True
+        "region", name="JailBee palette, Dark theme, e-ink profile", exact=True
     )
     for selector in (
         '[data-load="ok"]',

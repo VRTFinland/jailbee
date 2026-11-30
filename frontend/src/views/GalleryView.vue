@@ -59,7 +59,8 @@ const THEMES = [
     {id: "dark", label: "Dark"},
     {id: "eink", label: "E-ink"},
 ] as const
-const PALETTES = [{id: "jailbee", label: "JailBee"}, {id: "blue", label: "Blue"}] as const
+// JailBee is the only palette; the panel name keeps it so the panels read the same.
+const PALETTES = [{id: "jailbee", label: "JailBee"}] as const
 const PROFILES = [
     {id: "normal", label: "normal"},
     {id: "eink", label: "e-ink"},
@@ -321,6 +322,7 @@ function typeStyle(token: string): Record<string, string> {
                             :prompt="{id: 1, kind, question: kind === 'confirm' ? 'Destroy sample?' : kind === 'secret' ? 'Access token' : 'Choose a target', options: [{id: 'dev', title: 'Development', label: 'dev'}, {id: 'main', title: 'Main', label: 'main'}], default: kind === 'confirm' ? false : kind === 'choose_many' ? ['dev'] : kind === 'secret' ? '' : 'dev', destructive: kind === 'confirm'}" />
                         <CommandQuestion :prompt="{id: 2, kind: 'text', question: 'New name', options: []}" :can-answer="false" reason="Answer in a local dashboard" />
                         <CommandQuestion :prompt="{id: 4, kind: 'text', question: 'Waiting for answer acceptance', options: [], default: 'sample'}" pending />
+                        <CommandQuestion :prompt="{id: 6, kind: 'text', question: 'Base branch (current: main)', options: [], completions: ['develop', 'main', 'release/2.1'], must_match: true}" />
                         <CommandQuestion :prompt="{id: 5, kind: 'text', question: 'Correct the container name', options: [], default: 'invalid name', error: 'Enter a valid container name'}" />
                         <ActionMenu label="Actions for sample" :sections="ACTION_SECTIONS" :items="[
                             {id: 'files', label: 'Files', section: 'Open', danger: false, icon: 'files'},

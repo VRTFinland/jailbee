@@ -23,12 +23,12 @@ describe('quick settings row', () => {
         const wrapper = await open(context)
         const row = wrapper.get('[role="group"][aria-label="Display shortcuts"]')
         expect(wrapper.get('.quick-panel').element.querySelector('.menu-row')).toBe(row.element)
-        expect(row.findAll('button')).toHaveLength(4)
+        expect(row.findAll('button')).toHaveLength(3)
         row.get('button').element.focus()
         expect(document.activeElement).toBe(row.get('button').element)
     })
-    it('cycles theme and palette immediately and remembers choices', async () => {
-        updateSettings({theme: 'auto', palette: 'jailbee'})
+    it('cycles theme immediately and remembers choices', async () => {
+        updateSettings({theme: 'auto'})
         startSettings()
         const wrapper = await open('session')
         for (const [current, next] of [['auto', 'light'], ['light', 'dark'], ['dark', 'auto']] as const) {
@@ -41,10 +41,7 @@ describe('quick settings row', () => {
             reloadSettings()
             expect(settings.theme).toBe(next)
         }
-        await wrapper.get('[aria-label="Palette: JailBee. Switch to Blue"]').trigger('click')
-        expect(document.documentElement.dataset.palette).toBe('blue')
-        reloadSettings()
-        expect(settings.palette).toBe('blue')
+        expect(wrapper.find('[aria-label^="Palette"]').exists()).toBe(false)
     })
     it('cycles only light and e-ink under the e-ink profile', async () => {
         updateSettings({theme: 'light', displayProfile: 'eink'})

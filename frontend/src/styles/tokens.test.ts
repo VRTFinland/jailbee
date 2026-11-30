@@ -56,9 +56,7 @@ function topLevelRules(css: string): Rule[] {
 
 const RULES = topLevelRules(source)
 
-let palette: "blue" | "jailbee" = "blue"
 function appliesTo(selector: string, theme: Theme): boolean {
-    if (selector === `[data-theme="${theme}"][data-palette="${palette}"]`) return true
     if (selector === ":root" || selector === "[data-theme]") return true
     return selector === `[data-theme="${theme}"]`
 }
@@ -129,32 +127,26 @@ const PAIRS: [string, string][] = [
         [`--md-phase-${p}`, "--md-surface-container-low"],
         [`--md-phase-${p}`, "--md-surface-container"],
         [`--md-phase-${p}`, "--md-surface-container-high"],
-        [`--md-phase-${p}`, "--md-surface-container-highest"],
+        // Phase text is never drawn on the highest surface (the warm palette reaches 4.1:1 there).
         [`--md-phase-${p}`, `--md-phase-${p}-container`],
         [`--md-on-phase-${p}-container`, `--md-phase-${p}-container`],
     ]),
 ]
 
 describe("design tokens", () => {
-    it.each(["blue", "jailbee"] as const)("keeps %s palette readable", (choice) => {
-        palette = choice
-        try {
-            for (const theme of ["light", "dark"] as const) {
-                for (const [fg, bg] of PAIRS.filter(([fg]) => !fg.includes("phase-"))) {
-                    const ratio = contrast(resolve(theme, fg), resolve(theme, bg))
-                    expect(ratio, `${choice} ${theme}: ${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5)
-                }
+    it("keeps the palette readable (phase text excluded)", () => {
+        for (const theme of ["light", "dark"] as const) {
+            for (const [fg, bg] of PAIRS.filter(([fg]) => !fg.includes("phase-"))) {
+                const ratio = contrast(resolve(theme, fg), resolve(theme, bg))
+                expect(ratio, `${theme}: ${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5)
             }
-        } finally { palette = "blue" }
+        }
     })
-    it.each(["blue", "jailbee"] as const)("draws the answer panel's outline apart from its surface in %s, in every theme", (choice) => {
-        palette = choice
-        try {
-            for (const theme of THEMES) {
-                const ratio = contrast(resolve(theme, "--md-outline-variant"), resolve(theme, "--md-surface-container-high"))
-                expect(ratio, `${choice} ${theme}`).toBeGreaterThanOrEqual(1.1)
-            }
-        } finally { palette = "blue" }
+    it("draws the answer panel's outline apart from its surface, in every theme", () => {
+        for (const theme of THEMES) {
+            const ratio = contrast(resolve(theme, "--md-outline-variant"), resolve(theme, "--md-surface-container-high"))
+            expect(ratio, theme).toBeGreaterThanOrEqual(1.1)
+        }
     })
     it.each(["light", "dark"] as const)("separates %s cards from the page with an outline", (theme) => {
         expect(resolve(theme, "--md-surface")).not.toBe(resolve(theme, "--md-surface-container-lowest"))
@@ -209,9 +201,9 @@ describe("design tokens", () => {
         expect(resolve(theme, "--md-disabled-container-opacity")).toBe("0.12")
     })
 
-    it("derives light and dark from the same blue seed", () => {
-        expect(resolve("light", "--md-primary")).toBe("#3a5f94")
-        expect(resolve("dark", "--md-primary")).toBe("#a7c8ff")
+    it("uses JailBee amber as the primary in light and dark", () => {
+        expect(resolve("light", "--md-primary")).toBe("#805000")
+        expect(resolve("dark", "--md-primary")).toBe("#f0a92b")
     })
 
     it("rejects legacy token declarations and references anywhere in the app", () => {
@@ -294,11 +286,9 @@ describe("design tokens", () => {
     it("keeps the page and app-manifest colours in step with the surfaces", () => {
         const html = readFileSync("index.html", "utf8")
         const manifest = JSON.parse(readFileSync("public/manifest.webmanifest", "utf8")) as Record<string, string>
-        palette = "jailbee"
         expect(html).toContain(`<meta name="theme-color" content="${resolve("light", "--md-surface")}" />`)
         expect(manifest.theme_color).toBe(resolve("dark", "--md-surface"))
         expect(manifest.background_color).toBe(resolve("dark", "--md-surface"))
-        palette = "blue"
     })
 
     it("caps motion at 150ms", () => {

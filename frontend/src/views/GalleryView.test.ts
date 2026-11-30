@@ -31,10 +31,10 @@ describe("GalleryView", {timeout: 30_000}, () => {
             provide: {[DASHBOARD as symbol]: dashboard},
         }, attachTo: document.body})
         try {
-            // All panels share the same samples; exercise each state once, plus
-            // another palette to cover its independently scoped panel.
+            // All panels share the same samples; exercise each state once, in a
+            // normal panel and in another theme's panel.
             const panels = wrapper.findAll('section[data-palette][aria-label]')
-            for (const panel of [panels[0]!, panels[6]!]) {
+            for (const panel of [panels[0]!, panels[3]!]) {
                 for (const ring of panel.findAll('button[aria-label^="Show details for"]')) {
                     await ring.trigger('click')
                     await flushPromises()
@@ -101,12 +101,12 @@ describe("GalleryView", {timeout: 30_000}, () => {
     it("shows one panel per theme and display profile", () => {
         const wrapper = mountGallery()
         const names = wrapper.findAll("section[data-palette][aria-label]").map((s) => s.attributes("aria-label"))
-        expect(names).toEqual(["JailBee", "Blue"].flatMap((a) => THEMES.flatMap((t) => PROFILES.map((p) => `${a} palette, ${t} theme, ${p} profile`))))
+        expect(names).toEqual(["JailBee"].flatMap((a) => THEMES.flatMap((t) => PROFILES.map((p) => `${a} palette, ${t} theme, ${p} profile`))))
     })
 
     it("scopes each panel to its theme and profile", () => {
         const wrapper = mountGallery()
-        const panel = wrapper.get('section[aria-label="Blue palette, Dark theme, e-ink profile"]')
+        const panel = wrapper.get('section[aria-label="JailBee palette, Dark theme, e-ink profile"]')
         expect(panel.attributes("data-theme")).toBe("dark")
         expect(panel.attributes("data-profile")).toBe("eink")
     })
@@ -124,7 +124,7 @@ describe("GalleryView", {timeout: 30_000}, () => {
     })
 
     it("shows the bundled dashboard icon inventory in every theme and profile", () => {
-        const names = ["theme-toggle", "palette-toggle", "pin", "cpu", "memory", "collapse-content", "expand-content", "edit-square", "lock", "globe", "active", "all", "chat", "question", "menu", "back", "forward", "delete", "close", "expand", "collapse", "page-up", "page-down",
+        const names = ["theme-toggle", "pin", "cpu", "memory", "collapse-content", "expand-content", "edit-square", "lock", "globe", "active", "all", "chat", "question", "menu", "back", "forward", "delete", "close", "expand", "collapse", "page-up", "page-down",
             "jump", "start", "end", "settings", "add", "remove", "waiting", "working", "idle", "error",
             "running", "stopped", "booting", "autostart", "job", "success", "failure",
             "outbox", "delete-sweep", "open-in-new", "upload", "link", "link-off", "sync", "merge", "download", "alt-route",
@@ -198,7 +198,7 @@ describe("GalleryView", {timeout: 30_000}, () => {
         }
         // The row's sample switch works, each panel its own.
         const follow = wrapper.findAll('[role="switch"][aria-label="Follow live"]')
-        expect(follow).toHaveLength(12)
+        expect(follow).toHaveLength(6)
         await follow[0].trigger("click")
         expect(follow[0].attributes("aria-checked")).toBe("true")
         expect(follow[1].attributes("aria-checked")).toBe("false")

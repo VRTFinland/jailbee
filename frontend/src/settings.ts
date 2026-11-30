@@ -9,9 +9,6 @@ import {reactive, watch} from "vue"
 import type {ContainerFilter, MetaMode} from "./protocol"
 import {readItem, writeItem} from "./storage"
 
-export type Palette = "jailbee" | "blue"
-export const PALETTES: readonly Palette[] = ["jailbee", "blue"]
-export const PALETTE_LABELS: Record<Palette, string> = {jailbee: "JailBee", blue: "Blue"}
 export type Theme = "auto" | "light" | "dark" | "eink"
 export const THEMES: readonly Theme[] = ["auto", "light", "dark", "eink"]
 export const THEME_LABELS: Record<Theme, string> = {auto: "Auto", light: "Light", dark: "Dark", eink: "E-ink"}
@@ -28,7 +25,6 @@ export type PageStep = (typeof PAGE_STEPS)[number]
 
 export interface Settings {
     theme: Theme
-    palette: Palette
     displayProfile: DisplayProfile
     pageStep: PageStep
     interfaceScale: InterfaceScale
@@ -94,12 +90,6 @@ const FIELDS: {[K in keyof Settings]: Field<K>} = {
         parse: (raw) => (["all", "running", "active"] as const).find(mode => mode === raw),
         serialize: String,
         fallback: () => "all",
-    },
-    palette: {
-        key: "jailbee.palette",
-        parse: (raw) => PALETTES.find((p) => p === raw),
-        serialize: String,
-        fallback: () => "jailbee",
     },
     theme: {
         key: "jailbee.theme",
@@ -187,7 +177,6 @@ function loadAll(): Settings {
     const {theme, displayProfile} = coupled(load("theme"), load("displayProfile"), {})
     return {
         theme,
-        palette: load("palette"),
         displayProfile,
         pageStep: load("pageStep"),
         interfaceScale: load("interfaceScale"),
@@ -239,7 +228,6 @@ export function startSettings(root: HTMLElement = document.documentElement): voi
         () => ({...settings}),
         (s) => {
             applyTheme()
-            root.dataset.palette = s.palette
             root.dataset.profile = s.displayProfile
             root.style.setProperty("--interface-scale", String(s.interfaceScale / 100))
             root.style.setProperty("--font-size-body", `${s.bodyFontSize}px`)

@@ -52,16 +52,13 @@ minutes after the others had finished.
 
 `test_gallery_snapshots.py` compares every group of the labelled gallery
 panels (surfaces, type scale, icons, buttons, switches, status chips, list
-rows, …) for both palettes (JailBee, Blue), all three themes (light, dark,
+rows, …) for all three themes (light, dark,
 e-ink) and both display profiles (normal, e-ink) at the 1280px desktop width,
-and for the JailBee palette also at the 390px phone width: one committed PNG
+and also at the 390px phone width: one committed PNG
 per group, named
 `<width>-<palette>-<theme>-<profile>-<group>.png`, under
 `tests_e2e/snapshots/`. Capturing per group keeps one recoloured chip or icon
-a large share of its image. Phone and desktop differ in layout, which the
-JailBee phone cases cover; the palettes differ in colour tokens, which the
-Blue desktop cases cover, so the Blue phone cases (about 90 s each) are not
-captured. The phone has touch/coarse-pointer emulation;
+a large share of its image. The phone has touch/coarse-pointer emulation;
 the desktop has a fine pointer. Only the gallery is compared, not variable
 live dashboard data or the surrounding app chrome.
 

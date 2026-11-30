@@ -28,12 +28,9 @@ describe("SettingsView", () => {
         wrapper.unmount()
     })
 
-    it("lets the user select and remember a palette", async () => {
+    it("offers no palette choice", () => {
         const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}})
-        await wrapper.get('input[name=palette][value=blue]').setValue(true)
-        expect(document.documentElement.dataset.palette).toBe('blue')
-        reloadSettings()
-        expect(settings.palette).toBe('blue')
+        expect(wrapper.find('input[name=palette]').exists()).toBe(false)
         wrapper.unmount()
     })
 
