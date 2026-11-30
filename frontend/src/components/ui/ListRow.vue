@@ -105,7 +105,9 @@ defineEmits<{activate: [event: MouseEvent]}>()
 }
 .list-row.one-line .list-row-leading { flex: none; }
 /* A zero basis: the title never pushes the trailing slot onto a line of its own. */
-.list-row.one-line .list-row-title { flex: 1 1 0; }
+/* Size containment: a long title adds nothing to the row's min-content width,
+   so a grid or panel sized by content never widens to the full title. */
+.list-row.one-line .list-row-title { flex: 1 1 0; contain: inline-size; }
 .list-row.one-line .list-row-trailing { order: 1; flex: 0 1 auto; min-width: 0; max-width: 50%; }
 .list-row.one-line .list-row-secondary { order: 2; flex-basis: 100%; }
 .list-row.one-line .list-row-body { order: 3; flex-basis: 100%; }
