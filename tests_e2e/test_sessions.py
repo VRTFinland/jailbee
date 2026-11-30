@@ -13,7 +13,7 @@ from playwright.sync_api import Page, expect
 from jailbee.agent_status import AgentSummary
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.browser_errors import BrowserErrors
-from tests_e2e.flows import log_in_with_pin, open_settings, pause_reader_follow
+from tests_e2e.flows import log_in_with_pin, open_notifications, open_settings, pause_reader_follow
 from tests_e2e.server import E2EServer
 from tests_e2e.sessions import (
     OTHER_TITLE,
@@ -442,3 +442,27 @@ def test_a_container_page_lists_a_past_session_the_recorder_never_saw(
     expect(page.get_by_role("heading", name="work-main", exact=True)).to_be_visible()
     expect(page.get_by_role("link", name="Tidy the release notes")).to_be_visible()
     expect(page.get_by_role("link", name="Tidy the release notes")).not_to_contain_text("live")
+
+
+def test_notification_drawer_runs_to_the_page_bottom_except_above_the_composer(
+    logged_in: Page,
+) -> None:
+    page = logged_in
+    page.set_viewport_size({"width": 1280, "height": 800})
+    sheet = open_notifications(page)
+    box = sheet.bounding_box()
+    assert box is not None
+    assert box["y"] + box["height"] == pytest.approx(800, abs=1)
+    page.keyboard.press("Escape")
+    expect(sheet).not_to_be_visible()
+
+    page.get_by_role("link", name="work", exact=True).click()
+    open_session(page)
+    composer = page.locator(".agent-composer")
+    expect(composer).to_be_visible()
+    composer_top = composer.bounding_box()
+    assert composer_top is not None
+    sheet = open_notifications(page)
+    box = sheet.bounding_box()
+    assert box is not None
+    assert box["y"] + box["height"] == pytest.approx(composer_top["y"], abs=1)

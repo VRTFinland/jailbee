@@ -261,7 +261,7 @@ onBeforeUnmount(() => viewportListeners(place, false))
         border-radius: var(--md-shape-extra-large);
     }
     .ui-dialog[data-placement="drawer"] {
-        inset: 0 0 0 auto;
+        inset: 0 0 var(--dock-bottom) auto;
         width: min(28rem, 90vw);
         max-height: 100dvh;
         border-left: 1px solid var(--md-outline-variant);
