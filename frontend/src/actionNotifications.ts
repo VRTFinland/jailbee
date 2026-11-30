@@ -24,6 +24,8 @@ export interface NotificationRow {
 export interface NotificationSummary {
     severity: NotificationSeverity | null
     running: number
+    /** Agents waiting for you (waiting notices without a question set). */
+    waiting: number
     questions: number
     failed: number
     finished: number
@@ -127,7 +129,7 @@ export function seenKey(row: NotificationRow): string {
 export function notificationSummary(rows: NotificationRow[], seen: ReadonlySet<string> = new Set()): NotificationSummary {
     const count = (kind: NotificationKind, among = rows) => among.filter(row => row.kind === kind).length
     const unread = rows.filter(row => row.kind === 'question' || row.kind === 'waiting' || (row.kind !== 'running' && !seen.has(seenKey(row))))
-    const summary = {running: count('running'), questions: count('question'), failed: count('failed'), finished: count('done'), messages: count('message'), total: rows.length, unread: unread.length}
+    const summary = {running: count('running'), waiting: count('waiting'), questions: count('question'), failed: count('failed'), finished: count('done'), messages: count('message'), total: rows.length, unread: unread.length}
     const severity: NotificationSeverity | null = count('failed', unread) ? 'failed' : count('question', unread) || count('waiting', unread) ? 'attention'
         : count('done', unread) || count('message', unread) ? 'info' : null
     return {severity, ...summary}
@@ -149,9 +151,10 @@ export function filterRows(rows: NotificationRow[], filter: NotificationFilter):
     return filter === 'all' ? rows : rows.filter(row => row.kind === FILTER_KINDS[filter])
 }
 
-/** The activity part of the summary: "2 running · 1 failed · 3 finished · 1 message". */
+/** The activity part of the summary: "1 waiting · 2 running · 1 failed · 3 finished · 1 message".
+ *  With the questions row it covers every kind, so every row is reachable from the menu. */
 export function activityParts(summary: NotificationSummary): string[] {
-    return [[summary.running, 'running'], [summary.failed, 'failed'], [summary.finished, 'finished'], [summary.messages, summary.messages === 1 ? 'message' : 'messages']]
+    return [[summary.waiting, 'waiting'], [summary.running, 'running'], [summary.failed, 'failed'], [summary.finished, 'finished'], [summary.messages, summary.messages === 1 ? 'message' : 'messages']]
         .filter(([count]) => count).map(([count, word]) => `${count} ${word}`)
 }
 

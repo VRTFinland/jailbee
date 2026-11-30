@@ -254,6 +254,21 @@ describe("Notification state on the menu button", () => {
         expect(dashboard.state.notificationFilter).toBe('all')
     })
 
+    it("opens the sheet from a summary row when commands are disabled and only an agent waits", async () => {
+        const {wrapper, dashboard} = await globalMenu('session', dashboard => {
+            dashboard.state.actionsDisabled = true
+            dashboard.state.notifications = [{key: 'wait', type: 'waiting', container: 'box', session: 's1', title: 'box: session s1 is waiting', body: null,
+                created_at: '2026-11-28T12:00:00Z', resolved: false, prefix: 'alpha', repo_root: null, agent: 'claude', source: null}]
+        })
+        // No Notifications item without commands: the summary row is the way in.
+        expect(wrapper.findAll('.menu-row').some(row => row.text().startsWith('Notifications'))).toBe(false)
+        const summary = wrapper.get('.summary-row')
+        expect(summary.text()).toContain('1 waiting')
+        await summary.trigger('click')
+        expect(dashboard.state.questionQueueOpen).toBe(true)
+        expect(dashboard.state.notificationFilter).toBe('all')
+    })
+
     it("quiets the dot for rows seen in the sheet, but never for a waiting question", async () => {
         const {wrapper, dashboard} = await globalMenu('containers', dashboard => {
             dashboard.state.actionEntries = [failedEntry, doneEntry]

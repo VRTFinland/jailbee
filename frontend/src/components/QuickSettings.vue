@@ -63,8 +63,8 @@ const summaryRows = computed(() => {
     const state = notificationState.value
     const activity = activityParts(state)
     if (activity.length) {
-        rows.push({key: "activity", filter: "all", title: activity.join(" · "), mark: state.running ? "running" : state.failed ? "failed" : "done",
-            detail: notifications.value.filter(row => row.kind !== "question" && row.kind !== "waiting").map(row => row.title).join(" · ")})
+        rows.push({key: "activity", filter: "all", title: activity.join(" · "), mark: state.running ? "running" : state.failed ? "failed" : state.waiting ? "waiting" : "done",
+            detail: notifications.value.filter(row => row.kind !== "question").map(row => row.title).join(" · ")})
     }
     const question = notifications.value.find(row => row.kind === "question")
     if (question) rows.push({key: "questions", filter: "questions", title: questionsText(state.questions), mark: "question", detail: question.target ? `${question.target} · ${question.title}` : question.title})
