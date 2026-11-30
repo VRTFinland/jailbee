@@ -12,7 +12,7 @@ from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from jailbee.web.auth_admin import recent_events
 from tests.test_web_actions import receive, send
-from tests.web_fakes import FakeSourceFactory, snapshot
+from tests.web_fakes import FakeSourceFactory, flat_items, snapshot
 
 
 @pytest.mark.parametrize("disabled", [False, True])
@@ -125,7 +125,9 @@ def test_changed_snapshot_or_revoked_policy_reject_issued_action(bulk, change):
         receive(ws, "hello")
         send(ws, "get_action_menus")
         menu = receive(ws, "action_menus")
-        item = next(i for i in menu["containers"]["alpha-one"] if i["label"] == "Restart")
+        item = next(
+            i for i in flat_items(menu["containers"]["alpha-one"]) if i["label"] == "Restart"
+        )
         if change == "snapshot":
             factory.only.push(snapshot(seq=2))
             while receive(ws, "front_page")["view"]["seq"] != 2:
@@ -163,7 +165,9 @@ def test_run_checks_resolved_command_against_current_policy(bulk, monkeypatch):
         receive(ws, "hello")
         send(ws, "get_action_menus")
         menu = receive(ws, "action_menus")
-        item = next(i for i in menu["containers"]["alpha-one"] if i["label"] == "Restart")
+        item = next(
+            i for i in flat_items(menu["containers"]["alpha-one"]) if i["label"] == "Restart"
+        )
         original = actions.dashboard_action_argv
         restart_calls = 0
 

@@ -5,11 +5,13 @@ import {describe, expect, it, vi} from "vitest"
 import {actionMenus, container, repoGroup, snapshotOf} from "./test-builders"
 import samples from "./test-data/protocol-samples.json"
 import {mountApp} from "./test-harness"
+import {flatMenuItems} from "./components/ui/menuTree"
 import type {ActionMenuItem, ActionMenus} from "./protocol"
 
 const DEFAULT_MENUS = samples.action_menus as ActionMenus
 /** The server's own menu items for `alpha-one` (default policy), by label. */
-const items = (...labels: string[]) => DEFAULT_MENUS.containers!["alpha-one"]!.filter(item => labels.includes(item.label)) as ActionMenuItem[]
+// The named leaves, wherever the server nests them, as a flat menu.
+const items = (...labels: string[]) => flatMenuItems(DEFAULT_MENUS.containers!["alpha-one"]!).filter(item => labels.includes(item.label)) as ActionMenuItem[]
 
 async function openCardMenu(wrapper: VueWrapper, name: string) {
     await wrapper.get(`button[aria-label="Actions for ${name}"]`).trigger("click")
@@ -100,7 +102,7 @@ describe("card actions", () => {
         await server.deliver(snapshotOf([repoGroup("alpha", container("alpha-one"))]), DEFAULT_MENUS)
         const menu = await openCardMenu(wrapper, "alpha-one")
         // More than the Files and Sessions views a disabled policy leaves.
-        expect(menu.map(item => item.textContent?.trim())).toEqual(expect.arrayContaining(["Files", "Sessions", "Restart", "Stop"]))
+        expect(menu.map(item => item.textContent?.trim())).toEqual(expect.arrayContaining(["Files", "Sessions", "Lifecycle"]))
         document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}))
         await flushPromises()
         expect(document.querySelectorAll('[role="menuitem"]')).toHaveLength(0)

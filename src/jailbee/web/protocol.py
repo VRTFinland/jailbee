@@ -48,7 +48,8 @@ from jailbee.state_service.protocol import UserNotification
 # 27 groups container action menu items: an item is a leaf or a labelled group of leaves.
 # 28 adds the open_agent_session request (New session, Resume) and
 #    TranscriptView.awaiting_transcript.
-PROTOCOL_VERSION = 28
+# 29 groups repository menus too: a group may name the ``section`` it sits in.
+PROTOCOL_VERSION = 29
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""

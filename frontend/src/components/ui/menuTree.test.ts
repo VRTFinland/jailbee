@@ -84,6 +84,26 @@ describe("actionMenuEntries", () => {
         ])
     })
 
+    it("places a server group that names a section among that section's leaves", () => {
+        const sections: MenuSection[] = [
+            {path: "Repository", label: "", icon: "new", kind: "group"},
+            {path: "Repository/Create", label: "", icon: "new", kind: "group"},
+            {path: "Repository/Configure", label: "", icon: "config", kind: "group"},
+        ]
+        const entries = actionMenuEntries([
+            item("new", "Repository/Create", "new"),
+            {label: "Network", icon: "network", section: "Repository/Configure", items: [item("egress", "", "egress")]},
+            item("agent", "Repository/Configure", "agent"),
+        ], sections)
+        expect(entries).toEqual([{kind: "group", items: [
+            {kind: "group", items: [{value: "new", label: "new", icon: "add", variant: undefined}]},
+            {kind: "group", items: [
+                {kind: "submenu", label: "Network", icon: menuIcon("network"), items: [{value: "egress", label: "egress", icon: menuIcon("egress"), variant: undefined}]},
+                {value: "agent", label: "agent", icon: menuIcon("agent"), variant: undefined},
+            ]},
+        ]}])
+    })
+
     it("flattens grouped items to the leaves a selection can resolve", () => {
         const leaves = flatMenuItems([item("a", ""), {label: "Git", items: [item("b", ""), item("c", "")]}])
         expect(leaves.map(leaf => leaf.id)).toEqual(["a", "b", "c"])

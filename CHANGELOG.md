@@ -11,12 +11,14 @@ before editing `## Unreleased`.
 ### Added
 
 - The web dashboard's container action menus (card, container page and the
-  session view's Container submenu) group Git, PR and Network actions into
-  submenus the way the terminal dashboard does. A container's page has one
-  three-dot title bar menu, which starts with a **Container** submenu holding
-  those actions, instead of a separate container actions button. With this and
-  the container page's New session and Resume requests, the browser and server
-  speak protocol version 28 and ship together.
+  session view's Container submenu) group Autostart, Git, PR, Lifecycle (Restart, Stop, Destroy) and Network
+  actions into submenus the way the terminal dashboard does, and repository
+  menus nest Network (Egress) and Diagnostics (Doctor, Disk usage) as the
+  terminal's do. A container's page has one three-dot title bar menu, which
+  starts with a **Container** submenu holding those actions, instead of a
+  separate container actions button. With this and the container page's New
+  session and Resume requests, the browser and server speak protocol version
+  29 and ship together.
 - Web dashboard: the answer panel stands out from the transcript with a
   higher tonal surface in every theme.
 - The web dashboard's e-ink theme now also turns on the e-ink display profile, so

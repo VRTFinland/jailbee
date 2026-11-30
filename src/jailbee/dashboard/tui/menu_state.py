@@ -24,6 +24,7 @@ from jailbee.dashboard.menus import (
     _with_credential_group,
     actions_for_container,
     group_menu_actions,
+    group_repository_actions,
 )
 from jailbee.dashboard.model import RepoGroup, RepoTarget, _find_group
 from jailbee.dashboard.tui.keys import KEY_BINDINGS
@@ -130,7 +131,7 @@ def open_menu(
     if group.autostart_profiles and permitted(
         ["autostart", "profile", name, "x"], ssh_policy, transport=transport
     ):
-        actions.append(("Profile…", "autostart-profile"))
+        actions.append(("Profile…", dact.AUTOSTART_PROFILE))
     actions = _insert_after_job(actions, extras.after_job)
     if extras.before_network:
         actions = _insert_before_network(actions, extras.before_network)
@@ -201,7 +202,7 @@ def open_repo_menu(
         if permitted(dact.agent_use_argv(), ssh_policy, transport=transport):
             actions.append(("Agent…", dact.REPO_AGENT))
         if permitted(["net", "egress", "ls", "--repo"], ssh_policy, transport=transport):
-            actions.append(MenuGroup("Network →", (("Egress…", "net egress ls"),)))
+            actions.append(("Egress…", "net egress ls"))
         if group.sent_count and permitted(
             ["outbox", "sent", "ls", "--repo", "x"], ssh_policy, transport=transport
         ):
@@ -214,14 +215,13 @@ def open_repo_menu(
                 groups if all_groups is None else all_groups, group, ssh_policy, transport=transport
             )
         )
-        if extras.diagnostics:
-            actions.append(MenuGroup(dact.DIAGNOSTICS_LABEL, extras.diagnostics))
+        actions.extend(extras.diagnostics)
         if extras.prune is not None:
             actions.append(extras.prune)
     if permitted(dact.repo_remove_argv(prefix), ssh_policy, transport=transport):
         actions.append(("Remove repo…", dact.REPO_REMOVE))
     actions.append(("Unfold" if prefix in folded else "Fold", "fold"))
-    return RepoMenuState(prefix, actions)
+    return RepoMenuState(prefix, group_repository_actions(actions))
 
 
 def menu_entries(menu: ActionMenuState, group: str | None = None) -> Sequence[MenuItem]:
@@ -299,7 +299,7 @@ _MENU_KEYS: dict[str, str] = {
     "job clear": "x",
     "Autostart →": "u",  # `a` launches apps; `A` is a table action.
     dact.AUTOSTART_RERUN: "r",
-    "autostart-profile": "p",
+    dact.AUTOSTART_PROFILE: "p",
     dact.AUTOSTART_STATUS: "T",
     dact.AUTOSTART_CANCEL: "C",
     "Git →": "g",

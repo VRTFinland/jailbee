@@ -224,7 +224,7 @@ def test_extra_actions_resolve_opaque_commands_and_obey_unlocks(mounts, orchestr
         assert "Credential group…" not in labels  # Host-only under today's policy.
         assert not labels & {"Open shell", "Attach tmux", "Open PR", "Open a new agent window now"}
         for label, argv in expected.items():
-            item = next((i for i in items if i["label"] == label), None)
+            item = next((i for i in flat_items(items) if i["label"] == label), None)
             assert item is not None, label
             assert "argv" not in item
             if label in {"Restore snapshot…", "Delete snapshot…"}:
@@ -341,7 +341,8 @@ def test_existing_grant_mount_and_autostart_narrowing_remain_independently_permi
         items = flat_items(receive(ws, "action_menus")["containers"]["alpha-one"])
         expected = {
             "Unmount aws": ["unmount", "--", "aws", "alpha-one"],
-            "Cancel autostart…": ["autostart", "cancel", "alpha-one"],
+            # Inside Autostart →, which labels its leaves as the terminal does.
+            "Cancel…": ["autostart", "cancel", "alpha-one"],
             "Revoke orchestration": ["orchestrate", "revoke", "--", "alpha-one"],
             "Save orchestration profile…": ["orchestrate", "profile", "save", "alpha-one"],
             "Adopt container…": ["orchestrate", "adopt", "alpha-one"],
@@ -401,11 +402,11 @@ def test_extra_lifecycle_autostart_and_memory_are_reachable_and_allowlist_filter
             "Restart with…": ["restart", "--choose-options", "alpha-one"],
             "Profile…": ["autostart", "profile", "--choose", "alpha-one"],
             "Re-run…": ["autostart", "run", "alpha-one"],
-            "Autostart status": ["autostart", "status", "alpha-one"],
+            "Status": ["autostart", "status", "alpha-one"],
             "Show memory": ["mem", "--show", "alpha-one"],
         }
         for label, argv in expected.items():
-            item = next((i for i in items if i["label"] == label), None)
+            item = next((i for i in flat_items(items) if i["label"] == label), None)
             assert item is not None, label
             send(ws, "run_menu_item", request_id=label, item_id=item["id"])
             receive(ws, "action_started")
@@ -414,7 +415,7 @@ def test_extra_lifecycle_autostart_and_memory_are_reachable_and_allowlist_filter
             "snapshot" in i["label"].lower() or "orchestration" in i["label"].lower() for i in items
         )
         deps.action_policy.commands.allow = ["autostart status"]
-        restart_with = next(i for i in items if i["label"] == "Restart with…")
+        restart_with = next(i for i in flat_items(items) if i["label"] == "Restart with…")
         send(ws, "run_menu_item", request_id="revoked", item_id=restart_with["id"])
         assert receive(ws, "action_rejected")["request_id"] == "revoked"
 
@@ -472,14 +473,9 @@ def test_restart_menu_resolves_current_target_and_audits_device():
             menu = receive(ws, "action_menus")
             items = menu["containers"]["alpha-one"]
             # Files and Sessions are browser views, offered whatever the command policy.
-            assert [item["label"] for item in items] == [
-                "Files",
-                "Sessions",
-                "Restart",
-                "Restart with…",
-            ]
-            items = items[2:]
-            assert items[0]["section"] == "Lifecycle"
+            assert [item["label"] for item in items] == ["Files", "Sessions", "Lifecycle"]
+            items = items[2]["items"]
+            assert [item["label"] for item in items] == ["Restart", "Restart with…"]
             assert all("argv" not in item for item in items)
             send(ws, "run_menu_item", request_id="restart-1", item_id=items[0]["id"])
             accepted = receive(ws, "action_started")
@@ -521,8 +517,8 @@ def test_stale_choice_is_refused_and_runs_belong_to_the_requesting_tab():
             send(ws, "get_action_menus")
         menu_one = receive(one, "action_menus")
         menu_two = receive(two, "action_menus")
-        id_one = menu_one["containers"]["alpha-one"][2]["id"]
-        id_two = menu_two["containers"]["alpha-one"][2]["id"]
+        id_one = flat_items(menu_one["containers"]["alpha-one"])[2]["id"]
+        id_two = flat_items(menu_two["containers"]["alpha-one"])[2]["id"]
         assert id_one != id_two
         send(two, "run_menu_item", request_id="foreign", item_id=id_one)
         assert "stale" in receive(two, "action_rejected")["reason"]
@@ -586,7 +582,7 @@ def test_web_output_and_merge_actions_resolve_policy_checked_streaming_commands(
             "Show diff (git diff)": ["git", "diff", "alpha-one"],
         }
         for label, argv in expected.items():
-            item = next((item for item in items if item["label"] == label), None)
+            item = next((item for item in flat_items(items) if item["label"] == label), None)
             assert item is not None, label
             send(ws, "run_menu_item", request_id=label, item_id=item["id"])
             receive(ws, "action_started")
@@ -594,7 +590,8 @@ def test_web_output_and_merge_actions_resolve_policy_checked_streaming_commands(
             assert factory.only.runs[-1].transport == "web"
         # Never expose commands outside the configured allowlist.
         assert not any(
-            item["label"] in {"Restart", "Stop", "Destroy", "Create/update PR"} for item in items
+            item["label"] in {"Restart", "Stop", "Destroy", "Create/update PR"}
+            for item in flat_items(items)
         )
         assert len(factory.only.runs) == len(expected)
 
@@ -910,7 +907,7 @@ def test_full_policy_repository_menu_contains_maintenance_but_no_host_editors(ex
         receive(ws, "hello")
         send(ws, "get_action_menus")
         menus = receive(ws, "action_menus")
-        labels = {item["label"] for item in menus["repositories"]["alpha"]}
+        labels = {item["label"] for item in flat_items(menus["repositories"]["alpha"])}
         assert {"New container…", "New from PR…", "Prune stale containers…"} <= labels
         assert ("Doctor" in labels) is not excluded
         assert ("Disk usage" in labels) is not excluded

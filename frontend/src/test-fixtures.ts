@@ -11,7 +11,6 @@ export const MENU_SECTIONS: MenuSection[] = [
     {path: "More/Services", label: "Services", icon: "service", kind: "submenu"},
     {path: "More/Mounts", label: "Mounts", icon: "mount", kind: "submenu"},
     {path: "More/Orchestration", label: "Orchestration", icon: "orchestration", kind: "submenu"},
-    {path: "More/Autostart", label: "Autostart", icon: "autostart", kind: "submenu"},
     {path: "More/Settings", label: "", icon: "settings", kind: "group"},
     {path: "Lifecycle", label: "", icon: "lifecycle", kind: "group"},
     {path: "Repository", label: "", icon: "new", kind: "group"},

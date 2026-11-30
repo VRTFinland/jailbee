@@ -51,7 +51,8 @@ async function mountView(fetchMock: ReturnType<typeof serve>) {
     await flushPromises()
     const opens = () => sent.filter(m => m.type === "open_agent_session")
     const answer = (message: Record<string, unknown>) => handlers.onMessage({v: PROTOCOL_VERSION, ...message} as never)
-    return {wrapper, router, opens, answer}
+    const drop = () => handlers.onConnectionChange?.(false)
+    return {wrapper, router, opens, answer, dashboard, drop}
 }
 
 beforeEach(() => updateSettings({liveSessionsOnly: false, openOnlyLiveSession: false}))
@@ -118,14 +119,30 @@ describe("ContainerView New session", () => {
         wrapper.unmount()
     })
 
-    it("shows a refusal and stays on the list", async () => {
-        const {wrapper, router, opens, answer} = await mountView(serve([list([running])]))
+    it("shows a refusal once, on the page, and stays on the list", async () => {
+        const {wrapper, router, opens, answer, dashboard} = await mountView(serve([list([running])]))
         await wrapper.get('[aria-label="New session (claude)"]').trigger("click")
         await flushPromises()
         answer({type: "action_rejected", request_id: opens()[0]!.request_id, reason: "Jailbee command is not allowed: agent open"})
         await flushPromises()
         expect(wrapper.text()).toContain("Jailbee command is not allowed: agent open")
+        // Not also the global "Action refused" notice: the page already says it.
+        expect(dashboard.state.actionNotice).toBeNull()
         expect(router.currentRoute.value.path).toBe("/containers/alpha-1")
+        wrapper.unmount()
+    })
+
+    it("stops waiting when the connection drops before the server answers", async () => {
+        const {wrapper, opens, drop} = await mountView(serve([list([running])]))
+        await wrapper.get('[aria-label="New session (claude)"]').trigger("click")
+        await flushPromises()
+        expect(opens()).toHaveLength(1)
+        expect(wrapper.text()).toContain("Starting the agent…")
+        drop()
+        await flushPromises()
+        expect(wrapper.text()).not.toContain("Starting the agent…")
+        expect(wrapper.text()).toContain("connection dropped")
+        expect(wrapper.get('[aria-label="New session (claude)"]').attributes("disabled")).toBeUndefined()
         wrapper.unmount()
     })
 })

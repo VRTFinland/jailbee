@@ -107,7 +107,9 @@ def prune_argv() -> list[str]:
 class RepoExtras:
     """The repo-menu entries this module adds, already filtered by the SSH policy.
 
-    ``diagnostics`` becomes the ``Diagnostics →`` submenu, omitted when empty.
+    ``diagnostics`` lands in the ``Diagnostics →`` submenu by verb (see
+    ``menus._REPOSITORY_GROUPS``), omitted when empty; a new diagnostics leaf
+    needs its verb added there.
     """
 
     apply: Leaf | None
@@ -234,6 +236,11 @@ def autostart_choice_args(
 
 AUTOSTART_STATUS = "autostart-status"
 AUTOSTART_CANCEL = "autostart-cancel"
+AUTOSTART_PROFILE = "autostart-profile"
+# A web prompt-command leaf's verb: this prefix, then the terminal verb it
+# stands for where there is one (``extra:autostart-profile``), see
+# `container_prompt_commands`.
+PROMPT_COMMAND_PREFIX = "extra:"
 SNAPSHOTS = "snapshots"
 MOUNTS = "mounts"
 SERVICES = "services"
@@ -865,14 +872,14 @@ def container_prompt_commands(
 
     def add(key: str, label: str, argv: list[str]) -> None:
         if permitted(argv, policy, transport=transport):
-            commands["extra:" + key] = (label, argv)
+            commands[PROMPT_COMMAND_PREFIX + key] = (label, argv)
 
     if container.state not in _EXISTING_STATES:
         return commands
     add("restart-with", "Restart with…", ["restart", "--choose-options", name])
     add("memory", "Show memory", ["mem", "--show", name])
     if group.autostart_profiles:
-        add("autostart-profile", "Profile…", ["autostart", "profile", "--choose", name])
+        add(AUTOSTART_PROFILE, "Profile…", ["autostart", "profile", "--choose", name])
     for op, label in (
         ("ls", "List snapshots"),
         ("create", "Create snapshot"),

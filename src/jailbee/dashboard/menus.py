@@ -138,6 +138,39 @@ def repository_menu_actions(
     ]
 
 
+# The repository menu's groups: label and member verbs. Each group sits where
+# its first leaf would, on the terminal and the web alike.
+_REPOSITORY_GROUPS: tuple[tuple[str, frozenset[str]], ...] = (
+    ("Network →", frozenset({"net egress ls"})),
+    (dact.DIAGNOSTICS_LABEL, frozenset({dact.REPO_DOCTOR, dact.REPO_DISK_USAGE})),
+)
+
+
+def group_repository_actions(actions: Sequence[MenuItem]) -> list[MenuItem]:
+    """Repository leaves with ``Network →`` and ``Diagnostics →`` nested.
+
+    Each group takes the place of its first leaf and keeps its leaves' order.
+    Presentation only: no leaf is added, dropped or made eligible.
+    """
+    result: list[MenuItem] = []
+    for item in actions:
+        label = next(
+            (
+                label
+                for label, verbs in _REPOSITORY_GROUPS
+                if isinstance(item, tuple) and item[1] in verbs
+            ),
+            None,
+        )
+        if label is None:
+            result.append(item)
+        elif not any(isinstance(i, MenuGroup) and i.label == label for i in result):
+            verbs = dict(_REPOSITORY_GROUPS)[label]
+            members = tuple(i for i in actions if isinstance(i, tuple) and i[1] in verbs)
+            result.append(MenuGroup(label, members))
+    return result
+
+
 def terminal_config_edit_available(*, remote: bool, transport: Transport) -> bool:
     """The terminal editor needs a local terminal, not a remote hand-off."""
     return not remote and transport == "none"
@@ -204,8 +237,40 @@ _PR_MENU_VERBS = frozenset(
     }
 )
 _GIT_MENU_VERBS = frozenset(
-    {"merge", "git pull", "git push", "git push --pr", "git retarget", "git diff"}
+    {
+        "merge",
+        "git pull",
+        "git push",
+        # Web only: the explicit merge mode of the base update.
+        "git push --merge",
+        "git push --pr",
+        "git retarget",
+        "git diff",
+    }
 )
+# The ``Autostart →`` group: its leaves' verbs and labels, in display order.
+# A web leaf names the same verb behind `dact.PROMPT_COMMAND_PREFIX`.
+AUTOSTART_MENU_LABELS: dict[str, str] = {
+    dact.AUTOSTART_RERUN: "Re-run…",
+    dact.AUTOSTART_STATUS: "Status",
+    dact.AUTOSTART_CANCEL: "Cancel…",
+    dact.AUTOSTART_PROFILE: "Profile…",
+}
+
+
+def bare_verb(verb: str) -> str:
+    """``verb`` as the terminal names it: a web leaf prefixes its prompt
+    commands with `dact.PROMPT_COMMAND_PREFIX`. Every grouping rule that
+    matches such a verb goes through here, so both frontends group alike."""
+    return verb.removeprefix(dact.PROMPT_COMMAND_PREFIX)
+
+
+def autostart_verb(verb: str) -> str | None:
+    """The `AUTOSTART_MENU_LABELS` key ``verb`` stands for, on either frontend."""
+    base = bare_verb(verb)
+    return base if base in AUTOSTART_MENU_LABELS else None
+
+
 # Legacy apply leaves only ever exist with pending work: the terminal hoists
 # them. "Outbox" is offered unless both outboxes are known to be empty, and
 # `menu_actions` places it by its count.
@@ -233,16 +298,11 @@ def group_menu_actions(
     pr_actions = tuple(action for action in actions if action[1] in pr_verbs)
     git_actions = tuple(action for action in actions if action[1] in _GIT_MENU_VERBS)
     network_actions = tuple(action for action in actions if action[1].startswith("net "))
-    autostart_labels = {
-        dact.AUTOSTART_RERUN: "Re-run…",
-        dact.AUTOSTART_STATUS: "Status",
-        dact.AUTOSTART_CANCEL: "Cancel…",
-        "autostart-profile": "Profile…",
-    }
     autostart_actions = tuple(
-        (label, verb)
-        for verb, label in autostart_labels.items()
-        if any(action[1] == verb for action in actions)
+        (label, action[1])
+        for base, label in AUTOSTART_MENU_LABELS.items()
+        for action in actions
+        if autostart_verb(action[1]) == base
     )
     result: list[MenuItem] = []
     seen: set[str] = set()
@@ -263,7 +323,7 @@ def group_menu_actions(
             if "git" not in seen:
                 result.append(MenuGroup("Git →", git_actions))
                 seen.add("git")
-        elif terminal_order and verb in autostart_labels:
+        elif terminal_order and autostart_verb(verb) is not None:
             if "autostart" not in seen:
                 result.append(MenuGroup("Autostart →", autostart_actions))
                 seen.add("autostart")
@@ -300,7 +360,9 @@ def _terminal_order(items: list[MenuItem]) -> list[MenuItem]:
         session = max((n for n, i in enumerate(rest) if is_leaf(i, _SESSION_VERBS)), default=-1)
         rest.insert(session + 1, launch)
 
-    lifecycle = [i for i in rest if isinstance(i, tuple) and i[1] in _CONTAINER_LIFECYCLE_VERBS]
+    lifecycle = [
+        i for i in rest if isinstance(i, tuple) and bare_verb(i[1]) in _CONTAINER_LIFECYCLE_VERBS
+    ]
     git, pr, network = group("Git →"), group("PR →"), group("Network →")
     block: list[MenuItem] = [g for g in (git, pr) if g is not None]
     block += [MenuGroup("Lifecycle →", tuple(lifecycle))] if len(lifecycle) > 1 else lifecycle

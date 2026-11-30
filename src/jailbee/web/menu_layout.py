@@ -52,7 +52,6 @@ SECTIONS: tuple[SectionSpec, ...] = (
     _spec("More/Services", "service", "submenu"),
     _spec("More/Mounts", "mount", "submenu"),
     _spec("More/Orchestration", "orchestration", "submenu"),
-    _spec("More/Autostart", "autostart", "submenu"),
     _spec("More/Settings", "settings", "group", ""),
     _spec("Lifecycle", "lifecycle", "group", ""),
 )
@@ -145,10 +144,6 @@ _MORE_GROUPS = {
     "mount": "Mounts",
     "unmount": "Mounts",
     "orchestration": "Orchestration",
-    "autostart-profile": "Autostart",
-    "autostart-rerun": "Autostart",
-    "autostart-status": "Autostart",
-    "autostart-cancel": "Autostart",
 }
 
 _OPEN_VERBS = frozenset(
@@ -166,7 +161,11 @@ _OPEN_VERBS = frozenset(
 
 def section(verb: str) -> str:
     """The container menu section path of ``verb``."""
-    if verb in _OPEN_VERBS:
+    from jailbee.dashboard.menus import autostart_verb
+
+    # Autostart leaves are grouped as ``Autostart →``; sorting them with the
+    # Open entries puts the group right after the job entries, as the terminal does.
+    if verb in _OPEN_VERBS or autostart_verb(verb) is not None:
         return "Open"
     if verb == "extra:restart-with":
         return "Lifecycle"
@@ -344,14 +343,16 @@ _PREFIX_ICONS: tuple[tuple[str, str], ...] = (
     ("apps ", "launch"),
 )
 
-# The icon of each terminal group the container menu nests (labels without the
-# terminal's " →" arrow, which the browser draws itself).
+# The icon of each terminal group the container and repository menus nest
+# (labels without the terminal's " →" arrow, which the browser draws itself).
 GROUP_ICONS: dict[str, str] = {
     "Launch": "launch",
     "Git": "git",
     "PR": "pull-request",
     "Network": "network",
+    "Lifecycle": "lifecycle",
     "Autostart": "autostart",
+    "Diagnostics": "doctor",
 }
 
 
@@ -359,22 +360,23 @@ def grouped(leaves: list[tuple[str, str]]) -> list[MenuItem]:
     """Container leaves as the terminal dashboard groups them.
 
     The result is :func:`group_menu_actions` with terminal order and the
-    Network group over every leaf but the lifecycle ones; those stay plain
-    leaves after it (Destroy last) because the browser keeps them one tap away.
+    Network group, so Restart, Stop and Destroy nest under ``Lifecycle →``
+    exactly when the terminal makes that group. Leaves the terminal never groups
+    (Start, Freeze, a lone Destroy) stay plain after the menu, Destroy last.
     Presentation only: no leaf is added, dropped or made eligible.
     """
     from jailbee.dashboard.menus import group_menu_actions
 
-    body = [leaf for leaf in leaves if section(leaf[1]) != "Lifecycle"]
-    lifecycle = [leaf for leaf in leaves if section(leaf[1]) == "Lifecycle"]
-    result = group_menu_actions(body, include_network=True, terminal_order=True)
+    result = group_menu_actions(leaves, include_network=True, terminal_order=True)
     # The terminal drops "Clear name" (its Rename prompt clears); the browser
     # has no such prompt, so the leaf stays right after Rename.
-    clear = next((leaf for leaf in body if leaf[1] == "rename --clear"), None)
+    clear = next((leaf for leaf in leaves if leaf[1] == "rename --clear"), None)
     if clear is not None:
         rename = next((n for n, item in enumerate(result) if item == ("Rename…", "rename")), None)
         result.insert(len(result) if rename is None else rename + 1, clear)
-    return [*result, *lifecycle]
+    # Lifecycle leaves the terminal leaves ungrouped sit last, Destroy at the very end.
+    tail = [i for i in result if isinstance(i, tuple) and section(i[1]) == "Lifecycle"]
+    return [i for i in result if not any(i is t for t in tail)] + tail
 
 
 ICON_KEYS: frozenset[str] = frozenset(

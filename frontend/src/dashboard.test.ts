@@ -277,3 +277,55 @@ describe("Dashboard user-initiated sends", () => {
         expect(dashboard.state.questionSending).toBe(false)
     })
 })
+
+describe("Dashboard agent session requests", () => {
+    function connected() {
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        sockets[0].hello()
+        return {dashboard, socket: sockets[0]}
+    }
+    const requestId = (socket: FakeSocket) => (socket.sent.at(-1) as {request_id: string}).request_id
+    /** The reply if it has settled, else "pending": a missing settlement fails by assertion, not by hanging. */
+    const settled = <T>(promise: Promise<T>) => Promise.race([promise, Promise.resolve("pending" as const)])
+
+    it("settles with a refusal when the connection drops before the reply", async () => {
+        const {dashboard, socket} = connected()
+        const reply = dashboard.openAgentSession("alpha-1", null, null)
+        socket.drop()
+        expect(await settled(reply)).toEqual({reason: expect.stringMatching(/connection/i)})
+    })
+
+    it("settles with a refusal when no reply arrives in time, and ignores a late reply", async () => {
+        vi.useFakeTimers()
+        try {
+            const {dashboard, socket} = connected()
+            const reply = dashboard.openAgentSession("alpha-1", null, null)
+            const id = requestId(socket)
+            await vi.advanceTimersByTimeAsync(5_999)
+            expect(await settled(reply)).toBe("pending")
+            await vi.advanceTimersByTimeAsync(1)
+            expect(await settled(reply)).toEqual({reason: expect.stringMatching(/timed out/i)})
+            // A late refusal belongs to the page that sent the request, never the global notice.
+            socket.deliver({type: "action_rejected", v: PROTOCOL_VERSION, request_id: id, reason: "not allowed"})
+            expect(dashboard.state.actionNotice).toBeNull()
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
+    it("answers a refusal to the caller only, not as the global action notice", async () => {
+        const {dashboard, socket} = connected()
+        const reply = dashboard.openAgentSession("alpha-1", null, null)
+        socket.deliver({type: "action_rejected", v: PROTOCOL_VERSION, request_id: requestId(socket), reason: "not allowed"})
+        expect(await settled(reply)).toEqual({reason: "not allowed"})
+        expect(dashboard.state.actionNotice).toBeNull()
+    })
+
+    it("answers a send the socket refuses to the caller only", async () => {
+        const {dashboard, socket} = connected()
+        socket.accepting = false
+        expect(await dashboard.openAgentSession("alpha-1", null, null)).toEqual({reason: expect.stringMatching(/not connected/i)})
+        expect(dashboard.state.actionNotice).toBeNull()
+    })
+})
