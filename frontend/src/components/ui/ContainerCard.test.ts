@@ -372,7 +372,6 @@ describe("ContainerCard", () => {
         expect(full.get('[aria-label="Pull request 42: draft"]').text()).toContain("42")
         expect(full.find('[aria-label="3 unread inbox messages"]').exists()).toBe(true)
         expect(full.find('[aria-label="Conflict"]').exists()).toBe(true)
-        expect(full.find('[aria-label="Network: loose"]').exists()).toBe(true)
     })
     it('uses resource-specific bundled symbols for CPU and memory', () => {
         const card = render(row)
@@ -580,7 +579,6 @@ describe("Fixed card slots", () => {
         expect(a.get('[data-slot="sync"]').find("[data-sync]").exists()).toBe(true)
         expect(a.get('[data-slot="pr"]').get('[aria-label="Pull request 42: open"]').text()).toContain("#42")
         expect(a.get('[data-slot="attention"]').find('[aria-label="2 unread inbox messages"]').exists()).toBe(true)
-        expect(a.get('[data-slot="attention"]').find('[aria-label="Network: loose"]').exists()).toBe(true)
         for (const name of ["context", "tokens", "pr", "attention"]) {
             expect(b.get(`[data-slot="${name}"]`).text()).toBe("—")
             expect(b.get(`[data-slot="${name}"] .slot-empty`).attributes("aria-hidden")).toBe("true")

@@ -472,6 +472,40 @@ class CardWarning(BaseModel):
     label: str
 
 
+MountLevel = Literal["off", "short", "hour", "hours", "long", "unbounded"]
+
+
+class CardMount(BaseModel):
+    """One mount kind with the terminal MOUNT column's letter and TTL bucket.
+
+    The letter and level come from the shared dashboard core; the browser
+    never re-derives them. ``seconds_left`` is None when off or unbounded.
+    """
+
+    model_config = ConfigDict(frozen=True)
+    kind: str
+    letter: str
+    attached: bool
+    configured: bool
+    seconds_left: float | None
+    level: MountLevel
+
+
+class CardExceptions(BaseModel):
+    """Deviations from the container's baseline: loose network, mounts, extra egress.
+
+    ``loose_seconds_left`` is None while strict or loose without a deadline.
+    ``mounts`` lists every kind (off ones too) whenever there is any;
+    ``egress`` the container's own extra egress entries.
+    """
+
+    model_config = ConfigDict(frozen=True)
+    loose: bool = False
+    loose_seconds_left: float | None = None
+    mounts: list[CardMount] = []
+    egress: list[str] = []
+
+
 class ContainerCard(BaseModel):
     """Structured browser facts, independent of the terminal column selection."""
 
@@ -487,6 +521,7 @@ class ContainerCard(BaseModel):
     inbox_unread: int | None
     warnings: list[CardWarning]
     network: NetworkMode | None
+    exceptions: CardExceptions = CardExceptions()
     history: list[HistorySample] = []
 
 

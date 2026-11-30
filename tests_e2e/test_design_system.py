@@ -217,7 +217,7 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
                 ):
                     continue
                 assert icon.evaluate(
-                    "el => !!el.closest('.metric[data-load], .metric.network, .metric.pr')"
+                    "el => !!el.closest('.metric[data-load], .exception.loose, .metric.pr')"
                 )
                 assert icon.evaluate("""el => {
                     for (let node = el.parentElement; node; node = node.parentElement) {
@@ -331,7 +331,7 @@ def test_card_indicator_colours_follow_gallery_theme_and_profile(logged_in: Page
             for label, token in (
                 ("CPU 42%: normal load", "load-ok"),
                 ("Memory 1 GiB: moderate load", "load-mid"),
-                ("Network: loose", "network"),
+                ("Network loose, 2h 13m left", "network"),
                 ("Pull request 42: draft", "pr"),
             ):
                 element = card.get_by_label(label, exact=True)
@@ -344,6 +344,19 @@ def test_card_indicator_colours_follow_gallery_theme_and_profile(logged_in: Page
                 )
                 assert color == expected
                 if theme == "E-ink" or profile == "e-ink":
+                    assert color == "rgb(0, 0, 0)"
+            # Mount letters take the terminal MOUNT column's hues by time left.
+            for level in ("short", "hour", "hours", "long", "unbounded"):
+                letter = card.locator(f'.mount-letter[data-level="{level}"]')
+                color = letter.evaluate("el => getComputedStyle(el).color")
+                expected = letter.evaluate(
+                    "(el, level) => { const p = document.createElement('span'); "
+                    "p.style.color = `var(--md-mount-${level})`; el.append(p); "
+                    "const c = getComputedStyle(p).color; p.remove(); return c; }",
+                    level,
+                )
+                assert color == expected
+                if theme == "E-ink":
                     assert color == "rgb(0, 0, 0)"
             if theme == "E-ink" or profile == "e-ink":
                 expect(card.get_by_text("normal load", exact=True)).to_be_visible()

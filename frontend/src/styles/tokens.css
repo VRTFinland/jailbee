@@ -189,6 +189,13 @@
     /* Prompt-cache markers on a session pill: amber cooling, dim blue cold. */
     --md-cache-cooling: #b0530a;
     --md-cache-cold: #2f6fb0;
+    /* Attached mount letters by time left, the terminal MOUNT column's hues:
+       cyan <15m, green <1h, yellow <4h, orange longer, red no expiry. */
+    --md-mount-short: #00797c;
+    --md-mount-hour: #1d7a35;
+    --md-mount-hours: #7a5d00;
+    --md-mount-long: #b0530a;
+    --md-mount-unbounded: #b3261e;
 }
 
 /* Dark: the same seed's dark scheme. */
@@ -243,6 +250,11 @@
     --md-agent-error: #ff8a80;
     --md-cache-cooling: #ffb15c;
     --md-cache-cold: #8cc4ff;
+    --md-mount-short: #5fd8dc;
+    --md-mount-hour: #7ddc8f;
+    --md-mount-hours: #f5d547;
+    --md-mount-long: #ffb15c;
+    --md-mount-unbounded: #ff8a80;
 }
 
 /* JailBee's warm palette; scoped panels override the page palette. */
@@ -336,6 +348,11 @@
     --md-agent-error: #000000;
     --md-cache-cooling: #000000;
     --md-cache-cold: #000000;
+    --md-mount-short: #000000;
+    --md-mount-hour: #000000;
+    --md-mount-hours: #000000;
+    --md-mount-long: #000000;
+    --md-mount-unbounded: #000000;
     --md-state-hover-opacity: 0;
     --md-state-pressed-opacity: 0;
     --md-disabled-content-opacity: 1;
