@@ -151,7 +151,8 @@ describe("design tokens", () => {
         palette = choice
         try {
             for (const theme of THEMES) {
-                expect(resolve(theme, "--md-outline-variant"), `${choice} ${theme}`).not.toBe(resolve(theme, "--md-surface-container-high"))
+                const ratio = contrast(resolve(theme, "--md-outline-variant"), resolve(theme, "--md-surface-container-high"))
+                expect(ratio, `${choice} ${theme}`).toBeGreaterThanOrEqual(1.1)
             }
         } finally { palette = "blue" }
     })
