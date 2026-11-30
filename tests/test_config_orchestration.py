@@ -382,12 +382,16 @@ def test_orchestration_block_no_longer_takes_default_runner(block):
 
 def test_default_runner_profile_needs_claude_jb_at_load():
     with pytest.raises(ValidationError, match="profile is only valid with agent 'claude-jb'"):
-        OrchestrationProfile.model_validate({"default_runner": {"agent": "claude", "profile": "grok"}})
+        OrchestrationProfile.model_validate(
+            {"default_runner": {"agent": "claude", "profile": "grok"}}
+        )
 
 
 def test_default_runner_unknown_tier_rejected():
     with pytest.raises(ValidationError) as exc:
-        OrchestrationProfile.model_validate({"default_runner": {"agent": "claude", "model": "gpt5"}})
+        OrchestrationProfile.model_validate(
+            {"default_runner": {"agent": "claude", "model": "gpt5"}}
+        )
     errors = exc.value.errors()
     assert len(errors) == 1
     assert errors[0]["loc"] == ("default_runner", "model")

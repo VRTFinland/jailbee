@@ -844,7 +844,11 @@ def load_config_from_layers(
         local_raw = _read_yaml_or_empty(local_path) if local_path is not None else {}
     local_from = local_origin or str(local_path)
     check_layers(
-        (("global", global_from, global_raw), ("repo", origin, repo_raw), ("local", local_from, local_raw)),
+        (
+            ("global", global_from, global_raw),
+            ("repo", origin, repo_raw),
+            ("local", local_from, local_raw),
+        ),
         _derive_repo_root(path),
     )
     global_raw, folded = normalize_credentials_key(global_raw, global_from)
