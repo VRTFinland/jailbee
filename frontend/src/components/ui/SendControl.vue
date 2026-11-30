@@ -38,6 +38,9 @@ watch(() => props.error, error => { if (!error) dialogOpen.value = false })
 .send-control { position: relative; display: inline-flex; flex: none; }
 /* The busy button is the only send-state indicator, so e-ink keeps it drawn. */
 .send-control :deep(.icon-button[aria-busy="true"]:disabled) { visibility: visible; }
+/* The pending send stays visible on e-ink, in solid ink rather than the dimmed disabled colour. */
+[data-theme="eink"] .send-control :deep(.icon-button[aria-busy="true"]:disabled),
+[data-profile="eink"] .send-control :deep(.icon-button[aria-busy="true"]:disabled) { color: var(--md-on-surface); }
 .error-badge { position: absolute; top: 0; right: 0; min-width: var(--md-space-16); text-align: center; border-radius: var(--md-shape-full); background: var(--md-error); color: var(--md-on-error); font-size: var(--md-type-label-small-size); pointer-events: none; }
 .send-error { position: absolute; bottom: var(--md-target-min); right: 0; width: max-content; max-width: min(80vw, var(--md-layout-content-max)); padding: var(--md-space-8); background: var(--md-surface-container-high); color: var(--md-on-surface); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-small); box-shadow: var(--md-elevation-level-2); visibility: hidden; z-index: var(--md-layer-popover); }
 .send-error.is-open, .send-control:hover .send-error, .send-control:focus-within .send-error { visibility: visible; }

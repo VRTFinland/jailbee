@@ -105,6 +105,8 @@ def test_nested_eink_rows_keep_phase_chips_distinct(server: E2EServer, logged_in
         ),
     ]
     server.push(snapshot_of(repo_group("work", parent, *children)))
+    # The e-ink theme brings the e-ink profile (ADR 0007), which does not follow live pushes.
+    page.reload()
     rest = page.locator('[data-container="work-rest"]')
     job = page.locator('[data-container="work-job"]')
     boot = page.locator('[data-container="work-boot"]')
