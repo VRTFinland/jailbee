@@ -85,14 +85,15 @@ client exits 4 (`jb apply` / restart the broker to align versions).
 | Op | Args | Result |
 | --- | --- | --- |
 | `send` | `manifest` (a manifest object), `body` (string or null; the body file's text), `wait` (bool) | The status item for the manifest (an `InboxStatus` object). Delivered already read when the connection is live and either `wait` is true or the first state is `refused`; unread otherwise. Uses the ordinary per-recipient pending gate. |
-| `list` | `after` (required; 0 for the first page, then the previous page's `next`) | The unread items, oldest first, in the shape `jailbee inbox ls` prints (long texts cut), one page at a time: `{"items": [...], "next": cursor or null}`. |
-| `read` | `id`, `keep` (bool) | The unread item. Marks it read unless `keep`. `jailbee inbox read` calls it with `keep: true`, prints the item, then calls `ack`. |
+| `list` | `after` (required; 0 for the first page, then the previous page's `next`) | The unread items, oldest first, in the shape `jailbee inbox ls` prints (long texts cut, plus `created_at`), one page at a time: `{"items": [...], "next": cursor or null}`. Every success status is listed; `jailbee inbox ls` filters them client-side. |
+| `read` | `id`, `keep` (bool) | The unread item, plus `created_at` (when the broker stored it, ISO 8601 UTC, e.g. `2026-11-28T10:00:00Z`; not part of the stored item). Marks it read unless `keep`. `jailbee inbox read` calls it with `keep: true`, prints the item, then calls `ack`. |
 | `ack` | `id` | `{"acked": bool}`. Marks the item read. `jailbee inbox read` uses it after printing; if the ack fails the message stays unread. |
 | `next` | `wake_on` (list of wake tokens or null), `quiet_after` and `digest` (positive seconds or null), `timeout` (seconds or null for none) | A long-poll: `{"kind":"message","id":...}`, `{"kind":"quiet-child","child":...}`, `{"kind":"digest","children":[...],"last_from_child":{...},"observed_at":...}` or `{"kind":"timeout"}`. Nothing is marked read. |
 | `children` | none | Orchestrators only: `{"observed_at", "children", "last_from_child"}`. |
 | `status` | `child` (string or null) | Like `children`, narrowed to one child. |
 | `grant` | none | The container's [grant document](#grantjson), with `default_runner_source`. |
 | `host.status` | none | Every container: `{"load1", "cpus", "memory_total", "memory_available", "storage_pool", "disk_available", "running_containers"}`. Memory/disk figures are bytes; unavailable readings are null. |
+| `follow` | none (the host repo's `orchestration.follow` policy applies to orchestrators) | A stream of events: `{"kind":"message","item":{...},"created_at":ISO,"child_state":...}` for each unread item, plus orchestrator-only `quiet-child`, `digest` and `grant-changed` events. `child_state` is present only on an orchestrator's message from one of its children: `running`, `stopped`, `done`, or `destroyed` when a children view observed after the message no longer lists the sender. Older brokers send neither `created_at` nor `child_state`. Nothing is marked read. |
 
 The broker serves `list`, `read` and `ack` outside the executor, including
 while a long-running handler is executing. Each container may have at most two
@@ -609,7 +610,9 @@ A message relayed from another container carries `origin_id`, the id its
 sender gave the manifest; an `update` message carries the id of the
 orchestrator's `update` manifest, and a `done` report the id of the child's
 done manifest. Host-generated messages (status-like notes, `idle`, adoption
-notices) have no `origin_id` key. Reply with the `h-<hex>` `id` (or
+notices) have no `origin_id` key. The `idle` and `blocked` notices the broker
+writes on a supervised child's behalf (agent exit, API error) also carry
+`"broker_generated": true`; a child-authored message never does. Reply with the `h-<hex>` `id` (or
 the `origin_id`): the recipient's copy of your reply has `in_reply_to` set to
 its own original id. The same holds in the other direction, including a
 child's `done` report that names one of your messages.
@@ -640,6 +643,16 @@ short name in `from` and the spawn/restart ref in `in_reply_to`. Its body names
 the child, elapsed wait, last accepted child message kind and bounded first
 line (or `none`), followed by a bounded pane tail when available. This is not
 a status state and cannot be sent as a manifest kind.
+
+A broker-written `blocked` (agent exit or API error) is marked read
+automatically once it is obsolete: when the child is destroyed, when the
+child's `done` report reaches the orchestrator's inbox (only notices stored
+before it), and when a `restart` of the child is confirmed alive (`is ready;
+agent is alive`). A refused or failed restart settles nothing, and a notice the
+restarted run produces stays unread. Child-sent `blocked`, `note` and
+`question` messages are never settled automatically. Rows stored before the
+`broker_generated` marker count as broker-written when they have no
+`origin_id`.
 
 Idle detection begins after readiness and uses the prompted process's exact
 PID/start identity and adapter session/activity signal. Claude `waiting`

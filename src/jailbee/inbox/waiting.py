@@ -37,3 +37,22 @@ def matches_wake_filter(record_type: str, token: object, wake: frozenset[str] | 
         return True
     prefix = STATUS_PREFIX if record_type == "status" else MSG_PREFIX
     return isinstance(token, str) and (token in wake or prefix + token in wake)
+
+
+# What `inbox ls` lists by default, and what the dashboard INBOX count counts:
+# messages and failed/refused statuses. Success acks stay unread but are noise.
+SUCCESS_STATES = ("queued", "started", "done")
+
+
+def listed_by_default(record_type: str, token: object, wake: frozenset[str] | None) -> bool:
+    """Hide success statuses unless the filter names one as a status.
+
+    `status:<state>`, or a bare token that is only a status state (`queued`,
+    `started`), asks for them; a bare `done` is the message kind.
+    """
+    if record_type != "status" or token not in SUCCESS_STATES:
+        return True
+    if wake is None:
+        return False
+    assert isinstance(token, str)
+    return STATUS_PREFIX + token in wake or (token in wake and token not in MESSAGE_KINDS)

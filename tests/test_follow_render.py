@@ -51,3 +51,56 @@ def test_grant_revoked_does_not_point_at_the_grant_command() -> None:
     assert line is not None
     assert "grant revoked" in line
     assert "jailbee inbox grant" not in line
+
+
+# 2026-11-30T10:00:00Z; the stored rows below are from two days and five minutes before.
+NOW = 1796032800.0
+
+
+def _blocked(**event: object) -> dict[str, object]:
+    return {
+        "kind": "message",
+        "item": {
+            "version": 1,
+            "id": "h-20261128T100000Z-1a2b",
+            "type": "message",
+            "from": "feat-192-notifications",
+            "kind": "blocked",
+            "body": "[jailbee] the agent `claude` exited with status 0 without accepted done",
+            "in_reply_to": "spawn-1",
+            "broker_generated": True,
+        },
+        **event,
+    }
+
+
+def test_backlog_announcement_names_age_and_destroyed_sender() -> None:
+    line = render_event(
+        _blocked(created_at="2026-11-28T10:00:00Z", child_state="destroyed"), now=NOW
+    )
+    assert line == (
+        "JailBee inbox: h-20261128T100000Z-1a2b from feat-192-notifications (blocked): "
+        "[jailbee] the agent `claude` exited with status 0 without accepted done "
+        "(2d old; child destroyed) — read it with: jailbee inbox read h-20261128T100000Z-1a2b"
+    )
+
+
+@pytest.mark.parametrize(
+    ("event", "suffix"),
+    [
+        ({"created_at": "2026-11-30T09:55:00Z"}, " (5m old)"),
+        (
+            {"created_at": "2026-11-30T07:00:00Z", "child_state": "running"},
+            " (3h old; child running)",
+        ),
+        ({"child_state": "stopped"}, " (child stopped)"),
+        ({"created_at": "not a time", "child_state": 7}, ""),
+        ({}, ""),  # an older broker sends neither
+    ],
+)
+def test_announcement_suffix_shows_only_what_is_known(
+    event: dict[str, object], suffix: str
+) -> None:
+    line = render_event(_blocked(**event), now=NOW)
+    assert line is not None
+    assert line.split(" — read it with:")[0].endswith("accepted done" + suffix)

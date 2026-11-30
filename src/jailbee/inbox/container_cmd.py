@@ -249,7 +249,8 @@ def wait(
     "ls",
     help=(
         "List unread messages, oldest first: <id> <type> <from or ref> "
-        "<kind or state> <first 60 chars of text>."
+        "<kind or state> <first 60 chars of text> <age>. Success statuses "
+        "(queued/started/done) are hidden unless --all or a status:<state> filter."
     ),
 )
 def ls(
@@ -260,8 +261,12 @@ def ls(
             help="Filter by comma-separated kinds/states, optionally msg:<kind> or status:<state>.",
         ),
     ] = None,
+    show_all: Annotated[
+        bool,
+        typer.Option("--all", help="Also list queued/started/done success statuses."),
+    ] = False,
 ) -> None:
-    _run(lambda: socket_cli.cmd_ls(wake_on=wake_on))
+    _run(lambda: socket_cli.cmd_ls(wake_on=wake_on, show_all=show_all))
 
 
 @inbox_app.command(

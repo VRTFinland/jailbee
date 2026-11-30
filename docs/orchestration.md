@@ -793,13 +793,23 @@ followers stay unfiltered and emit no quiet-child/digest events.
 Within one follower process, each message id is announced only once, including
 across broker reconnects. A newly started follower announces the unread backlog
 again; following never acknowledges a message. Long message excerpts end at a
-word boundary with an ellipsis.
+word boundary with an ellipsis. Each announcement ends with what the broker
+knows about the item: its age and, for a message from one of your children,
+the child's state, e.g. `(2d old; child destroyed)` for a backlog item whose
+sender has since been merged and destroyed. Treat an old item from a destroyed
+child as history, not as a live request.
 When the broker successfully destroys a child, explicitly or through
-`on_done: destroy`, it marks that child's unread `idle` notices read in its
+`on_done: destroy`, it marks that child's unread `idle` notices and its
+broker-written `blocked` notices (agent exit, API error) read in its
 orchestrator's inbox, including parked notices. Other messages and statuses
 stay unread. Failed or refused destruction leaves the notices unread. Cleanup
 intent is saved before destruction; a storage failure afterwards is retried on
 later broker rounds, including after a broker restart.
+The broker-written `blocked` notices are also marked read when the child's
+`done` report is delivered (those stored before it) and when a `restart` of
+the child is confirmed alive. A refused or failed restart settles nothing, and
+a notice from the restarted run stays unread. Child-authored messages,
+including a `blocked` the child sent itself, are never settled automatically.
 An orchestrator follower also gets one `grant-changed` notification when its
 effective grant changes (revoked, or a field such as `max_running_children`,
 including a repo cap that clamps it), naming the changed fields; a revoke is
@@ -866,11 +876,19 @@ failed/refused statuses untouched. No success status is automatically marked
 read: the dashboard INBOX count simply counts actionable unread items (all
 messages plus failed/refused statuses), excluding informational success acks.
 
-`jailbee inbox ls --wake-on TOKENS` filters the unread list with the same
-bare-word, `msg:<kind>` and `status:<state>` syntax as `wait`. For example,
+`jailbee inbox ls` prints one tab-separated line per unread item: id, type,
+sender (or the status's ref), kind (or state), the first 60 characters of the
+text, and the item's age (`40s`, `5m`, `3h`, `2d`; `-` from an older broker).
+`jailbee inbox read` output includes `created_at`, when the broker stored the
+item (ISO 8601 UTC). Like the dashboard INBOX count, `ls` lists only messages
+and failed/refused statuses by default; `--all` adds the queued/started/done
+success acks. `jailbee inbox ls --wake-on TOKENS` filters the list with the
+same bare-word, `msg:<kind>` and `status:<state>` syntax as `wait`; a
+`status:<state>` token (or bare `queued`/`started`) also lists those success
+acks without `--all`, while a bare `done` means the message kind. For example,
 `jailbee inbox ls --wake-on msg:done,question,blocked,idle,status:failed,status:refused`
 shows the recommended wake categories. Listing never marks items read and has
-no first-child-message override. Omit the filter to inspect every unread item.
+no first-child-message override.
 
 `--quiet-after` returns exit 0 with `quiet-child CHILD` instead of a path when
 a running child that has not reported done shows no activity for that duration.

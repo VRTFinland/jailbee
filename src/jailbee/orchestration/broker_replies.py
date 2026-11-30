@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Literal
 
 from jailbee.orchestration import broker_state, finishing, labels, watch
 from jailbee.orchestration.actions import Node
-from jailbee.orchestration.outbox import deliver, has_container_jailbee
+from jailbee.orchestration.outbox import deliver, has_container_jailbee, settle_broker_blocked
 from jailbee.orchestration.protocol import (
     InboxMessage,
     InboxStatus,
@@ -258,6 +258,7 @@ def _settle_agent_watch(
                     "kind": "blocked",
                     "body": outcome.detail,
                     "in_reply_to": entry.ref,
+                    "broker_generated": True,
                 }
             )
             deliver(
@@ -273,6 +274,22 @@ def _settle_agent_watch(
             )
         else:
             reply(ctx, entry.ref, outcome, memory)
+    if (
+        entry.kind == "restart"
+        and not entry.confirmed
+        and updated is not None
+        and updated.confirmed
+        and child is not None
+    ):
+        # The restarted agent is alive: the previous run's agent-exit notices are
+        # obsolete. A new run's own notice can only follow this confirmation.
+        settle_broker_blocked(
+            ctx.root,
+            ctx.sender.full,
+            child.short,
+            recipient_uuid=ctx.sender.config.get("volatile.uuid"),
+            now=ctx.now,
+        )
     if updated is not None and updated.confirmed and child is not None:
         error = (
             agent_watch.api_error(ctx.cfg, child.full, status, now=ctx.now)
@@ -326,6 +343,7 @@ def _deliver_child_message(
             "kind": kind,
             "body": body,
             "in_reply_to": ref,
+            "broker_generated": True,
         }
     )
     deliver(

@@ -8,6 +8,7 @@ import sqlite3
 import subprocess
 import sys
 import threading
+import time
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -118,7 +119,11 @@ def test_followers_receive_unread_and_new_messages_without_ack_or_exclusion(env:
         assert (
             conn,
             wire.ok(
-                {"kind": "message", "item": {"type": "message", "id": "first", "kind": "note"}}
+                {
+                    "kind": "message",
+                    "item": {"type": "message", "id": "first", "kind": "note"},
+                    "created_at": "1970-01-01T00:01:40Z",
+                }
             ),
         ) in env.listener.responses
     env.put("second")
@@ -127,7 +132,11 @@ def test_followers_receive_unread_and_new_messages_without_ack_or_exclusion(env:
         assert (
             conn,
             wire.ok(
-                {"kind": "message", "item": {"type": "message", "id": "second", "kind": "note"}}
+                {
+                    "kind": "message",
+                    "item": {"type": "message", "id": "second", "kind": "note"},
+                    "created_at": "1970-01-01T00:01:40Z",
+                }
             ),
         ) in env.listener.responses
     assert [item.id for item in env.store.unacked(env.orch)] == ["first", "second"]
@@ -479,7 +488,7 @@ def test_follow_cli_against_broker_flushes_and_leaves_unread(
         env.orch,
         "proj-orch",
         {"id": "m1", "type": "message", "from": "kid", "kind": "note", "body": "hello\nworld"},
-        now=1,
+        now=time.time() - 3 * 86400 - 60,
     )
     proc = subprocess.Popen(
         [sys.executable, "-m", "jailbee.inbox", "follow"],
@@ -497,7 +506,7 @@ def test_follow_cli_against_broker_flushes_and_leaves_unread(
         assert select.select([proc.stdout], [], [], 5)[0]
         assert (
             proc.stdout.readline().decode() == "JailBee inbox: m1 from kid (note): hello?world "
-            "— read it with: jailbee inbox read m1\n"
+            "(3d old; child running) — read it with: jailbee inbox read m1\n"
         )
         assert [item.id for item in env.store.unacked(env.orch)] == ["m1"]
     finally:

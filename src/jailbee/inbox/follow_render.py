@@ -1,12 +1,27 @@
 """Render short, safe inbox follower notifications."""
 
 import textwrap
+import time
 from typing import Any
 
-from jailbee.inbox.render import clean_c0c1
+from jailbee.inbox.render import age_of, clean_c0c1
+
+CHILD_STATES = ("running", "stopped", "done", "destroyed")
 
 
-def render_event(event: dict[str, Any]) -> str | None:
+def _context(event: dict[str, Any], now: float) -> str:
+    """` (2d old; child destroyed)`: what the broker knows about a backlog item."""
+    parts = []
+    age = age_of(event.get("created_at"), now)
+    if age is not None:
+        parts.append(f"{age} old")
+    state = event.get("child_state")
+    if state in CHILD_STATES:
+        parts.append(f"child {state}")
+    return f" ({'; '.join(parts)})" if parts else ""
+
+
+def render_event(event: dict[str, Any], *, now: float | None = None) -> str | None:
     kind = event.get("kind")
     if kind == "quiet-child":
         child = clean_c0c1(str(event.get("child", "")))
@@ -34,7 +49,8 @@ def render_event(event: dict[str, Any]) -> str | None:
     excerpt = textwrap.shorten(text, width=80, placeholder="…")
     if excerpt == "…" and len(text) > 80:
         excerpt = text[:79] + "…"
+    context = _context(event, time.time() if now is None else now)
     return (
-        f"JailBee inbox: {ident} from {sender} ({item_kind}): {excerpt} "
+        f"JailBee inbox: {ident} from {sender} ({item_kind}): {excerpt}{context} "
         f"— read it with: jailbee inbox read {ident}"
     )
