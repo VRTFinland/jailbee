@@ -3,8 +3,8 @@ import {enableAutoUnmount, flushPromises, mount} from "@vue/test-utils"
 import {DASHBOARD, Dashboard} from "../dashboard"
 import {afterEach} from "vitest"
 enableAutoUnmount(afterEach)
-import {createMemoryHistory} from "vue-router"
-import {createAppRouter} from "../router"
+import {createMemoryHistory, createRouter} from "vue-router"
+import {createAppRouter, routes} from "../router"
 import GalleryView from "./GalleryView.vue"
 
 function mountGallery() {
@@ -26,27 +26,32 @@ describe("GalleryView", {timeout: 30_000}, () => {
             return {start() {}, stop() {}, send}
         })
         dashboard.start()
+        const router = createRouter({history: createMemoryHistory(), routes})
+        await router.push('/ui')
         const wrapper = mount(GalleryView, {global: {
-            plugins: [createAppRouter(createMemoryHistory())],
+            plugins: [router],
             provide: {[DASHBOARD as symbol]: dashboard},
         }, attachTo: document.body})
         try {
             // All panels share the same samples; exercise each state once, plus
-            // another palette to cover its independently scoped panel.
+            // another palette to cover its independently scoped panel. A card
+            // opens only its own panel's side panel, never its look-alikes'.
             const panels = wrapper.findAll('section[data-palette][aria-label]')
             for (const panel of [panels[0]!, panels[6]!]) {
-                for (const ring of panel.findAll('button[aria-label^="Show details for"]')) {
-                    await ring.trigger('click')
+                for (const link of panel.findAll('li[data-container] a.list-row-link')) {
+                    await link.trigger('click')
                     await flushPromises()
                     expect(send).not.toHaveBeenCalled()
-                    const dialog = document.querySelector('[role="dialog"]')!
+                    const dialogs = document.querySelectorAll('[role="dialog"]')
+                    expect(dialogs).toHaveLength(1)
+                    const dialog = dialogs[0]!
                     expect(dialog.textContent).not.toContain('Loading details')
                     expect(dialog.textContent).toContain('CPU')
                     expect(dialog.textContent).toContain('MEM')
-                    const card = ring.element.closest('li')!
+                    const card = link.element.closest('li')!
                     const state = card.getAttribute('data-agent') ?? 'stopped'
                     expect(dialog.textContent).toContain(state === 'busy' ? 'working' : state === 'waiting' ? 'waiting for you' : state)
-                    await ring.trigger('keydown', {key: 'Escape'})
+                    ;(dialog.querySelector('button[aria-label="Close container details"]') as HTMLButtonElement).click()
                     await flushPromises()
                     expect(document.querySelector('[role="dialog"]')).toBeNull()
                 }

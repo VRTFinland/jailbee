@@ -38,7 +38,7 @@ import ContextBar from "../components/ui/ContextBar.vue"
 import HostBar from "../components/ui/HostBar.vue"
 import AnswerCard from "../components/ui/AnswerCard.vue"
 import AgentTimeline from "../components/ui/AgentTimeline.vue"
-import DetailsPopover from "../components/ui/DetailsPopover.vue"
+import ContainerPanel from "../components/ui/ContainerPanel.vue"
 import type {ContainerDetailsView, HostStatus, MenuSection} from "../protocol"
 import type {MenuEntry} from "../components/ui/menuTree"
 import RepoCounts from "../components/ui/RepoCounts.vue"
@@ -134,7 +134,6 @@ CARD_SAMPLES.push({...CARD_SAMPLES[0], name: "sample-sessions", agent: "waiting"
     ]}})
 
 const detailOpen = reactive<Record<string, boolean>>({})
-const detailAnchors: Record<string, HTMLElement | null> = {}
 const DETAILS_SAMPLE: ContainerDetailsView = {
     name: 'sample-waiting', mode: 'clone', base_image: 'Ubuntu 24.04', uptime_seconds: 7200,
     card: {...CARD_SAMPLES[0].card!, cpu: {percent: 380, limit_cores: 4, load_level: 'hi'},
@@ -395,13 +394,13 @@ function typeStyle(token: string): Record<string, string> {
 
                     <div class="group">
                         <h3 class="group-title">Container cards</h3>
-                        <ul class="rows"><ContainerCard v-for="sample in CARD_SAMPLES" :key="sample.name" :row="sample" :details="cardDetails(sample)" :child-marker="!!sample.child" /></ul>
+                        <ul class="rows"><ContainerCard v-for="sample in CARD_SAMPLES" :key="sample.name" :row="{...sample, name: `${sample.name}-${palette.id}-${theme.id}-${profile.id}`}" :details="cardDetails(sample)" :child-marker="!!sample.child" /></ul>
                     </div>
 
                     <div class="group">
                         <h3 class="group-title">Container details</h3>
-                        <span :ref="el => detailAnchors[`${palette.id}-${theme.id}-${profile.id}`] = el as HTMLElement"><Button variant="tonal" @click="detailOpen[`${palette.id}-${theme.id}-${profile.id}`] = true">Show pinned details</Button></span>
-                        <DetailsPopover v-model:open="detailOpen[`${palette.id}-${theme.id}-${profile.id}`]" :anchor="detailAnchors[`${palette.id}-${theme.id}-${profile.id}`] ?? null" :pinned="true" title="Pinned container details"><ContainerDetails :details="DETAILS_SAMPLE" /></DetailsPopover>
+                        <Button variant="tonal" @click="detailOpen[`${palette.id}-${theme.id}-${profile.id}`] = true">Open side panel</Button>
+                        <ContainerPanel v-model:open="detailOpen[`${palette.id}-${theme.id}-${profile.id}`]" name="sample-waiting" title="Container side panel" :details="DETAILS_SAMPLE" />
                         <Dialog title="Container sheet details" placement="sheet" close-label="Close container details">
                             <template #trigger><Button variant="tonal">Open details sheet</Button></template>
                             <ContainerDetails :details="DETAILS_SAMPLE" />

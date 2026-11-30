@@ -1,12 +1,10 @@
 <script setup lang="ts">
-import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from "vue"
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from "vue"
 import type {CardGit, ContainerCardData, ContainerRow, ContainerDetailsView, SyncTargetKind} from "../../protocol"
 import {useDashboard} from "../../dashboard"
 import {useRoute, useRouter} from "vue-router"
-import Button from "./Button.vue"
-import DetailsPopover from "./DetailsPopover.vue"
-import Dialog from "./Dialog.vue"
-import ContainerDetails from "./ContainerDetails.vue"
+import ContainerPanel from "./ContainerPanel.vue"
+import Menu, {type MenuItem} from "./Menu.vue"
 import AgentTimeline from "./AgentTimeline.vue"
 import {compactNumber, contextLabel, contextPercent} from "./context"
 import ContainerActions from "../ContainerActions.vue"
@@ -14,10 +12,10 @@ import ListRow from "./ListRow.vue"
 import Icon from "./Icon.vue"
 import StatusChip from "./StatusChip.vue"
 import SessionPill from "./SessionPill.vue"
-import {agentStatus, cardStatus, containerStatus, sortSessions} from "./status"
+import {fitPills, NARROW_CARD_PX, sessionLabel, sessionsTooltip} from "./pillFit"
+import {agentStatus, containerStatus, sortSessions} from "./status"
 import type {IconName} from "./material-symbols/paths"
 
-const HOVER_OPEN_DELAY_MS = 800
 const SYNC_ICONS: Record<SyncTargetKind, IconName> = {host: "call-split", orchestrator: "hub", pr: "merge"}
 
 /** What a card's sync slot shows: the sync target's counts, or the host branch's. */
@@ -46,10 +44,14 @@ const SLOTS = [
 ] as const
 type SlotName = typeof SLOTS[number]["name"]
 
-const props = defineProps<{row: ContainerRow; context?: boolean; details?: ContainerDetailsView; selectionEnabled?: boolean; selecting?: boolean; selected?: boolean
+type CardSession = ContainerCardData["sessions"][number]
+
+const props = defineProps<{row: ContainerRow; context?: boolean
+    /** The repository prefix, which session links need. */
+    prefix?: string; details?: ContainerDetailsView; selectionEnabled?: boolean; selecting?: boolean; selected?: boolean
     /** Mark the card as a child whose orchestrator is not listed beside it. */
     childMarker?: boolean}>()
-const emit = defineEmits<{select: [gesture: {shiftKey: boolean; ctrlKey: boolean}]}>()
+const emit = defineEmits<{select: [gesture: {shiftKey: boolean; ctrlKey: boolean}]; more: [trigger: HTMLElement]}>()
 let pressTimer: ReturnType<typeof setTimeout> | undefined
 let pressStart: {x: number; y: number} | undefined
 let suppressClick = false
@@ -67,14 +69,11 @@ function beginPress(event: PointerEvent) {
     suppressClick = false
     if (!props.selectionEnabled || event.button !== 0) return
     const target = event.target as HTMLElement
-    if (target.closest('button, input, a') && !target.closest('.list-row-link, .ring')) return
+    if (target.closest('button, input, a') && !target.closest('.list-row-link')) return
     cancelPress()
-    clearTimer()
-    if (event.pointerType === 'touch') open.value = false
     pressStart = {x: event.clientX, y: event.clientY}
     pressTimer = setTimeout(() => {
         suppressClick = true
-        open.value = false
         actionOpen.value = false
         emit('select', {shiftKey: false, ctrlKey: false})
     }, 550)
@@ -82,7 +81,7 @@ function beginPress(event: PointerEvent) {
 function movePress(event: PointerEvent) {
     if (pressStart && Math.hypot(event.clientX - pressStart.x, event.clientY - pressStart.y) > 10) cancelPress()
 }
-watch(() => props.selecting, selecting => { if (selecting) { open.value = false; actionOpen.value = false; clearTimer() } })
+watch(() => props.selecting, selecting => { if (selecting) actionOpen.value = false })
 onBeforeUnmount(cancelPress)
 const descriptionId = useId()
 const dashboard = useDashboard()
@@ -111,112 +110,40 @@ function contextMenu(event: MouseEvent) {
     event.preventDefault()
     actionOpen.value = true
 }
-const ring = ref<HTMLElement | null>(null)
-const open = ref(false)
-const pinned = ref(false)
-const sheet = ref(false)
-const maximized = computed(() => route.query.details === props.row.name)
-let pushedMaximize = false
-let wasSheet = false
-function maximize() {
-    clearTimer()
-    pinned.value = true
-    wasSheet = sheet.value
-    pushedMaximize = true
-    void router.push({query: {...route.query, details: props.row.name}, hash: route.hash})
-}
-function restore() {
-    if (pushedMaximize) { pushedMaximize = false; router.back() }
-    else {
-        const query = {...route.query}
-        delete query.details
-        void router.replace({query, hash: route.hash})
-    }
-}
 let pointerType: string | undefined
-let restoringFocus = false
-let openedBy: 'hover' | 'focus' = 'hover'
-let inRow = false
-let inPopup = false
-const popupFields = computed(() => {
-    const prefs = dashboard?.state.cardSettings
-    return prefs?.popup ?? (prefs?.fields.length ? prefs.fields.filter(field => field.popup_default !== false).map(field => field.name) : null)
-})
-let popupElement: HTMLElement | null = null
-function coarse() { return typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches }
-function focus(event: FocusEvent) {
-    if (!props.selecting && !restoringFocus && !coarse() && pointerType !== 'touch' && !(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node) && !open.value) { openedBy = 'focus'; show() }
-}
 function pointer(event: PointerEvent) { pointerType = event.pointerType }
-function restoreFocus(event?: Event) {
-    event?.preventDefault()
-    restoringFocus = true
-    ring.value?.focus()
-    void nextTick(() => { restoringFocus = false; pointerType = undefined })
-}
-const details = ref<ContainerDetailsView | null>(null)
-const error = ref<string | null>(null)
-let timer: ReturnType<typeof setTimeout> | undefined
-let cancel: (() => void) | undefined
-function clearTimer() { if (timer) clearTimeout(timer); timer = undefined }
-function request() {
-    cancel?.()
-    if (props.details) {
-        details.value = props.details
-        return
-    }
-    cancel = dashboard?.containerDetails(props.row.name, (value, message) => {
-        if (!open.value) return
-        details.value = value
-        error.value = message ?? null
-    })
-}
-function show() { clearTimer(); sheet.value = false; open.value = true }
-let hoverArmed = false
-function enter() {
-    inRow = true
-    hoverArmed = false
-    clearTimer()
-}
-// Hover intent needs real pointer movement: a card laid out under a resting
-// pointer (after a navigation, say) only receives boundary events.
-function hoverMove(event: PointerEvent) {
-    movePress(event)
-    if (!inRow || hoverArmed || open.value || props.selecting) return
-    if (event.pointerType === 'touch' || (typeof matchMedia !== 'undefined' && !matchMedia('(pointer: fine)').matches)) return
-    hoverArmed = true
-    timer = setTimeout(() => { openedBy = 'hover'; show() }, HOVER_OPEN_DELAY_MS)
-}
-function leave() {
-    clearTimer()
-    if (!pinned.value && openedBy === 'hover') timer = setTimeout(() => {
-        if (!inRow && !inPopup) open.value = false
-    }, 250)
-}
-function rowLeave() { cancelPress(); inRow = false; leave() }
-function popupEnter(element: HTMLElement) { popupElement = element; inPopup = true; clearTimer() }
-function popupLeave() { inPopup = false; leave() }
-function focusLeave(event: FocusEvent) {
-    const target = event.relatedTarget as Node | null
-    if (!pinned.value && openedBy === 'focus' && !ring.value?.closest('li')?.contains(target) && !popupElement?.contains(target)) open.value = false
-}
-function pin() { clearTimer(); if (pinned.value) { open.value = false; pinned.value = false } else { sheet.value = coarse(); pinned.value = true; open.value = true }; pointerType = undefined }
-watch(open, value => {
-    clearTimer()
-    if (value) { error.value = null; request() }
-    else { if (popupElement?.contains(document.activeElement)) restoreFocus(); pinned.value = false; inPopup = false; popupElement = null; cancel?.(); cancel = undefined; details.value = null; error.value = null }
+/** The side panel (#200) is open while the route names this container. */
+const panelRoute = computed(() => ({query: {...route.query, details: props.row.name}, hash: route.hash}))
+const panelOpen = computed({
+    get: () => route.query.details === props.row.name,
+    set: value => { if (!value) closePanel() },
 })
-watch(maximized, value => {
-    if (value) { clearTimer(); sheet.value = false; pinned.value = true; open.value = true }
-    else { pushedMaximize = false; if (wasSheet) { sheet.value = true; wasSheet = false } }
-}, {immediate: true})
-watch(() => dashboard?.state.view, () => { if (open.value) request() })
-watch(() => dashboard?.state.connected, () => { if (open.value) request() })
-onBeforeUnmount(() => { clearTimer(); cancel?.() })
+function closePanel() {
+    const {details: _details, ...query} = route.query
+    const target = {query, hash: route.hash}
+    // Opened by a card click: going back closes it without a stale entry.
+    if (router.options.history.state.back === router.resolve(target).fullPath) router.back()
+    else void router.replace(target)
+}
+function restoreFocus(event: Event) {
+    const anchor = rowEl.value?.$el.querySelector<HTMLElement>(".list-row-link")
+    if (!anchor) return
+    event.preventDefault()
+    anchor.focus({preventScroll: true})
+}
+function sessionRoute(session: CardSession) {
+    return props.prefix && session.session_id ? {name: "session", params: {prefix: props.prefix, agent: session.agent, sessionId: session.session_id}} : null
+}
+const foldedItems = computed<MenuItem[]>(() => sessions.value.flatMap((session, index) => shownPills.value !== null && index >= shownPills.value
+    ? [{value: String(index), label: sessionLabel(session), ...(sessionRoute(session) ? {} : {disabled: true})}] : []))
+function openSession(value: string) {
+    const target = sessions.value[Number(value)]
+    const location = target && sessionRoute(target)
+    if (location) void router.push(location)
+}
 const loadWords = {ok: "normal load", mid: "moderate load", hi: "high load"} as const
 const cpuLoad = computed(() => props.row.card?.cpu.percent === null ? "load unavailable" : loadWords[props.row.card?.cpu.load_level ?? "ok"])
 const memoryLoad = computed(() => props.row.card?.memory.used_bytes === null ? "load unavailable" : loadWords[props.row.card?.memory.load_level ?? "ok"])
-const state = computed(() => cardStatus(props.row))
 /** The PR link's target, derived from the repository slug the server sends; null without one. */
 const prUrl = computed(() => {
     const pr = props.row.card?.pr
@@ -230,7 +157,36 @@ const phase = computed(() => {
     return status.status === "failed" && !shows("warnings") ? null : status
 })
 const sessions = computed(() => shows("agent") ? sortSessions(props.row.card?.sessions ?? []) : [])
-const icons: Record<string, IconName> = {waiting: "waiting", busy: "working", idle: "idle", shell: "job", error: "error", running: "running", frozen: "idle", stopped: "stopped", booting: "booting", autostart: "autostart", job: "job", failed: "failure"}
+/** Pills kept on the title row; the rest fold into the "+N" chip (#200). Null
+ * until measured, and while there is no layout, every pill shows. */
+const shownPills = ref<number | null>(null)
+const rowEl = ref<{$el: HTMLElement} | null>(null)
+const pillsEl = ref<HTMLElement | null>(null)
+const statusesEl = ref<HTMLElement | null>(null)
+const folded = computed(() => shownPills.value === null ? 0 : Math.max(0, sessions.value.length - shownPills.value))
+const moreTooltip = computed(() => sessionsTooltip(sessions.value))
+function fitSessions() {
+    const row = rowEl.value?.$el, pills = pillsEl.value, statuses = statusesEl.value
+    if (!row || !pills || !statuses) return
+    const style = getComputedStyle(row)
+    const inner = row.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+    if (!(inner > 0)) { shownPills.value = null; return }
+    const widths = [...pills.querySelectorAll<HTMLElement>(".session-pill")].map(pill => pill.offsetWidth)
+    const chip = pills.querySelector<HTMLElement>("[data-pill-more]")?.offsetWidth ?? 0
+    const phaseEl = pills.querySelector<HTMLElement>(".phase")
+    const actions = statuses.lastElementChild as HTMLElement | null
+    const gap = parseFloat(getComputedStyle(pills).columnGap) || 0
+    const outer = parseFloat(getComputedStyle(statuses).columnGap) || 0
+    const budget = inner / 2 - (actions?.offsetWidth ?? 0) - outer - (phaseEl ? phaseEl.offsetWidth + gap : 0)
+    shownPills.value = fitPills({widths, gap, chip, budget, narrow: row.offsetWidth < NARROW_CARD_PX})
+}
+let observer: ResizeObserver | undefined
+onMounted(() => {
+    fitSessions()
+    if (typeof ResizeObserver !== "undefined" && rowEl.value) { observer = new ResizeObserver(fitSessions); observer.observe(rowEl.value.$el) }
+})
+onBeforeUnmount(() => observer?.disconnect())
+watch(sessions, () => nextTick(fitSessions), {flush: "post"})
 function bytes(value: number | null): string {
     if (value === null) return "?"
     if (value < 1024) return `${value} B`
@@ -243,13 +199,12 @@ function bytes(value: number | null): string {
 </script>
 
 <template>
-    <ListRow :selected="selected" @click.capture="selectClick" @pointerdown.capture="beginPress" @pointermove="hoverMove" @pointerup="cancelPress" @pointercancel="cancelPress" @contextmenu="contextMenu" one-line :to="{name: 'container', params: {name: row.name}}" :link-label="row.cells[0]" :link-description="descriptionId" :context="false"
+    <ListRow ref="rowEl" :selected="selected" @click.capture="selectClick" @pointerdown.capture="beginPress" @pointermove="movePress" @pointerup="cancelPress" @pointercancel="cancelPress" @contextmenu="contextMenu" one-line :to="panelRoute" :link-label="row.cells[0]" :link-description="descriptionId" :context="false"
         class="row" :class="{nested: row.depth > 0, orchestrator: row.orchestrator}" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
         :data-timeline="row.card && shows('agent_timeline') || undefined" :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
-        @pointerenter="enter" @pointerleave="rowLeave" @pointerdown="pointer" @focusout="focusLeave">
-        <template #leading><button ref="ring" type="button" class="ring ui-focus-ring" :data-ring-status="state.status" :aria-label="`Show details for ${row.cells[0]}`" :aria-expanded="open" :aria-pressed="pinned" aria-haspopup="dialog" @focus="focus" @click.stop="pin"><Icon :name="icons[state.status] ?? 'question'" size="small" /></button></template>
+        :data-panel-open="panelOpen || undefined" @pointerleave="cancelPress" @pointerdown="pointer">
         <template #title><span class="heading"><span v-if="row.orchestrator" class="role helm" data-role-icon role="img" aria-label="Orchestrator" title="Orchestrator">⎈</span><span v-else-if="childMarker && row.child" class="role" data-role-icon role="img" :aria-label="`Child of ${row.child.orchestrator_short_name}`" :title="`Child of ${row.child.orchestrator_short_name}`"><Icon name="child" size="small" /></span><span class="name" :title="row.cells[0]">{{ row.cells[0] }}</span></span></template>
-        <template #trailing><div class="statuses"><span :id="descriptionId" class="pills"><StatusChip v-if="phase" class="phase" v-bind="phase" /><SessionPill v-for="(session, index) in sessions" :key="session.session_id ?? index" :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" /></span><ContainerActions :name="row.name" v-model:open="actionOpen" /></div></template>
+        <template #trailing><div ref="statusesEl" class="statuses"><span :id="descriptionId" ref="pillsEl" class="pills"><StatusChip v-if="phase" class="phase" v-bind="phase" /><template v-for="(session, index) in sessions" :key="session.session_id ?? index"><router-link v-if="sessionRoute(session)" :to="sessionRoute(session)!" class="pill-link ui-focus-ring" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" :tabindex="shownPills !== null && index >= shownPills ? -1 : undefined"><SessionPill :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" /></router-link><SessionPill v-else :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" /></template><Menu v-if="sessions.length > 1" class="pill-more-menu" :data-folded="!folded || undefined" :label="`More sessions in ${row.cells[0]}`" :items="foldedItems" @select="openSession"><template #trigger><button type="button" class="pill-more ui-focus-ring" data-pill-more :data-folded="!folded || undefined" :tabindex="folded ? undefined : -1" :aria-hidden="folded ? undefined : true" :title="moreTooltip" :aria-label="`${folded} more sessions: ${moreTooltip.replaceAll('\n', '; ')}`" @click.stop="emit('more', $event.currentTarget as HTMLElement)">+{{ folded || sessions.length - 1 }}</button></template></Menu></span><ContainerActions :name="row.name" v-model:open="actionOpen" /></div></template>
         <div v-if="row.card && (visibleSlots.length || row.card.pr)" class="metrics">
             <div class="metrics-line">
             <div class="slots" :style="{'--slot-columns': slotColumns}">
@@ -275,30 +230,37 @@ function bytes(value: number | null): string {
             </div>
         </div>
         <AgentTimeline v-if="row.card && shows('agent_timeline')" compact :samples="row.card.history ?? []" />
-        <Dialog v-if="sheet && !maximized" v-model:open="open" :title="row.cells[0]" placement="sheet" close-label="Close container details" @close-auto-focus="restoreFocus">
-            <Button variant="text" @click="maximize">Maximize container details</Button>
-            <ContainerDetails v-if="details" :details="details" :fields="popupFields" />
-            <p v-else role="status">{{ error ?? 'Loading details…' }}</p>
-        </Dialog>
-        <DetailsPopover v-else v-model:open="open" :anchor="ring" :title="row.cells[0]" :pinned="pinned" :maximized="maximized" @maximize="maximize" @restore="restore" @dismiss="maximized ? restore() : restoreFocus()" @enter="popupEnter" @leave="popupLeave" @ready="popupElement = $event" @focus-enter="openedBy = 'focus'; clearTimer()" @focus-leave="focusLeave">
-            <ContainerDetails v-if="details" :details="details" :fields="popupFields" :maximized="maximized" />
-            <p v-else role="status">{{ error ?? 'Loading details…' }}</p>
-        </DetailsPopover>
+        <ContainerPanel v-model:open="panelOpen" :name="row.name" :title="row.cells[0]" :details="details" @close-auto-focus="restoreFocus" />
         <slot />
     </ListRow>
 </template>
 
 <style scoped>
 .row[data-timeline] { padding-bottom: var(--md-target-min); }
+/* The card whose details the side panel shows. */
+.row[data-panel-open] { border-color: var(--md-primary); }
 .heading, .statuses, .metric { display: inline-flex; align-items: center; gap: var(--md-space-4); }
 .heading, .statuses { gap: var(--md-space-8); flex-wrap: nowrap; min-width: 0; max-width: 100%; }
+/* The title row keeps the menu button's height before the menus arrive, so a card never grows. */
+.heading { min-height: var(--md-target-min); }
 /* Pills shrink and clip before the menu does; the menu never leaves the row. */
-.pills { display: inline-flex; align-items: center; gap: var(--md-space-4); flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.pills { position: relative; display: inline-flex; align-items: center; gap: var(--md-space-4); flex: 0 1 auto; min-width: 0; overflow: hidden; }
 .phase { flex: none; }
+/* A folded pill (or an unused chip) stays in the DOM, out of flow, so it can still be measured. */
+.pills :deep([data-folded]) { position: absolute; visibility: hidden; pointer-events: none; }
+.pill-more {
+    flex: none; box-sizing: border-box; height: var(--md-pill-height); padding: 0 var(--md-space-8);
+    border: 1px solid var(--md-hairline); border-radius: var(--md-shape-full);
+    background: var(--md-surface-container-low); color: var(--md-on-surface-variant);
+    font-family: var(--md-font-mono); font-size: var(--md-type-label-small-size);
+    line-height: var(--md-type-label-small-line-height); white-space: nowrap; cursor: pointer;
+}
+.pill-link, .pill-more-menu { display: inline-flex; flex: none; border-radius: var(--md-shape-full); color: inherit; text-decoration: none; }
 .role { display: inline-flex; flex: none; color: var(--md-on-surface-variant); }
 .helm { color: var(--md-primary); }
-/* The orchestrator stands out with an accent border; children stay neutral. */
-.row.orchestrator { border-color: var(--md-primary); }
+/* The orchestrator stands out with a thicker accent border (the open card's is one pixel, so the two stay
+   distinguishable and an open orchestrator keeps both); children stay neutral. Padding gives back the extra pixel. */
+.row.orchestrator { border-width: var(--md-focus-ring-width); border-color: var(--md-primary); padding: calc(var(--md-space-8) - 1px) calc(var(--md-space-16) - 1px); }
 .name { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name, .metrics { font-family: var(--md-font-mono); }
 @scope ([data-profile="eink"]) to ([data-profile]) {
@@ -307,11 +269,6 @@ function bytes(value: number | null): string {
 @scope ([data-theme="eink"]) to ([data-theme]) {
     .row[data-context] { border-style: dashed; }
 }
-.ring { cursor: pointer; position: relative; background: transparent; padding: 0; display: inline-flex; align-items: center; flex: none; width: var(--md-target-min); height: var(--md-target-min); justify-content: center; border: 0; border-radius: var(--md-shape-full); color: var(--md-on-surface-variant); }
-.ring::before { content: ""; position: absolute; width: var(--md-status-ring-size); height: var(--md-status-ring-size); border: 1px solid currentColor; border-radius: var(--md-shape-full); pointer-events: none; }
-.ring[data-ring-status="waiting"] { color: var(--md-primary); }
-.ring[data-ring-status="busy"] { color: var(--md-phase-job); }
-.ring[data-ring-status="error"], .ring[data-ring-status="failed"] { color: var(--md-error); }
 /* Fixed slots: one column per shown slot in a fixed order and width (--slot-columns),
    wrapping onto further rows of the same equal columns when the card is narrow. */
 .metrics { container-type: inline-size; margin-top: var(--md-space-8); color: var(--md-on-surface-variant); }

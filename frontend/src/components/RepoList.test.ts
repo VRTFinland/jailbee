@@ -93,14 +93,13 @@ describe("RepoList", () => {
         expect(wrapper.get("h2").text()).toContain("2 waiting")
     })
 
-    it('uses waiting-first precedence for the ring and heading with mixed sessions', async () => {
+    it('uses waiting-first precedence for the heading with mixed sessions', async () => {
         const wrapper = mountList()
         const first = view.repos[0].containers[0]
         const card = {sessions: [{agent: 'one', state: 'error:quota', activity_age_seconds: 1}, {agent: 'two', state: 'waiting', activity_age_seconds: 2}], cpu: {percent: null, limit_cores: null, load_level: 'ok' as const}, memory: {used_bytes: null, limit_bytes: null, load_level: 'ok' as const}, git: {ahead: null, behind: null}}
         await wrapper.setProps({view: {...view, repos: [{prefix: 'alpha', containers: [{...first, agent: 'error:quota', card}]}]}})
         expect(wrapper.get('h2').text()).toContain('1 waiting')
         expect(wrapper.get('h2').text()).not.toContain('error')
-        expect(wrapper.get('[data-ring-status]').attributes('data-ring-status')).toBe('waiting')
         // The pills keep the core's urgency order, an API error first.
         expect(wrapper.findAll('.session-pill').map(pill => pill.attributes('data-state'))).toEqual(['error', 'waiting'])
         expect(wrapper.findComponent({name: 'ListRow'}).props('attention')).toBeFalsy()
@@ -177,7 +176,7 @@ describe("RepoList", () => {
         expect(localStorage.getItem('jailbee.containerFilter')).toBe('active')
     })
 
-    it("shows structured card metrics and retains container navigation", async () => {
+    it("shows structured card metrics and links the card to its side panel", async () => {
         const wrapper = mountList()
         const row = {...view.repos[0].containers[0], card: {
             sessions: [{agent: "claude", state: "waiting", activity_age_seconds: 300}, {agent: "codex", state: "busy", activity_age_seconds: 60}],
@@ -192,7 +191,7 @@ describe("RepoList", () => {
         expect(card.text()).toContain("↑3")
         expect(card.text()).toContain("↓2")
         expect(card.findAll('.session-pill').length).toBe(2)
-        expect(card.get("a").attributes("href")).toBe("/containers/alpha-1")
+        expect(card.get("a").attributes("href")).toBe("/?details=alpha-1")
         expect(card.find("dl").exists()).toBe(false)
     })
 
@@ -206,7 +205,7 @@ describe("RepoList", () => {
         expect(phase.find('svg[aria-hidden="true"]').exists()).toBe(true)
         expect(row.find('[data-status="stopped"]').exists()).toBe(false)
         expect(row.find('[data-status="waiting"]').exists()).toBe(false)
-        expect(row.get("a").attributes("href")).toBe("/containers/alpha-1")
+        expect(row.get("a").attributes("href")).toBe("/?details=alpha-1")
     })
 
     it("shows the container state only when it is not Running", async () => {
@@ -216,7 +215,6 @@ describe("RepoList", () => {
                 {...view.repos[0].containers[0], state, phase: null, agent: null},
             ]}]}})
             expect(wrapper.find(".status-chip").exists()).toBe(state !== "Running")
-            expect(wrapper.get(".ring").attributes("aria-label")).toBe("Show details for 1")
         }
         expect(wrapper.get('.status-chip[data-status="frozen"]').text()).toBe("frozen")
     })
@@ -376,11 +374,11 @@ describe("RepoList", () => {
         expect(links.map((a) => a.attributes("href"))).toEqual(["/repos/alpha", "/repos/empty"])
     })
 
-    it("links each container's name to its container view", () => {
-        const links = mountList().findAll("li.row a")
+    it("links each container's name to its side panel", () => {
+        const links = mountList().findAll("li.row a.list-row-link")
         expect(links.map((a) => a.attributes("href"))).toEqual([
-            "/containers/alpha-1",
-            "/containers/alpha-2",
+            "/?details=alpha-1",
+            "/?details=alpha-2",
         ])
     })
 

@@ -17,7 +17,19 @@ before editing `## Unreleased`.
   long container name is cut with an ellipsis (full name in its tooltip) and
   the menu never wraps away. The duplicate status chips and the CPU sparkline
   are gone from the card, and the container's phase (stopped, booting, …) shows
-  only when it is not running
+  only when it is not running. When the pills would take more than half of
+  the title row, the most urgent stay and the rest fold into a focusable "+N"
+  chip whose tooltip lists every session with its state and age; a card
+  narrower than 300 px always shows one pill plus "+N", and the fit follows
+  resizing
+  ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
+- Web dashboard: container details open in a side panel instead of a hover
+  popup. Clicking a card opens the panel docked at the right, full page height,
+  with the cards moved out from under it; nothing opens on hover any more. The
+  open panel is in the address, so a reload or link reopens it and Back closes
+  it, and its header opens the container view. On a phone it is a bottom sheet.
+  Clicking a session pill opens that agent session, and "+N" offers a picker of
+  the folded sessions. The status ring before the card's name is gone
   ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
 - Web dashboard: the card list fills the page width with as many columns as
   fit (300 px at least, no column cap; one on a phone), and the orchestrator's

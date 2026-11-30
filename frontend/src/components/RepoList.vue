@@ -172,10 +172,10 @@ function counts(rows: ContainerRow[]) {
                 <li v-if="group.children.length" class="family" :data-family="group.row.name">
                     <div class="family-heading"><span class="family-badge">orchestrator</span><strong :title="group.row.cells[0]">{{ group.row.cells[0] }}</strong><span>· {{ group.row.child_count }} {{ group.row.child_count === 1 ? 'child' : 'children' }}</span></div>
                     <ul class="family-rows">
-                        <ContainerCard v-for="c in [group.row, ...group.children]" :key="c.name" :row="c" :context="context.has(c.name)" :selection-enabled="dashboard?.state.actionsDisabled === false" :selecting="selecting" :selected="selected.includes(c.name)" @select="selectCard(c.name, $event)" />
+                        <ContainerCard v-for="c in [group.row, ...group.children]" :key="c.name" :row="c" :prefix="repo.prefix" :context="context.has(c.name)" :selection-enabled="dashboard?.state.actionsDisabled === false" :selecting="selecting" :selected="selected.includes(c.name)" @select="selectCard(c.name, $event)" />
                     </ul>
                 </li>
-                <ContainerCard v-else :row="group.row" :context="context.has(group.row.name)" :child-marker="!!group.row.child && !listed.has(group.row.child.orchestrator ?? '')" :selection-enabled="dashboard?.state.actionsDisabled === false" :selecting="selecting" :selected="selected.includes(group.row.name)" @select="selectCard(group.row.name, $event)" />
+                <ContainerCard v-else :row="group.row" :prefix="repo.prefix" :context="context.has(group.row.name)" :child-marker="!!group.row.child && !listed.has(group.row.child.orchestrator ?? '')" :selection-enabled="dashboard?.state.actionsDisabled === false" :selecting="selecting" :selected="selected.includes(group.row.name)" @select="selectCard(group.row.name, $event)" />
             </template>
         </ul>
         <Button v-if="!showHeadings && selection && quiet[repo.prefix]?.count" variant="text" :aria-expanded="!!expanded[repo.prefix]" @click="expanded[repo.prefix] = !expanded[repo.prefix]">

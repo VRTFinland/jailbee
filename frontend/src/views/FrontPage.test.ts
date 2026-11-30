@@ -89,7 +89,7 @@ describe("FrontPage", () => {
         expect(wrapper.get('[role="toolbar"]').text()).toContain('3 selected')
         await link('alpha-2').trigger('click', {ctrlKey: true})
         expect(wrapper.get('[role="toolbar"]').text()).toContain('2 selected')
-        await wrapper.get('[data-container="alpha-3"] button.ring').trigger('click')
+        await link('alpha-3').trigger('click')
         expect(wrapper.get('[role="toolbar"]').text()).toContain('1 selected')
         expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
         const requests = send.mock.calls.map(call => call[0]).filter(m => m.type === 'get_bulk_actions')

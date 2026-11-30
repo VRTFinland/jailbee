@@ -35,11 +35,8 @@ def test_timeline_card_and_details(server: E2EServer, browser: Browser, touch: b
                 )
             )
             expect(page.locator('[data-container="work-main"]')).to_be_visible()
-            expect(
-                page.get_by_role("button", name="Show details for main", exact=True)
-            ).to_be_visible()
-            expect(page.locator('[data-container="work-main"] .ring')).to_have_attribute(
-                "data-ring-status", state
+            expect(page.locator('[data-container="work-main"]')).to_have_attribute(
+                "data-agent", state
             )
         card = page.locator('[data-container="work-main"]')
         band = card.get_by_role(
@@ -69,8 +66,8 @@ def test_timeline_card_and_details(server: E2EServer, browser: Browser, touch: b
         page.keyboard.press("Enter")
         expect(card.get_by_role("table", name="Agent timeline history")).to_contain_text("Idle")
         page.keyboard.press("Escape")
-        ring = page.get_by_role("button", name="Show details for main", exact=True)
-        ring.tap() if touch else ring.click()
+        link = page.get_by_role("link", name="main", exact=True)
+        link.tap() if touch else link.click()
         panel = page.get_by_role("dialog", name="main", exact=True)
         expect(
             panel.get_by_role(
@@ -86,7 +83,7 @@ def test_timeline_card_and_details(server: E2EServer, browser: Browser, touch: b
         expect(panel.get_by_role("table", name="Agent timeline history")).to_contain_text("Waiting")
         page.keyboard.press("Escape")
         expect(panel).not_to_be_visible()
-        # Strict egress leaves the attention slot empty; its dash still navigates.
+        # Strict egress leaves the attention slot empty; its dash still opens the panel.
         network_box = card.locator('[data-slot="attention"]').bounding_box()
         assert network_box
         x, y = (
@@ -94,7 +91,7 @@ def test_timeline_card_and_details(server: E2EServer, browser: Browser, touch: b
             network_box["y"] + network_box["height"] / 2,
         )
         page.touchscreen.tap(x, y) if touch else page.mouse.click(x, y)
-        expect(page).to_have_url(f"{server.url}/#/containers/work-main")
+        expect(page).to_have_url(f"{server.url}/#/?details=work-main")
         expect(page.get_by_role("table", name="Agent timeline history")).not_to_be_visible()
     finally:
         context.close()
@@ -146,8 +143,8 @@ def test_shell_timeline_matches_card_mark(
             previous_seq = json.loads(received.value)["view"]["seq"]
             if profile == "eink":
                 page.get_by_role("button", name="Refresh", exact=True).click()
-            expect(page.locator('[data-container="work-main"] .ring')).to_have_attribute(
-                "data-ring-status", "shell"
+            expect(page.locator('[data-container="work-main"] .session-pill')).to_have_attribute(
+                "data-state", "shell"
             )
         card = page.locator('[data-container="work-main"]')
         mark = card.locator('.session-pill[data-state="shell"] .session-pill-glyph')
@@ -187,7 +184,7 @@ def test_unknown_window_context_severity(
             f"localStorage.setItem('jailbee.displayProfile', '{profile}')"
         )
         log_in_with_pin(page, server.url, server.pin.current)
-        page.get_by_role("button", name="Show details for main", exact=True).click()
+        page.get_by_role("link", name="main", exact=True).click()
         panel = page.get_by_role("dialog", name="main", exact=True)
         meter = panel.get_by_role("img", name=f"Context {tokens // 1000}k, {level}")
         expect(meter).to_be_visible()
