@@ -102,7 +102,9 @@ def test_maximized_dialog_fills_scaled_viewport(
     page.emulate_media(reduced_motion="reduce")
     page.goto(f"{page.url.split('#')[0]}#/ui")
     page.locator("html").evaluate("(el, scale) => el.style.zoom = scale", scale)
-    panel = page.get_by_role("region", name="JailBee palette, Light theme, normal profile", exact=True)
+    panel = page.get_by_role(
+        "region", name="JailBee palette, Light theme, normal profile", exact=True
+    )
     panel.get_by_role("button", name=f"Open resizable {placement}", exact=True).click()
     dialog = page.get_by_role("dialog", name=f"Resizable {placement}", exact=True)
     dialog.get_by_role("button", name="Maximize dialog", exact=True).click()

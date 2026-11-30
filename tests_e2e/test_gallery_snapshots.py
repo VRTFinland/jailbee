@@ -398,7 +398,9 @@ def test_overlay_capture_matches_visible_portal_after_long_gallery_scroll(
     page.reload()
     expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible()
     page.evaluate("document.fonts.ready")
-    panel = page.get_by_role("region", name="JailBee palette, E-ink theme, e-ink profile", exact=True)
+    panel = page.get_by_role(
+        "region", name="JailBee palette, E-ink theme, e-ink profile", exact=True
+    )
     for group in panel.locator(".group").all():
         capture_group(page, group)
     trigger = panel.get_by_role("button", name="Open centred dialog", exact=True)
@@ -436,7 +438,9 @@ def test_group_capture_clears_container_details(
     page.locator("html").evaluate(
         "el => el.style.setProperty('--md-font-mono', '\"DejaVu Sans Mono\"')"
     )
-    panel = page.get_by_role("region", name="JailBee palette, E-ink theme, normal profile", exact=True)
+    panel = page.get_by_role(
+        "region", name="JailBee palette, E-ink theme, normal profile", exact=True
+    )
     group = panel.locator(".group").filter(
         has=page.get_by_role("heading", name="Container cards", exact=True)
     )

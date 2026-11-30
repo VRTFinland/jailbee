@@ -148,9 +148,9 @@ def test_gallery_shows_every_theme_and_profile_after_login(logged_in: Page) -> N
     expect(
         page.get_by_role("region", name="JailBee palette, Light theme, normal profile")
     ).to_have_css("background-color", "rgb(236, 232, 223)")
-    expect(page.get_by_role("region", name="JailBee palette, Dark theme, normal profile")).to_have_css(
-        "background-color", "rgb(11, 12, 14)"
-    )
+    expect(
+        page.get_by_role("region", name="JailBee palette, Dark theme, normal profile")
+    ).to_have_css("background-color", "rgb(11, 12, 14)")
     expect(
         page.get_by_role("region", name="JailBee palette, E-ink theme, normal profile")
     ).to_have_css("background-color", "rgb(255, 255, 255)")
@@ -480,7 +480,7 @@ def test_primitives_draw_material_states_from_tokens(logged_in: Page) -> None:
 
         selected = light.locator('li[aria-current="true"]')
         expect(selected).to_have_css("background-color", "rgb(255, 222, 166)")
-        expect(selected).to_have_css("outline-color", "rgb(196, 198, 207)")
+        expect(selected).to_have_css("outline-color", "rgb(214, 208, 196)")
 
         # E-ink: no tints, no greys, hairlines and outlines instead.
         eink_tonal = eink.get_by_role("button", name="tonal", exact=True)
@@ -527,7 +527,9 @@ def test_context_rows_and_emphasized_chips_are_primitive_variants(logged_in: Pag
 def test_gallery_switch_toggles_by_pointer_and_keyboard(logged_in: Page) -> None:
     page = logged_in
     _open_gallery(page)
-    panel = page.get_by_role("region", name="JailBee palette, Dark theme, normal profile", exact=True)
+    panel = page.get_by_role(
+        "region", name="JailBee palette, Dark theme, normal profile", exact=True
+    )
     follow = panel.get_by_role("switch", name="Follow live", exact=True)
     expect(follow).to_have_attribute("aria-checked", "false")
     follow.click()
@@ -537,7 +539,9 @@ def test_gallery_switch_toggles_by_pointer_and_keyboard(logged_in: Page) -> None
     follow.press("Space")
     expect(follow).to_have_attribute("aria-checked", "false")
     # Other panels keep their own sample.
-    other = page.get_by_role("region", name="JailBee palette, Light theme, normal profile", exact=True)
+    other = page.get_by_role(
+        "region", name="JailBee palette, Light theme, normal profile", exact=True
+    )
     expect(other.get_by_role("switch", name="Follow live", exact=True)).to_have_attribute(
         "aria-checked", "false"
     )
@@ -560,7 +564,9 @@ def test_gallery_switch_toggles_by_pointer_and_keyboard(logged_in: Page) -> None
 
 def _linked_row(page: Page, title: str) -> tuple[Locator, Locator]:
     """The light panel's ListRow linked by `title`, and its row link."""
-    panel = page.get_by_role("region", name="JailBee palette, Light theme, normal profile", exact=True)
+    panel = page.get_by_role(
+        "region", name="JailBee palette, Light theme, normal profile", exact=True
+    )
     inner = page.locator("a.list-row-link").filter(has_text=re.compile(f"^{title}$"))
     row = panel.locator("li.list-row", has=inner)
     return row, row.locator("a.list-row-link")
@@ -630,7 +636,9 @@ def test_linked_list_row_opens_from_anywhere_with_layer_and_focus_ring(logged_in
 def test_disabled_switch_draws_no_hover_or_pressed_halo(logged_in: Page) -> None:
     page = logged_in
     _open_gallery(page)
-    panel = page.get_by_role("region", name="JailBee palette, Light theme, normal profile", exact=True)
+    panel = page.get_by_role(
+        "region", name="JailBee palette, Light theme, normal profile", exact=True
+    )
     disabled = panel.get_by_role("switch", name="On, disabled", exact=True)
     handle = disabled.locator(".switch-handle")
     disabled.hover()

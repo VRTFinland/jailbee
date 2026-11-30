@@ -145,7 +145,9 @@ def test_dialog_size_states_keep_scroll_and_release_the_page(
     page.set_viewport_size({"width": width, "height": 844})
     page.emulate_media(reduced_motion="reduce")
     page.goto(f"{page.url.split('#')[0]}#/ui")
-    panel = page.get_by_role("region", name="JailBee palette, Light theme, normal profile", exact=True)
+    panel = page.get_by_role(
+        "region", name="JailBee palette, Light theme, normal profile", exact=True
+    )
     opener = panel.get_by_role("button", name=f"Open resizable {placement}", exact=True)
     opener.click()
     dialog = page.get_by_role("dialog", name=f"Resizable {placement}", exact=True)
