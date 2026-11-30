@@ -356,7 +356,9 @@ colour for a question waiting for you, red for a failure (including a request
 the server refused). Opening the notification list marks what it shows as read
 in that tab; a waiting question stays unread until answered. Under reduced motion or the e-ink display profile the ring
 is static and dashed, and in e-ink the dot is black. The opened menu starts with
-summary rows such as "2 running · 1 failed" and "1 question waiting", and on the
+summary rows such as "1 waiting · 2 running · 1 failed" and "1 question waiting"
+(between them they open every row of the list, also when commands are disabled
+and the menu has no Notifications item), and on the
 dashboard "N agents waiting for you", which opens the first waiting container;
 the Notifications row counts unread entries. A summary row opens the notification
 list, a side sheet on a desktop and a bottom sheet on a phone, with filter chips
@@ -418,8 +420,10 @@ dashboard, resolves its notification, so the count clears. Clicking opens the re
 applicable, the container view when there is no session, or the dashboard
 itself for an action that ran outside any repository.
 
-Waiting and question notices clear when their cause ends; a question set is
-dropped when its container is destroyed. One-shot notices
+Waiting and question notices clear when their cause ends; an unanswered
+question set is dropped once its container has been gone for a few minutes
+(also when a new container took its name). A dismissed question set stays
+dismissed. One-shot notices
 (agent messages, child reports, finished actions) clear when you open the item:
 the session view clears that session's, the container view the container's
 notices that name no session, and clicking a notification clears that one. An

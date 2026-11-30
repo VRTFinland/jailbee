@@ -108,8 +108,8 @@ describe('action notifications', () => {
         ])
         expect(attentionCount(rows)).toBe(5)
         const summary = notificationSummary(rows)
-        expect(summary).toMatchObject({running: 1, failed: 1, finished: 1, messages: 2})
-        expect(activityParts(summary)).toEqual(['1 running', '1 failed', '1 finished', '2 messages'])
+        expect(summary).toMatchObject({waiting: 1, running: 1, failed: 1, finished: 1, messages: 2})
+        expect(activityParts(summary)).toEqual(['1 waiting', '1 running', '1 failed', '1 finished', '2 messages'])
     })
 
     it('counts a waiting session once when its question set is also waiting', () => {
