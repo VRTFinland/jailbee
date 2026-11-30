@@ -1,0 +1,39 @@
+// How many session pills a card's title row keeps (#200): the most urgent
+// stay, the rest fold into a "+N" chip. Pure arithmetic over measured widths,
+// so the thresholds are testable without a layout engine.
+import {agentStatus, compactAge} from "./status"
+
+/** A card narrower than this always shows one pill plus "+N". */
+export const NARROW_CARD_PX = 300
+
+/**
+ * The number of leading pills (most urgent first) to show. `budget` is the
+ * width the pills and the chip may take together, `chip` the chip's width.
+ * At least one pill stays when there is any; a narrow card shows exactly one.
+ */
+export function fitPills(input: {widths: readonly number[]; gap: number; chip: number; budget: number; narrow: boolean}): number {
+    const {widths, gap, chip, budget, narrow} = input
+    if (widths.length === 0) return 0
+    if (narrow) return 1
+    let used = 0
+    let best = 1
+    for (let count = 1; count <= widths.length; count++) {
+        used += widths[count - 1] + (count > 1 ? gap : 0)
+        const total = count < widths.length ? used + gap + chip : used
+        if (total <= budget) best = count
+    }
+    return best
+}
+
+interface SessionLike {agent?: string; state: string; activity_age_seconds: number | null}
+
+/** One session as the pill's tooltip words it: "agent: state, age". */
+export function sessionLabel(session: SessionLike): string {
+    const age = session.activity_age_seconds === null ? null : compactAge(session.activity_age_seconds)
+    return `${session.agent ? `${session.agent}: ` : ""}${agentStatus(session.state)!.label}${age ? `, ${age}` : ""}`
+}
+
+/** The "+N" chip's tooltip: every session, one per line. */
+export function sessionsTooltip(sessions: readonly SessionLike[]): string {
+    return sessions.map(sessionLabel).join("\n")
+}
