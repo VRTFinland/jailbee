@@ -519,36 +519,15 @@ class BrowserActions:
                 )
             ):
                 raise ValueError(reply.error or "Rule no longer removable; refresh this view")
-            # Scope/policy must still hold after the state-service read.
+            # Scope/policy must still hold after the state-service read
+            # (`start_command` checks the policy again).
             if group not in self.view_groups():
                 raise ValueError("Repository scope changed")
-            check_dashboard_command(
-                argv,
-                self.ctx.deps.action_policy.policy,
-                transport="web",
-                excluded_prefixes=self.ctx.scope.excluded,
+            return self.start_command(
+                message.request_id, argv, target=name, root=group.repo_root, prefix=group.prefix
             )
-            entry_id = secrets.randbelow(2**52 - 1) + 1
-            egress = RunAction(
-                entry_id,
-                argv,
-                group.repo_root,
-                name,
-                self.device,
-                "web",
-                group.repo_root,
-                group.prefix,
-                excluded_prefixes=sorted(self.ctx.scope.excluded),
-                owner_id=self.ctx.hub.source.dashboard_id,
-            )
-            self._start(
-                message.request_id, [entry_id], lambda: self.ctx.hub.source.run_action(egress)
-            )
-            self.audit("action_run", " ".join(argv))
-            return ActionStarted(request_id=message.request_id, entry_id=entry_id)
         except (ValueError, RouteError, RuntimeError, OSError) as exc:
-            self.audit("action_refused", str(exc))
-            return ActionRejected(request_id=message.request_id, reason=str(exc))
+            return self.refused(message.request_id, exc)
 
     def run(self, message: RunMenuItem) -> ActionStarted | ActionRejected:
         if message.item_id in self.egress_choices:
@@ -604,33 +583,49 @@ class BrowserActions:
                     argv = (
                         commands[verb][1] if verb in commands else dashboard_action_argv(verb, name)
                     )
-            check_dashboard_command(
-                argv,
-                self.ctx.deps.action_policy.policy,
-                transport="web",
-                excluded_prefixes=self.ctx.scope.excluded,
+            return self.start_command(
+                message.request_id, argv, target=name, root=root, prefix=prefix
             )
-            entry_id = secrets.randbelow(2**52 - 1) + 1
-            request = RunAction(
-                entry_id,
-                argv,
-                root,
-                name,
-                self.device,
-                "web",
-                root,
-                prefix,
-                excluded_prefixes=sorted(self.ctx.scope.excluded),
-                owner_id=self.ctx.hub.source.dashboard_id,
-            )
-            self._start(
-                message.request_id, [entry_id], lambda: self.ctx.hub.source.run_action(request)
-            )
-            self.audit("action_run", " ".join(argv))
-            return ActionStarted(request_id=message.request_id, entry_id=entry_id)
         except (ValueError, RouteError, RuntimeError, OSError) as exc:
-            self.audit("action_refused", str(exc))
-            return ActionRejected(request_id=message.request_id, reason=str(exc))
+            return self.refused(message.request_id, exc)
+
+    def start_command(
+        self, request_id: str, argv: list[str], *, target: str, root: str, prefix: str
+    ) -> ActionStarted:
+        """Check ``argv`` against the web policy, then run it on the action runner.
+
+        ``target`` names the run (a container, a repository or ``Host``), run
+        from ``root`` in the repository ``prefix``. Audited as `action_run`;
+        a refusal raises (`RouteError`, or the runner's `RuntimeError`/`OSError`)
+        for the caller to answer with :meth:`refused`.
+        """
+        check_dashboard_command(
+            argv,
+            self.ctx.deps.action_policy.policy,
+            transport="web",
+            excluded_prefixes=self.ctx.scope.excluded,
+        )
+        entry_id = secrets.randbelow(2**52 - 1) + 1
+        request = RunAction(
+            entry_id=entry_id,
+            argv=argv,
+            cwd=root,
+            target=target,
+            origin=self.device,
+            transport="web",
+            repo_root=root,
+            prefix=prefix,
+            excluded_prefixes=sorted(self.ctx.scope.excluded),
+            owner_id=self.ctx.hub.source.dashboard_id,
+        )
+        self._start(request_id, [entry_id], lambda: self.ctx.hub.source.run_action(request))
+        self.audit("action_run", " ".join(argv))
+        return ActionStarted(request_id=request_id, entry_id=entry_id)
+
+    def refused(self, request_id: str, exc: Exception) -> ActionRejected:
+        """The audited refusal of a request, with the exception's text as its reason."""
+        self.audit("action_refused", str(exc))
+        return ActionRejected(request_id=request_id, reason=str(exc))
 
     def bulk_plans(self, targets: list[str]) -> list[BulkAction]:
         snapshot = self.ctx.hub.latest()

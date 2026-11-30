@@ -390,10 +390,12 @@ def chosen_runner(cfg: Config, effective: Runner | None, agent: str) -> Runner:
     The ``effective`` runner is kept when it already runs that agent, so its
     profile and model stay; otherwise the agent runs with its own defaults.
     """
+    from jailbee.dashboard.agent_choice import runner_agents
+
     if agent not in RUNNER_AGENTS:
         raise SelectionError(f"unknown agent {agent!r}; choose from: {', '.join(RUNNER_AGENTS)}")
-    if agent == "claude-jb" and not cfg.litellm_view().config.enabled:
-        raise SelectionError("claude-jb needs LiteLLM enabled in this repo")
+    if agent not in runner_agents(cfg.litellm_view().config.enabled):
+        raise SelectionError(f"{agent} needs LiteLLM enabled in this repo")
     if effective is not None and effective.agent == agent:
         return effective
     return Runner(agent="claude" if agent == "claude" else "claude-jb")

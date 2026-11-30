@@ -12,25 +12,21 @@ offering it is presentation, the check on the request is the authorization.
 
 from __future__ import annotations
 
-import secrets
 from typing import TYPE_CHECKING
 
+from jailbee.dashboard.agent_choice import PLAIN, label_profile, runner_agents
 from jailbee.dashboard.commands import check_dashboard_command
 from jailbee.orchestration.labels import valid_session_id
 from jailbee.orchestration.runner_model import RUNNER_AGENTS
 from jailbee.remote_ssh.router import RouteError
-from jailbee.state_service.protocol import RunAction
 from jailbee.web.container_sessions import NewSessionOptions
-from jailbee.web.protocol import ActionRejected, ActionStarted
 
 if TYPE_CHECKING:
     from jailbee.dashboard.model import RepoGroup
     from jailbee.lifecycle import ContainerInfo
     from jailbee.web.actions import BrowserActions
     from jailbee.web.context import WebContext
-    from jailbee.web.protocol import OpenAgentSession
-
-PLAIN = "claude"
+    from jailbee.web.protocol import ActionRejected, ActionStarted, OpenAgentSession
 
 
 def open_argv(container: str, agent: str | None, session_id: str | None) -> list[str]:
@@ -76,11 +72,9 @@ def effective_agent(group: RepoGroup, c: ContainerInfo) -> str | None:
     is `claude-jb`), or a parenthesised legacy launch: a LiteLLM profile under
     `litellm.autostart`, else the primary agent's name.
     """
-    label = c.agent_runner
-    if not label:
+    if not c.agent_runner:
         return None
-    legacy = label.startswith("(") and label.endswith(")")
-    profile = label.strip("()").partition("/")[0]
+    profile, legacy = label_profile(c.agent_runner)
     if profile == PLAIN:
         return PLAIN
     if not legacy or profile in group.runner_profiles:
@@ -99,9 +93,12 @@ def new_session_options(ctx: WebContext, name: str) -> NewSessionOptions | None:
         return None
     group, c = found
     effective = effective_agent(group, c)
-    # `claude-jb` runs only through LiteLLM, whose profiles the snapshot names.
-    offered = [a for a in RUNNER_AGENTS if a == PLAIN or group.runner_profiles]
-    return NewSessionOptions(effective=effective, agents=[a for a in offered if a != effective])
+    # The snapshot names LiteLLM's profiles only where LiteLLM is enabled.
+    offered = runner_agents(bool(group.runner_profiles))
+    return NewSessionOptions(
+        effective=effective,
+        agents=[a for a in offered if a != effective],
+    )
 
 
 def open_agent_session(
@@ -117,23 +114,12 @@ def open_agent_session(
         group, _ = found
         if group.repo_root is None:
             raise ValueError("Repository unavailable")
-        _check(ctx, argv)
-        entry_id = secrets.randbelow(2**52 - 1) + 1
-        request = RunAction(
-            entry_id,
+        return actions.start_command(
+            message.request_id,
             argv,
-            group.repo_root,
-            message.container,
-            actions.device,
-            "web",
-            group.repo_root,
-            group.prefix,
-            excluded_prefixes=sorted(ctx.scope.excluded),
-            owner_id=ctx.hub.source.dashboard_id,
+            target=message.container,
+            root=group.repo_root,
+            prefix=group.prefix,
         )
-        actions._start(message.request_id, [entry_id], lambda: ctx.hub.source.run_action(request))
-        actions.audit("action_run", " ".join(argv))
-        return ActionStarted(request_id=message.request_id, entry_id=entry_id)
     except (ValueError, RouteError, RuntimeError, OSError) as exc:
-        actions.audit("action_refused", str(exc))
-        return ActionRejected(request_id=message.request_id, reason=str(exc))
+        return actions.refused(message.request_id, exc)
