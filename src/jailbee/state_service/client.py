@@ -166,6 +166,8 @@ class StateClient:
         self._notifications: dict[str, UserNotification] = {}
         self._notifications_synced = False
         self._drafts: dict[DraftKey, Draft] | None = None
+        # A connect replay's lines so far, applied whole at its last.
+        self._draft_replay: list[Draft] | None = None
         self._draft_outcomes: dict[tuple[DraftKey, str], DraftOutcome] = {}
         self._action_entries: dict[int, ActionEntry] = {}
         self._action_questions: dict[int, ActionQuestion] = {}
@@ -476,6 +478,7 @@ class StateClient:
                 self._action_synced = False
                 self._notifications_synced = False
                 self._drafts = None
+                self._draft_replay = None
                 # Replayed under the lock, so a concurrent `set_active` lands
                 # wholly before this send (and is what we replay) or after it.
                 if not self._active:
@@ -519,16 +522,25 @@ class StateClient:
             return False
         if isinstance(message, Drafts):
             with self._lock:
+                entries = message.entries
+                if message.full:
+                    entries = [*(self._draft_replay or []), *entries]
+                    if message.more:
+                        self._draft_replay = entries
+                        return False
+                    self._draft_replay = None
                 # A change may come before the connection's full replay, which holds it.
                 drafts = {} if message.full else self._drafts
                 for key in message.removed:
                     if drafts is not None:
                         drafts.pop(key, None)
-                for draft in message.entries:
+                for draft in entries:
                     if drafts is not None:
                         drafts[draft.key] = draft
                     self._record_draft_outcome(
-                        draft.key, draft.origin, DraftOutcome(draft.client_revision)
+                        draft.key,
+                        draft.origin,
+                        DraftOutcome(draft.client_revision, revision=draft.revision),
                     )
                 self._drafts = drafts
             self._notify()
@@ -536,7 +548,9 @@ class StateClient:
         if isinstance(message, DraftRefused):
             with self._lock:
                 self._record_draft_outcome(
-                    message.key, message.origin, DraftOutcome(message.client_revision, refused=True)
+                    message.key,
+                    message.origin,
+                    DraftOutcome(message.client_revision, refused=True, stale=message.stale),
                 )
             self._notify()
             return False

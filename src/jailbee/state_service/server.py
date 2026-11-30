@@ -88,6 +88,9 @@ ACTION_SCOPE_CACHE_SECONDS = 5.0
 DRAIN_TIMEOUT_SECONDS = 5.0
 # Larger than a worst-case escaped output tail, but bounded per action recipient.
 MAX_ACTION_BUFFER_BYTES = 1024 * 1024
+# A draft line may alone be several MiB (`drafts.MAX_REPLAY_LINE_BYTES`): a
+# draft change is dropped only past this, a few such lines unread.
+MAX_DRAFT_BUFFER_BYTES = 16 * 1024 * 1024
 # How long a starting server waits for the previous one to let go of the
 # lifetime lock — the gap between that server unlinking its socket and exiting.
 LOCK_WAIT_SECONDS = 2.0
@@ -348,11 +351,25 @@ class StateServer:
             for group in groups
         )
 
-    def _draft_state(self, client: _Client) -> Drafts:
-        return Drafts(
-            [d for d in self.drafts.entries.values() if self._draft_visible(client, d.key.prefix)],
-            full=True,
+    def _draft_state(self, client: _Client) -> list[Drafts]:
+        """The client's whole draft state, as one or more replay lines."""
+        from jailbee.state_service.drafts import replay_lines
+
+        return replay_lines(
+            [d for d in self.drafts.entries.values() if self._draft_visible(client, d.key.prefix)]
         )
+
+    def _draft_refusal(self, client: _Client, update: DraftUpdate) -> DraftRefused | None:
+        """Why ``update`` is not stored, if it is not: a repository the client
+        may not see, or one not gathered (once gathering has begun), or stale."""
+        if not self._draft_visible(client, update.key.prefix) or (
+            self._latest is not None
+            and all(group.prefix != update.key.prefix for group in self._latest.groups)
+        ):
+            return DraftRefused(update.key, update.origin, update.client_revision)
+        if self.drafts.stale(update):
+            return DraftRefused(update.key, update.origin, update.client_revision, stale=True)
+        return None
 
     async def _drafts_changed(self, changed: list[Draft], removed: list[DraftKey]) -> None:
         """Persist a draft change, then send it to every client that may see it."""
@@ -443,7 +460,8 @@ class StateServer:
                 # Always, even empty: a frontend treats this first replay as
                 # history already seen, and only later changes as new.
                 writer.write(encode(self._notification_state(client)))
-                writer.write(encode(self._draft_state(client)))
+                for drafts in self._draft_state(client):
+                    writer.write(encode(drafts))
                 if self._latest is not None:
                     writer.write(encode(self._latest))
                     await writer.drain()
@@ -476,15 +494,19 @@ class StateServer:
                         if self.notifications.resolve(message.key):
                             await self.publish_notifications()
                 elif isinstance(message, DraftUpdate):
+                    refused = self._draft_refusal(client, message)
                     draft, evicted = (
                         self.drafts.update(message, datetime.now(UTC))
-                        if self._draft_visible(client, message.key.prefix)
+                        if refused is None
                         else (None, [])
                     )
                     if draft is None:
                         # The writer must hear of it, or its tab waits for an ack forever.
-                        refused = DraftRefused(message.key, message.origin, message.client_revision)
-                        self._send_action(client, refused)
+                        self._send_action(
+                            client,
+                            refused
+                            or DraftRefused(message.key, message.origin, message.client_revision),
+                        )
                     else:
                         await self._drafts_changed([draft], evicted)
                 elif isinstance(message, ActionViewQuery):
@@ -1142,14 +1164,17 @@ class StateServer:
             self._drop(client)
             return False
         line = encode(message)
+        limit = (
+            MAX_DRAFT_BUFFER_BYTES if isinstance(message, Drafts) else MAX_ACTION_BUFFER_BYTES
+        )
         if client.replaying and not replay:
-            if client.pending_bytes + len(line) > MAX_ACTION_BUFFER_BYTES:
+            if client.pending_bytes + len(line) > limit:
                 self._drop(client)
                 return False
             client.pending.append(line)
             client.pending_bytes += len(line)
             return True
-        if transport.get_write_buffer_size() + len(line) > MAX_ACTION_BUFFER_BYTES:
+        if transport.get_write_buffer_size() + len(line) > limit:
             log.info("dropping action client that cannot keep up")
             self._drop(client)
             return False

@@ -89,7 +89,9 @@ from jailbee.update_check import UpdateNotice
 # 62 adds explicit sequential/parallel action batch execution.
 # 63 adds persisted user notifications and session question-set observations.
 # 64 adds shared web message drafts: DraftUpdate and Drafts.
-# 65 adds DraftRefused: the writer hears of a draft write the service refused.
+# 65 adds DraftRefused: the writer hears of a draft write the service refused;
+#    DraftUpdate.base_revision makes a write conditional (DraftRefused.stale),
+#    and a connect replay may span several Drafts lines (``more``).
 PROTOCOL = 65
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
@@ -259,8 +261,9 @@ class DraftKey:
 
 @dataclass(frozen=True)
 class Draft:
-    """A stored draft. ``revision`` is the service's write order, increasing over
-    all drafts; ``origin`` and ``client_revision`` name the write that made it.
+    """A stored draft. ``revision`` is the service's write order: the write's
+    time in microseconds, raised past the previous write when needed, so it
+    increases over all drafts and across restarts; ``origin`` and ``client_revision`` name the write that made it.
     Empty ``content`` is a cleared draft, kept a while so every client hears of it."""
 
     key: DraftKey
@@ -279,26 +282,34 @@ class DraftUpdate:
     content: str
     origin: str
     client_revision: int
+    base_revision: int = 0
+    """The stored revision the writer's content is based on (0: it knows of
+    none). The write is stale, and refused, when another writer's newer draft
+    is stored, or when one was stored since and is gone."""
 
 
 @dataclass(frozen=True)
 class DraftRefused:
-    """Sent to the writer only: its `DraftUpdate` was not stored (invalid, or
-    for a repository the connection may not see)."""
+    """Sent to the writer only: its `DraftUpdate` was not stored (invalid, for
+    a repository the connection may not see, or ``stale``)."""
 
     key: DraftKey
     origin: str
     client_revision: int
+    stale: bool = False
 
 
 @dataclass(frozen=True)
 class Drafts:
-    """In-scope draft changes. ``full`` replaces the client's whole draft state
-    (sent on connect); otherwise ``entries`` changed and ``removed`` were pruned."""
+    """In-scope draft changes. ``full`` starts a replay of the client's whole
+    draft state (sent on connect), continued on the next lines while ``more``,
+    and applied whole at its last line; otherwise ``entries`` changed and
+    ``removed`` were pruned."""
 
     entries: list[Draft]
     removed: list[DraftKey] = field(default_factory=list)
     full: bool = False
+    more: bool = False
 
 
 @dataclass(frozen=True)
