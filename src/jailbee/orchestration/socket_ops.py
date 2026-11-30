@@ -561,12 +561,11 @@ class Waiters:
                             wire.NOT_ORCHESTRATED, "this container has no orchestration role"
                         )
                     else:
-                        destroyed: dict[str, float] | None = None
+                        # Read before the cursor moves: a failure must not skip an item.
+                        destroyed = idle_cleanup.destroyed_children(store, waiter.uuid)
                         for item in store.unacked(waiter.uuid, after=waiter.after):
                             waiter.after = item.seq
                             if matches_wake_filter(item.type, item.kind_or_state, waiter.wake):
-                                if destroyed is None:
-                                    destroyed = idle_cleanup.destroyed_children(store, waiter.uuid)
                                 answered.append(
                                     (waiter, _message_event(item, ctx, memory, destroyed))
                                 )
