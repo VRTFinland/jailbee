@@ -18,7 +18,14 @@ before editing `## Unreleased`.
   starts with a **Container** submenu holding those actions, instead of a
   separate container actions button. With this and the container page's New
   session and Resume requests, the browser and server speak protocol version
-  29 and ship together.
+  30 and ship together. A command that asks for a value with suggestions shows
+  them in a searchable list, and when the command requires one of them (`git
+  retarget`'s base branch) only a suggestion can be answered; the prompt channel
+  carries `must_match` with a text prompt's completions. Doctor and Disk usage
+  open their live output in the log dialog as soon as they start (the server
+  marks such menu items `show_output`); closing it leaves the entry in the
+  notification queue. Drawers and side panels, the notification drawer included,
+  run to the bottom of the page and end above the composer only where one shows.
 - Web dashboard: the answer panel stands out from the transcript with a
   higher tonal surface in every theme.
 - The web dashboard's e-ink theme now also turns on the e-ink display profile, so
@@ -228,8 +235,8 @@ before editing `## Unreleased`.
   The queue counts pending questions separately from failures: `?` and "awaiting
   answer" use the theme accent, while red `✗` stays reserved for failures
   ([#168](https://github.com/VRTFinland/jailbee/issues/168)).
-- The web dashboard has a design system: Material 3 colours from one blue seed in
-  both the light and dark themes (status colours readable at WCAG AA), the bundled
+- The web dashboard has a design system: Material 3 colours from the JailBee amber palette (the only
+  palette) in both the light and dark themes (status colours readable at WCAG AA), the bundled
   Inter typeface and Material Symbols vector icons, brief transitions that stop
   under reduced motion and in the e-ink profile, shared buttons, switches, status
   chips (every container state, row phase and agent state, unknown values shown

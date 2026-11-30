@@ -10,3 +10,55 @@ it('renders prompt titles/defaults and emits the choice id, never its title', as
     await wrapper.get('form').trigger('submit')
     expect(wrapper.emitted('answer')).toEqual([['target-1']])
 })
+
+const branches = ['develop', 'main', 'release/2.1']
+const textPrompt = (extra: Record<string, unknown>) => ({id: 2, kind: 'text' as const, question: 'Base branch (current: main)', options: [], ...extra})
+
+it('shows suggestions in a combobox that filters on input and fills the field when picked', async () => {
+    const wrapper = mount(CommandQuestion, {props: {prompt: textPrompt({completions: branches})}, attachTo: document.body})
+    const input = wrapper.get('input[role="combobox"]')
+    await input.trigger('focus')
+    expect(wrapper.findAll('[role="option"]').map(o => o.text())).toEqual(branches)
+    await input.setValue('ELE')
+    expect(wrapper.findAll('[role="option"]').map(o => o.text())).toEqual(['release/2.1'])
+    await wrapper.get('[role="option"]').trigger('click')
+    expect((input.element as HTMLInputElement).value).toBe('release/2.1')
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.emitted('answer')).toEqual([['release/2.1']])
+    wrapper.unmount()
+})
+
+it('moves through suggestions with the arrow keys and picks with Enter', async () => {
+    const wrapper = mount(CommandQuestion, {props: {prompt: textPrompt({completions: branches})}, attachTo: document.body})
+    const input = wrapper.get('input[role="combobox"]')
+    await input.trigger('keydown', {key: 'ArrowDown'})
+    await input.trigger('keydown', {key: 'ArrowDown'})
+    expect(input.attributes('aria-activedescendant')).toBe(wrapper.findAll('[role="option"]')[1]!.attributes('id'))
+    await input.trigger('keydown', {key: 'Enter'})
+    expect((input.element as HTMLInputElement).value).toBe('main')
+    expect(wrapper.emitted('answer')).toBeUndefined()
+    wrapper.unmount()
+})
+
+it('accepts only a suggestion when the command requires one', async () => {
+    const wrapper = mount(CommandQuestion, {props: {prompt: textPrompt({completions: branches, must_match: true})}})
+    const input = wrapper.get('input[role="combobox"]')
+    await input.setValue('nope')
+    expect(wrapper.get('[role="alert"]').text()).toBe('Choose one of the suggestions')
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.emitted('answer')).toBeUndefined()
+    await input.setValue('main')
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeUndefined()
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.emitted('answer')).toEqual([['main']])
+})
+
+it('keeps a plain text field for a prompt without suggestions or with free text', async () => {
+    const plain = mount(CommandQuestion, {props: {prompt: textPrompt({})}})
+    expect(plain.find('[role="combobox"]').exists()).toBe(false)
+    const free = mount(CommandQuestion, {props: {prompt: textPrompt({completions: branches})}})
+    await free.get('input').setValue('anything')
+    await free.get('form').trigger('submit')
+    expect(free.emitted('answer')).toEqual([['anything']])
+})

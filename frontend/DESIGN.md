@@ -2,7 +2,7 @@
 
 For agents and contributors building or changing a screen of the browser app.
 The decisions behind it are in [ADR 0007](../docs/adr/0007-web-dashboard-design-system.md):
-Material 3 with tonal surfaces (menu surfaces and desktop drawers use level-2 shadow elevation), independent theme and palette choices, Reka UI as a
+Material 3 with tonal surfaces (menu surfaces and desktop drawers use level-2 shadow elevation), a theme choice (JailBee is the only palette), Reka UI as a
 headless behaviour library only inside the primitives, Inter and Material
 Symbols bundled. The `/ui` gallery (logged in, linked from no menu) shows every
 token and primitive under each theme and display profile. It is the visual
@@ -59,7 +59,7 @@ All live in `src/components/ui/`.
 | A non-modal question set | `AnswerPanel` | Content-height sheet with a fixed header and footer around the question-only scroll area, capped by `--md-layout-answer-max`; one step per question, option rows, collapsed optional notes and grouped footer controls (note/discard left, previous/next right). The title is the Show Q<n> in conversation action, with full question tooltip and older-source marker; no step dots or folded header-only state. Discard uses the error-coloured trash icon and inline confirmation. Last Next becomes primary Send and submits the completed sequence. Question bodies and options use the server's existing sanitised Markdown renderer; the browser requests rendering for the combined question content, including questions assembled across transcript entries and stored drafts. `v-model:answers` supports externally owned drafts. The reader supplies one number-ordered sequence over the latest source and edited drafts; source-aware steps mark older questions with readable message labels in tooltips and accessible labels, never raw ids. Equal numbers sort earlier-source first and qualify only duplicate-number lines in the send preview. Merge updates retain open state, the current source/number step and input focus; never key the component by sequence membership. Send and confirmed Discard cover the whole sequence; persistence stays per source. The composer owns placement and the reader reserves transcript space; this primitive never traps focus. |
 | A shared action queue entry | `QueueEntry` | Command, target, explicit origin label, state, last three output lines, error/refusal and finished-only Dismiss. `v-model:expanded` shows retained full output and follows its bottom on initial expanded mount, appended output and layout resize; collapsing or unmounting stops that follow. The default slot composes an inline `CommandQuestion` for a local critical/output dialog; "Continue in background" preserves expansion and defers only this tab's pending question; the notification sheet's Log reopens it. `question` exposes Answer through the existing command-question dialog; `newOutput` exposes an explicit update, with `refresh`, `answer` and `dismiss` events. The caller freezes both collapsed and expanded output under the e-ink display profile. The Queue entries gallery covers every state, empty output, expanded output, questions and new-output notice in every theme/profile. |
 | Retained command output | `CommandOutput` | `text` is always inert text, never HTML. ANSI SGR foreground/emphasis maps to semantic indicator tokens; other controls and incomplete escape sequences are stripped. `diff` marks additions, removals, headers and hunks; `collapsed` keeps the last three lines without losing earlier SGR state. `outbox` renders the CLI's schema-1 overview as read-only `ListRow` proposals, with raw-output fallback while incomplete or on failure. The Command output gallery covers colours, diff, list and inline critical questions in every theme/profile. E-ink indicator tokens provide black ink on a white backing. |
-| A command's prompt-channel question | `CommandQuestion` | All five `CommandPrompt` kinds, original titles/defaults/detail/error, choice ids as answers, password input for secrets. `answer`, `cancel` (abort), `later` (tab-local defer); `canAnswer`/`reason` and `pending` disable submissions without hiding the reason. Place in `Dialog` for desktop-centred/mobile-sheet presentation; closing the dialog means Later, never Cancel. The Actions gallery covers every kind, denied authorization, pending submission and prompt validation errors in every theme/profile. No answer persistence. |
+| A command's prompt-channel question | `CommandQuestion` | All five `CommandPrompt` kinds, original titles/defaults/detail/error, choice ids as answers, password input for secrets. `answer`, `cancel` (abort), `later` (tab-local defer); `canAnswer`/`reason` and `pending` disable submissions without hiding the reason. Place in `Dialog` for desktop-centred/mobile-sheet presentation; closing the dialog means Later, never Cancel. The Actions gallery covers every kind, denied authorization, pending submission and prompt validation errors in every theme/profile. A text prompt with `completions` renders a combobox: typing filters the inline suggestion list (substring match), arrows and Enter or a click pick a row, and with `must_match` only a suggestion can be answered (the Answer button stays disabled and the field shows an error). The Actions gallery shows a must-match sample. No answer persistence. |
 | A text input | `Field` | `v-model`, `label`, `help`, `error`, `type`. Error text is announced and wires `aria-invalid`. With `multiline auto-grow`, starts at one row, grows to six rows, then scrolls internally; resizing or deleting text remeasures it. |
 | A choice from a fixed list | `Select` | `v-model`, `label`, `options` (`SelectOption`), `placeholder`, `help`, `error`. `native` keeps the platform picker for measured preference pages, with the same field visuals and label/error wiring. |
 | A label, help and error around another control | `FieldFrame` | The frame `Field` and `Select` are built on. Bind the default slot's `controlAttrs(attrs)` onto the control; it sets the id, `aria-labelledby`, `aria-describedby` and `aria-invalid`. Never hand-roll label/help/error markup. |
@@ -216,7 +216,7 @@ the element it means, never a bare `:global([data-…])`.
 
 The e-ink theme is black on white: no greys for text, no tints, no state
 layers, black `--md-hairline` borders, underlined links. Shape, type, spacing and hit targets
-carry over unchanged. The palette is ignored in e-ink. The e-ink profile never animates (`--md-motion-duration` is
+carry over unchanged. The e-ink theme ignores the warm palette. The e-ink profile never animates (`--md-motion-duration` is
 0ms), turns pages instead of scrolling, and has no dimming backdrops: the
 overlay primitives drop the scrim and draw a hairline border instead. No
 component draws a shadow in the e-ink theme or profile. Menu-family surfaces
@@ -244,9 +244,9 @@ and desktop drawers use the shared level-2 elevation in light/dark. Under
   a back row; Escape backs out one level and closing resets the view. Entering
   focuses the first row; returning restores the originating row. Normal menus
   scroll; e-ink uses measured whole-row pagination for each view. Quick settings
-  starts with icon controls for theme, palette and interface scale, then context
+  starts with icon controls for theme and interface scale, then context
   rows, Keyboard shortcuts and Settings. E-ink remains selectable only in Settings.
-  Theme and palette are independent; interface scale applies across UI type, spacing,
+  Interface scale applies across UI type, spacing,
   icons and controls. Existing font-size settings layer on top, and text inputs remain
   at least 16px on coarse pointers. These are browser preferences, not YAML config
   fields.

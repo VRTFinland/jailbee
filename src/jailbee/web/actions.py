@@ -239,6 +239,8 @@ class BrowserActions:
                 icon = icon_key(verb)
                 if icon is not None:
                     item["icon"] = icon
+                if kind == "repository" and verb in dact.SHOW_OUTPUT_VERBS:
+                    item["show_output"] = True
                 view = {
                     "global-accounts": "accounts",
                     "global-queue": "notifications",

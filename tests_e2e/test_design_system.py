@@ -12,7 +12,7 @@ from tests_e2e.server import E2EServer
 
 PANELS = [
     f"{palette} palette, {theme} theme, {profile} profile"
-    for palette in ("JailBee", "Blue")
+    for palette in ("JailBee",)
     for theme in ("Light", "Dark", "E-ink")
     for profile in ("normal", "e-ink")
 ]
@@ -103,8 +103,8 @@ def test_eink_card_context_and_timeline_marks(logged_in: Page) -> None:
     page = logged_in
     _open_gallery(page)
     for name in (
-        "Blue palette, E-ink theme, normal profile",
-        "Blue palette, Dark theme, e-ink profile",
+        "JailBee palette, E-ink theme, normal profile",
+        "JailBee palette, Dark theme, e-ink profile",
     ):
         panel = page.get_by_role("region", name=name)
         expect(
@@ -123,7 +123,7 @@ def test_eink_card_context_and_timeline_marks(logged_in: Page) -> None:
 def test_image_gallery_opens_and_preserves_scroll(logged_in: Page) -> None:
     page = logged_in
     _open_gallery(page)
-    panel = page.get_by_role("region", name="Blue palette, Light theme, normal profile")
+    panel = page.get_by_role("region", name="JailBee palette, Light theme, normal profile")
     panel.get_by_role("heading", name="Images", exact=True).scroll_into_view_if_needed()
     button = panel.get_by_role("button", name="Open image full size")
     expect(button).to_be_visible()
@@ -146,13 +146,13 @@ def test_gallery_shows_every_theme_and_profile_after_login(logged_in: Page) -> N
         expect(panel.get_by_text("Title large", exact=False)).to_be_visible()
     # Each panel scopes its own palette, whatever the page's theme.
     expect(
-        page.get_by_role("region", name="Blue palette, Light theme, normal profile")
-    ).to_have_css("background-color", "rgb(237, 237, 244)")
-    expect(page.get_by_role("region", name="Blue palette, Dark theme, normal profile")).to_have_css(
-        "background-color", "rgb(12, 14, 19)"
-    )
+        page.get_by_role("region", name="JailBee palette, Light theme, normal profile")
+    ).to_have_css("background-color", "rgb(236, 232, 223)")
     expect(
-        page.get_by_role("region", name="Blue palette, E-ink theme, normal profile")
+        page.get_by_role("region", name="JailBee palette, Dark theme, normal profile")
+    ).to_have_css("background-color", "rgb(11, 12, 14)")
+    expect(
+        page.get_by_role("region", name="JailBee palette, E-ink theme, normal profile")
     ).to_have_css("background-color", "rgb(255, 255, 255)")
 
 
@@ -182,7 +182,7 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
         # History plots also expose role=img; only the bundled icon catalogue
         # has labelled Icon SVGs. Check every icon's ink separately below.
         icons = panel.locator("svg.icon").and_(panel.get_by_role("img"))
-        expect(icons).to_have_count(88)
+        expect(icons).to_have_count(87)
         expect(icons.and_(panel.get_by_role("img", name="delete", exact=True))).to_have_count(1)
         # Every icon is visible and a real vector with painted geometry, not a
         # missing font glyph or external image (one round trip for all of them).
@@ -207,9 +207,9 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
             toned = panel.evaluate(_TONED_INK)
             assert toned, name
             assert set(toned) <= {"rgb(0, 0, 0)", "rgb(255, 255, 255)"}, name
-        if name == "Blue palette, Dark theme, normal profile":
+        if name == "JailBee palette, Dark theme, normal profile":
             assert "rgb(0, 0, 0)" not in {fill for fill, _ in ink}, name
-        if name == "Blue palette, Dark theme, e-ink profile":
+        if name == "JailBee palette, Dark theme, e-ink profile":
             for icon in panel.locator("svg.icon").all():
                 if (
                     icon.locator("path").first.evaluate("el => getComputedStyle(el).fill")
@@ -228,7 +228,7 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
                 }""")
 
     sizes = page.get_by_role(
-        "region", name="Blue palette, Light theme, normal profile"
+        "region", name="JailBee palette, Light theme, normal profile"
     ).get_by_label("Icon sizes", exact=True)
     assert sizes.locator("svg").evaluate_all(
         "els => els.map(el => el.getBoundingClientRect().width)"
@@ -287,11 +287,11 @@ def test_gallery_panels_follow_their_own_theme_and_profile_not_the_page(logged_i
             "0s" if profile == "e-ink" else "0.15s",
             {
                 "E-ink": "rgb(0, 0, 0)",
-                "Light": "rgb(214, 208, 196)" if palette == "JailBee" else "rgb(196, 198, 207)",
-                "Dark": "rgb(59, 65, 75)" if palette == "JailBee" else "rgb(67, 71, 78)",
+                "Light": "rgb(214, 208, 196)",
+                "Dark": "rgb(59, 65, 75)",
             }[theme],
         ]
-        for palette in ("JailBee", "Blue")
+        for palette in ("JailBee",)
         for theme in ("Light", "Dark", "E-ink")
         for profile in ("normal", "e-ink")
     }
@@ -309,7 +309,7 @@ def test_disabled_icon_keeps_an_empty_slot_in_eink(logged_in: Page) -> None:
     _open_gallery(page)
     for theme, profile in (("E-ink", "normal"), ("Light", "e-ink"), ("E-ink", "e-ink")):
         panel = page.get_by_role(
-            "region", name=f"Blue palette, {theme} theme, {profile} profile", exact=True
+            "region", name=f"JailBee palette, {theme} theme, {profile} profile", exact=True
         )
         button = panel.locator('button[aria-label="Settings (tonal, disabled)"]')
         expect(button).to_have_css("visibility", "hidden")
@@ -325,7 +325,7 @@ def test_card_indicator_colours_follow_gallery_theme_and_profile(logged_in: Page
     for theme in ("Light", "Dark", "E-ink"):
         for profile in ("normal", "e-ink"):
             panel = page.get_by_role(
-                "region", name=f"Blue palette, {theme} theme, {profile} profile", exact=True
+                "region", name=f"JailBee palette, {theme} theme, {profile} profile", exact=True
             )
             card = panel.locator('[data-container="sample-waiting"]')
             for label, token in (
@@ -401,7 +401,7 @@ def test_transitions_stay_brief_and_stop_under_reduced_motion_and_eink(logged_in
     eink_panels = page.locator('section[data-profile="eink"] .shape')  # 3 panels x 6 shapes
     assert (
         eink_panels.evaluate_all("(els) => els.map((e) => getComputedStyle(e).transitionDuration)")
-        == ["0s"] * 36
+        == ["0s"] * 18
     )
 
 
@@ -438,10 +438,10 @@ def test_primitives_draw_material_states_from_tokens(logged_in: Page) -> None:
             [root_theme, root_profile],
         )
         light = page.get_by_role(
-            "region", name="Blue palette, Light theme, normal profile", exact=True
+            "region", name="JailBee palette, Light theme, normal profile", exact=True
         )
         eink = page.get_by_role(
-            "region", name="Blue palette, E-ink theme, e-ink profile", exact=True
+            "region", name="JailBee palette, E-ink theme, e-ink profile", exact=True
         )
 
         for panel in (light, eink):
@@ -455,10 +455,10 @@ def test_primitives_draw_material_states_from_tokens(logged_in: Page) -> None:
             assert row.evaluate("el => el.getBoundingClientRect().height") >= 48
 
         primary = light.get_by_role("button", name="primary", exact=True)
-        expect(primary).to_have_css("background-color", "rgb(58, 95, 148)")
+        expect(primary).to_have_css("background-color", "rgb(128, 80, 0)")
         expect(primary).to_have_css("border-top-left-radius", "9999px")
         tonal = light.get_by_role("button", name="tonal", exact=True)
-        expect(tonal).to_have_css("background-color", "rgb(213, 227, 255)")
+        expect(tonal).to_have_css("background-color", "rgb(255, 222, 166)")
         tonal.hover()
         page.wait_for_function(
             "el => getComputedStyle(el, '::before').opacity === '0.08'", arg=tonal.element_handle()
@@ -475,12 +475,12 @@ def test_primitives_draw_material_states_from_tokens(logged_in: Page) -> None:
         expect(tonal).to_be_focused()
         expect(tonal).to_have_css("outline-style", "solid")
         expect(tonal).to_have_css("outline-width", "2px")
-        expect(tonal).to_have_css("outline-color", "rgb(58, 95, 148)")
+        expect(tonal).to_have_css("outline-color", "rgb(128, 80, 0)")
         page.mouse.move(0, 0)
 
         selected = light.locator('li[aria-current="true"]')
-        expect(selected).to_have_css("background-color", "rgb(213, 227, 255)")
-        expect(selected).to_have_css("outline-color", "rgb(196, 198, 207)")
+        expect(selected).to_have_css("background-color", "rgb(255, 222, 166)")
+        expect(selected).to_have_css("outline-color", "rgb(214, 208, 196)")
 
         # E-ink: no tints, no greys, hairlines and outlines instead.
         eink_tonal = eink.get_by_role("button", name="tonal", exact=True)
@@ -511,7 +511,7 @@ def test_context_rows_and_emphasized_chips_are_primitive_variants(logged_in: Pag
         ("E-ink", "1", "dashed"),
     ):
         panel = page.get_by_role(
-            "region", name=f"Blue palette, {theme} theme, normal profile", exact=True
+            "region", name=f"JailBee palette, {theme} theme, normal profile", exact=True
         )
         row = panel.get_by_role("listitem").filter(
             has_text="A long container name that wraps instead of truncating"
@@ -527,17 +527,21 @@ def test_context_rows_and_emphasized_chips_are_primitive_variants(logged_in: Pag
 def test_gallery_switch_toggles_by_pointer_and_keyboard(logged_in: Page) -> None:
     page = logged_in
     _open_gallery(page)
-    panel = page.get_by_role("region", name="Blue palette, Dark theme, normal profile", exact=True)
+    panel = page.get_by_role(
+        "region", name="JailBee palette, Dark theme, normal profile", exact=True
+    )
     follow = panel.get_by_role("switch", name="Follow live", exact=True)
     expect(follow).to_have_attribute("aria-checked", "false")
     follow.click()
     expect(follow).to_have_attribute("aria-checked", "true")
     track = follow.locator(".switch-track")
-    expect(track).to_have_css("background-color", "rgb(167, 200, 255)")
+    expect(track).to_have_css("background-color", "rgb(240, 169, 43)")
     follow.press("Space")
     expect(follow).to_have_attribute("aria-checked", "false")
     # Other panels keep their own sample.
-    other = page.get_by_role("region", name="Blue palette, Light theme, normal profile", exact=True)
+    other = page.get_by_role(
+        "region", name="JailBee palette, Light theme, normal profile", exact=True
+    )
     expect(other.get_by_role("switch", name="Follow live", exact=True)).to_have_attribute(
         "aria-checked", "false"
     )
@@ -560,7 +564,9 @@ def test_gallery_switch_toggles_by_pointer_and_keyboard(logged_in: Page) -> None
 
 def _linked_row(page: Page, title: str) -> tuple[Locator, Locator]:
     """The light panel's ListRow linked by `title`, and its row link."""
-    panel = page.get_by_role("region", name="Blue palette, Light theme, normal profile", exact=True)
+    panel = page.get_by_role(
+        "region", name="JailBee palette, Light theme, normal profile", exact=True
+    )
     inner = page.locator("a.list-row-link").filter(has_text=re.compile(f"^{title}$"))
     row = panel.locator("li.list-row", has=inner)
     return row, row.locator("a.list-row-link")
@@ -613,7 +619,7 @@ def test_linked_list_row_opens_from_anywhere_with_layer_and_focus_ring(logged_in
     page.keyboard.press("Tab")
     expect(link).to_be_focused()
     expect(row).to_have_css("outline-style", "solid")
-    expect(row).to_have_css("outline-color", "rgb(58, 95, 148)")
+    expect(row).to_have_css("outline-color", "rgb(128, 80, 0)")
 
     child_row, child_link = _linked_row(page, "dev-ork-1")
     expect(child_link).to_have_attribute("aria-current", "true")
@@ -630,7 +636,9 @@ def test_linked_list_row_opens_from_anywhere_with_layer_and_focus_ring(logged_in
 def test_disabled_switch_draws_no_hover_or_pressed_halo(logged_in: Page) -> None:
     page = logged_in
     _open_gallery(page)
-    panel = page.get_by_role("region", name="Blue palette, Light theme, normal profile", exact=True)
+    panel = page.get_by_role(
+        "region", name="JailBee palette, Light theme, normal profile", exact=True
+    )
     disabled = panel.get_by_role("switch", name="On, disabled", exact=True)
     handle = disabled.locator(".switch-handle")
     disabled.hover()

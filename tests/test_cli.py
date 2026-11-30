@@ -4683,7 +4683,7 @@ def test_git_retarget_without_base_asks_with_the_other_branches(mocker, tmp_path
     result = CliRunner().invoke(app, ["git", "retarget", "feat-b"])
 
     assert result.exit_code == 0, result.output
-    ask.assert_called_once_with("base branch", None, ["main", "develop"])
+    ask.assert_called_once_with("base branch (current: feat/a)", None, ["main", "develop"])
     assert mock_rt.call_args.args[3] == "develop"
 
 
@@ -4699,8 +4699,21 @@ def test_git_retarget_without_base_offers_and_accepts_fetched_upstream(mocker, t
     result = CliRunner().invoke(app, ["git", "retarget", "feat-b"])
 
     assert result.exit_code == 0, result.output
-    ask.assert_called_once_with("base branch", None, ["main", "release/2.1"])
+    ask.assert_called_once_with("base branch (current: feat/a)", None, ["main", "release/2.1"])
     assert mock_rt.call_args.args[3] == "release/2.1"
+
+
+def test_git_retarget_asks_for_a_suggestion_naming_the_current_base(mocker, tmp_path):
+    _retarget_cli_mocks(mocker, tmp_path)
+    _retarget_tty(mocker)
+    ask = mocker.patch("jailbee.prompting.ask_text", return_value="develop")
+
+    result = CliRunner().invoke(app, ["git", "retarget", "feat-b"])
+
+    assert result.exit_code == 0, result.output
+    assert ask.call_args.args == ("base branch (current: feat/a)",)
+    assert ask.call_args.kwargs["completions"] == ["main", "develop"]
+    assert ask.call_args.kwargs["must_match"] is True
 
 
 def test_git_retarget_re_asks_on_a_name_that_is_not_a_host_branch(mocker, tmp_path):
@@ -4725,7 +4738,7 @@ def test_git_retarget_with_no_other_branch_still_asks_for_free_text(mocker, tmp_
     result = CliRunner().invoke(app, ["git", "retarget", "feat-b"])
 
     assert result.exit_code == 0, result.output
-    ask.assert_called_once_with("base branch", None, [])
+    ask.assert_called_once_with("base branch (current: feat/a)", None, [])
     assert mock_rt.call_args.args[3] == "release"
 
 

@@ -8,12 +8,13 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Locator, Page, expect
 
 from jailbee.agent_status import AgentSummary
+from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.browser_errors import BrowserErrors
-from tests_e2e.flows import log_in_with_pin, open_settings, pause_reader_follow
+from tests_e2e.flows import log_in_with_pin, open_quick_settings, open_settings, pause_reader_follow
 from tests_e2e.server import E2EServer
 from tests_e2e.sessions import (
     OTHER_TITLE,
@@ -442,3 +443,53 @@ def test_a_container_page_lists_a_past_session_the_recorder_never_saw(
     expect(page.get_by_role("heading", name="work-main", exact=True)).to_be_visible()
     expect(page.get_by_role("link", name="Tidy the release notes")).to_be_visible()
     expect(page.get_by_role("link", name="Tidy the release notes")).not_to_contain_text("live")
+
+
+def _open_notification_drawer(page: Page) -> Locator:
+    open_quick_settings(page)
+    menu = page.get_by_role("dialog", name="Quick settings")
+    notifications = menu.get_by_text(re.compile("^Notifications")).first
+    actions = menu.get_by_text(re.compile("^Actions")).first
+    # The server menus arrive after the page: wait for either row.
+    notifications.or_(actions).first.wait_for()
+    if not notifications.is_visible():
+        # Inside a session the global actions sit behind the Actions row.
+        actions.click()
+    notifications.click()
+    sheet = page.get_by_role("dialog", name="Notifications", exact=True)
+    expect(sheet).to_be_visible()
+    return sheet
+
+
+def test_notification_drawer_runs_to_the_page_bottom_except_above_the_composer(
+    make_server: Callable[..., E2EServer], agent_home: Path, page: Page
+) -> None:
+    server = make_server(
+        agent_homes={"work": [("claude", agent_home)]}.get,
+        action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")),
+    )
+    live = AgentSummary("claude", "busy", None, None, 1, session_ids=(SESSION_ID,))
+    server.push(
+        snapshot_of(repo_group("work", container("work-main", "work", agent_status=(live,))))
+    )
+    page.set_viewport_size({"width": 1280, "height": 800})
+    # At scale 100 the page's CSS pixels equal the viewport's.
+    page.add_init_script("localStorage.setItem('jailbee.interfaceScale', '100')")
+    log_in_with_pin(page, server.url, server.pin.current)
+    sheet = _open_notification_drawer(page)
+    box = sheet.bounding_box()
+    assert box is not None
+    assert box["y"] + box["height"] == pytest.approx(800, abs=1)
+    page.keyboard.press("Escape")
+    expect(sheet).not_to_be_visible()
+
+    page.get_by_role("link", name="work", exact=True).click()
+    open_session(page)
+    composer = page.locator(".agent-composer")
+    expect(composer).to_be_visible()
+    composer_box = composer.bounding_box()
+    assert composer_box is not None
+    sheet = _open_notification_drawer(page)
+    box = sheet.bounding_box()
+    assert box is not None
+    assert box["y"] + box["height"] == pytest.approx(composer_box["y"], abs=1)

@@ -157,20 +157,14 @@ def browser_context_args(browser_context_args: dict[str, object], width: int) ->
     }
 
 
-# Every palette x profile x theme at desktop width, but the phone only for the
-# JailBee palette: phone and desktop differ in layout, which the JailBee phone
-# cases cover, and the palettes differ in colour tokens, which the Blue desktop
-# cases cover. Each case costs ~90 s, so the Blue phone cases were dropped.
+# Every profile x theme at desktop and phone width.
 _GALLERY_CASES = [
     pytest.param(width, theme, profile, palette, id=f"{palette}-{profile}-{theme}-{device}")
-    for palette in ("JailBee", "Blue")
+    for palette in ("JailBee",)
     for profile in ("normal", "e-ink")
     for theme in ("Light", "Dark", "E-ink")
     for width, device in ((390, "phone"), (1280, "desktop"))
-    if not (palette == "Blue" and width == 390)
 ]
-# The one Blue phone reference another test compares against.
-_BLUE_PHONE_KEPT = {"390-blue-e-ink-normal-container-cards.png"}
 
 
 @_LONG_CAPTURE
@@ -330,13 +324,8 @@ def test_gallery_snapshot(
         expect(overlay).not_to_be_visible()
     # Palette-qualified references replace the old single-palette filenames.
     legacy = set(references.glob(f"{width}-{theme.lower()}-{profile}-*.png"))
-    if width == 390:
-        # No case captures the Blue phone gallery any more (see _GALLERY_CASES).
-        legacy |= {
-            path
-            for path in references.glob(f"390-blue-{theme.lower()}-{profile}-*.png")
-            if path.name not in _BLUE_PHONE_KEPT
-        }
+    # The Blue palette is gone: its references are dead weight.
+    legacy |= set(references.glob(f"{width}-blue-{theme.lower()}-{profile}-*.png"))
     # A reference of a removed or renamed group is dead weight in the repo.
     for orphan in sorted((set(references.glob(f"{stem}-*.png")) - expected) | legacy):
         if update:
@@ -365,7 +354,7 @@ def test_group_capture_is_stable_at_fractional_document_offsets(
     page.evaluate("document.fonts.ready")
     page.locator(".bottom-guard").evaluate("el => el.style.visibility = 'hidden'")
     panel = page.get_by_role(
-        "region", name=f"Blue palette, {theme} theme, normal profile", exact=True
+        "region", name=f"JailBee palette, {theme} theme, normal profile", exact=True
     )
     group = panel.locator(".group").filter(
         has=page.get_by_role("heading", name="Answer open", exact=True)
@@ -409,7 +398,9 @@ def test_overlay_capture_matches_visible_portal_after_long_gallery_scroll(
     page.reload()
     expect(page.get_by_role("heading", name="Design system", exact=True)).to_be_visible()
     page.evaluate("document.fonts.ready")
-    panel = page.get_by_role("region", name="Blue palette, E-ink theme, e-ink profile", exact=True)
+    panel = page.get_by_role(
+        "region", name="JailBee palette, E-ink theme, e-ink profile", exact=True
+    )
     for group in panel.locator(".group").all():
         capture_group(page, group)
     trigger = panel.get_by_role("button", name="Open centred dialog", exact=True)
@@ -447,7 +438,9 @@ def test_group_capture_clears_container_details(
     page.locator("html").evaluate(
         "el => el.style.setProperty('--md-font-mono', '\"DejaVu Sans Mono\"')"
     )
-    panel = page.get_by_role("region", name="Blue palette, E-ink theme, normal profile", exact=True)
+    panel = page.get_by_role(
+        "region", name="JailBee palette, E-ink theme, normal profile", exact=True
+    )
     group = panel.locator(".group").filter(
         has=page.get_by_role("heading", name="Container cards", exact=True)
     )
@@ -461,7 +454,7 @@ def test_group_capture_clears_container_details(
         capture_group(page, group),
         reference=Path(__file__).parent
         / "snapshots"
-        / f"{width}-blue-e-ink-normal-container-cards.png",
+        / f"{width}-jailbee-e-ink-normal-container-cards.png",
         output=Path(output_path) / "container-cards",
     )
     expect(page.get_by_role("dialog")).not_to_be_visible()

@@ -1,6 +1,5 @@
 /* JailBee's design tokens (#167, ADR 0007): Material 3 role names under the
-   `md` prefix. JailBee amber is the default palette; Blue preserves the
-   original tonal palette. The e-ink theme is black on white. Themes
+   `md` prefix. JailBee amber is the only palette. The e-ink theme is black on white. Themes
    are selectors, not only `:root`, so the /ui gallery can scope one to a panel.
    No component library and no third-party font host: Inter is bundled.
    Only custom property declarations (and @font-face) belong here: Stylelint
@@ -143,26 +142,26 @@
     --md-indicator-pr: #6945a0;
     --md-indicator-network: #006966;
     --md-indicator-info: #285c99;
-    --md-surface: #ededf4;
-    --md-surface-container-lowest: #ffffff;
-    --md-surface-container-low: #f3f3fa;
-    --md-surface-container: #ededf4;
-    --md-surface-container-high: #e7e8ee;
-    --md-surface-container-highest: #e2e2e9;
-    --md-on-surface: #191c20;
-    --md-on-surface-variant: #43474e;
+    --md-surface: #ece8df;
+    --md-surface-container-lowest: #fffdf9;
+    --md-surface-container-low: #f0ede6;
+    --md-surface-container: #e9e5dc;
+    --md-surface-container-high: #e2ddd2;
+    --md-surface-container-highest: #d6d0c4;
+    --md-on-surface: #1c1b18;
+    --md-on-surface-variant: #55524b;
     --md-outline: #74777f;
-    --md-outline-variant: #c4c6cf;
+    --md-outline-variant: #d6d0c4;
     --md-hairline: var(--md-outline-variant);
     --md-scrim: rgb(0 0 0 / 32%);
     --md-elevation-level-2: 0 3px 6px rgb(0 0 0 / 15%), 0 2px 4px rgb(0 0 0 / 30%);
-    --md-primary: #3a5f94;
+    --md-primary: #805000;
     --md-on-primary: #ffffff;
-    --md-primary-container: #d5e3ff;
-    --md-on-primary-container: #001b3c;
-    --md-error: #ba1a1a;
+    --md-primary-container: #ffdea6;
+    --md-on-primary-container: #2c1900;
+    --md-error: #b3261e;
     --md-on-error: #ffffff;
-    --md-error-container: #ffdad6;
+    --md-error-container: #f9dedc;
     --md-on-error-container: #410002;
     /* Phases keep the terminal dashboard's hues (orange3, dark_cyan, magenta, red). */
     --md-phase-booting: #8b5000;
@@ -191,26 +190,26 @@
     --md-indicator-pr: #cfb7ff;
     --md-indicator-network: #72d8cc;
     --md-indicator-info: #a9caff;
-    --md-surface: #0c0e13;
-    --md-surface-container-lowest: #1d2024;
-    --md-surface-container-low: #191c20;
-    --md-surface-container: #1d2024;
-    --md-surface-container-high: #282a2f;
-    --md-surface-container-highest: #33353a;
-    --md-on-surface: #e2e2e9;
-    --md-on-surface-variant: #c4c6cf;
+    --md-surface: #0b0c0e;
+    --md-surface-container-lowest: #14161a;
+    --md-surface-container-low: #14161a;
+    --md-surface-container: #1b1e24;
+    --md-surface-container-high: #262a32;
+    --md-surface-container-highest: #30343c;
+    --md-on-surface: #e8e6e3;
+    --md-on-surface-variant: #a2a7b0;
     --md-outline: #8e9099;
-    --md-outline-variant: #43474e;
+    --md-outline-variant: #3b414b;
     --md-hairline: var(--md-outline-variant);
     --md-scrim: rgb(0 0 0 / 32%);
     --md-elevation-level-2: 0 3px 6px rgb(0 0 0 / 15%), 0 2px 4px rgb(0 0 0 / 30%);
-    --md-primary: #a7c8ff;
-    --md-on-primary: #04305f;
-    --md-primary-container: #224876;
-    --md-on-primary-container: #d5e3ff;
-    --md-error: #ffb4ab;
-    --md-on-error: #690005;
-    --md-error-container: #93000a;
+    --md-primary: #f0a92b;
+    --md-on-primary: #1a1200;
+    --md-primary-container: #4a3307;
+    --md-on-primary-container: #ffdea6;
+    --md-error: #e06c6c;
+    --md-on-error: #280000;
+    --md-error-container: #5c1a1a;
     --md-on-error-container: #ffdad6;
     --md-phase-booting: #ffb77c;
     --md-phase-booting-container: #6b3b00;
@@ -224,44 +223,6 @@
     --md-phase-failed: #ffb4ab;
     --md-phase-failed-container: #93000a;
     --md-on-phase-failed-container: #ffdad6;
-}
-
-/* JailBee's warm palette; scoped panels override the page palette. */
-[data-theme="light"][data-palette="jailbee"],
-:root:not([data-theme]) {
-    --md-surface: #ece8df;
-    --md-surface-container-lowest: #fffdf9;
-    --md-surface-container-low: #f0ede6;
-    --md-surface-container: #e9e5dc;
-    --md-surface-container-high: #e2ddd2;
-    --md-surface-container-highest: #d6d0c4;
-    --md-on-surface: #1c1b18;
-    --md-on-surface-variant: #55524b;
-    --md-outline-variant: #d6d0c4;
-    --md-primary: #805000;
-    --md-on-primary: #ffffff;
-    --md-primary-container: #ffdea6;
-    --md-on-primary-container: #2c1900;
-    --md-error: #b3261e;
-    --md-error-container: #f9dedc;
-}
-[data-theme="dark"][data-palette="jailbee"] {
-    --md-surface: #0b0c0e;
-    --md-surface-container-lowest: #14161a;
-    --md-surface-container-low: #14161a;
-    --md-surface-container: #1b1e24;
-    --md-surface-container-high: #262a32;
-    --md-surface-container-highest: #30343c;
-    --md-on-surface: #e8e6e3;
-    --md-on-surface-variant: #a2a7b0;
-    --md-outline-variant: #3b414b;
-    --md-primary: #f0a92b;
-    --md-on-primary: #1a1200;
-    --md-primary-container: #4a3307;
-    --md-on-primary-container: #ffdea6;
-    --md-error: #e06c6c;
-    --md-on-error: #280000;
-    --md-error-container: #5c1a1a;
 }
 
 /* E-ink: pure black on white, no greys for text, hairline borders only,

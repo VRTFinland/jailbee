@@ -14,7 +14,7 @@ Wire format (every object has a ``type``)::
      "default": bool | str | [str] | null, "destructive": bool,
      "detail": str | null, "error": str | null,
      "context": {"repo": str | null, "container": str | null} | null,
-     "completions": [str] | null, "clear_shortcut": bool}
+     "completions": [str] | null, "must_match": bool, "clear_shortcut": bool}
     {"type": "answer", "id": 7, "value": ...}   # confirm: bool; choose_one: option
                                                 # id; choose_many: [option id];
                                                 # text/secret: str
@@ -26,7 +26,10 @@ the short name used in errors). ``default`` is the preselected option id
 (choose_one), the pre-ticked option ids (choose_many), the prefilled text or
 the confirm default. ``detail`` is context shown with a confirm (what a
 destroy would lose); ``error`` is why the previous answer to this question was
-refused, on the re-ask of a text prompt.
+refused, on the re-ask of a text prompt. A text prompt with ``completions``
+and ``must_match`` accepts only one of them: a UI offers just the suggestions
+and the command re-asks anything else. ``must_match`` is optional on the wire
+(absent means false), so older UIs ignore it.
 
 Each side sends its hello first and then reads the peer's; a differing
 ``version`` raises `ProtocolVersionError` on both ends. EOF means cancel.
@@ -92,6 +95,7 @@ class Prompt:
     destructive: bool = False
     context: WireContext | None = None
     completions: tuple[str, ...] | None = None
+    must_match: bool = False
     clear_shortcut: bool = False
     detail: str | None = None
     error: str | None = None
@@ -114,6 +118,7 @@ class Prompt:
                 else {"repo": self.context.repo, "container": self.context.container}
             ),
             "completions": None if self.completions is None else list(self.completions),
+            "must_match": self.must_match,
             "clear_shortcut": self.clear_shortcut,
             "detail": self.detail,
             "error": self.error,
@@ -147,6 +152,7 @@ class Prompt:
                 destructive=bool(data.get("destructive", False)),
                 context=None if ctx is None else WireContext(ctx.get("repo"), ctx.get("container")),
                 completions=None if comps is None else tuple(str(c) for c in comps),
+                must_match=bool(data.get("must_match", False)),
                 clear_shortcut=bool(data.get("clear_shortcut", False)),
                 detail=None if detail is None else str(detail),
                 error=None if error is None else str(error),

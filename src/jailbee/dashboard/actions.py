@@ -39,6 +39,8 @@ REPO_APPLY = "apply"
 REPO_DOCTOR = "doctor"
 REPO_DISK_USAGE = "disk-usage"
 REPO_PRUNE = "prune"
+SHOW_OUTPUT_VERBS = frozenset({REPO_DOCTOR, REPO_DISK_USAGE})
+"""Report-style actions: a dashboard opens their live output when they start."""
 REPO_BASE_BUILD = "base-build"
 REPO_DISMISS_ADVISORIES = "dismiss-advisories"
 REPO_UPGRADE_ALL = "upgrade-all"

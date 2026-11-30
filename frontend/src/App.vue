@@ -12,6 +12,7 @@ import {useDashboard} from "./dashboard"
 import {rememberResumePath, takeResumePath} from "./router"
 import {updateReady} from "./reloadDrafts"
 import {rootZoom} from "./composables/rootZoom"
+import {useComposerDock} from "./composables/composerDock"
 import {settings} from "./settings"
 import {createNotificationBadge} from "./notificationBadge"
 import {BrowserNotifications, openedNotices, type OpenedItem} from './browserNotifications'
@@ -162,6 +163,12 @@ watch(
     {immediate: true},
 )
 
+// Side panels reach the page bottom, or end above the composer where one shows:
+// they read the composer's height from this variable.
+const viewRoot = ref<HTMLElement | null>(null)
+const composerDock = useComposerDock(() => viewRoot.value)
+watch(composerDock, (px) => document.documentElement.style.setProperty("--dock-bottom", `${px}px`), {immediate: true})
+
 // Views with their own sticky header stick below the banner via this variable.
 const banner = ref<HTMLElement | null>(null)
 let bannerObserver: ResizeObserver | null = null
@@ -248,7 +255,7 @@ onBeforeUnmount(() => {
         A new version is ready; it will load when your draft is sent or cleared.
     </aside>
     <!-- Route-specific documents must reload and release their live follow on navigation. -->
-    <div :inert="settingsOpen || undefined"><router-view :key="route.path" /></div>
+    <div ref="viewRoot" :inert="settingsOpen || undefined"><router-view :key="route.path" /></div>
     <CommandQuestions v-if="route.meta.public !== true" />
     <Dialog :open="settingsOpen" title="Settings" placement="drawer" close-label="Close settings" preserve-scroll
         aria-label="Settings" @update:open="value => { if (!value) dismissSettings() }"

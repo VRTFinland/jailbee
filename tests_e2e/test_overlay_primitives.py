@@ -15,8 +15,8 @@ def reference_scale(page: Page) -> None:
 @pytest.mark.parametrize(
     "theme,background,outline",
     [
-        ("Light", "rgb(231, 232, 238)", "rgb(25, 28, 32)"),
-        ("Dark", "rgb(40, 42, 47)", "rgb(226, 226, 233)"),
+        ("Light", "rgb(226, 221, 210)", "rgb(28, 27, 24)"),
+        ("Dark", "rgb(38, 42, 50)", "rgb(232, 230, 227)"),
     ],
 )
 @pytest.mark.parametrize("profile", ["normal", "e-ink"])
@@ -29,7 +29,7 @@ def test_portalled_overlays_keep_the_panel_theme_and_profile(
     # An inner normal panel must override even an e-ink page profile.
     page.locator("html").evaluate("el => el.dataset.profile = 'eink'")
     panel = page.get_by_role(
-        "region", name=f"Blue palette, {theme} theme, {profile} profile", exact=True
+        "region", name=f"JailBee palette, {theme} theme, {profile} profile", exact=True
     )
     panel.get_by_role("button", name="Open centred dialog", exact=True).click()
     dialog = page.get_by_role("dialog", name="Destroy dev-plan?")
@@ -75,7 +75,7 @@ def test_gallery_details_sheet_keeps_scoped_theme_profile_and_bottom_edge(
         "el => { el.dataset.theme = 'light'; el.dataset.profile = 'eink' }"
     )
     panel = page.get_by_role(
-        "region", name=f"Blue palette, {theme} theme, {profile} profile", exact=True
+        "region", name=f"JailBee palette, {theme} theme, {profile} profile", exact=True
     )
     opener = panel.get_by_role("button", name="Open details sheet", exact=True)
     opener.click()
@@ -100,7 +100,7 @@ def test_gallery_details_sheet_keeps_scoped_theme_profile_and_bottom_edge(
         expect(sheet).to_have_css("border-top-color", "rgb(0, 0, 0)")
     else:
         expect(sheet).to_have_css("animation-duration", "0.28s")
-        expect(sheet).to_have_css("background-color", "rgb(40, 42, 47)")
+        expect(sheet).to_have_css("background-color", "rgb(38, 42, 50)")
     page.keyboard.press("Escape")
     expect(sheet).to_have_count(0)
     expect(opener).to_be_focused()
@@ -115,7 +115,7 @@ def test_dialog_size_states_use_eink_hairlines_without_motion_or_shadow(
     page.emulate_media(reduced_motion="no-preference")
     page.goto(f"{page.url.split('#')[0]}#/ui")
     panel = page.get_by_role(
-        "region", name=f"Blue palette, {theme} theme, {profile} profile", exact=True
+        "region", name=f"JailBee palette, {theme} theme, {profile} profile", exact=True
     )
     panel.get_by_role("button", name="Open resizable drawer", exact=True).click()
     for size in ("normal", "maximized", "minimized"):
@@ -125,7 +125,7 @@ def test_dialog_size_states_use_eink_hairlines_without_motion_or_shadow(
         expect(dialog).to_have_css("box-shadow", "none")
         expect(dialog).to_have_css("border-left-width", "1px")
         expect(dialog).to_have_css(
-            "border-left-color", "rgb(0, 0, 0)" if theme == "E-ink" else "rgb(25, 28, 32)"
+            "border-left-color", "rgb(0, 0, 0)" if theme == "E-ink" else "rgb(28, 27, 24)"
         )
         if size != "minimized":
             dialog.get_by_role(
@@ -145,7 +145,9 @@ def test_dialog_size_states_keep_scroll_and_release_the_page(
     page.set_viewport_size({"width": width, "height": 844})
     page.emulate_media(reduced_motion="reduce")
     page.goto(f"{page.url.split('#')[0]}#/ui")
-    panel = page.get_by_role("region", name="Blue palette, Light theme, normal profile", exact=True)
+    panel = page.get_by_role(
+        "region", name="JailBee palette, Light theme, normal profile", exact=True
+    )
     opener = panel.get_by_role("button", name=f"Open resizable {placement}", exact=True)
     opener.click()
     dialog = page.get_by_role("dialog", name=f"Resizable {placement}", exact=True)
