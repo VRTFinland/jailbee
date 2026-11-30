@@ -792,46 +792,6 @@ def test_pool_prune_rejects_an_unknown_pool_name(tmp_path, mocker):
     assert "nosuch" in result.output
 
 
-def test_chrome_pool_alias_still_works(tmp_path, mocker):
-    """The old `chrome-pool prune` name keeps working, as a deprecated alias."""
-    mocker.patch("jailbee.cli._load_or_exit", return_value=make_config(tmp_path))
-    prune = mocker.patch("jailbee.pool.prune", return_value=0)
-    mocker.patch("jailbee.pool.get", return_value=_fake_pool("chrome-profile"))
-    result = runner.invoke(app, ["chrome-pool", "prune"])
-    assert result.exit_code == 0
-    assert "deprecated" in result.stdout.lower()
-    prune.assert_called_once()
-
-
-def test_chrome_pool_ls_alias_still_works(tmp_path, mocker):
-    mocker.patch("jailbee.cli._load_or_exit", return_value=make_config(tmp_path))
-    mocker.patch("jailbee.pool.get", return_value=_fake_pool("chrome-profile"))
-    mocker.patch("jailbee.pool.list_slots", return_value=[])
-    mocker.patch("jailbee.pool.unique_bytes", return_value=0)
-    result = runner.invoke(app, ["chrome-pool", "ls"])
-    assert result.exit_code == 0, result.stdout
-    assert "deprecated" in result.stdout.lower()
-
-
-def test_chrome_pool_ls_alias_keeps_its_help_text():
-    """The alias's --format/--fields options must keep the help strings and
-    --format completion the pre-generalisation `chrome-pool ls` had — a fix
-    round found them dropped from the delegating alias's own Option()s."""
-    result = runner.invoke(app, ["chrome-pool", "ls", "--help"], env={"COLUMNS": "200"})
-    assert result.exit_code == 0, result.stdout
-    assert "Output format: table (default) or json." in result.stdout
-    assert "Allowed: pool, slot, container, warmth_mtime" in result.stdout
-
-
-def test_claude_command_tree_is_hidden_from_help():
-    """The legacy `jailbee claude ...` tree is kept as a deprecated alias, so it
-    must not appear in the top-level list of commands."""
-    result = runner.invoke(app, ["--help"])
-
-    assert result.exit_code == 0
-    assert "claude" not in result.output
-
-
 def test_ls_without_dot_jailbee_config_synthesizes_by_default(tmp_path, monkeypatch, mocker):
     """Superseded expectation: this used to assert `ls` exits 1 in a
     config-less directory. Scratch-config synthesis (`scratch.enabled`
@@ -9531,44 +9491,6 @@ def test_new_cmd_threads_the_credential_group_into_opts(tmp_path, mocker):
     assert new_container.call_args.args[2].credential_group == "personal"
 
 
-def test_new_cmd_hidden_claude_group_alias_still_folds(tmp_path, mocker):
-    """The old spelling keeps working, as an alias for the canonical flag."""
-    from typer.testing import CliRunner
-
-    from jailbee.cli import app
-
-    _repo, new_container = _setup_new_cmd_env(tmp_path, mocker)
-
-    result = CliRunner().invoke(
-        app,
-        ["new", "feat/x", "--no-clone", "--no-autostart", "--claude-group", "personal"],
-    )
-
-    assert result.exit_code == 0, result.stdout
-    assert new_container.call_args.args[2].credential_group == "personal"
-
-
-def test_new_cmd_claude_group_alias_warns_once(tmp_path, mocker):
-    """A deprecated flag a human types has to say so, exactly once — the same
-    contract `jailbee claude ...` keeps. Without this the flag would simply
-    vanish in the next major release with no notice ever given."""
-    from typer.testing import CliRunner
-
-    from jailbee.cli import LEGACY_REMOVAL_VERSION, app
-
-    _setup_new_cmd_env(tmp_path, mocker)
-
-    result = CliRunner().invoke(
-        app,
-        ["new", "feat/x", "--no-clone", "--no-autostart", "--claude-group", "personal"],
-    )
-
-    assert result.exit_code == 0, result.stdout
-    assert "`--claude-group` is deprecated" in result.stderr
-    assert LEGACY_REMOVAL_VERSION in result.stderr
-    assert result.stderr.count("`--claude-group` is deprecated") == 1
-
-
 def test_new_cmd_canonical_credential_group_does_not_warn(tmp_path, mocker):
     """The other half: the canonical flag must stay silent."""
     from typer.testing import CliRunner
@@ -9601,34 +9523,6 @@ def test_new_cmd_resolves_none_to_no_group(tmp_path, mocker):
 
     assert result.exit_code == 0, result.stdout
     assert new_container.call_args.args[2].credential_group == groups.NO_GROUP
-
-
-def test_new_cmd_rejects_both_group_spellings(tmp_path, mocker):
-    """Two names for one value is a typo, not a merge."""
-    from typer.testing import CliRunner
-
-    from jailbee.cli import app
-
-    _repo, new_container = _setup_new_cmd_env(tmp_path, mocker)
-
-    result = CliRunner().invoke(
-        app,
-        [
-            "new",
-            "feat/x",
-            "--no-clone",
-            "--no-autostart",
-            "--credential-group",
-            "personal",
-            "--claude-group",
-            "work",
-        ],
-    )
-
-    assert result.exit_code == 2
-    combined = result.stdout + (result.stderr or "")
-    assert "only one" in combined
-    new_container.assert_not_called()
 
 
 def test_new_help_shows_the_canonical_group_flag_and_hides_the_alias():

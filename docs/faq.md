@@ -330,9 +330,7 @@ travel over the same transport, and a sub-repo the peer lacks is created there
 first. Conflicting gitlinks are merged for you where possible, with a report of
 what is left. `jailbee branch <branch>` puts the whole tree —
 superproject and submodules — on one branch locally, which is how you jump
-back to `master` and out again in one command. `jailbee submodule checkout`
-is a hidden alias kept for compatibility; it prints a pointer to
-`jailbee branch`.
+back to `master` and out again in one command.
 
 One limitation: the transport enumerates the *sender's checked-out state*, so
 `-b <branch>` on `jailbee git merge` / `fetch` / `pull` — which reads a branch
@@ -679,8 +677,7 @@ the single enabled one). All are opt-in (`jetbrains.enabled`,
 that belong in `global.yaml`). Only one IDEA-family IDE runs at a time
 across containers (shared profile); Chrome and Firefox each run
 per-container from their own profile pool (`jailbee pool ls/prune
-chrome-profile` / `firefox-profile`, or the deprecated `jailbee chrome-pool
-ls/prune` alias for the Chrome one). Beyond the two built-in browsers, an
+chrome-profile` / `firefox-profile`). Beyond the two built-in browsers, an
 `apps:` entry (an AppImage, a vendor binary, a wrapper script) launches with
 `jailbee apps run <name>` — see [`apps`](config.md#apps). Firefox defaults
 to `browsers.firefox.source: image`, so turning it on for the first time

@@ -287,7 +287,7 @@ viewers never see this config-recovery offer.
 While `restrict_host` is on, the commands that manage the host itself are
 refused in every mode, `full` and an allowlist naming them included:
 `config edit`/`init`/`migrate`, every `remote ...` command, `setup`, `init`,
-`apply`, `base build`/`prune`, `net install`/`migrate`/`refresh`/`unregister`,
+`apply`, `base build`/`prune`, `net migrate`/`refresh`,
 `net loose` and `net egress add` (either can open the host's own and its
 LAN's addresses to the container), `orchestrate grant`, `registry up`/`down`, `display up`/`down`,
 `litellm
@@ -341,8 +341,7 @@ reserved routes and hidden internal commands. It also grants every hidden
 `pull`, `push`, and a few others — see [`remote.ssh`](config.md#remotessh)),
 since those are policy-checked against the public command they alias, not
 their own hidden spelling. Hidden internal commands with no public twin
-(`_remote-console`, the deprecated `jailbee claude ...`/`chrome-pool ...`
-groups, and the rest) are never included. The default policy uses `full`,
+(`_remote-console` and the rest) are never included. The default policy uses `full`,
 bounded by this classifier and `restrict_host`; operators needing narrower
 command access should prefer an exact-leaf allowlist such as `ls` or `git
 pull`; allowing `git pull` does not grant sibling `git` commands, though it
@@ -1028,6 +1027,5 @@ immediate termination is required. See [work-network activation](installation.md
   IDEA instances using that shared profile. Chrome and Firefox use separate
   pool slots. Gradle and Maven are pooled by default but can be configured as
   shared caches; hardlinked pool content is not a security boundary. See
-  `jailbee pool ls` / `jailbee pool prune` to inspect or clean
-  (`jailbee chrome-pool ls/prune` is a deprecated alias scoped to Chrome).
+  `jailbee pool ls` / `jailbee pool prune` to inspect or clean.
 - NVIDIA GPU passthrough requires extra setup (not covered by `jailbee init`)

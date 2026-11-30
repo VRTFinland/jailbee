@@ -756,6 +756,16 @@ before editing `## Unreleased`.
 
 ### Removed
 
+- The retired command spellings `jb claude …` (use `jb account …`), `jb
+  chrome-pool …` (`jb pool …`), `jb submodule checkout` (`jb branch`), `jb net
+  unregister` (`jb repo rm`) and `jb net install` (`jb setup --yes --only
+  timer`). Running one exits 2 and names the replacement. See
+  [Upgrading to 2.0](https://jailbee.gisgro.io/docs/upgrading-to-2.0/).
+- The flags `jb new --claude-group`, the already-ignored dashboard
+  `--interval`/`-i`, `--git-interval` and `--no-git`, and `jb remote ssh serve
+  --shell`/`--no-shell`; they now fail as unknown options. An `ssh … shell`
+  request to the remote SSH service is refused with a message naming `console`.
+  See [Upgrading to 2.0](https://jailbee.gisgro.io/docs/upgrading-to-2.0/).
 - The hidden, deprecated `jailbee review ls`, `review show`, `review drop` and
   `issue show`. Use `jailbee outbox ls`, `outbox show` and `outbox drop`
   ([#144](https://github.com/VRTFinland/jailbee/issues/144)).

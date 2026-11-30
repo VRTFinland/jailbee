@@ -293,7 +293,7 @@ Once destruction succeeds, remove its registration from the shared registry
 used by refresh and repo discovery (this does not delete resources):
 
 ```bash
-jailbee net unregister
+jailbee repo rm
 incus profile list
 incus image list
 ```

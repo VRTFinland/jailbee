@@ -1,4 +1,3 @@
-import sys
 from pathlib import Path
 
 import pytest
@@ -109,40 +108,6 @@ def test_gui_missing_pyside_shows_install_hint(mocker):
     # checkout, so the command they can actually run comes first.
     assert "uv tool install 'jailbee[gui]'" in result.output
     popen.assert_not_called()
-
-
-def test_gui_detach_forwards_no_cadence_flags(mocker):
-    """The cadence is the state service's (`dashboard.refresh` in the global
-    config); the detached child is told nothing about it."""
-    mocker.patch("jailbee.config.load_repo_config", side_effect=ConfigNotFoundError("none"))
-    mocker.patch("jailbee.incus.Incus")
-    mocker.patch("jailbee.qtui.app.preflight", return_value=[Path("/tmp/x")])
-    mocker.patch("jailbee.qtui.app.run", return_value=0)
-    popen = mocker.patch("subprocess.Popen")
-
-    runner.invoke(app, ["gui", "--interval", "5", "--git-interval", "9", "--no-git"])
-
-    assert popen.call_args.args[0] == [sys.executable, "-m", "jailbee", "gui", "--foreground"]
-
-
-@pytest.mark.parametrize("command", ["dashboard", "tui", "gui"])
-@pytest.mark.parametrize(
-    ("argv", "flag"),
-    [
-        (["--interval", "5"], "--interval"),
-        (["--git-interval", "20"], "--git-interval"),
-        (["--no-git"], "--no-git"),
-    ],
-)
-def test_refresh_flags_are_ignored_with_a_warning(mocker, command, argv, flag):
-    run = mocker.patch("jailbee.cli._run_dashboard", return_value=0)
-
-    result = runner.invoke(app, [command, *argv])
-
-    assert result.exit_code == 0, result.output
-    assert f"{flag} is ignored; set dashboard.refresh in the global config" in result.output
-    run.assert_called_once()
-    assert not {"interval", "git_interval", "no_git"} & set(run.call_args.kwargs)
 
 
 @pytest.mark.parametrize("command", ["dashboard", "tui", "gui"])

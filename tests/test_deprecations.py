@@ -22,7 +22,6 @@ pins that they stay version-free.
 
 from typer.testing import CliRunner
 
-from jailbee.cli import app
 from jailbee.constants import LEGACY_REMOVAL_VERSION
 
 runner = CliRunner()
@@ -58,33 +57,6 @@ def test_legacy_gie_dir_notice_names_the_removal_release(tmp_path, mocker):
 
     assert hint.call_count == 1
     assert LEGACY_REMOVAL_VERSION in hint.call_args[0][0][0]
-
-
-def test_chrome_pool_alias_notice_names_the_removal_release(mocker, tmp_path):
-    cfg_mock = mocker.MagicMock()
-    cfg_mock.repo_root = tmp_path
-    mocker.patch("jailbee.cli._load_or_exit", return_value=cfg_mock)
-    warn = mocker.patch("jailbee.cli.warn")
-    mocker.patch("jailbee.cli.pool_ls_cmd")
-
-    result = runner.invoke(app, ["chrome-pool", "ls"])
-
-    assert result.exit_code == 0, result.output
-    assert warn.call_count == 1
-    assert LEGACY_REMOVAL_VERSION in warn.call_args[0][0]
-
-
-def test_submodule_checkout_alias_notice_names_the_removal_release(mocker, tmp_path):
-    cfg_mock = mocker.MagicMock()
-    cfg_mock.repo_root = tmp_path
-    mocker.patch("jailbee.cli._load_or_exit", return_value=cfg_mock)
-    mocker.patch("jailbee.sync.checkout_submodules_on_host", return_value=("master", []))
-
-    result = runner.invoke(app, ["submodule", "checkout", "-b", "master"])
-
-    assert result.exit_code == 0, result.output
-    combined = (result.output or "") + (result.stderr or "")
-    assert LEGACY_REMOVAL_VERSION in combined
 
 
 def test_they_are_cleanup_advice(tmp_path):

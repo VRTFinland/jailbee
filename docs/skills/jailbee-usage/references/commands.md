@@ -222,7 +222,7 @@ its arguments (`jb chrome feat --repo x`), but never after `--` (opaque
 payload). Only one global selector is accepted; it cannot be combined with
 `-c` / `--config`. Without it, local cwd / scratch behaviour is unchanged.
 A leaf's own `--repo` keeps its meaning after its name: `net egress add` / `rm`,
-`net refresh`, `net unregister`, `console`. Put the global selector before
+`net refresh`, `console`. Put the global selector before
 that leaf or group, e.g. `jb --repo x net egress add pypi.org --repo`.
 
 ## Table of contents
@@ -247,7 +247,7 @@ that leaf or group, e.g. `jb --repo x net egress add pypi.org --repo`.
 - [Network (`net strict|loose|refresh|status|unregister|install|migrate`, `net egress ls|add|rm|export`)](#network)
 - [Accounts (`account ls|use|park|rm`, `account group …`)](#accounts)
 - [GUI (`ide`, `chrome`, `firefox`, `browser`, `apps ls`, `apps run`, `exec --detach`)](#gui)
-- [Cache pools (`pool`, `chrome-pool`)](#cache-pools)
+- [Cache pools (`pool`)](#cache-pools)
 - [Mounts (`mount`, `unmount`)](#mounts)
 - [Snapshots (`snapshot create|restore|ls|delete`)](#snapshots)
 
@@ -268,7 +268,6 @@ speculatively.
 | `jailbee doctor` | Host- and repo-level diagnostics: Incus running, bridges, `uid delegation` (the `/etc/subuid` + `/etc/subgid` lines `raw.idmap` needs — without them containers are created but stay `STOPPED`), `network <bridge> reachability` (probes each bridge's DHCP lease, DNS and egress from a running container, to tell a host firewall's three missing openings apart; silent when no container runs on that bridge), keyring limits, registry mirror, registry cache integrity (every digest-keyed cache entry hashed against its digest — minutes on a large cache, with live progress; Ctrl+C skips just that row, which then shows SKIPPED and does not fail doctor), GitHub token perms, agent setup, port forwards, the `jailbee setup` steps (`shell completions`, `agent skills (host)`), `qt dashboard (optional)` (whether PySide6 is present for `jailbee gui` — reported, never a failure, since `jailbee setup` cannot install an extra into the environment it is running from), and `upgrade actions` — whether this repo still owes a `jailbee base build` / `jailbee apply` after a jailbee upgrade. Exits non-zero if any check fails, a pending upgrade action included. Not purely read-only: the first run in a repo inserts that repo's upgrade-watermark row. |
 | `jailbee registry up [--recreate]\|down\|status\|verify [--purge]` | Control the Incus-hosted Docker registry mirror (rpardini proxy; caches all upstreams). `up` is idempotent and self-repairing: if an earlier provisioning run died partway (a network drop during `apt-get install`), it reinstalls the proxy rather than failing forever. `--recreate` deletes and rebuilds the container for damage reinstalling can't fix; the host-side cache and CA survive. `status`: `running`/`stopped`/`degraded`/`missing`. `verify` checks cached blobs/manifests against their digests and removes corrupt ones on confirmation (`--purge`: without asking) — the fix when a pull fails with `unexpected commit digest`. Host-only: the container has no `jailbee`. |
 | `jailbee display up [--recreate]\|down\|status\|attach [name]` | Shared RDP display for GUI apps launched over remote SSH. `up` provisions the `jailbee-display` container (weston) and prints how to connect; `down` stops it and revokes SSH forwarding to it; `--recreate` rebuilds it. Only meaningful with `remote.ssh.rdp: true`. `up` and `down` are host-only (the container has no `jailbee`); `status` also works over remote SSH. `attach` (host only) attaches the host's Wayland display to a running container, for GUI apps started from a shell; the GUI launchers do it themselves (see `gui.wayland` in `docs/config.md`). On a Linux laptop or a Mac (Cocoa-Way), `waypipe ssh` gives native windows instead (on by default via `remote.ssh.waypipe`; titles carry a `[<container>] ` prefix); see `docs/remote-gui.md`. |
-| `jailbee net install` | Deprecated alias for `jailbee setup --yes --only timer`, which does exactly the same work — (re)installing the `jailbee-net-refresh` user systemd timer + service. Still works; prints a deprecation warning. |
 | `jailbee version` / `jailbee --version` | Print package version plus source commit when known, e.g. `1.8.9 (abc1234)` or `1.8.9 (abc1234-dirty)` for uncommitted source changes. Editable installs read their checkout; wheels retain build-time identity; containers report the staged host code, not their repo HEAD. Without build info, print just the version. |
 
 ## Default agent runner
@@ -354,11 +353,9 @@ The `--` is for the client: OpenSSH keeps parsing its own options after the
 destination while the next word starts with `-`, so a bare `--repo` fails with
 `unknown option -- -`.
 
-Only the exact `ssh … shell` and `ssh … shell --repo PREFIX` forms mean the
-legacy console until 2.0.0; `ssh -t … shell NAME --repo PREFIX` runs `jb shell
-NAME` in a container. The old config/serve spellings (`remote.ssh.shell`,
-`default_entrypoint: shell`, `serve --shell`) also still work until 2.0.0;
-`jailbee config migrate --apply` renames them.
+The exact `ssh … shell` and `ssh … shell --repo PREFIX` forms (the console's
+former name) are refused with a message naming `console`; `ssh -t … shell NAME
+--repo PREFIX` runs `jb shell NAME` in a container.
 
 A commandless login prints help listing enabled forms and allowed command paths and exits
 zero by default. `remote.ssh.default_entrypoint` in the host's `global.yaml`
@@ -424,7 +421,7 @@ with a warning rather than cloned into the host tree,
 `shell`/`tmux`/`exec` and the GUI launchers refuse a mount-mode container
 (it shares the host's working tree), and a branch-autostart privilege widening is refused even with `--yes`.
 Host-management commands — `config edit`/`init`/`migrate`, `remote ...`, `setup`,
-`init`, `apply`, `base build`/`prune`, `net install`/`migrate`/`refresh`/`unregister`,
+`init`, `apply`, `base build`/`prune`, `net migrate`/`refresh`,
 `net loose`, `net egress add`, `registry up`/`down`, `display up`/`down`/`attach`,
 `litellm up`/`down`/`login`/`logout`/`logs`, writing `account` commands,
 `mount`, `port to-container`, `gui`/`ide`/browsers/`apps run` — are refused
@@ -442,10 +439,7 @@ A hidden top-level spelling that is a byte-identical alias of a public leaf
 → `git diff`, `egress ...` → `net egress ...`) is
 policy-checked against its canonical public leaf: allowing `git merge` also
 allows `merge`, and `full` allows every one of these. A hidden command with no
-such public twin — `_remote-console`, the internal `_*-worker` commands, and
-the deprecated `submodule checkout`/`jailbee claude ...`/`jailbee chrome-pool
-...` wrappers, which warn and delegate through their own function rather than
-reusing the public one — stays unknown to both the console and one-shot exec
+such public twin — `_remote-console` and the internal `_*-worker` commands — stays unknown to both the console and one-shot exec
 regardless of mode, and is never a valid `commands.allow` entry.
 
 A public *group*'s own help — the bare group path, or that path plus
@@ -883,7 +877,7 @@ use `jailbee git retarget`.
 | `--memory <m>` / `--cpu <n>` | One-off resource overrides (else `defaults.memory`/`defaults.cpu`). `--memory` is an explicit instance override; `jailbee apply` updates the inherited profile limit live. A fork does not copy the source's memory override unless `--memory` is supplied. |
 | `--storage <pool>` | Incus storage pool the container is created on (else `defaults.storage_pool`, else the `default` profile's pool). Exit 2 listing the pools if it does not exist. |
 | `--from-base <alias>` | Clone from a non-default golden image alias. |
-| `--credential-group <name>\|none` | Put this container in a credential group other than the repo's default (or, with `none`, no group at all), for the container's lifetime. Same effect as `jailbee account group use` run right after creation — naming the repo's *own* group creates no override, since one that repeats the repo would outrank a later `account group set`. See `jailbee account group` below. Hidden legacy alias: `--claude-group`. |
+| `--credential-group <name>\|none` | Put this container in a credential group other than the repo's default (or, with `none`, no group at all), for the container's lifetime. Same effect as `jailbee account group use` run right after creation — naming the repo's *own* group creates no override, since one that repeats the repo would outrank a later `account group set`. See `jailbee account group` below. |
 | `--no-clone` | Bare container, no repo clone (`jailbee shell` then falls back to `$HOME`). Same as `--mount`: no target branch, so autostart comes from your checkout. |
 | `--services <names>` | Start only comma-separated services and dependencies; `--services ''` starts none. Overrides profile services and is remembered for later starts. Omission uses the profile's list or all services. Prepare runs once per service/container. |
 | `--no-autostart` | Skip the repo's autostart steps — fastest, least-risk way to get a container. Also skips reading the target branch's autostart config (see below): nothing runs, so there is nothing to diff or confirm. Enabled agents are still installed (that is infrastructure, not a user step), so `jailbee tmux` on such a container finds a session holding an `install-<agent>` window — but not the agent's own launch window. |
@@ -1627,8 +1621,7 @@ exits 30 s after the last dashboard closes) gathers; the pace comes from
 `dashboard.refresh` (`interval` 3s, `git_interval` 10s, `git`, `agent_activity`) in the *global*
 config (`agent_activity: false` stops the service reading an agent's
 transcript, so the details panel and Qt tooltip show no activity lines), and the service log is `~/.local/state/jailbee/state-service.log`.
-`-i`/`--interval`, `--git-interval` and `--no-git` are deprecated: warned about
-and ignored. A minimised window, or a dashboard running `tmux`/`shell`, does not
+A minimised window, or a dashboard running `tmux`/`shell`, does not
 make the service gather. Requires a TTY on stdin, stdout and stderr (`jailbee dashboard 2>file` is refused). Orphan containers (jailbee-managed but
 repo not registered) get a small menu in the terminal dashboard — Attach tmux, Open shell, Start/Stop, Destroy — running `jailbee orphan …`; the Qt dashboard and remote SSH sessions show them view-only.
 
@@ -2366,13 +2359,6 @@ out and warns — bump the pointer with `git add <sub> && git commit` in the
 superproject. A dirty or genuinely diverged submodule is left on its detached
 HEAD, also with a warning.
 
-`jailbee submodule checkout [NAME] [-b BRANCH] [--submodules-only]` is a
-**hidden** deprecated alias, kept with its original (opposite) argument shape
-— NAME is the positional, BRANCH is behind `-b`/`--branch` — for existing
-scripts and muscle memory. It prints a deprecation hint pointing at `jailbee
-branch` and then behaves identically, including the same `--submodules-only`
-+ container rejection.
-
 ## Container notifications
 
 Inside a container, `jailbee notify [TITLE] [--body TEXT]` queues a plain-text
@@ -2523,7 +2509,6 @@ See [orchestration](https://jailbee.gisgro.io/docs/orchestration/#lifecycle).
 | `jailbee net loose [NAME] [--for DUR\|--no-revert]` | Full NAT (the `jailbee-loose` bridge; on the work network, a source-scoped ACL swap on the same NIC instead). Auto-reverts to the previous mode after a TTL (default 15 min, `loose_auto_revert` config). `--for` sets that TTL for this switch only: `30s`/`45m`/`4h`, max 24h, or `never` (= `--no-revert`); the two flags are mutually exclusive and a bad value exits 2. With neither flag JailBee asks — only on a TTY, with `JAILBEE_NONINTERACTIVE` unset and the policy enabled; otherwise `loose_auto_revert.after` applies with no prompt. With `enabled: false` JailBee schedules no TTL and never asks, but an explicit `--for` is still honoured and still auto-reverts. |
 | `jailbee net refresh [--json]` | Re-resolve `egress_allow` hostnames, merge into the per-repo pool, push ACL + `/etc/hosts`. Useful after CDN IP rotation. |
 | `jailbee net status` | Refresh-timer health, registered repos, per-repo pool sizes, per-container loose expiry, and (new) an "Egress overrides" section listing every host-local override on this host. |
-| `jailbee net unregister [--repo <path>]` | Remove the repo from the refresh registry. `jailbee apply` re-registers. |
 | `jailbee net migrate [--undo] [--yes]` | Host-wide opt-in to the `jailbee-work` network for **future** containers: a fixed IPv4 address per container on one bridge, strict/loose switched by swapping NIC ACLs. Asks first; `--yes` confirms an unverified host firewall setup. Existing containers stay on the legacy bridges; `--undo` makes legacy the default again (moves nothing). Host-only. |
 
 Switching a container's network while a detached autostart run is live
@@ -2765,11 +2750,8 @@ Both commands also leave the repo's recorded account alone when the
 container's *effective* group did not change: invalidating it there would
 throw away a name nothing can supply again until a container runs the agent.
 
-**Compatibility.** The pre-rename `jailbee claude …` spellings — `ls`, `use`,
-`park`, `rm` and the `group` subcommands — remain as hidden aliases that warn
-once per invocation, and are removed in 2.0.0. `jailbee claude ls` implies
-`-a claude`. The `--claude-group` flag and the `user.jailbee.claude_group`
-container label are the same kind of alias: read, never written.
+**Compatibility.** The `user.jailbee.claude_group` container label is the
+pre-rename spelling of the group label: read, never written.
 
 ## GUI
 
@@ -2797,7 +2779,6 @@ shared by all of them, seeded from the warmest existing slot.
 |---|---|
 | `jailbee pool ls [NAME] [--format table\|json] [--fields ...]` | List every slot of every pool, or just `NAME`'s. Fields: `pool`, `slot`, `container` (or `(free)`), `warmth_mtime`, `size_bytes`/`size`, `path`. The table footer's "total on disk (deduplicated)" counts each inode once — per-slot sizes above it don't, and over-report once slots share hardlinked files. |
 | `jailbee pool prune [NAME]` | Delete every slot with no container attached, for `NAME`'s pool or all of them. |
-| `jailbee chrome-pool ls` / `prune` | Deprecated alias for `jailbee pool ls/prune chrome-profile`. Still works; prints a deprecation warning. Firefox has no such alias — use `jailbee pool ls/prune firefox-profile`. |
 
 ## Mounts
 

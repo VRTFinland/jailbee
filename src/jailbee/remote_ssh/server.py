@@ -331,9 +331,7 @@ def _request_fields(raw: str | None) -> tuple[str, str | None, str | None]:
         return "help", None, None
     if argv[0] == "dashboard":
         return "dashboard", None, "dashboard"
-    if argv[0] == "console" or (
-        argv[0] == "shell" and (len(argv) == 1 or (len(argv) == 3 and argv[1] == "--repo"))
-    ):
+    if argv[0] == "console":
         prefix = argv[2] if len(argv) >= 3 and argv[1] == "--repo" else None
         return "console", prefix, "console"
     if argv == ["repos"]:

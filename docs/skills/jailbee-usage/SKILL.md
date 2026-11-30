@@ -1,6 +1,6 @@
 ---
 name: jailbee-usage
-description: Use when running or explaining day-to-day `jailbee` (`jb`) commands against an already-set-up repo — creating/entering/destroying branch containers, the host↔container git bridge (`jailbee git push`/`pull`/`fetch`/`checkout`/`diff`), network modes (`jailbee net strict|loose`), egress overrides (`jailbee net egress ls|add|rm|export`, short alias `jailbee egress`), port forwarding (`jailbee port ls`/`to-container`/`to-host`/`rm`), the optional remote SSH service (`jailbee remote ssh`), the optional web dashboard (`jailbee remote web`, `jailbee serve`), `jailbee dashboard`, `jailbee console` (the interactive `jb>` prompt), bare `jailbee` and the `default_command` setting, `jailbee config edit`, `jailbee agent use|show` (the repo's default Claude runner), `jailbee litellm up|down|status|login|logout|logs` and in-container `claude-jb`, snapshots, mounts, `jailbee ide`/`jailbee chrome`/`jailbee firefox`/`jailbee browser`/`jailbee apps ls`/`jailbee apps run`/`jailbee exec --detach`, background ops, reviewing PRs with `jailbee new --pr`, opening/updating PRs with `jailbee pr push`/`jailbee submodule pr push`, publishing an in-container agent's staged review comments with `jailbee review apply` and issue actions with `jailbee issue project|apply|resolve` (stage project additions, field updates or removal with `jailbee issue project N`; details in [the project-action reference](references/commands.md#in-container-outbox-commands)), browsing both with `jailbee outbox`, settling an uncertain PR or issue action with `jailbee outbox resolve`, and discarding proposals with `jailbee outbox clear`, listing published actions with `jailbee outbox sent ls`, stored agent logins and credential groups (`jailbee account`, `jailbee account group`), the shared RDP display (`jailbee display up|down|status`) and attaching the host display (`jailbee display attach`), native windows over `waypipe ssh`, the optional work network (`jailbee net migrate`), host-local config (`jailbee config edit --local`, `jailbee config migrate`) and silencing advisories (`jailbee dismiss`). Trigger on "how do I use jailbee", "jailbee new/shell/git/net/port/dashboard/config edit", "jailbee litellm", "claude-jb", "jailbee remote ssh", "jailbee remote web", "jailbee serve", "web dashboard", "connect to Jailbee over SSH", "how do I use gie", "gie new/shell/git/net/port/dashboard" (`gie` was jailbee's pre-1.0 command name, removed in 1.1.0 — users may still say it out of habit), "edit jailbee config interactively", "jailbee config edit keys", "spin up a container for this branch", "push/pull/merge the container branch", "switch the container to loose/strict", "allow this container to reach X", "add a host to the allowlist", "why can't the container reach X", "forward a port into/out of the container", "expose adb inside the container", "review this PR in a container", "open a PR for a submodule", "publish this submodule's commits as a PR", "post my review comments", "apply the review", "jailbee review apply", "what's pending in the PR outbox", "luo kontti tälle branchille", "vie/tuo muutokset kontista", "välitä portti konttiin", "salli kontille pääsy hostiin", "lisää host sallittujen listalle", "avaa PR alimoduulille", "vie alimoduulin muutokset PR:ksi", "postaa katselmointikommentit", "julkaise katselmointi", "jailbee account ls/use/park", "jailbee account group", "jailbee claude ls/use/park" (deprecated alias of `jailbee account`), "jailbee issue apply", "apply the staged issues", "jailbee outbox", "what has the agent staged", "jailbee net migrate", "jailbee config migrate", "julkaise issuet", "switch which account the container uses", "switch the Claude account", "change which Claude login the container uses", "store this login", "store this Claude login", "vaihda tili", "vaihda Claude-tili", "mikä tili kontissa on käytössä", "mikä Claude-tili kontissa on käytössä", "jailbee display attach", "GUI app from the shell does not open a window", "jailbee apps", "jailbee browser", "jailbee firefox", "launch a GUI app in the container", "run a command in the background in the container", "käynnistä selain kontissa", "avaa gui-sovellus kontissa". For first-time repo configuration instead (writing `.jailbee/config.yaml`, `install.d/` snippets, golden-image tailoring) use the jailbee-repo-setup skill.
+description: Use when running or explaining day-to-day `jailbee` (`jb`) commands against an already-set-up repo — creating/entering/destroying branch containers, the host↔container git bridge (`jailbee git push`/`pull`/`fetch`/`checkout`/`diff`), network modes (`jailbee net strict|loose`), egress overrides (`jailbee net egress ls|add|rm|export`, short alias `jailbee egress`), port forwarding (`jailbee port ls`/`to-container`/`to-host`/`rm`), the optional remote SSH service (`jailbee remote ssh`), the optional web dashboard (`jailbee remote web`, `jailbee serve`), `jailbee dashboard`, `jailbee console` (the interactive `jb>` prompt), bare `jailbee` and the `default_command` setting, `jailbee config edit`, `jailbee agent use|show` (the repo's default Claude runner), `jailbee litellm up|down|status|login|logout|logs` and in-container `claude-jb`, snapshots, mounts, `jailbee ide`/`jailbee chrome`/`jailbee firefox`/`jailbee browser`/`jailbee apps ls`/`jailbee apps run`/`jailbee exec --detach`, background ops, reviewing PRs with `jailbee new --pr`, opening/updating PRs with `jailbee pr push`/`jailbee submodule pr push`, publishing an in-container agent's staged review comments with `jailbee review apply` and issue actions with `jailbee issue project|apply|resolve` (stage project additions, field updates or removal with `jailbee issue project N`; details in [the project-action reference](references/commands.md#in-container-outbox-commands)), browsing both with `jailbee outbox`, settling an uncertain PR or issue action with `jailbee outbox resolve`, and discarding proposals with `jailbee outbox clear`, listing published actions with `jailbee outbox sent ls`, stored agent logins and credential groups (`jailbee account`, `jailbee account group`), the shared RDP display (`jailbee display up|down|status`) and attaching the host display (`jailbee display attach`), native windows over `waypipe ssh`, the optional work network (`jailbee net migrate`), host-local config (`jailbee config edit --local`, `jailbee config migrate`) and silencing advisories (`jailbee dismiss`). Trigger on "how do I use jailbee", "jailbee new/shell/git/net/port/dashboard/config edit", "jailbee litellm", "claude-jb", "jailbee remote ssh", "jailbee remote web", "jailbee serve", "web dashboard", "connect to Jailbee over SSH", "how do I use gie", "gie new/shell/git/net/port/dashboard" (`gie` was jailbee's pre-1.0 command name, removed in 1.1.0 — users may still say it out of habit), "edit jailbee config interactively", "jailbee config edit keys", "spin up a container for this branch", "push/pull/merge the container branch", "switch the container to loose/strict", "allow this container to reach X", "add a host to the allowlist", "why can't the container reach X", "forward a port into/out of the container", "expose adb inside the container", "review this PR in a container", "open a PR for a submodule", "publish this submodule's commits as a PR", "post my review comments", "apply the review", "jailbee review apply", "what's pending in the PR outbox", "luo kontti tälle branchille", "vie/tuo muutokset kontista", "välitä portti konttiin", "salli kontille pääsy hostiin", "lisää host sallittujen listalle", "avaa PR alimoduulille", "vie alimoduulin muutokset PR:ksi", "postaa katselmointikommentit", "julkaise katselmointi", "jailbee account ls/use/park", "jailbee account group", "jailbee issue apply", "apply the staged issues", "jailbee outbox", "what has the agent staged", "jailbee net migrate", "jailbee config migrate", "julkaise issuet", "switch which account the container uses", "switch the Claude account", "change which Claude login the container uses", "store this login", "store this Claude login", "vaihda tili", "vaihda Claude-tili", "mikä tili kontissa on käytössä", "mikä Claude-tili kontissa on käytössä", "jailbee display attach", "GUI app from the shell does not open a window", "jailbee apps", "jailbee browser", "jailbee firefox", "launch a GUI app in the container", "run a command in the background in the container", "käynnistä selain kontissa", "avaa gui-sovellus kontissa". For first-time repo configuration instead (writing `.jailbee/config.yaml`, `install.d/` snippets, golden-image tailoring) use the jailbee-repo-setup skill.
 ---
 
 # Using JailBee day-to-day
@@ -163,7 +163,7 @@ its arguments (`jb chrome feat --repo x`), but never after `--` (opaque
 payload). Only one global selector is accepted; it cannot be combined with
 `-c` / `--config`. Without it, local cwd / scratch behaviour is unchanged.
 A leaf's own `--repo` keeps its meaning after its name: `net egress add` / `rm`,
-`net refresh`, `net unregister`, `console`. Put the global selector before
+`net refresh`, `console`. Put the global selector before
 that leaf or group, e.g. `jb --repo x net egress add pypi.org --repo`.
 
 ## The daily loop
@@ -192,8 +192,7 @@ shared directory; overridden or overlapping/potentially shared paths and global
 config references are kept. If the egress proxy is down, the result notes
 that its fragment may remain and return on startup. `--force` bypasses
 running-agent and work-loss guards; `--yes` skips the final confirmation, not
-risk warnings. `jailbee net unregister` is deprecated: it only unregisters and
-leaves resources behind, so use `jailbee repo rm` instead.
+risk warnings.
 
 `jailbee dashboard` (alias: `jailbee tui`) is the live, cross-repo version of
 `jailbee ls` — an auto-refreshing TUI where you navigate containers and press Enter to act
@@ -225,8 +224,7 @@ header). The chosen layout, card style, collapsed repo groups and table column
 widths/order persist across sessions (window size/position do not). The refresh
 cadence is not a per-window setting: it comes from the global config's
 `dashboard.refresh` and is shared by every dashboard through one on-demand state
-service (the `--interval`/`--git-interval`/`--no-git` flags are deprecated and
-ignored).
+service.
 Both dashboards include known repositories with no containers by default;
 toggle **Show empty repos** to hide or restore all such groups, or hide an
 individual repository by prefix. In the TUI, use **Settings > Visibility**
@@ -679,8 +677,7 @@ branch list shows as `other branches not checked`.
   is rejected (exit 2). `jailbee branch <b>` removes submodules `<b>` lacks
   (refuses if they have local changes) and restores them on return. No `-c`
   short form: `-c` is `--config` on every jailbee
-  command. `jailbee submodule checkout` is a hidden alias kept for
-  compatibility; it prints a pointer to `jailbee branch`.
+  command.
 
   ```bash
   jailbee branch                              # host, align to current branch
@@ -1247,11 +1244,9 @@ The `--` is for the client: OpenSSH keeps parsing its own options after the
 destination while the next word starts with `-`, so a bare `--repo` fails with
 `unknown option -- -`.
 
-Only the exact `ssh … shell` and `ssh … shell --repo PREFIX` forms mean the
-legacy console until 2.0.0; `ssh -t … shell NAME --repo PREFIX` runs `jb shell
-NAME` in a container. The old config/serve spellings (`remote.ssh.shell`,
-`default_entrypoint: shell`, `serve --shell`) also still work until 2.0.0;
-`jailbee config migrate --apply` renames them.
+The exact `ssh … shell` and `ssh … shell --repo PREFIX` forms (the console's
+former name) are refused with a message naming `console`; `ssh -t … shell NAME
+--repo PREFIX` runs `jb shell NAME` in a container.
 
 A commandless login prints the enabled forms and exits by default; set
 `remote.ssh.default_entrypoint: dashboard` (or `console`, if enabled) in the
@@ -1492,8 +1487,7 @@ latest outcome in `DOCKER`.
   still works too, with a deprecation hint). One JetBrains IDE runs at a
   time (shared profile); Chrome and Firefox are each per-container, from
   their own cache pool slot (`jailbee pool ls`/`prune chrome-profile` /
-  `firefox-profile`; the old `jailbee chrome-pool ls`/`prune` spelling
-  still works for Chrome, deprecated). Firefox defaults to `source: image`
+  `firefox-profile`). Firefox defaults to `source: image`
   (built into the golden image) — Ubuntu's own Firefox is a snap, not
   usefully mountable. A browser already open on another display (host,
   shared RDP, waypipe) is closed there and reopened here; `--move`/`--no-move`

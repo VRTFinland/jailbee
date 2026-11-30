@@ -1114,7 +1114,7 @@ sleep 70
 jailbee net status | grep -A1 "github.com"              # may show more IPs
 
 # Unregister and verify removal
-jailbee net unregister
+jailbee repo rm
 jailbee net status                                       # this repo gone
 
 # Re-register via apply
@@ -2846,14 +2846,9 @@ git checkout --detach
 jailbee branch 2>&1 | grep "detached HEAD"
 git checkout main && git branch -D feat/align-smoke
 
-# The old spelling still works, with its original (opposite) argument shape:
-# positional is the CONTAINER, branch is behind -b — and it prints a
-# deprecation hint pointing at `jailbee branch`.
-jailbee new feat/submod-align2
-jailbee submodule checkout feat-submod-align2 -b feat/align-smoke
-# expect: "`jailbee submodule checkout` is now `jailbee branch`." hint, then
-#         the same per-submodule report as `jailbee branch` would print
-jailbee destroy feat-submod-align2 --force
+# The old spelling was removed in 2.0 and says what replaces it:
+jailbee submodule checkout feat-submod-align2 -b feat/align-smoke   # expect: exit 2
+# expect: "`jb submodule checkout feat-submod-align2` was removed in 2.0; use `jb branch feat-submod-align2`"
 ```
 
 ## `jailbee submodule pr push` smoke test
@@ -3507,8 +3502,7 @@ jailbee dashboard
 
 # Refresh: base state (state/ip/op) updates every ~3s; git columns
 # (WT/DIFF ±/↑/↓/MERGE) every ~10s. The pace is `dashboard.refresh` in the
-# global config. The old flags are deprecated and ignored, with a warning:
-jailbee dashboard --no-git -i 2   # "--interval is ignored; set dashboard.refresh ..."
+# global config. The old --interval/--git-interval/--no-git flags no longer exist.
 
 # Orphans: a jailbee-managed container whose repo isn't registered and isn't the
 # cwd repo shows under its prefix as "(orphan — no config)". Enter opens a small

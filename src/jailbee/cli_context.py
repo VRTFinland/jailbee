@@ -36,8 +36,6 @@ HOST_COMMANDS: frozenset[str] = frozenset(
         "browser",
         "checkout",
         "chrome",
-        "chrome-pool",
-        "claude",
         "console",
         "dashboard",
         "destroy",

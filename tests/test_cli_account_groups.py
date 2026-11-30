@@ -1288,40 +1288,6 @@ def test_rm_reports_the_adapter_that_failed_and_keeps_earlier_parks(
 # --- The hidden `jailbee claude` aliases --------------------------------------
 
 
-def test_claude_ls_alias_warns_once_and_forwards(mocker):
-    canonical = mocker.patch("jailbee.cli.account_ls_cmd")
-
-    result = runner.invoke(app, ["claude", "ls"])
-
-    assert "deprecated" in result.stderr.lower()
-    assert result.stderr.lower().count("deprecated") == 1
-    assert canonical.call_args.kwargs["agent"] == "claude"
-
-
-def test_claude_use_alias_warns_once_and_forwards_the_mutation(mocker):
-    canonical = mocker.patch("jailbee.cli.account_use_cmd")
-
-    result = runner.invoke(app, ["claude", "use", "new@x.com"])
-
-    assert "deprecated" in result.stderr.lower()
-    assert result.stderr.lower().count("deprecated") == 1
-    assert canonical.call_args.args[0] == "new@x.com"
-    assert canonical.call_args.kwargs["agent"] == "claude"
-
-
-def test_claude_group_ls_alias_warns_once_and_forwards(mocker):
-    """The nested tree too: a group wrapper forwards without an agent option,
-    because the membership name is shared by every adapter."""
-    canonical = mocker.patch("jailbee.cli.account_group_ls_cmd")
-
-    result = runner.invoke(app, ["claude", "group", "ls"])
-
-    assert "deprecated" in result.stderr.lower()
-    assert result.stderr.lower().count("deprecated") == 1
-    canonical.assert_called_once()
-    assert "agent" not in canonical.call_args.kwargs
-
-
 def test_group_ls_with_no_pooled_agent_makes_no_claim_about_the_host(mocker, tmp_path, monkeypatch):
     """An empty listing built from zero adapters says nothing about the host:
     another repo may well hold a group login. Claiming "No credential groups on
@@ -1357,27 +1323,6 @@ def test_account_ls_with_no_pooled_agent_makes_no_claim_about_the_host(
     assert "enables no pooled agent" in _flat(result.output)
 
 
-def test_claude_ls_alias_still_works_when_the_repo_disables_claude(mocker, tmp_path, monkeypatch):
-    """`jailbee claude ls` is a read-only, host-wide listing and worked before
-    the generic rewrite regardless of `claude.enabled`. Gating the explicit
-    `-a claude` on enablement regressed it to exit 2 — for exactly the repos
-    most likely to still be running the old spelling."""
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
-    from tests.conftest import make_cfg
-
-    cfg = make_cfg(tmp_path / "myrepo", shared_dir=tmp_path / "shared", claude={"enabled": False})
-    mocker.patch("jailbee.cli._load_or_exit", return_value=cfg)
-    incus = mocker.MagicMock()
-    incus.list_containers.return_value = []
-    incus.config_get.return_value = None
-    mocker.patch("jailbee.incus.Incus", return_value=incus)
-
-    result = runner.invoke(app, ["claude", "ls"], env={"COLUMNS": "200"})
-
-    assert result.exit_code == 0, result.output
-    assert "no enabled agent" not in _flat(result.output)
-
-
 # (alias path, canonical function name, argv tail) for every legacy wrapper.
 # Table-driven because the wrappers are eleven near-identical three-liners:
 # one that forgot `_warn_claude_alias()` or mis-forwarded an argument would
@@ -1395,19 +1340,6 @@ _ALIAS_WRAPPERS = [
     (["claude", "group", "use", "work"], "account_group_use_cmd", ("work",)),
     (["claude", "group", "reset"], "account_group_reset_cmd", ()),
 ]
-
-
-@pytest.mark.parametrize("argv,canonical,forwarded", _ALIAS_WRAPPERS)
-def test_every_claude_alias_warns_once_and_forwards(mocker, argv, canonical, forwarded):
-    patched = mocker.patch(f"jailbee.cli.{canonical}")
-
-    result = runner.invoke(app, argv)
-
-    assert result.exit_code == 0, result.output
-    assert "deprecated" in result.stderr.lower()
-    assert result.stderr.lower().count("deprecated") == 1
-    patched.assert_called_once()
-    assert patched.call_args.args[: len(forwarded)] == forwarded
 
 
 # ---- missing group: ask for it ---------------------------------------------
@@ -1630,40 +1562,3 @@ def test_use_without_group_and_no_groups_exits_2_and_changes_nothing(group_env, 
     assert result.exit_code == 2
     assert "account group create" in panel_text(result.output)
     setter.assert_not_called()
-
-
-@pytest.mark.parametrize("verb", ["create", "rm", "set", "use"])
-def test_deprecated_claude_group_alias_asks_off_a_tty_like_account_group(group_env, mocker, verb):
-    """The `claude group` wrappers once spelled a required positional of their own."""
-    _claude_group("demo")
-    mocker.patch("jailbee.prompting.is_interactive", return_value=False)
-    mocker.patch("jailbee.accounts.groups.agent_running", return_value=False)
-    setter = mocker.patch("jailbee.accounts.groups.set_container_group")
-    result = runner.invoke(app, ["claude", "group", verb])
-    assert result.exit_code == 2, result.output
-    assert "Usage" not in result.output
-    setter.assert_not_called()
-
-
-def test_deprecated_claude_group_rm_cancel_removes_nothing(group_env, mocker):
-    from jailbee.accounts import groups
-    from jailbee.accounts.adapters.claude import CLAUDE
-
-    _claude_group("demo")
-    mocker.patch("jailbee.prompting.is_interactive", return_value=True)
-    mocker.patch("jailbee.prompting._select", return_value=None)
-    result = runner.invoke(app, ["claude", "group", "rm"])
-    assert result.exit_code == 1
-    assert groups.group_dir(CLAUDE.name, "demo").exists()
-
-
-def test_deprecated_claude_group_use_picks_a_group_and_applies_it(group_env, mocker):
-    mocker.patch("jailbee.accounts.groups.agent_running", return_value=False)
-    mocker.patch("jailbee.cli._resolve_group_container", return_value="myrepo-a")
-    setter = mocker.patch("jailbee.accounts.groups.set_container_group")
-    _claude_group("demo")
-    mocker.patch("jailbee.prompting.is_interactive", return_value=True)
-    mocker.patch("jailbee.prompting._select", return_value="demo")
-    result = runner.invoke(app, ["claude", "group", "use"])
-    assert result.exit_code == 0, result.output
-    assert setter.call_args.args[3] == "demo"

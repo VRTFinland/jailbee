@@ -4329,11 +4329,9 @@ def test_dashboard_command_delegates_to_run(mocker):
     run = mocker.patch("jailbee.dashboard.tui.app.run", return_value=0)
     mocker.patch("jailbee.incus.Incus")
     mocker.patch("jailbee.config.load_repo_config", side_effect=ConfigNotFoundError("none"))
-    result = CliRunner().invoke(app, ["dashboard", "-i", "5", "--no-git"])
+    result = CliRunner().invoke(app, ["dashboard"])
     assert result.exit_code == 0
     _, kwargs = run.call_args
-    # The cadence flags no longer reach the TUI: the state service owns it.
-    assert {"interval", "git_interval", "no_git"}.isdisjoint(kwargs)
     assert kwargs["cwd_root"] is None
 
 
@@ -4517,10 +4515,9 @@ def test_tui_command_is_an_alias_for_the_dashboard(mocker):
     run = mocker.patch("jailbee.dashboard.tui.app.run", return_value=0)
     mocker.patch("jailbee.incus.Incus")
     mocker.patch("jailbee.config.load_repo_config", side_effect=ConfigNotFoundError("none"))
-    result = CliRunner().invoke(app, ["tui", "-i", "5", "--git-interval", "7", "--no-git"])
+    result = CliRunner().invoke(app, ["tui"])
     assert result.exit_code == 0
-    _, kwargs = run.call_args
-    assert {"interval", "git_interval", "no_git"}.isdisjoint(kwargs)
+    run.assert_called_once()
 
 
 def test_menu_actions_clear_job_entry_follows_session_when_clearable():

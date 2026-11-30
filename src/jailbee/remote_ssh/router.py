@@ -62,10 +62,7 @@ class _CommandTree:
     the only signal that survives a `hidden=True` re-registration of the very
     same function, and the only one an unrelated command that merely *looks*
     like an alias can't spoof. A hidden command with no such public twin
-    (`_remote-console`, the `_*-worker` internals, and — despite reading like
-    aliases — `submodule checkout`, `claude ...`, `chrome-pool ...`, which
-    each warn-then-delegate through a distinct wrapper function rather than
-    reusing the public callback) is simply absent from this map and stays
+    (`_remote-console` and the `_*-worker` internals) is simply absent from this map and stays
     unknown to every router lookup below.
 
     `public_groups` maps a public *group* path (e.g. "git", "net egress") to
@@ -245,7 +242,7 @@ def command_path(argv: Sequence[str]) -> str:
 #   - host configuration and the SSH service itself: `config edit`/`init`
 #     (a config decides host mounts and this very policy), `remote ...`;
 #   - host installation and host-level infrastructure: `setup`, `init`,
-#     `apply`, `upgrade`, `base build`/`prune`, `net install`/`refresh`/`unregister`,
+#     `apply`, `upgrade`, `base build`/`prune`, `net refresh`,
 #     `net migrate`, `net egress proxy up`/`down`, `registry up`/`down`,
 #     `display up`/`down`/`attach`,
 #     `litellm up`/`down`/`login`/`logout`/`logs`;
@@ -287,10 +284,8 @@ _HOST_COMMANDS: frozenset[str] = frozenset(
         "base prune",
         "repo ls",
         "repo rm",
-        "net install",
         "net migrate",
         "net refresh",
-        "net unregister",
         "net egress add",
         "net egress proxy up",
         "net egress proxy down",
@@ -956,7 +951,7 @@ def _parse(raw: str) -> tuple[str, ...]:
 
 
 def _is_legacy_console(argv: Sequence[str]) -> bool:
-    """Keep only `shell` / `shell --repo X` as console aliases until 2.0.0."""
+    """`shell` / `shell --repo X`, the console's former name, removed in 2.0."""
     return argv[0] == "shell" and (len(argv) == 1 or (len(argv) == 3 and argv[1] == "--repo"))
 
 
@@ -996,7 +991,10 @@ def route(
             raise RouteError("remote command execution is disabled")
         return Route("repos", (), None, None, False)
 
-    if argv[0] == "console" or _is_legacy_console(argv):
+    if _is_legacy_console(argv):
+        raise RouteError("`shell` was removed in 2.0; use `console`")
+
+    if argv[0] == "console":
         if not config.console:
             raise RouteError("remote console is disabled")
         prefix: str | None

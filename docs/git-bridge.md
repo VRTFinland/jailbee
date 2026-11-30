@@ -655,9 +655,6 @@ jailbee branch --container feat-foo         # container 'feat-foo', its branch
 jailbee branch master --container feat-foo
 ```
 
-`jailbee submodule checkout` is a hidden alias kept for compatibility; it
-prints a pointer to `jailbee branch`.
-
 On the host, a BRANCH argument checks that branch out in the superproject
 first and then aligns the submodules to it — one command to jump the whole
 tree back to `master` and out again, the counterpart of `jailbee git checkout

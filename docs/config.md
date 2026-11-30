@@ -3123,8 +3123,7 @@ shared screen. The subagent count is an estimate (a subagent file written in
 the last 30 seconds).
 
 The service reads it when it starts, and exits once no dashboard has been open
-for 30 seconds — close every dashboard to apply a change. The dashboards'
-`--interval`, `--git-interval` and `--no-git` flags are deprecated and ignored.
+for 30 seconds — close every dashboard to apply a change.
 
 ### `dashboard.mouse` — mouse in the terminal dashboard
 
@@ -3752,10 +3751,8 @@ against its canonical public leaf, not against its own hidden name. `allow:
 [git merge]` therefore also permits `merge`; `full` permits every alias whose
 target is public. You still allowlist the canonical leaf (`git merge`), never
 the alias itself — an alias is not a valid `commands.allow` entry, and neither
-is a hidden command with no public twin (`_remote-console`, `submodule
-checkout`, the deprecated `jailbee claude ...`/`chrome-pool ...` groups, and
-the internal `_*-worker` commands all fall in that second category, even
-though the deprecated groups otherwise read like aliases).
+is a hidden command with no public twin (`_remote-console` and the internal
+`_*-worker` commands fall in that second category).
 
 A public *group*'s own help is also permitted on its own — `git` or `git
 --help` — even though `git` alone is not a leaf: `full` allows it outright,
@@ -3795,7 +3792,7 @@ enables console and one-shot command entry points on an already-enabled SSH
 service unless its host-global configuration explicitly disables them; review
 `global.yaml` and authorized client keys before upgrading.
 
-The old `shell` spelling of the remote entry point (`remote.ssh.shell`, `default_entrypoint: shell`, `ssh … shell`, `serve --shell`) still works until 2.0.0; `jailbee config migrate --apply` renames it.
+The old `shell` spelling of the remote entry point was removed in 2.0: `ssh … shell` is refused with a message naming `console`, and `serve --shell` no longer exists.
 
 `jb remote ssh serve` accepts command-line flags that override any of the
 above for that one foreground run, for trying out a different policy without
@@ -3927,9 +3924,7 @@ in `agents.md` for the mechanism.
 > Any write jailbee makes to `global.yaml` — saving from `jailbee config edit
 > --global`, or `jailbee account group set`/`unset` when they remove a legacy
 > `repos` entry for this repo — renames the key to `credentials:` in place, in
-> the same write, even when the change itself was to an unrelated key. `jailbee claude ...` remains as a hidden
-> alias for `jailbee account ...`, warning once per invocation. Both are
-> removed in 2.0.0.
+> the same write, even when the change itself was to an unrelated key.
 
 Joining a group requires `jailbee apply`: it creates the group directory
 (mode `0700`) and **moves** this repo's `.credentials.json` into it.
