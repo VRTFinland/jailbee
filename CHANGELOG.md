@@ -10,6 +10,8 @@ before editing `## Unreleased`.
 
 ### Added
 
+- Web dashboard: the answer panel stands out from the transcript with a
+  higher tonal surface in every theme.
 - The web dashboard's e-ink theme now also turns on the e-ink display profile, so
   page turns work without animation on a device (such as a Boox) whose volume
   keys send PageUp/PageDown; under that profile only the light and e-ink themes
