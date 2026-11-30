@@ -11,7 +11,7 @@ before editing `## Unreleased`.
 ### Added
 
 - The web dashboard's container action menus (card, container page and the
-  session view's Container submenu) group Autostart, Git, PR and Network
+  session view's Container submenu) group Autostart, Git, PR, Lifecycle (Restart, Stop, Destroy) and Network
   actions into submenus the way the terminal dashboard does, and repository
   menus nest Network (Egress) and Diagnostics (Doctor, Disk usage) as the
   terminal's do. A container's page has one three-dot title bar menu, which

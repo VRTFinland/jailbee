@@ -152,7 +152,7 @@ def test_container_menu_follows_the_shared_grouping_order() -> None:
     top = [i["section"].split("/")[0] if "items" not in i else i["label"] for i in items]
     # "" is the top-level leaves the terminal leaves out of its groups (Fork…).
     # Autostart follows the Open entries, as the terminal's follows the job entries.
-    assert _runs(top) == ["Open", "Autostart", "Git", "PR", "Network", "", "More", "Lifecycle"]
+    assert _runs(top) == ["Open", "Autostart", "Git", "PR", "Lifecycle", "Network", "", "More"]
     assert [i["label"] for i in items[:3]] == ["Files", "Sessions", "Outbox"]
     leaves = flat_items(items)
     more = [i["section"] for i in leaves if i["section"].startswith("More/")]
@@ -165,10 +165,16 @@ def test_container_menu_follows_the_shared_grouping_order() -> None:
     ]
     settings = [i["label"] for i in leaves if i["section"] == "More/Settings"]
     assert settings[:2] == ["Rename…", "Clear name"]
-    lifecycle = [i["label"] for i in leaves if i["section"] == "Lifecycle"]
-    assert lifecycle == ["Restart", "Restart with…", "Stop", "Destroy"]
-    assert items[-1]["label"] == "Destroy"
-    assert items[-1]["danger"] is True
+    lifecycle = next(i for i in items if i.get("label") == "Lifecycle" and "items" in i)
+    assert [i["label"] for i in lifecycle["items"]] == [
+        "Restart",
+        "Restart with…",
+        "Stop",
+        "Destroy",
+    ]
+    group = next(i for i in items if i.get("label") == "Lifecycle" and "items" in i)
+    assert group["items"][-1]["label"] == "Destroy"
+    assert group["items"][-1]["danger"] is True
     pr = next(i for i in items if i.get("label") == "PR" and "items" in i)
     assert pr["items"][0]["label"] == "Create/update PR"
 

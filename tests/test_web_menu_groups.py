@@ -42,8 +42,8 @@ def test_protocol_version_is_bumped_for_grouped_items() -> None:
 # never offers; the web's merge-mode update has no terminal leaf.
 TERMINAL_ONLY = {"PR": {"Open PR"}}
 WEB_ONLY = {"Git": {"Update and merge from base (git push --merge)"}}
-# Lifecycle stays ungrouped on the web (one tap away); Launch is never on the web.
-NOT_GROUPED_ON_WEB = {"Lifecycle", "Launch"}
+# Launch is never on the web.
+NOT_GROUPED_ON_WEB = {"Launch"}
 
 
 def _terminal_groups(entries) -> dict[str, set[str]]:
@@ -133,9 +133,27 @@ def test_clear_name_stays_right_after_rename() -> None:
     assert result.count(clear) == 1
 
 
-def test_lifecycle_leaves_stay_ungrouped_and_destroy_is_last() -> None:
+def test_lifecycle_leaves_nest_under_the_terminals_group() -> None:
+    from jailbee.dashboard.menus import MenuGroup
+
     result = grouped(LEAVES)
-    assert result[-2:] == [("Restart", "restart"), ("Destroy", "destroy")]
+    group = next(i for i in result if isinstance(i, MenuGroup) and i.label == "Lifecycle →")
+    assert group.actions == (("Restart", "restart"), ("Destroy", "destroy"))
+    assert ("Restart", "restart") not in result and ("Destroy", "destroy") not in result
+
+
+def test_a_lone_destroy_stays_a_last_leaf() -> None:
+    result = grouped([("Rename…", "rename"), ("Destroy", "destroy")])
+    assert result[-1] == ("Destroy", "destroy")
+    assert not any(not isinstance(i, tuple) for i in result)
+
+
+def test_unfrozen_lifecycle_leaves_the_terminal_never_groups_stay_flat_and_last() -> None:
+    from jailbee.dashboard.menus import MenuGroup
+
+    result = grouped([*LEAVES[:-2], ("Start", "start"), *LEAVES[-2:], ("Freeze", "freeze")])
+    assert result[-2:] == [("Start", "start"), ("Freeze", "freeze")]
+    assert any(isinstance(i, MenuGroup) and i.label == "Lifecycle →" for i in result)
 
 
 def test_group_icons_are_known_icon_keys() -> None:
@@ -145,7 +163,15 @@ def test_group_icons_are_known_icon_keys() -> None:
 def test_wire_container_menu_nests_git_pr_and_network_leaves() -> None:
     items = _rich_menus()["containers"]["alpha-one"]
     groups = {i["label"]: i for i in items if "items" in i}
-    assert list(groups) == ["Autostart", "Git", "PR", "Network"]
+    assert list(groups) == ["Autostart", "Git", "PR", "Lifecycle", "Network"]
+    lifecycle = groups["Lifecycle"]
+    assert lifecycle["icon"] == "lifecycle"
+    assert [i["label"] for i in lifecycle["items"]] == [
+        "Restart",
+        "Restart with…",
+        "Stop",
+        "Destroy",
+    ]
     assert [i["label"] for i in groups["Autostart"]["items"]] == ["Profile…"]
     assert [i["label"] for i in groups["PR"]["items"]] == [
         "Create/update PR",
@@ -175,7 +201,7 @@ def test_wire_container_menu_nests_git_pr_and_network_leaves() -> None:
     top_labels = [i["label"] for i in items if "items" not in i]
     assert "Egress…" not in top_labels and "Unbind PR #42" not in top_labels
     assert top_labels[:3] == ["Files", "Sessions", "Outbox"]
-    assert top_labels[-1] == "Destroy"
+    assert "Destroy" not in top_labels and "Restart" not in top_labels
 
 
 def test_wire_groups_hold_every_leaf_once() -> None:
@@ -184,7 +210,12 @@ def test_wire_groups_hold_every_leaf_once() -> None:
         ids = [i["id"] for i in flat_items(items)]
         assert len(ids) == len(set(ids)), name
     stopped = menus["containers"]["alpha-two"]
-    assert [i["label"] for i in stopped if "items" in i] == ["Autostart", "PR", "Network"]
+    assert [i["label"] for i in stopped if "items" in i] == [
+        "Autostart",
+        "PR",
+        "Lifecycle",
+        "Network",
+    ]
 
 
 def test_wire_repository_menu_nests_network_and_diagnostics_in_their_sections() -> None:

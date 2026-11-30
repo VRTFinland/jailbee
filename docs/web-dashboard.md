@@ -323,11 +323,11 @@ explains the switch; the container menu then offers only **Files** and **Session
 Open a container card's action menu, or right-click it on desktop, to start a
 permitted action. On the container page the single title bar menu starts with a **Container** submenu holding the same actions. The
 menu opens with **Files**, **Sessions** and **Outbox**, then the **Autostart**,
-**Git**, **PR** and **Network** submenus, grouped as in the terminal dashboard
+**Git**, **PR**, **Lifecycle** and **Network** submenus, grouped as in the terminal dashboard
 (a leaf the terminal leaves ungrouped, such as Fork, stays in the menu itself;
 **Update and merge from base**, which only the web offers, sits in **Git** next
 to **Update from base**), the **More** submenu (snapshots, services, mounts,
-orchestration, rename, credential group), and Restart, Stop and Destroy last.
+orchestration, rename, credential group). **Lifecycle** holds Restart, Restart with, Stop and Destroy whenever the terminal makes that group (a lone Destroy stays the menu's last row, as do Start and Freeze).
 **Autostart** holds Re-run, Status, Cancel and Profile, each when it applies. In a session or chat,
 the ⋮ menu also has a **Container** submenu with the same grouping; it uses the
 card menu's server-owned actions, confirmations and execution path for the

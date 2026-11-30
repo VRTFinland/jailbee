@@ -350,6 +350,7 @@ GROUP_ICONS: dict[str, str] = {
     "Git": "git",
     "PR": "pull-request",
     "Network": "network",
+    "Lifecycle": "lifecycle",
     "Autostart": "autostart",
     "Diagnostics": "doctor",
 }
@@ -359,22 +360,34 @@ def grouped(leaves: list[tuple[str, str]]) -> list[MenuItem]:
     """Container leaves as the terminal dashboard groups them.
 
     The result is :func:`group_menu_actions` with terminal order and the
-    Network group over every leaf but the lifecycle ones; those stay plain
-    leaves after it (Destroy last) because the browser keeps them one tap away.
+    Network group, so Restart, Stop and Destroy nest under ``Lifecycle →``
+    exactly when the terminal makes that group. Leaves the terminal never groups
+    (Start, Freeze, a lone Destroy) stay plain after the menu, Destroy last.
     Presentation only: no leaf is added, dropped or made eligible.
     """
-    from jailbee.dashboard.menus import group_menu_actions
+    from jailbee.dashboard.menus import MenuGroup, group_menu_actions
 
-    body = [leaf for leaf in leaves if section(leaf[1]) != "Lifecycle"]
-    lifecycle = [leaf for leaf in leaves if section(leaf[1]) == "Lifecycle"]
-    result = group_menu_actions(body, include_network=True, terminal_order=True)
+    # The terminal names the restart-with prompt command without the web prefix.
+    to_terminal = {"extra:restart-with": "restart-with"}
+    to_web = {v: k for k, v in to_terminal.items()}
+    renamed = [(label, to_terminal.get(verb, verb)) for label, verb in leaves]
+    grouped_items = group_menu_actions(renamed, include_network=True, terminal_order=True)
+
+    def restore(item: MenuItem) -> MenuItem:
+        if isinstance(item, MenuGroup):
+            return MenuGroup(item.label, tuple((n, to_web.get(v, v)) for n, v in item.actions))
+        return (item[0], to_web.get(item[1], item[1]))
+
+    result = [restore(item) for item in grouped_items]
     # The terminal drops "Clear name" (its Rename prompt clears); the browser
     # has no such prompt, so the leaf stays right after Rename.
-    clear = next((leaf for leaf in body if leaf[1] == "rename --clear"), None)
+    clear = next((leaf for leaf in leaves if leaf[1] == "rename --clear"), None)
     if clear is not None:
         rename = next((n for n, item in enumerate(result) if item == ("Rename…", "rename")), None)
         result.insert(len(result) if rename is None else rename + 1, clear)
-    return [*result, *lifecycle]
+    # Lifecycle leaves the terminal leaves ungrouped sit last, Destroy at the very end.
+    tail = [i for i in result if isinstance(i, tuple) and section(i[1]) == "Lifecycle"]
+    return [i for i in result if not any(i is t for t in tail)] + tail
 
 
 ICON_KEYS: frozenset[str] = frozenset(
