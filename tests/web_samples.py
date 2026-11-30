@@ -1,0 +1,414 @@
+"""Server output recorded for the browser app's Vitest suite.
+
+The Vitest harness (`frontend/src/test-harness.ts`) replays what the real
+server sends instead of hand-writing it, so a component test sees the same
+JSON a browser would. Two files are written under `frontend/src/test-data/`:
+
+- `claude-corpus.json`: every REST response the reader asks for while walking
+  the recorded corpus (`tests/fixtures/transcripts/claude-corpus`), keyed by
+  request path.
+- `protocol-samples.json`: one sample of each server message the TypeScript
+  builders (`frontend/src/test-builders.ts`) imitate, built from the
+  `tests.web_fakes` builders; the builders' own test compares against it.
+
+`tests/test_web_samples.py` fails when either file is stale. Regenerate with
+`uv run python -m tests.web_samples`.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote
+
+from fastapi.testclient import TestClient
+
+from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
+from jailbee.db import get_engine
+from jailbee.state_service.protocol import ActionEntry
+from jailbee.web.app import WebDeps, create_app
+from jailbee.web.auth import PinHolder
+from jailbee.web.protocol import PROTOCOL_VERSION
+from tests.web_fakes import (
+    FakeClock,
+    FakeSnapshotSource,
+    FakeSourceFactory,
+    commands_disabled_web_config,
+    container,
+    repo_group,
+    snapshot_of,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+CORPUS = ROOT / "tests/fixtures/transcripts/claude-corpus"
+OUT = ROOT / "frontend/src/test-data"
+CORPUS_REPO = "toy"
+SAMPLE_SESSION = "33333333-3333-4333-8333-333333333333"
+
+
+@contextmanager
+def _client(homes: dict[str, list[tuple[str, Path]]] | None = None, **deps: Any) -> Iterator[Any]:
+    clock = FakeClock()
+    factory = FakeSourceFactory(initial=deps.pop("initial", snapshot_of()))
+    app = create_app(
+        WebDeps(
+            snapshot_source=factory,
+            engine=get_engine(),
+            pin=PinHolder(),
+            clock=clock,
+            monotonic=clock.monotonic,
+            auth_enabled=False,
+            allow_unauthenticated_remote=True,
+            agent_homes=(homes or {}).get,
+            front_page_refresh_seconds=None,
+            chat_poll_seconds=None,
+            **deps,
+        )
+    )
+    with TestClient(app) as client:
+        client.factory = factory  # type: ignore[attr-defined]  # handed to the caller
+        yield client
+
+
+def _get(client: TestClient, path: str) -> Any:
+    response = client.get(path)
+    assert response.status_code == 200, (path, response.status_code, response.text)
+    return response.json()
+
+
+def corpus() -> dict[str, Any]:
+    """Every response the corpus walk requests, keyed by path and query."""
+    manifest = json.loads((CORPUS / "corpus.json").read_text())
+    responses: dict[str, Any] = {}
+    base = f"/api/repos/{CORPUS_REPO}/sessions"
+    with _client(
+        {CORPUS_REPO: [("claude", CORPUS)]}, action_policy=commands_disabled_web_config()
+    ) as client:
+        responses[base] = _get(client, base)
+        for session in manifest["sessions"]:
+            session_path = f"{base}/claude/{session['session_id']}"
+            responses[f"{session_path}/summary"] = _get(client, f"{session_path}/summary")
+            paths = [session_path] + [
+                f"{session_path}/subagents/{a['agent_id']}" for a in session["subagents"]
+            ]
+            for path in paths:
+                for meta in ("hidden", "collapsed", "shown"):
+                    view = _get(client, f"{path}?meta={meta}")
+                    # The walk loads one page; a longer recording needs paging here.
+                    assert view["start"] == 0, f"{path} does not fit in one page"
+                    responses[f"{path}?meta={meta}"] = view
+                    for entry in view["entries"]:
+                        if entry["kind"] in ("tool_call", "thinking") or entry.get("expandable"):
+                            # As the client's encodeURIComponent writes the id.
+                            entry_path = f"{path}/entries/{quote(entry['id'], safe='')}"
+                            if entry_path not in responses:
+                                responses[entry_path] = _get(client, entry_path)
+    return {"manifest": manifest, "responses": responses}
+
+
+def _record(number: int, kind: str, content: object, **extra: object) -> dict[str, object]:
+    message: dict[str, object] = {"role": kind, "content": content}
+    if kind == "assistant":
+        message["model"] = "claude-opus-5-5"
+    return {
+        "uuid": f"entry-{number}",
+        "timestamp": f"2026-11-02T10:00:{number:02d}.000Z",
+        "sessionId": SAMPLE_SESSION,
+        "type": kind,
+        "message": message,
+        **extra,
+    }
+
+
+SAMPLE_RECORDS = [
+    _record(0, "user", "Fix the login bug"),
+    _record(
+        1,
+        "assistant",
+        [
+            {"type": "thinking", "thinking": "Consider auth first", "signature": "s"},
+            {"type": "text", "text": "Plan:\n\n- read\n- fix"},
+            {"type": "tool_use", "id": "toolu_1", "name": "Bash", "input": {"command": "pytest"}},
+        ],
+    ),
+    _record(
+        2,
+        "user",
+        [{"type": "tool_result", "tool_use_id": "toolu_1", "content": "1 passed"}],
+    ),
+    _record(
+        3,
+        "assistant",
+        [
+            {
+                "type": "tool_use",
+                "id": "toolu_2",
+                "name": "Agent",
+                "input": {"description": "Review it", "prompt": "Look", "subagent_type": "x"},
+            }
+        ],
+    ),
+    _record(
+        4,
+        "user",
+        [{"type": "tool_result", "tool_use_id": "toolu_2", "content": "Looks fine."}],
+        toolUseResult={"agentId": "a0123456789abcdef", "agentType": "general-purpose"},
+    ),
+    _record(5, "assistant", [{"type": "text", "text": "Done."}]),
+]
+
+
+ANSWER_TITLE = "Investigate the long session transcript"
+QUESTIONS = """This paragraph mentions Q1 and Q12 but is not either question.
+
+```markdown
+❓ **Q1** - **Example only**: Never highlight this code sample.
+```
+
+❓ **Q12** - **Deployment**: Choose a deployment.
+
+a) Canary deployment
+b) All at once
+➡️ a: Safer rollout.
+
+❓ **Q1** - **Owner**: Who should own this?
+
+Keep this context visible while answering.
+"""
+
+
+def _text(number: int, kind: str, text: str, **message: object) -> dict[str, object]:
+    """One record as the reader e2e suite writes it (`test_session_reading.record`)."""
+    return {
+        "uuid": f"entry-{number}",
+        "sessionId": SAMPLE_SESSION,
+        "timestamp": "2026-11-02T10:00:00.000Z",
+        "type": kind,
+        "message": {
+            "role": kind,
+            "content": [{"type": "text", "text": text}] if kind == "assistant" else text,
+            "model": "test-model",
+            **message,
+        },
+    }
+
+
+def _blocks(number: int, blocks: list[dict[str, object]], **message: object) -> dict[str, object]:
+    record = _text(number, "assistant", "", **message)
+    record["message"]["content"] = blocks  # type: ignore[index]  # built just above
+    return record
+
+
+def _questions(latest: str = QUESTIONS) -> list[dict[str, object]]:
+    """A prompt, a question set, and a long latest answer ending in ``latest``."""
+    return [
+        _text(0, "user", ANSWER_TITLE),
+        _text(1, "assistant", QUESTIONS),
+        _text(2, "assistant", "Earlier reasoning.\n\n" * 40 + latest),
+    ]
+
+
+def _shared_message(*, tool: bool = False) -> list[dict[str, object]]:
+    """Several records of one API message (`message.id`), as Claude Code writes them."""
+    shared = {"id": "msg_shared"}
+    records = [
+        _text(0, "user", ANSWER_TITLE),
+        _blocks(1, [{"type": "thinking", "thinking": "Consider rollout."}], **shared),
+        _blocks(
+            2,
+            [
+                {"type": "text", "text": "❓ **Q21** - **Deploy**: Choose.\na) Canary\n"},
+                {"type": "text", "text": "b) Direct\n➡️ a: Safe\n"},
+            ],
+            **shared,
+        ),
+        _blocks(3, [{"type": "text", "text": "❓ **Q22** - **Owner**: Who?"}], **shared),
+    ]
+    if tool:
+        call = {"type": "tool_use", "id": "call-1", "name": "Bash", "input": {"command": "true"}}
+        records.append(_blocks(4, [call], **shared))
+    return records
+
+
+LONG_QUESTION = (
+    "❓ **Q50** - **Long question**: "
+    + "Read the full reasoning carefully. " * 60
+    + "\na) Canary\nb) All\n➡️ a: Safe"
+)
+
+ANSWER_TRANSCRIPTS: dict[str, list[dict[str, object]]] = {
+    "questions": _questions(),
+    "no_questions_latest": _questions("No questions in this answer."),
+    "malformed_latest": _questions("❓ **Q99** wrong format"),
+    "one_question": _questions("❓ **Q1** - **Deploy**: Choose.\na) Canary\nb) Stable"),
+    "long_question": _questions(LONG_QUESTION),
+    "shared_message": _shared_message(),
+    "shared_message_tool": _shared_message(tool=True),
+    "content_blocks": [
+        _text(0, "user", ANSWER_TITLE),
+        _blocks(
+            2,
+            [
+                {"type": "text", "text": "❓ **Q40** - **First**: First question?"},
+                {"type": "text", "text": "a) First option\nb) Second option\n➡️ a: Safer choice"},
+                {"type": "text", "text": "❓ **Q41** - **Second**: Second question?"},
+                {"type": "text", "text": "A closing note with no questions."},
+            ],
+        ),
+    ],
+}
+
+
+def answer_transcripts(home: Path) -> dict[str, Any]:
+    """The transcript view of each answer-panel scenario, rendered by the server."""
+    project = home / "projects" / "-work-work"
+    project.mkdir(parents=True, exist_ok=True)
+    views: dict[str, Any] = {}
+    with _client({"work": [("claude", home)]}) as client:
+        for index, (name, records) in enumerate(ANSWER_TRANSCRIPTS.items()):
+            # One session per scenario: the server caches renders per transcript.
+            session = f"{index:08d}-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+            lines = [{**r, "sessionId": session} for r in records]
+            (project / f"{session}.jsonl").write_text(
+                "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in lines)
+            )
+            views[name] = _get(client, f"/api/repos/work/sessions/claude/{session}?meta=hidden")
+    return views
+
+
+def _receive(ws: Any, kind: str) -> dict[str, Any]:
+    for _ in range(20):
+        message: dict[str, Any] = ws.receive_json()
+        if message["type"] == kind:
+            return message
+    raise AssertionError(f"no {kind} message")
+
+
+def front_pages() -> dict[str, Any]:
+    """`front_page_view` for the snapshots the TypeScript builders reproduce."""
+    from dataclasses import replace
+
+    from jailbee.git_status import GitStatus
+    from jailbee.host_target import SyncTarget
+    from jailbee.remote_ssh.repo_scope import RemoteRepoScope
+    from jailbee.web.view import front_page_view
+    from tests.web_fakes import START
+
+    pr = SyncTarget("pr", "PR #7", "p", "pr")
+    snapshots = {
+        "none": snapshot_of(),
+        "empty_repo": snapshot_of(repo_group("work")),
+        "stopped_and_running": snapshot_of(
+            repo_group(
+                "work",
+                container("work-main", "work", state="Stopped"),
+                container("work-next", "work"),
+            )
+        ),
+        "git_counts": snapshot_of(
+            repo_group(
+                "work",
+                replace(
+                    container("work-host", "work"),
+                    git_status=GitStatus("clean", "clean", "1", "ok", behind_count="123"),
+                ),
+                replace(
+                    container("work-pr", "work"),
+                    git_status=GitStatus(
+                        "clean", "clean", "123", "ok", behind_count="2", sync_target=pr
+                    ),
+                ),
+            )
+        ),
+    }
+    scope = RemoteRepoScope(frozenset())
+    # Through a source, which adds each card's resource history as the real one does.
+    sourced = {
+        name: FakeSnapshotSource(lambda: None, _latest=snapshot).latest()
+        for name, snapshot in snapshots.items()
+    }
+    return {
+        name: front_page_view(snapshot, scope, START).model_dump(mode="json")
+        for name, snapshot in sourced.items()
+        if snapshot is not None
+    }
+
+
+def protocol(home: Path) -> dict[str, Any]:
+    """One sample of each message the TypeScript builders imitate."""
+    project = home / "projects" / "-work-alpha"
+    project.mkdir(parents=True, exist_ok=True)
+    (project / f"{SAMPLE_SESSION}.jsonl").write_text(
+        "".join(json.dumps(r) + "\n" for r in SAMPLE_RECORDS)
+    )
+    initial = snapshot_of(repo_group("alpha", container("alpha-one")))
+    full = RemoteWebConfig(commands=RemoteCommandPolicy(mode="full"))
+    with _client({"alpha": [("claude", home)]}, initial=initial, action_policy=full) as client:
+        transcript = _get(client, f"/api/repos/alpha/sessions/claude/{SAMPLE_SESSION}?meta=hidden")
+        with client.websocket_connect("/api/ws") as ws:
+            ws.send_json({"v": PROTOCOL_VERSION, "type": "auth", "token": ""})
+            hello = _receive(ws, "hello")
+            front_page = _receive(ws, "front_page")
+            source = client.factory.only  # type: ignore[attr-defined]
+            source.entries[7] = ActionEntry(
+                7,
+                ["restart", "alpha-one"],
+                "/repos/alpha",
+                "alpha-one",
+                "Phone",
+                "web",
+                "/repos/alpha",
+                "alpha",
+                state="running",
+            )
+            source.on_update()
+            ws.send_json({"v": PROTOCOL_VERSION, "type": "get_action_state"})
+            state = _receive(ws, "action_state")
+    # The menus of the default `remote.web` policy, whatever it allows.
+    with _client({}, initial=initial) as client, client.websocket_connect("/api/ws") as ws:
+        ws.send_json({"v": PROTOCOL_VERSION, "type": "auth", "token": ""})
+        _receive(ws, "hello")
+        ws.send_json({"v": PROTOCOL_VERSION, "type": "get_action_menus"})
+        menus = _receive(ws, "action_menus")
+    # Menu item ids are random per connection; the label names an item stably.
+    groups = [menus.get("containers"), menus.get("repositories"), {"": menus.get("global_actions")}]
+    for items in (items for group in groups for items in (group or {}).values()):
+        for item in items or []:
+            item["id"] = item["label"]
+    return {
+        "hello": hello,
+        "front_page": front_page,
+        "front_pages": front_pages(),
+        "answers": answer_transcripts(home),
+        "action_menus": menus,
+        "action_state": state,
+        "transcript": transcript,
+    }
+
+
+FILES: dict[str, Callable[[Path], Any]] = {
+    "claude-corpus.json": lambda _home: corpus(),
+    "protocol-samples.json": protocol,
+}
+
+
+def render(name: str, home: Path) -> str:
+    """One file's content, exactly as committed; ``home`` is a scratch directory."""
+    return json.dumps(FILES[name](home), indent=1, sort_keys=True, ensure_ascii=False) + "\n"
+
+
+def main() -> None:
+    import tempfile
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    for name in FILES:
+        with tempfile.TemporaryDirectory() as tmp:
+            (OUT / name).write_text(render(name, Path(tmp)))
+        print(f"wrote {OUT / name}")
+
+
+if __name__ == "__main__":
+    main()

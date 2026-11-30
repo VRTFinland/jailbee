@@ -528,41 +528,6 @@ def test_container_opens_from_row_metadata_not_only_its_name(
     expect(logged_in).to_have_url(re.compile(r"#/containers/work-main$"))
 
 
-def test_snapshots_add_change_and_remove_containers_without_reloading(
-    server: E2EServer, logged_in: Page
-) -> None:
-    navigations: list[str] = []
-    logged_in.on("framenavigated", lambda frame: navigations.append(frame.url))
-    expect(logged_in.get_by_text("No repositories.")).to_be_visible()
-
-    server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
-    main = logged_in.get_by_role("listitem").filter(
-        has=logged_in.get_by_role("link", name="main", exact=True)
-    )
-    expect(main).to_be_visible()
-
-    server.push(
-        snapshot_of(
-            repo_group(
-                "work",
-                container("work-main", "work", state="Stopped"),
-                container("work-next", "work"),
-            )
-        )
-    )
-    expect(main.locator(".state-word")).to_have_text("stopped")
-    expect(logged_in.get_by_role("link", name="next", exact=True)).to_be_visible()
-
-    server.push(snapshot_of(repo_group("work", container("work-next", "work"))))
-    expect(main).to_have_count(0)
-    expect(logged_in.get_by_role("listitem")).to_have_count(1)
-
-    server.push(snapshot_of(repo_group("work")))
-    expect(logged_in.get_by_text("No containers.")).to_be_visible()
-    expect(logged_in.get_by_role("listitem")).to_have_count(0)
-    assert navigations == [], "snapshot updates must not navigate or reload the page"
-
-
 def test_row_phases_have_distinct_icons_and_labels_in_the_eink_theme(
     server: E2EServer, logged_in: Page
 ) -> None:
