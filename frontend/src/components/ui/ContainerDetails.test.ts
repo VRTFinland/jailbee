@@ -46,3 +46,19 @@ describe('container context details', () => {
         expect(view.find('[role="img"]').exists()).toBe(false)
     })
 })
+
+describe('container details sections', () => {
+    it('gives each shown section an address to open the panel at', () => {
+        const value = {...details, card: {...details.card, fresh_tokens: 10, network: 'strict' as const}}
+        const view = mount(ContainerDetails, {props: {details: value}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
+        const sections = view.findAll('[data-section]').map(section => [section.attributes('data-section'), section.attributes('id')])
+        expect(sections).toEqual([
+            ['sessions', 'container-one-sessions'], ['activity', 'container-one-activity'], ['tokens', 'container-one-tokens'],
+            ['git', 'container-one-git'], ['attention', 'container-one-attention'], ['metadata', 'container-one-metadata'],
+        ])
+        expect(view.get('#container-one-attention').text()).toContain('Network: strict')
+        view.unmount()
+        const narrow = mount(ContainerDetails, {props: {details: value, fields: ['git']}, global: {plugins: [createAppRouter(createMemoryHistory())]}})
+        expect(narrow.findAll('[data-section]').map(section => section.attributes('data-section'))).toEqual(['git'])
+    })
+})

@@ -327,7 +327,7 @@ def test_card_indicator_colours_follow_gallery_theme_and_profile(logged_in: Page
             panel = page.get_by_role(
                 "region", name=f"Blue palette, {theme} theme, {profile} profile", exact=True
             )
-            card = panel.locator('[data-container="sample-waiting"]')
+            card = panel.locator('[data-container^="sample-waiting-"]')
             for label, token in (
                 ("CPU 42%: normal load", "load-ok"),
                 ("Memory 1 GiB: moderate load", "load-mid"),

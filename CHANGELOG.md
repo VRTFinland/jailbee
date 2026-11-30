@@ -23,6 +23,14 @@ before editing `## Unreleased`.
   narrower than 300 px always shows one pill plus "+N", and the fit follows
   resizing
   ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
+- Web dashboard: container details open in a side panel instead of a hover
+  popup. Clicking a card opens the panel docked at the right, full page height,
+  with the cards moved out from under it; nothing opens on hover any more. The
+  open panel is in the address, so a reload or link reopens it and Back closes
+  it, and its header opens the container view. On a phone it is a bottom sheet.
+  Clicking a session pill opens that agent session, and "+N" offers a picker of
+  the folded sessions. The status ring before the card's name is gone
+  ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
 - Web dashboard: the front page shows a host bar like the terminal
   dashboard's: Mem, Swap (left out on a host without swap), load average with
   the CPU count, storage pools and the `/` disk, coloured ok, warn or crit with

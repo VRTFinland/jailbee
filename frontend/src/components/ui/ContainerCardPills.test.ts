@@ -1,6 +1,7 @@
 import {flushPromises, mount} from "@vue/test-utils"
 import {afterEach, describe, expect, it, vi} from "vitest"
-import {createMemoryHistory} from "vue-router"
+import {createMemoryHistory, createRouter} from "vue-router"
+import {getAllByRole, getByRole} from "@testing-library/dom"
 import {createAppRouter} from "../../router"
 import type {ContainerRow} from "../../protocol"
 import ContainerCard from "./ContainerCard.vue"
@@ -88,5 +89,32 @@ describe("ContainerCard pill overflow", () => {
         const card = mount(ContainerCard, {props: {row: rowOf(4)}, attachTo: document.body, global: {plugins: [createAppRouter(createMemoryHistory())]}})
         await flushPromises()
         expect(shown(card)).toBe(4)
+    })
+
+    it("opens a picker of the folded sessions from +N; choosing one opens it", async () => {
+        layout(300)
+        const stub = {template: "<div />"}
+        const router = createRouter({history: createMemoryHistory(), routes: [
+            {path: "/", name: "front", component: stub},
+            {path: "/repos/:prefix/sessions/:agent/:sessionId", name: "session", component: stub},
+        ]})
+        await router.push("/")
+        const value = rowOf(4)
+        value.card!.sessions = value.card!.sessions.map((session, i) => ({...session, session_id: i === 3 ? null : `s${i}`}))
+        const card = mount(ContainerCard, {props: {row: value, prefix: "work"}, attachTo: document.body, global: {plugins: [router]}})
+        await flushPromises()
+        vi.mocked(window.getComputedStyle).mockRestore() // the menu's own layout code needs the real one
+        await card.get("[data-pill-more]").trigger("click")
+        await flushPromises()
+        const menu = getByRole(document.body, "menu", {name: "More sessions in alpha"})
+        const items = getAllByRole(menu, "menuitem")
+        // The waiting pill stays on the card; the picker holds the other three, most urgent first.
+        expect(items.map(item => item.textContent?.trim())).toEqual(["a1: working, 2m", "a2: shell, 3m", "a3: idle, 4m"])
+        expect(items[2]!.getAttribute("aria-disabled")).toBe("true")
+        items[1]!.click()
+        await flushPromises()
+        expect(router.currentRoute.value.name).toBe("session")
+        expect(router.currentRoute.value.params).toEqual({prefix: "work", agent: "a2", sessionId: "s2"})
+        card.unmount()
     })
 })

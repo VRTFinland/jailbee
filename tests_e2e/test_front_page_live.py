@@ -103,7 +103,9 @@ def test_dark_eink_gallery_indicators_have_accessible_background(
     }""")
 
 
-def test_desktop_details_hover_focus_pin_and_dismiss(server: E2EServer, logged_in: Page) -> None:
+def test_desktop_side_panel_opens_on_click_lives_in_the_route_and_maximises(
+    server: E2EServer, logged_in: Page
+) -> None:
     from jailbee.agent_status import AgentSummary, SessionMark
     from tests.web_fakes import START
 
@@ -133,21 +135,20 @@ def test_desktop_details_hover_focus_pin_and_dismiss(server: E2EServer, logged_i
         ),
     )
     server.push(snapshot_of(repo_group("work", info)))
-    ring = page.get_by_role("button", name="Show details for main", exact=True)
-    expect(ring).to_be_visible()
-    page.mouse.move(1200, 800)
-    page.get_by_role("link", name="main", exact=True).focus()
-    page.wait_for_timeout(850)
-    expect(page.get_by_role("dialog", name="main", exact=True)).to_have_count(0)
-    page.keyboard.press("Shift+Tab")
-    expect(ring).to_be_focused()
-    expect(ring).to_have_css("outline-style", "solid")
-    page.keyboard.press("Escape")
-    assert ring.evaluate("el => el.closest('a') === null")
     row = page.locator('[data-container="work-main"]')
+    expect(row).to_be_visible()
+    assert row.locator(".ring").count() == 0
+    # Hovering, however long, opens nothing.
     row.hover()
+    page.mouse.move(400, 300)
+    row.hover()
+    page.wait_for_timeout(1200)
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    page.get_by_role("link", name="main", exact=True).click()
+    expect(page).to_have_url(re.compile(r"#/\?details=work-main$"))
     panel = page.get_by_role("dialog", name="main", exact=True)
     expect(panel).to_be_visible()
+    expect(panel).not_to_have_attribute("aria-modal", "true")
     expect(panel.get_by_text("Review migration", exact=True)).to_be_visible()
     expect(panel.get_by_text("Run focused tests", exact=True)).to_be_visible()
     expect(panel.get_by_text("CPU: 380 % · limit 400 %", exact=True)).to_be_visible()
@@ -160,83 +161,51 @@ def test_desktop_details_hover_focus_pin_and_dismiss(server: E2EServer, logged_i
     assert cpu_box and mem_box
     assert abs(cpu_box["y"] - mem_box["y"]) < 2
     assert cpu_box["x"] + cpu_box["width"] <= mem_box["x"]
-    # Keep the hover-open panel alive while the viewport moves under the pointer.
-    panel.get_by_role("button", name="Close container details").focus()
-    page.clock.install()
-    page.set_viewport_size({"width": 250, "height": 844})
-    page.clock.run_for(500)
-    page.clock.resume()
-    cpu_box, mem_box = cpu_graph.bounding_box(), mem_graph.bounding_box()
-    assert cpu_box and mem_box
-    assert mem_box["y"] > cpu_box["y"] + cpu_box["height"]
-    page.set_viewport_size({"width": 1280, "height": 844})
-    page.keyboard.press("Escape")
-    page.mouse.move(1200, 800)
-    row.hover()
-    expect(panel).to_be_visible()
-    panel.hover()
-    page.wait_for_timeout(450)
-    expect(panel).to_be_visible()
-    page.mouse.move(1200, 800)
-    expect(panel).to_have_count(0)
-    row.hover()
-    expect(panel).to_be_visible()
-    ring.click()
-    expect(ring).to_have_attribute("aria-pressed", "true")
-    expect(panel.get_by_role("img", name="Pinned")).to_be_visible()
-    page.mouse.move(1200, 800)
-    page.wait_for_timeout(450)
-    expect(panel).to_be_visible()
+    # Docked at the right edge, from below the title bar to the page bottom,
+    # and the cards keep clear of it.
+    expect(panel).to_have_css("transform", "none")
+    box, title_bar, card = (
+        panel.bounding_box(),
+        page.locator(".title-bar").first.bounding_box(),
+        row.bounding_box(),
+    )
+    assert box and title_bar and card
+    assert abs(box["x"] + box["width"] - 1280) < 2
+    assert abs(box["y"] - (title_bar["y"] + title_bar["height"])) < 2
+    assert abs(box["y"] + box["height"] - 844) < 2
+    assert card["x"] + card["width"] <= box["x"]
+    # The page stays usable beside it.
+    expect(page.get_by_role("button", name="Actions for work-main")).to_be_enabled()
+    page.reload()
+    expect(panel.get_by_text("Review migration", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
     expect(panel).to_have_count(0)
-    page.keyboard.press("Tab")
-    page.keyboard.press("Shift+Tab")
+    expect(page).to_have_url(re.compile(r"#/$"))
+    page.get_by_role("link", name="main", exact=True).click()
     expect(panel).to_be_visible()
-    page.keyboard.press("Tab")
-    expect(panel.get_by_role("button", name="Maximize container details")).to_be_focused()
-    page.keyboard.press("Tab")
-    expect(panel.get_by_role("button", name="Close container details")).to_be_focused()
-    # Reopening issues a fresh query: wait for its keyboard target, not only
-    # the popover shell (which is visible while details are still loading).
-    cpu_history = panel.get_by_role("img", name=re.compile("CPU history"))
-    expect(cpu_history).to_be_visible()
-    page.keyboard.press("Tab")
-    expect(cpu_history).to_be_focused()
-    page.wait_for_timeout(450)
-    expect(panel).to_be_visible()
-    # The heading's name also carries its repository actions menu when commands are on.
-    page.get_by_role("heading", name=re.compile(r"^work 1 waiting")).click()
+    panel.get_by_role("button", name="Close container details").click()
     expect(panel).to_have_count(0)
-    ring.focus()
-    expect(panel).to_be_visible()
+    expect(page).to_have_url(re.compile(r"#/$"))
+    expect(page.get_by_role("link", name="main", exact=True)).to_be_focused()
+    page.get_by_role("link", name="main", exact=True).click()
     expect(panel.get_by_role("link", name="Open container")).to_have_attribute(
         "href", "#/containers/work-main"
     )
-    page.keyboard.press("Escape")
+    panel.get_by_role("button", name="Open container view").click()
+    expect(page).to_have_url(re.compile(r"#/containers/work-main$"))
+    page.go_back()
+    expect(panel).to_be_visible()
 
 
-@pytest.mark.parametrize("width", [390, 1024])
-def test_touch_ring_opens_a_bottom_sheet_even_on_wide_tablets(
-    server: E2EServer, browser: Browser, width: int
-) -> None:
+def test_phone_tap_opens_the_panel_as_a_bottom_sheet(server: E2EServer, browser: Browser) -> None:
     server.push(
         snapshot_of(repo_group("work", container("work-main", "work", base_image="Touch image")))
     )
-    context = browser.new_context(has_touch=True, viewport={"width": width, "height": 844})
+    context = browser.new_context(has_touch=True, viewport={"width": 390, "height": 844})
     try:
         page = context.new_page()
         log_in_with_pin(page, server.url, server.pin.current)
-        assert page.evaluate("matchMedia('(pointer: coarse)').matches")
-        ring = page.get_by_role("button", name="Show details for main", exact=True)
-        box = ring.bounding_box()
-        assert box and box["width"] >= 44 and box["height"] >= 44
-        drawn = ring.evaluate(
-            "el => { const s = getComputedStyle(el, '::before'); "
-            "return [parseFloat(s.width), parseFloat(s.height)]; }"
-        )
-        assert 26 <= drawn[0] <= 30 and 26 <= drawn[1] <= 30
-        assert ring.evaluate("el => !el.closest('a')")
-        ring.tap()
+        page.get_by_role("link", name="main", exact=True).tap()
         panel = page.get_by_role("dialog", name="main", exact=True)
         expect(panel).to_have_attribute("aria-modal", "true")
         expect(
@@ -246,30 +215,12 @@ def test_touch_ring_opens_a_bottom_sheet_even_on_wide_tablets(
         expect(panel).to_have_css("transform", "none")
         bounds = panel.bounding_box()
         assert bounds and abs(bounds["y"] + bounds["height"] - 844) < 2
-        assert bounds["width"] == width and bounds["y"] > 0
+        assert bounds["width"] == 390 and bounds["y"] > 0
         expect(page.get_by_role("dialog")).to_have_count(1)
-        page.keyboard.press("Tab")
-        assert panel.evaluate("el => el.contains(document.activeElement)")
-        page.keyboard.press("Escape")
-        expect(panel).to_have_count(0)
-        expect(ring).to_be_focused()
-        page.wait_for_timeout(450)
-        expect(panel).to_have_count(0)
-        ring.tap()
-        expect(panel).to_be_visible()
-        # A tap during the sheet's entry motion can land beside the moving
-        # close button on a loaded machine; tap once the sheet has settled.
-        expect(panel).to_have_css("transform", "none")
         panel.get_by_role("button", name="Close container details").tap()
         expect(panel).to_have_count(0)
-        expect(ring).to_be_focused()
         expect(page.locator("body")).not_to_have_css("pointer-events", "none")
         expect(page.locator("body")).not_to_have_css("overflow", "hidden")
-        row = page.locator('[data-container="work-main"]')
-        value = row.get_by_label(re.compile(r"^CPU (?:unknown|[0-9])")).bounding_box()
-        assert value
-        page.touchscreen.tap(value["x"] + value["width"] / 2, value["y"] + value["height"] / 2)
-        expect(page).to_have_url(re.compile(r"#/containers/work-main$"))
     finally:
         context.close()
 
@@ -324,7 +275,7 @@ def test_card_fields_persist_across_reload_and_devices_and_update_open_details(
 
         phone.route_web_socket("**/api/ws", observe_details)
         log_in_with_pin(phone, server.url, server.pin.current)
-        phone.get_by_role("button", name="Show details for main", exact=True).tap()
+        phone.get_by_role("link", name="main", exact=True).tap()
         sheet = phone.get_by_role("dialog", name="main", exact=True)
         expect(sheet.get_by_text("Full task payload", exact=True)).to_be_visible()
         open_settings(desktop)
@@ -348,19 +299,19 @@ def test_card_fields_persist_across_reload_and_devices_and_update_open_details(
         desktop.goto(f"{server.url}/#/")
         row = desktop.locator('[data-container="work-main"]')
         expect(row.get_by_label(re.compile("^CPU "))).to_have_count(0)
-        desktop.get_by_role("button", name="Show details for main", exact=True).click()
+        desktop.get_by_role("link", name="main", exact=True).click()
         popup = desktop.get_by_role("dialog", name="main", exact=True)
-        expect(popup).to_have_attribute("aria-modal", "false")
+        expect(popup).not_to_have_attribute("aria-modal", "true")
         expect(popup.get_by_role("img", name=re.compile("MEM history"))).to_be_visible()
         expect(popup.get_by_role("img", name=re.compile("CPU history"))).to_have_count(0)
         expect(popup.get_by_text("Full task payload", exact=True)).to_have_count(0)
         expect(popup.get_by_text(re.compile("Base image:"))).to_have_count(0)
         # A new document in the second browser reads server preferences, not localStorage.
+        # The open sheet is in the route, so it is open again after the reload.
         phone.reload()
         expect(
             phone.locator('[data-container="work-main"]').get_by_label(re.compile("^CPU "))
         ).to_have_count(0)
-        phone.get_by_role("button", name="Show details for main", exact=True).tap()
         expect(sheet.get_by_text("Full task payload", exact=True)).to_have_count(0)
         expect(sheet.get_by_role("img", name=re.compile("CPU history"))).to_have_count(0)
         expect(sheet.get_by_text(re.compile("Base image:"))).to_have_count(0)
@@ -387,7 +338,7 @@ def test_card_fields_persist_across_reload_and_devices_and_update_open_details(
             )
         ).to_be_visible()
         desktop.goto(f"{server.url}/#/")
-        desktop.get_by_role("button", name="Show details for main", exact=True).click()
+        desktop.get_by_role("link", name="main", exact=True).click()
         expect(popup.get_by_text("Full task payload", exact=True)).to_be_visible()
         expect(popup.get_by_role("img", name=re.compile("CPU history"))).to_be_visible()
     finally:
@@ -477,7 +428,7 @@ def test_title_row_stays_on_one_line_with_a_long_name_cut_short(
     assert logged_in.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
-def test_container_opens_from_row_metadata_not_only_its_name(
+def test_side_panel_opens_from_row_metadata_not_only_its_name(
     server: E2EServer, logged_in: Page
 ) -> None:
     server.push(snapshot_of(repo_group("work", container("work-main", "work"))))
@@ -488,7 +439,7 @@ def test_container_opens_from_row_metadata_not_only_its_name(
     value = row.get_by_label(re.compile(r"^CPU (?:unknown|[0-9])")).bounding_box()
     assert value
     logged_in.mouse.click(value["x"] + value["width"] / 2, value["y"] + value["height"] / 2)
-    expect(logged_in).to_have_url(re.compile(r"#/containers/work-main$"))
+    expect(logged_in).to_have_url(re.compile(r"#/\?details=work-main$"))
 
 
 def test_row_phases_have_distinct_icons_and_labels_in_the_eink_theme(
@@ -519,7 +470,7 @@ def test_row_phases_have_distinct_icons_and_labels_in_the_eink_theme(
     expect(running).to_be_visible()
     expect(running.locator(".status-chip:not([data-plain])")).to_have_count(0)
     icons: set[str] = set()
-    # The ring's distinct vector and visible state word remain legible without colour.
+    # The phase's distinct vector and visible state word remain legible without colour.
     for name, label in (
         ("boot", "booting"),
         ("auto", "autostart"),
@@ -532,13 +483,7 @@ def test_row_phases_have_distinct_icons_and_labels_in_the_eink_theme(
         )
         expect(row).to_be_visible()
         expect(row.locator(".phase")).to_have_text(label)
-        ring = row.locator(".ring")
-        expect(ring).to_be_visible()
-        expect(ring).to_have_css("color", "rgb(0, 0, 0)")
-        assert (
-            ring.evaluate("el => getComputedStyle(el, '::before').borderTopColor") == "rgb(0, 0, 0)"
-        )
-        path = ring.locator("svg path")
+        path = row.locator(".phase svg path")
         assert path.evaluate("el => el.getBBox().width > 0")
         icons.add(path.get_attribute("d") or "")
         expect(row).to_have_css("opacity", "1")
