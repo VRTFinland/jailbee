@@ -2272,7 +2272,7 @@ jailbee issue apply feat-issuesmoke <manifest> --dry-run
 #         this is the identity that actually performs every mutation.
 
 # Container: confirm its gh cannot write even if asked to directly —
-# github.enabled + api_tokens must be configured (see
+# github.enabled + a per-repo github.token must be configured (see
 # git-bridge.md#github-cli-gh-inside-containers) with a read-only PAT.
 incus exec <prefix>-feat-issuesmoke -- gh issue comment <N> --body "written directly, bypassing the outbox"
 # expect: an authorization error from GitHub (HTTP 403) — the token has no

@@ -758,7 +758,7 @@ the file limit; restart the web server to apply changes.
 | `jailbee config init [--global]` | Write a fully-commented `.jailbee/config.yaml` (or `~/.config/jailbee/global.yaml` with `--global`). The template comments ARE the schema docs. |
 | `jailbee config show [--layer global\|repo\|local\|effective]` | Print the merged effective config (global + per-repo + host-local, the default `effective`) as YAML, or one layer's raw YAML. Use to check active `push.default_*`, `new.background`, etc. Prints the resolved `agents:` block too — preset fields filled in whether or not the repo's own config mentions them, so it's the way to check what a `claude`/`codex`/… preset actually resolved to rather than re-deriving it by hand. |
 | `jailbee config validate` | Schema + cross-field + runtime-path checks. Fail-closed: unknown keys, bad `container_prefix`, malformed `egress_allow`, reserved `provision_env` keys, duplicate autostart step names, and unknown `optional_mounts` references are rejected. |
-| `jailbee config migrate [--apply]` | Move deprecated spellings and storage to their current homes: `claude_credentials:` → `credentials:`, `agents.claude.ai_pr_*`/`pr_prompt` → `pr.*`, legacy `chrome:` → `browsers.chrome`, and `github.api_tokens`, `credentials.repos` and repo-scope egress overrides from `global.yaml`/`state.sqlite` into each repo's host-local file. Shows the diff only; `--apply` writes (keeping `.bak` copies). Conflicts are reported and left in place. Host-only. |
+| `jailbee config migrate [--apply]` | Move `github.api_tokens`, `credentials.repos` (both no longer read in 2.0) and repo-scope egress overrides from `global.yaml`/`state.sqlite` into each repo's host-local file. Shows the diff only; `--apply` writes (keeping `.bak` copies). Conflicts are reported and left in place. Host-only. |
 
 The three layers, lowest first: `~/.config/jailbee/global.yaml` (personal,
 every repo), the committed `.jailbee/config.yaml`, and the host-local
@@ -832,8 +832,7 @@ init` there first, or edit the global layer, where those settings live.
 
 `github.token` shows in the `--local` editor as a masked, read-only row: the
 editor never paints a token on a terminal, so edit the host-local file by
-hand and keep it at mode `0600`. The deprecated `github.api_tokens` map
-(global layer only) is masked the same way. At the repo layer (plain
+hand and keep it at mode `0600`. A `github.api_tokens` map (retired in 2.0) is masked the same way. At the repo layer (plain
 `jailbee config edit`), only `github.enabled: false` is allowed; token fields
 remain blocked, and validation rejects enabling the integration there.
 `scratch.config` has no schema to build a form from;

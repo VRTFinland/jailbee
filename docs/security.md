@@ -49,9 +49,8 @@ Host-local per-repo settings live outside the checkout at
 as `github.token`; JailBee creates the directory as `0700` and each local
 config file as `0600` when writing through JailBee. Loading a token file
 with group/other access warns rather than rejecting it; `jailbee doctor`
-reports insecure permissions as a failure. Keep token files at `0600`,
-including `~/.config/jailbee/global.yaml` while it contains the legacy
-`github.api_tokens` map. `container.env` is not secret storage: values are
+reports insecure permissions as a failure. Keep token files at `0600`.
+`container.env` is not secret storage: values are
 written into the Incus profile and are visible with `incus profile show`.
 Arbitrary `agents.<name>.env` values are not masked by `config show` either.
 Injected `GH_TOKEN` is also written into the container's

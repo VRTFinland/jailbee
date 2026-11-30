@@ -848,11 +848,12 @@ membership are worth warning a user about:
 Neither is reversible by jailbee, and neither can be run from inside a
 container — there is no `jb` binary there.
 
-Older `github.api_tokens`, `credentials.repos` and repo-scoped egress rows in
-`state.sqlite` can be migrated with `jailbee config migrate`. It is a dry run
-by default; review the diff, then pass `--apply`. Conflicts are left in place
-for manual resolution. `jailbee dismiss legacy-per-repo-map` dismisses the
-legacy-map notice after you've handled it.
+`github.api_tokens` and `credentials.repos` in `global.yaml`, and repo-scoped
+egress rows in `state.sqlite`, are no longer read in 2.0: a command that loads
+the config fails (exit 1) naming them until `jailbee config migrate` has moved
+them. It is a dry run by default; review the diff, then pass `--apply`.
+Conflicts are left in place for manual resolution. The three moves are removed
+in 2.1.0.
 
 ## Switching which account is in use — `jailbee account`
 
@@ -1545,7 +1546,7 @@ latest outcome in `DOCKER`.
   Keys: `base-build` / `apply` (an owed action after an upgrade), `update`
   (a newer JailBee release is on PyPI) and
   `legacy-config-dir` / `legacy-chrome-block` / `legacy-credentials-block` /
-  `legacy-per-repo-map` / `legacy-pr-keys` / `legacy-remote-ssh-shell` (a deprecated config spelling —
+  `legacy-pr-keys` / `legacy-remote-ssh-shell` (a deprecated config spelling —
   `jailbee config migrate --apply` on the host moves most of them);
   `KEY@scope` picks one of several files raising the same notice. With no
   arguments it lists what applies and what has been dismissed. An owed action

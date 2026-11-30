@@ -49,8 +49,7 @@ nothing is hidden from the one place you would go looking.
 
 The same command covers the deprecation notices about `.gie/config.yaml`
 (`legacy-config-dir`), a legacy `chrome:` block (`legacy-chrome-block`), a
-`claude_credentials:` block (`legacy-credentials-block`), per-repo entries
-still kept in `global.yaml` (`legacy-per-repo-map`) and the old
+`claude_credentials:` block (`legacy-credentials-block`) and the old
 `agents.claude.ai_pr_*` keys (`legacy-pr-keys`), and the old remote SSH
 `shell` spelling of `console` (`legacy-remote-ssh-shell`).
 Deprecation dismissals are keyed by notice and config-file path, not file

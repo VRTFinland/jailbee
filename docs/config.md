@@ -214,8 +214,8 @@ Keep the local file containing `github.token` private, normally mode `0600`.
 JailBee warns if group or other permissions are present; loading does not reject
 it. `jailbee doctor` reports insecure token-file permissions. `github.token` remains visible
 as a masked, disabled row in the interactive config editor; edit the YAML file
-directly to change it. `github.api_tokens` is deprecated and will be removed in 2.0.0;
-move entries with [`jailbee config migrate`](#migrating-older-per-repo-settings).
+directly to change it. `github.api_tokens` in `global.yaml` was removed in 2.0 and is an
+error; move entries with [`jailbee config migrate`](#migrating-older-per-repo-settings).
 
 Credential-group membership is also host-specific. A local group overrides
 the global default; explicit `null` opts this repo out of sharing:
@@ -230,8 +230,9 @@ credentials:
   group: null
 ```
 
-`credentials.repos` in `global.yaml` is deprecated and will be removed in
-2.0.0; migrate its entries into the local `credentials.group` field.
+`credentials.repos` in `global.yaml` was removed in 2.0 and is an error; move its
+entries into the local `credentials.group` field with
+[`jailbee config migrate`](#migrating-older-per-repo-settings).
 
 Lists follow the ordinary layering rule: the local list appends to what the
 global and committed repo layers provide. To clear their accumulated explicit
@@ -269,23 +270,23 @@ this repo's `claude-jb` (merged per route field and profile tier, not appended).
 
 ### Migrating older per-repo settings
 
-`jailbee config migrate` previews migrations without writing anything. Review
-the diff, then pass `--apply` to write changes. It moves legacy `chrome:`
-blocks found in `global.yaml` or host-local files to `browsers.chrome`; a
-`chrome:` block in a committed repo config must be updated there manually.
-It renames global `claude_credentials:` to
-`credentials:`, moves `github.api_tokens` and `credentials.repos` entries into
-the matching local files, and repo-scoped egress overrides from `state.sqlite`
-into local `egress_allow` lists. It also moves legacy PR settings into `pr:`
-renames `remote.ssh.shell` to `console` and rewrites the deprecated
-`remote.ssh.gui` to `rdp` and `waypipe`. Existing edited files are backed up
-as `.bak` files.
-Conflicts while moving tokens, credential groups and egress entries, malformed
-local lists, and invalid repo prefixes are reported for manual resolution.
-Legacy PR aliases differ: an explicit `pr:` value wins and the old spelling is
-removed even when its value differs. Review the preview before applying. After migration, run `jailbee apply` in affected repos to apply
-egress changes. Legacy settings remain readable until migrated (the deprecated
-spellings are scheduled for removal in 2.0.0).
+JailBee 2.0 no longer reads `github.api_tokens` or `credentials.repos` in
+`global.yaml`, nor repo-scoped egress overrides stored in `state.sqlite`.
+Each is reported as an error until moved, so no token, credential group or
+allowed host is dropped silently. `jailbee config migrate` previews the move
+without writing anything. Review the diff, then pass `--apply` to write it. It
+moves `github.api_tokens` entries to each repo's local `github.token`,
+`credentials.repos` entries to the local `credentials.group`, and the
+`state.sqlite` egress overrides into local `egress_allow` lists. Existing edited
+files are backed up as `.bak` files. Conflicts, malformed local lists and invalid
+repo prefixes are reported for manual resolution and left in place. After
+migration, run `jailbee apply` in affected repos to apply egress changes.
+
+The egress rows are reported when a command loads the repo's config (the
+database is read there, not by `load_config`) and by `jailbee doctor`; the
+command exits 1 until they are migrated. These three moves and the
+`egress_override` table are removed in 2.1.0 (`CONFIG_MIGRATE_REMOVAL_VERSION`);
+upgrade through 2.0 first. See [Upgrading to 2.0](upgrading-to-2.0.md).
 
 ### Merge rules
 
@@ -3433,12 +3434,9 @@ Field defaults:
 | `token` | SecretStr | unset | This repo's GitHub PAT; set only in the host-local file. Masked in output and read-only in the interactive config editor. |
 | `project` | `owner/positive-number` | unset | Default Projects v2 board for issue project actions; a committed repo config may set this non-secret value. |
 | `projects` | list[owner/positive-number] | `[]` | Extra boards allowed for staging; host-local `repos/<container_prefix>.yaml` only. The default and orchestrator-granted boards are also allowed. |
-| `api_tokens` | dict[str, SecretStr] | `{}` | **Deprecated; removed in 2.0.0.** Legacy map from `container_prefix` to PAT; migrate to local `github.token` with `jailbee config migrate`. |
 
-`enabled: true` requires this repo's local token or a non-empty legacy
-`github.api_tokens` map. The legacy map need not contain this repo's prefix;
-without an applicable token its containers receive no GitHub authentication.
-With neither source, loading fails and asks for a token. Doctor checks local
+`enabled: true` requires this repo's local `token`; without one, loading fails
+and asks for it. Doctor checks local
 presence, file permissions and token shape, not effective GitHub authorization.
 
 ## Agent-wide instructions (`~/.config/jailbee/AGENTS.md`)
@@ -3871,12 +3869,10 @@ credentials:
 |---|---|---|---|
 | `group` (global) | `str \| None` | `None` (unset); `default` in a freshly generated `global.yaml` | Default credential group for every repo on the host. Absent means no sharing. |
 | `group` (host-local file) | `str \| None` | unset | This repo's group. Wins over everything below it, **including when the value is `null`**, which keeps the repo on its own credential while the rest of the host shares one. `jailbee account group set`/`unset` write it. |
-| `repos` (global) | `dict[str, str \| None]` | `{}` | **Deprecated; removed in 2.0.0.** The pre-1.6 per-repo map keyed by `container_prefix`; still honoured below a local `group`. |
 
-`credentials.repos` is deprecated. Migrate entries to each repo's local
-`credentials.group` using
-[`jailbee config migrate`](#migrating-older-per-repo-settings); new per-repo choices
-should not be added to this map.
+`credentials.repos` (the pre-1.6 per-repo map in `global.yaml`) was removed in
+2.0 and is an error. Migrate entries to each repo's local `credentials.group`
+using [`jailbee config migrate`](#migrating-older-per-repo-settings).
 
 A group name must match `[a-z0-9][a-z0-9-]*`: it becomes one directory name
 per agent, under `<xdg_data_home>/jailbee/<agent>-credentials/<group>/`
@@ -3994,8 +3990,7 @@ an empty group, and `jailbee account group rm [<name>]` removes one nothing uses
 (parking any login it holds rather than deleting it). `jailbee account
 group set <name>|none` and `jailbee account group unset` are the permanent,
 repo-wide equivalents of `use`/`reset` — they write `credentials.group` in
-the repo's host-local file (and drop any legacy `credentials.repos` entry for
-the repo from `global.yaml`) instead of a container label, so unlike
+the repo's host-local file instead of a container label, so unlike
 `use`/`reset` they affect every container of the repo that has no override of
 its own.
 

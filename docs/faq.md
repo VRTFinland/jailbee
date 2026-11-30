@@ -660,8 +660,8 @@ container's `gh` can read but not publish changes: agents stage issue and PR
 writes in an outbox that you publish from the host.
 A repo's `.jailbee/config.yaml` may contain only `github: {enabled: false}`
 to opt out; all other GitHub settings are rejected there so tokens can't leak
-via git. `jailbee doctor` warns about classic (`ghp_*`) tokens. A pre-1.6 `github.api_tokens` map in `global.yaml` still works until
-2.0.0; `jailbee config migrate --apply` moves it.
+via git. `jailbee doctor` warns about classic (`ghp_*`) tokens. A pre-1.6 `github.api_tokens` map in `global.yaml` is an error since
+2.0; `jailbee config migrate --apply` moves it.
 
 → [GitHub CLI (`gh`) inside containers](git-bridge.md#github-cli-gh-inside-containers)
 

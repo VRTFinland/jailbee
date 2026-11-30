@@ -1176,7 +1176,7 @@ PATs are scoped per **resource owner** (one user or one org), so repos of
 different owners need different tokens; repos of one owner may share one.
 
 Before 1.6.0 the tokens lived in a `github.api_tokens` map in `global.yaml`.
-That map still loads but is deprecated and removed in 2.0.0;
+JailBee 2.0 no longer reads that map and reports it as an error;
 `jailbee config migrate --apply` moves each entry into its repo's host-local
 file.
 
