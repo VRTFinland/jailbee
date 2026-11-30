@@ -14,8 +14,9 @@ before editing `## Unreleased`.
   session view's Container submenu) group Git, PR and Network actions into
   submenus the way the terminal dashboard does. A container's page has one
   three-dot title bar menu, which starts with a **Container** submenu holding
-  those actions, instead of a separate container actions button. The browser
-  and server speak protocol version 27 and ship together.
+  those actions, instead of a separate container actions button. With this and
+  the container page's New session and Resume requests, the browser and server
+  speak protocol version 28 and ship together.
 - `jailbee git fetch`, `checkout`, `pull` and `merge`, and the orchestration
   import, warn when an incoming superproject commit records a submodule commit
   the host does not hold on a ref — typically one rebased or amended after the

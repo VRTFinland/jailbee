@@ -46,6 +46,8 @@ from jailbee.state_service.protocol import UserNotification
 #    view items in a commands-disabled menu.
 # 26 adds the card sync variant to the card settings.
 # 27 groups container action menu items: an item is a leaf or a labelled group of leaves.
+# 28 adds the open_agent_session request (New session, Resume) and
+#    TranscriptView.awaiting_transcript.
 PROTOCOL_VERSION = 28
 
 CLOSE_UNAUTHORIZED = 4001
