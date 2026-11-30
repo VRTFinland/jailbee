@@ -5,7 +5,7 @@
 import {inject, reactive, type InjectionKey} from "vue"
 import {apiFetch, getToken, NO_LOGIN_TOKEN} from "./api"
 import type {NotificationSettings} from './browserNotifications'
-import type {NotificationFilter} from './actionNotifications'
+import {actionNoticeKey, type NotificationFilter} from './actionNotifications'
 
 export interface FileRoot {name: string; path: string | null; state: string}
 import {
@@ -43,12 +43,13 @@ export interface SocketLike {
 /** The answer to `openAgentSession`: the started run, or why it was refused. */
 export type AgentSessionReply = {entryId: number} | {reason: string}
 
-/** What a refused user-initiated send tells the user (the notification sheet's "Action refused" row). */
 /** How long a dismissed row stays hidden without any answer before it comes back. */
 const DISMISS_SETTLE_MS = 10_000
 
+/** What a refused user-initiated send tells the user (the notification sheet's "Action refused" row). */
 export const NOT_CONNECTED_NOTICE = "Not connected to the server: nothing was sent. Try again once the connection is back."
 
+const DISMISS_UNCONFIRMED_NOTICE = "The server did not confirm the dismissal. The item is shown again."
 
 export type SocketFactory = (handlers: SocketHandlers) => SocketLike
 
@@ -200,6 +201,8 @@ export class Dashboard {
     private readonly follows = new Map<string, Follow>()
     private settingsSerial = 0
     private pendingSettings: string | null = null
+    /** After a reconnect, dismissed entries stay hidden until the first fresh action list arrives. */
+    private awaitFreshActions = false
     private settingsTimeout: ReturnType<typeof setTimeout> | null = null
     private detailsSerial = 0
     private readonly details = new Map<string, (details: ContainerDetailsView | null, error?: string) => void>()
@@ -408,7 +411,11 @@ export class Dashboard {
         if (this.state.pendingDismiss.includes(row)) return
         this.state.pendingDismiss.push(row)
         // A request the server accepts without a refusal or a new list never settles: show the row again.
-        const timer = setTimeout(() => { this.dismissTimers.delete(row); this.restoreRow(row) }, DISMISS_SETTLE_MS)
+        const timer = setTimeout(() => {
+            this.dismissTimers.delete(row)
+            this.restoreRow(row)
+            this.state.actionNotice = DISMISS_UNCONFIRMED_NOTICE
+        }, DISMISS_SETTLE_MS)
         this.dismissTimers.set(row, timer)
     }
 
@@ -428,6 +435,7 @@ export class Dashboard {
         for (const timer of this.dismissTimers.values()) clearTimeout(timer)
         this.dismissTimers.clear()
         this.dismissRows.clear()
+        this.awaitFreshActions = false
         this.state.pendingDismiss = []
     }
 
@@ -453,10 +461,14 @@ export class Dashboard {
         if (row) {
             this.hideRow(row)
             this.dismissRows.set(request_id, row)
+            // The entry's own notice is resolved only on the server's next gather: hide it with the entry.
+            const noticeKey = actionNoticeKey(entry_id!)
+            if (this.state.notifications.some(n => !n.resolved && n.key === noticeKey)) this.hideRow(`notice:${noticeKey}`)
         }
         if (!this.sendUserRequest({type: 'dismiss_actions', v: PROTOCOL_VERSION, request_id, ...(entry_id === undefined ? {} : {entry_id})}) && row) {
             this.dismissRows.delete(request_id)
             this.restoreRow(row)
+            this.restoreRow(`notice:${actionNoticeKey(entry_id!)}`)
         }
     }
 
@@ -620,7 +632,10 @@ export class Dashboard {
                 else if (this.actionRequests.has(message.request_id)) {
                     this.state.actionNotice = message.reason
                     const row = this.dismissRows.get(message.request_id)
-                    if (row) this.restoreRow(row)
+                    if (row) {
+                        this.restoreRow(row)
+                        this.restoreRow(`notice:${actionNoticeKey(Number(row.slice(6)))}`)
+                    }
                 }
                 this.dismissRows.delete(message.request_id)
                 break
@@ -638,6 +653,11 @@ export class Dashboard {
             case "action_state":
                 this.state.actionEntries = message.entries
                 this.settleDismissals(row => row.startsWith('entry:') ? message.entries.some(e => `entry:${e.entry_id}` === row) : null)
+                if (this.awaitFreshActions) {
+                    // A request sent before the reconnect may never be answered: what the fresh list still holds comes back.
+                    this.awaitFreshActions = false
+                    for (const row of [...this.state.pendingDismiss]) if (row.startsWith('entry:')) this.restoreRow(row)
+                }
                 if (!message.entries.some(entry => entry.entry_id === this.state.activeAction)) this.state.activeAction = null
                 for (const id of Object.keys(this.state.expandedActions)) {
                     if (!message.entries.some(entry => entry.entry_id === Number(id))) delete this.state.expandedActions[Number(id)]
@@ -663,8 +683,11 @@ export class Dashboard {
             }
             case "hello":
                 this.state.notifications = []
-                // A request sent before a reconnect may never be answered: show its row again.
-                this.clearDismissals()
+                // A request sent before a reconnect may never be answered: show its notice rows again at once
+                // (the list was cleared); entries stay hidden until the fresh action list says otherwise.
+                for (const row of [...this.state.pendingDismiss]) if (row.startsWith('notice:')) this.restoreRow(row)
+                this.dismissRows.clear()
+                this.awaitFreshActions = this.state.pendingDismiss.length > 0
                 this.rootsVersion++
                 this.rootsLoaded = false
                 void this.loadFileRoots()

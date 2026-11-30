@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
 from dataclasses import replace
 
@@ -392,7 +393,19 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
     expect(output).to_have_text("first\nsecond\n")
     log.get_by_role("button", name="Continue in background", exact=True).click()
     queue = open_notifications(page)
+    # Hold the server's handling of the dismissal: the row must vanish before any reply.
+    release = threading.Event()
+    handle = source.dismiss_action
+
+    def held_dismiss(entry_id: int) -> None:
+        release.wait(timeout=10)
+        handle(entry_id)
+
+    source.dismiss_action = held_dismiss  # type: ignore[method-assign]  # hold the fake's reply
     queue.get_by_role("button", name="Dismiss stop alpha-one", exact=True).click()
+    expect(queue.get_by_text("stop alpha-one", exact=True)).to_have_count(0)
+    assert 2 in source.entries
+    release.set()
     wait_until(lambda: 2 not in source.entries)
     expect(queue.get_by_role("button", name="Dismiss stop alpha-one", exact=True)).to_have_count(0)
     source.entries[entry.entry_id] = replace(

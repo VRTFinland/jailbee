@@ -149,6 +149,7 @@ describe("Notification sheet", () => {
         await flushPromises()
         expect(dashboard.state.pendingDismiss).toContain('entry:2')
         expect(wrapper.find('[role="dialog"][aria-label="Action output"]').exists()).toBe(false)
+        expect(dashboard.state.activeAction).toBeNull()
     })
 
     it("keeps an awaiting entry's log beside its Answer", async () => {

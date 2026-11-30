@@ -59,7 +59,7 @@ function sessionOf(notice: UserNotification): string {
 }
 
 /** The service's key for an action entry's notice (`source_key("action", id)`). */
-function actionNoticeKey(entryId: number): string {
+export function actionNoticeKey(entryId: number): string {
     return JSON.stringify(['action', String(entryId)])
 }
 
@@ -142,7 +142,7 @@ export function notificationSummary(rows: NotificationRow[], seen: ReadonlySet<s
 /** A row's actions in display order: answer its question, open its log or
  *  its item, or dismiss it. A waiting agent clears only when it stops waiting. */
 export function rowActions(row: NotificationRow): RowAction[] {
-    if (row.notice) return row.notice.type === 'waiting' ? ['open'] : ['open', 'dismiss']
+    if (row.notice) return row.notice.type === 'waiting' || row.notice.type === 'questions' ? ['open'] : ['open', 'dismiss']
     if (row.question) return row.entry?.output ? ['answer', 'log'] : ['answer']
     if (row.entry) return row.entry.output || !row.entry.finished || row.kind === 'failed' ? ['log'] : ['dismiss']
     return row.key === 'refusal' ? ['dismiss'] : []
@@ -156,7 +156,7 @@ export function menuActions(row: NotificationRow): Exclude<RowAction, 'dismiss'>
 /** Whether the row has a ×: finished work, a one-shot notice or the refusal. Ongoing
  *  entries, a pending command question and a still-waiting session have none. */
 export function dismissable(row: NotificationRow): boolean {
-    if (row.notice) return row.notice.type !== 'waiting'
+    if (row.notice) return row.notice.type !== 'waiting' && row.notice.type !== 'questions'
     if (row.question) return false
     return row.entry ? row.entry.finished : row.key === 'refusal'
 }

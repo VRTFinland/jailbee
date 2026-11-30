@@ -159,6 +159,48 @@ describe("Dashboard optimistic dismissal", () => {
             expect(keys(dashboard)).not.toContain("entry:3")
             vi.advanceTimersByTime(10_000)
             expect(keys(dashboard)).toContain("entry:3")
+            expect(dashboard.state.actionNotice).toMatch(/did not confirm/i)
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
+    it("hides the entry's own notice with it until the server resolves that too", () => {
+        const {dashboard, socket} = ready()
+        const own = {...notice, key: JSON.stringify(["action", "3"]), title: "git pull finished"}
+        socket.deliver({type: "notifications", v: PROTOCOL_VERSION, entries: [own]})
+        // Without the entry row, an unresolved notice would pop up as its own row.
+        dashboard.dismissActions(3)
+        socket.deliver({type: "action_state", v: PROTOCOL_VERSION, entries: []})
+        expect(keys(dashboard).filter(key => key !== "notice:n1")).toEqual([])
+        socket.deliver({type: "notifications", v: PROTOCOL_VERSION, entries: [{...own, resolved: true}, notice]})
+        expect(dashboard.state.pendingDismiss).toEqual([])
+    })
+
+    it("keeps a dismissed entry hidden across a reconnect until the fresh action list arrives", () => {
+        const {dashboard, socket} = ready()
+        dashboard.dismissActions(3)
+        socket.drop()
+        socket.hello()
+        expect(keys(dashboard)).not.toContain("entry:3")
+        socket.deliver({type: "action_state", v: PROTOCOL_VERSION, entries: [finished]})
+        expect(keys(dashboard)).toContain("entry:3")
+        expect(dashboard.state.pendingDismiss).toEqual([])
+    })
+
+    it("clears its settle timers on hello and stop", () => {
+        vi.useFakeTimers()
+        try {
+            const {dashboard, socket} = ready()
+            dashboard.resolveNotification("n1")
+            socket.drop()
+            socket.hello()
+            expect(vi.getTimerCount()).toBe(0)
+            dashboard.dismissActions(3)
+            expect(vi.getTimerCount()).toBe(1)
+            dashboard.stop()
+            expect(vi.getTimerCount()).toBe(0)
+            expect(dashboard.state.pendingDismiss).toEqual([])
         } finally {
             vi.useRealTimers()
         }

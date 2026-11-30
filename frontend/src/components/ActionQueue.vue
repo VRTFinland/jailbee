@@ -61,6 +61,11 @@ function openNotice(notice: UserNotification) {
     dashboard.state.questionQueueOpen = false
     void router.push(notificationTarget(notice))
 }
+function dismissActive(entry_id: number) {
+    if (!dashboard) return
+    dashboard.state.activeAction = null
+    dashboard.dismissActions(entry_id)
+}
 function dismiss(entry_id: number | undefined, notice?: UserNotification) {
     if (!dashboard) return
     if (notice) dashboard.resolveNotification(notice.key)
@@ -116,7 +121,7 @@ watch([entries, () => settings.displayProfile], () => {
     <Dialog v-if="dashboard && !dashboard.state.actionsDisabled" :open="!!active && (!dashboard.state.activeQuestion || !!inlineQuestion)" :title="active?.argv.join(' ') ?? 'Action output'" aria-label="Action output" data-command-surface close-label="Close action output"
         @update:open="open => { if (!open) dashboard?.backgroundAction() }">
         <QueueEntry v-if="active" :entry="{...active, output: rendered[active.entry_id]}" :origin-label="dashboard.actionOrigin(active)" v-model:expanded="dashboard.state.expandedActions[active.entry_id]"
-            :new-output="settings.displayProfile === 'eink' && rendered[active.entry_id] !== (active.output ?? '')" @refresh="rendered[active.entry_id] = active.output ?? ''" @dismiss="dashboard.dismissActions(active.entry_id)">
+            :new-output="settings.displayProfile === 'eink' && rendered[active.entry_id] !== (active.output ?? '')" @refresh="rendered[active.entry_id] = active.output ?? ''" @dismiss="dismissActive(active.entry_id)">
             <CommandQuestion v-if="inlineQuestion" :key="`${inlineQuestion.entry_id}/${inlineQuestion.question_id}`" :prompt="inlineQuestion.prompt" :can-answer="inlineQuestion.can_answer" :reason="inlineQuestion.reason" :pending="dashboard.state.questionSending"
                 @answer="value => dashboard?.answerQuestion('answer', value)" @cancel="dashboard.answerQuestion('cancel')" @later="dashboard.backgroundAction()" />
         </QueueEntry>

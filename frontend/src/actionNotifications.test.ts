@@ -129,13 +129,13 @@ describe('action notifications', () => {
         expect(notificationSummary(message, new Set(message.map(seenKey)))).toMatchObject({severity: null, unread: 0})
     })
 
-    it('offers Open and Dismiss on a notice, only Open on a waiting agent, and sweeps one-shot notices with finished work', () => {
+    it('offers Open and Dismiss on a notice, only Open on a waiting agent or an unresolved question set, and sweeps one-shot notices with finished work', () => {
         const rows = notificationRows([entry(1, 'running'), entry(2, 'done')], [], 'refused', [
             notice({key: 'msg'}), notice({key: 'ask', type: 'questions', session: 's1', title: 'q'}), notice({key: 'wait', type: 'waiting', session: 's2', title: 'w'}),
         ])
         const byKey = (key: string) => rows.find(row => row.key === key)!
         expect(rowActions(byKey('notice:msg'))).toEqual(['open', 'dismiss'])
-        expect(rowActions(byKey('notice:ask'))).toEqual(['open', 'dismiss'])
+        expect(rowActions(byKey('notice:ask'))).toEqual(['open'])
         expect(rowActions(byKey('notice:wait'))).toEqual(['open'])
         expect(rows.filter(sweepable).map(row => row.key)).toEqual(['refusal', 'entry:2', 'notice:msg'])
     })
@@ -168,6 +168,7 @@ describe('row menu and dismissability', () => {
         expect(dismissable(asking)).toBe(false)
         expect(menuActions(asking)).toEqual(['answer', 'log'])
         expect(dismissable(first([], [q]))).toBe(false)
+        expect(dismissable(first([], [], null, [notice({type: 'questions', session: 's1'})]))).toBe(false)
     })
 
     it('lets a notice be dismissed unless its session is still waiting, and the refusal always', () => {
