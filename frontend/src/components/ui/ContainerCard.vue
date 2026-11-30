@@ -297,8 +297,8 @@ function bytes(value: number | null): string {
 .phase { flex: none; }
 .role { display: inline-flex; flex: none; color: var(--md-on-surface-variant); }
 .helm { color: var(--md-primary); }
-/* The orchestrator stands out with an accent border; children stay neutral. An inset ring adds no layout width. */
-.row.orchestrator { border-color: var(--md-primary); box-shadow: inset 0 0 0 1px var(--md-primary); }
+/* The orchestrator stands out with an accent border; children stay neutral. */
+.row.orchestrator { border-color: var(--md-primary); }
 .name { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name, .metrics { font-family: var(--md-font-mono); }
 @scope ([data-profile="eink"]) to ([data-profile]) {
