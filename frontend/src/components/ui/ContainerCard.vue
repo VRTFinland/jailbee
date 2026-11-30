@@ -236,6 +236,8 @@ function bytes(value: number | null): string {
 .row[data-panel-open] { box-shadow: inset 0 0 0 1px var(--md-primary); }
 .heading, .statuses, .metric { display: inline-flex; align-items: center; gap: var(--md-space-4); }
 .heading, .statuses { gap: var(--md-space-8); flex-wrap: nowrap; min-width: 0; max-width: 100%; }
+/* The title row keeps the menu button's height before the menus arrive, so a card never grows. */
+.heading { min-height: var(--md-target-min); }
 /* Pills shrink and clip before the menu does; the menu never leaves the row. */
 .pills { position: relative; display: inline-flex; align-items: center; gap: var(--md-space-4); flex: 0 1 auto; min-width: 0; overflow: hidden; }
 .phase { flex: none; }
