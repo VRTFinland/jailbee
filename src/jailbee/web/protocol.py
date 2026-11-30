@@ -49,6 +49,7 @@ from jailbee.state_service.protocol import UserNotification
 # 28 adds the open_agent_session request (New session, Resume) and
 #    TranscriptView.awaiting_transcript.
 # 29 groups repository menus too: a group may name the ``section`` it sits in.
+# 30 adds the front page's host status bar (``FrontPageView.host``).
 PROTOCOL_VERSION = 30
 
 CLOSE_UNAUTHORIZED = 4001
@@ -757,6 +758,29 @@ class ContainerFilterRows(BaseModel):
     aggregate: QuietAggregate
 
 
+class HostSegment(BaseModel):
+    """One figure of the host bar, classified with the terminal dashboard's thresholds."""
+
+    model_config = ConfigDict(frozen=True)
+    kind: Literal["mem", "swap", "load", "pool", "root"]
+    label: str
+    """``Mem``, ``Swap``, ``Load``, a pool's name (``Pool`` when there is one) or ``/``."""
+    text: str
+    """The figure as the terminal shows it: ``3.2G/15.6G``, or the load with the CPU count."""
+    short: str
+    """The collapsed phone form: a percentage, or the bare load."""
+    fraction: float | None = None
+    """Used share of the bar, 0 to 1; None for the load."""
+    level: Literal["ok", "warn", "crit"]
+
+
+class HostStatus(BaseModel):
+    """The host's memory, swap, load and disk figures, in the terminal bar's order."""
+
+    model_config = ConfigDict(frozen=True)
+    segments: list[HostSegment]
+
+
 class FrontPageView(BaseModel):
     """The whole front page, sent in full on every snapshot."""
 
@@ -766,6 +790,8 @@ class FrontPageView(BaseModel):
     columns: list[ColumnHead]
     repos: list[RepoRow]
     filters: dict[Literal["running", "active"], ContainerFilterRows] = Field(default_factory=dict)
+    host: HostStatus | None = None
+    """None when the state service could not read the host."""
 
 
 class ServerHello(_Message):

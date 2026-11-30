@@ -52,6 +52,18 @@ function setup(refreshMs = 60_000, openSettings = vi.fn()) {
 }
 
 describe("FrontPage", () => {
+    it("shows the host bar above the repositories only when the server sends host status", async () => {
+        const {wrapper, push} = setup()
+        expect(wrapper.find(".host-bar").exists()).toBe(false)
+        push({...viewWith("alpha-1", 2), host: {segments: [{kind: "mem", label: "Mem", text: "1.0G/2.0G", short: "50%", fraction: 0.5, level: "crit"}]}})
+        await nextTick()
+        expect(wrapper.get(".host-bar [data-kind='mem']").attributes("data-level")).toBe("crit")
+        push(viewWith("alpha-1", 3))
+        await nextTick()
+        expect(wrapper.find(".host-bar").exists()).toBe(false)
+        wrapper.unmount()
+    })
+
     it.each(['shift', 'ctrl', 'long'] as const)('starts selection by %s, toggles, selects visible ranges, runs a bulk verb and resets', async gesture => {
         updateSettings({containerFilter: 'all'})
         const {wrapper, push, send, message} = setup()

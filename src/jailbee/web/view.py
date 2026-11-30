@@ -22,6 +22,7 @@ from jailbee.dashboard.columns import default_columns, nonempty_columns, visible
 from jailbee.dashboard.fork_tree import fork_layout
 from jailbee.dashboard.format import RECENT_IDLE, row_phase
 from jailbee.dashboard.sorting import DEFAULT_SORT, sort_groups
+from jailbee.dashboard.system_bar import host_segments
 from jailbee.dashboard.visibility import filter_repo_groups, visible_repo_groups
 from jailbee.lifecycle import (
     _parse_cpu_limit,
@@ -45,12 +46,15 @@ from jailbee.web.protocol import (
     ContainerRow,
     FrontPageView,
     HistorySample,
+    HostSegment,
+    HostStatus,
     LoadLevel,
     QuietAggregate,
     RepoRow,
 )
 
 if TYPE_CHECKING:
+    from jailbee.dashboard.system import SystemStatus
     from jailbee.git_status import GitStatus
     from jailbee.lifecycle import ContainerInfo
     from jailbee.remote_ssh.repo_scope import RemoteRepoScope
@@ -101,6 +105,7 @@ def front_page_view(snapshot: Snapshot, scope: RemoteRepoScope, now: datetime) -
             for visible in [{c.name for g in filtered.groups for c in g.containers}]
             for hidden in [[c for c in containers if c.name not in visible]]
         },
+        host=host_status(snapshot.system),
         repos=[
             RepoRow(
                 prefix=group.prefix,
@@ -118,6 +123,46 @@ def front_page_view(snapshot: Snapshot, scope: RemoteRepoScope, now: datetime) -
             for group in groups
         ],
     )
+
+
+def host_status(system: SystemStatus | None) -> HostStatus | None:
+    """The host bar's figures; the terminal bar's segments and thresholds, classified here."""
+    if system is None:
+        return None
+    segments: list[HostSegment] = []
+    for seg in host_segments(system):
+        if seg.compact_only:
+            if system.load is not None:
+                segments.append(
+                    HostSegment(
+                        kind="load",
+                        label="Load",
+                        text=f"{seg.numbers.strip()} / {system.load.cpus} CPU",
+                        short=seg.numbers.strip(),
+                        level=seg.lvl,
+                    )
+                )
+            continue
+        kind: Literal["mem", "swap", "pool", "root"] = (
+            "mem"
+            if seg.label == "Mem"
+            else "swap"
+            if seg.label == "Swap"
+            else "root"
+            if seg.label == "/"
+            else "pool"
+        )
+        segments.append(
+            HostSegment(
+                kind=kind,
+                label=seg.label,
+                text=seg.numbers,
+                short=seg.short,
+                fraction=min(1.0, max(0.0, seg.used)),
+                level=seg.lvl,
+            )
+        )
+    return HostStatus(segments=segments) if segments else None
 
 
 def _child_relation(

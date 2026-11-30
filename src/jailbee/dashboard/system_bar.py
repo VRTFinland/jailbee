@@ -17,6 +17,7 @@ swap. The bare fixed-width load figure follows memory and swap.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Literal
 
 from rich.text import Text
 
@@ -37,7 +38,7 @@ class _Segment:
     used: float  # fraction of the bar drawn in the level colour
     numbers: str
     short: str  # numbers when the bar is dropped and the segment is compact
-    lvl: str
+    lvl: Literal["ok", "warn", "crit"]
     compact_only: bool = False
 
 
@@ -129,6 +130,12 @@ def _segments(status: SystemStatus) -> tuple[list[_Segment], _Segment | None]:
         segs.append(_disk_segment(pool.name if many else "Pool", pool.disk))
     root = _disk_segment("/", status.root) if status.root is not None else None
     return segs, root
+
+
+def host_segments(status: SystemStatus) -> list[_Segment]:
+    """Every segment of the line in order (root last); the load one is `compact_only`."""
+    segs, root = _segments(status)
+    return segs if root is None else [*segs, root]
 
 
 def _numbers_style(seg: _Segment) -> str:

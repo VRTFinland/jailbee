@@ -180,12 +180,29 @@ export interface ContainerFilterRows {
     aggregate?: {hidden_repositories: number; quiet_containers: number; stopped: number}
 }
 
+export type HostLevel = "ok" | "warn" | "crit"
+
+/** One figure of the host bar; `level` is classified by the server. */
+export interface HostSegment {
+    kind: "mem" | "swap" | "load" | "pool" | "root"
+    label: string
+    text: string
+    short: string
+    fraction: number | null
+    level: HostLevel
+}
+
+export interface HostStatus {
+    segments: HostSegment[]
+}
+
 export interface FrontPageView {
     seq: number
     gathered_at: string
     columns: ColumnHead[]
     repos: RepoRow[]
     filters?: Partial<Record<Exclude<ContainerFilter, "all">, ContainerFilterRows>>
+    host?: HostStatus | null
 }
 
 export interface UploadSettings { enabled: boolean; max_file_mib: number; max_files: number; max_request_mib: number }
