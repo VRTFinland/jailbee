@@ -118,7 +118,7 @@ def test_load_global_config_passes_through_overlay_keys(tmp_path):
         yaml.safe_dump(
             {
                 "gpg": {"enabled": True},
-                "chrome": {"enabled": True, "url": "https://example.com"},
+                "browsers": {"chrome": {"enabled": True, "url": "https://example.com"}},
                 "egress_allow": ["api.anthropic.com:443"],
             }
         )
@@ -221,11 +221,11 @@ def test_load_global_config_recovers_from_an_unknown_column_name(tmp_path):
 
 def test_load_global_config_recovers_from_an_empty_fields_list(tmp_path):
     path = tmp_path / "global.yaml"
-    path.write_text("dashboard:\n  fields: []\n")
+    path.write_text("ls:\n  fields: []\n")
 
     gcfg, warnings = load_global_config(path)
 
-    assert gcfg.dashboard.fields is None
+    assert gcfg.ls.fields is None
     assert any("empty" in w for w in warnings)
 
 
@@ -253,48 +253,12 @@ def test_load_global_config_recovers_when_every_name_was_invalid(tmp_path):
 
 def test_load_global_config_accepts_valid_column_blocks(tmp_path):
     path = tmp_path / "global.yaml"
-    path.write_text("ls:\n  fields: [name, local_diff]\ndashboard:\n  hide: [ip]\n")
+    path.write_text("ls:\n  fields: [name, local_diff]\ndashboard:\n  mouse: false\n")
 
     gcfg, warnings = load_global_config(path)
 
     assert gcfg.ls.fields == ["name", "local_diff"]
     assert warnings == []
-
-
-def test_dashboard_auto_hide_still_loads_and_is_reported_deprecated(tmp_path):
-    """1.6.0 shipped `auto_hide.hide_first`; a config that sets it must keep
-    loading, and `config validate` must say it no longer does anything."""
-    from jailbee.global_config import global_config_issues
-
-    path = tmp_path / "global.yaml"
-    path.write_text("dashboard:\n  auto_hide:\n    hide_first: [doing, ip]\n")
-
-    gcfg, warnings = load_global_config(path)
-
-    assert gcfg.dashboard.auto_hide.hide_first == ["doing", "ip"]
-    assert warnings == []
-    issues = global_config_issues(path)
-    assert any("auto_hide" in i and "deprecated" in i for i in issues)
-    assert not any("dashboard.fields/hide" in i for i in issues)
-
-
-def test_dashboard_auto_hide_keeps_legacy_seed_defaults(tmp_path):
-    path = tmp_path / "global.yaml"
-    path.write_text("dashboard:\n  auto_hide:\n    hide_first: [doing]\n")
-
-    gcfg, _ = load_global_config(path)
-
-    assert gcfg.dashboard.hide == ["repo", "full_name", "git_status", "created", "ttl"]
-    assert gcfg.dashboard.fields is None
-
-
-def test_dashboard_explicit_empty_hide_still_overrides_seed_defaults(tmp_path):
-    path = tmp_path / "global.yaml"
-    path.write_text("dashboard:\n  hide: []\n  auto_hide:\n    hide_first: [doing]\n")
-
-    gcfg, _ = load_global_config(path)
-
-    assert gcfg.dashboard.hide == []
 
 
 def test_default_global_config_does_not_rebuild_column_specs(tmp_path, mocker):
@@ -307,37 +271,8 @@ def test_default_global_config_does_not_rebuild_column_specs(tmp_path, mocker):
 
     gcfg, warnings = load_global_config(path)
 
-    assert gcfg.dashboard.fields is None
+    assert gcfg.ls.fields is None
     assert warnings == []
-
-
-def test_dashboard_auto_hide_names_are_no_longer_checked(tmp_path):
-    path = tmp_path / "global.yaml"
-    path.write_text("dashboard:\n  auto_hide:\n    hide_first: [ip, bogus, ip]\n")
-
-    gcfg, warnings = load_global_config(path)
-
-    assert gcfg.dashboard.auto_hide.hide_first == ["ip", "bogus", "ip"]
-    assert warnings == []
-
-
-def test_dashboard_without_auto_hide_reports_no_auto_hide_deprecation(tmp_path):
-    from jailbee.global_config import global_config_issues
-
-    path = tmp_path / "global.yaml"
-    path.write_text("dashboard:\n  refresh:\n    interval: 5\n")
-
-    assert not any("auto_hide" in i for i in global_config_issues(path))
-
-
-def test_fields_hide_notice_no_longer_says_auto_hide_is_active(tmp_path):
-    from jailbee.global_config import global_config_issues
-
-    path = tmp_path / "global.yaml"
-    path.write_text("dashboard:\n  hide: [mem]\n")
-
-    notice = next(i for i in global_config_issues(path) if "fields/hide" in i)
-    assert "remains active" not in notice
 
 
 def test_global_config_issues_reports_an_unknown_column_name(tmp_path):
@@ -407,47 +342,6 @@ def test_global_config_parses_credentials(tmp_path):
     assert notices.active() == ()
 
 
-def test_global_config_parses_legacy_claude_credentials(tmp_path):
-    from jailbee import notices
-    from jailbee.global_config import load_global_config
-
-    path = tmp_path / "global.yaml"
-    path.write_text(
-        "claude_credentials:\n  group: work\n  repos:\n    side: personal\n    solo: null\n"
-    )
-
-    gcfg, warnings = load_global_config(path)
-
-    assert warnings == []
-    assert gcfg.credentials.group == "work"
-    assert gcfg.credentials.repos == {"side": "personal", "solo": None}
-    active = notices.active()
-    assert len(active) == 1
-    assert active[0].key == "legacy-credentials-block"
-    assert any("credentials" in line for line in active[0].lines)
-
-
-def test_validate_global_raw_stays_silent_with_emit_hint_false(tmp_path):
-    """The editor's save handler calls this synchronously while the full-screen
-    `Application` is live, so `emit_hint=False` must suppress the legacy
-    `claude_credentials:` notice even though the fold still happens.
-
-    Pins the editor-silence guarantee the `emit_hint` parameter exists for; the
-    chrome twin lives in `tests/test_config_browsers.py`.
-    """
-    from jailbee import notices
-    from jailbee.global_config import validate_global_raw
-
-    gcfg = validate_global_raw(
-        {"claude_credentials": {"group": "work"}},
-        tmp_path / "global.yaml",
-        emit_hint=False,
-    )
-
-    assert gcfg.credentials.group == "work"
-    assert notices.active() == ()
-
-
 def test_credentials_is_a_host_level_key():
     """It must never reach the Config layer's `deep_merge`: `Config` has
     `extra='forbid'` and no such field, so an unsplit key would make every
@@ -455,7 +349,6 @@ def test_credentials_is_a_host_level_key():
     from jailbee.config import _HOST_LEVEL_KEYS, _split_host_keys
 
     assert "credentials" in _HOST_LEVEL_KEYS
-    assert "claude_credentials" in _HOST_LEVEL_KEYS
     assert "agent_instructions" in _HOST_LEVEL_KEYS
     host, config_level = _split_host_keys(
         {"credentials": {"group": "work"}, "agent_instructions": False, "gpg": {}}

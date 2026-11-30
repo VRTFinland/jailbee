@@ -434,7 +434,7 @@ class DismissedNotice(SQLModel, table=True):
       fingerprint is the highest firing note's version rather than the version
       of jailbee that happened to be running.
     - **Deprecation notices.** `scope` is the config file the notice names,
-      `key` is the notice id (`legacy-config-dir`, `legacy-chrome-block`), and
+      `key` is the notice id (e.g. `legacy-per-repo-map`), and
       `fingerprint` is ``""``. Such a notice never grows a new reason on its
       own, so its identity *is* ``(scope, key)`` and the dismissal holds until
       the config changes.

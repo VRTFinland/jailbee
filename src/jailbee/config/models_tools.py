@@ -378,11 +378,7 @@ class BrowsersConfig(BaseModel):
     def effective_url(self, name: str) -> str | None:
         """The URL browser `name` launches with, or `None` for a bare launch.
 
-        A browser's own `url` wins over the shared `browsers.url`. That
-        precedence also settles the legacy `chrome:` block, whose `url`
-        `loader.resolve_browsers_raw` folds to `browsers.chrome.url`: a host
-        that has not migrated its `global.yaml` keeps the URL it configured
-        even after someone adds a shared one.
+        A browser's own `url` wins over the shared `browsers.url`.
 
         Resolved on read rather than backfilled at load time because the
         loaded `Config` is read-only, and because `config edit` must keep
@@ -401,12 +397,6 @@ class BrowsersConfig(BaseModel):
     @classmethod
     def _default_firefox_source(cls, v: object) -> object:
         return _backfill_firefox_default_source(v)
-
-
-# Kept as a name so `from jailbee.config import ChromeConfig` keeps working
-# while `chrome:` is still an accepted alias. Retire in 2.0.0 together with
-# the alias itself (see `loader.resolve_browsers_raw`).
-ChromeConfig = BrowserConfig
 
 
 class TerminalKittyConfig(BaseModel):

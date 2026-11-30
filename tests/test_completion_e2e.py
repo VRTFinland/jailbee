@@ -125,20 +125,23 @@ def test_a_completion_run_writes_nothing_but_candidates(tmp_path, monkeypatch, m
     Stdout *is* the completion protocol — bash reads it inside
     ``COMPREPLY=( $(...) )`` — so any advisory a completer's own work happens
     to print becomes a bogus candidate, and anything on stderr is painted
-    straight over the half-typed command line. This drives the cheapest real
-    trigger: a repo still on the pre-1.0 ``.gie/`` directory, whose
-    ``paths._warn_legacy_config_dir`` fires inside ``completion._load()``.
+    straight over the half-typed command line. This drives a cheap real
+    trigger: a host-local file holding ``github.token`` with loose permissions,
+    whose warning fires inside ``completion._load()``.
 
     Deliberately end-to-end rather than a direct call: the point is that the
     process a shell actually spawns stays quiet, not that one function does.
     """
-    from jailbee import paths
+    from jailbee.config.local_layer import local_config_path
 
     repo = tmp_path / "legacy"
-    (repo / ".gie").mkdir(parents=True)
-    (repo / ".gie" / "config.yaml").write_text("{}\n")
+    (repo / ".jailbee").mkdir(parents=True)
+    (repo / ".jailbee" / "config.yaml").write_text("{}\n")
+    local = local_config_path("legacy")
+    local.parent.mkdir(parents=True, exist_ok=True)
+    local.write_text("github:\n  token: ghp_example\n")
+    local.chmod(0o644)
     monkeypatch.chdir(repo)
-    paths._warn_legacy_config_dir.cache_clear()
 
     incus = mocker.MagicMock()
     incus.list_containers.return_value = [

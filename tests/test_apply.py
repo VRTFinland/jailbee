@@ -515,7 +515,7 @@ def test_run_apply_survives_a_polluted_pool_root(
     from jailbee.global_config import GlobalConfig
     from jailbee.pool import pools_for
 
-    cfg = make_cfg(tmp_path, shared_dir=tmp_path / "shared", chrome={"enabled": True})
+    cfg = make_cfg(tmp_path, shared_dir=tmp_path / "shared", browsers={"chrome": {"enabled": True}})
     pools = pools_for(cfg)
     assert pools, "test needs at least one pool to pollute"
     # Loose content *and* an existing slot-0: ensure_pool_dirs refuses to

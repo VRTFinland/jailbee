@@ -201,14 +201,13 @@ def render_template(repo_root: Path) -> str:
 
 
 def write_template(repo_root: Path, *, force: bool = False) -> Path:
-    """Write .jailbee/config.yaml (or the repo's existing .gie/) under
-    repo_root. Returns the written path.
+    """Write .jailbee/config.yaml under repo_root. Returns the written path.
 
     Raises FileExistsError if the file already exists and force=False.
     """
-    from jailbee.paths import repo_config_dir_name
+    from jailbee.paths import REPO_CONFIG_DIR
 
-    cfg_dir = repo_root / repo_config_dir_name(repo_root)
+    cfg_dir = repo_root / REPO_CONFIG_DIR
     cfg_dir.mkdir(parents=True, exist_ok=True)
     cfg_path = cfg_dir / "config.yaml"
 

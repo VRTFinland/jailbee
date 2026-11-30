@@ -166,28 +166,6 @@ def test_config_validate_keeps_bracketed_text_in_a_validator_message(tmp_path) -
     assert "[a-z0-9][a-z0-9-]*" in result.stderr
 
 
-def test_config_validate_keeps_the_step_name_in_a_deprecation_warning(tmp_path) -> None:
-    """The runtime-issue list has the same bracket hazard as the fatal path.
-
-    `validate_runtime` names the offender in brackets —
-    `autostart.on_create[legacy].network`. Printed through `warn`, Rich reads
-    that as a style tag and deletes it, leaving
-    "autostart.on_create.network is deprecated" — which in a trigger holding
-    several steps points at none of them. `warn_plain` is what keeps it.
-    """
-    repo = _setup_repo_with_columns(
-        tmp_path,
-        "autostart:\n  on_create:\n    - name: legacy\n      run: echo hi\n      network: loose\n",
-    )
-
-    result = CliRunner().invoke(
-        app, ["config", "validate", "--config", str(repo / ".jailbee" / "config.yaml")]
-    )
-
-    assert result.exit_code == 2, result.stdout
-    assert "autostart.on_create[legacy].network is deprecated" in result.stdout
-
-
 def test_config_validate_fails_on_a_repo_column_typo(tmp_path) -> None:
     """The repo-layer mirror of `test_config_validate_fails_on_a_global_column_typo`:
     ordinary loading (`load_config`) now recovers from a typo in a repo's
@@ -219,7 +197,7 @@ def test_config_validate_fails_on_a_repo_empty_fields_list(tmp_path) -> None:
 
 
 def test_config_validate_fails_on_a_repo_duplicated_field(tmp_path) -> None:
-    repo = _setup_repo_with_columns(tmp_path, "dashboard:\n  fields: [name, state, name]\n")
+    repo = _setup_repo_with_columns(tmp_path, "ls:\n  fields: [name, state, name]\n")
 
     result = CliRunner().invoke(
         app, ["config", "validate", "--config", str(repo / ".jailbee" / "config.yaml")]
@@ -866,7 +844,7 @@ def test_ls_default_filters_to_own_repo(mocker, tmp_path):
 
 
 def _setup_repo_with_columns(tmp_path, yaml_body: str, name="myrepo"):
-    """A repo whose .gie/config.yaml carries an `ls:` / `dashboard:` block."""
+    """A repo whose .jailbee/config.yaml carries an `ls:` block."""
     repo = tmp_path / name
     (repo / ".git").mkdir(parents=True)
     (repo / ".jailbee").mkdir()
@@ -1117,84 +1095,6 @@ def test_ls_renders_the_canonical_group_field_name(mocker, tmp_path):
     from jailbee.cli import app
 
     repo = _setup_repo_with_columns(tmp_path, "ls:\n  fields: [name, group]\n")
-    mocker.patch(
-        "jailbee.cli._resolve_config_path",
-        return_value=repo / ".jailbee" / "config.yaml",
-    )
-    _one_container_with_group(mocker)
-
-    result = CliRunner().invoke(app, ["ls"], env={"COLUMNS": "200"})
-
-    assert result.exit_code == 0, result.stdout
-    assert "GROUP" in result.stdout
-
-
-def test_ls_normalizes_a_configured_claude_field_alias(mocker, tmp_path):
-    """A `ls.fields` block still spelling the Claude-era short alias resolves."""
-    from typer.testing import CliRunner
-
-    from jailbee.cli import app
-
-    repo = _setup_repo_with_columns(tmp_path, "ls:\n  fields: [name, claude]\n")
-    mocker.patch(
-        "jailbee.cli._resolve_config_path",
-        return_value=repo / ".jailbee" / "config.yaml",
-    )
-    _one_container_with_group(mocker)
-
-    result = CliRunner().invoke(app, ["ls"], env={"COLUMNS": "200"})
-
-    assert result.exit_code == 0, result.stdout
-    assert "GROUP" in result.stdout
-
-
-def test_ls_normalizes_the_shipped_claude_group_alias_in_hide(mocker, tmp_path):
-    from typer.testing import CliRunner
-
-    from jailbee.cli import app
-
-    repo = _setup_repo_with_columns(tmp_path, "ls:\n  hide: [claude_group]\n")
-    mocker.patch(
-        "jailbee.cli._resolve_config_path",
-        return_value=repo / ".jailbee" / "config.yaml",
-    )
-    _one_container_with_group(mocker)
-
-    result = CliRunner().invoke(app, ["ls"], env={"COLUMNS": "200"})
-
-    assert result.exit_code == 0, result.stdout
-    assert "GROUP" not in result.stdout
-    assert "NAME" in result.stdout
-
-
-def test_ls_fields_flag_normalizes_a_legacy_group_alias(mocker, tmp_path):
-    from typer.testing import CliRunner
-
-    from jailbee.cli import app
-
-    repo = _setup_repo_with_columns(tmp_path, "{}\n")
-    mocker.patch(
-        "jailbee.cli._resolve_config_path",
-        return_value=repo / ".jailbee" / "config.yaml",
-    )
-    _one_container_with_group(mocker)
-
-    result = CliRunner().invoke(
-        app, ["ls", "--fields", "name,claude_group"], env={"COLUMNS": "200"}
-    )
-
-    assert result.exit_code == 0, result.stdout
-    assert "GROUP" in result.stdout
-
-
-def test_ls_normalizes_a_global_ls_field_alias(mocker, tmp_path, monkeypatch):
-    """The global block is a second config layer; it normalizes the same way."""
-    from typer.testing import CliRunner
-
-    from jailbee.cli import app
-
-    _write_global_columns(tmp_path, monkeypatch, "ls:\n  fields: [name, claude]\n")
-    repo = _setup_repo_with_columns(tmp_path, "{}\n")
     mocker.patch(
         "jailbee.cli._resolve_config_path",
         return_value=repo / ".jailbee" / "config.yaml",
@@ -2735,7 +2635,7 @@ def test_new_cmd_attach_shell_flag_invokes_shell(tmp_path, mocker):
 
 
 def test_new_cmd_after_new_config_drives_attach(tmp_path, mocker):
-    """`after_new: tmux` in .gie/config.yaml attaches tmux without any flag."""
+    """`after_new: tmux` in .jailbee/config.yaml attaches tmux without any flag."""
     from typer.testing import CliRunner
 
     from jailbee.cli import app
@@ -3183,7 +3083,7 @@ def test_init_resolves_mirror_endpoint_and_calls_run_init(tmp_path, mocker):
 
 
 def _setup_repo_with_ide(tmp_path, ide_value: str | None):
-    """Build a repo whose .gie/config.yaml sets jetbrains.ide: <value>.
+    """Build a repo whose .jailbee/config.yaml sets jetbrains.ide: <value>.
 
     Forces ``jetbrains.enabled: true`` so the ide CLI command isn't
     short-circuited by the master-switch default (`false`).
@@ -3331,9 +3231,9 @@ def _setup_repo_with_chrome_url(tmp_path, chrome_url: str | None):
     (repo / ".git").mkdir(parents=True)
     (repo / ".jailbee").mkdir()
     if chrome_url is None:
-        body = "chrome:\n  enabled: true\n"
+        body = "browsers:\n  chrome:\n    enabled: true\n"
     else:
-        body = f"chrome:\n  enabled: true\n  url: {chrome_url}\n"
+        body = f"browsers:\n  chrome:\n    enabled: true\n    url: {chrome_url}\n"
     (repo / ".jailbee" / "config.yaml").write_text(body)
     return repo
 
@@ -3395,7 +3295,7 @@ def test_chrome_cmd_errors_when_chrome_disabled(tmp_path, mocker):
     repo = tmp_path / "myrepo"
     (repo / ".git").mkdir(parents=True)
     (repo / ".jailbee").mkdir()
-    (repo / ".jailbee" / "config.yaml").write_text("chrome:\n  enabled: false\n")
+    (repo / ".jailbee" / "config.yaml").write_text("browsers:\n  chrome:\n    enabled: false\n")
     mocker.patch(
         "jailbee.cli._resolve_config_path",
         return_value=repo / ".jailbee" / "config.yaml",
@@ -8891,9 +8791,10 @@ def _stub_preflight(mocker, cfg, *, branch_autostart=None, deviation=None):
 
 def _mount_step_autostart(mount="aws"):
     """An autostart whose step attaches a host mount — always gated."""
-    from jailbee.config import Autostart, AutostartStep
+    from jailbee.config import Autostart, AutostartStage, AutostartStep
 
-    return Autostart(on_create=[AutostartStep(name="seed", run="./s", mounts=[mount])])
+    step = AutostartStep(name="seed", run="./s")
+    return Autostart(on_create=[AutostartStage(stage="seed", mounts=[mount], steps=[step])])
 
 
 def _background_new_env(make_cfg, tmp_path, monkeypatch, mocker):
@@ -9011,14 +8912,20 @@ def test_new_background_does_not_ask_about_a_trusted_network_widening(
     from typer.testing import CliRunner
 
     from jailbee.cli import app
-    from jailbee.config import Autostart, AutostartStep
+    from jailbee.config import Autostart, AutostartStage, AutostartStep
 
     cfg, popen_mock = _background_new_env(make_cfg, tmp_path, monkeypatch, mocker)
     _stub_preflight(
         mocker,
         cfg,
         branch_autostart=Autostart(
-            on_start=[AutostartStep(name="warmup", run="./w", network="loose")]
+            on_start=[
+                AutostartStage(
+                    stage="warmup",
+                    network="loose",
+                    steps=[AutostartStep(name="warmup", run="./w")],
+                )
+            ]
         ),
     )
     confirm = mocker.patch("jailbee.tui.default_confirm", return_value=False)

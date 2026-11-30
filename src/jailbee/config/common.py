@@ -28,19 +28,17 @@ CONTAINER_USERNAME = "dev"
 # ambiguity by treating it as host-level at the global file, and only
 # accepting the Config-level shape at the repo file.
 #
-# `ls` and `dashboard` are here for a different reason: they exist in both
-# schemas with the *same* shape and are merged field-by-field by
-# `Config._effective_columns` (repo block over global block), exactly like
+# `ls` is here for a different reason: it exists in both schemas with the
+# *same* shape and is merged field-by-field by `Config._effective_columns`
+# (repo block over global block), exactly like
 # `loose_auto_revert`. Letting them through to `deep_merge` as well would
 # apply the list rule to `fields`/`hide` — which *appends* a non-empty
 # overlay — so a global `fields: [name, state]` plus a repo
 # `fields: [name, ip]` produced `[name, state, name, ip]` and rendered NAME
 # twice. Splitting them out keeps `Config._effective_columns` the single
-# merge mechanism for this shape. `dashboard` stays in this set even though
-# the `dashboard:` block itself is deprecated (see
-# `Config.validate_runtime`/`global_config.global_config_issues`): the key
-# is still validated on both layers, and a repo-level block would hit the
-# same list-append bug if it were ever let through to `deep_merge`.
+# merge mechanism for this shape. `dashboard` is host-level for the same
+# reason as `remote`: it holds the host's dashboard settings (refresh,
+# notifications, mouse); its old column keys are retired (`config.retired`).
 #
 # Note `loose_auto_revert` / `mount_auto_revert` are *not* in this set even
 # though they have the same "merged field-by-field, not through deep_merge"
@@ -49,7 +47,7 @@ CONTAINER_USERNAME = "dev"
 # because every policy field is a scalar, so `deep_merge`'s append-a-list
 # behaviour never triggers. Adding a list field to either policy would
 # reintroduce the exact append bug.
-# `ls`/`dashboard` were split out to avoid, and would need the same
+# `ls` was split out to avoid, and would need the same
 # treatment (its own merge method, kept out of `deep_merge`).
 #
 # `agents` deliberately stays OUT of this set. It is a mapping keyed by agent
@@ -57,7 +55,7 @@ CONTAINER_USERNAME = "dev"
 # a repo layer adjusting one field of a globally-defined agent merges cleanly.
 # Its one list-valued field, `egress_allow`, *wants* the append behaviour: a
 # repo adding a single host to a global agent is the intended use. Don't
-# "fix" the apparent asymmetry with `ls`/`dashboard` by adding it here.
+# "fix" the apparent asymmetry with `ls` by adding it here.
 #
 # `apps` also stays OUT of this set, and for the same reason as `agents` — it
 # is a mapping keyed by app name, so a repo layer adjusting one field of a
@@ -69,12 +67,10 @@ CONTAINER_USERNAME = "dev"
 # is `loader.load_config_from_layers`. Do not "simplify" that call site back
 # into the plain `deep_merge`.
 #
-# `credentials` (and its legacy spelling `claude_credentials`) is host-level
-# because it must never reach the Config layer: a group name in a committed
-# `.jailbee/config.yaml` would apply to every teammate. `normalize_credentials_key`
-# folds the legacy spelling into `credentials` before `_split_host_keys` runs,
-# and it is resolved to `Config.credential_group` on the load path instead of
-# being merged.
+# `credentials` is host-level because it must never reach the Config layer: a
+# group name in a committed `.jailbee/config.yaml` would apply to every
+# teammate. It is resolved to `Config.credential_group` on the load path
+# instead of being merged.
 #
 # `scratch` is here for a load-breaking reason, not a tidiness one: this set
 # routes a key to `GlobalConfig` *instead of* the `deep_merge` layer. Left
@@ -87,7 +83,6 @@ _HOST_LEVEL_KEYS: frozenset[str] = frozenset(
         "ls",
         "dashboard",
         "credentials",
-        "claude_credentials",
         "scratch",
         "config_edit",
         "update_check",
@@ -132,91 +127,6 @@ def service_storage_pool_from_raw(global_raw: dict[str, object]) -> str | None:
     defaults = global_raw.get("defaults")
     pool = defaults.get("storage_pool") if isinstance(defaults, dict) else None
     return pool if isinstance(pool, str) and pool else None
-
-
-def normalize_credentials_key(
-    raw: dict[str, object],
-    origin: str,
-) -> tuple[dict[str, object], bool]:
-    """Fold the legacy `claude_credentials` key into `credentials`.
-
-    Returns `(normalized, folded)`. A raw mapping carrying both spellings is
-    an error rather than a precedence question: guessing which block wins could
-    silently point a repo at the wrong login, so the user is asked to remove
-    one. `origin` names the file the mapping came from in that message.
-
-    A pure fold: the deprecation notice belongs to the caller, which knows
-    whether it is on a real load path or inside the editor's save handler.
-    """
-    if "credentials" in raw and "claude_credentials" in raw:
-        raise ConfigError(
-            f"Both `credentials` and deprecated `claude_credentials` are set in {origin}; "
-            "remove the old key instead of making jailbee choose."
-        )
-    if "claude_credentials" not in raw:
-        return raw, False
-    out = dict(raw)
-    out["credentials"] = out.pop("claude_credentials")
-    return out, True
-
-
-REMOTE_SSH_LEGACY_KEYS: tuple[tuple[str, ...], ...] = (("remote", "ssh", "shell"),)
-"""Raw paths of the 1.6.0 `remote.ssh` spellings renamed to `console`."""
-
-
-def normalize_remote_ssh_keys(
-    raw: dict[str, object], origin: str
-) -> tuple[dict[str, object], bool]:
-    """Fold 1.6.0's `remote.ssh.shell` / `default_entrypoint: shell` into `console`.
-
-    The sibling of `normalize_credentials_key`, and pure for the same reason:
-    the notice belongs to the caller. Both spellings at once is an error, not a
-    precedence question. Returns a new mapping; `raw` is never mutated (the
-    editor's `LayerSet.global_raw` must stay byte-faithful).
-    """
-    remote = raw.get("remote")
-    ssh = remote.get("ssh") if isinstance(remote, dict) else None
-    if not isinstance(ssh, dict):
-        return raw, False
-    if "shell" in ssh and "console" in ssh:
-        raise ConfigError(
-            f"Both `remote.ssh.console` and deprecated `remote.ssh.shell` are set in "
-            f"{origin}; remove the old key instead of making jailbee choose."
-        )
-    new_ssh = dict(ssh)
-    folded = False
-    if "shell" in new_ssh:
-        new_ssh["console"] = new_ssh.pop("shell")
-        folded = True
-    if new_ssh.get("default_entrypoint") == "shell":
-        new_ssh["default_entrypoint"] = "console"
-        folded = True
-    if not folded:
-        return raw, False
-    assert isinstance(remote, dict)
-    return {**raw, "remote": {**remote, "ssh": new_ssh}}, True
-
-
-def normalize_remote_ssh_gui(raw: dict[str, object], origin: str) -> tuple[dict[str, object], bool]:
-    """Fold the pre-split `remote.ssh.gui` into `rdp` + `waypipe` (`fold_legacy_gui`).
-
-    `normalize_remote_ssh_keys`' sibling: pure, the notice belongs to the
-    caller, and ``raw`` is never mutated.
-    """
-    from jailbee.config.models_remote import fold_legacy_gui
-
-    remote = raw.get("remote")
-    ssh = remote.get("ssh") if isinstance(remote, dict) else None
-    if not isinstance(ssh, dict):
-        return raw, False
-    try:
-        new_ssh, folded = fold_legacy_gui(ssh, origin)
-    except ValueError as error:
-        raise ConfigError(str(error)) from error
-    if not folded:
-        return raw, False
-    assert isinstance(remote, dict)
-    return {**raw, "remote": {**remote, "ssh": new_ssh}}, True
 
 
 def _read_yaml_or_empty(path: Path) -> dict[str, object]:

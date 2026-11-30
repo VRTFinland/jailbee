@@ -550,8 +550,6 @@ def test_an_entry_of_a_nested_collection_takes_three_crumbs():
     assert [s.path for s in got.specs] == [
         ("autostart", "on_create", 0, "name"),
         ("autostart", "on_create", 0, "run"),
-        ("autostart", "on_create", 0, "network"),
-        ("autostart", "on_create", 0, "mounts"),
         ("autostart", "on_create", 0, "env"),
         ("autostart", "on_create", 0, "working_dir"),
         ("autostart", "on_create", 0, "background"),

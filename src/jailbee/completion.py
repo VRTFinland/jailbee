@@ -30,8 +30,7 @@ with "Shell complete not supported."), which dictates three rules:
   happens to print becomes a bogus candidate offered alongside the real ones,
   and stderr is painted straight over the half-typed command line. Neither is
   hypothetical: every completer that calls `_load` runs the full config
-  loader, which emits `tui.warn_plain` for a repo still on the pre-1.0
-  `.gie/` directory and `tui.hint` for a legacy `chrome:` block, and the
+  loader, which can emit `tui.hint` deprecation notices, and the
   modules behind the other completers (`lifecycle`, `pool`) print advisories
   of their own. Silencing them one call site at a time would be a standing
   invitation to regress, so `_completion_guard` discards both streams for the

@@ -23,7 +23,6 @@ from jailbee.config.common import (
     _split_host_keys,
     deep_merge,
     merge_apps_raw,
-    normalize_credentials_key,
 )
 from jailbee.config.errors import ConfigError, ConfigNotFoundError
 from jailbee.config.loader import (
@@ -39,7 +38,6 @@ from jailbee.config.loader import (
     load_repo_config,
     load_repo_config_unsanitized,
     resolve_agents_raw,
-    resolve_browsers_raw,
     scratch_repo_layer,
     synthesized_repo_layer,
 )
@@ -103,7 +101,6 @@ from jailbee.config.models_tools import (
     BrowserConfig,
     BrowsersConfig,
     BrowserSource,
-    ChromeConfig,
     GitConfig,
     GitUserConfig,
     GpgConfig,
@@ -151,7 +148,6 @@ __all__ = [
     "BrowserConfig",
     "BrowserSource",
     "BrowsersConfig",
-    "ChromeConfig",
     "ClaudeAgentConfig",
     "ColumnConfig",
     "Config",
@@ -206,11 +202,9 @@ __all__ = [
     "load_repo_config",
     "load_repo_config_unsanitized",
     "merge_apps_raw",
-    "normalize_credentials_key",
     "parse_duration_value",
     "parse_ttl",
     "resolve_agents_raw",
-    "resolve_browsers_raw",
     "resolve_kitty_terminfo_path",
     "sanitize_column_blocks",
     "scratch_repo_layer",

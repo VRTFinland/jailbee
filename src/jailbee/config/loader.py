@@ -22,11 +22,9 @@ from jailbee.config.common import (
     _split_host_keys,
     deep_merge,
     merge_apps_raw,
-    normalize_credentials_key,
     service_storage_pool_from_raw,
 )
 from jailbee.config.errors import ConfigError, ConfigNotFoundError
-from jailbee.config.legacy_pr import fold_legacy_pr_keys
 from jailbee.config.local_layer import (
     local_config_path,
     local_litellm_overlay,
@@ -58,15 +56,17 @@ from jailbee.config.models_orchestration import (
     build_view,
     peel_agents_runner,
 )
-from jailbee.config.retired import _check_agents_spelling, check_layers
+from jailbee.config.retired import (
+    _check_agents_spelling,
+    check_layers,
+    raise_retired,
+    repo_hits,
+)
 from jailbee.config.root import Config
-from jailbee.constants import LEGACY_REMOVAL_VERSION
 from jailbee.git import DEFAULT_REMOTE, detect_default_branch, detect_upstream_remote
-from jailbee.paths import REPO_CONFIG_DIRS, repo_config_path_warned, xdg_data_home
+from jailbee.paths import REPO_CONFIG_DIR, repo_config_path, xdg_data_home
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
-
     from jailbee.config.models_net import LocalCredentials
 
     # Runtime import would be a cycle: `global_config` imports from
@@ -243,10 +243,6 @@ def resolve_agents_raw(raw: dict[str, object]) -> dict[str, object]:
     """
     from jailbee.agent_presets import AGENT_PRESETS, claude_preset
 
-    # Backstop for the merged mapping: the load path folds each layer on its own
-    # first (`_fold_legacy_pr_layers`), which is what keeps a later layer's old
-    # spelling from losing to an earlier layer's `pr:`. Idempotent.
-    raw, _ = fold_legacy_pr_keys(raw)
     result = {k: _copy(v) for k, v in raw.items()}
     raw_agents = result.pop("agents", {})
     if not isinstance(raw_agents, dict):
@@ -303,187 +299,16 @@ def resolve_agents_raw(raw: dict[str, object]) -> dict[str, object]:
 
 
 @functools.cache
-def _warn_legacy_chrome_block(source: str) -> None:
-    """Print the legacy `chrome:` notice once per process, per source file.
-
-    One command loads the config many times, and each load folds the block
-    again. `jailbee new` is the worst case at three — the CLI's own
-    `_load_or_exit`, then `branch_config._baseline_autostart` and
-    `branch_config.load_branch_autostart`, the latter two building a whole
-    `Config` apiece through `load_config_from_text` — and it printed the
-    same sentence three times. The dashboard refresh loop reloads too.
-
-    Cached rather than flag-guarded so a fourth load added later stays quiet
-    by construction instead of re-arming that bug, and keyed on `source` —
-    like `paths._warn_legacy_config_dir` — because the notice names the file
-    to edit. Naming it matters for the same reason it does there: a
-    host-wide command (`jailbee account ls`, the dashboards) loads every
-    registered repo's config, so an unnamed notice sent the user looking in
-    the wrong file. Two files carrying a `chrome:` block therefore get a
-    line each: they are two edits, not one.
-
-    `tests/conftest.py` clears the cache between tests via the autouse
-    `_reset_deprecation_notices` fixture.
-
-    Routed through `notices.emit` rather than calling `hint` directly, which
-    is what makes it dismissible (`jb dismiss legacy-chrome-block`) and what
-    adds the footer saying so. `source` is the notice's scope, so two files
-    spelling `chrome:` stay two independent decisions — the same reason the
-    message names the file.
-    """
-    from jailbee.notices import Notice, emit
-
-    emit(
-        Notice(
-            key="legacy-chrome-block",
-            scope=source,
-            lines=(
-                f"`chrome:` in {source} is deprecated and moves to `browsers.chrome` — "
-                f"run `jailbee config migrate`, or see docs/config.md. It keeps "
-                f"working until {LEGACY_REMOVAL_VERSION}, "
-                "where it is removed.",
-            ),
-        )
-    )
-
-
-def _warn_legacy_chrome_layers(layers: Sequence[tuple[str, dict[str, object]]]) -> None:
-    """Emit `_warn_legacy_chrome_block` for each layer that still spells `chrome:`.
-
-    Lives here, at the one call site that still knows which file each key came
-    from, rather than inside `resolve_browsers_raw`: that function folds the
-    *merged* mapping, by which point the block's origin is gone. Keeping the
-    fold pure also means every non-loading caller of it — the config editor's
-    `layers.resolve`, `tests.conftest.make_cfg` — is quiet by construction
-    instead of by remembering to pass a suppression flag.
-    """
-    for label, raw in layers:
-        if isinstance(raw.get("chrome"), dict):
-            _warn_legacy_chrome_block(label)
-
-
-@functools.cache
 def _warn_insecure_perms(message: str) -> None:
     """Print a token-file permission warning once per process, per message.
 
-    Cached for the same reason as `_warn_legacy_chrome_block`: one command loads
+    Cached rather than flag-guarded: one command loads
     the config several times. The message names the file, so it is the key.
     `tests/conftest.py` clears the cache between tests.
     """
     from jailbee.tui import hint
 
     hint([message])
-
-
-@functools.cache
-def _warn_legacy_pr_keys(source: str) -> None:
-    """Print the `ai_pr_*` / `pr_prompt` notice once per process, per source file.
-
-    The sibling of `_warn_legacy_chrome_block`, cached and dismissible
-    (`jb dismiss legacy-pr-keys`) for the same reasons, and keyed on the file it
-    names. `tests/conftest.py` clears the cache between tests.
-    """
-    from jailbee.notices import Notice, emit
-
-    emit(
-        Notice(
-            key="legacy-pr-keys",
-            scope=source,
-            lines=(
-                f"`ai_pr_description`, `ai_pr_branch`, `ai_pr_model`, `ai_pr_timeout` and "
-                f"`pr_prompt` in {source} are deprecated and move to the `pr:` block "
-                f"(`ai_description`, `ai_branch`, `model`, `timeout`, `prompt`) — run "
-                f"`jailbee config migrate`, or see docs/config.md. They keep working "
-                f"until {LEGACY_REMOVAL_VERSION}, "
-                "where they are removed.",
-            ),
-        )
-    )
-
-
-def _fold_legacy_pr_layers(
-    layers: Sequence[tuple[str, dict[str, object]]], *, emit_hint: bool
-) -> list[dict[str, object]]:
-    """Fold each layer's legacy PR keys into its own `pr:`, warning per file.
-
-    Per layer, before the merge: folded after it, a repo's `ai_pr_timeout` would
-    lose to a `pr.timeout` the global layer set, though the repo is the more
-    specific of the two. The notice lives here for the reason
-    `_warn_legacy_chrome_layers` does — this is where the file is still known.
-    """
-    out: list[dict[str, object]] = []
-    for label, raw in layers:
-        folded, changed = fold_legacy_pr_keys(raw)
-        if changed and emit_hint:
-            _warn_legacy_pr_keys(label)
-        out.append(folded)
-    return out
-
-
-@functools.cache
-def _warn_legacy_credentials_block(source: str) -> None:
-    """Print the legacy `claude_credentials:` notice once per process, per source.
-
-    The sibling of `_warn_legacy_chrome_block`, for the same reasons: a command
-    loads the config many times, so the notice is `functools.cache`-guarded and
-    keyed on the file it names. Routed through `notices.emit`, which makes it
-    dismissible (`jb dismiss legacy-credentials-block`) and adds the footer
-    saying so; `source` is the notice's scope, so two files spelling the old
-    key stay two independent decisions.
-
-    `tests/conftest.py` clears the cache between tests.
-    """
-    from jailbee.notices import Notice, emit
-
-    emit(
-        Notice(
-            key="legacy-credentials-block",
-            scope=source,
-            lines=(
-                f"`claude_credentials` in {source} is deprecated and renamed to "
-                f"`credentials` — run `jailbee config migrate`, or see docs/config.md. "
-                "It keeps working until "
-                f"{LEGACY_REMOVAL_VERSION}, where it is removed.",
-            ),
-        )
-    )
-
-
-@functools.cache
-def _warn_legacy_remote_shell(source: str) -> None:
-    """Print the 1.6.0 `remote.ssh.shell` rename notice once per process, per source."""
-    from jailbee.notices import Notice, emit
-
-    emit(
-        Notice(
-            key="legacy-remote-ssh-shell",
-            scope=source,
-            lines=(
-                f"`remote.ssh.shell` (and `default_entrypoint: shell`) in {source} is "
-                "deprecated and renamed to `console` — run `jailbee config migrate`, "
-                f"or see docs/config.md. It keeps working until {LEGACY_REMOVAL_VERSION}.",
-            ),
-        )
-    )
-
-
-@functools.cache
-def _warn_legacy_remote_gui(source: str) -> None:
-    """Print the `remote.ssh.gui` split notice once per process, per source."""
-    from jailbee.notices import Notice, emit
-
-    emit(
-        Notice(
-            key="legacy-remote-ssh-gui",
-            scope=source,
-            lines=(
-                f"`remote.ssh.gui` in {source} is deprecated and split into "
-                "`remote.ssh.rdp` and `remote.ssh.waypipe` — run `jailbee config "
-                "migrate`, or see docs/config.md. It keeps working until "
-                f"{LEGACY_REMOVAL_VERSION}.",
-            ),
-        )
-    )
 
 
 @functools.cache
@@ -496,7 +321,7 @@ def _warn_legacy_per_repo_entry(
     lines = [
         f"`{key}.{prefix}` in {source} is deprecated — per-repo values move to "
         f"{local_path}. Run `jailbee config migrate` to move it. It keeps working "
-        f"until {LEGACY_REMOVAL_VERSION}.",
+        "until 2.0.0.",
     ]
     if conflict:
         lines.append(f"{local_path} also sets it, with a different value; that one wins.")
@@ -530,46 +355,11 @@ def _warn_per_repo_maps(
         _warn_legacy_per_repo_entry(global_from, "credentials.repos", prefix, local_path, conflict)
 
 
-def resolve_browsers_raw(raw: dict[str, object]) -> dict[str, object]:
-    """Fold a legacy top-level `chrome:` block into `browsers.chrome`.
-
-    `chrome:` was the only browser block through 1.2.x. Rather than the hard
-    `retired.py` error other renames got, it is accepted with a warning: it
-    lives in `~/.config/jailbee/global.yaml` on every host that ever enabled
-    Chrome, and a hard error there would break every command in every repo at
-    once. Retire in 2.0.0, alongside `.gie/config.yaml` — the two legacy
-    spellings share a removal so there is one break, not two, and the cost of
-    carrying this one is inert: with no `chrome:` key the function returns at
-    its first branch.
-
-    An explicit `browsers:` block wins, so a half-migrated config behaves the
-    way the newer spelling says. The legacy block predates `source:`, so it
-    resolves to `source: host` — the behaviour it has always had.
-
-    A pure fold: the deprecation notice belongs to whoever knows which *file*
-    spelled it the old way, and this function is handed the merged mapping,
-    where that is no longer knowable. `load_config_from_layers` emits it
-    per layer through `_warn_legacy_chrome_layers`; callers that only want
-    the fold — `config_edit.layers.resolve` on every editor reload,
-    `tests.conftest.make_cfg` — get silence without asking for it.
-    """
-    legacy = raw.get("chrome")
-    if not isinstance(legacy, dict):
-        return raw
-    merged = deep_merge({"source": "host", **legacy}, {})
-    browsers = raw.get("browsers")
-    overlay = browsers if isinstance(browsers, dict) else {}
-    result = {k: v for k, v in raw.items() if k != "chrome"}
-    result["browsers"] = deep_merge({"chrome": merged}, overlay)
-    return result
-
-
 def _build_config_from_dict(
     raw: dict[str, object],
     config_path: Path,
     *,
     origin: str | None = None,
-    repo_layer: bool = False,
     skip_git: bool = False,
 ) -> Config:
     """Validate a raw merged dict and populate computed Config fields.
@@ -585,10 +375,6 @@ def _build_config_from_dict(
     `origin` labels the source in error messages when it is not the file at
     `config_path` — a config layer synthesized from `global.yaml`'s
     `scratch.config` has no file of its own.
-
-    Emits no deprecation notice for the `chrome:` fold: by the time a mapping
-    reaches here the layers are merged, so the file to name is unknowable —
-    see `_warn_legacy_chrome_layers`, which runs one level up.
     """
     from jailbee.config.models_agents import AgentModelGuidance
 
@@ -603,9 +389,8 @@ def _build_config_from_dict(
         raw = resolve_agents_raw(raw)
     except (ConfigError, ValidationError) as e:
         raise ConfigError(f"Config validation failed in {label}:\n{e}") from e
-    raw = resolve_browsers_raw(raw)
     try:
-        cfg = Config.model_validate(raw, context={"repo_layer": repo_layer})
+        cfg = Config.model_validate(raw)
     except ValidationError as e:
         raise ConfigError(f"Config validation failed in {label}:\n{e}") from e
 
@@ -725,13 +510,13 @@ def _build_config_from_dict(
 
 def load_config_unsanitized(path: Path) -> Config:
     """Load and validate the per-repo YAML config from disk, without
-    recovering from an `ls:`/`dashboard:` column-block problem.
+    recovering from an `ls:` column-block problem.
 
     Layering rules: scalars override, lists append (`[]` resets), dicts
     deep-merge. See deep_merge() and docs/config.md for details.
 
     This is the raw builder: an unknown/duplicate/empty column name in
-    `cfg.ls`/`cfg.dashboard` survives untouched, exactly as the YAML wrote
+    `cfg.ls` survives untouched, exactly as the YAML wrote
     it. `load_config` (the loader almost everyone should use) wraps this
     with `sanitize_column_blocks`, mirroring the global layer's
     `_load_unsanitized` / `load_global_config` split. `jailbee config validate`
@@ -796,7 +581,6 @@ def load_config_from_layers(
     emit_hint: bool = True,
     local_raw: dict[str, object] | None = None,
     local_origin: str | None = None,
-    repo_layer: bool = False,
     skip_git: bool = False,
 ) -> Config:
     """Build a validated `Config` from two already-parsed raw layers.
@@ -812,14 +596,13 @@ def load_config_from_layers(
     `global_raw` is the whole `global.yaml` mapping, host-level keys
     included; the split is done here, exactly as the on-disk path does it.
 
-    `emit_hint` gates the legacy `chrome:` and `claude_credentials:` notices,
-    which are emitted here — the last point at which each key's source file is
-    still known. The default `True` is right for every real load: the CLI path
-    (`_load_config_from_repo_raw`) never overrides it, and each notice is
-    capped at one line per source file per process by
-    `_warn_legacy_chrome_block` / `_warn_legacy_credentials_block`, so a command
-    that loads the config several times (`jailbee new` loads it three times)
-    still prints it once. `config_edit.layers.validate` passes `False`: it
+    `emit_hint` gates the advisory notices emitted here — the last point at
+    which each key's source file is still known. The default `True` is right
+    for every real load: the CLI path (`_load_config_from_repo_raw`) never
+    overrides it, and each notice is capped at one line per source file per
+    process, so a command that loads the config several times (`jailbee new`
+    loads it three times) still prints it once. `config_edit.layers.validate`
+    passes `False`: it
     calls this function synchronously from the editor's save handler, while the
     full-screen `Application` is live, and `hint()` writes straight to a Rich
     stderr `Console` that bypasses prompt_toolkit — the same terminal-corruption
@@ -851,15 +634,7 @@ def load_config_from_layers(
         ),
         _derive_repo_root(path),
     )
-    global_raw, folded = normalize_credentials_key(global_raw, global_from)
-    if emit_hint and folded:
-        _warn_legacy_credentials_block(global_from)
     host_raw, global_for_merge = _split_host_keys(global_raw)
-    if emit_hint:
-        _warn_legacy_chrome_layers([(global_from, global_for_merge), (origin, repo_raw)])
-    global_for_merge, repo_raw = _fold_legacy_pr_layers(
-        [(global_from, global_for_merge), (origin, repo_raw)], emit_hint=emit_hint
-    )
     _check_agents_spelling(global_for_merge, repo_raw, default_global_config_path(), path)
     # `agents.default_runner` is not an agent: peel it off each layer before the merge.
     global_for_merge, global_runner = peel_agents_runner(global_for_merge, global_from)
@@ -883,12 +658,11 @@ def load_config_from_layers(
 
     # Host-only, for the same reason as `github`: a repo config is typically
     # committed, and a credential-group name applies to whoever holds the
-    # checkout. Both spellings of the block, and both the new and legacy names
-    # of the computed `Config` field, are banned: the field is declared, so
+    # checkout. The block, and both the new and legacy names of the computed
+    # `Config` field, are banned: the field is declared, so
     # YAML could set it and be overwritten silently.
     for banned in (
         "credentials",
-        "claude_credentials",
         "credential_group",
         "claude_credentials_dir",
     ):
@@ -943,9 +717,6 @@ def load_config_from_layers(
     local_overlay, local_runner = peel_agents_runner(local_overlay, local_from)
     local_litellm = local_litellm_overlay(local_raw, local_from)
     local_orch = local_orchestration_overlay(local_raw, local_from)
-    if emit_hint:
-        _warn_legacy_chrome_layers([(local_from, local_overlay)])
-    (local_overlay,) = _fold_legacy_pr_layers([(local_from, local_overlay)], emit_hint=emit_hint)
 
     before_apps = merged.get("apps")
     merged = deep_merge(merged, local_overlay)
@@ -954,9 +725,7 @@ def load_config_from_layers(
         merged["apps"] = merge_apps_raw(before_apps, local_apps)
 
     label = f"{origin} (+ {local_from})" if local_overlay else origin
-    cfg = _build_config_from_dict(
-        merged, path, origin=label, repo_layer=repo_layer, skip_git=skip_git
-    )
+    cfg = _build_config_from_dict(merged, path, origin=label, skip_git=skip_git)
 
     creds = _credentials_from_host_raw(host_raw, default_global_config_path())
     object.__setattr__(cfg, "credential_group", creds.group_for(cfg.container_prefix, local_creds))
@@ -1012,34 +781,31 @@ def load_config_from_layers(
 
 
 def _sanitize_columns(cfg: Config) -> Config:
-    """Apply `sanitize_column_blocks` to `cfg.ls`/`cfg.dashboard` in place.
+    """Apply `sanitize_column_blocks` to `cfg.ls` in place.
 
     Shared by `load_config` and the synthesized path, so a column typo
     degrades identically wherever the config came from. Fixes are recorded on
     `_column_warnings` for `cli._load_or_exit` to surface; this module never
     prints.
     """
-    # Early return: both blocks already look exactly like their defaults
+    # Early return: the block already looks exactly like its default
     # (the common case — most repos never touch column config), so skip
     # building `lifecycle.ls_field_specs`'s full field list just to confirm
     # nothing needs fixing. `jailbee.dashboard.model.gather_rows` calls this loader once
     # per registered repo on every refresh tick, so the saved work is not
     # one-time — the repo-layer twin of `global_config.load_global_config`'s
     # short-circuit for the global layer.
-    if _columns_already_sanitized([(cfg.ls, _COLUMN_DEFAULT), (cfg.dashboard, _COLUMN_DEFAULT)]):
+    if _columns_already_sanitized([(cfg.ls, _COLUMN_DEFAULT)]):
         return cfg
 
-    # Applied unconditionally — see the twin in `global_config.load_global_config`
-    # for why: an alias rewrite fixes a block without warning about it.
-    fixed, warnings = sanitize_column_blocks([("ls", cfg.ls), ("dashboard", cfg.dashboard)])
+    fixed, warnings = sanitize_column_blocks([("ls", cfg.ls)])
     object.__setattr__(cfg, "ls", fixed["ls"])
-    object.__setattr__(cfg, "dashboard", fixed["dashboard"])
     cfg._column_warnings = warnings
     return cfg
 
 
 def load_config(path: Path) -> Config:
-    """Load the per-repo config, recovering from `ls:`/`dashboard:` typos.
+    """Load the per-repo config, recovering from `ls:` typos.
 
     Wraps `load_config_unsanitized` with `sanitize_column_blocks` — the same
     recovery `global_config.load_global_config` gives `global.yaml`: an
@@ -1210,11 +976,24 @@ def _synthesize_repo_config(repo_root: Path) -> Config:
     raw = synthesized_repo_layer(repo_root)
     cfg = _load_config_from_repo_raw(
         raw,
-        repo_root / REPO_CONFIG_DIRS[0] / "config.yaml",
+        repo_root / REPO_CONFIG_DIR / "config.yaml",
         origin=f"{default_global_config_path()}{SCRATCH_ORIGIN_SUFFIX}",
     )
     cfg._synthetic = True
     return cfg
+
+
+def _existing_config_path(repo_root: Path) -> Path | None:
+    """`repo_root`'s config file, or None; a retired layout (`.gie/`) raises.
+
+    Checked before a missing file falls through to synthesis, so a repo still on
+    the pre-1.0 directory gets its fix instead of a scratch config or, with
+    `scratch.enabled: false`, a bare "not found".
+    """
+    path = repo_config_path(repo_root)
+    if path is None:
+        raise_retired(repo_hits(repo_root))
+    return path
 
 
 ORPHAN_BASE_PREFIX = "jailbee-orphan"
@@ -1232,7 +1011,7 @@ def load_orphan_base_config(repo_root: Path) -> Config:
     and reads no repo, and the terminal dashboard runs it from `$HOME`. A config
     file that exists but fails to load still raises.
     """
-    if repo_config_path_warned(repo_root) is not None:
+    if _existing_config_path(repo_root) is not None:
         return load_repo_config(repo_root)
     try:
         return load_repo_config(repo_root)
@@ -1241,7 +1020,7 @@ def load_orphan_base_config(repo_root: Path) -> Config:
 
         cfg = _load_config_from_repo_raw(
             {"container_prefix": ORPHAN_BASE_PREFIX, "golden": {"alias": SCRATCH_BASE_ALIAS}},
-            repo_root / REPO_CONFIG_DIRS[0] / "config.yaml",
+            repo_root / REPO_CONFIG_DIR / "config.yaml",
             origin=f"{default_global_config_path()}{SCRATCH_ORIGIN_SUFFIX}",
         )
         cfg._synthetic = True
@@ -1250,10 +1029,10 @@ def load_orphan_base_config(repo_root: Path) -> Config:
 
 def load_repo_config_without_git(repo_root: Path) -> Config:
     """Load current layers for read-only queries that need no branch or remote."""
-    path = repo_config_path_warned(repo_root)
+    path = _existing_config_path(repo_root)
     if path is None:
         raw = synthesized_repo_layer(repo_root)
-        path = repo_root / REPO_CONFIG_DIRS[0] / "config.yaml"
+        path = repo_root / REPO_CONFIG_DIR / "config.yaml"
     else:
         raw = _parse_yaml_text(path.read_text(), str(path))
     return _load_config_from_repo_raw(raw, path, origin=str(path), skip_git=True)
@@ -1262,11 +1041,11 @@ def load_repo_config_without_git(repo_root: Path) -> Config:
 def load_repo_config_unsanitized(repo_root: Path) -> Config:
     """`load_config_unsanitized` for a repo root, synthesizing when it has no file.
 
-    For `jailbee config validate`, which must still report an `ls:`/`dashboard:`
+    For `jailbee config validate`, which must still report an `ls:`
     column typo as an error — the same reason the file-backed loader comes in
     two flavours.
     """
-    path = repo_config_path_warned(repo_root)
+    path = _existing_config_path(repo_root)
     if path is None:
         return _synthesize_repo_config(repo_root)
     return load_config_unsanitized(path)
@@ -1282,7 +1061,7 @@ def load_repo_config(repo_root: Path) -> Config:
     `scratch.enabled` is false, so disabling the feature restores the previous
     behaviour everywhere at once.
     """
-    path = repo_config_path_warned(repo_root)
+    path = _existing_config_path(repo_root)
     if path is None:
         return _sanitize_columns(_synthesize_repo_config(repo_root))
     return load_config(path)

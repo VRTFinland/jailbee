@@ -1087,7 +1087,9 @@ def test_doctor_pool_row_is_ok_once_the_layout_exists(tmp_path):
 def test_doctor_pool_row_absent_when_nothing_is_pooled(tmp_path):
     from tests.conftest import make_cfg
 
-    cfg = make_cfg(tmp_path, shared_dir=tmp_path / "shared", chrome={"enabled": False})
+    cfg = make_cfg(
+        tmp_path, shared_dir=tmp_path / "shared", browsers={"chrome": {"enabled": False}}
+    )
     assert _check_pool_roots(cfg) == []
 
 
@@ -1606,56 +1608,6 @@ def test_doctor_pool_check_recent_refresh_ok(tmp_path: Path, mocker) -> None:
 
 def _legacy_config(results):
     return next(r for r in results if r.name == "legacy repo config")
-
-
-def test_doctor_flags_a_repo_still_reading_dot_gie(tmp_path, mocker, make_cfg):
-    from jailbee.doctor import run_checks
-
-    repo = tmp_path / "repo"
-    (repo / ".gie").mkdir(parents=True)
-    (repo / ".gie" / "config.yaml").write_text("# legacy config\n")
-
-    check = _legacy_config(run_checks(make_cfg(repo), mocker.MagicMock()))
-
-    assert check.ok is False
-    # The fix is a `git mv` the user runs, and the deadline is the only
-    # reason to run it now rather than later — both belong in the detail.
-    assert "git mv .gie .jailbee" in check.detail
-    assert "2.0.0" in check.detail
-
-
-def test_doctor_is_happy_when_the_repo_uses_dot_jailbee(tmp_path, mocker, make_cfg):
-    from jailbee.doctor import run_checks
-
-    assert _legacy_config(run_checks(make_cfg(tmp_path / "repo"), mocker.MagicMock())).ok is True
-
-
-def test_doctor_checks_the_legacy_config_without_incus(tmp_path, mocker, make_cfg):
-    """The check must not sit behind the `incus` gate.
-
-    Its predecessor inspected pre-1.0 *host* state and so needed the binary.
-    What is left is a file test on the repo, and a host without Incus is
-    exactly where a stale `.gie/` is most likely to go unnoticed — doctor
-    reports plenty of red there already, and this line must still be one of
-    them rather than silently vanishing.
-    """
-    from jailbee.doctor import run_checks
-
-    repo = tmp_path / "repo"
-    (repo / ".gie").mkdir(parents=True)
-    (repo / ".gie" / "config.yaml").write_text("# legacy config\n")
-
-    # A `with` block, not `mocker.patch`: `jailbee.doctor.shutil` is the global
-    # shutil module, so this patches `shutil.which` process-wide, and mocker
-    # would undo it at fixture teardown — after the autouse `incus_on_path`
-    # context exits, i.e. in the wrong order, leaving `which` patched for the
-    # rest of the session. That broke two unrelated tests in
-    # tests/test_maintenance.py, which run later and shell out to `du`.
-    with patch("jailbee.doctor.shutil.which", return_value=None):
-        check = _legacy_config(run_checks(make_cfg(repo), mocker.MagicMock()))
-
-    assert check.ok is False
-    assert "git mv .gie .jailbee" in check.detail
 
 
 # ---- graphical session: Wayland is the only session GUI passthrough works on ----
@@ -3412,14 +3364,14 @@ def _write_global_yaml(monkeypatch, tmp_path, text: str) -> Path:
 def test_doctor_reports_pending_migrations(tmp_path, monkeypatch):
     from jailbee.doctor import _check_pending_migrations
 
-    _write_global_yaml(monkeypatch, tmp_path, "claude_credentials:\n  group: work\n")
+    _write_global_yaml(monkeypatch, tmp_path, "credentials:\n  repos:\n    myrepo: work\n")
 
     results = _check_pending_migrations()
 
     assert len(results) == 1
     assert results[0].name == "pending config migrations"
     assert results[0].ok is False
-    assert "claude_credentials" in results[0].detail
+    assert "credentials.repos" in results[0].detail
     assert "jailbee config migrate" in results[0].detail
 
 
@@ -3443,7 +3395,7 @@ def test_doctor_is_silent_without_a_global_config(tmp_path, monkeypatch):
 def test_run_checks_includes_pending_config_migrations(tmp_path, monkeypatch, make_cfg, mocker):
     from jailbee.doctor import run_checks
 
-    _write_global_yaml(monkeypatch, tmp_path, "claude_credentials: {}\n")
+    _write_global_yaml(monkeypatch, tmp_path, "credentials:\n  repos:\n    myrepo: work\n")
 
     names = {r.name for r in run_checks(make_cfg(tmp_path / "repo"), mocker.MagicMock())}
 

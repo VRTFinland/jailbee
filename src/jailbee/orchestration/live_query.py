@@ -171,7 +171,7 @@ def host_queries(incus: Incus) -> dict[str, LiveQuery]:
         from jailbee.config.loader import load_repo_config_without_git
         from jailbee.config.local_layer import local_config_path
         from jailbee.global_config import default_global_config_path
-        from jailbee.paths import REPO_CONFIG_DIRS
+        from jailbee.paths import REPO_CONFIG_DIR
 
         if view.project_config is None:
             raise wire.WireError(wire.REFUSED, "calling container has no repository config")
@@ -183,7 +183,7 @@ def host_queries(incus: Incus) -> dict[str, LiveQuery]:
                 return cached.result
             paths = (
                 default_global_config_path(),
-                *(root / directory / "config.yaml" for directory in REPO_CONFIG_DIRS),
+                root / REPO_CONFIG_DIR / "config.yaml",
                 local_config_path(
                     cached.prefix if cached is not None else view.project_config.container_prefix
                 ),

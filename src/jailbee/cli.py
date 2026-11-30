@@ -1595,30 +1595,15 @@ def config_validate(
         error_plain(str(e))
         raise typer.Exit(1) from e
 
-    # Deprecated-but-working spellings are a separate list on purpose (see
-    # `Config.deprecation_notices`): `branch_config` treats a runtime issue as
-    # "this config does not work on this host" and a deprecation is not that.
-    # This command is where both reach the user, so it prints them together
-    # and still exits non-zero on either — docs/config.md promises a CI check
-    # gated on `jailbee config validate` fails until the key is moved.
-    notices = cfg.deprecation_notices()
-
     if not issues:
-        # Said even when a deprecation notice follows: the paths really are
-        # fine, and the notice is about a key's spelling, not its target.
         success("Runtime paths OK")
-        if not notices:
-            return
+        return
 
-    for issue in issues + notices:
+    for issue in issues:
         # `warn_plain`, not `warn`: a runtime issue names the thing it is
         # about in square brackets — `host_mounts[0].host`,
-        # `autostart.on_start[deps-fetch].network` — and Rich reads those as
-        # style tags and silently deletes them. The autostart deprecation
-        # notices then arrive as "autostart.on_create.network is
-        # deprecated", naming no step, which in a trigger with several is
-        # exactly the half of the message that matters. Same call
-        # `branch_config` already makes for the identical strings.
+        # `autostart.on_start[deps-fetch].mounts` — and Rich reads those as
+        # style tags and silently deletes them.
         warn_plain(issue)
     raise typer.Exit(2)
 
@@ -1757,7 +1742,7 @@ def config_edit_cmd(
     from jailbee.config_edit.layers import LayerName, read_layers
     from jailbee.config_edit.save import WritePolicy, configured_policy, resolve_policy
     from jailbee.config_edit.schema import global_specs, local_specs, repo_specs
-    from jailbee.paths import repo_config_dir_name
+    from jailbee.paths import REPO_CONFIG_DIR
 
     write_policy: WritePolicy | None
     if local and global_:
@@ -1788,7 +1773,7 @@ def config_edit_cmd(
         cwd = Path.cwd()
         if not global_:
             _refuse_synthesized_repo(cwd)
-        repo_path = cwd / repo_config_dir_name(cwd) / "config.yaml"
+        repo_path = cwd / REPO_CONFIG_DIR / "config.yaml"
     global_path = default_global_config_path()
 
     local_path = _local_config_path_for(repo_path)
@@ -2300,11 +2285,7 @@ def list_cmd(
     # error. A typo'd column name is not fatal here (or anywhere but `jailbee
     # config validate`) — the helper already recovered from it and just
     # warns.
-    columns = models_columns.canonicalize_column_config(cfg.effective_ls_columns(_load_global()))
-    # An explicit --fields string reaches `emit` unparsed, so normalize its
-    # legacy group aliases here, before both the cpu/doing scan below and
-    # `emit` itself.
-    fields = models_columns.canonical_ls_fields_spec(fields)
+    columns = cfg.effective_ls_columns(_load_global())
     # An explicit --fields flag beats the configured `fields` list outright: if
     # the config's selection narrowed the candidates first, a flag naming a
     # column outside that selection would have nothing left to pick from.
@@ -15738,10 +15719,9 @@ def _write_repo_group(config: Path | None, value: object) -> None:
     """Set or clear this repo's local group, remove any legacy global entry.
 
     The global cleanup prevents an old entry from silently overriding unset.
-    It also migrates a legacy `claude_credentials:` block.
     """
     from jailbee import config_writer
-    from jailbee.config.common import _read_yaml_or_empty, normalize_credentials_key
+    from jailbee.config.common import _read_yaml_or_empty
 
     cfg = _load_or_exit(config)
     prefix = cfg.container_prefix
@@ -15750,15 +15730,13 @@ def _write_repo_group(config: Path | None, value: object) -> None:
     )
     path = _global_config_path_for_write()
     raw = _read_yaml_or_empty(path)
-    folded, _ = normalize_credentials_key(raw, str(path))
-    block = folded.get("credentials")
+    block = raw.get("credentials")
     repos = block.get("repos") if isinstance(block, dict) else None
     if isinstance(repos, dict) and prefix in repos:
-        changes = config_writer.legacy_key_migrations(
-            raw,
+        config_writer.patch_file(
+            path,
             [config_writer.YamlChange(("credentials", "repos", prefix), config_writer.DELETE)],
         )
-        config_writer.patch_file(path, changes)
     _reapply_binds_profile(config)
 
 

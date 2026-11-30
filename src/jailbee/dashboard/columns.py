@@ -16,11 +16,10 @@ from rich.text import Text
 from jailbee import table_format
 from jailbee.config import (
     DASHBOARD_DEFAULT_HIDE,
-    ColumnConfig,
 )
 from jailbee.dashboard import format as dfmt
 from jailbee.dashboard.fork_tree import fork_layout, name_prefix
-from jailbee.dashboard.model import RepoGroup, global_config_or_defaults
+from jailbee.dashboard.model import RepoGroup
 from jailbee.dashboard.sorting import DEFAULT_SORT, SortSpec, active_sort, sort_mark
 from jailbee.dashboard.viewport import column_viewport
 from jailbee.db.view_prefs import ViewState, load_view_state, save_view_state
@@ -85,18 +84,7 @@ def column_set_migration_notice(applied: Sequence[str]) -> str:
 def seed_view_state(
     engine: Engine, frontend: str, *, on_migration: Callable[[str], None] | None = None
 ) -> ViewState:
-    """``frontend``'s view state, seeding its columns on first use.
-
-    The ``dashboard:`` config block is deprecated. It is read exactly once
-    per front-end — here — so that upgrading changes nobody's columns, and is
-    inert afterwards: a later edit to the YAML must not reach back into a
-    front-end the user has since configured through its own UI.
-
-    Only the **global** layer is consulted. The seeded value becomes a
-    personal setting that applies in every repo, so seeding it from whichever
-    repo the user happened to launch from first would let one repo's block
-    silently define their view everywhere. A repo-level block is reported as
-    deprecated *and* as not seeded by ``Config.validate_runtime``.
+    """``frontend``'s view state, starting from the default columns on first use.
 
     A stored column set is filtered against :func:`all_column_names` on the
     way out, falling back to :func:`default_columns` if nothing survives —
@@ -162,26 +150,12 @@ def seed_view_state(
             )
             save_view_state(engine, frontend, state)
         stored = state.columns or ()
-        # Canonicalized *before* the filter: a stored set predating the
-        # `claude_group` -> `group` rename holds a name `all_column_names` no
-        # longer knows, and per this function's own contract the first save
-        # after that drops it for good — so a user who had the column on would
-        # silently and permanently lose it. The config-block half of the same
-        # rename is handled in the loaders (`sanitize_column_blocks`); this is
-        # the half that lives in the front-end's saved state instead.
-        from jailbee.config.models_columns import canonical_ls_field
-
         known = frozenset(all_column_names())
-        filtered = tuple(dict.fromkeys(c for n in stored if (c := canonical_ls_field(n)) in known))
+        filtered = tuple(dict.fromkeys(n for n in stored if n in known))
         return replace(
             state, columns=normalize_columns(filtered) if filtered else default_columns()
         )
-    gcfg = global_config_or_defaults()
-    seeded = replace(
-        state,
-        columns=normalize_columns(enabled_from_column_config(gcfg.dashboard)),
-        columns_version=COLUMNS_VERSION,
-    )
+    seeded = replace(state, columns=default_columns(), columns_version=COLUMNS_VERSION)
     save_view_state(engine, frontend, seeded)
     return seeded
 
@@ -210,37 +184,6 @@ def default_columns() -> tuple[str, ...]:
         for f in specs
         if table_format.shows_by_default_in_dashboard(f) and f.name not in DASHBOARD_DEFAULT_HIDE
     )
-
-
-def enabled_from_column_config(columns: ColumnConfig) -> tuple[str, ...]:
-    """Resolve a legacy ``dashboard:`` block into an enabled-name tuple.
-
-    The one remaining dashboard use of ``table_format.apply_column_config``,
-    confined to seeding a front-end's `view_prefs` row from the deprecated
-    config block (see ``seed_view_state``). Going through the old resolver is
-    what guarantees the seeded set is *exactly* what that block used to
-    render, including its two quirks: an explicit ``fields`` list wins
-    outright, and ``hide`` replaces the built-in list rather than extending
-    it.
-
-    That guarantee holds fully for a ``fields:`` block — naming a column
-    forces ``default_dashboard=True`` on it (see
-    ``table_format.apply_column_config``), overriding whatever the current
-    built-in default says. It does **not** hold for a ``hide:``-shaped
-    block (``fields`` empty/absent): a column *not* named in ``hide``
-    passes through with its current spec unchanged, so its inclusion here
-    is decided by :func:`table_format.shows_by_default_in_dashboard` as it
-    stands *today* — not as it stood when the block was written. IP left
-    the dashboard defaults in this same release (Part 1), so a ``hide:``
-    block that never mentioned ``ip`` seeds a set without it, even though
-    that block used to render IP for its user.
-    """
-    resolved = table_format.apply_column_config(
-        ls_field_specs(now=datetime.now(UTC), all_repos=False),
-        fields=columns.fields,
-        hide=columns.hide,
-    )
-    return tuple(f.name for f in resolved if table_format.shows_by_default_in_dashboard(f))
 
 
 def all_column_names() -> tuple[str, ...]:

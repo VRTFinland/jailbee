@@ -17,7 +17,6 @@ import yaml
 from sqlmodel import Session, select
 
 from jailbee.config import Config, ConfigError
-from jailbee.constants import LEGACY_REMOVAL_VERSION
 from jailbee.db import get_engine
 from jailbee.egress_proxy import PROXY_CONTAINER
 from jailbee.git import detect_upstream_remote
@@ -672,8 +671,7 @@ def _check_pending_migrations() -> list[CheckResult]:
             "pending config migrations",
             False,
             f"{', '.join(ids)} — {'; '.join(summaries)}. Run `jailbee config migrate` "
-            f"to review, then `--apply`. Old spellings keep working until "
-            f"{LEGACY_REMOVAL_VERSION}.",
+            "to review, then `--apply`.",
         )
     ]
 
@@ -1432,24 +1430,6 @@ def run_checks(cfg: Config, incus: Incus, *, gcfg: GlobalConfig | None = None) -
     # otherwise: the first-run hint fires once and then never again.
     results.extend(_check_user_setup(gcfg))
     results.extend(_check_remote_mount_roots(gcfg))
-
-    # 11. The one surviving piece of pre-1.0 compatibility: a repo whose config
-    # still lives in `.gie/`. Everything else `gie`-era — the migrator, the
-    # console script, the /etc/hosts sentinel, the data symlink — was removed
-    # in 1.1.0, so there is no host state left to inspect and no `jailbee
-    # migrate` to recommend. This is a plain file check, which is why it sits
-    # outside the `incus_available` gate the removed version needed.
-    if (cfg.repo_root / ".gie" / "config.yaml").is_file():
-        results.append(
-            CheckResult(
-                "legacy repo config",
-                False,
-                "reading .gie/config.yaml, deprecated and removed in 2.0.0 — "
-                "run `git mv .gie .jailbee` in this repo",
-            )
-        )
-    else:
-        results.append(CheckResult("legacy repo config", True, "none"))
 
     # 12. Config-declared forwards that never got attached — the container
     # predates the entry, or an `apply` was skipped. Only meaningful when the

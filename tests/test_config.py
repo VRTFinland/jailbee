@@ -25,8 +25,8 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 def _make_config(tmp_path, content: str = "{}\n") -> Path:
     repo_root = tmp_path / "myrepo"
-    (repo_root / ".gie").mkdir(parents=True)
-    cfg_path = repo_root / ".gie" / "config.yaml"
+    (repo_root / ".jailbee").mkdir(parents=True)
+    cfg_path = repo_root / ".jailbee" / "config.yaml"
     cfg_path.write_text(content)
     return cfg_path
 
@@ -342,9 +342,9 @@ def test_load_full_config(mocker):
     assert cfg.docker_registry_mirror.extra_registries == [
         "803520778560.dkr.ecr.eu-north-1.amazonaws.com",
     ]
-    # Step list shape
-    step_names = [s.name for s in cfg.autostart.on_create]
-    assert step_names == ["dev_env", "backend", "frontend"]
+    # Stage list shape
+    assert [s.stage for s in cfg.autostart.on_create] == ["dev_env", "backend"]
+    assert cfg.autostart.on_create[1].mounts == ["aws"]
 
 
 def test_host_mount_paths_expanded():
@@ -397,21 +397,6 @@ def test_validate_runtime_reports_missing_repo(tmp_path):
     cfg = _make_runtime_cfg(tmp_path, repo_path=tmp_path / "missing")
     issues = cfg.validate_runtime()
     assert any("repo_root" in issue for issue in issues)
-
-
-def test_validate_runtime_flags_deprecated_golden_python(tmp_path):
-    """A stale `golden.python` pin is a soft, non-blocking deprecation
-    warning — the config still loads and validate_runtime just reports it."""
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    (repo / ".git").mkdir()
-    cfg = Config.model_validate({"golden": {"python": "3.13"}})
-    object.__setattr__(cfg, "repo_root", repo)
-    object.__setattr__(cfg, "default_branch", "main")
-    object.__setattr__(cfg, "container_prefix", repo.name)
-    object.__setattr__(cfg, "shared_dir", tmp_path / "shared")
-    issues = cfg.validate_runtime()
-    assert any("golden.python" in issue for issue in issues)
 
 
 def test_validate_runtime_flags_unparseable_loose_after(tmp_path):
@@ -813,8 +798,6 @@ def test_autostart_step_minimal_fields(tmp_path, mocker):
     step = cfg.autostart.on_create[0]
     assert step.name == "build"
     assert step.run == "make build"
-    assert step.network is None
-    assert step.mounts == []
     assert step.background is False
     assert step.continue_on_error is False
     assert step.timeout is None
@@ -826,7 +809,8 @@ def test_autostart_unknown_mount_caught_by_validate_runtime(tmp_path, mocker):
         tmp_path,
         name="myrepo",
         config_yaml=(
-            "autostart:\n  on_create:\n    - {name: a, run: 'echo x', mounts: [nonexistent]}\n"
+            "autostart:\n  on_create:\n    - stage: a\n      mounts: [nonexistent]\n"
+            "      steps:\n        - {name: a, run: 'echo x'}\n"
         ),
     )
     cfg = load_config(repo / ".jailbee" / "config.yaml")
@@ -1429,37 +1413,7 @@ def test_jetbrains_config_rejects_unknown_ide():
         JetbrainsConfig(ide="notepad")  # type: ignore[arg-type]
 
 
-# ---------- ChromeConfig model ----------
-
-
-def test_chrome_config_defaults():
-    from jailbee.config import ChromeConfig
-
-    cfg = ChromeConfig()
-    assert cfg.url is None
-    assert cfg.dark_mode is False
-    assert cfg.autostart is False
-
-
-def test_chrome_config_accepts_url_and_dark_mode():
-    from jailbee.config import ChromeConfig
-
-    cfg = ChromeConfig(url="https://app.example.com", dark_mode=True, autostart=False)
-    assert cfg.url == "https://app.example.com"
-    assert cfg.dark_mode is True
-    assert cfg.autostart is False
-
-
-def test_chrome_config_enabled_default_false():
-    from jailbee.config import ChromeConfig
-
-    assert ChromeConfig().enabled is False
-
-
-def test_chrome_config_enabled_can_be_enabled():
-    from jailbee.config import ChromeConfig
-
-    assert ChromeConfig(enabled=True).enabled is True
+# ---------- JetbrainsConfig model ----------
 
 
 def test_jetbrains_config_enabled_default_false():
@@ -1662,20 +1616,6 @@ def test_pr_timeout_is_raisable_from_repo_yaml(tmp_path, mocker):
     repo = _write_repo(tmp_path, name="myrepo", config_yaml="pr:\n  timeout: 1200\n")
     cfg = load_config(repo / ".jailbee" / "config.yaml")
     assert cfg.pr.timeout == 1200
-
-
-def test_pr_legacy_claude_spelling_still_loads_from_repo_yaml(tmp_path, mocker):
-    """The pre-`pr:` spelling, end to end through the loader."""
-    mocker.patch("jailbee.config.loader.detect_default_branch", return_value="main")
-    repo = _write_repo(
-        tmp_path,
-        name="myrepo",
-        config_yaml="claude:\n  enabled: true\n  ai_pr_timeout: 1200\n  ai_pr_model: null\n",
-    )
-    cfg = load_config(repo / ".jailbee" / "config.yaml")
-    assert cfg.pr.timeout == 1200
-    assert cfg.pr.model is None
-    assert "model" in cfg.pr.model_fields_set
 
 
 def test_claude_install_jailbee_skills_defaults_true():
@@ -3076,13 +3016,6 @@ def test_defaults_network_rejects_offline() -> None:
         Config.model_validate({"defaults": {"network": "offline"}})
 
 
-def test_autostart_step_network_rejects_offline() -> None:
-    from jailbee.config import AutostartStep
-
-    with pytest.raises(ValidationError, match="was removed"):
-        AutostartStep.model_validate({"name": "x", "run": "true", "network": "offline"})
-
-
 def test_autostart_stage_network_rejects_offline() -> None:
     """The stage is where `network:` now belongs, so a user migrating a step
     up to one must not get a *worse* message than the step gave them."""
@@ -3092,14 +3025,6 @@ def test_autostart_stage_network_rejects_offline() -> None:
         AutostartStage.model_validate(
             {"stage": "deps", "network": "offline", "steps": [{"name": "x", "run": "true"}]}
         )
-
-
-def test_autostart_step_network_still_accepts_strict_and_loose() -> None:
-    from jailbee.config import AutostartStep
-
-    assert AutostartStep(name="x", run="true", network="strict").network == "strict"
-    assert AutostartStep(name="x", run="true", network="loose").network == "loose"
-    assert AutostartStep(name="x", run="true").network is None
 
 
 def test_column_config_defaults_are_empty() -> None:
@@ -3118,16 +3043,6 @@ def test_column_config_rejects_unknown_keys() -> None:
 
     with pytest.raises(ValidationError):
         ColumnConfig.model_validate({"feilds": ["name"]})
-
-
-def test_global_dashboard_hide_defaults_to_todays_hidden_set() -> None:
-    """The dashboard must look identical until someone edits config."""
-    from jailbee.config import DASHBOARD_DEFAULT_HIDE
-    from jailbee.global_config import GlobalConfig
-
-    assert sorted(GlobalConfig().dashboard.hide) == sorted(DASHBOARD_DEFAULT_HIDE)
-    assert GlobalConfig().ls.hide == []
-    assert GlobalConfig().ls.fields is None
 
 
 def test_effective_ls_columns_falls_back_to_global(make_cfg, tmp_path) -> None:
@@ -3188,17 +3103,10 @@ def test_validate_runtime_rejects_an_unknown_ls_field(make_cfg, tmp_path) -> Non
     assert any("allowed:" in i for i in issues)
 
 
-def test_validate_runtime_rejects_an_unknown_hidden_field(make_cfg, tmp_path) -> None:
-    cfg = make_cfg(tmp_path, dashboard={"hide": ["nosuchfield"]})
-
-    assert any("nosuchfield" in i for i in cfg.validate_runtime())
-
-
 def test_validate_runtime_accepts_real_field_names(make_cfg, tmp_path) -> None:
     cfg = make_cfg(
         tmp_path,
-        ls={"fields": ["name", "state", "local_diff", "local_count"]},
-        dashboard={"hide": ["created"]},
+        ls={"fields": ["name", "state", "local_diff", "local_count"], "hide": ["created"]},
     )
 
     assert not [i for i in cfg.validate_runtime() if "unknown field" in i]
@@ -3216,7 +3124,7 @@ def test_validate_runtime_rejects_an_empty_fields_list(make_cfg, tmp_path) -> No
 
 
 def test_validate_runtime_rejects_a_duplicated_field(make_cfg, tmp_path) -> None:
-    cfg = make_cfg(tmp_path, dashboard={"fields": ["name", "state", "name"]})
+    cfg = make_cfg(tmp_path, ls={"fields": ["name", "state", "name"]})
 
     issues = cfg.validate_runtime()
 
@@ -3438,22 +3346,6 @@ def test_load_path_repo_null_fields_resets_a_global_fields_list(
     assert columns.fields is None
 
 
-def test_load_path_global_dashboard_block_reaches_global_config(
-    tmp_path, monkeypatch, mocker
-) -> None:
-    mocker.patch("jailbee.config.loader.detect_default_branch", return_value="main")
-    _, global_path = _write_layered(
-        tmp_path,
-        monkeypatch,
-        global_yaml="dashboard:\n  hide: [ip]\n",
-    )
-
-    gcfg = _load_global_yaml(global_path)
-
-    # `hide` *replaces* DASHBOARD_DEFAULT_HIDE rather than extending it.
-    assert gcfg.dashboard.hide == ["ip"]
-
-
 def test_load_path_agents_layer_merges_per_agent_instead_of_replacing(
     tmp_path, monkeypatch, mocker
 ) -> None:
@@ -3581,7 +3473,7 @@ def test_scratch_block_does_not_leak_into_a_configured_repo(tmp_path, monkeypatc
 
 def test_load_global_config_accepts_valid_column_blocks(tmp_path) -> None:
     path = tmp_path / "global.yaml"
-    path.write_text("ls:\n  fields: [name, local_diff]\ndashboard:\n  hide: [ip]\n")
+    path.write_text("ls:\n  fields: [name, local_diff]\ndashboard:\n  mouse: false\n")
 
     gcfg = _load_global_yaml(path)
 
@@ -3616,16 +3508,6 @@ def test_load_config_drops_unknown_and_duplicate_repo_field_names(tmp_path, mock
     warnings = cfg.column_warnings()
     assert any("nosuchfield" in w and "allowed:" in w for w in warnings)
     assert any("duplicate" in w for w in warnings)
-
-
-def test_load_config_drops_an_unknown_repo_hide_name(tmp_path, mocker) -> None:
-    mocker.patch("jailbee.config.loader.detect_default_branch", return_value="main")
-    repo = _write_repo(tmp_path, config_yaml="dashboard:\n  hide: [ip, nosuchfield]\n")
-
-    cfg = load_config(repo / ".jailbee" / "config.yaml")
-
-    assert cfg.dashboard.hide == ["ip"]
-    assert any("nosuchfield" in w for w in cfg.column_warnings())
 
 
 def test_load_config_leaves_a_valid_repo_column_block_untouched(tmp_path, mocker) -> None:
@@ -3693,7 +3575,7 @@ def test_load_config_from_text_matches_file_load(tmp_path, mocker):
     # Nested under "myrepo" (not tmp_path directly) so the derived
     # container_prefix — repo_root.name — matches _PREFIX_RE; pytest's
     # tmp_path directory name contains underscores from the test id.
-    gie_dir = tmp_path / "myrepo" / ".gie"
+    gie_dir = tmp_path / "myrepo" / ".jailbee"
     gie_dir.mkdir(parents=True)
     cfg_path = gie_dir / "config.yaml"
     cfg_path.write_text(text)
@@ -3920,20 +3802,6 @@ def test_host_ports_rejects_unknown_key(tmp_path):
         load_config(cfg_path)
 
 
-def test_a_global_dashboard_block_is_reported_as_deprecated(tmp_path) -> None:
-    """`jailbee config validate` is where a user finds out the block stopped
-    mattering. Only fires when the key is actually present — a default block
-    must stay silent."""
-    from jailbee.global_config import global_config_issues
-
-    path = tmp_path / "global.yaml"
-    path.write_text("dashboard:\n  hide: [mem]\n")
-
-    issues = global_config_issues(path)
-
-    assert any("dashboard" in i and "deprecated" in i for i in issues)
-
-
 def test_no_dashboard_block_reports_no_deprecation(tmp_path) -> None:
     from jailbee.global_config import global_config_issues
 
@@ -3941,23 +3809,6 @@ def test_no_dashboard_block_reports_no_deprecation(tmp_path) -> None:
     path.write_text("ls:\n  hide: [mem]\n")
 
     assert not any("deprecated" in i for i in global_config_issues(path))
-
-
-def test_a_repo_dashboard_block_reports_deprecated_and_not_seeded(make_cfg, tmp_path) -> None:
-    """A repo block is doubly dead: deprecated like the global one, and never
-    seeded — the seed reads the personal layer only, so this one is simply
-    dropped. That has to be said out loud, not left to be discovered."""
-    from jailbee.config import ColumnConfig
-
-    # `model_copy(update=...)` adds the updated keys to __pydantic_fields_set__
-    # in Pydantic v2, which is what `"dashboard" in cfg.model_fields_set` reads.
-    cfg = make_cfg(tmp_path).model_copy(update={"dashboard": ColumnConfig(hide=["mem"])})
-    assert "dashboard" in cfg.model_fields_set  # the precondition this test rests on
-
-    issues = cfg.validate_runtime()
-
-    assert any("deprecated" in i for i in issues)
-    assert any("not seeded" in i or "not imported" in i for i in issues)
 
 
 def test_credentials_group_for_uses_default_and_repo_override():
@@ -4071,10 +3922,7 @@ def test_pooled_caches_false_on_a_pool_only_preset_is_an_error(tmp_path):
     and thereby breaking the next `ensure_pool_dirs`."""
     from jailbee.config import ConfigError, load_config_from_text
 
-    text = "chrome:\n  enabled: true\npooled_caches:\n  chrome-profile: false\n"
-    # The remedy must name the key that actually exists (`browsers.chrome.enabled`),
-    # not the legacy `chrome.enabled` this loader retired — a remedy pointing at
-    # a dead key is worse than no remedy.
+    text = "browsers:\n  chrome:\n    enabled: true\npooled_caches:\n  chrome-profile: false\n"
     with pytest.raises(ConfigError, match=r"cannot be un-pooled.*browsers\.chrome\.enabled"):
         load_config_from_text(text, tmp_path / "c.yaml")
 
@@ -4085,7 +3933,7 @@ def test_pool_only_preset_stays_pooled_even_if_the_flag_says_otherwise(tmp_path)
     from jailbee.config import POOL_PRESETS, load_config_from_text
 
     assert POOL_PRESETS["chrome-profile"].pool_only is True
-    cfg = load_config_from_text("chrome:\n  enabled: true\n", tmp_path / "c.yaml")
+    cfg = load_config_from_text("browsers:\n  chrome:\n    enabled: true\n", tmp_path / "c.yaml")
     cfg = cfg.model_copy(update={"pooled_caches": {"chrome-profile": False}})
     chrome = next(c for c in cfg.effective_shared_caches() if c.name == "chrome-profile")
     assert chrome.pool is not None
@@ -4095,7 +3943,7 @@ def test_chrome_pool_entry_matches_the_legacy_layout(tmp_path):
     """The device name and pool root existing containers already carry."""
     from jailbee.config import load_config_from_text
 
-    cfg = load_config_from_text("chrome:\n  enabled: true\n", tmp_path / "c.yaml")
+    cfg = load_config_from_text("browsers:\n  chrome:\n    enabled: true\n", tmp_path / "c.yaml")
     chrome = next(c for c in cfg.effective_shared_caches() if c.name == "chrome-profile")
     assert chrome.host_subpath == "chrome-pool"
     assert chrome.container_path == "~/.config/google-chrome"
@@ -4633,41 +4481,6 @@ def test_synthesized_column_typo_is_recovered_and_reported(tmp_path, monkeypatch
     assert raw.column_warnings() == []
 
 
-def test_load_repo_config_accepts_a_legacy_gie_dir_with_one_warning(tmp_path, mocker):
-    """`load_repo_config`/`load_repo_config_unsanitized` go through
-    `paths.repo_config_path_warned`, not the plain `repo_config_path` — the
-    only thing that pins that is this test. A future narrowing to a
-    `.jailbee`-only check would hand a legacy `.gie/` repo a *synthesized*
-    scratch config instead of erroring or reading the real file, and every
-    other test in this module (which all use `.jailbee`) would stay green.
-
-    `_warn_legacy_config_dir` is `functools.cache`d, so the cache is cleared
-    first — the same pattern `test_paths.py`'s own legacy-dir tests use —
-    otherwise an earlier test in the suite touching the same path could have
-    already spent the one warning.
-    """
-    from jailbee import paths
-
-    paths._warn_legacy_config_dir.cache_clear()
-    hint = mocker.patch("jailbee.tui.hint")
-    mocker.patch("jailbee.config.loader.detect_default_branch", return_value="main")
-    repo = tmp_path / "legacyrepo"
-    (repo / ".git").mkdir(parents=True)
-    (repo / ".gie").mkdir()
-    (repo / ".gie" / "config.yaml").write_text("defaults:\n  cpu: 3\n")
-    from jailbee.config import load_repo_config, load_repo_config_unsanitized
-
-    cfg = load_repo_config(repo)
-
-    assert cfg.is_synthetic() is False
-    assert cfg.defaults.cpu == 3
-    hint.assert_called_once()
-
-    # A second load through either loader must not warn again — same cache.
-    load_repo_config_unsanitized(repo)
-    hint.assert_called_once()
-
-
 def test_load_repo_config_unsanitized_reads_a_real_file(tmp_path, mocker):
     """`load_repo_config_unsanitized` has two branches — synthesize when there
     is no file, else delegate to `load_config_unsanitized` on the real one —
@@ -4782,34 +4595,6 @@ def test_load_config_from_layers_ignores_the_global_file_on_disk(tmp_path, monke
 
     assert cfg.defaults.memory == "9GB"
     assert on_disk.read_text() == "defaults:\n  memory: 1GB\n"
-
-
-def test_load_config_from_layers_still_warns_about_a_legacy_chrome_block(
-    tmp_path, monkeypatch, mocker, capsys
-):
-    """`emit_hint` defaults to `True` end-to-end through this entry point too.
-
-    `config_edit.layers.validate` passes `emit_hint=False` because it runs
-    while the editor's full-screen `Application` is live, but every other
-    caller — this one included — must keep warning about a legacy
-    top-level `chrome:` block, or the deprecation notice goes silent for
-    ordinary commands.
-    """
-    from jailbee.config.loader import load_config_from_layers
-
-    mocker.patch("jailbee.config.loader.detect_default_branch", return_value="main")
-    mocker.patch("jailbee.config.loader.detect_upstream_remote", return_value="origin")
-    _write_global(tmp_path, monkeypatch, "")
-
-    load_config_from_layers(
-        {"chrome": {"enabled": True}},
-        {},
-        tmp_path / "repo" / ".jailbee" / "config.yaml",
-        origin="<staged>",
-    )
-
-    err = capsys.readouterr().err
-    assert "chrome:" in err and "browsers.chrome" in err
 
 
 def test_load_config_from_layers_still_applies_the_repo_ban_list(tmp_path, mocker):

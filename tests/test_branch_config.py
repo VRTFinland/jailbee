@@ -17,6 +17,15 @@ def _step(name: str, **kw: object) -> AutostartStep:
     return AutostartStep(name=name, **kw)  # type: ignore[arg-type]  # kwargs are field values
 
 
+def _staged(
+    name: str, *, network: str | None = None, mounts: list[str] | None = None, **kw: object
+):
+    """A stage named like its single step, carrying the grants (network/mounts)."""
+    return AutostartStage(
+        stage=name, network=network, mounts=mounts or [], steps=[_step(name, **kw)]
+    )  # type: ignore[arg-type]  # network is a Literal at runtime
+
+
 def test_earlier_services_slot_subset_change_is_reported():
     host = Autostart.model_validate(
         {
@@ -134,33 +143,33 @@ def test_env_block_change_lists_every_affected_key_sorted():
 
 
 def test_strict_to_loose_is_a_network_widening():
-    host = Autostart(on_create=[_step("build", network="strict")])
-    branch = Autostart(on_create=[_step("build", network="loose")])
+    host = Autostart(on_create=[_staged("build", network="strict")])
+    branch = Autostart(on_create=[_staged("build", network="loose")])
 
     dev = diff_autostart(host, branch)
 
-    assert dev.widening_steps == ("on_create[build]",)
+    assert dev.widening_steps == ("on_create<build>",)
     assert dev.widens_network is True
 
 
 def test_unset_to_loose_is_a_network_widening():
     host = Autostart(on_create=[_step("build")])  # network is None
-    branch = Autostart(on_create=[_step("build", network="loose")])
+    branch = Autostart(on_create=[_staged("build", network="loose")])
 
     assert diff_autostart(host, branch).widens_network is True
 
 
 def test_new_loose_step_is_a_network_widening():
     host = Autostart(on_create=[])
-    branch = Autostart(on_create=[_step("seed", network="loose")])
+    branch = Autostart(on_create=[_staged("seed", network="loose")])
 
-    assert diff_autostart(host, branch).widening_steps == ("on_create[seed]",)
+    assert diff_autostart(host, branch).widening_steps == ("on_create<seed>",)
 
 
 def test_loose_in_both_is_not_a_widening():
     """Already-loose is not a widening — only the transition is."""
-    host = Autostart(on_create=[_step("build", network="loose", run="a")])
-    branch = Autostart(on_create=[_step("build", network="loose", run="b")])
+    host = Autostart(on_create=[_staged("build", network="loose", run="a")])
+    branch = Autostart(on_create=[_staged("build", network="loose", run="b")])
 
     dev = diff_autostart(host, branch)
 
@@ -169,8 +178,8 @@ def test_loose_in_both_is_not_a_widening():
 
 
 def test_loose_to_strict_is_not_a_widening():
-    host = Autostart(on_create=[_step("build", network="loose")])
-    branch = Autostart(on_create=[_step("build", network="strict")])
+    host = Autostart(on_create=[_staged("build", network="loose")])
+    branch = Autostart(on_create=[_staged("build", network="strict")])
 
     assert diff_autostart(host, branch).widens_network is False
 
@@ -178,7 +187,7 @@ def test_loose_to_strict_is_not_a_widening():
 def test_new_step_naming_a_mount_attaches_it():
     """A brand-new step has no host counterpart, so every mount it names is new."""
     host = Autostart(on_create=[])
-    branch = Autostart(on_create=[_step("seed", mounts=["aws"])])
+    branch = Autostart(on_create=[_staged("seed", mounts=["aws"])])
 
     dev = diff_autostart(host, branch)
 
@@ -186,8 +195,8 @@ def test_new_step_naming_a_mount_attaches_it():
 
 
 def test_mount_added_to_an_existing_step_is_reported():
-    host = Autostart(on_create=[_step("build", mounts=["m2"])])
-    branch = Autostart(on_create=[_step("build", mounts=["m2", "aws"])])
+    host = Autostart(on_create=[_staged("build", mounts=["m2"])])
+    branch = Autostart(on_create=[_staged("build", mounts=["m2", "aws"])])
 
     dev = diff_autostart(host, branch)
 
@@ -196,8 +205,8 @@ def test_mount_added_to_an_existing_step_is_reported():
 
 
 def test_identical_mounts_are_not_reported():
-    host = Autostart(on_create=[_step("build", mounts=["aws"], run="a")])
-    branch = Autostart(on_create=[_step("build", mounts=["aws"], run="b")])
+    host = Autostart(on_create=[_staged("build", mounts=["aws"], run="a")])
+    branch = Autostart(on_create=[_staged("build", mounts=["aws"], run="b")])
 
     dev = diff_autostart(host, branch)
 
@@ -207,8 +216,8 @@ def test_identical_mounts_are_not_reported():
 
 def test_removing_a_mount_is_not_a_widening():
     """Dropping a host mount narrows the blast radius; nothing to confirm."""
-    host = Autostart(on_create=[_step("build", mounts=["aws", "m2"])])
-    branch = Autostart(on_create=[_step("build", mounts=["m2"])])
+    host = Autostart(on_create=[_staged("build", mounts=["aws", "m2"])])
+    branch = Autostart(on_create=[_staged("build", mounts=["m2"])])
 
     dev = diff_autostart(host, branch)
 
@@ -218,8 +227,8 @@ def test_removing_a_mount_is_not_a_widening():
 def test_mounts_from_several_steps_are_collected_sorted():
     host = Autostart(on_create=[_step("build")])
     branch = Autostart(
-        on_create=[_step("build", mounts=["m2"])],
-        on_start=[_step("serve", mounts=["aws", "m2"])],
+        on_create=[_staged("build", mounts=["m2"])],
+        on_start=[_staged("serve", mounts=["aws", "m2"])],
     )
 
     assert diff_autostart(host, branch).attached_mounts == ("aws", "m2")
@@ -227,11 +236,11 @@ def test_mounts_from_several_steps_are_collected_sorted():
 
 def test_on_start_trigger_is_diffed_too():
     host = Autostart(on_start=[_step("serve")])
-    branch = Autostart(on_start=[_step("serve", network="loose")])
+    branch = Autostart(on_start=[_staged("serve", network="loose")])
 
     dev = diff_autostart(host, branch)
 
-    assert dev.widening_steps == ("on_start[serve]",)
+    assert dev.widening_steps == ("on_start<serve>",)
 
 
 def test_same_step_name_in_different_triggers_is_not_conflated():
@@ -246,9 +255,9 @@ def test_same_step_name_in_different_triggers_is_not_conflated():
 
 
 def test_format_deviation_renders_source_and_markers():
-    host = Autostart(on_create=[_step("build", run="make"), _step("gone")], step_timeout=600)
+    host = Autostart(on_create=[_staged("build", run="make"), _staged("gone")], step_timeout=600)
     branch = Autostart(
-        on_create=[_step("build", run="make -j8", network="loose"), _step("new")],
+        on_create=[_staged("build", run="make -j8", network="loose"), _staged("new")],
         step_timeout=900,
     )
 
@@ -257,7 +266,7 @@ def test_format_deviation_renders_source_and_markers():
     assert "refs/heads/f (abc1234)" in text
     assert "+ on_create[new]" in text
     assert "- on_create[gone]" in text
-    assert "~ on_create[build]" in text
+    assert "~ on_create<build>" in text
     assert "network" in text
     assert "! step_timeout: 600 → 900" in text
 
@@ -269,13 +278,13 @@ def test_format_deviation_does_not_render_the_privilege_verdict():
     reviewed baseline instead of the checkout — printing them here too would
     let the two disagree in the one place a user reads them.
     """
-    host = Autostart(on_create=[_step("build", network="strict")])
-    branch = Autostart(on_create=[_step("build", network="loose", mounts=["aws"])])
+    host = Autostart(on_create=[_staged("build", network="strict")])
+    branch = Autostart(on_create=[_staged("build", network="loose", mounts=["aws"])])
 
     text = format_deviation(diff_autostart(host, branch), source="f")
 
     assert "⚠" not in text
-    assert "~ on_create[build]" in text
+    assert "~ on_create<build>" in text
 
 
 def test_format_deviation_omits_empty_sections():
@@ -387,32 +396,6 @@ def test_graft_does_not_take_the_branchs_agents_block(mocker, tmp_path):
     assert not any(c and "pwned" in c for pair in commands for c in pair)
 
 
-def test_load_branch_autostart_falls_back_to_legacy_gie_dir(mocker, tmp_path):
-    """A branch that only carries the legacy `.gie/config.yaml` must still be
-    read — `.jailbee/config.yaml` is tried first and comes back empty."""
-    from jailbee.config import Autostart, AutostartStep
-    from tests.conftest import make_cfg
-
-    cfg = make_cfg(tmp_path)
-    branch_autostart = Autostart(on_create=[AutostartStep(name="seed", run="./seed.sh")])
-    branch_cfg = cfg.model_copy(update={"autostart": branch_autostart})
-
-    def fake_show(repo_root, ref, rel):
-        return None if rel == ".jailbee/config.yaml" else "autostart: {}"
-
-    show = mocker.patch("jailbee.git.show_file_at_ref", side_effect=fake_show)
-    mocker.patch("jailbee.config.load_config_from_text", return_value=branch_cfg)
-
-    result = load_branch_autostart(cfg, "refs/heads/f", source_label="refs/heads/f")
-
-    assert result is not None
-    assert [s.name for s in result.cfg.autostart.on_create] == ["seed"]
-    assert [c.args[2] for c in show.call_args_list] == [
-        ".jailbee/config.yaml",
-        ".gie/config.yaml",
-    ]
-
-
 def test_host_config_is_not_mutated(mocker, tmp_path):
     from jailbee.config import Autostart, AutostartStep
     from tests.conftest import make_cfg
@@ -432,14 +415,20 @@ def test_host_config_is_not_mutated(mocker, tmp_path):
 
 def test_graft_introducing_validation_issues_is_rejected(mocker, tmp_path):
     """A branch step naming an optional_mount the host doesn't define."""
-    from jailbee.config import Autostart, AutostartStep
+    from jailbee.config import Autostart, AutostartStage, AutostartStep
     from tests.conftest import make_cfg
 
     cfg = make_cfg(tmp_path)
     branch_cfg = cfg.model_copy(
         update={
             "autostart": Autostart(
-                on_create=[AutostartStep(name="build", run="make", mounts=["nope"])]
+                on_create=[
+                    AutostartStage(
+                        stage="build",
+                        mounts=["nope"],
+                        steps=[AutostartStep(name="build", run="make")],
+                    )
+                ]
             )
         }
     )
@@ -450,44 +439,6 @@ def test_graft_introducing_validation_issues_is_rejected(mocker, tmp_path):
     assert load_branch_autostart(cfg, "refs/heads/f", source_label="f") is None
     assert warned.call_count == 1
     assert "nope" in warned.call_args[0][0]
-    # `mounts=["nope"]` is also a *deprecated* spelling, and this test's
-    # subject is the unknown mount alone: a rejection driven by the
-    # deprecation would pass the assertion above while meaning something
-    # else entirely (and would be the Critical bug this file's
-    # `..._legacy_per_step_network...` test pins).
-    assert "deprecated" not in warned.call_args[0][0]
-
-
-def test_a_branch_using_the_legacy_per_step_network_is_accepted(mocker, tmp_path):
-    """The pre-stage spelling must not cost a branch its autostart config.
-
-    Step-level `network:`/`mounts:` are deprecated, and the notice for them
-    used to be a `validate_runtime()` issue — which is the list
-    `load_branch_autostart` diffs to decide whether the branch's config
-    *fits this host*. Every config written before the stage form uses that
-    spelling, so every one of them was silently dropped on `jailbee new
-    <branch>` and replaced by the host checkout's autostart.
-    """
-    from jailbee.config import Autostart, AutostartStep
-    from tests.conftest import make_cfg
-
-    cfg = make_cfg(tmp_path)
-    branch_cfg = cfg.model_copy(
-        update={
-            "autostart": Autostart(
-                on_create=[AutostartStep(name="build", run="make", network="loose")]
-            )
-        }
-    )
-    mocker.patch("jailbee.git.show_file_at_ref", return_value="autostart: {}")
-    mocker.patch("jailbee.config.load_config_from_text", return_value=branch_cfg)
-    warned = mocker.patch("jailbee.tui.warn_plain")
-
-    result = load_branch_autostart(cfg, "refs/heads/f", source_label="f")
-
-    assert result is not None, "a deprecated spelling must not reject the branch config"
-    assert [s.name for s in result.cfg.autostart.on_create] == ["build"]
-    assert warned.call_count == 0
 
 
 def test_preexisting_host_validation_issues_do_not_block_the_graft(mocker, tmp_path):
@@ -591,7 +542,7 @@ def test_baseline_is_the_default_branch_not_the_checkout(mocker, tmp_path):
     from tests.conftest import make_cfg
 
     cfg = make_cfg(tmp_path)  # checkout: no loose steps at all
-    loose = Autostart(on_start=[_step("warmup", network="loose")])
+    loose = Autostart(on_start=[_staged("warmup", network="loose")])
     _baseline(mocker, cfg, loose)
 
     verdict = assess_escalation(cfg, loose, untrusted=False)
@@ -608,10 +559,10 @@ def test_network_widening_from_your_own_repo_warns_without_prompting(mocker, tmp
     _baseline(mocker, cfg, Autostart(on_start=[_step("warmup")]))
 
     verdict = assess_escalation(
-        cfg, Autostart(on_start=[_step("warmup", network="loose")]), untrusted=False
+        cfg, Autostart(on_start=[_staged("warmup", network="loose")]), untrusted=False
     )
 
-    assert verdict.widening_steps == ("on_start[warmup]",)
+    assert verdict.widening_steps == ("on_start<warmup>",)
     assert verdict.any_widening is True
     assert verdict.prompts is False
 
@@ -623,7 +574,7 @@ def test_network_widening_from_an_untrusted_head_prompts(mocker, tmp_path):
     _baseline(mocker, cfg, Autostart(on_start=[_step("warmup")]))
 
     verdict = assess_escalation(
-        cfg, Autostart(on_start=[_step("warmup", network="loose")]), untrusted=True
+        cfg, Autostart(on_start=[_staged("warmup", network="loose")]), untrusted=True
     )
 
     assert verdict.prompts is True
@@ -637,7 +588,7 @@ def test_attached_host_mount_prompts_even_from_your_own_repo(mocker, tmp_path):
     _baseline(mocker, cfg, Autostart(on_create=[_step("build")]))
 
     verdict = assess_escalation(
-        cfg, Autostart(on_create=[_step("build", mounts=["aws"])]), untrusted=False
+        cfg, Autostart(on_create=[_staged("build", mounts=["aws"])]), untrusted=False
     )
 
     assert verdict.attached_mounts == ("aws",)
@@ -648,10 +599,10 @@ def test_mount_already_in_the_baseline_does_not_prompt(mocker, tmp_path):
     from tests.conftest import make_cfg
 
     cfg = make_cfg(tmp_path)
-    _baseline(mocker, cfg, Autostart(on_create=[_step("build", mounts=["aws"])]))
+    _baseline(mocker, cfg, Autostart(on_create=[_staged("build", mounts=["aws"])]))
 
     verdict = assess_escalation(
-        cfg, Autostart(on_create=[_step("build", mounts=["aws"], run="other")]), untrusted=False
+        cfg, Autostart(on_create=[_staged("build", mounts=["aws"], run="other")]), untrusted=False
     )
 
     assert verdict.attached_mounts == ()
@@ -681,7 +632,7 @@ def test_missing_baseline_falls_back_to_the_checkout(mocker, tmp_path):
     _baseline(mocker, cfg, None)
 
     verdict = assess_escalation(
-        cfg, Autostart(on_create=[_step("build", mounts=["aws"])]), untrusted=False
+        cfg, Autostart(on_create=[_staged("build", mounts=["aws"])]), untrusted=False
     )
 
     assert verdict.attached_mounts == ("aws",)
@@ -702,7 +653,7 @@ def test_invalid_baseline_warns_and_falls_back(mocker, tmp_path):
     warned = mocker.patch("jailbee.tui.warn_plain")
 
     verdict = assess_escalation(
-        cfg, Autostart(on_create=[_step("build", mounts=["aws"])]), untrusted=False
+        cfg, Autostart(on_create=[_staged("build", mounts=["aws"])]), untrusted=False
     )
 
     assert warned.call_count == 1
@@ -716,7 +667,9 @@ def test_baseline_is_read_at_the_origin_default_branch_ref(mocker, tmp_path):
     cfg = make_cfg(tmp_path, default_branch="dev")
     show = _baseline(mocker, cfg, Autostart())
 
-    assess_escalation(cfg, Autostart(on_create=[_step("build", network="loose")]), untrusted=False)
+    assess_escalation(
+        cfg, Autostart(on_create=[_staged("build", network="loose")]), untrusted=False
+    )
 
     assert show.call_args.args[1] == "refs/remotes/origin/dev"
     assert show.call_args.args[2] == ".jailbee/config.yaml"
@@ -730,13 +683,13 @@ def test_format_escalation_names_the_baseline_and_the_reasons(mocker, tmp_path):
 
     verdict = assess_escalation(
         cfg,
-        Autostart(on_start=[_step("warmup", network="loose", mounts=["aws", "m2"])]),
+        Autostart(on_start=[_staged("warmup", network="loose", mounts=["aws", "m2"])]),
         untrusted=True,
     )
     text = format_escalation(verdict)
 
     assert "refs/remotes/origin/dev" in text
-    assert "on_start[warmup]" in text
+    assert "on_start<warmup>" in text
     assert "aws, m2" in text
     assert "⚠" in text
 
@@ -759,7 +712,9 @@ def test_baseline_is_read_at_the_configured_upstream_remote(mocker, tmp_path):
     cfg = make_cfg(tmp_path, default_branch="dev", upstream_remote="public")
     show = _baseline(mocker, cfg, Autostart())
 
-    assess_escalation(cfg, Autostart(on_create=[_step("build", network="loose")]), untrusted=False)
+    assess_escalation(
+        cfg, Autostart(on_create=[_staged("build", network="loose")]), untrusted=False
+    )
 
     assert show.call_args.args[1] == "refs/remotes/public/dev"
 
@@ -781,7 +736,7 @@ def test_unreachable_baseline_ref_warns_instead_of_degrading_silently(mocker, tm
     warned = mocker.patch("jailbee.tui.warn_plain")
 
     verdict = assess_escalation(
-        cfg, Autostart(on_create=[_step("build", mounts=["aws"])]), untrusted=False
+        cfg, Autostart(on_create=[_staged("build", mounts=["aws"])]), untrusted=False
     )
 
     assert warned.call_count == 1
@@ -800,7 +755,7 @@ def test_absent_baseline_config_on_a_reachable_ref_stays_quiet(mocker, tmp_path)
     warned = mocker.patch("jailbee.tui.warn_plain")
 
     verdict = assess_escalation(
-        cfg, Autostart(on_create=[_step("build", mounts=["aws"])]), untrusted=False
+        cfg, Autostart(on_create=[_staged("build", mounts=["aws"])]), untrusted=False
     )
 
     warned.assert_not_called()
@@ -897,43 +852,23 @@ def test_mounts_the_host_stage_already_attaches_are_not_reported():
     assert dev.attached_mounts == ("m2",)  # only the added one
 
 
-def test_stage_branch_inheriting_a_flat_hosts_loose_is_not_a_widening():
-    """Migrating a flat `loose` step into a `loose` stage grants nothing new."""
-    host = Autostart(on_create=[_step("build", network="loose")])
-    branch = Autostart(on_create=[_stage("setup", steps=[_step("build")], network="loose")])
-
-    assert diff_autostart(host, branch).widening_steps == ()
-
-
-def test_flat_branch_inheriting_a_stage_hosts_loose_is_not_a_widening():
-    """The other direction: units are matched per step, not by stage name."""
-    host = Autostart(on_create=[_stage("setup", steps=[_step("build")], network="loose")])
-    branch = Autostart(on_create=[_step("build", network="loose")])
-
-    dev = diff_autostart(host, branch)
-
-    assert dev.widening_steps == ()
-    assert dev.removed == ("on_create<setup>",)  # the stage itself is gone
-
-
-def test_flat_branch_widening_beyond_a_stage_host_is_caught():
+def test_splitting_a_stage_and_widening_one_part_is_caught():
     host = Autostart(on_create=[_stage("setup", steps=[_step("a"), _step("b")], network="strict")])
-    branch = Autostart(on_create=[_step("a", network="strict"), _step("b", network="loose")])
+    branch = Autostart(on_create=[_staged("a", network="strict"), _staged("b", network="loose")])
 
-    assert diff_autostart(host, branch).widening_steps == ("on_create[b]",)
+    assert diff_autostart(host, branch).widening_steps == ("on_create<b>",)
 
 
-def test_a_flat_step_widening_inside_an_existing_loose_run_is_still_caught():
+def test_a_stage_widening_beside_an_existing_loose_stage_is_still_caught():
     """Regression guard: comparing normalized stages *by name* would lose this.
 
-    Both sides start with a `loose` step, so the branch collapses `x` and `y`
-    into one implicit stage named `x`, whose name and network match the host's
-    first stage exactly. `y`'s widening is only visible per step.
+    Both sides start with a `loose` stage `x` that is unchanged; `y`'s
+    widening must still be reported on its own.
     """
-    host = Autostart(on_create=[_step("x", network="loose"), _step("y", network="strict")])
-    branch = Autostart(on_create=[_step("x", network="loose"), _step("y", network="loose")])
+    host = Autostart(on_create=[_staged("x", network="loose"), _staged("y", network="strict")])
+    branch = Autostart(on_create=[_staged("x", network="loose"), _staged("y", network="loose")])
 
-    assert diff_autostart(host, branch).widening_steps == ("on_create[y]",)
+    assert diff_autostart(host, branch).widening_steps == ("on_create<y>",)
 
 
 def test_on_start_stages_are_diffed_too():
@@ -1113,13 +1048,11 @@ def test_format_escalation_names_a_stage(mocker, tmp_path):
 
 
 def test_moving_an_unchanged_loose_step_into_a_loose_stage_is_silent():
-    """The flat→stage migration this feature exists to enable.
+    """The step still runs `loose`; only the stage it sits in was renamed.
 
-    The step still runs `loose`; only where that is written moved. A raw
-    field diff would compare the flat step's `network: loose` against the
-    stage-form step's `None` and announce `network changed`.
+    The grant follows the step, so no `network changed` and no widening.
     """
-    host = Autostart(on_create=[_step("build", network="loose")])
+    host = Autostart(on_create=[_staged("build", network="loose")])
     branch = Autostart(on_create=[_stage("setup", steps=[_step("build")], network="loose")])
 
     dev = diff_autostart(host, branch)
@@ -1130,21 +1063,13 @@ def test_moving_an_unchanged_loose_step_into_a_loose_stage_is_silent():
 
 
 def test_moving_an_unchanged_mounted_step_into_a_mounted_stage_is_silent():
-    host = Autostart(on_create=[_step("build", mounts=["aws"])])
+    host = Autostart(on_create=[_staged("build", mounts=["aws"])])
     branch = Autostart(on_create=[_stage("setup", steps=[_step("build")], mounts=["aws"])])
 
     dev = diff_autostart(host, branch)
 
     assert dev.changed == ()
     assert dev.attached_mounts == ()
-
-
-def test_the_reverse_migration_is_silent_too():
-    """Stage host, flat branch: effective values match, so nothing changed."""
-    host = Autostart(on_create=[_stage("setup", steps=[_step("build")], network="loose")])
-    branch = Autostart(on_create=[_step("build", network="loose")])
-
-    assert diff_autostart(host, branch).changed == ()
 
 
 def test_a_stages_network_is_named_once_not_once_per_step():
@@ -1157,17 +1082,15 @@ def test_a_stages_network_is_named_once_not_once_per_step():
     assert [(c.name, c.fields) for c in dev.changed] == [("on_create<setup>", ("network",))]
 
 
-def test_a_flat_branch_still_names_an_effective_network_change_per_step():
-    """Against a stage host, the flat branch keeps `network` on its steps —
-    so that is where the change is named, measured against what the host's
-    stage actually granted."""
+def test_splitting_a_stage_names_the_widened_part():
+    """Per-step grants are measured against what the host's stage granted."""
     host = Autostart(on_create=[_stage("setup", steps=[_step("a"), _step("b")], network="strict")])
-    branch = Autostart(on_create=[_step("a", network="strict"), _step("b", network="loose")])
+    branch = Autostart(on_create=[_staged("a", network="strict"), _staged("b", network="loose")])
 
     dev = diff_autostart(host, branch)
 
-    assert [(c.name, c.fields) for c in dev.changed] == [("on_create[b]", ("network",))]
-    assert dev.widening_steps == ("on_create[b]",)
+    assert dev.widening_steps == ("on_create<b>",)
+    assert dev.removed == ("on_create<setup>",)
 
 
 def test_renaming_a_stepless_stage_is_not_a_widening():
@@ -1335,31 +1258,14 @@ def test_an_exchange_does_not_move_a_grant_even_when_it_is_silent():
     assert diff_autostart(host, branch).widening_steps == ("on_create<B>",)
 
 
-def test_a_flat_branch_keeping_a_stage_hosts_mounts_is_silent():
-    """The mounts mirror of the migration case: effective, not stored.
-
-    A step inside a stage may not carry `mounts`, so the host step's stored
-    value is `[]` while the stage attaches `aws`. Comparing stored values
-    would announce `mounts changed` for a branch that attaches exactly what
-    the host already did.
-    """
-    host = Autostart(on_create=[_stage("setup", steps=[_step("build")], mounts=["aws"])])
-    branch = Autostart(on_create=[_step("build", mounts=["aws"])])
-
-    dev = diff_autostart(host, branch)
-
-    assert dev.changed == ()
-    assert dev.attached_mounts == ()
-
-
-def test_a_flat_branch_dropping_a_stage_hosts_mounts_names_the_step():
-    """The other half: when the effective mounts really do differ, say so."""
+def test_a_flat_branch_dropping_a_stage_hosts_mounts_is_not_an_attachment():
+    """The flat form carries no mounts: moving off the stage drops them."""
     host = Autostart(on_create=[_stage("setup", steps=[_step("build")], mounts=["aws"])])
     branch = Autostart(on_create=[_step("build")])
 
     dev = diff_autostart(host, branch)
 
-    assert [(c.name, c.fields) for c in dev.changed] == [("on_create[build]", ("mounts",))]
+    assert dev.removed == ("on_create<setup>",)
     assert dev.attached_mounts == ()  # dropping a mount narrows, never widens
 
 

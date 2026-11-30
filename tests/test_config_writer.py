@@ -15,14 +15,11 @@ import pytest
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
-from jailbee.config_edit.layers import apply_changes
 from jailbee.config_writer import (
     DELETE,
     YamlChange,
-    credential_key_migration,
     patch_file,
     patch_yaml,
-    remote_ssh_key_migration,
     render_documented,
 )
 
@@ -78,36 +75,6 @@ def test_delete_of_an_absent_key_is_a_no_op():
 def test_missing_intermediate_maps_are_created():
     out = patch_yaml("", [YamlChange(("claude_credentials", "repos", "myrepo"), "work")])
     assert yaml.safe_load(out)["claude_credentials"]["repos"]["myrepo"] == "work"
-
-
-def test_credential_key_migration_copies_deletes_then_edits():
-    raw = {"claude_credentials": {"group": "work", "repos": {"side": "old"}}}
-    changes = credential_key_migration(raw, [YamlChange(("credentials", "repos", "side"), "new")])
-    migrated = apply_changes(raw, changes)
-    assert migrated == {"credentials": {"group": "work", "repos": {"side": "new"}}}
-
-
-def test_credential_key_migration_leaves_the_stored_raw_alone():
-    """The copied block is deep-copied, so the caller's own edits land in the
-    migrated mapping and not in the mapping it was derived from.
-
-    `layer_set.global_raw` is the editor's live view and the write path's base
-    mapping; a caller change descending into a by-reference copy would mutate
-    it as a side effect of merely building a plan.
-    """
-    raw = {"claude_credentials": {"group": "work", "repos": {"side": "old"}}}
-    changes = credential_key_migration(raw, [YamlChange(("credentials", "repos", "side"), "new")])
-
-    apply_changes(raw, changes)
-
-    assert raw == {"claude_credentials": {"group": "work", "repos": {"side": "old"}}}
-
-
-def test_credential_key_migration_is_a_no_op_without_the_legacy_key():
-    raw = {"credentials": {"group": "work"}}
-    changes = [YamlChange(("credentials", "repos", "side"), "new")]
-
-    assert credential_key_migration(raw, changes) == changes
 
 
 def test_patch_file_writes_the_change(tmp_path: Path):
@@ -540,31 +507,3 @@ def test_render_documented_writes_nested_multiline_strings_as_literal_blocks():
     out = render_documented(values, GlobalConfig)
     assert "instructions: |-\n" in out
     assert yaml.safe_load(out) == values
-
-
-def test_remote_ssh_migration_renames_both_spellings() -> None:
-    raw = {"remote": {"ssh": {"shell": False, "default_entrypoint": "shell"}}}
-    own = YamlChange(("remote", "ssh", "port"), 9000)
-    assert remote_ssh_key_migration(raw, [own]) == [
-        YamlChange(("remote", "ssh", "console"), False),
-        YamlChange(("remote", "ssh", "shell"), DELETE),
-        YamlChange(("remote", "ssh", "default_entrypoint"), "console"),
-        own,
-    ]
-
-
-def test_remote_ssh_migration_noop() -> None:
-    own = YamlChange(("x",), 1)
-    assert remote_ssh_key_migration({"remote": {"ssh": {"console": True}}}, [own]) == [own]
-
-
-def test_remote_ssh_gui_migration_splits_the_key() -> None:
-    from jailbee.config_writer import remote_ssh_gui_migration
-
-    raw = {"remote": {"ssh": {"gui": True}}}
-    assert remote_ssh_gui_migration(raw, []) == [
-        YamlChange(("remote", "ssh", "rdp"), True),
-        YamlChange(("remote", "ssh", "waypipe"), True),
-        YamlChange(("remote", "ssh", "gui"), DELETE),
-    ]
-    assert remote_ssh_gui_migration({"remote": {"ssh": {"rdp": False}}}, []) == []

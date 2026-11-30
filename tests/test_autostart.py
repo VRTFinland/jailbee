@@ -11,7 +11,7 @@ from jailbee.autostart import (
     has_graphical_session,
     run_autostart,
 )
-from jailbee.config import Autostart, AutostartStep, Config
+from jailbee.config import Autostart, AutostartStage, AutostartStep, Config
 from jailbee.tmux import TmuxStepError
 
 SETTINGS = (
@@ -170,9 +170,11 @@ def test_step_with_mounts_added_then_removed(tmp_path, mocker):
     from jailbee.config import OptionalMount
 
     _, run_step = _patch_tmux(mocker)
+    mocker.patch("jailbee.autostart.is_attached", return_value=False)
     (tmp_path / "aws").mkdir()
-    step = AutostartStep(name="pull", run="docker pull x", mounts=["aws"])
-    cfg = _cfg(steps_on_create=[step])
+    step = AutostartStep(name="pull", run="docker pull x")
+    stage = AutostartStage(stage="s", mounts=["aws"], steps=[step])
+    cfg = _cfg(steps_on_create=[stage])
     cfg = cfg.model_copy(
         update={
             "optional_mounts": {
@@ -200,10 +202,12 @@ def test_mount_removed_even_if_step_fails(tmp_path, mocker):
     from jailbee.config import OptionalMount
 
     _, run_step = _patch_tmux(mocker)
+    mocker.patch("jailbee.autostart.is_attached", return_value=False)
     run_step.side_effect = RuntimeError("step failed")
     (tmp_path / "aws").mkdir()
-    step = AutostartStep(name="pull", run="false", mounts=["aws"])
-    cfg = _cfg(steps_on_create=[step])
+    step = AutostartStep(name="pull", run="false")
+    stage = AutostartStage(stage="s", mounts=["aws"], steps=[step])
+    cfg = _cfg(steps_on_create=[stage])
     cfg = cfg.model_copy(
         update={
             "optional_mounts": {
@@ -223,10 +227,11 @@ def test_mount_removed_even_if_step_fails(tmp_path, mocker):
     assert "config_device_remove" in methods
 
 
-def test_step_with_network_swaps_and_restores(mocker):
+def test_stage_with_network_swaps_and_restores(mocker):
     _patch_tmux(mocker)
-    step = AutostartStep(name="pull", run="docker pull foo", network="loose")
-    cfg = _cfg(steps_on_create=[step])
+    step = AutostartStep(name="pull", run="docker pull foo")
+    stage = AutostartStage(stage="s", network="loose", steps=[step])
+    cfg = _cfg(steps_on_create=[stage])
     incus = MagicMock()
 
     sw = mocker.patch("jailbee.lifecycle.switch_network")
@@ -245,15 +250,16 @@ def test_step_with_network_swaps_and_restores(mocker):
     assert second_target == "strict"
 
 
-def test_step_network_swap_forwards_mirror_endpoint(mocker):
+def test_stage_network_swap_forwards_mirror_endpoint(mocker):
     """The strict-mode `jailbee-registry-mirror.incus` pin must survive a
     `strict → loose → strict` round-trip — `run_autostart` forwards the
     caller-supplied `mirror_endpoint` to both `switch_network` calls so
     the restore step re-pins the mirror IP in /etc/hosts (the autostart
     edge of that fix)."""
     _patch_tmux(mocker)
-    step = AutostartStep(name="pull", run="docker pull foo", network="loose")
-    cfg = _cfg(steps_on_create=[step])
+    step = AutostartStep(name="pull", run="docker pull foo")
+    stage = AutostartStage(stage="s", network="loose", steps=[step])
+    cfg = _cfg(steps_on_create=[stage])
     incus = MagicMock()
 
     sw = mocker.patch("jailbee.lifecycle.switch_network")
@@ -276,10 +282,11 @@ def test_step_network_swap_forwards_mirror_endpoint(mocker):
     assert sw.call_args_list[1].kwargs.get("mirror_endpoint") == ("10.42.0.7", 3128)
 
 
-def test_step_no_network_swap_when_already_in_target(mocker):
+def test_stage_no_network_swap_when_already_in_target(mocker):
     _patch_tmux(mocker)
-    step = AutostartStep(name="pull", run="docker pull foo", network="loose")
-    cfg = _cfg(steps_on_create=[step])
+    step = AutostartStep(name="pull", run="docker pull foo")
+    stage = AutostartStage(stage="s", network="loose", steps=[step])
+    cfg = _cfg(steps_on_create=[stage])
     incus = MagicMock()
 
     sw = mocker.patch("jailbee.lifecycle.switch_network")
@@ -293,11 +300,12 @@ def test_step_no_network_swap_when_already_in_target(mocker):
     assert sw.call_count == 0
 
 
-def test_step_network_restored_even_if_step_fails(mocker):
+def test_stage_network_restored_even_if_step_fails(mocker):
     _, run_step = _patch_tmux(mocker)
     run_step.side_effect = RuntimeError("step failed")
-    step = AutostartStep(name="pull", run="docker pull foo", network="loose")
-    cfg = _cfg(steps_on_create=[step])
+    step = AutostartStep(name="pull", run="docker pull foo")
+    stage = AutostartStage(stage="s", network="loose", steps=[step])
+    cfg = _cfg(steps_on_create=[stage])
     incus = MagicMock()
 
     sw = mocker.patch("jailbee.lifecycle.switch_network")
@@ -331,16 +339,17 @@ def test_step_log_includes_network_profile(capsys, mocker):
     assert "strict" in out
 
 
-def test_step_log_uses_step_override_network(capsys, mocker):
-    """When step.network is set, log it (not the current network)."""
+def test_stage_log_uses_stage_network(capsys, mocker):
+    """When stage.network is set, log it (not the current network)."""
     _patch_tmux(mocker)
     mocker.patch("jailbee.lifecycle.switch_network")
     mocker.patch(
         "jailbee.lifecycle.current_network_mode",
         return_value="strict",
     )
-    step = AutostartStep(name="pull", run="docker pull foo", network="loose")
-    cfg = _cfg(steps_on_create=[step])
+    step = AutostartStep(name="pull", run="docker pull foo")
+    stage = AutostartStage(stage="s", network="loose", steps=[step])
+    cfg = _cfg(steps_on_create=[stage])
     incus = MagicMock()
 
     run_autostart(cfg, incus, "c1", AutostartTrigger.ON_CREATE, repo_dir="/r")
@@ -750,7 +759,6 @@ def test_agent_autostart_step_shape(tmp_path):
     (step,) = agent_autostart_steps(cfg)
     assert step.name == "claude"
     assert step.background is True
-    assert step.network is None
     assert step.run == f"exec claude {SETTINGS}"
 
 

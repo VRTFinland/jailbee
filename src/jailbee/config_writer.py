@@ -25,7 +25,6 @@ import tempfile
 import textwrap
 from collections.abc import Sequence
 from contextlib import suppress
-from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
@@ -73,92 +72,6 @@ class YamlChange:
 
     path: KeyPath
     value: object
-
-
-def credential_key_migration(
-    raw: dict[str, object], changes: Sequence[YamlChange]
-) -> list[YamlChange]:
-    """The changes that rename a legacy `claude_credentials:` block in one write.
-
-    Every writer emits `credentials` now, but a host that predates the rename
-    still has the old key on disk. Rather than rewrite it on load, each write
-    carries the migration: copy the whole legacy block to `credentials`, delete
-    `claude_credentials`, then apply the caller's own changes so the caller
-    wins over the copied values. Doing it in one `patch_file` means the old
-    spelling never survives a write that touches the file at all — a save that
-    only changes an unrelated key still migrates, and a save that changes the
-    group migrates and applies.
-
-    The copied block is deep-copied: `apply_changes` and `patch_yaml` store a
-    change's value by reference, and the caller's own changes descend into the
-    new `credentials` tree. Without the copy those edits would mutate the
-    caller's `raw` mapping — the editor's live `LayerSet.global_raw`, which must
-    stay byte-faithful for patching and backups.
-
-    A mapping without the legacy key is returned unchanged (as a fresh list),
-    so the helper is safe to call unconditionally on either layer.
-    """
-    if "claude_credentials" not in raw:
-        return list(changes)
-    return [
-        YamlChange(("credentials",), deepcopy(raw["claude_credentials"])),
-        YamlChange(("claude_credentials",), DELETE),
-        *changes,
-    ]
-
-
-def remote_ssh_key_migration(
-    raw: dict[str, object], changes: Sequence[YamlChange]
-) -> list[YamlChange]:
-    """The changes that rename 1.6.0's `remote.ssh.shell` spellings in one write.
-
-    `credential_key_migration`'s sibling, for the same reason: a staged
-    `remote.ssh.console` change next to an on-disk `shell` would leave both
-    spellings, which `normalize_remote_ssh_keys` refuses. The caller's own
-    changes come last so they win.
-    """
-    remote = raw.get("remote")
-    ssh = remote.get("ssh") if isinstance(remote, dict) else None
-    if not isinstance(ssh, dict):
-        return list(changes)
-    out: list[YamlChange] = []
-    if "shell" in ssh:
-        out.append(YamlChange(("remote", "ssh", "console"), deepcopy(ssh["shell"])))
-        out.append(YamlChange(("remote", "ssh", "shell"), DELETE))
-    if ssh.get("default_entrypoint") == "shell":
-        out.append(YamlChange(("remote", "ssh", "default_entrypoint"), "console"))
-    return [*out, *changes]
-
-
-def remote_ssh_gui_migration(
-    raw: dict[str, object], changes: Sequence[YamlChange]
-) -> list[YamlChange]:
-    """The changes that split the pre-split `remote.ssh.gui` in one write.
-
-    Same reason as `remote_ssh_key_migration`: a staged `rdp`/`waypipe`
-    change next to an on-disk `gui` would leave both spellings, which the
-    loader refuses. The caller's own changes come last so they win.
-    """
-    remote = raw.get("remote")
-    ssh = remote.get("ssh") if isinstance(remote, dict) else None
-    if not isinstance(ssh, dict) or "gui" not in ssh:
-        return list(changes)
-    value = deepcopy(ssh["gui"])
-    return [
-        YamlChange(("remote", "ssh", "rdp"), value),
-        YamlChange(("remote", "ssh", "waypipe"), deepcopy(value)),
-        YamlChange(("remote", "ssh", "gui"), DELETE),
-        *changes,
-    ]
-
-
-def legacy_key_migrations(
-    raw: dict[str, object], changes: Sequence[YamlChange]
-) -> list[YamlChange]:
-    """Every rename a write to `global.yaml` carries; see the two helpers."""
-    return remote_ssh_gui_migration(
-        raw, remote_ssh_key_migration(raw, credential_key_migration(raw, changes))
-    )
 
 
 def _yaml() -> YAML:
