@@ -182,6 +182,7 @@ class Conn:
             from jailbee.state_service.protocol import (
                 ActionSyncEnd,
                 ActionSyncStart,
+                Drafts,
                 Notifications,
             )
 
@@ -189,6 +190,8 @@ class Conn:
             assert isinstance(self.recv(), ActionSyncEnd)
             # The authoritative notification replay, sent even when empty.
             assert isinstance(self.recv(), Notifications)
+            # And the full draft replay, likewise.
+            assert self.recv() == Drafts([], full=True)
 
     def send(self, message):
         self.sock.sendall(encode(message))

@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
-from playwright.sync_api import Page, Route, expect
+from playwright.sync_api import Browser, Page, Route, expect
 
 from jailbee.accounts.adapters.base import get_adapter
 from jailbee.agent_status import AgentSummary
@@ -526,3 +526,72 @@ def test_reader_end_remains_above_composer(
         const composer = document.querySelector('.agent-composer').getBoundingClientRect();
         return entry.bottom <= composer.top + 2;
     }""")
+
+
+def test_composer_draft_is_shared_between_devices(
+    page: Page,
+    browser: Browser,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    home = tmp_path / "home"
+    project = home / "projects" / "-work-repo"
+    project.mkdir(parents=True)
+    (project / f"{SESSION}.jsonl").write_text(record(0, "user", TITLE))
+    live = tmp_path / "live" / "sessions"
+    live.mkdir(parents=True)
+    (live / "session.json").write_text(
+        json.dumps({"pid": 42, "procStart": 123, "status": "idle", "sessionId": SESSION})
+    )
+    adapter = get_adapter("claude")
+    monkeypatch.setattr(type(adapter), "session_home", lambda self, cfg, name: live.parent)
+    cfg = Config.model_validate(resolve_agents_raw({"agents": {"claude": {"enabled": True}}}))
+    monkeypatch.setattr("jailbee.web.chat.load_repo_config", lambda path: cfg)
+    incus = Mock()
+    incus.list_containers.return_value = [{"name": "work-1", "status": "Running"}]
+
+    def execute(name: str, command: list[str]) -> str:
+        cmd = " ".join(command)
+        if "python3" in cmd:
+            return "42 10 123 S 42 42 5\n10 1 22 S 10 42 5\n"
+        if "list-panes" in cmd:
+            return "%1 10\n"
+        if "capture-pane" in cmd:
+            return "────────\n> \n────────\n"
+        return ""
+
+    incus.exec.side_effect = execute
+    homes = {"work": [("claude", home)]}
+    server = make_server(agent_chat=True, incus_factory=lambda: incus, agent_homes=homes.get)
+    summary = AgentSummary("claude", "busy", None, None, 1, session_ids=(SESSION,))
+    server.push(snapshot_of(repo_group("work", container("work-1", agent_status=(summary,)))))
+    session_url = f"{server.url}/#/repos/work/sessions/claude/{SESSION}"
+    phone = page
+    desk = browser.new_context().new_page()
+    for device in (phone, desk):
+        log_in_with_pin(device, server.url, server.pin.current)
+        device.evaluate("() => localStorage.setItem('jailbee.composerExpanded', '1')")
+        device.goto(session_url)
+    phone_field = phone.get_by_role("textbox", name="Message agent")
+    desk_field = desk.get_by_role("textbox", name="Message agent")
+    expect(phone_field).to_be_editable()
+    expect(desk_field).to_be_editable()
+
+    phone_field.fill("Started on the phone")
+    expect(desk_field).to_have_value("Started on the phone")
+    desk_field.fill("Started on the phone, finished at the desk")
+    expect(phone_field).to_have_value("Started on the phone, finished at the desk")
+    # A device opening the session later finds the draft the server holds.
+    desk.reload()
+    expect(desk.get_by_role("textbox", name="Message agent")).to_have_value(
+        "Started on the phone, finished at the desk"
+    )
+    # Sending clears the draft on every device.
+    desk_field = desk.get_by_role("textbox", name="Message agent")
+    expect(desk_field).to_be_editable()
+    desk_field.press("Enter")
+    expect(desk_field).to_have_value("")
+    expect(phone_field).to_have_value("")
+    wait_until(lambda: incus.exec_with_input.called)
+    assert incus.exec_with_input.call_args.args[2] == "Started on the phone, finished at the desk"

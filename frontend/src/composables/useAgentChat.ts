@@ -10,7 +10,7 @@ const normalize = (text: string) => text.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/
 export function useAgentChat(available: () => boolean, deliver: (text: string) => Promise<MessageOutcome>) {
     const draft = ref("")
     const sending = ref(false)
-    /** Set by a draft store (useMessageDraft): a saved draft survives a reload and does not hold one. */
+    /** Set by the draft store (useMessageDraft): a draft the server or, offline, browser storage holds survives a reload and does not hold one. */
     const draftSaved = ref(false)
     trackUnsentWork(computed(() => (draft.value.length > 0 && !draftSaved.value) || sending.value))
     const awaiting = ref(false)

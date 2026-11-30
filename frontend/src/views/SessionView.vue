@@ -180,7 +180,7 @@ const chat = useAgentChat(
     },
 )
 const {draft, sending, awaiting, error: sendError, status: sendStatus, send: sendMessage} = chat
-useMessageDraft(() => [prefix.value, agent.value, sessionId.value], draft, chat.draftSaved)
+useMessageDraft(() => ({prefix: prefix.value, agent: agent.value, session_id: sessionId.value, message_id: null}), draft, chat.draftSaved, dashboard)
 const chatDisabled = computed(() => agentId.value === null && transcript.value?.chat?.code === "permission_denied")
 const thinking = computed(() => settings.showThinking)
 const parentTitle = ref("Parent session")
@@ -284,8 +284,9 @@ const answerSets = useAnswerSets(
     () => ({prefix: prefix.value, agent: agent.value, session: sessionId.value}),
     () => answerSources.value,
     (session, sources) => dashboard?.dismissSessionQuestions(session.prefix, session.agent, session.session, sources),
+    dashboard,
 )
-const {sequence: answerSequence, hasNewer: newerAnswerMessage} = answerSets
+const {sequence: answerSequence, hasNewer: newerAnswerMessage, openQuestion} = answerSets
 const answerSet = computed(() => agentId.value === null && loadedAnswerSession.value === answerSessionKey.value ? answerSequence.value?.set ?? null : null)
 let builtAnswers: {sequence: AnswerSequence; session: string} | null = null
 function captureAnswers() {
@@ -1022,9 +1023,9 @@ watch(
                     </template>
                 </article>
                 <AgentComposer v-if="agentId === null" v-model:draft="draft" v-model:attachments="attachments" :max-files="dashboard?.state.uploads?.max_files" :uploads-enabled="dashboard?.state.uploads?.enabled ?? false" :max-file-bytes="(dashboard?.state.uploads?.max_file_mib ?? 0) * 1048576" :max-request-bytes="(dashboard?.state.uploads?.max_request_mib ?? 0) * 1048576" ref="composerEl" class="agent-composer"
-                    :available="transcript.chat?.available ?? false" :set="chatDisabled ? null : answerSet" :answers="answerSequence?.answers" :newer="newerAnswerMessage" :answer-key="answerSessionKey"
+                    :available="transcript.chat?.available ?? false" :set="chatDisabled ? null : answerSet" :answers="answerSequence?.answers" :open-question="openQuestion" :newer="newerAnswerMessage" :answer-key="answerSessionKey"
                     :reason="transcript.chat?.message || 'Messaging is unavailable.'"
-                    :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendFreeMessage" @build-answers="captureAnswers" @send-answers="sendAnswers" @update:answers="answerSets.updateAnswers" @show="showQuestion" @answer-visible="showNewAnswerSet" @discard="answerSets.dismiss()" />
+                    :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendFreeMessage" @build-answers="captureAnswers" @send-answers="sendAnswers" @update:answers="answerSets.updateAnswers" @update:open-question="answerSets.setOpen" @show="showQuestion" @answer-visible="showNewAnswerSet" @discard="answerSets.dismiss()" />
             </template>
             <FileDrawer :container="fileContainer || sessionContainer || ''" />
             <ReaderShortcuts v-model:open="shortcutsOpen" @close-auto-focus="restoreShortcutsFocus" />

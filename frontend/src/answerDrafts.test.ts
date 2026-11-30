@@ -1,7 +1,23 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createAnswerDraftStore, createCompletionHistory } from './answerDrafts'
+import { createAnswerDraftStore, createCompletionHistory, isQuestionNumber, parseDraft } from './answerDrafts'
 
 describe('answer drafts', () => {
+  it('keeps a sub-question open label and an Other answer through JSON', () => {
+    const draft = { sourceText: 'q', answers: [{ value: 'a', note: '' }, { value: 'after lunch', note: 'ask ops', other: true }], open: '2.1' }
+    expect(parseDraft(JSON.stringify(draft))).toEqual(draft)
+    const store = createAnswerDraftStore(new MemoryStorage())
+    const key = { prefix: 'repo', agent: 'claude', session: 's1', messageId: 'm1' }
+    store.save(key, draft)
+    expect(store.load(key)).toEqual(draft)
+    expect(parseDraft(JSON.stringify({ ...draft, open: '2.x' }))).toEqual({ sourceText: 'q', answers: draft.answers })
+    expect(parseDraft(JSON.stringify({ ...draft, open: 2 }))).toEqual({ sourceText: 'q', answers: draft.answers })
+  })
+
+  it('accepts only the labels the question parser produces as an open question', () => {
+    expect(['2', '12', '2.1', '2.10'].filter(isQuestionNumber)).toEqual(['2', '12', '2.1', '2.10'])
+    expect(['', '2.', '.1', '1.2.3', '2.x', '-1', '99999999999999999999'].filter(isQuestionNumber)).toEqual([])
+  })
+
   it('saves, restores, lists and discards drafts by session and source message', () => {
     const storage = new MemoryStorage()
     const store = createAnswerDraftStore(storage)

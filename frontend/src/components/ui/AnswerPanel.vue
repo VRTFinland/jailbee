@@ -12,8 +12,9 @@ import type {AnswerStep} from "../../composables/useAnswerSets"
 
 type PanelQuestion = Question & Partial<AnswerStep>
 
-const props = withDefaults(defineProps<{set: {questions: PanelQuestion[]}; available: boolean; busy?: boolean; error?: string; answers?: Answer[]; visible?: boolean; embedded?: boolean}>(), {visible: true})
-const emit = defineEmits<{send: [text: string]; show: [index: number]; discard: []; "write-message": []; "update:answers": [value: Answer[]]}>()
+// `openQuestion` (`sourceId:number`) is the open step shared with other devices.
+const props = withDefaults(defineProps<{set: {questions: PanelQuestion[]}; available: boolean; busy?: boolean; error?: string; answers?: Answer[]; visible?: boolean; embedded?: boolean; openQuestion?: string | null}>(), {visible: true, openQuestion: null})
+const emit = defineEmits<{send: [text: string]; show: [index: number]; discard: []; "write-message": []; "update:answers": [value: Answer[]]; "update:openQuestion": [key: string]}>()
 const localAnswers = ref(initialAnswers(props.set))
 const answers = computed(() => props.answers ?? localAnswers.value)
 function updateAnswer(index: number, key: 'value' | 'note', value: string, other?: boolean) {
@@ -21,12 +22,13 @@ function updateAnswer(index: number, key: 'value' | 'note', value: string, other
     localAnswers.value = updated
     emit("update:answers", updated)
 }
-const step = ref(0)
+const questionKey = (question: PanelQuestion) => `${question.sourceId ?? ''}:${question.number}`
+const sharedStep = () => props.openQuestion === null ? -1 : props.set.questions.findIndex(question => questionKey(question) === props.openQuestion)
+const step = ref(Math.max(0, sharedStep()))
 const phone = usePhoneWidth()
 const bodyOpen = ref(false)
 watch(step, () => { bodyOpen.value = false })
 const confirmingDiscard = ref(false)
-const questionKey = (question: PanelQuestion) => `${question.sourceId ?? ''}:${question.number}`
 // A getter returning a fresh array fires on every set rebuild (rendered Markdown
 // arriving, for one); only a real change of questions may reset the step or a
 // pending discard confirmation.
@@ -37,7 +39,13 @@ watch(() => props.set.questions.map(questionKey), (keys, previous) => {
     const oldAnswers = localAnswers.value
     localAnswers.value = initialAnswers(props.set).map((answer, index) => oldAnswers[previous.indexOf(keys[index]!)] ?? answer)
     confirmingDiscard.value = false
-    step.value = retained >= 0 ? retained : 0
+    const shared = sharedStep()
+    step.value = shared >= 0 ? shared : retained >= 0 ? retained : 0
+})
+// Another device opened a question: follow it, without placing the conversation (view-local).
+watch(() => props.openQuestion, () => {
+    const shared = sharedStep()
+    if (shared >= 0) step.value = shared
 })
 const question = computed(() => props.set.questions[step.value])
 const sourceSuffix = computed(() => {
@@ -47,7 +55,9 @@ const sourceSuffix = computed(() => {
     return current.older || duplicate ? ` · ${current.sourceLabel}` : ""
 })
 function selectStep(index: number) {
+    const moved = index !== step.value
     step.value = index
+    if (moved && question.value) emit('update:openQuestion', questionKey(question.value))
     if (props.visible && question.value) emit('show', index)
 }
 const noteOpen = ref(false)

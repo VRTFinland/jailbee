@@ -10,6 +10,17 @@ before editing `## Unreleased`.
 
 ### Added
 
+- Web dashboard: a session's message draft and the answer session for its
+  questions (answers, notes and the open question) are shared between every
+  browser and device signed in to the dashboard. Text typed or answers chosen
+  on one appear on the others within about half a second, and another device
+  opens the answer panel at the same question. Sending the message, or
+  submitting or discarding the answers, clears them everywhere. The state
+  service keeps the drafts, so they survive a restart; a draft typed while
+  disconnected stays in the browser and is sent on reconnect, unless another
+  device changed or cleared the draft meanwhile
+  ([#202](https://github.com/VRTFinland/jailbee/issues/202)).
+
 - The web dashboard's container action menus (card, container page and the
   session view's Container submenu) group Autostart, Git, PR, Lifecycle (Restart, Stop, Destroy) and Network
   actions into submenus the way the terminal dashboard does, and repository
@@ -18,9 +29,10 @@ before editing `## Unreleased`.
   starts with a **Container** submenu holding those actions, instead of a
   separate container actions button. With this and the container page's New
   session and Resume requests, the browser and server speak protocol version
-  30 and ship together. A command that asks for a value with suggestions shows
-  them in a searchable list, and when the command requires one of them (`git
-  retarget`'s base branch) only a suggestion can be answered; the prompt channel
+  31 (with the shared drafts above) and ship together. A command that asks for
+  a value with suggestions shows them in a searchable list, and when the
+  command requires one of them (`git retarget`'s base branch) only a
+  suggestion can be answered; the prompt channel
   carries `must_match` with a text prompt's completions. Doctor and Disk usage
   open their live output in the log dialog as soon as they start (the server
   marks such menu items `show_output`); closing it leaves the entry in the

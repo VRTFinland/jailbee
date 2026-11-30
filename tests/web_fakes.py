@@ -13,6 +13,7 @@ from typing import Any
 from jailbee.config.models_remote import RemoteCommandPolicy, RemoteWebConfig
 from jailbee.dashboard.model import RepoGroup
 from jailbee.lifecycle import ContainerInfo
+from jailbee.state_service.drafts import DraftOutcome, DraftStore, DraftView
 from jailbee.state_service.history import ResourceHistory
 from jailbee.state_service.protocol import ActionViewReply, ContainerDetailsReply, Snapshot
 
@@ -42,6 +43,39 @@ def pin_sequence() -> Callable[[], str]:
 
 
 @dataclass
+class FakeDrafts:
+    """The state service's draft store, shared by every source of a factory
+    (it outlives a web server restart, as the service does). Each write is
+    seen by every open source, as each `StateClient` sees every broadcast."""
+
+    store: DraftStore = field(default_factory=DraftStore)
+    outcomes: dict[tuple[Any, str], DraftOutcome] = field(default_factory=dict)
+    updates: list[Any] = field(default_factory=list)
+    sources: list[FakeSnapshotSource] = field(default_factory=list)
+    # True models the service dying before it stores the writes it is sent.
+    losing: bool = False
+    # Prefixes the service refuses, as it does a repository outside a client's scope.
+    refused_prefixes: set[str] = field(default_factory=set)
+
+    def write(self, update: Any) -> None:
+        if self.losing:
+            return
+        self.updates.append(update)
+        draft = None
+        stale = self.store.stale(update, datetime.now(UTC))
+        if update.key.prefix not in self.refused_prefixes and not stale:
+            draft, _ = self.store.update(update, datetime.now(UTC))
+        self.outcomes[(update.key, update.origin)] = (
+            DraftOutcome(update.client_revision, revision=draft.revision)
+            if draft is not None
+            else DraftOutcome(update.client_revision, refused=True, stale=stale)
+        )
+        for source in list(self.sources):
+            if not source.closed:
+                source.on_update()
+
+
+@dataclass
 class FakeSnapshotSource:
     """Stands in for `StateClient`: the test pushes snapshots by hand."""
 
@@ -63,6 +97,32 @@ class FakeSnapshotSource:
 
     # None until a test simulates the state service's notification replay.
     notification_generation: int | None = None
+    shared_drafts: FakeDrafts = field(default_factory=FakeDrafts)
+    # False (the default) models a connection whose draft replay has not
+    # arrived: no draft messages, so suites about other messages see none.
+    drafts_synced: bool = False
+    # True models a disconnected state service: draft writes raise.
+    drafts_down: bool = False
+    refused_drafts: int = 0
+    # Numbers the state-service connection, as `StateClient` does on reconnect.
+    draft_connection: int = 1
+
+    def draft_view(self, origin: str) -> DraftView | None:
+        if not self.drafts_synced:
+            return None
+        shared = self.shared_drafts
+        outcomes = {key: out for (key, writer), out in shared.outcomes.items() if writer == origin}
+        return DraftView(dict(shared.store.entries), outcomes, self.draft_connection)
+
+    def update_draft(self, update: Any) -> int:
+        if self.drafts_down:
+            from jailbee.state_service import StateServiceUnavailable
+
+            self.refused_drafts += 1
+
+            raise StateServiceUnavailable("state service disconnected")
+        self.shared_drafts.write(update)
+        return self.draft_connection
 
     def notification_connection(self) -> int | None:
         return self.notification_generation
@@ -175,11 +235,19 @@ class FakeSourceFactory:
     # Given to every source made: set it to model a service whose
     # authoritative notification replay has already arrived.
     notification_generation: int | None = None
+    drafts: FakeDrafts = field(default_factory=FakeDrafts)
+    # Given to every source made: True models a service whose draft replay arrived.
+    drafts_synced: bool = False
 
     def __call__(self, on_update: Callable[[], None]) -> FakeSnapshotSource:
         source = FakeSnapshotSource(
-            on_update, _latest=self.initial, notification_generation=self.notification_generation
+            on_update,
+            _latest=self.initial,
+            notification_generation=self.notification_generation,
+            shared_drafts=self.drafts,
+            drafts_synced=self.drafts_synced,
         )
+        self.drafts.sources.append(source)
         self.made.append(source)
         return source
 
