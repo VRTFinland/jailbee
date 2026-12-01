@@ -99,6 +99,15 @@ def _on_loop(fn: Callable[..., None], *args: Any) -> None:
         fn(*args)
 
 
+def _terminal_only(verb: str) -> bool:
+    """A container leaf the browser never offers: it needs a terminal, window or editor."""
+    return (
+        verb in ATTACH_VERBS
+        or verb.startswith("apps ")
+        or verb in {"config edit", "pr open", "agent open"}
+    )
+
+
 class BrowserActions:
     """One tab's opaque choices and request/run correlation, never shared by tabs."""
 
@@ -183,11 +192,7 @@ class BrowserActions:
                     container, group, self.ctx.deps.action_policy.policy, transport="web"
                 )
                 for label, verb in leaves:
-                    if (
-                        verb in ATTACH_VERBS
-                        or verb.startswith("apps ")
-                        or verb in {"config edit", "pr open", "agent open"}
-                    ):
+                    if _terminal_only(verb):
                         continue
                     argv = (
                         commands[verb][1]
@@ -204,13 +209,9 @@ class BrowserActions:
                         refused[container.name].append((label, verb, reason))
                         continue
                     result[container.name].append((label, verb))
-                for label, verb, reason in refusals:
-                    if not (
-                        verb in ATTACH_VERBS
-                        or verb.startswith("apps ")
-                        or verb in {"config edit", "pr open", "agent open"}
-                    ):
-                        refused[container.name].append((label, verb, reason))
+                refused[container.name].extend(
+                    refusal for refusal in refusals if not _terminal_only(refusal[1])
+                )
         return result, refused
 
     def menus(self) -> ActionMenus:

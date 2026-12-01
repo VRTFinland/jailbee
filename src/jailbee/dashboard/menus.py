@@ -136,9 +136,7 @@ def repository_actions_and_refusals(
     leaves.extend([extras.prune] if extras.prune else [])
     if any(advisory.action == "base_build" for advisory in group.advisories):
         leaves.append(("Build base image…", dact.REPO_BASE_BUILD))
-    return _split_refusals(
-        leaves, lambda verb: repository_action_argv(verb), policy, transport=transport
-    )
+    return _split_refusals(leaves, repository_action_argv, policy, transport=transport)
 
 
 def _split_refusals(
@@ -912,6 +910,7 @@ def container_actions_and_refusals(
             outbox_issue=container.outbox_issue,
         )
     )
+    commands: dict[str, tuple[str, list[str]]] = {}
     if transport == "web":
         if container.state in ("Running", "Stopped"):
             actions.append(("Bind to PR…", "pr bind"))
@@ -933,20 +932,13 @@ def container_actions_and_refusals(
                 update + 1, ("Update and merge from base (git push --merge)", "git push --merge")
             )
     if transport != "none":
-        permitted: list[tuple[str, str]] = []
-        refused: list[tuple[str, str, str]] = []
-        for label, verb in actions:
-            argv = (
-                commands[verb][1]
-                if transport == "web" and verb in commands
-                else dashboard_action_argv(verb, name, force=verb in ATTACH_VERBS)
-            )
-            reason = refusal_reason(argv, ssh_policy, transport=transport)
-            if reason is None:
-                permitted.append((label, verb))
-            else:
-                refused.append((label, verb, reason))
-        return permitted, refused
+
+        def argv_of(verb: str) -> list[str]:
+            if verb in commands:
+                return commands[verb][1]
+            return dashboard_action_argv(verb, name, force=verb in ATTACH_VERBS)
+
+        return _split_refusals(actions, argv_of, ssh_policy, transport=transport)
     return actions, []
 
 
