@@ -189,7 +189,7 @@ def test_the_allowlist_works_while_locked(client: TestClient, pin: PinHolder) ->
         == 403
     )
     assert client.post("/api/logout", headers=auth).status_code == 200
-    assert client.get("/api/session/lock", headers=auth).status_code == 401
+    assert client.get("/api/session/lock", headers=auth).json() == SIGNED_OUT
 
 
 def test_an_unlocked_session_reaches_the_routes_as_before(
@@ -202,10 +202,22 @@ def test_an_unlocked_session_reaches_the_routes_as_before(
     assert client.get("/api/session/notifications", headers=auth).status_code == 200
 
 
+SIGNED_OUT = {"state": "signed_out", "idle_seconds": None, "forced": False, "device_name": ""}
+
+
+def test_lock_status_answers_a_stale_token_as_signed_out(client: TestClient) -> None:
+    """A reload with a revoked token asks the lock status first: answering 200
+    instead of 401 keeps the browser console clean, and says no more than a 401."""
+    for headers in ({"Authorization": "Bearer nope"}, {}):
+        response = client.get("/api/session/lock", headers=headers)
+
+        assert response.status_code == 200
+        assert response.json() == SIGNED_OUT
+
+
 def test_lock_endpoints_need_a_session(client: TestClient) -> None:
     nobody = {"Authorization": "Bearer nope"}
 
-    assert client.get("/api/session/lock", headers=nobody).status_code == 401
     assert client.post("/api/session/lock/now", headers=nobody).status_code == 401
     assert (
         client.post("/api/session/lock/unlock", json={"pin": "2468"}, headers=nobody).status_code
@@ -334,7 +346,7 @@ def test_the_fifth_wrong_pin_logs_the_device_out(
 
     assert fifth.status_code == 401
     assert fifth.json()["detail"] == "lock_revoked"
-    assert client.get("/api/session/lock", headers=auth).status_code == 401
+    assert client.get("/api/session/lock", headers=auth).json() == SIGNED_OUT
     assert client.get("/api/session", headers=auth).status_code == 401
     assert unlock(client, auth, "2468").status_code == 401
 

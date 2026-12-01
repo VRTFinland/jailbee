@@ -14,7 +14,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Coroutine, Iterator
 from contextlib import contextmanager
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
@@ -22,7 +22,13 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict
 
-from jailbee.web.deps import Authed, Context, require_session, require_session_even_locked
+from jailbee.web.deps import (
+    Authed,
+    Context,
+    bearer_token,
+    require_session,
+    require_session_even_locked,
+)
 from jailbee.web.session_lock import (
     DEFAULT_IDLE_SECONDS,
     LockConflictError,
@@ -79,7 +85,8 @@ LockSession = Annotated[Authed, Depends(_unlocked)]
 
 
 class LockStatusResponse(BaseModel):
-    state: LockState
+    state: LockState | Literal["signed_out"]
+    """``signed_out``: the request carries no valid session token."""
     idle_seconds: int | None
     forced: bool
     """Locked by Lock now, not by idle time."""
@@ -140,9 +147,21 @@ def _status(ctx: Context, authed: Authed) -> LockStatusResponse:
     )
 
 
+SIGNED_OUT = LockStatusResponse(state="signed_out", idle_seconds=None, forced=False, device_name="")
+
+
 @router.get("")
-def lock_status(authed: LockSessionEvenLocked, ctx: Context) -> LockStatusResponse:
-    return _status(ctx, authed)
+def lock_status(request: Request, ctx: Context) -> LockStatusResponse:
+    """The one lock route that answers without a valid session: the browser asks it
+    first on every page load, so a stale (revoked or expired) token is answered
+    ``signed_out`` with 200 rather than a 401 the console would report. It says
+    no more than the 401 would."""
+    _login_on(ctx)
+    token = bearer_token(request)
+    session = ctx.sessions.validate(token) if token else None
+    if token is None or session is None:
+        return SIGNED_OUT
+    return _status(ctx, Authed(token, session))
 
 
 @router.post("")

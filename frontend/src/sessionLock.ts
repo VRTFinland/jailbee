@@ -123,7 +123,10 @@ export class SessionLockStore implements LockGate {
             return
         }
         if (!res.ok) return
-        const body = (await res.json()) as Partial<LockStatus>
+        const body = (await res.json()) as Partial<Omit<LockStatus, "state">> & {state?: string}
+        // A stale (revoked or expired) token: the server answers 200 so a
+        // reload does not log a console error, but it is a 401 all the same.
+        if (body.state === "signed_out") throw new Unauthorized()
         if (body.state !== "none" && body.state !== "unlocked" && body.state !== "locked") return
         this.state.available = true
         this.set(body as LockStatus)
@@ -155,6 +158,9 @@ export class SessionLockStore implements LockGate {
 
     /** Lock at once; null on success, else the message to show. */
     async lockNow(): Promise<string | null> {
+        // The press on Lock now reported activity; let that land first, or the
+        // server, already locked, answers it 423.
+        await this.activityInFlight
         const res = await lockRequest("/api/session/lock/now", {method: "POST"}).catch(() => null)
         if (res === null) return "The server cannot be reached."
         if (res.ok || res.status === 423) {
@@ -172,9 +178,14 @@ export class SessionLockStore implements LockGate {
      * report tries again.
      */
     async reportActivity(): Promise<void> {
-        const res = await lockRequest("/api/session/lock/activity", {method: "POST"}).catch(() => null)
+        const sent = lockRequest("/api/session/lock/activity", {method: "POST"}).catch(() => null)
+        this.activityInFlight = sent.then(() => undefined)
+        const res = await sent
         if (res?.status === 423) this.markLocked()
     }
+
+    /** The activity report on its way, which Lock now lets land first. */
+    private activityInFlight: Promise<void> = Promise.resolve()
 
     /**
      * A PIN-asking POST (`unlock`, `change`, `remove`). 401 is the session gone

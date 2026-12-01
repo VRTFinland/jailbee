@@ -1,6 +1,6 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 import {createMemoryHistory} from "vue-router"
-import {apiFetch, clearToken, Locked, setToken} from "./api"
+import {apiFetch, clearToken, Locked, setToken, Unauthorized} from "./api"
 import {Dashboard, type SocketLike} from "./dashboard"
 import {createAppRouter} from "./router"
 import {bindSessionLock, SessionLockStore} from "./sessionLock"
@@ -51,6 +51,13 @@ describe("sessionLock store", () => {
 
         expect(store.state.status?.state).toBe("unlocked")
         expect(store.state.available).toBe(true)
+    })
+
+    it("treats a stale token's signed_out answer like a 401", async () => {
+        serve({"/api/session/lock": () => json(200, {state: "signed_out", idle_seconds: null, forced: false, device_name: ""})})
+
+        await expect(store.refresh()).rejects.toBeInstanceOf(Unauthorized)
+        expect(store.state.status).toBeNull()
     })
 
     it("is unavailable when the server has login off", async () => {
@@ -113,6 +120,29 @@ describe("sessionLock store", () => {
         expect(store.state.status?.state).toBe("locked")
         expect(unlocked).not.toHaveBeenCalled()
         expect(localStorage.getItem("jailbee.token")).toBe("tok")
+    })
+
+    it("Lock now waits for an activity report still in flight, so it never meets a 423", async () => {
+        // The press on Lock now is itself activity: its report must reach the
+        // server before the lock, or the server answers it 423.
+        let answerActivity!: (res: Response) => void
+        const mock = vi.fn((url: string) => {
+            if (url === "/api/session/lock/activity") return new Promise<Response>(resolve => { answerActivity = resolve })
+            if (url === "/api/session/lock/now") return Promise.resolve(json(200, LOCKED))
+            throw new Error(`unexpected fetch ${url}`)
+        })
+        vi.stubGlobal("fetch", mock)
+
+        const reported = store.reportActivity()
+        const locking = store.lockNow()
+        await Promise.resolve()
+        await Promise.resolve()
+
+        expect(mock.mock.calls.map(([url]) => url)).toEqual(["/api/session/lock/activity"])
+        answerActivity(json(200, UNLOCKED))
+        await reported
+        expect(await locking).toBeNull()
+        expect(mock.mock.calls.map(([url]) => url)).toEqual(["/api/session/lock/activity", "/api/session/lock/now"])
     })
 
     it("sends the PIN only in the request body and keeps it out of storage", async () => {
