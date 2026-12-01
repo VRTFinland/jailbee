@@ -22,6 +22,7 @@ import MenuRowList from "./MenuRowList.vue"
 import EgressPanel from './EgressPanel.vue'
 import OrchestrationDialog from './OrchestrationDialog.vue'
 import MenuButton from "./ui/MenuButton.vue"
+import Button from "./ui/Button.vue"
 import {activityParts, dashboardNotificationRows, notificationSummary, questionsText, type NotificationFilter} from "../actionNotifications"
 import NotificationMark, {type NotificationMarkKind} from "./ui/NotificationMark.vue"
 import {cardStatus} from "./ui/status"
@@ -204,12 +205,26 @@ function openSession(session: LiveSession) {
 }
 const openSettings = inject<(trigger: HTMLElement | null) => void>("open-settings", () => {})
 const jumpContext = inject<{prompts: () => PromptRef[]; select: (target: string) => void; register: (opener: ((origin: HTMLElement | null) => void) | null) => void} | null>("quick-jump", null)
-type View = "main" | "jump" | "sessions" | "filter" | "submenu"
+// The open session, when it is live: only a live session has a window to close.
+const closable = computed(() => current.value ? live.value.find(s => isCurrent(s)) ?? null : null)
+const closing = ref(false)
+const closeNotice = ref<string | null>(null)
+async function closeSession() {
+    const target = closable.value
+    if (!dashboard || !target || closing.value) return
+    closing.value = true
+    closeNotice.value = null
+    const reply = await dashboard.closeAgentSession(target.container, target.id)
+    closing.value = false
+    if ("reason" in reply) closeNotice.value = reply.reason
+    else void close()
+}
+type View = "main" | "jump" | "sessions" | "filter" | "submenu" | "close"
 const view = ref<View>("main")
 const prompts = computed(() => view.value === "jump" ? jumpContext?.prompts() ?? [] : [])
 let openingOrigin: HTMLElement | null = null
 const RETURN_TO: Record<View, string> = {
-    main: '[data-action="jump"]', jump: '[data-action="jump"]', sessions: '[data-action="sessions"]', filter: '[data-action="filter"]', submenu: "",
+    main: '[data-action="jump"]', jump: '[data-action="jump"]', sessions: '[data-action="sessions"]', filter: '[data-action="filter"]', submenu: "", close: '[data-action="close-session"]',
 }
 async function setView(next: View) {
     const returning = view.value
@@ -398,6 +413,7 @@ onBeforeUnmount(() => {
                     <MenuRow action type="button" class="menu-row" icon="chat" data-action="sessions" :section-start="!recent.length" @click="setView('sessions')">More sessions <span v-if="waiting" class="waiting-badge">{{ waiting }} waiting</span></MenuRow>
                     <MenuRow v-if="!settings.showTitleBar && canJumpToEnd" action type="button" class="menu-row" icon="end" :aria-label="jumpEndLabel" @click="close(); emit('jump-to-end')">{{ jumpEndLabel }}</MenuRow>
                     <MenuRow action type="button" class="menu-row" icon="jump" data-action="jump" @click="showJump">Jump to…</MenuRow>
+                    <MenuRow v-if="closable && dashboard && !dashboard.state.actionsDisabled" action type="button" class="menu-row" icon="close" data-action="close-session" @click="closeNotice = null; setView('close')">Close session…</MenuRow>
                 </div>
                 <MenuRow v-if="containerItems.length" action type="button" class="menu-row submenu-row" icon="deployed-code" data-action="container-actions" section-start @click="openSubmenu('container')"><span class="submenu-label">Container</span><Icon name="forward" size="small" /></MenuRow>
                 <MenuRow v-if="globalItems.length" action type="button" class="menu-row submenu-row" icon="menu" data-action="global-actions" :section-start="!containerItems.length" @click="openSubmenu('global')"><span class="submenu-label">Actions</span><Icon name="forward" size="small" /></MenuRow>
@@ -412,6 +428,12 @@ onBeforeUnmount(() => {
                 <MenuRow action type="button" class="menu-row" icon="chat" @click="selectJump('latest')">Latest answer</MenuRow>
                 <MenuRow action type="button" class="menu-row" icon="end" @click="selectJump('end')">End</MenuRow>
                 <MenuRow v-for="prompt in prompts" :key="prompt.id" action type="button" class="menu-row prompt-row" :title="prompt.text" @click="selectJump(`entry:${prompt.id}`)"><span>{{ prompt.text }}</span></MenuRow>
+            </template>
+            <template v-else-if="view === 'close'">
+                <MenuRow action type="button" class="menu-row" data-action="back" @click="setView('main')"><Icon name="back" /> Close session</MenuRow>
+                <p class="menu-row">Close this session? Its agent ends; the transcript stays readable.</p>
+                <p v-if="closeNotice" class="menu-row" role="alert">{{ closeNotice }}</p>
+                <div class="menu-row"><Button variant="danger" data-action="confirm-close-session" :disabled="closing || !closable" @click="closeSession">Close session</Button></div>
             </template>
             <template v-else-if="view === 'submenu'">
                 <MenuRow action type="button" class="menu-row" data-action="back" @click="leaveSubmenu"><Icon name="back" /> {{ submenuLevel.label }}</MenuRow>

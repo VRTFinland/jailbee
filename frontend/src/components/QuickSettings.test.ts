@@ -425,6 +425,48 @@ describe("Quick settings", () => {
         expect(wrapper.text()).toMatch(/SettingsKeyboard shortcuts/)
     })
 
+    describe("Close session", () => {
+        async function openSessionMenu(sessionId: string, actionsDisabled = false) {
+            const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+            dashboard.state.actionsDisabled = actionsDisabled
+            dashboard.state.view = {seq: 1, gathered_at: "", columns: [], repos: [{prefix: "repo", containers: [{name: "box", state: "Running", phase: null, card: {sessions: [
+                {agent: "claude", state: "idle", session_id: "one", latest_task: "First task", activity_age_seconds: 4},
+            ]}} as never]}]}
+            const stub = {template: "<div />"}
+            const router = createRouter({history: createMemoryHistory(), routes: [{path: "/", component: stub}, {path: "/repos/:prefix/sessions/:agent/:sessionId", name: "session", component: stub}]})
+            await router.push(`/repos/repo/sessions/claude/${sessionId}`)
+            const wrapper = mount(QuickSettings, {props: {context: "session", container: "box"}, attachTo: document.body, global: {plugins: [router], provide: {[DASHBOARD]: dashboard}}})
+            mounted.push(wrapper)
+            await wrapper.get('[aria-label="Quick settings"]').trigger("click")
+            return {dashboard, wrapper}
+        }
+
+        it("asks first, then closes the open live session of its container", async () => {
+            const {dashboard, wrapper} = await openSessionMenu("one")
+            const close = vi.spyOn(dashboard, "closeAgentSession").mockResolvedValue({entryId: 1})
+            await wrapper.get('[data-action="close-session"]').trigger("click")
+            expect(close).not.toHaveBeenCalled()
+            expect(wrapper.text()).toContain("Close this session?")
+            await wrapper.get('[data-action="confirm-close-session"]').trigger("click")
+            await flushPromises()
+            expect(close).toHaveBeenCalledExactlyOnceWith("box", "one")
+        })
+
+        it("shows a refusal and keeps the menu open", async () => {
+            const {dashboard, wrapper} = await openSessionMenu("one")
+            vi.spyOn(dashboard, "closeAgentSession").mockResolvedValue({reason: "Jailbee command is not allowed: agent close"})
+            await wrapper.get('[data-action="close-session"]').trigger("click")
+            await wrapper.get('[data-action="confirm-close-session"]').trigger("click")
+            await flushPromises()
+            expect(wrapper.get('[role="alert"]').text()).toContain("not allowed")
+        })
+
+        it("is not offered for a session that is not live or while commands are disabled", async () => {
+            expect((await openSessionMenu("gone")).wrapper.find('[data-action="close-session"]').exists()).toBe(false)
+            expect((await openSessionMenu("one", true)).wrapper.find('[data-action="close-session"]').exists()).toBe(false)
+        })
+    })
+
     it("shows live sessions and groups all sessions by state", async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         dashboard.state.view = {seq: 1, gathered_at: "", columns: [], repos: [{prefix: "repo", containers: [{name: "box", state: "Running", phase: null, card: {sessions: [
