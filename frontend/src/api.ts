@@ -22,7 +22,22 @@ export class Unauthorized extends Error {
     }
 }
 
-/** An authenticated JSON request under /api. A 401 drops the token. */
+/** The session's screen lock is on (#206): the server answered 423. The token stays. */
+export class Locked extends Error {
+    constructor() {
+        super("Locked")
+    }
+}
+
+const lockedListeners = new Set<() => void>()
+
+/** Hear every 423 `locked` answer; returns the unsubscribe. */
+export function onLockedResponse(listener: () => void): () => void {
+    lockedListeners.add(listener)
+    return () => lockedListeners.delete(listener)
+}
+
+/** An authenticated JSON request under /api. A 401 drops the token; a 423 reports the lock. */
 export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
     const headers = new Headers(options.headers)
     if (!(options.body instanceof FormData) && !headers.has("Content-Type")) headers.set("Content-Type", "application/json")
@@ -32,6 +47,10 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
     if (res.status === 401) {
         clearToken()
         throw new Unauthorized()
+    }
+    if (res.status === 423) {
+        for (const listener of [...lockedListeners]) listener()
+        throw new Locked()
     }
     if (!res.ok) {
         throw new Error(`API error ${res.status}: ${await res.text()}`)

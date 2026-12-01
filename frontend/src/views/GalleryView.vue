@@ -40,6 +40,8 @@ import HostBar from "../components/ui/HostBar.vue"
 import AnswerCard from "../components/ui/AnswerCard.vue"
 import AgentTimeline from "../components/ui/AgentTimeline.vue"
 import ContainerPanel from "../components/ui/ContainerPanel.vue"
+import ScreenLockSettings from "../components/ScreenLockSettings.vue"
+import LockedView from "./LockedView.vue"
 import type {ContainerDetailsView, HostStatus, MenuSection} from "../protocol"
 import type {MenuEntry} from "../components/ui/menuTree"
 import RepoCounts from "../components/ui/RepoCounts.vue"
@@ -635,6 +637,19 @@ function typeStyle(token: string): Record<string, string> {
                             <span aria-live="polite">Page 1 of 3</span>
                             <IconButton icon="forward" variant="tonal" label="Next earlier sessions" />
                         </nav>
+                    </div>
+
+                    <div class="group">
+                        <h3 class="group-title">Lock screen</h3>
+                        <LockedView :sample="{state: 'locked', idle_seconds: 600, forced: false, device_name: 'Kitchen tablet'}" />
+                        <LockedView :sample="{state: 'locked', idle_seconds: 600, forced: true, device_name: 'Kitchen tablet'}"
+                            sample-error="Wrong PIN. 3 attempts left before this device is logged out." />
+                    </div>
+
+                    <div class="group">
+                        <h3 class="group-title">Screen lock settings</h3>
+                        <ScreenLockSettings :sample="{state: 'none', idle_seconds: null, forced: false, device_name: 'Kitchen tablet'}" />
+                        <ScreenLockSettings :sample="{state: 'unlocked', idle_seconds: 600, forced: false, device_name: 'Kitchen tablet'}" />
                     </div>
 
                     <div class="group">

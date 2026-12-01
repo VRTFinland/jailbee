@@ -16,10 +16,14 @@ import SettingsView from "./views/SettingsView.vue"
 import LoginView from "./views/LoginView.vue"
 import SetupView from "./views/SetupView.vue"
 import GalleryView from "./views/GalleryView.vue"
+import LockedView from "./views/LockedView.vue"
+import type {LockGate} from "./sessionLock"
 
 export const routes: RouteRecordRaw[] = [
     {path: "/login", name: "login", component: LoginView, meta: {public: true}},
     {path: "/setup", name: "setup", component: SetupView, meta: {public: true}},
+    // The screen lock (#206): public, so the dashboard and its socket stop.
+    {path: "/locked", name: "locked", component: LockedView, meta: {public: true}},
     {path: "/", name: "front", component: FrontPage},
     {path: "/repos/:prefix", name: "repo", component: RepoView},
     {path: "/containers/:name", name: "container", component: ContainerView},
@@ -54,8 +58,16 @@ export function takeResumePath(): string {
     return path
 }
 
+export interface AppRouterOptions {
+    /** The session's screen lock: a locked session sees only the lock screen. */
+    lock?: LockGate
+}
+
 /** Hash routing, so bookmarks work behind any reverse-proxy path. */
-export function createAppRouter(history: RouterHistory = createWebHashHistory()): Router {
+export function createAppRouter(
+    history: RouterHistory = createWebHashHistory(),
+    options: AppRouterOptions = {},
+): Router {
     const router = createRouter({history, routes})
     // A dashboard answer is kept, so later clicks cost no request; a server
     // replaced while the tab is open is noticed by App.vue instead (the socket's
@@ -75,7 +87,14 @@ export function createAppRouter(history: RouterHistory = createWebHashHistory())
             if (to.name !== "setup") rememberResumePath(to)
             return to.name === "setup" ? true : {name: "setup", replace: true}
         }
-        if (to.meta.public || getToken()) return true
+        if (to.meta.public) return true
+        if (getToken()) {
+            if (options.lock && await options.lock.isLocked()) {
+                options.lock.returnTo = to.fullPath
+                return {name: "locked", replace: true}
+            }
+            return true
+        }
         if (await authIsDisabled()) {
             setToken(NO_LOGIN_TOKEN)
             return true

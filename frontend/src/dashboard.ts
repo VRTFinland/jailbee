@@ -150,8 +150,9 @@ function opensOutput(argv: string[]): boolean {
         || ['pr', 'job', 'service', 'outbox'].includes(argv[0]) && ({pr: 'push', job: 'log', service: 'logs', outbox: 'browse'}[argv[0]] === argv[1])
 }
 
-export class Dashboard {
-    readonly state = reactive<DashboardState>({
+/** A dashboard with nothing from the server in it. */
+function emptyState(): DashboardState {
+    return {
         notifications: [],
         notificationsSynced: false,
         notificationSettings: null,
@@ -184,7 +185,11 @@ export class Dashboard {
         cardSettings: null,
         cardSettingsError: null,
         cardSettingsPending: false,
-    })
+    }
+}
+
+export class Dashboard {
+    readonly state = reactive<DashboardState>(emptyState())
     private rootsRequest: Promise<void> | null = null
     private rootsLoaded = false
     private rootsSignature = ""
@@ -303,6 +308,12 @@ export class Dashboard {
         this.socket = null
         this.state.connected = false
         this.clearSettingsPending()
+    }
+
+    /** Stop, and drop everything the server sent (the screen lock, #206). `start` refetches it. */
+    reset(): void {
+        this.stop()
+        Object.assign(this.state, emptyState())
     }
 
     /** Follow a transcript from `offset`; resubscribes after reconnects. Returns unfollow. */

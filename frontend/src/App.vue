@@ -18,6 +18,7 @@ import {createNotificationBadge} from "./notificationBadge"
 import {BrowserNotifications, openedNotices, type OpenedItem} from './browserNotifications'
 import {restorePush} from './pushNotifications'
 import {attentionCount, dashboardNotificationRows} from './actionNotifications'
+import {bindSessionLock, sessionLock} from './sessionLock'
 
 const route = useRoute()
 const router = useRouter()
@@ -138,8 +139,10 @@ watch(() => route.fullPath, () => {
 })
 
 
+const unbindSessionLock = bindSessionLock(sessionLock, dashboard, router)
 dashboard?.onUnauthorized(() => {
     takeResumePath()
+    sessionLock.reset()
     void router.push({name: "login"})
 })
 dashboard?.onSetupMode(() => {
@@ -239,6 +242,7 @@ onBeforeUnmount(() => {
     window.removeEventListener("online", checkMode)
     document.removeEventListener("visibilitychange", checkMode)
     dashboard?.stop()
+    unbindSessionLock()
     notificationBadge.dispose()
     browserNotifications.dispose()
     bannerObserver?.disconnect()

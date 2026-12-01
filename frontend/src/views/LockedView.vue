@@ -1,0 +1,140 @@
+<script setup lang="ts">
+// The screen lock (#206): the login page's column, nothing from the dashboard
+// behind it. The PIN field is masked and asks for the OS number pad.
+import {computed, onMounted, ref} from "vue"
+import {useRouter} from "vue-router"
+import Button from "../components/ui/Button.vue"
+import Field from "../components/ui/Field.vue"
+import Icon from "../components/ui/Icon.vue"
+import {clearToken, logout, Unauthorized} from "../api"
+import {idleLabel, type LockStatus, sessionLock} from "../sessionLock"
+
+/** `sample` shows a fixed status and asks the server nothing (the `/ui` gallery). */
+const props = defineProps<{sample?: LockStatus; sampleError?: string}>()
+const router = useRouter()
+const pin = ref("")
+const error = ref(props.sampleError ?? "")
+const busy = ref(false)
+const ready = computed(() => /^\d{4,12}$/.test(pin.value))
+const status = computed(() => props.sample ?? sessionLock.state.status)
+const subtitle = computed(() => {
+    const s = status.value
+    if (!s) return ""
+    return s.forced || s.idle_seconds === null ? s.device_name : `${s.device_name} · locked after ${idleLabel(s.idle_seconds)}`
+})
+
+async function toLogin() {
+    sessionLock.reset()
+    await router.replace({name: "login"})
+}
+
+onMounted(async () => {
+    if (props.sample) return
+    try {
+        await sessionLock.refresh()
+    } catch (e) {
+        if (e instanceof Unauthorized) {
+            clearToken()
+            await toLogin()
+            return
+        }
+    }
+    const state = sessionLock.state.status?.state
+    if (!sessionLock.state.available || state === "none" || state === "unlocked") {
+        await router.replace(sessionLock.returnTo ?? "/")
+        sessionLock.returnTo = null
+    }
+})
+
+async function submit() {
+    if (!ready.value || busy.value || props.sample) return
+    busy.value = true
+    error.value = ""
+    try {
+        const result = await sessionLock.unlock(pin.value)
+        pin.value = ""
+        if (!result.ok) error.value = result.error
+    } catch (e) {
+        if (e instanceof Unauthorized) {
+            clearToken()
+            await toLogin()
+        }
+    } finally {
+        busy.value = false
+    }
+}
+
+async function signOut() {
+    if (props.sample) return
+    try {
+        await logout()
+    } catch {
+        // A gone session is logged out already; any other failure still leaves the lock screen.
+        clearToken()
+    }
+    await toLogin()
+}
+</script>
+
+<template>
+    <main class="lock">
+        <div class="lock-head">
+            <Icon name="lock" size="large" tone="primary" />
+            <h1>JailBee is locked</h1>
+            <p v-if="subtitle" class="device" data-test="lock-device">{{ subtitle }}</p>
+        </div>
+        <form class="form" @submit.prevent="submit">
+            <Field
+                v-model="pin"
+                label="PIN"
+                name="pin"
+                type="password"
+                inputmode="numeric"
+                autocomplete="off"
+                pattern="[0-9]*"
+                maxlength="12"
+                :error="error || undefined"
+                :autofocus="!sample"
+            />
+            <Button type="submit" variant="primary" :disabled="!ready || busy">Unlock</Button>
+        </form>
+        <Button class="logout" variant="text" icon="logout" data-test="lock-logout" @click="signOut">Log out</Button>
+    </main>
+</template>
+
+<style scoped>
+.lock {
+    display: flex;
+    flex-direction: column;
+    gap: var(--md-space-16);
+    max-width: 22rem;
+    margin: 0 auto;
+    padding: calc(var(--md-space-32) + var(--md-space-32)) var(--md-space-16);
+}
+.lock-head {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--md-space-8);
+}
+.lock-head h1 {
+    margin: 0;
+    font-size: var(--md-type-title-large-size);
+    line-height: var(--md-type-title-large-line-height);
+    font-weight: var(--md-type-title-large-weight);
+}
+.device {
+    margin: 0;
+    color: var(--md-on-surface-variant);
+    font-size: var(--md-type-body-medium-size);
+    line-height: var(--md-type-body-medium-line-height);
+}
+.form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--md-space-16);
+}
+.logout {
+    align-self: flex-start;
+}
+</style>

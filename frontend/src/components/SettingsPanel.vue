@@ -8,8 +8,10 @@ import {needsHomeScreenInstall} from '../iosPush'
 import {useRouter} from "vue-router"
 import {fetchSession, logout, renameSession} from "../api"
 import {useDashboard} from "../dashboard"
+import {sessionLock} from "../sessionLock"
 import type {MetaMode, SyncVariant} from "../protocol"
 import Button from "./ui/Button.vue"
+import ScreenLockSettings from "./ScreenLockSettings.vue"
 import Field from "./ui/Field.vue"
 import Select from "./ui/Select.vue"
 import Switch from "./ui/Switch.vue"
@@ -43,6 +45,7 @@ async function signOut() {
     logoutError.value = ""
     try {
         await logout()
+        sessionLock.reset()
         dashboard?.stop()
         if (props.inDrawer) {
             const state = {...history.state}
@@ -158,6 +161,8 @@ function number(event: Event): number {
             <p v-if="logoutError" role="alert">{{ logoutError }}</p>
             <Button :disabled="logoutPending" @click="signOut">Log out</Button>
         </fieldset>
+
+        <ScreenLockSettings />
 
         <fieldset>
             <legend>Notifications</legend>
