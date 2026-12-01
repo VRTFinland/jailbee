@@ -355,7 +355,7 @@ describe("SessionView", () => {
         await wrapper.get('[aria-label="Optional note"]').trigger("click")
         const note = getByRole(wrapper.element, "textbox", {name: "Optional note"}) as HTMLInputElement
         note.focus()
-        await wrapper.get('input[type="text"]').setValue("keep focus")
+        await wrapper.get('textarea.ui-input-auto-grow').setValue("keep focus")
         view = {...view, entries: [old, {...old, id: "new", text: "❓ **Q1** - **New**: Who?"}]}
         updateSettings({agentContext: "collapsed"})
         await flushPromises()
@@ -547,7 +547,7 @@ describe("SessionView", () => {
         const {wrapper} = await mountSession(fetchMock, dashboard)
         if (reset === "new questions") {
             await wrapper.get('[aria-label="Optional note"]').trigger("click")
-            await wrapper.get('input[type="text"]').setValue("sent note")
+            await wrapper.get('textarea.ui-input-auto-grow').setValue("sent note")
         }
         await wrapper.get('[aria-label="Send (Enter)"]').trigger("click")
         if (reset === "reconnect") dashboard.state.connected = false
