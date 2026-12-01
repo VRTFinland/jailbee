@@ -129,8 +129,8 @@ def test_eink_host_levels_and_mount_ttls_differ_by_more_than_colour(logged_in: P
         return [style.fontWeight, style.textDecorationLine, style.textDecorationStyle].join(" ")
     })"""
     for name in (
-        "Blue palette, E-ink theme, normal profile",
-        "Blue palette, Dark theme, e-ink profile",
+        "JailBee palette, E-ink theme, normal profile",
+        "JailBee palette, Dark theme, e-ink profile",
     ):
         panel = page.get_by_role("region", name=name)
         bar = panel.locator(".host-bar").first
@@ -203,9 +203,9 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
     _open_gallery(page)
     for name in PANELS:
         panel = page.get_by_role("region", name=name, exact=True)
-        # History plots also expose role=img; only the bundled icon catalogue
-        # has labelled Icon SVGs. Check every icon's ink separately below.
-        icons = panel.locator("svg.icon").and_(panel.get_by_role("img"))
+        # History plots and notification marks also expose role=img; count the
+        # bundled icon catalogue's swatches only. Check every icon's ink below.
+        icons = panel.locator(".swatch-item svg.icon").and_(panel.get_by_role("img"))
         expect(icons).to_have_count(87)
         expect(icons.and_(panel.get_by_role("img", name="delete", exact=True))).to_have_count(1)
         # Every icon is visible and a real vector with painted geometry, not a
