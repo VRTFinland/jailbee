@@ -629,14 +629,13 @@ describe("App", () => {
         expect(failed.text()).toContain('From Boox')
         await failed.get('[aria-label="Dismiss stop beta"]').trigger('click')
         expect(socket.sent.at(-1)).toMatchObject({type: 'dismiss_actions', entry_id: 2})
-        await failed.findAll('button').find(b => b.text() === 'Continue in background')!.trigger('click')
+        await failed.findAll('button').find(b => b.text() === 'Close')!.trigger('click')
         // The dismissed entry is gone at once; a newly finished one is what Clear finished sweeps.
         push({type: 'action_state', v: 16, entries: [{entry_id: 3, argv: ['git', 'pull', 'alpha'], target: 'alpha', origin: 'Boox', transport: 'web', state: 'done', finished: true}]})
         await flushPromises()
         await openQueue(wrapper)
         await wrapper.get('[aria-label="Clear finished"]').trigger('click')
-        expect(socket.sent.at(-1)).toMatchObject({type: 'dismiss_actions'})
-        expect(socket.sent.at(-1)).not.toHaveProperty('entry_id')
+        expect(socket.sent.at(-1)).toMatchObject({type: 'dismiss_actions', entry_id: 3})
         // A full replay replaces the retained state atomically, not additively.
         push({type: 'action_state', v: 16, entries: []})
         await flushPromises()
@@ -702,7 +701,7 @@ describe("App", () => {
         await flushPromises()
         expect(queue.get('pre').text()).toBe('old\nnew')
         expect(dashboard.state.actionNotice).toBeNull()
-        await queue.findAll('button').find(b => b.text() === 'Continue in background')!.trigger('click')
+        await queue.findAll('button').find(b => b.text() === 'Close')!.trigger('click')
         await flushPromises()
         expect((await openLog(wrapper, 'restart')).get('pre').text()).toBe('old\nnew')
         settings.displayProfile = 'normal'

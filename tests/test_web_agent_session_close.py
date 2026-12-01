@@ -1,0 +1,83 @@
+"""Close session from the web: a dedicated, policy-checked request.
+
+The server builds `jailbee agent close` itself from a container and a session
+id and checks it against `remote.web` exactly as menu actions are checked.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+pytest.importorskip("fastapi")
+
+from jailbee.config.models_remote import RemoteWebConfig
+from tests.test_web_actions import send
+from tests.test_web_agent_session_open import DISABLED, DISABLED_REASON, OTHER, UNAVAILABLE, opened
+
+ALLOWED = RemoteWebConfig(commands={"mode": "allowlist", "allow": ["agent close"]})
+NOT_ALLOWED = "Jailbee command is not allowed: agent close"
+SESSION = "6f1c1a52-0000-4000-8000-000000000001"
+
+
+def _close(ws: Any, request_id: str = "close-1", **fields: Any) -> dict[str, Any]:
+    send(ws, "close_agent_session", request_id=request_id, **fields)
+    for _ in range(20):
+        message: dict[str, Any] = ws.receive_json()
+        if message["type"] in {"action_started", "action_rejected"}:
+            assert message["request_id"] == request_id
+            return message
+    raise AssertionError("no answer to close_agent_session")
+
+
+def test_close_runs_agent_close_through_the_action_runner() -> None:
+    with opened(ALLOWED) as (_, ws, factory, _deps):
+        answer = _close(ws, container="alpha-one", session_id=SESSION)
+        assert answer["type"] == "action_started", answer
+        [run] = factory.only.runs
+        assert run.argv == ["agent", "close", "alpha-one", SESSION]
+        assert run.transport == "web"
+        assert run.cwd == run.repo_root == "/repos/alpha"
+
+
+@pytest.mark.parametrize(
+    "fields,reason",
+    [
+        ({"container": "alpha-one", "session_id": "--config=/etc"}, "Invalid session id"),
+        ({"container": "alpha-one", "session_id": "../x"}, "Invalid session id"),
+        ({"container": "nope", "session_id": SESSION}, UNAVAILABLE),
+        ({"container": "alpha-off", "session_id": SESSION}, UNAVAILABLE),
+    ],
+)
+def test_invalid_close_requests_are_refused(fields: dict[str, Any], reason: str) -> None:
+    with opened(ALLOWED) as (_, ws, factory, _deps):
+        answer = _close(ws, **fields)
+        assert answer["type"] == "action_rejected"
+        assert answer["reason"] == reason
+        assert factory.only.runs == []
+
+
+@pytest.mark.parametrize(
+    "policy,excluded,reason",
+    [
+        (OTHER, frozenset(), NOT_ALLOWED),
+        (DISABLED, frozenset(), DISABLED_REASON),
+        (ALLOWED, frozenset({"alpha"}), UNAVAILABLE),
+        (
+            RemoteWebConfig(
+                commands={"mode": "allowlist", "allow": ["agent close"]}, excluded_repos=["alpha"]
+            ),
+            frozenset(),
+            UNAVAILABLE,
+        ),
+    ],
+)
+def test_close_is_refused_where_the_web_policy_disallows_it(
+    policy: RemoteWebConfig, excluded: frozenset[str], reason: str
+) -> None:
+    with opened(policy, excluded) as (_, ws, factory, _deps):
+        answer = _close(ws, container="alpha-one", session_id=SESSION)
+        assert answer["type"] == "action_rejected"
+        assert answer["reason"] == reason
+        assert factory.only.runs == []

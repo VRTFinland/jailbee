@@ -13,6 +13,7 @@ import {
     PROTOCOL_VERSION,
     type ChatAvailability,
     type ActionView,
+    type GrantEdit,
     type ActionMenuEntry,
     type ActionMenuItem,
     type MenuSection,
@@ -42,8 +43,8 @@ export interface SocketLike {
     send(message: ClientMessage): boolean | void
 }
 
-/** The answer to `openAgentSession`: the started run, or why it was refused. */
-export type AgentSessionReply = {entryId: number} | {reason: string}
+/** The answer to a run request whose page shows the refusal itself: the started run, or why it was refused. */
+export type RunReply = {entryId: number} | {reason: string}
 
 /** How long a dismissed row stays hidden without any answer before it comes back. */
 const DISMISS_SETTLE_MS = 10_000
@@ -227,7 +228,7 @@ export class Dashboard {
     private bulkRequest: string | null = null
     private actionSerial = 0
     private readonly actionRequests = new Set<string>()
-    private readonly agentSessionReplies = new Map<string, (reply: AgentSessionReply) => void>()
+    private readonly runReplies = new Map<string, (reply: RunReply) => void>()
     private readonly actionRuns = new Set<number>()
     private readonly actionOpened = new Set<number>()
     /** Requests of menu items the server marks `show_output`, and the entries they started. */
@@ -277,7 +278,7 @@ export class Dashboard {
                 // An answer in flight may not have arrived; the replayed questions say what is still open.
                 this.state.questionSending = false
                 // A request whose reply was in flight is lost with the socket; its caller hears so.
-                if (!connected) this.settleAgentSessions({reason: "The connection dropped before the server answered; check the sessions list and try again."})
+                if (!connected) this.settleRunReplies({reason: "The connection dropped before the server answered; check the sessions list and try again."})
                 if (!connected && this.state.cardSettingsPending) {
                     this.clearSettingsPending()
                     this.state.cardSettingsError = "Card settings could not be saved: disconnected."
@@ -389,7 +390,7 @@ export class Dashboard {
         return this.socket.send({type: "draft_update", v: PROTOCOL_VERSION, key, content, client_revision: clientRevision, base_revision: baseRevision, writer: this.draftWriter()}) !== false
     }
 
-    actionView(view: 'accounts' | 'egress', name: string | undefined, receive: (reply: ActionView) => void): () => void {
+    actionView(view: 'accounts' | 'egress' | 'orchestration', name: string | undefined, receive: (reply: ActionView) => void): () => void {
         const request_id = `view-${++this.actionSerial}`
         const fail = (reason: string) => receive({type: 'action_view', v: PROTOCOL_VERSION, request_id, rows: [], add: null, error: reason})
         if (!this.socket || !this.state.connected) {
@@ -416,29 +417,57 @@ export class Dashboard {
      * notice. A reply that does not arrive (a dropped connection, or none within
      * 6 s) settles as a refusal; a late reply is then ignored.
      */
-    openAgentSession(container: string, agent: string | null, sessionId: string | null): Promise<AgentSessionReply> {
-        const request_id = `agent-session-${++this.actionSerial}`
+    openAgentSession(container: string, agent: string | null, sessionId: string | null): Promise<RunReply> {
+        return this.requestRun("agent-session", "check the sessions list and try again.", request_id => ({
+            type: "open_agent_session", v: PROTOCOL_VERSION, request_id, container,
+            ...(agent ? {agent} : {}), ...(sessionId ? {session_id: sessionId} : {}),
+        }))
+    }
+
+    /**
+     * One orchestration editor change; resolves with the run's entry or the refusal, as `openAgentSession`.
+     * The run joins the shared action queue like a menu item; the editor shows a refusal itself.
+     */
+    editOrchestration(name: string, edit: GrantEdit): Promise<RunReply> {
+        return this.requestRun("orchestration", "try again.", request_id => ({
+            type: "edit_orchestration", v: PROTOCOL_VERSION, request_id, name, edit,
+        }))
+    }
+
+    /**
+     * Close the live session `sessionId` of `container` (`jailbee agent close`); resolves with the run's
+     * entry or the refusal, as `openAgentSession`. The caller has asked the user first.
+     */
+    closeAgentSession(container: string, sessionId: string): Promise<RunReply> {
+        return this.requestRun("agent-session", "check the session and try again.", request_id => ({
+            type: "close_agent_session", v: PROTOCOL_VERSION, request_id, container, session_id: sessionId,
+        }))
+    }
+
+    /**
+     * Send one run request whose caller shows the refusal itself; resolves with the run's entry or the refusal.
+     * A reply that does not arrive within 6 s settles as a refusal ending in `retryAdvice`.
+     */
+    private requestRun(prefix: string, retryAdvice: string, message: (request_id: string) => ClientMessage): Promise<RunReply> {
+        const request_id = `${prefix}-${++this.actionSerial}`
         return new Promise(resolve => {
-            const timeout = setTimeout(() => settle({reason: "The server did not answer in time (request timed out); check the sessions list and try again."}), 6000)
-            const settle = (reply: AgentSessionReply) => {
+            const timeout = setTimeout(() => settle({reason: `The server did not answer in time (request timed out); ${retryAdvice}`}), 6000)
+            const settle = (reply: RunReply) => {
                 clearTimeout(timeout)
-                this.agentSessionReplies.delete(request_id)
+                this.runReplies.delete(request_id)
                 // Settled as refused: a late refusal must not become the global notice.
                 if ("reason" in reply) this.actionRequests.delete(request_id)
                 resolve(reply)
             }
-            this.agentSessionReplies.set(request_id, settle)
-            const sent = this.socket !== null && this.socket.send({
-                type: "open_agent_session", v: PROTOCOL_VERSION, request_id, container,
-                ...(agent ? {agent} : {}), ...(sessionId ? {session_id: sessionId} : {}),
-            }) !== false
+            this.runReplies.set(request_id, settle)
+            const sent = this.socket !== null && this.socket.send(message(request_id)) !== false
             if (sent) this.actionRequests.add(request_id)
             else settle({reason: NOT_CONNECTED_NOTICE})
         })
     }
 
-    private settleAgentSessions(reply: AgentSessionReply): void {
-        for (const settle of [...this.agentSessionReplies.values()]) settle(reply)
+    private settleRunReplies(reply: RunReply): void {
+        for (const settle of [...this.runReplies.values()]) settle(reply)
     }
 
     runMenuItem(item_id: string): void {
@@ -765,13 +794,13 @@ export class Dashboard {
                     }
                     this.reportActionFinishes()
                 }
-                this.agentSessionReplies.get(message.request_id)?.({entryId: message.entry_id})
+                this.runReplies.get(message.request_id)?.({entryId: message.entry_id})
                 break
             case "action_rejected": {
-                // An agent session request's refusal is shown by the page that sent it.
-                const agentSession = this.agentSessionReplies.get(message.request_id)
+                // A run request's refusal is shown by the page that sent it.
+                const runReply = this.runReplies.get(message.request_id)
                 this.outputRequests.delete(message.request_id)
-                if (agentSession) agentSession({reason: message.reason})
+                if (runReply) runReply({reason: message.reason})
                 else if (this.actionRequests.has(message.request_id)) {
                     this.state.actionNotice = message.reason
                     const row = this.dismissRows.get(message.request_id)

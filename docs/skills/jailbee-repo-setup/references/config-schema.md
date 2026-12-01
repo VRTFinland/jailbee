@@ -869,7 +869,9 @@ both dashboards (none while the session is busy): nothing while warm, an amber `
 passed since the session's last real transcript event (answer soon to keep the
 cache), a dim blue `❆` at 100 % (the cache is lost). The pill tooltip and the
 side panel give the exact age; the model id is the session's latest real
-(non-synthetic) reply. A list of `{match, minutes}` rows, tried in order
+(non-synthetic) reply. A Claude session's transcript comes first: the TTL of its
+latest cache-writing turn (1 hour wins over 5 minutes) is used. The rows are the
+fallback when the transcript records none: a list of `{match, minutes}` rows, tried in order
 before the built-in rows `claude-*` 5, `gpt-*` 30 and `o[0-9]*` 30 (OpenAI o-series); the first
 shell-style glob matching the model id wins, and an unknown or unmatched model
 gets 5 minutes. Read when the dashboard state service starts: to apply a

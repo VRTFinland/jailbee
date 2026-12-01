@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {activityParts, attentionCount, dashboardNotificationRows, filterRows, notificationRows, notificationSummary, questionsText, rowActions, menuActions, dismissable, seenKey, sweepable} from './actionNotifications'
+import {activityParts, attentionCount, dashboardNotificationRows, filterRows, notificationRows, notificationSummary, questionsText, rowActions, menuActions, dismissable, seenKey, sweepable, sweepPlan, sweepNotice} from './actionNotifications'
 import type {ActionEntry, PendingCommandQuestion, UserNotification} from './protocol'
 
 const entry = (entry_id: number, state: string, extra: Partial<ActionEntry> = {}): ActionEntry => ({
@@ -211,5 +211,17 @@ describe('row menu and dismissability', () => {
         expect(dismissable(first([], [], null, [notice({})]))).toBe(true)
         expect(menuActions(first([], [], null, [notice({})]))).toEqual(['open'])
         expect(dismissable(first([], [], 'Busy'))).toBe(true)
+    })
+
+    it('plans a sweep: finished entries, one-shot notices and the refusal go; questions and waiting rows stay and are counted', () => {
+        const rows = notificationRows([entry({entry_id: 1, state: 'done'}), entry({entry_id: 2, state: 'failed'}), entry({entry_id: 3, state: 'running', finished: false}), entry({entry_id: 4, state: 'awaiting', finished: false})], [question(5, 'Merge?')], 'Busy')
+        expect(sweepPlan(rows)).toEqual({entryIds: [2, 1], noticeKeys: [], refusal: true, remaining: 2})
+        expect(sweepPlan([])).toEqual({entryIds: [], noticeKeys: [], refusal: false, remaining: 0})
+    })
+
+    it('words the notice with the count, and says nothing when no row stayed', () => {
+        expect(sweepNotice(0)).toBe('')
+        expect(sweepNotice(1)).toBe('1 notification needs an answer and stayed.')
+        expect(sweepNotice(3)).toBe('3 notifications need an answer and stayed.')
     })
 })

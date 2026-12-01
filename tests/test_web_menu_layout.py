@@ -18,7 +18,7 @@ from jailbee.db import get_engine
 from jailbee.lifecycle import ServiceState
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
-from jailbee.web.menu_layout import ICON_KEYS, icon_key, repository_section, section
+from jailbee.web.menu_layout import ICON_KEYS, icon_key, repository_section
 from jailbee.web.protocol import PROTOCOL_VERSION
 from tests.web_fakes import FakeSourceFactory, container, flat_items, repo_group, snapshot_of
 
@@ -90,7 +90,7 @@ def test_every_container_repository_and_global_item_carries_a_known_icon_key() -
     assert {kind for kind, _ in items} == {"container", "repository", "global"}
     # The fixture reaches the optional extras, not only the base menu.
     labels = {i["label"] for leaves in containers.values() for i in flat_items(leaves)}
-    assert {"Mount aws…", "Grant orchestration with defaults", "List services"} <= labels
+    assert {"Mount aws…", "Orchestration…", "List services"} <= labels
     for kind, item in items:
         assert item.get("icon") in ICON_KEYS, (kind, item["label"], item.get("icon"))
 
@@ -112,7 +112,7 @@ def test_icon_keys_follow_the_action_not_the_label() -> None:
     assert by_label["Restart"]["icon"] == "restart"
     assert by_label["Update from base (git push)"]["icon"] == "git-update"
     assert by_label["Mount aws…"]["icon"] == "mount"
-    assert by_label["Grant orchestration profile worker"]["icon"] == "orchestration-grant"
+    assert by_label["Orchestration…"]["icon"] == "orchestration"
     globals_ = {i["label"]: i for i in menus["global_actions"]}
     assert globals_["Stop all…"]["icon"] == "stop-all"
     repo = {i["label"]: i for i in menus["repositories"]["alpha"]}
@@ -129,22 +129,12 @@ def test_sections_describe_every_used_path_and_its_ancestors() -> None:
         parts = path.split("/")
         for depth in range(1, len(parts) + 1):
             assert "/".join(parts[:depth]) in sections, path
-    assert sections["Git"] == {"path": "Git", "label": "Git", "icon": "git", "kind": "group"}
-    assert sections["Lifecycle"]["kind"] == "group"
-    assert sections["More"]["kind"] == "submenu"
-    assert sections["More/Snapshots"] == {
-        "path": "More/Snapshots",
-        "label": "Snapshots",
-        "icon": "snapshot",
-        "kind": "submenu",
-    }
     for descriptor in sections.values():
         assert descriptor["icon"] in ICON_KEYS
 
 
 def test_unknown_verbs_have_no_icon_key() -> None:
     assert icon_key("frobnicate") is None
-    assert section("frobnicate") == "More/Settings"
 
 
 def test_committed_icon_map_names_every_server_icon_key() -> None:
@@ -156,56 +146,15 @@ def _runs(paths: list[str]) -> list[str]:
     return [p for i, p in enumerate(paths) if i == 0 or paths[i - 1] != p]
 
 
-def test_container_menu_follows_the_shared_grouping_order() -> None:
+def test_container_menus_name_no_section_and_none_is_described() -> None:
+    # The container menu's tree is its groups (see test_web_menu_tree); only
+    # the repository and global menus are sectioned.
     menus = _rich_menus()
-    items = menus["containers"]["alpha-one"]
-    top = [i["section"].split("/")[0] if "items" not in i else i["label"] for i in items]
-    # "" is the top-level leaves the terminal leaves out of its groups (Fork…).
-    # Autostart follows the Open entries, as the terminal's follows the job entries.
-    assert _runs(top) == ["Open", "Autostart", "Git", "PR", "Lifecycle", "Network", "", "More"]
-    assert [i["label"] for i in items[:3]] == ["Files", "Sessions", "Outbox"]
-    leaves = flat_items(items)
-    more = [i["section"] for i in leaves if i["section"].startswith("More/")]
-    assert _runs(more) == [
-        "More/Snapshots",
-        "More/Services",
-        "More/Mounts",
-        "More/Orchestration",
-        "More/Settings",
-    ]
-    settings = [i["label"] for i in leaves if i["section"] == "More/Settings"]
-    assert settings[:2] == ["Rename…", "Clear name"]
-    lifecycle = next(i for i in items if i.get("label") == "Lifecycle" and "items" in i)
-    assert [i["label"] for i in lifecycle["items"]] == [
-        "Restart",
-        "Restart with…",
-        "Stop",
-        "Destroy",
-    ]
-    group = next(i for i in items if i.get("label") == "Lifecycle" and "items" in i)
-    assert group["items"][-1]["label"] == "Destroy"
-    assert group["items"][-1]["danger"] is True
-    pr = next(i for i in items if i.get("label") == "PR" and "items" in i)
-    assert pr["items"][0]["label"] == "Create/update PR"
-
-
-def test_container_sections_are_described_in_display_order() -> None:
-    sections = _rich_menus()["sections"]
-    top = [s["path"] for s in sections if "/" not in s["path"]]
-    # Global and repository paths may follow; the container blocks lead, in order.
-    assert top[:6] == ["Open", "Git", "PR", "Network", "More", "Lifecycle"]
-    by_path = {s["path"]: s for s in sections}
-    assert by_path["Open"]["kind"] == "group"
-    assert by_path["Open"]["label"] == ""
-    assert by_path["PR"] == {
-        "path": "PR",
-        "label": "Pull request",
-        "icon": "pull-request",
-        "kind": "group",
-    }
-    assert by_path["Lifecycle"]["label"] == ""
-    assert by_path["More/Settings"]["kind"] == "group"
-    assert by_path["More/Settings"]["label"] == ""
+    for items in menus["containers"].values():
+        assert {i.get("section", "") for i in items} == {""}
+        assert {i["section"] for i in flat_items(items)} == {""}
+    paths = {s["path"].split("/")[0] for s in menus["sections"]}
+    assert paths == {"Repository", "System", "Views", "Settings"}
 
 
 def test_files_item_opens_a_view_and_is_enabled_only_while_running() -> None:
@@ -271,16 +220,16 @@ def test_global_menu_groups_containers_then_views_then_settings() -> None:
         menus = _receive(ws, "action_menus")
     items = menus["global_actions"]
     assert [(i["label"], i["section"]) for i in items] == [
-        ("Resume…", "Containers"),
-        ("Stop all…", "Containers"),
+        ("Resume…", "System"),
+        ("Stop all…", "System"),
         ("Notifications", "Views"),
         ("Accounts", "Views"),
         ("Help", "Settings"),
     ]
     sections = {s["path"]: s for s in menus["sections"]}
-    assert sections["Containers"] == {
-        "path": "Containers",
-        "label": "Containers",
+    assert sections["System"] == {
+        "path": "System",
+        "label": "System",
         "icon": "stop-all",
         "kind": "group",
     }

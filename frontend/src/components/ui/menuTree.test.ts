@@ -1,7 +1,7 @@
 import {describe, expect, it} from "vitest"
 import {ICON_PATHS} from "./material-symbols/paths"
 import MENU_ICONS from "./menu-icons.json"
-import {actionMenuEntries, flatMenuItems, menuIcon, menuRows, type MenuEntry, type MenuSection} from "./menuTree"
+import {actionMenuEntries, flatMenuItems, lifecycleEntries, menuIcon, menuRows, type MenuEntry, type MenuSection} from "./menuTree"
 import type {ActionMenuItem} from "../../protocol"
 
 const item = (id: string, section: string, icon?: string, danger = false): ActionMenuItem =>
@@ -9,8 +9,8 @@ const item = (id: string, section: string, icon?: string, danger = false): Actio
 
 const SECTIONS: MenuSection[] = [
     {path: "Git", label: "Git", icon: "git", kind: "group"},
-    {path: "More", label: "More", icon: "more", kind: "submenu"},
-    {path: "More/Snapshots", label: "Snapshots", icon: "snapshot", kind: "submenu"},
+    {path: "Extras", label: "Extras", icon: "settings", kind: "submenu"},
+    {path: "Extras/Snapshots", label: "Snapshots", icon: "snapshot", kind: "submenu"},
     {path: "Lifecycle", label: "Lifecycle", icon: "lifecycle", kind: "group"},
 ]
 
@@ -28,19 +28,31 @@ describe("menu icon keys", () => {
     })
 })
 
+describe("disabled leaves", () => {
+    it("carry the server's reason as a hint, and only when disabled", () => {
+        const refused: ActionMenuItem = {...item("loose", ""), disabled: true, reason: "disabled for remote use: remote.web.network is off"}
+        const plain = item("stop", "")
+        const [first, second, odd] = actionMenuEntries([refused, plain, {...item("odd", ""), reason: "ignored"}]) as {value: string; disabled?: boolean; hint?: string}[]
+        expect(first).toMatchObject({value: "loose", disabled: true, hint: "disabled for remote use: remote.web.network is off"})
+        expect(second!.disabled).toBeUndefined()
+        expect(second!.hint).toBeUndefined()
+        expect(odd!.hint).toBeUndefined()
+    })
+})
+
 describe("actionMenuEntries", () => {
     it("builds groups, nested submenus and runs from section descriptors in first-appearance order", () => {
         const entries = actionMenuEntries([
-            item("outbox", "More", "outbox"),
+            item("outbox", "Extras", "outbox"),
             item("pull", "Git", "git-pull"),
-            item("list", "More/Snapshots", "list"),
-            item("restore", "More/Snapshots", "restore", true),
+            item("list", "Extras/Snapshots", "list"),
+            item("restore", "Extras/Snapshots", "restore", true),
             item("restart", "Lifecycle", "restart"),
             item("odd", "Lifecycle", "no-such-key"),
         ], SECTIONS)
         expect(entries).toEqual([
             {kind: "group", items: [
-                {kind: "submenu", label: "More", icon: "more-horiz", items: [
+                {kind: "submenu", label: "Extras", icon: "settings", items: [
                     {value: "outbox", label: "outbox", icon: "outbox", variant: undefined},
                     {kind: "submenu", label: "Snapshots", icon: "photo-camera", items: [
                         {value: "list", label: "list", icon: "all", variant: undefined},
@@ -142,5 +154,22 @@ describe("menuRows", () => {
     it("puts a divider before a row that follows a group, and none before the first row", () => {
         const tree: MenuEntry[] = [{value: "first", label: "First"}, {kind: "group", heading: "G", items: [{value: "g", label: "In"}]}, {value: "after", label: "After"}]
         expect(menuRows(tree).map(row => [row.label, row.divider])).toEqual([["First", false], ["G", true], ["In", false], ["After", true]])
+    })
+})
+
+describe("lifecycleEntries", () => {
+    const leaf = (id: string, icon?: string): ActionMenuItem => ({id, label: id, section: "", danger: false, ...(icon ? {icon} : {})})
+
+    it("lists the contextual Start first, then the Lifecycle group's leaves", () => {
+        const entries = lifecycleEntries([leaf("sessions"), leaf("start", "start"), {label: "Network", items: [leaf("strict", "network")]}, {label: "Lifecycle", icon: "lifecycle", items: [leaf("restart-with", "restart"), leaf("destroy", "destroy")]}])
+        expect(entries.map(entry => entry.value)).toEqual(["start", "restart-with", "destroy"])
+    })
+
+    it("offers a lone ungrouped lifecycle leaf and ignores other leaves", () => {
+        expect(lifecycleEntries([leaf("sessions"), leaf("destroy", "destroy")]).map(entry => entry.value)).toEqual(["destroy"])
+    })
+
+    it("is empty when the menu has no lifecycle leaf", () => {
+        expect(lifecycleEntries([leaf("sessions"), {label: "Network", items: [leaf("strict", "network")]}])).toEqual([])
     })
 })

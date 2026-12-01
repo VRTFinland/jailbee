@@ -97,6 +97,27 @@ describe("StatusChip fallback", () => {
     })
 })
 
+describe("StatusChip action variant", () => {
+    it("is a button that keeps the status words and icon", () => {
+        const chip = mount(StatusChip, {props: {status: "stopped", action: true}})
+        expect(chip.element.tagName).toBe("BUTTON")
+        expect(chip.attributes("type")).toBe("button")
+        expect(chip.attributes("data-status")).toBe("stopped")
+        expect(chip.text()).toBe("stopped")
+        expect(chip.find("svg").exists()).toBe(true)
+    })
+
+    it("is named by its words, not an image role, when icon-only", () => {
+        const chip = mount(StatusChip, {props: {status: "running", action: true, iconOnly: true}})
+        expect(chip.attributes("role")).toBeUndefined()
+        expect(chip.attributes("aria-label")).toBe("running")
+    })
+
+    it("stays a span without it", () => {
+        expect(mount(StatusChip, {props: {status: "stopped"}}).element.tagName).toBe("SPAN")
+    })
+})
+
 describe("StatusChip plain pill", () => {
     it("shows words only, neutral (no status styling), and takes slot content as its words", () => {
         const chip = mount(StatusChip, {props: {status: "running", plain: true}, slots: {default: "<b>running</b> · 3 h"}})

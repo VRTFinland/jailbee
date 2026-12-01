@@ -435,6 +435,7 @@ _ALL_CONTAINER = {
     "orchestration",
     "container-agent",
     "agent-window",
+    "agent-close",
 }
 
 
@@ -513,6 +514,7 @@ def test_container_extras_order_and_labels():
         ("Orchestration…", "orchestration"),
         ("Agent for this container…", "container-agent"),
         ("Open a new agent window now", "agent-window"),
+        ("Close an agent session…", "agent-close"),
     )
 
 

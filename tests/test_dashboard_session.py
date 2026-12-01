@@ -627,7 +627,18 @@ def _orchestration_session(
         "alpha", str(tmp_path), None, [info], orchestration_profiles=tuple(profiles)
     )
     session, _ = bare_session(mocker, [group])
-    return session, mocker.patch.object(session, "run_quiet_cli", return_value=True)
+    return session, _grant_cli(mocker, session)
+
+
+def _grant_cli(mocker, session):  # type: ignore[no-untyped-def]
+    """Mock the grant command; it finishes at once with the mock's return_value (True: ok)."""
+    quiet = mocker.patch.object(session, "run_grant_cli", return_value=True)
+
+    def run(repo, argv, target, done):  # type: ignore[no-untyped-def]
+        done(bool(quiet.return_value))
+
+    quiet.side_effect = run
+    return quiet
 
 
 def test_project_grants_show_in_orchestration_menu(mocker, tmp_path):
@@ -730,7 +741,7 @@ def test_project_rights_remote_can_narrow_but_not_widen_or_raise_rate(mocker, tm
     session.ssh_policy = RemoteSSHConfig.model_validate(
         {"commands": {"mode": "allowlist", "allow": ["orchestrate grant"]}}
     )
-    quiet = mocker.patch.object(session, "run_quiet_cli", return_value=True)
+    quiet = _grant_cli(mocker, session)
     menu = session.open_orchestration("alpha-one")
     boards = session.submit_picker(
         menu, next(e for e in menu.entries if e.value == "publish-projects")
@@ -768,7 +779,7 @@ def test_save_profile_over_ssh_without_grant_or_revoke_permission(mocker, tmp_pa
     session.ssh_policy = RemoteSSHConfig.model_validate(
         {"commands": {"mode": "allowlist", "allow": ["orchestrate profile save"]}}
     )
-    quiet = mocker.patch.object(session, "run_quiet_cli", return_value=True)
+    quiet = _grant_cli(mocker, session)
     menu = session.open_orchestration("alpha-one")
     assert menu is not None
     assert [e.value for e in menu.entries] == ["grant-unavailable", "save-profile"]
@@ -1044,6 +1055,76 @@ def test_orchestration_grant_runs_cli(mocker, tmp_path, value, argv):
     session, quiet = _orchestration_session(mocker, tmp_path)
     session.submit_picker(session.open_orchestration("alpha-one"), PickerEntry("", value))
     assert quiet.call_args.args[1] == argv
+
+
+def _unmocked_orchestration_session(mocker, tmp_path, **kw):  # type: ignore[no-untyped-def]
+    """An orchestration session whose grant edits really reach the terminal's action runner."""
+    session, _ = _orchestration_session(mocker, tmp_path, **kw)
+    mocker.stopall()
+    mocker.patch.object(tsession, "save_view_state")
+    quiet_cli = mocker.patch.object(tsession.da, "run_cli_quiet")
+    child = mocker.patch.object(tsession.subprocess, "run")
+    child.return_value.returncode = 0
+    return session, quiet_cli, child
+
+
+@pytest.mark.parametrize(
+    ("grant", "value", "argv"),
+    [
+        (False, "defaults", ["orchestrate", "grant", "--", "alpha-one"]),
+        (True, "op:spawn", ["orchestrate", "grant", "--deny", "spawn", "--", "alpha-one"]),
+    ],
+)
+def test_grant_edits_run_as_shared_dashboard_actions(mocker, tmp_path, grant, value, argv):
+    """A grant edit is a queue entry run by the state service, so every dashboard sees it."""
+    session, quiet_cli, child = _unmocked_orchestration_session(mocker, tmp_path, grant=grant)
+    terminal = session.terminal
+
+    session.submit_picker(session.open_orchestration("alpha-one"), PickerEntry("", value))
+
+    quiet_cli.assert_not_called()
+    assert [run.argv for run in terminal.ran] == [argv]
+    assert child.call_args.args[0] == ["jailbee", *argv]
+    (entry,) = list(session.queue)
+    assert entry.target == "alpha-one"
+    assert entry.command.startswith("jailbee orchestrate grant")
+    assert entry.finished and entry.state == "done"
+
+
+def test_failed_shared_grant_edit_closes_the_menu_and_keeps_the_grant(mocker, tmp_path):
+    session, _, child = _unmocked_orchestration_session(mocker, tmp_path, grant=True)
+    child.return_value.returncode = 2
+
+    out = session.submit_picker(session.open_orchestration("alpha-one"), PickerEntry("", "loose"))
+
+    assert out is None
+    assert session.groups[0].containers[0].grant.loose is False
+    assert "exited 2" in session.notice
+
+
+def test_grant_edit_finishing_later_reopens_only_an_open_orchestration_menu(mocker, tmp_path):
+    session, _, _ = _unmocked_orchestration_session(mocker, tmp_path, grant=True)
+    terminal = session.terminal
+    terminal.defer = True
+
+    shown = session.submit_picker(session.open_orchestration("alpha-one"), PickerEntry("", "loose"))
+    assert shown is not None and shown.purpose == "container-orchestration"
+    session.overlay = shown
+    # A second edit while the first runs would compute from the stale grant.
+    session.submit_picker(session.open_orchestration("alpha-one"), PickerEntry("", "loose"))
+    assert len(terminal.pending) == 1
+    assert "still running" in session.notice
+
+    terminal.finish_pending()
+    assert session.groups[0].containers[0].grant.loose is True
+    labels = [e.label for e in session.overlay.entries]
+    assert "Children may be loose: yes" in labels
+
+    session.submit_picker(session.open_orchestration("alpha-one"), PickerEntry("", "loose"))
+    session.overlay = None  # the user closes the menu while the edit runs
+    terminal.finish_pending()
+    assert session.overlay is None  # the user had moved on: nothing pops up
+    assert session.groups[0].containers[0].grant.loose is False
 
 
 @pytest.mark.parametrize("value", ["defaults", "profile:bugfixer"])
@@ -1636,7 +1717,7 @@ def test_menu_over_ssh_explains_why_grant_edits_are_unavailable(mocker, tmp_path
     menu = session.open_orchestration("alpha-one")
     assert [e.value for e in menu.entries] == ["grant-unavailable", "revoke"]
     assert reason in menu.entries[0].label
-    quiet = mocker.patch.object(session, "run_quiet_cli")
+    quiet = _grant_cli(mocker, session)
     reopened = session.submit_picker(menu, menu.entries[0])
     assert reopened.purpose == "container-orchestration"
     assert reason in reopened.entries[0].label
@@ -2769,3 +2850,61 @@ def test_older_service_listing_does_not_overwrite_a_reopened_list(mocker, tmp_pa
     _drain(session)
     assert session.overlay is reopened
     assert "db  (ready)" in session.overlay.entries[0].label
+
+
+def test_follow_up_grant_edit_builds_on_a_finished_edit_before_the_snapshot_catches_up(
+    mocker, tmp_path
+):
+    """The second edit is computed from the first one's result, not the stale gathered grant."""
+    session, _, _ = _unmocked_orchestration_session(
+        mocker, tmp_path, grant=True, kinds=("docs", "cache")
+    )
+    terminal = session.terminal
+    terminal.defer = True
+
+    session.overlay = session.submit_picker(
+        session.open_orchestration("alpha-one"), PickerEntry("", "mount:docs")
+    )
+    terminal.finish_pending()
+    session.tick()  # the gathered snapshot still has the pre-edit grant
+    session.submit_picker(session.open_orchestration("alpha-one"), PickerEntry("", "mount:cache"))
+    assert terminal.ran[-1].argv == [
+        "orchestrate",
+        "grant",
+        "--mount",
+        "docs",
+        "--mount",
+        "cache",
+        "--",
+        "alpha-one",
+    ]
+
+
+def test_edit_after_a_profile_reapply_waits_for_the_profiles_grant(mocker, tmp_path):
+    """A re-applied profile's grant is unknown here: no edit computes from the stale one."""
+    session, _, _ = _unmocked_orchestration_session(
+        mocker, tmp_path, grant=True, kinds=("docs", "cache"), mounts=("docs",)
+    )
+    terminal = session.terminal
+    terminal.defer = True
+
+    session.overlay = session.submit_picker(
+        session.open_orchestration("alpha-one"), PickerEntry("", "profile:bugfixer")
+    )
+    terminal.finish_pending()
+    session.tick()  # the gathered snapshot still has the grant from before the profile
+    runs = len(terminal.ran)
+    session.submit_picker(session.open_orchestration("alpha-one"), PickerEntry("", "mount:cache"))
+    assert len(terminal.ran) == runs  # nothing ran on the stale grant
+    assert "not reached" in session.notice
+
+    # The profile's grant arrives; the next edit builds on it.
+    group = session.client.groups[0]
+    info = group.containers[0]
+    profile_grant = dataclasses.replace(info.grant, mounts=(), loose=True)
+    session.client.groups = [
+        dataclasses.replace(group, containers=[dataclasses.replace(info, grant=profile_grant)])
+    ]
+    session.tick()
+    session.submit_picker(session.open_orchestration("alpha-one"), PickerEntry("", "mount:cache"))
+    assert terminal.ran[-1].argv == ["orchestrate", "grant", "--mount", "cache", "--", "alpha-one"]

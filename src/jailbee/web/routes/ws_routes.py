@@ -18,10 +18,11 @@ from starlette.concurrency import run_in_threadpool
 
 from jailbee.web import assets, card_settings
 from jailbee.web.actions import BrowserActions
-from jailbee.web.agent_sessions import open_agent_session
+from jailbee.web.agent_sessions import close_agent_session, open_agent_session
 from jailbee.web.auth import SessionInfo, token_hash
 from jailbee.web.context import WebContext
 from jailbee.web.deps import anonymous_session, get_context
+from jailbee.web.orchestration import edit_orchestration
 from jailbee.web.protocol import (
     CLOSE_BAD_MESSAGE,
     CLOSE_PROTOCOL_MISMATCH,
@@ -31,12 +32,14 @@ from jailbee.web.protocol import (
     CardSettings,
     CardSettingsError,
     ClientAuth,
+    CloseAgentSession,
     ContainerDetails,
     ContainerDetailsError,
     ContainerDetailsRequest,
     ContainerDetailsView,
     DismissActions,
     DraftUpdate,
+    EditOrchestration,
     FrontPage,
     GetActionMenus,
     GetActionState,
@@ -407,6 +410,13 @@ async def _receive(
                 elif isinstance(message, OpenAgentSession):
                     actions.choosing()
                     await outbox.send(await run_in_threadpool(open_agent_session, actions, message))
+                elif isinstance(message, CloseAgentSession):
+                    actions.choosing()
+                    await outbox.send(
+                        await run_in_threadpool(close_agent_session, actions, message)
+                    )
+                elif isinstance(message, EditOrchestration):
+                    await outbox.send(await run_in_threadpool(edit_orchestration, actions, message))
                 elif isinstance(message, (GetActionMenus, RunMenuItem)):
                     if isinstance(message, GetActionMenus):
                         menu_result = await run_in_threadpool(actions.menus)

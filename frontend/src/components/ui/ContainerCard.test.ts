@@ -39,9 +39,9 @@ describe("Container card files", () => {
     const sections = MENU_SECTIONS
     function menuItems(state: "Running" | "Stopped") {
         return [
-            {id: "files", label: "Files", section: "Open", danger: false, icon: "files", view: "files" as const, ...(state === "Running" ? {} : {disabled: true})},
-            {id: "sessions", label: "Sessions", section: "Open", danger: false, icon: "sessions", view: "sessions" as const},
-            {id: "destroy", label: "Destroy", section: "Lifecycle", danger: true, icon: "destroy"},
+            {id: "files", label: "Files", section: "", danger: false, icon: "files", view: "files" as const, ...(state === "Running" ? {} : {disabled: true})},
+            {id: "sessions", label: "Sessions", section: "", danger: false, icon: "sessions", view: "sessions" as const},
+            {id: "destroy", label: "Destroy", section: "", danger: true, icon: "destroy"},
         ]
     }
     async function mountCard(state: "Running" | "Stopped", actionsDisabled = false) {
@@ -726,6 +726,17 @@ describe("Session pills on the title row (protocol samples)", () => {
         expect(stopped.get('.list-row-trailing [data-status="stopped"]').text()).toBe("stopped")
         const running = render(sample("stopped_and_running", "work-next"))
         expect(running.findAllComponents(StatusChip)).toHaveLength(0)
+    })
+    it("gives a running card an icon-only status that opens its lifecycle actions", async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.actionMenus = {[row.name]: [{label: "Lifecycle", icon: "lifecycle", items: [{id: "stop", label: "Stop", section: "", danger: false, icon: "stop"}]}]}
+        const card = mount(ContainerCard, {props: {row}, attachTo: document.body, global: {plugins: [createAppRouter(createMemoryHistory())], provide: {[DASHBOARD]: dashboard}}})
+        const status = card.get(`[data-status-menu][data-status="running"]`)
+        expect(status.text()).toBe("")
+        await status.trigger("click")
+        await flushPromises()
+        expect([...document.body.querySelectorAll('[role="menuitem"]')].map(el => el.textContent?.trim())).toEqual(["Stop"])
+        card.unmount()
     })
     it.each(["Frozen", "Stopped"])("shows the %s state, being not Running", state => {
         expect(render({...row, state}).find(`.list-row-trailing [data-status="${state.toLowerCase()}"]`).exists()).toBe(true)

@@ -294,12 +294,10 @@ function captureAnswers() {
     builtAnswers = sequence ? {sequence: {set: {questions: sequence.set.questions.map(question => ({...question, options: question.options.map(option => ({...option}))}))}, answers: sequence.answers.map(answer => ({...answer})), sourceIds: [...sequence.sourceIds]}, session: answerSessionKey.value} : null
 }
 async function sendFreeMessage(text: string) {
-    const sent = answerSequence.value
     const sourceSession = answerSessionKey.value
     const files = attachments.value
     if (await sendMessage(text, !!files.length) && sourceSession === answerSessionKey.value) {
         if (attachments.value === files) attachments.value = []
-        if (sent) answerSets.dismiss(sent.sourceIds)
         await nextTick()
         await jump("end")
     }
@@ -329,12 +327,16 @@ async function sendAnswers(text: string) {
 let queuedQuestion: number | null = null
 const shownAnswerSets = new Set<string>()
 function showNewAnswerSet(index: number) {
-    const keys = answerSequence.value?.sourceIds.map(source => JSON.stringify([answerSessionKey.value, source])) ?? []
-    if (!keys.length) return
-    const alreadyShown = keys.some(key => shownAnswerSets.has(key))
+    const sequence = answerSequence.value
+    const keys = sequence?.sourceIds.map(source => JSON.stringify([answerSessionKey.value, source])) ?? []
+    if (!sequence || !keys.length) return
+    // An untouched earlier set is no reason to stay quiet about a newer one.
+    const touched = new Set(sequence.set.questions.filter((_question, i) => sequence.answers[i]!.value !== "" || sequence.answers[i]!.note !== "").map(question => question.sourceId))
+    const alreadyShown = keys.every(key => shownAnswerSets.has(key)) || sequence.sourceIds.some((source, i) => touched.has(source) && shownAnswerSets.has(keys[i]!))
     keys.forEach(key => shownAnswerSets.add(key))
     // A merge extends the set already being edited; it is not a new arrival.
-    if (!alreadyShown) void showQuestion(index)
+    // An arrival shows its own first question, not an untouched earlier set's.
+    if (!alreadyShown) void showQuestion(Math.max(index, sequence.set.questions.findIndex(question => !question.older)))
 }
 let highlighted: HTMLElement[] = []
 function clearQuestionHighlight() {

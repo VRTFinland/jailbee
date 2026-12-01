@@ -64,7 +64,14 @@ from jailbee.state_service.protocol import UserNotification
 #    notification type. (The #200 branch numbered this 30 before it met 30-31.)
 # 33 (#206 session lock) adds the ``locked`` / ``unlocked`` server messages: a
 #    socket whose session locks gets ``locked`` and then no data until ``unlocked``.
-PROTOCOL_VERSION = 33
+# 34 (#208) the container menu is the terminal dashboard's tree: its leaves name
+#    no section, the container sections (Open, Git, PR, Network, More and its
+#    sub-sections, Lifecycle) are gone from ``ActionMenus.sections``, and the
+#    snapshot, service and mount leaves arrive as groups. "Orchestration…" is one
+#    leaf opening the grant editor (``view: "orchestration"``): ``GetActionView``
+#    for it answers ``ActionView.editor``, and ``EditOrchestration`` runs a change.
+#    ``CloseAgentSession`` closes a live session (`jailbee agent close`).
+PROTOCOL_VERSION = 34
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -167,7 +174,7 @@ class ContainerDetailsRequest(_Message):
 class GetActionView(_Message):
     type: Literal["get_action_view"] = "get_action_view"
     request_id: str = Field(min_length=1, max_length=128)
-    view: Literal["accounts", "egress"]
+    view: Literal["accounts", "egress", "orchestration"]
     name: str | None = Field(default=None, max_length=256)
 
 
@@ -176,7 +183,22 @@ class ActionView(_Message):
     request_id: str
     rows: list[dict[str, Any]] = Field(default_factory=list)
     add: dict[str, str | bool] | None = None
+    editor: dict[str, Any] | None = None
+    """The orchestration grant editor (`orchestration_editor.editor_view`)."""
     error: str | None = None
+
+
+class EditOrchestration(_Message):
+    """One change in the orchestration grant editor (`orchestration_editor.GrantEdit`).
+
+    The server builds the `jailbee orchestrate` command itself, refuses a
+    widening past the web's remote bound, and answers `ActionStarted` or
+    `ActionRejected` like a menu item."""
+
+    type: Literal["edit_orchestration"] = "edit_orchestration"
+    request_id: str = Field(min_length=1, max_length=128)
+    name: str = Field(min_length=1, max_length=256)
+    edit: dict[str, Any]
 
 
 class GetActionMenus(_Message):
@@ -203,6 +225,17 @@ class OpenAgentSession(_Message):
     container: str = Field(min_length=1, max_length=128)
     agent: str | None = Field(default=None, max_length=64)
     session_id: str | None = Field(default=None, max_length=128)
+
+
+class CloseAgentSession(_Message):
+    """End a live agent session by killing its tmux window. The server builds
+    the `jailbee agent close` command line itself and checks it like any web
+    action (ADR 0006); the browser asks the user first."""
+
+    type: Literal["close_agent_session"] = "close_agent_session"
+    request_id: str = Field(min_length=1, max_length=128)
+    container: str = Field(min_length=1, max_length=128)
+    session_id: str = Field(min_length=1, max_length=128)
 
 
 class GetBulkActions(_Message):
@@ -358,6 +391,8 @@ ClientMessage = Annotated[
     | RunBulkAction
     | RunMenuItem
     | OpenAgentSession
+    | CloseAgentSession
+    | EditOrchestration
     | DraftUpdate,
     Field(discriminator="type"),
 ]
@@ -382,6 +417,8 @@ _CLIENT: TypeAdapter[
     | RunBulkAction
     | RunMenuItem
     | OpenAgentSession
+    | CloseAgentSession
+    | EditOrchestration
     | DraftUpdate
 ] = TypeAdapter(ClientMessage)
 
@@ -407,6 +444,8 @@ def decode_client(
     | RunBulkAction
     | RunMenuItem
     | OpenAgentSession
+    | CloseAgentSession
+    | EditOrchestration
     | DraftUpdate
 ):
     try:

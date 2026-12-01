@@ -30,6 +30,7 @@ from jailbee.config.models_remote import RemotePolicy
 from jailbee.dashboard import accounts as da
 from jailbee.dashboard import actions as dact
 from jailbee.dashboard import advisories as dadv
+from jailbee.dashboard import orchestration_editor
 from jailbee.dashboard import outbox as dob
 from jailbee.dashboard.bulk import (
     BULK_KEYS,
@@ -266,20 +267,9 @@ class _GrantPatch:
 
 log = logging.getLogger(__name__)
 
-_TOGGLE_OPERATIONS = ("import", "refresh", "restart", "stop", "destroy")  # spawn/message baseline
-# publish issue kinds in the order the sub-picker lists them
-_PUBLISH_ISSUE_KINDS = (
-    "create",
-    "edit",
-    "comment",
-    "comment_edit",
-    "labels",
-    "state",
-    "assign_self",
-    "assign",
-    "sub_issue",
-    "dependency",
-)
+# the grant editor's rows, shared with the web dashboard's editor
+_TOGGLE_OPERATIONS = orchestration_editor.TOGGLE_OPERATIONS
+_PUBLISH_ISSUE_KINDS = orchestration_editor.PUBLISH_ISSUE_KINDS
 GRANT_PATCH_SECONDS = 15.0  # how long a local grant edit outlasts a snapshot that lacks it
 NOTICE_SECONDS = 2.5  # how long a transient subtitle message stays up
 FAILURE_NOTICE_SECONDS = 8.0  # a refused account command's reason, long enough to read
@@ -610,6 +600,13 @@ class DashboardSession:
         # Grant edits made here, shown until the gathered snapshot catches up (see _patch_grant).
         self._grant_patches: dict[str, _GrantPatch] = {}
         self._grant_pending: dict[str, float] = {}
+        # Containers whose grant command is still running in the state service.
+        self._grant_running: set[str] = set()
+        # Containers whose re-granted (profile or defaults) grant has not been gathered yet:
+        # the grants it may still show, and until when. No edit computes from those.
+        self._grant_awaiting: dict[str, tuple[frozenset[GrantView | None], float]] = {}
+        # Each container's grant as last gathered, before local patches.
+        self._gathered_grants: dict[str, GrantView | None] = {}
         self.egress_parent: MenuState | RepoMenuState | None = None
         self.notice: str | None = startup.notice
         self.notice_until = time.monotonic() + STARTUP_NOTICE_SECONDS if startup.notice else 0.0
@@ -1705,6 +1702,10 @@ class DashboardSession:
         if verb == dact.AGENT_WINDOW:
             self.run_dashboard_command(container, "container", dact.agent_window_argv(container))
             return None
+        if verb == dact.AGENT_CLOSE:
+            # The command's own questions are the picker and the confirmation.
+            self.run_dashboard_command(container, "container", dact.agent_close_argv(container))
+            return None
         return None
 
     def open_orchestration(self, container: str, start_index: int = 0) -> Picker | None:
@@ -1719,9 +1720,7 @@ class DashboardSession:
         ):
             self.set_notice("Orchestration is not available for this container")
             return None
-        from rich.text import Text
-
-        from jailbee.dashboard.details import _orchestration_lines
+        from jailbee.dashboard.details import orchestration_summary
 
         entries: list[PickerEntry] = []
         revoke_ok = permitted(
@@ -1805,7 +1804,7 @@ class DashboardSession:
             f"Orchestration for '{info.display_name}'",
             tuple(entries),
             target=container,
-            detail=tuple(Text.from_markup(line).plain for line in _orchestration_lines(info)),
+            detail=orchestration_summary(info),
             start_index=start_index,
         )
 
@@ -1822,13 +1821,21 @@ class DashboardSession:
                 return None
             # Not `dispatchable`: that resolves a shared-menu verb, and this entry is terminal-only.
             repo = self.repo_for(container, "container")
-            if repo is not None:
-                if self.run_quiet_cli(repo, dact.orchestrate_revoke_argv(container)):
-                    self._grant_pending.pop(container, None)
-                    self._patch_grant(container, None)
-            else:
+            if repo is None:
                 self.set_notice(f"'{container}' is gone")
-            return None
+                return None
+
+            def revoked() -> None:
+                self._grant_pending.pop(container, None)
+                self._patch_grant(container, None)
+
+            return self._grant_edit(
+                container,
+                repo,
+                dact.orchestrate_revoke_argv(container),
+                apply=revoked,
+                then=lambda: None,
+            )
         if entry.value == "revoke":
             return Picker(
                 "container-orchestration-revoke",
@@ -1852,7 +1859,13 @@ class DashboardSession:
                 else dact.orchestrate_release_argv(entry.value)
             )
             if permitted(argv, self.ssh_policy, transport=self.transport):
-                self.run_quiet_cli(repo, argv)
+                return self._grant_edit(
+                    container,
+                    repo,
+                    argv,
+                    then=lambda: self.open_orchestration(container),
+                    on_failure=lambda: self.open_orchestration(container),
+                )
             return self.open_orchestration(container)
         if entry.value in ("adopt", "release") and info.grant is not None:
             rows = (
@@ -1938,13 +1951,27 @@ class DashboardSession:
             argv = dact.orchestrate_grant_argv(container, profile=entry.value[len("profile:") :])
         else:
             argv = dact.orchestrate_grant_argv(container)
-        # the profile's grant is unknown here: drop any local edit and let the snapshot show it
-        self._grant_patches.pop(container, None)
-        if not self.run_quiet_cli(repo, argv):
-            return self._close_after_failure()
-        if found[1].grant is None:
-            self._grant_pending[container] = time.monotonic() + GRANT_PATCH_SECONDS
-        return self._reopen_orchestration(container, entry.value)
+        value = entry.value
+
+        def regranted() -> None:
+            # The new grant is unknown here: drop any local edit and let the snapshot
+            # show it; until it does, no edit may compute from the old grant.
+            self._grant_patches.pop(container, None)
+            if found[1].grant is None:
+                self._grant_pending[container] = time.monotonic() + GRANT_PATCH_SECONDS
+            else:
+                self._grant_awaiting[container] = (
+                    frozenset({_normalised(found[1].grant), self._gathered_grants.get(container)}),
+                    time.monotonic() + GRANT_PATCH_SECONDS,
+                )
+
+        return self._grant_edit(
+            container,
+            repo,
+            argv,
+            apply=regranted,
+            then=lambda: self._reopen_orchestration(container, value),
+        )
 
     def _runner_picker(self, container: str) -> Picker | None:
         from jailbee.orchestration.runner_model import RUNNER_TIERS
@@ -1998,41 +2025,26 @@ class DashboardSession:
                 {"agent": agent, "profile": profile or None, "model": model or None}
             )
         argv = dact.orchestrate_grant_argv(container, runner=runner, clear_runner=runner is None)
-        if not self.run_quiet_cli(repo, argv):
-            return self._close_after_failure()
-        self._patch_grant(
-            container, replace(found[1].grant, default_runner=runner.describe() if runner else None)
+        patched = replace(found[1].grant, default_runner=runner.describe() if runner else None)
+        return self._grant_edit(
+            container,
+            repo,
+            argv,
+            apply=lambda: self._patch_grant(container, patched),
+            then=lambda: self._reopen_orchestration(container, "runner"),
         )
-        return self._reopen_orchestration(container, "runner")
 
     def _publish_widening_permitted(self, container: str, right: str) -> bool:
-        """Whether this session may add publish ``right``: it could publish that by hand.
-
-        Mirrors the CLI's remote check (`orchestrate grant` over SSH refuses a
-        new publish right the session's own policy would not let it publish);
-        always true locally.
-        """
-        argv = {
-            "issues": ["issue", "apply", container],
-            "prs": ["pr", "push", container, "--source-manifest", "publish.json"],
-            "reviews": ["review", "apply", container],
-        }[right]
-        return permitted(argv, self.ssh_policy, transport=self.transport)
+        """Whether this session may add publish ``right`` (`orchestration_editor`)."""
+        return orchestration_editor.publish_widening_permitted(
+            container, right, self.ssh_policy, transport=self.transport
+        )
 
     def _publish_rate_raise_permitted(self, container: str, grant: GrantView) -> bool:
         """Whether a higher rate passes the CLI's remote check: every held right is publishable."""
-        held = []
-        if (
-            grant.publish_issues
-            or grant.publish_projects
-            or (grant.publish_foreign_repos and grant.publish_foreign_actions)
-        ):
-            held.append("issues")
-        if grant.publish_prs:
-            held.append("prs")
-        if grant.publish_pr_reviews:
-            held.append("reviews")
-        return all(self._publish_widening_permitted(container, right) for right in held)
+        return orchestration_editor.publish_rate_raise_permitted(
+            container, grant, self.ssh_policy, transport=self.transport
+        )
 
     def _publish_entries(self, container: str, grant: GrantView) -> list[PickerEntry]:
         """The publish rows of the Orchestration menu; turning a right off is always offered."""
@@ -2142,20 +2154,22 @@ class DashboardSession:
             return None
         grant = found[1].grant
         argv = dact.orchestrate_grant_argv(container, publish_project=(board, actions))
-        if not self.run_quiet_cli(repo, argv):
-            return self._close_after_failure()
         projects = dict(grant.publish_projects)
         if actions:
             projects[board] = actions
         else:
             projects.pop(board, None)
-        self._patch_grant(
-            container, replace(grant, publish_projects=tuple(sorted(projects.items())))
-        )
-        return (
-            self._project_actions_picker(container, board)
-            if show_actions and actions
-            else self._publish_projects_picker(container)
+        patched = replace(grant, publish_projects=tuple(sorted(projects.items())))
+        return self._grant_edit(
+            container,
+            repo,
+            argv,
+            apply=lambda: self._patch_grant(container, patched),
+            then=lambda: (
+                self._project_actions_picker(container, board)
+                if show_actions and actions
+                else self._publish_projects_picker(container)
+            ),
         )
 
     def _publish_issues_picker(self, container: str, start_index: int = 0) -> Picker | None:
@@ -2200,15 +2214,24 @@ class DashboardSession:
             return self.overlay if isinstance(self.overlay, Picker) else None
         new = tuple(sorted(current - {kind} if kind in current else current | {kind}))
         argv = dact.orchestrate_grant_argv(container, publish_issues=new)
-        if not self.run_quiet_cli(repo, argv):
-            return self._close_after_failure()
-        self._patch_grant(container, replace(grant, publish_issues=new))
-        before = self._publish_issues_picker(container)
-        index = (
-            next((i for i, e in enumerate(before.entries) if e.value == value), 0) if before else 0
+
+        def issues_picker() -> Picker | None:
+            before = self._publish_issues_picker(container)
+            index = (
+                next((i for i, e in enumerate(before.entries) if e.value == value), 0)
+                if before
+                else 0
+            )
+            self.overlay = self._publish_issues_picker(container, start_index=index)
+            return self.overlay if isinstance(self.overlay, Picker) else None
+
+        return self._grant_edit(
+            container,
+            repo,
+            argv,
+            apply=lambda: self._patch_grant(container, replace(grant, publish_issues=new)),
+            then=issues_picker,
         )
-        self.overlay = self._publish_issues_picker(container, start_index=index)
-        return self.overlay if isinstance(self.overlay, Picker) else None
 
     def _orchestration_editable(self, info: ContainerInfo) -> bool:
         """Whether the menu applies to ``info`` and `orchestrate grant` may run for it."""
@@ -2320,10 +2343,15 @@ class DashboardSession:
             )
         elif value == "publish:pr-comment-edits":
             patched = replace(grant, publish_pr_comment_edits=not grant.publish_pr_comment_edits)
-        if argv is None or not self.run_quiet_cli(repo, argv):
+        if argv is None:
             return self._close_after_failure()
-        self._patch_grant(container, patched)
-        return self._reopen_orchestration(container, value)
+        return self._grant_edit(
+            container,
+            repo,
+            argv,
+            apply=lambda: self._patch_grant(container, patched),
+            then=lambda: self._reopen_orchestration(container, value),
+        )
 
     def _reopen_orchestration(self, container: str, value: str) -> Picker | None:
         """Show the picker again with the cursor on the entry just edited."""
@@ -2346,9 +2374,12 @@ class DashboardSession:
         if not permitted(argv, self.ssh_policy, transport=self.transport):
             self.set_notice("Orchestration is not available for this container")
             return None
-        if not self.run_quiet_cli(repo, argv):
-            return self._close_after_failure()
-        return self._reopen_orchestration(container, "save-profile")
+        return self._grant_edit(
+            container,
+            repo,
+            argv,
+            then=lambda: self._reopen_orchestration(container, "save-profile"),
+        )
 
     def _submit_orchestration_text(self, prompt: TextPrompt, answer: str) -> Picker | None:
         container = prompt.target
@@ -2430,10 +2461,98 @@ class DashboardSession:
             argv = dact.orchestrate_grant_argv(container, egress=hosts)
             patched = replace(grant, egress=hosts)
             value = "egress"
-        if not self.run_quiet_cli(repo, argv):
-            return self._close_after_failure()
-        self._patch_grant(container, patched)
-        return self._reopen_orchestration(container, value)
+        return self._grant_edit(
+            container,
+            repo,
+            argv,
+            apply=lambda: self._patch_grant(container, patched),
+            then=lambda: self._reopen_orchestration(container, value),
+        )
+
+    def run_grant_cli(
+        self, repo: RepoTarget, argv: list[str], target: str, done: Callable[[bool], None]
+    ) -> None:
+        """Run one `orchestrate` command as a dashboard action; ``done(ok)`` when it ends.
+
+        Through the state service's runner, not `run_quiet_cli`: the change is a
+        queue entry every dashboard (terminal or web) sees, with its notice.
+        ``done`` may run before this returns (a refusal, or a synchronous runner).
+        """
+        full = dact.addressed(argv, repo.flags(), transport=self.transport)
+        try:
+            check_dashboard_command(full, self.ssh_policy, transport=self.transport)
+        except RouteError as exc:
+            self.set_notice(str(exc), seconds=FAILURE_NOTICE_SECONDS)
+            done(False)
+            return
+        self.run_action(
+            repo,
+            full,
+            style="plain",
+            label=dact.command_label(argv),
+            then=lambda rc: done(rc == 0),
+            target=target,
+        )
+
+    def _showing_orchestration(self, container: str) -> bool:
+        overlay = self.overlay
+        return (
+            isinstance(overlay, (Picker, TextPrompt))
+            and overlay.purpose.startswith("container-orchestration")
+            and overlay.target == container
+        )
+
+    def _grant_edit(
+        self,
+        container: str,
+        repo: RepoTarget,
+        argv: list[str],
+        *,
+        then: Callable[[], Picker | None],
+        apply: Callable[[], None] | None = None,
+        on_failure: Callable[[], Picker | None] | None = None,
+    ) -> Picker | None:
+        """Run one grant command; on success ``apply`` it and show ``then()``.
+
+        Returns the overlay to show now. While the command runs that is
+        ``then()`` on the unchanged grant; when it finishes later, the result
+        replaces the overlay only if the user is still in this container's
+        Orchestration menu. ``apply`` (patching the shown grant) always runs on
+        success. A failure closes the menu (``on_failure`` overrides), so its
+        notice is readable.
+        """
+        if container in self._grant_running:
+            self.set_notice(f"A grant change for '{container}' is still running")
+            return then()
+        if container in self._grant_awaiting:
+            self.set_notice(f"The new grant for '{container}' has not reached the dashboard yet")
+            return then()
+        settled: list[Picker | None] = []
+        inline = True
+
+        def done(ok: bool) -> None:
+            self._grant_running.discard(container)
+            if ok and apply is not None:
+                apply()
+            if not inline and not self._showing_orchestration(container):
+                return
+            if ok:
+                following = then()
+            elif on_failure is not None:
+                following = on_failure()
+            else:
+                following = self._close_after_failure()
+            if inline:
+                settled.append(following)
+            else:
+                self.overlay = following
+
+        self._grant_running.add(container)
+        self.run_grant_cli(repo, argv, container, done)
+        inline = False
+        if settled:
+            return settled[0]
+        return then()
 
     def _close_after_failure(self) -> Picker | None:
         """Close the overlay so the failure notice is readable (a reopened picker would hide it)."""
@@ -2464,6 +2583,12 @@ class DashboardSession:
         """Overlay the held patches on the freshly gathered ``self.presented`` (tick only)."""
         now = time.monotonic()
         listed_grants = {c.name: c.grant for g in self.presented for c in g.containers}
+        self._gathered_grants = {name: _normalised(g) for name, g in listed_grants.items()}
+        self._grant_awaiting = {
+            name: (stale, expires)
+            for name, (stale, expires) in self._grant_awaiting.items()
+            if name in listed_grants and self._gathered_grants[name] in stale and now < expires
+        }
         self._grant_pending = {
             name: expires
             for name, expires in self._grant_pending.items()

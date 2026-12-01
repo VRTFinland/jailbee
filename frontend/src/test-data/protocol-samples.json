@@ -8,7 +8,7 @@
      "icon": "files",
      "id": "Files",
      "label": "Files",
-     "section": "Open",
+     "section": "",
      "view": "files"
     },
     {
@@ -16,7 +16,7 @@
      "icon": "sessions",
      "id": "Sessions",
      "label": "Sessions",
-     "section": "Open",
+     "section": "",
      "view": "sessions"
     },
     {
@@ -24,11 +24,18 @@
      "icon": "outbox",
      "id": "Outbox",
      "label": "Outbox",
-     "section": "Open"
+     "section": ""
     },
     {
      "icon": "git",
      "items": [
+      {
+       "danger": false,
+       "icon": "git-merge",
+       "id": "Merge into…",
+       "label": "Merge into…",
+       "section": ""
+      },
       {
        "danger": false,
        "icon": "git-pull",
@@ -52,23 +59,16 @@
       },
       {
        "danger": false,
-       "icon": "git-diff",
-       "id": "Show diff (git diff)",
-       "label": "Show diff (git diff)",
-       "section": ""
-      },
-      {
-       "danger": false,
-       "icon": "git-merge",
-       "id": "Merge into…",
-       "label": "Merge into…",
-       "section": ""
-      },
-      {
-       "danger": false,
        "icon": "git-retarget",
        "id": "Change base branch (git retarget)",
        "label": "Change base branch (git retarget)",
+       "section": ""
+      },
+      {
+       "danger": false,
+       "icon": "git-diff",
+       "id": "Show diff (git diff)",
+       "label": "Show diff (git diff)",
        "section": ""
       }
      ],
@@ -138,6 +138,15 @@
        "label": "Egress…",
        "section": "",
        "view": "egress"
+      },
+      {
+       "danger": false,
+       "disabled": true,
+       "icon": "network-loose",
+       "id": "Network: loose",
+       "label": "Network: loose",
+       "reason": "disabled for remote use: remote.web.network is off",
+       "section": ""
       }
      ],
      "label": "Network"
@@ -151,73 +160,73 @@
     },
     {
      "danger": false,
-     "icon": "list",
-     "id": "List snapshots",
-     "label": "List snapshots",
-     "section": "More/Snapshots"
-    },
-    {
-     "danger": false,
-     "icon": "create",
-     "id": "Create snapshot",
-     "label": "Create snapshot",
-     "section": "More/Snapshots"
-    },
-    {
-     "danger": true,
-     "icon": "restore",
-     "id": "Restore snapshot…",
-     "label": "Restore snapshot…",
-     "section": "More/Snapshots"
-    },
-    {
-     "danger": true,
-     "icon": "delete",
-     "id": "Delete snapshot…",
-     "label": "Delete snapshot…",
-     "section": "More/Snapshots"
-    },
-    {
-     "danger": false,
-     "icon": "orchestration",
-     "id": "Show orchestration",
-     "label": "Show orchestration",
-     "section": "More/Orchestration"
-    },
-    {
-     "danger": false,
-     "icon": "orchestration-grant",
-     "id": "Grant orchestration with defaults",
-     "label": "Grant orchestration with defaults",
-     "section": "More/Orchestration"
-    },
-    {
-     "danger": false,
      "icon": "rename",
      "id": "Rename…",
      "label": "Rename…",
-     "section": "More/Settings"
+     "section": ""
     },
     {
      "danger": false,
      "icon": "memory",
      "id": "Memory: unknown…",
      "label": "Memory: unknown…",
-     "section": "More/Settings"
+     "section": ""
     },
     {
      "danger": false,
      "icon": "memory",
      "id": "Show memory",
      "label": "Show memory",
-     "section": "More/Settings"
+     "section": ""
+    },
+    {
+     "icon": "snapshot",
+     "items": [
+      {
+       "danger": false,
+       "icon": "list",
+       "id": "List snapshots",
+       "label": "List snapshots",
+       "section": ""
+      },
+      {
+       "danger": false,
+       "icon": "create",
+       "id": "Create snapshot",
+       "label": "Create snapshot",
+       "section": ""
+      },
+      {
+       "danger": true,
+       "icon": "restore",
+       "id": "Restore snapshot…",
+       "label": "Restore snapshot…",
+       "section": ""
+      },
+      {
+       "danger": true,
+       "icon": "delete",
+       "id": "Delete snapshot…",
+       "label": "Delete snapshot…",
+       "section": ""
+      }
+     ],
+     "label": "Snapshots"
+    },
+    {
+     "danger": false,
+     "icon": "orchestration",
+     "id": "Orchestration…",
+     "label": "Orchestration…",
+     "section": "",
+     "view": "orchestration"
     },
     {
      "danger": false,
      "icon": "agent",
      "id": "Agent for this container…",
      "label": "Agent for this container…",
-     "section": "More/Settings"
+     "section": ""
     }
    ]
   },
@@ -228,7 +237,7 @@
     "icon": "stop-all",
     "id": "Stop all…",
     "label": "Stop all…",
-    "section": "Containers"
+    "section": "System"
    },
    {
     "danger": false,
@@ -321,76 +330,19 @@
      "id": "Prune stale containers…",
      "label": "Prune stale containers…",
      "section": "Repository/Maintenance"
+    },
+    {
+     "danger": false,
+     "disabled": true,
+     "icon": "apply",
+     "id": "Apply config…",
+     "label": "Apply config…",
+     "reason": "disabled for remote use: `apply` manages the host itself, which a restricted remote session never does",
+     "section": "Repository/Configure"
     }
    ]
   },
   "sections": [
-   {
-    "icon": "files",
-    "kind": "group",
-    "label": "",
-    "path": "Open"
-   },
-   {
-    "icon": "git",
-    "kind": "group",
-    "label": "Git",
-    "path": "Git"
-   },
-   {
-    "icon": "pull-request",
-    "kind": "group",
-    "label": "Pull request",
-    "path": "PR"
-   },
-   {
-    "icon": "network",
-    "kind": "submenu",
-    "label": "Network",
-    "path": "Network"
-   },
-   {
-    "icon": "more",
-    "kind": "submenu",
-    "label": "More",
-    "path": "More"
-   },
-   {
-    "icon": "snapshot",
-    "kind": "submenu",
-    "label": "Snapshots",
-    "path": "More/Snapshots"
-   },
-   {
-    "icon": "service",
-    "kind": "submenu",
-    "label": "Services",
-    "path": "More/Services"
-   },
-   {
-    "icon": "mount",
-    "kind": "submenu",
-    "label": "Mounts",
-    "path": "More/Mounts"
-   },
-   {
-    "icon": "orchestration",
-    "kind": "submenu",
-    "label": "Orchestration",
-    "path": "More/Orchestration"
-   },
-   {
-    "icon": "settings",
-    "kind": "group",
-    "label": "",
-    "path": "More/Settings"
-   },
-   {
-    "icon": "lifecycle",
-    "kind": "group",
-    "label": "",
-    "path": "Lifecycle"
-   },
    {
     "icon": "new",
     "kind": "group",
@@ -424,8 +376,8 @@
    {
     "icon": "stop-all",
     "kind": "group",
-    "label": "Containers",
-    "path": "Containers"
+    "label": "System",
+    "path": "System"
    },
    {
     "icon": "notifications",
@@ -441,7 +393,7 @@
    }
   ],
   "type": "action_menus",
-  "v": 33
+  "v": 34
  },
  "action_state": {
   "entries": [
@@ -463,7 +415,7 @@
    }
   ],
   "type": "action_state",
-  "v": 33
+  "v": 34
  },
  "answers": {
   "content_blocks": {
@@ -988,7 +940,7 @@
  },
  "front_page": {
   "type": "front_page",
-  "v": 33,
+  "v": 34,
   "view": {
    "columns": [
     {
@@ -2486,7 +2438,224 @@
    "max_files": 10,
    "max_request_mib": 50
   },
-  "v": 33
+  "v": 34
+ },
+ "orchestration_editor": {
+  "add": null,
+  "editor": {
+   "adopt": [
+    {
+     "label": "free",
+     "name": "alpha-free"
+    }
+   ],
+   "detail": [
+    "orchestrator · children 0/4",
+    "may: import",
+    "may grant: mounts aws · loose no · egress api.example",
+    "default runner: inherit",
+    "publish: issues comment · project acme/3 (set) · 30/hour"
+   ],
+   "display_name": "orch",
+   "editable": true,
+   "existing_profiles": [
+    "worker"
+   ],
+   "grant": {
+    "egress": [
+     "api.example"
+    ],
+    "limit": 4,
+    "loose": {
+     "on": false
+    },
+    "mounts": [
+     {
+      "name": "aws",
+      "on": true
+     },
+     {
+      "name": "gcp",
+      "on": false
+     }
+    ],
+    "operations": [
+     {
+      "name": "import",
+      "on": true
+     },
+     {
+      "name": "refresh",
+      "on": false
+     },
+     {
+      "name": "restart",
+      "on": false
+     },
+     {
+      "name": "stop",
+      "on": false
+     },
+     {
+      "name": "destroy",
+      "on": false
+     }
+    ],
+    "publish": {
+     "foreign": {
+      "text": ""
+     },
+     "issues": [
+      {
+       "implied": false,
+       "name": "create",
+       "on": false
+      },
+      {
+       "implied": false,
+       "name": "edit",
+       "on": false
+      },
+      {
+       "implied": false,
+       "name": "comment",
+       "on": true
+      },
+      {
+       "implied": false,
+       "name": "comment_edit",
+       "on": false
+      },
+      {
+       "implied": false,
+       "name": "labels",
+       "on": false
+      },
+      {
+       "implied": false,
+       "name": "state",
+       "on": false
+      },
+      {
+       "implied": false,
+       "name": "assign_self",
+       "on": false
+      },
+      {
+       "implied": false,
+       "name": "assign",
+       "on": false
+      },
+      {
+       "implied": false,
+       "name": "sub_issue",
+       "on": false
+      },
+      {
+       "implied": false,
+       "name": "dependency",
+       "on": false
+      }
+     ],
+     "pr_comment_edits": null,
+     "pr_reviews": {
+      "on": false
+     },
+     "projects": {
+      "boards": [
+       {
+        "actions": [
+         {
+          "implied": true,
+          "name": "add",
+          "on": false
+         },
+         {
+          "implied": false,
+          "name": "set",
+          "on": true
+         },
+         {
+          "implied": false,
+          "name": "remove",
+          "on": false
+         }
+        ],
+        "board": "acme/3"
+       }
+      ],
+      "can_add": true,
+      "default_board": null
+     },
+     "prs": {
+      "on": false
+     },
+     "rate": {
+      "can_raise": true,
+      "value": 30
+     }
+    },
+    "runner": {
+     "choices": [
+      {
+       "agent": null,
+       "label": "Inherit (agent default)"
+      },
+      {
+       "agent": "claude",
+       "label": "claude (agent default)",
+       "model": null,
+       "profile": null
+      },
+      {
+       "agent": "claude",
+       "label": "claude fable",
+       "model": "fable",
+       "profile": null
+      },
+      {
+       "agent": "claude",
+       "label": "claude opus",
+       "model": "opus",
+       "profile": null
+      },
+      {
+       "agent": "claude",
+       "label": "claude sonnet",
+       "model": "sonnet",
+       "profile": null
+      },
+      {
+       "agent": "claude",
+       "label": "claude haiku",
+       "model": "haiku",
+       "profile": null
+      }
+     ],
+     "current": null,
+     "label": "inherit (agent default)"
+    }
+   },
+   "granted": true,
+   "name": "alpha-orch",
+   "profiles": [
+    "worker"
+   ],
+   "release": [
+    {
+     "label": "kid",
+     "name": "alpha-kid"
+    }
+   ],
+   "revoke": true,
+   "save_profile": true,
+   "unavailable": null
+  },
+  "error": null,
+  "request_id": "orchestration",
+  "rows": [],
+  "type": "action_view",
+  "v": 34
  },
  "transcript": {
   "agent": "claude",

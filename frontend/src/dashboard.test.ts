@@ -514,6 +514,18 @@ describe("Dashboard agent session requests", () => {
         expect(dashboard.state.actionNotice).toBeNull()
     })
 
+    it("closes a session with a close_agent_session request answered like the others", async () => {
+        const {dashboard, socket} = connected()
+        const reply = dashboard.closeAgentSession("alpha-1", "s-1")
+        expect(socket.sent.at(-1)).toMatchObject({type: "close_agent_session", container: "alpha-1", session_id: "s-1"})
+        socket.deliver({type: "action_started", v: PROTOCOL_VERSION, request_id: requestId(socket), entry_id: 7})
+        expect(await settled(reply)).toEqual({entryId: 7})
+        const refused = dashboard.closeAgentSession("alpha-1", "s-2")
+        socket.deliver({type: "action_rejected", v: PROTOCOL_VERSION, request_id: requestId(socket), reason: "not allowed"})
+        expect(await settled(refused)).toEqual({reason: "not allowed"})
+        expect(dashboard.state.actionNotice).toBeNull()
+    })
+
     it("answers a send the socket refuses to the caller only", async () => {
         const {dashboard, socket} = connected()
         socket.accepting = false

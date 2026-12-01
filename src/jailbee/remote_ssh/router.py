@@ -46,6 +46,14 @@ class RouteError(ValueError):
     """A remote request does not match an enabled, permitted route."""
 
 
+class RepoScopeRouteError(RouteError):
+    """Refused only because repository exclusions are active for the session."""
+
+
+class HostCommandRouteError(RouteError):
+    """Refused because the command manages the host, which a restricted session never does."""
+
+
 @dataclass(frozen=True)
 class _CommandTree:
     """One cached walk of Jailbee's Click command tree, indexed for routing.
@@ -362,6 +370,16 @@ _ORCHESTRATION_COMMANDS: frozenset[str] = frozenset(
 )
 
 
+def network_widening_commands() -> frozenset[str]:
+    """The commands `remote.<transport>.network` turns into container commands."""
+    return _NETWORK_WIDENING_COMMANDS
+
+
+def mount_commands() -> frozenset[str]:
+    """The commands `remote.<transport>.mounts` turns into container commands."""
+    return _MOUNT_COMMANDS
+
+
 @dataclass(frozen=True)
 class RemoteUnlocks:
     """The `remote.ssh` switches that move host commands to the container side.
@@ -485,6 +503,9 @@ _CONTAINER_COMMANDS = frozenset(
         # Starts the agent in a tmux window of a container the repo scope covers;
         # no more than `shell` or `exec`, which are allowed.
         "agent open",
+        # Kills one agent session's tmux window in a container the repo scope
+        # covers; no more than `exec` or `tmux`, which are allowed.
+        "agent close",
         "litellm ls",
         "litellm status",
         "net egress export",
@@ -850,7 +871,7 @@ def policy_allows(
             "net status",
         }
         if path not in safe and path != "ls":
-            raise RouteError(
+            raise RepoScopeRouteError(
                 f"command is unavailable when SSH repository exclusions are active: {path}"
             )
         if not allow_scoped_aggregates:
@@ -871,7 +892,7 @@ def policy_allows(
                     and ctx.get_parameter_source(param.name) is ParameterSource.COMMANDLINE
                     for param in command.params
                 ):
-                    raise RouteError(
+                    raise RepoScopeRouteError(
                         "aggregate options are unavailable when SSH repository exclusions are "
                         f"active: {path}"
                     )
@@ -888,7 +909,7 @@ def policy_allows(
                 raise RouteError(f"cannot parse remote command arguments: {path}") from error
             with ctx:
                 if ctx.params.get("layer", "effective") == "global":
-                    raise RouteError(
+                    raise RepoScopeRouteError(
                         "config show --layer global is unavailable when SSH repository "
                         "exclusions are active"
                     )
@@ -916,7 +937,7 @@ def policy_allows(
                     f"remote.{unlocks.transport}.orchestration is off: "
                     f"`{path}` manages the host itself"
                 )
-            raise RouteError(
+            raise HostCommandRouteError(
                 f"`{path}` manages the host itself, which a restricted remote session never does"
             )
         if path not in _CONTAINER_COMMANDS and path not in unlocks.commands():

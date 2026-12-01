@@ -241,7 +241,7 @@ def test_a_policy_refusal_is_its_own_skip_reason(tmp_path, mocker):
     groups = [_group(tmp_path, ci("alpha-a", "alpha"))]
     policy = RemoteSSHConfig()
     mocker.patch(
-        "jailbee.dashboard.menus.check_dashboard_command",
+        "jailbee.dashboard.commands.check_dashboard_command",
         side_effect=RouteError("not allowed"),
     )
 

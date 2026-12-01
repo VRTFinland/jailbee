@@ -56,11 +56,7 @@ function answer() {
             <legend>{{ prompt.question }}</legend>
             <p v-if="prompt.detail">{{ prompt.detail }}</p>
             <p v-if="prompt.error" role="alert">{{ prompt.error }}</p>
-            <template v-if="prompt.kind === 'confirm'">
-                <label v-for="choice in [true, false]" :key="String(choice)" class="ui-command-option">
-                    <input v-model="value" type="radio" :value="choice" name="confirmation">{{ choice ? 'Yes' : 'No' }}
-                </label>
-            </template>
+            <template v-if="prompt.kind === 'confirm'" />
             <template v-else-if="prompt.kind === 'choose_one' || prompt.kind === 'choose_many'">
                 <label v-for="option in prompt.options" :key="option.id" class="ui-command-option">
                     <input v-model="value" :type="prompt.kind === 'choose_one' ? 'radio' : 'checkbox'" :value="option.id" name="choice">
@@ -84,7 +80,11 @@ function answer() {
         <div class="ui-command-actions">
             <Button @click="emit('later')">Later</Button>
             <Button data-cancel :disabled="disabled" @click="emit('cancel')">Cancel</Button>
-            <Button type="submit" :variant="prompt.destructive ? 'danger' : 'primary'" :disabled="disabled || (prompt.kind === 'choose_one' && !value) || !matched">Answer</Button>
+            <template v-if="prompt.kind === 'confirm'">
+                <Button data-answer="no" :disabled="disabled" @click="emit('answer', false)">No</Button>
+                <Button data-answer="yes" :variant="prompt.destructive ? 'danger' : 'primary'" :disabled="disabled" @click="emit('answer', true)">Yes</Button>
+            </template>
+            <Button v-else type="submit" :variant="prompt.destructive ? 'danger' : 'primary'" :disabled="disabled || (prompt.kind === 'choose_one' && !value) || !matched">OK</Button>
         </div>
     </form>
 </template>

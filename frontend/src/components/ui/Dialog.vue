@@ -21,7 +21,9 @@ const props = withDefaults(defineProps<{
     flush?: boolean
     maximizable?: boolean
     minimizable?: boolean
-}>(), {placement: "dialog", description: undefined, closeLabel: "Close dialog", preserveScroll: false, hideHeader: false, docked: false, flush: false, maximizable: false, minimizable: false})
+    /** A wide dialog of fixed height (a full-height sheet on a phone): the body fills it and the footer stays put. */
+    fixed?: boolean
+}>(), {placement: "dialog", description: undefined, closeLabel: "Close dialog", preserveScroll: false, hideHeader: false, docked: false, flush: false, maximizable: false, minimizable: false, fixed: false})
 const emit = defineEmits<{positioned: []}>()
 const open = defineModel<boolean>("open", {default: false})
 const size = defineModel<"normal" | "maximized" | "minimized">("size", {default: "normal"})
@@ -98,7 +100,7 @@ onBeforeUnmount(() => viewportListeners(place, false))
                             <IconButton icon="close" :label="closeLabel" @click="open = false" />
                         </div>
                     </div>
-                    <DialogContent class="ui-dialog ui-focus-ring" :class="{'ui-popup': anchored}" :data-placement="placement" :data-size="effectiveSize" :data-docked="nonModal || undefined" :data-flush="flush || undefined" :style="position"
+                    <DialogContent class="ui-dialog ui-focus-ring" :class="{'ui-popup': anchored}" :data-placement="placement" :data-size="effectiveSize" :data-docked="nonModal || undefined" :data-flush="flush || undefined" :data-fixed="fixed || undefined" :style="position"
                         v-bind="{...$attrs, 'aria-modal': minimized || nonModal ? undefined : 'true', ...(!description && {'aria-describedby': undefined})}"
                         @interact-outside="nonModal && $event.preventDefault()"
                         @after-leave="focusMinimizedBar">
@@ -195,6 +197,19 @@ onBeforeUnmount(() => viewportListeners(place, false))
     gap: var(--md-space-8);
     margin-top: var(--md-space-16);
 }
+/* Fixed: a full-height sheet on a phone; the body slot grows, the header and footer keep their size. */
+.ui-dialog[data-fixed] {
+    box-sizing: border-box;
+    inset: 0;
+    height: auto;
+    max-height: none;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: var(--md-shape-none);
+}
+:where(.ui-dialog[data-fixed]) > * { flex: none; }
+.ui-dialog[data-fixed] > .ui-dialog-header { margin-bottom: var(--md-space-12); }
 .ui-dialog[data-placement="drawer"], .ui-dialog[data-placement="sheet"] {
     border-radius: var(--md-shape-large) var(--md-shape-large) 0 0;
     animation: ui-sheet-up var(--md-motion-sheet-duration) var(--md-motion-easing);
@@ -259,6 +274,13 @@ onBeforeUnmount(() => viewportListeners(place, false))
         margin: auto;
         height: fit-content;
         width: min(32rem, 90vw);
+        border-radius: var(--md-shape-extra-large);
+    }
+    .ui-dialog[data-placement="dialog"][data-fixed] {
+        inset: 0;
+        margin: auto;
+        width: min(52rem, 92vw);
+        height: min(40rem, 85dvh);
         border-radius: var(--md-shape-extra-large);
     }
     .ui-dialog[data-placement="drawer"] {

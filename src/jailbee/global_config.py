@@ -234,7 +234,9 @@ class DashboardConfig(BaseModel):
         default_factory=list,
         description=(
             "Prompt-cache TTL per model, for the cooling/cold cache marker on each agent "
-            "session (web and terminal dashboards). Rows are tried in order before the "
+            "session (web and terminal dashboards). A Claude session's transcript comes "
+            "first: the TTL (5 min or 1 h) of its latest cache-writing turn is used; these "
+            "rows are the fallback when it records none. Rows are tried in order before the "
             "built-in ones (`claude-*` 5 min, `gpt-*` and `o[0-9]*` 30 min); the first glob "
             "matching the session's model id wins, and an unmatched or unknown model gets "
             "5 min. The marker turns cooling at 80 % of the TTL and cold at 100 %. Read "

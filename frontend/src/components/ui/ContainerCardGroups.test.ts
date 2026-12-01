@@ -16,12 +16,12 @@ const row: ContainerRow = {
 
 // The server groups the terminal dashboard's way: a leaf, or a labelled group of leaves.
 const menu: ActionMenuEntry[] = [
-    {id: "sessions", label: "Sessions", section: "Open", danger: false, icon: "sessions", view: "sessions"},
+    {id: "sessions", label: "Sessions", section: "", danger: false, icon: "sessions", view: "sessions"},
     {label: "Git", icon: "git", items: [
         {id: "pull-id", label: "Send commits to host", section: "", danger: false, icon: "git-pull"},
         {id: "diff-id", label: "Show diff", section: "", danger: false, icon: "git-diff"},
     ]},
-    {id: "destroy-id", label: "Destroy", section: "Lifecycle", danger: true, icon: "destroy"},
+    {id: "destroy-id", label: "Destroy", section: "", danger: true, icon: "destroy"},
 ]
 
 afterEach(() => { document.body.innerHTML = "" })

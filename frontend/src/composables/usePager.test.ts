@@ -18,7 +18,12 @@ function fakeLayout(contentHeight: number, viewport = VIEWPORT, guardHeight = 32
         return {top: this.classList.contains("bottom-guard") ? viewport - 56 - guardHeight : 0} as DOMRect
     })
     vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(contentHeight)
-    return vi.spyOn(window, "scrollTo").mockImplementation(() => {})
+    // The browser reports back where a jump landed, clamped to the reachable range.
+    let y = 0
+    vi.spyOn(window, "scrollY", "get").mockImplementation(() => y)
+    return vi.spyOn(window, "scrollTo").mockImplementation((_x, top) => {
+        y = Math.max(0, Math.min(Number(top ?? 0), contentHeight - viewport))
+    })
 }
 
 const TestNav = defineComponent({
@@ -158,7 +163,7 @@ describe("page turns", () => {
         expect(y).toBe(1162)
         expect(wrapper.get(".page-indicator").text()).toBe("4 / 4")
         await wrapper.get("button.back").trigger("click")
-        expect(y).toBe(896)
+        expect(y).toBe(706)
         window.dispatchEvent(new Event("scroll"))
 
         // A wider viewport is a new grid, unlike a header scrolling into place.
@@ -168,8 +173,10 @@ describe("page turns", () => {
         })
         window.dispatchEvent(new Event("resize"))
         await wrapper.vm.$nextTick()
-        expect(y).toBe(896)
+        expect(y).toBe(706)
         expect(wrapper.get(".page-indicator").text()).toBe("2 / 3")
+        await wrapper.get("button.back").trigger("click")
+        expect(y).toBe(50)
         await wrapper.get("button.back").trigger("click")
         expect(y).toBe(0)
     })
@@ -236,7 +243,7 @@ describe("page turns", () => {
         expect(y).toBe(40)
         boundary = 232
         await wrapper.get("button.forward").trigger("click")
-        expect(y).toBe(64)
+        expect(y).toBe(72)
     })
 
     it.each([
@@ -325,7 +332,7 @@ describe("page turns", () => {
         expect(scrollTo).toHaveBeenLastCalledWith(0, 250)
     })
 
-    it("marks the previous bottom after every overlapping forward turn until a backward turn or manual scroll", () => {
+    it("marks the old edge after every overlapping page turn until the next jump or manual scroll", () => {
         const scrollTo = fakeLayout(1750)
         const y = clampScrolls(scrollTo, 1162)
         updateSettings({displayProfile: "eink", pageStep: 75})
@@ -343,11 +350,9 @@ describe("page turns", () => {
         window.dispatchEvent(new Event("scroll"))
         expect(pager.guideTop.value).toBeNull()
         pager.prev()
+        expect(pager.guideTop.value).not.toBeNull()
         pager.next()
         expect(pager.guideTop.value).not.toBeNull()
-        pager.prev()
-        expect(pager.guideTop.value).toBeNull()
-        pager.next()
         pager.end()
         expect(pager.guideTop.value).toBeNull()
     })
@@ -468,7 +473,7 @@ describe("page turns", () => {
         expect(wrapper.get(".page-indicator").text()).toBe("2 / 3")
     })
 
-    it("does not skip unread content after a partial keyboard scroll", async () => {
+    it("steps a full page from where a partial keyboard scroll left the view", async () => {
         const scrollTo = fakeLayout(1750)
         updateSettings({displayProfile: "eink"})
         const wrapper = mount(Harness, {attachTo: document.body})
@@ -477,7 +482,7 @@ describe("page turns", () => {
         await wrapper.vm.$nextTick()
         expect(wrapper.get(".page-indicator").text()).toBe("1 / 4")
         await wrapper.get("button.forward").trigger("click")
-        expect(scrollTo).toHaveBeenLastCalledWith(0, 500)
+        expect(scrollTo).toHaveBeenLastCalledWith(0, 800)
     })
 
     it("keeps page turns advancing when the browser rounds fractional scroll offsets", async () => {
@@ -593,3 +598,78 @@ describe("page turns", () => {
         expect(wrapper.get(".page-indicator").text()).toBe("3 / 4")
     })
 })
+
+describe("e-ink pager: guide, symmetric steps and the readable bottom", () => {
+    beforeEach(() => {
+        vi.stubGlobal("matchMedia", () => ({matches: false, addEventListener() {}, removeEventListener() {}}))
+        reloadSettings()
+        const guard = document.createElement("div")
+        guard.className = "bottom-guard"
+        document.body.append(guard)
+    })
+    afterEach(() => { document.querySelector(".bottom-guard")?.remove(); updateSettings({displayProfile: "normal"}) })
+
+    // 1750px of content: reachable scroll 1162, 500px readable area.
+    function setup(pageStep: 50 | 66 | 75 | 90 | 100) {
+        const scrollTo = fakeLayout(1750)
+        let y = 0
+        vi.spyOn(window, "scrollY", "get").mockImplementation(() => y)
+        scrollTo.mockImplementation((_x, top) => {
+            y = Math.max(0, Math.min(top ?? 0, 1162))
+        })
+        updateSettings({displayProfile: "eink", pageStep})
+        const wrapper = mount(Harness, {attachTo: document.body})
+        const pager = (wrapper.vm as unknown as {pager: Pager}).pager
+        return {pager, scrollTo, y: () => y, scrollBy: (to: number) => { y = to; window.dispatchEvent(new Event("scroll")) }}
+    }
+
+    it("draws the guide where the old top edge now is after a partial page up", () => {
+        const {pager, y} = setup(75)
+        pager.end()
+        expect(y()).toBe(1162)
+        pager.prev()
+        expect(y()).toBe(787)
+        expect(pager.guideTop.value).toBe(375)
+        // The guide stays fixed through the turn's own scroll event, until the next scroll.
+        window.dispatchEvent(new Event("scroll"))
+        expect(pager.guideTop.value).toBe(375)
+    })
+
+    it("draws the guide where the old bottom edge now is after a partial page down", () => {
+        const {pager} = setup(75)
+        pager.next()
+        expect(pager.guideTop.value).toBe(125)
+    })
+
+    it("draws no guide after a full-height page up", () => {
+        const {pager} = setup(100)
+        pager.end()
+        pager.prev()
+        expect(pager.guideTop.value).toBeNull()
+    })
+
+    it.each([50, 66, 75, 90, 100] as const)("moves page up and page down by the same amount at a %i%% step", (step) => {
+        const {pager, y, scrollBy} = setup(step)
+        const amount = Math.floor(500 * step / 100)
+        // An off-grid start, as after a manual scroll or a jump to the end.
+        scrollBy(301)
+        pager.next()
+        expect(y()).toBe(301 + amount)
+        pager.prev()
+        expect(y()).toBe(301)
+        pager.end()
+        pager.prev()
+        expect(y()).toBe(1162 - amount)
+        pager.prev()
+        expect(y()).toBe(1162 - 2 * amount)
+    })
+
+    it("ends exactly at the readable bottom when a jump left the grid one pixel short", () => {
+        const {pager, y} = setup(75)
+        // An anchor 36px down puts the grid shift at 339: the last grid line is 1161, not 1162.
+        pager.goToElement({getBoundingClientRect: () => ({top: 36}) as DOMRect} as Element)
+        pager.end()
+        expect(y()).toBe(1162)
+    })
+})
+

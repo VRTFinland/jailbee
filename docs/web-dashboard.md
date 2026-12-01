@@ -67,11 +67,14 @@ Container and repository session lists default to **Live only**. The visible
 switch changes to **All sessions** for this visit, revealing earlier sessions
 (and the container's history search and pager). With no live sessions, **Show all
 sessions** reveals the history in one tap. **Settings > Sessions** remembers the
-default through **Show only live sessions** and **Open the only live session
-directly**, both on by default. With the filter and shortcut enabled, opening a
-list with exactly one live session opens that transcript directly, replacing the
-list in browser history so Back returns to the entry page. Returning from that
-transcript to its list never jumps back; reloading the list starts a new visit.
+default through **Show only live sessions**, on by default. A list never opens
+a session on its own, however many are live.
+
+**Close session…** in a live session's menu asks for confirmation, then runs
+`jailbee agent close` through the action runner: the session's tmux window is
+killed and the agent ends, while the transcript stays readable. It is a dedicated
+request like New session, checked against `remote.web`; the menu offers it only
+for a live session and while commands are enabled.
 
 A container page shows its live sessions as soon as they are known (they come
 from the state service's snapshot) and keeps them at the top, independently of
@@ -319,15 +322,32 @@ explicitly set. While commands are disabled, action controls are hidden and Sett
 explains the switch; the container menu then offers only **Files** and **Sessions**. Repository exclusions and the `network`, `mounts` and
 `orchestration` unlocks still apply. There is no free-form web command line.
 
+A container action the remote policy refuses (for example **Network: loose**
+while `remote.web.network` is off) is not hidden: it stays in its place, drawn
+disabled with the reason under its label ("disabled for remote use:
+remote.web.network is off"; an action unavailable only because some
+repositories are hidden from this session says "unavailable while repositories
+are hidden from this session"). The server still refuses to run it.
+
 Open a container card's action menu, or right-click it on desktop, to start a
 permitted action. On the container page the single title bar menu starts with a **Container** submenu holding the same actions. The
-menu opens with **Files**, **Sessions** and **Outbox**, then the **Autostart**,
-**Git**, **PR**, **Lifecycle** and **Network** submenus, grouped as in the terminal dashboard
-(a leaf the terminal leaves ungrouped, such as Fork, stays in the menu itself;
-**Update and merge from base**, which only the web offers, sits in **Git** next
-to **Update from base**), the **More** submenu (snapshots, services, mounts,
-orchestration, rename, credential group). **Lifecycle** holds Restart, Restart with, Stop and Destroy whenever the terminal makes that group (a lone Destroy stays the menu's last row, as do Start and Freeze).
-**Autostart** holds Re-run, Status, Cancel and Profile, each when it applies. In a session or chat,
+menu is the terminal dashboard's container menu, in the same order and with the
+same groups, minus what only a terminal can do (attach, shell, app launches, the
+credential group). It opens with what the container's state makes likely:
+**Start** for a stopped container, the pending outbox when manifests wait, then
+**Files** and **Sessions** where the terminal has its attach and shell entries.
+The **Git**, **PR**, **Lifecycle** and **Network** submenus follow, as in the
+terminal; a leaf the terminal leaves ungrouped, such as Fork or Rename, stays in
+the menu itself. Where the terminal opens a picker of its own (Snapshots…,
+Mounts…, Services…), the web shows a **Snapshots**, **Mounts** or **Services**
+submenu in the same place. **Orchestration…** opens the grant editor described
+below. The few leaves only
+the web offers sit next to their terminal counterpart: **Update and merge from
+base** after **Update from base** in **Git**, **Clear name** after Rename,
+**Show memory** after Memory. **Lifecycle** holds Restart, Restart with, Stop and
+Destroy whenever the terminal makes that group (Start is never in it; a lone
+Destroy stays a plain row). **Autostart** holds Re-run, Status, Cancel and
+Profile, each when it applies. A menu taller than the screen scrolls. In a session or chat,
 the ⋮ menu also has a **Container** submenu with the same grouping; it uses the
 card menu's server-owned actions, confirmations and execution path for the
 session's container, and offers only its browser views (Files, Sessions) under a
@@ -336,17 +356,23 @@ Repository headings offer repository actions grouped as creating (New container,
 New from PR), configuring (a **Network** submenu with Egress, then Agent and
 Apply), maintenance (a **Diagnostics** submenu with Doctor and Disk usage, then
 Prune) and Build base image; the Network and Diagnostics submenus match the
-terminal dashboard's repository menu. On the dashboard the ⋮ menu lists **Containers**
+terminal dashboard's repository menu. On the dashboard the ⋮ menu lists **System**
 (Show, Resume, Stop all), then Notifications, Accounts, Settings, Keyboard
-shortcuts and Help; in a session these global actions move to an **Actions**
-submenu. Resume appears only when recovery candidates exist. Shell, tmux, IDE, browser and app launches, config editors and opening
+shortcuts and Help. System is the front page's alone: a container page and the
+session read view omit Resume and Stop all (the read view's **Actions** submenu
+keeps the other global actions). A container card's status chip (stopped,
+booting, ...) opens that container's lifecycle actions: the contextual Start
+(stopped) or Stop, then the Lifecycle submenu's Restart, Restart with… and
+Destroy, as the card's own menu offers them. A plainly running card shows an
+icon-only running chip for the same menu, only when it has lifecycle actions. Resume appears only when recovery candidates exist. Shell, tmux, IDE, browser and app launches, config editors and opening
 PRs in a host browser stay terminal-only.
 
 Commands ask their own questions: destroy confirms, rename asks for a name,
 and merge asks for a target through the same prompt channel the terminal
 dashboard uses. The dialog supports confirmation, choices, multiple choices,
-text and secrets. **Cancel** aborts the question; **Later** leaves it waiting
-in the queue on this tab. Questions from an action started here open while you
+text and secrets. Its buttons are named by the question: **Yes** and **No** for
+a confirmation, **OK** for a choice, text or secret. **Cancel** aborts the
+question; **Later** leaves it waiting in the queue on this tab. Questions from an action started here open while you
 are with that action. Questions from another tab or terminal dashboard wait in
 the queue instead. Any permitted dashboard can answer; the first answer wins.
 A read-only question explains why it cannot be answered here. Repo-free actions
@@ -375,14 +401,20 @@ waiting, whose menu keeps its place. Dismissing is instant, from a row or from
 the output dialog: the entry disappears at once and comes back with an error
 if the server refuses or the connection is down; other open dashboards clear it
 when the server confirms. The sweep
-button clears finished entries together. The list also holds every unresolved
+button clears finished entries together, at once: the swept rows disappear
+without waiting for the server, and a stale update does not bring them back.
+Rows that need an answer (a question, a waiting agent) stay, and a short notice
+says how many, e.g. "2 notifications need an answer and stayed." The list also holds every unresolved
 [user notification](#user-notifications) that no action row already stands for
 (waiting agents, question sets, agent messages, child reports, and action
 notices whose entry is gone; a waiting session with a waiting question set is
 one row). A waiting agent clears when the agent stops waiting. The
 sweep button also clears agent messages and child reports, not question sets. Merge, push-and-merge, pull and PR push
-open their expanded output immediately; **Continue in background** returns them
-to the list. Diff, memory and log actions open their output too. Failures stay
+open their output immediately in the action output dialog: a wide dialog of
+fixed size (a full-height sheet on a phone), so it does not resize as output
+arrives. The output follows the newest line; scrolling up pauses that until you
+scroll back to the bottom. **Continue in background** returns the action to the
+list; once the action has finished the button reads **Close**. Diff, memory and log actions open their output too. Failures stay
 marked until dismissed.
 Closing the browser never aborts a running action or answers its question.
 
@@ -392,6 +424,23 @@ the bottom bar. Only actions allowed for every selected container appear.
 Git actions run sequentially once per repository; parallel lifecycle actions
 launch once per container without waiting for another container's question.
 Escape or the close button clears selection.
+
+**Orchestration…** opens the orchestration grant editor, row for row the
+terminal dashboard's Orchestration menu. Without a grant it offers **Grant with
+defaults** and one button per orchestration profile; once the grant succeeds the
+same dialog shows the editor: children limit, allowed operations, whether children
+may be loose, grant mounts, egress for children, the default runner, the publish
+rights (issue kinds, project boards, foreign issue rights, PRs, PR reviews and
+comment edits, the hourly rate), re-applying a profile, **Save as profile**,
+**Adopt container**, **Release child** and **Revoke** (after a confirmation).
+Each change runs the same `jailbee orchestrate …` command the terminal editor
+runs, as an entry in the shared action queue, so the terminal dashboard sees it
+and its notice; one change runs at a time. The server checks each change against
+`remote.web`: a right that would widen the grant past the web session's own
+unlocks (loose and egress need `network`, a mount kind needs `mounts`, a publish
+right or a higher rate needs the session to be able to publish it by hand) is
+not offered and is refused if asked for, while turning a right off is always
+allowed. `jailbee orchestrate grant` checks the same bound again.
 
 Accounts is read-only: login management stays on the host. The egress panel
 shows each rule's scope; container rules can be removed, while adding a rule
@@ -629,7 +678,7 @@ The optional note is otherwise collapsed behind its icon; an existing note opens
 automatically and marks the icon active.
 
 The compact header reads "Q<n> · title" and never repeats the question body (the reading view already highlights it). The title is a button: activate it to show the current question
-in the conversation; earlier sources are marked **older**. Beside it sit the progress (`3 / 7`) and, off phones, one dot per question (filled when answered, ringed when current); a dot opens its question. On a phone a **Show question** expander reveals the body. In the reading view the panel spans the full view width while the transcript keeps its margins. There is no separate fold control.
+in the conversation; earlier sources are marked **earlier**. Beside it sit the progress (`3 / 7`) and, off phones, one dot per question (filled when answered, ringed when current); a dot opens its question. On a phone a **Show question** expander reveals the body. In the reading view the panel spans the full view width while the transcript keeps its margins. There is no separate fold control.
 Only the question and its options scroll; the header and footer stay visible.
 Footer controls are grouped: note and **Discard answers** on the left, **Previous**
 and **Next** on the right. The discard icon uses the error colour and retains its
@@ -647,7 +696,7 @@ same answers, notes and "other" texts and opens the panel at the same question,
 within about half a second. Sending or discarding the answers on any device ends
 the session everywhere and removes the panel's answers from the others. Scroll
 position, whether the composer is expanded and focus stay per device.
-Untouched recommendations follow the newest questions automatically.
+Older question sets stay answerable, marked earlier, until dismissed or answered.
 The browser also keeps the answer session in its storage, so closing the panel or
 reloading preserves it and answers chosen while disconnected are sent on
 reconnect. The browser retains at most 100 drafts and completion history for 100
@@ -657,16 +706,17 @@ Questionless follow-up replies never hide unanswered questions. Sending a user
 message, including from the terminal, ends the preceding question sets. Sent numbered
 answers in the expected `Q<n>: <choice>` format (with optional notes) render in the
 transcript as an answer card; other pasted messages remain unchanged. A newer parsed
-question set replaces an untouched older set and merges with every edited draft
+question set merges with every older set and edited draft
 into one sequence, ordered by question number and then source age (earlier first). If an
 agent reuses a number across messages, only those outgoing answer lines include
-an earlier/latest-message label to disambiguate them. Untouched older sets drop out.
+an earlier/latest-message label to disambiguate them. Older sets stay until dismissed, answered or gone from the transcript.
 Merging preserves the section's open state, current question and input focus. The
 title marks older questions with readable message labels, never raw message ids. Activating the question title reveals its own source, including
 entries waiting in the e-ink new-message buffer. A newer-message notice warns that
 the context may have moved on. One Send answers the whole sequence in one message;
-confirmed Discard removes every source draft. Sending a free message also dismisses
-the offered questions. All sent or discarded sources stay dismissed after reload,
+confirmed Discard removes every source draft. Sending a free message (or a later user
+message) keeps the offered questions answerable; every older set stays, marked
+**earlier**, when the agent asks a newer one. All sent or discarded sources stay dismissed after reload,
 while unsent drafts merge again from their per-message storage. Programmatic
 focus of the composer and answer-note fields occurs only with a fine primary
 pointer; touch users are not shown the keyboard until they choose a field.
@@ -1220,8 +1270,12 @@ E-ink paging uses the left and right margin tap zones and the n/m keys, without
 side or bar page buttons. The bottom guard protects the device gesture area.
 At viewport widths of at least 600 px, a compact **N / M** indicator in the title
 bar opens **Jump to…**; narrower screens omit the counter. **Page step** selects
-100, 90, 75, 66 or 50 percent of the readable height; overlapping forward turns
-briefly mark the previous page boundary with a hairline.
+100, 90, 75, 66 or 50 percent of the readable height, and a turn up moves by the
+same amount as a turn down. A partial step marks the previous page edge with a
+hairline in both directions: after a turn down where the old bottom edge now
+is, after a turn up where the old top edge now is. The guide stays put until the
+next page turn or scroll. A new answer or message appended while you follow the
+end ends with the latest content at the bottom of the readable area.
 
 **Jump to** in the menu, the page counter or the `j` key opens the quick menu's
 Jump to submenu, with user prompts and Start, Latest answer and End. There is no

@@ -47,6 +47,9 @@ const props = defineProps<{
     /** A state pill: words only (the default slot, or the status words) on a
      * neutral, fully rounded surface, for a row whose icon is drawn beside it. */
     plain?: boolean
+    /** A button that opens what the status leads to, e.g. a container's
+     * lifecycle menu; the caller names it with `aria-label`. */
+    action?: boolean
 }>()
 const known = computed(() => Object.hasOwn(STATUSES, props.status) ? STATUSES[props.status as StatusName] : null)
 const iconOnly = computed(() => props.iconOnly && !!known.value && !props.plain)
@@ -54,9 +57,9 @@ const text = computed(() => props.label ?? known.value?.text ?? props.status)
 </script>
 
 <template>
-    <span class="status-chip" :data-pulse="pulse || undefined" :data-emphasis="emphasis || undefined" :data-plain="plain || undefined" :data-status="plain ? undefined : known ? status : 'unknown'"
-        :role="iconOnly ? 'img' : undefined" :aria-label="iconOnly ? text : undefined" :title="iconOnly ? text : undefined"
-        ><Icon v-if="known && !plain" :name="known.icon" size="small" /><span v-if="!iconOnly" class="status-chip-text"><slot>{{ text }}</slot></span></span>
+    <component :is="action ? 'button' : 'span'" :type="action ? 'button' : undefined" class="status-chip" :class="{'ui-focus-ring': action}" :data-action="action || undefined" :data-pulse="pulse || undefined" :data-emphasis="emphasis || undefined" :data-plain="plain || undefined" :data-status="plain ? undefined : known ? status : 'unknown'"
+        :role="iconOnly && !action ? 'img' : undefined" :aria-label="iconOnly ? text : undefined" :title="iconOnly ? text : undefined"
+        ><Icon v-if="known && !plain" :name="known.icon" size="small" /><span v-if="!iconOnly" class="status-chip-text"><slot>{{ text }}</slot></span></component>
 </template>
 
 <style scoped>
@@ -75,6 +78,10 @@ const text = computed(() => props.label ?? known.value?.text ?? props.status)
     line-height: var(--md-type-label-medium-line-height);
     font-weight: var(--md-type-label-medium-weight);
     white-space: nowrap;
+}
+.status-chip[data-action="true"] {
+    font-family: inherit;
+    cursor: pointer;
 }
 .status-chip[data-pulse="true"][data-status="busy"] :deep(svg) {
     animation: reader-working calc(var(--md-motion-duration) * 14) ease-in-out infinite;

@@ -18,7 +18,7 @@ from tests_e2e.server import E2EServer
 
 
 @pytest.mark.parametrize("profile", ["normal", "eink"])
-def test_more_snapshot_submenu_uses_cli_question_over_real_socket(
+def test_snapshot_submenu_uses_cli_question_over_real_socket(
     make_server: Callable[..., E2EServer], page: Page, profile: str
 ) -> None:
     server = make_server(
@@ -32,7 +32,7 @@ def test_more_snapshot_submenu_uses_cli_question_over_real_socket(
     page.evaluate("profile => localStorage.setItem('jailbee.displayProfile', profile)", profile)
     page.reload()
     page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
-    page.get_by_role("menuitem", name="More", exact=True).click()
+    # A top-level submenu, as the terminal's Snapshots… entry: no "More".
     page.get_by_role("menuitem", name="Snapshots", exact=True).click()
     page.get_by_role("menuitem", name="Restore snapshot…", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))
@@ -59,6 +59,9 @@ def test_more_snapshot_submenu_uses_cli_question_over_real_socket(
     server.push(snapshot("alpha-one"))
     question = page.get_by_role("dialog", name="Command question", exact=True)
     expect(question).to_contain_text("Restore alpha-one?")
+    expect(question.get_by_role("button", name="Yes", exact=True)).to_be_visible()
+    expect(question.get_by_role("button", name="No", exact=True)).to_be_visible()
+    expect(question.get_by_role("button", name="Answer", exact=True)).to_have_count(0)
     question.get_by_role("button", name="Cancel", exact=True).click()
     wait_until(lambda: bool(source.answers))
     assert source.answers[-1] == (request.entry_id, 1, None)
@@ -212,16 +215,17 @@ def test_expanded_output_follows_real_overflow_after_append(
         "el => el.scrollTop > 0 && el.scrollHeight - el.clientHeight - el.scrollTop <= 1",
         arg=output.element_handle(),
     )
+    # Scrolled up, the reader keeps their place while output is appended
+    # (test_web_output_dialog covers resuming at the bottom).
     output.evaluate("el => { el.scrollTop = 0 }")
+    # Let the scroll event land before the output grows.
+    page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
     source.entries[entry.entry_id] = replace(
         entry, output=entry.output + "".join(f"+appended line {index}\n" for index in range(200))
     )
     server.push(snapshot("alpha-one"))
     expect(output).to_contain_text("appended line 199")
-    page.wait_for_function(
-        "el => el.scrollTop > 0 && el.scrollHeight - el.clientHeight - el.scrollTop <= 1",
-        arg=output.element_handle(),
-    )
+    assert output.evaluate("el => el.scrollTop") < 50
 
 
 def test_card_selection_runs_one_bulk_batch_through_real_socket(
@@ -420,3 +424,90 @@ def test_shared_queue_layout_live_output_and_finished_dismissal(
     expect(queue.get_by_text("No notifications.", exact=True)).to_be_visible()
     queue.get_by_role("button", name="Close notifications", exact=True).click()
     expect(queue).to_have_count(0)
+
+
+def test_clear_finished_removes_rows_at_once_and_counts_the_questions_that_stay(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    server = make_server(action_policy=RemoteWebConfig(commands=RemoteCommandPolicy(mode="full")))
+    server.push(snapshot("alpha-one"))
+    page.set_viewport_size({"width": 1280, "height": 844})
+    log_in_with_pin(page, server.url, server.pin.current)
+    source = server.snapshots.only
+    base = ActionEntry(
+        1, ["stop", "alpha-one"], "/repos/alpha", "alpha-one", "terminal-id", "none",
+        "/repos/alpha", "alpha", finished=True, state="done",
+    )  # fmt: skip
+    source.entries[1] = base
+    source.entries[2] = replace(base, entry_id=2, argv=["start", "alpha-one"])
+    source.entries[3] = replace(
+        base, entry_id=3, argv=["restore", "alpha-one"], finished=False, state="awaiting"
+    )
+    source.questions[3] = ActionQuestion(
+        3, 1, Prompt(1, "confirm", "Restore alpha-one?", default=False), True
+    )
+    server.push(snapshot("alpha-one"))
+    queue = open_notifications(page)
+    expect(queue.get_by_text("stop alpha-one", exact=True)).to_be_visible()
+    # Hold the server's handling: the rows must go before any reply.
+    release = threading.Event()
+    handle = source.dismiss_action
+
+    def held_dismiss(entry_id: int) -> None:
+        release.wait(timeout=10)
+        handle(entry_id)
+
+    source.dismiss_action = held_dismiss  # type: ignore[method-assign]  # hold the fake's reply
+    try:
+        queue.get_by_role("button", name="Clear finished", exact=True).click()
+        expect(queue.get_by_text("stop alpha-one", exact=True)).to_have_count(0)
+        expect(queue.get_by_text("start alpha-one", exact=True)).to_have_count(0)
+        assert {1, 2} <= set(source.entries)
+        expect(queue.get_by_text("Restore alpha-one?", exact=True)).to_be_visible()
+        expect(queue.get_by_role("status")).to_have_text(
+            "1 notification needs an answer and stayed."
+        )
+    finally:
+        release.set()
+    wait_until(lambda: set(source.entries) == {3})
+    expect(queue.get_by_text("stop alpha-one", exact=True)).to_have_count(0)
+    expect(queue.get_by_text("Restore alpha-one?", exact=True)).to_be_visible()
+
+
+def test_a_menu_taller_than_the_phone_screen_scrolls_to_its_last_item(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    from jailbee.lifecycle import ServiceState
+    from tests.web_fakes import container, repo_group, snapshot_of
+
+    row = container(
+        "alpha-one",
+        pr_number=42,
+        services=(ServiceState("api", "ready"),),
+        optional_mounts=("aws",),
+        alias="nick",
+        repo_dir="/home/dev/alpha",
+    )
+    group = repo_group("alpha", row)
+    group.optional_mounts = ("aws",)
+    group.autostart_services = ("api",)
+    group.autostart_profiles = ("full",)
+    server = make_server(
+        action_policy=RemoteWebConfig(
+            commands=RemoteCommandPolicy(mode="full"), mounts=True, network=True
+        )
+    )
+    server.push(snapshot_of(group))
+    page.set_viewport_size({"width": 390, "height": 480})
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
+    menu = page.get_by_role("menu", name="Actions for alpha-one")
+    expect(menu).to_be_visible()
+    assert menu.evaluate("el => el.scrollHeight > el.clientHeight")
+    box = menu.bounding_box()
+    assert box is not None and box["y"] + box["height"] <= 480
+    # The terminal's last entry, out of sight until the menu scrolls.
+    last = menu.get_by_role("menuitem", name="Autostart", exact=True)
+    last.scroll_into_view_if_needed()
+    expect(last).to_be_in_viewport()
+    assert menu.evaluate("el => el.scrollTop > 0")

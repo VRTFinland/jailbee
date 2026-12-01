@@ -2,7 +2,9 @@
 
 The provider keeps a session's prompt cache for a TTL after the last model
 call. The transcript's last real event stands in for that call, so the state
-is an estimate. The TTL comes from the session's model id: the host's
+is an estimate. The TTL is the one the transcript's latest cache-writing turn
+recorded (`SessionMark.cache_write_ttl_seconds`), else comes from the session's
+model id: the host's
 `dashboard.prompt_cache_ttl` rows first, then `DEFAULT_TTL_RULES`, then
 `FALLBACK_TTL_MINUTES`. The state service resolves each live session's TTL
 once per gather (`annotate_cache_ttl`); every frontend and the notification
@@ -90,14 +92,21 @@ def session_cache(mark: SessionMark, now: datetime) -> CacheReading | None:
 
 
 def annotate_cache_ttl(groups: Iterable[RepoGroup], rules: Sequence[TtlRule]) -> None:
-    """Set every live session's `cache_ttl_seconds` from its model and `rules`."""
+    """Set every live session's `cache_ttl_seconds`.
+
+    The TTL its transcript recorded wins; without one, its model and `rules`.
+    """
     for group in groups:
         for info in group.containers:
             info.agent_status = tuple(
                 replace(
                     summary,
                     sessions=tuple(
-                        replace(mark, cache_ttl_seconds=ttl_seconds(mark.model, rules))
+                        replace(
+                            mark,
+                            cache_ttl_seconds=mark.cache_write_ttl_seconds
+                            or ttl_seconds(mark.model, rules),
+                        )
                         for mark in summary.sessions
                     ),
                 )

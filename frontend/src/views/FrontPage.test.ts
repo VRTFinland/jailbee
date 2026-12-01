@@ -115,7 +115,7 @@ describe("FrontPage", () => {
     it('keeps native touch context menus and hover details out of a pending long press', async () => {
         updateSettings({containerFilter: 'all'})
         const {wrapper, send, message} = setup()
-        message({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false, sections: MENU_SECTIONS, containers: {'alpha-1': [{id: 'restart', label: 'Restart', section: 'Lifecycle', danger: false}]}})
+        message({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false, sections: MENU_SECTIONS, containers: {'alpha-1': [{id: 'restart', label: 'Restart', section: '', danger: false}]}})
         await nextTick()
         const link = wrapper.get('[data-container="alpha-1"] .list-row-link')
         await link.trigger('pointerdown', {pointerType: 'touch', button: 0})
@@ -291,22 +291,19 @@ describe("FrontPage", () => {
 
 
 describe("browser container actions", () => {
-    it("keeps nested More menus open when the pointer moves directly into them", async () => {
+    it("keeps a submenu open when the pointer moves directly into it", async () => {
         const {wrapper, message, send} = setup()
         document.body.append(wrapper.element)
         const user = userEvent.setup()
         try {
             message({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, sections: MENU_SECTIONS, containers: {
-                "alpha-1": [{id: "opaque-snapshot", label: "Restore snapshot…", section: "More/Snapshots", danger: true}],
+                "alpha-1": [{label: "Snapshots", icon: "snapshot", items: [{id: "opaque-snapshot", label: "Restore snapshot…", section: "", danger: true}]}],
             }})
             await nextTick()
             await user.click(getByRole(document.body, "button", {name: "Actions for alpha-1"}))
             await flushPromises()
-            await user.click(getByRole(document.body, "menuitem", {name: "More"}))
-            await flushPromises()
             await user.click(getByRole(document.body, "menuitem", {name: "Snapshots"}))
             await flushPromises()
-            expect(getByRole(document.body, "menuitem", {name: "More"}).getAttribute("aria-expanded")).toBe("true")
             expect(getByRole(document.body, "menuitem", {name: "Snapshots"}).getAttribute("aria-expanded")).toBe("true")
             await user.click(getByRole(document.body, "menuitem", {name: "Restore snapshot…"}))
             await flushPromises()
@@ -318,20 +315,16 @@ describe("browser container actions", () => {
         }
     })
 
-    it("opens More groups and sends their opaque extra-action ids", async () => {
+    it("opens a picker submenu and sends its opaque extra-action ids", async () => {
         const {wrapper, message, send} = setup()
         message({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, sections: MENU_SECTIONS, containers: {
-            "alpha-1": [{id: "opaque-snapshot", label: "Restore snapshot…", section: "More/Snapshots", danger: true}],
+            "alpha-1": [{label: "Snapshots", icon: "snapshot", items: [{id: "opaque-snapshot", label: "Restore snapshot…", section: "", danger: true}]}],
         }})
         await nextTick()
         await wrapper.get('[aria-label="Actions for alpha-1"]').trigger("click")
         await flushPromises()
         const menuItem = (label: string) => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
             .find(el => el.textContent?.trim() === label)
-        const more = menuItem("More")
-        expect(more).toBeDefined()
-        more!.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowRight", bubbles: true}))
-        await flushPromises()
         const snapshots = menuItem("Snapshots")
         expect(snapshots).toBeDefined()
         snapshots!.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowRight", bubbles: true}))
@@ -347,7 +340,7 @@ describe("browser container actions", () => {
     it("renders server choices, sends only their id, and reports its run on the menu button", async () => {
         const {wrapper, message, send} = setup()
         message({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, sections: MENU_SECTIONS, containers: {
-            "alpha-1": [{id: "opaque-restart", label: "Restart", section: "Lifecycle", danger: false}],
+            "alpha-1": [{id: "opaque-restart", label: "Restart", section: "", danger: false}],
         }})
         await nextTick()
         await wrapper.get('[aria-label="Actions for alpha-1"]').trigger("click")
@@ -390,7 +383,7 @@ it("opens actions on desktop right-click without navigating and ignores another 
     updateSettings({displayProfile: "eink"})
     const {wrapper, message} = setup()
     message({type: "action_menus", v: PROTOCOL_VERSION, disabled: false, sections: MENU_SECTIONS, containers: {
-        "alpha-1": [{id: "restart", label: "Restart", section: "Lifecycle", danger: false}],
+        "alpha-1": [{id: "restart", label: "Restart", section: "", danger: false}],
     }})
     await nextTick()
     await wrapper.get('[data-container="alpha-1"]').trigger("contextmenu")

@@ -3122,6 +3122,11 @@ cache TTL has passed since the session's last real transcript event (answer
 soon to keep the cache), a dim blue `❆` once all of it has passed (the cache is
 lost). The model id is the session's latest real (non-synthetic) reply.
 
+A Claude session's transcript comes first: the TTL its latest cache-writing turn
+recorded (1 hour wins over 5 minutes within a turn) is used, so a 1-hour session
+stays warm for the hour. The rows below are the fallback for a session whose
+transcript records no cache write (older Claude Code, a fresh session, other agents).
+
 ```yaml
 dashboard:
   prompt_cache_ttl:

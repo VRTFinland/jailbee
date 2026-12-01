@@ -12,7 +12,7 @@ here. A repo heading keeps the label/value grid.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import TYPE_CHECKING
@@ -527,16 +527,19 @@ def container_panel(c: ContainerInfo, now: datetime) -> ContainerPanel:
     )
 
 
-def _publish_summary(g: GrantView) -> str:
-    """A grant's publish rights on one card line, as escaped markup; ``none`` when empty."""
+def _publish_summary(g: GrantView, esc: Callable[[str], str] = escape) -> str:
+    """A grant's publish rights on one card line, as escaped markup; ``none`` when empty.
+
+    ``esc`` escapes each value; the identity gives plain text.
+    """
     parts: list[str] = []
     if g.publish_issues:
-        parts.append(f"issues {', '.join(escape(k) for k in g.publish_issues)}")
+        parts.append(f"issues {', '.join(esc(k) for k in g.publish_issues)}")
     if g.publish_foreign_repos and g.publish_foreign_actions:
-        repos = ", ".join(escape(r) for r in g.publish_foreign_repos)
-        parts.append(f"foreign {repos} ({', '.join(escape(k) for k in g.publish_foreign_actions)})")
+        repos = ", ".join(esc(r) for r in g.publish_foreign_repos)
+        parts.append(f"foreign {repos} ({', '.join(esc(k) for k in g.publish_foreign_actions)})")
     for board, actions in g.publish_projects:
-        parts.append(f"project {escape(board)} ({', '.join(escape(k) for k in actions)})")
+        parts.append(f"project {esc(board)} ({', '.join(esc(k) for k in actions)})")
     if g.publish_prs:
         parts.append("PRs")
     if g.publish_pr_reviews:
@@ -578,15 +581,32 @@ def _service_lines(c: ContainerInfo) -> tuple[str, ...]:
     return (f"[dim]services[/dim] {' · '.join(parts)}",)
 
 
-def _orchestration_lines(c: ContainerInfo) -> tuple[str, ...]:
-    """An orchestrator's or child's card lines, as escaped markup; empty for others."""
+def orchestration_summary(c: ContainerInfo) -> tuple[str, ...]:
+    """An orchestrator's or child's card lines as plain text; empty for others.
+
+    The same lines the details panel draws, for a frontend that renders no markup.
+    """
+    return _orchestration_lines(c, plain=True)
+
+
+def _orchestration_lines(c: ContainerInfo, *, plain: bool = False) -> tuple[str, ...]:
+    """An orchestrator's or child's card lines, as escaped markup; empty for others.
+
+    ``plain`` gives the same lines as plain text: no styles, values unescaped.
+    """
+
+    def esc(value: str) -> str:
+        return value if plain else escape(value)
+
+    def styled(style: str, text: str) -> str:
+        return text if plain else f"[{style}]{text}[/{style}]"
 
     def names(values: tuple[str, ...]) -> str:
-        return ", ".join(escape(v) for v in values) or "—"
+        return ", ".join(esc(v) for v in values) or "—"
 
     def rights(label: str, mounts: tuple[str, ...], loose: bool, egress: tuple[str, ...]) -> str:
         return (
-            f"[dim]{label}[/dim] mounts {names(mounts)} · loose {'yes' if loose else 'no'}"
+            f"{styled('dim', label)} mounts {names(mounts)} · loose {'yes' if loose else 'no'}"
             f" · egress {names(egress)}"
         )
 
@@ -601,27 +621,27 @@ def _orchestration_lines(c: ContainerInfo) -> tuple[str, ...]:
             head += f" · inbox {unread} unread"
         return (
             head,
-            f"[dim]may:[/dim] {', '.join(escape(o) for o in g.operations)}",
+            f"{styled('dim', 'may:')} {', '.join(esc(o) for o in g.operations)}",
             rights("may grant:", g.mounts, g.loose, g.egress),
-            f"[dim]default runner:[/dim] {escape(g.default_runner or 'inherit')}",
-            f"[dim]publish:[/dim] {_publish_summary(g)}",
+            f"{styled('dim', 'default runner:')} {esc(g.default_runner or 'inherit')}",
+            f"{styled('dim', 'publish:')} {_publish_summary(g, esc)}",
         )
     if c.child is not None:
         ch = c.child
         short = ch.orchestrator
         if c.repo and short.startswith(f"{c.repo}-"):
             short = short[len(c.repo) + 1 :]
-        head = f"child of {escape(short)}"
+        head = f"child of {esc(short)}"
         if c.orchestrator_running is False:
-            head += " [red](not running)[/red]"
-        head += f" · {escape(ch.state)}"
+            head += f" {styled('red', '(not running)')}"
+        head += f" · {esc(ch.state)}"
         if unread:
             head += f" · inbox {unread} unread"
-        runner = escape(ch.runner) if ch.runner is not None else "default"
+        runner = esc(ch.runner) if ch.runner is not None else "default"
         return (
             head,
             rights("rights:", ch.mounts, ch.loose, ch.egress),
-            f"[dim]runner:[/dim] {runner}",
+            f"{styled('dim', 'runner:')} {runner}",
         )
     return ()
 

@@ -10,7 +10,6 @@ import pytest
 
 from jailbee.config.models_remote import RemoteSSHConfig
 from jailbee.dashboard import dispatch as ddispatch
-from jailbee.dashboard import menus as dmenus
 from jailbee.dashboard import model as dmodel
 from jailbee.dashboard.tui import menu_state as tmenu
 from jailbee.dashboard.tui import session as tsession
@@ -331,16 +330,15 @@ def test_stale_menu_refused_by_the_policy_at_submit_spawns_nothing(mocker, tmp_p
     steps = container_menu_keys(group, "autostart-status")  # built while the menu offers it
     real_check = tsession.check_dashboard_command
 
-    def refuse(argv, policy, *, transport):
+    def refuse(argv, policy, *, transport, **kwargs):
         if argv[:2] == ["autostart", "status"]:
             raise tsession.RouteError("autostart status is not permitted")
-        return real_check(argv, policy, transport=transport)
+        return real_check(argv, policy, transport=transport, **kwargs)
 
     patch_in(
         mocker,
         "check_dashboard_command",
         ddispatch,
-        dmenus,
         tsession,
         side_effect=refuse,
     )
@@ -578,16 +576,15 @@ def test_snapshot_create_refused_by_the_policy_at_submit_spawns_nothing(mocker, 
     child = mocker.patch.object(tsession.subprocess, "run")
     real_check = tsession.check_dashboard_command
 
-    def refuse(argv, policy, *, transport):
+    def refuse(argv, policy, *, transport, **kwargs):
         if argv[:2] == ["snapshot", "create"]:
             raise tsession.RouteError("snapshot create is not permitted")
-        return real_check(argv, policy, transport=transport)
+        return real_check(argv, policy, transport=transport, **kwargs)
 
     patch_in(
         mocker,
         "check_dashboard_command",
         ddispatch,
-        dmenus,
         tsession,
         side_effect=refuse,
     )
@@ -790,16 +787,15 @@ def test_snapshot_change_refused_by_the_policy_at_submit_spawns_nothing(mocker, 
     child = mocker.patch.object(tsession.subprocess, "run")
     real_check = tsession.check_dashboard_command
 
-    def refuse(argv, policy, *, transport):
+    def refuse(argv, policy, *, transport, **kwargs):
         if argv[:2] == ["snapshot", verb]:
             raise tsession.RouteError(f"snapshot {verb} is not permitted")
-        return real_check(argv, policy, transport=transport)
+        return real_check(argv, policy, transport=transport, **kwargs)
 
     patch_in(
         mocker,
         "check_dashboard_command",
         ddispatch,
-        dmenus,
         tsession,
         side_effect=refuse,
     )
@@ -1381,16 +1377,15 @@ def test_stale_mount_menu_refused_by_the_policy_at_submit_runs_nothing(mocker, t
     quiet = mocker.patch.object(tsession.da, "run_cli_quiet")
     real_check = tsession.check_dashboard_command
 
-    def refuse(argv, policy, *, transport):
+    def refuse(argv, policy, *, transport, **kwargs):
         if argv[:1] == ["mount"]:
             raise tsession.RouteError("mount is not permitted")
-        return real_check(argv, policy, transport=transport)
+        return real_check(argv, policy, transport=transport, **kwargs)
 
     patch_in(
         mocker,
         "check_dashboard_command",
         ddispatch,
-        dmenus,
         tsession,
         side_effect=refuse,
     )

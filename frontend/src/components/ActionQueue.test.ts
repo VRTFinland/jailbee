@@ -214,9 +214,35 @@ describe("Notification sheet", () => {
         dashboard.state.actionNotice = 'Again'
         await flushPromises()
         await panel().get('[aria-label="Clear finished"]').trigger('click')
-        expect(sent.at(-1)).toMatchObject({type: 'dismiss_actions'})
-        expect(sent.at(-1)).not.toHaveProperty('entry_id')
+        expect(sent.filter(message => (message as {type: string}).type === 'dismiss_actions')).toEqual([
+            expect.objectContaining({entry_id: 2}), expect.objectContaining({entry_id: 3})])
         expect(dashboard.state.actionNotice).toBeNull()
+    })
+
+    it("clear finished hides the swept rows at once, counts the rows that stay, and a stale snapshot does not bring them back", async () => {
+        const {panel, titles, dashboard} = sheet()
+        await flushPromises()
+        await panel().get('[aria-label="Clear finished"]').trigger('click')
+        await flushPromises()
+        expect(titles()).toEqual(['Merge child-3?', 'destroy feat-x'])
+        expect(panel().get('[role="status"]').text()).toBe('1 notification needs an answer and stayed.')
+        const handle = (message: unknown) => (dashboard as unknown as {handle(message: unknown): void}).handle(message)
+        // A snapshot taken before the server saw the dismissals still lists the swept entries.
+        handle({type: 'action_state', v: PROTOCOL_VERSION, entries: [done, failed, running]})
+        await flushPromises()
+        expect(titles()).toEqual(['Merge child-3?', 'destroy feat-x'])
+        // A truly new finished entry appears, and the confirmed ones stay gone.
+        handle({type: 'action_state', v: PROTOCOL_VERSION, entries: [running, {...done, entry_id: 7, argv: ['git', 'push', 'child-2']}]})
+        await flushPromises()
+        expect(titles()).toEqual(['Merge child-3?', 'destroy feat-x', 'git push child-2'])
+    })
+
+    it("clear finished shows no notice when nothing needing an answer stays", async () => {
+        const {panel} = sheet(dashboard => { dashboard.state.commandQuestions = [] })
+        await flushPromises()
+        await panel().get('[aria-label="Clear finished"]').trigger('click')
+        await flushPromises()
+        expect(panel().find('[role="status"]').exists()).toBe(false)
     })
 
     it("marks what it shows as seen, so the menu button's dot goes quiet", async () => {
