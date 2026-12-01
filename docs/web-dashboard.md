@@ -325,7 +325,9 @@ explains the switch; the container menu then offers only **Files** and **Session
 A container action the remote policy refuses (for example **Network: loose**
 while `remote.web.network` is off) is not hidden: it stays in its place, drawn
 disabled with the reason under its label ("disabled for remote use:
-remote.web.network is off"). The server still refuses to run it.
+remote.web.network is off"; an action unavailable only because some
+repositories are hidden from this session says "unavailable while repositories
+are hidden from this session"). The server still refuses to run it.
 
 Open a container card's action menu, or right-click it on desktop, to start a
 permitted action. On the container page the single title bar menu starts with a **Container** submenu holding the same actions. The
