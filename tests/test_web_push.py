@@ -367,13 +367,12 @@ def test_a_locked_session_gets_a_content_free_push_and_others_the_normal_one(
     tmp_path: Path,
 ) -> None:
     import asyncio
+    from datetime import timedelta
 
     from jailbee.state_service.protocol import UserNotification
     from jailbee.web.notification_settings import NotificationSettings
     from jailbee.web.push_subscriptions import PushSubscription
     from tests.web_fakes import START
-
-    from datetime import timedelta
 
     sent: list[tuple[str, dict[str, object]]] = []
     clock = FakeClock()
