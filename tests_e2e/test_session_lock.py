@@ -1,4 +1,4 @@
-"""The session screen lock (#206 tickets 01, 02) through the real server and browser app."""
+"""The session screen lock (#206 tickets 01, 02, 05) through the real server and browser app."""
 
 from __future__ import annotations
 
@@ -192,3 +192,57 @@ def test_an_idle_dashboard_ends_on_the_lock_screen(
     page.get_by_label("PIN", exact=True).fill("2468")
     page.get_by_role("button", name="Unlock", exact=True).click()
     expect(page.get_by_role("heading", name="Settings", exact=True)).to_be_visible()
+
+
+def test_change_the_pin_then_unlock_with_the_new_one(
+    server: E2EServer, page: Page, browser_errors: BrowserErrors
+) -> None:
+    browser_errors.expect(
+        "console", "Failed to load resource: the server responded with a status of 403", times=2
+    )
+    server.push(snapshot_of())
+    log_in_with_pin(page, server.url, server.pin.current)
+    open_settings(page)
+    _turn_on_lock(page)
+    section = page.get_by_role("group", name="Screen lock")
+    section.get_by_role("button", name="Change…").click()
+
+    section.get_by_label("Current PIN").fill("1357")
+    section.get_by_label("New PIN", exact=True).fill("9753")
+    section.get_by_label("Repeat new PIN").fill("9753")
+    section.get_by_role("button", name="Save").click()
+    expect(section.get_by_text("Wrong PIN. 4 attempts left")).to_be_visible()
+
+    section.get_by_label("Current PIN").fill("2468")
+    section.get_by_label("New PIN", exact=True).fill("9753")
+    section.get_by_label("Repeat new PIN").fill("9753")
+    section.get_by_role("button", name="Save").click()
+    expect(section.get_by_role("button", name="Lock now")).to_be_visible()
+    section.get_by_role("button", name="Lock now").click()
+    _expect_lock_screen(page)
+    pin = page.get_by_label("PIN", exact=True)
+    pin.fill("2468")
+    page.get_by_role("button", name="Unlock", exact=True).click()
+    expect(page.get_by_role("alert")).to_contain_text("Wrong PIN")
+
+    pin.fill("9753")
+    page.get_by_role("button", name="Unlock", exact=True).click()
+
+    expect(page).to_have_url(server.url + "/#/settings")
+
+
+def test_remove_the_lock_hides_lock_now(
+    server: E2EServer, page: Page, browser_errors: BrowserErrors
+) -> None:
+    server.push(snapshot_of())
+    log_in_with_pin(page, server.url, server.pin.current)
+    open_settings(page)
+    _turn_on_lock(page)
+    section = page.get_by_role("group", name="Screen lock")
+
+    section.get_by_role("button", name="Remove lock…").click()
+    section.get_by_label("Current PIN").fill("2468")
+    section.get_by_role("button", name="Remove lock", exact=True).click()
+
+    expect(section.get_by_role("button", name="Lock now")).to_have_count(0)
+    expect(section.get_by_role("button", name="Turn on lock")).to_be_visible()
