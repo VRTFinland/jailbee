@@ -1436,3 +1436,34 @@ def test_policy_refused_repository_and_global_leaves_are_disabled_with_a_reason_
         send(ws, "run_menu_item", request_id="new", item_id=new["id"])
         receive(ws, "action_started")
 
+
+def test_a_policy_refused_leaf_is_not_runnable_and_gets_no_bulk_plan():
+    """A leaf only the web's own check refuses is display-only: never in `available()`.
+
+    With repositories hidden, `git retarget` passes the menu's policy pass but
+    `refusal_reason` (which knows the hidden repositories) refuses it.
+    """
+    deps = WebDeps(
+        snapshot_source=FakeSourceFactory(initial=snapshot("alpha-one")),
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        repo_scope=RemoteRepoScope(frozenset({"hidden"})),
+        action_policy=RemoteWebConfig(commands={"mode": "full"}),
+    )
+    from jailbee.web.actions import BrowserActions
+
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")  # the socket holds the hub's source
+        ctx = client.app.state.web  # type: ignore[attr-defined]  # test reaches into the app context
+        actions = BrowserActions(ctx, "Desktop")
+        _, refused = actions.container_leaves()
+        assert ("git retarget", "unavailable while repositories are hidden from this session") in {
+            (verb, reason) for _, verb, reason in refused["alpha-one"]
+        }
+        available = {verb for _, verb in actions.available()["alpha-one"]}
+        assert "git retarget" not in available and "restart" in available
+        plans = {plan.verb for plan in actions.bulk_plans(["alpha-one"])}
+        assert "restart" in plans and plans <= available
