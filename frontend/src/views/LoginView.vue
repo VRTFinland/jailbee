@@ -13,6 +13,7 @@ import {
     loginWithSecurityKey,
     loginWithTotp,
 } from "../api"
+import {PIN_LOCKOUT_REASON} from "../sessionLock"
 
 type CodeMethod = Exclude<AuthMethod, "fido2">
 
@@ -29,6 +30,8 @@ const pin = ref("")
 const code = ref("")
 const error = ref("")
 const loading = ref(false)
+/** Logged out by the screen lock's last allowed wrong PIN (#206). */
+const lockedOut = computed(() => route.query.reason === PIN_LOCKOUT_REASON)
 
 watch(() => route.query.link, async (link) => {
     if (typeof link === "string" && link) {
@@ -93,6 +96,9 @@ async function submit() {
 <template>
     <main class="login">
         <h1>JailBee</h1>
+        <p v-if="lockedOut" class="reason" data-test="login-reason">
+            This device was logged out after 5 wrong PINs. Log in again with the login PIN or a security key.
+        </p>
         <div v-if="codeMethods.length > 1" class="tabs" role="tablist">
             <Button
                 v-for="m in codeMethods"

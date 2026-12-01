@@ -31,7 +31,7 @@ from jailbee.web.repo_sessions import (
     snapshot_repo_dirs,
 )
 from jailbee.web.session_info_store import DbSessionInfoStore
-from jailbee.web.session_lock import SessionLock
+from jailbee.web.session_lock import SessionLock, lock_limiter
 from jailbee.web.state import (
     DEFAULT_GRACE_SECONDS,
     DEFAULT_SNAPSHOT_WAIT_SECONDS,
@@ -199,7 +199,9 @@ class WebContext:
         self.sessions_warmed = threading.Event()
         self._warm_stop = threading.Event()
         self.sessions = SessionStore(self.deps.engine, self.deps.clock)
-        self.session_lock = SessionLock(self.deps.engine, self.deps.clock)
+        self.session_lock = SessionLock(
+            self.deps.engine, self.deps.clock, lock_limiter(self.deps.monotonic)
+        )
         self.notification_settings = NotificationSettingsStore(self.deps.engine)
         self.push_keys = VapidKeys(self.deps.push_key_path or default_key_path())
         self.push_subscriptions = PushSubscriptionStore(self.deps.engine)

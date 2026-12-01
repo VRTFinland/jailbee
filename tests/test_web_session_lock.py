@@ -1,5 +1,5 @@
-"""The per-session screen lock (#206 ticket 01): `SessionLock` against the
-real state database with a fake clock."""
+"""The per-session screen lock (#206 tickets 01, 02): `SessionLock` against
+the real state database with a fake clock."""
 
 from __future__ import annotations
 
@@ -13,12 +13,15 @@ from sqlalchemy.engine import Engine
 
 from jailbee.db import get_engine
 from jailbee.web.auth import SessionStore
+from jailbee.web.auth_admin import recent_events
 from jailbee.web.session_lock import (
     InvalidIdleError,
     InvalidPinError,
     LockConflictError,
     NoSessionError,
+    PinResult,
     SessionLock,
+    lock_limiter,
 )
 from tests.web_fakes import FakeClock
 
@@ -40,7 +43,7 @@ def sessions(engine: Engine, clock: FakeClock) -> SessionStore:
 
 @pytest.fixture
 def lock(engine: Engine, clock: FakeClock) -> SessionLock:
-    return SessionLock(engine, clock)
+    return SessionLock(engine, clock, lock_limiter(clock.monotonic))
 
 
 def test_a_session_without_a_lock_reports_none(sessions: SessionStore, lock: SessionLock) -> None:
@@ -182,6 +185,130 @@ def test_the_stored_pin_is_a_salted_hash(engine: Engine, sessions: SessionStore)
         stored = [row.lock_pin_hash for row in s.exec(select(WebSession)).all()]
     assert all(h is not None and "24682468" not in h and h.startswith("scrypt$") for h in stored)
     assert stored[0] != stored[1], "each PIN hash has its own salt"
+
+
+# --- wrong PINs (#206 ticket 02) ------------------------------------------
+
+
+def locked(sessions: SessionStore, lock: SessionLock, device: str = "tablet") -> str:
+    token = sessions.create(device)
+    lock.configure(token, "2468", idle_seconds=600)
+    lock.lock_now(token)
+    return token
+
+
+def wrong(lock: SessionLock, token: str, clock: FakeClock) -> PinResult:
+    """A wrong PIN once any backoff has passed."""
+    result = lock.unlock(token, "1357")
+    clock.advance(timedelta(seconds=result.retry_after + 1))
+    return result
+
+
+def test_each_wrong_pin_reports_fewer_attempts_remaining(
+    sessions: SessionStore, lock: SessionLock, clock: FakeClock
+) -> None:
+    token = locked(sessions, lock)
+
+    remaining = [wrong(lock, token, clock).attempts_remaining for _ in range(4)]
+
+    assert remaining == [4, 3, 2, 1]
+    assert lock.state(token) == "locked"
+
+
+def test_repeated_wrong_pins_impose_a_growing_wait_that_even_the_right_pin_must_honour(
+    sessions: SessionStore, lock: SessionLock, clock: FakeClock
+) -> None:
+    token = locked(sessions, lock)
+    assert lock.unlock(token, "1357").retry_after == 0.0, "one typo costs no wait"
+
+    second = lock.unlock(token, "1357")
+    assert second.retry_after > 0
+
+    refused = lock.unlock(token, "2468")
+    assert (refused.ok, refused.checked) == (False, False)
+    assert refused.attempts_remaining == 3, "a refused try is not counted"
+    assert 0 < refused.retry_after <= second.retry_after
+    assert lock.state(token) == "locked"
+
+    clock.advance(timedelta(seconds=second.retry_after))
+    third = lock.unlock(token, "1357")
+    assert third.retry_after > second.retry_after
+
+
+def test_the_fifth_wrong_pin_revokes_the_session_and_is_audited(
+    engine: Engine, sessions: SessionStore, lock: SessionLock, clock: FakeClock
+) -> None:
+    token = locked(sessions, lock, device="stolen phone")
+    for _ in range(4):
+        wrong(lock, token, clock)
+    assert sessions.validate(token) is not None
+
+    fifth = lock.unlock(token, "1357")
+
+    assert (fifth.ok, fifth.revoked, fifth.attempts_remaining) == (False, True, 0)
+    assert sessions.validate(token) is None
+    assert lock.status(token) is None
+    events = [(e.event, e.device_name) for e in recent_events(engine)]
+    assert events == [("lock_revoke", "stolen phone")]
+
+
+def test_a_right_pin_resets_the_count(
+    sessions: SessionStore, lock: SessionLock, clock: FakeClock
+) -> None:
+    token = locked(sessions, lock)
+    for _ in range(3):
+        wrong(lock, token, clock)
+
+    assert lock.unlock(token, "2468").ok is True
+    lock.lock_now(token)
+
+    first_again = lock.unlock(token, "1357")
+    assert (first_again.attempts_remaining, first_again.retry_after) == (4, 0.0)
+
+
+def test_the_count_survives_a_restart(
+    engine: Engine, sessions: SessionStore, lock: SessionLock, clock: FakeClock
+) -> None:
+    token = locked(sessions, lock)
+    for _ in range(3):
+        wrong(lock, token, clock)
+
+    restarted = SessionLock(engine, clock, lock_limiter(clock.monotonic))
+
+    assert restarted.unlock(token, "1357").attempts_remaining == 1
+    clock.advance(timedelta(minutes=5))
+    assert restarted.unlock(token, "1357").revoked is True
+    assert sessions.validate(token) is None
+
+
+def test_each_session_counts_its_own_wrong_pins(
+    sessions: SessionStore, lock: SessionLock, clock: FakeClock
+) -> None:
+    guessed = locked(sessions, lock, device="tablet")
+    mine = locked(sessions, lock, device="laptop")
+    lock.unlock(guessed, "1357")
+    assert lock.unlock(guessed, "1357").retry_after > 0
+
+    first = lock.unlock(mine, "1357")
+    assert (first.attempts_remaining, first.retry_after) == (4, 0.0)
+    assert lock.unlock(mine, "2468").ok is True
+
+
+def test_the_lockout_takes_the_push_subscription_with_the_session(
+    engine: Engine, sessions: SessionStore, lock: SessionLock, clock: FakeClock
+) -> None:
+    from jailbee.web.push_subscriptions import PushSubscription, PushSubscriptionStore
+    from tests.test_web_push import subscription
+
+    token = locked(sessions, lock)
+    info = sessions.validate(token)
+    assert info is not None
+    push = PushSubscriptionStore(engine)
+    push.put(info.id, PushSubscription.model_validate(subscription()))
+    for _ in range(5):
+        wrong(lock, token, clock)
+
+    assert push.get(info.id) is None
 
 
 def test_idle_locks_only_after_exactly_the_idle_time_has_passed(

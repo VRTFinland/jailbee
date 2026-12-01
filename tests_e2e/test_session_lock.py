@@ -1,13 +1,14 @@
-"""The session screen lock (#206 ticket 01) through the real server and browser app."""
+"""The session screen lock (#206 tickets 01, 02) through the real server and browser app."""
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 from playwright.sync_api import BrowserContext, Page, expect
 
-from tests.web_fakes import snapshot_of
+from tests.web_fakes import FakeClock, snapshot_of
 from tests_e2e.browser_errors import BrowserErrors
 from tests_e2e.flows import log_in_with_pin, open_settings
 from tests_e2e.server import E2EServer
@@ -122,6 +123,50 @@ def test_no_screen_lock_with_login_off(make_server: Callable[..., E2EServer], pa
 
     expect(page.get_by_role("group", name="This session")).to_be_visible()
     expect(page.get_by_role("group", name="Screen lock")).to_have_count(0)
+
+
+def test_five_wrong_pins_land_on_the_login_view_with_the_reason(
+    make_server: Callable[..., E2EServer], page: Page, browser_errors: BrowserErrors
+) -> None:
+    browser_errors.expect(
+        "console", "Failed to load resource: the server responded with a status of 403", times=4
+    )
+    browser_errors.expect(
+        "console", "Failed to load resource: the server responded with a status of 401", times=1
+    )
+    clock = FakeClock()
+    server = make_server(clock=clock, monotonic=clock.monotonic)
+    server.push(snapshot_of())
+    # The browser's clock too, so the Unlock countdown can be run through.
+    page.clock.install()
+    log_in_with_pin(page, server.url, server.pin.current)
+    open_settings(page)
+    _turn_on_lock(page)
+    page.get_by_role("group", name="Screen lock").get_by_role("button", name="Lock now").click()
+    _expect_lock_screen(page)
+    pin = page.get_by_label("PIN", exact=True)
+
+    for left in (4, 3, 2, 1):
+        pin.fill("1357")
+        page.get_by_role("button", name="Unlock", exact=True).click()
+        expect(page.get_by_role("alert")).to_have_text(
+            f"Wrong PIN. {left} attempt{'s' if left > 1 else ''} left"
+            " before this device is logged out."
+        )
+        if left < 4:
+            pin.fill("1357")
+            expect(
+                page.get_by_role("button", name=re.compile(r"^Try again in \d+ s$"))
+            ).to_be_disabled()
+        clock.advance(timedelta(seconds=10))
+        page.clock.run_for(10_000)
+
+    pin.fill("1357")
+    page.get_by_role("button", name="Unlock", exact=True).click()
+
+    expect(page).to_have_url(re.compile(r"#/login\?reason=pin_lockout$"))
+    expect(page.get_by_text("This device was logged out after 5 wrong PINs.")).to_be_visible()
+    expect(page.get_by_role("button", name="Log in", exact=True)).to_be_visible()
 
 
 def test_an_idle_dashboard_ends_on_the_lock_screen(

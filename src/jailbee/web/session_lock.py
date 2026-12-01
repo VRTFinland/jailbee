@@ -7,6 +7,11 @@ Locked is derived from the row on each ask, never set by a timer.
 
 The PIN is stored only as a salted scrypt hash and compared in constant time.
 No result, error or log line carries it.
+
+Every PIN-checking call goes through `SessionLock._check_pin`: one failure
+count per session, persisted on the row (it survives a restart) and backed by a
+`RateLimiter` bucket per session (the wait between guesses, in memory). The
+`MAX_FAILURES`-th consecutive wrong PIN revokes the session.
 """
 
 from __future__ import annotations
@@ -14,14 +19,18 @@ from __future__ import annotations
 import hashlib
 import hmac
 import secrets
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import TYPE_CHECKING, Literal
 
-from sqlmodel import Session, select
+from sqlalchemy import func
+from sqlmodel import Session, col, select, update
 
 from jailbee.db.models import WebSession
-from jailbee.web.auth import Clock, token_hash
+from jailbee.web import auth_admin
+from jailbee.web.auth import Clock, RateLimiter, token_hash
 
 if TYPE_CHECKING:
     from sqlalchemy.engine import Engine
@@ -40,6 +49,30 @@ DEFAULT_IDLE_SECONDS = 600
 
 MAX_FAILURES = 5
 """Consecutive wrong PINs that end the session (#206 ticket 02)."""
+
+LOCK_BACKOFF_THRESHOLD = 2
+"""The first typo costs no wait; from the second wrong PIN on, one is imposed."""
+
+LOCK_BACKOFF_BASE = 2.0
+"""The wait after the second wrong PIN, in seconds; each further one doubles it."""
+
+LOCK_BACKOFF_CAP = 60.0
+
+LOCK_MAX_ATTEMPTS = 10
+"""PIN checks per session per minute, right or wrong."""
+
+
+def lock_limiter(monotonic: Callable[[], float] = time.monotonic) -> RateLimiter:
+    """The wait between PIN guesses, one bucket per session."""
+    return RateLimiter(
+        monotonic,
+        max_attempts=LOCK_MAX_ATTEMPTS,
+        window=60.0,
+        backoff_threshold=LOCK_BACKOFF_THRESHOLD,
+        backoff_base=LOCK_BACKOFF_BASE,
+        backoff_cap=LOCK_BACKOFF_CAP,
+    )
+
 
 _SCRYPT_N = 2**14
 _SCRYPT_R = 8
@@ -83,12 +116,17 @@ class PinResult:
     """The outcome of a PIN-checking call (`unlock`; later `change`, `clear`).
 
     ``attempts_remaining`` and ``retry_after`` (seconds) are what the UI shows
-    after a wrong PIN; None and 0.0 when they do not apply.
+    after a wrong PIN, or with a refused try during the wait (the PIN then was
+    not checked); None and 0.0 when they do not apply. ``revoked``: this wrong
+    PIN was the last allowed, and the session is gone. ``checked``: the PIN
+    was compared; False for a try refused during the wait.
     """
 
     ok: bool
     attempts_remaining: int | None = None
     retry_after: float = 0.0
+    revoked: bool = False
+    checked: bool = True
 
 
 def validate_pin(pin: str) -> None:
@@ -140,9 +178,10 @@ def _has_lock(row: WebSession) -> bool:
 class SessionLock:
     """Screen locks of web sessions, in the state database."""
 
-    def __init__(self, engine: Engine, clock: Clock) -> None:
+    def __init__(self, engine: Engine, clock: Clock, limiter: RateLimiter | None = None) -> None:
         self._engine = engine
         self._clock = clock
+        self._limiter = limiter if limiter is not None else lock_limiter()
 
     def _row_by_hash(self, s: Session, login: str) -> WebSession | None:
         if not login:
@@ -235,8 +274,15 @@ class SessionLock:
                 s.add(row)
                 s.commit()
 
-    def unlock(self, token: str, pin: str) -> PinResult:
-        """Open the session with its PIN. A right PIN also restarts the idle time."""
+    def _check_pin(self, token: str, pin: str, *, source: str = "") -> PinResult:
+        """Check the session's PIN, counting a wrong one toward `MAX_FAILURES`.
+
+        The one PIN check every PIN-asking call shares. During the session's
+        backoff the PIN is not checked at all and nothing is counted. A right
+        PIN resets the count; the last allowed wrong one revokes the session
+        (taking its lock and, by schema trigger, its push subscription) and
+        records a ``lock_revoke`` audit event.
+        """
         with Session(self._engine) as s:
             row = self._row(s, token)
             if row is None:
@@ -244,15 +290,62 @@ class SessionLock:
             if row.lock_pin_hash is None:
                 raise LockConflictError("This session has no lock.")
             stored = row.lock_pin_hash
-        if not pin_matches(pin, stored):
-            return PinResult(ok=False)
+            failures = row.lock_failures or 0
+        bucket = f"lock:{token_hash(token)}"
+        wait = self._limiter.check(bucket)
+        if wait > 0:
+            return PinResult(False, max(MAX_FAILURES - failures, 0), wait, checked=False)
+        if pin_matches(pin, stored):
+            self._limiter.settle(bucket)
+            with Session(self._engine) as s:
+                s.exec(
+                    update(WebSession)
+                    .where(col(WebSession.token_hash) == token_hash(token))
+                    .values(lock_failures=0)
+                )
+                s.commit()
+            return PinResult(ok=True)
+        self._limiter.failed(bucket)
+        with Session(self._engine) as s:
+            # One statement, so parallel wrong PINs each count.
+            s.exec(
+                update(WebSession)
+                .where(col(WebSession.token_hash) == token_hash(token))
+                .values(lock_failures=func.coalesce(WebSession.lock_failures, 0) + 1)
+            )
+            row = self._row(s, token)
+            if row is None:
+                raise NoSessionError("No such session.")
+            failures = row.lock_failures or 0
+            device_name = row.device_name
+            revoked = failures >= MAX_FAILURES
+            if revoked:
+                s.delete(row)
+            s.commit()
+        if not revoked:
+            return PinResult(False, MAX_FAILURES - failures, self._limiter.wait(bucket))
+        self._limiter.forget(bucket)
+        auth_admin.record_event(
+            self._engine,
+            "lock_revoke",
+            clock=self._clock,
+            method="pin",
+            device_name=device_name,
+            source=source,
+        )
+        return PinResult(False, 0, revoked=True)
+
+    def unlock(self, token: str, pin: str, *, source: str = "") -> PinResult:
+        """Open the session with its PIN. A right PIN also restarts the idle time."""
+        result = self._check_pin(token, pin, source=source)
+        if not result.ok:
+            return result
         with Session(self._engine) as s:
             row = self._row(s, token)
             if row is None:
                 raise NoSessionError("No such session.")
             row.lock_forced_at = None
             row.lock_last_activity_at = self._clock()
-            row.lock_failures = 0
             s.add(row)
             s.commit()
-        return PinResult(ok=True)
+        return result

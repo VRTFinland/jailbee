@@ -126,4 +126,89 @@ describe("LockedView", () => {
         expect(getToken()).toBeNull()
         expect(mounted.router.currentRoute.value.name).toBe("login")
     })
+
+    it("names the attempts left after a wrong PIN", async () => {
+        serve({
+            "/api/mode": () => json(200, {mode: "dashboard"}),
+            "/api/session/lock": () => json(200, LOCKED),
+            "/api/session/lock/unlock": () => json(403, {detail: "wrong_pin", attempts_remaining: 3, retry_after: 0}),
+        })
+        const mounted = await mountLocked()
+        unbind = mounted.unbind
+
+        await mounted.wrapper.get("input[name=pin]").setValue("1357")
+        await mounted.wrapper.get("form").trigger("submit")
+        await flushPromises()
+
+        expect(mounted.wrapper.get("[role=alert]").text()).toBe("Wrong PIN. 3 attempts left before this device is logged out.")
+    })
+
+    for (const [status, detail] of [[403, "wrong_pin"], [429, "backoff"]] as const) {
+        it(`disables Unlock with a countdown during the server's wait (${status})`, async () => {
+            vi.useFakeTimers({toFake: ["setInterval", "clearInterval", "Date"]})
+            try {
+                serve({
+                    "/api/mode": () => json(200, {mode: "dashboard"}),
+                    "/api/session/lock": () => json(200, LOCKED),
+                    "/api/session/lock/unlock": () => json(status, {detail, attempts_remaining: 2, retry_after: 3.2}),
+                })
+                const mounted = await mountLocked()
+                unbind = mounted.unbind
+                const unlock = () => mounted.wrapper.get("button[type=submit]")
+
+                await mounted.wrapper.get("input[name=pin]").setValue("1357")
+                await mounted.wrapper.get("form").trigger("submit")
+                await flushPromises()
+                await mounted.wrapper.get("input[name=pin]").setValue("2468")
+
+                expect(unlock().text()).toBe("Try again in 4 s")
+                expect(unlock().attributes("disabled")).toBeDefined()
+                await vi.advanceTimersByTimeAsync(1000)
+                expect(unlock().text()).toBe("Try again in 3 s")
+                await vi.advanceTimersByTimeAsync(3000)
+                expect(unlock().text()).toBe("Unlock")
+                expect(unlock().attributes("disabled")).toBeUndefined()
+                expect(mounted.wrapper.get("[role=alert]").text()).toContain("2 attempts left")
+            } finally {
+                vi.useRealTimers()
+            }
+        })
+    }
+
+    it("lands on the login page with the reason after the last wrong PIN", async () => {
+        serve({
+            "/api/mode": () => json(200, {mode: "dashboard"}),
+            "/api/session/lock": () => json(200, LOCKED),
+            "/api/session/lock/unlock": () => json(401, {detail: "lock_revoked"}),
+            "/api/auth/methods": () => json(200, {methods: ["pin"]}),
+        })
+        const mounted = await mountLocked()
+        unbind = mounted.unbind
+
+        await mounted.wrapper.get("input[name=pin]").setValue("1357")
+        await mounted.wrapper.get("form").trigger("submit")
+        await flushPromises()
+
+        expect(getToken()).toBeNull()
+        expect(mounted.router.currentRoute.value.name).toBe("login")
+        expect(mounted.router.currentRoute.value.query.reason).toBe("pin_lockout")
+    })
+
+    it("lands on the login page without a reason when the session is gone otherwise", async () => {
+        serve({
+            "/api/mode": () => json(200, {mode: "dashboard"}),
+            "/api/session/lock": () => json(200, LOCKED),
+            "/api/session/lock/unlock": () => json(401, {detail: "Missing or invalid token"}),
+            "/api/auth/methods": () => json(200, {methods: ["pin"]}),
+        })
+        const mounted = await mountLocked()
+        unbind = mounted.unbind
+
+        await mounted.wrapper.get("input[name=pin]").setValue("1357")
+        await mounted.wrapper.get("form").trigger("submit")
+        await flushPromises()
+
+        expect(mounted.router.currentRoute.value.name).toBe("login")
+        expect(mounted.router.currentRoute.value.query.reason).toBeUndefined()
+    })
 })
