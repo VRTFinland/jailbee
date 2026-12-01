@@ -2,6 +2,8 @@
 // command questions and the service's unresolved user notifications, as rows
 // with one kind each, and the summary the menu button, the menu's summary rows
 // and the tab title show. Pure: no Vue, no socket.
+import type {NotificationSettings} from './browserNotifications'
+import {defaultNotificationSettings} from './browserNotifications'
 import type {ActionEntry, PendingCommandQuestion, UserNotification} from './protocol'
 
 /** `message`: an agent message or child report, news but no finished work. */
@@ -46,12 +48,21 @@ export interface NotificationSources {
     notifications?: UserNotification[]
     /** Row keys dismissed here and not yet confirmed by the server: not listed. */
     pendingDismiss?: string[]
+    /** This login's notification types (defaults when unknown): a prompt-cache
+     *  cooling notice is listed only when its type is enabled. */
+    notificationSettings?: NotificationSettings | null
 }
 
 const ORDER: NotificationKind[] = ['question', 'waiting', 'running', 'failed', 'done', 'message']
 
 const NOTICE_KINDS: Record<UserNotification['type'], NotificationKind> = {
-    waiting: 'waiting', cache_cooling: 'waiting', questions: 'question', agent: 'message', child: 'message', action_succeeded: 'done', action_failed: 'failed',
+    waiting: 'waiting', cache_cooling: 'message', questions: 'question', agent: 'message', child: 'message', action_succeeded: 'done', action_failed: 'failed',
+}
+
+/** A row that is listed but never asks for the user: a prompt-cache cooling
+ *  notice is a hint, so it raises no tab count, unread mark or attention. */
+function quiet(row: NotificationRow): boolean {
+    return row.notice?.type === 'cache_cooling'
 }
 
 function sessionOf(notice: UserNotification): string {
@@ -91,9 +102,12 @@ export function notificationRows(entries: ActionEntry[], questions: PendingComma
     if (refusal) rows.push({key: 'refusal', kind: 'failed', title: 'Action refused', detail: refusal, target: ''})
     const listed = new Set(entries.map(entry => actionNoticeKey(entry.entry_id)))
     const asking = new Set(notices.filter(notice => !notice.resolved && notice.type === 'questions').map(sessionOf))
+    const waiting = new Set(notices.filter(notice => !notice.resolved && notice.type === 'waiting').map(sessionOf))
     for (const notice of notices) {
         // A waiting session whose question set waits too is one item: the questions.
         if (notice.resolved || listed.has(notice.key) || (notice.type === 'waiting' && asking.has(sessionOf(notice)))) continue
+        // A session that waits or asks already has its row; its cooling cache adds none.
+        if (notice.type === 'cache_cooling' && (waiting.has(sessionOf(notice)) || asking.has(sessionOf(notice)))) continue
         rows.push({key: `notice:${notice.key}`, kind: NOTICE_KINDS[notice.type], title: notice.title,
             detail: notice.body || notice.container || 'JailBee', target: notice.container, notice})
     }
@@ -105,7 +119,9 @@ export function notificationRows(entries: ActionEntry[], questions: PendingComma
 /** The sheet's rows from dashboard state: the one source of the sheet, the
  *  menu button and the tab count. Without actions only notices are listed. */
 export function dashboardNotificationRows(state: NotificationSources): NotificationRow[] {
-    const notices = state.notifications ?? []
+    const enabled = (state.notificationSettings ?? defaultNotificationSettings()).enabled_types
+    const notices = enabled.includes('cache_cooling') ? state.notifications ?? []
+        : (state.notifications ?? []).filter(notice => notice.type !== 'cache_cooling')
     const rows = state.actionsDisabled
         ? notificationRows([], [], null, notices)
         : notificationRows(state.actionEntries ?? [], state.commandQuestions ?? [], state.actionNotice ?? null, notices)
@@ -113,14 +129,15 @@ export function dashboardNotificationRows(state: NotificationSources): Notificat
     return hidden.length ? rows.filter(row => !hidden.includes(row.key)) : rows
 }
 
-/** The tab count: every listed row still waiting for the user, i.e. all but running work. */
+/** The tab count: every listed row still waiting for the user, i.e. all but
+ *  running work and quiet hints. */
 export function attentionCount(rows: NotificationRow[]): number {
-    return rows.filter(row => row.kind !== 'running').length
+    return rows.filter(row => row.kind !== 'running' && !quiet(row)).length
 }
 
 /** What the sheet's sweep clears: finished entries, the refusal and one-shot notices. */
 export function sweepable(row: NotificationRow): boolean {
-    if (row.notice) return !['waiting', 'questions', 'cache_cooling'].includes(row.notice.type)
+    if (row.notice) return !['waiting', 'questions'].includes(row.notice.type)
     return !!row.entry?.finished || row.key === 'refusal'
 }
 
@@ -129,10 +146,11 @@ export function seenKey(row: NotificationRow): string {
     return `${row.key}:${row.kind}:${row.entry?.state ?? ''}`
 }
 
-/** Counts over all rows; the severity and `unread` over rows not in `seen`. */
+/** Counts over all rows; the severity and `unread` over rows not in `seen`,
+ *  never over quiet hints. */
 export function notificationSummary(rows: NotificationRow[], seen: ReadonlySet<string> = new Set()): NotificationSummary {
     const count = (kind: NotificationKind, among = rows) => among.filter(row => row.kind === kind).length
-    const unread = rows.filter(row => row.kind === 'question' || row.kind === 'waiting' || (row.kind !== 'running' && !seen.has(seenKey(row))))
+    const unread = rows.filter(row => !quiet(row)).filter(row => row.kind === 'question' || row.kind === 'waiting' || (row.kind !== 'running' && !seen.has(seenKey(row))))
     const summary = {running: count('running'), waiting: count('waiting'), questions: count('question'), failed: count('failed'), finished: count('done'), messages: count('message'), total: rows.length, unread: unread.length}
     const severity: NotificationSeverity | null = count('failed', unread) ? 'failed' : count('question', unread) || count('waiting', unread) ? 'attention'
         : count('done', unread) || count('message', unread) ? 'info' : null
