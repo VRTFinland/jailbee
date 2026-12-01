@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, nextTick, reactive, watch} from 'vue'
+import {computed, nextTick, reactive, ref, watch} from 'vue'
 import {useRouter} from 'vue-router'
 import {settings} from '../settings'
 import {useDashboard} from '../dashboard'
@@ -11,7 +11,7 @@ import IconButton from './ui/IconButton.vue'
 import NotificationMark from './ui/NotificationMark.vue'
 import ListRow from './ui/ListRow.vue'
 import FilterChips from './ui/FilterChips.vue'
-import {dashboardNotificationRows, filterRows, notificationSummary, menuActions, dismissable, seenKey, sweepable, type NotificationFilter, type RowAction, type NotificationKind, type NotificationRow} from '../actionNotifications'
+import {dashboardNotificationRows, filterRows, notificationSummary, menuActions, dismissable, seenKey, sweepable, sweepPlan, sweepNotice, type NotificationFilter, type RowAction, type NotificationKind, type NotificationRow} from '../actionNotifications'
 import QueueEntry from './ui/QueueEntry.vue'
 import CommandQuestion from './ui/CommandQuestion.vue'
 import {notificationTarget} from '../browserNotifications'
@@ -84,10 +84,19 @@ function runAction(row: NotificationRow, action: RowAction) {
 }
 function clearFinished() {
     if (!dashboard) return
-    dashboard.state.actionNotice = null
-    for (const row of rows.value) if (row.notice && sweepable(row)) dashboard.resolveNotification(row.notice.key)
-    if (!dashboard.state.actionsDisabled) dashboard.dismissActions()
+    const plan = sweepPlan(rows.value)
+    // Every swept row is hidden at once; the server's next lists confirm it. Entries go by id, so a
+    // stale snapshot cannot bring them back and an entry that finished meanwhile is not swept unseen.
+    if (plan.refusal) dashboard.state.actionNotice = null
+    for (const key of plan.noticeKeys) dashboard.resolveNotification(key)
+    if (!dashboard.state.actionsDisabled) for (const id of plan.entryIds) dashboard.dismissActions(id)
+    swept.value = plan.remaining > 0
 }
+// Set by a sweep that left rows needing an answer; the count shown is the live one.
+const swept = ref(false)
+const remaining = computed(() => sweepPlan(rows.value).remaining)
+const sweptNotice = computed(() => swept.value ? sweepNotice(remaining.value) : '')
+watch(() => dashboard?.state.questionQueueOpen, open => { if (!open) swept.value = false })
 const active = computed(() => entries.value.find(e => e.entry_id === dashboard?.state.activeAction))
 const inlineQuestion = computed(() => dashboard?.state.activeQuestion?.entry_id === active.value?.entry_id ? dashboard?.state.activeQuestion : null)
 // Keep the displayed retained output separate from live state, including while
@@ -107,6 +116,7 @@ watch([entries, () => settings.displayProfile], () => {
             <FilterChips v-model="dashboard.state.notificationFilter" label="Filter notifications" :options="chips" />
             <IconButton icon="delete-sweep" label="Clear finished" :disabled="!rows.some(sweepable)" @click="clearFinished" />
         </div>
+        <p v-if="sweptNotice" class="notification-swept" role="status">{{ sweptNotice }}</p>
         <ul v-if="shown.length" class="notification-rows">
             <ListRow v-for="row in shown" :key="row.key" class="notification-row" :title="row.title" :secondary="row.detail" :data-kind="row.kind">
                 <template #leading><NotificationMark :kind="row.kind === 'message' ? 'done' : row.kind" :label="MARK_LABELS[row.kind]" /></template>
@@ -131,5 +141,6 @@ watch([entries, () => settings.displayProfile], () => {
 <style scoped>
 .notification-tools { display: flex; align-items: center; justify-content: space-between; gap: var(--md-space-8); }
 .notification-rows { margin: var(--md-space-12) 0 0; padding: 0; list-style: none; }
+.notification-swept { margin: var(--md-space-8) 0 0; color: var(--md-on-surface-variant); }
 .notification-empty { color: var(--md-on-surface-variant); }
 </style>

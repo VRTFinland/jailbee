@@ -742,6 +742,7 @@ _BEFORE_NETWORK_SLOTS: tuple[str, ...] = (
     dact.ORCHESTRATION,
     dact.CONTAINER_AGENT,
     dact.AGENT_WINDOW,
+    dact.AGENT_CLOSE,
 )
 CREDENTIAL_GROUP = ("Credential group…", "credential-group")
 RESTART_WITH = ("Restart with…", "restart-with")

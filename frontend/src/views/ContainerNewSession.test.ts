@@ -55,7 +55,7 @@ async function mountView(fetchMock: ReturnType<typeof serve>) {
     return {wrapper, router, opens, answer, dashboard, drop}
 }
 
-beforeEach(() => updateSettings({liveSessionsOnly: false, openOnlyLiveSession: false}))
+beforeEach(() => updateSettings({liveSessionsOnly: false}))
 afterEach(() => {
     vi.useRealTimers()
     document.body.innerHTML = ""

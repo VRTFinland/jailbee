@@ -84,6 +84,8 @@ export interface GetActionMenus {type: "get_action_menus"; v: number}
 export interface RunMenuItem {type: "run_menu_item"; v: number; request_id: string; item_id: string}
 /** New session (no `session_id`) or Resume: `jailbee agent open` built and policy-checked by the server. */
 export interface OpenAgentSession {type: "open_agent_session"; v: number; request_id: string; container: string; agent?: string | null; session_id?: string | null}
+/** Close a live agent session: `jailbee agent close` built and policy-checked by the server; answered `action_started` or `action_rejected`. */
+export interface CloseAgentSession {type: "close_agent_session"; v: number; request_id: string; container: string; session_id: string}
 /** `icon` is a stable icon key (see `components/ui/menu-icons.json`); unknown keys render without an icon. */
 export interface ActionMenuItem {id: string; label: string; section: string; danger: boolean; icon?: string; disabled?: boolean; /** Why a disabled item is disabled (a remote-policy refusal). */ reason?: string; /** Report-style action: its live output opens in the log dialog when it starts. */ show_output?: boolean; view?: 'accounts' | 'notifications' | 'help' | 'egress' | 'files' | 'sessions' | 'orchestration'}
 /** A labelled group of leaves, drawn as a submenu; `icon` is an icon key. A container menu is the terminal
@@ -171,7 +173,7 @@ export interface GrantEdit {
 }
 /** Run one orchestration editor change: answered `action_started` or `action_rejected`. */
 export interface EditOrchestration {type: 'edit_orchestration'; v: number; request_id: string; name: string; edit: GrantEdit}
-export type ClientMessage = NotificationVisibility | ResolveNotification | GetActionView | GetBulkActions | RunBulkAction | GetActionState | DismissActions | AnswerQuestion | QuestionAttention | GetActionMenus | RunMenuItem | OpenAgentSession | EditOrchestration | ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | GetCardSettings | SetCardSettings | DraftUpdate
+export type ClientMessage = NotificationVisibility | ResolveNotification | GetActionView | GetBulkActions | RunBulkAction | GetActionState | DismissActions | AnswerQuestion | QuestionAttention | GetActionMenus | RunMenuItem | OpenAgentSession | CloseAgentSession | EditOrchestration | ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | GetCardSettings | SetCardSettings | DraftUpdate
 
 export interface ColumnHead {
     name: string

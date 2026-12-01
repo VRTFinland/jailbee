@@ -2104,6 +2104,7 @@ def test_container_menu_keys_never_move_whatever_else_is_shown(state, lifecycle)
         ("Orchestration…", tsession.dact.ORCHESTRATION),
         ("Agent for this container…", tsession.dact.CONTAINER_AGENT),
         ("Open a new agent window now", tsession.dact.AGENT_WINDOW),
+        ("Close an agent session…", tsession.dact.AGENT_CLOSE),
     )
     for pr_number, pr_author, job, network, extras, pending in itertools.product(
         (None, 7),
@@ -5598,6 +5599,7 @@ def test_container_menu_places_autostart_after_the_job_log_and_snapshots_before_
         "orchestration",
         "container-agent",
         "agent-window",
+        "agent-close",
     ]
     # Credential group… still sits directly above the Network → group
     assert verbs[verbs.index("credential-group") + 1].startswith("net ")

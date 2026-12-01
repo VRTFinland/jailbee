@@ -68,6 +68,7 @@ from jailbee.state_service.protocol import UserNotification
 #    snapshot, service and mount leaves arrive as groups. "Orchestration…" is one
 #    leaf opening the grant editor (``view: "orchestration"``): ``GetActionView``
 #    for it answers ``ActionView.editor``, and ``EditOrchestration`` runs a change.
+#    ``CloseAgentSession`` closes a live session (`jailbee agent close`).
 PROTOCOL_VERSION = 33
 
 CLOSE_UNAUTHORIZED = 4001
@@ -224,6 +225,17 @@ class OpenAgentSession(_Message):
     session_id: str | None = Field(default=None, max_length=128)
 
 
+class CloseAgentSession(_Message):
+    """End a live agent session by killing its tmux window. The server builds
+    the `jailbee agent close` command line itself and checks it like any web
+    action (ADR 0006); the browser asks the user first."""
+
+    type: Literal["close_agent_session"] = "close_agent_session"
+    request_id: str = Field(min_length=1, max_length=128)
+    container: str = Field(min_length=1, max_length=128)
+    session_id: str = Field(min_length=1, max_length=128)
+
+
 class GetBulkActions(_Message):
     type: Literal["get_bulk_actions"] = "get_bulk_actions"
     request_id: str = Field(min_length=1, max_length=128)
@@ -377,6 +389,7 @@ ClientMessage = Annotated[
     | RunBulkAction
     | RunMenuItem
     | OpenAgentSession
+    | CloseAgentSession
     | EditOrchestration
     | DraftUpdate,
     Field(discriminator="type"),
@@ -402,6 +415,7 @@ _CLIENT: TypeAdapter[
     | RunBulkAction
     | RunMenuItem
     | OpenAgentSession
+    | CloseAgentSession
     | EditOrchestration
     | DraftUpdate
 ] = TypeAdapter(ClientMessage)
@@ -428,6 +442,7 @@ def decode_client(
     | RunBulkAction
     | RunMenuItem
     | OpenAgentSession
+    | CloseAgentSession
     | EditOrchestration
     | DraftUpdate
 ):

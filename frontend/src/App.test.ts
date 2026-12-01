@@ -599,8 +599,7 @@ describe("App", () => {
         await flushPromises()
         await openQueue(wrapper)
         await wrapper.get('[aria-label="Clear finished"]').trigger('click')
-        expect(socket.sent.at(-1)).toMatchObject({type: 'dismiss_actions'})
-        expect(socket.sent.at(-1)).not.toHaveProperty('entry_id')
+        expect(socket.sent.at(-1)).toMatchObject({type: 'dismiss_actions', entry_id: 3})
         // A full replay replaces the retained state atomically, not additively.
         push({type: 'action_state', v: 16, entries: []})
         await flushPromises()

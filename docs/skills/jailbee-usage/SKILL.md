@@ -1032,6 +1032,11 @@ effective choice and its source (`label`, `local`, `repo`, `global`, `legacy`). 
 A `claude-jb` default is ignored (warning) while `litellm.enabled` is off. The 1.x
 `orchestration.default_runner` no longer loads; use `agents.default_runner`. Allowed in a restricted remote SSH session.
 
+`jailbee agent close [NAME] [SESSION_ID]` closes a live agent session by killing its tmux window: the agent
+ends, its transcript stays readable. Missing values are always picked from a list (even one candidate), and a
+session picked that way is confirmed first. The terminal dashboard's container menu has `Close an agent session…`
+(`K`); the web session menu has `Close session…`.
+
 `jailbee agent say [NAME] [TEXT] [--session ID]` sends a user turn to a live
 Claude session; use `-` as TEXT to read stdin. If Claude waits at a terminal
 dialog, sending is refused with `waiting_at_dialog` and the message `The agent is

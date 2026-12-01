@@ -495,6 +495,9 @@ _CONTAINER_COMMANDS = frozenset(
         # Starts the agent in a tmux window of a container the repo scope covers;
         # no more than `shell` or `exec`, which are allowed.
         "agent open",
+        # Kills one agent session's tmux window in a container the repo scope
+        # covers; no more than `exec` or `tmux`, which are allowed.
+        "agent close",
         "litellm ls",
         "litellm status",
         "net egress export",
