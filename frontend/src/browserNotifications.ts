@@ -9,12 +9,13 @@ export const notificationTypes: {type: UserNotificationType; label: string}[] = 
     {type: 'waiting', label: 'Agent waiting'}, {type: 'questions', label: 'Questions'},
     {type: 'agent', label: 'Agent messages'}, {type: 'child', label: 'Child reports'},
     {type: 'action_failed', label: 'Failed actions'}, {type: 'action_succeeded', label: 'Successful actions'},
+    {type: 'cache_cooling', label: 'Prompt cache cooling'},
 ]
 export function defaultNotificationSettings(): NotificationSettings {
     return {browser_enabled: false, enabled_types: ['waiting', 'questions', 'agent', 'child', 'action_failed']}
 }
 export function notificationTarget(notice: UserNotification): RouteLocationRaw {
-    if (notice.session && notice.agent && notice.prefix && ['waiting', 'questions', 'agent'].includes(notice.type)) {
+    if (notice.session && notice.agent && notice.prefix && ['waiting', 'questions', 'agent', 'cache_cooling'].includes(notice.type)) {
         return {name: 'session', params: {prefix: notice.prefix, agent: notice.agent, sessionId: notice.session}, query: notice.type === 'questions' ? {answers: '1'} : {}}
     }
     // A repo-free action names no container: its notice opens the dashboard root.

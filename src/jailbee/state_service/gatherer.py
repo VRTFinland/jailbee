@@ -22,6 +22,7 @@ from jailbee.dashboard.model import (
     gather_live,
     sample_activity,
 )
+from jailbee.dashboard.prompt_cache import annotate_cache_ttl
 from jailbee.dashboard.system import SystemReader, pool_names
 from jailbee.host_resume import resumable_repos
 from jailbee.host_target import ParentHead
@@ -34,6 +35,7 @@ from jailbee.update_check import current_notice
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from jailbee.dashboard.prompt_cache import TtlRule
     from jailbee.dashboard.system import SystemStatus
     from jailbee.global_config import DashboardRefresh
     from jailbee.incus import Incus
@@ -149,7 +151,9 @@ class Gatherer:
         pr_heads: PrHeadAutofetcher | None = None,
         services: ServiceProbe | None = None,
         spool: SpoolReader | None = None,
+        cache_ttl: Sequence[TtlRule] = (),
     ) -> None:
+        self._cache_ttl = tuple(cache_ttl)
         self._spool = spool if spool is not None else SpoolReader(clock=clock)
         self._notifications: list[UserNotification] = []
         self._services = services
@@ -219,6 +223,7 @@ class Gatherer:
                 self._sleep(PRIME_INTERVAL_SECONDS)
                 self._primed = True
             sample_activity(groups, self._sampler, self._reader)
+            annotate_cache_ttl(groups, self._cache_ttl)
             self._annotate_sent(groups)
             self._annotate_pr_heads(groups)
             self._annotate_services(groups)

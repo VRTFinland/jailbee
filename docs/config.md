@@ -3101,7 +3101,7 @@ dashboard:
 Over SSH (`SSH_CONNECTION` or `SSH_TTY` set) `auto` always uses OSC, even with a
 forwarded display or bus, so the notice reaches your terminal rather than the host.
 `dbus` and `osc` force a transport; `off` or `enabled: false` disables delivery.
-Successful actions (`action_succeeded`) are opt-in. All six types can be toggled
+Successful actions (`action_succeeded`) and prompt-cache cooling (`cache_cooling`: a waiting or idle session's cache is about to expire; once per episode) are opt-in. All seven types can be toggled
 independently. Delivery identities survive state-service reconnects during the
 same dashboard session, so reconnecting does not repeat old notifications.
 
@@ -3113,6 +3113,31 @@ are closed; when the server supports actions, a click attempts to focus the
 terminal through `wmctrl` and `WINDOWID` (X11). Wayland desktops without a
 supported focus mechanism keep the notification informational. No container
 image rebuild or `jb apply` is needed for these host preferences.
+
+### `dashboard.prompt_cache_ttl` — prompt-cache marker per model
+
+Host-global only. Both dashboards mark each waiting or idle agent session's
+prompt-cache state: nothing while warm, an amber `⧗` once 80 % of the model's
+cache TTL has passed since the session's last real transcript event (answer
+soon to keep the cache), a dim blue `❆` once all of it has passed (the cache is
+lost). The model id is the session's latest real (non-synthetic) reply.
+
+```yaml
+dashboard:
+  prompt_cache_ttl:
+    - match: "claude-opus-*"   # e.g. a 1-hour cache
+      minutes: 60
+```
+
+Rows are tried in order before the built-in rows `claude-*` 5, `gpt-*` 30 and
+`o[0-9]*` 30; the first shell-style glob matching the model id wins, and an
+unknown or unmatched model gets 5 minutes.
+
+The dashboard state service reads these rows when it starts. To apply a change,
+close every terminal dashboard and every browser tab showing the web dashboard
+(the web server holds the service only while a browser is connected), then wait
+about a minute for the service to exit; the next dashboard starts it with the
+new rows.
 
 ### `orchestration`
 

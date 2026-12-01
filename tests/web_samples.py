@@ -291,16 +291,30 @@ def _receive(ws: Any, kind: str) -> dict[str, Any]:
 def front_pages() -> dict[str, Any]:
     """`front_page_view` for the snapshots the TypeScript builders reproduce."""
     from dataclasses import replace
+    from datetime import timedelta
 
+    from jailbee.agent_status import AgentSummary, SessionMark
+    from jailbee.dashboard.system import PoolStatus, SystemStatus
     from jailbee.git_status import GitStatus
     from jailbee.host_target import SyncTarget
     from jailbee.remote_ssh.repo_scope import RemoteRepoScope
+    from jailbee.sysstat import DiskStatus, LoadStatus, MemoryStatus
     from jailbee.web.view import front_page_view
     from tests.web_fakes import START
 
     pr = SyncTarget("pr", "PR #7", "p", "pr")
+    gib = 1024**3
+    system = SystemStatus(
+        memory=MemoryStatus(
+            total=16 * gib, available=2 * gib, cache=0, swap_total=4 * gib, swap_free=4 * gib
+        ),
+        pools=(PoolStatus("default", DiskStatus(total=100 * gib, available=3 * gib)),),
+        root=DiskStatus(total=200 * gib, available=150 * gib),
+        load=LoadStatus(load1=5.0, cpus=8),
+    )
     snapshots = {
         "none": snapshot_of(),
+        "host_bar": replace(snapshot_of(), system=system),
         "empty_repo": snapshot_of(repo_group("work")),
         "stopped_and_running": snapshot_of(
             repo_group(
@@ -325,6 +339,118 @@ def front_pages() -> dict[str, Any]:
             )
         ),
     }
+    m = timedelta(minutes=1)
+    snapshots["agent_sessions"] = snapshot_of(
+        repo_group(
+            "work",
+            container(
+                "work-one",
+                "work",
+                agent_status=(
+                    AgentSummary(
+                        "claude",
+                        "busy",
+                        START - m,
+                        None,
+                        1,
+                        sessions=(SessionMark("busy", START - m),),
+                    ),
+                ),
+            ),
+            # Listed out of urgency order: the card sorts them.
+            container(
+                "work-many",
+                "work",
+                agent_status=(
+                    AgentSummary(
+                        "claude",
+                        "error:quota",
+                        START - 3 * m,
+                        None,
+                        6,
+                        sessions=(
+                            SessionMark("idle", START - 90 * m),
+                            SessionMark("busy", START - 2 * m),
+                            SessionMark("idle", START - 4 * m),
+                            SessionMark("waiting", START - 6 * m),
+                            SessionMark("shell", START - 5 * m),
+                            SessionMark("error:quota", START - 3 * m),
+                        ),
+                    ),
+                ),
+            ),
+        )
+    )
+    # One session per prompt-cache state; the TTLs as a gather resolves them.
+    from jailbee.dashboard.prompt_cache import annotate_cache_ttl
+
+    cache_group = repo_group(
+        "work",
+        container(
+            "work-cache",
+            "work",
+            agent_status=(
+                AgentSummary(
+                    "claude",
+                    "waiting",
+                    START - 4 * m,
+                    None,
+                    3,
+                    sessions=(
+                        SessionMark(
+                            "waiting",
+                            START - 4 * m,
+                            session_id="cooling",
+                            last_event_at=START - 4 * m - timedelta(seconds=12),
+                            model="claude-opus-4-1-20250805",
+                        ),
+                        SessionMark(
+                            "idle",
+                            START - 40 * m,
+                            session_id="cold",
+                            last_event_at=START - 40 * m,
+                            model="claude-sonnet-4-5-20250929",
+                        ),
+                        SessionMark(
+                            "busy",
+                            START - m,
+                            session_id="warm",
+                            last_event_at=START - m,
+                            model="gpt-5",
+                        ),
+                    ),
+                ),
+            ),
+        ),
+    )
+    annotate_cache_ttl([cache_group], ())
+    snapshots["cache_sessions"] = snapshot_of(cache_group)
+    # One container per exception kind beside one at its baseline.
+    snapshots["exceptions"] = snapshot_of(
+        repo_group(
+            "work",
+            container("work-base", "work", configured_mounts=("docs", "ssh")),
+            container("work-loose", "work", network="loose", loose_until=START + 42 * m),
+            container("work-open", "work", network="loose"),
+            container(
+                "work-mounts",
+                "work",
+                configured_mounts=("docs", "ssh", "npm", "kube", "gh"),
+                optional_mounts=("docs", "npm", "kube", "gh", "legacy"),
+                mount_until={
+                    "docs": START + 42 * m,
+                    "npm": START + 5 * m,
+                    "kube": START + 120 * m,
+                    "gh": START + 300 * m,
+                },
+            ),
+            container(
+                "work-egress",
+                "work",
+                egress_extra=("pypi.org", "registry.npmjs.org"),
+            ),
+        )
+    )
     scope = RemoteRepoScope(frozenset())
     # Through a source, which adds each card's resource history as the real one does.
     sourced = {

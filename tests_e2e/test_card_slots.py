@@ -17,7 +17,7 @@ from tests_e2e.server import E2EServer
 if TYPE_CHECKING:
     from jailbee.lifecycle import ContainerInfo
 
-SLOTS = ("agent", "tokens", "resources", "sync", "pr", "attention")
+SLOTS = ("context", "tokens", "resources", "sync", "attention")
 
 
 def _cards() -> list[ContainerInfo]:
@@ -32,6 +32,7 @@ def _cards() -> list[ContainerInfo]:
             pr_state="open",
             grant=GrantView(4, (), (), False, ()),
         ),
+        pr_slug="acme/widgets",
         git_status=GitStatus(
             "clean",
             "clean",
@@ -76,7 +77,12 @@ def test_slots_share_columns_across_cards(
                 rows.add(round(slot["y"]))
     assert all(len(xs) == 1 for xs in lefts.values()), lefts
     stopped = cards.nth(2)
-    expect(stopped.locator('[data-slot="pr"]')).to_have_text("—")
+    # The PR is not a slot: only the card that has one shows it.
+    expect(cards.nth(0).locator("a.pr")).to_have_text("#192")
+    expect(cards.nth(0).locator("a.pr")).to_have_attribute(
+        "href", "https://github.com/acme/widgets/pull/192"
+    )
+    expect(stopped.locator(".pr")).to_have_count(0)
     if width == 390:
         assert len(rows) > 1, "slots wrap onto further rows on a phone"
     assert logged_in.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -84,3 +90,36 @@ def test_slots_share_columns_across_cards(
     shots = Path(output_path)
     shots.mkdir(parents=True, exist_ok=True)
     logged_in.locator('[data-repo="work"]').screenshot(path=shots / f"card-slots-{width}.png")
+
+
+def test_phone_tap_on_mount_letters_opens_the_panel_at_its_mounts_section(
+    server: E2EServer, logged_in: Page
+) -> None:
+    """The exception row's letters have no hover on a phone: a tap opens the sheet there (#200)."""
+    from datetime import UTC, datetime, timedelta
+
+    now = datetime.now(UTC)
+    mounted = container(
+        "work-mounted",
+        "work",
+        configured_mounts=("docs", "ssh"),
+        optional_mounts=("docs",),
+        mount_until={"docs": now + timedelta(minutes=42, seconds=30)},
+        egress_extra=("pypi.org",),
+    )
+    server.push(snapshot_of(repo_group("work", mounted)))
+    logged_in.set_viewport_size({"width": 390, "height": 500})
+    logged_in.goto(server.url)
+    card = logged_in.locator('[data-container="work-mounted"]')
+    letters = card.locator('[data-exception="mounts"]')
+    expect(letters).to_have_text("DS")
+    expect(letters.locator(".mount-letter").first).to_have_attribute(
+        "title", "docs — attached, 42 min left"
+    )
+    letters.click()
+    sheet = logged_in.locator('[data-container-panel="work-mounted"]')
+    expect(sheet).to_have_attribute("data-placement", "sheet")
+    section = logged_in.locator("#container-work-mounted-mounts")
+    expect(section).to_contain_text("docs — attached, 42 min left")
+    expect(section).to_be_in_viewport()
+    assert "section=mounts" in logged_in.url

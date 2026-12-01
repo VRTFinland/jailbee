@@ -140,6 +140,40 @@ describe('action notifications', () => {
         expect(rows.filter(sweepable).map(row => row.key)).toEqual(['refusal', 'entry:2', 'notice:msg'])
     })
 
+    describe('prompt cache cooling notices', () => {
+        const cooling = notice({key: 'cool', type: 'cache_cooling', session: 's1', agent: 'claude', title: 'cache cooling'})
+        const sources = (notifications: UserNotification[], enabled_types?: UserNotification['type'][]) => ({actionsDisabled: true, notifications,
+            notificationSettings: enabled_types ? {browser_enabled: false, enabled_types} : null})
+
+        it('are not listed unless the login enabled the type', () => {
+            expect(dashboardNotificationRows(sources([cooling]))).toEqual([])
+            expect(dashboardNotificationRows(sources([cooling], ['waiting', 'questions']))).toEqual([])
+            expect(dashboardNotificationRows(sources([cooling], ['cache_cooling'])).map(row => row.key)).toEqual(['notice:cool'])
+        })
+
+        it('never raise the tab count, unread or attention', () => {
+            const rows = dashboardNotificationRows(sources([cooling], ['cache_cooling']))
+            expect(attentionCount(rows)).toBe(0)
+            expect(notificationSummary(rows)).toMatchObject({severity: null, unread: 0})
+        })
+
+        it('give way to the same session waiting or asking', () => {
+            const waiting = notice({key: 'wait', type: 'waiting', session: 's1', agent: 'claude', title: 'waiting'})
+            const asking = notice({key: 'ask', type: 'questions', session: 's1', agent: 'claude', title: 'questions'})
+            const other = {...cooling, key: 'cool2', session: 's2'}
+            expect(dashboardNotificationRows(sources([waiting, cooling, other], ['cache_cooling'])).map(row => row.key)).toEqual(['notice:wait', 'notice:cool2'])
+            expect(dashboardNotificationRows(sources([asking, cooling], ['cache_cooling'])).map(row => row.key)).toEqual(['notice:ask'])
+        })
+
+        it('can be dismissed, by its × and by the sweep, with Open in the menu', () => {
+            const [row] = dashboardNotificationRows(sources([cooling], ['cache_cooling']))
+            expect(dismissable(row!)).toBe(true)
+            expect(sweepable(row!)).toBe(true)
+            expect(rowActions(row!)).toEqual(['open', 'dismiss'])
+            expect(menuActions(row!)).toEqual(['open'])
+        })
+    })
+
     it('lists only notices while commands are disabled', () => {
         const rows = dashboardNotificationRows({actionsDisabled: true, actionEntries: [entry(1, 'done')], commandQuestions: [question(1, 'Go?')], actionNotice: 'refused', notifications: [notice({})]})
         expect(rows.map(row => row.key)).toEqual(['notice:k'])

@@ -142,30 +142,29 @@ dashboard is unchanged.
 
 Repository headings count waiting, working and error containers;
 wide layouts use two card columns. These summaries count containers, not sessions.
-The ring and summaries share waiting-first precedence: waiting for the user,
+The summaries use waiting-first precedence: waiting for the user,
 error, working, shell, then idle.
 
-Hover a card for 800 ms or focus its status ring to inspect its full status
-immediately without leaving the list. Click the ring to toggle pinning of the desktop popover:
-a pin indicator and the ring's pressed state identify it. Hover-open details close
-when the pointer leaves both card and popover, even if focus remains in the card.
-Moving keyboard focus into the popover keeps it open until focus leaves both;
-closing details with focus inside returns focus to the ring. Escape, clicking
-outside or × closes any
-popover. On a touch device, the labelled **Show details for …** ring button opens
-a bottom sheet instead. The rest of the card still opens the container page.
-Details include each agent session's state, activity age and latest task,
+Click a card (its name or body) to open its details in a side panel docked to the
+right edge, from below the title bar to the bottom of the page; the cards move out
+from under it and stay usable. Nothing opens on hover. The open panel is part of
+the address (`#/?details=<container>`), so a reload or a shared link reopens it, and
+browser Back closes a panel opened by a click. Escape or × closes it; **Open
+container view** in its header goes to the container page. On a phone the panel
+opens as a bottom sheet. Clicking a session pill opens that agent session; when
+some pills are folded into "+N", clicking "+N" offers a picker of the folded
+sessions. On a phone, or a card narrower than about 300 px, only the most urgent
+pill stays beside "+N". The three-dot menu, right-click and long-press work as before.
+The panel shows each agent session's state, activity age and latest task,
 side-by-side CPU and memory history plots (stacked only at narrow widths), values
 and limits, git and PR state, inbox, uptime, base image and mode, plus **Open
 container**. History covers roughly ten minutes and lives only in the state
 service's memory: restarting that service clears it. Cards receive a bounded,
-downsampled history with the list; full history is fetched only while details
-are open, without per-card details subscriptions. The details popover has a maximize
-control that opens a full-screen details route; browser Back, Escape or Restore
-returns to the popover.
+downsampled history with the list; full history is fetched only while the panel
+is open, without per-card details subscriptions.
 
-**Settings > Container cards** has separate **Card** and **Popup** switches for each
-field, in a fixed order. A card slot shows while any of its fields is on; the slot
+**Settings > Container cards** has separate **Card** and **Panel** switches for each
+field (**Panel** chooses what the container details side panel shows), in a fixed order. A card slot shows while any of its fields is on; the slot
 order never changes. **Sync slot** chooses what the sync slot counts against: the
 sync target (default) or the host branch ahead/behind. The choices are server-wide: every signed-in web user
 and device shares the same selections, independently of terminal dashboard columns. **Reset to defaults** restores the
@@ -415,7 +414,7 @@ question sets, explicit agent messages, child done or blocked reports, and
 completed background actions. These are separate from the action list on the ⋮
 button: that list retains command output, while user notifications tell you when attention
 is needed. Waiting, questions, agent messages, child reports and failed actions
-are enabled by default; successful actions are opt-in.
+are enabled by default; successful actions and prompt-cache cooling (a waiting or idle session whose cache is about to expire, once per episode) are opt-in.
 
 Open **Settings → Notifications** to enable notifications and choose types for
 this device. Preferences belong to its web login session, so your phone and

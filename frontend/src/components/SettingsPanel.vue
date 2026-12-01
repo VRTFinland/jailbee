@@ -179,15 +179,15 @@ function number(event: Event): number {
 
         <fieldset>
             <legend>Container cards</legend>
-            <p class="muted">These choices are shared across devices. Popup choices apply to the details view.</p>
+            <p class="muted">These choices are shared across devices. Panel choices apply to the container details side panel.</p>
             <p v-if="dashboard?.state.cardSettingsError" role="alert">{{ dashboard.state.cardSettingsError }}</p>
             <p v-if="!dashboard?.state.cardSettings" role="status">Card settings unavailable until connected.</p>
             <template v-else>
-                <div class="card-fields"><strong>Field</strong><strong>Card</strong><strong>Popup</strong>
+                <div class="card-fields"><strong>Field</strong><strong>Card</strong><strong>Panel</strong>
                     <template v-for="field in dashboard.state.cardSettings.fields" :key="field.name">
                         <span>{{ field.label }}</span>
                         <Switch :label="`${field.label} on Card`" :model-value="selected('card', field.name)" :disabled="field.card_available === false || !dashboard.state.connected || dashboard.state.cardSettingsPending" @update:model-value="toggleField('card', field.name, $event)" />
-                        <Switch :label="`${field.label} in Popup`" :model-value="selected('popup', field.name)" :disabled="!dashboard.state.connected || dashboard.state.cardSettingsPending" @update:model-value="toggleField('popup', field.name, $event)" />
+                        <Switch :label="`${field.label} in Panel`" :model-value="selected('popup', field.name)" :disabled="!dashboard.state.connected || dashboard.state.cardSettingsPending" @update:model-value="toggleField('popup', field.name, $event)" />
                     </template>
                 </div>
                 <Select native label="Sync slot" aria-label="Sync slot" class="setting-field" :model-value="dashboard.state.cardSettings.sync ?? 'target'"

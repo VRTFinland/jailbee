@@ -1,9 +1,9 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 31
+export const PROTOCOL_VERSION = 32
 
-export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent'
+export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
     key: string; type: UserNotificationType; container: string; session: string | null
     title: string; body: string | null; created_at: string; resolved: boolean
@@ -124,6 +124,8 @@ export interface ColumnHead {
 
 export type LoadLevel = "ok" | "mid" | "hi"
 export type ContextLevel = "ok" | "warn" | "high"
+/** A session's prompt cache (`dashboard.prompt_cache`): warm, cooling (answer soon) or cold (lost). */
+export type CacheState = "warm" | "cooling" | "cold"
 export interface CardContext {context_tokens: number; context_window: number | null; context_level: ContextLevel}
 
 export type SyncTargetKind = "host" | "orchestrator" | "pr"
@@ -145,19 +147,35 @@ export interface CardGit {
     host_ref_label?: string | null
 }
 
+/** A mount kind's state by time left, bucketed by the terminal MOUNT column's rule. */
+export type MountLevel = "off" | "short" | "hour" | "hours" | "long" | "unbounded"
+/** One mount kind; the server assigns the letter (the terminal formatter's rule). */
+export interface CardMount {kind: string; letter: string; attached: boolean; configured: boolean; seconds_left: number | null; level: MountLevel}
+/** Deviations from the container's baseline (see `CardExceptions` in protocol.py). */
+export interface CardExceptions {
+    loose: boolean
+    /** Null while strict, or loose with no expiry. */
+    loose_seconds_left: number | null
+    /** Every mount kind, off ones too, whenever the repo has any. */
+    mounts: CardMount[]
+    /** The container's own extra egress entries. */
+    egress: string[]
+}
+
 export interface ContainerCardData {
     history?: HistorySample[]
-    sessions: {agent: string; state: string; activity_age_seconds: number | null; session_id?: string | null; latest_task?: string | null; context_tokens?: number | null; context_window?: number | null; context_level?: ContextLevel | null}[]
+    sessions: {agent: string; state: string; activity_age_seconds: number | null; session_id?: string | null; latest_task?: string | null; context_tokens?: number | null; context_window?: number | null; context_level?: ContextLevel | null; recent_idle?: boolean; cache_state?: CacheState | null; cache_age_seconds?: number | null; model?: string | null}[]
     context?: CardContext | null
     fresh_tokens?: number | null
     cache_read_tokens?: number | null
     cpu: {percent: number | null; limit_cores: number | null; load_level: LoadLevel}
     memory: {used_bytes: number | null; limit_bytes: number | null; load_level: LoadLevel}
     git: CardGit
-    pr?: {number: number; state: "open" | "draft" | "merged" | "closed" | null} | null
+    pr?: {number: number; state: "open" | "draft" | "merged" | "closed" | null; slug?: string | null} | null
     inbox_unread?: number | null
     warnings?: {kind: "conflict" | "failed_job"; label: string}[]
     network?: "strict" | "loose" | null
+    exceptions?: CardExceptions
 }
 
 export interface ContainerRow {
@@ -195,12 +213,29 @@ export interface ContainerFilterRows {
     aggregate?: {hidden_repositories: number; quiet_containers: number; stopped: number}
 }
 
+export type HostLevel = "ok" | "warn" | "crit"
+
+/** One figure of the host bar; `level` is classified by the server. */
+export interface HostSegment {
+    kind: "mem" | "swap" | "load" | "pool" | "root"
+    label: string
+    text: string
+    short: string
+    fraction: number | null
+    level: HostLevel
+}
+
+export interface HostStatus {
+    segments: HostSegment[]
+}
+
 export interface FrontPageView {
     seq: number
     gathered_at: string
     columns: ColumnHead[]
     repos: RepoRow[]
     filters?: Partial<Record<Exclude<ContainerFilter, "all">, ContainerFilterRows>>
+    host?: HostStatus | null
 }
 
 export interface UploadSettings { enabled: boolean; max_file_mib: number; max_files: number; max_request_mib: number }

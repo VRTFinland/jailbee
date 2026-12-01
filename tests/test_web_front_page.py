@@ -23,6 +23,7 @@ from jailbee.agent_status import AgentSummary, SessionMark
 from jailbee.dashboard import format as dfmt
 from jailbee.dashboard.columns import default_columns, visible_fields
 from jailbee.db import get_engine
+from jailbee.global_config import PromptCacheTtl
 from jailbee.remote_ssh.repo_scope import RemoteRepoScope
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
@@ -176,7 +177,7 @@ def test_card_includes_pr_inbox_warnings_and_network() -> None:
     card = front_page_view(
         snapshot_of(repo_group("alpha", info)), RemoteRepoScope(frozenset()), START
     ).model_dump()["repos"][0]["containers"][0]["card"]
-    assert card["pr"] == {"number": 42, "state": None}
+    assert card["pr"] == {"number": 42, "state": None, "slug": None}
     assert card["inbox_unread"] == 3
     assert card["network"] == "loose"
     assert {warning["kind"] for warning in card["warnings"]} == {"conflict", "failed_job"}
@@ -191,10 +192,25 @@ def test_card_transports_pr_states_and_network_modes(state: str, network: str) -
     card = front_page_view(
         snapshot_of(repo_group("alpha", info)), RemoteRepoScope(frozenset()), START
     ).model_dump()["repos"][0]["containers"][0]["card"]
-    assert card["pr"] == {"number": 12, "state": state}
+    assert card["pr"] == {"number": 12, "state": state, "slug": None}
     assert card["network"] == network
     assert card["inbox_unread"] is None
     assert card["warnings"] == []
+
+
+@pytest.mark.parametrize(
+    ("slug", "expected"),
+    [("acme/widgets", "acme/widgets"), ("not a slug", None), ("a/b/c", None), (None, None)],
+)
+def test_card_pr_carries_only_a_valid_github_slug(slug: str | None, expected: str | None) -> None:
+    from jailbee.web.view import front_page_view
+
+    info = container("alpha-one", pr_number=7, pr_state="open")
+    info.pr_slug = slug
+    card = front_page_view(
+        snapshot_of(repo_group("alpha", info)), RemoteRepoScope(frozenset()), START
+    ).model_dump()["repos"][0]["containers"][0]["card"]
+    assert card["pr"] == {"number": 7, "state": "open", "slug": expected}
 
 
 def test_card_resource_values_are_independent_of_terminal_cells() -> None:
@@ -236,6 +252,7 @@ def test_card_resource_values_are_independent_of_terminal_cells() -> None:
         "inbox_unread": None,
         "warnings": [],
         "network": "strict",
+        "exceptions": {"loose": False, "loose_seconds_left": None, "mounts": [], "egress": []},
     }
 
 
@@ -647,6 +664,17 @@ def test_recent_idle_emphasis_and_age_survive_the_snapshot(
     assert rows["alpha-fresh"]["agent_recent_idle"] == "5m"
     assert rows["alpha-mixed"]["agent_recent_idle"] == "7m"
     assert rows["alpha-old"]["agent_recent_idle"] is None
+    # Each card session carries its own emphasis: the card's pill for an idle
+    # session is bright only while that session's last real event is recent.
+    recent = {
+        name: [(s["state"], s["recent_idle"]) for s in row["card"]["sessions"]]
+        for name, row in rows.items()
+    }
+    # Twenty idle sessions; the summary's activity belongs to one of them only.
+    assert recent["alpha-fresh"] == [("idle", True)] + [("idle", False)] * 19
+    assert recent["alpha-mixed"] == [("idle", False), ("idle", True)]
+    assert recent["alpha-old"] == [("idle", False)]
+    assert ("waiting", False) in recent["alpha-waiting"]
     assert set(view["filters"]["active"]["visible"]) == {
         "alpha-waiting",
         "alpha-fresh",
@@ -981,3 +1009,224 @@ def test_the_page_updates_on_each_snapshot(
         second = ws.receive_json()["view"]
     assert [c["name"] for c in first["repos"][0]["containers"]] == ["a1"]
     assert [c["name"] for c in second["repos"][0]["containers"]] == ["a2"]
+
+
+def _cache_cards(
+    sessions: list[tuple[str | None, float]], rules: tuple[PromptCacheTtl, ...] = ()
+) -> list[dict[str, Any]]:
+    """Card sessions for one container whose sessions used ``model`` ``age`` seconds ago.
+
+    The marks go through the state service's TTL annotation, as a gather does.
+    """
+    from jailbee.dashboard.prompt_cache import annotate_cache_ttl
+    from jailbee.web.view import front_page_view
+
+    marks = tuple(
+        SessionMark(
+            "idle", session_id=f"s{i}", last_event_at=START - timedelta(seconds=age), model=model
+        )
+        for i, (model, age) in enumerate(sessions)
+    )
+    summary = AgentSummary("claude", "idle", None, None, len(marks), sessions=marks)
+    group = repo_group("alpha", container("alpha-one", agent_status=(summary,)))
+    annotate_cache_ttl([group], rules)
+    row = front_page_view(snapshot_of(group), RemoteRepoScope(frozenset()), START)
+    by_id = {
+        s["session_id"]: s for s in row.repos[0].containers[0].model_dump()["card"]["sessions"]
+    }
+    return [by_id[f"s{i}"] for i in range(len(marks))]
+
+
+@pytest.mark.parametrize(
+    ("model", "age", "state"),
+    [
+        # Claude: 5-minute TTL, cooling from 80 % (240 s), cold at 100 % (300 s).
+        ("claude-sonnet-4-5-20250929", 0, "warm"),
+        ("claude-sonnet-4-5-20250929", 239, "warm"),
+        ("claude-sonnet-4-5-20250929", 240, "cooling"),
+        ("claude-opus-4-1-20250805", 299, "cooling"),
+        ("claude-opus-4-1-20250805", 300, "cold"),
+        # OpenAI: 30 minutes, cooling from 1440 s, cold at 1800 s.
+        ("gpt-5", 1439, "warm"),
+        ("gpt-5", 1440, "cooling"),
+        ("gpt-5", 1799, "cooling"),
+        ("gpt-5", 1800, "cold"),
+        ("o3", 300, "warm"),
+        ("o3", 1440, "cooling"),
+        # Unknown or missing model: the 5-minute default.
+        ("llama-3.1-70b", 239, "warm"),
+        ("llama-3.1-70b", 240, "cooling"),
+        ("llama-3.1-70b", 300, "cold"),
+        (None, 240, "cooling"),
+        (None, 300, "cold"),
+    ],
+)
+def test_card_session_cache_state_follows_the_model_ttl(
+    model: str | None, age: float, state: str
+) -> None:
+    (session,) = _cache_cards([(model, age)])
+    assert (session["cache_state"], session["cache_age_seconds"], session["model"]) == (
+        state,
+        float(age),
+        model,
+    )
+
+
+def test_configured_cache_ttl_rows_win_in_order_before_the_defaults() -> None:
+    rules = (
+        PromptCacheTtl(match="claude-opus-*", minutes=60),
+        PromptCacheTtl(match="claude-*", minutes=10),
+        PromptCacheTtl(match="claude-opus-4-1*", minutes=1),  # shadowed: first match wins
+    )
+    states = [
+        s["cache_state"]
+        for s in _cache_cards(
+            [
+                ("claude-opus-4-1-20250805", 2879),  # 60 min: warm until 48 min
+                ("claude-opus-4-1-20250805", 2880),
+                ("claude-opus-4-1-20250805", 3600),
+                ("claude-sonnet-4-5", 479),  # 10 min: warm until 8 min
+                ("claude-sonnet-4-5", 480),
+                ("gpt-5", 1440),  # no row matches: the built-in 30 minutes still apply
+                ("llama", 300),  # nor here: the 5-minute fallback
+            ],
+            rules,
+        )
+    ]
+    assert states == ["warm", "cooling", "cold", "warm", "cooling", "cooling", "cold"]
+
+
+def test_a_session_without_a_real_event_has_no_cache_state() -> None:
+    from jailbee.web.view import front_page_view
+
+    summary = AgentSummary(
+        "claude", "idle", None, None, 1, sessions=(SessionMark("idle", model="claude-x"),)
+    )
+    snap = snapshot_of(repo_group("alpha", container("alpha-one", agent_status=(summary,))))
+    row = front_page_view(snap, RemoteRepoScope(frozenset()), START).repos[0].containers[0]
+    (session,) = row.model_dump()["card"]["sessions"]
+    assert (session["cache_state"], session["cache_age_seconds"]) == (None, None)
+
+
+def _exceptions(**fields: object) -> dict[str, Any]:
+    from jailbee.web.view import front_page_view
+
+    info = container("alpha-one", **fields)
+    card = front_page_view(
+        snapshot_of(repo_group("alpha", info)), RemoteRepoScope(frozenset()), START
+    ).model_dump()["repos"][0]["containers"][0]["card"]
+    return card["exceptions"]  # type: ignore[no-any-return]
+
+
+def test_card_exceptions_are_empty_at_baseline() -> None:
+    assert _exceptions(network="strict") == {
+        "loose": False,
+        "loose_seconds_left": None,
+        "mounts": [],
+        "egress": [],
+    }
+
+
+def test_card_exceptions_carry_bounded_and_unbounded_loose_network() -> None:
+    bounded = _exceptions(network="loose", loose_until=START + timedelta(minutes=42))
+    assert bounded["loose"] is True
+    assert bounded["loose_seconds_left"] == 42 * 60
+    unbounded = _exceptions(network="loose")
+    assert unbounded["loose"] is True
+    assert unbounded["loose_seconds_left"] is None
+    # A stale deadline on a strict container is no exception.
+    stale = _exceptions(network="strict", loose_until=START + timedelta(hours=1))
+    assert (stale["loose"], stale["loose_seconds_left"]) == (False, None)
+
+
+def test_card_exceptions_list_mounts_with_the_terminal_letters_and_ttl_levels() -> None:
+    mounts = _exceptions(
+        configured_mounts=("docs", "dev-certs", "ssh", "npm", "kube", "gh"),
+        optional_mounts=("docs", "ssh", "npm", "kube", "gh", "legacy"),
+        mount_until={
+            "docs": START + timedelta(minutes=42),
+            "npm": START + timedelta(minutes=5),
+            "kube": START + timedelta(hours=2),
+            "gh": START + timedelta(hours=5),
+        },
+    )["mounts"]
+    assert mounts == [
+        {
+            "kind": "docs",
+            "letter": "D",
+            "attached": True,
+            "configured": True,
+            "seconds_left": 42 * 60,
+            "level": "hour",
+        },
+        {
+            "kind": "dev-certs",
+            "letter": "E",
+            "attached": False,
+            "configured": True,
+            "seconds_left": None,
+            "level": "off",
+        },
+        {
+            "kind": "ssh",
+            "letter": "S",
+            "attached": True,
+            "configured": True,
+            "seconds_left": None,
+            "level": "unbounded",
+        },
+        {
+            "kind": "npm",
+            "letter": "N",
+            "attached": True,
+            "configured": True,
+            "seconds_left": 5 * 60,
+            "level": "short",
+        },
+        {
+            "kind": "kube",
+            "letter": "K",
+            "attached": True,
+            "configured": True,
+            "seconds_left": 2 * 3600,
+            "level": "hours",
+        },
+        {
+            "kind": "gh",
+            "letter": "G",
+            "attached": True,
+            "configured": True,
+            "seconds_left": 5 * 3600,
+            "level": "long",
+        },
+        {
+            "kind": "legacy",
+            "letter": "L",
+            "attached": True,
+            "configured": False,
+            "seconds_left": None,
+            "level": "unbounded",
+        },
+    ]
+
+
+def test_card_mount_letters_match_the_terminal_mount_cell() -> None:
+    import dataclasses
+    import re
+
+    from jailbee.lifecycle import ls_field_specs
+
+    fields: dict[str, Any] = {
+        "configured_mounts": ("aws", "azure", "a1"),
+        "optional_mounts": ("azure", "awsx"),
+    }
+    letters = [m["letter"] for m in _exceptions(**fields)["mounts"]]
+    spec = next(f for f in ls_field_specs(now=START) if f.name == "mounts")
+    info = dataclasses.replace(container("alpha-one"), **fields)
+    cell = dfmt.dashboard_cell(spec, info, START)
+    assert letters == re.findall(r"\]([^\[]+)\[/", cell) == ["A", "Z", "1", "W"]
+
+
+def test_card_exceptions_carry_extra_egress_entries() -> None:
+    entries = ("api.example.com", "registry.npmjs.org")
+    assert _exceptions(egress_extra=entries)["egress"] == list(entries)

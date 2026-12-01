@@ -216,6 +216,12 @@ class TailActivity:
     question_source: str | None = None
     question_title: str | None = None
     questions_known: bool = False
+    model: str | None = None
+    """The model of the latest main-session reply a real model produced."""
+
+
+MODEL_ID_CHARS = 120
+"""Longest model id believed; the transcript is untrusted."""
 
 
 def _records(raw: bytes) -> list[dict[str, Any]]:
@@ -286,6 +292,7 @@ def parse_tail(raw: bytes, *, now: float | None = None) -> TailActivity:
     api_error: AgentApiError | None = None
     context_tokens: int | None = None
     context_seen = False
+    model: str | None = None
     settled = False  # The newest error record or real-model reply has been seen.
     records = _records(raw)  # parsed once, shared with the question scan
     for record in reversed(records):
@@ -321,6 +328,17 @@ def parse_tail(raw: bytes, *, now: float | None = None) -> TailActivity:
                 valid = [value for value in values if type(value) is int and value >= 0]
                 if len(valid) == len(values):
                     context_tokens = sum(valid, 0)
+        if (
+            model is None
+            and record["type"] == "assistant"
+            and not record.get("isSidechain")
+            and not failed
+            and isinstance(message, dict)
+            and isinstance(named := message.get("model"), str)
+            and named != SYNTHETIC_MODEL
+            and 0 < len(named) <= MODEL_ID_CHARS
+        ):
+            model = named
         content = message.get("content") if isinstance(message, dict) else None
         if not isinstance(content, list):
             continue
@@ -374,6 +392,7 @@ def parse_tail(raw: bytes, *, now: float | None = None) -> TailActivity:
         source,
         title,
         known,
+        model,
     )
 
 
@@ -717,4 +736,5 @@ def read_activity(paths: ActivityPaths, *, now: float) -> AgentActivity | None:
         question_source=parsed.question_source,
         question_title=parsed.question_title,
         questions_known=parsed.questions_known,
+        model=parsed.model,
     )

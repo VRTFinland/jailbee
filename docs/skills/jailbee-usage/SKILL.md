@@ -218,6 +218,11 @@ below-current-usage confirmation.
 The refresh cadence is not a per-window setting: it comes from the global
 config's `dashboard.refresh` and is shared by every dashboard through one
 on-demand state service.
+Each agent session that is not busy shows its prompt-cache state: nothing while warm, `⧗`
+(cooling: answer soon) or `❆` (cold: the cache is lost) after the pill or AI
+glyph, the exact age in the web tooltip and side panel. The TTL per model comes
+from `dashboard.prompt_cache_ttl` in `global.yaml` (defaults `claude-*` 5 min,
+`gpt-*` and `o[0-9]*` 30 min, else 5).
 The terminal dashboard includes known repositories with no containers by
 default; toggle **Show empty repos** to hide or restore all such groups, or hide
 an individual repository by prefix, in **Settings > Visibility** (its first row,
@@ -1129,10 +1134,10 @@ For disabled reasons, delivery status and auditing,
 see [web messaging](references/commands.md#web-dashboard).
 The filtered web front page hides empty repository groups and offers one quiet-count
 footer with **Show all**; repository pages retain local quiet-container expansion.
-For compact cards, maximized details, shared Card/Popup settings, and Claude
+For compact cards, the click-open side panel, shared Card/Panel settings, and Claude
 context meters, agent timelines and token totals/rate plots, read the
 [web dashboard reference](references/commands.md#web-dashboard). Context is on by
-default on both surfaces; timeline and tokens default to Popup only. Family cards
+default on both surfaces; timeline and tokens default to Panel only. Family cards
 use equal-size tiles under an orchestrator header, without terminal tree glyphs.
 The conversation title bar shows a live context-usage bar for the open session.
 The conversation menu includes policy-filtered container actions when enabled.

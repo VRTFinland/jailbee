@@ -32,16 +32,18 @@ import NotificationMark from "../components/ui/NotificationMark.vue"
 import NotificationRowControls from "../components/NotificationRowControls.vue"
 import ListRow from "../components/ui/ListRow.vue"
 import ContainerCard from "../components/ui/ContainerCard.vue"
+import SessionPill from "../components/ui/SessionPill.vue"
 import ContainerDetails from "../components/ui/ContainerDetails.vue"
 import ContextMeter from "../components/ui/ContextMeter.vue"
 import ContextBar from "../components/ui/ContextBar.vue"
+import HostBar from "../components/ui/HostBar.vue"
 import AnswerCard from "../components/ui/AnswerCard.vue"
 import AgentTimeline from "../components/ui/AgentTimeline.vue"
-import DetailsPopover from "../components/ui/DetailsPopover.vue"
-import type {ContainerDetailsView, MenuSection} from "../protocol"
+import ContainerPanel from "../components/ui/ContainerPanel.vue"
+import type {ContainerDetailsView, HostStatus, MenuSection} from "../protocol"
 import type {MenuEntry} from "../components/ui/menuTree"
 import RepoCounts from "../components/ui/RepoCounts.vue"
-import type {ContainerRow} from "../protocol"
+import type {CardExceptions, ContainerRow} from "../protocol"
 import StatusChip, {STATUS_NAMES} from "../components/ui/StatusChip.vue"
 import Switch from "../components/ui/Switch.vue"
 import {rowStatuses} from "../components/ui/status"
@@ -115,6 +117,14 @@ const selectedTheme = reactive<Record<string, string>>(Object.fromEntries(
 const ORCHESTRATOR_CHIPS = rowStatuses({state: "Running", phase: null, agent: "busy"})
 const CHILD_CHIPS = rowStatuses({state: "Running", phase: "job", agent: "waiting"})
 
+const EXCEPTIONS_SAMPLE: CardExceptions = {loose: true, loose_seconds_left: 7980, egress: ["pypi.org", "registry.npmjs.org", "crates.io"], mounts: [
+    {kind: "docs", letter: "D", attached: true, configured: true, seconds_left: 2520, level: "hour"},
+    {kind: "claude-config", letter: "C", attached: false, configured: true, seconds_left: null, level: "off"},
+    {kind: "npm", letter: "N", attached: true, configured: true, seconds_left: 300, level: "short"},
+    {kind: "kube", letter: "K", attached: true, configured: true, seconds_left: 7200, level: "hours"},
+    {kind: "gh", letter: "G", attached: true, configured: true, seconds_left: 18000, level: "long"},
+    {kind: "ssh-agent", letter: "S", attached: true, configured: false, seconds_left: null, level: "unbounded"},
+]}
 const CARD_SAMPLES: ContainerRow[] = ["waiting", "busy", "idle", "shell", "error:quota", null].map(agent => ({
     name: `sample-${agent ?? 'stopped'}`, agent, state: agent ? "Running" : "Stopped", phase: null,
     cells: [agent ?? "stopped"], depth: 0,
@@ -125,11 +135,22 @@ const CARD_SAMPLES: ContainerRow[] = ["waiting", "busy", "idle", "shell", "error
         context: agent ? {context_tokens: 143000, context_window: 200000, context_level: 'warn'} : null,
         sessions: agent ? [{agent: "agent", state: agent, activity_age_seconds: 120, context_tokens: 143000, context_window: 200000, context_level: 'warn'}] : [],
         cpu: {percent: agent === "busy" ? 90 : 42, limit_cores: null, load_level: agent === "busy" ? "hi" : "ok"},
-        memory: {used_bytes: 1073741824, limit_bytes: null, load_level: "mid"}, git: {ahead: 1, behind: null, target: agent === "waiting" ? "orchestrator" : "host", fallback: agent === "waiting", diff: "+12 -3", ref_label: agent === "waiting" ? "vs host branch main (orchestrator orch not running or not seen yet)" : "vs host branch main"}, pr: agent === "waiting" ? {number: 42, state: "draft"} : null, inbox_unread: agent === "waiting" ? 3 : 0, warnings: agent === "waiting" ? [{kind: "conflict", label: "Conflict"}, {kind: "failed_job", label: "Failed job"}] : [], network: agent === "waiting" ? "loose" : "strict"},
+        memory: {used_bytes: 1073741824, limit_bytes: null, load_level: "mid"}, git: {ahead: 1, behind: null, target: agent === "waiting" ? "orchestrator" : "host", fallback: agent === "waiting", diff: "+12 -3", ref_label: agent === "waiting" ? "vs host branch main (orchestrator orch not running or not seen yet)" : "vs host branch main"}, pr: agent === "waiting" ? {number: 42, state: "draft"} : null, inbox_unread: agent === "waiting" ? 3 : 0, warnings: agent === "waiting" ? [{kind: "conflict", label: "Conflict"}, {kind: "failed_job", label: "Failed job"}] : [], network: agent === "waiting" ? "loose" : "strict",
+        // The waiting sample deviates from its baseline in every way: the exception row with each mount level.
+        exceptions: agent === "waiting" ? EXCEPTIONS_SAMPLE : {loose: false, loose_seconds_left: null, mounts: [], egress: []}},
 }))
 
+// Several sessions on one card, listed out of order (the card sorts them), under a name too long for the title row.
+CARD_SAMPLES.push({...CARD_SAMPLES[0], name: "sample-sessions", agent: "waiting", orchestrator: false, child: null,
+    cells: ["experiment-very-long-container-name-that-does-not-fit-anywhere"],
+    card: {...CARD_SAMPLES[0].card!, pr: null, inbox_unread: 0, warnings: [], network: "strict", sessions: [
+        {agent: "claude", state: "idle", activity_age_seconds: 5400},
+        {agent: "claude", state: "busy", activity_age_seconds: 31},
+        {agent: "claude", state: "idle", activity_age_seconds: 240, recent_idle: true},
+        {agent: "claude", state: "waiting", activity_age_seconds: 360},
+    ]}})
+
 const detailOpen = reactive<Record<string, boolean>>({})
-const detailAnchors: Record<string, HTMLElement | null> = {}
 const DETAILS_SAMPLE: ContainerDetailsView = {
     name: 'sample-waiting', mode: 'clone', base_image: 'Ubuntu 24.04', uptime_seconds: 7200,
     card: {...CARD_SAMPLES[0].card!, cpu: {percent: 380, limit_cores: 4, load_level: 'hi'},
@@ -138,6 +159,13 @@ const DETAILS_SAMPLE: ContainerDetailsView = {
             {agent: 'agent', state: 'busy', activity_age_seconds: 10, latest_task: 'Run targeted tests', context_tokens: 310000, context_window: 1000000, context_level: 'high'}]},
     history: [0, 20, 40, 60, 80].map((second, i) => ({at: new Date(Date.UTC(2026, 10, 27, 12, 0, second)).toISOString(), agent_state: ["busy", "waiting", null, "error", "idle"][i], fresh_tokens: [100000, 120000, null, 150000, 180000][i], fresh_token_delta: [null, 20000, null, null, 30000][i], cpu_percent: [80, 160, null, 320, 380][i], memory_bytes: [536870912, 805306368, null, 1073741824, 1073741824][i]})),
 }
+const HOST_SAMPLE: HostStatus = {segments: [
+    {kind: 'mem', label: 'Mem', text: '14.0G/16.0G', short: '88%', fraction: 0.875, level: 'warn'},
+    {kind: 'swap', label: 'Swap', text: '1.0G/4.0G', short: '25%', fraction: 0.25, level: 'ok'},
+    {kind: 'load', label: 'Load', text: '9.20 / 8 CPU', short: '9.20', fraction: null, level: 'crit'},
+    {kind: 'pool', label: 'Pool', text: '45.0G/100.0G', short: '45%', fraction: 0.45, level: 'ok'},
+    {kind: 'root', label: '/', text: '195.0G/200.0G', short: '98%', fraction: 0.975, level: 'crit'},
+]}
 const EMPTY_DETAILS: ContainerDetailsView = {...DETAILS_SAMPLE, name: 'sample-stopped', base_image: null, uptime_seconds: null,
     card: {...DETAILS_SAMPLE.card, fresh_tokens: null, cache_read_tokens: null, sessions: [], cpu: {percent: null, limit_cores: null, load_level: 'ok'},
         memory: {used_bytes: null, limit_bytes: null, load_level: 'ok'}, git: {ahead: null, behind: null}, pr: null, inbox_unread: null, warnings: [], network: null}, history: []}
@@ -394,19 +422,30 @@ function typeStyle(token: string): Record<string, string> {
                     </div>
 
                     <div class="group">
+                        <h3 class="group-title">Session pills</h3>
+                        <div class="samples">
+                            <SessionPill v-for="state in ['waiting', 'error:quota', 'busy', 'shell', 'idle']" :key="state" :state="state" :age="125" agent="claude" />
+                            <SessionPill state="idle" :age="240" recent-idle agent="claude" />
+                            <SessionPill state="mystery" :age="null" />
+                            <SessionPill state="waiting" :age="360" cache="cooling" :cache-age="252" agent="claude" />
+                            <SessionPill state="idle" :age="2400" cache="cold" :cache-age="2400" agent="claude" />
+                        </div>
+                    </div>
+
+                    <div class="group">
                         <h3 class="group-title">Page summary</h3>
                         <RepoCounts :waiting="2" :working="3" :error="1" />
                     </div>
 
                     <div class="group">
                         <h3 class="group-title">Container cards</h3>
-                        <ul class="rows"><ContainerCard v-for="sample in CARD_SAMPLES" :key="sample.name" :row="sample" :details="cardDetails(sample)" :child-marker="!!sample.child" /></ul>
+                        <ul class="rows"><ContainerCard v-for="sample in CARD_SAMPLES" :key="sample.name" :row="{...sample, name: `${sample.name}-${palette.id}-${theme.id}-${profile.id}`}" :details="cardDetails(sample)" :child-marker="!!sample.child" /></ul>
                     </div>
 
                     <div class="group">
                         <h3 class="group-title">Container details</h3>
-                        <span :ref="el => detailAnchors[`${palette.id}-${theme.id}-${profile.id}`] = el as HTMLElement"><Button variant="tonal" @click="detailOpen[`${palette.id}-${theme.id}-${profile.id}`] = true">Show pinned details</Button></span>
-                        <DetailsPopover v-model:open="detailOpen[`${palette.id}-${theme.id}-${profile.id}`]" :anchor="detailAnchors[`${palette.id}-${theme.id}-${profile.id}`] ?? null" :pinned="true" title="Pinned container details"><ContainerDetails :details="DETAILS_SAMPLE" /></DetailsPopover>
+                        <Button variant="tonal" @click="detailOpen[`${palette.id}-${theme.id}-${profile.id}`] = true">Open side panel</Button>
+                        <ContainerPanel v-model:open="detailOpen[`${palette.id}-${theme.id}-${profile.id}`]" name="sample-waiting" title="Container side panel" :details="DETAILS_SAMPLE" />
                         <Dialog title="Container sheet details" placement="sheet" close-label="Close container details">
                             <template #trigger><Button variant="tonal">Open details sheet</Button></template>
                             <ContainerDetails :details="DETAILS_SAMPLE" />
@@ -420,6 +459,12 @@ function typeStyle(token: string): Record<string, string> {
                         <ContextMeter :context="{context_tokens: 160000, context_window: null, context_level: 'warn'}" />
                         <ContextMeter :context="{context_tokens: 320000, context_window: null, context_level: 'high'}" />
                         <AgentTimeline :samples="[{at: '2026-11-27T12:00:00Z', agent_state: 'busy'}, {at: '2026-11-27T12:00:10Z', agent_state: 'waiting'}, {at: '2026-11-27T12:00:20Z', agent_state: 'idle'}, {at: '2026-11-27T12:00:30Z', agent_state: 'shell'}, {at: '2026-11-27T12:00:40Z', agent_state: 'error'}, {at: '2026-11-27T12:00:50Z', agent_state: null}]" />
+                    </div>
+
+                    <div class="group">
+                        <h3 class="group-title">Host bar</h3>
+                        <HostBar :host="HOST_SAMPLE" />
+                        <HostBar :host="{segments: HOST_SAMPLE.segments.filter(segment => segment.kind !== 'swap')}" />
                     </div>
 
                     <div class="group">
@@ -466,6 +511,12 @@ function typeStyle(token: string): Record<string, string> {
                                     :to="{name: 'gallery', query: {row: 'dev-ork'}}">dev-ork</router-link> · running</p>
                                 <template #trailing>
                                     <StatusChip v-for="chip in CHILD_CHIPS" :key="chip.status" v-bind="chip" />
+                                </template>
+                            </ListRow>
+                            <ListRow one-line title="A long container name cut short so its trailing chips and menu stay on the same line" secondary="One line: ellipsis title, trailing at most half the row">
+                                <template #trailing>
+                                    <StatusChip status="stopped" />
+                                    <IconButton icon="menu" label="Actions for the long row" />
                                 </template>
                             </ListRow>
                         </ul>

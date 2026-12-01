@@ -4,6 +4,7 @@ import ContainerFilter from "../components/ContainerFilter.vue"
 import IconButton from "../components/ui/IconButton.vue"
 import {computed, ref} from "vue"
 import RepoList from "../components/RepoList.vue"
+import HostBar from "../components/ui/HostBar.vue"
 import PageNav from "../components/PageNav.vue"
 import {usePager} from "../composables/usePager"
 import {useSlowView} from "../composables/useSlowView"
@@ -37,7 +38,10 @@ const connected = computed(() => dashboard?.state.connected ?? false)
 
             <main>
                 <p v-if="view === null" class="muted">Waiting for the first update…</p>
-                <RepoList v-else :view="view" :show-filter-notice="false" />
+                <template v-else>
+                    <HostBar v-if="view.host" :host="view.host" />
+                    <RepoList :view="view" :show-filter-notice="false" />
+                </template>
             </main>
             <PageNav :pager="pager" />
         </div>
@@ -45,8 +49,8 @@ const connected = computed(() => dashboard?.state.connected ?? false)
 </template>
 
 <style scoped>
+/* No content cap: the card grid fills the width, inside the page gutters. */
 .page {
-    max-width: 48rem;
     margin: 0 auto;
     padding: var(--md-space-16);
 }

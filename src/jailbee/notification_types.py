@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Literal, get_args
 
 NotificationType = Literal[
-    "waiting", "questions", "child", "action_failed", "action_succeeded", "agent"
+    "waiting", "questions", "child", "action_failed", "action_succeeded", "agent", "cache_cooling"
 ]
 NOTIFICATION_TYPES: tuple[NotificationType, ...] = get_args(NotificationType)
 
@@ -20,7 +20,10 @@ DEFAULT_NOTIFICATION_TYPES: tuple[NotificationType, ...] = (
     "action_failed",
     "agent",
 )
-"""Enabled unless a device or the host config says otherwise; successful actions are opt-in."""
+"""Enabled unless a device or the host config says otherwise.
+
+Successful actions and cache cooling are opt-in.
+"""
 
 ONE_SHOT_TYPES: frozenset[NotificationType] = frozenset(
     {"agent", "child", "action_succeeded", "action_failed"}

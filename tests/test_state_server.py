@@ -418,3 +418,19 @@ def test_run_service_replaces_a_stale_socket(runtime_dir, mocker):
     assert run_service(mocker.Mock()) == 0
     assert bound == [False]  # unlinked before serving
     assert not paths.socket_path().exists()
+
+
+def test_run_service_hands_the_configured_prompt_cache_ttl_rows_to_the_gatherer(
+    runtime_dir, mocker
+):
+    from jailbee.global_config import DashboardConfig, PromptCacheTtl
+    from jailbee.state_service import gatherer
+
+    rows = [PromptCacheTtl(match="claude-opus-*", minutes=60)]
+    cfg = GlobalConfig(dashboard=DashboardConfig(prompt_cache_ttl=rows))
+    mocker.patch("jailbee.dashboard.model.global_config_or_defaults", return_value=cfg)
+    mocker.patch.object(StateServer, "serve", mocker.AsyncMock())
+    built = mocker.patch.object(gatherer, "Gatherer", wraps=gatherer.Gatherer)
+    assert run_service(mocker.Mock()) == 0
+    built.assert_called_once()
+    assert built.call_args.kwargs["cache_ttl"] == rows

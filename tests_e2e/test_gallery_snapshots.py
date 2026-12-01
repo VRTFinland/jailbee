@@ -422,9 +422,9 @@ def test_overlay_capture_matches_visible_portal_after_long_gallery_scroll(
             assert actual.tobytes() == expected.tobytes()
 
 
-@pytest.mark.parametrize(("width", "interaction"), [(1280, "hover"), (1280, "pin"), (390, "pin")])
-def test_group_capture_clears_container_details(
-    logged_in: Page, width: int, interaction: str, output_path: str
+@pytest.mark.parametrize("width", [1280, 390])
+def test_group_capture_clears_the_container_side_panel(
+    logged_in: Page, width: int, output_path: str
 ) -> None:
     page = logged_in
     page.set_viewport_size({"width": width, "height": 844})
@@ -444,11 +444,11 @@ def test_group_capture_clears_container_details(
     group = panel.locator(".group").filter(
         has=page.get_by_role("heading", name="Container cards", exact=True)
     )
-    ring = group.get_by_role("button", name="Show details for busy", exact=True)
-    if interaction == "hover":
-        ring.hover()
-    else:
-        ring.click()
+    link = group.get_by_role("link", name="busy", exact=True)
+    link.hover()
+    page.wait_for_timeout(1000)
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    link.click()
     expect(page.get_by_role("dialog", name="busy", exact=True)).to_be_visible()
     assert_image_matches(
         capture_group(page, group),
@@ -458,4 +458,4 @@ def test_group_capture_clears_container_details(
         output=Path(output_path) / "container-cards",
     )
     expect(page.get_by_role("dialog")).not_to_be_visible()
-    expect(ring).to_have_attribute("aria-expanded", "false")
+    expect(page).not_to_have_url(re.compile(r"details="))

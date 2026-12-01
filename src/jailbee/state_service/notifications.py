@@ -7,6 +7,7 @@ from collections.abc import Iterable
 from dataclasses import replace
 from datetime import datetime, timedelta
 
+from jailbee.dashboard.prompt_cache import session_cache
 from jailbee.notification_types import ONE_SHOT_TYPES
 from jailbee.state_service.protocol import Snapshot, UserNotification
 
@@ -53,6 +54,10 @@ class NotificationProducer:
         # Question sets whose container instance the last gathers did not list:
         # when the absence began and how many gathers in a row missed it.
         self._absent: dict[str, tuple[datetime, int]] = {}
+        # Per session identity, the last event of its last ended cooling episode:
+        # an ended episode leaves no record (it would only fill the resolved
+        # history), so this keeps it from being published again.
+        self._cooled: dict[tuple[str, ...], str] = {}
 
     def ingest(self, entry: UserNotification) -> bool:
         """Consume a host-validated spool entry without duplicating waiting notices."""
@@ -96,6 +101,12 @@ class NotificationProducer:
             live.remove(entry)
         for entry in live[: max(0, len(live) - MAX_UNRESOLVED_ONE_SHOT)]:
             del self.entries[entry.key]
+
+    def _end_cooling(self, key: str) -> None:
+        """Drop a cooling episode's notice, remembering the episode as ended."""
+        del self.entries[key]
+        parts = json.loads(key)
+        self._cooled[tuple(parts[1:-1])] = parts[-1]
 
     def resolve(self, key: str) -> bool:
         held = self.entries.get(key)
@@ -145,6 +156,8 @@ class NotificationProducer:
         # Question sets a session shows now: their discard record stays while
         # it does, or the next gather would republish a dismissed set.
         shown_questions: set[str] = set()
+        cooling: set[str] = set()
+        seen_sessions: set[tuple[str, ...]] = set()
         changed = False
         self._pending_hooks = {
             key: pending
@@ -165,6 +178,7 @@ class NotificationProducer:
                             session.session_id,
                         )
                         waiting_key = source_key("waiting", *identity)
+                        seen_sessions.add(identity)
                         self._session_keys[
                             (
                                 container.name,
@@ -203,6 +217,29 @@ class NotificationProducer:
                                     body=self._hook_bodies.get(key, session.latest_task),
                                 )
                             )
+                        reading = session_cache(session, snapshot.gathered_at)
+                        if (
+                            session.state in ("waiting", "idle")
+                            and reading is not None
+                            and reading.state == "cooling"
+                        ):
+                            # One notice per episode: the last event names it, so a
+                            # resolved one is final and a new turn starts a new one.
+                            episode = reading.last_event_at.isoformat()
+                            key = source_key("cache_cooling", *identity, episode)
+                            cooling.add(key)
+                            if key not in self.entries and self._cooled.get(identity) != episode:
+                                changed |= self.publish(
+                                    replace(
+                                        template,
+                                        key=key,
+                                        type="cache_cooling",
+                                        title=(
+                                            f"{container.name}: session {session.session_id} "
+                                            "prompt cache is cooling"
+                                        ),
+                                    )
+                                )
                         if session.questions_known:
                             key = source_key("questions", *identity, session.question_source or "")
                             for held in list(self.entries.values()):
@@ -235,6 +272,16 @@ class NotificationProducer:
         for key, entry in list(self.entries.items()):
             if entry.type == "waiting" and key not in active:
                 changed |= self.resolve(key)
+            elif entry.type == "cache_cooling" and key not in cooling:
+                # A dismissed episode stays (resolved) while it cools: that
+                # record keeps it dismissed across a service restart.
+                self._end_cooling(key)
+                changed = True
+        self._cooled = {
+            identity: episode
+            for identity, episode in self._cooled.items()
+            if identity in seen_sessions
+        }
         changed |= self._drop_orphan_questions(snapshot)
         cutoff = snapshot.gathered_at - MAX_RESOLVED_AGE
         for key, entry in list(self.entries.items()):
@@ -245,7 +292,9 @@ class NotificationProducer:
             (
                 entry
                 for entry in self.entries.values()
-                if entry.resolved and entry.key not in shown_questions
+                if entry.resolved
+                and entry.key not in shown_questions
+                and entry.type != "cache_cooling"
             ),
             key=lambda entry: entry.created_at,
             reverse=True,

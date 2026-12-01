@@ -202,6 +202,17 @@ class TerminalNotificationConfig(BaseModel):
     )
 
 
+class PromptCacheTtl(BaseModel):
+    """One model-id glob and the prompt-cache TTL of the models it matches."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    match: str = Field(
+        min_length=1,
+        description="Shell-style glob matched against the session's model id, e.g. `claude-*`.",
+    )
+    minutes: float = Field(gt=0, description="Prompt-cache lifetime of a matching model.")
+
+
 class DashboardConfig(BaseModel):
     """Host-wide dashboard settings. Columns live in each dashboard's own settings."""
 
@@ -217,6 +228,18 @@ class DashboardConfig(BaseModel):
         default_factory=TerminalNotificationConfig,
         description=(
             "Host-global terminal dashboard notifications; editable in Settings > Notifications."
+        ),
+    )
+    prompt_cache_ttl: list[PromptCacheTtl] = Field(
+        default_factory=list,
+        description=(
+            "Prompt-cache TTL per model, for the cooling/cold cache marker on each agent "
+            "session (web and terminal dashboards). Rows are tried in order before the "
+            "built-in ones (`claude-*` 5 min, `gpt-*` and `o[0-9]*` 30 min); the first glob "
+            "matching the session's model id wins, and an unmatched or unknown model gets "
+            "5 min. The marker turns cooling at 80 % of the TTL and cold at 100 %. Read "
+            "when the state service starts: close every dashboard, including web dashboard "
+            "tabs, and wait about a minute for it to exit to apply a change."
         ),
     )
     mouse: bool = Field(

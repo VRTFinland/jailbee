@@ -1,23 +1,22 @@
 <script setup lang="ts">
-import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from "vue"
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from "vue"
 import type {CardGit, ContainerCardData, ContainerRow, ContainerDetailsView, SyncTargetKind} from "../../protocol"
 import {useDashboard} from "../../dashboard"
 import {useRoute, useRouter} from "vue-router"
-import Button from "./Button.vue"
-import DetailsPopover from "./DetailsPopover.vue"
-import Dialog from "./Dialog.vue"
-import ContainerDetails from "./ContainerDetails.vue"
-import ResourceSparkline from "./ResourceSparkline.vue"
+import ContainerPanel from "./ContainerPanel.vue"
+import Menu, {type MenuItem} from "./Menu.vue"
 import AgentTimeline from "./AgentTimeline.vue"
 import {compactNumber, contextLabel, contextPercent} from "./context"
 import ContainerActions from "../ContainerActions.vue"
 import ListRow from "./ListRow.vue"
 import Icon from "./Icon.vue"
 import StatusChip from "./StatusChip.vue"
-import {agentStatus, cardStatus, listStatuses} from "./status"
+import SessionPill from "./SessionPill.vue"
+import {fitPills, narrowCard, sessionLabel, sessionsTooltip} from "./pillFit"
+import {agentStatus, containerStatus, sortSessions} from "./status"
+import {compactLeft, hasExceptions, looseLabel, mountLabel} from "./exceptions"
 import type {IconName} from "./material-symbols/paths"
 
-const HOVER_OPEN_DELAY_MS = 800
 const SYNC_ICONS: Record<SyncTargetKind, IconName> = {host: "call-split", orchestrator: "hub", pr: "merge"}
 
 /** What a card's sync slot shows: the sync target's counts, or the host branch's. */
@@ -38,16 +37,19 @@ function syncLabel(sync: SyncView): string {
  * fields is selected, and order and widths never change.
  */
 const SLOTS = [
-    {name: "agent", fields: ["agent", "context"], width: "6.5rem"},
+    {name: "context", fields: ["context"], width: "6.5rem"},
     {name: "tokens", fields: ["tokens"], width: "4.5rem"},
     {name: "resources", fields: ["cpu", "memory"], width: "10.5rem"},
     {name: "sync", fields: ["git"], width: "7.5rem"},
-    {name: "pr", fields: ["pr"], width: "4.5rem"},
     {name: "attention", fields: ["inbox", "warnings", "network"], width: "minmax(4rem,1fr)"},
 ] as const
 type SlotName = typeof SLOTS[number]["name"]
 
-const props = defineProps<{row: ContainerRow; context?: boolean; details?: ContainerDetailsView; selectionEnabled?: boolean; selecting?: boolean; selected?: boolean
+type CardSession = ContainerCardData["sessions"][number]
+
+const props = defineProps<{row: ContainerRow; context?: boolean
+    /** The repository prefix, which session links need. */
+    prefix?: string; details?: ContainerDetailsView; selectionEnabled?: boolean; selecting?: boolean; selected?: boolean
     /** Mark the card as a child whose orchestrator is not listed beside it. */
     childMarker?: boolean}>()
 const emit = defineEmits<{select: [gesture: {shiftKey: boolean; ctrlKey: boolean}]}>()
@@ -68,14 +70,11 @@ function beginPress(event: PointerEvent) {
     suppressClick = false
     if (!props.selectionEnabled || event.button !== 0) return
     const target = event.target as HTMLElement
-    if (target.closest('button, input, a') && !target.closest('.list-row-link, .ring')) return
+    if (target.closest('button, input, a') && !target.closest('.list-row-link')) return
     cancelPress()
-    clearTimer()
-    if (event.pointerType === 'touch') open.value = false
     pressStart = {x: event.clientX, y: event.clientY}
     pressTimer = setTimeout(() => {
         suppressClick = true
-        open.value = false
         actionOpen.value = false
         emit('select', {shiftKey: false, ctrlKey: false})
     }, 550)
@@ -83,7 +82,7 @@ function beginPress(event: PointerEvent) {
 function movePress(event: PointerEvent) {
     if (pressStart && Math.hypot(event.clientX - pressStart.x, event.clientY - pressStart.y) > 10) cancelPress()
 }
-watch(() => props.selecting, selecting => { if (selecting) { open.value = false; actionOpen.value = false; clearTimer() } })
+watch(() => props.selecting, selecting => { if (selecting) actionOpen.value = false })
 onBeforeUnmount(cancelPress)
 const descriptionId = useId()
 const dashboard = useDashboard()
@@ -99,10 +98,9 @@ const slotColumns = computed(() => visibleSlots.value.map(slot => slot.width).jo
 const sync = computed(() => props.row.card ? syncView(props.row.card.git, dashboard?.state.cardSettings?.sync ?? "target") : null)
 function filled(name: SlotName, card: ContainerCardData): boolean {
     switch (name) {
-        case "agent": return shows("agent") && card.sessions.length > 0 || shows("context") && !!card.context
+        case "context": return !!card.context
         case "tokens": return card.fresh_tokens != null
-        case "pr": return !!card.pr
-        case "attention": return shows("inbox") && !!card.inbox_unread || shows("warnings") && !!card.warnings?.length || shows("network") && card.network === "loose"
+        case "attention": return shows("inbox") && !!card.inbox_unread || shows("warnings") && !!card.warnings?.length
         default: return true
     }
 }
@@ -113,121 +111,92 @@ function contextMenu(event: MouseEvent) {
     event.preventDefault()
     actionOpen.value = true
 }
-const ring = ref<HTMLElement | null>(null)
-const open = ref(false)
-const pinned = ref(false)
-const sheet = ref(false)
-const maximized = computed(() => route.query.details === props.row.name)
-let pushedMaximize = false
-let wasSheet = false
-function maximize() {
-    clearTimer()
-    pinned.value = true
-    wasSheet = sheet.value
-    pushedMaximize = true
-    void router.push({query: {...route.query, details: props.row.name}, hash: route.hash})
-}
-function restore() {
-    if (pushedMaximize) { pushedMaximize = false; router.back() }
-    else {
-        const query = {...route.query}
-        delete query.details
-        void router.replace({query, hash: route.hash})
-    }
-}
 let pointerType: string | undefined
-let restoringFocus = false
-let openedBy: 'hover' | 'focus' = 'hover'
-let inRow = false
-let inPopup = false
-const popupFields = computed(() => {
-    const prefs = dashboard?.state.cardSettings
-    return prefs?.popup ?? (prefs?.fields.length ? prefs.fields.filter(field => field.popup_default !== false).map(field => field.name) : null)
-})
-let popupElement: HTMLElement | null = null
-function coarse() { return typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches }
-function focus(event: FocusEvent) {
-    if (!props.selecting && !restoringFocus && !coarse() && pointerType !== 'touch' && !(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node) && !open.value) { openedBy = 'focus'; show() }
-}
 function pointer(event: PointerEvent) { pointerType = event.pointerType }
-function restoreFocus(event?: Event) {
-    event?.preventDefault()
-    restoringFocus = true
-    ring.value?.focus()
-    void nextTick(() => { restoringFocus = false; pointerType = undefined })
+/** The side panel (#200) is open while the route names this container. */
+function withoutPanel() {
+    const {details: _details, section: _section, ...query} = route.query
+    return query
 }
-const details = ref<ContainerDetailsView | null>(null)
-const error = ref<string | null>(null)
-let timer: ReturnType<typeof setTimeout> | undefined
-let cancel: (() => void) | undefined
-function clearTimer() { if (timer) clearTimeout(timer); timer = undefined }
-function request() {
-    cancel?.()
-    if (props.details) {
-        details.value = props.details
-        return
-    }
-    cancel = dashboard?.containerDetails(props.row.name, (value, message) => {
-        if (!open.value) return
-        details.value = value
-        error.value = message ?? null
-    })
-}
-function show() { clearTimer(); sheet.value = false; open.value = true }
-let hoverArmed = false
-function enter() {
-    inRow = true
-    hoverArmed = false
-    clearTimer()
-}
-// Hover intent needs real pointer movement: a card laid out under a resting
-// pointer (after a navigation, say) only receives boundary events.
-function hoverMove(event: PointerEvent) {
-    movePress(event)
-    if (!inRow || hoverArmed || open.value || props.selecting) return
-    if (event.pointerType === 'touch' || (typeof matchMedia !== 'undefined' && !matchMedia('(pointer: fine)').matches)) return
-    hoverArmed = true
-    timer = setTimeout(() => { openedBy = 'hover'; show() }, HOVER_OPEN_DELAY_MS)
-}
-function leave() {
-    clearTimer()
-    if (!pinned.value && openedBy === 'hover') timer = setTimeout(() => {
-        if (!inRow && !inPopup) open.value = false
-    }, 250)
-}
-function rowLeave() { cancelPress(); inRow = false; leave() }
-function popupEnter(element: HTMLElement) { popupElement = element; inPopup = true; clearTimer() }
-function popupLeave() { inPopup = false; leave() }
-function focusLeave(event: FocusEvent) {
-    const target = event.relatedTarget as Node | null
-    if (!pinned.value && openedBy === 'focus' && !ring.value?.closest('li')?.contains(target) && !popupElement?.contains(target)) open.value = false
-}
-function pin() { clearTimer(); if (pinned.value) { open.value = false; pinned.value = false } else { sheet.value = coarse(); pinned.value = true; open.value = true }; pointerType = undefined }
-watch(open, value => {
-    clearTimer()
-    if (value) { error.value = null; request() }
-    else { if (popupElement?.contains(document.activeElement)) restoreFocus(); pinned.value = false; inPopup = false; popupElement = null; cancel?.(); cancel = undefined; details.value = null; error.value = null }
+const panelRoute = computed(() => ({query: {...withoutPanel(), details: props.row.name}, hash: route.hash}))
+/** The panel opened at one of its sections (the exception row's links). */
+function sectionRoute(section: string) { return {query: {...withoutPanel(), details: props.row.name, section}, hash: route.hash} }
+const panelSection = computed(() => panelOpen.value && typeof route.query.section === "string" ? route.query.section : undefined)
+/** The baseline deviations, only when there is one (#200). */
+const exceptions = computed(() => hasExceptions(props.row.card?.exceptions) ? props.row.card!.exceptions! : null)
+const attachedMounts = computed(() => exceptions.value?.mounts.some(m => m.attached) ?? false)
+const panelOpen = computed({
+    get: () => route.query.details === props.row.name,
+    set: value => { if (!value) closePanel() },
 })
-watch(maximized, value => {
-    if (value) { clearTimer(); sheet.value = false; pinned.value = true; open.value = true }
-    else { pushedMaximize = false; if (wasSheet) { sheet.value = true; wasSheet = false } }
-}, {immediate: true})
-watch(() => dashboard?.state.view, () => { if (open.value) request() })
-watch(() => dashboard?.state.connected, () => { if (open.value) request() })
-onBeforeUnmount(() => { clearTimer(); cancel?.() })
+function closePanel() {
+    const target = {query: withoutPanel(), hash: route.hash}
+    // Opened by a card click: going back closes it without a stale entry.
+    if (router.options.history.state.back === router.resolve(target).fullPath) router.back()
+    else void router.replace(target)
+}
+function restoreFocus(event: Event) {
+    const anchor = rowEl.value?.$el.querySelector<HTMLElement>(".list-row-link")
+    if (!anchor) return
+    event.preventDefault()
+    anchor.focus({preventScroll: true})
+}
+function sessionRoute(session: CardSession) {
+    return props.prefix && session.session_id ? {name: "session", params: {prefix: props.prefix, agent: session.agent, sessionId: session.session_id}} : null
+}
+const foldedItems = computed<MenuItem[]>(() => sessions.value.flatMap((session, index) => shownPills.value !== null && index >= shownPills.value
+    ? [{value: String(index), label: sessionLabel(session), ...(sessionRoute(session) ? {} : {disabled: true})}] : []))
+function openSession(value: string) {
+    const target = sessions.value[Number(value)]
+    const location = target && sessionRoute(target)
+    if (location) void router.push(location)
+}
 const loadWords = {ok: "normal load", mid: "moderate load", hi: "high load"} as const
 const cpuLoad = computed(() => props.row.card?.cpu.percent === null ? "load unavailable" : loadWords[props.row.card?.cpu.load_level ?? "ok"])
 const memoryLoad = computed(() => props.row.card?.memory.used_bytes === null ? "load unavailable" : loadWords[props.row.card?.memory.load_level ?? "ok"])
-const state = computed(() => cardStatus(props.row))
-const chips = computed(() => listStatuses(props.row).filter(chip =>
-    (chip.status !== 'failed' || shows('warnings')) && (chip.status !== state.value.status || chip.emphasis)))
-const icons: Record<string, IconName> = {waiting: "waiting", busy: "working", idle: "idle", shell: "job", error: "error", running: "running", frozen: "idle", stopped: "stopped", booting: "booting", autostart: "autostart", job: "job", failed: "failure"}
-const ages = computed(() => (props.row.card?.sessions ?? []).filter(s => agentStatus(s.state)?.status === state.value.status).map(s => s.activity_age_seconds).filter((age): age is number => age !== null))
-const age = computed(() => {
-    if (!ages.value.length) return null
-    const seconds = Math.max(0, Math.min(...ages.value))
-    return seconds < 60 ? `${Math.floor(seconds)}s` : seconds < 3600 ? `${Math.floor(seconds / 60)}m` : seconds < 86400 ? `${Math.floor(seconds / 3600)}h` : `${Math.floor(seconds / 86400)}d`
+/** The PR link's target, derived from the repository slug the server sends; null without one. */
+const prUrl = computed(() => {
+    const pr = props.row.card?.pr
+    return pr?.slug ? `https://github.com/${pr.slug}/pull/${pr.number}` : null
 })
+/** The container's own phase, only when it is not plainly Running. A failed
+ * job's phase follows the warnings field, like its warning. */
+const phase = computed(() => {
+    if (!props.row.phase && props.row.state === "Running") return null
+    const status = containerStatus(props.row)
+    return status.status === "failed" && !shows("warnings") ? null : status
+})
+const sessions = computed(() => shows("agent") ? sortSessions(props.row.card?.sessions ?? []) : [])
+/** Pills kept on the title row; the rest fold into the "+N" chip (#200). Null
+ * until measured, and while there is no layout, every pill shows. */
+const shownPills = ref<number | null>(null)
+const rowEl = ref<{$el: HTMLElement} | null>(null)
+const pillsEl = ref<HTMLElement | null>(null)
+const statusesEl = ref<HTMLElement | null>(null)
+const folded = computed(() => shownPills.value === null ? 0 : Math.max(0, sessions.value.length - shownPills.value))
+const moreTooltip = computed(() => sessionsTooltip(sessions.value))
+function fitSessions() {
+    const row = rowEl.value?.$el, pills = pillsEl.value, statuses = statusesEl.value
+    if (!row || !pills || !statuses) return
+    const style = getComputedStyle(row)
+    const inner = row.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+    if (!(inner > 0)) { shownPills.value = null; return }
+    const widths = [...pills.querySelectorAll<HTMLElement>(".session-pill")].map(pill => pill.offsetWidth)
+    const chip = pills.querySelector<HTMLElement>("[data-pill-more]")?.offsetWidth ?? 0
+    const phaseEl = pills.querySelector<HTMLElement>(".phase")
+    const actions = statuses.lastElementChild as HTMLElement | null
+    const gap = parseFloat(getComputedStyle(pills).columnGap) || 0
+    const outer = parseFloat(getComputedStyle(statuses).columnGap) || 0
+    const budget = inner / 2 - (actions?.offsetWidth ?? 0) - outer - (phaseEl ? phaseEl.offsetWidth + gap : 0)
+    shownPills.value = fitPills({widths, gap, chip, budget, narrow: narrowCard(row.offsetWidth)})
+}
+let observer: ResizeObserver | undefined
+onMounted(() => {
+    fitSessions()
+    if (typeof ResizeObserver !== "undefined" && rowEl.value) { observer = new ResizeObserver(fitSessions); observer.observe(rowEl.value.$el) }
+})
+onBeforeUnmount(() => observer?.disconnect())
+watch(sessions, () => nextTick(fitSessions), {flush: "post"})
 function bytes(value: number | null): string {
     if (value === null) return "?"
     if (value < 1024) return `${value} B`
@@ -240,57 +209,67 @@ function bytes(value: number | null): string {
 </script>
 
 <template>
-    <ListRow :selected="selected" @click.capture="selectClick" @pointerdown.capture="beginPress" @pointermove="hoverMove" @pointerup="cancelPress" @pointercancel="cancelPress" @contextmenu="contextMenu" wrap :to="{name: 'container', params: {name: row.name}}" :link-label="row.cells[0]" :link-description="descriptionId" :context="false"
-        class="row" :class="{nested: row.depth > 0}" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
+    <ListRow ref="rowEl" :selected="selected" @click.capture="selectClick" @pointerdown.capture="beginPress" @pointermove="movePress" @pointerup="cancelPress" @pointercancel="cancelPress" @contextmenu="contextMenu" one-line :to="panelRoute" :link-label="row.cells[0]" :link-description="descriptionId" :context="false"
+        class="row" :class="{nested: row.depth > 0, orchestrator: row.orchestrator}" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
         :data-timeline="row.card && shows('agent_timeline') || undefined" :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
-        @pointerenter="enter" @pointerleave="rowLeave" @pointerdown="pointer" @focusout="focusLeave">
-        <template #leading><button ref="ring" type="button" class="ring ui-focus-ring" :data-ring-status="state.status" :aria-label="`Show details for ${row.cells[0]}`" :aria-expanded="open" :aria-pressed="pinned" aria-haspopup="dialog" @focus="focus" @click.stop="pin"><Icon :name="icons[state.status] ?? 'question'" size="small" /></button></template>
-        <template #title><span class="heading"><span v-if="row.orchestrator" class="role" data-role-icon role="img" aria-label="Orchestrator" title="Orchestrator"><Icon name="hub" size="small" /></span><span v-else-if="childMarker && row.child" class="role" data-role-icon role="img" :aria-label="`Child of ${row.child.orchestrator_short_name}`" :title="`Child of ${row.child.orchestrator_short_name}`"><Icon name="child" size="small" /></span><span class="name" :title="row.cells[0]">{{ row.cells[0] }}</span><StatusChip :id="descriptionId" class="age" plain :status="state.status"><span class="state-word">{{ state.label }}</span><span v-if="shows('agent') && age" :aria-label="`Latest activity ${age} ago`"> · {{ age }}</span></StatusChip></span></template>
-        <template #trailing><div class="statuses"><StatusChip v-for="(chip, index) in chips" :key="index" v-bind="chip" /><ContainerActions :name="row.name" v-model:open="actionOpen" /></div></template>
-        <div v-if="row.card && visibleSlots.length" class="metrics">
-            <div class="slots" :style="{'--slot-columns': slotColumns}">
+        :data-panel-open="panelOpen || undefined" @pointerleave="cancelPress" @pointerdown="pointer">
+        <template #title><span class="heading"><span v-if="row.orchestrator" class="role helm" data-role-icon role="img" aria-label="Orchestrator" title="Orchestrator">⎈</span><span v-else-if="childMarker && row.child" class="role" data-role-icon role="img" :aria-label="`Child of ${row.child.orchestrator_short_name}`" :title="`Child of ${row.child.orchestrator_short_name}`"><Icon name="child" size="small" /></span><span class="name" :title="row.cells[0]">{{ row.cells[0] }}</span></span></template>
+        <template #trailing><div ref="statusesEl" class="statuses"><span :id="descriptionId" ref="pillsEl" class="pills"><StatusChip v-if="phase" class="phase" v-bind="phase" /><template v-for="(session, index) in sessions" :key="session.session_id ?? index"><router-link v-if="sessionRoute(session)" :to="sessionRoute(session)!" class="pill-link ui-focus-ring" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" :tabindex="shownPills !== null && index >= shownPills ? -1 : undefined"><SessionPill :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" :cache="session.cache_state" :cache-age="session.cache_age_seconds" /></router-link><SessionPill v-else :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" :cache="session.cache_state" :cache-age="session.cache_age_seconds" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" /></template><Menu v-if="sessions.length > 1" class="pill-more-menu" :data-folded="!folded || undefined" :label="`More sessions in ${row.cells[0]}`" :items="foldedItems" @select="openSession"><template #trigger><button type="button" class="pill-more ui-pill ui-focus-ring" data-pill-more :data-folded="!folded || undefined" :tabindex="folded ? undefined : -1" :aria-hidden="folded ? undefined : true" :title="moreTooltip" :aria-label="`${folded} more sessions: ${moreTooltip.replaceAll('\n', '; ')}`" @click.stop>+{{ folded || sessions.length - 1 }}</button></template></Menu></span><ContainerActions :name="row.name" v-model:open="actionOpen" /></div></template>
+        <div v-if="row.card && (visibleSlots.length || row.card.pr)" class="metrics">
+            <div class="metrics-line">
+            <div class="slots-box"><div class="slots" :style="{'--slot-columns': slotColumns}">
                 <span v-for="slot in visibleSlots" :key="slot.name" class="slot" :data-slot="slot.name">
                     <span v-if="!filled(slot.name, row.card)" class="slot-empty" aria-hidden="true">—</span>
-                    <template v-else-if="slot.name === 'agent'">
-                        <template v-if="shows('agent')"><span v-for="(session, index) in row.card.sessions" :key="index" class="session-dot" role="img" data-session :data-session-status="agentStatus(session.state)?.status" :aria-label="`${session.agent}: ${agentStatus(session.state)?.label ?? session.state}`" :title="`${session.agent}: ${agentStatus(session.state)?.label ?? session.state}`"><Icon :name="icons[agentStatus(session.state)?.status ?? 'unknown'] ?? 'question'" size="small" /></span></template>
-                        <span v-if="shows('context') && row.card.context" class="metric context" :data-level="row.card.context.context_level" :aria-label="contextLabel(row.card.context)">ctx {{ contextPercent(row.card.context) !== null ? `${contextPercent(row.card.context)}%` : compactNumber(row.card.context.context_tokens) }}<span v-if="row.card.context.context_level !== 'ok'" class="load-word">{{ row.card.context.context_level === 'warn' ? 'Warn' : 'High' }}</span></span>
+                    <template v-else-if="slot.name === 'context'">
+                        <span v-if="row.card.context" class="metric context" :data-level="row.card.context.context_level" :aria-label="contextLabel(row.card.context)">ctx {{ contextPercent(row.card.context) !== null ? `${contextPercent(row.card.context)}%` : compactNumber(row.card.context.context_tokens) }}<span v-if="row.card.context.context_level !== 'ok'" class="load-word">{{ row.card.context.context_level === 'warn' ? 'Warn' : 'High' }}</span></span>
                     </template>
                     <span v-else-if="slot.name === 'tokens'" class="metric" :aria-label="`Fresh tokens ${row.card.fresh_tokens}`">{{ compactNumber(row.card.fresh_tokens!) }} tok</span>
                     <template v-else-if="slot.name === 'resources'">
                         <span v-if="shows('cpu')" class="metric" :data-load="row.card.cpu.load_level" :aria-label="`CPU ${row.card.cpu.percent === null ? 'unknown' : `${row.card.cpu.percent}%`}: ${cpuLoad}`"><Icon name="cpu" size="small" />{{ row.card.cpu.percent === null ? '?' : `${Math.round(row.card.cpu.percent)}%` }}<span class="load-word">{{ cpuLoad }}</span></span>
-                        <ResourceSparkline v-if="row.card.history?.length && shows('cpu')" compact label="CPU" unit="%" :value="row.card.cpu.percent" :limit="row.card.cpu.limit_cores === null ? null : row.card.cpu.limit_cores * 100" :samples="row.card.history.map(s => ({at: s.at, value: s.cpu_percent}))" />
-                        <ResourceSparkline v-else-if="row.card.history?.length" compact label="MEM" unit="MiB" :value="row.card.memory.used_bytes === null ? null : row.card.memory.used_bytes / 1048576" :limit="row.card.memory.limit_bytes === null ? null : row.card.memory.limit_bytes / 1048576" :samples="row.card.history.map(s => ({at: s.at, value: s.memory_bytes === null ? null : s.memory_bytes / 1048576}))" />
                         <span v-if="shows('memory')" class="metric" :data-load="row.card.memory.load_level" :aria-label="`Memory ${bytes(row.card.memory.used_bytes)}: ${memoryLoad}`"><Icon name="memory" size="small" />{{ bytes(row.card.memory.used_bytes) }}<span class="load-word">{{ memoryLoad }}</span></span>
                     </template>
                     <span v-else-if="slot.name === 'sync' && sync" class="metric sync" :data-sync="sync.kind ?? undefined" :data-fallback="sync.fallback || undefined" :title="sync.ref ?? undefined" :aria-label="syncLabel(sync)"><template v-if="sync.kind"><Icon :name="SYNC_ICONS[sync.kind]" size="small" /><span v-if="sync.fallback" class="sync-fallback">?</span></template><span class="git-ahead">↑{{ sync.ahead ?? '?' }}</span> <span class="git-behind">↓{{ sync.behind ?? '?' }}</span><span v-if="sync.diff" class="git-diff">{{ sync.diff === 'clean' ? '✓' : sync.diff }}</span></span>
-                    <span v-else-if="slot.name === 'pr' && row.card.pr" class="metric pr" :data-pr-state="row.card.pr.state ?? undefined" :title="`Pull request #${row.card.pr.number}: ${row.card.pr.state ?? 'state unknown'}`" :aria-label="`Pull request ${row.card.pr.number}: ${row.card.pr.state ?? 'state unknown'}`"><Icon name="merge" size="small" />#{{ row.card.pr.number }}</span>
                     <template v-else-if="slot.name === 'attention'">
                         <span v-if="shows('inbox') && row.card.inbox_unread" class="metric attention-item" :aria-label="`${row.card.inbox_unread} unread inbox messages`"><Icon name="mail" size="small" />{{ row.card.inbox_unread }}</span>
                         <template v-if="shows('warnings')"><span v-for="warning in row.card.warnings" :key="warning.kind" class="warning" :aria-label="warning.label"><Icon name="warning" size="small" />{{ warning.label }}</span></template>
-                        <span v-if="shows('network') && row.card.network === 'loose'" class="metric network" :aria-label="`Network: ${row.card.network}`"><Icon name="globe" size="small" />{{ row.card.network }}</span>
                     </template>
                 </span>
+            </div></div>
+            <span class="pr-cell"><component :is="prUrl ? 'a' : 'span'" v-if="row.card.pr" class="metric pr" :data-pr-state="row.card.pr.state ?? undefined" :href="prUrl ?? undefined" :target="prUrl ? '_blank' : undefined" :rel="prUrl ? 'noopener noreferrer' : undefined" :title="`Pull request #${row.card.pr.number}: ${row.card.pr.state ?? 'state unknown'}`" :aria-label="`Pull request ${row.card.pr.number}: ${row.card.pr.state ?? 'state unknown'}`"><Icon name="merge" size="small" />#{{ row.card.pr.number }}</component></span>
             </div>
         </div>
+        <div v-if="exceptions" class="exceptions" data-exceptions>
+            <router-link v-if="exceptions.loose" :to="sectionRoute('exceptions')" class="exception loose ui-focus-ring" data-exception="loose" :title="`Network loose, ${looseLabel(exceptions)}`" :aria-label="`Network loose, ${looseLabel(exceptions)}`"><Icon name="globe" size="small" />{{ exceptions.loose_seconds_left === null ? '∞' : compactLeft(exceptions.loose_seconds_left) }}</router-link>
+            <router-link v-if="attachedMounts" :to="sectionRoute('mounts')" class="exception mounts ui-focus-ring" data-exception="mounts" :aria-label="`Mounts: ${exceptions.mounts.map(mountLabel).join('; ')}`"><Icon name="folder" size="small" /><span v-for="mount in exceptions.mounts" :key="mount.kind" class="mount-letter" :data-level="mount.level" :title="mountLabel(mount)">{{ mount.letter }}</span></router-link>
+            <router-link v-if="exceptions.egress.length" :to="sectionRoute('exceptions')" class="exception egress ui-focus-ring" data-exception="egress" :title="`Extra egress entries: ${exceptions.egress.join(', ')}`" :aria-label="`${exceptions.egress.length} extra egress entries: ${exceptions.egress.join(', ')}`"><Icon name="shield" size="small" />+{{ exceptions.egress.length }}</router-link>
+        </div>
         <AgentTimeline v-if="row.card && shows('agent_timeline')" compact :samples="row.card.history ?? []" />
-        <Dialog v-if="sheet && !maximized" v-model:open="open" :title="row.cells[0]" placement="sheet" close-label="Close container details" @close-auto-focus="restoreFocus">
-            <Button variant="text" @click="maximize">Maximize container details</Button>
-            <ContainerDetails v-if="details" :details="details" :fields="popupFields" />
-            <p v-else role="status">{{ error ?? 'Loading details…' }}</p>
-        </Dialog>
-        <DetailsPopover v-else v-model:open="open" :anchor="ring" :title="row.cells[0]" :pinned="pinned" :maximized="maximized" @maximize="maximize" @restore="restore" @dismiss="maximized ? restore() : restoreFocus()" @enter="popupEnter" @leave="popupLeave" @ready="popupElement = $event" @focus-enter="openedBy = 'focus'; clearTimer()" @focus-leave="focusLeave">
-            <ContainerDetails v-if="details" :details="details" :fields="popupFields" :maximized="maximized" />
-            <p v-else role="status">{{ error ?? 'Loading details…' }}</p>
-        </DetailsPopover>
+        <ContainerPanel v-model:open="panelOpen" :name="row.name" :title="row.cells[0]" :details="details" :section="panelSection" @close-auto-focus="restoreFocus" />
         <slot />
     </ListRow>
 </template>
 
+<style src="./pill.css"></style>
 <style scoped>
 .row[data-timeline] { padding-bottom: var(--md-target-min); }
+/* The card whose details the side panel shows. */
+.row[data-panel-open] { border-color: var(--md-primary); }
 .heading, .statuses, .metric { display: inline-flex; align-items: center; gap: var(--md-space-4); }
-.heading, .statuses { gap: var(--md-space-8); flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.heading, .statuses { gap: var(--md-space-8); flex-wrap: nowrap; min-width: 0; max-width: 100%; }
+/* The title row keeps the menu button's height before the menus arrive, so a card never grows. */
+.heading { min-height: var(--md-target-min); }
+/* Pills shrink and clip before the menu does; the menu never leaves the row. */
+.pills { position: relative; display: inline-flex; align-items: center; gap: var(--md-space-4); flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.phase { flex: none; }
+/* A folded pill (or an unused chip) stays in the DOM, out of flow, so it can still be measured. */
+.pills :deep([data-folded]) { position: absolute; visibility: hidden; pointer-events: none; }
+.pill-more { cursor: pointer; }
+.pill-link, .pill-more-menu { display: inline-flex; flex: none; border-radius: var(--md-shape-full); color: inherit; text-decoration: none; }
 .role { display: inline-flex; flex: none; color: var(--md-on-surface-variant); }
+.helm { color: var(--md-primary); }
+/* The orchestrator stands out with an accent border and a faint accent tint; the open card (a primary border
+   alone) stays distinguishable, and an open orchestrator keeps both. Children stay neutral. */
+.row.orchestrator { border-color: var(--md-primary); background: color-mix(in srgb, var(--md-primary-container) 35%, var(--md-surface-container-lowest)); }
 .name { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name, .metrics { font-family: var(--md-font-mono); }
 @scope ([data-profile="eink"]) to ([data-profile]) {
@@ -299,16 +278,16 @@ function bytes(value: number | null): string {
 @scope ([data-theme="eink"]) to ([data-theme]) {
     .row[data-context] { border-style: dashed; }
 }
-.ring { cursor: pointer; position: relative; background: transparent; padding: 0; display: inline-flex; align-items: center; flex: none; width: var(--md-target-min); height: var(--md-target-min); justify-content: center; border: 0; border-radius: var(--md-shape-full); color: var(--md-on-surface-variant); }
-.ring::before { content: ""; position: absolute; width: var(--md-status-ring-size); height: var(--md-status-ring-size); border: 1px solid currentColor; border-radius: var(--md-shape-full); pointer-events: none; }
-.ring[data-ring-status="waiting"] { color: var(--md-primary); }
-.ring[data-ring-status="busy"] { color: var(--md-phase-job); }
-.ring[data-ring-status="error"], .ring[data-ring-status="failed"] { color: var(--md-error); }
 /* Fixed slots: one column per shown slot in a fixed order and width (--slot-columns),
    wrapping onto further rows of the same equal columns when the card is narrow. */
-.metrics { container-type: inline-size; margin-top: var(--md-space-8); color: var(--md-on-surface-variant); }
+.metrics { margin-top: var(--md-space-8); color: var(--md-on-surface-variant); }
+/* The PR column is reserved on every card, so the slots keep the same width (and columns) with or without a PR. */
+/* The slots are the size container, so the narrow layouts judge the width left beside the PR column. */
+.slots-box { container-type: inline-size; min-width: 0; }
+.metrics-line { display: grid; grid-template-columns: minmax(0, 1fr) var(--pr-width, 3.5rem); align-items: center; gap: var(--md-space-12); }
+.pr-cell { display: flex; justify-content: flex-end; }
 .slots { display: grid; grid-template-columns: var(--slot-columns); gap: var(--md-space-4) var(--md-space-12); align-items: center; font-variant-numeric: tabular-nums; }
-/* Narrow: two rows of three (agent, tokens, resources / sync, PR, attention);
+/* Narrow: rows of three (context, tokens, resources / sync, attention);
    the middle column holds the shortest slots, the last the widest. */
 @container (max-width: 40rem) {
     .slots { grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) minmax(0, 8fr); }
@@ -321,7 +300,7 @@ function bytes(value: number | null): string {
 /* The diff wraps under the counts as a whole on a narrow card, cut off only when longer than the slot. */
 .metric.sync { flex-wrap: wrap; min-width: 0; max-width: 100%; }
 .git-diff { white-space: nowrap; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.metric[data-load], .git-ahead, .git-behind, .pr, .network { background: var(--md-indicator-surface); }
+.metric[data-load], .git-ahead, .git-behind, .pr, .loose { background: var(--md-indicator-surface); }
 .metric[data-load="ok"] { color: var(--md-indicator-load-ok); }
 .metric[data-load="mid"] { color: var(--md-indicator-load-mid); }
 .metric[data-load="hi"] { color: var(--md-indicator-load-hi); }
@@ -330,8 +309,46 @@ function bytes(value: number | null): string {
 .git-ahead { color: var(--md-indicator-git-ahead); }
 .git-behind { color: var(--md-indicator-git-behind); }
 .sync-fallback { color: var(--md-on-surface-variant); }
-.pr { color: var(--md-indicator-pr); }
-.network { color: var(--md-indicator-network); }
+.pr { color: var(--md-indicator-pr); text-decoration: none; }
+a.pr:hover { text-decoration: underline; }
+.pr[data-pr-state="open"] { color: var(--md-indicator-load-ok); }
+.pr[data-pr-state="draft"] { color: var(--md-on-surface-variant); }
+.pr[data-pr-state="closed"] { color: var(--md-indicator-load-hi); }
+/* E-ink has no greys: a draft PR keeps the indicator ink, like every other state there. */
+@scope ([data-theme="eink"]) to ([data-theme]) {
+    .pr[data-pr-state="draft"] { color: var(--md-indicator-pr); }
+}
+@scope ([data-profile="eink"]) to ([data-profile]) {
+    .pr[data-pr-state="draft"] { color: var(--md-indicator-pr); }
+}
+/* The exception row: compact links into the side panel, each with its tooltip. */
+.exceptions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--md-space-4) var(--md-space-12); margin-top: var(--md-space-8); font-family: var(--md-font-mono); color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; }
+.exception { display: inline-flex; align-items: center; gap: var(--md-space-4); border-radius: var(--md-shape-extra-small); color: inherit; text-decoration: none; }
+.loose { color: var(--md-indicator-network); }
+.mount-letter { font-weight: var(--md-type-emphasis-weight); }
+.mount-letter[data-level="off"] { font-weight: normal; color: var(--md-outline); }
+.mount-letter[data-level="short"] { color: var(--md-mount-short); }
+.mount-letter[data-level="hour"] { color: var(--md-mount-hour); }
+.mount-letter[data-level="hours"] { color: var(--md-mount-hours); }
+.mount-letter[data-level="long"] { color: var(--md-mount-long); }
+.mount-letter[data-level="unbounded"] { color: var(--md-mount-unbounded); }
+/* E-ink has no greys or hues: an off letter is struck through instead of dimmed, and the
+   time left is the underline (dotted under 15 min, dashed under 1 h, solid under 4 h,
+   none longer, double with no expiry). */
+@scope ([data-theme="eink"]) to ([data-theme]) {
+    .mount-letter[data-level="off"] { color: inherit; text-decoration: line-through; }
+    .mount-letter[data-level="short"] { text-decoration: underline dotted; }
+    .mount-letter[data-level="hour"] { text-decoration: underline dashed; }
+    .mount-letter[data-level="hours"] { text-decoration: underline solid; }
+    .mount-letter[data-level="unbounded"] { text-decoration: underline double; }
+}
+@scope ([data-profile="eink"]) to ([data-profile]) {
+    .mount-letter[data-level="off"] { color: inherit; text-decoration: line-through; }
+    .mount-letter[data-level="short"] { text-decoration: underline dotted; }
+    .mount-letter[data-level="hour"] { text-decoration: underline dashed; }
+    .mount-letter[data-level="hours"] { text-decoration: underline solid; }
+    .mount-letter[data-level="unbounded"] { text-decoration: underline double; }
+}
 .load-word { display: none; margin-left: var(--md-space-4); }
 @scope ([data-theme="eink"]) to ([data-theme]) {
     .load-word { display: inline-block; }
@@ -341,10 +358,4 @@ function bytes(value: number | null): string {
 }
 .warning { display: inline-flex; align-items: center; gap: var(--md-space-4); padding: 0 var(--md-space-8); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-full); }
 .warning { color: var(--md-on-error-container); background: var(--md-error-container); border-color: var(--md-error); }
-.session-dot { display: inline-flex; color: var(--md-on-surface-variant); }
-.session-dot[data-session-status="waiting"] { color: var(--md-primary); }
-.session-dot[data-session-status="busy"] { color: var(--md-phase-job); }
-.session-dot[data-session-status="shell"] { color: var(--md-phase-autostart); }
-.session-dot[data-session-status="idle"] { color: var(--md-on-surface-variant); }
-.session-dot[data-session-status="error"] { color: var(--md-error); }
 </style>
