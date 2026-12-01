@@ -334,7 +334,7 @@ def test_the_outbox_itself_drops_everything_while_locked() -> None:
     gate, push loop or receive path in front of it."""
     import asyncio
 
-    from jailbee.web.protocol import Locked, Unlocked
+    from jailbee.web.protocol import Unlocked
     from jailbee.web.routes.ws_routes import _Outbox
 
     class FakeWs:
