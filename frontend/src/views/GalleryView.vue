@@ -650,6 +650,10 @@ function typeStyle(token: string): Record<string, string> {
                         <h3 class="group-title">Screen lock settings</h3>
                         <ScreenLockSettings :sample="{state: 'none', idle_seconds: null, forced: false, device_name: 'Kitchen tablet'}" />
                         <ScreenLockSettings :sample="{state: 'unlocked', idle_seconds: 600, forced: false, device_name: 'Kitchen tablet'}" />
+                        <ScreenLockSettings :sample="{state: 'unlocked', idle_seconds: 1800, forced: false, device_name: 'Kitchen tablet'}"
+                            sample-mode="change" sample-error="Wrong PIN. 4 attempts left before this device is logged out." />
+                        <ScreenLockSettings :sample="{state: 'unlocked', idle_seconds: 600, forced: false, device_name: 'Kitchen tablet'}"
+                            sample-mode="remove" />
                     </div>
 
                     <div class="group">

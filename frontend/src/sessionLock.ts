@@ -180,28 +180,51 @@ export class SessionLockStore implements LockGate {
         if (res?.status === 423) this.markLocked()
     }
 
-    async unlock(pin: string): Promise<UnlockResult> {
-        const res = await lockRequest("/api/session/lock/unlock", {
-            method: "POST",
-            body: JSON.stringify({pin}),
-        }).catch(() => null)
+    /**
+     * A PIN-asking POST (`unlock`, `change`, `remove`). 401 is the session gone
+     * (`LockRevoked` when the fifth wrong PIN did it); 403/429 are a wrong PIN or
+     * a try during the server's wait. Any other refusal gets `fallback`.
+     */
+    private async pinCall(path: string, body: object, fallback: string): Promise<UnlockResult> {
+        const res = await lockRequest(path, {method: "POST", body: JSON.stringify(body)}).catch(() => null)
         if (res === null) return {ok: false, error: "The server cannot be reached.", attemptsRemaining: null, retryAfter: 0}
         if (res.status === 401) {
-            const body = (await res.json().catch(() => ({}))) as {detail?: unknown}
-            throw body.detail === "lock_revoked" ? new LockRevoked() : new Unauthorized()
+            const answer = (await res.json().catch(() => ({}))) as {detail?: unknown}
+            throw answer.detail === "lock_revoked" ? new LockRevoked() : new Unauthorized()
         }
         if (res.ok) {
             this.set((await res.json()) as LockStatus)
             return {ok: true}
         }
-        // 403: a wrong PIN; 429: tried during the server's wait, the PIN unchecked.
-        const body = (await res.json().catch(() => ({}))) as {attempts_remaining?: number | null; retry_after?: number}
-        const attemptsRemaining = body.attempts_remaining ?? null
+        if (res.status !== 403 && res.status !== 429) {
+            if (res.status === 423) this.markLocked()
+            return {ok: false, error: fallback, attemptsRemaining: null, retryAfter: 0}
+        }
+        const answer = (await res.json().catch(() => ({}))) as {attempts_remaining?: number | null; retry_after?: number}
+        const attemptsRemaining = answer.attempts_remaining ?? null
         const lead = res.status === 429 ? "Too many wrong PINs." : "Wrong PIN."
         const error = attemptsRemaining === null
             ? lead
             : `${lead} ${attemptsRemaining} attempt${attemptsRemaining === 1 ? "" : "s"} left before this device is logged out.`
-        return {ok: false, error, attemptsRemaining, retryAfter: body.retry_after ?? 0}
+        return {ok: false, error, attemptsRemaining, retryAfter: answer.retry_after ?? 0}
+    }
+
+    async unlock(pin: string): Promise<UnlockResult> {
+        return this.pinCall("/api/session/lock/unlock", {pin}, "The session could not be unlocked.")
+    }
+
+    /** Change the PIN, the idle time or both; the current PIN is always needed. */
+    async change(currentPin: string, change: {newPin?: string; idleSeconds?: number}): Promise<UnlockResult> {
+        return this.pinCall(
+            "/api/session/lock/change",
+            {current_pin: currentPin, new_pin: change.newPin ?? null, idle_seconds: change.idleSeconds ?? null},
+            "The lock could not be changed.",
+        )
+    }
+
+    /** Remove the lock with the current PIN. */
+    async remove(currentPin: string): Promise<UnlockResult> {
+        return this.pinCall("/api/session/lock/remove", {current_pin: currentPin}, "The lock could not be removed.")
     }
 
     /** Forget the lock (log out, log in as someone new). */
