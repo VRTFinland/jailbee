@@ -1488,3 +1488,46 @@ def test_a_v2_database_without_gui_state_still_migrates_to_current() -> None:
     with Session(engine) as s:
         meta = s.get(SchemaMeta, 1)
     assert meta is not None and meta.version == CURRENT_SCHEMA_VERSION
+
+
+def test_v39_database_gains_the_session_lock_columns_and_keeps_its_sessions() -> None:
+    from jailbee.db import _ensure_schema, _migrate_to_v40
+    from jailbee.db.models import SchemaMeta, WebSession
+
+    engine = create_engine("sqlite:///:memory:")
+    SQLModel.metadata.create_all(engine)
+    with engine.begin() as conn:
+        for name in (
+            "lock_pin_hash",
+            "lock_idle_seconds",
+            "lock_last_activity_at",
+            "lock_forced_at",
+            "lock_failures",
+        ):
+            conn.exec_driver_sql(f"ALTER TABLE web_session DROP COLUMN {name}")
+        conn.exec_driver_sql(
+            "INSERT INTO web_session (token_hash, device_name, created_at, last_used_at) "
+            "VALUES ('h', 'tablet', '2026-11-24 00:00:00', '2026-11-24 00:00:00')"
+        )
+    with Session(engine) as session:
+        session.add(SchemaMeta(id=1, version=39))
+        session.commit()
+
+    _ensure_schema(engine)
+    with engine.begin() as conn:
+        _migrate_to_v40(conn)
+
+    with Session(engine) as session:
+        row = session.exec(select(WebSession)).one()
+        assert row.device_name == "tablet"
+        assert row.lock_pin_hash is None and row.lock_idle_seconds is None
+        assert row.lock_forced_at is None and row.lock_last_activity_at is None
+        assert row.lock_failures is None
+        row.lock_forced_at = datetime(2026, 11, 24, tzinfo=UTC)
+        row.lock_failures = 2
+        session.add(row)
+        session.commit()
+        session.refresh(row)
+        assert row.lock_forced_at == datetime(2026, 11, 24, tzinfo=UTC)
+        meta = session.get(SchemaMeta, 1)
+        assert meta is not None and meta.version == CURRENT_SCHEMA_VERSION

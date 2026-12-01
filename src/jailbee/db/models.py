@@ -499,6 +499,10 @@ class WebSession(SQLModel, table=True):
     authenticated request; a session unused for the TTL (30 days,
     `jailbee.web.auth.SESSION_TTL`) is expired and deleted on its next use.
     `id` is what CLI management (list, revoke) addresses a session by.
+
+    The ``lock_*`` columns are the session's screen lock (#206), owned by
+    `jailbee.web.session_lock.SessionLock`; all NULL means no lock. On the
+    session row, so revoking or expiring the session removes its lock.
     """
 
     __tablename__ = "web_session"
@@ -508,6 +512,19 @@ class WebSession(SQLModel, table=True):
     device_name: str
     created_at: datetime = Field(sa_column=Column(_UTCDateTime, nullable=False))
     last_used_at: datetime = Field(sa_column=Column(_UTCDateTime, nullable=False))
+    lock_pin_hash: str | None = Field(default=None, nullable=True)
+    """Self-describing salted scrypt hash of the lock PIN; never the PIN."""
+    lock_idle_seconds: int | None = Field(default=None, nullable=True)
+    lock_last_activity_at: datetime | None = Field(
+        default=None, sa_column=Column(_UTCDateTime, nullable=True)
+    )
+    """Last reported human activity; the idle time counts from it."""
+    lock_forced_at: datetime | None = Field(
+        default=None, sa_column=Column(_UTCDateTime, nullable=True)
+    )
+    """Set by Lock now; the session stays locked until a right PIN clears it."""
+    lock_failures: int | None = Field(default=None, nullable=True)
+    """Consecutive wrong PINs across every PIN-checking call."""
 
 
 class WebAuthSetting(SQLModel, table=True):

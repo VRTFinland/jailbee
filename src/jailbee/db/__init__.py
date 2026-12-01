@@ -32,7 +32,7 @@ log = logging.getLogger(__name__)
 # merges the constant cleanly (both wrote the same literal), so the lost
 # `_MIGRATIONS` step is silent: keep one at N, renumber the other to N+1,
 # bump this, and register the step.
-CURRENT_SCHEMA_VERSION = 39
+CURRENT_SCHEMA_VERSION = 40
 
 
 def state_dir() -> Path:
@@ -437,6 +437,25 @@ def _migrate_to_v39(conn: Connection) -> None:
     return None
 
 
+WEB_SESSION_LOCK_COLUMNS = (
+    ("lock_pin_hash", "VARCHAR"),
+    ("lock_idle_seconds", "INTEGER"),
+    ("lock_last_activity_at", "DATETIME"),
+    ("lock_forced_at", "DATETIME"),
+    ("lock_failures", "INTEGER"),
+)
+
+
+def _migrate_to_v40(conn: Connection) -> None:
+    """v39 -> v40 adds the screen lock columns to ``web_session`` (#206), all
+    nullable: an existing session has no lock. Idempotent: only missing
+    columns are added."""
+    cols = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(web_session)")}
+    for name, sql_type in WEB_SESSION_LOCK_COLUMNS:
+        if name not in cols:
+            conn.exec_driver_sql(f"ALTER TABLE web_session ADD COLUMN {name} {sql_type}")
+
+
 # target_version -> non-destructive migration step
 _MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     2: _migrate_to_v2,
@@ -477,6 +496,7 @@ _MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     37: _migrate_to_v37,
     38: _migrate_to_v38,
     39: _migrate_to_v39,
+    40: _migrate_to_v40,
 }
 
 

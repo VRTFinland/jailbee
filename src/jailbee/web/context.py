@@ -31,6 +31,7 @@ from jailbee.web.repo_sessions import (
     snapshot_repo_dirs,
 )
 from jailbee.web.session_info_store import DbSessionInfoStore
+from jailbee.web.session_lock import SessionLock
 from jailbee.web.state import (
     DEFAULT_GRACE_SECONDS,
     DEFAULT_SNAPSHOT_WAIT_SECONDS,
@@ -115,6 +116,7 @@ class WebContext:
     card_settings_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     image_reads: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(2))
     sessions: SessionStore = field(init=False)
+    session_lock: SessionLock = field(init=False)
     notification_settings: NotificationSettingsStore = field(init=False)
     push_keys: VapidKeys = field(init=False)
     push_subscriptions: PushSubscriptionStore = field(init=False)
@@ -195,6 +197,7 @@ class WebContext:
         self.sessions_warmed = threading.Event()
         self._warm_stop = threading.Event()
         self.sessions = SessionStore(self.deps.engine, self.deps.clock)
+        self.session_lock = SessionLock(self.deps.engine, self.deps.clock)
         self.notification_settings = NotificationSettingsStore(self.deps.engine)
         self.push_keys = VapidKeys(self.deps.push_key_path or default_key_path())
         self.push_subscriptions = PushSubscriptionStore(self.deps.engine)

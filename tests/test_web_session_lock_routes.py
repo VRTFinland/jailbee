@@ -1,0 +1,282 @@
+"""The screen lock over HTTP (#206 ticket 01): turning it on, Lock now,
+unlocking, and the 423 every other route answers while locked."""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+import pytest
+
+pytest.importorskip("fastapi")
+
+from fastapi.routing import APIRoute
+from fastapi.testclient import TestClient
+
+from jailbee.db import get_engine
+from jailbee.web.app import WebDeps, create_app
+from jailbee.web.auth import PinHolder
+from tests.web_fakes import FakeClock, FakeSourceFactory, pin_sequence
+
+PUBLIC = {
+    ("GET", "/api/mode"),
+    ("GET", "/api/auth/methods"),
+    ("POST", "/api/auth"),
+    ("POST", "/api/auth/fido2/begin"),
+}
+"""Routes answered without a session at all."""
+
+ALLOWED_WHILE_LOCKED = {
+    ("GET", "/api/session/lock"),
+    ("POST", "/api/session/lock/unlock"),
+    ("POST", "/api/logout"),
+}
+
+
+@pytest.fixture
+def clock() -> FakeClock:
+    return FakeClock()
+
+
+@pytest.fixture
+def pin() -> PinHolder:
+    return PinHolder(generate=pin_sequence())
+
+
+def _client(clock: FakeClock, pin: PinHolder, *, auth_enabled: bool = True) -> TestClient:
+    deps = WebDeps(
+        snapshot_source=FakeSourceFactory(),
+        engine=get_engine(),
+        clock=clock,
+        monotonic=clock.monotonic,
+        pin=pin,
+        auth_enabled=auth_enabled,
+        snapshot_wait_seconds=0.0,
+    )
+    return TestClient(create_app(deps), base_url="http://127.0.0.1")
+
+
+@pytest.fixture
+def client(clock: FakeClock, pin: PinHolder) -> TestClient:
+    return _client(clock, pin)
+
+
+def login(client: TestClient, pin: PinHolder, device: str = "tablet") -> dict[str, str]:
+    response = client.post(
+        "/api/auth", json={"method": "pin", "pin": pin.current, "device_name": device}
+    )
+    assert response.status_code == 200, response.text
+    return {"Authorization": f"Bearer {response.json()['token']}"}
+
+
+def turn_on(client: TestClient, auth: dict[str, str], pin: str = "2468", idle: int = 600) -> Any:
+    return client.post("/api/session/lock", json={"pin": pin, "idle_seconds": idle}, headers=auth)
+
+
+def locked_session(client: TestClient, pin: PinHolder) -> dict[str, str]:
+    auth = login(client, pin)
+    assert turn_on(client, auth).status_code == 200
+    assert client.post("/api/session/lock/now", headers=auth).status_code == 200
+    return auth
+
+
+def test_a_new_session_has_no_lock(client: TestClient, pin: PinHolder) -> None:
+    auth = login(client, pin)
+
+    status = client.get("/api/session/lock", headers=auth)
+
+    assert status.status_code == 200
+    assert status.json()["state"] == "none"
+
+
+def test_turning_the_lock_on_reports_it_unlocked_with_its_idle_time(
+    client: TestClient, pin: PinHolder
+) -> None:
+    auth = login(client, pin)
+
+    response = turn_on(client, auth, idle=1800)
+
+    assert response.status_code == 200
+    status = client.get("/api/session/lock", headers=auth).json()
+    assert (status["state"], status["idle_seconds"]) == ("unlocked", 1800)
+    assert client.get("/api/session", headers=auth).status_code == 200
+
+
+def test_lock_now_then_the_right_pin_restores_access(client: TestClient, pin: PinHolder) -> None:
+    auth = locked_session(client, pin)
+
+    assert client.get("/api/session", headers=auth).status_code == 423
+    status = client.get("/api/session/lock", headers=auth).json()
+    assert status["state"] == "locked"
+    assert status["device_name"] == "tablet"
+
+    unlocked = client.post("/api/session/lock/unlock", json={"pin": "2468"}, headers=auth)
+
+    assert unlocked.status_code == 200
+    assert client.get("/api/session", headers=auth).status_code == 200
+    assert client.get("/api/session/lock", headers=auth).json()["state"] == "unlocked"
+
+
+def test_a_wrong_pin_is_refused_without_logging_out(client: TestClient, pin: PinHolder) -> None:
+    auth = locked_session(client, pin)
+
+    wrong = client.post("/api/session/lock/unlock", json={"pin": "1357"}, headers=auth)
+
+    assert wrong.status_code == 403
+    assert wrong.json()["detail"] == "wrong_pin"
+    assert "1357" not in wrong.text and "2468" not in wrong.text
+    assert client.get("/api/session", headers=auth).status_code == 423
+    assert client.get("/api/session/lock", headers=auth).json()["state"] == "locked"
+
+
+def test_locking_one_session_leaves_the_others_open(client: TestClient, pin: PinHolder) -> None:
+    locked_session(client, pin)
+    other = login(client, pin, device="laptop")
+
+    assert client.get("/api/session", headers=other).status_code == 200
+
+
+def _call(client: TestClient, method: str, path: str, auth: dict[str, str]) -> Any:
+    concrete = re.sub(r"\{[^}]+\}", "x", path)
+    return client.request(method, concrete, headers=auth, json={})
+
+
+def _flatten(routes: list[Any]) -> list[APIRoute]:
+    found: list[APIRoute] = []
+    for route in routes:
+        if isinstance(route, APIRoute):
+            found.append(route)
+        # FastAPI keeps an included router as one entry wrapping the original.
+        included = getattr(route, "original_router", None)
+        if included is not None:
+            found.extend(_flatten(included.routes))
+    return found
+
+
+def _api_routes(client: TestClient) -> list[tuple[str, str]]:
+    app: Any = client.app
+    routes = [
+        (method, route.path) for route in _flatten(app.routes) for method in sorted(route.methods)
+    ]
+    assert len(routes) > 20, "the app's routes were not found"
+    return routes
+
+
+def test_every_route_but_the_allowlist_answers_423_while_locked(
+    client: TestClient, pin: PinHolder
+) -> None:
+    auth = locked_session(client, pin)
+
+    refused = []
+    for method, path in _api_routes(client):
+        if (method, path) in PUBLIC | ALLOWED_WHILE_LOCKED:
+            continue
+        response = _call(client, method, path, auth)
+        if response.status_code != 423 or response.json() != {"detail": "locked"}:
+            refused.append((method, path, response.status_code))
+    assert refused == []
+    # Nothing on the way unlocked the session.
+    assert client.get("/api/session/lock", headers=auth).json()["state"] == "locked"
+
+
+def test_the_allowlist_works_while_locked(client: TestClient, pin: PinHolder) -> None:
+    auth = locked_session(client, pin)
+
+    assert client.get("/api/session/lock", headers=auth).status_code == 200
+    assert (
+        client.post("/api/session/lock/unlock", json={"pin": "1357"}, headers=auth).status_code
+        == 403
+    )
+    assert client.post("/api/logout", headers=auth).status_code == 200
+    assert client.get("/api/session/lock", headers=auth).status_code == 401
+
+
+def test_an_unlocked_session_reaches_the_routes_as_before(
+    client: TestClient, pin: PinHolder
+) -> None:
+    auth = login(client, pin)
+    assert turn_on(client, auth).status_code == 200
+
+    assert client.get("/api/session", headers=auth).status_code == 200
+    assert client.get("/api/session/notifications", headers=auth).status_code == 200
+
+
+def test_lock_endpoints_need_a_session(client: TestClient) -> None:
+    nobody = {"Authorization": "Bearer nope"}
+
+    assert client.get("/api/session/lock", headers=nobody).status_code == 401
+    assert client.post("/api/session/lock/now", headers=nobody).status_code == 401
+    assert (
+        client.post("/api/session/lock/unlock", json={"pin": "2468"}, headers=nobody).status_code
+        == 401
+    )
+    assert turn_on(client, nobody).status_code == 401
+
+
+def test_a_lock_cannot_be_turned_on_twice(client: TestClient, pin: PinHolder) -> None:
+    auth = login(client, pin)
+    assert turn_on(client, auth).status_code == 200
+
+    again = turn_on(client, auth, pin="1111")
+
+    assert again.status_code == 409
+    client.post("/api/session/lock/now", headers=auth)
+    ok = client.post("/api/session/lock/unlock", json={"pin": "2468"}, headers=auth)
+    assert ok.status_code == 200
+
+
+def test_lock_now_and_unlock_need_a_lock(client: TestClient, pin: PinHolder) -> None:
+    auth = login(client, pin)
+
+    assert client.post("/api/session/lock/now", headers=auth).status_code == 409
+    response = client.post("/api/session/lock/unlock", json={"pin": "2468"}, headers=auth)
+    assert response.status_code == 409
+    assert client.get("/api/session", headers=auth).status_code == 200
+
+
+@pytest.mark.parametrize("bad", ["123", "1234567890123", "12a4", ""])
+def test_a_malformed_pin_is_refused_without_echoing_it(
+    client: TestClient, pin: PinHolder, bad: str
+) -> None:
+    auth = login(client, pin)
+
+    response = turn_on(client, auth, pin=bad)
+
+    assert response.status_code == 422
+    if bad:
+        assert bad not in response.text
+    assert client.get("/api/session/lock", headers=auth).json()["state"] == "none"
+
+
+@pytest.mark.parametrize("idle", [0, 120, 7200])
+def test_an_idle_time_outside_the_choices_is_refused(
+    client: TestClient, pin: PinHolder, idle: int
+) -> None:
+    auth = login(client, pin)
+
+    assert turn_on(client, auth, idle=idle).status_code == 422
+    assert client.get("/api/session/lock", headers=auth).json()["state"] == "none"
+
+
+def test_no_lock_endpoint_returns_the_pin_or_its_hash(client: TestClient, pin: PinHolder) -> None:
+    auth = login(client, pin)
+    bodies = [turn_on(client, auth, pin="97531").text]
+    bodies.append(client.get("/api/session/lock", headers=auth).text)
+    bodies.append(client.post("/api/session/lock/now", headers=auth).text)
+    bodies.append(client.get("/api/session/lock", headers=auth).text)
+    bodies.append(client.post("/api/session/lock/unlock", json={"pin": "97531"}, headers=auth).text)
+    bodies.append(client.get("/api/session", headers=auth).text)
+
+    for body in bodies:
+        assert "97531" not in body
+        assert "scrypt" not in body
+
+
+def test_with_login_off_the_lock_endpoints_refuse(clock: FakeClock, pin: PinHolder) -> None:
+    client = _client(clock, pin, auth_enabled=False)
+
+    assert client.get("/api/session/lock").status_code == 409
+    assert turn_on(client, {}).status_code == 409
+    assert client.post("/api/session/lock/now").status_code == 409
+    assert client.post("/api/session/lock/unlock", json={"pin": "2468"}).status_code == 409
+    assert client.get("/api/session").status_code == 200

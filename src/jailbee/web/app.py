@@ -19,6 +19,7 @@ from jailbee.web.routes import (
     auth_routes,
     container_routes,
     file_routes,
+    lock_routes,
     push_routes,
     repo_routes,
     ws_routes,
@@ -97,6 +98,7 @@ def create_app(deps: WebDeps) -> FastAPI:
         return {"mode": "dashboard"}
 
     app.include_router(auth_routes.router)
+    app.include_router(lock_routes.router)
     app.include_router(push_routes.router)
     app.include_router(ws_routes.router)
     app.include_router(repo_routes.router)

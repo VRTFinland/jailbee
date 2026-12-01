@@ -15,7 +15,13 @@ from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
 from jailbee.web import auth_admin, login_link
-from jailbee.web.deps import Context, RequestRp, RequireSession, request_rp
+from jailbee.web.deps import (
+    Context,
+    RequestRp,
+    RequireSession,
+    RequireSessionEvenLocked,
+    request_rp,
+)
 from jailbee.web.device_name import derive_device_name
 from jailbee.web.fido2_auth import Fido2Error
 from jailbee.web.notification_settings import NotificationSettings
@@ -253,7 +259,7 @@ def save_notification_settings(
 
 
 @router.post("/logout")
-def logout(authed: RequireSession, ctx: Context, request: Request) -> dict[str, bool]:
+def logout(authed: RequireSessionEvenLocked, ctx: Context, request: Request) -> dict[str, bool]:
     # Revocation deletes the login row; a schema trigger deletes its
     # notification preferences and push subscription with it.
     ctx.sessions.revoke(authed.token)

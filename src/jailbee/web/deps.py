@@ -42,7 +42,11 @@ class Authed:
     session: SessionInfo
 
 
-def require_session(request: Request, ctx: Annotated[WebContext, Depends(get_context)]) -> Authed:
+def require_session_even_locked(
+    request: Request, ctx: Annotated[WebContext, Depends(get_context)]
+) -> Authed:
+    """The request's session, locked or not: only the lock allowlist (lock
+    status, unlock, log out) depends on this directly."""
     if not ctx.deps.auth_enabled:
         return Authed("", anonymous_session(ctx.deps.clock()))
     token = bearer_token(request)
@@ -54,8 +58,19 @@ def require_session(request: Request, ctx: Annotated[WebContext, Depends(get_con
     return Authed(token, session)
 
 
+def require_session(
+    authed: Annotated[Authed, Depends(require_session_even_locked)],
+    ctx: Annotated[WebContext, Depends(get_context)],
+) -> Authed:
+    """The request's session; 423 ``locked`` while its screen lock is on (#206)."""
+    if ctx.deps.auth_enabled and ctx.session_lock.state(authed.token) == "locked":
+        raise HTTPException(status_code=status.HTTP_423_LOCKED, detail="locked")
+    return authed
+
+
 Context = Annotated[WebContext, Depends(get_context)]
 RequireSession = Annotated[Authed, Depends(require_session)]
+RequireSessionEvenLocked = Annotated[Authed, Depends(require_session_even_locked)]
 
 
 def request_rp(request: Request) -> RelyingParty:
