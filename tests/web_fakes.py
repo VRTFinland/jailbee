@@ -349,3 +349,8 @@ def flat_items(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
         for item in items
         for leaf in (flat_items(item["items"]) if "items" in item else [item])
     ]
+
+
+def enabled_items(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The leaves of a wire menu that can run: the policy-refused ones are sent disabled."""
+    return [leaf for leaf in flat_items(items) if not leaf.get("disabled")]

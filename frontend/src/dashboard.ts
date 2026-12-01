@@ -13,6 +13,7 @@ import {
     PROTOCOL_VERSION,
     type ChatAvailability,
     type ActionView,
+    type GrantEdit,
     type ActionMenuEntry,
     type ActionMenuItem,
     type MenuSection,
@@ -355,7 +356,7 @@ export class Dashboard {
         return this.socket.send({type: "draft_update", v: PROTOCOL_VERSION, key, content, client_revision: clientRevision, base_revision: baseRevision, writer: this.draftWriter()}) !== false
     }
 
-    actionView(view: 'accounts' | 'egress', name: string | undefined, receive: (reply: ActionView) => void): () => void {
+    actionView(view: 'accounts' | 'egress' | 'orchestration', name: string | undefined, receive: (reply: ActionView) => void): () => void {
         const request_id = `view-${++this.actionSerial}`
         const fail = (reason: string) => receive({type: 'action_view', v: PROTOCOL_VERSION, request_id, rows: [], add: null, error: reason})
         if (!this.socket || !this.state.connected) {
@@ -397,6 +398,50 @@ export class Dashboard {
             const sent = this.socket !== null && this.socket.send({
                 type: "open_agent_session", v: PROTOCOL_VERSION, request_id, container,
                 ...(agent ? {agent} : {}), ...(sessionId ? {session_id: sessionId} : {}),
+            }) !== false
+            if (sent) this.actionRequests.add(request_id)
+            else settle({reason: NOT_CONNECTED_NOTICE})
+        })
+    }
+
+    /**
+     * One orchestration editor change; resolves with the run's entry or the refusal, as `openAgentSession`.
+     * The run joins the shared action queue like a menu item; the editor shows a refusal itself.
+     */
+    editOrchestration(name: string, edit: GrantEdit): Promise<AgentSessionReply> {
+        const request_id = `orchestration-${++this.actionSerial}`
+        return new Promise(resolve => {
+            const timeout = setTimeout(() => settle({reason: "The server did not answer in time (request timed out); try again."}), 6000)
+            const settle = (reply: AgentSessionReply) => {
+                clearTimeout(timeout)
+                this.agentSessionReplies.delete(request_id)
+                if ("reason" in reply) this.actionRequests.delete(request_id)
+                resolve(reply)
+            }
+            this.agentSessionReplies.set(request_id, settle)
+            const sent = this.socket !== null && this.socket.send({type: "edit_orchestration", v: PROTOCOL_VERSION, request_id, name, edit}) !== false
+            if (sent) this.actionRequests.add(request_id)
+            else settle({reason: NOT_CONNECTED_NOTICE})
+        })
+    }
+
+    /**
+     * Close the live session `sessionId` of `container` (`jailbee agent close`); resolves with the run's
+     * entry or the refusal, as `openAgentSession`. The caller has asked the user first.
+     */
+    closeAgentSession(container: string, sessionId: string): Promise<AgentSessionReply> {
+        const request_id = `agent-session-${++this.actionSerial}`
+        return new Promise(resolve => {
+            const timeout = setTimeout(() => settle({reason: "The server did not answer in time (request timed out); check the session and try again."}), 6000)
+            const settle = (reply: AgentSessionReply) => {
+                clearTimeout(timeout)
+                this.agentSessionReplies.delete(request_id)
+                if ("reason" in reply) this.actionRequests.delete(request_id)
+                resolve(reply)
+            }
+            this.agentSessionReplies.set(request_id, settle)
+            const sent = this.socket !== null && this.socket.send({
+                type: "close_agent_session", v: PROTOCOL_VERSION, request_id, container, session_id: sessionId,
             }) !== false
             if (sent) this.actionRequests.add(request_id)
             else settle({reason: NOT_CONNECTED_NOTICE})

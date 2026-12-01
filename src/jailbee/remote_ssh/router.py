@@ -362,6 +362,16 @@ _ORCHESTRATION_COMMANDS: frozenset[str] = frozenset(
 )
 
 
+def network_widening_commands() -> frozenset[str]:
+    """The commands `remote.<transport>.network` turns into container commands."""
+    return _NETWORK_WIDENING_COMMANDS
+
+
+def mount_commands() -> frozenset[str]:
+    """The commands `remote.<transport>.mounts` turns into container commands."""
+    return _MOUNT_COMMANDS
+
+
 @dataclass(frozen=True)
 class RemoteUnlocks:
     """The `remote.ssh` switches that move host commands to the container side.
@@ -485,6 +495,9 @@ _CONTAINER_COMMANDS = frozenset(
         # Starts the agent in a tmux window of a container the repo scope covers;
         # no more than `shell` or `exec`, which are allowed.
         "agent open",
+        # Kills one agent session's tmux window in a container the repo scope
+        # covers; no more than `exec` or `tmux`, which are allowed.
+        "agent close",
         "litellm ls",
         "litellm status",
         "net egress export",

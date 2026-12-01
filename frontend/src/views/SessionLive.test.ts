@@ -151,7 +151,7 @@ describe("SessionView live follow", () => {
         await wrapper.get('input[type="radio"]').setValue()
         scroll.mockClear()
         await append(sessionKey, [{...question, id: "q2", html: "<p>❓ <strong>Q2</strong> - <strong>Owner</strong>: Who?</p>", text: "❓ **Q2** - **Owner**: Who?"}])
-        expect(wrapper.get('[aria-label^="Show Q1 in conversation"]').text()).toContain('older')
+        expect(wrapper.get('[aria-label^="Show Q1 in conversation"]').text()).toContain('earlier')
         expect(scroll).not.toHaveBeenCalled()
         // A corrected transcript removes Q1, leaving the already-seen merged source alone.
         fetchMock.mockImplementation(async () => new Response(JSON.stringify({...transcript, entries: [
@@ -537,7 +537,7 @@ describe("SessionView in the e-ink profile", () => {
         expect(wrapper.get('button[aria-label="Jump to end, 3 new messages"]').text()).toBe("")
     })
 
-    it("ends offered questions on a held reply before it is shown", async () => {
+    it("keeps offered questions after a held reply", async () => {
         localStorage.setItem("jailbee.composerExpanded", "1")
         vi.spyOn(window, "scrollTo").mockImplementation(() => {})
         setPageGeometry(1000, 200)
@@ -550,10 +550,10 @@ describe("SessionView in the e-ink profile", () => {
         expect(wrapper.find('[aria-label="Show Q1 in conversation"]').exists()).toBe(true)
         const reply: RenderedEntry = {kind: "user", id: "u2", timestamp: null, html: "<p>Q1: a</p>", text: "Q1: a", meta: false, label: null, expandable: false}
         await append(sessionKey, [reply, {...answer, id: "a9"}])
-        // Held, yet the reply still ends the questions it answered.
+        // Held, and the reply does not end the questions.
         expect(wrapper.find('button[aria-label$="2 new messages"]').exists()).toBe(true)
         expect(wrapper.findAll(".entry.user")).toHaveLength(1)
-        expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(false)
+        expect(wrapper.find('[aria-label="Answer questions"]').exists()).toBe(true)
         localStorage.removeItem("jailbee.composerExpanded")
     })
 
@@ -632,7 +632,7 @@ describe("SessionView in the e-ink profile", () => {
         observers.forEach((notify) => notify([], {} as ResizeObserver))
         await flushPromises()
         await wrapper.get("button.forward").trigger("click")
-        expect(y).toBe(3840)
+        expect(y).toBe(3880)
         wrapper.unmount()
     })
 

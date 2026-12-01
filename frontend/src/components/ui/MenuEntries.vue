@@ -34,7 +34,7 @@ function key(entry: MenuEntry, index: number) {
             </DropdownMenuSubContent></div></DropdownMenuPortal>
         </DropdownMenuSub>
         <DropdownMenuItem v-else :disabled="entry.disabled" class="ui-option ui-state-layer ui-focus-ring" :data-variant="entry.variant" @select="emit('select', entry.value)">
-            <Icon v-if="entry.icon" :name="entry.icon" size="small" /><span class="ui-menu-label">{{ entry.label }}</span>
+            <Icon v-if="entry.icon" :name="entry.icon" size="small" /><span class="ui-menu-label">{{ entry.label }}<span v-if="entry.hint" class="ui-menu-hint" data-hint>{{ entry.hint }}</span></span>
         </DropdownMenuItem>
     </template>
 </template>

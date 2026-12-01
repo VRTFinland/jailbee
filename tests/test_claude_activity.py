@@ -1076,3 +1076,96 @@ def test_a_transcript_without_a_real_reply_has_no_model(tmp_path: Path) -> None:
     activity = ca.read_activity(paths, now=2_000_000_000.0)
 
     assert activity is not None and activity.model is None
+
+
+def _usage_record(
+    cache_creation: object = ...,
+    *,
+    sidechain: bool = False,
+    model: str = "claude-opus-4-5",
+    **extra: object,
+) -> str:
+    """An assistant record shaped like Claude Code's, with real usage keys."""
+    usage: dict[str, object] = {
+        "input_tokens": 6,
+        "cache_creation_input_tokens": 300,
+        "cache_read_input_tokens": 52000,
+        "output_tokens": 120,
+        "service_tier": "standard",
+    }
+    if cache_creation is not ...:
+        usage["cache_creation"] = cache_creation
+    record: dict[str, object] = {
+        "type": "assistant",
+        "timestamp": "2026-11-30T10:00:00.000Z",
+        "isSidechain": sidechain,
+        "message": {
+            "id": "msg_01",
+            "role": "assistant",
+            "model": model,
+            "content": [{"type": "text", "text": "ok"}],
+            "usage": usage,
+        },
+    }
+    record.update(extra)
+    return json.dumps(record)
+
+
+def _w(five: object, hour: object) -> dict[str, object]:
+    return {"ephemeral_5m_input_tokens": five, "ephemeral_1h_input_tokens": hour}
+
+
+_TRAILERS = (
+    json.dumps({"type": "summary", "summary": "s", "leafUuid": "u"}),
+    json.dumps({"type": "file-history-snapshot", "messageId": "m", "snapshot": {}}),
+    json.dumps(
+        {"type": "system", "subtype": "stop_hook_summary", "timestamp": "2026-11-30T10:01Z"}
+    ),
+    "not json at all",
+)
+
+
+@pytest.mark.parametrize(
+    ("records", "expected"),
+    [
+        ([_usage_record(_w(347, 0))], 300.0),
+        ([_usage_record(_w(0, 30695))], 3600.0),
+        # Both written in one turn: 1h wins.
+        ([_usage_record(_w(120, 4000))], 3600.0),
+        # The last cache-writing turn decides, whichever TTL it used.
+        ([_usage_record(_w(0, 900)), _usage_record(_w(50, 0))], 300.0),
+        ([_usage_record(_w(50, 0)), _usage_record(_w(0, 900))], 3600.0),
+        # Turns that wrote nothing (a pure cache read) do not decide.
+        ([_usage_record(_w(0, 900)), _usage_record(_w(0, 0))], 3600.0),
+        ([_usage_record(_w(0, 900)), _usage_record(...)], 3600.0),
+        # A subagent's writes are not the session's.
+        ([_usage_record(_w(0, 900)), _usage_record(_w(50, 0), sidechain=True)], 3600.0),
+        # Claude Code's own records carry no real usage.
+        ([_usage_record(_w(0, 900)), _usage_record(_w(50, 0), model="<synthetic>")], 3600.0),
+        ([_usage_record(_w(0, 900)), _usage_record(_w(50, 0), isApiErrorMessage=True)], 3600.0),
+        # Missing, empty or malformed data: no TTL recorded.
+        ([_usage_record(...)], None),
+        ([_usage_record(_w(0, 0))], None),
+        ([_usage_record({})], None),
+        ([_usage_record(None)], None),
+        ([_usage_record("1h")], None),
+        ([_usage_record(_w("5", True))], None),
+        ([_usage_record(_w(-3, None))], None),
+        ([], None),
+    ],
+)
+def test_the_cache_write_ttl_comes_from_the_last_cache_writing_turn(
+    records: list[str], expected: float | None
+) -> None:
+    tail = ca.parse_tail(_tail(*records, *_TRAILERS))
+
+    assert tail.cache_write_ttl_seconds == expected
+
+
+def test_the_cache_write_ttl_reaches_the_activity(tmp_path: Path) -> None:
+    transcript = _transcript(tmp_path)
+    transcript.write_text("\n".join([_usage_record(_w(0, 9000)), *_TRAILERS]) + "\n")
+
+    activity = ca.read_activity(ActivityPaths(transcript, tmp_path / "subagents"), now=2e9)
+
+    assert activity is not None and activity.cache_write_ttl_seconds == 3600.0

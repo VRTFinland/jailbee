@@ -9,10 +9,15 @@ from __future__ import annotations
 
 import pytest
 
-from jailbee.dashboard.menus import MenuGroup
+from jailbee.dashboard.menus import (
+    MenuGroup,
+    MenuItem,
+    arrange_container_actions,
+    group_menu_actions,
+)
 from jailbee.dashboard.model import RepoGroup
 from jailbee.dashboard.tui.menu_state import menu_entries, open_menu, open_repo_menu
-from jailbee.web.menu_layout import GROUP_ICONS, ICON_KEYS, grouped
+from jailbee.web.menu_layout import GROUP_ICONS, ICON_KEYS
 from jailbee.web.protocol import PROTOCOL_VERSION
 from tests.test_web_menu_layout import _rich_menus, menus_for
 from tests.web_fakes import container, flat_items, repo_group
@@ -31,6 +36,16 @@ LEAVES = [
     ("Restart", "restart"),
     ("Destroy", "destroy"),
 ]
+
+
+def grouped(leaves: list[tuple[str, str]]) -> list[MenuItem]:
+    """The browser's container tree of ``leaves``, as `BrowserActions.menus` builds it."""
+    return group_menu_actions(
+        arrange_container_actions(leaves),
+        include_network=True,
+        terminal_order=True,
+        clear_name=True,
+    )
 
 
 def test_protocol_version_is_bumped_for_grouped_items() -> None:
@@ -59,8 +74,17 @@ def _terminal_groups(entries) -> dict[str, set[str]]:
     }
 
 
+# Browser submenus that stand for a terminal entry opening its own picker
+# (compared by position in test_web_menu_tree).
+PICKER_SUBMENUS = {"Snapshots", "Mounts", "Services", "Orchestration"}
+
+
 def _web_groups(items) -> dict[str, set[str]]:
-    return {i["label"]: {leaf["label"] for leaf in i["items"]} for i in items if "items" in i}
+    return {
+        i["label"]: {leaf["label"] for leaf in i["items"]}
+        for i in items
+        if "items" in i and i["label"] not in PICKER_SUBMENUS
+    }
 
 
 def _autostart_group(**fields) -> RepoGroup:
@@ -134,8 +158,6 @@ def test_clear_name_stays_right_after_rename() -> None:
 
 
 def test_lifecycle_leaves_nest_under_the_terminals_group() -> None:
-    from jailbee.dashboard.menus import MenuGroup
-
     result = grouped(LEAVES)
     group = next(i for i in result if isinstance(i, MenuGroup) and i.label == "Lifecycle →")
     assert group.actions == (("Restart", "restart"), ("Destroy", "destroy"))
@@ -148,14 +170,6 @@ def test_a_lone_destroy_stays_a_last_leaf() -> None:
     assert not any(not isinstance(i, tuple) for i in result)
 
 
-def test_unfrozen_lifecycle_leaves_the_terminal_never_groups_stay_flat_and_last() -> None:
-    from jailbee.dashboard.menus import MenuGroup
-
-    result = grouped([*LEAVES[:-2], ("Start", "start"), *LEAVES[-2:], ("Freeze", "freeze")])
-    assert result[-2:] == [("Start", "start"), ("Freeze", "freeze")]
-    assert any(isinstance(i, MenuGroup) and i.label == "Lifecycle →" for i in result)
-
-
 def test_group_icons_are_known_icon_keys() -> None:
     assert set(GROUP_ICONS.values()) <= ICON_KEYS
 
@@ -163,7 +177,16 @@ def test_group_icons_are_known_icon_keys() -> None:
 def test_wire_container_menu_nests_git_pr_and_network_leaves() -> None:
     items = _rich_menus()["containers"]["alpha-one"]
     groups = {i["label"]: i for i in items if "items" in i}
-    assert list(groups) == ["Autostart", "Git", "PR", "Lifecycle", "Network"]
+    assert list(groups) == [
+        "Git",
+        "PR",
+        "Lifecycle",
+        "Mounts",
+        "Services",
+        "Network",
+        "Snapshots",
+        "Autostart",
+    ]
     lifecycle = groups["Lifecycle"]
     assert lifecycle["icon"] == "lifecycle"
     assert [i["label"] for i in lifecycle["items"]] == [
@@ -181,16 +204,16 @@ def test_wire_container_menu_nests_git_pr_and_network_leaves() -> None:
     ]
     assert [i["label"] for i in groups["Network"]["items"]] == ["Network: loose", "Egress…"]
     assert groups["Git"]["icon"] == "git"
-    # The terminal's Git group, with the web's merge-mode update next to the
-    # base update; Fork is not in it, so it stays a top-level leaf.
+    # The terminal's Git group, in its order, with the web's merge-mode update
+    # next to the base update; Fork is not in it, so it stays a top-level leaf.
     assert [i["label"] for i in groups["Git"]["items"]] == [
+        "Merge into…",
         "Send commits to host (git pull)",
         "Update from base (git push)",
         "Update and merge from base (git push --merge)",
         "Refresh from PR head (git push --pr)",
-        "Show diff (git diff)",
-        "Merge into…",
         "Change base branch (git retarget)",
+        "Show diff (git diff)",
     ]
     assert "Fork…" in {i["label"] for i in items if "items" not in i}
     assert all(i["section"] == "" for i in items if "items" not in i and i["label"] == "Fork…")
@@ -211,10 +234,12 @@ def test_wire_groups_hold_every_leaf_once() -> None:
         assert len(ids) == len(set(ids)), name
     stopped = menus["containers"]["alpha-two"]
     assert [i["label"] for i in stopped if "items" in i] == [
-        "Autostart",
         "PR",
         "Lifecycle",
         "Network",
+        "Snapshots",
+        "Mounts",
+        "Autostart",
     ]
 
 

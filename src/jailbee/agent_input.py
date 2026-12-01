@@ -97,6 +97,32 @@ def live_sessions(cfg: Config, incus: Incus, container: str) -> list[AgentSessio
     return _sessions(cfg, container, _processes(incus, container))
 
 
+def _pane_of(
+    incus: Incus, container: str, tree: dict[int, _Process], session: AgentSession
+) -> str | None:
+    """The one tmux pane the session's process runs in, or None."""
+    process = tree[session.pid]
+    try:
+        panes = incus.exec(container, runuser("tmux list-panes -a -F '#{pane_id} #{pane_pid}'"))
+    except IncusError:
+        return None
+    ancestors = set()
+    pid = session.pid
+    while pid in tree and pid not in ancestors:
+        ancestors.add(pid)
+        pid = tree[pid].parent
+    found = []
+    for line in panes.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and re.fullmatch(r"%[0-9]+", parts[0]) and parts[1].isdigit():
+            pane_process = tree.get(int(parts[1]))
+            if int(parts[1]) in ancestors and pane_process and pane_process.tty == process.tty:
+                found.append(parts[0])
+    if len(set(found)) != 1:
+        return None
+    return found[0]
+
+
 def _resolve(
     cfg: Config, incus: Incus, container: str, session_id: str
 ) -> tuple[Outcome, str | None]:
@@ -125,25 +151,9 @@ def _resolve(
             or process.group != process.foreground
         ):
             return Outcome("no_pane", "Agent is not in the foreground"), None
-        try:
-            panes = incus.exec(container, runuser("tmux list-panes -a -F '#{pane_id} #{pane_pid}'"))
-        except IncusError:
+        pane = _pane_of(incus, container, tree, session)
+        if pane is None:
             return Outcome("no_pane", "No pane"), None
-        ancestors = set()
-        pid = session.pid
-        while pid in tree and pid not in ancestors:
-            ancestors.add(pid)
-            pid = tree[pid].parent
-        found = []
-        for line in panes.splitlines():
-            parts = line.split()
-            if len(parts) == 2 and re.fullmatch(r"%[0-9]+", parts[0]) and parts[1].isdigit():
-                pane_process = tree.get(int(parts[1]))
-                if int(parts[1]) in ancestors and pane_process and pane_process.tty == process.tty:
-                    found.append(parts[0])
-        if len(set(found)) != 1:
-            return Outcome("no_pane", "No pane"), None
-        pane = found[0]
         return Outcome("available", "Chat available"), pane
     except IncusError as exc:
         return Outcome("delivery_error", f"Delivery failed: {exc}"), None
@@ -202,3 +212,25 @@ def _paste(incus: Incus, container: str, pane: str, text: str) -> Outcome:
     except IncusError as exc:
         return Outcome("delivery_error", f"Delivery failed: {exc}")
     return Outcome("delivered", "Delivered")
+
+
+def close_session(cfg: Config, incus: Incus, container: str, session_id: str) -> Outcome:
+    """End a live session by killing its tmux window.
+
+    Only the window goes: the agent's transcript and session records are files
+    in the container's agent home and stay as they are.
+    """
+    try:
+        if not _running(incus, container):
+            return Outcome("container_not_running", "Container not running")
+        tree = _processes(incus, container)
+        matches = [s for s in _sessions(cfg, container, tree) if s.session_id == session_id]
+        if len(matches) != 1:
+            return Outcome("no_live_session", "No live session")
+        pane = _pane_of(incus, container, tree, matches[0])
+        if pane is None:
+            return Outcome("no_pane", "No tmux window for the session")
+        incus.exec(container, runuser(f"tmux kill-window -t {pane}"))
+    except IncusError as exc:
+        return Outcome("close_error", f"Could not close the session: {exc}")
+    return Outcome("closed", f"Closed session {session_id}")

@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 32
+export const PROTOCOL_VERSION = 33
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
@@ -84,10 +84,13 @@ export interface GetActionMenus {type: "get_action_menus"; v: number}
 export interface RunMenuItem {type: "run_menu_item"; v: number; request_id: string; item_id: string}
 /** New session (no `session_id`) or Resume: `jailbee agent open` built and policy-checked by the server. */
 export interface OpenAgentSession {type: "open_agent_session"; v: number; request_id: string; container: string; agent?: string | null; session_id?: string | null}
+/** Close a live agent session: `jailbee agent close` built and policy-checked by the server; answered `action_started` or `action_rejected`. */
+export interface CloseAgentSession {type: "close_agent_session"; v: number; request_id: string; container: string; session_id: string}
 /** `icon` is a stable icon key (see `components/ui/menu-icons.json`); unknown keys render without an icon. */
-export interface ActionMenuItem {id: string; label: string; section: string; danger: boolean; icon?: string; disabled?: boolean; /** Report-style action: its live output opens in the log dialog when it starts. */ show_output?: boolean; view?: 'accounts' | 'notifications' | 'help' | 'egress' | 'files' | 'sessions'}
-/** A labelled group of leaves (the terminal dashboard's Git, PR, Network groups); drawn as a submenu. `icon` is an icon key. */
-/** A labelled group of leaves; `section` (repository menus) places it among that section's leaves, else it sits at the top level. */
+export interface ActionMenuItem {id: string; label: string; section: string; danger: boolean; icon?: string; disabled?: boolean; /** Why a disabled item is disabled (a remote-policy refusal). */ reason?: string; /** Report-style action: its live output opens in the log dialog when it starts. */ show_output?: boolean; view?: 'accounts' | 'notifications' | 'help' | 'egress' | 'files' | 'sessions' | 'orchestration'}
+/** A labelled group of leaves, drawn as a submenu; `icon` is an icon key. A container menu is the terminal
+ * dashboard's tree (Git, PR, Lifecycle, Network, Snapshots, …) and names no section. `section` (repository
+ * menus) places a group among that section's leaves, else it sits at the top level. */
 export interface ActionMenuGroup {label: string; icon?: string; section?: string; items: ActionMenuItem[]}
 /** A menu entry the server sends: an action leaf or a group of leaves. */
 export type ActionMenuEntry = ActionMenuItem | ActionMenuGroup
@@ -111,11 +114,66 @@ export interface AnswerQuestion {type: 'answer_question'; v: number; entry_id: n
 export interface QuestionAttention {type: 'question_attention'; v: number; interacted: boolean; suspended: boolean; on_top: boolean; overlay: 'none' | 'queue' | 'other'}
 export interface QuestionResolved {type: 'question_resolved'; v: number; entry_id: number; question_id: number; answered_by: string | null}
 export interface QuestionRefused {type: 'question_refused'; v: number; entry_id: number; question_id: number; reason: string}
-export interface GetActionView {type: 'get_action_view'; v: number; request_id: string; view: 'accounts' | 'egress'; name?: string}
+export interface GetActionView {type: 'get_action_view'; v: number; request_id: string; view: 'accounts' | 'egress' | 'orchestration'; name?: string}
 export interface AccountRow {agent: string; account: string | null; group: string | null; state: string; repos: string[]; containers: string[]; quota: {container: string; kind: string; detail: string; resets_at: string | null}[]}
 export interface EgressRow {entry: string; source: string; redundant: boolean; remove?: ActionMenuItem | null}
-export interface ActionView {type: 'action_view'; v: number; request_id: string; rows: (AccountRow | EgressRow)[]; error: string | null; add: ActionMenuItem | null}
-export type ClientMessage = NotificationVisibility | ResolveNotification | GetActionView | GetBulkActions | RunBulkAction | GetActionState | DismissActions | AnswerQuestion | QuestionAttention | GetActionMenus | RunMenuItem | OpenAgentSession | ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | GetCardSettings | SetCardSettings | DraftUpdate
+export interface ActionView {type: 'action_view'; v: number; request_id: string; rows: (AccountRow | EgressRow)[]; error: string | null; add: ActionMenuItem | null; editor?: OrchestrationEditor | null}
+/** A switch row of the orchestration editor: an operation, a mount kind, an issue or board action. `implied`: on through another right. */
+export interface EditorToggle {name: string; on: boolean; implied?: boolean}
+export interface RunnerChoice {label: string; agent: string | null; profile?: string | null; model?: string | null}
+/** The orchestration grant editor (`jailbee.dashboard.orchestration_editor.editor_view`): the terminal
+ * editor's rows, each present exactly when the terminal shows it. A null row is not offered. */
+export interface OrchestrationEditor {
+    name: string
+    display_name: string
+    detail: string[]
+    granted: boolean
+    /** Grant edits are permitted; otherwise `unavailable` says why. */
+    editable: boolean
+    unavailable: string | null
+    /** Profiles to grant (no grant yet) or re-apply. */
+    profiles: string[]
+    existing_profiles?: string[]
+    grant: null | {
+        limit: number
+        operations: EditorToggle[]
+        loose: {on: boolean} | null
+        mounts: EditorToggle[]
+        egress: string[]
+        runner: {current: string | null; label: string; choices: RunnerChoice[]}
+        publish: {
+            issues: EditorToggle[] | null
+            projects: {boards: {board: string; actions: EditorToggle[]}[]; can_add: boolean; default_board: string | null} | null
+            foreign: {text: string} | null
+            prs: {on: boolean} | null
+            pr_reviews: {on: boolean} | null
+            pr_comment_edits: {on: boolean} | null
+            rate: {value: number; can_raise: boolean}
+        }
+    }
+    save_profile: boolean
+    revoke: boolean
+    adopt: {name: string; label: string}[]
+    release: {name: string; label: string}[]
+}
+/** One editor change (`orchestration_editor.GrantEdit`): the wanted value, never a toggle. */
+export interface GrantEdit {
+    kind: 'grant' | 'limit' | 'operation' | 'loose' | 'mount' | 'egress' | 'runner' | 'publish_issues' | 'publish_project'
+        | 'publish_foreign' | 'publish_prs' | 'publish_pr_reviews' | 'publish_pr_comment_edits' | 'publish_rate'
+        | 'save_profile' | 'revoke' | 'adopt' | 'release'
+    name?: string | null
+    on?: boolean
+    value?: number
+    items?: string[]
+    text?: string
+    force?: boolean
+    agent?: string | null
+    profile?: string | null
+    model?: string | null
+}
+/** Run one orchestration editor change: answered `action_started` or `action_rejected`. */
+export interface EditOrchestration {type: 'edit_orchestration'; v: number; request_id: string; name: string; edit: GrantEdit}
+export type ClientMessage = NotificationVisibility | ResolveNotification | GetActionView | GetBulkActions | RunBulkAction | GetActionState | DismissActions | AnswerQuestion | QuestionAttention | GetActionMenus | RunMenuItem | OpenAgentSession | CloseAgentSession | EditOrchestration | ClientAuth | Subscribe | Unsubscribe | ContainerDetailsRequest | GetCardSettings | SetCardSettings | DraftUpdate
 
 export interface ColumnHead {
     name: string

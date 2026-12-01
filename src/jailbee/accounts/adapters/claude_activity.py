@@ -218,10 +218,36 @@ class TailActivity:
     questions_known: bool = False
     model: str | None = None
     """The model of the latest main-session reply a real model produced."""
+    cache_write_ttl_seconds: float | None = None
+    """TTL of the latest main-session turn that wrote prompt-cache entries."""
 
 
 MODEL_ID_CHARS = 120
 """Longest model id believed; the transcript is untrusted."""
+
+
+CACHE_TTL_5M_SECONDS = 300.0
+CACHE_TTL_1H_SECONDS = 3600.0
+
+
+def _cache_write_ttl(usage: object) -> float | None:
+    """The TTL a turn's usage says its cache entries were written with.
+
+    `usage.cache_creation` splits the written tokens by TTL; 1 hour wins when
+    both are present, and None when nothing was written or the data is malformed.
+    """
+    if not isinstance(usage, dict) or not isinstance(written := usage.get("cache_creation"), dict):
+        return None
+
+    def wrote(key: str) -> bool:
+        value = written.get(key)
+        return type(value) is int and value > 0
+
+    if wrote("ephemeral_1h_input_tokens"):
+        return CACHE_TTL_1H_SECONDS
+    if wrote("ephemeral_5m_input_tokens"):
+        return CACHE_TTL_5M_SECONDS
+    return None
 
 
 def _records(raw: bytes) -> list[dict[str, Any]]:
@@ -293,6 +319,7 @@ def parse_tail(raw: bytes, *, now: float | None = None) -> TailActivity:
     context_tokens: int | None = None
     context_seen = False
     model: str | None = None
+    cache_ttl: float | None = None
     settled = False  # The newest error record or real-model reply has been seen.
     records = _records(raw)  # parsed once, shared with the question scan
     for record in reversed(records):
@@ -328,6 +355,15 @@ def parse_tail(raw: bytes, *, now: float | None = None) -> TailActivity:
                 valid = [value for value in values if type(value) is int and value >= 0]
                 if len(valid) == len(values):
                     context_tokens = sum(valid, 0)
+        if (
+            cache_ttl is None
+            and record["type"] == "assistant"
+            and not record.get("isSidechain")
+            and not failed
+            and isinstance(message, dict)
+            and message.get("model") != SYNTHETIC_MODEL
+        ):
+            cache_ttl = _cache_write_ttl(message.get("usage"))
         if (
             model is None
             and record["type"] == "assistant"
@@ -393,6 +429,7 @@ def parse_tail(raw: bytes, *, now: float | None = None) -> TailActivity:
         title,
         known,
         model,
+        cache_ttl,
     )
 
 
@@ -737,4 +774,5 @@ def read_activity(paths: ActivityPaths, *, now: float) -> AgentActivity | None:
         question_title=parsed.question_title,
         questions_known=parsed.questions_known,
         model=parsed.model,
+        cache_write_ttl_seconds=parsed.cache_write_ttl_seconds,
     )

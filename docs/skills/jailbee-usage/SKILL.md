@@ -220,7 +220,8 @@ config's `dashboard.refresh` and is shared by every dashboard through one
 on-demand state service.
 Each agent session that is not busy shows its prompt-cache state: nothing while warm, `⧗`
 (cooling: answer soon) or `❆` (cold: the cache is lost) after the pill or AI
-glyph, the exact age in the web tooltip and side panel. The TTL per model comes
+glyph, the exact age in the web tooltip and side panel. A Claude session's TTL is the
+one its transcript records (5 min or 1 h); otherwise the TTL per model comes
 from `dashboard.prompt_cache_ttl` in `global.yaml` (defaults `claude-*` 5 min,
 `gpt-*` and `o[0-9]*` 30 min, else 5).
 The terminal dashboard includes known repositories with no containers by
@@ -1031,6 +1032,11 @@ effective choice and its source (`label`, `local`, `repo`, `global`, `legacy`). 
 A `claude-jb` default is ignored (warning) while `litellm.enabled` is off. The 1.x
 `orchestration.default_runner` no longer loads; use `agents.default_runner`. Allowed in a restricted remote SSH session.
 
+`jailbee agent close [NAME] [SESSION_ID]` closes a live agent session by killing its tmux window: the agent
+ends, its transcript stays readable. Missing values are always picked from a list (even one candidate), and a
+session picked that way is confirmed first. The terminal dashboard's container menu has `Close an agent session…`
+(`K`); the web session menu has `Close session…`.
+
 `jailbee agent say [NAME] [TEXT] [--session ID]` sends a user turn to a live
 Claude session; use `-` as TEXT to read stdin. If Claude waits at a terminal
 dialog, sending is refused with `waiting_at_dialog` and the message `The agent is
@@ -1059,8 +1065,9 @@ question numbers are ordered earlier-source first, including after reload, and
 qualified with message labels in the outgoing text. A merge preserves the section's
 open state, current question and input focus. Send answers every source at once; confirmed Discard dismisses them all. Reload
 restores the merged drafts. Questionless follow-ups never displace unanswered
-questions; newer question sets replace untouched older ones. Sending a free
-message dismisses the active questions, persistently across reloads.
+questions; newer question sets keep older ones, marked earlier. Sending a free
+message, or a later user message, leaves the questions answerable; only Discard, an
+answer send or a newer set (which marks the older one *earlier*) retires a set.
 The composer starts at one row, grows to six rows and then scrolls inside; deleting
 text shrinks it. Enter sends and Shift+Enter adds a line, without an insert-newline
 button. The phone keyboard Enter key is labelled Send. Sending appears on the Send control; a failure turns it into a retry button whose

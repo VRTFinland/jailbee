@@ -21,8 +21,8 @@ it('offers the card actions in the conversation and displays their shared confir
     const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send: message => { sent.push(message) }} })
     dashboard.start()
     const items = [
-        {id: 'opaque-stop', label: 'Stop', section: 'Lifecycle', danger: true},
-        {id: 'opaque-restart', label: 'Restart', section: 'Lifecycle', danger: false},
+        {id: 'opaque-stop', label: 'Stop', section: '', danger: true},
+        {id: 'opaque-restart', label: 'Restart', section: '', danger: false},
     ]
     handlers.onMessage({type: 'action_menus', v: PROTOCOL_VERSION, disabled: false, sections: MENU_SECTIONS, containers: {box: items}})
     const router = createRouter({history: createMemoryHistory(), routes: [{path: '/', component: {template: '<div />'}}]})

@@ -18,7 +18,7 @@ from tests_e2e.server import E2EServer
 
 
 @pytest.mark.parametrize("profile", ["normal", "eink"])
-def test_more_snapshot_submenu_uses_cli_question_over_real_socket(
+def test_snapshot_submenu_uses_cli_question_over_real_socket(
     make_server: Callable[..., E2EServer], page: Page, profile: str
 ) -> None:
     server = make_server(
@@ -32,7 +32,7 @@ def test_more_snapshot_submenu_uses_cli_question_over_real_socket(
     page.evaluate("profile => localStorage.setItem('jailbee.displayProfile', profile)", profile)
     page.reload()
     page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
-    page.get_by_role("menuitem", name="More", exact=True).click()
+    # A top-level submenu, as the terminal's Snapshots… entry: no "More".
     page.get_by_role("menuitem", name="Snapshots", exact=True).click()
     page.get_by_role("menuitem", name="Restore snapshot…", exact=True).click()
     wait_until(lambda: bool(server.snapshots.only.runs))
@@ -468,3 +468,42 @@ def test_clear_finished_removes_rows_at_once_and_counts_the_questions_that_stay(
     wait_until(lambda: set(source.entries) == {3})
     expect(queue.get_by_text("stop alpha-one", exact=True)).to_have_count(0)
     expect(queue.get_by_text("Restore alpha-one?", exact=True)).to_be_visible()
+
+
+def test_a_menu_taller_than_the_phone_screen_scrolls_to_its_last_item(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    from jailbee.lifecycle import ServiceState
+    from tests.web_fakes import container, repo_group, snapshot_of
+
+    row = container(
+        "alpha-one",
+        pr_number=42,
+        services=(ServiceState("api", "ready"),),
+        optional_mounts=("aws",),
+        alias="nick",
+        repo_dir="/home/dev/alpha",
+    )
+    group = repo_group("alpha", row)
+    group.optional_mounts = ("aws",)
+    group.autostart_services = ("api",)
+    group.autostart_profiles = ("full",)
+    server = make_server(
+        action_policy=RemoteWebConfig(
+            commands=RemoteCommandPolicy(mode="full"), mounts=True, network=True
+        )
+    )
+    server.push(snapshot_of(group))
+    page.set_viewport_size({"width": 390, "height": 480})
+    log_in_with_pin(page, server.url, server.pin.current)
+    page.get_by_role("button", name="Actions for alpha-one", exact=True).click()
+    menu = page.get_by_role("menu", name="Actions for alpha-one")
+    expect(menu).to_be_visible()
+    assert menu.evaluate("el => el.scrollHeight > el.clientHeight")
+    box = menu.bounding_box()
+    assert box is not None and box["y"] + box["height"] <= 480
+    # The terminal's last entry, out of sight until the menu scrolls.
+    last = menu.get_by_role("menuitem", name="Autostart", exact=True)
+    last.scroll_into_view_if_needed()
+    expect(last).to_be_in_viewport()
+    assert menu.evaluate("el => el.scrollTop > 0")

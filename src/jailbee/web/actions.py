@@ -5,8 +5,9 @@ from __future__ import annotations
 import asyncio
 import os
 import secrets
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 import anyio.from_thread
@@ -20,19 +21,25 @@ from jailbee.dashboard.bulk import (
     bulk_actions,
     foreground_runs,
 )
-from jailbee.dashboard.commands import check_dashboard_command, dashboard_action_argv
+from jailbee.dashboard.commands import (
+    check_dashboard_command,
+    dashboard_action_argv,
+    refusal_reason,
+)
 from jailbee.dashboard.menus import (
     ATTACH_VERBS,
     MenuGroup,
     MenuItem,
-    actions_for_container,
+    arrange_container_actions,
+    container_actions_and_refusals,
     global_action_argv,
-    global_menu_actions,
+    global_actions_and_refusals,
+    group_menu_actions,
     group_repository_actions,
     repository_action_argv,
-    repository_menu_actions,
+    repository_actions_and_refusals,
 )
-from jailbee.dashboard.notifications import NotificationQueue, QueueEntry
+from jailbee.dashboard.notifications import NotificationQueue, QueueEntry, new_entry_id
 from jailbee.dashboard.questions import QuestionRouter
 from jailbee.remote_ssh.router import RouteError
 from jailbee.state_service.protocol import RunAction, RunActionBatch
@@ -41,14 +48,12 @@ from jailbee.web.menu_layout import (
     DANGER_VERBS,
     FILES_VERB,
     GROUP_ICONS,
+    ORCHESTRATION_VERB,
     SESSIONS_VERB,
     global_section,
-    grouped,
     icon_key,
-    ordered,
     ordered_global,
     repository_section,
-    section,
     section_descriptors,
 )
 from jailbee.web.protocol import (
@@ -94,17 +99,6 @@ def _on_loop(fn: Callable[..., None], *args: Any) -> None:
         fn(*args)
 
 
-def _container_section(verb: str) -> str:
-    """A container leaf's section; the groups the terminal nests are not sections here.
-
-    A leaf of a section named like a terminal group (`GROUP_ICONS`: Git, PR,
-    Network) that the terminal leaves ungrouped (Fork, say) sits at the menu's
-    top level rather than under a heading of the same name as a group.
-    """
-    path = section(verb)
-    return "" if path in GROUP_ICONS else path
-
-
 class BrowserActions:
     """One tab's opaque choices and request/run correlation, never shared by tabs."""
 
@@ -131,14 +125,19 @@ class BrowserActions:
         self.entry_aliases: dict[int, int] = {}
 
     def wire_id(self, entry_id: int) -> int:
-        """Terminal entries use 63-bit ids; keep browser handles lossless."""
+        """An entry's browser handle: its own id, exact in JavaScript.
+
+        Every dashboard now draws ids below 2**52 (`new_entry_id`). An entry
+        persisted by an older terminal dashboard can still carry a 63-bit id; it
+        gets a lossless alias, and its notice stays keyed by the real id.
+        """
         if entry_id <= 2**53 - 1:
             return entry_id
         if entry_id not in self.entry_aliases:
             occupied = set(self.ctx.hub.source.action_entries()) | set(self.entry_aliases.values())
-            alias = secrets.randbelow(2**52 - 1) + 1
+            alias = new_entry_id()
             while alias in occupied:
-                alias = secrets.randbelow(2**52 - 1) + 1
+                alias = new_entry_id()
             self.entry_aliases[entry_id] = alias
         return self.entry_aliases[entry_id]
 
@@ -148,10 +147,22 @@ class BrowserActions:
         )
 
     def available(self) -> dict[str, list[tuple[str, str]]]:
+        """Each container's runnable leaves: the run and bulk allowlist."""
+        return self.container_leaves()[0]
+
+    def container_leaves(
+        self,
+    ) -> tuple[dict[str, list[tuple[str, str]]], dict[str, list[tuple[str, str, str]]]]:
+        """Each container's runnable leaves, and the policy-refused ones with their reason.
+
+        The refused leaves are for display only (a disabled menu row): they
+        are never part of the allowlist `run` and `bulk_plans` check against.
+        """
         snapshot = self.ctx.hub.latest()
         result: dict[str, list[tuple[str, str]]] = {}
+        refused: dict[str, list[tuple[str, str, str]]] = {}
         if snapshot is None:
-            return result
+            return result, refused
         for group in snapshot.groups:
             if (
                 not self.ctx.scope.allows(group.prefix)
@@ -159,7 +170,7 @@ class BrowserActions:
             ):
                 continue
             for container in group.containers:
-                leaves = actions_for_container(
+                leaves, refusals = container_actions_and_refusals(
                     snapshot.groups,
                     container.name,
                     remote=True,
@@ -167,6 +178,7 @@ class BrowserActions:
                     transport="web",
                 )
                 result[container.name] = []
+                refused[container.name] = []
                 commands = dact.container_prompt_commands(
                     container, group, self.ctx.deps.action_policy.policy, transport="web"
                 )
@@ -182,17 +194,24 @@ class BrowserActions:
                         if verb in commands
                         else dashboard_action_argv(verb, container.name)
                     )
-                    try:
-                        check_dashboard_command(
-                            argv,
-                            self.ctx.deps.action_policy.policy,
-                            transport="web",
-                            excluded_prefixes=self.ctx.scope.excluded,
-                        )
-                    except RouteError:
+                    reason = refusal_reason(
+                        argv,
+                        self.ctx.deps.action_policy.policy,
+                        transport="web",
+                        excluded_prefixes=self.ctx.scope.excluded,
+                    )
+                    if reason is not None:
+                        refused[container.name].append((label, verb, reason))
                         continue
                     result[container.name].append((label, verb))
-        return result
+                for label, verb, reason in refusals:
+                    if not (
+                        verb in ATTACH_VERBS
+                        or verb.startswith("apps ")
+                        or verb in {"config edit", "pr open", "agent open"}
+                    ):
+                        refused[container.name].append((label, verb, reason))
+        return result, refused
 
     def menus(self) -> ActionMenus:
         commands_disabled = self.ctx.deps.action_policy.commands.mode == "disabled"
@@ -202,7 +221,7 @@ class BrowserActions:
             kind: str,
             name: str,
             leaves: Sequence[MenuItem],
-            disabled: frozenset[str] = frozenset(),
+            disabled: Mapping[str, str] = MappingProxyType({}),
         ) -> list[dict[str, Any]]:
             items: list[dict[str, Any]] = []
             for entry in leaves:
@@ -227,8 +246,9 @@ class BrowserActions:
                 item: dict[str, str | bool] = {
                     "id": item_id,
                     "label": label,
+                    # A container menu has no sections: its tree is the groups.
                     "section": (
-                        _container_section(verb)
+                        ""
                         if kind == "container"
                         else repository_section(verb)
                         if kind == "repository"
@@ -252,30 +272,71 @@ class BrowserActions:
                     item["view"] = "egress"
                 if kind == "container" and verb in {FILES_VERB, SESSIONS_VERB}:
                     item["view"] = verb.removeprefix("view:")
+                if kind == "container" and verb == ORCHESTRATION_VERB:
+                    item["view"] = "orchestration"
                 if verb in disabled:
                     item["disabled"] = True
+                    if disabled[verb]:
+                        item["reason"] = disabled[verb]
                 items.append(item)
             return items
 
         # Browser-view items (Files, Sessions) run no command, so a container
         # keeps them even when commands are disabled or none is allowed.
-        available = {} if commands_disabled else self.available()
+        available, refused = ({}, {}) if commands_disabled else self.container_leaves()
+        editors = set() if commands_disabled else self.orchestration_offered()
         containers = {
             name: wire(
                 "container",
                 name,
-                grouped(ordered([*views, *available.get(name, [])])),
-                disabled,
+                # The terminal dashboard's tree (`arrange_container_actions`),
+                # keeping "Clear name": the browser's Rename does not clear.
+                group_menu_actions(
+                    arrange_container_actions(
+                        [
+                            *views,
+                            *available.get(name, []),
+                            # Shown disabled with a reason; never runnable.
+                            *((label, verb) for label, verb, _ in refused.get(name, [])),
+                            *([("Orchestration…", ORCHESTRATION_VERB)] if name in editors else []),
+                        ]
+                    ),
+                    include_network=True,
+                    terminal_order=True,
+                    clear_name=True,
+                ),
+                {
+                    **dict.fromkeys(disabled, ""),
+                    **{verb: reason for _, verb, reason in refused.get(name, [])},
+                },
             )
             for name, (views, disabled) in self.view_leaves().items()
         }
+        repo_leaves, repo_refused = ({}, {}) if commands_disabled else self.repository_leaves()
         repositories = {
-            prefix: wire("repository", prefix, group_repository_actions(leaves))
-            for prefix, leaves in ({} if commands_disabled else self.repositories()).items()
-            if leaves
+            prefix: wire(
+                "repository",
+                prefix,
+                group_repository_actions(
+                    [*leaves, *((label, verb) for label, verb, _ in repo_refused.get(prefix, []))]
+                ),
+                {verb: reason for _, verb, reason in repo_refused.get(prefix, [])},
+            )
+            for prefix, leaves in repo_leaves.items()
+            if leaves or repo_refused.get(prefix)
         }
+        global_allowed, global_refused = ([], []) if commands_disabled else self.global_leaves()
         global_actions = (
-            [] if commands_disabled else wire("global", "", ordered_global(self.globals()))
+            []
+            if commands_disabled
+            else wire(
+                "global",
+                "",
+                ordered_global(
+                    [*global_allowed, *((label, verb) for label, verb, _ in global_refused)]
+                ),
+                {verb: reason for _, verb, reason in global_refused},
+            )
         )
         self.ids = {key: value for key, value in self.ids.items() if key in live}
         self.items = {value: key for key, value in self.ids.items()}
@@ -286,6 +347,23 @@ class BrowserActions:
             global_actions=global_actions or None,
             sections=section_descriptors(),
         )
+
+    def orchestration_offered(self) -> set[str]:
+        """The containers whose menu opens the orchestration grant editor.
+
+        A browser view, not a command: the editor runs each change through
+        `web.orchestration`, which checks it again.
+        """
+        snapshot = self.ctx.hub.latest()
+        policy = self.ctx.deps.action_policy.policy
+        return {
+            info.name
+            for group in (snapshot.groups if snapshot else [])
+            if self.ctx.scope.allows(group.prefix)
+            and group.prefix not in self.ctx.deps.action_policy.excluded_repos
+            for info in group.containers
+            if dact.orchestration_offered(info, policy, transport="web", rows=group.containers)
+        }
 
     def view_leaves(self) -> dict[str, tuple[list[tuple[str, str]], frozenset[str]]]:
         """Each container's browser-view items and which of them are disabled.
@@ -312,67 +390,85 @@ class BrowserActions:
         return result
 
     def filtered(
-        self, leaves: list[tuple[str, str]], *, global_menu: bool = False
-    ) -> list[tuple[str, str]]:
-        allowed = []
+        self,
+        leaves: list[tuple[str, str]],
+        refused: list[tuple[str, str, str]] | None = None,
+        *,
+        global_menu: bool = False,
+    ) -> tuple[list[tuple[str, str]], list[tuple[str, str, str]]]:
+        """``leaves`` the web policy and scope still permit, and the refused ones with reasons.
+
+        ``refused`` are leaves the menu builder already refused; they pass through.
+        """
+        allowed: list[tuple[str, str]] = []
+        denied = list(refused or [])
         for label, verb in leaves:
             argv = global_action_argv(verb) if global_menu else repository_action_argv(verb)
-            try:
-                if argv is not None:
-                    check_dashboard_command(
-                        argv,
-                        self.ctx.deps.action_policy.policy,
-                        transport="web",
-                        excluded_prefixes=self.ctx.scope.excluded,
-                    )
-            except RouteError:
+            reason = (
+                None
+                if argv is None
+                else refusal_reason(
+                    argv,
+                    self.ctx.deps.action_policy.policy,
+                    transport="web",
+                    excluded_prefixes=self.ctx.scope.excluded,
+                )
+            )
+            if reason is None:
+                allowed.append((label, verb))
+            else:
+                denied.append((label, verb, reason))
+        return allowed, denied
+
+    def repository_leaves(
+        self,
+    ) -> tuple[dict[str, list[tuple[str, str]]], dict[str, list[tuple[str, str, str]]]]:
+        """Each repository's runnable leaves, and the policy-refused ones for display only."""
+        snapshot = self.ctx.hub.latest()
+        allowed: dict[str, list[tuple[str, str]]] = {}
+        denied: dict[str, list[tuple[str, str, str]]] = {}
+        for group in snapshot.groups if snapshot else []:
+            if not self.ctx.scope.allows(group.prefix):
                 continue
-            allowed.append((label, verb))
-        return allowed
+            permitted, refused = repository_actions_and_refusals(
+                group, self.ctx.deps.action_policy.policy, transport="web"
+            )
+            allowed[group.prefix], denied[group.prefix] = self.filtered(permitted, refused)
+        return allowed, denied
 
     def repositories(self) -> dict[str, list[tuple[str, str]]]:
-        snapshot = self.ctx.hub.latest()
-        return (
-            {
-                group.prefix: self.filtered(
-                    repository_menu_actions(
-                        group, self.ctx.deps.action_policy.policy, transport="web"
-                    )
-                )
-                for group in snapshot.groups
-                if self.ctx.scope.allows(group.prefix)
-            }
-            if snapshot
-            else {}
-        )
+        return self.repository_leaves()[0]
 
     def globals(self) -> list[tuple[str, str]]:
+        return self.global_leaves()[0]
+
+    def global_leaves(self) -> tuple[list[tuple[str, str]], list[tuple[str, str, str]]]:
+        """The runnable global leaves, and the policy-refused ones for display only."""
         snapshot = self.ctx.hub.latest()
-        leaves = self.filtered(
-            global_menu_actions(
-                self.ctx.deps.action_policy.policy,
-                transport="web",
-                frontend="web",
-                remote=True,
-                resumable_repos=[
-                    prefix
-                    for prefix in snapshot.resumable_repos
-                    if prefix is not None and self.ctx.scope.allows(prefix)
-                ]
-                if snapshot
-                else [],
-            ),
-            global_menu=True,
+        permitted, refused = global_actions_and_refusals(
+            self.ctx.deps.action_policy.policy,
+            transport="web",
+            frontend="web",
+            remote=True,
+            resumable_repos=[
+                prefix
+                for prefix in snapshot.resumable_repos
+                if prefix is not None and self.ctx.scope.allows(prefix)
+            ]
+            if snapshot
+            else [],
         )
+        leaves, refused = self.filtered(permitted, refused, global_menu=True)
         from jailbee.state_service.action_views import check_view_policy
 
         try:
             check_view_policy(self.ctx.deps.action_policy.policy, "accounts")
             if not any(verb == "global-accounts" for _, verb in leaves):
                 leaves.append(("Accounts", "global-accounts"))
-        except RouteError:
-            pass
-        return leaves
+        except RouteError as error:
+            if not any(verb == "global-accounts" for _, verb, _ in refused):
+                refused.append(("Accounts", "global-accounts", f"disabled for remote use: {error}"))
+        return leaves, refused
 
     def view_groups(self) -> list[Any]:
         snapshot = self.ctx.hub.latest()
@@ -386,6 +482,13 @@ class BrowserActions:
         from jailbee.web.protocol import ActionView
 
         try:
+            if message.view == "orchestration":
+                from jailbee.web.orchestration import orchestration_view
+
+                return ActionView(
+                    request_id=message.request_id,
+                    editor=await asyncio.to_thread(orchestration_view, self, message.name),
+                )
             check_view_policy(self.ctx.deps.action_policy.policy, message.view)
             groups = self.view_groups()
 
@@ -562,16 +665,23 @@ class BrowserActions:
             if (
                 verb == "global-accounts"
                 or (kind == "container" and verb == "net egress ls")
-                or verb in {FILES_VERB, SESSIONS_VERB}
+                or verb in {FILES_VERB, SESSIONS_VERB, ORCHESTRATION_VERB}
             ):
                 raise ValueError("This menu item opens a scoped browser view")
-            leaves = (
-                self.available().get(name, [])
-                if kind == "container"
-                else self.repositories().get(name, [])
-                if kind == "repository"
-                else self.globals()
-            )
+            if kind == "container":
+                permitted, refusals = self.container_leaves()
+                leaves = permitted.get(name, [])
+                refused = refusals.get(name, [])
+            elif kind == "repository":
+                allowed_by_repo, refused_by_repo = self.repository_leaves()
+                leaves = allowed_by_repo.get(name, [])
+                refused = refused_by_repo.get(name, [])
+            else:
+                leaves, refused = self.global_leaves()
+            # A leaf the policy refused is shown disabled, never run.
+            for _, refused_verb, reason in refused:
+                if refused_verb == verb:
+                    raise ValueError(reason)
             if verb not in {v for _, v in leaves}:
                 raise ValueError("Unknown or stale menu item")
             snapshot = self.ctx.hub.latest()
@@ -627,7 +737,7 @@ class BrowserActions:
             transport="web",
             excluded_prefixes=self.ctx.scope.excluded,
         )
-        entry_id = secrets.randbelow(2**52 - 1) + 1
+        entry_id = new_entry_id()
         request = RunAction(
             entry_id=entry_id,
             argv=argv,
@@ -718,9 +828,9 @@ class BrowserActions:
                     transport="web",
                     excluded_prefixes=self.ctx.scope.excluded,
                 )
-                entry_id = secrets.randbelow(2**52 - 1) + 1
+                entry_id = new_entry_id()
                 while entry_id in occupied:
-                    entry_id = secrets.randbelow(2**52 - 1) + 1
+                    entry_id = new_entry_id()
                 occupied.add(entry_id)
                 requests.append(
                     RunAction(

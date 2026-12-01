@@ -12101,6 +12101,64 @@ def agent_say_cmd(
     raise typer.Exit(codes.get(result.code, 9))
 
 
+@agent_app.command("close")
+def agent_close_cmd(
+    container: Annotated[
+        str | None, typer.Argument(help="Container; asked for when omitted.")
+    ] = None,
+    session: Annotated[
+        str | None, typer.Argument(help="Agent session ID; asked for when omitted.")
+    ] = None,
+    config: ConfigOption = None,
+) -> None:
+    """Close a live agent session: kill its tmux window.
+
+    The agent process ends; its transcript stays readable. Closing is
+    destructive, so a container or session left out is always picked from a
+    list, and a session picked that way is confirmed before it is closed.
+    """
+    from jailbee import agent_input, prompting
+    from jailbee.incus import IncusError
+
+    cfg = _load_or_exit(config)
+    incus, full = _resolve_existing(cfg, container, always_prompt=True)
+    if session is None:
+        try:
+            sessions = agent_input.live_sessions(cfg, incus, full)
+        except agent_input.ContainerNotRunningError as exc:
+            error(str(exc))
+            raise typer.Exit(3) from exc
+        except IncusError as exc:
+            error(str(exc))
+            raise typer.Exit(9) from exc
+        session = prompting.choose_one(
+            "session",
+            [
+                prompting.Option(s.session_id, f"{s.session_id} ({s.agent})", str(s.session_id))
+                for s in sessions
+                if s.session_id
+            ],
+            destructive=True,
+            empty_reason="no live session",
+            alternative="the session argument",
+        )
+        if not prompting.ask_confirm(
+            f"Close session {session} in {full}? The agent ends; its transcript stays.",
+            default=False,
+            destructive=True,
+            alternative="the session argument",
+        ):
+            info("Not closed")
+            raise typer.Exit(1)
+    result = agent_input.close_session(cfg, incus, full, session)
+    if result.code == "closed":
+        success(result.message)
+        return
+    error(result.message)
+    codes = {"container_not_running": 3, "no_live_session": 4, "no_pane": 6, "close_error": 9}
+    raise typer.Exit(codes.get(result.code, 9))
+
+
 @agent_app.command("show")
 def agent_show_cmd(config: ConfigOption = None) -> None:
     """Show the effective default runner and where it comes from."""

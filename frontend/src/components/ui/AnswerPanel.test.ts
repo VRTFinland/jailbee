@@ -136,7 +136,7 @@ it("marks merged steps with their source and sends the entire sequence", async (
         {number: '12', title: "New", body: "Latest question", options: [], recommendation: null, start: 0, end: 1, sourceId: "new-message", sourceIndex: 0, older: false},
     ]
     const wrapper = mount(AnswerPanel, {props: {set: {questions}, answers: [{value: "Operations", note: ""}, {value: "Platform", note: ""}], available: true}})
-    expect(wrapper.get('button[aria-label="Show Q2 in conversation"]').text()).toContain("older")
+    expect(wrapper.get('button[aria-label="Show Q2 in conversation"]').text()).toContain("earlier")
     await wrapper.get('[aria-label="Next (Enter)"]').trigger("click")
     await wrapper.get('[aria-label="Send (Enter)"]').trigger("click")
     expect(wrapper.emitted("send")?.[0]).toEqual(["Q2: Operations\nQ12: Platform"])

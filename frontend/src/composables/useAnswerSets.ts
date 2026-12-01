@@ -83,7 +83,8 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
     let stateKey = ""
     const latestSource = computed(() => {
         for (const source of [...sources()].reverse()) {
-            if (source.kind === 'user') return undefined
+            // A user message neither ends nor hides a set: only dismissal, an answer or a newer set does.
+            if (source.kind === 'user') continue
             if (parseQuestionSet(source.text)) return source
         }
         return undefined
@@ -260,13 +261,6 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
     }, {immediate: true, flush: "sync"})
     watch([() => sources().map(source => ({...source})), () => JSON.stringify(session())], () => {
         sources().forEach(source => rememberSource(source.id))
-        const lastUser = [...sources()].reverse().find(source => source.kind === 'user')
-        if (lastUser) {
-            // Stored draft order describes source age, not late-loaded transcript turns.
-            const beforeUser = sources().slice(0, sources().findIndex(source => source.id === lastUser.id))
-            const superseded = new Set(beforeUser.filter(source => source.kind !== 'user' && parseQuestionSet(source.text)).map(source => source.id))
-            if ([...superseded].some(id => !dismissed.has(id))) dismiss([...superseded])
-        }
         // The live source is authoritative if a damaged draft claims its id.
         for (const item of [...sets.value]) {
             const source = sources().find(source => source.id === item.id)
@@ -291,7 +285,9 @@ export function useAnswerSets(session: () => DraftSession, sources: () => Answer
             }
         }
         const latest = latestSource.value
-        sets.value = sets.value.filter(item => edited.has(item.id) || item.id === latest?.id)
+        // Every offered set stays (marked earlier once a newer one arrives) until it is dismissed or answered.
+        // An untouched set goes only when its message has left the transcript.
+        sets.value = sets.value.filter(item => edited.has(item.id) || sources().some(source => source.id === item.id))
         if (latest && !dismissed.has(latest.id) && !sets.value.some(set => set.id === latest.id)) {
             const set = parseQuestionSet(latest.text)
             if (set) {
