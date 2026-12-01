@@ -101,7 +101,7 @@ def test_segments_follow_the_terminal_order_with_text_and_short_forms() -> None:
     ]
     mem, _, load, _, _, root = host.segments
     assert (mem.short, mem.fraction, mem.text) == ("50%", 0.5, "50.0G/100.0G")
-    assert (load.short, load.text, load.fraction) == ("1.50", "1.50 / 8 CPU", None)
+    assert (load.short, load.text, load.fraction) == ("1.50", "1.50 / 8", None)
     assert (root.short, root.fraction) == ("25%", 0.25)
 
 

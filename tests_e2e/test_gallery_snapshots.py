@@ -304,6 +304,25 @@ def test_gallery_snapshot(
                 break
             page.keyboard.press("Escape")
         expect(overlay).not_to_be_visible()
+    # The metric popover opens on keyboard focus of its figure.
+    figure = panel.locator("[data-metric-trigger]").last
+    figure.evaluate("el => el.scrollIntoView({block: 'center'})")
+    figure.focus()
+    popover = page.locator("[data-metric-popover]")
+    expect(popover).to_be_visible()
+    reference = references / f"{stem}-open-metric-popover.png"
+    expected.add(reference)
+    try:
+        assert_image_matches(
+            capture_overlay(page, popover),
+            reference=reference,
+            output=Path(output_path) / "open-metric-popover",
+            update=update,
+        )
+    except AssertionError as error:
+        failures.append(str(error))
+    page.keyboard.press("Escape")
+    expect(popover).to_have_count(0)
     for placement in ("drawer", "sheet"):
         panel.get_by_role("button", name=f"Open resizable {placement}", exact=True).click()
         for size in ("normal", "maximized", "minimized"):

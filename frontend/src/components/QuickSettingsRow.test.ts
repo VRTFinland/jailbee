@@ -1,7 +1,7 @@
 import {config, flushPromises, mount} from '@vue/test-utils'
-import {afterEach, beforeEach, describe, expect, it} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {createMemoryHistory, createRouter} from 'vue-router'
-import {reloadSettings, settings, startSettings, updateSettings} from '../settings'
+import {reloadSettings, settings, updateSettings} from '../settings'
 import QuickSettings from './QuickSettings.vue'
 
 config.global.stubs.DialogPortal = {template: '<slot />'}
@@ -27,15 +27,12 @@ describe('quick settings row', () => {
         row.get('button').element.focus()
         expect(document.activeElement).toBe(row.get('button').element)
     })
-    it('cycles theme immediately and remembers choices', async () => {
-        updateSettings({theme: 'auto'})
-        startSettings()
+    it('toggles dark and light in one tap from any state (auto is dark when the system reports none) and remembers it', async () => {
         const wrapper = await open('session')
-        for (const [current, next] of [['auto', 'light'], ['light', 'dark'], ['dark', 'auto']] as const) {
+        for (const [current, next] of [['light', 'dark'], ['dark', 'light'], ['auto', 'light']] as const) {
             updateSettings({theme: current})
             await flushPromises()
             const button = wrapper.get(`[aria-label="Theme: ${current}. Switch to ${next}"]`)
-            expect(button.attributes('title')).toBe(`Theme: ${current}. Switch to ${next}`)
             await button.trigger('click')
             expect(settings.theme).toBe(next)
             reloadSettings()
@@ -43,15 +40,22 @@ describe('quick settings row', () => {
         }
         expect(wrapper.find('[aria-label^="Palette"]').exists()).toBe(false)
     })
-    it('cycles only light and e-ink under the e-ink profile', async () => {
+    it('toggles auto to the opposite of a light system scheme', async () => {
+        vi.stubGlobal('matchMedia', (query: string) => ({matches: query.includes('light'), media: query, addEventListener: () => {}, removeEventListener: () => {}}))
+        updateSettings({theme: 'auto'})
+        const wrapper = await open('session')
+        await wrapper.get('[aria-label="Theme: auto. Switch to dark"]').trigger('click')
+        expect(settings.theme).toBe('dark')
+        vi.unstubAllGlobals()
+    })
+    it('hides the theme button under the e-ink profile and e-ink theme', async () => {
         updateSettings({theme: 'light', displayProfile: 'eink'})
         const wrapper = await open('session')
-        await wrapper.get('[aria-label="Theme: light. Switch to eink"]').trigger('click')
-        expect(settings.theme).toBe('eink')
+        expect(wrapper.find('[aria-label^="Theme:"]').exists()).toBe(false)
+        expect(wrapper.get('[role="group"][aria-label="Display shortcuts"]').findAll('button')).toHaveLength(2)
+        updateSettings({theme: 'eink'})
         await flushPromises()
-        await wrapper.get('[aria-label="Theme: eink. Switch to light"]').trigger('click')
-        expect(settings.theme).toBe('light')
-        expect(settings.displayProfile).toBe('eink')
+        expect(wrapper.find('[aria-label^="Theme:"]').exists()).toBe(false)
     })
     it('steps interface scale within the supported limits', async () => {
         updateSettings({interfaceScale: 80})
@@ -64,5 +68,16 @@ describe('quick settings row', () => {
         updateSettings({interfaceScale: 120})
         await flushPromises()
         expect(wrapper.get('[aria-label="Interface scale: 120%. Increase scale"]').attributes('disabled')).toBeDefined()
+    })
+    it('changes the content width live from the quick settings', async () => {
+        const wrapper = await open('session')
+        const group = wrapper.get('[role="group"][aria-label="Content width"]')
+        expect(group.findAll('button').map(b => b.text())).toEqual(['Narrow', 'Medium', 'Wide', 'Full'])
+        expect(group.get('[aria-pressed="true"]').text()).toBe('Narrow')
+        await group.findAll('button')[2]!.trigger('click')
+        expect(settings.contentWidth).toBe('wide')
+        expect(group.get('[aria-pressed="true"]').text()).toBe('Wide')
+        reloadSettings()
+        expect(settings.contentWidth).toBe('wide')
     })
 })

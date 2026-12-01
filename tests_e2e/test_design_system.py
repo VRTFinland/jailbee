@@ -171,7 +171,7 @@ def test_gallery_shows_every_theme_and_profile_after_login(logged_in: Page) -> N
     # Each panel scopes its own palette, whatever the page's theme.
     expect(
         page.get_by_role("region", name="JailBee palette, Light theme, normal profile")
-    ).to_have_css("background-color", "rgb(236, 232, 223)")
+    ).to_have_css("background-color", "rgb(247, 243, 234)")
     expect(
         page.get_by_role("region", name="JailBee palette, Dark theme, normal profile")
     ).to_have_css("background-color", "rgb(11, 12, 14)")
@@ -206,7 +206,7 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
         # History plots and notification marks also expose role=img; count the
         # bundled icon catalogue's swatches only. Check every icon's ink below.
         icons = panel.locator(".swatch-item svg.icon").and_(panel.get_by_role("img"))
-        expect(icons).to_have_count(87)
+        expect(icons).to_have_count(89)
         expect(icons.and_(panel.get_by_role("img", name="delete", exact=True))).to_have_count(1)
         # Every icon is visible and a real vector with painted geometry, not a
         # missing font glyph or external image (one round trip for all of them).
@@ -311,7 +311,7 @@ def test_gallery_panels_follow_their_own_theme_and_profile_not_the_page(logged_i
             "0s" if profile == "e-ink" else "0.15s",
             {
                 "E-ink": "rgb(0, 0, 0)",
-                "Light": "rgb(214, 208, 196)",
+                "Light": "rgb(216, 207, 189)",
                 "Dark": "rgb(59, 65, 75)",
             }[theme],
         ]
@@ -519,7 +519,7 @@ def test_primitives_draw_material_states_from_tokens(logged_in: Page) -> None:
 
         selected = light.locator('li[aria-current="true"]')
         expect(selected).to_have_css("background-color", "rgb(255, 222, 166)")
-        expect(selected).to_have_css("outline-color", "rgb(214, 208, 196)")
+        expect(selected).to_have_css("outline-color", "rgb(216, 207, 189)")
 
         # E-ink: no tints, no greys, hairlines and outlines instead.
         eink_tonal = eink.get_by_role("button", name="tonal", exact=True)

@@ -63,7 +63,7 @@ URLs in inline or fenced code remain text; path-like inline code can open
 container files. Disallowed schemes such as `javascript:` and `data:` never
 become clickable links.
 
-Container and repository session lists default to **Live only**. The visible
+The container session list defaults to **Live only**. The visible
 switch changes to **All sessions** for this visit, revealing earlier sessions
 (and the container's history search and pager). With no live sessions, **Show all
 sessions** reveals the history in one tap. **Settings > Sessions** remembers the
@@ -75,6 +75,10 @@ a session on its own, however many are live.
 killed and the agent ends, while the transcript stays readable. It is a dedicated
 request like New session, checked against `remote.web`; the menu offers it only
 for a live session and while commands are enabled.
+
+The repository page is the front page scoped to one repository: the same
+cards, header and menus (including the repository actions menu), and no session
+list. Sessions are listed on the container page.
 
 A container page shows its live sessions as soon as they are known (they come
 from the state service's snapshot) and keeps them at the top, independently of
@@ -678,7 +682,7 @@ The optional note is otherwise collapsed behind its icon; an existing note opens
 automatically and marks the icon active.
 
 The compact header reads "Q<n> · title" and never repeats the question body (the reading view already highlights it). The title is a button: activate it to show the current question
-in the conversation; earlier sources are marked **earlier**. Beside it sit the progress (`3 / 7`) and, off phones, one dot per question (filled when answered, ringed when current); a dot opens its question. On a phone a **Show question** expander reveals the body. In the reading view the panel spans the full view width while the transcript keeps its margins. There is no separate fold control.
+in the conversation; older sources are marked **earlier**. Beside it sit the progress (`3 / 7`) and, off phones, one dot per question (filled when answered, ringed when current); a dot opens its question. The body is never repeated in the panel; tapping the question title shows it in the conversation. In the reading view the composer and the answer panel form one bottom panel: full width, one panel colour, flush with the bottom edge (the safe-area inset stays). A 12px strip on its top edge shows the session's context fill and prompt-cache state (cooling: ⧗ and an orange fill; cold: ❆ and a blue bar; warm: no icon; on e-ink dashed or hatched), with the tokens, percentage, cache state and idle time in a tooltip. There is no separate fold control.
 Only the question and its options scroll; the header and footer stay visible.
 Footer controls are grouped: note and **Discard answers** on the left, **Previous**
 and **Next** on the right. The discard icon uses the error colour and retains its
@@ -1161,7 +1165,7 @@ prompts. A back row or Escape returns to the main menu; Escape there closes it.
 Closing resets the menu. Normal displays scroll long menus; e-ink pages each view
 with whole-row pages, up/down buttons, PageUp/PageDown and **n**/**m**.
 
-Font sizes, interface scale, theme, follow, show thinking, agent context,
+Font sizes, content width, interface scale, theme, follow, show thinking, agent context,
 device name and log out live in Settings. Theme **Auto** follows the device's
 colour scheme, including changes while the page is open. JailBee is the only palette. Choosing the E-ink
 theme also selects the E-ink display profile (page turns without animation, so a
@@ -1173,7 +1177,10 @@ buttons can be checked. Interface scale applies
 to the whole UI independently of the existing text-size settings, with text inputs
 kept at an effective minimum of 16px on coarse pointers. Quick settings also offers
 one-tap theme cycling (Auto, Light, Dark) and smaller/larger scale
-controls; E-ink remains selectable only in Settings. The desktop default scale is
+controls; E-ink remains selectable only in Settings. **Content width** (Narrow 48rem, the default;
+Medium 64rem; Wide 80rem; Full, uncapped) sets the column of the reading page, the composer
+and the answer panel together. It is a per-device setting, also offered as a row of buttons
+in the Quick settings menu on a session page, and changes live. The dashboard keeps its own width. The desktop default scale is
 90% for a fine primary pointer and 100% for a coarse pointer; a saved choice wins.
 Follow edits the preference for the current display profile: on by default for
 normal displays, opt-in for e-ink.
@@ -1284,8 +1291,8 @@ can hide the bar for more reading space; the floating ⋮ remains available.
 Only with the title bar hidden does the menu offer **Jump to end**; its trigger
 shows the follow highlight and unseen-count badge, and the action includes the
 count and restores follow. There is
-no separate floating jump control. The live agent-state chip and page indicator
-are omitted while the title bar is hidden.
+no separate floating jump control. The live agent-state chip is omitted while the title bar is hidden.
+The title bar carries no context bar or page counter.
 
 ## Install as an app
 

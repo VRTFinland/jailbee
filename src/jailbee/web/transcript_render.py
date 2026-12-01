@@ -35,7 +35,8 @@ from jailbee.transcripts.markup import (
     prompt_text,
     split_prompt,
 )
-from jailbee.web.answer_message import parse_answers
+from jailbee.web.answer_message import parse_answers, split_pastes
+from jailbee.web.edit_diff import EDIT_TOOLS, diff_html, diff_lines, summary_line
 from jailbee.web.file_links import LinkBase, resolve_file_link
 from jailbee.web.highlight import highlight_json
 from jailbee.web.markdown_render import render_markdown
@@ -194,7 +195,17 @@ def _thinking_html(entry: Thinking, cache: RenderCache, link_base: LinkBase | No
 
 
 def _tool_input_html(entry: ToolCall, cache: RenderCache, link_base: LinkBase | None) -> str:
-    """The arguments as highlighted JSON; a file tool's path links to the file."""
+    """The arguments as highlighted JSON; a file tool's path links to the file.
+
+    An edit call whose input holds a diff is shown as that diff instead."""
+    lines = diff_lines(entry.name, entry.input) if entry.name in EDIT_TOOLS else None
+
+    def render_diff(_text: str) -> str:
+        target = entry.input.get("file_path")
+        header = ""
+        if isinstance(target, str):
+            header = f'<span class="diff-heading">{_path_html(target, link_base)}</span>\n'
+        return diff_html(lines or [], header)
 
     def render_input(text: str) -> str:
         rendered = highlight_json(text)
@@ -228,7 +239,23 @@ def _tool_input_html(entry: ToolCall, cache: RenderCache, link_base: LinkBase | 
                 )
         return rendered
 
+    if lines is not None:
+        return cache.get(entry.id, "diff:" + _input_json(entry.input), render_diff, link_base)
     return cache.get(entry.id, _input_json(entry.input), render_input, link_base)
+
+
+def _path_html(target: str, link_base: LinkBase | None) -> str:
+    """A file path as escaped text, linked to the file when it resolves."""
+    resolved = resolve_file_link(target, link_base) if link_base else None
+    if link_base is None or not resolved:
+        return html.escape(target)
+    path, href = resolved
+    return (
+        f'<a href="{html.escape(href, quote=True)}" '
+        f'data-container-file="{html.escape(path, quote=True)}" '
+        f'data-container="{html.escape(link_base.container, quote=True)}">'
+        f"{html.escape(target)}</a>"
+    )
 
 
 def render_entry(
@@ -246,15 +273,26 @@ def render_entry(
         case UserMessage():
             if entry.meta or is_meta_wrapper(entry.text):
                 return _meta_user(entry.id, entry.timestamp, entry.text, meta)
+            typed, pastes = split_pastes(entry.text)
             return RenderedUser(
                 id=entry.id,
                 timestamp=entry.timestamp,
                 html=cache.get(
                     entry.id,
-                    entry.text,
+                    typed,
                     lambda text: render_markdown(text, link_base=link_base, bold_headings=True),
                     link_base,
                 ),
+                pasted=[
+                    cache.get(
+                        f"{entry.id}:paste{index}",
+                        body,
+                        lambda text: render_markdown(text, link_base=link_base),
+                        link_base,
+                    )
+                    for index, body in enumerate(pastes)
+                ]
+                or None,
                 text=entry.text if raw or ATTACHMENT_MARK in entry.text else None,
                 answers=parse_answers(entry.text) if not entry.image else None,
                 image=RenderedImage.model_validate(entry.image, from_attributes=True)
@@ -286,12 +324,13 @@ def render_entry(
             )
         case ToolCall():
             description = entry.input.get("description")
+            edit = summary_line(entry.name, entry.input) if entry.name in EDIT_TOOLS else None
             return RenderedToolCall(
                 id=entry.id,
                 timestamp=entry.timestamp,
                 call_id=entry.call_id,
                 name=entry.name,
-                summary=entry.summary,
+                summary=edit or entry.summary,
                 description=description
                 if isinstance(description, str) and description.strip()
                 else None,

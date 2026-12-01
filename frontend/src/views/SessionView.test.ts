@@ -117,26 +117,25 @@ afterEach(() => {
 })
 
 describe("SessionView", () => {
-    it("shows the followed session context as an accessible live progress bar", async () => {
+    it("shows the followed session context and its prompt cache as a strip on the bottom panel, not in the title bar", async () => {
         let handler: ((entries: never[], chat: undefined, state: undefined, context: {context_tokens: number, context_window: number | null, context_level: 'ok' | 'warn' | 'high'} | null) => void) | undefined
-        const dashboard = {state: {connected: true}, watchDraft: () => () => {}, watchSessionDrafts: () => () => {}, sendDraft: () => true, follow: vi.fn((_key, _offset, _mode, handlers) => { handler = handlers.onAppend; return () => {} })} as unknown as Dashboard
+        const view = {repos: [{containers: [{name: "c", card: {sessions: [{session_id: "s-1", cache_state: "cooling", cache_age_seconds: 250}]}}]}]}
+        const dashboard = {state: {connected: true, view}, watchDraft: () => () => {}, watchSessionDrafts: () => () => {}, sendDraft: () => true, follow: vi.fn((_key, _offset, _mode, handlers) => { handler = handlers.onAppend; return () => {} })} as unknown as Dashboard
         const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, transcript)), dashboard)
         expect(wrapper.find('[role="progressbar"]').exists()).toBe(false)
         handler?.([], undefined, undefined, {context_tokens: 124000, context_window: 200000, context_level: 'ok'})
         await flushPromises()
-        const bar = wrapper.get('[role="progressbar"]')
+        const bar = wrapper.get('.agent-composer [role="progressbar"]')
+        expect(wrapper.findAll('[role="progressbar"]')).toHaveLength(1)
+        expect(wrapper.find('header [role="progressbar"], .title-bar [role="progressbar"]').exists()).toBe(false)
+        expect(wrapper.find('button[aria-label="Context usage details"]').exists()).toBe(false)
         expect(bar.attributes('aria-valuenow')).toBe('62')
-        expect(bar.attributes('aria-label')).toContain('Context')
-        expect(bar.attributes('title')).toContain('124k / 200k')
+        expect(bar.attributes('data-cache')).toBe('cooling')
         expect(bar.attributes('data-level')).toBe('ok')
+        expect(wrapper.get('.agent-composer .cache-icon').text()).toBe('⧗')
         await bar.trigger('mouseenter')
-        expect(wrapper.get('[role="tooltip"]').text()).toBe('Context 124k / 200k · 62 % · ok')
+        expect(wrapper.get('[role="tooltip"]').text()).toBe('Context 124k / 200k · 62 % · ok Cache cooling · idle 4m 10s')
         await bar.trigger('mouseleave')
-        await bar.trigger('click')
-        expect(wrapper.get('[role="tooltip"]').text()).toBe('Context 124k / 200k · 62 % · ok')
-        handler?.([], undefined, undefined, {context_tokens: 160000, context_window: 200000, context_level: 'warn'})
-        await flushPromises()
-        expect(bar.attributes('data-level')).toBe('warn')
         handler?.([], undefined, undefined, {context_tokens: 180000, context_window: 200000, context_level: 'high'})
         await flushPromises()
         expect(bar.attributes('data-level')).toBe('high')
@@ -356,7 +355,7 @@ describe("SessionView", () => {
         await wrapper.get('[aria-label="Optional note"]').trigger("click")
         const note = getByRole(wrapper.element, "textbox", {name: "Optional note"}) as HTMLInputElement
         note.focus()
-        await wrapper.get('input[type="text"]').setValue("keep focus")
+        await wrapper.get('textarea.ui-input-auto-grow').setValue("keep focus")
         view = {...view, entries: [old, {...old, id: "new", text: "❓ **Q1** - **New**: Who?"}]}
         updateSettings({agentContext: "collapsed"})
         await flushPromises()
@@ -548,7 +547,7 @@ describe("SessionView", () => {
         const {wrapper} = await mountSession(fetchMock, dashboard)
         if (reset === "new questions") {
             await wrapper.get('[aria-label="Optional note"]').trigger("click")
-            await wrapper.get('input[type="text"]').setValue("sent note")
+            await wrapper.get('textarea.ui-input-auto-grow').setValue("sent note")
         }
         await wrapper.get('[aria-label="Send (Enter)"]').trigger("click")
         if (reset === "reconnect") dashboard.state.connected = false
@@ -588,7 +587,7 @@ describe("SessionView", () => {
         expect(links.map(link => link.text())).toEqual(["JailBee", "alpha", ...(container ? [container] : [])])
         if (container) expect(links.at(-1)!.attributes('href')).toBe('/containers/alpha-1')
     })
-    it("opens jump from the session menu and indicator, but not while typing", async () => {
+    it("opens jump from the session menu, but not while typing", async () => {
         updateSettings({displayProfile: "eink"})
         const {wrapper} = await mountSession(vi.fn().mockResolvedValue(jsonResponse(200, transcript)))
         const input = document.createElement("input")
@@ -605,12 +604,8 @@ describe("SessionView", () => {
         await flushPromises()
         document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}))
         await flushPromises()
-        await wrapper.get('button.page-indicator').trigger("click")
-        await flushPromises()
-        const jumpMenu = getByRole(document.body, "dialog", {name: "Quick settings"})
-        expect(getByRole(jumpMenu, 'button', {name: 'Jump to'})).toBeTruthy()
-        expect(getByRole(jumpMenu, 'button', {name: 'Latest answer'})).toBeTruthy()
-        expect(queryByRole(jumpMenu, 'button', {name: 'More sessions'})).toBeNull()
+        // The e-ink page indicator left the title bar; the reading view has no separate page counter.
+        expect(wrapper.find('.page-indicator').exists()).toBe(false)
         input.remove()
     })
 

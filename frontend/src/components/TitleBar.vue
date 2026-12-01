@@ -2,12 +2,17 @@
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue"
 import QuickSettings from "./QuickSettings.vue"
 import Icon from "./ui/Icon.vue"
+import HostBar from "./ui/HostBar.vue"
+import {useDashboard} from "../dashboard"
 import {settings} from "../settings"
 import logo from "../assets/jailbee-mark.png"
 import type {RouteLocationRaw} from "vue-router"
 
 const props = defineProps<{container?: string | null; title: string; crumbs?: {label: string; to: RouteLocationRaw}[]; context?: "containers" | "container" | "session" | null; session?: {agent: string; models: string[]; id: string} | null; followCount?: number; followAttention?: boolean; canJumpToEnd?: boolean}>()
 const emit = defineEmits<{"readable-top": [bottom: number]; "jump-to-end": []}>()
+// The host status comes from the shared dashboard state, so every view shows it.
+const dashboard = useDashboard()
+const host = computed(() => dashboard?.state.view?.host ?? null)
 const bar = ref<HTMLElement | null>(null)
 // The logo is the home link and stands for the "JailBee" breadcrumb and title.
 const home = computed(() => props.title === "JailBee")
@@ -43,6 +48,7 @@ onBeforeUnmount(() => {
 
 <template>
     <header v-if="settings.showTitleBar" ref="bar" class="title-bar">
+        <div class="title-row">
         <nav aria-label="Breadcrumb" class="breadcrumbs">
             <router-link class="logo" to="/" title="JailBee" aria-label="JailBee"><img :src="logo" alt="" width="28" height="28" draggable="false"><span class="visually-hidden">JailBee</span></router-link>
             <h1 v-if="home" class="visually-hidden">{{ title }}</h1>
@@ -56,14 +62,18 @@ onBeforeUnmount(() => {
         </nav>
         <slot :icon-only-status="context === 'session'" />
         <QuickSettings class="title-menu" :context="context" :session="session" :container="container" />
+        </div>
+        <HostBar v-if="host" :host="host" class="title-host" />
     </header>
     <QuickSettings v-else :context="context" :session="session" :container="container" :parent="crumbs?.at(-1)" :follow-count="followCount" :follow-attention="followAttention" :can-jump-to-end="canJumpToEnd" @jump-to-end="emit('jump-to-end')" />
 </template>
 
 <style scoped>
-.title-bar { position: sticky; top: var(--app-banner-height, 0); z-index: var(--md-layer-sticky); display: flex; align-items: center; box-sizing: border-box; height: var(--title-bar-height); padding-inline: var(--md-space-12) var(--md-space-4); background: var(--md-surface-container); border-bottom: 1px solid var(--md-outline-variant); min-width: 0; }
+.title-bar { position: sticky; top: var(--app-banner-height, 0); z-index: var(--md-layer-sticky); display: flex; flex-direction: column; box-sizing: border-box; height: var(--title-bar-height); background: var(--md-surface-container); border-bottom: 1px solid var(--md-outline-variant); min-width: 0; }
+.title-row { display: flex; align-items: center; flex: none; box-sizing: border-box; height: var(--title-row-height); padding-inline: var(--md-space-12) var(--md-space-4); min-width: 0; }
+.title-host { flex: none; }
 .breadcrumbs { container-type: inline-size; display: flex; align-items: center; flex: 1; min-width: 0; overflow: hidden; }
-.breadcrumbs a { display: flex; align-items: center; height: var(--title-bar-height); overflow: hidden; white-space: nowrap; color: var(--md-on-surface-variant); font-size: var(--md-type-body-medium-size); text-decoration: none; }
+.breadcrumbs a { display: flex; align-items: center; height: var(--title-row-height); overflow: hidden; white-space: nowrap; color: var(--md-on-surface-variant); font-size: var(--md-type-body-medium-size); text-decoration: none; }
 /* The logo keeps its target size, but gives way before the labels' minimum
    budgets push the trail past the bar (large reader type on a phone). */
 .breadcrumbs a.logo { flex: 0 1 var(--md-icon-large); min-width: var(--md-icon-small); max-width: none; justify-content: center; }

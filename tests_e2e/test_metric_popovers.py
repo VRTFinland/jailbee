@@ -1,0 +1,88 @@
+"""Card metric popovers: CPU and memory figures open a one-metric history popover."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from datetime import timedelta
+
+import pytest
+from playwright.sync_api import Browser, Page, expect
+
+from tests.web_fakes import START, container, repo_group, snapshot_of
+from tests_e2e.flows import log_in_with_pin
+from tests_e2e.server import E2EServer
+
+
+def _push_history(server: E2EServer) -> None:
+    for index in range(3):
+        info = container(
+            "work-main",
+            "work",
+            cpu_percent=10.0 * (index + 1),
+            memory_usage=(100 + index * 50) * 1048576,
+        )
+        server.push(
+            replace(
+                snapshot_of(repo_group("work", info)),
+                gathered_at=START + timedelta(seconds=index * 10),
+            )
+        )
+
+
+def _card(page: Page):  # type: ignore[no-untyped-def]
+    card = page.locator('[data-container="work-main"]')
+    expect(card).to_be_visible()
+    return card
+
+
+def test_hover_and_focus_open_only_that_metric(server: E2EServer, logged_in: Page) -> None:
+    _push_history(server)
+    logged_in.set_viewport_size({"width": 1280, "height": 800})
+    logged_in.goto(server.url)
+    card = _card(logged_in)
+    triggers = card.locator("[data-metric-trigger]")
+    expect(triggers).to_have_count(2)
+    triggers.nth(0).hover()
+    popover = logged_in.locator("[data-metric-popover]")
+    expect(popover).to_have_attribute("data-metric-popover", "cpu")
+    expect(popover).to_contain_text("CPU")
+    expect(popover).not_to_contain_text("MEM")
+    logged_in.mouse.move(5, 5)
+    expect(popover).to_have_count(0)
+    triggers.nth(1).focus()
+    expect(popover).to_have_attribute("data-metric-popover", "memory")
+    expect(popover).to_contain_text("MEM")
+    logged_in.keyboard.press("Escape")
+    expect(popover).to_have_count(0)
+
+
+def test_long_press_opens_on_touch(server: E2EServer, browser: Browser) -> None:
+    context = browser.new_context(has_touch=True, viewport={"width": 390, "height": 844})
+    try:
+        page = context.new_page()
+        page.add_init_script("localStorage.setItem('jailbee.interfaceScale', '100')")
+        log_in_with_pin(page, server.url, server.pin.current)
+        _push_history(server)
+        trigger = _card(page).locator("[data-metric-trigger]").first
+        box = trigger.bounding_box()
+        assert box
+        cdp = context.new_cdp_session(page)
+        point = {"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2}
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
+        # The long-press fires after 500 ms; the expectation polls until then.
+        expect(page.locator("[data-metric-popover]")).to_have_attribute(
+            "data-metric-popover", "cpu"
+        )
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("width", [1280, 390])
+def test_popover_stays_inside_viewport(server: E2EServer, logged_in: Page, width: int) -> None:
+    _push_history(server)
+    logged_in.set_viewport_size({"width": width, "height": 800})
+    logged_in.goto(server.url)
+    _card(logged_in).locator("[data-metric-trigger]").nth(1).focus()
+    box = logged_in.locator("[data-metric-popover]").bounding_box()
+    assert box and box["x"] >= 0 and box["x"] + box["width"] <= width

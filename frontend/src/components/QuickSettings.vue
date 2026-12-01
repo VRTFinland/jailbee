@@ -10,8 +10,9 @@ import {agentStatus} from "./ui/status"
 import type {PromptRef} from "../protocol"
 import Icon from "./ui/Icon.vue"
 import {sessionLock} from "../sessionLock"
-import {INTERFACE_SCALES, settings, updateSettings, type Theme} from "../settings"
+import {CONTENT_WIDTHS, CONTENT_WIDTH_LABELS, INTERFACE_SCALES, effectiveTheme, settings, updateSettings, type Theme} from "../settings"
 import IconButton from "./ui/IconButton.vue"
+import Button from "./ui/Button.vue"
 import MenuRow from "./ui/MenuRow.vue"
 import Dialog from "./ui/Dialog.vue"
 import ReaderShortcuts from "./ReaderShortcuts.vue"
@@ -23,16 +24,13 @@ import MenuRowList from "./MenuRowList.vue"
 import EgressPanel from './EgressPanel.vue'
 import OrchestrationDialog from './OrchestrationDialog.vue'
 import MenuButton from "./ui/MenuButton.vue"
-import Button from "./ui/Button.vue"
 import {activityParts, dashboardNotificationRows, notificationSummary, questionsText, type NotificationFilter} from "../actionNotifications"
 import NotificationMark, {type NotificationMarkKind} from "./ui/NotificationMark.vue"
 import {cardStatus} from "./ui/status"
 
-const nextTheme = computed<Theme>(() => {
-    // The e-ink profile offers light and e-ink only; the toggle never picks the e-ink theme otherwise.
-    if (settings.displayProfile === "eink") return settings.theme === "light" ? "eink" : "light"
-    return settings.theme === 'auto' ? 'light' : settings.theme === 'light' ? 'dark' : 'auto'
-})
+// One tap flips dark <-> light; "auto" is resolved to what is shown now. E-ink is chosen in Settings only.
+const nextTheme = computed<Theme>(() => effectiveTheme(settings.theme) === "dark" ? "light" : "dark")
+const showThemeToggle = computed(() => settings.displayProfile !== "eink" && settings.theme !== "eink")
 const scaleIndex = computed(() => INTERFACE_SCALES.indexOf(settings.interfaceScale))
 function stepScale(direction: -1 | 1) {
     const scale = INTERFACE_SCALES[scaleIndex.value + direction]
@@ -415,9 +413,13 @@ onBeforeUnmount(() => {
                 </MenuRow>
             </div>
             <div role="group" aria-label="Display shortcuts" class="menu-row display-shortcuts">
-                <IconButton icon="theme-toggle" :label="`Theme: ${settings.theme}. Switch to ${nextTheme}`" @click="updateSettings({theme: nextTheme})" />
+                <IconButton v-if="showThemeToggle" icon="theme-toggle" :label="`Theme: ${settings.theme}. Switch to ${nextTheme}`" @click="updateSettings({theme: nextTheme})" />
                 <IconButton icon="remove" :label="`Interface scale: ${settings.interfaceScale}%. Decrease scale`" :disabled="scaleIndex === 0" @click="stepScale(-1)" />
                 <IconButton icon="add" :label="`Interface scale: ${settings.interfaceScale}%. Increase scale`" :disabled="scaleIndex === INTERFACE_SCALES.length - 1" @click="stepScale(1)" />
+            </div>
+            <div v-if="context === 'session'" role="group" aria-label="Content width" class="menu-row content-width">
+                <Button v-for="width in CONTENT_WIDTHS" :key="width" compact :variant="settings.contentWidth === width ? 'tonal' : 'text'" :aria-pressed="settings.contentWidth === width"
+                    @click="updateSettings({contentWidth: width})">{{ CONTENT_WIDTH_LABELS[width] }}</Button>
             </div>
             <template v-if="context === 'session'">
                 <div role="group" aria-label="Sessions">
@@ -500,6 +502,7 @@ onBeforeUnmount(() => {
 .follow-count.attention { min-height: var(--md-space-16); border: 1px solid var(--md-on-surface); background: var(--md-primary); color: var(--md-on-primary); }
 .menu-row[hidden], .menu-pages[hidden] { display: none; }
 .context-start { border-bottom: 1px solid var(--md-outline-variant); }
+.content-width { display: flex; align-items: center; justify-content: space-around; gap: var(--md-space-4); min-height: var(--md-target-row); }
 .display-shortcuts { display: flex; align-items: center; justify-content: space-around; gap: var(--md-space-4); min-height: var(--md-target-row); }
 .session-row { gap: var(--md-space-8); }
 .session-row > span:last-child { min-width: 0; flex: 1; }

@@ -214,6 +214,7 @@ function counts(rows: ContainerRow[]) {
 /* As many columns as fit, 300px at least (no column cap); a phone gets one. */
 .rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: var(--md-space-8); }
 .family { grid-column: 1 / -1; min-width: 0; list-style: none; padding: var(--md-space-8); margin-inline: calc(var(--md-space-4) - var(--md-space-12)); background: color-mix(in srgb, var(--md-primary-container) 35%, transparent); border-radius: var(--md-shape-medium); }
+@media (width >= 600px) { .family { margin-inline: 0; } }
 .family-heading { display: flex; align-items: center; gap: var(--md-space-8); margin-bottom: var(--md-space-8); color: var(--md-on-surface-variant); font-size: var(--md-type-label-medium-size); white-space: nowrap; }
 .family-heading strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .family-badge { flex: none; padding: 0 var(--md-space-8); border-radius: var(--md-shape-full); background: var(--md-primary); color: var(--md-on-primary); font-weight: var(--md-type-emphasis-weight); }

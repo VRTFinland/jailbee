@@ -17,6 +17,9 @@ import Select from "./ui/Select.vue"
 import Switch from "./ui/Switch.vue"
 import {
     DISPLAY_PROFILES,
+    CONTENT_WIDTHS,
+    CONTENT_WIDTH_LABELS,
+    type ContentWidth,
     FONT_SIZE_RANGE,
     INTERFACE_SCALES,
     type InterfaceScale,
@@ -246,6 +249,14 @@ function number(event: Event): number {
             <Select native label="Page step" aria-label="Page step" class="setting-field" :model-value="String(settings.pageStep)"
                 :options="PAGE_STEPS.map(step => ({value: String(step), label: `${step} %`}))"
                 @update:model-value="updateSettings({pageStep: Number($event) as PageStep})" />
+        </fieldset>
+
+        <fieldset>
+            <legend>Content width</legend>
+            <Select native label="Content width" aria-label="Content width" class="setting-field" :model-value="settings.contentWidth"
+                :options="CONTENT_WIDTHS.map(width => ({value: width, label: CONTENT_WIDTH_LABELS[width]}))"
+                @update:model-value="updateSettings({contentWidth: $event as ContentWidth})" />
+            <p class="muted">Applies to the reading page, the composer and the answer panel.</p>
         </fieldset>
 
         <fieldset>

@@ -16,7 +16,13 @@ from jailbee.agent_status import AgentSummary
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.flows import open_settings, pause_reader_follow
 from tests_e2e.server import E2EServer
-from tests_e2e.sessions import SESSION_ID, append_entry, open_session, session_path
+from tests_e2e.sessions import (
+    SESSION_ID,
+    SESSION_TITLE,
+    append_entry,
+    open_session,
+    session_path,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -66,7 +72,7 @@ def test_themes_and_font_sizes_apply_and_survive_reload(logged_in: Page) -> None
     expect(code).to_have_css("font-size", "27px")
 
     for label, background, text in [
-        ("Light", "rgb(236, 232, 223)", "rgb(28, 27, 24)"),
+        ("Light", "rgb(247, 243, 234)", "rgb(35, 32, 26)"),
         ("Dark", "rgb(11, 12, 14)", "rgb(232, 230, 227)"),
         ("E-ink", "rgb(255, 255, 255)", "rgb(0, 0, 0)"),
     ]:
@@ -110,37 +116,42 @@ def test_eink_page_turns_hold_new_messages_and_refresh_snapshot(
 
     path = session_path(agent_home)
     append_entry(server, path, "\n\n".join(f"Reading paragraph {n}." for n in range(40)))
-    page.get_by_role("link", name="work", exact=True).click()
-    open_session(page)
-    indicator = page.locator(".page-indicator")
+    # The repository view lists no sessions; open the transcript by its URL.
+    page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION_ID}")
+    page.reload()
+    expect(page.get_by_role("heading", name=SESSION_TITLE, exact=True)).to_be_visible()
+    expect(page.get_by_text("Loading…", exact=True)).to_have_count(0)
     # The reader opens on its last page. Start this page-turn exercise at the top.
     pause_reader_follow(page)
-    expect(indicator).to_have_text(re.compile(r"1 / [2-9]\d*"))
+    expect(page.locator(".page-indicator")).to_have_count(0)
+    page.evaluate("window.scrollTo(0, 0)")
+    page.wait_for_function("() => window.scrollY === 0")
     start = page.evaluate("window.scrollY")
     page.locator(".tap-zone.forward").click(position={"x": 5, "y": 150})
-    expect(indicator).to_have_text(re.compile(r"2 / \d+"))
+    page.wait_for_function("previous => window.scrollY > previous", arg=start)
     forward_step = page.evaluate("window.scrollY") - start
     assert forward_step > 0
     page.locator(".tap-zone.back").click(position={"x": 5, "y": 150})
-    expect(indicator).to_have_text(re.compile(r"1 / \d+"))
-    assert page.evaluate("window.scrollY") == start
+    page.wait_for_function("previous => window.scrollY === previous", arg=start)
 
-    total = int(indicator.inner_text().split("/")[1])
-    next_page = page.locator(".tap-zone.forward")
-    for number in range(2, total + 1):
-        next_page.click(position={"x": 5, "y": 150})
-        # Let the browser deliver scroll/layout events before checking the counter.
+    turns = 0
+    for _ in range(50):
+        before = page.evaluate("window.scrollY")
+        page.locator(".tap-zone.forward").click(position={"x": 5, "y": 150})
+        # Let the browser deliver scroll/layout events before measuring again.
         page.evaluate(
             "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
         )
-        expect(indicator).to_have_text(f"{number} / {total}")
+        if page.evaluate("window.scrollY") == before:
+            break
+        turns += 1
+    assert turns > 1
     expect(page.get_by_text("Reading paragraph 39.", exact=True)).to_be_in_viewport()
     # Page up moves by the same step as page down, so from the short last page it
-    # lands between grid lines; the counter follows the position, and the walk
-    # back still ends at the top without skipping content.
+    # lands between grid lines, and the walk back still ends at the top without
+    # skipping content.
     previous = page.evaluate("window.scrollY")
-    shown = total
-    for _ in range(total):
+    for _ in range(turns + 1):
         page.locator(".tap-zone.back").click(position={"x": 5, "y": 150})
         page.evaluate(
             "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
@@ -148,12 +159,9 @@ def test_eink_page_turns_hold_new_messages_and_refresh_snapshot(
         now = page.evaluate("window.scrollY")
         # Equal offsets in both directions; only the move that reaches the top may be shorter.
         assert previous - now == forward_step or now == start
-        number = int(indicator.inner_text().split("/")[0])
-        assert number <= shown
-        shown, previous = number, now
+        previous = now
         if now == start:
             break
-    expect(indicator).to_have_text(f"1 / {total}")
     assert page.evaluate("window.scrollY") == start
 
     append_entry(server, path, "Held reply one.")

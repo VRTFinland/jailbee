@@ -45,11 +45,7 @@ def test_opens_and_reloads_at_end_even_after_reading_earlier_content(
     expect(page.get_by_role("heading", name=TITLE, exact=True)).to_be_visible()
     assert_at_transcript_end(page)
     if profile == "eink":
-        page.wait_for_function("""() => {
-            const text = document.querySelector('.page-indicator').textContent;
-            const [current, total] = text.split('/').map(Number);
-            return current > 1 && current === total;
-        }""")
+        expect(page.locator(".page-indicator")).to_have_count(0)
     pause_reader_follow(page)
     page.evaluate("window.scrollTo(0, 500)")
     page.wait_for_function("() => window.scrollY === 500")

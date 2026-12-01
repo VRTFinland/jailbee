@@ -1,7 +1,7 @@
 import {config} from "@vue/test-utils"
 config.global.stubs.DialogPortal = {template: "<slot />"}
 import {flushPromises, mount} from "@vue/test-utils"
-import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
+import {afterEach, describe, expect, it, vi} from "vitest"
 import {createMemoryHistory} from "vue-router"
 import {setToken} from "../api"
 import {createAppRouter} from "../router"
@@ -12,6 +12,8 @@ import {DASHBOARD, Dashboard} from "../dashboard"
 import {MENU_SECTIONS, orchestrationView} from "../test-fixtures"
 import {PROTOCOL_VERSION, type ClientMessage} from "../protocol"
 import type {SocketHandlers} from "../socket"
+import type {HostStatus} from "../protocol"
+import samples from "../test-data/protocol-samples.json"
 
 function jsonResponse(status: number, body: unknown): Response {
     return new Response(JSON.stringify(body), {
@@ -41,12 +43,12 @@ const sessions = [
     },
 ]
 
-async function mountRepo(fetchMock: ReturnType<typeof vi.fn<typeof fetch>>, dashboard?: Dashboard, from = "/") {
+async function mountRepo(fetchMock: ReturnType<typeof vi.fn<typeof fetch>>, dashboard?: Dashboard, from = "/", repo = "alpha") {
     setToken("tok")
     vi.stubGlobal("fetch", withDashboardMode(fetchMock))
     const router = createAppRouter(createMemoryHistory())
     await router.push(from)
-    await router.push("/repos/alpha")
+    await router.push(`/repos/${repo}`)
     await router.isReady()
     const wrapper = mount(RepoView, {global: {plugins: [router], provide: dashboard ? {[DASHBOARD]: dashboard} : {}}})
     await flushPromises()
@@ -60,48 +62,6 @@ describe("RepoView", () => {
         expect(wrapper.get('nav h1').text()).toBe('alpha')
         wrapper.unmount()
     })
-    beforeEach(() => updateSettings({liveSessionsOnly: false}))
-
-    it("shows only live sessions by default and allows all sessions for this visit", async () => {
-        updateSettings({liveSessionsOnly: true})
-        const {wrapper} = await mountRepo(vi.fn().mockResolvedValue(jsonResponse(200, {sessions})))
-        expect(wrapper.findAll("li.session")).toHaveLength(1)
-        const toggle = wrapper.get('[role="switch"]')
-        const label = wrapper.get("label.session-filter")
-        expect(toggle.attributes("aria-label")).toBe(label.text())
-        expect(label.text()).toBe("Live only")
-        expect(toggle.attributes("aria-checked")).toBe("true")
-        await toggle.trigger("click")
-        expect(toggle.attributes("aria-label")).toBe(label.text())
-        expect(label.text()).toBe("Live only")
-        expect(toggle.attributes("aria-checked")).toBe("false")
-        expect(wrapper.findAll("li.session")).toHaveLength(2)
-        wrapper.unmount()
-    })
-
-    it("ignores a late response after leaving for another repository", async () => {
-        updateSettings({liveSessionsOnly: true})
-        let answerAlpha!: (response: Response) => void
-        const fetchMock = vi.fn<typeof fetch>(input => {
-            if (input === "/api/repos/alpha/sessions") {
-                return new Promise<Response>(resolve => {answerAlpha = resolve})
-            }
-            return Promise.resolve(jsonResponse(200, {sessions: []}))
-        })
-        const {wrapper, router} = await mountRepo(fetchMock)
-        await router.push("/repos/beta")
-        await flushPromises()
-        expect(fetchMock.mock.calls.map(call => call[0])).toEqual([
-            "/api/repos/alpha/sessions", "/api/repos/beta/sessions",
-        ])
-        answerAlpha(jsonResponse(200, {sessions}))
-        await flushPromises()
-        expect(router.currentRoute.value.path).toBe("/repos/beta")
-        expect(wrapper.findAll("li.session")).toHaveLength(0)
-        expect(wrapper.text()).toContain("No live sessions")
-        wrapper.unmount()
-    })
-
     it("recognises an orchestrator listed in another repository", async () => {
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         const view = orchestrationView()
@@ -177,45 +137,30 @@ describe("RepoView", () => {
         wrapper.unmount()
     })
 
-    it("lists the repository's sessions with title, time and models", async () => {
+    it("is the front page scoped to one repository: its cards, header filter and host bar, no session list", async () => {
         const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, {sessions}))
-        const {wrapper} = await mountRepo(fetchMock)
-
-        expect(fetchMock.mock.calls[0][0]).toBe("/api/repos/alpha/sessions")
-        const rows = wrapper.findAll("li.session")
-        expect(rows).toHaveLength(2)
-        expect(rows[0].text()).toContain("Fix the login bug")
-        expect(rows[0].text()).toContain("claude-opus-4")
-        expect(rows[0].text()).toContain("claude-haiku-4")
-        expect(rows[0].get("time").attributes("datetime")).toBe("2026-11-01T10:05:00Z")
-        expect(rows[1].text()).toContain("Untitled session")
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        const view = orchestrationView()
+        view.repos.push({prefix: "beta", containers: view.repos[0].containers.map(row => ({...row, name: row.name.replace("alpha", "beta")}))})
+        view.host = samples.front_pages.host_bar.host as HostStatus
+        dashboard.state.view = view
+        const {wrapper} = await mountRepo(fetchMock, dashboard)
+        expect(wrapper.findAll("li.row").map(row => row.attributes("data-container"))).toEqual(["alpha-orch", "alpha-task-a", "alpha-task-b"])
+        expect(wrapper.find(".host-segment").exists()).toBe(true)
+        expect(wrapper.find('header [aria-label^="Container filter"]').exists()).toBe(true)
+        expect(wrapper.find("li.session").exists()).toBe(false)
+        expect(wrapper.find('[role="switch"]').exists()).toBe(false)
+        expect(wrapper.text()).not.toContain("Sessions")
+        expect(fetchMock.mock.calls.map(call => String(call[0]))).not.toContain("/api/repos/alpha/sessions")
+        wrapper.unmount()
     })
 
-    it("shows each session's container, or that it is unattributed", async () => {
-        const {wrapper} = await mountRepo(vi.fn().mockResolvedValue(jsonResponse(200, {sessions})))
-        const rows = wrapper.findAll("li.session")
-        expect(rows[0].get(".container").text()).toBe("alpha-1")
-        expect(rows[1].get(".container").text()).toBe("unattributed")
-    })
-
-    it("includes session metadata in link names just like ContainerView", async () => {
-        const {wrapper} = await mountRepo(vi.fn().mockResolvedValue(jsonResponse(200, {sessions})))
-        const links = wrapper.findAll("li.session a")
-        expect(links[0].attributes("href")).toBe("/repos/alpha/sessions/claude/s-new")
-        expect(links[0].attributes("aria-label")).toBe("Fix the login bug live claude alpha-1 Nov 1, 2026, 12:05 PM claude-opus-4, claude-haiku-4")
-        expect(links[1].attributes("aria-label")).toBe("Untitled session claude unattributed")
-    })
-
-    it("says so when there are no sessions", async () => {
-        const {wrapper} = await mountRepo(vi.fn().mockResolvedValue(jsonResponse(200, {sessions: []})))
-        expect(wrapper.text()).toContain("No sessions")
-    })
-
-    it("says the repository was not found on a 404", async () => {
-        const {wrapper} = await mountRepo(vi.fn().mockResolvedValue(jsonResponse(404, {detail: "x"})))
+    it("says the repository was not found when the view has no such prefix", async () => {
+        const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
+        dashboard.state.view = orchestrationView()
+        const {wrapper} = await mountRepo(vi.fn().mockResolvedValue(jsonResponse(200, {sessions: []})), dashboard, "/", "missing")
         expect(wrapper.text()).toContain("Repository not found")
-        expect(wrapper.get(".notice").element.tagName).toBe("P")
-        expect(wrapper.get(".notice").classes()).toContain("ui-notice")
+        wrapper.unmount()
     })
 
     it("goes back to the front page", async () => {

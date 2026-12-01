@@ -10,24 +10,20 @@ function stubPhone(phone: boolean) {
 afterEach(() => vi.unstubAllGlobals())
 const q = (number: string, options: string[] = [], extra: object = {}) => ({number, title: `Title ${number}`, body: `Body ${number}`, options: options.map((text, i) => ({letter: "abcdef"[i]!, text})), recommendation: null, start: 0, end: 1, ...extra})
 
-it("does not repeat the question body at desktop width and has no expander", () => {
-    stubPhone(false)
-    const wrapper = mount(AnswerPanel, {props: {set: {questions: [q("1", ["x"])]}, available: true}})
-    expect(wrapper.text()).not.toContain("Body 1")
-    expect(wrapper.find(".show-question").exists()).toBe(false)
-})
-
-it("reveals the body behind a Show question expander at phone width", async () => {
-    stubPhone(true)
+it.each([false, true])("never repeats the question body and has no show-question control (phone: %s)", phone => {
+    stubPhone(phone)
     const wrapper = mount(AnswerPanel, {props: {set: {questions: [q("1", ["x"]), q("2")]}, available: true}})
     expect(wrapper.text()).not.toContain("Body 1")
-    const toggle = wrapper.get(".show-question")
-    expect(toggle.text()).toBe("Show question")
-    await toggle.trigger("click")
-    expect(wrapper.get(".question-body").text()).toBe("Body 1")
-    expect(wrapper.get(".show-question").attributes("aria-expanded")).toBe("true")
-    await wrapper.get('button[aria-label^="Next"]').trigger("click")
+    expect(wrapper.find(".show-question").exists()).toBe(false)
     expect(wrapper.find(".question-body").exists()).toBe(false)
+    expect(wrapper.text()).not.toMatch(/show question/i)
+})
+
+it("keeps the question title as the control that shows the question in the conversation", async () => {
+    stubPhone(true)
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [q("1", ["x"])]}, available: true}})
+    await wrapper.get(".question-title").trigger("click")
+    expect(wrapper.emitted("show")).toEqual([[0]])
 })
 
 it("ends every lettered question with Other, which opens a field and sends its text", async () => {
@@ -36,9 +32,9 @@ it("ends every lettered question with Other, which opens a field and sends its t
     const wrapper = mount(AnswerPanel, {props: {set: {questions: [q("2.1", ["First", "Second"])]}, available: true, onSend: (text: string) => sent.push(text)}})
     const labels = wrapper.findAll("fieldset label").map(label => label.text())
     expect(labels.at(-1)).toBe("Other")
-    expect(wrapper.find('input[type="text"]').exists()).toBe(false)
+    expect(wrapper.find('textarea.ui-input-auto-grow').exists()).toBe(false)
     await wrapper.get('input[value="other"]').setValue(true)
-    await wrapper.get('input[type="text"]').setValue("my own")
+    await wrapper.get('textarea.ui-input-auto-grow').setValue("my own")
     await wrapper.get('button[aria-label^="Send"]').trigger("click")
     expect(sent).toEqual(["Q2.1: my own"])
 })
@@ -85,10 +81,7 @@ it("renders Markdown while preserving plain option names", async () => {
     const question = {number: '1', title: 'Pick `one`', titleHtml: 'Pick <code>one</code>', body: '**Bold**', bodyHtml: '<p><strong>Bold</strong></p><ul><li>Item</li></ul><pre><code>Example</code></pre>', options: [{letter: 'a', text: 'Use `code`', html: 'Use <code>code</code>'}], recommendation: null, start: 0, end: 1}
     stubPhone(true)
     const wrapper = mount(AnswerPanel, {props: {set: {questions: [question]}, available: true}})
-    await wrapper.get('.show-question').trigger('click')
     expect(wrapper.find('header code').text()).toBe('one')
-    expect(wrapper.find('ul li').text()).toBe('Item')
-    expect(wrapper.find('pre code').text()).toBe('Example')
     expect(wrapper.find('label code').text()).toBe('code')
     expect(wrapper.get('input[type=radio]').attributes('aria-label')).toBe('a) Use `code`')
 })
@@ -150,7 +143,7 @@ it("keeps the open state, current source question and note focus when earlier st
     }})
     try {
         await wrapper.get('[aria-label="Next (Enter)"]').trigger("click")
-        const note = wrapper.get('input[type="text"]').element as HTMLInputElement
+        const note = wrapper.get('textarea.ui-input-auto-grow').element as HTMLTextAreaElement
         note.focus()
         await wrapper.setProps({set: {questions: [{...current, number: '1', sourceId: "new"}, {...current, number: '3'}, current]},
             answers: [{value: "", note: ""}, {value: "first", note: ""}, {value: "second", note: "keep"}]})
@@ -244,9 +237,9 @@ it("keeps an opened empty note when the same questions arrive with rendered Mark
     const question = {number: '1', title: "Choice", body: "Choose", options: [], recommendation: null, start: 0, end: 1, sourceId: "m1"}
     const wrapper = mount(AnswerPanel, {props: {set: {questions: [question]}, available: true}})
     await wrapper.get('[aria-label="Optional note"]').trigger('click')
-    expect(wrapper.find('input[type="text"]').exists()).toBe(true)
+    expect(wrapper.find('textarea.ui-input-auto-grow').exists()).toBe(true)
     await wrapper.setProps({set: {questions: [{...question, titleHtml: "<em>Choice</em>", bodyHtml: "<p>Choose</p>"}]}})
-    expect(wrapper.find('input[type="text"]').exists()).toBe(true)
+    expect(wrapper.find('textarea.ui-input-auto-grow').exists()).toBe(true)
 })
 
 it("opens Other as a focused answer and builds its text without a duplicate note", async () => {
@@ -254,9 +247,9 @@ it("opens Other as a focused answer and builds its text without a duplicate note
     const wrapper = mount(AnswerPanel, {attachTo: document.body, props: {set, available: true}})
     try {
         expect(wrapper.find('textarea').exists()).toBe(false)
-        expect(wrapper.find('input[type="text"]').exists()).toBe(false)
+        expect(wrapper.find('textarea.ui-input-auto-grow').exists()).toBe(false)
         await wrapper.get('input[value="other"]').setValue()
-        const note = wrapper.get('input[type="text"]')
+        const note = wrapper.get('textarea.ui-input-auto-grow')
         expect(document.activeElement).toBe(note.element)
         await note.setValue('Not yet')
         await wrapper.get('[aria-label="Send (Enter)"]').trigger('click')
@@ -269,15 +262,15 @@ it("toggles notes, retains them across steps and exposes footer tooltips", async
     const wrapper = mount(AnswerPanel, {props: {set: {questions}, available: true}})
     const footer = wrapper.get('footer')
     for (const button of footer.findAll('button')) expect(button.attributes('title')).toBe(button.attributes('aria-label'))
-    expect(wrapper.find('input[type="text"]').exists()).toBe(false)
+    expect(wrapper.find('textarea.ui-input-auto-grow').exists()).toBe(false)
     expect(wrapper.get('[aria-label="Optional note"] svg').html()).not.toBe(wrapper.get('[aria-label="Write message"] svg').html())
     await wrapper.get('button[aria-label="Optional note"]').trigger('click')
-    await wrapper.get('input[type="text"]').setValue('remember')
+    await wrapper.get('textarea.ui-input-auto-grow').setValue('remember')
     expect(wrapper.get('button[aria-label="Optional note"]').attributes('data-variant')).toBe('tonal')
     await wrapper.get('[aria-label="Next (Enter)"]').trigger('click')
-    expect(wrapper.find('input[type="text"]').exists()).toBe(false)
+    expect(wrapper.find('textarea.ui-input-auto-grow').exists()).toBe(false)
     await wrapper.get('[aria-label="Previous (Shift+Enter)"]').trigger('click')
-    expect((wrapper.get('input[type="text"]').element as HTMLInputElement).value).toBe('remember')
+    expect((wrapper.get('textarea.ui-input-auto-grow').element as HTMLTextAreaElement).value).toBe('remember')
 })
 
 it("last Next returns to the first unanswered question and places it", async () => {
@@ -310,7 +303,7 @@ it("keeps Other selected when its text is yes and explains why empty text cannot
     expect(next.attributes('aria-label')).toContain('Answer this question first')
     await next.trigger('click')
     expect(wrapper.emitted("send")).toBeUndefined()
-    await wrapper.get('input[type="text"]').setValue('yes')
+    await wrapper.get('textarea.ui-input-auto-grow').setValue('yes')
     expect((wrapper.get('input[value="other"]').element as HTMLInputElement).checked).toBe(true)
     await wrapper.get('[aria-label="Send (Enter)"]').trigger('click')
     expect(wrapper.emitted("send")?.[0]).toEqual(['Q2: yes'])
@@ -322,7 +315,7 @@ it("offers yes and open answers and reports external draft changes", async () =>
     expect((wrapper.get('input[value="yes"]').element as HTMLInputElement).checked).toBe(true)
     await wrapper.get('input[value="other"]').setValue()
     await wrapper.setProps({answers: [{value: "", note: ""}]})
-    await wrapper.get('input[type="text"]').setValue("A custom answer")
+    await wrapper.get('textarea.ui-input-auto-grow').setValue("A custom answer")
     expect(wrapper.emitted("update:answers")?.at(-1)).toEqual([[{value: "A custom answer", note: ""}]])
     await wrapper.get('[aria-label="Show Q2 in conversation"]').trigger("click")
     expect(wrapper.emitted("show")?.[0]).toEqual([0])
@@ -342,7 +335,7 @@ it("hints that a lone letter typed into Other counts as that option", async () =
     stubPhone(false)
     const wrapper = mount(AnswerPanel, {props: {set: {questions: [q("1", ["First", "Second"])]}, available: true}})
     await wrapper.get('input[value="other"]').setValue(true)
-    expect(wrapper.get('input[type="text"]').attributes("placeholder")).toContain("lone letter")
+    expect(wrapper.get('textarea.ui-input-auto-grow').attributes("placeholder")).toContain("lone letter")
 })
 
 it("opens the question another device has open, without scrolling the conversation", async () => {
@@ -392,4 +385,27 @@ it("keeps each panel's radio group to itself when two panels share a document", 
     expect((two.get('input[value="b"]').element as HTMLInputElement).checked).toBe(true)
     one.unmount()
     two.unmount()
+})
+
+it("renders the optional note as a one-row growing multi-line field", async () => {
+    stubPhone(false)
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [q("1", ["First"])]}, answers: [{value: "a", note: ""}], available: true}})
+    await wrapper.get('button[aria-label="Optional note"]').trigger("click")
+    const note = wrapper.get('textarea.ui-input-auto-grow')
+    expect(note.attributes("rows")).toBe("1")
+    expect(wrapper.find('input[type="text"]').exists()).toBe(false)
+    await note.setValue("line one\nline two")
+    expect(wrapper.emitted("update:answers")?.at(-1)?.[0]).toEqual([{value: "a", note: "line one\nline two"}])
+})
+
+it("keeps Enter as next step and Shift+Enter as a new line in the note", async () => {
+    stubPhone(false)
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [q("1", ["First"]), q("2", ["Second"])]}, answers: [{value: "a", note: "x"}, {value: "", note: ""}], available: true}})
+    const note = wrapper.get('textarea.ui-input-auto-grow')
+    const shift = new KeyboardEvent("keydown", {key: "Enter", shiftKey: true, bubbles: true, cancelable: true})
+    note.element.dispatchEvent(shift)
+    expect(shift.defaultPrevented).toBe(false)
+    const plain = new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true})
+    note.element.dispatchEvent(plain)
+    expect(plain.defaultPrevented).toBe(true)
 })

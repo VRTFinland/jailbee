@@ -15,7 +15,7 @@ def reference_scale(page: Page) -> None:
 @pytest.mark.parametrize(
     "theme,background,outline",
     [
-        ("Light", "rgb(226, 221, 210)", "rgb(28, 27, 24)"),
+        ("Light", "rgb(228, 221, 207)", "rgb(35, 32, 26)"),
         ("Dark", "rgb(38, 42, 50)", "rgb(232, 230, 227)"),
     ],
 )
@@ -125,7 +125,7 @@ def test_dialog_size_states_use_eink_hairlines_without_motion_or_shadow(
         expect(dialog).to_have_css("box-shadow", "none")
         expect(dialog).to_have_css("border-left-width", "1px")
         expect(dialog).to_have_css(
-            "border-left-color", "rgb(0, 0, 0)" if theme == "E-ink" else "rgb(28, 27, 24)"
+            "border-left-color", "rgb(0, 0, 0)" if theme == "E-ink" else "rgb(35, 32, 26)"
         )
         if size != "minimized":
             dialog.get_by_role(

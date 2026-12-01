@@ -171,7 +171,7 @@
    "id": "0000000a-0000-4000-8000-00000000000a:0"
   },
   "/api/repos/toy/sessions/claude/00000001-0000-4000-8000-000000000001/entries/0000000d-0000-4000-8000-00000000000d%3A0": {
-   "html": "<div class=\"highlight\"><pre><span></span><span class=\"p\">{</span>\n<span class=\"w\">  </span><span class=\"nt\">&quot;replace_all&quot;</span><span class=\"p\">:</span><span class=\"w\"> </span><span class=\"kc\">false</span><span class=\"p\">,</span>\n<span class=\"w\">  </span><span class=\"nt\">&quot;file_path&quot;</span><span class=\"p\">:</span><span class=\"w\"> </span><span class=\"s2\">&quot;/work/toy/calc.py&quot;</span><span class=\"p\">,</span>\n<span class=\"w\">  </span><span class=\"nt\">&quot;old_string&quot;</span><span class=\"p\">:</span><span class=\"w\"> </span><span class=\"s2\">&quot;    return a - b&quot;</span><span class=\"p\">,</span>\n<span class=\"w\">  </span><span class=\"nt\">&quot;new_string&quot;</span><span class=\"p\">:</span><span class=\"w\"> </span><span class=\"s2\">&quot;    return a + b&quot;</span>\n<span class=\"p\">}</span>\n</pre></div>\n",
+   "html": "<pre class=\"tool-diff\"><span class=\"diff-heading\">/work/toy/calc.py</span>\n<span class=\"diff-hunk\">@@ -1 +1 @@</span>\n<span class=\"diff-removed\">-    return a - b</span>\n<span class=\"diff-added\">+    return a + b</span></pre>",
    "id": "0000000d-0000-4000-8000-00000000000d:0"
   },
   "/api/repos/toy/sessions/claude/00000001-0000-4000-8000-000000000001/entries/0000000f-0000-4000-8000-00000000000f%3A0": {
@@ -237,6 +237,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": null,
      "timestamp": "2026-11-23T13:48:09.109000Z"
     },
@@ -271,7 +272,7 @@
      "message_id": "msg_000002",
      "model": "claude-haiku-5-5",
      "name": "Edit",
-     "summary": "Edit  /work/toy/calc.py",
+     "summary": "✎ /work/toy/calc.py +1 −1",
      "timestamp": "2026-11-23T13:48:11.361000Z"
     },
     {
@@ -328,6 +329,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": null,
      "timestamp": "2026-11-23T13:48:16.992000Z"
     },
@@ -396,6 +398,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": null,
      "timestamp": "2026-11-23T13:48:23.439000Z"
     },
@@ -441,6 +444,7 @@
      "label": "Agent context",
      "message_id": null,
      "meta": true,
+     "pasted": null,
      "text": null,
      "timestamp": "2026-11-23T13:48:38.639000Z"
     },
@@ -454,6 +458,7 @@
      "label": "Command: /compact",
      "message_id": null,
      "meta": true,
+     "pasted": null,
      "text": null,
      "timestamp": "2026-11-23T13:48:29.667000Z"
     },
@@ -467,6 +472,7 @@
      "label": "Command output",
      "message_id": null,
      "meta": true,
+     "pasted": null,
      "text": null,
      "timestamp": "2026-11-23T13:48:38.776000Z"
     },
@@ -480,6 +486,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": "CORPUS-AFTER-COMPACT: In one sentence, what does add() in calc.py return now?",
      "timestamp": "2026-11-23T13:48:43.269000Z"
     },
@@ -548,6 +555,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": null,
      "timestamp": "2026-11-23T13:48:09.109000Z"
     },
@@ -582,7 +590,7 @@
      "message_id": "msg_000002",
      "model": "claude-haiku-5-5",
      "name": "Edit",
-     "summary": "Edit  /work/toy/calc.py",
+     "summary": "✎ /work/toy/calc.py +1 −1",
      "timestamp": "2026-11-23T13:48:11.361000Z"
     },
     {
@@ -639,6 +647,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": null,
      "timestamp": "2026-11-23T13:48:16.992000Z"
     },
@@ -707,6 +716,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": null,
      "timestamp": "2026-11-23T13:48:23.439000Z"
     },
@@ -752,6 +762,7 @@
      "label": "Command: /compact",
      "message_id": null,
      "meta": true,
+     "pasted": null,
      "text": null,
      "timestamp": "2026-11-23T13:48:29.667000Z"
     },
@@ -765,6 +776,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": "CORPUS-AFTER-COMPACT: In one sentence, what does add() in calc.py return now?",
      "timestamp": "2026-11-23T13:48:43.269000Z"
     },
@@ -833,6 +845,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": null,
      "timestamp": "2026-11-23T13:48:09.109000Z"
     },
@@ -867,7 +880,7 @@
      "message_id": "msg_000002",
      "model": "claude-haiku-5-5",
      "name": "Edit",
-     "summary": "Edit  /work/toy/calc.py",
+     "summary": "✎ /work/toy/calc.py +1 −1",
      "timestamp": "2026-11-23T13:48:11.361000Z"
     },
     {
@@ -924,6 +937,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": null,
      "timestamp": "2026-11-23T13:48:16.992000Z"
     },
@@ -992,6 +1006,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": null,
      "timestamp": "2026-11-23T13:48:23.439000Z"
     },
@@ -1037,6 +1052,7 @@
      "label": "Agent context",
      "message_id": null,
      "meta": true,
+     "pasted": null,
      "text": null,
      "timestamp": "2026-11-23T13:48:38.639000Z"
     },
@@ -1050,6 +1066,7 @@
      "label": "Command: /compact",
      "message_id": null,
      "meta": true,
+     "pasted": null,
      "text": null,
      "timestamp": "2026-11-23T13:48:29.667000Z"
     },
@@ -1063,6 +1080,7 @@
      "label": "Command output",
      "message_id": null,
      "meta": true,
+     "pasted": null,
      "text": null,
      "timestamp": "2026-11-23T13:48:38.776000Z"
     },
@@ -1076,6 +1094,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": "CORPUS-AFTER-COMPACT: In one sentence, what does add() in calc.py return now?",
      "timestamp": "2026-11-23T13:48:43.269000Z"
     },
@@ -1159,6 +1178,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": "CORPUS-MARKDOWN: Without using any tools, write a short Markdown note about calc.py with a level-2 heading, a bulleted list, a numbered list, a two-column table and a fenced python code block.",
      "timestamp": "2026-11-23T13:48:49.887000Z"
     },
@@ -1215,6 +1235,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": "CORPUS-MARKDOWN: Without using any tools, write a short Markdown note about calc.py with a level-2 heading, a bulleted list, a numbered list, a two-column table and a fenced python code block.",
      "timestamp": "2026-11-23T13:48:49.887000Z"
     },
@@ -1271,6 +1292,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": "CORPUS-MARKDOWN: Without using any tools, write a short Markdown note about calc.py with a level-2 heading, a bulleted list, a numbered list, a two-column table and a fenced python code block.",
      "timestamp": "2026-11-23T13:48:49.887000Z"
     },
@@ -1339,6 +1361,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": "Read the file README.md in the project directory /work/toy (use an absolute path to read it). Report back the marker word it contains. Keep your report short: state the marker word and nothing else of substance.",
      "timestamp": "2026-11-23T13:48:59.950000Z"
     },
@@ -1410,6 +1433,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": "Read the file README.md in the project directory /work/toy (use an absolute path to read it). Report back the marker word it contains. Keep your report short: state the marker word and nothing else of substance.",
      "timestamp": "2026-11-23T13:48:59.950000Z"
     },
@@ -1481,6 +1505,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": "Read the file README.md in the project directory /work/toy (use an absolute path to read it). Report back the marker word it contains. Keep your report short: state the marker word and nothing else of substance.",
      "timestamp": "2026-11-23T13:48:59.950000Z"
     },
@@ -1563,6 +1588,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": "CORPUS-SUBAGENT: Use the Agent tool with subagent_type general-purpose and model haiku to read README.md and report the marker word it contains. Then tell me the marker in one sentence.",
      "timestamp": "2026-11-23T13:48:58.308000Z"
     },
@@ -1618,6 +1644,7 @@
      "label": "Task notification",
      "message_id": null,
      "meta": true,
+     "pasted": null,
      "text": null,
      "timestamp": "2026-11-23T13:49:01.780000Z"
     },
@@ -1666,6 +1693,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": "CORPUS-SUBAGENT: Use the Agent tool with subagent_type general-purpose and model haiku to read README.md and report the marker word it contains. Then tell me the marker in one sentence.",
      "timestamp": "2026-11-23T13:48:58.308000Z"
     },
@@ -1756,6 +1784,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": "CORPUS-SUBAGENT: Use the Agent tool with subagent_type general-purpose and model haiku to read README.md and report the marker word it contains. Then tell me the marker in one sentence.",
      "timestamp": "2026-11-23T13:48:58.308000Z"
     },
@@ -1811,6 +1840,7 @@
      "label": "Task notification",
      "message_id": null,
      "meta": true,
+     "pasted": null,
      "text": null,
      "timestamp": "2026-11-23T13:49:01.780000Z"
     },
@@ -1874,6 +1904,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": "CORPUS-THINKING: Think it through step by step first, then answer in one line: is 221 a prime number?",
      "timestamp": "2026-11-23T13:49:07.380000Z"
     },
@@ -1930,6 +1961,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": "CORPUS-THINKING: Think it through step by step first, then answer in one line: is 221 a prime number?",
      "timestamp": "2026-11-23T13:49:07.380000Z"
     },
@@ -1986,6 +2018,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": "CORPUS-THINKING: Think it through step by step first, then answer in one line: is 221 a prime number?",
      "timestamp": "2026-11-23T13:49:07.380000Z"
     },
@@ -2057,6 +2090,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": "CORPUS-INTERRUPT: Run exactly this with the Bash tool in the foreground and wait for it: python3 -c 'import time; time.sleep(120)'",
      "timestamp": "2026-11-23T13:49:14.950000Z"
     },
@@ -2093,6 +2127,7 @@
      "label": "Request interrupted by user for tool use",
      "message_id": null,
      "meta": true,
+     "pasted": null,
      "text": null,
      "timestamp": "2026-11-23T13:49:19.798000Z"
     }
@@ -2132,6 +2167,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": "CORPUS-INTERRUPT: Run exactly this with the Bash tool in the foreground and wait for it: python3 -c 'import time; time.sleep(120)'",
      "timestamp": "2026-11-23T13:49:14.950000Z"
     },
@@ -2168,6 +2204,7 @@
      "label": "Request interrupted by user for tool use",
      "message_id": null,
      "meta": true,
+     "pasted": null,
      "text": null,
      "timestamp": "2026-11-23T13:49:19.798000Z"
     }
@@ -2207,6 +2244,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": "CORPUS-INTERRUPT: Run exactly this with the Bash tool in the foreground and wait for it: python3 -c 'import time; time.sleep(120)'",
      "timestamp": "2026-11-23T13:49:14.950000Z"
     },
@@ -2243,6 +2281,7 @@
      "label": "Request interrupted by user for tool use",
      "message_id": null,
      "meta": true,
+     "pasted": null,
      "text": null,
      "timestamp": "2026-11-23T13:49:19.798000Z"
     }

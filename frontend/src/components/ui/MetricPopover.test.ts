@@ -1,0 +1,78 @@
+import {mount} from "@vue/test-utils"
+import {afterEach, describe, expect, it, vi} from "vitest"
+import MetricPopover from "./MetricPopover.vue"
+import type {HistorySample} from "../../protocol"
+
+const history: HistorySample[] = [
+    {at: "2026-12-01T10:00:00Z", cpu_percent: 10, memory_bytes: 1048576 * 100},
+    {at: "2026-12-01T10:00:30Z", cpu_percent: 40, memory_bytes: 1048576 * 200},
+]
+function render(metric: "cpu" | "memory" = "cpu") {
+    return mount(MetricPopover, {attachTo: document.body, props: {metric, history, percent: 40, usedBytes: 1048576 * 200, limitBytes: 1048576 * 1024, limitCores: 2},
+        slots: {default: "<span data-testid=figure>40%</span>"}})
+}
+afterEach(() => { vi.useRealTimers(); document.body.innerHTML = "" })
+
+describe("MetricPopover", () => {
+    it("is closed until the figure is hovered, then shows only that metric", async () => {
+        vi.useFakeTimers()
+        const wrapper = render("cpu")
+        expect(document.querySelector("[data-metric-popover]")).toBeNull()
+        await wrapper.get("[data-metric-trigger]").trigger("pointerenter", {pointerType: "mouse"})
+        vi.advanceTimersByTime(400)
+        await wrapper.vm.$nextTick()
+        const pop = document.querySelector("[data-metric-popover]")!
+        expect(pop.getAttribute("data-metric-popover")).toBe("cpu")
+        expect(pop.textContent).toContain("CPU")
+        expect(pop.textContent).not.toContain("MEM")
+        expect(pop.querySelectorAll("figure")).toHaveLength(1)
+        await wrapper.get("[data-metric-trigger]").trigger("pointerleave", {pointerType: "mouse"})
+        vi.advanceTimersByTime(400)
+        await wrapper.vm.$nextTick()
+        expect(document.querySelector("[data-metric-popover]")).toBeNull()
+    })
+    it("opens on keyboard focus and closes on blur and Escape", async () => {
+        const wrapper = render("memory")
+        const trigger = wrapper.get("[data-metric-trigger]")
+        expect(trigger.attributes("tabindex")).toBe("0")
+        await trigger.trigger("focus")
+        expect(document.querySelector("[data-metric-popover]")!.textContent).toContain("MEM")
+        await trigger.trigger("keydown", {key: "Escape"})
+        expect(document.querySelector("[data-metric-popover]")).toBeNull()
+        await trigger.trigger("focus")
+        await trigger.trigger("blur")
+        expect(document.querySelector("[data-metric-popover]")).toBeNull()
+    })
+    it("does not open on the focus a mouse press causes, so the popover cannot swallow the click", async () => {
+        const wrapper = render("memory")
+        const trigger = wrapper.get("[data-metric-trigger]")
+        await trigger.trigger("pointerdown", {pointerType: "mouse"})
+        await trigger.trigger("focus")
+        expect(document.querySelector("[data-metric-popover]")).toBeNull()
+        await trigger.trigger("pointerup", {pointerType: "mouse"})
+        await trigger.trigger("blur")
+        await trigger.trigger("focus")
+        expect(document.querySelector("[data-metric-popover]")).not.toBeNull()
+        wrapper.unmount()
+    })
+    it("opens on a long touch press and not on a short one", async () => {
+        vi.useFakeTimers()
+        const wrapper = render("cpu")
+        const trigger = wrapper.get("[data-metric-trigger]")
+        await trigger.trigger("pointerdown", {pointerType: "touch", button: 0})
+        vi.advanceTimersByTime(200)
+        await trigger.trigger("pointerup", {pointerType: "touch"})
+        vi.advanceTimersByTime(600)
+        await wrapper.vm.$nextTick()
+        expect(document.querySelector("[data-metric-popover]")).toBeNull()
+        await trigger.trigger("pointerdown", {pointerType: "touch", button: 0})
+        vi.advanceTimersByTime(600)
+        await wrapper.vm.$nextTick()
+        expect(document.querySelector("[data-metric-popover]")).not.toBeNull()
+    })
+    it("uses the memory samples in MiB for memory", async () => {
+        const wrapper = render("memory")
+        await wrapper.get("[data-metric-trigger]").trigger("focus")
+        expect(document.querySelector("[data-metric-popover]")!.textContent).toContain("200 MiB")
+    })
+})

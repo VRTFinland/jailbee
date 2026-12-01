@@ -29,6 +29,8 @@ All live in `src/components/ui/`.
 | A collapsible tool summary | `Disclosure` | `label`, `error`, `v-model:open`; bundled chevron, monospace summary and tonal surface. |
 | A pasted transcript image | `TranscriptImage` | Lazy authenticated fetch, bounded thumbnail with a minimum touch target, and a scrollable original-pixel image in a `Dialog` preserving reader scroll. The Images gallery group covers every theme and profile; images are not recoloured or animated for e-ink. |
 | A transcript entry | `TranscriptEntry` | `kind` user/assistant/thinking/orphan and `meta`; user prompts use primary-container, meta uses a quiet hairline. Sanitised Markdown remains document content in its slot, not primitive internals. The containing view owns outer entry spacing. |
+| A pasted block in a prompt | `PastedText` | `html` (server-rendered, wrapper already removed), `v-model:open`. A `Disclosure` labelled "Pasted text" above a body clamped to four lines while closed, full when open. Never shows the `<pasted_content>` or bracketed-paste tag; answer-shaped pastes render as `AnswerCard` instead. |
+| A card metric's history | `MetricPopover` | `label`; wraps a card's CPU or memory figure and opens a popover with that one metric's `ResourceSparkline` on hover (delayed), keyboard focus or touch long-press; Escape or blur closes it. Teleported to `body`, clamped to the viewport. |
 | A sent answer set | `AnswerCard` | Parsed server-owned answers as inert question/value rows with optional source and note; no pasted-content chrome. The Reader gallery shows this state. |
 | The host's memory, swap, load and disk | `HostBar` | `host` from the front page view: segments the server classified `ok`/`warn`/`crit` with the terminal dashboard's thresholds (never classified in the browser), each with a label, the full figure and a short percentage; a segment with a `fraction` draws a thin bar in the card's load roles (e-ink uses black; there `ok` is plain, `warn` bold and `crit` bold and underlined). Under 600 px only the short form shows. The Host bar gallery group shows it with and without swap. |
 | A conversation's context usage | `ContextBar` | Session-owned nullable `context`, a thin progress fill for a known window, and exact numbers plus level on hover, focus or tap. Its full-size Context usage details trigger occupies a dedicated header cell (`embedded`); the bar alone spans the header bottom, without a transparent overlay across adjacent controls. Without a title bar, use the standalone full-size trigger and track. Use the card's load roles; e-ink uses black. The Context gallery shows every level. |
@@ -163,6 +165,8 @@ a component. The names are Material 3 roles under the `md` prefix.
 |---|---|---|
 | Surfaces | `--md-surface`, `--md-surface-container*` (`-lowest`, `-low`, plain, `-high`, `-highest`) | Page and card backgrounds; tonal elevation instead of shadows. |
 | Content on surfaces | `--md-on-surface`, `--md-on-surface-variant` | Text and icons; variant for secondary text. |
+| Bottom panel | `--md-panel-bg` | Shared background of the session composer and answer panel, in light, dark and e-ink. |
+| Keycaps | `--md-keycap-shadow` | Bottom shadow of the global `kbd` keycap style; none in e-ink. |
 | Outlines | `--md-outline`, `--md-outline-variant` | Strong and quiet borders, dividers. |
 | E-ink hairline | `--md-hairline` | Quiet outline role for card and surface separation, with stronger black hairlines in the e-ink theme. |
 | Scrim | `--md-scrim` | The dimming behind a modal: transparent in the e-ink theme, and overlays in the e-ink profile drop it too. |
@@ -174,7 +178,7 @@ a component. The names are Material 3 roles under the `md` prefix.
 | Type scale | `--md-type-*` (`title`/`body`/`label` × `large`/`medium`/`small`, each `-size`, `-line-height`, `-weight`) | Every font size. In rem, so the body-size setting scales them. |
 | Icon sizes | `--md-icon-*` (`extra-small`, `small`, `medium`, `large`) | Via `Icon`'s `size`. |
 | Shape | `--md-shape-*` (`none`, `extra-small` 4px, `small` 8px, `medium` 12px, `large` 16px, `extra-large` 28px, `full`) | Every border radius. |
-| Spacing | `--md-space-*` (`4`, `8`, `12`, `16`, `24`, `32`) | Every margin, padding, gap and inset. See the naming rule below. |
+| Spacing | `--md-space-*` (`4`, `8`, `12`, `16`, `24`, `28`, `32`) | Every margin, padding, gap and inset. See the naming rule below. |
 | Content layout | `--md-layout-content-max`, `--md-layout-page-tap-zone`, `--md-layout-answer-*`, `--md-layout-reader-min`, `--md-layout-details-width`, `--md-layout-drawer-width`, `--md-layout-image-height`, `--md-layout-image-full-height` | Maximum readable content width and the e-ink edge tap-zone inset, shared by the transcript and its composer; answer-section viewport cap, the sample-table cap, and the desktop drawer width the page keeps clear of while a side panel is docked. |
 | Resource charts | `--md-chart-height`, `--md-chart-stroke` | Compact resource-history plot height and non-scaling stroke thickness, with ordinary surface text/outline roles rather than a new categorical palette. |
 | Status ring | `--md-status-ring-size` | Drawn status-ring diameter, independent of its full-size interactive target. |
@@ -183,7 +187,7 @@ a component. The names are Material 3 roles under the `md` prefix.
 | Prompt cache | `--md-cache-cooling`, `--md-cache-cold` | `SessionPill`'s cache markers and the side panel's cache line: amber ⧗ cooling, dim blue ❄ cold. Black in e-ink, where the glyph shape carries the state. |
 | Mount TTL | `--md-mount-*` (`short`, `hour`, `hours`, `long`, `unbounded`) | Attached mount letters on a card, the terminal MOUNT column's hues by time left: cyan under 15 min, green under 1 h, yellow under 4 h, orange longer, red with no expiry. Black in e-ink, where the underline carries the level (dotted short, dashed hour, solid hours, none long, double unbounded; an off letter is struck through); the tooltip carries the time. |
 | Hit targets | `--md-target-min`, `--md-target-row` | `min` 44px: the smallest any control may be. `row` 48px with a fine pointer, 56px with a coarse one. |
-| Layers | `--md-layer-*` (bottom to top: `raised`, `sticky`, `scrim`, `dialog`, `popover`) | Every z-index. A menu or select opened from a dialog sits above it. |
+| Layers | `--md-layer-*` (bottom to top: `raised`, `sticky`, `panel` (the session bottom panel, above the page guard strip), `scrim`, `dialog`, `popover`) | Every z-index. A menu or select opened from a dialog sits above it. |
 | State layers | `--md-state-*` (`hover-opacity`, `pressed-opacity`) | Through `ui-state-layer`; zero in e-ink. |
 | Emphasis | `--md-type-emphasis-weight` | Strong weight for meaningful supporting status, such as recent activity; owned by `StatusChip`'s `emphasis` prop. |
 | Context | `--md-context-opacity` | Reduced visual prominence for supporting context rather than primary results. `ListRow`'s `context` prop owns this treatment; e-ink keeps full black ink and uses a dashed hairline instead of grey. |
@@ -204,7 +208,7 @@ roles, so scoped themes and e-ink apply without a separate palette.
 
 A spacing token is named by its px size at the default 16px root:
 `--md-space-4` 0.25rem, `--md-space-8` 0.5rem, `--md-space-12` 0.75rem,
-`--md-space-16` 1rem, `--md-space-24` 1.5rem, `--md-space-32` 2rem. Choose by
+`--md-space-16` 1rem, `--md-space-24` 1.5rem, `--md-space-28` 1.75rem (the page gutter), `--md-space-32` 2rem. Choose by
 value, never by index. `tokens.test.ts` fails on any `--md-*` name the sources
 use that `tokens.css` does not define.
 

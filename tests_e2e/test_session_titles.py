@@ -14,7 +14,7 @@ from tests_e2e.server import E2EServer
 SESSION = "11111111-1111-4111-8111-111111111111"
 
 
-def test_session_list_prefers_the_typed_prompt_and_transcript_marks_clear_as_meta(
+def test_session_titles_by_the_typed_prompt_and_transcript_marks_clear_as_meta(
     make_server: Callable[..., E2EServer], page: Page, tmp_path: Path
 ) -> None:
     home = tmp_path / "claude"
@@ -34,13 +34,8 @@ def test_session_list_prefers_the_typed_prompt_and_transcript_marks_clear_as_met
     )
     log_in_with_pin(page, server.url, server.pin.current)
 
-    page.goto(f"{server.url}/#/repos/work")
-    page.get_by_role("button", name="Show all sessions", exact=True).click()
-
-    session_link = page.get_by_role("link", name=prompt)
-    expect(session_link).to_be_visible()
-    expect(session_link).to_have_text(prompt)
-    session_link.click()
+    # The repository view lists no sessions; open the transcript by its URL.
+    page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION}")
     expect(page.get_by_role("heading", name=prompt, exact=True)).to_be_visible()
     # A typed slash command is a label line in every Agent context mode.
     expect(page.locator(".entry.user.meta")).to_have_text("Command: /clear")
@@ -66,14 +61,8 @@ def test_a_mixed_user_record_titles_by_the_typed_text_and_shows_the_reminder_as_
 
     # A hash-only goto right after a reload can race the app's router; load
     # the repository's URL afresh instead, as test_agent_context does.
-    page.goto(f"{server.url}/#/repos/work")
+    page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION}")
     page.reload()
-    page.get_by_role("button", name="Show all sessions", exact=True).click()
-
-    expect(page.get_by_role("link", name=f"{typed} claude unattributed", exact=True)).to_have_text(
-        typed
-    )
-    page.get_by_role("link", name=typed).click()
     expect(page.get_by_role("heading", name=typed, exact=True)).to_be_visible()
     expect(page.locator(".entry.user.meta pre.meta")).to_have_text(reminder)
     expect(page.locator(".entry.user:not(.meta)")).to_have_text(typed)

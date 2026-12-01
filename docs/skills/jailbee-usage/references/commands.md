@@ -552,7 +552,7 @@ No paste or Enter is sent; the CLI exits nonzero. Claude queues sends while busy
 and replaces its ghost suggestion; pasted text joins real text already typed in
 the terminal.
 Repository visibility applies, and the audit log records the message and device name.
-`remote.ssh.agent_chat` separately gates the host command over SSH and is on by default because SSH commands default to full. The answer panel and composer share a viewport-wide footer aligned to the transcript column; programmatic text focus runs only for a fine primary pointer. Quick settings cycles theme and interface scale. Scale is a browser preference, independent of theme and not a YAML configuration field. The conversation context bar reflects the open session and updates live; details can maximize into a route that browser Back restores. A leading
+`remote.ssh.agent_chat` separately gates the host command over SSH and is on by default because SSH commands default to full. The answer panel and composer share a viewport-wide footer aligned to the transcript column; programmatic text focus runs only for a fine primary pointer. Quick settings toggles dark and light in one tap (hidden under e-ink, which is chosen in Settings) and steps interface scale. Scale is a browser preference, independent of theme and not a YAML configuration field. The conversation context bar reflects the open session and updates live; details can maximize into a route that browser Back restores. A leading
 `/` or `!` enters Claude command or shell mode; controls except newline/tab are
 stripped before paste and auditing; text blank after stripping is refused.
 Same-pane sends are serialized, not terminal typing. Transcript confirmation has
@@ -612,9 +612,9 @@ The right-edge ⋮ (Quick settings) menu is available on every page. Its Setting
 link opens an overlay (drawer on wide screens, bottom sheet on phones); Escape,
 × or browser Back closes it without leaving the current transcript. `/settings`
 remains available as a direct page. Both edit per-device preferences without Save,
-including fonts, interface scale, theme, follow, thinking and agent context.
+including fonts, content width (reading page, composer and answer panel; also a quick setting on session pages), interface scale, theme, follow, thinking and agent context.
 Choosing the e-ink theme also selects the e-ink display profile, which offers only light and e-ink; Settings shows the last key's key/code for checking hardware buttons.
-Quick settings also offers theme and scale controls; these browser-only
+Quick settings also offers a dark/light toggle (Auto follows the system scheme, dark when none is reported; the toggle is hidden under e-ink) and scale controls; these browser-only
 settings have no YAML fields. Session menus offer
 recent sessions, More sessions and Jump to; container pages offer filters. Escape
 or an outside click closes the menu and restores focus to its icon.

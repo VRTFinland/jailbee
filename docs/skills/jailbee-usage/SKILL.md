@@ -1082,7 +1082,8 @@ remembered on the device. Hiding preserves its draft and leaves only a floating
 edit icon with a pending-question badge. Programmatic text focus is limited to
 fine-pointer devices; touch users choose when to open the keyboard. Interface scale
 is a browser-only preference; no YAML setting is
-needed. Quick settings exposes theme and scale controls.
+needed. Quick settings exposes a dark/light toggle (hidden under e-ink) and scale controls. A per-device
+"Content width" (Narrow, Medium, Wide, Full) sets the reading page, composer and answer panel width; it is in Settings and, on a session page, in Quick settings.
 The sheet and message field share the card but are mutually exclusive modes.
 Hiding the card or switching modes preserves answers and the message draft.
 Both composer modes have one collapse-content **Hide composer** control. The first

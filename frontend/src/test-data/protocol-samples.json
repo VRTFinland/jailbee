@@ -438,6 +438,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": "Investigate the long session transcript",
      "timestamp": "2026-11-02T10:00:00Z"
     },
@@ -513,6 +514,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": "Investigate the long session transcript",
      "timestamp": "2026-11-02T10:00:00Z"
     },
@@ -570,6 +572,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": "Investigate the long session transcript",
      "timestamp": "2026-11-02T10:00:00Z"
     },
@@ -627,6 +630,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": "Investigate the long session transcript",
      "timestamp": "2026-11-02T10:00:00Z"
     },
@@ -684,6 +688,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": "Investigate the long session transcript",
      "timestamp": "2026-11-02T10:00:00Z"
     },
@@ -741,6 +746,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": "Investigate the long session transcript",
      "timestamp": "2026-11-02T10:00:00Z"
     },
@@ -798,6 +804,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": "Investigate the long session transcript",
      "timestamp": "2026-11-02T10:00:00Z"
     },
@@ -872,6 +879,7 @@
      "label": null,
      "message_id": null,
      "meta": false,
+     "pasted": null,
      "text": "Investigate the long session transcript",
      "timestamp": "2026-11-02T10:00:00Z"
     },
@@ -2204,7 +2212,7 @@
       "label": "Load",
       "level": "ok",
       "short": "5.00",
-      "text": "5.00 / 8 CPU"
+      "text": "5.00 / 8"
      },
      {
       "fraction": 0.97,
@@ -2677,6 +2685,7 @@
     "label": null,
     "message_id": null,
     "meta": false,
+    "pasted": null,
     "text": "Fix the login bug",
     "timestamp": "2026-11-02T10:00:00Z"
    },

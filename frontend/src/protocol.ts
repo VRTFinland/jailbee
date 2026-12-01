@@ -447,6 +447,8 @@ export interface RenderedUser extends RenderedBase {
     text?: string | null
     image?: ImageRef | null
     answers?: RenderedAnswer[] | null
+    /** Rendered HTML of each pasted block, split off `html` with its wrapper removed. */
+    pasted?: string[] | null
     /** An agent's own wrapper text (`<command-name>`, `<system-reminder>`, ...). */
     meta: boolean
     /** What a meta record is ("Task notification", "Command: /model", "Shell: ls"). */

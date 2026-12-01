@@ -44,3 +44,56 @@ def test_pasted_answers_are_recognized_only_with_matching_wrapper():
 @pytest.mark.parametrize("text", ["Hello\nQ1: a", "Q1 a", "Q1: a\nextra text", "Q1: "])
 def test_other_messages_stay_normal(text):
     assert rendered(text).answers is None
+
+
+def test_pasted_wrapper_never_reaches_html_and_body_is_split_off():
+    entry = rendered('<pasted_content id="a123">\nline one\nline two\n</pasted_content id="a123">')
+    assert "pasted_content" not in entry.html
+    assert entry.html == ""
+    assert len(entry.pasted) == 1
+    assert "line one" in entry.pasted[0]
+    assert "pasted_content" not in entry.pasted[0]
+    assert entry.answers is None
+
+
+def test_bracketed_paste_is_split_off():
+    entry = rendered("\x1b[200~first\nsecond\x1b[201~")
+    assert "\x1b" not in entry.html
+    assert entry.html == ""
+    assert "second" in entry.pasted[0]
+
+
+def test_mixed_message_keeps_typed_text_and_pastes_separately():
+    entry = rendered(
+        'Please look at this:\n<pasted_content id="ab12">\nTraceback here\n'
+        '</pasted_content id="ab12">\nthanks'
+    )
+    assert "Please look at this" in entry.html
+    assert "thanks" in entry.html
+    assert "Traceback" not in entry.html
+    assert "pasted_content" not in entry.html
+    assert len(entry.pasted) == 1
+    assert "Traceback here" in entry.pasted[0]
+
+
+def test_two_pastes_and_stray_tag():
+    entry = rendered(
+        '<pasted_content id="a1">\none\n</pasted_content id="a1"> and '
+        '<pasted_content id="b2">\ntwo\n</pasted_content id="b2"> <pasted_content id="zz">'
+    )
+    assert len(entry.pasted) == 2
+    assert "pasted_content" not in entry.html
+    assert "zz" not in entry.html  # the stray tag is dropped, not shown as text
+    assert "&lt;" not in entry.html
+
+
+def test_answer_shaped_paste_keeps_answers_and_hides_the_tag():
+    entry = rendered('<pasted_content id="a123">\nQ1: a\n</pasted_content id="a123">')
+    assert entry.answers[0].value == "a"
+    assert "pasted_content" not in entry.html
+
+
+def test_plain_message_has_no_pasted_blocks():
+    entry = rendered("just text")
+    assert entry.pasted is None
+    assert "just text" in entry.html

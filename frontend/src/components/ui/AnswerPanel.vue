@@ -31,12 +31,10 @@ const questionKey = (question: PanelQuestion) => `${question.sourceId ?? ''}:${q
 const sharedStep = () => props.openQuestion === null ? -1 : props.set.questions.findIndex(question => questionKey(question) === props.openQuestion)
 const step = ref(Math.max(0, sharedStep()))
 const phone = usePhoneWidth()
-const bodyOpen = ref(false)
 // One radio group per panel instance: two panels on a page (the gallery, a
 // second device view) must not uncheck each other's answers.
 const radioGroup = `answer-${++panelInstances}`
 const radioName = (question: Question) => `${radioGroup}-${question.number}`
-watch(step, () => { bodyOpen.value = false })
 const confirmingDiscard = ref(false)
 // A getter returning a fresh array fires on every set rebuild (rendered Markdown
 // arriving, for one); only a real change of questions may reset the step or a
@@ -90,14 +88,14 @@ async function toggleNote() {
     noteOpen.value = !noteOpen.value
     if (noteOpen.value) {
         await nextTick()
-        focusUnlessCoarseText(content.value?.querySelector<HTMLInputElement>('input[type=text]'))
+        focusUnlessCoarseText(content.value?.querySelector<HTMLTextAreaElement>('textarea[data-answer-note]'))
     }
 }
 async function chooseOther() {
     updateAnswer(step.value, 'value', '', true)
     noteOpen.value = true
     await nextTick()
-    focusUnlessCoarseText(content.value?.querySelector<HTMLInputElement>('input[type=text]'))
+    focusUnlessCoarseText(content.value?.querySelector<HTMLTextAreaElement>('textarea[data-answer-note]'))
 }
 const preview = computed(() => buildAnswerMessage(props.set, answers.value))
 const root = ref<HTMLElement>()
@@ -138,7 +136,7 @@ function answerKey(event: KeyboardEvent) {
     const textField = target.matches('textarea, input:not([type=radio]), select, [contenteditable=true]')
     if (event.key === 'Escape') {
         event.preventDefault()
-        if (textField && question.value && target.tagName !== 'TEXTAREA') void focusAnswer()
+        if (textField && question.value && (target.tagName !== 'TEXTAREA' || target.hasAttribute('data-answer-note'))) void focusAnswer()
         else if (textField && question.value && (question.value.options.length || question.value.recommendation === 'yes')) void focusAnswer()
         else if (textField) root.value?.focus()
         else root.value?.querySelector<HTMLElement>('[aria-label="Hide composer"]')?.click()
@@ -183,13 +181,6 @@ function answerKey(event: KeyboardEvent) {
         <div ref="content" class="panel-content">
             <slot name="sets" />
             <template v-if="question">
-                <template v-if="phone && (question.body || question.bodyHtml)">
-                    <button type="button" class="show-question ui-focus-ring" :aria-expanded="bodyOpen" @click="bodyOpen = !bodyOpen">{{ bodyOpen ? 'Hide question' : 'Show question' }}</button>
-                    <template v-if="bodyOpen">
-                        <div v-if="question.bodyHtml !== undefined" class="question-body" v-html="question.bodyHtml" />
-                        <div v-else class="question-body">{{ question.body }}</div>
-                    </template>
-                </template>
                 <fieldset v-if="hasOptions" :class="{inline}">
                     <legend>Answer</legend>
                     <label v-if="question.recommendation === 'yes'" class="option"><input :checked="answers[step].value === 'yes' && !isOther" type="radio" value="yes" :disabled="busy" :name="radioName(question)" @change="updateAnswer(step, 'value', 'yes', false)"> <span>Yes <strong>(recommended)</strong></span></label>
@@ -200,7 +191,7 @@ function answerKey(event: KeyboardEvent) {
                     <label class="option"><input :checked="isOther" type="radio" value="other" :disabled="busy" :name="radioName(question)" @change="chooseOther"> <span>Other</span></label>
                 </fieldset>
                 <Field v-if="!question.options.length && !yesOnly" :model-value="answers[step].value" label="Answer" multiline placeholder="Enter for next step; Shift+Enter for a new line" enterkeyhint="next" :disabled="busy" @update:model-value="updateAnswer(step, 'value', $event)" />
-                <Field v-if="noteOpen" :model-value="isOther ? answers[step].value : answers[step].note" :label="isOther ? 'Other answer' : 'Optional note'" :placeholder="isOther && question.options.length ? 'Free text; a lone letter counts as that option' : undefined" :disabled="busy" @update:model-value="updateAnswer(step, isOther ? 'value' : 'note', $event)" />
+                <Field v-if="noteOpen" multiline auto-grow data-answer-note :model-value="isOther ? answers[step].value : answers[step].note" :label="isOther ? 'Other answer' : 'Optional note'" :placeholder="isOther && question.options.length ? 'Free text; a lone letter counts as that option' : undefined" :disabled="busy" @update:model-value="updateAnswer(step, isOther ? 'value' : 'note', $event)" />
             </template>
         </div>
             <footer>
@@ -234,9 +225,6 @@ function answerKey(event: KeyboardEvent) {
 .option input { accent-color: var(--md-primary); }
 .option strong { display: inline-block; padding: 0 var(--md-space-8); border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-small); font-size: var(--md-type-label-small-size); }
 .option span { overflow-wrap: anywhere; min-width: 0; }
-/* Long URLs and code in rendered Markdown must not widen a phone page. */
-.question-body { min-width: 0; overflow-wrap: anywhere; }
-.question-body :deep(pre) { max-width: 100%; overflow-x: auto; }
 .question-title :deep(code) { overflow-wrap: anywhere; }
 .progress { flex: none; color: var(--md-on-surface-variant); font-size: var(--md-type-label-small-size); font-variant-numeric: tabular-nums; }
 .dots { display: flex; flex: none; max-width: 50%; overflow-x: auto; }
@@ -246,8 +234,6 @@ function answerKey(event: KeyboardEvent) {
 .dot.current > span { outline: 2px solid var(--md-primary); outline-offset: 2px; }
 [data-profile="eink"] .dot > span { border-color: var(--md-on-surface); }
 [data-profile="eink"] .dot.answered > span { background: var(--md-on-surface); }
-.show-question { font: inherit; color: var(--md-primary); background: transparent; border: 0; cursor: pointer; min-height: var(--md-target-min); padding: 0 var(--md-space-8); }
-.question-body { margin-bottom: var(--md-space-8); }
 fieldset.inline { display: flex; flex-wrap: wrap; gap: var(--md-space-8); margin: 0; min-width: 0; }
 fieldset.inline .option { width: auto; margin-bottom: 0; }
 [data-profile="eink"] .answer-panel { border-color: var(--md-on-surface); }

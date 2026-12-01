@@ -23,7 +23,14 @@ export const FONT_SIZE_RANGE = {min: 12, max: 28} as const
 export const PAGE_STEPS = [100, 90, 75, 66, 50] as const
 export type PageStep = (typeof PAGE_STEPS)[number]
 
+/** Reading column width: Narrow is the original 48rem; Full removes the cap. */
+export type ContentWidth = "narrow" | "medium" | "wide" | "full"
+export const CONTENT_WIDTHS: readonly ContentWidth[] = ["narrow", "medium", "wide", "full"]
+export const CONTENT_WIDTH_LABELS: Record<ContentWidth, string> = {narrow: "Narrow", medium: "Medium", wide: "Wide", full: "Full"}
+export const CONTENT_WIDTH_VALUES: Record<ContentWidth, string> = {narrow: "48rem", medium: "64rem", wide: "80rem", full: "none"}
+
 export interface Settings {
+    contentWidth: ContentWidth
     theme: Theme
     displayProfile: DisplayProfile
     pageStep: PageStep
@@ -63,12 +70,19 @@ function sizeField<K extends "bodyFontSize" | "codeFontSize">(key: string, fallb
     }
 }
 
-function prefersDark(): boolean {
+/** The system colour scheme; dark when it reports none (or media queries are unavailable). */
+export function systemScheme(): "light" | "dark" {
     try {
-        return window.matchMedia("(prefers-color-scheme: dark)").matches
+        if (window.matchMedia("(prefers-color-scheme: dark)").matches) return "dark"
+        return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"
     } catch {
-        return false
+        return "dark"
     }
+}
+
+/** The theme actually shown: "auto" resolved against the system scheme. */
+export function effectiveTheme(theme: Theme): Exclude<Theme, "auto"> {
+    return theme === "auto" ? systemScheme() : theme
 }
 
 const FIELDS: {[K in keyof Settings]: Field<K>} = {
@@ -104,6 +118,12 @@ const FIELDS: {[K in keyof Settings]: Field<K>} = {
             try { return window.matchMedia("(pointer: coarse)").matches ? 100 : 90 }
             catch { return 90 }
         },
+    },
+    contentWidth: {
+        key: "jailbee.contentWidth",
+        parse: (raw) => CONTENT_WIDTHS.find((w) => w === raw),
+        serialize: String,
+        fallback: () => "narrow",
     },
     pageStep: {
         key: "jailbee.pageStep",
@@ -171,6 +191,7 @@ function loadAll(): Settings {
     return {
         theme,
         displayProfile,
+        contentWidth: load("contentWidth"),
         pageStep: load("pageStep"),
         interfaceScale: load("interfaceScale"),
         bodyFontSize: load("bodyFontSize"),
@@ -211,7 +232,7 @@ export function updateSettings(patch: Partial<Settings>): void {
 /** Mirror `settings` onto `root` (theme and profile attributes, font-size variables). */
 export function startSettings(root: HTMLElement = document.documentElement): void {
     const applyTheme = () => {
-        root.dataset.theme = settings.theme === "auto" ? (prefersDark() ? "dark" : "light") : settings.theme
+        root.dataset.theme = effectiveTheme(settings.theme)
     }
     try {
         window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme)
@@ -221,6 +242,7 @@ export function startSettings(root: HTMLElement = document.documentElement): voi
         (s) => {
             applyTheme()
             root.dataset.profile = s.displayProfile
+            root.style.setProperty("--content-width", CONTENT_WIDTH_VALUES[s.contentWidth])
             root.style.setProperty("--interface-scale", String(s.interfaceScale / 100))
             root.style.setProperty("--font-size-body", `${s.bodyFontSize}px`)
             root.style.setProperty("--font-size-code", `${s.codeFontSize}px`)

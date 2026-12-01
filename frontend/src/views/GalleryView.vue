@@ -36,6 +36,7 @@ import SessionPill from "../components/ui/SessionPill.vue"
 import ContainerDetails from "../components/ui/ContainerDetails.vue"
 import ContextMeter from "../components/ui/ContextMeter.vue"
 import ContextBar from "../components/ui/ContextBar.vue"
+import MetricPopover from "../components/ui/MetricPopover.vue"
 import HostBar from "../components/ui/HostBar.vue"
 import AnswerCard from "../components/ui/AnswerCard.vue"
 import AgentTimeline from "../components/ui/AgentTimeline.vue"
@@ -45,7 +46,7 @@ import LockedView from "./LockedView.vue"
 import type {ContainerDetailsView, HostStatus} from "../protocol"
 import type {MenuEntry} from "../components/ui/menuTree"
 import RepoCounts from "../components/ui/RepoCounts.vue"
-import type {CardExceptions, ContainerRow} from "../protocol"
+import type {CardExceptions, ContainerRow, HistorySample} from "../protocol"
 import StatusChip, {STATUS_NAMES} from "../components/ui/StatusChip.vue"
 import Switch from "../components/ui/Switch.vue"
 import {rowStatuses} from "../components/ui/status"
@@ -82,7 +83,7 @@ const COLOUR_GROUPS: {title: string; roles: string[]}[] = [
         roles: [
             "surface", "surface-container-lowest", "surface-container-low", "surface-container",
             "surface-container-high", "surface-container-highest", "on-surface", "on-surface-variant",
-            "outline", "outline-variant", "hairline",
+            "outline", "outline-variant", "hairline", "panel-bg",
         ],
     },
     {title: "Primary", roles: ["primary", "on-primary", "primary-container", "on-primary-container"]},
@@ -127,6 +128,7 @@ const EXCEPTIONS_SAMPLE: CardExceptions = {loose: true, loose_seconds_left: 7980
     {kind: "gh", letter: "G", attached: true, configured: true, seconds_left: 18000, level: "long"},
     {kind: "ssh-agent", letter: "S", attached: true, configured: false, seconds_left: null, level: "unbounded"},
 ]}
+const METRIC_HISTORY: HistorySample[] = [10, 25, 18, 40, 55, 42].map((cpu, index) => ({at: `2026-11-27T12:00:${String(index * 10).padStart(2, '0')}Z`, cpu_percent: cpu, memory_bytes: (200 + index * 20) * 1048576}))
 const CARD_SAMPLES: ContainerRow[] = ["waiting", "busy", "idle", "shell", "error:quota", null].map(agent => ({
     name: `sample-${agent ?? 'stopped'}`, agent, state: agent ? "Running" : "Stopped", phase: null,
     cells: [agent ?? "stopped"], depth: 0,
@@ -164,7 +166,7 @@ const DETAILS_SAMPLE: ContainerDetailsView = {
 const HOST_SAMPLE: HostStatus = {segments: [
     {kind: 'mem', label: 'Mem', text: '14.0G/16.0G', short: '88%', fraction: 0.875, level: 'warn'},
     {kind: 'swap', label: 'Swap', text: '1.0G/4.0G', short: '25%', fraction: 0.25, level: 'ok'},
-    {kind: 'load', label: 'Load', text: '9.20 / 8 CPU', short: '9.20', fraction: null, level: 'crit'},
+    {kind: 'load', label: 'Load', text: '9.20 / 8', short: '9.20', fraction: null, level: 'crit'},
     {kind: 'pool', label: 'Pool', text: '45.0G/100.0G', short: '45%', fraction: 0.45, level: 'ok'},
     {kind: 'root', label: '/', text: '195.0G/200.0G', short: '98%', fraction: 0.975, level: 'crit'},
 ]}
@@ -269,6 +271,11 @@ function typeStyle(token: string): Record<string, string> {
                                 <code class="swatch-name">{{ name }}</code>
                             </li>
                         </ul>
+                    </div>
+
+                    <div class="group">
+                        <h3 class="group-title">Keys</h3>
+                        <p class="samples"><kbd>Ctrl</kbd><kbd>K</kbd><kbd>Shift</kbd><kbd>Enter</kbd></p>
                     </div>
 
                     <div class="group">
@@ -449,12 +456,21 @@ function typeStyle(token: string): Record<string, string> {
                         <ContainerDetails :details="DETAILS_SAMPLE" />
                         <ContainerDetails :details="EMPTY_DETAILS" />
                         <p>Unknown context window</p>
-                        <ContextBar :context="{context_tokens: 124000, context_window: 200000, context_level: 'ok'}" />
-                        <ContextBar :context="{context_tokens: 160000, context_window: 200000, context_level: 'warn'}" />
-                        <ContextBar :context="{context_tokens: 180000, context_window: 200000, context_level: 'high'}" />
+                        <div class="gallery-strips">
+                            <ContextBar :context="{context_tokens: 124000, context_window: 200000, context_level: 'ok'}" cache="warm" :cache-age="30" />
+                            <ContextBar :context="{context_tokens: 142000, context_window: 200000, context_level: 'ok'}" cache="cooling" :cache-age="250" />
+                            <ContextBar :context="{context_tokens: 148000, context_window: 200000, context_level: 'ok'}" cache="cold" :cache-age="3900" />
+                            <ContextBar :context="{context_tokens: 180000, context_window: 200000, context_level: 'high'}" />
+                        </div>
                         <ContextMeter :context="{context_tokens: 160000, context_window: null, context_level: 'warn'}" />
                         <ContextMeter :context="{context_tokens: 320000, context_window: null, context_level: 'high'}" />
                         <AgentTimeline :samples="[{at: '2026-11-27T12:00:00Z', agent_state: 'busy'}, {at: '2026-11-27T12:00:10Z', agent_state: 'waiting'}, {at: '2026-11-27T12:00:20Z', agent_state: 'idle'}, {at: '2026-11-27T12:00:30Z', agent_state: 'shell'}, {at: '2026-11-27T12:00:40Z', agent_state: 'error'}, {at: '2026-11-27T12:00:50Z', agent_state: null}]" />
+                    </div>
+
+                    <div class="group">
+                        <h3 class="group-title">Metric popover</h3>
+                        <p>Hover, focus or long-press a figure; the capture opens it by focus</p>
+                        <MetricPopover metric="cpu" :history="METRIC_HISTORY" :percent="42" :limit-cores="2"><Icon name="cpu" size="small" />42%</MetricPopover>
                     </div>
 
                     <div class="group">
@@ -675,6 +691,7 @@ function typeStyle(token: string): Record<string, string> {
 </template>
 
 <style scoped>
+.gallery-strips { display: grid; gap: var(--md-space-8); background: var(--md-panel-bg); }
 .notification-rows-sample { margin: 0; padding: 0; list-style: none; }
 .gallery {
     padding: var(--md-space-16);
