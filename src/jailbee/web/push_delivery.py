@@ -155,17 +155,20 @@ class PushDelivery:
             return
         visible_at_arrival = [t for t in targets if self._target_visible(t)]
         for target in targets:
-            if target in visible_at_arrival:
+            # A locked screen shows nothing, whatever visibility its tab last
+            # reported: a locked device always gets the content-free push.
+            state = await asyncio.to_thread(self.ctx.session_lock.state_of_login, target.login)
+            locked = state == "locked"
+            if not locked and target in visible_at_arrival:
                 continue
             prefs = await asyncio.to_thread(self.ctx.notification_settings.get, target.session_id)
             if (
                 not prefs.browser_enabled
                 or notice.type not in prefs.enabled_types
-                or self._target_visible(target)
+                or (not locked and self._target_visible(target))
             ):
                 continue
-            state = await asyncio.to_thread(self.ctx.session_lock.state_of_login, target.login)
-            payload = locked_payload(notice) if state == "locked" else notification_payload(notice)
+            payload = locked_payload(notice) if locked else notification_payload(notice)
             if await self._send(target, payload):
                 await asyncio.to_thread(store.mark_shown, target, notice.key)
 

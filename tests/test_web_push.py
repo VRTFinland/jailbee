@@ -7,13 +7,14 @@ from __future__ import annotations
 
 import base64
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
 from jailbee.db import get_engine
 from jailbee.web.app import WebDeps, create_app
-from jailbee.web.auth import PinHolder
+from jailbee.web.auth import PinHolder, token_hash
 from tests.web_fakes import FakeClock, FakeSourceFactory, pin_sequence
 
 
@@ -363,10 +364,11 @@ def test_a_vapid_key_others_can_read_is_refused_and_never_signs(
     assert sent == []
 
 
-def test_a_locked_session_gets_a_content_free_push_and_others_the_normal_one(
+def _lock_push_rig(
     tmp_path: Path,
-) -> None:
-    import asyncio
+) -> tuple[Any, list[tuple[str, dict[str, object]]], dict[str, str], Any]:
+    """Four push-enrolled sessions: locked (Lock now), idle (idle-locked),
+    open (a lock, unlocked) and plain (no lock); and a notice to deliver."""
     from datetime import timedelta
 
     from jailbee.state_service.protocol import UserNotification
@@ -416,6 +418,16 @@ def test_a_locked_session_gets_a_content_free_push_and_others_the_normal_one(
         agent="claude",
     )
 
+    return ctx, sent, tokens, notice
+
+
+def test_a_locked_session_gets_a_content_free_push_and_others_the_normal_one(
+    tmp_path: Path,
+) -> None:
+    import asyncio
+
+    ctx, sent, _tokens, notice = _lock_push_rig(tmp_path)
+
     asyncio.run(ctx.push_delivery.deliver(notice))
 
     by_name = {endpoint.rsplit("/", 1)[1]: payload for endpoint, payload in sent}
@@ -432,3 +444,25 @@ def test_a_locked_session_gets_a_content_free_push_and_others_the_normal_one(
         assert by_name[name]["body"] == "Secret body"
         assert by_name[name]["url"] == "./#/repos/alpha/sessions/claude/s"
     assert len(sent) == 4
+
+
+def test_a_locked_device_that_was_visible_when_it_locked_still_gets_the_push(
+    tmp_path: Path,
+) -> None:
+    """Visibility reported before the lock is stale: the locked screen shows
+    nothing, so the content-free push goes out regardless."""
+    import asyncio
+
+    ctx, sent, tokens, notice = _lock_push_rig(tmp_path)
+    for token in tokens.values():
+        row = ctx.sessions.validate(token)
+        assert row is not None
+        ctx.push_delivery.set_visible(object(), row.id, True, login=token_hash(token))
+
+    asyncio.run(ctx.push_delivery.deliver(notice))
+
+    by_name = {endpoint.rsplit("/", 1)[1]: payload for endpoint, payload in sent}
+    assert sorted(by_name) == ["idle", "locked"], "visible unlocked devices are skipped"
+    for name in ("locked", "idle"):
+        assert by_name[name]["body"] == ""
+        assert by_name[name]["title"] == "JailBee: new notification"
