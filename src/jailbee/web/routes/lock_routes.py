@@ -1,4 +1,4 @@
-"""The caller's screen lock (#206): status, turn on, Lock now, unlock.
+"""The caller's screen lock (#206): status, turn on, Lock now, unlock, activity.
 
 Status, unlock and log out are the only session routes a locked session may
 use (`deps.require_session` answers 423 elsewhere). With login off there is
@@ -118,6 +118,17 @@ def lock_now(authed: LockSession, ctx: Context) -> LockStatusResponse:
 
 def _source(request: Request) -> str:
     return request.client.host if request.client is not None else ""
+
+
+@router.post("/activity")
+def activity(authed: LockSession, ctx: Context) -> LockStatusResponse:
+    """The browser reports real interaction (pointer, key, scroll, touch). The
+    only route that moves the idle time: requests of any other kind never do."""
+    try:
+        ctx.session_lock.touch(authed.token)
+    except LockError as exc:
+        raise _refusal(exc) from None
+    return _status(ctx, authed)
 
 
 @router.post("/unlock", response_model=None)

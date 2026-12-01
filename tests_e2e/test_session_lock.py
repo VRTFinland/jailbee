@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from playwright.sync_api import Page, expect
 
@@ -12,6 +12,20 @@ from tests.web_fakes import FakeClock, snapshot_of
 from tests_e2e.browser_errors import BrowserErrors
 from tests_e2e.flows import log_in_with_pin, open_settings
 from tests_e2e.server import E2EServer
+
+
+class _ShiftedClock:
+    """The server's wall clock, moved forward on demand: the test seam for idle time.
+
+    The idle choices stay 1-60 minutes for real users; the test moves time
+    instead of waiting for it.
+    """
+
+    def __init__(self) -> None:
+        self.offset = timedelta()
+
+    def __call__(self) -> datetime:
+        return datetime.now(UTC) + self.offset
 
 
 def _turn_on_lock(page: Page, pin: str = "2468") -> None:
@@ -153,3 +167,28 @@ def test_five_wrong_pins_land_on_the_login_view_with_the_reason(
     expect(page).to_have_url(re.compile(r"#/login\?reason=pin_lockout$"))
     expect(page.get_by_text("This device was logged out after 5 wrong PINs.")).to_be_visible()
     expect(page.get_by_role("button", name="Log in", exact=True)).to_be_visible()
+
+
+def test_an_idle_dashboard_ends_on_the_lock_screen(
+    make_server: Callable[..., E2EServer], page: Page
+) -> None:
+    clock = _ShiftedClock()
+    server = make_server(clock=clock)
+    server.push(snapshot_of())
+    log_in_with_pin(page, server.url, server.pin.current)
+    open_settings(page)
+    _turn_on_lock(page)
+    # Fake the browser's timers too, so the idle check does not take five real minutes.
+    page.clock.install()
+    page.mouse.move(40, 40)
+    page.mouse.move(60, 60)
+    page.wait_for_timeout(200)
+    expect(page.get_by_role("heading", name="Settings", exact=True)).to_be_visible()
+
+    clock.offset = timedelta(seconds=301)
+    page.clock.fast_forward(302_000)
+
+    _expect_lock_screen(page)
+    page.get_by_label("PIN", exact=True).fill("2468")
+    page.get_by_role("button", name="Unlock", exact=True).click()
+    expect(page.get_by_role("heading", name="Settings", exact=True)).to_be_visible()

@@ -361,3 +361,74 @@ def test_a_vapid_key_others_can_read_is_refused_and_never_signs(
     with pytest.raises(ValueError, match="private"):
         send_push(PushSubscription.model_validate(subscription()), {"title": "t"}, keys)
     assert sent == []
+
+
+def test_a_locked_session_gets_a_content_free_push_and_others_the_normal_one(
+    tmp_path: Path,
+) -> None:
+    import asyncio
+    from datetime import timedelta
+
+    from jailbee.state_service.protocol import UserNotification
+    from jailbee.web.notification_settings import NotificationSettings
+    from jailbee.web.push_subscriptions import PushSubscription
+    from tests.web_fakes import START
+
+    sent: list[tuple[str, dict[str, object]]] = []
+    clock = FakeClock()
+    deps = WebDeps(
+        snapshot_source=FakeSourceFactory(),
+        engine=get_engine(),
+        clock=clock,
+        pin=PinHolder(generate=pin_sequence()),
+        push_key_path=tmp_path / "key",
+        push_send=lambda sub, payload, keys: sent.append((sub.endpoint, payload)),
+    )
+    ctx = create_app(deps).state.web
+    tokens = {name: ctx.sessions.create(name) for name in ("locked", "idle", "open", "plain")}
+    ctx.session_lock.configure(tokens["locked"], "2468")
+    ctx.session_lock.lock_now(tokens["locked"])
+    ctx.session_lock.configure(tokens["idle"], "2468", idle_seconds=60)
+    ctx.session_lock.configure(tokens["open"], "2468")
+    clock.advance(timedelta(seconds=120))
+    ctx.session_lock.touch(tokens["open"])
+    for name, token in tokens.items():
+        row = ctx.sessions.validate(token)
+        assert row is not None
+        ctx.push_subscriptions.put(
+            row.id,
+            PushSubscription.model_validate(
+                subscription(f"https://fcm.googleapis.com/fcm/send/{name}")
+            ),
+        )
+        ctx.notification_settings.put(
+            row.id, NotificationSettings(browser_enabled=True, enabled_types=["waiting"])
+        )
+    notice = UserNotification(
+        "waiting:s",
+        "waiting",
+        "alpha-one",
+        "s",
+        "Needs input",
+        "Secret body",
+        START,
+        prefix="alpha",
+        agent="claude",
+    )
+
+    asyncio.run(ctx.push_delivery.deliver(notice))
+
+    by_name = {endpoint.rsplit("/", 1)[1]: payload for endpoint, payload in sent}
+    for name in ("locked", "idle"):
+        assert by_name[name] == {
+            "kind": "notification",
+            "tag": "waiting:s",
+            "title": "JailBee: new notification",
+            "body": "",
+            "url": "./#/",
+        }, f"{name} must get the content-free push"
+    for name in ("open", "plain"):
+        assert by_name[name]["title"] == "Needs input"
+        assert by_name[name]["body"] == "Secret body"
+        assert by_name[name]["url"] == "./#/repos/alpha/sessions/claude/s"
+    assert len(sent) == 4

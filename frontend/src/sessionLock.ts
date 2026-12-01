@@ -169,6 +169,17 @@ export class SessionLockStore implements LockGate {
         return "The session could not be locked."
     }
 
+    /**
+     * Tell the server a person just used the dashboard, which restarts the idle
+     * time. The only call that does: nothing else the app sends counts. A 423
+     * answer is the lock arriving; any other failure is ignored, the next
+     * report tries again.
+     */
+    async reportActivity(): Promise<void> {
+        const res = await lockRequest("/api/session/lock/activity", {method: "POST"}).catch(() => null)
+        if (res?.status === 423) this.markLocked()
+    }
+
     async unlock(pin: string): Promise<UnlockResult> {
         const res = await lockRequest("/api/session/lock/unlock", {
             method: "POST",
