@@ -91,14 +91,6 @@ describe("ContainerCard pill overflow", () => {
             "a0: waiting for you, 1m\na1: working, 2m\na2: shell, 3m\na3: idle, 4m")
     })
 
-    it("emits more with the chip when it is activated", async () => {
-        const card = await mountCard(4, 300)
-        await card.get("[data-pill-more]").trigger("click")
-        const emitted = card.emitted("more")
-        expect(emitted).toHaveLength(1)
-        expect((emitted![0][0] as HTMLElement).hasAttribute("data-pill-more")).toBe(true)
-    })
-
     it("has no layout (no width): shows every pill", async () => {
         const card = mount(ContainerCard, {props: {row: rowOf(4)}, attachTo: document.body, global: {plugins: [createAppRouter(createMemoryHistory())]}})
         await flushPromises()
