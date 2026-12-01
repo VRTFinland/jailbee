@@ -222,7 +222,7 @@ Each agent session shows its prompt-cache state: nothing while warm, `⧗`
 (cooling: answer soon) or `❄` (cold: the cache is lost) after the pill or AI
 glyph, the exact age in the web tooltip and side panel. The TTL per model comes
 from `dashboard.prompt_cache_ttl` in `global.yaml` (defaults `claude-*` 5 min,
-`gpt-*` and `o*` 30 min, else 5).
+`gpt-*` and `o[0-9]*` 30 min, else 5).
 The terminal dashboard includes known repositories with no containers by
 default; toggle **Show empty repos** to hide or restore all such groups, or hide
 an individual repository by prefix, in **Settings > Visibility** (its first row,

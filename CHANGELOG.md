@@ -65,7 +65,7 @@ before editing `## Unreleased`.
   the exact age and the session's model; the terminal dashboard's AI column
   draws the same marker. The TTL per model is set with
   `dashboard.prompt_cache_ttl` in `global.yaml` (`{match, minutes}` rows, first
-  match wins; built-in `claude-*` 5 min, `gpt-*` and `o*` 30 min, else 5)
+  match wins; built-in `claude-*` 5 min, `gpt-*` and `o[0-9]*` 30 min, else 5)
   ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
 - The web dashboard's container action menus (card, container page and the
   session view's Container submenu) group Autostart, Git, PR, Lifecycle (Restart, Stop, Destroy) and Network

@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
 type CacheState = Literal["warm", "cooling", "cold"]
 
-DEFAULT_TTL_RULES: tuple[tuple[str, float], ...] = (("claude-*", 5), ("gpt-*", 30), ("o*", 30))
+DEFAULT_TTL_RULES: tuple[tuple[str, float], ...] = (("claude-*", 5), ("gpt-*", 30), ("o[0-9]*", 30))
 """Built-in `(glob, minutes)` rows, tried after the configured ones."""
 FALLBACK_TTL_MINUTES = 5.0
 """The TTL of a model no row matches, and of a session whose model is unknown."""
