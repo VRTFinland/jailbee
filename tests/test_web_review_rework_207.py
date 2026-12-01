@@ -200,3 +200,17 @@ def test_diff_header_path_is_escaped_with_and_without_a_link_base(tmp_path: Path
     )
     assert "<img" not in linked
     assert "data-container-file=" in linked  # the path did link, and is still escaped
+
+
+def test_changed_lines_that_start_with_dashes_or_pluses_are_shown(tmp_path: Path) -> None:
+    call, entries, raw = _edit_call(
+        tmp_path,
+        {
+            "file_path": "/r/a.sql",
+            "old_string": "-- drop\nSELECT 1\n++i",
+            "new_string": "SELECT 1\n--- x",
+        },
+    )
+    html = entry_content(entries, raw.id, RenderCache()) or ""
+    assert ">--- drop</span>" in html and ">+--- x</span>" in html and ">-++i</span>" in html
+    assert call.summary.endswith("+1 \u22122")

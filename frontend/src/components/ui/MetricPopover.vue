@@ -37,7 +37,7 @@ async function show() {
     const width = popover.value?.offsetWidth ?? 0
     if (box) position.value = {...position.value, left: Math.max(EDGE, Math.min(box.left, window.innerWidth - width - EDGE))}
 }
-/** Keyboard focus shows the popover. A mouse press focuses too but must not, or the popover swallows the click that follows. */
+/** Keyboard focus shows the popover. A pointer press (mouse, pen or a touch tap) focuses too but must not: the popover would swallow the click, and touch opens it by long-press only. */
 let mousePress = false
 function focused() {
     if (mousePress) return
@@ -64,7 +64,7 @@ function swallowNextClick() {
 }
 function longPress() { show(); swallowNextClick() }
 function down(event: PointerEvent) {
-    mousePress = event.pointerType === "mouse"
+    mousePress = true
     if (event.pointerType !== "touch") return
     pressing = true
     later(longPress, PRESS_DELAY)

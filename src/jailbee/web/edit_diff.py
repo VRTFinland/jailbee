@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import difflib
 import html
+import itertools
 
 EDIT_TOOLS = frozenset({"Edit", "MultiEdit", "Write"})
 
@@ -33,9 +34,8 @@ def _hunks(old: str, new: str, *, replace_all: bool = False) -> list[Line]:
     if old == new:
         return [*out, ("hunk", "no change")]
     before, after = _line_pair(old, new)
-    for line in difflib.unified_diff(before, after, n=3, lineterm=""):
-        if line.startswith(("---", "+++")):
-            continue
+    # The first two lines are the file headers; a content line may itself start with "--" or "++".
+    for line in itertools.islice(difflib.unified_diff(before, after, n=3, lineterm=""), 2, None):
         if line.startswith("@@"):
             out.append(("hunk", line))
         elif line.startswith("+"):
