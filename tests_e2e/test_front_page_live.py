@@ -158,6 +158,7 @@ def test_desktop_side_panel_opens_on_click_lives_in_the_route_and_maximises(
     ).to_be_visible()
     cpu_graph = panel.get_by_role("img", name=re.compile("CPU history"))
     mem_graph = panel.get_by_role("img", name=re.compile("MEM history"))
+
     # The panel slides in and its plots size themselves after it settles: poll the
     # layout rather than measuring a frame of the opening animation under load.
     def side_by_side() -> bool:
@@ -480,7 +481,10 @@ def test_row_phases_have_distinct_icons_and_labels_in_the_eink_theme(
         has=logged_in.get_by_role("link", name="running", exact=True)
     )
     expect(running).to_be_visible()
-    expect(running.locator(".status-chip:not([data-plain])")).to_have_count(0)
+    # A running card's only chip is the icon-only one that opens its lifecycle actions.
+    expect(running.locator(".status-chip:not([data-plain]):not([data-status-menu])")).to_have_count(
+        0
+    )
     icons: set[str] = set()
     # The phase's distinct vector and visible state word remain legible without colour.
     for name, label in (

@@ -20,7 +20,7 @@ const entries = computed(() => lifecycleEntries(dashboard?.state.actionMenus[pro
     <span v-if="dashboard && entries.length" class="status-menu" @click.stop @pointerdown.stop>
         <Menu :label="`Lifecycle of ${name}`" :items="entries" @select="dashboard.runMenuItem($event)">
             <template #trigger>
-                <StatusChip v-bind="status" action :icon-only="iconOnly" :aria-label="`${status.label ?? status.status}, lifecycle actions for ${name}`" data-status-menu />
+                <StatusChip v-bind="status" action :icon-only="iconOnly" :aria-label="`${status.label ?? status.status}, lifecycle of ${name}`" data-status-menu />
             </template>
         </Menu>
     </span>

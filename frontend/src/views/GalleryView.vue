@@ -410,8 +410,8 @@ function typeStyle(token: string): Record<string, string> {
                             <StatusChip status="busy" label="working" pulse />
                             <StatusChip status="running" plain>running · 3 h</StatusChip>
                             <StatusChip status="waiting" icon-only />
-                            <StatusChip status="stopped" action aria-label="stopped, lifecycle actions" />
-                            <StatusChip status="running" icon-only action aria-label="running, lifecycle actions" />
+                            <StatusChip status="stopped" action aria-label="stopped, lifecycle" />
+                            <StatusChip status="running" icon-only action aria-label="running, lifecycle" />
                         </div>
                     </div>
 

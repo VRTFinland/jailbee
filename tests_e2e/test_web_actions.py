@@ -215,16 +215,17 @@ def test_expanded_output_follows_real_overflow_after_append(
         "el => el.scrollTop > 0 && el.scrollHeight - el.clientHeight - el.scrollTop <= 1",
         arg=output.element_handle(),
     )
+    # Scrolled up, the reader keeps their place while output is appended
+    # (test_web_output_dialog covers resuming at the bottom).
     output.evaluate("el => { el.scrollTop = 0 }")
+    # Let the scroll event land before the output grows.
+    page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
     source.entries[entry.entry_id] = replace(
         entry, output=entry.output + "".join(f"+appended line {index}\n" for index in range(200))
     )
     server.push(snapshot("alpha-one"))
     expect(output).to_contain_text("appended line 199")
-    page.wait_for_function(
-        "el => el.scrollTop > 0 && el.scrollHeight - el.clientHeight - el.scrollTop <= 1",
-        arg=output.element_handle(),
-    )
+    assert output.evaluate("el => el.scrollTop") < 50
 
 
 def test_card_selection_runs_one_bulk_batch_through_real_socket(

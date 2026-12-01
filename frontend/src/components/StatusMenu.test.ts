@@ -37,7 +37,7 @@ describe("StatusMenu", () => {
         const {wrapper, dashboard} = mountChip([{label: "Lifecycle", icon: "lifecycle", items: [leaf("stop", "Stop", "stop"), leaf("restart", "Restart", "restart")]}], {status: {status: "running", label: "running"}, iconOnly: true, optional: true})
         const run = vi.spyOn(dashboard, "runMenuItem").mockImplementation(() => {})
         const trigger = wrapper.get("[data-status-menu]")
-        expect(trigger.attributes("aria-label")).toBe("running, lifecycle actions for box")
+        expect(trigger.attributes("aria-label")).toBe("running, lifecycle of box")
         await trigger.trigger("click")
         await flushPromises()
         const names = [...document.body.querySelectorAll('[role="menuitem"]')].map(el => el.textContent?.trim())
