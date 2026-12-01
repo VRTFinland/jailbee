@@ -432,13 +432,19 @@ def test_a_locked_session_gets_a_content_free_push_and_others_the_normal_one(
 
     by_name = {endpoint.rsplit("/", 1)[1]: payload for endpoint, payload in sent}
     for name in ("locked", "idle"):
+        tag = by_name[name]["tag"]
         assert by_name[name] == {
             "kind": "notification",
-            "tag": "waiting:s",
+            "tag": tag,
             "title": "JailBee: new notification",
             "body": "",
             "url": "./#/",
         }, f"{name} must get the content-free push"
+        assert tag != "waiting:s"
+        for secret in ("alpha", "claude", "waiting", ":s"):
+            assert secret not in str(tag), "the locked tag leaks no key part"
+    assert by_name["locked"]["tag"] == by_name["idle"]["tag"], "stable for the same key"
+    assert by_name["open"]["tag"] == "waiting:s", "the normal payload keeps its tag"
     for name in ("open", "plain"):
         assert by_name[name]["title"] == "Needs input"
         assert by_name[name]["body"] == "Secret body"
@@ -466,3 +472,22 @@ def test_a_locked_device_that_was_visible_when_it_locked_still_gets_the_push(
     for name in ("locked", "idle"):
         assert by_name[name]["body"] == ""
         assert by_name[name]["title"] == "JailBee: new notification"
+
+
+def test_a_close_also_names_the_opaque_tag_so_a_locked_push_is_closed(tmp_path: Path) -> None:
+    """A notification pushed while locked carries the opaque tag; the later close
+    must match it as well as the raw tag of one pushed while unlocked."""
+    import asyncio
+    from dataclasses import replace
+
+    ctx, sent, _tokens, notice = _lock_push_rig(tmp_path)
+    asyncio.run(ctx.push_delivery.deliver(notice))
+    shown_tag = next(p["tag"] for e, p in sent if e.endswith("/locked"))
+    sent.clear()
+
+    asyncio.run(ctx.push_delivery.deliver(replace(notice, resolved=True)))
+
+    closes = {e.rsplit("/", 1)[1]: p for e, p in sent}
+    assert closes["locked"]["kind"] == "close"
+    assert shown_tag in {closes["locked"]["tag"], *closes["locked"].get("also", [])}
+    assert "waiting:s" in {closes["plain"]["tag"], *closes["plain"].get("also", [])}

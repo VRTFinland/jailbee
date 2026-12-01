@@ -6,8 +6,12 @@ self.addEventListener('push', event => {
         try { payload = event.data.json() } catch { return }
         if (payload.kind === 'close' && typeof payload.tag === 'string') {
             // A resolution: close it whether or not an app window is visible.
-            const shown = await self.registration.getNotifications({tag: payload.tag})
-            for (const notification of shown) if (notification.tag === payload.tag) notification.close()
+            // "also" names the opaque tag a notice pushed while locked carries.
+            const tags = [payload.tag, ...(Array.isArray(payload.also) ? payload.also.filter(t => typeof t === 'string') : [])]
+            for (const tag of tags) {
+                const shown = await self.registration.getNotifications({tag})
+                for (const notification of shown) if (notification.tag === tag) notification.close()
+            }
             return
         }
         if (payload.kind !== 'notification' || typeof payload.tag !== 'string' || typeof payload.title !== 'string') return

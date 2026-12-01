@@ -34,4 +34,12 @@ describe('service worker notification cleanup', () => {
         expect(unrelated.close).not.toHaveBeenCalled()
         expect(self.registration.showNotification).not.toHaveBeenCalled()
     })
+
+    it('also closes the opaque tag a locked push was shown under', async () => {
+        const {self, push} = worker()
+        const opaque = {close: vi.fn(), tag: 'ab12'}
+        self.registration.getNotifications.mockImplementation(async ({tag}: {tag: string}) => (tag === 'ab12' ? [opaque] : []))
+        await push({kind: 'close', tag: 'waiting:s', also: ['ab12']})
+        expect(opaque.close).toHaveBeenCalledOnce()
+    })
 })

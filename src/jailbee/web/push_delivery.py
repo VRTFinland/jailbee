@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import hmac
 import logging
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
@@ -53,12 +55,18 @@ def notification_payload(notice: UserNotification) -> dict[str, Any]:
 LOCKED_TITLE = "JailBee: new notification"
 
 
-def locked_payload(notice: UserNotification) -> dict[str, Any]:
-    """The push for a locked session: nothing of the notice but its tag (which
+def opaque_tag(secret: bytes, key: str) -> str:
+    """A tag that stands for ``key`` without revealing it (a key carries the
+    container, session id and so on): stable for one key, so a later close finds it."""
+    return hmac.new(secret, key.encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def locked_payload(notice: UserNotification, secret: bytes) -> dict[str, Any]:
+    """The push for a locked session: nothing of the notice but an opaque tag (which
     only lets a later close find it), and the dashboard root as the click target."""
     return {
         "kind": "notification",
-        "tag": notice.key,
+        "tag": opaque_tag(secret, notice.key),
         "title": LOCKED_TITLE,
         "body": "",
         "url": "./#/",
@@ -76,6 +84,16 @@ class PushDelivery:
         # connection -> (session id, login token hash or None, visible)
         self._presence: dict[object, tuple[int, str | None, bool]] = {}
         self._enrolled = asyncio.Event()
+        self._tag_secret: bytes | None = None
+
+    def _secret(self) -> bytes:
+        """Server-held and persistent: derived from the VAPID private key, which
+        never leaves the host and survives restarts, so tags stay stable."""
+        if self._tag_secret is None:
+            self.ctx.push_keys.public_key()  # creates the key on first use
+            pem = self.ctx.push_keys.path.read_bytes()
+            self._tag_secret = hmac.new(b"jailbee-push-tag", pem, hashlib.sha256).digest()
+        return self._tag_secret
 
     def enrolled(self) -> None:
         self._enrolled.set()
@@ -150,7 +168,16 @@ class PushDelivery:
         if notice.resolved:
             for target in targets:
                 if await asyncio.to_thread(store.was_shown, target, notice.key):
-                    await self._send(target, {"kind": "close", "tag": notice.key})
+                    # The device may hold the notice under its own key (pushed
+                    # unlocked) or the opaque tag (pushed while locked).
+                    await self._send(
+                        target,
+                        {
+                            "kind": "close",
+                            "tag": notice.key,
+                            "also": [opaque_tag(await asyncio.to_thread(self._secret), notice.key)],
+                        },
+                    )
             await asyncio.to_thread(store.forget, notice.key)
             return
         visible_at_arrival = [t for t in targets if self._target_visible(t)]
@@ -168,7 +195,11 @@ class PushDelivery:
                 or (not locked and self._target_visible(target))
             ):
                 continue
-            payload = locked_payload(notice) if locked else notification_payload(notice)
+            payload = (
+                locked_payload(notice, await asyncio.to_thread(self._secret))
+                if locked
+                else notification_payload(notice)
+            )
             if await self._send(target, payload):
                 await asyncio.to_thread(store.mark_shown, target, notice.key)
 

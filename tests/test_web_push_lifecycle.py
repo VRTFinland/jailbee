@@ -80,8 +80,9 @@ def test_resolution_closes_only_previously_notified_devices_despite_filters(tmp_
                 "body": "Help",
                 "url": "./#/containers/alpha-one",
             },
-            {"kind": "close", "tag": "waiting:s"},
+            {"kind": "close", "tag": "waiting:s", "also": [sent[1][1]["also"][0]]},
         ]
+        assert sent[1][1]["also"][0] not in ("", "waiting:s")
         client.portal.call(ctx.push_delivery.deliver, replace(notice, resolved=True))
         assert len(sent) == 2
 
@@ -272,7 +273,9 @@ def test_state_service_resolution_reaches_the_device_as_a_close(tmp_path: Path) 
         wait_until(lambda: len(sent) == 1)
         source.resolve_notification(NOTICE.key)
         wait_until(lambda: len(sent) == 2)
-    assert sent[1] == {"kind": "close", "tag": "waiting:s"}
+    assert sent[1]["kind"] == "close"
+    assert sent[1]["tag"] == "waiting:s"
+    assert len(sent[1]["also"]) == 1 and sent[1]["also"][0] != "waiting:s"
 
 
 def _replayed_app(tmp_path: Path, sent: list[dict[str, Any]], **deps: Any) -> tuple[Any, Any]:

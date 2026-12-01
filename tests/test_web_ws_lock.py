@@ -327,3 +327,35 @@ def test_a_side_effecting_request_from_a_locked_socket_has_no_effect(unpolled: R
         listener.assert_quiet()
         locked.assert_quiet()
     assert card_settings.load(engine) == before
+
+
+def test_the_outbox_itself_drops_everything_while_locked() -> None:
+    """The guard in `_Outbox.send` is the last line: it must hold with no
+    gate, push loop or receive path in front of it."""
+    import asyncio
+
+    from jailbee.web.protocol import Locked, Unlocked
+    from jailbee.web.routes.ws_routes import _Outbox
+
+    class FakeWs:
+        def __init__(self) -> None:
+            self.frames: list[str] = []
+
+        async def send_text(self, text: str) -> None:
+            self.frames.append(text)
+
+    async def scenario() -> list[str]:
+        ws = FakeWs()
+        outbox = _Outbox(ws)  # type: ignore[arg-type]  # only send_text is used
+        await outbox.send(Unlocked())
+        await outbox.set_locked(True)
+        await outbox.send(Unlocked())
+        await outbox.send_quietly(Unlocked())
+        await outbox.set_locked(False)
+        await outbox.send(Unlocked())
+        return ws.frames
+
+    frames = asyncio.run(scenario())
+    types = [json.loads(f)["type"] for f in frames]
+    # data, Locked, (dropped, dropped), Unlocked from set_locked, data
+    assert types == ["unlocked", "locked", "unlocked", "unlocked"]
