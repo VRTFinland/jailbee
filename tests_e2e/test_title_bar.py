@@ -50,8 +50,9 @@ def test_title_bar_on_every_signed_in_view(
     for path, title in paths:
         page.goto(f"{chrome_server.url}/#{path}")
         page.reload()
-        expect(page.get_by_role("heading", name=title, exact=True)).to_be_visible()
         bar = page.locator(".title-bar")
+        # Scoped to the bar: the repository view also headlines its repository in the page.
+        expect(bar.get_by_role("heading", name=title, exact=True)).to_be_visible()
         trigger = bar.get_by_role("button", name="Quick settings", exact=True)
         expect(trigger).to_be_visible()
         logo = bar.locator("a.logo img")
@@ -66,7 +67,10 @@ def test_title_bar_on_every_signed_in_view(
         bar_box = bar.bounding_box()
         trigger_box = trigger.bounding_box()
         assert bar_box is not None and trigger_box is not None
-        assert bar_box["height"] <= 44
+        # The sticky header is the 44px title row plus the 16px host row beneath it.
+        assert bar_box["height"] <= 44 + 16
+        row_box = page.locator(".title-bar .title-row").bounding_box()
+        assert row_box is not None and row_box["height"] <= 44
         assert bar_box["x"] == 0 and bar_box["y"] == 0
         assert bar_box["width"] == width
         assert trigger_box["x"] + trigger_box["width"] >= width - 4

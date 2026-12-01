@@ -151,11 +151,21 @@ def test_context_strip_sits_on_the_flush_full_width_bottom_panel(
     assert abs(box["y"] + box["height"] - 844) <= 1
     panel = page.get_by_role("complementary", name="Answer questions").bounding_box()
     assert panel is not None
-    # Composer and answer panel share one inner width; no max-width cap narrows either.
+    # The panel's background spans the view, but its inner column follows the
+    # content-width setting (the default is narrower than a wide viewport) and is
+    # shared by the composer and the answer panel.
+    column = page.evaluate(
+        "() => { const probe = document.createElement('i'); probe.style.cssText = "
+        "'position:absolute;width:var(--content-width, var(--md-layout-content-max))'; "
+        "document.body.append(probe); const w = probe.getBoundingClientRect().width; "
+        "probe.remove(); return w }"
+    )
     inner = page.locator(".agent-composer .composer-input").bounding_box()
     assert inner is not None
-    assert abs(inner["width"] - width) <= 1
-    assert inner["width"] - panel["width"] <= 2 * 16
+    assert abs(inner["width"] - min(width, column)) <= 1
+    if width > column:
+        assert inner["width"] < width - 100
+    assert 0 < inner["width"] - panel["width"] <= 2 * 16
     token = page.evaluate(
         "() => getComputedStyle(document.documentElement).getPropertyValue('--md-panel-bg')"
     ).strip()

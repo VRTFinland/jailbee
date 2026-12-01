@@ -65,7 +65,10 @@ def test_menu_is_at_right_edge_and_does_not_overlap_title(logged_in: Page, width
     assert heading_box["x"] + heading_box["width"] <= icon_box["x"]
     bar_box = page.locator(".title-bar").bounding_box()
     assert bar_box is not None
-    assert bar_box["height"] <= 44
+    # The sticky header is the 44px title row plus the 16px host row beneath it.
+    assert bar_box["height"] <= 44 + 16
+    row_box = page.locator(".title-bar .title-row").bounding_box()
+    assert row_box is not None and row_box["height"] <= 44
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     open_quick_settings(page)
     panel = page.get_by_role("dialog", name="Quick settings")

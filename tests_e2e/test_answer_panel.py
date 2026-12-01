@@ -437,7 +437,7 @@ def test_answer_panel_stands_apart_from_the_transcript(
 ) -> None:
     open_questions(page, make_server, tmp_path, monkeypatch, profile=profile, theme=theme)
     expect(page.get_by_role("complementary", name="Answer questions")).to_be_visible()
-    # The answer panel sits flat in the composer footer, which carries its surface.
+    # The answer panel sits flat in the composer footer, which carries the shared bottom-panel colour.
     look = page.locator(".agent-composer").evaluate(
         """el => {
         const probe = name => {
@@ -453,14 +453,14 @@ def test_answer_panel_stands_apart_from_the_transcript(
             background: style.backgroundColor,
             border: style.borderTopColor,
             width: style.borderTopWidth,
-            high: probe('--md-surface-container-high'),
+            panel: probe('--md-panel-bg'),
             variant: probe('--md-outline-variant'),
             onSurface: probe('--md-on-surface'),
             page: getComputedStyle(document.body).backgroundColor,
         };
     }"""
     )
-    assert look["background"] == look["high"], look
+    assert look["background"] == look["panel"], look
     assert 0.5 < float(look["width"].removesuffix("px")) < 1.5, look  # 1px, scaled by the interface zoom
     # The border colour is the theme's outline-variant (black in the e-ink theme), never a profile rule.
     assert look["border"] == look["variant"], look
@@ -479,13 +479,17 @@ def test_panel_spans_the_view_while_the_transcript_keeps_its_column(
     panel = page.get_by_role("complementary", name="Answer questions")
     panel_box = panel.bounding_box()
     column_box = page.locator(".page").bounding_box()
-    assert panel_box is not None and column_box is not None
+    composer_box = page.locator(".agent-composer").bounding_box()
+    inner_box = page.locator(".agent-composer .composer-input").bounding_box()
+    assert panel_box and column_box and composer_box and inner_box
     viewport = page.evaluate("document.documentElement.clientWidth")
-    # The composer pads each side by 16px; the panel fills what is left, far wider
-    # than the 48rem transcript column.
-    assert panel_box["width"] >= viewport - 2 * 16 - 1, (panel_box, viewport)
-    assert column_box["width"] <= 48 * 16 + 1, column_box
-    assert panel_box["width"] > column_box["width"] + 200
+    # The bottom panel (its colour and edge) spans the whole view; its inner column
+    # follows the content-width setting, like the transcript, not the viewport.
+    assert composer_box["x"] == 0 and abs(composer_box["width"] - viewport) <= 1, composer_box
+    assert inner_box["width"] < viewport - 200, (inner_box, viewport)
+    assert panel_box["width"] <= inner_box["width"], (panel_box, inner_box)
+    assert panel_box["x"] >= inner_box["x"] - 1, (panel_box, inner_box)
+    assert abs(inner_box["width"] - column_box["width"]) <= 2 * 16 + 1, (inner_box, column_box)
 
 
 def test_dots_show_progress_and_navigate(

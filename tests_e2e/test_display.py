@@ -16,7 +16,13 @@ from jailbee.agent_status import AgentSummary
 from tests.web_fakes import container, repo_group, snapshot_of
 from tests_e2e.flows import open_settings, pause_reader_follow
 from tests_e2e.server import E2EServer
-from tests_e2e.sessions import SESSION_ID, append_entry, open_session, session_path
+from tests_e2e.sessions import (
+    SESSION_ID,
+    SESSION_TITLE,
+    append_entry,
+    open_session,
+    session_path,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -111,8 +117,11 @@ def test_eink_page_turns_hold_new_messages_and_refresh_snapshot(
 
     path = session_path(agent_home)
     append_entry(server, path, "\n\n".join(f"Reading paragraph {n}." for n in range(40)))
-    page.get_by_role("link", name="work", exact=True).click()
-    open_session(page)
+    # The repository view lists no sessions; open the transcript by its URL.
+    page.goto(f"{server.url}/#/repos/work/sessions/claude/{SESSION_ID}")
+    page.reload()
+    expect(page.get_by_role("heading", name=SESSION_TITLE, exact=True)).to_be_visible()
+    expect(page.get_by_text("Loading…", exact=True)).to_have_count(0)
     # The reader opens on its last page. Start this page-turn exercise at the top.
     pause_reader_follow(page)
     expect(page.locator(".page-indicator")).to_have_count(0)
