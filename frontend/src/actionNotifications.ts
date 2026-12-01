@@ -119,7 +119,7 @@ export function notificationRows(entries: ActionEntry[], questions: PendingComma
 /** The sheet's rows from dashboard state: the one source of the sheet, the
  *  menu button and the tab count. Without actions only notices are listed. */
 export function dashboardNotificationRows(state: NotificationSources): NotificationRow[] {
-    const enabled = (state.notificationSettings ?? defaultNotificationSettings()).enabled_types
+    const enabled = state.notificationSettings?.enabled_types ?? defaultNotificationSettings().enabled_types
     const notices = enabled.includes('cache_cooling') ? state.notifications ?? []
         : (state.notifications ?? []).filter(notice => notice.type !== 'cache_cooling')
     const rows = state.actionsDisabled
