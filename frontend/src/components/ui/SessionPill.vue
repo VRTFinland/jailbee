@@ -5,7 +5,7 @@
 // alone tells the states apart, which is what e-ink (all black) relies on.
 // Every pill has the same height whatever its `marker` slot holds (a cache
 // marker, say), so a row of pills never looks ragged. A cooling or cold
-// prompt cache (`cache`) draws its own marker there: ⧗ amber, ❄ dim blue.
+// prompt cache (`cache`) draws its own marker there: ⧗ amber, ❆ dim blue.
 import {computed} from "vue"
 import type {CacheState} from "../../protocol"
 import {sessionLabel} from "./pillFit"
@@ -20,12 +20,12 @@ const props = defineProps<{
     recentIdle?: boolean
     /** The agent's name, leading the tooltip. */
     agent?: string
-    /** The session's prompt-cache state: cooling ⧗ and cold ❄ are marked, warm is not. */
+    /** The session's prompt-cache state: cooling ⧗ and cold ❆ are marked, warm is not. */
     cache?: CacheState | null
     /** Seconds since the last real model call, for the tooltip. */
     cacheAge?: number | null
 }>()
-const CACHE_MARKERS = {cooling: "⧗", cold: "❄"} as const
+const CACHE_MARKERS = {cooling: "⧗", cold: "❆"} as const
 const cacheMarker = computed(() => props.cache === "cooling" || props.cache === "cold" ? CACHE_MARKERS[props.cache] : null)
 
 const status = computed(() => agentStatus(props.state)!)

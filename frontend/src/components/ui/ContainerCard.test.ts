@@ -717,7 +717,7 @@ describe("Session pills on the title row (protocol samples)", () => {
     it("marks each session's cooling or cold prompt cache on its pill, nothing when warm", () => {
         const card = render(sample("cache_sessions", "work-cache"))
         const pills = card.findAll(".list-row-trailing .session-pill")
-        expect(pills.map(p => p.find(".session-pill-marker").exists() ? p.get(".session-pill-marker").text() : "")).toEqual(["⧗", "", "❄"])
+        expect(pills.map(p => p.find(".session-pill-marker").exists() ? p.get(".session-pill-marker").text() : "")).toEqual(["⧗", "", "❆"])
         expect(pills[0]!.attributes("title")).toBe("claude: waiting for you, 4m; prompt cache cooling, last model call 4m 12s ago")
         expect(pills[2]!.attributes("title")).toBe("claude: idle, 40m; prompt cache cold, last model call 40m 0s ago")
     })

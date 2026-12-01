@@ -867,7 +867,7 @@ one dashboard run. No base rebuild or apply is required for these preferences.
 The prompt-cache TTL per model, for the cache marker on each agent session in
 both dashboards (none while the session is busy): nothing while warm, an amber `⧗` once 80 % of the TTL has
 passed since the session's last real transcript event (answer soon to keep the
-cache), a dim blue `❄` at 100 % (the cache is lost). The pill tooltip and the
+cache), a dim blue `❆` at 100 % (the cache is lost). The pill tooltip and the
 side panel give the exact age; the model id is the session's latest real
 (non-synthetic) reply. A list of `{match, minutes}` rows, tried in order
 before the built-in rows `claude-*` 5, `gpt-*` 30 and `o[0-9]*` 30 (OpenAI o-series); the first

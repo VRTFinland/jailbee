@@ -7719,9 +7719,11 @@ def test_dashboard_agent_compact_cell_marks_a_cooling_or_cold_prompt_cache():
     cold = cell(mark("waiting", 5))
     assert Text.from_markup(warm).plain == "◆ 3m"
     assert Text.from_markup(cooling).plain == "◆ 4m⧗"
-    assert Text.from_markup(cold).plain == "◆ 5m❄"
+    # U+2746, not U+2744 SNOWFLAKE: that one has the Emoji property, so some
+    # terminals draw it two cells wide and shift the rest of the row.
+    assert Text.from_markup(cold).plain == "◆ 5m\u2746"
     assert "[dark_orange]⧗[/dark_orange]" in cooling
-    assert "[dim blue]❄[/dim blue]" in cold
+    assert "[dim blue]\u2746[/dim blue]" in cold
     # Each session carries its own marker; a TTL from the configured rows decides.
     two = cell(mark("waiting", 4, ttl=3600), mark("idle", 50, ttl=3600))
     assert Text.from_markup(two).plain == "◆ 4m ○ 50m⧗"

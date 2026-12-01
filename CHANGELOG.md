@@ -71,7 +71,7 @@ before editing `## Unreleased`.
   ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
 - Both dashboards show each waiting or idle agent session's prompt-cache
   state: nothing while warm, an amber ⧗ once 80 % of the model's cache TTL has passed since the
-  session's last real transcript event (answer soon), a dim blue ❄ once it has
+  session's last real transcript event (answer soon), a dim blue ❆ once it has
   all passed (the cache is lost). The web pill tooltip and the side panel give
   the exact age and the session's model; the terminal dashboard's AI column
   draws the same marker. The TTL per model is set with

@@ -46,7 +46,7 @@ describe("SessionPill", () => {
 
     it.each([
         ["cooling", "⧗", "prompt cache cooling, last model call 4m 12s ago"],
-        ["cold", "❄", "prompt cache cold, last model call 1h 3m ago"],
+        ["cold", "❆", "prompt cache cold, last model call 1h 3m ago"],
     ] as const)("marks a %s prompt cache with %s and the exact age in the tooltip", (cache, marker, words) => {
         const cacheAge = cache === "cooling" ? 252 : 3780
         const pill = mount(SessionPill, {props: {state: "waiting", age: 252, agent: "claude", cache, cacheAge}})

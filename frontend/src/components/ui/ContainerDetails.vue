@@ -24,7 +24,7 @@ const rates = computed(() => tokenRates(props.details.history))
             <p v-if="!details.card.sessions.length">No live sessions</p>
             <ul v-else><li v-for="(session, i) in details.card.sessions" :key="session.session_id ?? i">
                 <strong>{{ session.agent }}</strong> · {{ agentStatus(session.state)?.label ?? session.state }} · {{ age(session.activity_age_seconds) }}
-                <p v-if="session.cache_state" class="cache" :data-cache="session.cache_state"><span v-if="session.cache_state !== 'warm'" aria-hidden="true">{{ session.cache_state === 'cooling' ? '⧗' : '❄' }}</span> prompt cache {{ session.cache_state }}<template v-if="session.cache_age_seconds != null">, last model call {{ exactAge(session.cache_age_seconds) }} ago</template><template v-if="session.model"> · {{ session.model }}</template></p>
+                <p v-if="session.cache_state" class="cache" :data-cache="session.cache_state"><span v-if="session.cache_state !== 'warm'" aria-hidden="true">{{ session.cache_state === 'cooling' ? '⧗' : '❆' }}</span> prompt cache {{ session.cache_state }}<template v-if="session.cache_age_seconds != null">, last model call {{ exactAge(session.cache_age_seconds) }} ago</template><template v-if="session.model"> · {{ session.model }}</template></p>
                 <p v-if="shows('agent')">{{ session.latest_task ?? 'Latest task unavailable' }}</p>
                 <ContextMeter v-if="shows('context') && session.context_tokens != null && session.context_level" :context="{context_tokens: session.context_tokens, context_window: session.context_window ?? null, context_level: session.context_level}" />
             </li></ul>

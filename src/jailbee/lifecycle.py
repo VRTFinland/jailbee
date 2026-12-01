@@ -3903,7 +3903,7 @@ class AgentCompactMark:
 
 _CACHE_MARKERS: dict[str, tuple[str, str]] = {
     "cooling": ("⧗", "dark_orange"),
-    "cold": ("❄", "dim blue"),
+    "cold": ("❆", "dim blue"),
 }
 """The `agent_compact` marker and Rich style per prompt-cache state; warm has none."""
 
