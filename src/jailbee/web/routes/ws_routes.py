@@ -33,13 +33,13 @@ from jailbee.web.protocol import (
     CardSettings,
     CardSettingsError,
     ClientAuth,
+    CloseAgentSession,
     ContainerDetails,
     ContainerDetailsError,
     ContainerDetailsRequest,
     ContainerDetailsView,
     DismissActions,
     DraftUpdate,
-    CloseAgentSession,
     EditOrchestration,
     FrontPage,
     GetActionMenus,
@@ -351,7 +351,9 @@ async def _receive(
                     if not await authorized():
                         return
                     actions.choosing()
-                    await outbox.send(await run_in_threadpool(close_agent_session, actions, message))
+                    await outbox.send(
+                        await run_in_threadpool(close_agent_session, actions, message)
+                    )
                 elif isinstance(message, EditOrchestration):
                     if not await authorized():
                         return

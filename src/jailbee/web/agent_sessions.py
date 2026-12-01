@@ -26,7 +26,12 @@ if TYPE_CHECKING:
     from jailbee.lifecycle import ContainerInfo
     from jailbee.web.actions import BrowserActions
     from jailbee.web.context import WebContext
-    from jailbee.web.protocol import ActionRejected, ActionStarted, CloseAgentSession, OpenAgentSession
+    from jailbee.web.protocol import (
+        ActionRejected,
+        ActionStarted,
+        CloseAgentSession,
+        OpenAgentSession,
+    )
 
 
 def open_argv(container: str, agent: str | None, session_id: str | None) -> list[str]:

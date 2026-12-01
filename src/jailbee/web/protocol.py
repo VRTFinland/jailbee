@@ -67,8 +67,8 @@ from jailbee.state_service.protocol import UserNotification
 #    sub-sections, Lifecycle) are gone from ``ActionMenus.sections``, and the
 #    snapshot, service and mount leaves arrive as groups. "Orchestration…" is one
 #    leaf opening the grant editor (``view: "orchestration"``): ``GetActionView``
-#    for it answers ``ActionView.editor``, and ``EditOrchestration`` runs a change. ``CloseAgentSession`` closes a live
-#    session (`jailbee agent close`).
+#    for it answers ``ActionView.editor``, and ``EditOrchestration`` runs a change.
+#    ``CloseAgentSession`` closes a live session (`jailbee agent close`).
 PROTOCOL_VERSION = 33
 
 CLOSE_UNAUTHORIZED = 4001

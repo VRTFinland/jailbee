@@ -27,7 +27,9 @@ def test_entry_runs_agent_close_for_the_container(mocker, tmp_path):
 
 @pytest.mark.parametrize("state", ["Stopped", "—"])
 def test_entry_needs_a_running_container(tmp_path, state):
-    assert "agent-close" not in _verbs(tmenu.open_menu([_running(tmp_path, state=state)], "alpha-x"))
+    assert "agent-close" not in _verbs(
+        tmenu.open_menu([_running(tmp_path, state=state)], "alpha-x")
+    )
 
 
 def test_entry_is_gated_by_agent_close(tmp_path):
