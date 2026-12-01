@@ -243,3 +243,37 @@ def test_placed_question_is_left_alone_after_the_reader_interacts(
     page.wait_for_timeout(300)
     wait_for_scroll_settled(page)
     assert page.evaluate("window.scrollY") == position
+
+
+def test_placed_question_stays_in_view_while_the_note_grows(
+    page: Page,
+    make_server: Callable[..., E2EServer],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page.set_viewport_size({"width": 1280, "height": 800})
+    open_questions(page, make_server, tmp_path, monkeypatch)
+    panel = page.get_by_role("complementary", name="Answer questions")
+    panel.get_by_role("button", name="Optional note").click()
+    note = panel.get_by_role("textbox", name="Optional note")
+    title = panel.locator(".question-title")
+    title.click()
+    expect(page.locator(".question-highlight").first).to_contain_text("Who should own this?")
+    wait_for_scroll_settled(page)
+    one_line = note.evaluate("el => el.getBoundingClientRect().height")
+    note.focus()
+    for _ in range(3):
+        page.keyboard.press("Shift+Enter")
+        page.keyboard.type("another line")
+    wait_for_scroll_settled(page)
+    assert note.evaluate("el => el.getBoundingClientRect().height") > one_line + 20
+    page.wait_for_function(
+        """() => {
+            const blocks = [...document.querySelectorAll('.question-highlight')];
+            if (!blocks.length) return false;
+            const last = blocks.at(-1).getBoundingClientRect();
+            const composer = document.querySelector('.agent-composer').getBoundingClientRect();
+            return Math.abs(last.bottom - composer.top) <= 3;
+        }""",
+        timeout=5000,
+    )

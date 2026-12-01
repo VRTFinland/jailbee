@@ -466,6 +466,9 @@ function scrollProgrammatically(scroll: () => void, followAtDestination = false)
 function markScrollIntent(event: Event) {
     // File content has its own scroll; it must not interrupt transcript follow.
     if (event.target instanceof Element && event.target.closest('[role="dialog"]')) return
+    // Working in the bottom panel (focusing or typing in the note) is not reading:
+    // the placed question keeps following the panel's height.
+    if (event.target instanceof Element && event.target.closest('.agent-composer') && ["pointerdown", "click", "keydown"].includes(event.type)) return
     // Real input interrupts a pending jump; every later momentum frame remains
     // a user scroll too, without needing another wheel/touch/key event.
     finishProgrammaticScroll()
