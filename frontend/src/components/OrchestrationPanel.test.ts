@@ -1,5 +1,5 @@
 import {flushPromises, mount} from "@vue/test-utils"
-import {afterEach, describe, expect, it} from "vitest"
+import {afterEach, describe, expect, it, vi} from "vitest"
 import {DASHBOARD, Dashboard} from "../dashboard"
 import {PROTOCOL_VERSION, type ActionView, type ClientMessage, type OrchestrationEditor} from "../protocol"
 import type {SocketHandlers} from "../socket"
@@ -87,6 +87,76 @@ describe("OrchestrationPanel", () => {
         await answer(GRANTED)
         expect(switchFor(wrapper, "Allow destroy").attributes("disabled")).toBeUndefined()
         expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    })
+
+    it("keeps a slow edit pending as still running, not refused, until its late reply or the next front page", async () => {
+        vi.useFakeTimers()
+        try {
+            const {wrapper, answer, edits, deliver} = await mountPanel()
+            await answer(GRANTED)
+            await switchFor(wrapper, "Allow stop").trigger("click")
+            await vi.advanceTimersByTimeAsync(6_000)
+            await flushPromises()
+            expect(wrapper.text()).toContain("Allow stop: still running…")
+            expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+            expect(switchFor(wrapper, "Allow destroy").attributes("disabled")).toBeDefined()
+            await switchFor(wrapper, "Allow destroy").trigger("click")
+            expect(edits()).toHaveLength(1)
+            // the late reply behaves as normal: tracked by its entry
+            await deliver({type: "action_started", v: PROTOCOL_VERSION, request_id: edits()[0].request_id, entry_id: 51})
+            expect(wrapper.text()).toContain("Allow stop: running…")
+            expect(wrapper.text()).not.toContain("still running")
+            await deliver({type: "action_state", v: PROTOCOL_VERSION, entries: [{entry_id: 51, argv: [], target: "alpha-orch", origin: "this", state: "done", finished: true, status: 0}]})
+            await answer(GRANTED)
+            expect(switchFor(wrapper, "Allow destroy").attributes("disabled")).toBeUndefined()
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
+    it("shows a late refusal of a slow edit as the failure", async () => {
+        vi.useFakeTimers()
+        try {
+            const {wrapper, answer, edits, deliver} = await mountPanel()
+            await answer(GRANTED)
+            await switchFor(wrapper, "Allow stop").trigger("click")
+            await vi.advanceTimersByTimeAsync(6_000)
+            await deliver({type: "action_rejected", v: PROTOCOL_VERSION, request_id: edits()[0].request_id, reason: "A grant change for 'alpha-orch' is still running"})
+            expect(wrapper.get('[role="alert"]').text()).toContain("is still running")
+            expect(switchFor(wrapper, "Allow destroy").attributes("disabled")).toBeUndefined()
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
+    it("releases a slow edit on the next front page, reloads the editor and ignores the stale late reply", async () => {
+        vi.useFakeTimers()
+        try {
+            const {wrapper, answer, edits, deliver, views} = await mountPanel()
+            const page = (seq: number) => ({type: "front_page" as const, v: PROTOCOL_VERSION, view: {seq, gathered_at: "", columns: [], repos: []}})
+            await deliver(page(1))
+            await answer(GRANTED)
+            await switchFor(wrapper, "Allow stop").trigger("click")
+            await vi.advanceTimersByTimeAsync(6_000)
+            await flushPromises()
+            // the same seq again changes nothing
+            await deliver(page(1))
+            expect(wrapper.text()).toContain("still running")
+            const before = views().length
+            await deliver(page(2))
+            expect(wrapper.text()).not.toContain("Allow stop:")
+            expect(views().length).toBeGreaterThan(before)
+            await answer(GRANTED)
+            expect(switchFor(wrapper, "Allow destroy").attributes("disabled")).toBeUndefined()
+            // a second edit may now go; the first one's late reply must not touch it
+            await switchFor(wrapper, "Allow destroy").trigger("click")
+            expect(edits()).toHaveLength(2)
+            await deliver({type: "action_rejected", v: PROTOCOL_VERSION, request_id: edits()[0].request_id, reason: "stale"})
+            expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+            expect(wrapper.text()).toContain("Allow destroy: sending…")
+        } finally {
+            vi.useRealTimers()
+        }
     })
 
     it("shows a refusal or a failed run in the editor", async () => {

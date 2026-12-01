@@ -427,11 +427,13 @@ export class Dashboard {
     /**
      * One orchestration editor change; resolves with the run's entry or the refusal, as `openAgentSession`.
      * The run joins the shared action queue like a menu item; the editor shows a refusal itself.
+     * A slow server is not a refusal: after 6 s `onSlow` is called instead and the request stays
+     * open, so a late `action_started` or refusal still resolves the promise (a disconnect refuses it).
      */
-    editOrchestration(name: string, edit: GrantEdit): Promise<RunReply> {
+    editOrchestration(name: string, edit: GrantEdit, onSlow?: () => void): Promise<RunReply> {
         return this.requestRun("orchestration", "try again.", request_id => ({
             type: "edit_orchestration", v: PROTOCOL_VERSION, request_id, name, edit,
-        }))
+        }), onSlow)
     }
 
     /**
@@ -446,12 +448,16 @@ export class Dashboard {
 
     /**
      * Send one run request whose caller shows the refusal itself; resolves with the run's entry or the refusal.
-     * A reply that does not arrive within 6 s settles as a refusal ending in `retryAdvice`.
+     * A reply that does not arrive within 6 s settles as a refusal ending in `retryAdvice`; with `onSlow`
+     * the caller is told instead and the request stays registered until a reply or a disconnect settles it.
      */
-    private requestRun(prefix: string, retryAdvice: string, message: (request_id: string) => ClientMessage): Promise<RunReply> {
+    private requestRun(prefix: string, retryAdvice: string, message: (request_id: string) => ClientMessage, onSlow?: () => void): Promise<RunReply> {
         const request_id = `${prefix}-${++this.actionSerial}`
         return new Promise(resolve => {
-            const timeout = setTimeout(() => settle({reason: `The server did not answer in time (request timed out); ${retryAdvice}`}), 6000)
+            const timeout = setTimeout(() => {
+                if (onSlow) onSlow()
+                else settle({reason: `The server did not answer in time (request timed out); ${retryAdvice}`})
+            }, 6000)
             const settle = (reply: RunReply) => {
                 clearTimeout(timeout)
                 this.runReplies.delete(request_id)

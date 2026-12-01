@@ -506,6 +506,56 @@ describe("Dashboard agent session requests", () => {
         }
     })
 
+    it("reports a slow orchestration edit as still running, not refused, and still resolves a late reply", async () => {
+        vi.useFakeTimers()
+        try {
+            const {dashboard, socket} = connected()
+            let slow = 0
+            const reply = dashboard.editOrchestration("alpha-orch", {kind: "loose", on: true}, () => { slow++ })
+            const id = requestId(socket)
+            await vi.advanceTimersByTimeAsync(5_999)
+            expect(slow).toBe(0)
+            await vi.advanceTimersByTimeAsync(1)
+            expect(slow).toBe(1)
+            expect(await settled(reply)).toBe("pending")
+            await vi.advanceTimersByTimeAsync(60_000)
+            expect(await settled(reply)).toBe("pending")
+            socket.deliver({type: "action_started", v: PROTOCOL_VERSION, request_id: id, entry_id: 9})
+            expect(await settled(reply)).toEqual({entryId: 9})
+            // a late refusal reaches the caller too, never the global notice
+            const refused = dashboard.editOrchestration("alpha-orch", {kind: "loose", on: false}, () => {})
+            const second = requestId(socket)
+            await vi.advanceTimersByTimeAsync(6_000)
+            socket.deliver({type: "action_rejected", v: PROTOCOL_VERSION, request_id: second, reason: "A grant change for 'alpha-orch' is still running"})
+            expect(await settled(refused)).toEqual({reason: expect.stringMatching(/still running/)})
+            expect(dashboard.state.actionNotice).toBeNull()
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
+    it("still refuses a slow orchestration edit on a disconnect, and an edit without onSlow keeps the timeout refusal", async () => {
+        vi.useFakeTimers()
+        try {
+            const {dashboard, socket} = connected()
+            const slowEdit = dashboard.editOrchestration("alpha-orch", {kind: "loose", on: true}, () => {})
+            await vi.advanceTimersByTimeAsync(6_000)
+            socket.drop()
+            expect(await settled(slowEdit)).toEqual({reason: expect.stringMatching(/connection/i)})
+        } finally {
+            vi.useRealTimers()
+        }
+        vi.useFakeTimers()
+        try {
+            const {dashboard} = connected()
+            const plain = dashboard.editOrchestration("alpha-orch", {kind: "loose", on: true})
+            await vi.advanceTimersByTimeAsync(6_000)
+            expect(await settled(plain)).toEqual({reason: expect.stringMatching(/timed out/i)})
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
     it("answers a refusal to the caller only, not as the global action notice", async () => {
         const {dashboard, socket} = connected()
         const reply = dashboard.openAgentSession("alpha-1", null, null)
