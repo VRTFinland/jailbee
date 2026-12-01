@@ -153,11 +153,11 @@ def test_list_page_turns_reserve_the_visible_title_boundary(
         assert after + before["top"] <= before["y"] + before["bottom"] + 1
 
 
-def test_guide_marks_every_previous_bottom_then_disappears_on_backward_turn_or_scroll(
+def test_guide_marks_the_old_edge_in_both_directions_then_disappears_on_scroll(
     page: Page, make_server: Callable[..., E2EServer], tmp_path: Path
 ) -> None:
     # Every overlapping step draws the guide the same way (usePager.test.ts
-    # "marks the previous bottom…"); one step checks its real look and place.
+    # "marks the old edge…"); one step checks its real look and place.
     step = 75
     page.set_viewport_size({"width": 390, "height": 800})
     open_paged_transcript(page, make_server, tmp_path, step)
@@ -187,5 +187,14 @@ def test_guide_marks_every_previous_bottom_then_disappears_on_backward_turn_or_s
     page.keyboard.press("m")
     wait_for_scroll_settled(page)
     expect(guide).to_be_visible()
+    # A page up marks where the old top edge now is.
+    before = reading_area(page)
     page.keyboard.press("n")
+    wait_for_scroll_settled(page)
+    expect(guide).to_be_visible()
+    after = reading_area(page)
+    assert guide.evaluate("el => el.getBoundingClientRect().top") == pytest.approx(
+        before["y"] + before["top"] - after["y"], abs=1
+    )
+    page.mouse.wheel(0, 10)
     expect(guide).to_have_count(0)
