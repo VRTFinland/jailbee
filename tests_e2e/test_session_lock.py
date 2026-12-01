@@ -301,3 +301,22 @@ def test_remove_the_lock_hides_lock_now(
 
     expect(section.get_by_role("button", name="Lock now")).to_have_count(0)
     expect(section.get_by_role("button", name="Turn on lock")).to_be_visible()
+
+
+def test_a_reload_of_an_unlocked_page_with_a_lock_does_not_lock_it(
+    server: E2EServer, page: Page
+) -> None:
+    """Story 12: a reload (a PWA restart, an update) is not a lock."""
+    server.push(snapshot_of())
+    log_in_with_pin(page, server.url, server.pin.current)
+    open_settings(page)
+    _turn_on_lock(page)
+
+    page.reload()
+
+    expect(page.get_by_role("heading", name="Settings", exact=True)).to_be_visible()
+    expect(
+        page.get_by_role("group", name="Screen lock").get_by_text("On · locks after 5 minutes idle")
+    ).to_be_visible()
+    expect(page.get_by_role("heading", name="JailBee is locked", exact=True)).to_have_count(0)
+    expect(page).to_have_url(server.url + "/#/settings")
