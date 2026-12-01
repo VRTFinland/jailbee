@@ -624,3 +624,47 @@ def test_the_fifth_wrong_pin_on_clear_revokes_the_session(
 
     assert lock.clear(token, "1357").revoked
     assert sessions.validate(token) is None
+
+
+def test_a_parallel_burst_of_guesses_gets_at_most_five_comparisons(
+    engine: Engine, sessions: SessionStore, clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ten wrong PINs at once, all inside the rate limiter's allowance: the
+    persisted count is the gate, so no more than five are ever compared."""
+    import threading
+    import time
+
+    from jailbee.web import session_lock
+
+    lock = SessionLock(engine, clock, lock_limiter(clock.monotonic))
+    token = locked(sessions, lock)
+    compared: list[str] = []
+    real = session_lock.pin_matches
+
+    def slow_matches(pin: str, stored: str) -> bool:
+        compared.append(pin)
+        time.sleep(0.2)  # every guess is in flight at once
+        return real(pin, stored)
+
+    monkeypatch.setattr(session_lock, "pin_matches", slow_matches)
+    results: list[PinResult | Exception] = []
+    start = threading.Barrier(10)
+
+    def guess() -> None:
+        start.wait(timeout=5)
+        try:
+            results.append(lock.unlock(token, "1357"))
+        except Exception as exc:  # NoSessionError once the session is revoked
+            results.append(exc)
+
+    threads = [threading.Thread(target=guess) for _ in range(10)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+
+    assert len(results) == 10
+    assert not [r for r in results if isinstance(r, Exception)], results
+    assert len(compared) == 5, results
+    assert sessions.validate(token) is None, results
+    assert any(isinstance(r, PinResult) and r.revoked for r in results)

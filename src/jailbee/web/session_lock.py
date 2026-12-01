@@ -19,6 +19,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import secrets
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -186,6 +187,7 @@ class SessionLock:
         self._engine = engine
         self._clock = clock
         self._limiter = limiter if limiter is not None else lock_limiter()
+        self._reserve_lock = threading.Lock()
 
     def _row_by_hash(self, s: Session, login: str) -> WebSession | None:
         if not login:
@@ -194,6 +196,20 @@ class SessionLock:
 
     def _row(self, s: Session, token: str) -> WebSession | None:
         return self._row_by_hash(s, token_hash(token)) if token else None
+
+    def _session_row(self, s: Session, token: str) -> WebSession:
+        """The session's row; `NoSessionError` when the token names none."""
+        row = self._row(s, token)
+        if row is None:
+            raise NoSessionError("No such session.")
+        return row
+
+    def _locked_row(self, s: Session, token: str) -> WebSession:
+        """The row of a session that has a lock; `LockConflictError` without one."""
+        row = self._session_row(s, token)
+        if not _has_lock(row):
+            raise LockConflictError("This session has no lock.")
+        return row
 
     def _locked(self, row: WebSession) -> bool:
         """Locked by Lock now, or idle for longer than the idle time."""
@@ -237,9 +253,7 @@ class SessionLock:
         """Record human activity, restarting the idle time. Ignored while
         locked (only a right PIN unlocks) and for a session with no lock."""
         with Session(self._engine) as s:
-            row = self._row(s, token)
-            if row is None:
-                raise NoSessionError("No such session.")
+            row = self._session_row(s, token)
             if self._state_of(row) != "unlocked":
                 return
             row.lock_last_activity_at = self._clock()
@@ -252,9 +266,7 @@ class SessionLock:
         validate_idle(idle_seconds)
         hashed = hash_pin(pin)
         with Session(self._engine) as s:
-            row = self._row(s, token)
-            if row is None:
-                raise NoSessionError("No such session.")
+            row = self._session_row(s, token)
             if _has_lock(row):
                 raise LockConflictError("This session already has a lock.")
             row.lock_pin_hash = hashed
@@ -268,11 +280,7 @@ class SessionLock:
     def lock_now(self, token: str) -> None:
         """Lock the session at once; it needs a lock."""
         with Session(self._engine) as s:
-            row = self._row(s, token)
-            if row is None:
-                raise NoSessionError("No such session.")
-            if not _has_lock(row):
-                raise LockConflictError("This session has no lock.")
+            row = self._locked_row(s, token)
             if row.lock_forced_at is None:
                 row.lock_forced_at = self._clock()
                 s.add(row)
@@ -282,53 +290,82 @@ class SessionLock:
         """Check the session's PIN, counting a wrong one toward `MAX_FAILURES`.
 
         The one PIN check every PIN-asking call shares. During the session's
-        backoff the PIN is not checked at all and nothing is counted. A right
-        PIN resets the count; the last allowed wrong one revokes the session
+        backoff the PIN is not checked at all and nothing is counted.
+        Otherwise an attempt is reserved on the row first, in one guarded
+        statement, and only then is the PIN compared: the persisted count is
+        the gate, so even a parallel burst gets at most `MAX_FAILURES`
+        comparisons. A right PIN resets the count; a wrong one keeps its
+        reservation, and the one that reached `MAX_FAILURES` revokes the session
         (taking its lock and, by schema trigger, its push subscription) and
         records a ``lock_revoke`` audit event.
         """
+        login = token_hash(token)
         with Session(self._engine) as s:
-            row = self._row(s, token)
-            if row is None:
-                raise NoSessionError("No such session.")
-            if row.lock_pin_hash is None:
-                raise LockConflictError("This session has no lock.")
-            stored = row.lock_pin_hash
-            failures = row.lock_failures or 0
-        bucket = f"lock:{token_hash(token)}"
+            stored = self._locked_row(s, token).lock_pin_hash
+            assert stored is not None  # _locked_row refuses a session without a lock
+        bucket = f"lock:{login}"
         wait = self._limiter.check(bucket)
         if wait > 0:
-            return PinResult(False, max(MAX_FAILURES - failures, 0), wait, checked=False)
+            return PinResult(False, self._remaining(login), wait, checked=False)
+        failures = self._reserve_attempt(login)
+        if failures is None:
+            # Every allowed attempt is already being checked.
+            return PinResult(False, 0, max(self._limiter.wait(bucket), 1.0), checked=False)
         if pin_matches(pin, stored):
             self._limiter.settle(bucket)
-            with Session(self._engine) as s:
-                s.exec(
-                    update(WebSession)
-                    .where(col(WebSession.token_hash) == token_hash(token))
-                    .values(lock_failures=0)
-                )
-                s.commit()
+            self._set_failures(login, 0)
             return PinResult(ok=True)
         self._limiter.failed(bucket)
+        if failures < MAX_FAILURES:
+            return PinResult(False, MAX_FAILURES - failures, self._limiter.wait(bucket))
+        self._revoke(login, source)
+        self._limiter.forget(bucket)
+        return PinResult(False, 0, revoked=True)
+
+    def _reserve_attempt(self, login: str) -> int | None:
+        """Count one attempt, unless `MAX_FAILURES` are counted already; the
+        count it makes, or None when none was left.
+
+        The guarded UPDATE is the gate. Reading the count back is serialised
+        in-process: SQLite's RETURNING under concurrent writers proved
+        unreliable (#206 review)."""
+        failures = func.coalesce(WebSession.lock_failures, 0)
+        with self._reserve_lock, Session(self._engine) as s:
+            reserved = s.exec(
+                update(WebSession)
+                .where(col(WebSession.token_hash) == login, failures < MAX_FAILURES)
+                .values(lock_failures=failures + 1)
+            )
+            s.commit()
+            if reserved.rowcount != 1:
+                return None
+            row = self._row_by_hash(s, login)
+            return None if row is None else row.lock_failures or 0
+
+    def _set_failures(self, login: str, failures: int) -> None:
         with Session(self._engine) as s:
-            # One statement, so parallel wrong PINs each count.
             s.exec(
                 update(WebSession)
-                .where(col(WebSession.token_hash) == token_hash(token))
-                .values(lock_failures=func.coalesce(WebSession.lock_failures, 0) + 1)
+                .where(col(WebSession.token_hash) == login)
+                .values(lock_failures=failures)
             )
-            row = self._row(s, token)
-            if row is None:
-                raise NoSessionError("No such session.")
-            failures = row.lock_failures or 0
-            device_name = row.device_name
-            revoked = failures >= MAX_FAILURES
-            if revoked:
-                s.delete(row)
             s.commit()
-        if not revoked:
-            return PinResult(False, MAX_FAILURES - failures, self._limiter.wait(bucket))
-        self._limiter.forget(bucket)
+
+    def _remaining(self, login: str) -> int:
+        with Session(self._engine) as s:
+            row = self._row_by_hash(s, login)
+            failures = (row.lock_failures or 0) if row is not None else MAX_FAILURES
+        return max(MAX_FAILURES - failures, 0)
+
+    def _revoke(self, login: str, source: str) -> None:
+        """End the session after its last allowed wrong PIN, and audit it."""
+        with Session(self._engine) as s:
+            row = self._row_by_hash(s, login)
+            if row is None:
+                return
+            device_name = row.device_name
+            s.delete(row)
+            s.commit()
         auth_admin.record_event(
             self._engine,
             "lock_revoke",
@@ -337,7 +374,6 @@ class SessionLock:
             device_name=device_name,
             source=source,
         )
-        return PinResult(False, 0, revoked=True)
 
     def unlock(self, token: str, pin: str, *, source: str = "") -> PinResult:
         """Open the session with its PIN. A right PIN also restarts the idle time."""
@@ -345,9 +381,7 @@ class SessionLock:
         if not result.ok:
             return result
         with Session(self._engine) as s:
-            row = self._row(s, token)
-            if row is None:
-                raise NoSessionError("No such session.")
+            row = self._session_row(s, token)
             row.lock_forced_at = None
             row.lock_last_activity_at = self._clock()
             s.add(row)
@@ -380,9 +414,7 @@ class SessionLock:
             return result
         hashed = hash_pin(new_pin) if new_pin is not None else None
         with Session(self._engine) as s:
-            row = self._row(s, token)
-            if row is None:
-                raise NoSessionError("No such session.")
+            row = self._session_row(s, token)
             if hashed is not None:
                 row.lock_pin_hash = hashed
             if idle_seconds is not None:
@@ -398,9 +430,7 @@ class SessionLock:
         if not result.ok:
             return result
         with Session(self._engine) as s:
-            row = self._row(s, token)
-            if row is None:
-                raise NoSessionError("No such session.")
+            row = self._session_row(s, token)
             row.lock_pin_hash = None
             row.lock_idle_seconds = None
             row.lock_last_activity_at = None
