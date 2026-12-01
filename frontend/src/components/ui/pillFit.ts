@@ -3,11 +3,12 @@
 // so the thresholds are testable without a layout engine.
 import type {CacheState} from "../../protocol"
 import {agentStatus, compactAge, exactAge} from "./status"
+import {CARD_PHONE_QUERY} from "./breakpoints"
 
 /** A card narrower than this always shows one pill plus "+N". */
 export const NARROW_CARD_PX = 300
-/** The app's phone breakpoint: there a card always shows one pill plus "+N". */
-export const PHONE_QUERY = "(width < 600px)"
+/** The front page's phone breakpoint: there a card always shows one pill plus "+N". */
+export const PHONE_QUERY = CARD_PHONE_QUERY
 
 /** Whether a card of `width` px folds to one pill: narrow, or on a phone. */
 export function narrowCard(width: number): boolean {

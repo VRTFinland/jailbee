@@ -658,7 +658,7 @@ when narrow), git/PR, inbox, uptime, base image and mode. Full history is reques
 only while open; cards carry bounded downsampled samples without details
 subscriptions. History is kept for ~10 minutes in state-service memory, never in
 the database. Restarting the service clears it.
-Settings > Container cards stores independent Card and Popup field toggles on the
+Settings > Container cards stores independent Card and Panel field toggles on the
 server, shared by every signed-in web user and device; a card slot shows while any
 of its fields is on, never reordered. Sync slot picks the sync target (default) or
 host branch ahead/behind. Reset to defaults restores the fixed-order per-surface
@@ -674,7 +674,7 @@ recorded by JailBee's managed statusline wrapper. Before that (or headless), a
 process model suffix `[1m]` or context above 200k implies 1M; otherwise a
 readable process means 200k. An unreadable process leaves the window unknown
 unless the >200k rule applies. Context excludes subagents and falls after compaction.
-Agent timeline defaults to Popup only: a ten-minute state band, or a thin bottom
+Agent timeline defaults to Panel only: a ten-minute state band, or a thin bottom
 strip when enabled on cards. Tokens defaults on for both surfaces: fresh-token total,
 separate cache-read total, and a fresh-token rate sparkline in tokens per second; the card shows
 `1.2M tok`. Fresh means input + cache creation + output, including subagents and

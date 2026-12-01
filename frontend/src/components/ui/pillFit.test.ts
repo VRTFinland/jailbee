@@ -1,5 +1,6 @@
-import {describe, expect, it} from "vitest"
-import {fitPills, NARROW_CARD_PX, sessionsTooltip} from "./pillFit"
+import {afterEach, describe, expect, it, vi} from "vitest"
+import {fitPills, narrowCard, sessionsTooltip} from "./pillFit"
+import {CARD_PHONE_PX} from "./breakpoints"
 
 const base = {gap: 4, chip: 30}
 describe("fitPills", () => {
@@ -24,7 +25,29 @@ describe("fitPills", () => {
     it("has nothing to fold without sessions", () => {
         expect(fitPills({...base, widths: [], budget: 100, narrow: false})).toBe(0)
     })
-    it("calls a card narrow below 300px", () => { expect(NARROW_CARD_PX).toBe(300) })
+})
+
+describe("narrowCard", () => {
+    // A viewport of `width` px answering `(width < Npx)` queries the way a browser does.
+    const viewport = (width: number) => vi.stubGlobal("matchMedia", (query: string) => {
+        const limit = /\(width < (\d+)px\)/.exec(query)
+        return {matches: !!limit && width < Number(limit[1]), media: query}
+    })
+    afterEach(() => { vi.unstubAllGlobals() })
+
+    it("calls a card narrow below 300px", () => {
+        viewport(1280)
+        expect(narrowCard(299)).toBe(true)
+        expect(narrowCard(300)).toBe(false)
+    })
+
+    it("folds every card where the container panel turns into a bottom sheet", () => {
+        expect(CARD_PHONE_PX).toBe(768)
+        viewport(700)
+        expect(narrowCard(400)).toBe(true)
+        viewport(768)
+        expect(narrowCard(400)).toBe(false)
+    })
 })
 
 describe("sessionsTooltip", () => {

@@ -163,8 +163,8 @@ service's memory: restarting that service clears it. Cards receive a bounded,
 downsampled history with the list; full history is fetched only while the panel
 is open, without per-card details subscriptions.
 
-**Settings > Container cards** has separate **Card** and **Popup** switches for each
-field (**Popup** chooses what the side panel shows), in a fixed order. A card slot shows while any of its fields is on; the slot
+**Settings > Container cards** has separate **Card** and **Panel** switches for each
+field (**Panel** chooses what the container details side panel shows), in a fixed order. A card slot shows while any of its fields is on; the slot
 order never changes. **Sync slot** chooses what the sync slot counts against: the
 sync target (default) or the host branch ahead/behind. The choices are server-wide: every signed-in web user
 and device shares the same selections, independently of terminal dashboard columns. **Reset to defaults** restores the

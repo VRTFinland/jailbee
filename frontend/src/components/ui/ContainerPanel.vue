@@ -12,6 +12,7 @@ import Dialog from "./Dialog.vue"
 import IconButton from "./IconButton.vue"
 import ContainerDetails from "./ContainerDetails.vue"
 import {dockSidePanel} from "./sidePanelDock"
+import {CARD_PHONE_PX} from "./breakpoints"
 
 const props = defineProps<{name: string; title: string
     /** Fixed details (the gallery); otherwise they are requested while open. */
@@ -21,9 +22,8 @@ const props = defineProps<{name: string; title: string
 const open = defineModel<boolean>("open", {default: false})
 const dashboard = useDashboard()
 const router = useRouter()
-const PHONE_PX = 768
-const phone = ref(window.innerWidth < PHONE_PX)
-function resize() { phone.value = window.innerWidth < PHONE_PX }
+const phone = ref(window.innerWidth < CARD_PHONE_PX)
+function resize() { phone.value = window.innerWidth < CARD_PHONE_PX }
 onMounted(() => window.addEventListener("resize", resize))
 onBeforeUnmount(() => window.removeEventListener("resize", resize))
 

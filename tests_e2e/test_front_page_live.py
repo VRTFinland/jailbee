@@ -293,7 +293,7 @@ def test_card_fields_persist_across_reload_and_devices_and_update_open_details(
         open_settings(desktop)
         desktop.get_by_role("switch", name="CPU on Card", exact=True).click()
         for field in ("Agent activity", "CPU", "Metadata"):
-            control = desktop.get_by_role("switch", name=f"{field} in Popup", exact=True)
+            control = desktop.get_by_role("switch", name=f"{field} in Panel", exact=True)
             expect(control).to_be_enabled()
             control.click()
             expect(control).to_have_attribute("aria-checked", "false")
@@ -306,7 +306,7 @@ def test_card_fields_persist_across_reload_and_devices_and_update_open_details(
             "aria-checked", "false"
         )
         expect(
-            desktop.get_by_role("switch", name="Metadata in Popup", exact=True)
+            desktop.get_by_role("switch", name="Metadata in Panel", exact=True)
         ).to_have_attribute("aria-checked", "false")
         desktop.goto(f"{server.url}/#/")
         row = desktop.locator('[data-container="work-main"]')

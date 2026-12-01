@@ -273,7 +273,7 @@ describe("ContainerCard side panel", () => {
         card.unmount()
         dashboard.stop()
     })
-    it("applies Popup field selections live to the panel without trimming the payload", async () => {
+    it("applies Panel field selections live to the panel without trimming the payload", async () => {
         const {dashboard, send, detailsRequests, handlers} = liveDashboard()
         const {card} = await mountAt('/?details=alpha', {dashboard})
         const request = detailsRequests()[0]!
@@ -471,7 +471,7 @@ it("hides failed-job warnings on Card while retaining status, details and naviga
     dashboard.stop()
 })
 
-it('renders several server defaults and explicit selections independently of Popup fields', async () => {
+it('renders several server defaults and explicit selections independently of Panel fields', async () => {
     let handlers!: SocketHandlers
     const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send() {}} })
     dashboard.start()
@@ -515,9 +515,9 @@ it("settings display independent surface defaults", async () => {
     ], card: null, popup: null})
     const panel = mount(SettingsPanel, {global: {provide: {[DASHBOARD as symbol]: dashboard}}})
     expect(panel.get('[aria-label="CPU on Card"]').attributes('aria-checked')).toBe('true')
-    expect(panel.get('[aria-label="CPU in Popup"]').attributes('aria-checked')).toBe('false')
+    expect(panel.get('[aria-label="CPU in Panel"]').attributes('aria-checked')).toBe('false')
     expect(panel.get('[aria-label="Memory on Card"]').attributes('aria-checked')).toBe('false')
-    expect(panel.get('[aria-label="Memory in Popup"]').attributes('aria-checked')).toBe('true')
+    expect(panel.get('[aria-label="Memory in Panel"]').attributes('aria-checked')).toBe('true')
     panel.unmount()
     dashboard.stop()
 })
