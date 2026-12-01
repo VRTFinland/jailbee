@@ -2852,7 +2852,6 @@ def test_older_service_listing_does_not_overwrite_a_reopened_list(mocker, tmp_pa
     assert "db  (ready)" in session.overlay.entries[0].label
 
 
-
 def test_follow_up_grant_edit_builds_on_a_finished_edit_before_the_snapshot_catches_up(
     mocker, tmp_path
 ):
@@ -2870,7 +2869,14 @@ def test_follow_up_grant_edit_builds_on_a_finished_edit_before_the_snapshot_catc
     session.tick()  # the gathered snapshot still has the pre-edit grant
     session.submit_picker(session.open_orchestration("alpha-one"), PickerEntry("", "mount:cache"))
     assert terminal.ran[-1].argv == [
-        "orchestrate", "grant", "--mount", "docs", "--mount", "cache", "--", "alpha-one"
+        "orchestrate",
+        "grant",
+        "--mount",
+        "docs",
+        "--mount",
+        "cache",
+        "--",
+        "alpha-one",
     ]
 
 
@@ -2901,6 +2907,4 @@ def test_edit_after_a_profile_reapply_waits_for_the_profiles_grant(mocker, tmp_p
     ]
     session.tick()
     session.submit_picker(session.open_orchestration("alpha-one"), PickerEntry("", "mount:cache"))
-    assert terminal.ran[-1].argv == [
-        "orchestrate", "grant", "--mount", "cache", "--", "alpha-one"
-    ]
+    assert terminal.ran[-1].argv == ["orchestrate", "grant", "--mount", "cache", "--", "alpha-one"]

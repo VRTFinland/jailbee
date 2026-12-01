@@ -1961,9 +1961,7 @@ class DashboardSession:
                 self._grant_pending[container] = time.monotonic() + GRANT_PATCH_SECONDS
             else:
                 self._grant_awaiting[container] = (
-                    frozenset(
-                        {_normalised(found[1].grant), self._gathered_grants.get(container)}
-                    ),
+                    frozenset({_normalised(found[1].grant), self._gathered_grants.get(container)}),
                     time.monotonic() + GRANT_PATCH_SECONDS,
                 )
 
