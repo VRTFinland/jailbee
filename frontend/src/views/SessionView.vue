@@ -1066,7 +1066,9 @@ watch(
     left: 0;
     right: 0;
     bottom: 0;
-    z-index: var(--md-layer-sticky);
+    /* Above the page's bottom guard strip: the panel is flush with the screen
+       bottom (only the safe-area inset stays below its controls). */
+    z-index: calc(var(--md-layer-sticky) + 1);
 }
 .agent-composer.collapsed { bottom: var(--guard-bottom); }
 .muted {
