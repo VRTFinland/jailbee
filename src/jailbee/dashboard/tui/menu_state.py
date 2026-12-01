@@ -17,12 +17,12 @@ from jailbee.dashboard.commands import (
 )
 from jailbee.dashboard.menus import (
     _NETWORK_MODES,
+    CREDENTIAL_GROUP,
+    RESTART_WITH,
     MenuGroup,
     MenuItem,
-    _insert_after_job,
-    _insert_before_network,
-    _with_credential_group,
     actions_for_container,
+    arrange_container_actions,
     group_menu_actions,
     group_repository_actions,
 )
@@ -122,22 +122,21 @@ def open_menu(
         rows=group.containers,
         services=group.autostart_services,
     )
+    own: list[tuple[str, str]] = []
     if container.state in ("Running", "Stopped") and permitted(
         ["restart", name], ssh_policy, transport=transport
     ):
-        anchor = "restart" if container.state == "Running" else "start"
-        at = next((i for i, (_, verb) in enumerate(actions) if verb == anchor), len(actions) - 1)
-        actions.insert(at + 1, ("Restart with…", "restart-with"))
+        own.append(RESTART_WITH)
     if group.autostart_profiles and permitted(
         ["autostart", "profile", name, "x"], ssh_policy, transport=transport
     ):
-        actions.append(("Profile…", dact.AUTOSTART_PROFILE))
-    actions = _insert_after_job(actions, extras.after_job)
-    if extras.before_network:
-        actions = _insert_before_network(actions, extras.before_network)
+        own.append(("Profile…", dact.AUTOSTART_PROFILE))
+    own += [*extras.after_job, *extras.before_network]
     # Probed with placeholders: the policy judges the command, not its values.
     if permitted(["account", "group", "use", "x", "y"], ssh_policy, transport=transport):
-        actions = _with_credential_group(actions)
+        own.append(CREDENTIAL_GROUP)
+    # Placed where both dashboards draw them: the menu tree is shared.
+    actions = arrange_container_actions([*actions, *own])
     # The shared list can be empty (an SSH allowlist naming no lifecycle or
     # shell verb) while a terminal-only entry is still permitted; nothing at
     # all means no menu.

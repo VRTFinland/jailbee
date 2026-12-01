@@ -1,7 +1,7 @@
 // Mirror of src/jailbee/web/protocol.py. Bump PROTOCOL_VERSION in both files
 // on any change either side could misread.
 
-export const PROTOCOL_VERSION = 32
+export const PROTOCOL_VERSION = 33
 
 export type UserNotificationType = 'waiting' | 'questions' | 'child' | 'action_failed' | 'action_succeeded' | 'agent' | 'cache_cooling'
 export interface UserNotification {
@@ -86,8 +86,9 @@ export interface RunMenuItem {type: "run_menu_item"; v: number; request_id: stri
 export interface OpenAgentSession {type: "open_agent_session"; v: number; request_id: string; container: string; agent?: string | null; session_id?: string | null}
 /** `icon` is a stable icon key (see `components/ui/menu-icons.json`); unknown keys render without an icon. */
 export interface ActionMenuItem {id: string; label: string; section: string; danger: boolean; icon?: string; disabled?: boolean; /** Report-style action: its live output opens in the log dialog when it starts. */ show_output?: boolean; view?: 'accounts' | 'notifications' | 'help' | 'egress' | 'files' | 'sessions'}
-/** A labelled group of leaves (the terminal dashboard's Git, PR, Network groups); drawn as a submenu. `icon` is an icon key. */
-/** A labelled group of leaves; `section` (repository menus) places it among that section's leaves, else it sits at the top level. */
+/** A labelled group of leaves, drawn as a submenu; `icon` is an icon key. A container menu is the terminal
+ * dashboard's tree (Git, PR, Lifecycle, Network, Snapshots, …) and names no section. `section` (repository
+ * menus) places a group among that section's leaves, else it sits at the top level. */
 export interface ActionMenuGroup {label: string; icon?: string; section?: string; items: ActionMenuItem[]}
 /** A menu entry the server sends: an action leaf or a group of leaves. */
 export type ActionMenuEntry = ActionMenuItem | ActionMenuGroup

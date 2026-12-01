@@ -47,7 +47,7 @@ beforeEach(() => { document.body.innerHTML = "" })
 
 describe("the container page's single title bar menu", () => {
     it("is the only menu trigger in the title bar and the container actions trigger is gone", async () => {
-        const {wrapper} = await mountWithMenu({"alpha-1": [{id: "restart-title", label: "Restart", section: "Lifecycle", danger: false}]})
+        const {wrapper} = await mountWithMenu({"alpha-1": [{id: "restart-title", label: "Restart", section: "", danger: false}]})
         expect(wrapper.findAll("header [aria-haspopup]")).toHaveLength(1)
         expect(wrapper.find('[aria-label="Actions for alpha-1"]').exists()).toBe(false)
         wrapper.unmount()
@@ -55,9 +55,9 @@ describe("the container page's single title bar menu", () => {
 
     it("starts with a Container submenu whose grouped actions run when selected", async () => {
         const {wrapper, send} = await mountWithMenu({"alpha-1": [
-            {id: "sessions", label: "Sessions", section: "Open", danger: false, view: "sessions"},
+            {id: "sessions", label: "Sessions", section: "", danger: false, view: "sessions"},
             {label: "Git", icon: "git", items: [{id: "pull-id", label: "Send commits", section: "", danger: false}]},
-            {id: "restart-title", label: "Restart", section: "Lifecycle", danger: false},
+            {id: "restart-title", label: "Restart", section: "", danger: false},
         ]})
         await wrapper.get("header [aria-haspopup]").trigger("click")
         await flushPromises()

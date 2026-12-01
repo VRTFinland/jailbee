@@ -278,20 +278,68 @@ _PENDING_APPLY_VERBS = frozenset({"review apply", "issue apply"})
 _SESSION_VERBS = frozenset({"tmux", "shell"})
 
 
+# Browser prompt-command families that stand for one terminal entry opening a
+# picker of its own (``Snapshots…``): the browser shows the family as a submenu
+# in that entry's place. By bare-verb prefix: the terminal verb whose slot the
+# family takes, and the submenu's label.
+_PICKER_FAMILIES: tuple[tuple[str, str, str], ...] = (
+    ("snapshot:", dact.SNAPSHOTS, "Snapshots →"),
+    ("mount:", dact.MOUNTS, "Mounts →"),
+    ("unmount:", dact.MOUNTS, "Mounts →"),
+    ("service:", dact.SERVICES, "Services →"),
+    ("orchestration:", dact.ORCHESTRATION, "Orchestration →"),
+)
+_PICKER_GROUP_SLOTS = {label: slot for _, slot, label in _PICKER_FAMILIES}
+# Single browser prompt-command leaves named apart from their terminal entry.
+_PROMPT_SLOTS = {"agent": dact.CONTAINER_AGENT}
+# A browser-only leaf that opens a browser view (Files, Sessions) runs no command.
+VIEW_VERB_PREFIX = "view:"
+# Browser-only "Show memory": it sits right after the terminal's Memory entry.
+_SHOW_MEMORY = "memory"
+
+
+def _picker_family(verb: str) -> tuple[str, str] | None:
+    """(terminal verb, submenu label) of a browser picker-family leaf, else None."""
+    if not verb.startswith(dact.PROMPT_COMMAND_PREFIX):
+        return None
+    base = bare_verb(verb)
+    return next(((slot, label) for p, slot, label in _PICKER_FAMILIES if base.startswith(p)), None)
+
+
+def terminal_slot(verb: str) -> str:
+    """The terminal menu entry a leaf takes the place of.
+
+    A browser prompt-command leaf stands in for the terminal entry it replaces
+    (``extra:snapshot:ls`` for ``Snapshots…``, ``extra:agent`` for ``Agent for
+    this container…``, ``extra:restart-with`` for ``Restart with…``); every
+    other leaf is its own slot. Both frontends place and group leaves by slot,
+    which is what keeps their menus one tree.
+    """
+    family = _picker_family(verb)
+    if family is not None:
+        return family[0]
+    base = bare_verb(verb)
+    return _PROMPT_SLOTS.get(base, base) if base != verb else verb
+
+
 def group_menu_actions(
     actions: Sequence[tuple[str, str]],
     *,
     include_network: bool = False,
     terminal_order: bool = False,
+    clear_name: bool = False,
 ) -> list[MenuItem]:
     """Group filtered Launch, PR and Git leaves; optionally group Network for the TUI.
 
     Relative order within each submenu and among ungrouped leaves is retained;
     this function never changes eligibility or adds executable verbs.
 
-    ``terminal_order`` is the terminal dashboard's presentation, see
-    :func:`_terminal_order`. It is opt-in: without it the list keeps its
-    canonical order.
+    ``terminal_order`` is the container menu both dashboards draw, see
+    :func:`_terminal_order`; it also gathers the browser's picker families
+    (`_PICKER_FAMILIES`) into one submenu each. It is opt-in: without it the
+    list keeps its canonical order. ``clear_name`` keeps the "Clear name" leaf,
+    which the terminal drops because its Rename prompt clears; the browser has
+    no such prompt.
     """
     pr_verbs = _PR_MENU_VERBS - _PENDING_APPLY_VERBS if terminal_order else _PR_MENU_VERBS
     launch_actions = tuple(action for action in actions if action[0].startswith("Launch "))
@@ -309,9 +357,15 @@ def group_menu_actions(
     for action in actions:
         verb = action[1]
         # Single-container Rename owns clearing; retain the leaf for bulk eligibility.
-        if verb == "rename --clear":
+        if verb == "rename --clear" and not clear_name:
             continue
-        if action[0].startswith("Launch "):
+        family = _picker_family(verb) if terminal_order else None
+        if family is not None:
+            if family[1] not in seen:
+                members = tuple(a for a in actions if _picker_family(a[1]) == family)
+                result.append(MenuGroup(family[1], members))
+                seen.add(family[1])
+        elif action[0].startswith("Launch "):
             if "launch" not in seen:
                 result.append(MenuGroup("Launch →", launch_actions))
                 seen.add("launch")
@@ -376,13 +430,19 @@ def _terminal_order(items: list[MenuItem]) -> list[MenuItem]:
         elif block:
             arranged.extend(block)
             block = []
-    service = next((i for i in arranged if is_leaf(i, frozenset({dact.SERVICES}))), None)
+
+    def slot(item: MenuItem) -> str | None:
+        if isinstance(item, MenuGroup):
+            return _PICKER_GROUP_SLOTS.get(item.label)
+        return terminal_slot(item[1])
+
+    service = next((i for i in arranged if slot(i) == dact.SERVICES), None)
     network_index = next(
         (n for n, i in enumerate(arranged) if isinstance(i, MenuGroup) and i.label == "Network →"),
         None,
     )
     if service is not None and network_index is not None:
-        adjacent = [i for i in arranged if is_leaf(i, frozenset({dact.MOUNTS, dact.SERVICES}))]
+        adjacent = [i for i in arranged if slot(i) in {dact.MOUNTS, dact.SERVICES}]
         arranged = [i for i in arranged if i not in adjacent]
         network_index = next(
             n for n, i in enumerate(arranged) if isinstance(i, MenuGroup) and i.label == "Network →"
@@ -611,7 +671,11 @@ def _insert_before_network(
     )
     if at is None:
         at = next(
-            (i for i, (_label, verb) in enumerate(actions) if verb in _CONTAINER_LIFECYCLE_VERBS),
+            (
+                i
+                for i, (_label, verb) in enumerate(actions)
+                if bare_verb(verb) in _CONTAINER_LIFECYCLE_VERBS
+            ),
             len(actions),
         )
     return [*actions[:at], *extra, *actions[at:]]
@@ -631,13 +695,94 @@ def _insert_after_job(
     return [*actions[: at + 1], *extra, *actions[at + 1 :]]
 
 
+_AFTER_JOB_SLOTS = frozenset({dact.AUTOSTART_RERUN, dact.AUTOSTART_STATUS, dact.AUTOSTART_CANCEL})
+# The entries placed just before network, in display order (`dact.container_extras`).
+_BEFORE_NETWORK_SLOTS: tuple[str, ...] = (
+    dact.SNAPSHOTS,
+    dact.MOUNTS,
+    dact.SERVICES,
+    dact.ORCHESTRATION,
+    dact.CONTAINER_AGENT,
+    dact.AGENT_WINDOW,
+)
+CREDENTIAL_GROUP = ("Credential group…", "credential-group")
+RESTART_WITH = ("Restart with…", "restart-with")
+_PLACED_SLOTS = frozenset(
+    {
+        RESTART_WITH[1],
+        dact.AUTOSTART_PROFILE,
+        CREDENTIAL_GROUP[1],
+        _SHOW_MEMORY,
+        *_AFTER_JOB_SLOTS,
+        *_BEFORE_NETWORK_SLOTS,
+    }
+)
+
+
 def _with_credential_group(actions: list[tuple[str, str]]) -> list[tuple[str, str]]:
     """``actions`` with ``Credential group…`` just before network and lifecycle.
 
     That is before the first ``net …`` leaf (the ``Network →`` group), or the
     first lifecycle leaf when there is no network entry; last otherwise.
     """
-    return _insert_before_network(actions, (("Credential group…", "credential-group"),))
+    return _insert_before_network(actions, (CREDENTIAL_GROUP,))
+
+
+def _leads_menu(leaf: tuple[str, str]) -> bool:
+    """A contextual leaf the session entries follow: Start, or the pending outbox."""
+    label, verb = leaf
+    return verb in {"start", "outbox clear"} or (verb == "outbox browse" and label != "Outbox")
+
+
+def arrange_container_actions(leaves: Sequence[tuple[str, str]]) -> list[tuple[str, str]]:
+    """A container's leaves in the order both dashboards draw their menu.
+
+    ``leaves`` is the shared :func:`actions_for_container` list plus each
+    frontend's own leaves, in any position. Those are placed by their
+    :func:`terminal_slot`: ``Restart with…`` after Restart (Start when
+    stopped), the autostart ``Profile…`` last, the autostart job entries after
+    the job entries, the picker entries (snapshots, mounts, services,
+    orchestration, the container agent) and then ``Credential group…`` just
+    before network. Browser-only leaves sit where the terminal has their
+    counterpart: the views (Files, Sessions) take the session entries' place,
+    after Start and the pending outbox; "Show memory" follows Memory. Every
+    other leaf keeps its relative order. :func:`group_menu_actions` with
+    ``terminal_order`` then groups the result into the menu tree.
+    """
+
+    def slotted(*slots: str) -> list[tuple[str, str]]:
+        return [leaf for leaf in leaves if terminal_slot(leaf[1]) in slots]
+
+    actions = [
+        leaf
+        for leaf in leaves
+        if terminal_slot(leaf[1]) not in _PLACED_SLOTS and not leaf[1].startswith(VIEW_VERB_PREFIX)
+    ]
+    for leaf in slotted(RESTART_WITH[1]):
+        anchor = next((i for i, (_, v) in enumerate(actions) if v == "restart"), None)
+        if anchor is None:
+            anchor = next((i for i, (_, v) in enumerate(actions) if v == "start"), None)
+        actions.insert(len(actions) if anchor is None else anchor + 1, leaf)
+    actions += slotted(dact.AUTOSTART_PROFILE)
+    after_job = slotted(*_AFTER_JOB_SLOTS)
+    if after_job:
+        actions = _insert_after_job(actions, after_job)
+    rank = {slot: n for n, slot in enumerate(_BEFORE_NETWORK_SLOTS)}
+    before = sorted(slotted(*_BEFORE_NETWORK_SLOTS), key=lambda leaf: rank[terminal_slot(leaf[1])])
+    if before:
+        actions = _insert_before_network(actions, before)
+    if slotted(CREDENTIAL_GROUP[1]):
+        actions = _with_credential_group(actions)
+    for leaf in slotted(_SHOW_MEMORY):
+        memory = next((i for i, (_, v) in enumerate(actions) if v == "mem"), None)
+        actions = (
+            _insert_before_network(actions, [leaf])
+            if memory is None
+            else [*actions[: memory + 1], leaf, *actions[memory + 1 :]]
+        )
+    views = [leaf for leaf in leaves if leaf[1].startswith(VIEW_VERB_PREFIX)]
+    lead = next((i for i, leaf in enumerate(actions) if not _leads_menu(leaf)), len(actions))
+    return [*actions[:lead], *views, *actions[lead:]]
 
 
 def actions_for_container(
@@ -719,8 +864,12 @@ def actions_for_container(
         actions.extend((label, verb) for verb, (label, _) in commands.items())
         # Explicit merge mode is useful on the web: its progress and conflict
         # questions stay in the expanded action, with no terminal hand-off.
-        if any(verb == "git push" for _, verb in actions):
-            actions.append(("Update and merge from base (git push --merge)", "git push --merge"))
+        # It sits right after the base update, in the terminal's Git group.
+        update = next((i for i, (_, verb) in enumerate(actions) if verb == "git push"), None)
+        if update is not None:
+            actions.insert(
+                update + 1, ("Update and merge from base (git push --merge)", "git push --merge")
+            )
     if transport != "none":
         permitted: list[tuple[str, str]] = []
         for label, verb in actions:

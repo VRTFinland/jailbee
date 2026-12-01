@@ -1,18 +1,8 @@
 import type {FrontPageView, MenuSection} from "./protocol"
 
-/** The server's menu section descriptors (`jailbee.web.menu_layout.SECTIONS`). */
+/** The server's menu section descriptors (`jailbee.web.menu_layout.section_descriptors`):
+ * the repository and global menus only; a container menu's tree is its groups. */
 export const MENU_SECTIONS: MenuSection[] = [
-    {path: "Open", label: "", icon: "files", kind: "group"},
-    {path: "Git", label: "Git", icon: "git", kind: "group"},
-    {path: "PR", label: "Pull request", icon: "pull-request", kind: "group"},
-    {path: "Network", label: "Network", icon: "network", kind: "submenu"},
-    {path: "More", label: "More", icon: "more", kind: "submenu"},
-    {path: "More/Snapshots", label: "Snapshots", icon: "snapshot", kind: "submenu"},
-    {path: "More/Services", label: "Services", icon: "service", kind: "submenu"},
-    {path: "More/Mounts", label: "Mounts", icon: "mount", kind: "submenu"},
-    {path: "More/Orchestration", label: "Orchestration", icon: "orchestration", kind: "submenu"},
-    {path: "More/Settings", label: "", icon: "settings", kind: "group"},
-    {path: "Lifecycle", label: "", icon: "lifecycle", kind: "group"},
     {path: "Repository", label: "", icon: "new", kind: "group"},
     {path: "Repository/Create", label: "", icon: "new", kind: "group"},
     {path: "Repository/Configure", label: "", icon: "config", kind: "group"},
