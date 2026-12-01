@@ -85,7 +85,7 @@ export interface RunMenuItem {type: "run_menu_item"; v: number; request_id: stri
 /** New session (no `session_id`) or Resume: `jailbee agent open` built and policy-checked by the server. */
 export interface OpenAgentSession {type: "open_agent_session"; v: number; request_id: string; container: string; agent?: string | null; session_id?: string | null}
 /** `icon` is a stable icon key (see `components/ui/menu-icons.json`); unknown keys render without an icon. */
-export interface ActionMenuItem {id: string; label: string; section: string; danger: boolean; icon?: string; disabled?: boolean; /** Report-style action: its live output opens in the log dialog when it starts. */ show_output?: boolean; view?: 'accounts' | 'notifications' | 'help' | 'egress' | 'files' | 'sessions' | 'orchestration'}
+export interface ActionMenuItem {id: string; label: string; section: string; danger: boolean; icon?: string; disabled?: boolean; /** Why a disabled item is disabled (a remote-policy refusal). */ reason?: string; /** Report-style action: its live output opens in the log dialog when it starts. */ show_output?: boolean; view?: 'accounts' | 'notifications' | 'help' | 'egress' | 'files' | 'sessions' | 'orchestration'}
 /** A labelled group of leaves, drawn as a submenu; `icon` is an icon key. A container menu is the terminal
  * dashboard's tree (Git, PR, Lifecycle, Network, Snapshots, …) and names no section. `section` (repository
  * menus) places a group among that section's leaves, else it sits at the top level. */

@@ -77,6 +77,40 @@ def check_dashboard_command(
     )
 
 
+def refusal_reason(
+    argv: Sequence[str],
+    policy: RemotePolicy | None,
+    *,
+    transport: Transport,
+    excluded_prefixes: frozenset[str] | None = None,
+) -> str | None:
+    """Why the transport's policy refuses ``argv``, worded for a disabled menu leaf.
+
+    ``None`` when :func:`check_dashboard_command` passes. A host command that a
+    ``remote.<transport>`` switch would unlock names that switch, e.g.
+    "disabled for remote use: remote.web.network is off".
+    """
+    try:
+        check_dashboard_command(
+            argv, policy, transport=transport, excluded_prefixes=excluded_prefixes
+        )
+    except RouteError as error:
+        detail = str(error)
+        try:
+            path = router.command_path(argv)
+        except RouteError:
+            path = ""
+        switches = {
+            "network": router.network_widening_commands(),
+            "mounts": router.mount_commands(),
+        }
+        for switch, widened in switches.items():
+            if path in widened and "manages the host itself" in detail:
+                detail = f"remote.{transport}.{switch} is off"
+        return f"disabled for remote use: {detail}"
+    return None
+
+
 def permitted(argv: Sequence[str], policy: RemotePolicy | None, *, transport: Transport) -> bool:
     """Whether the dashboard may run ``jailbee <argv>`` under the transport's policy.
 

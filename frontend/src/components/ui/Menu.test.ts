@@ -53,6 +53,19 @@ describe("Menu", () => {
         expect(row("No icon").querySelector("svg")).toBeNull()
     })
 
+    it("draws a disabled row's reason under its label and does not select it", async () => {
+        const wrapper = await open([
+            {value: "loose", label: "Network: loose", disabled: true, hint: "disabled for remote use: remote.web.network is off"},
+            {value: "stop", label: "Stop"},
+        ])
+        const loose = getByRole(document.body, "menuitem", {name: /^Network: loose/})
+        expect(loose.getAttribute("data-disabled")).not.toBeNull()
+        expect(loose.querySelector("[data-hint]")?.textContent).toBe("disabled for remote use: remote.web.network is off")
+        expect(row("Stop").querySelector("[data-hint]")).toBeNull()
+        await userEvent.setup().click(loose)
+        expect(wrapper.find("output").text()).toBe("")
+    })
+
     it("separates groups with dividers and labels a headed group", async () => {
         await open(ENTRIES)
         const menu = getByRole(document.body, "menu", {name: "Actions"})

@@ -1353,3 +1353,41 @@ def test_web_actions_run_with_the_web_servers_host_environment(monkeypatch):
         assert request.environment["HOME"] == "/home/web-user"
         assert request.environment["PATH"] == "/home/web-user/.local/bin:/usr/bin"
         assert request.environment["SSH_AUTH_SOCK"] == "/run/user/1000/agent.sock"
+
+
+def _network_deps(network: bool) -> WebDeps:
+    return WebDeps(
+        snapshot_source=FakeSourceFactory(initial=snapshot("alpha-one")),
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "full"}, network=network),
+    )
+
+
+@pytest.mark.parametrize("network", [False, True])
+def test_policy_refused_leaf_is_sent_disabled_with_its_reason_and_never_runs(network):
+    deps = _network_deps(network)
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        items = flat_items(receive(ws, "action_menus")["containers"]["alpha-one"])
+        loose = next(i for i in items if i["label"].startswith("Network: loose"))
+        if network:
+            assert "disabled" not in loose and "reason" not in loose
+            return
+        assert loose["disabled"] is True
+        assert loose["reason"] == "disabled for remote use: remote.web.network is off"
+        # Only refused leaves carry a reason; a permitted one is untouched.
+        stop = next(i for i in items if i["label"] == "Stop")
+        assert "disabled" not in stop and "reason" not in stop
+        send(ws, "run_menu_item", request_id="loose", item_id=loose["id"])
+        rejected = receive(ws, "action_rejected")
+        assert rejected["request_id"] == "loose"
+        assert rejected["reason"] == loose["reason"]
+        # The refused verb is not in the bulk allowlist either.
+        send(ws, "get_bulk_actions", request_id="bulk", targets=["alpha-one"])
+        bulk = receive(ws, "bulk_actions")
+        assert all("loose" not in a["label"].lower() for a in bulk["actions"])

@@ -14,13 +14,12 @@ from jailbee.config.models_remote import RemotePolicy
 from jailbee.dashboard import actions as dact
 from jailbee.dashboard.commands import (
     Transport,
-    check_dashboard_command,
     dashboard_action_argv,
     permitted,
+    refusal_reason,
     remote_unlocks,
 )
 from jailbee.dashboard.model import AppMenuEntry, RepoGroup, RepoTarget, Row, _find_group
-from jailbee.remote_ssh.router import RouteError
 
 if TYPE_CHECKING:
     from jailbee.git_status import GitStatus
@@ -796,6 +795,9 @@ def actions_for_container(
 ) -> list[tuple[str, str]]:
     """Resolve the ``(label, verb)`` action list for a container by name.
 
+    Only the permitted leaves: :func:`container_actions_and_refusals` also
+    returns the ones a remote policy refused.
+
     Single source of truth shared by the TUI action menu and the web
     dashboard. Returns ``[]`` for an unknown container or a
     view-only (orphan) group — unless ``orphans`` is set, which only the
@@ -803,18 +805,38 @@ def actions_for_container(
     (`jailbee orphan …`, never offered remotely: they are host commands).
     ``remote`` is :attr:`MenuContext.remote`.
     """
+    return container_actions_and_refusals(
+        groups, name, remote=remote, ssh_policy=ssh_policy, transport=transport, orphans=orphans
+    )[0]
+
+
+def container_actions_and_refusals(
+    groups: list[RepoGroup],
+    name: str | None,
+    *,
+    remote: bool = False,
+    ssh_policy: RemotePolicy | None = None,
+    transport: Transport = "none",
+    orphans: bool = False,
+) -> tuple[list[tuple[str, str]], list[tuple[str, str, str]]]:
+    """The permitted ``(label, verb)`` leaves and the refused ``(label, verb, reason)`` ones.
+
+    The refused leaves are what the transport's policy removes from the menu;
+    the web dashboard shows them disabled with the reason. They are never
+    permitted, and a local transport refuses nothing.
+    """
     group = _find_group(groups, name)
     if group is None or name is None:
-        return []
+        return [], []
     container = next((c for c in group.containers if c.name == name), None)
     if container is None:
-        return []
+        return [], []
     if RepoTarget.of(group) is None:
         return (
             orphan_actions(container.state)
             if orphans and not (remote or transport != "none")
             else []
-        )
+        ), []
     from jailbee import background
 
     job_clearable = (
@@ -872,20 +894,20 @@ def actions_for_container(
             )
     if transport != "none":
         permitted: list[tuple[str, str]] = []
+        refused: list[tuple[str, str, str]] = []
         for label, verb in actions:
-            try:
-                check_dashboard_command(
-                    commands[verb][1]
-                    if transport == "web" and verb in commands
-                    else dashboard_action_argv(verb, name, force=verb in ATTACH_VERBS),
-                    ssh_policy,
-                    transport=transport,
-                )
-            except RouteError:
-                continue
-            permitted.append((label, verb))
-        return permitted
-    return actions
+            argv = (
+                commands[verb][1]
+                if transport == "web" and verb in commands
+                else dashboard_action_argv(verb, name, force=verb in ATTACH_VERBS)
+            )
+            reason = refusal_reason(argv, ssh_policy, transport=transport)
+            if reason is None:
+                permitted.append((label, verb))
+            else:
+                refused.append((label, verb, reason))
+        return permitted, refused
+    return actions, []
 
 
 ORPHAN_VERB_PREFIX = "orphan "

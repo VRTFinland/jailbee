@@ -5,8 +5,9 @@ from __future__ import annotations
 import asyncio
 import os
 import secrets
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 import anyio.from_thread
@@ -20,13 +21,17 @@ from jailbee.dashboard.bulk import (
     bulk_actions,
     foreground_runs,
 )
-from jailbee.dashboard.commands import check_dashboard_command, dashboard_action_argv
+from jailbee.dashboard.commands import (
+    check_dashboard_command,
+    dashboard_action_argv,
+    refusal_reason,
+)
 from jailbee.dashboard.menus import (
     ATTACH_VERBS,
     MenuGroup,
     MenuItem,
-    actions_for_container,
     arrange_container_actions,
+    container_actions_and_refusals,
     global_action_argv,
     global_menu_actions,
     group_menu_actions,
@@ -142,10 +147,22 @@ class BrowserActions:
         )
 
     def available(self) -> dict[str, list[tuple[str, str]]]:
+        """Each container's runnable leaves: the run and bulk allowlist."""
+        return self.container_leaves()[0]
+
+    def container_leaves(
+        self,
+    ) -> tuple[dict[str, list[tuple[str, str]]], dict[str, list[tuple[str, str, str]]]]:
+        """Each container's runnable leaves, and the policy-refused ones with their reason.
+
+        The refused leaves are for display only (a disabled menu row): they
+        are never part of the allowlist `run` and `bulk_plans` check against.
+        """
         snapshot = self.ctx.hub.latest()
         result: dict[str, list[tuple[str, str]]] = {}
+        refused: dict[str, list[tuple[str, str, str]]] = {}
         if snapshot is None:
-            return result
+            return result, refused
         for group in snapshot.groups:
             if (
                 not self.ctx.scope.allows(group.prefix)
@@ -153,7 +170,7 @@ class BrowserActions:
             ):
                 continue
             for container in group.containers:
-                leaves = actions_for_container(
+                leaves, refusals = container_actions_and_refusals(
                     snapshot.groups,
                     container.name,
                     remote=True,
@@ -161,6 +178,7 @@ class BrowserActions:
                     transport="web",
                 )
                 result[container.name] = []
+                refused[container.name] = []
                 commands = dact.container_prompt_commands(
                     container, group, self.ctx.deps.action_policy.policy, transport="web"
                 )
@@ -176,17 +194,24 @@ class BrowserActions:
                         if verb in commands
                         else dashboard_action_argv(verb, container.name)
                     )
-                    try:
-                        check_dashboard_command(
-                            argv,
-                            self.ctx.deps.action_policy.policy,
-                            transport="web",
-                            excluded_prefixes=self.ctx.scope.excluded,
-                        )
-                    except RouteError:
+                    reason = refusal_reason(
+                        argv,
+                        self.ctx.deps.action_policy.policy,
+                        transport="web",
+                        excluded_prefixes=self.ctx.scope.excluded,
+                    )
+                    if reason is not None:
+                        refused[container.name].append((label, verb, reason))
                         continue
                     result[container.name].append((label, verb))
-        return result
+                for label, verb, reason in refusals:
+                    if not (
+                        verb in ATTACH_VERBS
+                        or verb.startswith("apps ")
+                        or verb in {"config edit", "pr open", "agent open"}
+                    ):
+                        refused[container.name].append((label, verb, reason))
+        return result, refused
 
     def menus(self) -> ActionMenus:
         commands_disabled = self.ctx.deps.action_policy.commands.mode == "disabled"
@@ -196,7 +221,7 @@ class BrowserActions:
             kind: str,
             name: str,
             leaves: Sequence[MenuItem],
-            disabled: frozenset[str] = frozenset(),
+            disabled: Mapping[str, str] = MappingProxyType({}),
         ) -> list[dict[str, Any]]:
             items: list[dict[str, Any]] = []
             for entry in leaves:
@@ -251,12 +276,14 @@ class BrowserActions:
                     item["view"] = "orchestration"
                 if verb in disabled:
                     item["disabled"] = True
+                    if disabled[verb]:
+                        item["reason"] = disabled[verb]
                 items.append(item)
             return items
 
         # Browser-view items (Files, Sessions) run no command, so a container
         # keeps them even when commands are disabled or none is allowed.
-        available = {} if commands_disabled else self.available()
+        available, refused = ({}, {}) if commands_disabled else self.container_leaves()
         editors = set() if commands_disabled else self.orchestration_offered()
         containers = {
             name: wire(
@@ -269,6 +296,8 @@ class BrowserActions:
                         [
                             *views,
                             *available.get(name, []),
+                            # Shown disabled with a reason; never runnable.
+                            *((label, verb) for label, verb, _ in refused.get(name, [])),
                             *([("Orchestration…", ORCHESTRATION_VERB)] if name in editors else []),
                         ]
                     ),
@@ -276,7 +305,10 @@ class BrowserActions:
                     terminal_order=True,
                     clear_name=True,
                 ),
-                disabled,
+                {
+                    **dict.fromkeys(disabled, ""),
+                    **{verb: reason for _, verb, reason in refused.get(name, [])},
+                },
             )
             for name, (views, disabled) in self.view_leaves().items()
         }
@@ -600,8 +632,15 @@ class BrowserActions:
                 or verb in {FILES_VERB, SESSIONS_VERB, ORCHESTRATION_VERB}
             ):
                 raise ValueError("This menu item opens a scoped browser view")
+            if kind == "container":
+                permitted, refusals = self.container_leaves()
+                for _, refused_verb, reason in refusals.get(name, []):
+                    if refused_verb == verb:
+                        raise ValueError(reason)
+            else:
+                permitted = {}
             leaves = (
-                self.available().get(name, [])
+                permitted.get(name, [])
                 if kind == "container"
                 else self.repositories().get(name, [])
                 if kind == "repository"

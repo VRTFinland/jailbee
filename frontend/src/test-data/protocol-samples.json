@@ -138,6 +138,15 @@
        "label": "Egress…",
        "section": "",
        "view": "egress"
+      },
+      {
+       "danger": false,
+       "disabled": true,
+       "icon": "network-loose",
+       "id": "Network: loose",
+       "label": "Network: loose",
+       "reason": "disabled for remote use: remote.web.network is off",
+       "section": ""
       }
      ],
      "label": "Network"
