@@ -4,17 +4,21 @@ Status, unlock and log out are the only session routes a locked session may
 use (`deps.require_session` answers 423 elsewhere). With login off there is
 no stored session to lock, so every lock route refuses with 409.
 
-A PIN is a plain string here and is validated by `SessionLock`, never by
-Pydantic: a validation error would echo the input back.
+A PIN is a plain string here and is validated by `SessionLock`. A body that
+does not even parse is answered with a fixed 422 (`_NoEchoRoute`): FastAPI's
+own would echo the submitted values, PINs included, back.
 """
 
 from __future__ import annotations
 
 import math
-from typing import Annotated
+from collections.abc import Callable, Coroutine
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, Response
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict
 
 from jailbee.web.deps import Authed, Context, require_session, require_session_even_locked
@@ -27,7 +31,27 @@ from jailbee.web.session_lock import (
     PinResult,
 )
 
-router = APIRouter(prefix="/api/session/lock", tags=["lock"])
+
+class _NoEchoRoute(APIRoute):
+    """Answers a request that fails validation with a fixed 422 that names no
+    field and carries no input: the inputs here are PINs."""
+
+    def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
+        handler = super().get_route_handler()
+
+        async def route(request: Request) -> Response:
+            try:
+                return await handler(request)
+            except RequestValidationError:
+                return JSONResponse(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    content={"detail": "Malformed request"},
+                )
+
+        return route
+
+
+router = APIRouter(prefix="/api/session/lock", tags=["lock"], route_class=_NoEchoRoute)
 
 
 def _login_on(ctx: Context) -> None:

@@ -538,13 +538,61 @@ def test_a_malformed_change_is_422_and_does_not_echo_the_input(
         assert "12ab" not in response.text and "2468" not in response.text
 
 
-def test_change_and_remove_need_login_and_a_session(
-    clock: FakeClock, pin: PinHolder, client: TestClient
-) -> None:
+def test_change_and_remove_need_login_and_a_session(client: TestClient) -> None:
     assert client.post("/api/session/lock/change", json={"current_pin": "2468"}).status_code == 401
     assert client.post("/api/session/lock/remove", json={"current_pin": "2468"}).status_code == 401
+
+
+def test_with_login_off_every_lock_route_answers_409(clock: FakeClock, pin: PinHolder) -> None:
     off = _client(clock, pin, auth_enabled=False)
-    assert off.post("/api/session/lock/remove", json={"current_pin": "2468"}).status_code in (
-        401,
-        409,
-    )
+    paths = [(m, p) for m, p in _api_routes(off) if p.startswith("/api/session/lock")]
+    bodies = {
+        "/api/session/lock": {"pin": "2468"},
+        "/api/session/lock/unlock": {"pin": "2468"},
+        "/api/session/lock/change": {"current_pin": "2468", "idle_seconds": 60},
+        "/api/session/lock/remove": {"current_pin": "2468"},
+    }
+    assert ("POST", "/api/session/lock/activity") in paths
+    for method, path in paths:
+        response = off.request(method, path, json=bodies.get(path))
+        assert response.status_code == 409, (method, path, response.text)
+
+
+SECRET_PIN = "97531"
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("/api/session/lock", {"pin": 97531}),
+        ("/api/session/lock", {"pin": SECRET_PIN, "idle_seconds": "x"}),
+        ("/api/session/lock", {"pin": SECRET_PIN, "extra": 1}),
+        ("/api/session/lock", {"idle_seconds": SECRET_PIN}),
+        ("/api/session/lock/unlock", {"pin": 97531}),
+        ("/api/session/lock/unlock", {"pin": SECRET_PIN, "extra": 1}),
+        ("/api/session/lock/unlock", {"pinn": SECRET_PIN}),
+        ("/api/session/lock/change", {"current_pin": 97531, "new_pin": "1111"}),
+        ("/api/session/lock/change", {"current_pin": "1111", "new_pin": 97531}),
+        ("/api/session/lock/change", {"new_pin": SECRET_PIN}),
+        ("/api/session/lock/change", {"current_pin": SECRET_PIN, "extra": 1}),
+        ("/api/session/lock/change", {"current_pin": SECRET_PIN, "idle_seconds": [1]}),
+        ("/api/session/lock/remove", {"current_pin": 97531}),
+        ("/api/session/lock/remove", {"current_pin": SECRET_PIN, "extra": 1}),
+        ("/api/session/lock/remove", {"pin": SECRET_PIN}),
+        ("/api/session/lock/remove", [SECRET_PIN]),
+        ("/api/session/lock/unlock", SECRET_PIN),
+    ],
+)
+def test_a_request_body_that_does_not_validate_never_echoes_a_pin(
+    client: TestClient, pin: PinHolder, path: str, body: Any
+) -> None:
+    auth = login(client, pin)
+    if path != "/api/session/lock":
+        assert turn_on(client, auth, pin="2468").status_code == 200
+
+    response = client.post(path, json=body, headers=auth)
+
+    assert response.status_code == 422, response.text
+    assert SECRET_PIN not in response.text
+    assert "2468" not in response.text
+    assert "1111" not in response.text
