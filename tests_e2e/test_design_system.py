@@ -120,6 +120,30 @@ def test_eink_card_context_and_timeline_marks(logged_in: Page) -> None:
         assert len({dash for _, dash in patterns}) == 5
 
 
+def test_eink_host_levels_and_mount_ttls_differ_by_more_than_colour(logged_in: Page) -> None:
+    """E-ink renders states by shape, not colour alone: every level looks different in black."""
+    page = logged_in
+    _open_gallery(page)
+    look = """els => els.map(el => {
+        const style = getComputedStyle(el)
+        return [style.fontWeight, style.textDecorationLine, style.textDecorationStyle].join(" ")
+    })"""
+    for name in (
+        "Blue palette, E-ink theme, normal profile",
+        "Blue palette, Dark theme, e-ink profile",
+    ):
+        panel = page.get_by_role("region", name=name)
+        bar = panel.locator(".host-bar").first
+        levels = {
+            level: bar.locator(f'[data-level="{level}"] .host-full').first.evaluate_all(look)[0]
+            for level in ("ok", "warn", "crit")
+        }
+        assert len(set(levels.values())) == 3, levels
+        letters = panel.locator('[data-exception="mounts"]').first.locator(".mount-letter")
+        assert letters.count() == 6
+        assert len(set(letters.evaluate_all(look))) == 6
+
+
 def test_image_gallery_opens_and_preserves_scroll(logged_in: Page) -> None:
     page = logged_in
     _open_gallery(page)

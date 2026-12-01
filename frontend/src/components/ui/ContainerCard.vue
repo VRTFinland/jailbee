@@ -325,12 +325,22 @@ a.pr:hover { text-decoration: underline; }
 .mount-letter[data-level="hours"] { color: var(--md-mount-hours); }
 .mount-letter[data-level="long"] { color: var(--md-mount-long); }
 .mount-letter[data-level="unbounded"] { color: var(--md-mount-unbounded); }
-/* E-ink has no greys: an off letter is struck through instead of dimmed. */
+/* E-ink has no greys or hues: an off letter is struck through instead of dimmed, and the
+   time left is the underline (dotted under 15 min, dashed under 1 h, solid under 4 h,
+   none longer, double with no expiry). */
 @scope ([data-theme="eink"]) to ([data-theme]) {
     .mount-letter[data-level="off"] { color: inherit; text-decoration: line-through; }
+    .mount-letter[data-level="short"] { text-decoration: underline dotted; }
+    .mount-letter[data-level="hour"] { text-decoration: underline dashed; }
+    .mount-letter[data-level="hours"] { text-decoration: underline solid; }
+    .mount-letter[data-level="unbounded"] { text-decoration: underline double; }
 }
 @scope ([data-profile="eink"]) to ([data-profile]) {
     .mount-letter[data-level="off"] { color: inherit; text-decoration: line-through; }
+    .mount-letter[data-level="short"] { text-decoration: underline dotted; }
+    .mount-letter[data-level="hour"] { text-decoration: underline dashed; }
+    .mount-letter[data-level="hours"] { text-decoration: underline solid; }
+    .mount-letter[data-level="unbounded"] { text-decoration: underline double; }
 }
 .load-word { display: none; margin-left: var(--md-space-4); }
 @scope ([data-theme="eink"]) to ([data-theme]) {
