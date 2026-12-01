@@ -211,9 +211,7 @@ def editor_view(
     ``can_enable: false``: turning a field off narrows, so it is always
     offered.
     """
-    from rich.text import Text
-
-    from jailbee.dashboard.details import _orchestration_lines
+    from jailbee.dashboard.details import orchestration_summary
 
     name = info.name
     if not dact.orchestration_offered(info, policy, transport=transport, rows=group.containers):
@@ -223,7 +221,7 @@ def editor_view(
     view: dict[str, Any] = {
         "name": name,
         "display_name": info.display_name,
-        "detail": [Text.from_markup(line).plain for line in _orchestration_lines(info)],
+        "detail": list(orchestration_summary(info)),
         "granted": grant is not None,
         "editable": editable,
         "unavailable": None

@@ -1679,3 +1679,20 @@ def test_an_api_error_shows_its_kind_and_escaped_detail_not_the_raw_text() -> No
     assert [_plain(line) for line in block.lines] == ["stopped on an API error (auth) 2m ago"]
     assert block.message is not None
     assert block.message.text == "bad key [red]x"
+
+
+def test_orchestration_summary_is_plain_text() -> None:
+    child = _child(orchestrator_running=False, state="done", runner="claude-jb [x] opus")
+    assert dd.orchestration_summary(child) == (
+        "child of orch (not running) · done",
+        "rights: mounts — · loose no · egress —",
+        "runner: claude-jb [x] opus",
+    )
+    orch = _orch(
+        egress=("[x]",),
+        publish={"publish_foreign_repos": ("org/[x]",), "publish_foreign_actions": ("comment",)},
+    )
+    lines = dd.orchestration_summary(orch)
+    assert lines[2].endswith("egress [x]")
+    assert lines[4].startswith("publish: foreign org/[x] (comment) · ")
+    assert dd.orchestration_summary(_c()) == ()

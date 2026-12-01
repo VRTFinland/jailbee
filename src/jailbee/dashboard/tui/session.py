@@ -1715,9 +1715,7 @@ class DashboardSession:
         ):
             self.set_notice("Orchestration is not available for this container")
             return None
-        from rich.text import Text
-
-        from jailbee.dashboard.details import _orchestration_lines
+        from jailbee.dashboard.details import orchestration_summary
 
         entries: list[PickerEntry] = []
         revoke_ok = permitted(
@@ -1801,7 +1799,7 @@ class DashboardSession:
             f"Orchestration for '{info.display_name}'",
             tuple(entries),
             target=container,
-            detail=tuple(Text.from_markup(line).plain for line in _orchestration_lines(info)),
+            detail=orchestration_summary(info),
             start_index=start_index,
         )
 
