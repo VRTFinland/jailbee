@@ -82,7 +82,9 @@ class SessionMark:
     model: str | None = None
     """The session's latest real model id, from its transcript; None when unknown."""
     cache_ttl_seconds: float | None = None
-    """The model's prompt-cache TTL, set by the state service (`prompt_cache`)."""
+    """The prompt-cache TTL, set by the state service (`prompt_cache`)."""
+    cache_write_ttl_seconds: float | None = None
+    """The TTL the transcript says the latest cache write used; wins over the model rules."""
 
 
 @dataclass(frozen=True)
@@ -192,6 +194,7 @@ def summarize(
                     found.question_title if found else None,
                     found.questions_known if found else False,
                     found.model if found else None,
+                    cache_write_ttl_seconds=found.cache_write_ttl_seconds if found else None,
                 )
             )
         state, since, waiting_for = top.state, top.since, top.waiting_for

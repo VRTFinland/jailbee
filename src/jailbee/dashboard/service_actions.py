@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import secrets
 import time
 from collections.abc import Sequence
 from pathlib import Path
@@ -11,7 +10,7 @@ from typing import Protocol
 
 from jailbee.dashboard.commands import Transport
 from jailbee.dashboard.model import RepoGroup
-from jailbee.dashboard.notifications import NotificationQueue
+from jailbee.dashboard.notifications import NotificationQueue, new_entry_id
 from jailbee.dashboard.runner import ActionOutcome, ActionRun, RunProgress, RunResult, _TailBuffer
 from jailbee.state_service import StateServiceUnavailable
 from jailbee.state_service.client import DISCONNECTED
@@ -25,7 +24,7 @@ class _NoProgress:
     """Progress adapter for direct actions with no notification queue."""
 
     def entry_id(self, _index: int) -> int:
-        return secrets.randbits(63) or 1
+        return new_entry_id()
 
     def output(self, _index: int, _chunk: str) -> None:
         pass
