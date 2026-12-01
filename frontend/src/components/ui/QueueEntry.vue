@@ -4,24 +4,36 @@ import type {ActionEntry} from '../../protocol'
 import Button from './Button.vue'
 import CommandOutput from './CommandOutput.vue'
 import StatusChip, {type StatusName} from './StatusChip.vue'
-const props = defineProps<{entry: ActionEntry; originLabel: string; question?: string; newOutput?: boolean}>()
+import {isPinnedToBottom} from './pinToBottom'
+const props = defineProps<{entry: ActionEntry; originLabel: string; question?: string; newOutput?: boolean; fill?: boolean}>()
 const emit = defineEmits<{dismiss: []; answer: []; refresh: []}>()
 const expanded = defineModel<boolean>('expanded', {default: false})
 const output = ref<InstanceType<typeof CommandOutput>>()
 const command = computed(() => props.entry.argv.join(' '))
 const text = computed(() => props.entry.output ?? '')
 const status = computed<StatusName | 'unknown'>(() => ({running: 'running', awaiting: 'waiting', done: 'idle', failed: 'failed', interrupted: 'error'} as const)[props.entry.state] ?? 'unknown')
+// Output follows its newest line while the reader is at the bottom; scrolling up pauses
+// that until they scroll back down (or collapse and expand it again).
+let pinned = true
 function followOutput() {
     const element = output.value?.$el as HTMLElement | undefined
-    if (expanded.value && element) element.scrollTop = element.scrollHeight
+    if (expanded.value && element && pinned) element.scrollTop = element.scrollHeight
 }
+function trackPin() {
+    const element = output.value?.$el as HTMLElement | undefined
+    if (expanded.value && element) pinned = isPinnedToBottom(element)
+}
+watch(expanded, () => { pinned = true })
 watch([text, expanded], async () => {
     await nextTick()
     followOutput()
 }, {immediate: true})
 watch(output, (component, _previous, onCleanup) => {
     const element = component?.$el as HTMLElement | undefined
-    if (!element || typeof ResizeObserver === 'undefined') return
+    if (!element) return
+    element.addEventListener('scroll', trackPin, {passive: true})
+    onCleanup(() => element.removeEventListener('scroll', trackPin))
+    if (typeof ResizeObserver === 'undefined') return
     // Dialog placement and viewport changes can resize output after its first render.
     const observer = new ResizeObserver(followOutput)
     observer.observe(element)
@@ -29,7 +41,7 @@ watch(output, (component, _previous, onCleanup) => {
 }, {flush: 'post'})
 </script>
 <template>
-    <article class="ui-queue-entry" :aria-label="command">
+    <article class="ui-queue-entry" :class="{'ui-queue-fill': fill && expanded}" :aria-label="command">
         <header><strong>{{ command }}</strong><StatusChip :status="status" :label="question ? 'Needs answer' : entry.state" /></header>
         <p class="ui-queue-meta">{{ entry.target }} · From {{ originLabel }}</p>
         <p v-if="entry.error || entry.refused" class="ui-queue-error">{{ entry.error || entry.refused }}</p>
@@ -50,4 +62,8 @@ strong { font-family: var(--md-font-mono); font-size: var(--md-type-body-medium-
 .ui-queue-meta { color: var(--md-on-surface-variant); font-size: var(--md-type-body-small-size); margin: var(--md-space-8) 0; overflow-wrap: anywhere; }
 .ui-queue-error { color: var(--md-error); overflow-wrap: anywhere; }
 .ui-queue-controls { display: flex; flex-wrap: wrap; gap: var(--md-space-4); }
+/* In a fixed-height dialog the output takes whatever height the rest of the entry leaves. */
+.ui-queue-fill { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: auto; }
+.ui-queue-fill > * { flex: none; }
+.ui-queue-fill > :deep(.ui-command-output) { flex: 1 1 auto; min-height: 6rem; max-height: none; margin: var(--md-space-8) 0; }
 </style>
