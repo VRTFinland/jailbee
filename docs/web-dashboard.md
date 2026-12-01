@@ -329,8 +329,9 @@ credential group). It opens with what the container's state makes likely:
 The **Git**, **PR**, **Lifecycle** and **Network** submenus follow, as in the
 terminal; a leaf the terminal leaves ungrouped, such as Fork or Rename, stays in
 the menu itself. Where the terminal opens a picker of its own (Snapshots…,
-Mounts…, Services…, Orchestration…), the web shows a **Snapshots**, **Mounts**,
-**Services** or **Orchestration** submenu in the same place. The few leaves only
+Mounts…, Services…), the web shows a **Snapshots**, **Mounts** or **Services**
+submenu in the same place. **Orchestration…** opens the grant editor described
+below. The few leaves only
 the web offers sit next to their terminal counterpart: **Update and merge from
 base** after **Update from base** in **Git**, **Clear name** after Rename,
 **Show memory** after Memory. **Lifecycle** holds Restart, Restart with, Stop and
@@ -401,6 +402,23 @@ the bottom bar. Only actions allowed for every selected container appear.
 Git actions run sequentially once per repository; parallel lifecycle actions
 launch once per container without waiting for another container's question.
 Escape or the close button clears selection.
+
+**Orchestration…** opens the orchestration grant editor, row for row the
+terminal dashboard's Orchestration menu. Without a grant it offers **Grant with
+defaults** and one button per orchestration profile; once the grant succeeds the
+same dialog shows the editor: children limit, allowed operations, whether children
+may be loose, grant mounts, egress for children, the default runner, the publish
+rights (issue kinds, project boards, foreign issue rights, PRs, PR reviews and
+comment edits, the hourly rate), re-applying a profile, **Save as profile**,
+**Adopt container**, **Release child** and **Revoke** (after a confirmation).
+Each change runs the same `jailbee orchestrate …` command the terminal editor
+runs, as an entry in the shared action queue, so the terminal dashboard sees it
+and its notice; one change runs at a time. The server checks each change against
+`remote.web`: a right that would widen the grant past the web session's own
+unlocks (loose and egress need `network`, a mount kind needs `mounts`, a publish
+right or a higher rate needs the session to be able to publish it by hand) is
+not offered and is refused if asked for, while turning a right off is always
+allowed. `jailbee orchestrate grant` checks the same bound again.
 
 Accounts is read-only: login management stays on the host. The egress panel
 shows each rule's scope; container rules can be removed, while adding a rule

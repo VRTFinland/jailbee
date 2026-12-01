@@ -120,6 +120,8 @@ def section_descriptors() -> list[dict[str, str]]:
 # Browser-only container items: they open a view and run no command.
 FILES_VERB = VIEW_VERB_PREFIX + "files"
 SESSIONS_VERB = VIEW_VERB_PREFIX + "sessions"
+# "Orchestration…": opens the grant editor dialog, in the terminal's slot.
+ORCHESTRATION_VERB = "extra:orchestration"
 
 DANGER_VERBS = frozenset(
     {
@@ -130,12 +132,11 @@ DANGER_VERBS = frozenset(
         "extra:snapshot:restore",
         "extra:snapshot:delete",
         "extra:autostart-cancel",
-        "extra:orchestration:revoke",
     }
 )
 
 # Exact verbs first; `_PREFIX_ICONS` covers verbs carrying a name (a mount kind,
-# an orchestration profile, an app).
+# an app).
 _VERB_ICONS: dict[str, str] = {
     # Container: open
     FILES_VERB: "files",
@@ -195,12 +196,7 @@ _VERB_ICONS: dict[str, str] = {
     "extra:service:logs": "logs",
     "extra:service:follow": "logs",
     # Orchestration
-    "extra:orchestration:show": "orchestration",
-    "extra:orchestration:grant": "orchestration-grant",
-    "extra:orchestration:revoke": "orchestration-revoke",
-    "extra:orchestration:save": "save",
-    "extra:orchestration:adopt": "adopt",
-    "extra:orchestration:release": "release",
+    "extra:orchestration": "orchestration",
     # Autostart
     "extra:autostart-profile": "autostart",
     "extra:autostart-rerun": "restart",
@@ -227,7 +223,6 @@ _VERB_ICONS: dict[str, str] = {
 }
 
 _PREFIX_ICONS: tuple[tuple[str, str], ...] = (
-    ("extra:orchestration:profile:", "orchestration-grant"),
     ("extra:mount:", "mount"),
     ("extra:unmount:", "unmount"),
     ("apps ", "launch"),

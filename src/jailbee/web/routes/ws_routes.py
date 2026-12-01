@@ -23,6 +23,7 @@ from jailbee.web.agent_sessions import open_agent_session
 from jailbee.web.auth import SessionInfo, token_hash
 from jailbee.web.context import WebContext
 from jailbee.web.deps import anonymous_session, get_context
+from jailbee.web.orchestration import edit_orchestration
 from jailbee.web.protocol import (
     CLOSE_BAD_MESSAGE,
     CLOSE_PROTOCOL_MISMATCH,
@@ -38,6 +39,7 @@ from jailbee.web.protocol import (
     ContainerDetailsView,
     DismissActions,
     DraftUpdate,
+    EditOrchestration,
     FrontPage,
     GetActionMenus,
     GetActionState,
@@ -344,6 +346,10 @@ async def _receive(
                         return
                     actions.choosing()
                     await outbox.send(await run_in_threadpool(open_agent_session, actions, message))
+                elif isinstance(message, EditOrchestration):
+                    if not await authorized():
+                        return
+                    await outbox.send(await run_in_threadpool(edit_orchestration, actions, message))
                 elif isinstance(message, (GetActionMenus, RunMenuItem)):
                     if not await authorized():
                         return
