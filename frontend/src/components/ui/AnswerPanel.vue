@@ -1,3 +1,8 @@
+<script lang="ts">
+// Counts panel instances across every app on the page (useId is per app).
+let panelInstances = 0
+</script>
+
 <script setup lang="ts">
 import {computed, nextTick, ref, watch} from "vue"
 import Button from "./Button.vue"
@@ -27,6 +32,9 @@ const sharedStep = () => props.openQuestion === null ? -1 : props.set.questions.
 const step = ref(Math.max(0, sharedStep()))
 const phone = usePhoneWidth()
 const bodyOpen = ref(false)
+// One radio group per panel instance: two panels on a page (the gallery, a
+// second device view) must not uncheck each other's answers.
+const radioGroup = `answer-${++panelInstances}`
 watch(step, () => { bodyOpen.value = false })
 const confirmingDiscard = ref(false)
 // A getter returning a fresh array fires on every set rebuild (rendered Markdown
@@ -183,12 +191,12 @@ function answerKey(event: KeyboardEvent) {
                 </template>
                 <fieldset v-if="hasOptions" :class="{inline}">
                     <legend>Answer</legend>
-                    <label v-if="question.recommendation === 'yes'" class="option"><input :checked="answers[step].value === 'yes' && !isOther" type="radio" value="yes" :disabled="busy" :name="`answer-${question.number}`" @change="updateAnswer(step, 'value', 'yes', false)"> <span>Yes <strong>(recommended)</strong></span></label>
+                    <label v-if="question.recommendation === 'yes'" class="option"><input :checked="answers[step].value === 'yes' && !isOther" type="radio" value="yes" :disabled="busy" :name="`${radioGroup}-${question.number}`" @change="updateAnswer(step, 'value', 'yes', false)"> <span>Yes <strong>(recommended)</strong></span></label>
                     <label v-for="option in question.options" :key="option.letter" class="option">
-                        <input :checked="answers[step].value === option.letter" type="radio" :value="option.letter" :aria-label="`${option.letter}) ${option.text}${question.recommendation === option.letter ? ' Recommendation' : ''}`" :disabled="busy" :name="`answer-${question.number}`" @change="updateAnswer(step, 'value', option.letter, false)">
+                        <input :checked="answers[step].value === option.letter" type="radio" :value="option.letter" :aria-label="`${option.letter}) ${option.text}${question.recommendation === option.letter ? ' Recommendation' : ''}`" :disabled="busy" :name="`${radioGroup}-${question.number}`" @change="updateAnswer(step, 'value', option.letter, false)">
                         <span>{{ option.letter }}) <span v-if="option.html !== undefined" v-html="option.html" /><span v-else>{{ option.text }}</span> <strong v-if="question.recommendation === option.letter">Recommendation</strong></span>
                     </label>
-                    <label class="option"><input :checked="isOther" type="radio" value="other" :disabled="busy" :name="`answer-${question.number}`" @change="chooseOther"> <span>Other</span></label>
+                    <label class="option"><input :checked="isOther" type="radio" value="other" :disabled="busy" :name="`${radioGroup}-${question.number}`" @change="chooseOther"> <span>Other</span></label>
                 </fieldset>
                 <Field v-if="!question.options.length && !yesOnly" :model-value="answers[step].value" label="Answer" multiline placeholder="Enter for next step; Shift+Enter for a new line" enterkeyhint="next" :disabled="busy" @update:model-value="updateAnswer(step, 'value', $event)" />
                 <Field v-if="noteOpen" :model-value="isOther ? answers[step].value : answers[step].note" :label="isOther ? 'Other answer' : 'Optional note'" :placeholder="isOther && question.options.length ? 'Free text; a lone letter counts as that option' : undefined" :disabled="busy" @update:model-value="updateAnswer(step, isOther ? 'value' : 'note', $event)" />
