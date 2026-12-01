@@ -60,7 +60,7 @@ describe("RepoView", () => {
         expect(wrapper.get('nav h1').text()).toBe('alpha')
         wrapper.unmount()
     })
-    beforeEach(() => updateSettings({liveSessionsOnly: false, openOnlyLiveSession: false}))
+    beforeEach(() => updateSettings({liveSessionsOnly: false}))
 
     it("shows only live sessions by default and allows all sessions for this visit", async () => {
         updateSettings({liveSessionsOnly: true})
@@ -79,16 +79,8 @@ describe("RepoView", () => {
         wrapper.unmount()
     })
 
-    it.each([0, 1, 2])("jumps only when exactly one repo session is live (%i)", async count => {
-        updateSettings({liveSessionsOnly: true, openOnlyLiveSession: true})
-        const rows = Array.from({length: count}, (_, i) => ({...sessions[0], session_id: `live-${i}`}))
-        const {wrapper, router} = await mountRepo(vi.fn().mockResolvedValue(jsonResponse(200, {sessions: rows})))
-        expect(router.currentRoute.value.name).toBe(count === 1 ? "session" : "repo")
-        wrapper.unmount()
-    })
-
     it("ignores a late response after leaving for another repository", async () => {
-        updateSettings({liveSessionsOnly: true, openOnlyLiveSession: true})
+        updateSettings({liveSessionsOnly: true})
         let answerAlpha!: (response: Response) => void
         const fetchMock = vi.fn<typeof fetch>(input => {
             if (input === "/api/repos/alpha/sessions") {
@@ -121,22 +113,6 @@ describe("RepoView", () => {
         dashboard.state.view = {...view, repos: [view.repos[1]]}
         await flushPromises()
         expect(wrapper.get('[data-container="alpha-task-a"] [data-role-icon]').attributes("aria-label")).toBe("Child of orch")
-        wrapper.unmount()
-    })
-
-    it("does not jump from a subagent's repository breadcrumb", async () => {
-        updateSettings({liveSessionsOnly: true, openOnlyLiveSession: true})
-        const {wrapper, router} = await mountRepo(vi.fn().mockResolvedValue(jsonResponse(200, {sessions})),
-            undefined, "/repos/alpha/sessions/claude/s-new/subagents/worker")
-        expect(router.currentRoute.value.name).toBe("repo")
-        wrapper.unmount()
-    })
-
-    it("does not bounce back when returning from the live session", async () => {
-        updateSettings({liveSessionsOnly: true, openOnlyLiveSession: true})
-        const {wrapper, router} = await mountRepo(vi.fn().mockResolvedValue(jsonResponse(200, {sessions})),
-            undefined, "/repos/alpha/sessions/claude/s-new")
-        expect(router.currentRoute.value.name).toBe("repo")
         wrapper.unmount()
     })
 

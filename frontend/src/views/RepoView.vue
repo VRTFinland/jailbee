@@ -24,7 +24,7 @@ const readableTop = ref(0)
 const pager = usePager(() => readableTop.value)
 const route = useRoute()
 const router = useRouter()
-const {liveOnly, openSingleLive} = useSessionList()
+const {liveOnly} = useSessionList()
 const prefix = computed(() => String(route.params.prefix))
 const dashboard = useDashboard()
 const containers = computed(() => {
@@ -62,7 +62,6 @@ watch(prefix, async (selected, _previous, onCleanup) => {
         )
         if (!current) return
         sessions.value = list.sessions
-        await openSingleLive(selected, list.sessions.filter(s => s.live))
         await nextTick()
         pager.measure()
     } catch (e) {

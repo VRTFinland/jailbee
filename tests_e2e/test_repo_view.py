@@ -21,11 +21,10 @@ FIXTURES = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "transcr
 def session_list_preferences(page: Page) -> None:
     """Keep these list/reader regression cases in their explicit all-sessions mode.
 
-    Default live filtering and shortcut navigation are Vitest cases (RepoView, ContainerView).
+    Default live filtering is a Vitest case (RepoView, ContainerView).
     """
     page.add_init_script(
-        "localStorage.setItem('jailbee.liveSessionsOnly', '0'); "
-        "localStorage.setItem('jailbee.openOnlyLiveSession', '0')"
+        "localStorage.setItem('jailbee.liveSessionsOnly', '0')"
     )
 
 

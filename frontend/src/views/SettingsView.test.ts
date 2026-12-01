@@ -77,16 +77,15 @@ describe("SettingsView", () => {
         window.dispatchEvent(new KeyboardEvent("keydown", {key: "z", code: "KeyZ"}))
     })
 
-    it("lets the user turn off live filtering and direct opening", async () => {
+    it("lets the user turn off live filtering", async () => {
         const wrapper = mount(SettingsView, {global: {stubs: {RouterLink: true, QuickSettings: true}}})
-        for (const label of ["Show only live sessions", "Open the only live session directly"]) {
+        for (const label of ["Show only live sessions"]) {
             const toggle = wrapper.get(`[role="switch"][aria-label="${label}"]`)
             expect(toggle.attributes("aria-checked")).toBe("true")
             await toggle.trigger("click")
         }
         reloadSettings()
         expect(settings.liveSessionsOnly).toBe(false)
-        expect(settings.openOnlyLiveSession).toBe(false)
         wrapper.unmount()
     })
 

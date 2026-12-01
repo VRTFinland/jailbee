@@ -72,7 +72,6 @@ async function mountContainer(fetchMock: ReturnType<typeof vi.fn<typeof fetch>>,
 
 describe("ContainerView files", () => {
     it("opens files at the repository root", async () => {
-        updateSettings({openOnlyLiveSession: false})
         const dashboard = new Dashboard(() => ({start() {}, stop() {}, send() {}}))
         dashboard.state.fileRoots = [{name: "alpha-1", path: "/home/dev/repo", state: "Running"}]
         const {wrapper, router} = await mountContainer(serve(), dashboard)
@@ -92,7 +91,7 @@ describe("ContainerView", () => {
         wrapper.unmount()
     })
     // Existing history cases explicitly choose the all-sessions preference.
-    beforeEach(() => updateSettings({liveSessionsOnly: false, openOnlyLiveSession: false}))
+    beforeEach(() => updateSettings({liveSessionsOnly: false}))
 
     it("filters to live sessions for this visit without changing the saved default", async () => {
         updateSettings({liveSessionsOnly: true})
@@ -126,22 +125,14 @@ describe("ContainerView", () => {
         wrapper.unmount()
     })
 
-    it.each([0, 1, 2])("opens directly only with one live session (%i)", async count => {
-        updateSettings({liveSessionsOnly: true, openOnlyLiveSession: true})
+    it.each([0, 1, 2])("never opens a live session on its own, whatever an old stored setting says (%i)", async count => {
+        localStorage.setItem("jailbee.openOnlyLiveSession", "1")
+        updateSettings({liveSessionsOnly: true})
         const {wrapper, router} = await mountContainer(serve({...liveList,
             sessions: Array.from({length: count}, (_, i) => ({...liveList.sessions[0], session_id: `live-${i}`})),
         }))
-        expect(router.currentRoute.value.name).toBe(count === 1 ? "session" : "container")
-        wrapper.unmount()
-    })
-
-    it.each([
-        {liveSessionsOnly: false, openOnlyLiveSession: true},
-        {liveSessionsOnly: true, openOnlyLiveSession: false},
-    ])("does not jump with either preference off (%o)", async preferences => {
-        updateSettings(preferences)
-        const {wrapper, router} = await mountContainer(serve())
         expect(router.currentRoute.value.name).toBe("container")
+        expect(wrapper.findAll("li.session")).toHaveLength(count)
         wrapper.unmount()
     })
 
@@ -156,7 +147,7 @@ describe("ContainerView", () => {
     })
 
     it("ignores a late response after leaving for another container", async () => {
-        updateSettings({liveSessionsOnly: true, openOnlyLiveSession: true})
+        updateSettings({liveSessionsOnly: true})
         let answerAlpha!: (response: Response) => void
         const fetchMock = vi.fn<typeof fetch>(input => {
             if (input === "/api/containers/alpha-1/sessions") {
@@ -175,34 +166,6 @@ describe("ContainerView", () => {
         expect(router.currentRoute.value.path).toBe("/containers/alpha-2")
         expect(wrapper.findAll("li.session")).toHaveLength(0)
         expect(wrapper.text()).toContain("No live sessions")
-        wrapper.unmount()
-    })
-
-    it("replaces the container list so Back reaches the entry page", async () => {
-        updateSettings({liveSessionsOnly: true, openOnlyLiveSession: true})
-        const {wrapper, router} = await mountContainer(serve())
-        expect(router.currentRoute.value.path).toBe("/repos/alpha/sessions/claude/s-live")
-        router.back()
-        await flushPromises()
-        expect(router.currentRoute.value.path).toBe("/")
-        wrapper.unmount()
-    })
-
-    it("does not bounce back after navigating up from that session", async () => {
-        updateSettings({liveSessionsOnly: true, openOnlyLiveSession: true})
-        const {wrapper, router} = await mountContainer(serve(), undefined, "alpha-1", "/repos/alpha/sessions/claude/s-live")
-        expect(router.currentRoute.value.name).toBe("container")
-        wrapper.unmount()
-    })
-
-    it("does not jump if the user switches to all sessions before live data arrives", async () => {
-        updateSettings({liveSessionsOnly: true, openOnlyLiveSession: true})
-        let answer: (response: Response) => void = () => {}
-        const {wrapper, router} = await mountContainer(vi.fn(() => new Promise<Response>(resolve => {answer = resolve})))
-        await wrapper.get('[role="switch"][aria-label="Live only"]').trigger("click")
-        answer(jsonResponse(200, liveList))
-        await flushPromises()
-        expect(router.currentRoute.value.name).toBe("container")
         wrapper.unmount()
     })
 
@@ -514,7 +477,7 @@ async function pressRow(wrapper: ReturnType<typeof mount>, label: string) {
 }
 
 it('opens scoped egress rules from the container menu and sends remove/add without forms', async () => {
-    updateSettings({liveSessionsOnly: false, openOnlyLiveSession: false})
+    updateSettings({liveSessionsOnly: false})
     let handlers!: SocketHandlers
     const sent: import('../protocol').ClientMessage[] = []
     const dashboard = new Dashboard(h => { handlers = h; return {start() {}, stop() {}, send(m) { sent.push(m) }} })
