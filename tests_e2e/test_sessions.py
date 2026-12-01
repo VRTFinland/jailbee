@@ -151,6 +151,7 @@ def test_repo_and_container_list_sessions_and_open_their_transcript(session_page
         "link", name="work", exact=True
     ).click()
     page.get_by_role("link", name="main", exact=True).click()
+    page.get_by_role("dialog").get_by_role("button", name="Open container view").click()
     expect(page.get_by_role("heading", name="work-main", exact=True)).to_be_visible()
     expect(page.get_by_role("link", name=OTHER_TITLE)).to_have_count(0)
     expect(
@@ -360,6 +361,7 @@ def test_container_history_pages_and_searches_without_hiding_live_sessions(
     page.set_viewport_size({"width": 390, "height": 844})
     page.get_by_role("link", name="work", exact=True).click()
     page.get_by_role("link", name="main", exact=True).click()
+    page.get_by_role("dialog").get_by_role("button", name="Open container view").click()
     expect(page.get_by_text("Page 1 of 2", exact=True)).to_be_visible()
     expect(page.locator("li.session")).to_have_count(21)
     expect(page.locator("li.session .title").nth(1)).to_have_text("Release task 24")
@@ -439,6 +441,7 @@ def test_a_container_page_lists_a_past_session_the_recorder_never_saw(
 
     page.get_by_role("link", name="work", exact=True).click()
     page.get_by_role("link", name="main", exact=True).click()
+    page.get_by_role("dialog").get_by_role("button", name="Open container view").click()
 
     expect(page.get_by_role("heading", name="work-main", exact=True)).to_be_visible()
     expect(page.get_by_role("link", name="Tidy the release notes")).to_be_visible()

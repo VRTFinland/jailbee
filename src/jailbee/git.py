@@ -891,9 +891,9 @@ def set_upstream(repo_root: Path, branch: str, upstream: str) -> None:
 
 
 NO_TERMINAL_PUSH_HINT = (
-    "git cannot ask for credentials here: terminal prompts are disabled "
-    "(GIT_TERMINAL_PROMPT=0, as in every dashboard action). Make the push work "
-    "without a prompt, e.g. a git "
+    "If the remote needs credentials, git could not ask for them here: terminal "
+    "prompts are disabled (GIT_TERMINAL_PROMPT=0, as in every dashboard action). "
+    "Make the push work without a prompt, e.g. a git "
     "credential helper (`gh auth setup-git` for GitHub over HTTPS) or an SSH "
     "remote with a key loaded in a running ssh-agent; or run it from a terminal."
 )

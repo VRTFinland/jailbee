@@ -202,6 +202,14 @@ def test_gallery_snapshot(
     groups = panel.locator(".group")
     titles = groups.locator(".group-title").all_inner_texts()
     assert len(titles) >= 10 and len(set(titles)) == len(titles), titles
+    # A group of fractional height moves every later group off the pixel grid,
+    # and its rounded borders then antialias differently in every later group
+    # (e.g. a viewport-relative max-height: 45dvh of 844 px is 379.8 px).
+    fractional = groups.evaluate_all(
+        """els => els.map(el => [el.querySelector('.group-title').textContent,
+            el.getBoundingClientRect().height]).filter(([, height]) => height % 1)"""
+    )
+    assert not fractional, fractional
     references = Path(__file__).parent / "snapshots"
     stem = f"{width}-{palette.lower()}-{theme.lower()}-{profile}"
     update = bool(pytestconfig.getoption("--update-gallery-snapshots"))

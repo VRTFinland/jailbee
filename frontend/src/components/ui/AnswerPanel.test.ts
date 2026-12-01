@@ -382,3 +382,14 @@ it("goes to the shared open question when its set arrives after it", async () =>
     await wrapper.setProps({set: {questions: [question, {...question, number: "7", title: "Late", sourceId: "late"}]}})
     expect(wrapper.get('header').text()).toContain("Q7 · Late")
 })
+
+it("keeps each panel's radio group to itself when two panels share a document", async () => {
+    const set = {questions: [q("1", ["First", "Second"], {recommendation: "a"})]}
+    const one = mount(AnswerPanel, {attachTo: document.body, props: {set, available: true}})
+    const two = mount(AnswerPanel, {attachTo: document.body, props: {set, available: true}})
+    await two.get('input[value="b"]').setValue()
+    expect((one.get('input[value="a"]').element as HTMLInputElement).checked).toBe(true)
+    expect((two.get('input[value="b"]').element as HTMLInputElement).checked).toBe(true)
+    one.unmount()
+    two.unmount()
+})

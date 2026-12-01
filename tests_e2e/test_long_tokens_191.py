@@ -30,6 +30,8 @@ def test_long_tokens_in_questions_and_answer_cards_do_not_widen_the_phone_page(
     )
     server, transcript, _ = open_questions(page, make_server, tmp_path, monkeypatch, latest=latest)
     panel = page.get_by_role("complementary", name="Answer questions")
+    assert panel.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    panel.get_by_role("button", name="Show question").click()
     expect(panel.locator(".question-body code").first).to_be_visible()
     assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
     assert panel.evaluate("el => el.scrollWidth <= el.clientWidth + 1")

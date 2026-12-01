@@ -28,6 +28,8 @@
     --md-logo-size: 1.75rem;
     --md-pill-height: 1.375rem;
     --md-layout-reader-min: 10rem;
+    /* Whole pixels where supported: a fractional cap (45dvh of 844 px is 379.8 px)
+       moves everything below the panel off the pixel grid. */
     --md-layout-answer-max: 45dvh;
     --md-layout-page-tap-zone: 8vw;
     --md-font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -374,4 +376,8 @@
         --md-motion-duration: 0ms;
         --md-motion-sheet-duration: 0ms;
     }
+}
+
+@supports (max-height: round(down, 45dvh, 1px)) {
+    :root { --md-layout-answer-max: round(down, 45dvh, 1px); }
 }
