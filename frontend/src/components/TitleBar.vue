@@ -14,6 +14,8 @@ const emit = defineEmits<{"readable-top": [bottom: number]; "jump-to-end": []}>(
 const dashboard = useDashboard()
 const host = computed(() => dashboard?.state.view?.host ?? null)
 const bar = ref<HTMLElement | null>(null)
+// Without host data the header has no host row: the root attribute collapses the row's height token.
+watch(host, value => { document.documentElement.toggleAttribute("data-no-host", !value) }, {immediate: true})
 // The logo is the home link and stands for the "JailBee" breadcrumb and title.
 const home = computed(() => props.title === "JailBee")
 const trail = computed(() => (props.crumbs ?? []).filter(crumb => crumb.label !== "JailBee"))
@@ -39,6 +41,7 @@ watch(() => [props.title, props.crumbs, settings.showTitleBar], () => nextTick((
     publishReadableTop()
 }), {deep: true})
 onBeforeUnmount(() => {
+    document.documentElement.removeAttribute("data-no-host")
     observer?.disconnect()
     window.removeEventListener("scroll", publishReadableTop)
     window.removeEventListener("resize", publishReadableTop)
@@ -65,10 +68,13 @@ onBeforeUnmount(() => {
         </div>
         <HostBar v-if="host" :host="host" class="title-host" />
     </header>
-    <QuickSettings v-else :context="context" :session="session" :container="container" :parent="crumbs?.at(-1)" :follow-count="followCount" :follow-attention="followAttention" :can-jump-to-end="canJumpToEnd" @jump-to-end="emit('jump-to-end')" />
+    <div v-else-if="host" ref="bar" class="host-only"><HostBar :host="host" class="title-host" /></div>
+    <QuickSettings v-if="!settings.showTitleBar" :context="context" :session="session" :container="container" :parent="crumbs?.at(-1)" :follow-count="followCount" :follow-attention="followAttention" :can-jump-to-end="canJumpToEnd" @jump-to-end="emit('jump-to-end')" />
 </template>
 
 <style scoped>
+/* With the title bar off the host row stays as a thin sticky strip; the floating quick-settings trigger keeps its corner. */
+.host-only { position: sticky; top: var(--app-banner-height, 0); z-index: var(--md-layer-sticky); box-sizing: border-box; background: var(--md-surface-container); border-bottom: 1px solid var(--md-outline-variant); padding-inline-end: calc(var(--quick-trigger-size) + var(--md-space-8)); }
 .title-bar { position: sticky; top: var(--app-banner-height, 0); z-index: var(--md-layer-sticky); display: flex; flex-direction: column; box-sizing: border-box; height: var(--title-bar-height); background: var(--md-surface-container); border-bottom: 1px solid var(--md-outline-variant); min-width: 0; }
 .title-row { display: flex; align-items: center; flex: none; box-sizing: border-box; height: var(--title-row-height); padding-inline: var(--md-space-12) var(--md-space-4); min-width: 0; }
 .title-host { flex: none; }

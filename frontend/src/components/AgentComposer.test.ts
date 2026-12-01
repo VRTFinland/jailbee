@@ -515,11 +515,11 @@ it("reports the visible current question when the active source changes", async 
     w.unmount()
 })
 
-it("renders its strip slot first, on the panel's top edge, while expanded only", async () => {
+it("renders its strip slot first, on the panel's top edge, expanded or collapsed", async () => {
     const w = mount(AgentComposer, {props: {available: true, initialExpanded: true}, slots: {strip: '<i class="strip-probe" />'}})
     expect(w.get(".composer").element.firstElementChild!.classList.contains("composer-strip")).toBe(true)
     expect(w.find(".composer-strip .strip-probe").exists()).toBe(true)
     localStorage.setItem("jailbee.composerExpanded", "0")
     const collapsed = mount(AgentComposer, {props: {available: true, initialExpanded: false}, slots: {strip: '<i class="strip-probe" />'}})
-    expect(collapsed.find(".strip-probe").exists()).toBe(false)
+    expect(collapsed.find(".composer.collapsed .composer-strip .strip-probe").exists()).toBe(true)
 })

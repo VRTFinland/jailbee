@@ -194,6 +194,19 @@ def _thinking_html(entry: Thinking, cache: RenderCache, link_base: LinkBase | No
     )
 
 
+PASTE_PREVIEW_LINES = 20
+
+
+def _pasted_html(text: str) -> str:
+    """A pasted body verbatim: escaped, line breaks kept, the first lines only."""
+    lines = text.replace("\r\n", "\n").split("\n")
+    shown = "\n".join(lines[:PASTE_PREVIEW_LINES])
+    more = len(lines) - PASTE_PREVIEW_LINES
+    if more > 0:
+        shown += f"\n\u2026 {more} more line{'s' if more != 1 else ''}"
+    return f'<pre class="pasted-raw">{html.escape(shown)}</pre>'
+
+
 def _tool_input_html(entry: ToolCall, cache: RenderCache, link_base: LinkBase | None) -> str:
     """The arguments as highlighted JSON; a file tool's path links to the file.
 
@@ -204,7 +217,7 @@ def _tool_input_html(entry: ToolCall, cache: RenderCache, link_base: LinkBase | 
         target = entry.input.get("file_path")
         header = ""
         if isinstance(target, str):
-            header = f'<span class="diff-heading">{_path_html(target, link_base)}</span>\n'
+            header = f'<span class="ui-output-heading">{_path_html(target, link_base)}</span>\n'
         return diff_html(lines or [], header)
 
     def render_input(text: str) -> str:
@@ -287,7 +300,7 @@ def render_entry(
                     cache.get(
                         f"{entry.id}:paste{index}",
                         body,
-                        lambda text: render_markdown(text, link_base=link_base),
+                        _pasted_html,
                         link_base,
                     )
                     for index, body in enumerate(pastes)

@@ -1,4 +1,4 @@
-import {mount} from "@vue/test-utils"
+import {mount, type VueWrapper} from "@vue/test-utils"
 import {afterEach, describe, expect, it, vi} from "vitest"
 import MetricPopover from "./MetricPopover.vue"
 import type {HistorySample} from "../../protocol"
@@ -7,11 +7,14 @@ const history: HistorySample[] = [
     {at: "2026-12-01T10:00:00Z", cpu_percent: 10, memory_bytes: 1048576 * 100},
     {at: "2026-12-01T10:00:30Z", cpu_percent: 40, memory_bytes: 1048576 * 200},
 ]
+const mounted: VueWrapper[] = []
 function render(metric: "cpu" | "memory" = "cpu") {
-    return mount(MetricPopover, {attachTo: document.body, props: {metric, history, percent: 40, usedBytes: 1048576 * 200, limitBytes: 1048576 * 1024, limitCores: 2},
+    const wrapper = mount(MetricPopover, {attachTo: document.body, props: {metric, history, percent: 40, usedBytes: 1048576 * 200, limitBytes: 1048576 * 1024, limitCores: 2},
         slots: {default: "<span data-testid=figure>40%</span>"}})
+    mounted.push(wrapper)
+    return wrapper
 }
-afterEach(() => { vi.useRealTimers(); document.body.innerHTML = "" })
+afterEach(() => { mounted.splice(0).forEach(w => w.unmount()); vi.useRealTimers(); document.body.innerHTML = "" })
 
 describe("MetricPopover", () => {
     it("is closed until the figure is hovered, then shows only that metric", async () => {
@@ -69,6 +72,48 @@ describe("MetricPopover", () => {
         vi.advanceTimersByTime(600)
         await wrapper.vm.$nextTick()
         expect(document.querySelector("[data-metric-popover]")).not.toBeNull()
+    })
+    it("swallows the click that follows the release of a long press, once, before any ancestor sees it", async () => {
+        vi.useFakeTimers()
+        const wrapper = render("cpu")
+        const trigger = wrapper.get("[data-metric-trigger]")
+        const seen = vi.fn()
+        document.body.addEventListener("click", seen, true)
+        await trigger.trigger("pointerdown", {pointerType: "touch", button: 0})
+        vi.advanceTimersByTime(600)
+        await trigger.trigger("pointerup", {pointerType: "touch"})
+        await trigger.trigger("click")
+        expect(seen).not.toHaveBeenCalled()
+        expect(document.querySelector("[data-metric-popover]")).not.toBeNull()
+        await trigger.trigger("click")
+        expect(seen).toHaveBeenCalledTimes(1)
+        document.body.removeEventListener("click", seen, true)
+    })
+    it("does not swallow a click when the press was short", async () => {
+        vi.useFakeTimers()
+        const wrapper = render("cpu")
+        const trigger = wrapper.get("[data-metric-trigger]")
+        const seen = vi.fn()
+        document.body.addEventListener("click", seen, true)
+        await trigger.trigger("pointerdown", {pointerType: "touch", button: 0})
+        vi.advanceTimersByTime(100)
+        await trigger.trigger("pointerup", {pointerType: "touch"})
+        await trigger.trigger("click")
+        expect(seen).toHaveBeenCalledTimes(1)
+        document.body.removeEventListener("click", seen, true)
+    })
+    it("stops swallowing after a while if no click arrives", async () => {
+        vi.useFakeTimers()
+        const wrapper = render("cpu")
+        const trigger = wrapper.get("[data-metric-trigger]")
+        const seen = vi.fn()
+        document.body.addEventListener("click", seen, true)
+        await trigger.trigger("pointerdown", {pointerType: "touch", button: 0})
+        vi.advanceTimersByTime(600)
+        vi.advanceTimersByTime(1000)
+        await trigger.trigger("click")
+        expect(seen).toHaveBeenCalledTimes(1)
+        document.body.removeEventListener("click", seen, true)
     })
     it("uses the memory samples in MiB for memory", async () => {
         const wrapper = render("memory")

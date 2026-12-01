@@ -48,11 +48,26 @@ function hide() { clearTimeout(timer); mousePress = false; open.value = false }
 function later(action: () => void, delay: number) { clearTimeout(timer); timer = setTimeout(action, delay) }
 function enter(event: PointerEvent) { if (event.pointerType !== "touch") later(show, HOVER_DELAY) }
 function leave(event: PointerEvent) { if (event.pointerType !== "touch") later(hide, HOVER_DELAY) }
+/**
+ * The click a browser synthesises when the finger lifts after a long-press that opened the popover.
+ * It would reach the row's click handling (details panel, which closes the popover), so one
+ * document-level capture listener, installed when the press opens the popover, swallows it.
+ */
+const SWALLOW_MS = 700
+let swallowTimer: ReturnType<typeof setTimeout> | undefined
+function swallowClick(event: MouseEvent) { event.preventDefault(); event.stopImmediatePropagation(); stopSwallowing() }
+function stopSwallowing() { clearTimeout(swallowTimer); document.removeEventListener("click", swallowClick, true) }
+function swallowNextClick() {
+    stopSwallowing()
+    document.addEventListener("click", swallowClick, true)
+    swallowTimer = setTimeout(stopSwallowing, SWALLOW_MS)
+}
+function longPress() { show(); swallowNextClick() }
 function down(event: PointerEvent) {
     mousePress = event.pointerType === "mouse"
     if (event.pointerType !== "touch") return
     pressing = true
-    later(show, PRESS_DELAY)
+    later(longPress, PRESS_DELAY)
 }
 function up() { mousePress = false; if (pressing) { pressing = false; if (!open.value) clearTimeout(timer) } }
 function keydown(event: KeyboardEvent) { if (event.key === "Escape" && open.value) { event.stopPropagation(); hide() } }
@@ -60,7 +75,7 @@ function outside(event: PointerEvent) { if (!trigger.value?.contains(event.targe
 function watchOutside() { document.addEventListener("pointerdown", outside, true) }
 function unwatchOutside() { document.removeEventListener("pointerdown", outside, true) }
 watch(open, value => value ? watchOutside() : unwatchOutside())
-onBeforeUnmount(() => { clearTimeout(timer); unwatchOutside() })
+onBeforeUnmount(() => { clearTimeout(timer); unwatchOutside(); stopSwallowing() })
 </script>
 <template>
     <span ref="trigger" class="metric-trigger ui-focus-ring" data-metric-trigger tabindex="0" :aria-describedby="open ? id : undefined"

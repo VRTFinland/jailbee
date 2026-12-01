@@ -35,17 +35,18 @@ before editing `## Unreleased`.
   grant itself is not offered and is refused, while narrowing is always allowed.
 - Web dashboard layout and reading view
   ([#207](https://github.com/VRTFinland/jailbee/issues/207)): the host status
-  is a compact icon row in the sticky header of every view (load shown as
-  load over cores, details in tooltips); the session's context fill and
+  is a compact icon row in the sticky header of every view, or a thin strip
+  when the title bar is hidden (load shown as load over cores, details in
+  tooltips); the session's context fill and
   prompt-cache state (warm, cooling ⧗, cold ❆) are a strip on the top edge of
-  the bottom panel, and the composer and answer panel share one full-width,
+  the bottom panel, also while the composer is collapsed and in subagent views, and the composer and answer panel share one full-width,
   flush panel; the light theme has a warmer palette; the 3-dot menu's theme
   button switches dark and light in one tap (e-ink is chosen in Settings, and
   "auto" falls back to dark); a "Content width" setting (Narrow, Medium, Wide,
   Full), also a quick setting, sizes the reading page and bottom panel;
   Edit, Write and MultiEdit calls show as a collapsed `✎ path +n −m` line that
   expands to a diff; pasted text shows in a collapsible "Pasted text" block
-  without its wrapper tag; the optional answer note grows to several lines and
+  without its wrapper tag, verbatim (its first 20 lines); the optional answer note grows to several lines and
   keeps the question in view; the front page gutter is 28px on desktop and
   tablet; keyboard shortcuts render as keycaps; hovering or long-pressing a
   container card's CPU or memory figure opens that metric's history; the

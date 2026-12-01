@@ -73,7 +73,12 @@ def test_long_press_opens_on_touch(server: E2EServer, browser: Browser) -> None:
         expect(page.locator("[data-metric-popover]")).to_have_attribute(
             "data-metric-popover", "cpu"
         )
+        url = page.url
         cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        page.wait_for_timeout(400)
+        # The click after the release must not open the details panel or close the popover.
+        expect(page.locator("[data-metric-popover]")).to_have_count(1)
+        assert page.url == url
     finally:
         context.close()
 

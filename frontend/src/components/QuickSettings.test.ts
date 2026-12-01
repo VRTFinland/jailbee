@@ -4,7 +4,7 @@ import {flushPromises, mount, type VueWrapper} from "@vue/test-utils"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 import {createMemoryHistory, createRouter} from "vue-router"
 import {getByRole} from "@testing-library/dom"
-import {reloadSettings, settings} from "../settings"
+import {reloadSettings, settings, startSettings} from "../settings"
 import QuickSettings from "./QuickSettings.vue"
 import {DASHBOARD, Dashboard} from "../dashboard"
 import IconButton from "./ui/IconButton.vue"
@@ -29,6 +29,22 @@ async function menu(context: "containers" | "container" | "session" | null = nul
     await flushPromises()
     return wrapper
 }
+
+it("the theme toggle follows a system colour scheme change made while it is mounted", async () => {
+    let dark = true
+    const listeners: (() => void)[] = []
+    vi.stubGlobal("matchMedia", (query: string) => ({matches: query.includes("dark") ? dark : query.includes("light") ? !dark : false, media: query,
+        addEventListener: (_type: string, listener: () => void) => { if (query.includes("dark")) listeners.push(listener) }, removeEventListener: () => {}}))
+    reloadSettings()
+    startSettings()
+    const wrapper = await menu()
+    expect(wrapper.get('button[aria-label^="Theme:"]').attributes("aria-label")).toBe("Theme: auto. Switch to light")
+    dark = false
+    listeners.forEach(listener => listener())
+    await flushPromises()
+    expect(wrapper.get('button[aria-label^="Theme:"]').attributes("aria-label")).toBe("Theme: auto. Switch to dark")
+    vi.unstubAllGlobals()
+})
 
 const GLOBAL_ACTIONS = [
     {id: 'resume', label: 'Resume…', section: 'System', danger: false, icon: 'resume'},

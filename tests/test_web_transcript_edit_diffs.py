@@ -118,11 +118,11 @@ def test_other_tools_keep_their_summary(entries) -> None:  # type: ignore[no-unt
 
 def test_edit_expands_to_a_diff_with_escaped_lines(entries) -> None:  # type: ignore[no-untyped-def]
     html = _diff(entries, "toolu_edit")
-    assert '<span class="diff-removed">-old &lt;b&gt;</span>' in html
-    assert '<span class="diff-added">+new1</span>' in html
-    assert '<span class="diff-added">+new2</span>' in html
-    assert '<span class="diff-context"> keep</span>' in html
-    assert '<span class="diff-context"> keep2</span>' in html
+    assert '<span class="ui-output-removed">-old &lt;b&gt;</span>' in html
+    assert '<span class="ui-output-added">+new1</span>' in html
+    assert '<span class="ui-output-added">+new2</span>' in html
+    assert '<span class="ui-output-context"> keep</span>' in html
+    assert '<span class="ui-output-context"> keep2</span>' in html
     assert "&lt;b&gt;" in html and "<b>" not in html
     assert '"old_string"' not in html
 
@@ -135,8 +135,8 @@ def test_multiedit_diff_shows_every_edit(entries) -> None:  # type: ignore[no-un
 
 def test_write_diff_is_all_additions(entries) -> None:  # type: ignore[no-untyped-def]
     html = _diff(entries, "toolu_write")
-    assert html.count('class="diff-added"') == 3
-    assert "diff-removed" not in html
+    assert html.count('class="ui-output-added"') == 3
+    assert "ui-output-removed" not in html
 
 
 def test_edit_without_diffable_input_falls_back_to_json() -> None:

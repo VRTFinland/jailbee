@@ -173,7 +173,7 @@ function keydown(event: KeyboardEvent) {
 
 <template>
     <div ref="root" class="composer" :class="{collapsed: !expanded, answering: expanded && mode === 'answer' && !!set}" @paste="paste" @dragover="$event.preventDefault()" @drop="drop">
-        <div v-if="expanded" class="composer-strip"><slot name="strip" /></div>
+        <div class="composer-strip"><slot name="strip" /></div>
         <div class="composer-input">
             <AnswerPanel ref="answerPanel" embedded v-if="set" v-show="expanded && mode === 'answer'" :visible="expanded && mode === 'answer'" :key="answerKey" :set="set" :answers="answers" :open-question="openQuestion" :available="available" :busy="sending || awaiting" :error="sendError"
                 @update:answers="editAnswers" @update:open-question="emit('update:openQuestion', $event)" @send="emit('build-answers'); emit('send-answers', $event)" @write-message="focusMessage()" @show="emit('show', $event)" @discard="emit('discard')">
@@ -209,6 +209,8 @@ function keydown(event: KeyboardEvent) {
 /* One bottom panel for the composer and the answer panel: the same colour and edge, flush with the screen's bottom (only the safe-area inset stays below). */
 .composer { --pad-start: max(var(--md-space-16), env(safe-area-inset-left)); --pad-end: max(var(--md-space-16), env(safe-area-inset-right)); background: var(--md-panel-bg); border-top: 1px solid var(--md-outline-variant); padding: 0 0 calc(var(--md-space-8) + env(safe-area-inset-bottom)); }
 .composer-strip { margin-bottom: var(--md-space-4); }
+/* Collapsed, the strip stays: it overlays the bottom edge as its own thin panel, and the composer itself still takes no height. */
+.composer.collapsed .composer-strip { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; background: var(--md-panel-bg); border-top: 1px solid var(--md-outline-variant); }
 .composer.collapsed { height: 0; padding: 0; background: transparent; border-top: 0; }
 .collapsed .composer-input { position: absolute; right: max(var(--md-space-16), env(safe-area-inset-right)); bottom: 0; width: auto; padding: 0; }
 .floating-button, .question-button { position: relative; flex: none; }

@@ -1,4 +1,4 @@
-import {h} from "vue"
+import {h, nextTick, reactive} from "vue"
 import {config} from "@vue/test-utils"
 config.global.stubs.DialogPortal = {template: "<slot />"}
 import {flushPromises, mount} from "@vue/test-utils"
@@ -45,6 +45,40 @@ describe("TitleBar host row", () => {
         mounted.push(wrapper)
         expect(wrapper.find(".host-bar").exists()).toBe(false)
         expect(wrapper.find("header.title-bar").exists()).toBe(true)
+    })
+})
+
+describe("TitleBar host row with the title bar off, and without host data", () => {
+    const host = samples.front_pages.host_bar.host as HostStatus
+    const provide = (value: HostStatus | null) => ({[DASHBOARD as symbol]: {state: {view: {host: value}}} as unknown as Dashboard})
+    afterEach(() => { updateSettings({showTitleBar: true}) })
+    it("keeps the host row when the title bar is off", () => {
+        reloadSettings()
+        updateSettings({showTitleBar: false})
+        const wrapper = mount(TitleBar, {props: {title: "Settings"}, global: {stubs: {QuickSettings: true, RouterLink: true}, provide: provide(host)}})
+        mounted.push(wrapper)
+        expect(wrapper.find("header.title-bar").exists()).toBe(false)
+        expect(wrapper.get(".host-only .host-bar").findAll(".host-segment")).toHaveLength(5)
+        expect(wrapper.findComponent({name: "QuickSettings"}).exists()).toBe(true)
+    })
+    it("renders no strip with the title bar off and no host data", () => {
+        reloadSettings()
+        updateSettings({showTitleBar: false})
+        const wrapper = mount(TitleBar, {props: {title: "Settings"}, global: {stubs: {QuickSettings: true, RouterLink: true}, provide: provide(null)}})
+        mounted.push(wrapper)
+        expect(wrapper.find(".host-only").exists()).toBe(false)
+    })
+    it("collapses the host row's height token while there is no host data and restores it with data", async () => {
+        reloadSettings()
+        const view = reactive({host: null as HostStatus | null})
+        const wrapper = mount(TitleBar, {props: {title: "Settings"}, global: {stubs: {QuickSettings: true, RouterLink: true}, provide: {[DASHBOARD as symbol]: {state: {view}} as unknown as Dashboard}}})
+        mounted.push(wrapper)
+        expect(document.documentElement.hasAttribute("data-no-host")).toBe(true)
+        view.host = host
+        await nextTick()
+        expect(document.documentElement.hasAttribute("data-no-host")).toBe(false)
+        wrapper.unmount()
+        mounted.pop()
     })
 })
 

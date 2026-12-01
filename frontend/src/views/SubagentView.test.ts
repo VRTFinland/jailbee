@@ -7,6 +7,7 @@ import {setToken} from "../api"
 import type {TranscriptView} from "../protocol"
 import {createAppRouter} from "../router"
 import {withDashboardMode} from "../test-http"
+import {DASHBOARD} from "../dashboard"
 import SessionView from "./SessionView.vue"
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -90,6 +91,23 @@ afterEach(() => {
 })
 
 describe("subagent transcripts", () => {
+    it("keeps the context strip at the bottom edge although it has no composer", async () => {
+        let handler: ((entries: never[], chat: undefined, state: undefined, context: {context_tokens: number, context_window: number | null, context_level: "ok" | "warn" | "high"} | null) => void) | undefined
+        const dashboard = {state: {connected: true, view: {repos: []}}, watchDraft: () => () => {}, watchSessionDrafts: () => () => {}, sendDraft: () => true, follow: vi.fn((_key, _offset, _mode, handlers) => { handler = handlers.onAppend; return () => {} })}
+        setToken("tok")
+        vi.stubGlobal("fetch", withDashboardMode(vi.fn().mockResolvedValue(jsonResponse(200, child))))
+        const router = createAppRouter(createMemoryHistory())
+        await router.push("/repos/alpha/sessions/claude/s-1/subagents/a1b2c3")
+        await router.isReady()
+        const wrapper = mount(SessionView, {global: {plugins: [router], provide: {[DASHBOARD as symbol]: dashboard}}, attachTo: document.body})
+        await flushPromises()
+        expect(wrapper.find(".agent-composer").exists()).toBe(false)
+        handler?.([], undefined, undefined, {context_tokens: 100000, context_window: 200000, context_level: "ok"})
+        await flushPromises()
+        expect(wrapper.get(".agent-strip [role=progressbar]").attributes("aria-valuenow")).toBe("50")
+        wrapper.unmount()
+    })
+
     it("lists a subagent under its call, linking to its own route", async () => {
         const {wrapper, router} = await mountAt(
             "/repos/alpha/sessions/claude/s-1",

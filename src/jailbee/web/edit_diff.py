@@ -17,12 +17,23 @@ Line = tuple[str, str]
 
 
 def _lines(text: str) -> list[str]:
-    return text.splitlines()
+    """Split on ``\\n`` only; ``str.splitlines`` also splits on form feed, U+2028 and more."""
+    return text.split("\n")
 
 
-def _hunks(old: str, new: str) -> list[Line]:
-    out: list[Line] = []
-    for line in difflib.unified_diff(_lines(old), _lines(new), n=3, lineterm=""):
+def _line_pair(old: str, new: str) -> tuple[list[str], list[str]]:
+    """Both texts as lines: a shared final newline adds no empty line, a difference in it shows."""
+    if old.endswith("\n") and new.endswith("\n"):
+        old, new = old[:-1], new[:-1]
+    return _lines(old), _lines(new)
+
+
+def _hunks(old: str, new: str, *, replace_all: bool = False) -> list[Line]:
+    out: list[Line] = [("hunk", "replace all occurrences")] if replace_all else []
+    if old == new:
+        return [*out, ("hunk", "no change")]
+    before, after = _line_pair(old, new)
+    for line in difflib.unified_diff(before, after, n=3, lineterm=""):
         if line.startswith(("---", "+++")):
             continue
         if line.startswith("@@"):
@@ -41,7 +52,7 @@ def diff_lines(name: str, tool_input: dict[str, object]) -> list[Line] | None:
     if name == "Edit":
         old, new = tool_input.get("old_string"), tool_input.get("new_string")
         if isinstance(old, str) and isinstance(new, str):
-            return _hunks(old, new)
+            return _hunks(old, new, replace_all=tool_input.get("replace_all") is True)
     elif name == "MultiEdit":
         edits = tool_input.get("edits")
         if isinstance(edits, list):
@@ -53,12 +64,15 @@ def diff_lines(name: str, tool_input: dict[str, object]) -> list[Line] | None:
                 old, new = edit.get("old_string"), edit.get("new_string")
                 if isinstance(old, str) and isinstance(new, str):
                     found = True
-                    out.extend(_hunks(old, new))
+                    out.extend(_hunks(old, new, replace_all=edit.get("replace_all") is True))
             return out if found else None
     elif name == "Write":
         content = tool_input.get("content")
         if isinstance(content, str):
-            return [("added", f"+{line}") for line in _lines(content)]
+            if not content:
+                return [("hunk", "empty file")]
+            body = content[:-1] if content.endswith("\n") else content
+            return [("added", f"+{line}") for line in _lines(body)]
     return None
 
 
@@ -77,12 +91,17 @@ def summary_line(name: str, tool_input: dict[str, object]) -> str | None:
     if lines is None:
         return None
     added, removed = counts(lines)
-    return f"\u270e {path} +{added} \u2212{removed}"
+    marks = ""
+    if any(text == "replace all occurrences" for _, text in lines):
+        marks += " (all occurrences)"
+    if not added and not removed:
+        marks += " (no change)"
+    return f"\u270e {path} +{added} \u2212{removed}{marks}"
 
 
 def diff_html(lines: list[Line], header: str = "") -> str:
     """The diff as one ``<pre class="tool-diff">``; ``header`` is trusted HTML."""
     body = "\n".join(
-        f'<span class="diff-{kind}">{html.escape(text)}</span>' for kind, text in lines
+        f'<span class="ui-output-{kind}">{html.escape(text)}</span>' for kind, text in lines
     )
     return f'<pre class="tool-diff">{header}{body}</pre>'

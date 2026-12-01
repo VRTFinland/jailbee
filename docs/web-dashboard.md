@@ -1292,7 +1292,10 @@ Only with the title bar hidden does the menu offer **Jump to end**; its trigger
 shows the follow highlight and unseen-count badge, and the action includes the
 count and restores follow. There is
 no separate floating jump control. The live agent-state chip is omitted while the title bar is hidden.
-The title bar carries no context bar or page counter.
+The title bar carries no context bar or page counter. The context and prompt-cache
+strip sits on the top edge of the bottom panel, also while the composer is
+collapsed and in subagent views. The host status row stays with the title bar
+hidden, as a thin strip at the top.
 
 ## Install as an app
 

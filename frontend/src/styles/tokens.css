@@ -349,10 +349,10 @@
     /* Bottom guard: nothing interactive in the lowest strip, so Android's
        gesture area and screen-edge swipes never trigger a control. */
     --guard-bottom: calc(32px + env(safe-area-inset-bottom, 0px));
-    /* Title row plus the host row beneath it: the whole sticky header. */
+    /* Title row plus the host row beneath it: the whole sticky header. The row collapses (html[data-no-host]) while there is no host data. */
     --title-row-height: 44px;
     --host-row-height: 16px;
-    --title-bar-height: 60px;
+    --title-bar-height: calc(var(--title-row-height) + var(--host-row-height));
     /* Set by App.vue while a banner shows; the file panel docks below it. */
     --app-banner-height: 0px;
     /* Where a docked panel ends (set by the panel from the composer's box). */
@@ -362,6 +362,8 @@
     /* E-ink pages keep their text clear of the edge tap zones. */
     --eink-page-inset: 8vw;
 }
+/* Set by TitleBar while the host status is unknown: no empty band under the title row. */
+:root[data-no-host] { --host-row-height: 0px; }
 /* Motion follows the nearest display profile: e-ink never animates, nor does
    anything under reduced motion (base.css stops every transition too). */
 [data-profile="eink"] {

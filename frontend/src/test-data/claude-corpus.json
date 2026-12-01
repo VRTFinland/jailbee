@@ -171,7 +171,7 @@
    "id": "0000000a-0000-4000-8000-00000000000a:0"
   },
   "/api/repos/toy/sessions/claude/00000001-0000-4000-8000-000000000001/entries/0000000d-0000-4000-8000-00000000000d%3A0": {
-   "html": "<pre class=\"tool-diff\"><span class=\"diff-heading\">/work/toy/calc.py</span>\n<span class=\"diff-hunk\">@@ -1 +1 @@</span>\n<span class=\"diff-removed\">-    return a - b</span>\n<span class=\"diff-added\">+    return a + b</span></pre>",
+   "html": "<pre class=\"tool-diff\"><span class=\"ui-output-heading\">/work/toy/calc.py</span>\n<span class=\"ui-output-hunk\">@@ -1 +1 @@</span>\n<span class=\"ui-output-removed\">-    return a - b</span>\n<span class=\"ui-output-added\">+    return a + b</span></pre>",
    "id": "0000000d-0000-4000-8000-00000000000d:0"
   },
   "/api/repos/toy/sessions/claude/00000001-0000-4000-8000-000000000001/entries/0000000f-0000-4000-8000-00000000000f%3A0": {

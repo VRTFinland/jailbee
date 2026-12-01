@@ -143,6 +143,23 @@ describe("SessionView", () => {
         await flushPromises()
         expect(wrapper.find('[role="progressbar"]').exists()).toBe(false)
     })
+    it("lists a live prompt that is only a paste, or only answers, by its first line or answers, not as empty", async () => {
+        let handler: ((entries: unknown[]) => void) | undefined
+        const dashboard = {state: {connected: true, view: {repos: []}}, watchDraft: () => () => {}, watchSessionDrafts: () => () => {}, sendDraft: () => true, follow: vi.fn((_key, _offset, _mode, handlers) => { handler = handlers.onAppend; return () => {} })} as unknown as Dashboard
+        const {wrapper} = await mountSession(vi.fn(async () => jsonResponse(200, transcript)), dashboard)
+        handler?.([
+            {kind: "user", id: "live-paste", timestamp: null, html: "", meta: false, label: null, expandable: false, pasted: ['<pre class="pasted-raw">\nTraceback (most recent call last):\n  File x</pre>']},
+            {kind: "user", id: "live-answers", timestamp: null, html: "", meta: false, label: null, expandable: false, answers: [{number: "1", source: null, value: "Canary", note: null}]},
+        ])
+        await flushPromises()
+        await wrapper.get('button[aria-label="Quick settings"]').trigger("click")
+        await flushPromises()
+        document.querySelector<HTMLElement>('[data-action="jump"]')!.click()
+        await flushPromises()
+        expect(document.body.textContent).toContain("Traceback (most recent call last):")
+        expect(document.body.textContent).toContain("Q1: Canary")
+        expect(document.body.textContent).not.toContain("(empty prompt)")
+    })
     it("opens a server-marked container file in a drawer without leaving the transcript", async () => {
         const view = {...transcript, entries: [{kind: "assistant", id: "file", timestamp: null, model: null,
             html: '<p><a data-container-file="/home/dev/repo/spec.md" data-container="alpha-c" href="/#/repos/alpha/sessions/claude/s-1?file=%2Fhome%2Fdev%2Frepo%2Fspec.md">Read spec</a></p>'}]}

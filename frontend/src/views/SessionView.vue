@@ -235,10 +235,25 @@ function visibleEntries(entries: RenderedEntry[], calls: Set<string>): RenderedE
 
 /** The entries shown in the flow: results and subagents fold into their call. */
 const shown = computed(() => visibleEntries(transcript.value?.entries ?? [], byCall.value.calls))
-function promptText(e: RenderedEntry): string {
+function textOf(html: string): string {
     const node = document.createElement("template")
-    node.innerHTML = e.kind === "user" ? e.html : ""
-    return (node.content.textContent ?? "").replace(/\s+/g, " ").trim() || (e.kind === "user" && e.image ? "Image" : "(empty prompt)")
+    node.innerHTML = html
+    return (node.content.textContent ?? "").replace(/\s+/g, " ").trim()
+}
+function firstLineOf(html: string): string {
+    const node = document.createElement("template")
+    node.innerHTML = html
+    return (node.content.textContent ?? "").split("\n").map(line => line.replace(/\s+/g, " ").trim()).find(Boolean) ?? ""
+}
+/** What the jump list shows for a live prompt: its typed text, else a paste's first line, else the answers, else an image. */
+function promptText(e: RenderedEntry): string {
+    if (e.kind !== "user") return "(empty prompt)"
+    const typed = textOf(e.html)
+    if (typed) return typed
+    const pasted = (e.pasted ?? []).map(firstLineOf).find(Boolean)
+    if (pasted) return pasted
+    if (e.answers?.length) return e.answers.map(a => `Q${a.number}: ${a.value}`).join(", ")
+    return e.image ? "Image" : "(empty prompt)"
 }
 /** The jump list: the session's prompts, then any that arrived live since. */
 const jumpPrompts = computed(() => {
@@ -1038,6 +1053,7 @@ watch(
                     :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendFreeMessage" @build-answers="captureAnswers" @send-answers="sendAnswers" @update:answers="answerSets.updateAnswers" @update:open-question="answerSets.setOpen" @show="showQuestion" @answer-visible="showNewAnswerSet" @discard="answerSets.dismiss()">
                     <template #strip><ContextBar :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" /></template>
                 </AgentComposer>
+                <div v-else class="agent-strip"><ContextBar :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" /></div>
             </template>
             <FileDrawer :container="fileContainer || sessionContainer || ''" />
             <ReaderShortcuts v-model:open="shortcutsOpen" @close-auto-focus="restoreShortcutsFocus" />
@@ -1073,6 +1089,8 @@ watch(
     z-index: var(--md-layer-panel);
 }
 .agent-composer.collapsed { bottom: var(--guard-bottom); }
+/* A subagent view has no composer; the context strip stays as the bottom panel's thin edge. */
+.agent-strip { position: fixed; left: 0; right: 0; bottom: var(--guard-bottom); z-index: var(--md-layer-panel); background: var(--md-panel-bg); border-top: 1px solid var(--md-outline-variant); }
 .muted {
     color: var(--md-on-surface-variant);
 }

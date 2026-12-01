@@ -8,6 +8,7 @@ import {DashboardSocket} from "./socket"
 import "./styles/tokens.css"
 import "./styles/base.css"
 import "./styles/highlight.css"
+import "./styles/output.css"
 
 startSettings()
 createApp(App)

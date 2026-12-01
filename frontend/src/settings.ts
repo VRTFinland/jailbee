@@ -5,7 +5,7 @@
 //
 // To add a setting: extend `Settings`,
 // give it a key, a default and a parser in `FIELDS`.
-import {reactive, watch} from "vue"
+import {reactive, ref, watch} from "vue"
 import type {ContainerFilter, MetaMode} from "./protocol"
 import {readItem, writeItem} from "./storage"
 
@@ -80,8 +80,12 @@ export function systemScheme(): "light" | "dark" {
     }
 }
 
-/** The theme actually shown: "auto" resolved against the system scheme. */
+/** Bumped on every system scheme change, so a computed that resolves "auto" re-evaluates. */
+const schemeChanges = ref(0)
+
+/** The theme actually shown: "auto" resolved against the system scheme (reactive to its changes). */
 export function effectiveTheme(theme: Theme): Exclude<Theme, "auto"> {
+    void schemeChanges.value
     return theme === "auto" ? systemScheme() : theme
 }
 
@@ -232,6 +236,7 @@ export function updateSettings(patch: Partial<Settings>): void {
 /** Mirror `settings` onto `root` (theme and profile attributes, font-size variables). */
 export function startSettings(root: HTMLElement = document.documentElement): void {
     const applyTheme = () => {
+        schemeChanges.value++
         root.dataset.theme = effectiveTheme(settings.theme)
     }
     try {
