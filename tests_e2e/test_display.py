@@ -119,7 +119,8 @@ def test_eink_page_turns_hold_new_messages_and_refresh_snapshot(
     start = page.evaluate("window.scrollY")
     page.locator(".tap-zone.forward").click(position={"x": 5, "y": 150})
     expect(indicator).to_have_text(re.compile(r"2 / \d+"))
-    assert page.evaluate("window.scrollY") > start
+    forward_step = page.evaluate("window.scrollY") - start
+    assert forward_step > 0
     page.locator(".tap-zone.back").click(position={"x": 5, "y": 150})
     expect(indicator).to_have_text(re.compile(r"1 / \d+"))
     assert page.evaluate("window.scrollY") == start
@@ -134,9 +135,25 @@ def test_eink_page_turns_hold_new_messages_and_refresh_snapshot(
         )
         expect(indicator).to_have_text(f"{number} / {total}")
     expect(page.get_by_text("Reading paragraph 39.", exact=True)).to_be_in_viewport()
-    for number in range(total - 1, 0, -1):
+    # Page up moves by the same step as page down, so from the short last page it
+    # lands between grid lines; the counter follows the position, and the walk
+    # back still ends at the top without skipping content.
+    previous = page.evaluate("window.scrollY")
+    shown = total
+    for _ in range(total):
         page.locator(".tap-zone.back").click(position={"x": 5, "y": 150})
-        expect(indicator).to_have_text(f"{number} / {total}")
+        page.evaluate(
+            "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
+        )
+        now = page.evaluate("window.scrollY")
+        # Equal offsets in both directions; only the move that reaches the top may be shorter.
+        assert previous - now == forward_step or now == start
+        number = int(indicator.inner_text().split("/")[0])
+        assert number <= shown
+        shown, previous = number, now
+        if now == start:
+            break
+    expect(indicator).to_have_text(f"1 / {total}")
     assert page.evaluate("window.scrollY") == start
 
     append_entry(server, path, "Held reply one.")
