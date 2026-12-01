@@ -249,6 +249,10 @@ async function lockNow() {
 </template>
 
 <style scoped>
+/* Text buttons are underlined in e-ink, as links are. */
+[data-theme="eink"] .button[data-variant="text"] {
+    text-decoration: underline;
+}
 /* The Settings fieldset look, also when shown alone (the /ui gallery). */
 .screen-lock {
     display: flex;
