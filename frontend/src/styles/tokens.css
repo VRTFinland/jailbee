@@ -347,7 +347,10 @@
     /* Bottom guard: nothing interactive in the lowest strip, so Android's
        gesture area and screen-edge swipes never trigger a control. */
     --guard-bottom: calc(32px + env(safe-area-inset-bottom, 0px));
-    --title-bar-height: 44px;
+    /* Title row plus the host row beneath it: the whole sticky header. */
+    --title-row-height: 44px;
+    --host-row-height: 16px;
+    --title-bar-height: 60px;
     /* Set by App.vue while a banner shows; the file panel docks below it. */
     --app-banner-height: 0px;
     /* Where a docked panel ends (set by the panel from the composer's box). */

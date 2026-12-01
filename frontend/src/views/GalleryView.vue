@@ -162,7 +162,7 @@ const DETAILS_SAMPLE: ContainerDetailsView = {
 const HOST_SAMPLE: HostStatus = {segments: [
     {kind: 'mem', label: 'Mem', text: '14.0G/16.0G', short: '88%', fraction: 0.875, level: 'warn'},
     {kind: 'swap', label: 'Swap', text: '1.0G/4.0G', short: '25%', fraction: 0.25, level: 'ok'},
-    {kind: 'load', label: 'Load', text: '9.20 / 8 CPU', short: '9.20', fraction: null, level: 'crit'},
+    {kind: 'load', label: 'Load', text: '9.20 / 8', short: '9.20', fraction: null, level: 'crit'},
     {kind: 'pool', label: 'Pool', text: '45.0G/100.0G', short: '45%', fraction: 0.45, level: 'ok'},
     {kind: 'root', label: '/', text: '195.0G/200.0G', short: '98%', fraction: 0.975, level: 'crit'},
 ]}

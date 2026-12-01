@@ -52,7 +52,7 @@ function setup(refreshMs = 60_000, openSettings = vi.fn()) {
 }
 
 describe("FrontPage", () => {
-    it("shows the host bar above the repositories only when the server sends host status", async () => {
+    it("shows the host bar in the title bar only when the server sends host status", async () => {
         const {wrapper, push} = setup()
         expect(wrapper.find(".host-bar").exists()).toBe(false)
         push({...viewWith("alpha-1", 2), host: {segments: [{kind: "mem", label: "Mem", text: "1.0G/2.0G", short: "50%", fraction: 0.5, level: "crit"}]}})

@@ -159,7 +159,7 @@ def host_status(system: SystemStatus | None) -> HostStatus | None:
                     HostSegment(
                         kind="load",
                         label="Load",
-                        text=f"{seg.numbers.strip()} / {system.load.cpus} CPU",
+                        text=f"{seg.numbers.strip()} / {system.load.cpus}",
                         short=seg.numbers.strip(),
                         level=seg.lvl,
                     )

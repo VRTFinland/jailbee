@@ -1,4 +1,4 @@
-"""The front page's host bar in a real browser: full figures, and percentages on a phone."""
+"""The header host row in a real browser: figures, phone collapse, every view, sticky."""
 
 from __future__ import annotations
 
@@ -55,3 +55,25 @@ def test_no_host_bar_without_host_status(server: E2EServer, logged_in: Page) -> 
     logged_in.goto(server.url)
     expect(logged_in.locator("[data-container=work-a]")).to_be_visible()
     expect(logged_in.locator(".host-bar")).to_have_count(0)
+
+
+def test_host_row_is_sticky_icon_only_and_in_every_view(server: E2EServer, logged_in: Page) -> None:
+    server.push(replace(snapshot_of(repo_group("work", container("work-a"))), system=_system()))
+    logged_in.set_viewport_size({"width": 1280, "height": 500})
+    logged_in.goto(server.url)
+    header = logged_in.locator("header.title-bar")
+    bar = header.locator(".host-bar")
+    expect(bar).to_be_visible()
+    assert bar.locator(".host-label").count() == 0
+    expect(bar.locator("[data-kind=load] .host-full")).to_have_text("5.00 / 8")
+    expect(bar.locator("[data-kind=mem]")).to_have_attribute("title", "Memory: 14.0G/16.0G (warn)")
+    assert bar.bounding_box()["height"] <= 17  # type: ignore[index]
+    logged_in.evaluate(
+        "document.querySelector('header.title-bar').parentElement.style.minHeight = '4000px';"
+        "window.scrollTo(0, 1500)"
+    )
+    assert 0 <= bar.bounding_box()["y"] < 80  # type: ignore[index]
+    logged_in.goto(f"{server.url}#/settings")
+    expect(logged_in.locator("header.title-bar .host-bar")).to_be_visible()
+    logged_in.goto(f"{server.url}#/containers/work-a")
+    expect(logged_in.locator("header.title-bar .host-bar")).to_be_visible()

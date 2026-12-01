@@ -116,7 +116,7 @@ export function snapshotOf(groups: RepoRow[] = [], {seq = 1, columns}: {seq?: nu
 const at = (record: number) => `2026-11-02T10:00:${String(record).padStart(2, "0")}Z`
 
 export function userEntry(record: number, text: string, overrides: Partial<RenderedUser> = {}): RenderedUser {
-    return {answers: null, expandable: false, html: `<p>${text}</p>`, id: `entry-${record}:0`, image: null, kind: "user", label: null, message_id: null, meta: false, text, timestamp: at(record), ...overrides}
+    return {answers: null, expandable: false, html: `<p>${text}</p>`, id: `entry-${record}:0`, image: null, kind: "user", label: null, message_id: null, meta: false, pasted: null, text, timestamp: at(record), ...overrides}
 }
 
 /** An assistant text block; `text` is the raw Markdown the client parses questions from. */
