@@ -112,6 +112,35 @@ describe("App", () => {
         expect(close).toHaveBeenCalledOnce()
     })
 
+    it('closes the notifications it showed when the session locks, and treats the unlocked replay as history', async () => {
+        setToken('tok')
+        vi.stubGlobal('isSecureContext', true)
+        vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+        const close = vi.fn()
+        const shown = vi.fn()
+        vi.stubGlobal('Notification', class {static permission = 'granted'; close = close; constructor(title: string) { shown(title) }})
+        const {dashboard, sockets, router} = await mountAt('/')
+        dashboard.state.notificationSettings = {browser_enabled: true, enabled_types: ['waiting']}
+        sockets[0].handlers.onMessage({type: 'notifications', v: PROTOCOL_VERSION, entries: []})
+        await flushPromises()
+        const notice = {key: 'wait', type: 'waiting' as const, container: 'alpha-one', session: 's1', title: 'Waiting', body: 'Needs input', created_at: '2026-11-28T12:00:00Z', resolved: false, prefix: 'alpha', repo_root: null, agent: 'claude', source: null}
+        sockets[0].handlers.onMessage({type: 'notifications', v: PROTOCOL_VERSION, entries: [notice]})
+        await flushPromises()
+        expect(shown).toHaveBeenCalledOnce()
+
+        sockets[0].handlers.onMessage({type: 'locked', v: PROTOCOL_VERSION})
+        await flushPromises()
+
+        expect(router.currentRoute.value.name).toBe('locked')
+        expect(close).toHaveBeenCalledOnce()
+        await router.push('/')
+        await flushPromises()
+        dashboard.state.notificationSettings = {browser_enabled: true, enabled_types: ['waiting']}
+        sockets[0].handlers.onMessage({type: 'notifications', v: PROTOCOL_VERSION, entries: [notice]})
+        await flushPromises()
+        expect(shown).toHaveBeenCalledOnce()
+    })
+
     it('treats notices in the first replay after page load as seen and shows only later ones', async () => {
         setToken('tok')
         vi.stubGlobal('isSecureContext', true)

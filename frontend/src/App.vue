@@ -171,6 +171,12 @@ watch(
             notificationsPrimed = false
             acknowledged.clear()
         } else {
+            if (page === "locked") {
+                // What a locked screen showed must not stay on screen; what
+                // the unlocked replay holds is then history again.
+                browserNotifications.dispose()
+                notificationsPrimed = false
+            }
             dashboard.hold(page === "locked")
             dashboard.start()
         }

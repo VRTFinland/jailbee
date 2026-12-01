@@ -339,12 +339,6 @@ export class Dashboard {
         this.lockChange = handler
     }
 
-    /** Stop, and drop everything the server sent (the screen lock, #206). `start` refetches it. */
-    reset(): void {
-        this.stop()
-        Object.assign(this.state, emptyState())
-    }
-
     /** Follow a transcript from `offset`; resubscribes after reconnects. Returns unfollow. */
     follow(key: FollowKey, offset: number, meta: MetaMode, handlers: FollowHandlers): () => void {
         const id = keyId(key)
