@@ -521,3 +521,62 @@ describe("Dashboard agent session requests", () => {
         expect(dashboard.state.actionNotice).toBeNull()
     })
 })
+
+describe("Dashboard screen lock messages", () => {
+    function connected() {
+        vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})))
+        const {dashboard, sockets} = setup()
+        dashboard.start()
+        sockets[0].hello()
+        return {dashboard, socket: sockets[0]}
+    }
+
+    it("clears what the server sent on locked, keeps the socket and tells the app", () => {
+        const {dashboard, socket} = connected()
+        socket.deliver({type: "front_page", v: PROTOCOL_VERSION, view: {repos: [], updated_at: null} as never})
+        const locks: boolean[] = []
+        dashboard.onLockChange((locked) => locks.push(locked))
+        const stopped = vi.spyOn(socket, "stop")
+
+        socket.deliver({type: "locked", v: PROTOCOL_VERSION})
+
+        expect(dashboard.state.view).toBeNull()
+        expect(dashboard.state.connected).toBe(true)
+        expect(dashboard.state.device).toBe("boox")
+        expect(stopped).not.toHaveBeenCalled()
+        expect(locks).toEqual([true])
+    })
+
+    it("asks for its data again on unlocked, on the same connection", () => {
+        const {dashboard, socket} = connected()
+        const unfollow = dashboard.follow(key, 7, "hidden", {onAppend: () => {}} as never)
+        socket.deliver({type: "locked", v: PROTOCOL_VERSION})
+        socket.sent.length = 0
+        const locks: boolean[] = []
+        dashboard.onLockChange((locked) => locks.push(locked))
+
+        socket.deliver({type: "unlocked", v: PROTOCOL_VERSION})
+
+        const types = socket.sent.map((m) => m.type)
+        expect(types).toContain("get_card_settings")
+        expect(types).toContain("get_action_menus")
+        expect(types).toContain("subscribe")
+        expect(locks).toEqual([false])
+        unfollow()
+    })
+
+    it("asks for nothing on a connection made while the lock screen shows", () => {
+        const fetchMock = vi.fn(() => new Promise<Response>(() => {}))
+        vi.stubGlobal("fetch", fetchMock)
+        const {dashboard, sockets} = setup()
+        dashboard.hold(true)
+        dashboard.start()
+
+        sockets[0].hello()
+
+        expect(sockets[0].sent).toEqual([])
+        expect(fetchMock).not.toHaveBeenCalled()
+        sockets[0].deliver({type: "unlocked", v: PROTOCOL_VERSION})
+        expect(sockets[0].sent.map((m) => m.type)).toContain("get_card_settings")
+    })
+})

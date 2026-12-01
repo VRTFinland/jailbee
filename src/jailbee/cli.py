@@ -558,6 +558,14 @@ def _web_time(at: datetime) -> str:
     return at.astimezone().strftime("%Y-%m-%d %H:%M")
 
 
+def _web_lock(idle_seconds: int | None) -> str:
+    """The screen-lock column of `sessions ls`: ``off``, or ``on · 10 minutes idle``."""
+    if idle_seconds is None:
+        return "off"
+    minutes = round(idle_seconds / 60)
+    return f"on \u00b7 {minutes} minute{'' if minutes == 1 else 's'} idle"
+
+
 @web_auth_app.command("status")
 def remote_web_auth_status_cmd() -> None:
     """Show which login methods are on and how many devices are logged in."""
@@ -719,7 +727,7 @@ def remote_web_auth_sessions_ls_cmd() -> None:
     for s in auth_admin.list_sessions(get_engine()):
         typer.echo(
             f"{s.id}\t{_printable(s.device_name)}\tlast used {_web_time(s.last_used_at)}"
-            f"\tsince {_web_time(s.created_at)}"
+            f"\tsince {_web_time(s.created_at)}\tlock {_web_lock(s.lock_idle_seconds)}"
         )
 
 

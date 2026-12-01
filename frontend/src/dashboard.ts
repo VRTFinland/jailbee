@@ -251,6 +251,9 @@ export class Dashboard {
     private readonly dismissTimers = new Map<string, ReturnType<typeof setTimeout>>()
     private unauthorized: () => void = () => {}
     private setupMode: () => void = () => {}
+    private lockChange: (locked: boolean) => void = () => {}
+    /** The session is locked: a connection asks for nothing (the server refuses it) until `unlocked`. */
+    private held = false
 
     constructor(private readonly factory: SocketFactory) {}
 
@@ -289,6 +292,14 @@ export class Dashboard {
 
     stop(): void {
         this.active = false
+        this.dropData()
+        this.socket?.stop()
+        this.socket = null
+        this.state.connected = false
+    }
+
+    /** Forget what the server sent and cancel what was asking for more. */
+    private dropData(): void {
         this.state.notifications = []
         this.clearDismissals()
         this.state.notificationsSynced = false
@@ -304,10 +315,28 @@ export class Dashboard {
         this.rootsLoaded = false
         this.rootsSignature = ""
         this.state.fileRoots = null
-        this.socket?.stop()
-        this.socket = null
-        this.state.connected = false
         this.clearSettingsPending()
+    }
+
+    /**
+     * The session locked (#206): drop everything the server sent but keep the
+     * socket, so the `unlocked` that follows (from any tab sharing the token)
+     * arrives on it. The server sends nothing else meanwhile.
+     */
+    clear(): void {
+        this.dropData()
+        const {connected, device, uploads} = this.state
+        Object.assign(this.state, emptyState(), {connected, device, uploads})
+    }
+
+    /** Ask for nothing while the lock screen shows; `unlocked` or `hold(false)` lifts it. */
+    hold(on: boolean): void {
+        this.held = on
+    }
+
+    /** Called when the server says the session locked (true) or unlocked (false). */
+    onLockChange(handler: (locked: boolean) => void): void {
+        this.lockChange = handler
     }
 
     /** Stop, and drop everything the server sent (the screen lock, #206). `start` refetches it. */
@@ -663,6 +692,26 @@ export class Dashboard {
         }
     }
 
+    /** What a fresh connection asks for: after `hello`, and after an unlock on the same one. */
+    private resync(): void {
+        if (this.held) return
+        this.state.notifications = []
+        // A request sent before a reconnect may never be answered: show its notice rows again at once
+        // (the list was cleared); entries stay hidden until the fresh action list says otherwise.
+        for (const row of [...this.state.pendingDismiss]) if (row.startsWith('notice:')) this.restoreRow(row)
+        this.dismissRows.clear()
+        this.awaitFreshActions = this.state.pendingDismiss.length > 0
+        this.rootsVersion++
+        this.rootsLoaded = false
+        void this.loadFileRoots()
+        // Only an accepted socket proves the token; a revoked one gets no hello.
+        void this.loadNotificationSettings()
+        this.sendQuestionAttention()
+        this.socket?.send({type: "get_card_settings", v: PROTOCOL_VERSION})
+        this.socket?.send({type: "get_action_menus", v: PROTOCOL_VERSION})
+        for (const entry of this.follows.values()) this.subscribe(entry)
+    }
+
     private handle(message: ServerMessage): void {
         if (!this.active) return
         switch (message.type) {
@@ -786,23 +835,20 @@ export class Dashboard {
                 break
             }
             case "hello":
-                this.state.notifications = []
-                // A request sent before a reconnect may never be answered: show its notice rows again at once
-                // (the list was cleared); entries stay hidden until the fresh action list says otherwise.
-                for (const row of [...this.state.pendingDismiss]) if (row.startsWith('notice:')) this.restoreRow(row)
-                this.dismissRows.clear()
-                this.awaitFreshActions = this.state.pendingDismiss.length > 0
-                this.rootsVersion++
-                this.rootsLoaded = false
-                void this.loadFileRoots()
-                // Only an accepted socket proves the token; a revoked one gets no hello.
-                void this.loadNotificationSettings()
                 this.state.device = message.device_name
                 this.state.uploads = message.uploads ?? null
-                this.sendQuestionAttention()
-                this.socket?.send({type: "get_card_settings", v: PROTOCOL_VERSION})
-                this.socket?.send({type: "get_action_menus", v: PROTOCOL_VERSION})
-                for (const entry of this.follows.values()) this.subscribe(entry)
+                this.resync()
+                break
+            case "locked":
+                this.held = true
+                this.clear()
+                this.lockChange(true)
+                break
+            case "unlocked":
+                // The server sends everything afresh; ask for what only a request brings.
+                this.held = false
+                this.resync()
+                this.lockChange(false)
                 break
             case "front_page": {
                 this.state.view = message.view

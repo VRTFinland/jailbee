@@ -88,6 +88,8 @@ class SessionInfo:
     device_name: str
     created_at: datetime
     last_used_at: datetime
+    lock_idle_seconds: int | None = None
+    """The session's screen lock idle time (#206); None when it has no lock."""
 
 
 def token_hash(token: str) -> str:

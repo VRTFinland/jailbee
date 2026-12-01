@@ -151,6 +151,13 @@ Every login, failure, logout and revocation is audited
   journal (journal-reading groups such as `systemd-journal` or `adm`) can log
   in with it. `jb remote web auth pin off` turns PIN login off once a TOTP key
   exists.
+- **Screen lock.** A session can carry an optional PIN lock
+  ([Screen lock](web-dashboard.md#screen-lock)). It is enforced by the server
+  (HTTP 423, quiet live views, content-free push) and defends an unattended,
+  already logged-in device; it does not defend against someone who copied the
+  session token off the device before it locked. Revoke the session for that.
+  The PIN is stored as a salted scrypt hash on the session; five wrong PINs in
+  a row revoke the session.
 - **Attempt limits.** PIN and TOTP attempts are limited to five a minute per
   method, and after five consecutive failures the wait before the next
   attempt doubles with each failure from 2 seconds up to 30 minutes, until a

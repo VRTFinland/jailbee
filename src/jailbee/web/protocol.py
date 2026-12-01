@@ -62,7 +62,9 @@ from jailbee.state_service.protocol import UserNotification
 #    ``model``; the card's exception row (``ContainerCard.exceptions``: loose network,
 #    mounts, extra egress); ``CardPr.slug``; and the ``cache_cooling`` user
 #    notification type. (The #200 branch numbered this 30 before it met 30-31.)
-PROTOCOL_VERSION = 32
+# 33 (#206 session lock) adds the ``locked`` / ``unlocked`` server messages: a
+#    socket whose session locks gets ``locked`` and then no data until ``unlocked``.
+PROTOCOL_VERSION = 33
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -895,6 +897,20 @@ class Status(_Message):
     message: str | None
 
 
+class Locked(_Message):
+    """The session's screen lock is on (#206): no data follows on this
+    connection until `Unlocked`. Sent once per locking."""
+
+    type: Literal["locked"] = "locked"
+
+
+class Unlocked(_Message):
+    """The session was unlocked (from any tab sharing the token): data resumes
+    on this connection, and the browser asks again for what it needs."""
+
+    type: Literal["unlocked"] = "unlocked"
+
+
 class TranscriptAppend(_Message):
     """Entries a followed transcript gained; ``offset`` is where the next read
     starts. Sent only when the offset moved: ``entries`` is empty when the Agent
@@ -962,6 +978,8 @@ ServerMessageType = (
     | ServerHello
     | FrontPage
     | Status
+    | Locked
+    | Unlocked
     | TranscriptAppend
     | SubscribeError
     | DraftState

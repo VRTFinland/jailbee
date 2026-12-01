@@ -732,7 +732,7 @@ not change the package version.
 | `jailbee remote web auth pin on\|off` | Allow or refuse PIN login (off needs a TOTP key). |
 | `jailbee remote web auth totp add [--name N]` / `ls` / `rm` | Authenticator-app keys. |
 | `jailbee remote web auth fido2 setup` / `ls` / `rm` | Security keys; `setup` serves a registration page until Ctrl-C. |
-| `jailbee remote web auth sessions ls` / `revoke [ID]` | Logged-in devices, named automatically from the browser ("Firefox on Linux"; rename in the web app's Settings); revoke ends a session and its live view. |
+| `jailbee remote web auth sessions ls` / `revoke [ID]` | Logged-in devices, named automatically from the browser ("Firefox on Linux"; rename in the web app's Settings); revoke ends a session and its live view. `ls` ends each line with a screen-lock column: `lock off`, or `lock on · 10 minutes idle` (the idle time the session locks after). |
 
 For FIDO2 setup, stop the dashboard first if it uses the same port, run
 `jailbee remote web auth fido2 setup`, and open the dashboard's root URL in a

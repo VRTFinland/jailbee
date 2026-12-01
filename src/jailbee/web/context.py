@@ -94,6 +94,8 @@ class WebDeps:
     where it is unavailable)."""
     front_page_refresh_seconds: float | None = 10.0
     """Periodic front-page refresh interval; None disables time-based refreshes."""
+    lock_poll_seconds: float = 1.0
+    """How often an open WebSocket looks at its session's screen lock (#206)."""
     chat_poll_seconds: float | None = 2.0
     """Chat availability polling interval; None disables repeated polls."""
     action_policy: RemoteWebConfig = field(default_factory=RemoteWebConfig)

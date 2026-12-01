@@ -166,8 +166,7 @@ describe("bindSessionLock", () => {
         await vi.waitFor(() => expect(router.currentRoute.value.name).toBe("locked"))
 
         expect(dashboard.state.actionEntries).toEqual([])
-        expect(dashboard.state.device).toBe("")
-        expect(socket.stopped).toBe(1)
+        expect(socket.stopped).toBe(0)
 
         await store.unlock("2468")
         await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe("/repos/alpha"))

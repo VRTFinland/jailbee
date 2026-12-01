@@ -10,11 +10,12 @@ import {DASHBOARD, Dashboard} from "../dashboard"
 import IconButton from "./ui/IconButton.vue"
 import {ICON_PATHS} from "./ui/material-symbols/paths"
 import {MENU_SECTIONS} from "../test-fixtures"
+import {sessionLock, type LockStatus} from "../sessionLock"
 
 
 const mounted: {unmount(): void}[] = []
-beforeEach(() => reloadSettings())
-afterEach(() => { for (const wrapper of mounted.splice(0)) wrapper.unmount() })
+beforeEach(() => { reloadSettings(); sessionLock.reset() })
+afterEach(() => { for (const wrapper of mounted.splice(0)) wrapper.unmount(); sessionLock.reset(); vi.restoreAllMocks() })
 
 async function menu(context: "containers" | "session" | null = null) {
     const router = createRouter({history: createMemoryHistory(), routes: [
@@ -689,5 +690,46 @@ describe("Quick settings", () => {
             expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
         })
         expect(document.activeElement).toBe(icon.element)
+    })
+})
+
+describe("Lock now (#206)", () => {
+    const status = (state: LockStatus["state"]): LockStatus => ({state, idle_seconds: state === "none" ? null : 600, forced: false, device_name: "Tablet"})
+
+    it.each(["containers", "session"] as const)("is hidden in the %s menu while the session has no lock", async context => {
+        sessionLock.state.status = status("none")
+        const {rows} = await globalMenu(context)
+        expect(rows()).not.toContain('Lock now')
+    })
+
+    it("is hidden while the lock state is unknown or login is off", async () => {
+        const {rows} = await globalMenu("containers")
+        expect(rows()).not.toContain("Lock now")
+        sessionLock.state.status = status("unlocked")
+        sessionLock.state.available = false
+        expect((await globalMenu("containers")).rows()).not.toContain("Lock now")
+    })
+
+    it("sits right before Keyboard shortcuts in the dashboard menu", async () => {
+        sessionLock.state.status = status("unlocked")
+        const {rows} = await globalMenu("containers")
+        expect(rows().indexOf("Lock now")).toBe(rows().indexOf("Keyboard shortcuts") - 1)
+    })
+
+    it("sits right before Keyboard shortcuts in the read view, with the lock icon", async () => {
+        sessionLock.state.status = status("unlocked")
+        const {rows, button} = await globalMenu("session")
+        expect(rows().indexOf("Lock now")).toBe(rows().indexOf("Keyboard shortcuts") - 1)
+        expect(button("Lock now").get("svg path").attributes("d")).toBe(ICON_PATHS.lock)
+    })
+
+    it.each(["containers", "session"] as const)("locks through the store and closes the menu in the %s menu", async context => {
+        sessionLock.state.status = status("unlocked")
+        const lockNow = vi.spyOn(sessionLock, "lockNow").mockResolvedValue(null)
+        const {wrapper, button} = await globalMenu(context)
+        await button("Lock now").trigger("click")
+        await flushPromises()
+        expect(lockNow).toHaveBeenCalledTimes(1)
+        expect(wrapper.find('[role="dialog"][aria-label="Quick settings"]').exists()).toBe(false)
     })
 })

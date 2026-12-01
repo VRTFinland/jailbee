@@ -1,0 +1,258 @@
+"""`/api/ws` and the screen lock (#206 ticket 04): a locked session's socket
+gets one `locked` and then nothing; unlock resumes data on the same connection;
+revoking still closes it."""
+
+from __future__ import annotations
+
+import json
+import queue
+import threading
+import time
+from collections.abc import Iterator
+from datetime import timedelta
+from typing import Any
+
+import pytest
+
+pytest.importorskip("fastapi")
+
+from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+
+from jailbee.db import get_engine
+from jailbee.web.app import WebDeps, create_app
+from jailbee.web.auth import PinHolder
+from jailbee.web.protocol import PROTOCOL_VERSION
+from tests.web_fakes import (
+    FakeClock,
+    FakeSourceFactory,
+    commands_disabled_web_config,
+    pin_sequence,
+    snapshot,
+)
+
+LOCK_PIN = "2468"
+
+
+class Reader:
+    """Reads a socket on a thread, so a message that never comes is an
+    assertion, not a hang."""
+
+    def __init__(self, ws: Any) -> None:
+        self._items: queue.Queue[Any] = queue.Queue()
+        threading.Thread(target=self._run, args=(ws,), daemon=True).start()
+
+    def _run(self, ws: Any) -> None:
+        while True:
+            try:
+                self._items.put(ws.receive_json())
+            except WebSocketDisconnect as closed:
+                self._items.put(closed)
+                return
+            except Exception:  # the test client was torn down
+                return
+
+    def next(self, timeout: float = 5.0) -> Any:
+        try:
+            return self._items.get(timeout=timeout)
+        except queue.Empty:
+            raise AssertionError("no message arrived in time") from None
+
+    def next_type(self) -> str:
+        item = self.next()
+        assert isinstance(item, dict), f"socket closed: {item!r}"
+        return str(item["type"])
+
+    def assert_quiet(self, seconds: float = 0.3) -> None:
+        time.sleep(seconds)
+        assert self._items.empty(), f"unexpected message: {self._items.queue[0]!r}"
+
+
+class Rig:
+    def __init__(self) -> None:
+        self.clock = FakeClock()
+        self.factory = FakeSourceFactory(initial=snapshot("a", seq=1))
+        pin = PinHolder(generate=pin_sequence())
+        self.pin = pin
+        deps = WebDeps(
+            action_policy=commands_disabled_web_config(),
+            snapshot_source=self.factory,
+            engine=get_engine(),
+            clock=self.clock,
+            monotonic=self.clock.monotonic,
+            pin=pin,
+            lock_poll_seconds=0.02,
+            front_page_refresh_seconds=None,
+        )
+        self.client = TestClient(create_app(deps))
+        self.client.__enter__()
+        body = {"method": "pin", "pin": pin.current, "device_name": "boox"}
+        self.token: str = self.client.post("/api/auth", json=body).json()["token"]
+        self.headers = {"Authorization": f"Bearer {self.token}"}
+        configured = self.client.post(
+            "/api/session/lock", json={"pin": LOCK_PIN, "idle_seconds": 60}, headers=self.headers
+        )
+        assert configured.status_code == 200, configured.text
+
+    def lock(self) -> None:
+        assert self.client.post("/api/session/lock/now", headers=self.headers).status_code == 200
+
+    def unlock(self) -> None:
+        response = self.client.post(
+            "/api/session/lock/unlock", json={"pin": LOCK_PIN}, headers=self.headers
+        )
+        assert response.status_code == 200, response.text
+
+    def connect(self) -> Any:
+        return self.client.websocket_connect("/api/ws")
+
+
+@pytest.fixture
+def rig() -> Iterator[Rig]:
+    r = Rig()
+    yield r
+    r.client.__exit__(None, None, None)
+
+
+def open_socket(rig: Rig, ws: Any) -> Reader:
+    ws.send_text(json.dumps({"type": "auth", "v": PROTOCOL_VERSION, "token": rig.token}))
+    return Reader(ws)
+
+
+def test_lock_sends_one_locked_and_then_no_data(rig: Rig) -> None:
+    with rig.connect() as ws:
+        reader = open_socket(rig, ws)
+        assert reader.next_type() == "hello"
+        assert reader.next_type() == "front_page"
+
+        rig.lock()
+        assert reader.next_type() == "locked"
+
+        rig.factory.push(snapshot("a", "b", seq=2))
+        rig.factory.push(snapshot("a", "b", "c", seq=3))
+        reader.assert_quiet()
+
+
+def test_unlock_resumes_data_on_the_same_connection(rig: Rig) -> None:
+    with rig.connect() as ws:
+        reader = open_socket(rig, ws)
+        assert reader.next_type() == "hello"
+        assert reader.next_type() == "front_page"
+        rig.lock()
+        assert reader.next_type() == "locked"
+        rig.factory.push(snapshot("a", "b", seq=2))
+        reader.assert_quiet()
+
+        rig.unlock()
+
+        assert reader.next_type() == "unlocked"
+        page = reader.next()
+        assert page["type"] == "front_page", "what the lock swallowed is sent afresh"
+        assert page["view"]["seq"] == 2
+        rig.factory.push(snapshot("a", "b", "c", seq=3))
+        assert reader.next()["view"]["seq"] == 3
+
+
+def test_an_idle_lock_quietens_the_socket_too(rig: Rig) -> None:
+    with rig.connect() as ws:
+        reader = open_socket(rig, ws)
+        assert reader.next_type() == "hello"
+        assert reader.next_type() == "front_page"
+
+        rig.clock.advance(timedelta(seconds=61))
+
+        assert reader.next_type() == "locked"
+
+
+def test_a_socket_opened_while_locked_gets_locked_and_no_data(rig: Rig) -> None:
+    rig.lock()
+    with rig.connect() as ws:
+        reader = open_socket(rig, ws)
+        assert reader.next_type() == "hello"
+        assert reader.next_type() == "locked"
+        rig.factory.push(snapshot("a", "b", seq=2))
+        reader.assert_quiet()
+
+
+def test_requests_on_a_locked_socket_get_no_answer(rig: Rig) -> None:
+    with rig.connect() as ws:
+        reader = open_socket(rig, ws)
+        assert reader.next_type() == "hello"
+        assert reader.next_type() == "front_page"
+        rig.lock()
+        assert reader.next_type() == "locked"
+
+        ws.send_text(json.dumps({"type": "get_card_settings", "v": PROTOCOL_VERSION}))
+        reader.assert_quiet()
+
+        rig.unlock()
+        assert reader.next_type() == "unlocked"
+        assert reader.next_type() == "front_page"
+        ws.send_text(json.dumps({"type": "get_card_settings", "v": PROTOCOL_VERSION}))
+        assert reader.next_type() == "card_settings"
+
+
+@pytest.mark.parametrize("locked", [False, True])
+def test_revoking_still_closes_the_socket(rig: Rig, locked: bool) -> None:
+    with rig.connect() as ws:
+        reader = open_socket(rig, ws)
+        assert reader.next_type() == "hello"
+        assert reader.next_type() == "front_page"
+        if locked:
+            rig.lock()
+            assert reader.next_type() == "locked"
+
+        rig.client.app.state.web.sessions.revoke(rig.token)  # type: ignore[attr-defined]  # test reaches into the app context
+        closed = reader.next()
+
+    assert isinstance(closed, WebSocketDisconnect)
+    assert closed.code == 4001
+
+
+def test_the_lock_follows_the_token_across_connections(rig: Rig) -> None:
+    with rig.connect() as one, rig.connect() as two:
+        first = open_socket(rig, one)
+        second = open_socket(rig, two)
+        for reader in (first, second):
+            assert reader.next_type() == "hello"
+            assert reader.next_type() == "front_page"
+
+        rig.lock()
+        assert first.next_type() == "locked"
+        assert second.next_type() == "locked"
+
+        rig.unlock()
+        assert first.next_type() == "unlocked"
+        assert second.next_type() == "unlocked"
+
+
+def test_a_broadcast_from_another_session_is_not_sent_to_a_locked_socket(rig: Rig) -> None:
+    """Card settings are pushed to every open socket; a locked one is skipped."""
+    other = rig.client.post(
+        "/api/auth", json={"method": "pin", "pin": rig.pin.current, "device_name": "phone"}
+    ).json()["token"]
+    with rig.connect() as locked_ws, rig.connect() as other_ws:
+        locked = open_socket(rig, locked_ws)
+        other_ws.send_text(json.dumps({"type": "auth", "v": PROTOCOL_VERSION, "token": other}))
+        sender = Reader(other_ws)
+        for reader in (locked, sender):
+            assert reader.next_type() == "hello"
+            assert reader.next_type() == "front_page"
+        rig.lock()
+        assert locked.next_type() == "locked"
+
+        other_ws.send_text(
+            json.dumps(
+                {
+                    "type": "set_card_settings",
+                    "v": PROTOCOL_VERSION,
+                    "request_id": "r1",
+                    "card": None,
+                    "popup": None,
+                    "sync": "target",
+                }
+            )
+        )
+
+        assert sender.next_type() == "card_settings"
+        locked.assert_quiet()
