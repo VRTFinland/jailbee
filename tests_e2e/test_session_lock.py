@@ -221,3 +221,29 @@ def test_tabs_of_one_browser_follow_each_others_lock(
     # Data resumed on the unlocked tab's own connection: a new snapshot reaches it.
     server.push(snapshot_of())
     expect(other.get_by_text("No repositories.")).to_be_visible()
+
+
+def test_lock_now_in_quick_settings_only_with_a_lock_and_ends_on_the_lock_screen(
+    server: E2EServer, page: Page
+) -> None:
+    server.push(snapshot_of())
+    log_in_with_pin(page, server.url, server.pin.current)
+    quick = page.get_by_role("button", name="Quick settings")
+    panel = page.get_by_role("dialog", name="Quick settings")
+
+    quick.click()
+    expect(panel.get_by_role("button", name="Keyboard shortcuts")).to_be_visible()
+    expect(panel.get_by_role("button", name="Lock now")).to_have_count(0)
+    page.keyboard.press("Escape")
+
+    open_settings(page)
+    _turn_on_lock(page)
+    quick.click()
+    lock_now = panel.get_by_role("button", name="Lock now")
+    expect(lock_now).to_be_visible()
+    lock_now.click()
+
+    _expect_lock_screen(page)
+    page.get_by_label("PIN", exact=True).fill("2468")
+    page.get_by_role("button", name="Unlock", exact=True).click()
+    expect(page).to_have_url(server.url + "/#/settings")

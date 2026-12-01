@@ -9,6 +9,7 @@ import StatusChip from "./ui/StatusChip.vue"
 import {agentStatus} from "./ui/status"
 import type {PromptRef} from "../protocol"
 import Icon from "./ui/Icon.vue"
+import {sessionLock} from "../sessionLock"
 import {INTERFACE_SCALES, settings, updateSettings, type Theme} from "../settings"
 import IconButton from "./ui/IconButton.vue"
 import MenuRow from "./ui/MenuRow.vue"
@@ -121,8 +122,9 @@ const sections = computed(() => {
 const LOCAL_FILTER = "local:filter"
 const LOCAL_SETTINGS = "local:settings"
 const LOCAL_SHORTCUTS = "local:shortcuts"
+const LOCAL_LOCK = "local:lock"
 const currentFilter = computed(() => filters.find(filter => filter.value === settings.containerFilter) ?? filters[0])
-const localIcons = computed<Record<string, IconName>>(() => ({[LOCAL_FILTER]: currentFilter.value.icon, [LOCAL_SETTINGS]: "settings", [LOCAL_SHORTCUTS]: "keyboard"}))
+const localIcons = computed<Record<string, IconName>>(() => ({[LOCAL_FILTER]: currentFilter.value.icon, [LOCAL_SETTINGS]: "settings", [LOCAL_SHORTCUTS]: "keyboard", [LOCAL_LOCK]: "lock"}))
 function withLocalIcons(entries: MenuEntry[]): MenuEntry[] {
     return entries.map(entry => entry.kind === "group" || entry.kind === "submenu" ? {...entry, items: withLocalIcons(entry.items)}
         : Object.hasOwn(localIcons.value, entry.value) ? {...entry, icon: localIcons.value[entry.value]} : entry)
@@ -130,11 +132,15 @@ function withLocalIcons(entries: MenuEntry[]): MenuEntry[] {
 // The dashboard's global menu: Containers (the filter, then the server's
 // all-container actions), the views, then the settings group with Settings and
 // Keyboard shortcuts placed before Help.
+// Lock now (#206) only while this session has a lock: the store's word, not a guess.
+const hasLock = computed(() => sessionLock.state.available && (sessionLock.state.status?.state ?? "none") !== "none")
 const dashboardRows = computed(() => {
     const local = (id: string, label: string, section: string): ActionMenuItem => ({id, label, section, danger: false})
     const items = [...globalItems.value]
     const help = items.findIndex(item => item.view === "help")
-    items.splice(help < 0 ? items.length : help, 0, local(LOCAL_SETTINGS, "Settings", SETTINGS_SECTION.path), local(LOCAL_SHORTCUTS, "Keyboard shortcuts", SETTINGS_SECTION.path))
+    items.splice(help < 0 ? items.length : help, 0, local(LOCAL_SETTINGS, "Settings", SETTINGS_SECTION.path),
+        ...(hasLock.value ? [local(LOCAL_LOCK, "Lock now", SETTINGS_SECTION.path)] : []),
+        local(LOCAL_SHORTCUTS, "Keyboard shortcuts", SETTINGS_SECTION.path))
     if (props.context === "containers") items.unshift(local(LOCAL_FILTER, `Show: ${currentFilter.value.label}`, CONTAINERS_SECTION.path))
     return menuRows(withLocalIcons(actionMenuEntries(items, sections.value)))
 })
@@ -143,6 +149,7 @@ function selectMain(value: string) {
     if (value === LOCAL_FILTER) void setView("filter")
     else if (value === LOCAL_SETTINGS) showSettings()
     else if (value === LOCAL_SHORTCUTS) showShortcuts()
+    else if (value === LOCAL_LOCK) lockNow()
     else globalAction(value)
 }
 function selectFilter(value: typeof filters[number]["value"]) {
@@ -235,6 +242,12 @@ const openShortcuts = inject<(origin: HTMLElement | null) => void>("open-shortcu
 function showShortcuts() {
     void close(false)
     openShortcuts(trigger.value)
+}
+// The same path as Settings' Lock now: the store flips to locked and the app's
+// lock binding routes to /locked. A failure leaves the dashboard as it was.
+function lockNow() {
+    void close(false)
+    void sessionLock.lockNow()
 }
 function showJump() {
     void setView("jump")
@@ -399,6 +412,7 @@ onBeforeUnmount(() => {
                 <MenuRow v-if="containerItems.length" action type="button" class="menu-row submenu-row" icon="deployed-code" data-action="container-actions" section-start @click="openSubmenu('container')"><span class="submenu-label">Container</span><Icon name="forward" size="small" /></MenuRow>
                 <MenuRow v-if="globalItems.length" action type="button" class="menu-row submenu-row" icon="menu" data-action="global-actions" :section-start="!containerItems.length" @click="openSubmenu('global')"><span class="submenu-label">Actions</span><Icon name="forward" size="small" /></MenuRow>
                 <MenuRow action type="button" class="menu-row settings-action" icon="settings" section-start @click="showSettings">Settings</MenuRow>
+                <MenuRow v-if="hasLock" action type="button" class="menu-row" icon="lock" data-action="lock-now" @click="lockNow">Lock now</MenuRow>
                 <MenuRow action type="button" class="menu-row" icon="keyboard" @click="showShortcuts">Keyboard shortcuts</MenuRow>
             </template>
             <MenuRowList v-else :rows="dashboardRows" leading-divider :item-attrs="localAttrs" :item-badges="itemBadges" @select="selectMain" />
