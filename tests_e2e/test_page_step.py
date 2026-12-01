@@ -125,7 +125,7 @@ def test_list_page_turns_reserve_the_visible_title_boundary(
     page.goto(f"{server.url}/#{path}")
     page.reload()
     expect(page.get_by_role("button", name="Quick settings", exact=True)).to_be_visible()
-    expect(page.locator('a[href="#/containers/work-task-59"]').first).to_be_attached()
+    expect(page.locator('a[href$="work-task-59"]').first).to_be_attached()
     page.evaluate("window.scrollTo(0, 0)")
     wait_for_scroll_settled(page)
     # The first turn consumes the top padding too. Subsequent turns are full
