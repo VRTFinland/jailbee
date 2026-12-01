@@ -4,7 +4,7 @@
 // dashboard. The PIN only ever travels in a request body; it is never kept.
 import {reactive} from "vue"
 import type {Router} from "vue-router"
-import {getToken, NO_LOGIN_TOKEN, onLockedResponse, Unauthorized} from "./api"
+import {apiHeaders, getToken, NO_LOGIN_TOKEN, onLockedResponse, Unauthorized} from "./api"
 import type {Dashboard} from "./dashboard"
 
 export type LockState = "none" | "unlocked" | "locked"
@@ -46,11 +46,7 @@ export interface LockGate {
 }
 
 async function lockRequest(path: string, init: RequestInit = {}): Promise<Response> {
-    const headers = new Headers(init.headers)
-    headers.set("Content-Type", "application/json")
-    const token = getToken()
-    if (token) headers.set("Authorization", `Bearer ${token}`)
-    return fetch(path, {...init, headers})
+    return fetch(path, {...init, headers: apiHeaders(init)})
 }
 
 function minutes(seconds: number): string {

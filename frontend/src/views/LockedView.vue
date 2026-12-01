@@ -7,7 +7,7 @@ import Button from "../components/ui/Button.vue"
 import Field from "../components/ui/Field.vue"
 import Icon from "../components/ui/Icon.vue"
 import {clearToken, logout, Unauthorized} from "../api"
-import {idleLabel, LockRevoked, type LockStatus, PIN_LOCKOUT_REASON, sessionLock} from "../sessionLock"
+import {idleLabel, LockRevoked, type LockStatus, PIN_LOCKOUT_REASON, PIN_PATTERN, sessionLock} from "../sessionLock"
 
 /** `sample` shows a fixed status and asks the server nothing (the `/ui` gallery). */
 const props = defineProps<{sample?: LockStatus; sampleError?: string}>()
@@ -19,7 +19,7 @@ const busy = ref(false)
 const waitSeconds = ref(0)
 let waitUntil = 0
 let waitTimer: ReturnType<typeof setInterval> | undefined
-const ready = computed(() => /^\d{4,12}$/.test(pin.value) && waitSeconds.value === 0)
+const ready = computed(() => PIN_PATTERN.test(pin.value) && waitSeconds.value === 0)
 const status = computed(() => props.sample ?? sessionLock.state.status)
 const subtitle = computed(() => {
     const s = status.value

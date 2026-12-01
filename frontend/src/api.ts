@@ -38,12 +38,17 @@ export function onLockedResponse(listener: () => void): () => void {
 }
 
 /** An authenticated JSON request under /api. A 401 drops the token; a 423 reports the lock. */
-export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+/** The request's headers plus JSON content type (unless a form) and the bearer token. */
+export function apiHeaders(options: RequestInit = {}): Headers {
     const headers = new Headers(options.headers)
     if (!(options.body instanceof FormData) && !headers.has("Content-Type")) headers.set("Content-Type", "application/json")
     const token = getToken()
     if (token) headers.set("Authorization", `Bearer ${token}`)
-    const res = await fetch(path, {...options, headers})
+    return headers
+}
+
+export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+    const res = await fetch(path, {...options, headers: apiHeaders(options)})
     if (res.status === 401) {
         clearToken()
         throw new Unauthorized()
