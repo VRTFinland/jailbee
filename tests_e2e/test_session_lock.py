@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
-from playwright.sync_api import Page, expect
+from playwright.sync_api import BrowserContext, Page, expect
 
 from tests.web_fakes import snapshot_of
 from tests_e2e.browser_errors import BrowserErrors
@@ -147,3 +147,32 @@ def test_an_idle_dashboard_ends_on_the_lock_screen(
     page.get_by_label("PIN", exact=True).fill("2468")
     page.get_by_role("button", name="Unlock", exact=True).click()
     expect(page.get_by_role("heading", name="Settings", exact=True)).to_be_visible()
+
+
+def test_tabs_of_one_browser_follow_each_others_lock(
+    server: E2EServer, context: BrowserContext, page: Page, browser_errors: BrowserErrors
+) -> None:
+    server.push(snapshot_of())
+    log_in_with_pin(page, server.url, server.pin.current)
+    open_settings(page)
+    _turn_on_lock(page)
+    other = context.new_page()
+    other.goto(server.url + "/#/")
+    expect(
+        other.get_by_role("banner").get_by_role("heading", name="JailBee", exact=True)
+    ).to_be_visible()
+
+    page.get_by_role("group", name="Screen lock").get_by_role("button", name="Lock now").click()
+
+    _expect_lock_screen(page)
+    _expect_lock_screen(other)
+
+    other.get_by_label("PIN", exact=True).fill("2468")
+    other.get_by_role("button", name="Unlock", exact=True).click()
+
+    expect(other.get_by_role("banner")).to_be_visible()
+    expect(page.get_by_role("heading", name="JailBee is locked", exact=True)).to_have_count(0)
+    expect(page.get_by_role("heading", name="Settings", exact=True)).to_be_visible()
+    # Data resumed on the unlocked tab's own connection: a new snapshot reaches it.
+    server.push(snapshot_of())
+    expect(other.get_by_text("No repositories.")).to_be_visible()

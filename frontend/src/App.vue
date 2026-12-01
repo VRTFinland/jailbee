@@ -171,6 +171,7 @@ watch(
             notificationsPrimed = false
             acknowledged.clear()
         } else {
+            dashboard.hold(page === "locked")
             dashboard.start()
         }
     },

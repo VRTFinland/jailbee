@@ -564,4 +564,19 @@ describe("Dashboard screen lock messages", () => {
         expect(locks).toEqual([false])
         unfollow()
     })
+
+    it("asks for nothing on a connection made while the lock screen shows", () => {
+        const fetchMock = vi.fn(() => new Promise<Response>(() => {}))
+        vi.stubGlobal("fetch", fetchMock)
+        const {dashboard, sockets} = setup()
+        dashboard.hold(true)
+        dashboard.start()
+
+        sockets[0].hello()
+
+        expect(sockets[0].sent).toEqual([])
+        expect(fetchMock).not.toHaveBeenCalled()
+        sockets[0].deliver({type: "unlocked", v: PROTOCOL_VERSION})
+        expect(sockets[0].sent.map((m) => m.type)).toContain("get_card_settings")
+    })
 })

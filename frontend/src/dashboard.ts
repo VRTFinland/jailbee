@@ -252,6 +252,8 @@ export class Dashboard {
     private unauthorized: () => void = () => {}
     private setupMode: () => void = () => {}
     private lockChange: (locked: boolean) => void = () => {}
+    /** The session is locked: a connection asks for nothing (the server refuses it) until `unlocked`. */
+    private held = false
 
     constructor(private readonly factory: SocketFactory) {}
 
@@ -325,6 +327,11 @@ export class Dashboard {
         this.dropData()
         const {connected, device, uploads} = this.state
         Object.assign(this.state, emptyState(), {connected, device, uploads})
+    }
+
+    /** Ask for nothing while the lock screen shows; `unlocked` or `hold(false)` lifts it. */
+    hold(on: boolean): void {
+        this.held = on
     }
 
     /** Called when the server says the session locked (true) or unlocked (false). */
@@ -687,6 +694,7 @@ export class Dashboard {
 
     /** What a fresh connection asks for: after `hello`, and after an unlock on the same one. */
     private resync(): void {
+        if (this.held) return
         this.state.notifications = []
         // A request sent before a reconnect may never be answered: show its notice rows again at once
         // (the list was cleared); entries stay hidden until the fresh action list says otherwise.
@@ -832,11 +840,13 @@ export class Dashboard {
                 this.resync()
                 break
             case "locked":
+                this.held = true
                 this.clear()
                 this.lockChange(true)
                 break
             case "unlocked":
                 // The server sends everything afresh; ask for what only a request brings.
+                this.held = false
                 this.resync()
                 this.lockChange(false)
                 break
