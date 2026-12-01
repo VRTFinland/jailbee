@@ -491,7 +491,9 @@ def test_cache_cooling_ends_when_the_cache_turns_cold():
     assert _cooling(producer) == {}
 
 
-def test_a_dismissed_cache_cooling_notice_is_gone_for_its_episode():
+def test_a_dismissed_cache_cooling_notice_stays_dismissed_for_its_episode():
+    from jailbee.state_service.notifications import NotificationProducer
+
     producer, gathered = _cooling_producer()
     gathered.push(
         "waiting", at=T0 + timedelta(seconds=250), last_event_at=T0, cache_ttl_seconds=300.0
@@ -499,12 +501,18 @@ def test_a_dismissed_cache_cooling_notice_is_gone_for_its_episode():
     producer.observe(gathered.take())
     [key] = _cooling(producer)
     assert producer.resolve(key)
-    assert _cooling(producer) == {}
+    # The dismissal is the persisted record: a restarted service (a producer
+    # built from the stored entries) does not publish the episode again.
+    restarted = NotificationProducer(producer.entries.values())
     gathered.push(
         "waiting", at=T0 + timedelta(seconds=260), last_event_at=T0, cache_ttl_seconds=300.0
     )
-    producer.observe(gathered.take())
-    assert _cooling(producer) == {}
+    restarted.observe(gathered.take())
+    assert [e.resolved for e in _cooling(restarted).values()] == [True]
+    # Once the episode ends the record goes.
+    gathered.push("busy", at=T0 + timedelta(seconds=270), last_event_at=T0, cache_ttl_seconds=300.0)
+    assert restarted.observe(gathered.take())
+    assert _cooling(restarted) == {}
 
 
 def test_cache_cooling_episodes_do_not_evict_resolved_history():
@@ -530,6 +538,14 @@ def test_cache_cooling_episodes_do_not_evict_resolved_history():
             "idle", at=event + timedelta(seconds=250), last_event_at=event, cache_ttl_seconds=300.0
         )
         producer.observe(gathered.take())
+        # A dismissed episode is held while it cools, outside the history.
+        for key in list(_cooling(producer)):
+            producer.resolve(key)
+        gathered.push(
+            "idle", at=event + timedelta(seconds=255), last_event_at=event, cache_ttl_seconds=300.0
+        )
+        producer.observe(gathered.take())
+        assert sum(e.type == "agent" for e in producer.entries.values()) == MAX_RESOLVED
         gathered.push(
             "busy", at=event + timedelta(seconds=260), last_event_at=event, cache_ttl_seconds=300.0
         )

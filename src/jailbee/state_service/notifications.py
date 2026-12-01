@@ -55,8 +55,8 @@ class NotificationProducer:
         # when the absence began and how many gathers in a row missed it.
         self._absent: dict[str, tuple[datetime, int]] = {}
         # Per session identity, the last event of its last ended cooling episode:
-        # an ended or dismissed episode leaves no record (it would only fill the
-        # resolved history), so this keeps it from being published again.
+        # an ended episode leaves no record (it would only fill the resolved
+        # history), so this keeps it from being published again.
         self._cooled: dict[tuple[str, ...], str] = {}
 
     def ingest(self, entry: UserNotification) -> bool:
@@ -112,9 +112,6 @@ class NotificationProducer:
         held = self.entries.get(key)
         if held is None or held.resolved:
             return False
-        if held.type == "cache_cooling":
-            self._end_cooling(key)
-            return True
         self.entries[key] = replace(held, resolved=True)
         self._hook_bodies.pop(key, None)
         return True
@@ -275,7 +272,9 @@ class NotificationProducer:
         for key, entry in list(self.entries.items()):
             if entry.type == "waiting" and key not in active:
                 changed |= self.resolve(key)
-            elif entry.type == "cache_cooling" and (key not in cooling or entry.resolved):
+            elif entry.type == "cache_cooling" and key not in cooling:
+                # A dismissed episode stays (resolved) while it cools: that
+                # record keeps it dismissed across a service restart.
                 self._end_cooling(key)
                 changed = True
         self._cooled = {
@@ -293,7 +292,9 @@ class NotificationProducer:
             (
                 entry
                 for entry in self.entries.values()
-                if entry.resolved and entry.key not in shown_questions
+                if entry.resolved
+                and entry.key not in shown_questions
+                and entry.type != "cache_cooling"
             ),
             key=lambda entry: entry.created_at,
             reverse=True,
