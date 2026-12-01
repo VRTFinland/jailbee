@@ -62,7 +62,9 @@ def test_grant_then_edit_the_children_limit(
     expect(dialog).to_contain_text("children 0/4")
 
     limit.fill("8")
-    dialog.locator("form", has=limit).get_by_role("button", name="Set").click()
+    dialog.locator("form", has=page.get_by_label("Children limit")).get_by_role(
+        "button", name="Set"
+    ).click()
     wait_until(lambda: len(source.runs) == 2)
     edit = source.runs[1]
     assert edit.argv == ["orchestrate", "grant", "--children", "8", "--", "alpha-one"]
