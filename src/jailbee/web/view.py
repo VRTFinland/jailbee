@@ -135,7 +135,7 @@ def host_status(system: SystemStatus | None) -> HostStatus | None:
         return None
     segments: list[HostSegment] = []
     for seg in host_segments(system):
-        if seg.compact_only:
+        if seg.kind == "load":
             if system.load is not None:
                 segments.append(
                     HostSegment(
@@ -147,18 +147,9 @@ def host_status(system: SystemStatus | None) -> HostStatus | None:
                     )
                 )
             continue
-        kind: Literal["mem", "swap", "pool", "root"] = (
-            "mem"
-            if seg.label == "Mem"
-            else "swap"
-            if seg.label == "Swap"
-            else "root"
-            if seg.label == "/"
-            else "pool"
-        )
         segments.append(
             HostSegment(
-                kind=kind,
+                kind=seg.kind,
                 label=seg.label,
                 text=seg.numbers,
                 short=seg.short,
