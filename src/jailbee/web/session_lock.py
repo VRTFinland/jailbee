@@ -170,6 +170,15 @@ class SessionLock:
         status = self.status(token)
         return "none" if status is None else status.state
 
+    def state_of_login(self, login: str) -> LockState:
+        """``state`` for a stored token hash (what a push target carries); ``none``
+        for a hash that names no session."""
+        with Session(self._engine) as s:
+            row = s.exec(select(WebSession).where(WebSession.token_hash == login)).first()
+            if row is None or not _has_lock(row):
+                return "none"
+            return "locked" if self._locked(row) else "unlocked"
+
     def configure(self, token: str, pin: str, idle_seconds: int = DEFAULT_IDLE_SECONDS) -> None:
         """Turn the lock on, unlocked, for a session that has none."""
         validate_pin(pin)

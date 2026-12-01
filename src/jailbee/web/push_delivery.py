@@ -50,6 +50,21 @@ def notification_payload(notice: UserNotification) -> dict[str, Any]:
     }
 
 
+LOCKED_TITLE = "JailBee: new notification"
+
+
+def locked_payload(notice: UserNotification) -> dict[str, Any]:
+    """The push for a locked session: nothing of the notice but its tag (which
+    only lets a later close find it), and the dashboard root as the click target."""
+    return {
+        "kind": "notification",
+        "tag": notice.key,
+        "title": LOCKED_TITLE,
+        "body": "",
+        "url": "./#/",
+    }
+
+
 GONE = (404, 410)
 """Push service answers meaning the subscription no longer exists."""
 
@@ -149,7 +164,9 @@ class PushDelivery:
                 or self._target_visible(target)
             ):
                 continue
-            if await self._send(target, notification_payload(notice)):
+            state = await asyncio.to_thread(self.ctx.session_lock.state_of_login, target.login)
+            payload = locked_payload(notice) if state == "locked" else notification_payload(notice)
+            if await self._send(target, payload):
                 await asyncio.to_thread(store.mark_shown, target, notice.key)
 
     async def _send(self, target: PushTarget, payload: dict[str, Any]) -> bool:
