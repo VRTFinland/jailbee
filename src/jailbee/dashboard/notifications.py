@@ -28,6 +28,16 @@ from jailbee.dashboard.runner import OUTPUT_DROPPED_MARKER, OUTPUT_KEEP_CHARS
 
 EntryState = Literal["running", "awaiting", "done", "failed", "interrupted"]
 
+# Entry ids reach browsers as JSON numbers: keep them exact in JavaScript
+# (below 2**53). The web pairs an entry with its notice (`["action", "<id>"]`)
+# by the id it is sent, so the id must never need a browser-side alias.
+ENTRY_ID_LIMIT = 2**52
+
+
+def new_entry_id() -> int:
+    """A random shared action id, the same range every dashboard uses."""
+    return secrets.randbelow(ENTRY_ID_LIMIT - 1) + 1
+
 
 def should_show_question(
     *,
@@ -172,9 +182,9 @@ class NotificationQueue:
 
     def start(self, command: str, target: str) -> int:
         """A new running entry; returns its id."""
-        entry_id = secrets.randbits(63) or 1
+        entry_id = new_entry_id()
         while entry_id in self._entries:
-            entry_id = secrets.randbits(63) or 1
+            entry_id = new_entry_id()
         self._entries[entry_id] = QueueEntry(entry_id, command, target)
         return entry_id
 
