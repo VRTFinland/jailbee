@@ -697,6 +697,9 @@ class RenderedUser(_Rendered):
     with attachment lines."""
     image: RenderedImage | None = None
     answers: list[RenderedAnswer] | None = None
+    pasted: list[str] | None = None
+    """Rendered HTML of each pasted block, split off ``html`` with its wrapper
+    removed; the browser shows each as a collapsible "Pasted text" block."""
     meta: bool = False
     label: str | None = None
     expandable: bool = False

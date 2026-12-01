@@ -16,6 +16,33 @@ _LINE = re.compile(
 )
 
 
+_PASTE = re.compile(
+    r'<pasted_content id="([0-9a-f]+)">\n?(.*?)\n?</pasted_content id="\1">'
+    r"|\x1b\[200~(.*?)\x1b\[201~",
+    re.DOTALL,
+)
+_STRAY_TAG = re.compile(r'</?pasted_content(?: id="[^"\n]*")?>?|\x1b\[20[01]~')
+
+
+def split_pastes(text: str) -> tuple[str, list[str]]:
+    """The message without its paste wrappers, and each wrapped body in order.
+
+    Handles the ``<pasted_content id=...>`` wrapper and bracketed paste anywhere
+    in the message; a tag with no matching partner is dropped, never shown."""
+    pastes: list[str] = []
+
+    def take(match: re.Match[str]) -> str:
+        body = match[2] if match[1] is not None else match[3]
+        if body.strip():
+            pastes.append(body)
+        return "\n"
+
+    rest = _STRAY_TAG.sub("", _PASTE.sub(take, text))
+    if not pastes and rest == text:
+        return text, []
+    return re.sub(r"\n{3,}", "\n\n", rest).strip(), pastes
+
+
 def parse_answers(text: str) -> list[RenderedAnswer] | None:
     wrapper = re.fullmatch(
         r'<pasted_content id="([0-9a-f]+)">\n(.*)\n</pasted_content id="\1">',

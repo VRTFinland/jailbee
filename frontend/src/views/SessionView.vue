@@ -12,6 +12,7 @@ import {parseQuestionSet} from "../questions"
 import AgentComposer from "../components/AgentComposer.vue"
 import TranscriptEntry from "../components/ui/TranscriptEntry.vue"
 import AnswerCard from "../components/ui/AnswerCard.vue"
+import PastedText from "../components/ui/PastedText.vue"
 import TranscriptAttachments from "../components/ui/TranscriptAttachments.vue"
 import TranscriptImage from "../components/ui/TranscriptImage.vue"
 import type {CardContext, ImageRef} from "../protocol"
@@ -962,6 +963,9 @@ watch(
                                 <div v-if="e.meta && e.html" class="prose" v-html="e.html" />
                                 <AnswerCard v-else-if="e.answers?.length" :answers="e.answers" />
                                 <TranscriptAttachments v-else-if="e.html" :html="e.html" :text="e.text" />
+                                <template v-if="!e.meta && !e.answers?.length">
+                                    <PastedText v-for="(block, index) in (e.pasted ?? [])" :key="index" :html="block" />
+                                </template>
                                 <TranscriptImage v-if="e.image" :url="imageUrl(e.image)" />
                             </template>
                         </TranscriptEntry>

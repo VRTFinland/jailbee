@@ -35,7 +35,7 @@ from jailbee.transcripts.markup import (
     prompt_text,
     split_prompt,
 )
-from jailbee.web.answer_message import parse_answers
+from jailbee.web.answer_message import parse_answers, split_pastes
 from jailbee.web.edit_diff import EDIT_TOOLS, diff_html, diff_lines, summary_line
 from jailbee.web.file_links import LinkBase, resolve_file_link
 from jailbee.web.highlight import highlight_json
@@ -273,15 +273,26 @@ def render_entry(
         case UserMessage():
             if entry.meta or is_meta_wrapper(entry.text):
                 return _meta_user(entry.id, entry.timestamp, entry.text, meta)
+            typed, pastes = split_pastes(entry.text)
             return RenderedUser(
                 id=entry.id,
                 timestamp=entry.timestamp,
                 html=cache.get(
                     entry.id,
-                    entry.text,
+                    typed,
                     lambda text: render_markdown(text, link_base=link_base, bold_headings=True),
                     link_base,
                 ),
+                pasted=[
+                    cache.get(
+                        f"{entry.id}:paste{index}",
+                        body,
+                        lambda text: render_markdown(text, link_base=link_base),
+                        link_base,
+                    )
+                    for index, body in enumerate(pastes)
+                ]
+                or None,
                 text=entry.text if raw or ATTACHMENT_MARK in entry.text else None,
                 answers=parse_answers(entry.text) if not entry.image else None,
                 image=RenderedImage.model_validate(entry.image, from_attributes=True)
