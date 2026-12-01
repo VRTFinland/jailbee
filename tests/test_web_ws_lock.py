@@ -69,7 +69,7 @@ class Reader:
 
 
 class Rig:
-    def __init__(self) -> None:
+    def __init__(self, lock_poll_seconds: float = 0.02) -> None:
         self.clock = FakeClock()
         self.factory = FakeSourceFactory(initial=snapshot("a", seq=1))
         pin = PinHolder(generate=pin_sequence())
@@ -81,7 +81,7 @@ class Rig:
             clock=self.clock,
             monotonic=self.clock.monotonic,
             pin=pin,
-            lock_poll_seconds=0.02,
+            lock_poll_seconds=lock_poll_seconds,
             front_page_refresh_seconds=None,
         )
         self.client = TestClient(create_app(deps))
@@ -110,6 +110,15 @@ class Rig:
 @pytest.fixture
 def rig() -> Iterator[Rig]:
     r = Rig()
+    yield r
+    r.client.__exit__(None, None, None)
+
+
+@pytest.fixture
+def unpolled() -> Iterator[Rig]:
+    """A rig whose lock watcher never ticks after its first look: only the
+    per-send state check can notice a lock."""
+    r = Rig(lock_poll_seconds=3600)
     yield r
     r.client.__exit__(None, None, None)
 
@@ -256,3 +265,65 @@ def test_a_broadcast_from_another_session_is_not_sent_to_a_locked_socket(rig: Ri
 
         assert sender.next_type() == "card_settings"
         locked.assert_quiet()
+
+
+def test_a_push_after_a_lock_sends_locked_not_data_without_waiting_for_the_watcher(
+    unpolled: Rig,
+) -> None:
+    rig = unpolled
+    with rig.connect() as ws:
+        reader = open_socket(rig, ws)
+        assert reader.next_type() == "hello"
+        assert reader.next_type() == "front_page"
+
+        rig.lock()
+        rig.factory.push(snapshot("a", "b", seq=2))
+
+        assert reader.next_type() == "locked"
+        reader.assert_quiet()
+
+        rig.unlock()
+        rig.factory.push(snapshot("a", "b", "c", seq=3))
+        assert reader.next_type() == "unlocked"
+        page = reader.next()
+        assert page["type"] == "front_page"
+        assert page["view"]["seq"] == 3
+
+
+def test_a_side_effecting_request_from_a_locked_socket_has_no_effect(unpolled: Rig) -> None:
+    """Set card settings is saved and broadcast to every socket; from a locked
+    one it is neither, and the other session hears nothing."""
+    rig = unpolled
+    other = rig.client.post(
+        "/api/auth", json={"method": "pin", "pin": rig.pin.current, "device_name": "phone"}
+    ).json()["token"]
+    engine = rig.client.app.state.web.deps.engine  # type: ignore[attr-defined]  # test reaches into the app context
+    from jailbee.web import card_settings
+
+    before = card_settings.load(engine)
+    with rig.connect() as locked_ws, rig.connect() as other_ws:
+        locked = open_socket(rig, locked_ws)
+        other_ws.send_text(json.dumps({"type": "auth", "v": PROTOCOL_VERSION, "token": other}))
+        listener = Reader(other_ws)
+        for reader in (locked, listener):
+            assert reader.next_type() == "hello"
+            assert reader.next_type() == "front_page"
+        rig.lock()
+
+        locked_ws.send_text(
+            json.dumps(
+                {
+                    "type": "set_card_settings",
+                    "v": PROTOCOL_VERSION,
+                    "request_id": "r1",
+                    "card": ["agent"],
+                    "popup": ["agent"],
+                    "sync": "target",
+                }
+            )
+        )
+
+        assert locked.next_type() == "locked"
+        listener.assert_quiet()
+        locked.assert_quiet()
+    assert card_settings.load(engine) == before

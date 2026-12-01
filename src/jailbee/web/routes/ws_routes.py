@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Literal
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -138,19 +137,26 @@ class _Outbox:
             await self._ws.send_text(notice.model_dump_json())
 
 
-Authorized = Callable[[], Awaitable[bool]]
 SessionState = Literal["active", "locked", "gone"]
 
 
 class _SessionGate:
     """What one connection's session may do right now: ``active`` (data flows),
     ``locked`` (quiet; the screen lock, #206) or ``gone`` (revoked or expired:
-    the socket closes with 4001)."""
+    the socket closes with 4001).
 
-    def __init__(self, ws: WebSocket, ctx: WebContext, token: str) -> None:
+    Every send and every client request asks `state` first, and the answer
+    switches the outbox there and then: a lock is honoured by the very next
+    send, not by the watcher's next tick."""
+
+    def __init__(
+        self, ws: WebSocket, ctx: WebContext, token: str, outbox: _Outbox, subscriber: Subscriber
+    ) -> None:
         self._ws = ws
         self._ctx = ctx
         self._token = token
+        self._outbox = outbox
+        self._subscriber = subscriber
 
     def _query(self) -> SessionState:
         if not self._ctx.sessions.is_active(self._token):
@@ -158,46 +164,41 @@ class _SessionGate:
         return "locked" if self._ctx.session_lock.state(self._token) == "locked" else "active"
 
     async def state(self) -> SessionState:
-        """The one query behind every send; closes the socket when ``gone``."""
+        """The one query behind every send. ``gone`` closes the socket; a change
+        between ``locked`` and ``active`` tells the browser (`Locked` once, or
+        `Unlocked` and a fresh push)."""
         if not self._ctx.deps.auth_enabled:
             return "active"
         state = await run_in_threadpool(self._query)
         if state == "gone":
             with contextlib.suppress(WebSocketDisconnect, RuntimeError):
                 await self._ws.close(code=CLOSE_UNAUTHORIZED, reason="Session revoked")
+            return state
+        locked = state == "locked"
+        if locked != self._outbox.locked:
+            await self._outbox.set_locked(locked)
+            if not locked:
+                self._subscriber.notify()  # the push loop sends everything afresh
         return state
 
     async def alive(self) -> bool:
         """False once the session is revoked or logged out. A locked session is
-        alive: the outbox keeps it quiet."""
+        alive, but its outbox is quiet by the time this returns."""
         return await self.state() != "gone"
 
-    async def active(self) -> bool:
-        """True only while data may flow and requests may be served."""
-        return await self.state() == "active"
 
-
-async def _watch_lock(
-    gate: _SessionGate, outbox: _Outbox, subscriber: Subscriber, poll: float
-) -> None:
-    """Follow the session's lock: one `Locked` when it locks, `Unlocked` when it
-    opens (from any tab sharing the token). Ends when the session is gone."""
-    while True:
-        state = await gate.state()
-        if state == "gone":
-            return
-        locked = state == "locked"
-        if locked != outbox.locked:
-            await outbox.set_locked(locked)
-            if not locked:
-                subscriber.notify()  # the push loop sends everything afresh
+async def _watch_lock(gate: _SessionGate, poll: float) -> None:
+    """Deliver `Locked`/`Unlocked` to a socket that sends nothing meanwhile
+    (the lock may come from any tab sharing the token). Ends when the session
+    is gone."""
+    while await gate.state() != "gone":
         await asyncio.sleep(poll)
 
 
 async def _push(
     ctx: WebContext,
     subscriber: Subscriber,
-    authorized: Authorized,
+    gate: _SessionGate,
     outbox: _Outbox,
     follows: ConnectionFollows,
     actions: BrowserActions,
@@ -214,9 +215,10 @@ async def _push(
             await asyncio.wait_for(subscriber.wait(), timeout=ctx.deps.front_page_refresh_seconds)
         except TimeoutError:
             periodic_refresh = True
-        if not await authorized():
+        state = await gate.state()
+        if state == "gone":
             return
-        if outbox.locked:
+        if state == "locked":
             # Nothing is computed or marked as sent while locked.
             continue
         if outbox.unlocked_since_push:
@@ -340,7 +342,7 @@ async def _receive(
     ws: WebSocket,
     follows: ConnectionFollows,
     ctx: WebContext,
-    authorized: Authorized,
+    gate: _SessionGate,
     outbox: _Outbox,
     actions: BrowserActions,
     session_id: int,
@@ -361,13 +363,15 @@ async def _receive(
                 except ProtocolError:
                     await ws.close(code=CLOSE_BAD_MESSAGE, reason="Bad message")
                     return
-                if outbox.locked and not isinstance(message, Unsubscribe):
-                    # A locked session is quiet both ways: the browser asks again
-                    # (it resynchronises) once it is unlocked.
-                    continue
-                if isinstance(message, (AnswerQuestion, QuestionAttention)):
-                    if not await authorized():
+                if not isinstance(message, (ClientAuth, Unsubscribe)):
+                    state = await gate.state()
+                    if state == "gone":
                         return
+                    if state == "locked":
+                        # A locked session is quiet both ways: the browser asks
+                        # again (it resynchronises) once it is unlocked.
+                        continue
+                if isinstance(message, (AnswerQuestion, QuestionAttention)):
                     if isinstance(message, QuestionAttention):
                         actions.set_attention(message)
                     else:
@@ -375,35 +379,23 @@ async def _receive(
                         if refusal is not None:
                             await outbox.send(refusal)
                 elif isinstance(message, NotificationVisibility):
-                    if not await authorized():
-                        return
                     ctx.push_delivery.set_visible(outbox, session_id, message.visible, login=login)
                 elif isinstance(message, ResolveUserNotification):
-                    if not await authorized():
-                        return
                     entry = ctx.hub.source.notifications().get(message.key)
                     if entry is not None and ctx.scope.allows(entry.prefix):
                         await asyncio.to_thread(ctx.hub.source.resolve_notification, entry.key)
                 elif isinstance(message, GetActionView):
-                    if not await authorized():
-                        return
                     await outbox.send(await actions.read_view(message))
                 elif isinstance(message, GetActionState):
-                    if not await authorized():
-                        return
                     if ctx.deps.action_policy.commands.mode != "disabled":
                         actions.last_state = None
                         for update in actions.updates():
                             await outbox.send(update)
                 elif isinstance(message, DismissActions):
-                    if not await authorized():
-                        return
                     dismiss_refusal = actions.dismiss(message)
                     if dismiss_refusal is not None:
                         await outbox.send(dismiss_refusal)
                 elif isinstance(message, (GetBulkActions, RunBulkAction)):
-                    if not await authorized():
-                        return
                     # Menu resolution policy-checks every leaf of every
                     # container: seconds of CPU on a large dashboard, which
                     # must not stall the event loop (every request and socket).
@@ -413,13 +405,9 @@ async def _receive(
                     else:
                         await outbox.send(await run_in_threadpool(actions.bulk_menu, message))
                 elif isinstance(message, OpenAgentSession):
-                    if not await authorized():
-                        return
                     actions.choosing()
                     await outbox.send(await run_in_threadpool(open_agent_session, actions, message))
                 elif isinstance(message, (GetActionMenus, RunMenuItem)):
-                    if not await authorized():
-                        return
                     if isinstance(message, GetActionMenus):
                         menu_result = await run_in_threadpool(actions.menus)
                         # Disabled means no action data, not a list of dead controls.
@@ -428,8 +416,6 @@ async def _receive(
                         actions.choosing()
                         await outbox.send(await run_in_threadpool(actions.run, message))
                 elif isinstance(message, (GetCardSettings, SetCardSettings)):
-                    if not await authorized():
-                        return
                     async with ctx.card_settings_lock:
                         try:
                             if isinstance(message, SetCardSettings):
@@ -479,8 +465,6 @@ async def _receive(
                                 CardSettingsError(message="Card settings unavailable")
                             )
                 elif isinstance(message, ContainerDetailsRequest):
-                    if not await authorized():
-                        return
                     # Only one details panel per connection; a newer query supersedes
                     # the old one without delaying transcript subscribe/unsubscribe.
                     if pending is not None:
@@ -489,8 +473,6 @@ async def _receive(
                             await pending
                     pending = asyncio.create_task(_details(ctx, message, outbox))
                 elif isinstance(message, DraftUpdate):
-                    if not await authorized():
-                        return
                     await drafts.update(message)
                 elif not isinstance(message, ClientAuth):
                     if isinstance(message, Subscribe):
@@ -526,30 +508,26 @@ async def websocket_endpoint(ws: WebSocket) -> None:
     )
     subscriber = ctx.hub.attach()
     outbox = _Outbox(ws)
-    gate = _SessionGate(ws, ctx, token)
-    authorized = gate.alive
-    ctx.card_listeners[outbox] = authorized
-    follows = ConnectionFollows(ctx, outbox.send_quietly, authorized)
+    gate = _SessionGate(ws, ctx, token, outbox, subscriber)
+    ctx.card_listeners[outbox] = gate.alive
+    follows = ConnectionFollows(ctx, outbox.send_quietly, gate.alive)
     actions = BrowserActions(ctx, session.device_name)
     drafts = ConnectionDrafts(ctx, outbox.send_quietly, follows, subscriber)
     # A session that is already locked never gets a data frame: decided before
     # any task can send one.
-    initial = await gate.state()
-    if initial == "gone":
+    if await gate.state() == "gone":
         ctx.card_listeners.pop(outbox, None)
         ctx.hub.detach(subscriber)
         return
-    if initial == "locked":
-        await outbox.set_locked(True)
     tasks = [
-        asyncio.create_task(_push(ctx, subscriber, authorized, outbox, follows, actions, drafts)),
-        asyncio.create_task(_watch_lock(gate, outbox, subscriber, ctx.deps.lock_poll_seconds)),
+        asyncio.create_task(_push(ctx, subscriber, gate, outbox, follows, actions, drafts)),
+        asyncio.create_task(_watch_lock(gate, ctx.deps.lock_poll_seconds)),
         asyncio.create_task(
             _receive(
                 ws,
                 follows,
                 ctx,
-                gate.active,
+                gate,
                 outbox,
                 actions,
                 session.id,
