@@ -353,22 +353,24 @@ def test_card_indicator_colours_follow_gallery_theme_and_profile(logged_in: Page
             )
             card = panel.locator('[data-container^="sample-waiting-"]')
             for label, token in (
-                ("CPU 42%: normal load", "load-ok"),
-                ("Memory 1 GiB: moderate load", "load-mid"),
-                ("Network loose, 2h 13m left", "network"),
-                ("Pull request 42: draft", "pr"),
+                ("CPU 42%: normal load", "--md-indicator-load-ok"),
+                ("Memory 1 GiB: moderate load", "--md-indicator-load-mid"),
+                ("Network loose, 2h 13m left", "--md-indicator-network"),
+                # A pull request takes its state's colour (#200): draft is muted.
+                ("Pull request 42: draft", "--md-on-surface-variant"),
             ):
                 element = card.get_by_label(label, exact=True)
                 color = element.evaluate("el => getComputedStyle(el).color")
                 expected = element.evaluate(
                     "(el, token) => { const p = document.createElement('span'); "
-                    "p.style.color = `var(--md-indicator-${token})`; el.append(p); "
+                    "p.style.color = `var(${token})`; el.append(p); "
                     "const c = getComputedStyle(p).color; p.remove(); return c; }",
                     token,
                 )
-                assert color == expected
                 if theme == "E-ink" or profile == "e-ink":
-                    assert color == "rgb(0, 0, 0)"
+                    assert color == "rgb(0, 0, 0)", label
+                else:
+                    assert color == expected, label
             # Mount letters take the terminal MOUNT column's hues by time left.
             for level in ("short", "hour", "hours", "long", "unbounded"):
                 letter = card.locator(f'.mount-letter[data-level="{level}"]')

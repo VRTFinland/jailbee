@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from typing import TYPE_CHECKING
 
 import pytest
@@ -157,10 +158,21 @@ def test_desktop_side_panel_opens_on_click_lives_in_the_route_and_maximises(
     ).to_be_visible()
     cpu_graph = panel.get_by_role("img", name=re.compile("CPU history"))
     mem_graph = panel.get_by_role("img", name=re.compile("MEM history"))
-    cpu_box, mem_box = cpu_graph.bounding_box(), mem_graph.bounding_box()
-    assert cpu_box and mem_box
-    assert abs(cpu_box["y"] - mem_box["y"]) < 2
-    assert cpu_box["x"] + cpu_box["width"] <= mem_box["x"]
+    # The panel slides in and its plots size themselves after it settles: poll the
+    # layout rather than measuring a frame of the opening animation under load.
+    def side_by_side() -> bool:
+        cpu_box, mem_box = cpu_graph.bounding_box(), mem_graph.bounding_box()
+        return bool(
+            cpu_box
+            and mem_box
+            and abs(cpu_box["y"] - mem_box["y"]) < 2
+            and cpu_box["x"] + cpu_box["width"] <= mem_box["x"]
+        )
+
+    deadline = time.monotonic() + 5
+    while not side_by_side() and time.monotonic() < deadline:
+        page.wait_for_timeout(100)
+    assert side_by_side(), "CPU and MEM plots should sit side by side without overlap"
     # Docked at the right edge, from below the title bar to the page bottom,
     # and the cards keep clear of it.
     expect(panel).to_have_css("transform", "none")

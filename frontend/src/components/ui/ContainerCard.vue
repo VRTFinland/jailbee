@@ -314,6 +314,13 @@ a.pr:hover { text-decoration: underline; }
 .pr[data-pr-state="open"] { color: var(--md-indicator-load-ok); }
 .pr[data-pr-state="draft"] { color: var(--md-on-surface-variant); }
 .pr[data-pr-state="closed"] { color: var(--md-indicator-load-hi); }
+/* E-ink has no greys: a draft PR keeps the indicator ink, like every other state there. */
+@scope ([data-theme="eink"]) to ([data-theme]) {
+    .pr[data-pr-state="draft"] { color: var(--md-indicator-pr); }
+}
+@scope ([data-profile="eink"]) to ([data-profile]) {
+    .pr[data-pr-state="draft"] { color: var(--md-indicator-pr); }
+}
 /* The exception row: compact links into the side panel, each with its tooltip. */
 .exceptions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--md-space-4) var(--md-space-12); margin-top: var(--md-space-8); font-family: var(--md-font-mono); color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; }
 .exception { display: inline-flex; align-items: center; gap: var(--md-space-4); border-radius: var(--md-shape-extra-small); color: inherit; text-decoration: none; }
