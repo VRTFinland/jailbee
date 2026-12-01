@@ -102,6 +102,12 @@ export class SessionLockStore implements LockGate {
 
     /** Ask the server for this session's lock. Throws `Unauthorized` when the session is gone. */
     async refresh(): Promise<void> {
+        if (getToken() === NO_LOGIN_TOKEN) {
+            // Login is off: the server refuses every lock route, so ask nothing.
+            this.state.available = false
+            this.set(null)
+            return
+        }
         const res = await lockRequest("/api/session/lock")
         if (res.status === 401) throw new Unauthorized()
         if (res.status === 409) {

@@ -1,6 +1,6 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 import {flushPromises, mount} from "@vue/test-utils"
-import {clearToken, setToken} from "../api"
+import {clearToken, NO_LOGIN_TOKEN, setToken} from "../api"
 import {sessionLock} from "../sessionLock"
 import ScreenLockSettings from "./ScreenLockSettings.vue"
 
@@ -44,6 +44,16 @@ describe("ScreenLockSettings", () => {
         const wrapper = await mountSection()
 
         expect(wrapper.find("fieldset").exists()).toBe(false)
+    })
+
+    it("asks nothing and shows nothing on a login-off dashboard", async () => {
+        setToken(NO_LOGIN_TOKEN)
+        const mock = serve({})
+
+        const wrapper = await mountSection()
+
+        expect(wrapper.find("fieldset").exists()).toBe(false)
+        expect(mock).not.toHaveBeenCalled()
     })
 
     it("offers a PIN twice and an idle time, ten minutes by default, when off", async () => {

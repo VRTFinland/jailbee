@@ -1,0 +1,109 @@
+"""The session screen lock (#206 ticket 01) through the real server and browser app."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+
+from playwright.sync_api import Page, expect
+
+from tests.web_fakes import snapshot_of
+from tests_e2e.browser_errors import BrowserErrors
+from tests_e2e.flows import log_in_with_pin, open_settings
+from tests_e2e.server import E2EServer
+
+
+def _turn_on_lock(page: Page, pin: str = "2468") -> None:
+    section = page.get_by_role("group", name="Screen lock")
+    section.get_by_label("New PIN").fill(pin)
+    section.get_by_label("Repeat PIN").fill(pin)
+    section.get_by_label("Lock after").select_option("300")
+    section.get_by_role("button", name="Turn on lock").click()
+    expect(section.get_by_text("On · locks after 5 minutes idle")).to_be_visible()
+
+
+def _expect_lock_screen(page: Page) -> None:
+    expect(page.get_by_role("heading", name="JailBee is locked", exact=True)).to_be_visible()
+    expect(page).to_have_url(page.url.split("#")[0] + "#/locked")
+    expect(page.get_by_role("banner")).to_have_count(0)
+    expect(page.get_by_role("button", name="Quick settings")).to_have_count(0)
+
+
+def test_set_pin_lock_now_and_unlock(
+    server: E2EServer, page: Page, browser_errors: BrowserErrors
+) -> None:
+    browser_errors.expect(
+        "console", "Failed to load resource: the server responded with a status of 403", times=1
+    )
+    server.push(snapshot_of())
+    log_in_with_pin(page, server.url, server.pin.current)
+    open_settings(page)
+    _turn_on_lock(page)
+
+    page.get_by_role("group", name="Screen lock").get_by_role("button", name="Lock now").click()
+
+    _expect_lock_screen(page)
+    pin = page.get_by_label("PIN", exact=True)
+    expect(pin).to_have_attribute("type", "password")
+    expect(pin).to_have_attribute("inputmode", "numeric")
+    unlock = page.get_by_role("button", name="Unlock", exact=True)
+    pin.fill("246")
+    expect(unlock).to_be_disabled()
+    pin.fill("1357")
+    unlock.click()
+    expect(page.get_by_role("alert")).to_contain_text("Wrong PIN")
+    _expect_lock_screen(page)
+
+    pin.fill("2468")
+    unlock.click()
+
+    expect(page).to_have_url(server.url + "/#/settings")
+    expect(page.get_by_role("heading", name="Settings", exact=True)).to_be_visible()
+    expect(
+        page.get_by_role("group", name="Screen lock").get_by_text("On · locks after 5 minutes idle")
+    ).to_be_visible()
+
+
+def test_a_reload_while_locked_shows_the_lock_screen_again(server: E2EServer, page: Page) -> None:
+    server.push(snapshot_of())
+    log_in_with_pin(page, server.url, server.pin.current)
+    open_settings(page)
+    _turn_on_lock(page)
+    page.get_by_role("group", name="Screen lock").get_by_role("button", name="Lock now").click()
+    _expect_lock_screen(page)
+
+    page.goto(server.url + "/#/")
+    page.reload()
+
+    _expect_lock_screen(page)
+    page.get_by_label("PIN", exact=True).fill("2468")
+    page.get_by_role("button", name="Unlock", exact=True).click()
+    expect(page).to_have_url(server.url + "/#/")
+    expect(
+        page.get_by_role("banner").get_by_role("heading", name="JailBee", exact=True)
+    ).to_be_visible()
+
+
+def test_log_out_from_the_lock_screen(server: E2EServer, page: Page) -> None:
+    server.push(snapshot_of())
+    log_in_with_pin(page, server.url, server.pin.current)
+    open_settings(page)
+    _turn_on_lock(page)
+    page.get_by_role("group", name="Screen lock").get_by_role("button", name="Lock now").click()
+    _expect_lock_screen(page)
+
+    page.get_by_role("button", name="Log out", exact=True).click()
+
+    expect(page).to_have_url(server.url + "/#/login")
+    expect(page.get_by_role("button", name="Log in", exact=True)).to_be_visible()
+
+
+def test_no_screen_lock_with_login_off(make_server: Callable[..., E2EServer], page: Page) -> None:
+    server = make_server(auth_enabled=False)
+    server.push(snapshot_of())
+    page.goto(server.url)
+    expect(page.get_by_text("No repositories.")).to_be_visible()
+
+    open_settings(page)
+
+    expect(page.get_by_role("group", name="This session")).to_be_visible()
+    expect(page.get_by_role("group", name="Screen lock")).to_have_count(0)
