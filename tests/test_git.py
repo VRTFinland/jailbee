@@ -1397,6 +1397,10 @@ def test_push_to_remote_without_a_terminal_names_the_credential_remedy(
 
     message = str(raised.value)
     assert "git push failed (exit 128)" in message
+    # Exit 128 covers every fatal error, not only a refused credential: the
+    # hint must not claim the credentials are what is missing.
+    assert "If the remote needs credentials" in message
+    assert "cannot ask for credentials" not in message
     assert "terminal prompts are disabled" in message
     assert "gh auth setup-git" in message
     assert "ssh-agent" in message

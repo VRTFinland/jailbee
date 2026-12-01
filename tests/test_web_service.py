@@ -99,15 +99,57 @@ def test_enable_restarts_a_running_unit_whose_file_changed(
     mocker.patch("subprocess.run")
     enable()
     monkeypatch.setenv("PATH", "/new/bin")
-    run = mocker.patch("subprocess.run")
+    run = mocker.patch("subprocess.run", return_value=mocker.Mock(returncode=0))
 
     enable()
 
     assert [c.args[0] for c in run.call_args_list] == [
         ["systemctl", "--user", "daemon-reload"],
+        ["systemctl", "--user", "is-active", "--quiet", WEB_SERVICE],
         ["systemctl", "--user", "enable", "--now", WEB_SERVICE],
         ["systemctl", "--user", "try-restart", WEB_SERVICE],
     ]
+
+
+def test_enable_does_not_restart_a_stopped_unit_that_enable_just_started(
+    web_home: Path, mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A stopped server is started by `enable --now` on the new unit already;
+    restarting it straight after would bounce a server that just came up."""
+    from jailbee.web.service import WEB_SERVICE, enable
+
+    _ = web_home
+    mocker.patch("shutil.which", return_value="/usr/local/bin/jailbee")
+    monkeypatch.setenv("PATH", "/old/bin")
+    mocker.patch("subprocess.run")
+    enable()
+    monkeypatch.setenv("PATH", "/new/bin")
+    run = mocker.patch("subprocess.run", return_value=mocker.Mock(returncode=3))
+
+    enable()
+
+    assert [c.args[0] for c in run.call_args_list] == [
+        ["systemctl", "--user", "daemon-reload"],
+        ["systemctl", "--user", "is-active", "--quiet", WEB_SERVICE],
+        ["systemctl", "--user", "enable", "--now", WEB_SERVICE],
+    ]
+
+
+def test_enable_rejects_a_path_with_a_newline(
+    web_home: Path, mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A newline would end the unit's Environment= line and inject a directive."""
+    from jailbee.web.service import WEB_SERVICE, enable
+
+    monkeypatch.setenv("PATH", "/usr/bin\nExecStartPre=/bin/evil")
+    mocker.patch("shutil.which", return_value="/usr/local/bin/jailbee")
+    run = mocker.patch("subprocess.run")
+
+    with pytest.raises(RuntimeError, match="newline"):
+        enable()
+
+    run.assert_not_called()
+    assert not (web_home / ".config" / "systemd" / "user" / WEB_SERVICE).exists()
 
 
 def test_enable_without_jailbee_on_path_is_an_error(web_home: Path, mocker: MockerFixture) -> None:

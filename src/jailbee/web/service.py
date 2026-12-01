@@ -52,20 +52,33 @@ def enable() -> None:
     jailbee_bin = shutil.which("jailbee")
     if jailbee_bin is None:
         raise RuntimeError("jailbee is not on PATH")
+    path = os.environ.get("PATH", os.defpath)
+    if "\n" in path or "\r" in path:
+        # It would end the unit's Environment= line and start a new directive.
+        raise RuntimeError("PATH contains a newline; it cannot be recorded in the unit")
     units_dir = systemd_user_dir()
     units_dir.mkdir(parents=True, exist_ok=True)
     template = (files("jailbee.templates.systemd") / WEB_SERVICE).read_text()
     rendered = template.replace("{jailbee_bin}", shlex.quote(jailbee_bin)).replace(
-        "{path_env}", _systemd_quoted(f"PATH={os.environ.get('PATH', os.defpath)}")
+        "{path_env}", _systemd_quoted(f"PATH={path}")
     )
     unit = units_dir / WEB_SERVICE
     existed = unit.is_file()
     changed = write_if_changed(unit, rendered)
+    was_running = False
     if changed:
         subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
+        if existed:
+            was_running = (
+                subprocess.run(
+                    ["systemctl", "--user", "is-active", "--quiet", WEB_SERVICE], check=False
+                ).returncode
+                == 0
+            )
     subprocess.run(["systemctl", "--user", "enable", "--now", WEB_SERVICE], check=True)
-    if changed and existed:
-        # `enable --now` leaves a running server on its old unit and environment.
+    if was_running:
+        # `enable --now` leaves a running server on its old unit and environment;
+        # a stopped one it has just started on the new unit.
         subprocess.run(["systemctl", "--user", "try-restart", WEB_SERVICE], check=True)
 
 
