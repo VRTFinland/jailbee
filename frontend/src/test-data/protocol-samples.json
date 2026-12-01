@@ -330,6 +330,15 @@
      "id": "Prune stale containers…",
      "label": "Prune stale containers…",
      "section": "Repository/Maintenance"
+    },
+    {
+     "danger": false,
+     "disabled": true,
+     "icon": "apply",
+     "id": "Apply config…",
+     "label": "Apply config…",
+     "reason": "disabled for remote use: `apply` manages the host itself, which a restricted remote session never does",
+     "section": "Repository/Configure"
     }
    ]
   },

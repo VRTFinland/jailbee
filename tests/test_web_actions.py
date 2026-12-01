@@ -933,7 +933,7 @@ def test_full_policy_repository_menu_contains_maintenance_but_no_host_editors(ex
         receive(ws, "hello")
         send(ws, "get_action_menus")
         menus = receive(ws, "action_menus")
-        labels = {item["label"] for item in flat_items(menus["repositories"]["alpha"])}
+        labels = {item["label"] for item in enabled_items(menus["repositories"]["alpha"])}
         assert {"New container…", "New from PR…", "Prune stale containers…"} <= labels
         assert ("Doctor" in labels) is not excluded
         assert ("Disk usage" in labels) is not excluded
@@ -970,16 +970,16 @@ def test_repository_and_global_menus_are_scoped_filtered_and_fresh():
         menus = receive(ws, "action_menus")
         assert menus["disabled"] is False
         assert set(menus["repositories"]) == {"alpha"}
-        assert [item["label"] for item in menus["repositories"]["alpha"]] == [
-            "New container…",
-            "New from PR…",
-        ]
-        assert [item["label"] for item in menus["global_actions"]] == [
+        # What the allowlist does not name arrives disabled, not hidden.
+        repository = enabled_items(menus["repositories"]["alpha"])
+        assert [item["label"] for item in repository] == ["New container…", "New from PR…"]
+        assert [item["label"] for item in enabled_items(menus["global_actions"])] == [
             "Stop all…",
             "Notifications",
             "Help",
         ]
-        new = menus["repositories"]["alpha"][0]
+        assert "Egress…" in {i["label"] for i in flat_items(menus["repositories"]["alpha"])}
+        new = repository[0]
         assert "argv" not in new
         # Resolve the working directory again, not from the menu's old snapshot.
         updated = snapshot_of(
@@ -994,7 +994,7 @@ def test_repository_and_global_menus_are_scoped_filtered_and_fresh():
         send(ws, "get_action_menus")
         menus = receive(ws, "action_menus")
         resume = next(item for item in menus["global_actions"] if item["label"] == "Resume…")
-        for item in (menus["global_actions"][0], resume):
+        for item in (enabled_items(menus["global_actions"])[0], resume):
             send(ws, "run_menu_item", request_id=item["label"], item_id=item["id"])
             receive(ws, "action_started")
             request = factory.only.runs[-1]
@@ -1393,3 +1393,37 @@ def test_policy_refused_leaf_is_sent_disabled_with_its_reason_and_never_runs(net
         send(ws, "get_bulk_actions", request_id="bulk", targets=["alpha-one"])
         bulk = receive(ws, "bulk_actions")
         assert all("loose" not in a["label"].lower() for a in bulk["actions"])
+
+
+def test_policy_refused_repository_and_global_leaves_are_disabled_with_a_reason_and_never_run():
+    deps = WebDeps(
+        snapshot_source=FakeSourceFactory(initial=snapshot("alpha-one")),
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        action_policy=RemoteWebConfig(commands={"mode": "allowlist", "allow": ["new"]}),
+    )
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")
+        send(ws, "get_action_menus")
+        menus = receive(ws, "action_menus")
+        repository = flat_items(menus["repositories"]["alpha"])
+        new = next(i for i in repository if i["label"] == "New container…")
+        assert "disabled" not in new and "reason" not in new
+        egress = next(i for i in repository if i["label"] == "Egress…")
+        assert egress["disabled"] is True
+        assert egress["reason"].startswith("disabled for remote use: ")
+        stop_all = next(i for i in menus["global_actions"] if i["label"] == "Stop all…")
+        assert stop_all["disabled"] is True
+        assert stop_all["reason"] == "disabled for remote use: Jailbee command is not allowed: stop"
+        # The refused leaves never run, and say why.
+        for refused in (egress, stop_all):
+            send(ws, "run_menu_item", request_id=refused["label"], item_id=refused["id"])
+            rejected = receive(ws, "action_rejected")
+            assert rejected["request_id"] == refused["label"]
+            assert rejected["reason"] == refused["reason"]
+        # A permitted leaf still runs.
+        send(ws, "run_menu_item", request_id="new", item_id=new["id"])
+        receive(ws, "action_started")

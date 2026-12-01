@@ -119,11 +119,17 @@ class RepoExtras:
     prune: Leaf | None
 
 
-def repo_extras(ssh_policy: RemotePolicy | None, *, transport: Transport) -> RepoExtras:
-    """What an actionable repo's menu adds; each entry hidden when its command would be refused."""
+def repo_extras(
+    ssh_policy: RemotePolicy | None, *, transport: Transport, keep_refused: bool = False
+) -> RepoExtras:
+    """What an actionable repo's menu adds; each entry hidden when its command would be refused.
+
+    ``keep_refused`` keeps the refused entries too, for a caller that shows
+    them disabled (the web menus check each leaf itself afterwards).
+    """
 
     def offer(leaf: Leaf, argv: list[str]) -> Leaf | None:
-        return leaf if permitted(argv, ssh_policy, transport=transport) else None
+        return leaf if keep_refused or permitted(argv, ssh_policy, transport=transport) else None
 
     diagnostics = (
         offer(("Doctor", REPO_DOCTOR), doctor_argv()),

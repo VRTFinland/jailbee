@@ -5,7 +5,7 @@ Frontend-agnostic: the terminal menus and the web action menu both read it.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
@@ -15,7 +15,6 @@ from jailbee.dashboard import actions as dact
 from jailbee.dashboard.commands import (
     Transport,
     dashboard_action_argv,
-    permitted,
     refusal_reason,
     remote_unlocks,
 )
@@ -116,9 +115,16 @@ def repository_menu_actions(
     group: RepoGroup, policy: RemotePolicy, *, transport: Transport
 ) -> list[tuple[str, str]]:
     """Command-backed repository leaves, without terminal editors or local pickers."""
+    return repository_actions_and_refusals(group, policy, transport=transport)[0]
+
+
+def repository_actions_and_refusals(
+    group: RepoGroup, policy: RemotePolicy, *, transport: Transport
+) -> tuple[list[tuple[str, str]], list[tuple[str, str, str]]]:
+    """The permitted repository leaves and the refused ``(label, verb, reason)`` ones."""
     if RepoTarget.of(group) is None:
-        return []
-    extras = dact.repo_extras(policy, transport=transport)
+        return [], []
+    extras = dact.repo_extras(policy, transport=transport, keep_refused=True)
     leaves = [
         ("New container…", "new"),
         ("New from PR…", "new-pr"),
@@ -130,11 +136,29 @@ def repository_menu_actions(
     leaves.extend([extras.prune] if extras.prune else [])
     if any(advisory.action == "base_build" for advisory in group.advisories):
         leaves.append(("Build base image…", dact.REPO_BASE_BUILD))
-    return [
-        (label, verb)
-        for label, verb in leaves
-        if permitted(repository_action_argv(verb), policy, transport=transport)
-    ]
+    return _split_refusals(
+        leaves, lambda verb: repository_action_argv(verb), policy, transport=transport
+    )
+
+
+def _split_refusals(
+    leaves: Sequence[tuple[str, str]],
+    argv_of: Callable[[str], list[str] | None],
+    policy: RemotePolicy | None,
+    *,
+    transport: Transport,
+) -> tuple[list[tuple[str, str]], list[tuple[str, str, str]]]:
+    """Split ``leaves`` by the transport's policy; a leaf with no command is permitted."""
+    permitted_leaves: list[tuple[str, str]] = []
+    refused: list[tuple[str, str, str]] = []
+    for label, verb in leaves:
+        argv = argv_of(verb)
+        reason = None if argv is None else refusal_reason(argv, policy, transport=transport)
+        if reason is None:
+            permitted_leaves.append((label, verb))
+        else:
+            refused.append((label, verb, reason))
+    return permitted_leaves, refused
 
 
 # The repository menu's groups: label and member verbs. Each group sits where
@@ -184,6 +208,24 @@ def global_menu_actions(
     resumable_repos: Sequence[str | None] = (),
 ) -> list[tuple[str, str]]:
     """Global leaves, filtered by command policy and snapshot resume candidates."""
+    return global_actions_and_refusals(
+        policy,
+        transport=transport,
+        frontend=frontend,
+        remote=remote,
+        resumable_repos=resumable_repos,
+    )[0]
+
+
+def global_actions_and_refusals(
+    policy: RemotePolicy | None = None,
+    *,
+    transport: Transport = "none",
+    frontend: Literal["terminal", "web"] = "terminal",
+    remote: bool = False,
+    resumable_repos: Sequence[str | None] = (),
+) -> tuple[list[tuple[str, str]], list[tuple[str, str, str]]]:
+    """The permitted global leaves and the refused ``(label, verb, reason)`` ones."""
     from jailbee.remote_ssh.repo_scope import scope_for_session
 
     excluded: set[str] = set()
@@ -205,7 +247,7 @@ def global_menu_actions(
         ("Help", "global-help"),
         ("Quit", "global-quit"),
     ]
-    return [
+    offered = [
         item
         for item in items
         if not (item[1] == "global-resume" and not resumable)
@@ -217,11 +259,8 @@ def global_menu_actions(
                 or not terminal_config_edit_available(remote=remote, transport=transport)
             )
         )
-        and (
-            (argv := global_action_argv(item[1])) is None
-            or permitted(argv, policy, transport=transport)
-        )
     ]
+    return _split_refusals(offered, global_action_argv, policy, transport=transport)
 
 
 _PR_MENU_VERBS = frozenset(
