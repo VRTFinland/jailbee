@@ -19,7 +19,9 @@ pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+from jailbee.config.models_remote import RemoteWebConfig
 from jailbee.db import get_engine
+from jailbee.orchestration.view import GrantView
 from jailbee.web.app import WebDeps, create_app
 from jailbee.web.auth import PinHolder
 from jailbee.web.protocol import PROTOCOL_VERSION
@@ -27,8 +29,11 @@ from tests.web_fakes import (
     FakeClock,
     FakeSourceFactory,
     commands_disabled_web_config,
+    container,
     pin_sequence,
+    repo_group,
     snapshot,
+    snapshot_of,
 )
 
 LOCK_PIN = "2468"
@@ -69,13 +74,19 @@ class Reader:
 
 
 class Rig:
-    def __init__(self, lock_poll_seconds: float = 0.02) -> None:
+    def __init__(
+        self,
+        lock_poll_seconds: float = 0.02,
+        *,
+        factory: FakeSourceFactory | None = None,
+        action_policy: RemoteWebConfig | None = None,
+    ) -> None:
         self.clock = FakeClock()
-        self.factory = FakeSourceFactory(initial=snapshot("a", seq=1))
+        self.factory = factory or FakeSourceFactory(initial=snapshot("a", seq=1))
         pin = PinHolder(generate=pin_sequence())
         self.pin = pin
         deps = WebDeps(
-            action_policy=commands_disabled_web_config(),
+            action_policy=action_policy or commands_disabled_web_config(),
             snapshot_source=self.factory,
             engine=get_engine(),
             clock=self.clock,
@@ -359,3 +370,77 @@ def test_the_outbox_itself_drops_everything_while_locked() -> None:
     types = [json.loads(f)["type"] for f in frames]
     # data, Locked, (dropped, dropped), Unlocked from set_locked, data
     assert types == ["unlocked", "locked", "unlocked", "unlocked"]
+
+
+ACTING_REQUESTS = {
+    "close_agent_session": {
+        "container": "alpha-orch",
+        "session_id": "0f9e8d7c-1234-4abc-9def-0123456789ab",
+    },
+    # a profile save: not held by the one-grant-change-at-a-time guard
+    "edit_orchestration": {"name": "alpha-orch", "edit": {"kind": "save_profile", "name": "keep"}},
+}
+
+
+@pytest.fixture
+def acting() -> Iterator[Rig]:
+    """A rig whose policy lets the closing and grant-editing requests run.
+
+    Its lock watcher never ticks after its first look, so only the receive
+    path's own session check can stop a request.
+    """
+    group = repo_group("alpha", container("alpha-orch", grant=GrantView(4, (), (), False, ())))
+    r = Rig(
+        3600,
+        factory=FakeSourceFactory(initial=snapshot_of(group)),
+        action_policy=RemoteWebConfig(commands={"mode": "full"}, orchestration="ssh"),
+    )
+    yield r
+    r.client.__exit__(None, None, None)
+
+
+def _request(ws: Any, kind: str, request_id: str) -> None:
+    ws.send_text(
+        json.dumps(
+            {"type": kind, "v": PROTOCOL_VERSION, "request_id": request_id, **ACTING_REQUESTS[kind]}
+        )
+    )
+
+
+@pytest.mark.parametrize("kind", sorted(ACTING_REQUESTS))
+@pytest.mark.parametrize("revoked", [False, True])
+def test_closing_or_editing_from_a_locked_or_revoked_socket_runs_nothing(
+    acting: Rig, kind: str, revoked: bool
+) -> None:
+    rig = acting
+    with rig.connect() as ws:
+        reader = open_socket(rig, ws)
+        assert reader.next_type() == "hello"
+        # the request runs from an open socket: the refusal below is the lock's
+        _request(ws, kind, "open")
+        reply = reader.next()
+        while reply["type"] not in {"action_started", "action_rejected"}:
+            reply = reader.next()
+        assert reply["type"] == "action_started", reply
+        runs = len(rig.factory.only.runs)
+        assert runs == 1
+        rig.factory.only.runs.clear()
+
+        if revoked:
+            rig.client.app.state.web.sessions.revoke(rig.token)  # type: ignore[attr-defined]  # test reaches into the app context
+        else:
+            rig.lock()
+        _request(ws, kind, "after")
+        if revoked:
+            closed = reader.next()
+            assert isinstance(closed, WebSocketDisconnect), closed
+            assert closed.code == 4001
+        else:
+            time.sleep(0.3)
+            while True:
+                try:
+                    item = reader.next(timeout=0.1)
+                except AssertionError:
+                    break
+                assert item["type"] not in {"action_started", "action_rejected"}, item
+    assert rig.factory.only.runs == []

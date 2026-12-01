@@ -21,7 +21,11 @@ const editor = ref<OrchestrationEditor | null>(null)
 const error = ref<string | null>(null)
 const loading = ref(false)
 /** The change being sent or run: its label, and its queue entry once started. */
-const pending = ref<{label: string; entry: number | null} | null>(null)
+const pending = ref<{label: string; entry: number | null; slow: boolean} | null>(null)
+/** Counts the edits and releases: a reply of an edit already released is ignored. */
+let editToken = 0
+/** The front-page `seq` seen when the pending edit went slow; a later one releases it. */
+let slowSeq: number | undefined
 const failure = ref<string | null>(null)
 const confirmRevoke = ref(false)
 const confirmReplace = ref<string | null>(null)
@@ -64,8 +68,15 @@ function load(): void {
 function edit(changed: GrantEdit, label: string, fields: string[] = []): void {
     if (!dashboard || pending.value) return
     failure.value = null
-    pending.value = {label, entry: null}
-    void dashboard.editOrchestration(props.name, changed).then(reply => {
+    const token = ++editToken
+    pending.value = {label, entry: null, slow: false}
+    const onSlow = () => {
+        if (token !== editToken || !pending.value) return
+        pending.value.slow = true
+        slowSeq = dashboard.state.view?.seq
+    }
+    void dashboard.editOrchestration(props.name, changed, onSlow).then(reply => {
+        if (token !== editToken) return
         if ('reason' in reply) {
             pending.value = null
             failure.value = reply.reason
@@ -76,6 +87,13 @@ function edit(changed: GrantEdit, label: string, fields: string[] = []): void {
     })
 }
 
+// A slow edit stays pending until its reply; the next front page releases it (the server runs one
+// grant change per container at a time), and the editor is read again by the watch below.
+watch(() => dashboard?.state.view?.seq, seq => {
+    if (!pending.value?.slow || pending.value.entry !== null || seq === slowSeq) return
+    editToken++
+    pending.value = null
+})
 const entry = computed(() => pending.value?.entry == null ? undefined
     : dashboard?.state.actionEntries.find(e => e.entry_id === pending.value!.entry))
 watch(() => entry.value?.finished, finished => {
@@ -157,7 +175,7 @@ function typed(field: string): void { dirty[field] = true }
             <ul v-if="editor.detail.length" class="detail" aria-label="Current grant">
                 <li v-for="(line, index) in editor.detail" :key="index">{{ line }}</li>
             </ul>
-            <p v-if="pending" role="status" class="status">{{ pending.label }}: {{ pending.entry === null ? 'sending…' : 'running…' }}</p>
+            <p v-if="pending" role="status" class="status">{{ pending.label }}: {{ pending.slow && pending.entry === null ? 'still running…' : pending.entry === null ? 'sending…' : 'running…' }}</p>
             <p v-if="failure" role="alert" class="failure">{{ failure }}</p>
             <p v-if="!editor.editable && editor.unavailable" class="note">Grant edits unavailable: {{ editor.unavailable }}</p>
 

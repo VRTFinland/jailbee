@@ -349,8 +349,9 @@ def test_existing_grant_mount_and_autostart_narrowing_remain_independently_permi
             send(ws, "run_menu_item", request_id=label, item_id=item["id"])
             receive(ws, "action_started")
             assert factory.only.runs[-1].argv == argv
+        # Revoke is the narrowing checked below: a second grant change would wait
+        # for the first to settle (`grant_guard`).
         edits = {
-            "revoke": ({"kind": "revoke"}, ["orchestrate", "revoke", "--", "alpha-one"]),
             "save": (
                 {"kind": "save_profile", "name": "lead"},
                 ["orchestrate", "profile", "save", "--", "alpha-one", "lead"],
@@ -721,7 +722,15 @@ def test_dismiss_one_and_clear_finished_are_scoped_policy_checked_and_audited():
             }
         )
         factory.only.push(snapshot("alpha-one", seq=2))
-        assert len(receive(ws, "action_state")["entries"]) == 4
+        listed = receive(ws, "action_state")["entries"]
+        assert len(listed) == 4
+        # the policy check the dismissal makes, sent per entry so a sweep skips it
+        assert {e["entry_id"]: e["dismissable"] for e in listed} == {
+            1: True,
+            2: True,
+            3: True,
+            5: False,
+        }
         for entry_id in (3, 4, 5):
             send(ws, "dismiss_actions", request_id=f"denied-{entry_id}", entry_id=entry_id)
             assert receive(ws, "action_rejected")["request_id"] == f"denied-{entry_id}"
@@ -1427,3 +1436,35 @@ def test_policy_refused_repository_and_global_leaves_are_disabled_with_a_reason_
         # A permitted leaf still runs.
         send(ws, "run_menu_item", request_id="new", item_id=new["id"])
         receive(ws, "action_started")
+
+
+def test_a_policy_refused_leaf_is_not_runnable_and_gets_no_bulk_plan():
+    """A leaf only the web's own check refuses is display-only: never in `available()`.
+
+    With repositories hidden, `git retarget` passes the menu's policy pass but
+    `refusal_reason` (which knows the hidden repositories) refuses it.
+    """
+    deps = WebDeps(
+        snapshot_source=FakeSourceFactory(initial=snapshot("alpha-one")),
+        engine=get_engine(),
+        pin=PinHolder(),
+        auth_enabled=False,
+        allow_unauthenticated_remote=True,
+        repo_scope=RemoteRepoScope(frozenset({"hidden"})),
+        action_policy=RemoteWebConfig(commands={"mode": "full"}),
+    )
+    from jailbee.web.actions import BrowserActions
+
+    with TestClient(create_app(deps)) as client, client.websocket_connect("/api/ws") as ws:
+        send(ws, "auth", token="")
+        receive(ws, "hello")  # the socket holds the hub's source
+        ctx = client.app.state.web  # type: ignore[attr-defined]  # test reaches into the app context
+        actions = BrowserActions(ctx, "Desktop")
+        _, refused = actions.container_leaves()
+        assert ("git retarget", "unavailable while repositories are hidden from this session") in {
+            (verb, reason) for _, verb, reason in refused["alpha-one"]
+        }
+        available = {verb for _, verb in actions.available()["alpha-one"]}
+        assert "git retarget" not in available and "restart" in available
+        plans = {plan.verb for plan in actions.bulk_plans(["alpha-one"])}
+        assert "restart" in plans and plans <= available

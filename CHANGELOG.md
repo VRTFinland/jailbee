@@ -31,8 +31,10 @@ before editing `## Unreleased`.
   defaults or a profile, children limit, operations, loose, mounts, egress,
   default runner, publish rights and rate, save as profile, adopt, release,
   revoke). Each change runs the terminal editor's `jailbee orchestrate …`
-  command as a shared queue entry; a right beyond what the web session may
-  grant itself is not offered and is refused, while narrowing is always allowed.
+  command as a shared queue entry, one grant change per orchestrator at a time
+  across tabs, so quick edits never undo each other; a right beyond what the web
+  session may grant itself is not offered and is refused, while narrowing is
+  always allowed.
 - Web dashboard layout and reading view
   ([#207](https://github.com/VRTFinland/jailbee/issues/207)): the host status
   is a compact icon row in the sticky header of every view, or a thin strip
@@ -123,7 +125,8 @@ before editing `## Unreleased`.
   and the refusal; not running work, a waiting agent or unanswered questions).
   Dismissing, from a row or from the output dialog, hides the item at once and
   restores it with an error if the server refuses, does not confirm or the
-  connection is down. Clear finished removes the swept rows at once, and a short
+  connection is down. Clear finished removes the swept rows at once (skipping
+  entries the web policy may not dismiss), and a short
   notice counts the rows that stayed because they need an answer. The title counts every
   listed row but running actions, so nothing is counted that the list cannot
   show or clear. A destroyed container's unanswered question set no longer

@@ -4,16 +4,25 @@ The browser draws `orchestration_editor.editor_view` as a dialog and sends one
 `EditOrchestration` per change. The change becomes the terminal editor's own
 `jailbee orchestrate ...` command (`orchestration_editor.edit_argv`, which
 refuses a widening past the web's remote bound), run through the state service
-runner like any web action, so both dashboards see its entry and notice.
+runner like any web action, so both dashboards see its entry and notice. A
+change that alters the grant waits for the previous one to settle
+(`grant_guard`), since its command replaces whole lists computed from the
+gathered grant.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, get_args
 
 from pydantic import ValidationError
 
-from jailbee.dashboard.orchestration_editor import GrantEdit, GrantEditError, edit_argv, editor_view
+from jailbee.dashboard.orchestration_editor import (
+    EditKind,
+    GrantEdit,
+    GrantEditError,
+    edit_argv,
+    editor_view,
+)
 from jailbee.remote_ssh.router import RouteError
 
 if TYPE_CHECKING:
@@ -23,6 +32,9 @@ if TYPE_CHECKING:
     from jailbee.web.protocol import ActionRejected, ActionStarted, EditOrchestration
 
 UNAVAILABLE = "Orchestration is not available for this container"
+# The edits that change the grant itself; the rest (a saved profile, an adopted
+# or released child) leave it as it is and need no wait for the next gather.
+GRANT_CHANGES = frozenset(set(get_args(EditKind)) - {"save_profile", "adopt", "release"})
 
 
 def _target(actions: BrowserActions, name: str | None) -> tuple[RepoGroup, ContainerInfo]:
@@ -60,8 +72,26 @@ def edit_orchestration(
         except ValidationError as exc:
             raise ValueError("Malformed orchestration change") from exc
         argv = edit_argv(group, info, edit, actions.ctx.deps.action_policy.policy, transport="web")
-        return actions.start_command(
-            message.request_id, argv, target=info.name, root=group.repo_root, prefix=group.prefix
-        )
+        if edit.kind not in GRANT_CHANGES:
+            return actions.start_command(
+                message.request_id,
+                argv,
+                target=info.name,
+                root=group.repo_root,
+                prefix=group.prefix,
+            )
+        source = actions.ctx.hub.source
+        with actions.ctx.grant_edits.claim(
+            info.name, info.grant, source.action_entries(), source.action_rejection
+        ) as started:
+            reply = actions.start_command(
+                message.request_id,
+                argv,
+                target=info.name,
+                root=group.repo_root,
+                prefix=group.prefix,
+            )
+            started(reply.entry_id)
+        return reply
     except (GrantEditError, ValueError, RouteError, RuntimeError, OSError) as exc:
         return actions.refused(message.request_id, exc)

@@ -19,6 +19,7 @@ from jailbee.config.models_remote import (
 from jailbee.web.auth import Clock, PinHolder, RateLimiter, SessionStore, utcnow
 from jailbee.web.auth_admin import TotpVerifier
 from jailbee.web.fido2_auth import Fido2Auth
+from jailbee.web.grant_guard import GrantEditGuard
 from jailbee.web.notification_settings import NotificationSettingsStore
 from jailbee.web.push_delivery import PushDelivery
 from jailbee.web.push_keys import VapidKeys, default_key_path
@@ -127,6 +128,8 @@ class WebContext:
     totp: TotpVerifier = field(init=False)
     fido2: Fido2Auth = field(init=False)
     hub: StateHub = field(init=False)
+    grant_edits: GrantEditGuard = field(init=False)
+    """The web orchestration editor's grant changes in flight, shared by every tab."""
     repo_sessions: RepoSessions = field(init=False)
     render_cache: RenderCache = field(init=False)
     follows: TranscriptFollows = field(init=False)
@@ -207,6 +210,7 @@ class WebContext:
         self.push_subscriptions = PushSubscriptionStore(self.deps.engine)
         self.push_delivery = PushDelivery(self, self.deps.push_send)
         self.limiter = RateLimiter(self.deps.monotonic)
+        self.grant_edits = GrantEditGuard(self.deps.monotonic)
         self.totp = TotpVerifier(self.deps.engine, self.deps.clock)
         self.fido2 = self.deps.fido2 or Fido2Auth(
             self.deps.engine, clock=self.deps.clock, monotonic=self.deps.monotonic

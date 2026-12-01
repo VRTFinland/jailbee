@@ -400,12 +400,14 @@ All, Running, Questions and Failed. Each row has one three-dot actions menu:
 origin device and Dismiss, and **Open** goes to a notice's session or container.
 Beside the menu a separate **×** dismisses the row. Only a dismissable row has
 one: a finished action entry (also a failed one), the refusal and a one-shot
-notice, but not running work, an unanswered question or an agent that is still
-waiting, whose menu keeps its place. Dismissing is instant, from a row or from
+notice, but not running work, an unanswered question, an agent that is still
+waiting, or an entry the web policy may not dismiss (an action a terminal
+dashboard started that `remote.web` would not let the web run, such as
+`net loose` with `network` off), whose menu keeps its place. Dismissing is instant, from a row or from
 the output dialog: the entry disappears at once and comes back with an error
 if the server refuses or the connection is down; other open dashboards clear it
 when the server confirms. The sweep
-button clears finished entries together, at once: the swept rows disappear
+button clears the finished entries it may dismiss together, at once: the swept rows disappear
 without waiting for the server, and a stale update does not bring them back.
 Rows that need an answer (a question, a waiting agent) stay, and a short notice
 says how many, e.g. "2 notifications need an answer and stayed." The list also holds every unresolved
@@ -439,7 +441,12 @@ comment edits, the hourly rate), re-applying a profile, **Save as profile**,
 **Adopt container**, **Release child** and **Revoke** (after a confirmation).
 Each change runs the same `jailbee orchestrate …` command the terminal editor
 runs, as an entry in the shared action queue, so the terminal dashboard sees it
-and its notice; one change runs at a time. The server checks each change against
+and its notice. One change runs at a time per orchestrator, across every
+browser tab: the server refuses the next grant change while the previous one
+runs, and after it succeeded until the dashboard has gathered the new grant (at
+most 15 seconds), so two quick edits never undo each other. A change that takes
+longer than a few seconds to start shows as still running, not refused. The
+server checks each change against
 `remote.web`: a right that would widen the grant past the web session's own
 unlocks (loose and egress need `network`, a mount kind needs `mounts`, a publish
 right or a higher rate needs the session to be able to publish it by hand) is
