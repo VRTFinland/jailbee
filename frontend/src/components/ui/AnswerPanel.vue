@@ -88,14 +88,14 @@ async function toggleNote() {
     noteOpen.value = !noteOpen.value
     if (noteOpen.value) {
         await nextTick()
-        focusUnlessCoarseText(content.value?.querySelector<HTMLTextAreaElement>('textarea.ui-input-auto-grow'))
+        focusUnlessCoarseText(content.value?.querySelector<HTMLTextAreaElement>('textarea[data-answer-note]'))
     }
 }
 async function chooseOther() {
     updateAnswer(step.value, 'value', '', true)
     noteOpen.value = true
     await nextTick()
-    focusUnlessCoarseText(content.value?.querySelector<HTMLTextAreaElement>('textarea.ui-input-auto-grow'))
+    focusUnlessCoarseText(content.value?.querySelector<HTMLTextAreaElement>('textarea[data-answer-note]'))
 }
 const preview = computed(() => buildAnswerMessage(props.set, answers.value))
 const root = ref<HTMLElement>()
@@ -136,7 +136,7 @@ function answerKey(event: KeyboardEvent) {
     const textField = target.matches('textarea, input:not([type=radio]), select, [contenteditable=true]')
     if (event.key === 'Escape') {
         event.preventDefault()
-        if (textField && question.value && target.tagName !== 'TEXTAREA') void focusAnswer()
+        if (textField && question.value && (target.tagName !== 'TEXTAREA' || target.hasAttribute('data-answer-note'))) void focusAnswer()
         else if (textField && question.value && (question.value.options.length || question.value.recommendation === 'yes')) void focusAnswer()
         else if (textField) root.value?.focus()
         else root.value?.querySelector<HTMLElement>('[aria-label="Hide composer"]')?.click()
@@ -191,7 +191,7 @@ function answerKey(event: KeyboardEvent) {
                     <label class="option"><input :checked="isOther" type="radio" value="other" :disabled="busy" :name="radioName(question)" @change="chooseOther"> <span>Other</span></label>
                 </fieldset>
                 <Field v-if="!question.options.length && !yesOnly" :model-value="answers[step].value" label="Answer" multiline placeholder="Enter for next step; Shift+Enter for a new line" enterkeyhint="next" :disabled="busy" @update:model-value="updateAnswer(step, 'value', $event)" />
-                <Field v-if="noteOpen" multiline auto-grow :model-value="isOther ? answers[step].value : answers[step].note" :label="isOther ? 'Other answer' : 'Optional note'" :placeholder="isOther && question.options.length ? 'Free text; a lone letter counts as that option' : undefined" :disabled="busy" @update:model-value="updateAnswer(step, isOther ? 'value' : 'note', $event)" />
+                <Field v-if="noteOpen" multiline auto-grow data-answer-note :model-value="isOther ? answers[step].value : answers[step].note" :label="isOther ? 'Other answer' : 'Optional note'" :placeholder="isOther && question.options.length ? 'Free text; a lone letter counts as that option' : undefined" :disabled="busy" @update:model-value="updateAnswer(step, isOther ? 'value' : 'note', $event)" />
             </template>
         </div>
             <footer>
