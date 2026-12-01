@@ -10,6 +10,7 @@ import {compactNumber, contextLabel, contextPercent} from "./context"
 import ContainerActions from "../ContainerActions.vue"
 import ListRow from "./ListRow.vue"
 import Icon from "./Icon.vue"
+import MetricPopover from "./MetricPopover.vue"
 import StatusChip from "./StatusChip.vue"
 import SessionPill from "./SessionPill.vue"
 import {fitPills, narrowCard, sessionLabel, sessionsTooltip} from "./pillFit"
@@ -70,7 +71,7 @@ function beginPress(event: PointerEvent) {
     suppressClick = false
     if (!props.selectionEnabled || event.button !== 0) return
     const target = event.target as HTMLElement
-    if (target.closest('button, input, a') && !target.closest('.list-row-link')) return
+    if (target.closest('button, input, a, [data-metric-trigger]') && !target.closest('.list-row-link')) return
     cancelPress()
     pressStart = {x: event.clientX, y: event.clientY}
     pressTimer = setTimeout(() => {
@@ -225,8 +226,8 @@ function bytes(value: number | null): string {
                     </template>
                     <span v-else-if="slot.name === 'tokens'" class="metric" :aria-label="`Fresh tokens ${row.card.fresh_tokens}`">{{ compactNumber(row.card.fresh_tokens!) }} tok</span>
                     <template v-else-if="slot.name === 'resources'">
-                        <span v-if="shows('cpu')" class="metric" :data-load="row.card.cpu.load_level" :aria-label="`CPU ${row.card.cpu.percent === null ? 'unknown' : `${row.card.cpu.percent}%`}: ${cpuLoad}`"><Icon name="cpu" size="small" />{{ row.card.cpu.percent === null ? '?' : `${Math.round(row.card.cpu.percent)}%` }}<span class="load-word">{{ cpuLoad }}</span></span>
-                        <span v-if="shows('memory')" class="metric" :data-load="row.card.memory.load_level" :aria-label="`Memory ${bytes(row.card.memory.used_bytes)}: ${memoryLoad}`"><Icon name="memory" size="small" />{{ bytes(row.card.memory.used_bytes) }}<span class="load-word">{{ memoryLoad }}</span></span>
+                        <span v-if="shows('cpu')" class="metric" :data-load="row.card.cpu.load_level" :aria-label="`CPU ${row.card.cpu.percent === null ? 'unknown' : `${row.card.cpu.percent}%`}: ${cpuLoad}`"><MetricPopover metric="cpu" :history="row.card.history ?? []" :percent="row.card.cpu.percent" :limit-cores="row.card.cpu.limit_cores"><Icon name="cpu" size="small" />{{ row.card.cpu.percent === null ? '?' : `${Math.round(row.card.cpu.percent)}%` }}</MetricPopover><span class="load-word">{{ cpuLoad }}</span></span>
+                        <span v-if="shows('memory')" class="metric" :data-load="row.card.memory.load_level" :aria-label="`Memory ${bytes(row.card.memory.used_bytes)}: ${memoryLoad}`"><MetricPopover metric="memory" :history="row.card.history ?? []" :used-bytes="row.card.memory.used_bytes" :limit-bytes="row.card.memory.limit_bytes"><Icon name="memory" size="small" />{{ bytes(row.card.memory.used_bytes) }}</MetricPopover><span class="load-word">{{ memoryLoad }}</span></span>
                     </template>
                     <span v-else-if="slot.name === 'sync' && sync" class="metric sync" :data-sync="sync.kind ?? undefined" :data-fallback="sync.fallback || undefined" :title="sync.ref ?? undefined" :aria-label="syncLabel(sync)"><template v-if="sync.kind"><Icon :name="SYNC_ICONS[sync.kind]" size="small" /><span v-if="sync.fallback" class="sync-fallback">?</span></template><span class="git-ahead">↑{{ sync.ahead ?? '?' }}</span> <span class="git-behind">↓{{ sync.behind ?? '?' }}</span><span v-if="sync.diff" class="git-diff">{{ sync.diff === 'clean' ? '✓' : sync.diff }}</span></span>
                     <template v-else-if="slot.name === 'attention'">

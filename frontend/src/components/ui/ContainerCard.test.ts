@@ -748,3 +748,19 @@ describe("Session pills on the title row (protocol samples)", () => {
         expect(card.findComponent({name: "ResourceSparkline"}).exists()).toBe(false)
     })
 })
+
+describe("Container card metric popovers", () => {
+    const withHistory: ContainerRow = {...row, card: {...row.card!, cpu: {percent: 40, limit_cores: 2, load_level: "ok"}, memory: {used_bytes: 1048576 * 200, limit_bytes: 1048576 * 1024, load_level: "ok"},
+        history: [{at: "2026-12-01T10:00:00Z", cpu_percent: 10, memory_bytes: 1048576 * 100}, {at: "2026-12-01T10:00:30Z", cpu_percent: 40, memory_bytes: 1048576 * 200}]}}
+    it("opens a popover for just the focused metric from the card's own history", async () => {
+        const wrapper = render(withHistory)
+        const triggers = wrapper.findAll("[data-metric-trigger]")
+        expect(triggers).toHaveLength(2)
+        await triggers[1].trigger("focus")
+        const pop = document.querySelector("[data-metric-popover]")!
+        expect(pop.getAttribute("data-metric-popover")).toBe("memory")
+        expect(pop.textContent).toContain("MEM")
+        expect(pop.textContent).not.toContain("CPU")
+        wrapper.unmount()
+    })
+})
