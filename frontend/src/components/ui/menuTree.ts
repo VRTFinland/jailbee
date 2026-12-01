@@ -112,3 +112,17 @@ export function menuRows(entries: MenuEntry[]): FlatMenuRow[] {
     walk(entries, false)
     return rows
 }
+
+const LIFECYCLE_ICONS = new Set(["start", "restart", "stop", "destroy"])
+
+/**
+ * What a container's status chip opens (#208): its Lifecycle group's leaves, plus
+ * any lifecycle leaf the terminal's tree keeps at the top level (the contextual
+ * Start of a stopped container, or a lone Destroy, where no group is made).
+ * Empty when the menu has none, e.g. every command is disabled.
+ */
+export function lifecycleEntries(items: readonly ActionMenuEntry[]): MenuItem[] {
+    const group = items.find((entry): entry is ActionMenuGroup => isGroup(entry) && entry.label === "Lifecycle")
+    const top = items.filter((entry): entry is ActionMenuItem => !isGroup(entry) && entry.icon !== undefined && LIFECYCLE_ICONS.has(entry.icon))
+    return [...top, ...(group?.items ?? [])].map(leafEntry)
+}

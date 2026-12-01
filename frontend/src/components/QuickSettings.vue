@@ -110,15 +110,16 @@ function containerAction(id: string) {
     else if (item.view === 'orchestration') orchestrationOpen.value = true
     else if (!openView(props.container!, item) && !dashboard.state.actionsDisabled) dashboard.runMenuItem(item.id)
 }
-const globalItems = computed(() => dashboard && !dashboard.state.actionsDisabled ? dashboard.state.globalActions ?? [] : [])
-// "Containers" and "Settings" are the global menu's server sections that hold
+// The System group (Stop all, Resume) belongs to the front page only.
+const globalItems = computed(() => dashboard && !dashboard.state.actionsDisabled ? (dashboard.state.globalActions ?? []).filter(item => props.context === "containers" || item.section !== SYSTEM_SECTION.path) : [])
+// "System" and "Settings" are the global menu's server sections that hold
 // local rows too; described here as well so those rows keep their groups
 // before the first menus message (or when commands are disabled).
-const CONTAINERS_SECTION: MenuSection = {path: "Containers", label: "Containers", icon: "stop-all", kind: "group"}
+const SYSTEM_SECTION: MenuSection = {path: "System", label: "System", icon: "stop-all", kind: "group"}
 const SETTINGS_SECTION: MenuSection = {path: "Settings", label: "", icon: "settings", kind: "group"}
 const sections = computed(() => {
     const known = dashboard?.state.menuSections ?? []
-    return [...known, ...[CONTAINERS_SECTION, SETTINGS_SECTION].filter(local => !known.some(section => section.path === local.path))]
+    return [...known, ...[SYSTEM_SECTION, SETTINGS_SECTION].filter(local => !known.some(section => section.path === local.path))]
 })
 // Panel rows that are not server items: their values cannot collide with the
 // server's opaque ids (URL-safe tokens never contain ":").
@@ -131,7 +132,7 @@ function withLocalIcons(entries: MenuEntry[]): MenuEntry[] {
     return entries.map(entry => entry.kind === "group" || entry.kind === "submenu" ? {...entry, items: withLocalIcons(entry.items)}
         : Object.hasOwn(localIcons.value, entry.value) ? {...entry, icon: localIcons.value[entry.value]} : entry)
 }
-// The dashboard's global menu: Containers (the filter, then the server's
+// The dashboard's global menu: System (the filter, then the server's
 // all-container actions), the views, then the settings group with Settings and
 // Keyboard shortcuts placed before Help.
 const dashboardRows = computed(() => {
@@ -139,7 +140,7 @@ const dashboardRows = computed(() => {
     const items = [...globalItems.value]
     const help = items.findIndex(item => item.view === "help")
     items.splice(help < 0 ? items.length : help, 0, local(LOCAL_SETTINGS, "Settings", SETTINGS_SECTION.path), local(LOCAL_SHORTCUTS, "Keyboard shortcuts", SETTINGS_SECTION.path))
-    if (props.context === "containers") items.unshift(local(LOCAL_FILTER, `Show: ${currentFilter.value.label}`, CONTAINERS_SECTION.path))
+    if (props.context === "containers") items.unshift(local(LOCAL_FILTER, `Show: ${currentFilter.value.label}`, SYSTEM_SECTION.path))
     return menuRows(withLocalIcons(actionMenuEntries(items, sections.value)))
 })
 const localAttrs = {[LOCAL_FILTER]: {"data-action": "filter"}, [LOCAL_SETTINGS]: {class: "settings-action"}}

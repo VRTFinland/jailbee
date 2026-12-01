@@ -1,7 +1,7 @@
 import {describe, expect, it} from "vitest"
 import {ICON_PATHS} from "./material-symbols/paths"
 import MENU_ICONS from "./menu-icons.json"
-import {actionMenuEntries, flatMenuItems, menuIcon, menuRows, type MenuEntry, type MenuSection} from "./menuTree"
+import {actionMenuEntries, flatMenuItems, lifecycleEntries, menuIcon, menuRows, type MenuEntry, type MenuSection} from "./menuTree"
 import type {ActionMenuItem} from "../../protocol"
 
 const item = (id: string, section: string, icon?: string, danger = false): ActionMenuItem =>
@@ -154,5 +154,22 @@ describe("menuRows", () => {
     it("puts a divider before a row that follows a group, and none before the first row", () => {
         const tree: MenuEntry[] = [{value: "first", label: "First"}, {kind: "group", heading: "G", items: [{value: "g", label: "In"}]}, {value: "after", label: "After"}]
         expect(menuRows(tree).map(row => [row.label, row.divider])).toEqual([["First", false], ["G", true], ["In", false], ["After", true]])
+    })
+})
+
+describe("lifecycleEntries", () => {
+    const leaf = (id: string, icon?: string): ActionMenuItem => ({id, label: id, section: "", danger: false, ...(icon ? {icon} : {})})
+
+    it("lists the contextual Start first, then the Lifecycle group's leaves", () => {
+        const entries = lifecycleEntries([leaf("sessions"), leaf("start", "start"), {label: "Network", items: [leaf("strict", "network")]}, {label: "Lifecycle", icon: "lifecycle", items: [leaf("restart-with", "restart"), leaf("destroy", "destroy")]}])
+        expect(entries.map(entry => entry.value)).toEqual(["start", "restart-with", "destroy"])
+    })
+
+    it("offers a lone ungrouped lifecycle leaf and ignores other leaves", () => {
+        expect(lifecycleEntries([leaf("sessions"), leaf("destroy", "destroy")]).map(entry => entry.value)).toEqual(["destroy"])
+    })
+
+    it("is empty when the menu has no lifecycle leaf", () => {
+        expect(lifecycleEntries([leaf("sessions"), {label: "Network", items: [leaf("strict", "network")]}])).toEqual([])
     })
 })
