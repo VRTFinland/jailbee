@@ -97,7 +97,9 @@ from jailbee.update_check import UpdateNotice
 # 66 adds AgentActivity.model, SessionMark.model and .cache_ttl_seconds (prompt-cache
 #    state) and the cache_cooling user notification type. (The #200 branch numbered
 #    these 64-65 before it met 64-65 above.)
-PROTOCOL = 66
+# 67 adds AgentActivity.cache_write_ttl_seconds and SessionMark.cache_write_ttl_seconds
+#    (the prompt-cache TTL the transcript recorded).
+PROTOCOL = 67
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024

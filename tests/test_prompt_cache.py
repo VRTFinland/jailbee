@@ -37,3 +37,39 @@ def test_a_busy_session_has_no_cache_state() -> None:
     waiting = session_cache(SessionMark("waiting", old, last_event_at=old), now)
     assert waiting is not None
     assert waiting.state == "cold"
+
+
+def test_the_ttl_recorded_in_the_transcript_beats_the_model_rules() -> None:
+    from jailbee.agent_status import AgentSummary
+    from jailbee.dashboard.model import ContainerInfo, RepoGroup
+    from jailbee.dashboard.prompt_cache import annotate_cache_ttl
+    from jailbee.global_config import PromptCacheTtl
+
+    marks = (
+        SessionMark("idle", model="claude-opus-4-5", cache_write_ttl_seconds=3600.0),
+        SessionMark("idle", model="claude-opus-4-5", cache_write_ttl_seconds=300.0),
+        SessionMark("idle", model="claude-opus-4-5"),
+        SessionMark("idle", model="gpt-5"),
+        SessionMark("idle", model="claude-haiku-4-5", cache_write_ttl_seconds=3600.0),
+    )
+    info = ContainerInfo("x", "Running", "strict", None, None, repo="a")
+    info.agent_status = (AgentSummary("claude", "idle", None, None, 5, sessions=marks),)
+    rules = [PromptCacheTtl(match="claude-opus-*", minutes=10)]
+
+    annotate_cache_ttl([RepoGroup("a", "/a", None, [info])], rules)
+
+    (summary,) = info.agent_status
+    # Recorded 1h and 5m win; no record falls back to the config row, then the built-ins.
+    assert [m.cache_ttl_seconds for m in summary.sessions] == [3600, 300, 600, 1800, 3600]
+
+
+def test_a_one_hour_session_stays_warm_for_the_hour() -> None:
+    now = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
+    event = now - timedelta(minutes=30)
+    mark = SessionMark("idle", event, last_event_at=event, cache_ttl_seconds=3600.0)
+    warm = session_cache(mark, now)
+    assert warm is not None and warm.state == "warm"
+    cooling = session_cache(mark, now + timedelta(minutes=20))
+    assert cooling is not None and cooling.state == "cooling"
+    cold = session_cache(mark, now + timedelta(minutes=30))
+    assert cold is not None and cold.state == "cold"
