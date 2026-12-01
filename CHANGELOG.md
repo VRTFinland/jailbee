@@ -20,65 +20,24 @@ before editing `## Unreleased`.
   disconnected stays in the browser and is sent on reconnect, unless another
   device changed or cleared the draft meanwhile
   ([#202](https://github.com/VRTFinland/jailbee/issues/202)).
-
+- Both dashboards show each waiting or idle agent session's prompt-cache
+  state: nothing while warm, an amber ⧗ once 80 % of the model's cache TTL has
+  passed since the session's last real transcript event (answer soon), a dim
+  blue ❆ once it has all passed (the cache is lost). The terminal dashboard's AI
+  column draws the marker after the session's age; the web dashboard shows it
+  on the session pill, with the exact age and the session's model in its
+  tooltip and the side panel. The TTL per model is set with
+  `dashboard.prompt_cache_ttl` in `global.yaml` (`{match, minutes}` rows, first
+  match wins; built-in `claude-*` 5 min, `gpt-*` and `o[0-9]*` 30 min, else 5),
+  read when the state service starts
+  ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
 - A `cache_cooling` notification type, off by default and toggled with the other
   types in the web and terminal notification settings. It fires once per cooling
   episode when a waiting or idle session's prompt cache turns cooling, and
-  resolves itself when the session continues or the cache goes cold.
-- Web dashboard cards show one pill per agent session on the title row, in
-  urgency order, each with the terminal dashboard's glyph and colour (◆ waiting,
-  ● busy, ◐ shell, ○ idle — bright when recently idle — ✖ error) and its age;
-  the state word is in the pill's tooltip. The title row stays on one line: a
-  long container name is cut with an ellipsis (full name in its tooltip) and
-  the menu never wraps away. The duplicate status chips and the CPU sparkline
-  are gone from the card, and the container's phase (stopped, booting, …) shows
-  only when it is not running. When the pills would take more than half of
-  the title row, the most urgent stay and the rest fold into a focusable "+N"
-  chip whose tooltip lists every session with its state and age; on a phone,
-  or on a card narrower than 300 px, the card always shows one pill plus "+N",
-  and the fit follows resizing
+  clears when the session continues or the cache goes cold. In the web
+  dashboard's notification list it shows only when enabled, as a dismissable
+  hint that never counts in the tab title
   ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
-- Web dashboard: container details open in a side panel instead of a hover
-  popup. Clicking a card opens the panel docked at the right, full page height,
-  with the cards moved out from under it; nothing opens on hover any more. The
-  open panel is in the address, so a reload or link reopens it and Back closes
-  it, and its header opens the container view. On a phone it is a bottom sheet.
-  Clicking a session pill opens that agent session, and "+N" offers a picker of
-  the folded sessions. The status ring before the card's name is gone
-  ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
-- Web dashboard: the card list fills the page width with as many columns as
-  fit (300 px at least, no column cap; one on a phone), and the orchestrator's
-  card has an accent border and the ⎈ glyph before its name while its
-  children's cards stay neutral
-  ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
-- Web dashboard cards always show a container's pull request as `#N`, linked
-  to the pull request on GitHub and coloured by state (open, draft, merged,
-  closed), whatever the card settings are
-  ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
-- Web dashboard cards show an exception row when a container deviates from
-  its baseline: a globe and the time left for a loose network (∞ with no
-  expiry), the terminal dashboard's mount letters (dim when off, coloured by
-  time left, red with no expiry, each with its own tooltip such as "docs —
-  attached, 42 min left") and a shield with the count of extra egress entries
-  (listed in its tooltip). Tapping an item opens the side panel at its
-  section, which lists the network mode, every mount and every egress entry in
-  full. The loose network no longer repeats in the card's attention slot
-  ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
-- Web dashboard: the front page shows a host bar like the terminal
-  dashboard's: Mem, Swap (left out on a host without swap), load average with
-  the CPU count, storage pools and the `/` disk, coloured ok, warn or crit with
-  the terminal's thresholds, and collapsed to percentages on a phone
-  ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
-- Both dashboards show each waiting or idle agent session's prompt-cache
-  state: nothing while warm, an amber ⧗ once 80 % of the model's cache TTL has passed since the
-  session's last real transcript event (answer soon), a dim blue ❆ once it has
-  all passed (the cache is lost). The web pill tooltip and the side panel give
-  the exact age and the session's model; the terminal dashboard's AI column
-  draws the same marker. The TTL per model is set with
-  `dashboard.prompt_cache_ttl` in `global.yaml` (`{match, minutes}` rows, first
-  match wins; built-in `claude-*` 5 min, `gpt-*` and `o[0-9]*` 30 min, else 5)
-  ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
-
 - The web dashboard's container action menus (card, container page and the
   session view's Container submenu) group Autostart, Git, PR, Lifecycle (Restart, Stop, Destroy) and Network
   actions into submenus the way the terminal dashboard does, and repository
@@ -87,7 +46,7 @@ before editing `## Unreleased`.
   starts with a **Container** submenu holding those actions, instead of a
   separate container actions button. With this and the container page's New
   session and Resume requests, the browser and server speak protocol version
-  31 (with the shared drafts above) and ship together. A command that asks for
+  32 (with the shared drafts and the container cards) and ship together. A command that asks for
   a value with suggestions shows them in a searchable list, and when the
   command requires one of them (`git retarget`'s base branch) only a
   suggestion can be answered; the prompt channel
@@ -183,7 +142,7 @@ before editing `## Unreleased`.
 - Web container cards and details show Claude context sizes and window fullness,
   with warnings for large contexts. Details add a ten-minute agent-state timeline,
   fresh-token rate plot and live-session token totals including subagents, with
-  cache reads counted separately. Card and Popup fields have independent defaults;
+  cache reads counted separately. Card and Panel fields have independent defaults;
   new fields receive those defaults without overriding existing choices
   ([#178](https://github.com/VRTFinland/jailbee/issues/178)).
 - The web transcript reader shows live agent state and a title-bar down arrow
@@ -195,27 +154,48 @@ before editing `## Unreleased`.
   Terminal replies end earlier question sets, and the last answer step guides
   users back to missing answers
   ([#177](https://github.com/VRTFinland/jailbee/issues/177)).
-- The web dashboard front page has compact container cards with agent-state
-  rings with full-size tap targets, per-session state icons, activity age,
-  side-by-side CPU/memory mini histories and load-coloured values, distinct git,
-  PR and network indicators, conditional inbox badges and warnings. Card bodies
-  stay neutral; e-ink indicators stay black with load words. Waiting containers
+- The web dashboard front page shows compact container cards in as many
+  columns as fit the page width (300 px at least; one on a phone). A card's
+  title row carries one pill per agent session in urgency order, with the
+  terminal dashboard's glyph and colour (◆ waiting, ● busy, ◐ shell, ○ idle —
+  bright when recently idle — ✖ error) and its age, the state word in its
+  tooltip; when the pills would take more than half of the row, the most urgent
+  stay and the rest fold into a focusable "+N" chip listing every session (on a
+  phone or a card narrower than 300 px, always one pill plus "+N"). A long name
+  is cut with an ellipsis and the menu never wraps away; the container's phase
+  shows only when it is not running. Cards show load-coloured CPU/memory
+  values, distinct git and network indicators, the pull request as a `#N` link
+  coloured by state (open, draft, merged, closed), conditional inbox badges and
+  warnings, and an exception row when a container deviates from its baseline:
+  a globe with the time left for a loose network (∞ with no expiry), the
+  terminal dashboard's mount letters (coloured by time left, each with its own
+  tooltip) and a shield with the count of extra egress entries. Card bodies
+  stay neutral; e-ink indicators stay black with load words. The
+  orchestrator's card has an accent border and the ⎈ glyph, its children's
+  cards stay neutral, and family cards use equal-size tiles. Waiting containers
   stand out with an attention banner and repository counts; filtered front pages
   hide empty repository groups and aggregate quiet/stopped containers in one
-  footer with Show all. Repository pages retain local quiet-container expansion,
-  orchestrators stay visible in a connected tree, and wide screens use two columns.
-  Hovering a card for 800 ms or focusing its ring immediately opens desktop details;
-  clicking the ring toggles visible pinning, and touch opens a bottom sheet, with
-  per-session tasks and side-by-side ten-minute in-memory CPU/memory history. Unpinned hover details
-  close on pointer leave even with retained row focus; focus inside keeps them
-  open until focus leave, and dismissal restores focus to the ring when needed.
-  Card histories are bounded without per-card subscriptions.
-  Settings stores
-  separate Card/Popup field choices shared by every web user and device. PR state
-  refreshes follow `pr.autofetch` and its interval. The title-bar filter offers All / Running /
+  footer with Show all, and repository pages retain local quiet-container
+  expansion. Above the cards a host bar like the terminal dashboard's shows
+  Mem, Swap (left out without swap), load with the CPU count, storage pools and
+  the `/` disk, coloured ok, warn or crit with the terminal's thresholds and
+  collapsed to percentages on a phone; a session limited to some repositories
+  sees only its own containers' pools.
+  Clicking a card opens its details in a side panel docked at the right, full
+  page height, with the cards moved out from under it (a bottom sheet on a
+  phone): per-session tasks, prompt-cache state and model, ten-minute in-memory
+  CPU/memory history, the network mode and every mount and egress entry in
+  full. The open panel is in the address, so a reload or link reopens it and
+  Back closes it, and its header opens the container view; tapping an exception
+  item opens the panel at its section. Clicking a session pill opens that agent
+  session, and "+N" offers a picker of the folded sessions. Card histories are
+  bounded without per-card subscriptions. Settings stores separate Card/Panel
+  field choices shared by every web user and device. PR state refreshes follow
+  `pr.autofetch` and its interval. The title-bar filter offers All / Running /
   Active; the old device bar, filter notice and menu dot are gone, while Quick
   settings keeps the filters
-  ([#175](https://github.com/VRTFinland/jailbee/issues/175)).
+  ([#175](https://github.com/VRTFinland/jailbee/issues/175),
+  [#200](https://github.com/VRTFinland/jailbee/issues/200)).
 - Message a live Claude session with `jailbee agent say` or from the web
   dashboard's transcript reader. Messages arrive as ordinary user turns through
   tmux bracketed paste, including multi-line text and messages sent mid-turn.
