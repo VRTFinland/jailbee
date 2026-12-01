@@ -113,32 +113,33 @@ def test_eink_page_turns_hold_new_messages_and_refresh_snapshot(
     append_entry(server, path, "\n\n".join(f"Reading paragraph {n}." for n in range(40)))
     page.get_by_role("link", name="work", exact=True).click()
     open_session(page)
-    indicator = page.locator(".page-indicator")
     # The reader opens on its last page. Start this page-turn exercise at the top.
     pause_reader_follow(page)
-    expect(indicator).to_have_text(re.compile(r"1 / [2-9]\d*"))
+    expect(page.locator(".page-indicator")).to_have_count(0)
+    page.evaluate("window.scrollTo(0, 0)")
+    page.wait_for_function("() => window.scrollY === 0")
     start = page.evaluate("window.scrollY")
     page.locator(".tap-zone.forward").click(position={"x": 5, "y": 150})
-    expect(indicator).to_have_text(re.compile(r"2 / \d+"))
-    assert page.evaluate("window.scrollY") > start
+    page.wait_for_function("previous => window.scrollY > previous", arg=start)
     page.locator(".tap-zone.back").click(position={"x": 5, "y": 150})
-    expect(indicator).to_have_text(re.compile(r"1 / \d+"))
-    assert page.evaluate("window.scrollY") == start
+    page.wait_for_function("previous => window.scrollY === previous", arg=start)
 
-    total = int(indicator.inner_text().split("/")[1])
-    next_page = page.locator(".tap-zone.forward")
-    for number in range(2, total + 1):
-        next_page.click(position={"x": 5, "y": 150})
-        # Let the browser deliver scroll/layout events before checking the counter.
+    turns = 0
+    for _ in range(50):
+        before = page.evaluate("window.scrollY")
+        page.locator(".tap-zone.forward").click(position={"x": 5, "y": 150})
+        # Let the browser deliver scroll/layout events before measuring again.
         page.evaluate(
             "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
         )
-        expect(indicator).to_have_text(f"{number} / {total}")
+        if page.evaluate("window.scrollY") == before:
+            break
+        turns += 1
+    assert turns > 1
     expect(page.get_by_text("Reading paragraph 39.", exact=True)).to_be_in_viewport()
-    for number in range(total - 1, 0, -1):
+    for _ in range(turns):
         page.locator(".tap-zone.back").click(position={"x": 5, "y": 150})
-        expect(indicator).to_have_text(f"{number} / {total}")
-    assert page.evaluate("window.scrollY") == start
+    page.wait_for_function("previous => window.scrollY === previous", arg=start)
 
     append_entry(server, path, "Held reply one.")
     expect(

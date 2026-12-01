@@ -458,9 +458,12 @@ function typeStyle(token: string): Record<string, string> {
                         <ContainerDetails :details="DETAILS_SAMPLE" />
                         <ContainerDetails :details="EMPTY_DETAILS" />
                         <p>Unknown context window</p>
-                        <ContextBar :context="{context_tokens: 124000, context_window: 200000, context_level: 'ok'}" />
-                        <ContextBar :context="{context_tokens: 160000, context_window: 200000, context_level: 'warn'}" />
-                        <ContextBar :context="{context_tokens: 180000, context_window: 200000, context_level: 'high'}" />
+                        <div class="gallery-strips">
+                            <ContextBar :context="{context_tokens: 124000, context_window: 200000, context_level: 'ok'}" cache="warm" :cache-age="30" />
+                            <ContextBar :context="{context_tokens: 142000, context_window: 200000, context_level: 'ok'}" cache="cooling" :cache-age="250" />
+                            <ContextBar :context="{context_tokens: 148000, context_window: 200000, context_level: 'ok'}" cache="cold" :cache-age="3900" />
+                            <ContextBar :context="{context_tokens: 180000, context_window: 200000, context_level: 'high'}" />
+                        </div>
                         <ContextMeter :context="{context_tokens: 160000, context_window: null, context_level: 'warn'}" />
                         <ContextMeter :context="{context_tokens: 320000, context_window: null, context_level: 'high'}" />
                         <AgentTimeline :samples="[{at: '2026-11-27T12:00:00Z', agent_state: 'busy'}, {at: '2026-11-27T12:00:10Z', agent_state: 'waiting'}, {at: '2026-11-27T12:00:20Z', agent_state: 'idle'}, {at: '2026-11-27T12:00:30Z', agent_state: 'shell'}, {at: '2026-11-27T12:00:40Z', agent_state: 'error'}, {at: '2026-11-27T12:00:50Z', agent_state: null}]" />
@@ -667,6 +670,7 @@ function typeStyle(token: string): Record<string, string> {
 </template>
 
 <style scoped>
+.gallery-strips { display: grid; gap: var(--md-space-8); background: var(--md-panel-bg); }
 .notification-rows-sample { margin: 0; padding: 0; list-style: none; }
 .gallery {
     padding: var(--md-space-16);

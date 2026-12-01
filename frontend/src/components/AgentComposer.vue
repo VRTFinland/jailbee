@@ -173,6 +173,7 @@ function keydown(event: KeyboardEvent) {
 
 <template>
     <div ref="root" class="composer" :class="{collapsed: !expanded, answering: expanded && mode === 'answer' && !!set}" @paste="paste" @dragover="$event.preventDefault()" @drop="drop">
+        <div v-if="expanded" class="composer-strip"><slot name="strip" /></div>
         <div class="composer-input">
             <AnswerPanel ref="answerPanel" embedded v-if="set" v-show="expanded && mode === 'answer'" :visible="expanded && mode === 'answer'" :key="answerKey" :set="set" :answers="answers" :open-question="openQuestion" :available="available" :busy="sending || awaiting" :error="sendError"
                 @update:answers="editAnswers" @update:open-question="emit('update:openQuestion', $event)" @send="emit('build-answers'); emit('send-answers', $event)" @write-message="focusMessage()" @show="emit('show', $event)" @discard="emit('discard')">
@@ -205,21 +206,21 @@ function keydown(event: KeyboardEvent) {
 </template>
 
 <style scoped>
-.composer { background: var(--md-surface-container-low); padding: var(--md-space-8) max(var(--md-space-16), env(safe-area-inset-right)) var(--guard-bottom) max(var(--md-space-16), env(safe-area-inset-left)); }
-.composer.answering { background: var(--md-surface-container-high); border-top: 1px solid var(--md-outline-variant); }
-.composer.collapsed { height: 0; padding: 0; background: transparent; }
-.collapsed .composer-input { position: absolute; right: max(var(--md-space-16), env(safe-area-inset-right)); bottom: 0; width: auto; }
+/* One bottom panel for the composer and the answer panel: the same colour and edge, flush with the screen's bottom (only the safe-area inset stays below). */
+.composer { --pad-start: max(var(--md-space-16), env(safe-area-inset-left)); --pad-end: max(var(--md-space-16), env(safe-area-inset-right)); background: var(--md-panel-bg); border-top: 1px solid var(--md-outline-variant); padding: 0 0 calc(var(--md-space-8) + env(safe-area-inset-bottom)); }
+.composer-strip { margin-bottom: var(--md-space-4); }
+.composer.collapsed { height: 0; padding: 0; background: transparent; border-top: 0; }
+.collapsed .composer-input { position: absolute; right: max(var(--md-space-16), env(safe-area-inset-right)); bottom: 0; width: auto; padding: 0; }
 .floating-button, .question-button { position: relative; flex: none; }
 .badge { position: absolute; top: 0; right: 0; min-width: var(--md-space-24); text-align: center; border-radius: var(--md-shape-full); background: var(--md-primary); color: var(--md-on-primary); font-size: var(--md-type-label-small-size); pointer-events: none; }
-.composer.answering .composer-input { max-width: none; }
-.composer-input { width: 100%; min-width: 0; max-width: calc(var(--md-layout-content-max) - 2 * var(--md-space-16)); margin: 0 auto; }
+.composer-input { box-sizing: border-box; width: 100%; min-width: 0; margin: 0 auto; padding-inline: var(--pad-start) var(--pad-end); }
 .attachment-chip { display: flex; align-items: center; gap: var(--md-space-8); padding: 0 var(--md-space-8); background: var(--md-surface-container); border: 1px solid var(--md-hairline); border-radius: var(--md-shape-small); overflow-wrap: anywhere; }
 [data-theme="eink"] .attachment-chip { background: transparent; }
 .attachment-preview { width: var(--md-target-min); height: var(--md-target-min); object-fit: contain; }
 .composer-controls { display: flex; align-items: end; gap: var(--md-space-8); }
 .composer-controls > .message-field { flex: 1; min-width: 0; }
 @media (width < 600px) {
-    .composer:not(.collapsed) { padding-inline: max(var(--md-space-4), env(safe-area-inset-left)) max(var(--md-space-4), env(safe-area-inset-right)); }
+    .composer { --pad-start: max(var(--md-space-4), env(safe-area-inset-left)); --pad-end: max(var(--md-space-4), env(safe-area-inset-right)); }
     .composer-controls { gap: var(--md-space-4); }
 }
 </style>

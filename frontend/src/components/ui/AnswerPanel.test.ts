@@ -10,24 +10,20 @@ function stubPhone(phone: boolean) {
 afterEach(() => vi.unstubAllGlobals())
 const q = (number: string, options: string[] = [], extra: object = {}) => ({number, title: `Title ${number}`, body: `Body ${number}`, options: options.map((text, i) => ({letter: "abcdef"[i]!, text})), recommendation: null, start: 0, end: 1, ...extra})
 
-it("does not repeat the question body at desktop width and has no expander", () => {
-    stubPhone(false)
-    const wrapper = mount(AnswerPanel, {props: {set: {questions: [q("1", ["x"])]}, available: true}})
-    expect(wrapper.text()).not.toContain("Body 1")
-    expect(wrapper.find(".show-question").exists()).toBe(false)
-})
-
-it("reveals the body behind a Show question expander at phone width", async () => {
-    stubPhone(true)
+it.each([false, true])("never repeats the question body and has no show-question control (phone: %s)", phone => {
+    stubPhone(phone)
     const wrapper = mount(AnswerPanel, {props: {set: {questions: [q("1", ["x"]), q("2")]}, available: true}})
     expect(wrapper.text()).not.toContain("Body 1")
-    const toggle = wrapper.get(".show-question")
-    expect(toggle.text()).toBe("Show question")
-    await toggle.trigger("click")
-    expect(wrapper.get(".question-body").text()).toBe("Body 1")
-    expect(wrapper.get(".show-question").attributes("aria-expanded")).toBe("true")
-    await wrapper.get('button[aria-label^="Next"]').trigger("click")
+    expect(wrapper.find(".show-question").exists()).toBe(false)
     expect(wrapper.find(".question-body").exists()).toBe(false)
+    expect(wrapper.text()).not.toMatch(/show question/i)
+})
+
+it("keeps the question title as the control that shows the question in the conversation", async () => {
+    stubPhone(true)
+    const wrapper = mount(AnswerPanel, {props: {set: {questions: [q("1", ["x"])]}, available: true}})
+    await wrapper.get(".question-title").trigger("click")
+    expect(wrapper.emitted("show")).toEqual([[0]])
 })
 
 it("ends every lettered question with Other, which opens a field and sends its text", async () => {
@@ -85,10 +81,7 @@ it("renders Markdown while preserving plain option names", async () => {
     const question = {number: '1', title: 'Pick `one`', titleHtml: 'Pick <code>one</code>', body: '**Bold**', bodyHtml: '<p><strong>Bold</strong></p><ul><li>Item</li></ul><pre><code>Example</code></pre>', options: [{letter: 'a', text: 'Use `code`', html: 'Use <code>code</code>'}], recommendation: null, start: 0, end: 1}
     stubPhone(true)
     const wrapper = mount(AnswerPanel, {props: {set: {questions: [question]}, available: true}})
-    await wrapper.get('.show-question').trigger('click')
     expect(wrapper.find('header code').text()).toBe('one')
-    expect(wrapper.find('ul li').text()).toBe('Item')
-    expect(wrapper.find('pre code').text()).toBe('Example')
     expect(wrapper.find('label code').text()).toBe('code')
     expect(wrapper.get('input[type=radio]').attributes('aria-label')).toBe('a) Use `code`')
 })

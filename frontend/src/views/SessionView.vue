@@ -17,6 +17,7 @@ import TranscriptAttachments from "../components/ui/TranscriptAttachments.vue"
 import TranscriptImage from "../components/ui/TranscriptImage.vue"
 import type {CardContext, ImageRef} from "../protocol"
 import ContextBar from "../components/ui/ContextBar.vue"
+import {sessionCache} from "../components/ui/sessionCache"
 import TitleBar from "../components/TitleBar.vue"
 // One agent session as a readable document. Every `html` field is rendered
 // and sanitised by the server; it is inserted as is.
@@ -51,6 +52,8 @@ import {recordSession} from "../recentSessions"
 
 // The sticky header's bottom edge: below an app banner, not just its height.
 const sessionContext = ref<CardContext | null>(null)
+/** The session's own prompt-cache reading: the same one its pill shows on the front page. */
+const cache = computed(() => sessionCache(dashboard?.state.view ?? null, sessionId.value))
 const readableTop = ref(0)
 const transcriptEl = ref<HTMLElement | null>(null)
 const composerEl = ref<InstanceType<typeof AgentComposer> | null>(null)
@@ -61,8 +64,9 @@ let placedIndex: number | null = null
 function measureComposer() {
     const previous = composerHeight.value
     const composer = composerEl.value?.$el?.getBoundingClientRect() as DOMRect | undefined
-    // The full-width composer covers the bottom guard that body padding already
-    // reserves; the collapsed floating button sits above it.
+    // The page already reserves the body's bottom guard under the fixed panel; the
+    // panel itself is flush with the screen edge, so only its excess height counts.
+    // The collapsed floating button sits above the guard.
     const guard = parseFloat(getComputedStyle(document.body).paddingBottom) * rootZoom() || 0
     composerHeight.value = composer?.height ? Math.max(0, composer.height - guard)
         : composerEl.value?.$el?.querySelector('.floating-button button')?.getBoundingClientRect().height || 0
@@ -913,15 +917,12 @@ watch(
 <template>
     <div :class="{'answer-jump-space': answerJumpSpace}" :style="{'--session-readable-top': `${readableTop / rootZoom()}px`, '--composer-height': `${composerHeight / rootZoom()}px`, '--session-root-zoom': rootZoom()}">
         <TitleBar @readable-top="readableTop = $event" @jump-to-end="jump('end')" :title="title" :crumbs="crumbs" context="session" :container="sessionContainer" :session="transcript ? {agent: transcript.agent, models: transcript.models, id: transcript.session_id} : null" :follow-count="followCount" :follow-attention="!following" :can-jump-to-end="!!transcript" v-slot="{iconOnlyStatus}">
-            <ContextBar :context="sessionContext" embedded />
             <StatusChip v-if="agentState" :status="agentState.status" :label="agentState.label" :icon-only="iconOnlyStatus" pulse />
-            <Button v-if="eink && transcript" class="page-indicator" variant="text" narrow aria-label="Jump to page" @click="openJump()">{{ pager.page.value + 1 }} / {{ pager.pageCount.value }}</Button>
             <span v-if="transcript" class="follow-indicator">
                 <IconButton icon="page-down" :label="followLabel" :variant="!following || !atTranscriptEnd || followCount ? 'tonal' : 'text'" @click="jump('end')" />
                 <span v-if="followCount" class="follow-count" aria-hidden="true">{{ followCount }}</span>
             </span>
         </TitleBar>
-        <ContextBar v-if="!settings.showTitleBar" :context="sessionContext" />
         <div class="page">
             <p v-if="dashboard && !dashboard.state.connected" class="notice ui-notice">Connecting…</p>
             <p v-if="error" class="notice ui-notice">{{ error }}</p>
@@ -1029,7 +1030,9 @@ watch(
                 <AgentComposer v-if="agentId === null" v-model:draft="draft" v-model:attachments="attachments" :max-files="dashboard?.state.uploads?.max_files" :uploads-enabled="dashboard?.state.uploads?.enabled ?? false" :max-file-bytes="(dashboard?.state.uploads?.max_file_mib ?? 0) * 1048576" :max-request-bytes="(dashboard?.state.uploads?.max_request_mib ?? 0) * 1048576" ref="composerEl" class="agent-composer"
                     :available="transcript.chat?.available ?? false" :set="chatDisabled ? null : answerSet" :answers="answerSequence?.answers" :open-question="openQuestion" :newer="newerAnswerMessage" :answer-key="answerSessionKey"
                     :reason="transcript.chat?.message || 'Messaging is unavailable.'"
-                    :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendFreeMessage" @build-answers="captureAnswers" @send-answers="sendAnswers" @update:answers="answerSets.updateAnswers" @update:open-question="answerSets.setOpen" @show="showQuestion" @answer-visible="showNewAnswerSet" @discard="answerSets.dismiss()" />
+                    :sending="sending" :awaiting="awaiting" :error="sendError" :status="sendStatus" @send="sendFreeMessage" @build-answers="captureAnswers" @send-answers="sendAnswers" @update:answers="answerSets.updateAnswers" @update:open-question="answerSets.setOpen" @show="showQuestion" @answer-visible="showNewAnswerSet" @discard="answerSets.dismiss()">
+                    <template #strip><ContextBar :context="sessionContext" :cache="cache?.state" :cache-age="cache?.age" /></template>
+                </AgentComposer>
             </template>
             <FileDrawer :container="fileContainer || sessionContainer || ''" />
             <ReaderShortcuts v-model:open="shortcutsOpen" @close-auto-focus="restoreShortcutsFocus" />
@@ -1051,10 +1054,6 @@ watch(
 }
 [data-profile="eink"] .page.page {
     padding-bottom: 0;
-}
-.page-indicator { display: none; flex: none; }
-@media (min-width: 600px) {
-    .page-indicator { display: inline-flex; }
 }
 .answer-jump-space .page::after {
     height: max(var(--composer-height), calc(100dvh / var(--session-root-zoom) - var(--session-readable-top)));

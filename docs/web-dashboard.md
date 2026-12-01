@@ -633,7 +633,7 @@ The optional note is otherwise collapsed behind its icon; an existing note opens
 automatically and marks the icon active.
 
 The compact header reads "Q<n> · title" and never repeats the question body (the reading view already highlights it). The title is a button: activate it to show the current question
-in the conversation; earlier sources are marked **older**. Beside it sit the progress (`3 / 7`) and, off phones, one dot per question (filled when answered, ringed when current); a dot opens its question. On a phone a **Show question** expander reveals the body. In the reading view the panel spans the full view width while the transcript keeps its margins. There is no separate fold control.
+in the conversation; earlier sources are marked **older**. Beside it sit the progress (`3 / 7`) and, off phones, one dot per question (filled when answered, ringed when current); a dot opens its question. The body is never repeated in the panel; tapping the question title shows it in the conversation. In the reading view the composer and the answer panel form one bottom panel: full width, one panel colour, flush with the bottom edge (the safe-area inset stays). A 12px strip on its top edge shows the session's context fill and prompt-cache state (cooling: ⧗ and an orange fill; cold: ❆ and a blue bar; warm: no icon; on e-ink dashed or hatched), with the tokens, percentage, cache state and idle time in a tooltip. There is no separate fold control.
 Only the question and its options scroll; the header and footer stay visible.
 Footer controls are grouped: note and **Discard answers** on the left, **Previous**
 and **Next** on the right. The discard icon uses the error colour and retains its
@@ -1198,8 +1198,8 @@ can hide the bar for more reading space; the floating ⋮ remains available.
 Only with the title bar hidden does the menu offer **Jump to end**; its trigger
 shows the follow highlight and unseen-count badge, and the action includes the
 count and restores follow. There is
-no separate floating jump control. The live agent-state chip and page indicator
-are omitted while the title bar is hidden.
+no separate floating jump control. The live agent-state chip is omitted while the title bar is hidden.
+The title bar carries no context bar or page counter.
 
 ## Install as an app
 

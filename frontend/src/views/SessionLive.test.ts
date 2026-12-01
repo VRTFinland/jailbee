@@ -595,7 +595,8 @@ describe("SessionView in the e-ink profile", () => {
     it("has page turns on the subagent route too", async () => {
         updateSettings({displayProfile: "eink"})
         const {wrapper} = await mountLive("/repos/alpha/sessions/claude/s-1/subagents/a1b2c3")
-        expect(wrapper.find(".page-indicator").exists()).toBe(true)
+        expect(wrapper.find(".page-indicator").exists()).toBe(false)
+        expect(wrapper.find('[aria-label="Next page"]').exists()).toBe(true)
     })
 
     it("keeps page turns forward when the connection notice makes the header taller", async () => {

@@ -100,7 +100,7 @@ def test_answer_retry_keeps_geometry_and_exposes_reason(
 
 @pytest.mark.parametrize("width", [390, 1280])
 @pytest.mark.parametrize("titlebar", [True, False])
-def test_context_has_full_target_without_intercepting_neighbour_controls(
+def test_context_strip_sits_on_the_flush_full_width_bottom_panel(
     page: Page,
     make_server: Callable[..., E2EServer],
     tmp_path: Path,
@@ -109,6 +109,7 @@ def test_context_has_full_target_without_intercepting_neighbour_controls(
     titlebar: bool,
 ) -> None:
     page.set_viewport_size({"width": width, "height": 844})
+    page.add_init_script("localStorage.setItem('jailbee.interfaceScale', '100')")
     open_questions(page, make_server, tmp_path, monkeypatch)
     page.evaluate(
         "value => localStorage.setItem('jailbee.showTitleBar', value)", "1" if titlebar else "0"
@@ -132,27 +133,38 @@ def test_context_has_full_target_without_intercepting_neighbour_controls(
             }
         )
     )
-    trigger = page.get_by_role("button", name="Context usage details", exact=True)
-    expect(trigger).to_be_visible()
-    box = trigger.bounding_box()
-    assert box is not None
-    # Scale=90% is intentional on desktop; compare the unzoomed design target too.
-    assert trigger.evaluate("el => el.offsetWidth >= 44 && el.offsetHeight >= 44")
-    # Without a title bar the control sits at the top of the document.
-    trigger.scroll_into_view_if_needed()
-    assert trigger.evaluate(
-        "el => { const r = el.getBoundingClientRect(); "
-        "return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) }"
-    )
-    trigger.click()
-    expect(page.get_by_role("tooltip")).to_have_text("Context 124k / 200k · 62 % · ok")
-    trigger.press("Escape")
+    # The title bar no longer carries any context control.
+    expect(page.get_by_role("button", name="Context usage details", exact=True)).to_have_count(0)
+    bar = page.locator(".agent-composer").get_by_role("progressbar", name="Context usage")
+    expect(bar).to_be_visible()
+    assert bar.evaluate("el => el.parentElement.offsetHeight") == 12
+    assert bar.evaluate("el => el.textContent.trim()") == ""
+    bar.hover()
+    expect(page.get_by_role("tooltip")).to_contain_text("Context 124k / 200k · 62 % · ok")
+    page.mouse.move(0, 0)
     expect(page.get_by_role("tooltip")).not_to_be_attached()
-    bar = page.get_by_role("progressbar", name="Context usage")
-    assert bar.evaluate("el => el.offsetHeight <= 3")
-    bar.click()
-    expect(page.get_by_role("tooltip")).to_be_visible()
-    # The context hit area must not cover existing header or transcript targets.
+    # One bottom panel: full width, flush with the bottom edge, one panel colour.
+    box = page.locator(".agent-composer").bounding_box()
+    assert box is not None
+    assert box["x"] == 0
+    assert abs(box["width"] - width) <= 1
+    assert abs(box["y"] + box["height"] - 844) <= 1
+    panel = page.get_by_role("complementary", name="Answer questions").bounding_box()
+    assert panel is not None
+    # Composer and answer panel share one inner width; no max-width cap narrows either.
+    inner = page.locator(".agent-composer .composer-input").bounding_box()
+    assert inner is not None
+    assert abs(inner["width"] - width) <= 1
+    assert inner["width"] - panel["width"] <= 2 * 16
+    token = page.evaluate(
+        "() => getComputedStyle(document.documentElement).getPropertyValue('--md-panel-bg')"
+    ).strip()
+    assert page.locator(".agent-composer").evaluate(
+        "(el, token) => { const probe = document.createElement('i'); probe.style.color = token; "
+        "document.body.append(probe); const want = getComputedStyle(probe).color; probe.remove(); "
+        "return getComputedStyle(el).backgroundColor === want }",
+        token,
+    )
     # The floating trigger appends follow state to its name when the title bar is hidden.
     settings = page.get_by_role("button", name=re.compile(r"^Quick settings"))
     assert settings.evaluate(
