@@ -25,6 +25,7 @@ from jailbee.dashboard.prompt_cache import session_cache
 from jailbee.dashboard.sorting import DEFAULT_SORT, sort_groups
 from jailbee.dashboard.system_bar import host_segments
 from jailbee.dashboard.visibility import filter_repo_groups, visible_repo_groups
+from jailbee.github_repo import is_github_slug
 from jailbee.lifecycle import (
     _parse_cpu_limit,
     _parse_memory_limit,
@@ -328,7 +329,11 @@ def _card(info: ContainerInfo, snapshot: Snapshot, now: datetime) -> ContainerCa
             limit_bytes=memory,
             load_level=_load_level(info.memory_usage, memory or host_memory),
         ),
-        pr=CardPr(number=info.pr_number, state=info.pr_state)
+        pr=CardPr(
+            number=info.pr_number,
+            state=info.pr_state,
+            slug=info.pr_slug if info.pr_slug and is_github_slug(info.pr_slug) else None,
+        )
         if info.pr_number is not None
         else None,
         inbox_unread=info.git_status.unread_inbox if info.git_status else None,

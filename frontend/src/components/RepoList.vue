@@ -211,18 +211,13 @@ function counts(rows: ContainerRow[]) {
 .repo-heading a { color: inherit; text-decoration: none; }
 .repo-heading a:hover { text-decoration: underline; }
 .muted { color: var(--md-on-surface-variant); }
-.rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--md-space-8); }
-/* The 48rem breakpoint matches --md-layout-content-max; media queries cannot use var(). */
-@media (min-width: 48rem) {
-    .rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .family-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
+/* As many columns as fit, 300px at least (no column cap); a phone gets one. */
+.rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: var(--md-space-8); }
 .family { grid-column: 1 / -1; min-width: 0; list-style: none; padding: var(--md-space-8); margin-inline: calc(var(--md-space-4) - var(--md-space-12)); background: color-mix(in srgb, var(--md-primary-container) 35%, transparent); border-radius: var(--md-shape-medium); }
 .family-heading { display: flex; align-items: center; gap: var(--md-space-8); margin-bottom: var(--md-space-8); color: var(--md-on-surface-variant); font-size: var(--md-type-label-medium-size); white-space: nowrap; }
 .family-heading strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .family-badge { flex: none; padding: 0 var(--md-space-8); border-radius: var(--md-shape-full); background: var(--md-primary); color: var(--md-on-primary); font-weight: var(--md-type-emphasis-weight); }
-.family-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--md-space-8); padding: 0; margin: 0; list-style: none; }
-@media (min-width: 48rem) { .family-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.family-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: var(--md-space-8); padding: 0; margin: 0; list-style: none; }
 .statuses { display: flex; flex-wrap: wrap; gap: var(--md-space-8); }
 .name { font-family: var(--md-font-mono); }
 .cells { display: flex; flex-wrap: wrap; gap: var(--md-space-4) var(--md-space-16); margin: var(--md-space-8) 0 0; }

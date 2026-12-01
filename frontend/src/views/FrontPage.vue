@@ -49,8 +49,8 @@ const connected = computed(() => dashboard?.state.connected ?? false)
 </template>
 
 <style scoped>
+/* No content cap: the card grid fills the width, inside the page gutters. */
 .page {
-    max-width: 48rem;
     margin: 0 auto;
     padding: var(--md-space-16);
 }

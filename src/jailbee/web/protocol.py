@@ -464,6 +464,8 @@ class CardPr(BaseModel):
     model_config = ConfigDict(frozen=True)
     number: int
     state: PrState | None
+    slug: str | None = None
+    """The repository's GitHub ``owner/name``, only when valid; the link is ``https://github.com/<slug>/pull/<number>``."""
 
 
 class CardWarning(BaseModel):

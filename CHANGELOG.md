@@ -35,6 +35,15 @@ before editing `## Unreleased`.
   Clicking a session pill opens that agent session, and "+N" offers a picker of
   the folded sessions. The status ring before the card's name is gone
   ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
+- Web dashboard: the card list fills the page width with as many columns as
+  fit (300 px at least, no column cap; one on a phone), and the orchestrator's
+  card has an accent border and the ⎈ glyph before its name while its
+  children's cards stay neutral
+  ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
+- Web dashboard cards always show a container's pull request as `#N`, linked
+  to the pull request on GitHub and coloured by state (open, draft, merged,
+  closed), whatever the card settings are
+  ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
 - Web dashboard cards show an exception row when a container deviates from
   its baseline: a globe and the time left for a loose network (∞ with no
   expiry), the terminal dashboard's mount letters (dim when off, coloured by

@@ -41,7 +41,6 @@ const SLOTS = [
     {name: "tokens", fields: ["tokens"], width: "4.5rem"},
     {name: "resources", fields: ["cpu", "memory"], width: "10.5rem"},
     {name: "sync", fields: ["git"], width: "7.5rem"},
-    {name: "pr", fields: ["pr"], width: "4.5rem"},
     {name: "attention", fields: ["inbox", "warnings", "network"], width: "minmax(4rem,1fr)"},
 ] as const
 type SlotName = typeof SLOTS[number]["name"]
@@ -101,7 +100,6 @@ function filled(name: SlotName, card: ContainerCardData): boolean {
     switch (name) {
         case "context": return !!card.context
         case "tokens": return card.fresh_tokens != null
-        case "pr": return !!card.pr
         case "attention": return shows("inbox") && !!card.inbox_unread || shows("warnings") && !!card.warnings?.length
         default: return true
     }
@@ -156,6 +154,11 @@ function openSession(value: string) {
 const loadWords = {ok: "normal load", mid: "moderate load", hi: "high load"} as const
 const cpuLoad = computed(() => props.row.card?.cpu.percent === null ? "load unavailable" : loadWords[props.row.card?.cpu.load_level ?? "ok"])
 const memoryLoad = computed(() => props.row.card?.memory.used_bytes === null ? "load unavailable" : loadWords[props.row.card?.memory.load_level ?? "ok"])
+/** The PR link's target, derived from the repository slug the server sends; null without one. */
+const prUrl = computed(() => {
+    const pr = props.row.card?.pr
+    return pr?.slug ? `https://github.com/${pr.slug}/pull/${pr.number}` : null
+})
 /** The container's own phase, only when it is not plainly Running. A failed
  * job's phase follows the warnings field, like its warning. */
 const phase = computed(() => {
@@ -207,13 +210,14 @@ function bytes(value: number | null): string {
 
 <template>
     <ListRow ref="rowEl" :selected="selected" @click.capture="selectClick" @pointerdown.capture="beginPress" @pointermove="movePress" @pointerup="cancelPress" @pointercancel="cancelPress" @contextmenu="contextMenu" one-line :to="panelRoute" :link-label="row.cells[0]" :link-description="descriptionId" :context="false"
-        class="row" :class="{nested: row.depth > 0}" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
+        class="row" :class="{nested: row.depth > 0, orchestrator: row.orchestrator}" :data-tree="row.depth > 0 || row.child_count > 0 || undefined" :data-container="row.name" :data-state="row.state"
         :data-timeline="row.card && shows('agent_timeline') || undefined" :data-context="context || undefined" :data-phase="row.phase ?? undefined" :data-agent="row.agent ? agentStatus(row.agent)!.status : undefined"
         :data-panel-open="panelOpen || undefined" @pointerleave="cancelPress" @pointerdown="pointer">
-        <template #title><span class="heading"><span v-if="row.orchestrator" class="role" data-role-icon role="img" aria-label="Orchestrator" title="Orchestrator"><Icon name="hub" size="small" /></span><span v-else-if="childMarker && row.child" class="role" data-role-icon role="img" :aria-label="`Child of ${row.child.orchestrator_short_name}`" :title="`Child of ${row.child.orchestrator_short_name}`"><Icon name="child" size="small" /></span><span class="name" :title="row.cells[0]">{{ row.cells[0] }}</span></span></template>
+        <template #title><span class="heading"><span v-if="row.orchestrator" class="role helm" data-role-icon role="img" aria-label="Orchestrator" title="Orchestrator">⎈</span><span v-else-if="childMarker && row.child" class="role" data-role-icon role="img" :aria-label="`Child of ${row.child.orchestrator_short_name}`" :title="`Child of ${row.child.orchestrator_short_name}`"><Icon name="child" size="small" /></span><span class="name" :title="row.cells[0]">{{ row.cells[0] }}</span></span></template>
         <template #trailing><div ref="statusesEl" class="statuses"><span :id="descriptionId" ref="pillsEl" class="pills"><StatusChip v-if="phase" class="phase" v-bind="phase" /><template v-for="(session, index) in sessions" :key="session.session_id ?? index"><router-link v-if="sessionRoute(session)" :to="sessionRoute(session)!" class="pill-link ui-focus-ring" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" :tabindex="shownPills !== null && index >= shownPills ? -1 : undefined"><SessionPill :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" :cache="session.cache_state" :cache-age="session.cache_age_seconds" /></router-link><SessionPill v-else :state="session.state" :age="session.activity_age_seconds" :recent-idle="session.recent_idle" :agent="session.agent" :cache="session.cache_state" :cache-age="session.cache_age_seconds" :data-folded="shownPills !== null && index >= shownPills || undefined" :aria-hidden="shownPills !== null && index >= shownPills || undefined" /></template><Menu v-if="sessions.length > 1" class="pill-more-menu" :data-folded="!folded || undefined" :label="`More sessions in ${row.cells[0]}`" :items="foldedItems" @select="openSession"><template #trigger><button type="button" class="pill-more ui-focus-ring" data-pill-more :data-folded="!folded || undefined" :tabindex="folded ? undefined : -1" :aria-hidden="folded ? undefined : true" :title="moreTooltip" :aria-label="`${folded} more sessions: ${moreTooltip.replaceAll('\n', '; ')}`" @click.stop="emit('more', $event.currentTarget as HTMLElement)">+{{ folded || sessions.length - 1 }}</button></template></Menu></span><ContainerActions :name="row.name" v-model:open="actionOpen" /></div></template>
-        <div v-if="row.card && visibleSlots.length" class="metrics">
-            <div class="slots" :style="{'--slot-columns': slotColumns}">
+        <div v-if="row.card && (visibleSlots.length || row.card.pr)" class="metrics">
+            <div class="metrics-line">
+            <div class="slots-box"><div class="slots" :style="{'--slot-columns': slotColumns}">
                 <span v-for="slot in visibleSlots" :key="slot.name" class="slot" :data-slot="slot.name">
                     <span v-if="!filled(slot.name, row.card)" class="slot-empty" aria-hidden="true">—</span>
                     <template v-else-if="slot.name === 'context'">
@@ -225,12 +229,13 @@ function bytes(value: number | null): string {
                         <span v-if="shows('memory')" class="metric" :data-load="row.card.memory.load_level" :aria-label="`Memory ${bytes(row.card.memory.used_bytes)}: ${memoryLoad}`"><Icon name="memory" size="small" />{{ bytes(row.card.memory.used_bytes) }}<span class="load-word">{{ memoryLoad }}</span></span>
                     </template>
                     <span v-else-if="slot.name === 'sync' && sync" class="metric sync" :data-sync="sync.kind ?? undefined" :data-fallback="sync.fallback || undefined" :title="sync.ref ?? undefined" :aria-label="syncLabel(sync)"><template v-if="sync.kind"><Icon :name="SYNC_ICONS[sync.kind]" size="small" /><span v-if="sync.fallback" class="sync-fallback">?</span></template><span class="git-ahead">↑{{ sync.ahead ?? '?' }}</span> <span class="git-behind">↓{{ sync.behind ?? '?' }}</span><span v-if="sync.diff" class="git-diff">{{ sync.diff === 'clean' ? '✓' : sync.diff }}</span></span>
-                    <span v-else-if="slot.name === 'pr' && row.card.pr" class="metric pr" :data-pr-state="row.card.pr.state ?? undefined" :title="`Pull request #${row.card.pr.number}: ${row.card.pr.state ?? 'state unknown'}`" :aria-label="`Pull request ${row.card.pr.number}: ${row.card.pr.state ?? 'state unknown'}`"><Icon name="merge" size="small" />#{{ row.card.pr.number }}</span>
                     <template v-else-if="slot.name === 'attention'">
                         <span v-if="shows('inbox') && row.card.inbox_unread" class="metric attention-item" :aria-label="`${row.card.inbox_unread} unread inbox messages`"><Icon name="mail" size="small" />{{ row.card.inbox_unread }}</span>
                         <template v-if="shows('warnings')"><span v-for="warning in row.card.warnings" :key="warning.kind" class="warning" :aria-label="warning.label"><Icon name="warning" size="small" />{{ warning.label }}</span></template>
                     </template>
                 </span>
+            </div></div>
+            <span class="pr-cell"><component :is="prUrl ? 'a' : 'span'" v-if="row.card.pr" class="metric pr" :data-pr-state="row.card.pr.state ?? undefined" :href="prUrl ?? undefined" :target="prUrl ? '_blank' : undefined" :rel="prUrl ? 'noopener noreferrer' : undefined" :title="`Pull request #${row.card.pr.number}: ${row.card.pr.state ?? 'state unknown'}`" :aria-label="`Pull request ${row.card.pr.number}: ${row.card.pr.state ?? 'state unknown'}`"><Icon name="merge" size="small" />#{{ row.card.pr.number }}</component></span>
             </div>
         </div>
         <div v-if="exceptions" class="exceptions" data-exceptions>
@@ -266,6 +271,10 @@ function bytes(value: number | null): string {
 }
 .pill-link, .pill-more-menu { display: inline-flex; flex: none; border-radius: var(--md-shape-full); color: inherit; text-decoration: none; }
 .role { display: inline-flex; flex: none; color: var(--md-on-surface-variant); }
+.helm { color: var(--md-primary); }
+/* The orchestrator stands out with an accent border and a faint accent tint; the open card (a primary border
+   alone) stays distinguishable, and an open orchestrator keeps both. Children stay neutral. */
+.row.orchestrator { border-color: var(--md-primary); background: color-mix(in srgb, var(--md-primary-container) 35%, var(--md-surface-container-lowest)); }
 .name { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name, .metrics { font-family: var(--md-font-mono); }
 @scope ([data-profile="eink"]) to ([data-profile]) {
@@ -276,9 +285,14 @@ function bytes(value: number | null): string {
 }
 /* Fixed slots: one column per shown slot in a fixed order and width (--slot-columns),
    wrapping onto further rows of the same equal columns when the card is narrow. */
-.metrics { container-type: inline-size; margin-top: var(--md-space-8); color: var(--md-on-surface-variant); }
+.metrics { margin-top: var(--md-space-8); color: var(--md-on-surface-variant); }
+/* The PR column is reserved on every card, so the slots keep the same width (and columns) with or without a PR. */
+/* The slots are the size container, so the narrow layouts judge the width left beside the PR column. */
+.slots-box { container-type: inline-size; min-width: 0; }
+.metrics-line { display: grid; grid-template-columns: minmax(0, 1fr) var(--pr-width, 3.5rem); align-items: center; gap: var(--md-space-12); }
+.pr-cell { display: flex; justify-content: flex-end; }
 .slots { display: grid; grid-template-columns: var(--slot-columns); gap: var(--md-space-4) var(--md-space-12); align-items: center; font-variant-numeric: tabular-nums; }
-/* Narrow: two rows of three (agent, tokens, resources / sync, PR, attention);
+/* Narrow: rows of three (context, tokens, resources / sync, attention);
    the middle column holds the shortest slots, the last the widest. */
 @container (max-width: 40rem) {
     .slots { grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) minmax(0, 8fr); }
@@ -300,7 +314,11 @@ function bytes(value: number | null): string {
 .git-ahead { color: var(--md-indicator-git-ahead); }
 .git-behind { color: var(--md-indicator-git-behind); }
 .sync-fallback { color: var(--md-on-surface-variant); }
-.pr { color: var(--md-indicator-pr); }
+.pr { color: var(--md-indicator-pr); text-decoration: none; }
+a.pr:hover { text-decoration: underline; }
+.pr[data-pr-state="open"] { color: var(--md-indicator-load-ok); }
+.pr[data-pr-state="draft"] { color: var(--md-on-surface-variant); }
+.pr[data-pr-state="closed"] { color: var(--md-indicator-load-hi); }
 /* The exception row: compact links into the side panel, each with its tooltip. */
 .exceptions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--md-space-4) var(--md-space-12); margin-top: var(--md-space-8); font-family: var(--md-font-mono); color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; }
 .exception { display: inline-flex; align-items: center; gap: var(--md-space-4); border-radius: var(--md-shape-extra-small); color: inherit; text-decoration: none; }

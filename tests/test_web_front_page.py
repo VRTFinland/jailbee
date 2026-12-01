@@ -177,7 +177,7 @@ def test_card_includes_pr_inbox_warnings_and_network() -> None:
     card = front_page_view(
         snapshot_of(repo_group("alpha", info)), RemoteRepoScope(frozenset()), START
     ).model_dump()["repos"][0]["containers"][0]["card"]
-    assert card["pr"] == {"number": 42, "state": None}
+    assert card["pr"] == {"number": 42, "state": None, "slug": None}
     assert card["inbox_unread"] == 3
     assert card["network"] == "loose"
     assert {warning["kind"] for warning in card["warnings"]} == {"conflict", "failed_job"}
@@ -192,10 +192,25 @@ def test_card_transports_pr_states_and_network_modes(state: str, network: str) -
     card = front_page_view(
         snapshot_of(repo_group("alpha", info)), RemoteRepoScope(frozenset()), START
     ).model_dump()["repos"][0]["containers"][0]["card"]
-    assert card["pr"] == {"number": 12, "state": state}
+    assert card["pr"] == {"number": 12, "state": state, "slug": None}
     assert card["network"] == network
     assert card["inbox_unread"] is None
     assert card["warnings"] == []
+
+
+@pytest.mark.parametrize(
+    ("slug", "expected"),
+    [("acme/widgets", "acme/widgets"), ("not a slug", None), ("a/b/c", None), (None, None)],
+)
+def test_card_pr_carries_only_a_valid_github_slug(slug: str | None, expected: str | None) -> None:
+    from jailbee.web.view import front_page_view
+
+    info = container("alpha-one", pr_number=7, pr_state="open")
+    info.pr_slug = slug
+    card = front_page_view(
+        snapshot_of(repo_group("alpha", info)), RemoteRepoScope(frozenset()), START
+    ).model_dump()["repos"][0]["containers"][0]["card"]
+    assert card["pr"] == {"number": 7, "state": "open", "slug": expected}
 
 
 def test_card_resource_values_are_independent_of_terminal_cells() -> None:
