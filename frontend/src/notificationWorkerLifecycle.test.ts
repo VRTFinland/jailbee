@@ -12,7 +12,7 @@ function worker() {
         registration: {
             scope: 'https://dashboard.example/',
             showNotification: vi.fn(),
-            getNotifications: vi.fn(async () => [matching, unrelated]),
+            getNotifications: vi.fn(async (_filter?: {tag: string}) => [matching, unrelated]),
         },
         location: {origin: 'https://dashboard.example'},
         clients: {matchAll: vi.fn(async () => [{visibilityState: 'visible'}])},
@@ -38,7 +38,7 @@ describe('service worker notification cleanup', () => {
     it('also closes the opaque tag a locked push was shown under', async () => {
         const {self, push} = worker()
         const opaque = {close: vi.fn(), tag: 'ab12'}
-        self.registration.getNotifications.mockImplementation(async ({tag}: {tag: string}) => (tag === 'ab12' ? [opaque] : []))
+        self.registration.getNotifications.mockImplementation(async (filter?: {tag: string}) => (filter?.tag === 'ab12' ? [opaque] : []))
         await push({kind: 'close', tag: 'waiting:s', also: ['ab12']})
         expect(opaque.close).toHaveBeenCalledOnce()
     })
