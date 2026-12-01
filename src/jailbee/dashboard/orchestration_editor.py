@@ -546,13 +546,15 @@ def _field_argv(
         if kind == "publish_pr_reviews":
             return dact.orchestrate_grant_argv(name, publish_pr_reviews=on)
         return dact.orchestrate_grant_argv(name, publish_pr_comment_edits=on)
-    rate = _need(edit.value, "publish rate")
-    if not 1 <= rate <= 500:
-        raise GrantEditError("Publish rate must be 1-500")
-    if rate > grant.publish_rate and not publish_rate_raise_permitted(
-        name, grant, policy, transport=transport
-    ):
-        raise GrantEditError(
-            "Raising the publish rate needs manual publish permission in this session"
-        )
-    return dact.orchestrate_grant_argv(name, publish_rate=rate)
+    if kind == "publish_rate":
+        rate = _need(edit.value, "publish rate")
+        if not 1 <= rate <= 500:
+            raise GrantEditError("Publish rate must be 1-500")
+        if rate > grant.publish_rate and not publish_rate_raise_permitted(
+            name, grant, policy, transport=transport
+        ):
+            raise GrantEditError(
+                "Raising the publish rate needs manual publish permission in this session"
+            )
+        return dact.orchestrate_grant_argv(name, publish_rate=rate)
+    raise GrantEditError(f"Unknown edit '{kind}'")

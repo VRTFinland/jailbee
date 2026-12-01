@@ -183,6 +183,14 @@ def test_malformed_or_stale_edits_are_refused(edit: dict[str, Any]) -> None:
         _argv(edit)
 
 
+def test_an_unknown_edit_kind_is_refused_not_read_as_a_publish_rate() -> None:
+    # Validation keeps such a kind out; the editor still must not fall through.
+    group = _group()
+    edit = GrantEdit.model_construct(kind="bogus", value=5)  # type: ignore[arg-type]  # deliberately invalid kind
+    with pytest.raises(GrantEditError, match="Unknown edit 'bogus'"):
+        edit_argv(group, group.containers[0], edit, None, transport="none")
+
+
 def test_field_edits_need_a_grant() -> None:
     group = _group(grant=None)
     with pytest.raises(GrantEditError, match="not granted"):
