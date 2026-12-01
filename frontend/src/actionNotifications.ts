@@ -141,6 +141,32 @@ export function sweepable(row: NotificationRow): boolean {
     return !!row.entry?.finished || row.key === 'refusal'
 }
 
+/** What "Clear finished" does with the listed rows: the finished entries to dismiss, the
+ *  one-shot notices to resolve, whether the refusal goes, and how many rows that need
+ *  an answer stay (a question or a waiting agent is never swept). */
+export interface SweepPlan {
+    entryIds: number[]
+    noticeKeys: string[]
+    refusal: boolean
+    remaining: number
+}
+
+export function sweepPlan(rows: NotificationRow[]): SweepPlan {
+    const swept = rows.filter(sweepable)
+    return {
+        entryIds: swept.flatMap(row => row.entry ? [row.entry.entry_id] : []),
+        noticeKeys: swept.flatMap(row => row.notice ? [row.notice.key] : []),
+        refusal: swept.some(row => row.key === 'refusal'),
+        remaining: rows.filter(row => !sweepable(row) && (row.kind === 'question' || row.kind === 'waiting')).length,
+    }
+}
+
+/** The notice shown after a sweep that left rows needing an answer ('' when none). */
+export function sweepNotice(remaining: number): string {
+    if (!remaining) return ''
+    return `${remaining} ${remaining === 1 ? 'notification needs' : 'notifications need'} an answer and stayed.`
+}
+
 /** What the sheet marks as seen: a row in one state (a rerun or a new failure is news again). */
 export function seenKey(row: NotificationRow): string {
     return `${row.key}:${row.kind}:${row.entry?.state ?? ''}`
