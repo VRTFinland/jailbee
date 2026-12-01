@@ -54,6 +54,10 @@ class NotificationProducer:
         # Question sets whose container instance the last gathers did not list:
         # when the absence began and how many gathers in a row missed it.
         self._absent: dict[str, tuple[datetime, int]] = {}
+        # Per session identity, the last event of its last ended cooling episode:
+        # an ended or dismissed episode leaves no record (it would only fill the
+        # resolved history), so this keeps it from being published again.
+        self._cooled: dict[tuple[str, ...], str] = {}
 
     def ingest(self, entry: UserNotification) -> bool:
         """Consume a host-validated spool entry without duplicating waiting notices."""
@@ -98,10 +102,19 @@ class NotificationProducer:
         for entry in live[: max(0, len(live) - MAX_UNRESOLVED_ONE_SHOT)]:
             del self.entries[entry.key]
 
+    def _end_cooling(self, key: str) -> None:
+        """Drop a cooling episode's notice, remembering the episode as ended."""
+        del self.entries[key]
+        parts = json.loads(key)
+        self._cooled[tuple(parts[1:-1])] = parts[-1]
+
     def resolve(self, key: str) -> bool:
         held = self.entries.get(key)
         if held is None or held.resolved:
             return False
+        if held.type == "cache_cooling":
+            self._end_cooling(key)
+            return True
         self.entries[key] = replace(held, resolved=True)
         self._hook_bodies.pop(key, None)
         return True
@@ -147,6 +160,7 @@ class NotificationProducer:
         # it does, or the next gather would republish a dismissed set.
         shown_questions: set[str] = set()
         cooling: set[str] = set()
+        seen_sessions: set[tuple[str, ...]] = set()
         changed = False
         self._pending_hooks = {
             key: pending
@@ -167,6 +181,7 @@ class NotificationProducer:
                             session.session_id,
                         )
                         waiting_key = source_key("waiting", *identity)
+                        seen_sessions.add(identity)
                         self._session_keys[
                             (
                                 container.name,
@@ -213,11 +228,10 @@ class NotificationProducer:
                         ):
                             # One notice per episode: the last event names it, so a
                             # resolved one is final and a new turn starts a new one.
-                            key = source_key(
-                                "cache_cooling", *identity, reading.last_event_at.isoformat()
-                            )
+                            episode = reading.last_event_at.isoformat()
+                            key = source_key("cache_cooling", *identity, episode)
                             cooling.add(key)
-                            if key not in self.entries:
+                            if key not in self.entries and self._cooled.get(identity) != episode:
                                 changed |= self.publish(
                                     replace(
                                         template,
@@ -261,8 +275,14 @@ class NotificationProducer:
         for key, entry in list(self.entries.items()):
             if entry.type == "waiting" and key not in active:
                 changed |= self.resolve(key)
-            elif entry.type == "cache_cooling" and key not in cooling:
-                changed |= self.resolve(key)
+            elif entry.type == "cache_cooling" and (key not in cooling or entry.resolved):
+                self._end_cooling(key)
+                changed = True
+        self._cooled = {
+            identity: episode
+            for identity, episode in self._cooled.items()
+            if identity in seen_sessions
+        }
         changed |= self._drop_orphan_questions(snapshot)
         cutoff = snapshot.gathered_at - MAX_RESOLVED_AGE
         for key, entry in list(self.entries.items()):

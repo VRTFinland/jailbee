@@ -10,7 +10,7 @@ from jailbee.dashboard.model import RepoGroup
 from jailbee.db import get_engine
 from jailbee.lifecycle import ContainerInfo
 from jailbee.state_service.client import StateClient
-from jailbee.state_service.protocol import Snapshot
+from jailbee.state_service.protocol import Snapshot, UserNotification
 from tests.test_state_server import T0, Running, reap_servers, wait_until  # noqa: F401
 from tests.test_state_server import sock_path as _socket_fixture
 
@@ -451,33 +451,34 @@ def test_cache_cooling_fires_for_an_idle_session_but_not_a_busy_one():
     assert len(_cooling(producer)) == 1
 
 
-def test_cache_cooling_resolves_on_resume_and_is_not_repeated_in_the_episode():
+def test_cache_cooling_ends_on_resume_and_is_not_repeated_in_the_episode():
     producer, gathered = _cooling_producer()
     gathered.push(
         "waiting", at=T0 + timedelta(seconds=250), last_event_at=T0, cache_ttl_seconds=300.0
     )
     producer.observe(gathered.take())
-    [key] = _cooling(producer)
+    assert len(_cooling(producer)) == 1
     gathered.push("busy", at=T0 + timedelta(seconds=255), last_event_at=T0, cache_ttl_seconds=300.0)
-    producer.observe(gathered.take())
-    assert _cooling(producer)[key].resolved
-    # Same episode (no new event) still cooling and waiting: stays resolved.
+    assert producer.observe(gathered.take())
+    # An ended episode leaves no record behind to fill the resolved history.
+    assert _cooling(producer) == {}
+    # Same episode (no new event) still cooling and waiting: not published again.
     gathered.push(
         "waiting", at=T0 + timedelta(seconds=260), last_event_at=T0, cache_ttl_seconds=300.0
     )
     producer.observe(gathered.take())
-    assert _cooling(producer)[key].resolved
+    assert _cooling(producer) == {}
     # A new turn ends and cools again: a new notice.
     event = T0 + timedelta(seconds=400)
     gathered.push(
         "waiting", at=event + timedelta(seconds=250), last_event_at=event, cache_ttl_seconds=300.0
     )
     producer.observe(gathered.take())
-    assert len(_cooling(producer)) == 2
-    assert sum(not e.resolved for e in _cooling(producer).values()) == 1
+    [notice] = _cooling(producer).values()
+    assert not notice.resolved
 
 
-def test_cache_cooling_resolves_when_the_cache_turns_cold():
+def test_cache_cooling_ends_when_the_cache_turns_cold():
     producer, gathered = _cooling_producer()
     gathered.push(
         "waiting", at=T0 + timedelta(seconds=250), last_event_at=T0, cache_ttl_seconds=300.0
@@ -486,6 +487,53 @@ def test_cache_cooling_resolves_when_the_cache_turns_cold():
     gathered.push(
         "waiting", at=T0 + timedelta(seconds=300), last_event_at=T0, cache_ttl_seconds=300.0
     )
+    assert producer.observe(gathered.take())
+    assert _cooling(producer) == {}
+
+
+def test_a_dismissed_cache_cooling_notice_is_gone_for_its_episode():
+    producer, gathered = _cooling_producer()
+    gathered.push(
+        "waiting", at=T0 + timedelta(seconds=250), last_event_at=T0, cache_ttl_seconds=300.0
+    )
     producer.observe(gathered.take())
-    [notice] = _cooling(producer).values()
-    assert notice.resolved
+    [key] = _cooling(producer)
+    assert producer.resolve(key)
+    assert _cooling(producer) == {}
+    gathered.push(
+        "waiting", at=T0 + timedelta(seconds=260), last_event_at=T0, cache_ttl_seconds=300.0
+    )
+    producer.observe(gathered.take())
+    assert _cooling(producer) == {}
+
+
+def test_cache_cooling_episodes_do_not_evict_resolved_history():
+    from jailbee.state_service.notifications import MAX_RESOLVED
+
+    producer, gathered = _cooling_producer()
+    for index in range(MAX_RESOLVED):
+        producer.publish(
+            UserNotification(
+                key=f"agent-{index}",
+                type="agent",
+                title="message",
+                body=None,
+                container="alpha-one",
+                session=None,
+                created_at=T0 + timedelta(seconds=index),
+                resolved=True,
+            )
+        )
+    for turn in range(5):
+        event = T0 + timedelta(seconds=1000 * turn + 500)
+        gathered.push(
+            "idle", at=event + timedelta(seconds=250), last_event_at=event, cache_ttl_seconds=300.0
+        )
+        producer.observe(gathered.take())
+        gathered.push(
+            "busy", at=event + timedelta(seconds=260), last_event_at=event, cache_ttl_seconds=300.0
+        )
+        producer.observe(gathered.take())
+    # An idle session: no waiting notice of its own enters the history.
+    agents = [e for e in producer.entries.values() if e.type == "agent"]
+    assert len(agents) == MAX_RESOLVED
