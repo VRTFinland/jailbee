@@ -177,11 +177,63 @@ describe("design tokens", () => {
         expect(colourRoles("eink")).toEqual(colourRoles("light"))
     })
 
+    it("tunes the light theme to the warm-paper palette from the mockup", () => {
+        const expected: Record<string, string> = {
+            "--md-surface": "#f7f3ea",
+            "--md-surface-container-lowest": "#fffdf8",
+            "--md-surface-container-low": "#f2ede2",
+            "--md-surface-container": "#ebe5d8",
+            "--md-surface-container-high": "#e4ddcf",
+            "--md-surface-container-highest": "#d8cfbd",
+            "--md-on-surface": "#23201a",
+            "--md-on-surface-variant": "#5a5345",
+            "--md-outline": "#7a7466",
+            "--md-outline-variant": "#d8cfbd",
+        }
+        for (const [name, value] of Object.entries(expected)) expect(resolve("light", name), name).toBe(value)
+    })
+
+    it("leaves the dark and e-ink surfaces as they were", () => {
+        expect(resolve("dark", "--md-surface")).toBe("#0b0c0e")
+        expect(resolve("dark", "--md-surface-container-high")).toBe("#262a32")
+        expect(resolve("eink", "--md-surface")).toBe("#ffffff")
+    })
+
+    it("has a panel background in every theme, a stone apart from the page that is not amber", () => {
+        expect(resolve("light", "--md-panel-bg")).toBe("#ebe5d9")
+        expect(resolve("dark", "--md-panel-bg")).toBe("#1d2128")
+        expect(resolve("eink", "--md-panel-bg")).toBe("#ffffff")
+        for (const theme of ["light", "dark"] as const) {
+            expect(resolve(theme, "--md-panel-bg"), theme).not.toBe(resolve(theme, "--md-surface"))
+            expect(contrast(resolve(theme, "--md-on-surface"), resolve(theme, "--md-panel-bg")), theme).toBeGreaterThanOrEqual(4.5)
+            expect(contrast(resolve(theme, "--md-on-surface-variant"), resolve(theme, "--md-panel-bg")), theme).toBeGreaterThanOrEqual(4.5)
+        }
+        // Not amber: the light panel's blue channel stays close to its red, unlike the primary container.
+        const n = Number.parseInt(resolve("light", "--md-panel-bg").slice(1), 16)
+        expect((n >> 16) - (n & 255)).toBeLessThan(0x20)
+    })
+
+    it("styles kbd as a keycap, plain in e-ink", () => {
+        const base = readFileSync("src/styles/base.css", "utf8")
+        const rules = topLevelRules(base)
+        const kbd = rules.find((r) => r.selectors.includes("kbd"))
+        expect(kbd, "a global kbd rule").toBeDefined()
+        const names = kbd!.decls.map(([n]) => n)
+        expect(names).toEqual(expect.arrayContaining(["font-family", "border", "box-shadow"]))
+        expect(kbd!.decls.find(([n]) => n === "font-family")![1]).toContain("--md-font-mono")
+        const eink = rules.find((r) => r.selectors.includes('[data-theme="eink"] kbd'))
+        expect(eink, "an e-ink kbd rule").toBeDefined()
+        expect(kbd!.decls.find(([n]) => n === "box-shadow")![1]).toBe("var(--md-keycap-shadow)")
+        expect(eink!.decls.find(([n]) => n === "border")![1]).toBe("0")
+        expect(resolve("eink", "--md-keycap-shadow")).toBe("none")
+        expect(resolve("light", "--md-keycap-shadow")).not.toBe("none")
+    })
+
     it("keeps e-ink black on white", () => {
         const eink = RULES.filter((r) => r.selectors.includes('[data-theme="eink"]')).flatMap((r) => r.decls)
         const OPACITIES = /^--md-(state|disabled|context)-/
         for (const [name] of eink) {
-            if (!name.startsWith("--md-") || OPACITIES.test(name) || ["--md-scrim", "--md-elevation-level-2"].includes(name)) continue
+            if (!name.startsWith("--md-") || OPACITIES.test(name) || ["--md-scrim", "--md-elevation-level-2", "--md-keycap-shadow"].includes(name)) continue
             expect(["#000000", "#ffffff"], name).toContain(resolve("eink", name).toLowerCase())
         }
         expect(resolve("eink", "--md-scrim")).toBe("transparent")

@@ -80,7 +80,7 @@ const COLOUR_GROUPS: {title: string; roles: string[]}[] = [
         roles: [
             "surface", "surface-container-lowest", "surface-container-low", "surface-container",
             "surface-container-high", "surface-container-highest", "on-surface", "on-surface-variant",
-            "outline", "outline-variant", "hairline",
+            "outline", "outline-variant", "hairline", "panel-bg",
         ],
     },
     {title: "Primary", roles: ["primary", "on-primary", "primary-container", "on-primary-container"]},
@@ -277,6 +277,11 @@ function typeStyle(token: string): Record<string, string> {
                                 <code class="swatch-name">{{ name }}</code>
                             </li>
                         </ul>
+                    </div>
+
+                    <div class="group">
+                        <h3 class="group-title">Keys</h3>
+                        <p class="samples"><kbd>Ctrl</kbd><kbd>K</kbd><kbd>Shift</kbd><kbd>Enter</kbd></p>
                     </div>
 
                     <div class="group">
