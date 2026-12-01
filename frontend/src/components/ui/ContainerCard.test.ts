@@ -763,4 +763,13 @@ describe("Container card metric popovers", () => {
         expect(pop.textContent).not.toContain("CPU")
         wrapper.unmount()
     })
+    it("a click on a figure opens the card's details panel like the rest of the row", async () => {
+        const router = createAppRouter(createMemoryHistory())
+        await router.push("/")
+        const wrapper = mount(ContainerCard, {props: {row: withHistory}, attachTo: document.body, global: {plugins: [router]}})
+        await wrapper.findAll("[data-metric-trigger]")[0].trigger("click")
+        await flushPromises()
+        expect(router.currentRoute.value.query.details).toBe(withHistory.name)
+        wrapper.unmount()
+    })
 })

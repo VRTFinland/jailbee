@@ -29,17 +29,24 @@ function show() {
     if (box) position.value = {top: box.bottom + 4, left: Math.max(8, Math.min(box.left, window.innerWidth - 280))}
     open.value = true
 }
+/** Keyboard focus shows the popover. A mouse press focuses too but must not, or the popover swallows the click that follows. */
+let mousePress = false
+function focused() {
+    if (mousePress) return
+    show()
+}
 function keep() { clearTimeout(timer) }
-function hide() { clearTimeout(timer); open.value = false }
+function hide() { clearTimeout(timer); mousePress = false; open.value = false }
 function later(action: () => void, delay: number) { clearTimeout(timer); timer = setTimeout(action, delay) }
 function enter(event: PointerEvent) { if (event.pointerType !== "touch") later(show, HOVER_DELAY) }
 function leave(event: PointerEvent) { if (event.pointerType !== "touch") later(hide, HOVER_DELAY) }
 function down(event: PointerEvent) {
+    mousePress = event.pointerType === "mouse"
     if (event.pointerType !== "touch") return
     pressing = true
     later(show, PRESS_DELAY)
 }
-function up() { if (pressing) { pressing = false; if (!open.value) clearTimeout(timer) } }
+function up() { mousePress = false; if (pressing) { pressing = false; if (!open.value) clearTimeout(timer) } }
 function keydown(event: KeyboardEvent) { if (event.key === "Escape" && open.value) { event.stopPropagation(); hide() } }
 function outside(event: PointerEvent) { if (!trigger.value?.contains(event.target as Node) && !(event.target as HTMLElement).closest?.("[data-metric-popover]")) hide() }
 function watchOutside() { document.addEventListener("pointerdown", outside, true) }
@@ -50,7 +57,7 @@ onBeforeUnmount(() => { clearTimeout(timer); unwatchOutside() })
 <template>
     <span ref="trigger" class="metric-trigger ui-focus-ring" data-metric-trigger tabindex="0" :aria-describedby="open ? id : undefined"
         @pointerenter="enter" @pointerleave="leave" @pointerdown="down" @pointerup="up" @pointercancel="up" @contextmenu="pressing && $event.preventDefault()"
-        @focus="show" @blur="hide" @keydown="keydown"><slot /></span>
+        @focus="focused" @blur="hide" @keydown="keydown"><slot /></span>
     <Teleport to="body">
         <div v-if="open" :id="id" class="metric-popover" :data-metric-popover="metric" role="tooltip" :style="{top: `${position.top}px`, left: `${position.left}px`}"
             @pointerenter="keep" @pointerleave="leave"><ResourceSparkline :label="spec.label" :unit="spec.unit" :value="spec.value" :limit="spec.limit" :samples="spec.samples" /></div>

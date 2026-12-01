@@ -43,6 +43,18 @@ describe("MetricPopover", () => {
         await trigger.trigger("blur")
         expect(document.querySelector("[data-metric-popover]")).toBeNull()
     })
+    it("does not open on the focus a mouse press causes, so the popover cannot swallow the click", async () => {
+        const wrapper = render("memory")
+        const trigger = wrapper.get("[data-metric-trigger]")
+        await trigger.trigger("pointerdown", {pointerType: "mouse"})
+        await trigger.trigger("focus")
+        expect(document.querySelector("[data-metric-popover]")).toBeNull()
+        await trigger.trigger("pointerup", {pointerType: "mouse"})
+        await trigger.trigger("blur")
+        await trigger.trigger("focus")
+        expect(document.querySelector("[data-metric-popover]")).not.toBeNull()
+        wrapper.unmount()
+    })
     it("opens on a long touch press and not on a short one", async () => {
         vi.useFakeTimers()
         const wrapper = render("cpu")

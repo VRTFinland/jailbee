@@ -65,6 +65,10 @@ function selectClick(event: MouseEvent) {
     } else if (props.selectionEnabled && (props.selecting || event.shiftKey || event.ctrlKey || event.metaKey)) {
         event.preventDefault(); event.stopImmediatePropagation()
         emit('select', {shiftKey: event.shiftKey, ctrlKey: event.ctrlKey || event.metaKey})
+    } else if ((event.target as HTMLElement).closest?.('[data-metric-trigger]')) {
+        // The figure is its own hover/focus target (it paints above the row's link),
+        // so a plain click on it opens the details panel like the rest of the row.
+        void router.push(panelRoute.value)
     }
 }
 function beginPress(event: PointerEvent) {
