@@ -349,8 +349,9 @@ def test_existing_grant_mount_and_autostart_narrowing_remain_independently_permi
             send(ws, "run_menu_item", request_id=label, item_id=item["id"])
             receive(ws, "action_started")
             assert factory.only.runs[-1].argv == argv
+        # Revoke is the narrowing checked below: a second grant change would wait
+        # for the first to settle (`grant_guard`).
         edits = {
-            "revoke": ({"kind": "revoke"}, ["orchestrate", "revoke", "--", "alpha-one"]),
             "save": (
                 {"kind": "save_profile", "name": "lead"},
                 ["orchestrate", "profile", "save", "--", "alpha-one", "lead"],
