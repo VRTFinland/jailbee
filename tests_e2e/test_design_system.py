@@ -120,6 +120,30 @@ def test_eink_card_context_and_timeline_marks(logged_in: Page) -> None:
         assert len({dash for _, dash in patterns}) == 5
 
 
+def test_eink_host_levels_and_mount_ttls_differ_by_more_than_colour(logged_in: Page) -> None:
+    """E-ink renders states by shape, not colour alone: every level looks different in black."""
+    page = logged_in
+    _open_gallery(page)
+    look = """els => els.map(el => {
+        const style = getComputedStyle(el)
+        return [style.fontWeight, style.textDecorationLine, style.textDecorationStyle].join(" ")
+    })"""
+    for name in (
+        "Blue palette, E-ink theme, normal profile",
+        "Blue palette, Dark theme, e-ink profile",
+    ):
+        panel = page.get_by_role("region", name=name)
+        bar = panel.locator(".host-bar").first
+        levels = {
+            level: bar.locator(f'[data-level="{level}"] .host-full').first.evaluate_all(look)[0]
+            for level in ("ok", "warn", "crit")
+        }
+        assert len(set(levels.values())) == 3, levels
+        letters = panel.locator('[data-exception="mounts"]').first.locator(".mount-letter")
+        assert letters.count() == 6
+        assert len(set(letters.evaluate_all(look))) == 6
+
+
 def test_image_gallery_opens_and_preserves_scroll(logged_in: Page) -> None:
     page = logged_in
     _open_gallery(page)
@@ -217,7 +241,7 @@ def test_bundled_icons_render_at_token_sizes_and_follow_the_text_colour(logged_i
                 ):
                     continue
                 assert icon.evaluate(
-                    "el => !!el.closest('.metric[data-load], .metric.network, .metric.pr')"
+                    "el => !!el.closest('.metric[data-load], .exception.loose, .metric.pr')"
                 )
                 assert icon.evaluate("""el => {
                     for (let node = el.parentElement; node; node = node.parentElement) {
@@ -327,23 +351,38 @@ def test_card_indicator_colours_follow_gallery_theme_and_profile(logged_in: Page
             panel = page.get_by_role(
                 "region", name=f"JailBee palette, {theme} theme, {profile} profile", exact=True
             )
-            card = panel.locator('[data-container="sample-waiting"]')
+            card = panel.locator('[data-container^="sample-waiting-"]')
             for label, token in (
-                ("CPU 42%: normal load", "load-ok"),
-                ("Memory 1 GiB: moderate load", "load-mid"),
-                ("Network: loose", "network"),
-                ("Pull request 42: draft", "pr"),
+                ("CPU 42%: normal load", "--md-indicator-load-ok"),
+                ("Memory 1 GiB: moderate load", "--md-indicator-load-mid"),
+                ("Network loose, 2h 13m left", "--md-indicator-network"),
+                # A pull request takes its state's colour (#200): draft is muted.
+                ("Pull request 42: draft", "--md-on-surface-variant"),
             ):
                 element = card.get_by_label(label, exact=True)
                 color = element.evaluate("el => getComputedStyle(el).color")
                 expected = element.evaluate(
                     "(el, token) => { const p = document.createElement('span'); "
-                    "p.style.color = `var(--md-indicator-${token})`; el.append(p); "
+                    "p.style.color = `var(${token})`; el.append(p); "
                     "const c = getComputedStyle(p).color; p.remove(); return c; }",
                     token,
                 )
-                assert color == expected
                 if theme == "E-ink" or profile == "e-ink":
+                    assert color == "rgb(0, 0, 0)", label
+                else:
+                    assert color == expected, label
+            # Mount letters take the terminal MOUNT column's hues by time left.
+            for level in ("short", "hour", "hours", "long", "unbounded"):
+                letter = card.locator(f'.mount-letter[data-level="{level}"]')
+                color = letter.evaluate("el => getComputedStyle(el).color")
+                expected = letter.evaluate(
+                    "(el, level) => { const p = document.createElement('span'); "
+                    "p.style.color = `var(--md-mount-${level})`; el.append(p); "
+                    "const c = getComputedStyle(p).color; p.remove(); return c; }",
+                    level,
+                )
+                assert color == expected
+                if theme == "E-ink":
                     assert color == "rgb(0, 0, 0)"
             if theme == "E-ink" or profile == "e-ink":
                 expect(card.get_by_text("normal load", exact=True)).to_be_visible()

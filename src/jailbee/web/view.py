@@ -20,21 +20,27 @@ from rich.text import Text
 
 from jailbee.dashboard.columns import default_columns, nonempty_columns, visible_fields
 from jailbee.dashboard.fork_tree import fork_layout
-from jailbee.dashboard.format import RECENT_IDLE, row_phase
+from jailbee.dashboard.format import RECENT_IDLE, mount_states, row_phase
+from jailbee.dashboard.prompt_cache import session_cache
 from jailbee.dashboard.sorting import DEFAULT_SORT, sort_groups
+from jailbee.dashboard.system_bar import host_segments
 from jailbee.dashboard.visibility import filter_repo_groups, visible_repo_groups
+from jailbee.github_repo import is_github_slug
 from jailbee.lifecycle import (
     _parse_cpu_limit,
     _parse_memory_limit,
     agent_compact_marks,
     format_duration_coarse,
+    is_recent_idle,
     sync_target_text,
 )
 from jailbee.web.protocol import (
     CardContext,
     CardCPU,
+    CardExceptions,
     CardGit,
     CardMemory,
+    CardMount,
     CardPr,
     CardSession,
     CardWarning,
@@ -45,12 +51,15 @@ from jailbee.web.protocol import (
     ContainerRow,
     FrontPageView,
     HistorySample,
+    HostSegment,
+    HostStatus,
     LoadLevel,
     QuietAggregate,
     RepoRow,
 )
 
 if TYPE_CHECKING:
+    from jailbee.dashboard.system import SystemStatus
     from jailbee.git_status import GitStatus
     from jailbee.lifecycle import ContainerInfo
     from jailbee.remote_ssh.repo_scope import RemoteRepoScope
@@ -101,6 +110,7 @@ def front_page_view(snapshot: Snapshot, scope: RemoteRepoScope, now: datetime) -
             for visible in [{c.name for g in filtered.groups for c in g.containers}]
             for hidden in [[c for c in containers if c.name not in visible]]
         },
+        host=host_status(snapshot.system),
         repos=[
             RepoRow(
                 prefix=group.prefix,
@@ -118,6 +128,37 @@ def front_page_view(snapshot: Snapshot, scope: RemoteRepoScope, now: datetime) -
             for group in groups
         ],
     )
+
+
+def host_status(system: SystemStatus | None) -> HostStatus | None:
+    """The host bar's figures; the terminal bar's segments and thresholds, classified here."""
+    if system is None:
+        return None
+    segments: list[HostSegment] = []
+    for seg in host_segments(system):
+        if seg.kind == "load":
+            if system.load is not None:
+                segments.append(
+                    HostSegment(
+                        kind="load",
+                        label="Load",
+                        text=f"{seg.numbers.strip()} / {system.load.cpus} CPU",
+                        short=seg.numbers.strip(),
+                        level=seg.lvl,
+                    )
+                )
+            continue
+        segments.append(
+            HostSegment(
+                kind=seg.kind,
+                label=seg.label,
+                text=seg.numbers,
+                short=seg.short,
+                fraction=min(1.0, max(0.0, seg.used)),
+                level=seg.lvl,
+            )
+        )
+    return HostStatus(segments=segments) if segments else None
 
 
 def _child_relation(
@@ -172,6 +213,7 @@ def _sessions(info: ContainerInfo, now: datetime) -> list[CardSession]:
     for summary in info.agent_status:
         if summary.sessions:
             for source in summary.sessions:
+                cache = session_cache(source, now)
                 stamp = source.last_event_at or source.since
                 if (
                     not source.session_id
@@ -191,6 +233,10 @@ def _sessions(info: ContainerInfo, now: datetime) -> list[CardSession]:
                         activity_age_seconds=max(0.0, (now - stamp).total_seconds())
                         if stamp
                         else None,
+                        recent_idle=is_recent_idle(source.state, stamp, now, RECENT_IDLE),
+                        cache_state=cache.state if cache else None,
+                        cache_age_seconds=cache.age_seconds if cache else None,
+                        model=source.model,
                     )
                 )
         else:
@@ -202,6 +248,7 @@ def _sessions(info: ContainerInfo, now: datetime) -> list[CardSession]:
                         activity_age_seconds=max(0.0, (now - mark.stamp).total_seconds())
                         if mark.stamp
                         else None,
+                        recent_idle=is_recent_idle(mark.state, mark.stamp, now, RECENT_IDLE),
                     )
                 )
     return result
@@ -269,7 +316,11 @@ def _card(info: ContainerInfo, snapshot: Snapshot, now: datetime) -> ContainerCa
             limit_bytes=memory,
             load_level=_load_level(info.memory_usage, memory or host_memory),
         ),
-        pr=CardPr(number=info.pr_number, state=info.pr_state)
+        pr=CardPr(
+            number=info.pr_number,
+            state=info.pr_state,
+            slug=info.pr_slug if info.pr_slug and is_github_slug(info.pr_slug) else None,
+        )
         if info.pr_number is not None
         else None,
         inbox_unread=info.git_status.unread_inbox if info.git_status else None,
@@ -290,6 +341,30 @@ def _card(info: ContainerInfo, snapshot: Snapshot, now: datetime) -> ContainerCa
         if info.network == "loose"
         else None,
         git=_card_git(info.git_status),
+        exceptions=_card_exceptions(info, now),
+    )
+
+
+def _card_exceptions(info: ContainerInfo, now: datetime) -> CardExceptions:
+    """The baseline deviations, mount letters and TTL buckets from the shared core."""
+    loose = info.network == "loose"
+    return CardExceptions(
+        loose=loose,
+        loose_seconds_left=(info.loose_until - now).total_seconds()
+        if loose and info.loose_until is not None
+        else None,
+        mounts=[
+            CardMount(
+                kind=m.kind,
+                letter=m.letter,
+                attached=m.attached,
+                configured=m.configured,
+                seconds_left=None if m.left is None else m.left.total_seconds(),
+                level=m.level,
+            )
+            for m in mount_states(info, now)
+        ],
+        egress=list(info.egress_extra),
     )
 
 

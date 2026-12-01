@@ -45,6 +45,7 @@ def test_hierarchy_links_counts_and_live_renesting(
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
 
     rows.nth(1).locator(".name").click()
+    page.get_by_role("dialog").get_by_role("button", name="Open container view").click()
     expect(page.get_by_role("heading", name=first.name, exact=True)).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     page.locator(".parent").get_by_role("link", name="orch", exact=True).click()
@@ -111,14 +112,11 @@ def test_nested_eink_rows_keep_phase_chips_distinct(server: E2EServer, logged_in
     job = page.locator('[data-container="work-job"]')
     boot = page.locator('[data-container="work-boot"]')
     expect(rest.locator(".status-chip:not([data-plain])")).to_have_count(0)
-    expect(job.locator(".state-word")).to_have_text("job")
-    expect(boot.locator(".state-word")).to_have_text("booting")
-    assert job.locator(".ring svg path").get_attribute("d") != boot.locator(
-        ".ring svg path"
+    expect(job.locator('.phase[data-status="job"]')).to_have_text("job")
+    expect(boot.locator('.phase[data-status="booting"]')).to_have_text("booting")
+    assert job.locator(".phase svg path").get_attribute("d") != boot.locator(
+        ".phase svg path"
     ).get_attribute("d")
-    for ring in (job.locator(".ring"), boot.locator(".ring")):
-        expect(ring).to_have_css("color", "rgb(0, 0, 0)")
-        expect(ring).to_have_css("border-top-color", "rgb(0, 0, 0)")
     family = page.locator('[data-family="work-orch"]')
     expect(family.locator(".family-heading")).to_contain_text("3 children")
     for name in ("work-rest", "work-job", "work-boot"):
@@ -154,6 +152,7 @@ def test_related_container_navigation_resets_eink_page_and_scroll(
     server.push(snapshot_of(repo_group("work", parent, *children, *grandchildren)))
     page.reload()
     page.locator('[data-container="work-orch"] .name').click()
+    page.get_by_role("dialog").get_by_role("button", name="Open container view").click()
     expect(page.get_by_role("heading", name="Children (40)")).to_be_visible()
     page.locator(".tap-zone.forward").click(position={"x": 5, "y": 150})
     wait_for_scroll_settled(page)

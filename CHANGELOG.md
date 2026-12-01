@@ -21,6 +21,64 @@ before editing `## Unreleased`.
   device changed or cleared the draft meanwhile
   ([#202](https://github.com/VRTFinland/jailbee/issues/202)).
 
+- A `cache_cooling` notification type, off by default and toggled with the other
+  types in the web and terminal notification settings. It fires once per cooling
+  episode when a waiting or idle session's prompt cache turns cooling, and
+  resolves itself when the session continues or the cache goes cold.
+- Web dashboard cards show one pill per agent session on the title row, in
+  urgency order, each with the terminal dashboard's glyph and colour (◆ waiting,
+  ● busy, ◐ shell, ○ idle — bright when recently idle — ✖ error) and its age;
+  the state word is in the pill's tooltip. The title row stays on one line: a
+  long container name is cut with an ellipsis (full name in its tooltip) and
+  the menu never wraps away. The duplicate status chips and the CPU sparkline
+  are gone from the card, and the container's phase (stopped, booting, …) shows
+  only when it is not running. When the pills would take more than half of
+  the title row, the most urgent stay and the rest fold into a focusable "+N"
+  chip whose tooltip lists every session with its state and age; on a phone,
+  or on a card narrower than 300 px, the card always shows one pill plus "+N",
+  and the fit follows resizing
+  ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
+- Web dashboard: container details open in a side panel instead of a hover
+  popup. Clicking a card opens the panel docked at the right, full page height,
+  with the cards moved out from under it; nothing opens on hover any more. The
+  open panel is in the address, so a reload or link reopens it and Back closes
+  it, and its header opens the container view. On a phone it is a bottom sheet.
+  Clicking a session pill opens that agent session, and "+N" offers a picker of
+  the folded sessions. The status ring before the card's name is gone
+  ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
+- Web dashboard: the card list fills the page width with as many columns as
+  fit (300 px at least, no column cap; one on a phone), and the orchestrator's
+  card has an accent border and the ⎈ glyph before its name while its
+  children's cards stay neutral
+  ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
+- Web dashboard cards always show a container's pull request as `#N`, linked
+  to the pull request on GitHub and coloured by state (open, draft, merged,
+  closed), whatever the card settings are
+  ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
+- Web dashboard cards show an exception row when a container deviates from
+  its baseline: a globe and the time left for a loose network (∞ with no
+  expiry), the terminal dashboard's mount letters (dim when off, coloured by
+  time left, red with no expiry, each with its own tooltip such as "docs —
+  attached, 42 min left") and a shield with the count of extra egress entries
+  (listed in its tooltip). Tapping an item opens the side panel at its
+  section, which lists the network mode, every mount and every egress entry in
+  full. The loose network no longer repeats in the card's attention slot
+  ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
+- Web dashboard: the front page shows a host bar like the terminal
+  dashboard's: Mem, Swap (left out on a host without swap), load average with
+  the CPU count, storage pools and the `/` disk, coloured ok, warn or crit with
+  the terminal's thresholds, and collapsed to percentages on a phone
+  ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
+- Both dashboards show each waiting or idle agent session's prompt-cache
+  state: nothing while warm, an amber ⧗ once 80 % of the model's cache TTL has passed since the
+  session's last real transcript event (answer soon), a dim blue ❄ once it has
+  all passed (the cache is lost). The web pill tooltip and the side panel give
+  the exact age and the session's model; the terminal dashboard's AI column
+  draws the same marker. The TTL per model is set with
+  `dashboard.prompt_cache_ttl` in `global.yaml` (`{match, minutes}` rows, first
+  match wins; built-in `claude-*` 5 min, `gpt-*` and `o[0-9]*` 30 min, else 5)
+  ([#200](https://github.com/VRTFinland/jailbee/issues/200)).
+
 - The web dashboard's container action menus (card, container page and the
   session view's Container submenu) group Autostart, Git, PR, Lifecycle (Restart, Stop, Destroy) and Network
   actions into submenus the way the terminal dashboard does, and repository

@@ -1004,3 +1004,75 @@ def test_question_headers_follow_the_shared_corpus_with_sub_numbers():
     assert question_title(corpus["text"]) == corpus["first_title"]
     for case in corpus["cases"]:
         assert question_title(case["line"]) == case["title"], case["line"]
+
+
+def _real_record(model: object, *, stamp: str, sidechain: bool = False, **extra: object) -> str:
+    """An assistant record as Claude Code writes it: uuid, timestamp, message with model."""
+    return json.dumps(
+        {
+            "parentUuid": "p",
+            "isSidechain": sidechain,
+            "type": "assistant",
+            "uuid": f"u-{stamp}",
+            "timestamp": stamp,
+            "message": {
+                "id": f"msg_{stamp}",
+                "type": "message",
+                "role": "assistant",
+                "model": model,
+                "content": [{"type": "text", "text": "ok"}],
+                "usage": {"input_tokens": 1, "output_tokens": 2},
+            },
+            **extra,
+        }
+    )
+
+
+def test_the_latest_real_model_is_recorded_and_synthetic_or_unknown_records_ignored(
+    tmp_path: Path,
+) -> None:
+    transcript = _transcript(tmp_path)
+    paths = ActivityPaths(transcript, tmp_path / "subagents")
+    lines = [
+        _real_record("claude-opus-4-1-20250805", stamp="2026-11-30T10:00:00.000Z"),
+        json.dumps(
+            {
+                "type": "user",
+                "timestamp": "2026-11-30T10:00:01.000Z",
+                "message": {
+                    "role": "user",
+                    "content": [{"type": "tool_result", "tool_use_id": "t", "content": "x"}],
+                },
+            }
+        ),
+        _real_record("claude-sonnet-4-5-20250929", stamp="2026-11-30T10:00:02.000Z"),
+        json.dumps({"type": "summary", "summary": "s", "leafUuid": "u"}),
+        json.dumps({"type": "file-history-snapshot", "messageId": "m", "snapshot": {}}),
+        # A subagent's model on the main transcript is not the session's.
+        _real_record("claude-haiku-4-5", stamp="2026-11-30T10:00:03.000Z", sidechain=True),
+        # Claude Code's own records: an interrupt and an API error.
+        _real_record("<synthetic>", stamp="2026-11-30T10:00:04.000Z"),
+        _real_record("<synthetic>", stamp="2026-11-30T10:00:05.000Z", isApiErrorMessage=True),
+        _real_record(None, stamp="2026-11-30T10:00:06.000Z"),
+        "not json at all",
+    ]
+    transcript.write_text("\n".join(lines) + "\n")
+
+    activity = ca.read_activity(paths, now=2_000_000_000.0)
+
+    assert activity is not None and activity.model == "claude-sonnet-4-5-20250929"
+
+
+def test_a_transcript_without_a_real_reply_has_no_model(tmp_path: Path) -> None:
+    transcript = _transcript(tmp_path)
+    paths = ActivityPaths(transcript, tmp_path / "subagents")
+    transcript.write_text(
+        _real_record("<synthetic>", stamp="2026-11-30T10:00:04.000Z")
+        + "\n"
+        + _real_record(42, stamp="2026-11-30T10:00:05.000Z")
+        + "\n"
+    )
+
+    activity = ca.read_activity(paths, now=2_000_000_000.0)
+
+    assert activity is not None and activity.model is None

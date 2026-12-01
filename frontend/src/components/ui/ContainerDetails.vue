@@ -4,56 +4,81 @@ import ResourceSparkline from "./ResourceSparkline.vue"
 import AgentTimeline from "./AgentTimeline.vue"
 import ContextMeter from "./ContextMeter.vue"
 import {compactNumber} from "./context"
-import {agentStatus} from "./status"
+import {agentStatus, exactAge} from "./status"
 import {tokenRates} from "./tokenRate"
 import {computed} from "vue"
-const props = defineProps<{details: ContainerDetailsView; fields?: string[] | null; maximized?: boolean}>()
+import {looseLabel, mountLabel} from "./exceptions"
+const props = defineProps<{details: ContainerDetailsView; fields?: string[] | null}>()
+/** Each section is addressable (`data-section`, and an id per container), so a
+ * caller can open the side panel at one. */
+function sectionId(section: string) { return `container-${props.details.name}-${section}` }
 function shows(name: string) { return props.fields == null || props.fields.includes(name) }
 function age(seconds: number | null) { return seconds === null ? 'unknown age' : seconds < 60 ? `${Math.floor(seconds)}s` : seconds < 3600 ? `${Math.floor(seconds / 60)}m` : `${Math.floor(seconds / 3600)}h` }
 const mib = (value: number | null) => value === null ? null : value / 1048576
 const rates = computed(() => tokenRates(props.details.history))
 </script>
 <template>
-    <div class="container-details" :class="{maximized}">
-        <template v-if="shows('agent') || shows('context')">
+    <div class="container-details">
+        <section v-if="shows('agent') || shows('context')" :id="sectionId('sessions')" data-section="sessions">
             <h4>Agent sessions</h4>
             <p v-if="!details.card.sessions.length">No live sessions</p>
             <ul v-else><li v-for="(session, i) in details.card.sessions" :key="session.session_id ?? i">
                 <strong>{{ session.agent }}</strong> · {{ agentStatus(session.state)?.label ?? session.state }} · {{ age(session.activity_age_seconds) }}
+                <p v-if="session.cache_state" class="cache" :data-cache="session.cache_state"><span v-if="session.cache_state !== 'warm'" aria-hidden="true">{{ session.cache_state === 'cooling' ? '⧗' : '❄' }}</span> prompt cache {{ session.cache_state }}<template v-if="session.cache_age_seconds != null">, last model call {{ exactAge(session.cache_age_seconds) }} ago</template><template v-if="session.model"> · {{ session.model }}</template></p>
                 <p v-if="shows('agent')">{{ session.latest_task ?? 'Latest task unavailable' }}</p>
                 <ContextMeter v-if="shows('context') && session.context_tokens != null && session.context_level" :context="{context_tokens: session.context_tokens, context_window: session.context_window ?? null, context_level: session.context_level}" />
             </li></ul>
-        </template>
-        <div v-if="shows('cpu') || shows('memory') || shows('agent_timeline') || (shows('tokens') && details.card.fresh_tokens != null)" class="resources">
+        </section>
+        <section v-if="shows('cpu') || shows('memory') || shows('agent_timeline') || (shows('tokens') && details.card.fresh_tokens != null)" :id="sectionId('activity')" data-section="activity" class="resources">
         <ResourceSparkline v-if="shows('cpu')" label="CPU" unit="%" :value="details.card.cpu.percent" :limit="details.card.cpu.limit_cores === null ? null : details.card.cpu.limit_cores * 100"
             :samples="details.history.map(s => ({at: s.at, value: s.cpu_percent}))" />
         <ResourceSparkline v-if="shows('memory')" label="MEM" unit="MiB" :value="mib(details.card.memory.used_bytes)" :limit="mib(details.card.memory.limit_bytes)"
             :samples="details.history.map(s => ({at: s.at, value: mib(s.memory_bytes)}))" />
         <AgentTimeline v-if="shows('agent_timeline')" :samples="details.history" />
         <ResourceSparkline v-if="shows('tokens') && details.card.fresh_tokens != null" label="Token rate" unit="tok/s" :value="rates.at(-1)?.value ?? null" :limit="null" :samples="rates" hide-limit />
-        </div>
-        <p v-if="shows('tokens') && details.card.fresh_tokens != null" :aria-label="`Fresh tokens ${details.card.fresh_tokens}, cache-read tokens ${details.card.cache_read_tokens ?? 'unknown'}`">Tokens: {{ compactNumber(details.card.fresh_tokens) }} fresh · {{ details.card.cache_read_tokens == null ? 'unknown' : compactNumber(details.card.cache_read_tokens) }} cache read</p>
-        <p v-if="shows('git')">Git: ahead {{ details.card.git.ahead ?? 'unknown' }}, behind {{ details.card.git.behind ?? 'unknown' }}</p>
-        <template v-if="shows('pr')">
-            <p v-if="details.card.pr">PR #{{ details.card.pr.number }} · {{ details.card.pr.state ?? 'unknown state' }}</p>
-            <p v-else>No pull request</p>
-        </template>
-        <p v-if="shows('inbox')">Inbox: {{ details.card.inbox_unread ?? 'unknown' }} unread</p>
-        <template v-if="shows('warnings')"><p v-for="warning in details.card.warnings" :key="warning.kind">{{ warning.label }}</p></template>
-        <p v-if="shows('network')">Network: {{ details.card.network ?? 'unknown' }}</p>
-        <template v-if="shows('metadata')">
+        </section>
+        <section v-if="shows('tokens') && details.card.fresh_tokens != null" :id="sectionId('tokens')" data-section="tokens">
+            <p :aria-label="`Fresh tokens ${details.card.fresh_tokens}, cache-read tokens ${details.card.cache_read_tokens ?? 'unknown'}`">Tokens: {{ compactNumber(details.card.fresh_tokens) }} fresh · {{ details.card.cache_read_tokens == null ? 'unknown' : compactNumber(details.card.cache_read_tokens) }} cache read</p>
+        </section>
+        <section v-if="shows('git') || shows('pr')" :id="sectionId('git')" data-section="git">
+            <p v-if="shows('git')">Git: ahead {{ details.card.git.ahead ?? 'unknown' }}, behind {{ details.card.git.behind ?? 'unknown' }}</p>
+            <template v-if="shows('pr')">
+                <p v-if="details.card.pr">PR #{{ details.card.pr.number }} · {{ details.card.pr.state ?? 'unknown state' }}</p>
+                <p v-else>No pull request</p>
+            </template>
+        </section>
+        <section v-if="shows('inbox') || shows('warnings') && details.card.warnings?.length || shows('network')" :id="sectionId('attention')" data-section="attention">
+            <p v-if="shows('inbox')">Inbox: {{ details.card.inbox_unread ?? 'unknown' }} unread</p>
+            <template v-if="shows('warnings')"><p v-for="warning in details.card.warnings" :key="warning.kind">{{ warning.label }}</p></template>
+            <p v-if="shows('network')">Network: {{ details.card.network ?? 'unknown' }}</p>
+        </section>
+        <section v-if="details.card.exceptions" :id="sectionId('exceptions')" data-section="exceptions" class="exceptions">
+            <h4>Exceptions</h4>
+            <p>Network: {{ details.card.exceptions.loose ? `loose, ${looseLabel(details.card.exceptions)}` : 'strict' }}</p>
+            <div :id="sectionId('mounts')" data-section="mounts">
+                <p v-if="!details.card.exceptions.mounts.length">Mounts: none</p>
+                <template v-else><p>Mounts:</p><ul><li v-for="mount in details.card.exceptions.mounts" :key="mount.kind" :data-level="mount.level"><span class="mount-letter">{{ mount.letter }}</span> {{ mountLabel(mount) }}</li></ul></template>
+            </div>
+            <p v-if="!details.card.exceptions.egress.length">Extra egress: none</p>
+            <div v-else data-egress><p>Extra egress:</p><ul><li v-for="entry in details.card.exceptions.egress" :key="entry">{{ entry }}</li></ul></div>
+        </section>
+        <section v-if="shows('metadata')" :id="sectionId('metadata')" data-section="metadata">
             <p>Mode: {{ details.mode }}</p>
             <p>Uptime: {{ age(details.uptime_seconds) }} · Base image: {{ details.base_image ?? 'unknown' }}</p>
-        </template>
+        </section>
         <router-link :to="{name: 'container', params: {name: details.name}}">Open container</router-link>
     </div>
 </template>
 <style scoped>
-.maximized .resources { --md-chart-height: calc(var(--md-target-row) + var(--md-target-row) + var(--md-target-row)); }
 .resources { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--md-target-row) * 3)), 1fr)); gap: var(--md-space-8); }
 .resources > * { min-width: 0; }
 h4 { margin: var(--md-space-8) 0; font-size: var(--md-type-title-small-size); }
 p { margin: var(--md-space-8) 0; overflow-wrap: anywhere; }
+.cache { color: var(--md-on-surface-variant); }
+.cache[data-cache="cooling"] > span { color: var(--md-cache-cooling); }
+.cache[data-cache="cold"] > span { color: var(--md-cache-cold); }
+.exceptions .mount-letter { font-family: var(--md-font-mono); font-weight: var(--md-type-emphasis-weight); }
+.exceptions [data-level="off"] .mount-letter { font-weight: normal; }
 ul { margin: 0; padding-left: var(--md-space-16); }
 a { display: inline-flex; align-items: center; min-height: var(--md-target-row); color: var(--md-primary); }
 </style>

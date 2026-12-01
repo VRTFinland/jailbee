@@ -133,6 +133,7 @@ def _full_snapshot() -> Snapshot:
                             question_source="message-1",
                             question_title="Deploy?",
                             questions_known=True,
+                            model="claude-opus-4-1",
                             fresh_tokens=456,
                             cache_read_tokens=789,
                             context_tokens=123456,
@@ -493,7 +494,7 @@ def test_wire_schema_leaves_out_docstrings_and_titles():
 # PROTOCOL fails below: a client of another version would misread it. A pydantic
 # upgrade that only reshapes its schema output trips this too; a bump is then
 # harmless (a protocol mismatch makes the dashboard replace the state service).
-WIRE_SCHEMA = (65, "d55f8b61c51f993c0fd5489dc2e4f89e8a3b7984eb56a039eb66ec6e10ebdc2e")
+WIRE_SCHEMA = (66, "b1d9682989e31346151af27686947e014173c0895dfed9bd467f52ccd1c1a402")
 
 
 def test_a_wire_schema_change_bumps_the_protocol():

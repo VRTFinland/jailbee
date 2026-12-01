@@ -33,7 +33,7 @@ describe("front page snapshots", () => {
         expect(row("main")).toBeDefined()
 
         await server.deliver(snapshotOf([repoGroup("work", container("work-main", "work", {state: "Stopped"}), container("work-next", "work"))], {seq: 2}))
-        expect(row("main")!.get(".state-word").text()).toBe("stopped")
+        expect(row("main")!.get(".phase").text()).toBe("stopped")
         expect(row("next")).toBeDefined()
 
         await server.deliver(snapshotOf([repoGroup("work", container("work-next", "work"))], {seq: 3}))

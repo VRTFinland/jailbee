@@ -1,0 +1,20 @@
+/* The session pill's look (#200), shared by `SessionPill` and the card's "+N"
+   chip so the chip always matches the pills beside it: one fixed height, a
+   hairline outline, the low container surface and small monospace text.
+   Imported unscoped by each; Vite bundles it once. */
+.ui-pill {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    box-sizing: border-box;
+    height: var(--md-pill-height);
+    padding: 0 var(--md-space-8);
+    border: 1px solid var(--md-hairline);
+    border-radius: var(--md-shape-full);
+    background: var(--md-surface-container-low);
+    color: var(--md-on-surface-variant);
+    font-family: var(--md-font-mono);
+    font-size: var(--md-type-label-small-size);
+    line-height: var(--md-type-label-small-line-height);
+    white-space: nowrap;
+}

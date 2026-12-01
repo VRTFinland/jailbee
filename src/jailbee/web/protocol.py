@@ -26,6 +26,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
+from jailbee.dashboard.format import MountLevel
 from jailbee.state_service.drafts import MAX_KEY_CHARS
 from jailbee.state_service.protocol import UserNotification
 
@@ -56,7 +57,12 @@ from jailbee.state_service.protocol import UserNotification
 #    DraftAck.refused (a write that was not stored ends its wait too);
 #    DraftUpdate.base_revision makes a write conditional (DraftAck.stale), and
 #    DraftAck.revision names the stored revision; DraftUpdate.writer the tab.
-PROTOCOL_VERSION = 31
+# 32 (#200 cards) adds the front page's host status bar (``FrontPageView.host``);
+#    per card session ``recent_idle``, ``cache_state``, ``cache_age_seconds`` and
+#    ``model``; the card's exception row (``ContainerCard.exceptions``: loose network,
+#    mounts, extra egress); ``CardPr.slug``; and the ``cache_cooling`` user
+#    notification type. (The #200 branch numbered this 30 before it met 30-31.)
+PROTOCOL_VERSION = 32
 
 CLOSE_UNAUTHORIZED = 4001
 """No valid session token: the browser goes back to the login page."""
@@ -451,6 +457,13 @@ class CardSession(BaseModel):
     context_tokens: int | None = None
     context_window: int | None = None
     context_level: Literal["ok", "warn", "high"] | None = None
+    # An idle session whose last real event is within the terminal dashboard's
+    # recent-idle window: its card pill is drawn bright instead of dim.
+    recent_idle: bool = False
+    # The prompt cache (`dashboard.prompt_cache`): None without a real event.
+    cache_state: Literal["warm", "cooling", "cold"] | None = None
+    cache_age_seconds: float | None = None
+    model: str | None = None
 
 
 class CardCPU(BaseModel):
@@ -495,12 +508,45 @@ class CardPr(BaseModel):
     model_config = ConfigDict(frozen=True)
     number: int
     state: PrState | None
+    slug: str | None = None
+    """The repository's GitHub ``owner/name``, only when valid; the link is ``https://github.com/<slug>/pull/<number>``."""
 
 
 class CardWarning(BaseModel):
     model_config = ConfigDict(frozen=True)
     kind: WarningKind
     label: str
+
+
+class CardMount(BaseModel):
+    """One mount kind with the terminal MOUNT column's letter and TTL bucket.
+
+    The letter and level come from the shared dashboard core; the browser
+    never re-derives them. ``seconds_left`` is None when off or unbounded.
+    """
+
+    model_config = ConfigDict(frozen=True)
+    kind: str
+    letter: str
+    attached: bool
+    configured: bool
+    seconds_left: float | None
+    level: MountLevel
+
+
+class CardExceptions(BaseModel):
+    """Deviations from the container's baseline: loose network, mounts, extra egress.
+
+    ``loose_seconds_left`` is None while strict or loose without a deadline.
+    ``mounts`` lists every kind (off ones too) whenever there is any;
+    ``egress`` the container's own extra egress entries.
+    """
+
+    model_config = ConfigDict(frozen=True)
+    loose: bool = False
+    loose_seconds_left: float | None = None
+    mounts: list[CardMount] = []
+    egress: list[str] = []
 
 
 class ContainerCard(BaseModel):
@@ -518,6 +564,7 @@ class ContainerCard(BaseModel):
     inbox_unread: int | None
     warnings: list[CardWarning]
     network: NetworkMode | None
+    exceptions: CardExceptions = CardExceptions()
     history: list[HistorySample] = []
 
 
@@ -793,6 +840,29 @@ class ContainerFilterRows(BaseModel):
     aggregate: QuietAggregate
 
 
+class HostSegment(BaseModel):
+    """One figure of the host bar, classified with the terminal dashboard's thresholds."""
+
+    model_config = ConfigDict(frozen=True)
+    kind: Literal["mem", "swap", "load", "pool", "root"]
+    label: str
+    """``Mem``, ``Swap``, ``Load``, a pool's name (``Pool`` when there is one) or ``/``."""
+    text: str
+    """The figure as the terminal shows it: ``3.2G/15.6G``, or the load with the CPU count."""
+    short: str
+    """The collapsed phone form: a percentage, or the bare load."""
+    fraction: float | None = None
+    """Used share of the bar, 0 to 1; None for the load."""
+    level: Literal["ok", "warn", "crit"]
+
+
+class HostStatus(BaseModel):
+    """The host's memory, swap, load and disk figures, in the terminal bar's order."""
+
+    model_config = ConfigDict(frozen=True)
+    segments: list[HostSegment]
+
+
 class FrontPageView(BaseModel):
     """The whole front page, sent in full on every snapshot."""
 
@@ -802,6 +872,8 @@ class FrontPageView(BaseModel):
     columns: list[ColumnHead]
     repos: list[RepoRow]
     filters: dict[Literal["running", "active"], ContainerFilterRows] = Field(default_factory=dict)
+    host: HostStatus | None = None
+    """None when the state service could not read the host."""
 
 
 class ServerHello(_Message):

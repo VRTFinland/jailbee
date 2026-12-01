@@ -404,3 +404,88 @@ def test_unresolved_one_shot_notices_are_capped_per_container_and_overall():
     assert len(one_shot) == MAX_UNRESOLVED_ONE_SHOT
     assert f"c{containers - 1}-{MAX_UNRESOLVED_ONE_SHOT_PER_CONTAINER - 1}" in producer.entries
     assert len(producer.entries) == MAX_UNRESOLVED_ONE_SHOT + 1
+
+
+def _cooling(producer):
+    return {k: e for k, e in producer.entries.items() if e.type == "cache_cooling"}
+
+
+def _cooling_producer():
+    from jailbee.state_service.notifications import NotificationProducer
+
+    return NotificationProducer(), Gathered()
+
+
+def _event_at(seconds_ago, now):
+    return now - timedelta(seconds=seconds_ago)
+
+
+def test_cache_cooling_is_not_enabled_by_default():
+    from jailbee.notification_types import DEFAULT_NOTIFICATION_TYPES, NOTIFICATION_TYPES
+
+    assert "cache_cooling" in NOTIFICATION_TYPES
+    assert "cache_cooling" not in DEFAULT_NOTIFICATION_TYPES
+
+
+def test_cache_cooling_fires_once_on_the_cooling_transition_of_a_waiting_session():
+    producer, gathered = _cooling_producer()
+    event = T0
+    ttl = 300.0
+    for seconds, expected in ((100, 0), (250, 1), (260, 1), (270, 1)):
+        at = T0 + timedelta(seconds=seconds)
+        gathered.push("waiting", at=at, last_event_at=event, cache_ttl_seconds=ttl)
+        producer.observe(gathered.take())
+        assert len(_cooling(producer)) == expected
+    [notice] = _cooling(producer).values()
+    assert not notice.resolved and notice.session == "session-1"
+
+
+def test_cache_cooling_fires_for_an_idle_session_but_not_a_busy_one():
+    producer, gathered = _cooling_producer()
+    at = T0 + timedelta(seconds=250)
+    gathered.push("busy", at=at, last_event_at=T0, cache_ttl_seconds=300.0)
+    producer.observe(gathered.take())
+    assert not _cooling(producer)
+    gathered.push("idle", at=at + timedelta(seconds=1), last_event_at=T0, cache_ttl_seconds=300.0)
+    producer.observe(gathered.take())
+    assert len(_cooling(producer)) == 1
+
+
+def test_cache_cooling_resolves_on_resume_and_is_not_repeated_in_the_episode():
+    producer, gathered = _cooling_producer()
+    gathered.push(
+        "waiting", at=T0 + timedelta(seconds=250), last_event_at=T0, cache_ttl_seconds=300.0
+    )
+    producer.observe(gathered.take())
+    [key] = _cooling(producer)
+    gathered.push("busy", at=T0 + timedelta(seconds=255), last_event_at=T0, cache_ttl_seconds=300.0)
+    producer.observe(gathered.take())
+    assert _cooling(producer)[key].resolved
+    # Same episode (no new event) still cooling and waiting: stays resolved.
+    gathered.push(
+        "waiting", at=T0 + timedelta(seconds=260), last_event_at=T0, cache_ttl_seconds=300.0
+    )
+    producer.observe(gathered.take())
+    assert _cooling(producer)[key].resolved
+    # A new turn ends and cools again: a new notice.
+    event = T0 + timedelta(seconds=400)
+    gathered.push(
+        "waiting", at=event + timedelta(seconds=250), last_event_at=event, cache_ttl_seconds=300.0
+    )
+    producer.observe(gathered.take())
+    assert len(_cooling(producer)) == 2
+    assert sum(not e.resolved for e in _cooling(producer).values()) == 1
+
+
+def test_cache_cooling_resolves_when_the_cache_turns_cold():
+    producer, gathered = _cooling_producer()
+    gathered.push(
+        "waiting", at=T0 + timedelta(seconds=250), last_event_at=T0, cache_ttl_seconds=300.0
+    )
+    producer.observe(gathered.take())
+    gathered.push(
+        "waiting", at=T0 + timedelta(seconds=300), last_event_at=T0, cache_ttl_seconds=300.0
+    )
+    producer.observe(gathered.take())
+    [notice] = _cooling(producer).values()
+    assert notice.resolved

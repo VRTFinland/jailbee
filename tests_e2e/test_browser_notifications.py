@@ -61,7 +61,7 @@ def test_hidden_waiting_notification_click_opens_session_and_resolution_closes_i
     expect(enable).to_have_attribute("aria-checked", "true")
     page.evaluate("() => { location.hash = '/' }")
     page.wait_for_function("() => document.title === 'JailBee'")
-    expect(page.locator('a[href="#/containers/alpha-one"]')).to_be_visible()
+    expect(page.locator('[data-container="alpha-one"]')).to_be_visible()
     # Headless Chrome keeps all pages visible even after bring_to_front.
     # Drive the standard Page Visibility API seam, not application internals;
     # websocket delivery, browser permission and OS dispatch stay real.

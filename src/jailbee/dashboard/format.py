@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from rich.markup import escape
 
@@ -189,16 +190,37 @@ def card_network(container: ContainerInfo, now: datetime) -> str:
     return _loose(container, now)
 
 
-_MOUNT_OFF = "dim"
-_MOUNT_FOREVER = "bold red"
-# Time left, coloured by how long the credential stays exposed: the first
-# bucket whose limit exceeds the remainder wins. Anything longer is orange.
-_MOUNT_BUCKETS = (
-    (timedelta(minutes=15), "bold cyan"),
-    (timedelta(hours=1), "bold green"),
-    (timedelta(hours=4), "bold yellow"),
+MountLevel = Literal["off", "short", "hour", "hours", "long", "unbounded"]
+"""A mount kind's state by the time it has left: off, a TTL bucket, or no expiry."""
+
+# Time left, bucketed by how long the credential stays exposed: the first
+# bucket whose limit exceeds the remainder wins. Anything longer is "long".
+_MOUNT_BUCKETS: tuple[tuple[timedelta, MountLevel], ...] = (
+    (timedelta(minutes=15), "short"),
+    (timedelta(hours=1), "hour"),
+    (timedelta(hours=4), "hours"),
 )
-_MOUNT_LONG = "bold dark_orange"
+_MOUNT_STYLES: dict[MountLevel, str] = {
+    "off": "dim",
+    "short": "bold cyan",
+    "hour": "bold green",
+    "hours": "bold yellow",
+    "long": "bold dark_orange",
+    "unbounded": "bold red",
+}
+
+
+@dataclass(frozen=True)
+class MountState:
+    """One mount kind as both dashboards show it (the MOUNT column's facts)."""
+
+    kind: str
+    letter: str
+    attached: bool
+    configured: bool
+    left: timedelta | None
+    """Time left while attached with a deadline; None when off or unbounded."""
+    level: MountLevel
 
 
 def _mount_kinds(container: ContainerInfo) -> tuple[str, ...]:
@@ -219,38 +241,50 @@ def _mount_letters(kinds: Sequence[str]) -> list[str]:
     return letters
 
 
-def _mount_style(container: ContainerInfo, kind: str, now: datetime) -> str:
-    """Rich style of one kind: dim when off, else by the time it has left."""
-    if kind not in container.optional_mounts:
-        return _MOUNT_OFF
-    until = container.mount_until.get(kind)
-    if until is None:
-        return _MOUNT_FOREVER
-    left = until - now
-    return next((style for limit, style in _MOUNT_BUCKETS if left < limit), _MOUNT_LONG)
+def mount_states(container: ContainerInfo, now: datetime) -> list[MountState]:
+    """Every mount kind in MOUNT order with its letter and its state by time left.
+
+    The one place the letters and TTL buckets are decided: the terminal's
+    MOUNT column and the web card both render from it.
+    """
+    kinds = _mount_kinds(container)
+    states = []
+    for kind, letter in zip(kinds, _mount_letters(kinds), strict=True):
+        attached = kind in container.optional_mounts
+        until = container.mount_until.get(kind) if attached else None
+        left = None if until is None else until - now
+        level: MountLevel
+        if not attached:
+            level = "off"
+        elif left is None:
+            level = "unbounded"
+        else:
+            level = next((lvl for limit, lvl in _MOUNT_BUCKETS if left < limit), "long")
+        states.append(
+            MountState(kind, letter, attached, kind in container.configured_mounts, left, level)
+        )
+    return states
 
 
 def _mounts(container: ContainerInfo, now: datetime) -> str:
     """One letter per mount kind, dim when off, else coloured by the time left."""
-    kinds = _mount_kinds(container)
     cells = []
-    for kind, letter in zip(kinds, _mount_letters(kinds), strict=True):
-        style = _mount_style(container, kind, now)
-        cells.append(f"[{style}]{letter}[/{style}]")
+    for state in mount_states(container, now):
+        style = _MOUNT_STYLES[state.level]
+        cells.append(f"[{style}]{state.letter}[/{style}]")
     return "".join(cells)
 
 
 def mount_names_markup(container: ContainerInfo, now: datetime) -> str:
     """Every mount kind by name in the MOUNT colours; attached ones carry their time left."""
     parts = []
-    for kind in _mount_kinds(container):
-        style = _mount_style(container, kind, now)
-        if kind in container.optional_mounts:
-            until = container.mount_until.get(kind)
-            rest = "∞" if until is None else format_duration_short(until - now).replace(" ", "")
-            label = f"{escape(kind)} {rest}"
+    for state in mount_states(container, now):
+        style = _MOUNT_STYLES[state.level]
+        if state.attached:
+            rest = "∞" if state.left is None else format_duration_short(state.left).replace(" ", "")
+            label = f"{escape(state.kind)} {rest}"
         else:
-            label = escape(kind)
+            label = escape(state.kind)
         parts.append(f"[{style}]{label}[/{style}]")
     return ", ".join(parts)
 

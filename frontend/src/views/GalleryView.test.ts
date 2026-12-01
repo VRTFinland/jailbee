@@ -3,8 +3,8 @@ import {enableAutoUnmount, flushPromises, mount} from "@vue/test-utils"
 import {DASHBOARD, Dashboard} from "../dashboard"
 import {afterEach} from "vitest"
 enableAutoUnmount(afterEach)
-import {createMemoryHistory} from "vue-router"
-import {createAppRouter} from "../router"
+import {createMemoryHistory, createRouter} from "vue-router"
+import {createAppRouter, routes} from "../router"
 import GalleryView from "./GalleryView.vue"
 
 function mountGallery() {
@@ -26,27 +26,32 @@ describe("GalleryView", {timeout: 30_000}, () => {
             return {start() {}, stop() {}, send}
         })
         dashboard.start()
+        const router = createRouter({history: createMemoryHistory(), routes})
+        await router.push('/ui')
         const wrapper = mount(GalleryView, {global: {
-            plugins: [createAppRouter(createMemoryHistory())],
+            plugins: [router],
             provide: {[DASHBOARD as symbol]: dashboard},
         }, attachTo: document.body})
         try {
             // All panels share the same samples; exercise each state once, in a
-            // normal panel and in another theme's panel.
+            // normal panel and in another theme's panel. A card opens only its
+            // own panel's side panel, never its look-alikes'.
             const panels = wrapper.findAll('section[data-palette][aria-label]')
             for (const panel of [panels[0]!, panels[3]!]) {
-                for (const ring of panel.findAll('button[aria-label^="Show details for"]')) {
-                    await ring.trigger('click')
+                for (const link of panel.findAll('li[data-container] a.list-row-link')) {
+                    await link.trigger('click')
                     await flushPromises()
                     expect(send).not.toHaveBeenCalled()
-                    const dialog = document.querySelector('[role="dialog"]')!
+                    const dialogs = document.querySelectorAll('[role="dialog"]')
+                    expect(dialogs).toHaveLength(1)
+                    const dialog = dialogs[0]!
                     expect(dialog.textContent).not.toContain('Loading details')
                     expect(dialog.textContent).toContain('CPU')
                     expect(dialog.textContent).toContain('MEM')
-                    const card = ring.element.closest('li')!
+                    const card = link.element.closest('li')!
                     const state = card.getAttribute('data-agent') ?? 'stopped'
                     expect(dialog.textContent).toContain(state === 'busy' ? 'working' : state === 'waiting' ? 'waiting for you' : state)
-                    await ring.trigger('keydown', {key: 'Escape'})
+                    ;(dialog.querySelector('button[aria-label="Close container details"]') as HTMLButtonElement).click()
                     await flushPromises()
                     expect(document.querySelector('[role="dialog"]')).toBeNull()
                 }
@@ -172,6 +177,7 @@ describe("GalleryView", {timeout: 30_000}, () => {
                 "waiting", "busy", "idle", "shell", "error", "error", "unknown", "idle", "busy", undefined, "waiting",
                 "running", "booting", "failed", // the list rows' trailing chips
                 "running", "busy", "booting", "job", "waiting", // linked and wrapping rows
+                "stopped", // the one-line row
             ])
             expect(panel.text()).toContain("API error: overloaded")
             const rows = primitives.filter(group => group.get('.group-title').text() === 'List rows').flatMap(group => group.findAll(".list-row"))
@@ -181,9 +187,9 @@ describe("GalleryView", {timeout: 30_000}, () => {
             expect(output.get('.ui-output-added').text()).toBe('+new value')
             expect(output.get('[aria-label="Outbox proposals"]').findAll('li')).toHaveLength(2)
             expect(output.text()).toContain('The merge stopped on a conflict. What now?')
-            expect(rows.map((r) => r.attributes("aria-current") ?? null)).toEqual(["true", null, null, null, null, null, null, null])
+            expect(rows.map((r) => r.attributes("aria-current") ?? null)).toEqual(["true", null, null, null, null, null, null, null, null])
             expect(rows.flatMap(row => row.findAll('.icon-button')).map(button => button.attributes('aria-label')))
-                .toEqual(['Actions for feat-reader-chrome', 'Actions for dev-ork'])
+                .toEqual(['Actions for feat-reader-chrome', 'Actions for dev-ork', 'Actions for the long row'])
             expect(rows[0].find(".status-chip").exists()).toBe(true)
             expect(rows[3].find('[aria-label="Open docs"]').exists()).toBe(true)
             expect(rows[4].find('[role="switch"]').exists()).toBe(true)
@@ -195,6 +201,11 @@ describe("GalleryView", {timeout: 30_000}, () => {
             expect(rows[6].text()).toContain("A long container name that wraps instead of truncating")
             expect(rows[7].get("a.list-row-link").attributes("aria-current")).toBe("true")
             expect(rows[7].get(".list-row-body a").text()).toBe("dev-ork")
+            expect(rows[8].classes()).toContain("one-line")
+            const pills = panel.findAll('.group').find(group => group.get('.group-title').text() === 'Session pills')!.findAll('.session-pill')
+            expect(pills.map(pill => pill.attributes('data-state'))).toEqual(["waiting", "error", "busy", "shell", "idle", "idle", "unknown", "waiting", "idle"])
+            expect(pills[5]!.attributes('data-recent')).toBe("true")
+            expect(pills.slice(7).map(pill => pill.get('.session-pill-marker').attributes('data-cache'))).toEqual(["cooling", "cold"])
         }
         // The row's sample switch works, each panel its own.
         const follow = wrapper.findAll('[role="switch"][aria-label="Follow live"]')

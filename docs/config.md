@@ -3101,7 +3101,7 @@ dashboard:
 Over SSH (`SSH_CONNECTION` or `SSH_TTY` set) `auto` always uses OSC, even with a
 forwarded display or bus, so the notice reaches your terminal rather than the host.
 `dbus` and `osc` force a transport; `off` or `enabled: false` disables delivery.
-Successful actions (`action_succeeded`) are opt-in. All six types can be toggled
+Successful actions (`action_succeeded`) and prompt-cache cooling (`cache_cooling`: a waiting or idle session's cache is about to expire; once per episode) are opt-in. All seven types can be toggled
 independently. Delivery identities survive state-service reconnects during the
 same dashboard session, so reconnecting does not repeat old notifications.
 

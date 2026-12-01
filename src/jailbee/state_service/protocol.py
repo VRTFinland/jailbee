@@ -94,7 +94,10 @@ from jailbee.update_check import UpdateNotice
 #    a conditional write (DraftRefused.stale); the writing tab (DraftUpdate.writer,
 #    Draft.writer); and a connect replay of drafts spanning several lines
 #    (Drafts.more). (The drafts branch numbered these 64-66 before it met 64 above.)
-PROTOCOL = 65
+# 66 adds AgentActivity.model, SessionMark.model and .cache_ttl_seconds (prompt-cache
+#    state) and the cache_cooling user notification type. (The #200 branch numbered
+#    these 64-65 before it met 64-65 above.)
+PROTOCOL = 66
 
 # Allows escaped output tails and ordinary snapshots while bounding incoming lines.
 MAX_WIRE_LINE_BYTES = 16 * 1024 * 1024
