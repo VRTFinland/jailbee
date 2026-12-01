@@ -138,6 +138,15 @@
        "label": "Egress…",
        "section": "",
        "view": "egress"
+      },
+      {
+       "danger": false,
+       "disabled": true,
+       "icon": "network-loose",
+       "id": "Network: loose",
+       "label": "Network: loose",
+       "reason": "disabled for remote use: remote.web.network is off",
+       "section": ""
       }
      ],
      "label": "Network"
@@ -205,24 +214,12 @@
      "label": "Snapshots"
     },
     {
+     "danger": false,
      "icon": "orchestration",
-     "items": [
-      {
-       "danger": false,
-       "icon": "orchestration",
-       "id": "Show orchestration",
-       "label": "Show orchestration",
-       "section": ""
-      },
-      {
-       "danger": false,
-       "icon": "orchestration-grant",
-       "id": "Grant orchestration with defaults",
-       "label": "Grant orchestration with defaults",
-       "section": ""
-      }
-     ],
-     "label": "Orchestration"
+     "id": "Orchestration…",
+     "label": "Orchestration…",
+     "section": "",
+     "view": "orchestration"
     },
     {
      "danger": false,
@@ -333,6 +330,15 @@
      "id": "Prune stale containers…",
      "label": "Prune stale containers…",
      "section": "Repository/Maintenance"
+    },
+    {
+     "danger": false,
+     "disabled": true,
+     "icon": "apply",
+     "id": "Apply config…",
+     "label": "Apply config…",
+     "reason": "disabled for remote use: `apply` manages the host itself, which a restricted remote session never does",
+     "section": "Repository/Configure"
     }
    ]
   },
@@ -2432,6 +2438,223 @@
    "max_files": 10,
    "max_request_mib": 50
   },
+  "v": 33
+ },
+ "orchestration_editor": {
+  "add": null,
+  "editor": {
+   "adopt": [
+    {
+     "label": "free",
+     "name": "alpha-free"
+    }
+   ],
+   "detail": [
+    "orchestrator · children 0/4",
+    "may: import",
+    "may grant: mounts aws · loose no · egress api.example",
+    "default runner: inherit",
+    "publish: issues comment · project acme/3 (set) · 30/hour"
+   ],
+   "display_name": "orch",
+   "editable": true,
+   "existing_profiles": [
+    "worker"
+   ],
+   "grant": {
+    "egress": [
+     "api.example"
+    ],
+    "limit": 4,
+    "loose": {
+     "on": false
+    },
+    "mounts": [
+     {
+      "name": "aws",
+      "on": true
+     },
+     {
+      "name": "gcp",
+      "on": false
+     }
+    ],
+    "operations": [
+     {
+      "name": "import",
+      "on": true
+     },
+     {
+      "name": "refresh",
+      "on": false
+     },
+     {
+      "name": "restart",
+      "on": false
+     },
+     {
+      "name": "stop",
+      "on": false
+     },
+     {
+      "name": "destroy",
+      "on": false
+     }
+    ],
+    "publish": {
+     "foreign": {
+      "text": ""
+     },
+     "issues": [
+      {
+       "implied": false,
+       "name": "create",
+       "on": false
+      },
+      {
+       "implied": false,
+       "name": "edit",
+       "on": false
+      },
+      {
+       "implied": false,
+       "name": "comment",
+       "on": true
+      },
+      {
+       "implied": false,
+       "name": "comment_edit",
+       "on": false
+      },
+      {
+       "implied": false,
+       "name": "labels",
+       "on": false
+      },
+      {
+       "implied": false,
+       "name": "state",
+       "on": false
+      },
+      {
+       "implied": false,
+       "name": "assign_self",
+       "on": false
+      },
+      {
+       "implied": false,
+       "name": "assign",
+       "on": false
+      },
+      {
+       "implied": false,
+       "name": "sub_issue",
+       "on": false
+      },
+      {
+       "implied": false,
+       "name": "dependency",
+       "on": false
+      }
+     ],
+     "pr_comment_edits": null,
+     "pr_reviews": {
+      "on": false
+     },
+     "projects": {
+      "boards": [
+       {
+        "actions": [
+         {
+          "implied": true,
+          "name": "add",
+          "on": false
+         },
+         {
+          "implied": false,
+          "name": "set",
+          "on": true
+         },
+         {
+          "implied": false,
+          "name": "remove",
+          "on": false
+         }
+        ],
+        "board": "acme/3"
+       }
+      ],
+      "can_add": true,
+      "default_board": null
+     },
+     "prs": {
+      "on": false
+     },
+     "rate": {
+      "can_raise": true,
+      "value": 30
+     }
+    },
+    "runner": {
+     "choices": [
+      {
+       "agent": null,
+       "label": "Inherit (agent default)"
+      },
+      {
+       "agent": "claude",
+       "label": "claude (agent default)",
+       "model": null,
+       "profile": null
+      },
+      {
+       "agent": "claude",
+       "label": "claude fable",
+       "model": "fable",
+       "profile": null
+      },
+      {
+       "agent": "claude",
+       "label": "claude opus",
+       "model": "opus",
+       "profile": null
+      },
+      {
+       "agent": "claude",
+       "label": "claude sonnet",
+       "model": "sonnet",
+       "profile": null
+      },
+      {
+       "agent": "claude",
+       "label": "claude haiku",
+       "model": "haiku",
+       "profile": null
+      }
+     ],
+     "current": null,
+     "label": "inherit (agent default)"
+    }
+   },
+   "granted": true,
+   "name": "alpha-orch",
+   "profiles": [
+    "worker"
+   ],
+   "release": [
+    {
+     "label": "kid",
+     "name": "alpha-kid"
+    }
+   ],
+   "revoke": true,
+   "save_profile": true,
+   "unavailable": null
+  },
+  "error": null,
+  "request_id": "orchestration",
+  "rows": [],
+  "type": "action_view",
   "v": 33
  },
  "transcript": {

@@ -119,11 +119,17 @@ class RepoExtras:
     prune: Leaf | None
 
 
-def repo_extras(ssh_policy: RemotePolicy | None, *, transport: Transport) -> RepoExtras:
-    """What an actionable repo's menu adds; each entry hidden when its command would be refused."""
+def repo_extras(
+    ssh_policy: RemotePolicy | None, *, transport: Transport, keep_refused: bool = False
+) -> RepoExtras:
+    """What an actionable repo's menu adds; each entry hidden when its command would be refused.
+
+    ``keep_refused`` keeps the refused entries too, for a caller that shows
+    them disabled (the web menus check each leaf itself afterwards).
+    """
 
     def offer(leaf: Leaf, argv: list[str]) -> Leaf | None:
-        return leaf if permitted(argv, ssh_policy, transport=transport) else None
+        return leaf if keep_refused or permitted(argv, ssh_policy, transport=transport) else None
 
     diagnostics = (
         offer(("Doctor", REPO_DOCTOR), doctor_argv()),
@@ -908,28 +914,8 @@ def container_prompt_commands(
             add("mount:" + kind, f"Mount {kind}…", mount_argv(kind, name))
         if kind in container.optional_mounts:
             add("unmount:" + kind, f"Unmount {kind}", unmount_argv(kind, name))
-    if orchestration_offered(container, policy, transport=transport, rows=group.containers):
-        add("orchestration:show", "Show orchestration", ["orchestrate", "show", name])
-        add(
-            "orchestration:grant", "Grant orchestration with defaults", orchestrate_grant_argv(name)
-        )
-        for profile in group.orchestration_profiles:
-            add(
-                "orchestration:profile:" + profile,
-                f"Grant orchestration profile {profile}",
-                orchestrate_grant_argv(name, profile=profile),
-            )
-        if container.grant is not None:
-            add("orchestration:revoke", "Revoke orchestration", orchestrate_revoke_argv(name))
-            add(
-                "orchestration:save",
-                "Save orchestration profile…",
-                ["orchestrate", "profile", "save", name],
-            )
-            if adoptable_rows(group.containers, name):
-                add("orchestration:adopt", "Adopt container…", ["orchestrate", "adopt", name])
-    if container.child is not None:
-        add("orchestration:release", "Release child", orchestrate_release_argv(name))
+    # Orchestration is one browser leaf opening the grant editor
+    # (`web.orchestration`), not prompt commands.
     add("agent", "Agent for this container…", container_agent_argv(name))
     # Credential group mutations are host-only under the current web policy;
     # do not turn the terminal's picker into a restricted-host exception.

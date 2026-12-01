@@ -36,7 +36,6 @@ PICKER_SUBMENUS = {
     "Snapshots…": "Snapshots",
     "Mounts…": "Mounts",
     "Services…": "Services",
-    "Orchestration…": "Orchestration",
 }
 WEB_ONLY = {
     "Files",
@@ -159,14 +158,9 @@ def test_web_only_leaves_sit_beside_their_terminal_counterparts() -> None:
     )
 
 
-def test_picker_submenus_hold_the_web_leaves_of_their_family() -> None:
-    web, _ = _both("orchestrator")
-    orchestration = next(i for i in web if i["label"] == "Orchestration")
-    assert [i["label"] for i in orchestration["items"]] == [
-        "Show orchestration",
-        "Grant orchestration with defaults",
-        "Grant orchestration profile worker",
-        "Revoke orchestration",
-        "Save orchestration profile…",
-    ]
-    assert orchestration["icon"] == "orchestration"
+def test_orchestration_is_one_leaf_opening_the_grant_editor() -> None:
+    web, terminal = _both("orchestrator")
+    leaf = next(i for i in web if i["label"] == "Orchestration…")
+    assert "items" not in leaf and leaf["view"] == "orchestration"
+    assert leaf["icon"] == "orchestration"
+    assert "Orchestration…" in [e[0] for e in terminal if not isinstance(e, MenuGroup)]

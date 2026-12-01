@@ -26,7 +26,7 @@ defineEmits<{select: [value: string]; open: [label: string]}>()
             <span class="submenu-label">{{ row.label }}</span><Icon name="forward" size="small" />
         </MenuRow>
         <MenuRow v-else action type="button" class="menu-row" :icon="row.entry.icon" :disabled="row.entry.disabled" :data-variant="row.entry.variant"
-            :section-start="row.divider || (index === 0 && leadingDivider)" v-bind="itemAttrs[row.entry.value]" @click="$emit('select', row.entry.value)">{{ row.label }}<span v-if="itemBadges[row.entry.value]" class="menu-badge">{{ itemBadges[row.entry.value] }}</span></MenuRow>
+            :section-start="row.divider || (index === 0 && leadingDivider)" v-bind="itemAttrs[row.entry.value]" @click="$emit('select', row.entry.value)"><span v-if="row.entry.hint" class="menu-text">{{ row.label }}<span class="ui-menu-hint" data-hint>{{ row.entry.hint }}</span></span><template v-else>{{ row.label }}</template><span v-if="itemBadges[row.entry.value]" class="menu-badge">{{ itemBadges[row.entry.value] }}</span></MenuRow>
     </template>
 </template>
 

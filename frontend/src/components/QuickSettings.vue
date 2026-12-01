@@ -20,6 +20,7 @@ import {actionMenuEntries, flatMenuItems, menuRows, type MenuEntry, type MenuSub
 import type {IconName} from "./ui/material-symbols/paths"
 import MenuRowList from "./MenuRowList.vue"
 import EgressPanel from './EgressPanel.vue'
+import OrchestrationDialog from './OrchestrationDialog.vue'
 import MenuButton from "./ui/MenuButton.vue"
 import {activityParts, dashboardNotificationRows, notificationSummary, questionsText, type NotificationFilter} from "../actionNotifications"
 import NotificationMark, {type NotificationMarkKind} from "./ui/NotificationMark.vue"
@@ -96,6 +97,7 @@ const router = useRouter()
 const dashboard = useDashboard()
 const containerItems = computed(() => props.container ? dashboard?.state.actionMenus[props.container] ?? [] : [])
 const egressOpen = ref(false)
+const orchestrationOpen = ref(false)
 const {openView} = useContainerViews()
 // View items (Files, Sessions) open even when commands are disabled; the
 // server then sends nothing else for a container.
@@ -104,6 +106,7 @@ function containerAction(id: string) {
     if (!dashboard || !item || item.disabled) return
     void close(false)
     if (item.view === 'egress') egressOpen.value = true
+    else if (item.view === 'orchestration') orchestrationOpen.value = true
     else if (!openView(props.container!, item) && !dashboard.state.actionsDisabled) dashboard.runMenuItem(item.id)
 }
 const globalItems = computed(() => dashboard && !dashboard.state.actionsDisabled ? dashboard.state.globalActions ?? [] : [])
@@ -447,6 +450,7 @@ onBeforeUnmount(() => {
         <Dialog v-if="container" v-model:open="egressOpen" :title="`Egress for ${container}`" :aria-label="`Egress for ${container}`" close-label="Close egress" placement="drawer">
             <EgressPanel v-if="egressOpen" :name="container" @launched="egressOpen = false" />
         </Dialog>
+        <OrchestrationDialog v-if="container" v-model:open="orchestrationOpen" :name="container" />
         <ReaderShortcuts v-model:open="shortcutsOpen" />
         <span v-if="!settings.showTitleBar && canJumpToEnd && (followCount || followAttention)" class="follow-count" :class="{attention: followAttention}" aria-hidden="true">{{ followCount || "" }}</span>
     </div>
