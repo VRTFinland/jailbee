@@ -425,6 +425,29 @@ export class Dashboard {
         })
     }
 
+    /**
+     * Close the live session `sessionId` of `container` (`jailbee agent close`); resolves with the run's
+     * entry or the refusal, as `openAgentSession`. The caller has asked the user first.
+     */
+    closeAgentSession(container: string, sessionId: string): Promise<AgentSessionReply> {
+        const request_id = `agent-session-${++this.actionSerial}`
+        return new Promise(resolve => {
+            const timeout = setTimeout(() => settle({reason: "The server did not answer in time (request timed out); check the session and try again."}), 6000)
+            const settle = (reply: AgentSessionReply) => {
+                clearTimeout(timeout)
+                this.agentSessionReplies.delete(request_id)
+                if ("reason" in reply) this.actionRequests.delete(request_id)
+                resolve(reply)
+            }
+            this.agentSessionReplies.set(request_id, settle)
+            const sent = this.socket !== null && this.socket.send({
+                type: "close_agent_session", v: PROTOCOL_VERSION, request_id, container, session_id: sessionId,
+            }) !== false
+            if (sent) this.actionRequests.add(request_id)
+            else settle({reason: NOT_CONNECTED_NOTICE})
+        })
+    }
+
     private settleAgentSessions(reply: AgentSessionReply): void {
         for (const settle of [...this.agentSessionReplies.values()]) settle(reply)
     }

@@ -67,6 +67,11 @@ def agent_window_argv(name: str) -> list[str]:
     return ["agent", "open", name]
 
 
+def agent_close_argv(name: str) -> list[str]:
+    """`jailbee agent close`, no session: its pick and confirmation are the dialogs."""
+    return ["agent", "close", name]
+
+
 DIAGNOSTICS_LABEL = "Diagnostics →"
 
 APPLY_RESTART = "restart"
@@ -255,10 +260,12 @@ SERVICES = "services"
 ORCHESTRATION = "orchestration"
 CONTAINER_AGENT = "container-agent"
 AGENT_WINDOW = "agent-window"
+AGENT_CLOSE = "agent-close"
 CONTAINER_VERBS = frozenset(
     {
         CONTAINER_AGENT,
         AGENT_WINDOW,
+        AGENT_CLOSE,
         AUTOSTART_RERUN,
         AUTOSTART_STATUS,
         AUTOSTART_CANCEL,
@@ -864,6 +871,8 @@ def container_extras(
         before.append(("Agent for this container…", CONTAINER_AGENT))
     if container.state == "Running" and allowed(agent_window_argv(name)):
         before.append(("Open a new agent window now", AGENT_WINDOW))
+    if container.state == "Running" and allowed(agent_close_argv(name)):
+        before.append(("Close an agent session…", AGENT_CLOSE))
     return ContainerExtras(tuple(after_job), tuple(before))
 
 

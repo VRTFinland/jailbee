@@ -310,6 +310,7 @@ _MENU_KEYS: dict[str, str] = {
     dact.ORCHESTRATION: "G",  # grants; `O` is the table's optimize-widths key
     dact.CONTAINER_AGENT: "i",  # `g` is Git →, `e` and `A` are table keys
     dact.AGENT_WINDOW: "Y",
+    dact.AGENT_CLOSE: "K",
     "credential-group": "c",
     "Network →": "w",
     "fork": "f",

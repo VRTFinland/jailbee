@@ -22,7 +22,7 @@ const readableTop = ref(0)
 const pager = usePager(() => readableTop.value)
 const route = useRoute()
 const router = useRouter()
-const {liveOnly, openSingleLive} = useSessionList()
+const {liveOnly} = useSessionList()
 const name = computed(() => String(route.params.name))
 const dashboard = useDashboard()
 const rows = computed(() => dashboard?.state.view?.repos.flatMap(repo => repo.containers) ?? [])
@@ -113,7 +113,6 @@ watch(name, async (selected, _previous, onCleanup) => {
         const result = await liveRequest
         if (!current) return
         live.value = result
-        await openSingleLive(result.repo, result.sessions)
         await nextTick()
         pager.measure()
     } catch (e) {
