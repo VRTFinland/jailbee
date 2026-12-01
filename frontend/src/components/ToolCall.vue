@@ -98,6 +98,10 @@ watch(open, value => { if (value) void props.details?.load(props.call.id) })
     max-height: 24rem;
     overflow: auto;
 }
+.tool-input :deep(.diff-added) { color: var(--md-indicator-load-ok); }
+.tool-input :deep(.diff-removed) { color: var(--md-indicator-load-hi); }
+.tool-input :deep(.diff-hunk) { color: var(--md-indicator-git-ahead); }
+.tool-input :deep(.diff-heading) { font-weight: var(--md-type-emphasis-weight); }
 .tool-result.error :deep(pre) {
     color: var(--md-error);
 }

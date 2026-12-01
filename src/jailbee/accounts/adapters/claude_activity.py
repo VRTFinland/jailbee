@@ -55,6 +55,7 @@ _TOOL_ARGS = {
     "Bash": "command",
     "Read": "file_path",
     "Edit": "file_path",
+    "MultiEdit": "file_path",
     "Write": "file_path",
     "NotebookEdit": "notebook_path",
     "Grep": "pattern",
