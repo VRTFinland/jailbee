@@ -9,7 +9,7 @@ import StatusChip from "./ui/StatusChip.vue"
 import {agentStatus} from "./ui/status"
 import type {PromptRef} from "../protocol"
 import Icon from "./ui/Icon.vue"
-import {INTERFACE_SCALES, settings, updateSettings, type Theme} from "../settings"
+import {INTERFACE_SCALES, effectiveTheme, settings, updateSettings, type Theme} from "../settings"
 import IconButton from "./ui/IconButton.vue"
 import MenuRow from "./ui/MenuRow.vue"
 import Dialog from "./ui/Dialog.vue"
@@ -25,11 +25,9 @@ import {activityParts, dashboardNotificationRows, notificationSummary, questions
 import NotificationMark, {type NotificationMarkKind} from "./ui/NotificationMark.vue"
 import {cardStatus} from "./ui/status"
 
-const nextTheme = computed<Theme>(() => {
-    // The e-ink profile offers light and e-ink only; the toggle never picks the e-ink theme otherwise.
-    if (settings.displayProfile === "eink") return settings.theme === "light" ? "eink" : "light"
-    return settings.theme === 'auto' ? 'light' : settings.theme === 'light' ? 'dark' : 'auto'
-})
+// One tap flips dark <-> light; "auto" is resolved to what is shown now. E-ink is chosen in Settings only.
+const nextTheme = computed<Theme>(() => effectiveTheme(settings.theme) === "dark" ? "light" : "dark")
+const showThemeToggle = computed(() => settings.displayProfile !== "eink" && settings.theme !== "eink")
 const scaleIndex = computed(() => INTERFACE_SCALES.indexOf(settings.interfaceScale))
 function stepScale(direction: -1 | 1) {
     const scale = INTERFACE_SCALES[scaleIndex.value + direction]
@@ -383,7 +381,7 @@ onBeforeUnmount(() => {
                 </MenuRow>
             </div>
             <div role="group" aria-label="Display shortcuts" class="menu-row display-shortcuts">
-                <IconButton icon="theme-toggle" :label="`Theme: ${settings.theme}. Switch to ${nextTheme}`" @click="updateSettings({theme: nextTheme})" />
+                <IconButton v-if="showThemeToggle" icon="theme-toggle" :label="`Theme: ${settings.theme}. Switch to ${nextTheme}`" @click="updateSettings({theme: nextTheme})" />
                 <IconButton icon="remove" :label="`Interface scale: ${settings.interfaceScale}%. Decrease scale`" :disabled="scaleIndex === 0" @click="stepScale(-1)" />
                 <IconButton icon="add" :label="`Interface scale: ${settings.interfaceScale}%. Increase scale`" :disabled="scaleIndex === INTERFACE_SCALES.length - 1" @click="stepScale(1)" />
             </div>

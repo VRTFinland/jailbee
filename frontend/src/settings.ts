@@ -64,12 +64,19 @@ function sizeField<K extends "bodyFontSize" | "codeFontSize">(key: string, fallb
     }
 }
 
-function prefersDark(): boolean {
+/** The system colour scheme; dark when it reports none (or media queries are unavailable). */
+export function systemScheme(): "light" | "dark" {
     try {
-        return window.matchMedia("(prefers-color-scheme: dark)").matches
+        if (window.matchMedia("(prefers-color-scheme: dark)").matches) return "dark"
+        return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"
     } catch {
-        return false
+        return "dark"
     }
+}
+
+/** The theme actually shown: "auto" resolved against the system scheme. */
+export function effectiveTheme(theme: Theme): Exclude<Theme, "auto"> {
+    return theme === "auto" ? systemScheme() : theme
 }
 
 const FIELDS: {[K in keyof Settings]: Field<K>} = {
@@ -219,7 +226,7 @@ export function updateSettings(patch: Partial<Settings>): void {
 /** Mirror `settings` onto `root` (theme and profile attributes, font-size variables). */
 export function startSettings(root: HTMLElement = document.documentElement): void {
     const applyTheme = () => {
-        root.dataset.theme = settings.theme === "auto" ? (prefersDark() ? "dark" : "light") : settings.theme
+        root.dataset.theme = effectiveTheme(settings.theme)
     }
     try {
         window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme)

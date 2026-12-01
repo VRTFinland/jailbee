@@ -2,9 +2,10 @@ import {beforeEach, describe, expect, it, vi} from "vitest"
 import {readItem} from "./storage"
 import {THEMES, availableThemes, reloadSettings, settings, startSettings, updateSettings} from "./settings"
 
-function stubScheme(dark: boolean) {
+function stubScheme(dark: boolean | null) {
+    // null: the system reports no preference (neither dark nor light matches).
     vi.stubGlobal("matchMedia", (query: string) => ({
-        matches: query.includes("dark") ? dark : false,
+        matches: dark === null ? false : query.includes("dark") ? dark : query.includes("light"),
         media: query,
         addEventListener: () => {},
         removeEventListener: () => {},
@@ -58,11 +59,22 @@ describe("settings", () => {
         expect(document.documentElement.dataset.theme).toBe("light")
     })
 
+    it("resolves Auto to dark when the system reports no scheme", () => {
+        stubScheme(null)
+        reloadSettings()
+        startSettings()
+        expect(settings.theme).toBe("auto")
+        expect(document.documentElement.dataset.theme).toBe("dark")
+        vi.stubGlobal("matchMedia", () => { throw new Error("unsupported") })
+        updateSettings({bodyFontSize: 18})
+        expect(document.documentElement.dataset.theme).toBe("dark")
+    })
+
     it("updates Auto when the device scheme changes without overriding an explicit theme", () => {
         let dark = false
         let change: (() => void) | undefined
-        vi.stubGlobal("matchMedia", () => ({
-            get matches() { return dark },
+        vi.stubGlobal("matchMedia", (query: string) => ({
+            get matches() { return query.includes("dark") ? dark : !dark },
             addEventListener: (_event: string, listener: () => void) => { change = listener },
         }))
         startSettings()
