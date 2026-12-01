@@ -37,7 +37,7 @@ const icon = computed(() => props.cache === 'cooling' ? '⧗' : props.cache === 
 .cache-icon { width: var(--strip-icon); font-size: var(--strip-icon); line-height: 1; text-align: center; }
 [data-cache="cooling"] .context-fill { background: var(--md-cache-cooling); }
 [data-cache="cooling"] .cache-icon { color: var(--md-cache-cooling); }
-[data-cache="cold"] .context-track { background: color-mix(in srgb, var(--md-cache-cold) 35%, transparent); }
+[data-cache="cold"] .context-track { background: var(--md-cache-cold); }
 [data-cache="cold"] .context-fill { background: var(--md-cache-cold); }
 [data-cache="cold"] .cache-icon { color: var(--md-cache-cold); }
 /* E-ink does not rely on colour: a plain fill, cooling dashed, cold on a hatched track. */

@@ -121,7 +121,9 @@ def test_edit_expands_to_a_diff_with_escaped_lines(entries) -> None:  # type: ig
     assert '<span class="diff-removed">-old &lt;b&gt;</span>' in html
     assert '<span class="diff-added">+new1</span>' in html
     assert '<span class="diff-added">+new2</span>' in html
-    assert "keep" in html and "&lt;b&gt;" in html and "<b>" not in html
+    assert '<span class="diff-context"> keep</span>' in html
+    assert '<span class="diff-context"> keep2</span>' in html
+    assert "&lt;b&gt;" in html and "<b>" not in html
     assert '"old_string"' not in html
 
 

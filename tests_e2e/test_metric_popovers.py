@@ -69,7 +69,7 @@ def test_long_press_opens_on_touch(server: E2EServer, browser: Browser) -> None:
         cdp = context.new_cdp_session(page)
         point = {"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2}
         cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
-        page.wait_for_timeout(800)
+        # The long-press fires after 500 ms; the expectation polls until then.
         expect(page.locator("[data-metric-popover]")).to_have_attribute(
             "data-metric-popover", "cpu"
         )

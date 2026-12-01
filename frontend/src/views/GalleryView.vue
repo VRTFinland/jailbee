@@ -36,6 +36,7 @@ import SessionPill from "../components/ui/SessionPill.vue"
 import ContainerDetails from "../components/ui/ContainerDetails.vue"
 import ContextMeter from "../components/ui/ContextMeter.vue"
 import ContextBar from "../components/ui/ContextBar.vue"
+import MetricPopover from "../components/ui/MetricPopover.vue"
 import HostBar from "../components/ui/HostBar.vue"
 import AnswerCard from "../components/ui/AnswerCard.vue"
 import AgentTimeline from "../components/ui/AgentTimeline.vue"
@@ -43,7 +44,7 @@ import ContainerPanel from "../components/ui/ContainerPanel.vue"
 import type {ContainerDetailsView, HostStatus, MenuSection} from "../protocol"
 import type {MenuEntry} from "../components/ui/menuTree"
 import RepoCounts from "../components/ui/RepoCounts.vue"
-import type {CardExceptions, ContainerRow} from "../protocol"
+import type {CardExceptions, ContainerRow, HistorySample} from "../protocol"
 import StatusChip, {STATUS_NAMES} from "../components/ui/StatusChip.vue"
 import Switch from "../components/ui/Switch.vue"
 import {rowStatuses} from "../components/ui/status"
@@ -125,6 +126,7 @@ const EXCEPTIONS_SAMPLE: CardExceptions = {loose: true, loose_seconds_left: 7980
     {kind: "gh", letter: "G", attached: true, configured: true, seconds_left: 18000, level: "long"},
     {kind: "ssh-agent", letter: "S", attached: true, configured: false, seconds_left: null, level: "unbounded"},
 ]}
+const METRIC_HISTORY: HistorySample[] = [10, 25, 18, 40, 55, 42].map((cpu, index) => ({at: `2026-11-27T12:00:${String(index * 10).padStart(2, '0')}Z`, cpu_percent: cpu, memory_bytes: (200 + index * 20) * 1048576}))
 const CARD_SAMPLES: ContainerRow[] = ["waiting", "busy", "idle", "shell", "error:quota", null].map(agent => ({
     name: `sample-${agent ?? 'stopped'}`, agent, state: agent ? "Running" : "Stopped", phase: null,
     cells: [agent ?? "stopped"], depth: 0,
@@ -467,6 +469,12 @@ function typeStyle(token: string): Record<string, string> {
                         <ContextMeter :context="{context_tokens: 160000, context_window: null, context_level: 'warn'}" />
                         <ContextMeter :context="{context_tokens: 320000, context_window: null, context_level: 'high'}" />
                         <AgentTimeline :samples="[{at: '2026-11-27T12:00:00Z', agent_state: 'busy'}, {at: '2026-11-27T12:00:10Z', agent_state: 'waiting'}, {at: '2026-11-27T12:00:20Z', agent_state: 'idle'}, {at: '2026-11-27T12:00:30Z', agent_state: 'shell'}, {at: '2026-11-27T12:00:40Z', agent_state: 'error'}, {at: '2026-11-27T12:00:50Z', agent_state: null}]" />
+                    </div>
+
+                    <div class="group">
+                        <h3 class="group-title">Metric popover</h3>
+                        <p>Hover, focus or long-press a figure; the capture opens it by focus</p>
+                        <MetricPopover metric="cpu" :history="METRIC_HISTORY" :percent="42" :limit-cores="2"><Icon name="cpu" size="small" />42%</MetricPopover>
                     </div>
 
                     <div class="group">

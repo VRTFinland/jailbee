@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, onBeforeUnmount, ref, useId, watch} from "vue"
+import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from "vue"
 import type {HistorySample} from "../../protocol"
 import ResourceSparkline from "./ResourceSparkline.vue"
 
@@ -13,6 +13,7 @@ const HOVER_DELAY = 250
 const PRESS_DELAY = 500
 const open = ref(false)
 const trigger = ref<HTMLElement | null>(null)
+const popover = ref<HTMLElement | null>(null)
 const position = ref({top: 0, left: 0})
 const id = useId()
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -23,11 +24,18 @@ const spec = computed(() => props.metric === "cpu"
         samples: props.history.map(s => ({at: s.at, value: s.cpu_percent}))}
     : {label: "MEM", unit: "MiB", value: mib(props.usedBytes), limit: mib(props.limitBytes),
         samples: props.history.map(s => ({at: s.at, value: mib(s.memory_bytes)}))})
-function show() {
+/** Gap below the figure and minimum distance to the viewport edge, in CSS px (the --md-space-4 and --md-space-8 steps). */
+const GAP = 4
+const EDGE = 8
+async function show() {
     clearTimeout(timer)
     const box = trigger.value?.getBoundingClientRect()
-    if (box) position.value = {top: box.bottom + 4, left: Math.max(8, Math.min(box.left, window.innerWidth - 280))}
+    if (box) position.value = {top: box.bottom + GAP, left: Math.max(EDGE, box.left)}
     open.value = true
+    await nextTick()
+    // Clamp with the popover's own rendered width, so the CSS width stays the only source.
+    const width = popover.value?.offsetWidth ?? 0
+    if (box) position.value = {...position.value, left: Math.max(EDGE, Math.min(box.left, window.innerWidth - width - EDGE))}
 }
 /** Keyboard focus shows the popover. A mouse press focuses too but must not, or the popover swallows the click that follows. */
 let mousePress = false
@@ -59,7 +67,7 @@ onBeforeUnmount(() => { clearTimeout(timer); unwatchOutside() })
         @pointerenter="enter" @pointerleave="leave" @pointerdown="down" @pointerup="up" @pointercancel="up" @contextmenu="pressing && $event.preventDefault()"
         @focus="focused" @blur="hide" @keydown="keydown"><slot /></span>
     <Teleport to="body">
-        <div v-if="open" :id="id" class="metric-popover" :data-metric-popover="metric" role="tooltip" :style="{top: `${position.top}px`, left: `${position.left}px`}"
+        <div v-if="open" :id="id" ref="popover" class="metric-popover" :data-metric-popover="metric" role="tooltip" :style="{top: `${position.top}px`, left: `${position.left}px`}"
             @pointerenter="keep" @pointerleave="leave"><ResourceSparkline :label="spec.label" :unit="spec.unit" :value="spec.value" :limit="spec.limit" :samples="spec.samples" /></div>
     </Teleport>
 </template>

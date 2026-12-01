@@ -83,6 +83,8 @@ def test_two_pastes_and_stray_tag():
     )
     assert len(entry.pasted) == 2
     assert "pasted_content" not in entry.html
+    assert "zz" not in entry.html  # the stray tag is dropped, not shown as text
+    assert "&lt;" not in entry.html
 
 
 def test_answer_shaped_paste_keeps_answers_and_hides_the_tag():
