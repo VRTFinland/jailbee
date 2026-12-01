@@ -166,6 +166,7 @@ class PushDelivery:
         store = self.ctx.push_subscriptions
         targets = await asyncio.to_thread(store.active, self.ctx.deps.clock())
         if notice.resolved:
+            opaque = opaque_tag(await asyncio.to_thread(self._secret), notice.key)
             for target in targets:
                 if await asyncio.to_thread(store.was_shown, target, notice.key):
                     # The device may hold the notice under its own key (pushed
@@ -175,7 +176,7 @@ class PushDelivery:
                         {
                             "kind": "close",
                             "tag": notice.key,
-                            "also": [opaque_tag(await asyncio.to_thread(self._secret), notice.key)],
+                            "also": [opaque],
                         },
                     )
             await asyncio.to_thread(store.forget, notice.key)

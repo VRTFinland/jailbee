@@ -1,5 +1,7 @@
 // Reports real interaction to the session lock (#206), so the server can lock
-// an idle device. Only pointer, key, wheel and touch events count; a scroll event does not, since the app scrolls itself (following a live session, the e-ink pager) and would keep a device unlocked: WebSocket
+// an idle device. Only pointer, key, wheel and touch events count. A scroll event does not: the app scrolls
+// itself (following a live session, the e-ink pager) and would keep a device
+// unlocked. WebSocket
 // traffic, polling and background fetches are not interaction and never come
 // through here. Nothing is sent while locked or when the session has no lock.
 //
