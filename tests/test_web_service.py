@@ -135,13 +135,14 @@ def test_enable_does_not_restart_a_stopped_unit_that_enable_just_started(
     ]
 
 
+@pytest.mark.parametrize("newline", ["\n", "\r"])
 def test_enable_rejects_a_path_with_a_newline(
-    web_home: Path, mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch
+    web_home: Path, mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch, newline: str
 ) -> None:
     """A newline would end the unit's Environment= line and inject a directive."""
     from jailbee.web.service import WEB_SERVICE, enable
 
-    monkeypatch.setenv("PATH", "/usr/bin\nExecStartPre=/bin/evil")
+    monkeypatch.setenv("PATH", f"/usr/bin{newline}ExecStartPre=/bin/evil")
     mocker.patch("shutil.which", return_value="/usr/local/bin/jailbee")
     run = mocker.patch("subprocess.run")
 
