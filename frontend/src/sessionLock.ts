@@ -201,15 +201,17 @@ export const sessionLock = new SessionLockStore()
 sessionLock.watchResponses()
 
 /**
- * The app's side of the lock: when it arrives, drop every dashboard store and
- * show the lock screen; after unlock, return where the tab was (the
+ * The app's side of the lock: when it arrives, drop every dashboard store (the
+ * socket stays) and show the lock screen; after unlock, return where the tab was (the
  * dashboard refetches once a signed-in page starts it again).
  */
 export function bindSessionLock(lock: SessionLockStore, dashboard: Dashboard | null, router: Router): () => void {
     const offLocked = lock.onLocked(() => {
         const current = router.currentRoute.value
         if (current.name !== "locked" && current.meta.public !== true) lock.returnTo ??= current.fullPath
-        dashboard?.reset()
+        // The socket stays open: the server sends nothing while locked, and the
+        // `unlocked` of another tab sharing the token arrives on it.
+        dashboard?.clear()
         if (current.name !== "locked") void router.replace({name: "locked"})
     })
     const offUnlocked = lock.onUnlocked(() => {

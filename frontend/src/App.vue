@@ -142,6 +142,13 @@ watch(() => route.fullPath, () => {
 
 const unbindSessionLock = bindSessionLock(sessionLock, dashboard, router)
 useActivityReporter(sessionLock)
+// The server tells every open socket of the session when it locks or unlocks, so
+// each tab of the browser follows the others; this tab's own 423 or unlock
+// reaches the same store.
+dashboard?.onLockChange((locked) => {
+    if (locked) sessionLock.markLocked()
+    else void sessionLock.refresh().catch(() => undefined)
+})
 dashboard?.onUnauthorized(() => {
     takeResumePath()
     sessionLock.reset()
@@ -153,10 +160,12 @@ dashboard?.onSetupMode(() => {
 })
 
 watch(
-    () => (route.matched.length === 0 ? null : route.meta.public === true),
-    (isPublic) => {
-        if (isPublic === null || dashboard === null) return
-        if (isPublic) {
+    // The lock screen is public but keeps the socket: it is how another tab's
+    // unlock arrives (the server sends nothing else while locked).
+    () => (route.matched.length === 0 ? null : route.name === "locked" ? "locked" : route.meta.public === true ? "public" : "app"),
+    (page) => {
+        if (page === null || dashboard === null) return
+        if (page === "public") {
             dashboard.stop()
             browserNotifications.dispose()
             notificationsPrimed = false
