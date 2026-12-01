@@ -1,8 +1,10 @@
 """A terminal dashboard's action reaches a browser through the shared state service."""
 
+import json
 import os
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from jailbee.config.models_remote import RemoteWebConfig
@@ -15,11 +17,20 @@ from jailbee.web.protocol import PROTOCOL_VERSION
 from tests.test_state_server import FakeGatherer, Running, reap_servers  # noqa: F401
 
 
-def test_terminal_pr_push_reaches_the_browser_queue(runtime_dir, tmp_path, monkeypatch):
+@pytest.mark.parametrize("ids", ["queue", "direct"])
+def test_terminal_pr_push_reaches_the_browser_queue_paired_with_its_notice(
+    runtime_dir, tmp_path, monkeypatch, ids
+):
+    """The browser pairs an entry with its notice by `["action", "<entry_id>"]`
+    (`actionNoticeKey`): the id it is sent must be the one the service keys the
+    notice by, or a finished terminal action is listed twice and dismissing it
+    hides the wrong row."""
     from jailbee import global_config
     from jailbee.config.models_remote import RemoteCommandPolicy
     from jailbee.dashboard import service_actions
     from jailbee.dashboard.model import RepoGroup
+    from jailbee.dashboard.notifications import NotificationQueue
+    from jailbee.dashboard.outbox_publish import _Progress
     from jailbee.dashboard.runner import ActionRun
     from jailbee.remote_ssh import repo_scope
     from tests.web_fakes import container
@@ -84,19 +95,33 @@ def test_terminal_pr_push_reaches_the_browser_queue(runtime_dir, tmp_path, monke
             "alpha", str(repo), repo / ".jailbee/config.yaml", [container("alpha-one")]
         )
         argv = ["pr", "push", "alpha-one", "--config", str(repo / ".jailbee/config.yaml")]
+        progress = None
+        if ids == "queue":  # the terminal dashboard's own queue ids (`DashboardSession`)
+            queue = NotificationQueue()
+            progress = _Progress(queue, queue.start("jailbee pr push", "alpha-one"), lambda: None)
         outcome = service_actions.run_actions(
-            terminal, [ActionRun(argv, Path(repo))], groups=[group], transport="none"
+            terminal,
+            [ActionRun(argv, Path(repo))],
+            progress,
+            groups=[group],
+            transport="none",
         )
         assert outcome.results[0].status == 0
-        states = []
-        for _ in range(40):
+        states, entry, notices = [], None, []
+        for _ in range(60):
             m = ws.receive_json()
             states.append(m["type"])
             if m["type"] == "action_state" and m["entries"]:
                 (entry,) = m["entries"]
-                assert entry["argv"] == argv
-                assert entry["origin"] == "terminal" and entry["transport"] == "none"
+            if m["type"] == "notifications":
+                notices = [n["key"] for n in m["entries"] if n["type"] == "action_succeeded"]
+            if entry is not None and entry["finished"] and notices:
                 break
         else:
             raise AssertionError(states)
+        assert entry["argv"] == argv
+        assert entry["origin"] == "terminal" and entry["transport"] == "none"
+        assert entry["entry_id"] <= 2**53 - 1  # exact in JavaScript
+        paired = json.dumps(["action", str(entry["entry_id"])], separators=(",", ":"))
+        assert notices == [paired]
     terminal.close()

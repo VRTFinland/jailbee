@@ -32,7 +32,7 @@ from jailbee.dashboard.menus import (
     repository_action_argv,
     repository_menu_actions,
 )
-from jailbee.dashboard.notifications import NotificationQueue, QueueEntry
+from jailbee.dashboard.notifications import NotificationQueue, QueueEntry, new_entry_id
 from jailbee.dashboard.questions import QuestionRouter
 from jailbee.remote_ssh.router import RouteError
 from jailbee.state_service.protocol import RunAction, RunActionBatch
@@ -131,14 +131,19 @@ class BrowserActions:
         self.entry_aliases: dict[int, int] = {}
 
     def wire_id(self, entry_id: int) -> int:
-        """Terminal entries use 63-bit ids; keep browser handles lossless."""
+        """An entry's browser handle: its own id, exact in JavaScript.
+
+        Every dashboard now draws ids below 2**52 (`new_entry_id`). An entry
+        persisted by an older terminal dashboard can still carry a 63-bit id; it
+        gets a lossless alias, and its notice stays keyed by the real id.
+        """
         if entry_id <= 2**53 - 1:
             return entry_id
         if entry_id not in self.entry_aliases:
             occupied = set(self.ctx.hub.source.action_entries()) | set(self.entry_aliases.values())
-            alias = secrets.randbelow(2**52 - 1) + 1
+            alias = new_entry_id()
             while alias in occupied:
-                alias = secrets.randbelow(2**52 - 1) + 1
+                alias = new_entry_id()
             self.entry_aliases[entry_id] = alias
         return self.entry_aliases[entry_id]
 
@@ -627,7 +632,7 @@ class BrowserActions:
             transport="web",
             excluded_prefixes=self.ctx.scope.excluded,
         )
-        entry_id = secrets.randbelow(2**52 - 1) + 1
+        entry_id = new_entry_id()
         request = RunAction(
             entry_id=entry_id,
             argv=argv,
@@ -718,9 +723,9 @@ class BrowserActions:
                     transport="web",
                     excluded_prefixes=self.ctx.scope.excluded,
                 )
-                entry_id = secrets.randbelow(2**52 - 1) + 1
+                entry_id = new_entry_id()
                 while entry_id in occupied:
-                    entry_id = secrets.randbelow(2**52 - 1) + 1
+                    entry_id = new_entry_id()
                 occupied.add(entry_id)
                 requests.append(
                     RunAction(
